@@ -430,6 +430,103 @@ fn fold_layout(build: &Build) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::
     (placed, occupied)
 }
 
+/// A box standing on one face of a cube. `u`,`v` are offsets across the face (metres from its centre, cube half-size 1.0).
+fn face_box(out: &mut Vec<Vertex>, c: [f32; 3], axis: usize, sign: i32, uv: [f32; 2], wh: [f32; 2], height: f32, color: [f32; 3]) {
+    let (a1, a2) = ((axis + 1) % 3, (axis + 2) % 3);
+    let mut size = [0.0f32; 3];
+    size[axis] = height;
+    size[a1] = wh[0];
+    size[a2] = wh[1];
+    let mut pos = c;
+    pos[axis] += sign as f32 * (HEX_FLAT * 0.5 + height * 0.5 - 0.02);
+    pos[a1] += uv[0];
+    pos[a2] += uv[1];
+    cuboid(out, pos, size, color);
+}
+
+fn rarity_color(r: u8) -> Option<[f32; 3]> {
+    match r {
+        0 => None,
+        1 => Some([0.45, 0.85, 0.45]),
+        2 => Some([0.35, 0.65, 1.0]),
+        3 => Some([0.75, 0.45, 1.0]),
+        _ => Some([1.0, 0.82, 0.30]),
+    }
+}
+
+/// What each module looks like, built from small boxes on the cube's best exposed face. Looks are visual only (the rules never
+/// read this); a later cosmetic "set" can swap these per theme. Unknown tile types get a neutral category stud.
+fn module_details(out: &mut Vec<Vertex>, p: [f32; 3], cell: Cell, t: &Tile, occupied: &std::collections::HashSet<Cell>) {
+    // Prefer the top, then sides, then bottom: the first exposed face.
+    let order: [(usize, i32); 6] = [(1, 1), (0, 1), (0, -1), (2, 1), (2, -1), (1, -1)];
+    let Some(&(axis, sign)) = order.iter().find(|(a, sg)| {
+        let mut n = cell;
+        n[*a] += *sg;
+        !occupied.contains(&n)
+    }) else {
+        return; // buried
+    };
+    let name = t.tile_type.as_str();
+    let steel = [0.62, 0.66, 0.72];
+    let dark = [0.22, 0.24, 0.28];
+    let mut fb = |uv: [f32; 2], wh: [f32; 2], h: f32, col: [f32; 3]| face_box(out, p, axis, sign, uv, wh, h, col);
+    if name.contains("Splitter") {
+        fb([0.0, -0.5], [0.4, 0.7], 0.45, steel);
+        fb([-0.5, 0.35], [0.3, 0.6], 0.55, [0.70, 0.52, 0.95]);
+        fb([0.5, 0.35], [0.3, 0.6], 0.55, [0.70, 0.52, 0.95]);
+        fb([0.0, 0.55], [0.3, 0.45], 0.7, [0.85, 0.70, 1.0]);
+    } else if name.contains("Reflector") || name.contains("Mirror") {
+        fb([0.0, 0.0], [1.6, 1.6], 0.12, [0.80, 0.95, 1.0]);
+        for (u, v, w, h) in [(0.0, 0.85, 1.7, 0.2), (0.0, -0.85, 1.7, 0.2), (0.85, 0.0, 0.2, 1.5), (-0.85, 0.0, 0.2, 1.5)] {
+            fb([u, v], [w, h], 0.28, steel);
+        }
+    } else if name.contains("Amplifier") {
+        for (u, h) in [(-0.55, 0.5), (0.0, 0.8), (0.55, 0.5)] {
+            fb([u, 0.0], [0.22, 1.5], h, [1.0, 0.78, 0.30]);
+        }
+    } else if name.contains("Core") || name.contains("Reactor") {
+        let big = !name.contains("Micro");
+        let w = if big { 0.95 } else { 0.6 };
+        fb([0.0, 0.0], [w, w], if big { 0.4 } else { 0.28 }, [1.0, 0.82, 0.28]);
+        for (u, v) in [(-0.8, -0.8), (0.8, -0.8), (-0.8, 0.8), (0.8, 0.8)] {
+            fb([u, v], [0.25, 0.25], 0.3, [0.98, 0.45, 0.12]);
+        }
+    } else if name.contains("Accumulator") || name.contains("Buffer") || name.contains("Cell") || t.category == 2 {
+        fb([-0.45, 0.0], [0.7, 1.3], 0.55, [0.95, 0.80, 0.30]);
+        fb([0.45, 0.0], [0.7, 1.3], 0.55, [0.95, 0.80, 0.30]);
+        fb([0.0, 0.0], [1.7, 0.25], 0.3, dark);
+    } else if name.contains("Catalyst") || name.contains("Infuser") || name.contains("Resonator") {
+        for (u, v) in [(-0.7, 0.0), (0.7, 0.0), (0.0, -0.7), (0.0, 0.7)] {
+            fb([u, v], [0.3, 0.3], 0.35, [0.30, 0.85, 0.80]);
+        }
+        fb([0.0, 0.0], [0.3, 0.3], 0.9, [0.55, 1.0, 0.95]);
+    } else if name.contains("Actuator") || name.contains("Jumpjet") || name.contains("Thruster") {
+        fb([0.0, 0.0], [0.35, 0.35], 0.9, dark);
+        fb([0.0, 0.0], [1.1, 1.1], 0.2, steel);
+    } else if name.contains("Shield") {
+        fb([0.0, 0.0], [1.8, 1.8], 0.15, [0.45, 0.85, 1.0]);
+        fb([0.0, 0.0], [0.6, 0.6], 0.35, [0.85, 0.97, 1.0]);
+    } else if name.contains("Link") {
+        for (u, v, w, h) in [(0.0, 0.8, 1.8, 0.25), (0.0, -0.8, 1.8, 0.25), (0.8, 0.0, 0.25, 1.4), (-0.8, 0.0, 0.25, 1.4)] {
+            fb([u, v], [w, h], 0.3, [0.85, 0.88, 0.92]);
+        }
+    } else if name.contains("Intake") || name.contains("Return") {
+        fb([0.0, 0.0], [1.5, 1.5], 0.15, steel);
+        fb([0.0, 0.0], [1.05, 1.05], 0.3, steel);
+        fb([0.0, 0.0], [0.6, 0.6], 0.45, dark);
+    } else if name.contains("Weapon") || name.contains("Missile") || name.contains("Lance") {
+        fb([0.0, 0.0], [0.9, 0.9], 0.25, [0.35, 0.10, 0.10]);
+    } else {
+        fb([0.0, 0.0], [0.7, 0.7], 0.25, steel);
+    }
+    // Rarity trim: corner studs (none for Common).
+    if let Some(col) = rarity_color(t.rarity) {
+        for (u, v) in [(-0.82, -0.82), (0.82, -0.82), (-0.82, 0.82), (0.82, 0.82)] {
+            fb([u, v], [0.2, 0.2], 0.12 + 0.03 * t.rarity as f32, col);
+        }
+    }
+}
+
 fn build_fold(build: &Build) -> Vec<PartMesh> {
     let (placed, occupied) = fold_layout(build);
     // Stand the whole bot on the table.
@@ -444,6 +541,7 @@ fn build_fold(build: &Build) -> Vec<PartMesh> {
             match part.tiles.iter().find(|t| t.coord == *h) {
                 Some(t) => {
                     cuboid(&mut verts, p, [inset, inset, inset], category_color(t));
+                    module_details(&mut verts, p, *c, t, &occupied);
                     if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") {
                         cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.1], [0.9, 0.9, HEX_FLAT * 1.2], [0.55, 0.14, 0.12]);
                     }
@@ -579,6 +677,40 @@ mod tests {
         }
         assert!(clashes.is_empty(), "cubes overlap: {:?}", clashes);
         assert_eq!(face_components(&occupied), 1, "bot is not one face-connected structure");
+    }
+
+    #[test]
+    fn different_modules_in_the_same_slot_look_different() {
+        let mk = |ty: &str| {
+            parse_build(&format!(
+                r#"{{"components":{{"1":{{"slot_type":1,"valid_hexes":[{{"q":0,"r":0}}],"tiles":[{{"tile_type":"{ty}","category":1,"q":0,"r":0}}]}}}}}}"#
+            ))
+            .unwrap()
+        };
+        let sig = |ty: &str| {
+            let m = build_meshes(&mk(ty), &Chassis::standard(), MeshMode::Fold);
+            let v = &m[0].verts;
+            (v.len(), v.iter().fold(0u64, |h, x| h.wrapping_mul(31).wrapping_add(x.pos[0].to_bits() as u64 ^ x.color[1].to_bits() as u64)))
+        };
+        let kinds = ["Splitter", "Reflector", "Amplifier", "Core Reactor", "Actuator", "Shield Generator", "Right Arm Link", "Energy Intake"];
+        let sigs: Vec<_> = kinds.iter().map(|k| sig(k)).collect();
+        for i in 0..sigs.len() {
+            for j in i + 1..sigs.len() {
+                assert_ne!(sigs[i], sigs[j], "{} and {} look identical", kinds[i], kinds[j]);
+            }
+        }
+    }
+
+    #[test]
+    fn higher_rarity_adds_trim() {
+        let mk = |r: u8| {
+            parse_build(&format!(
+                r#"{{"components":{{"1":{{"slot_type":1,"valid_hexes":[{{"q":0,"r":0}}],"tiles":[{{"tile_type":"Amplifier","category":1,"rarity":{r},"q":0,"r":0}}]}}}}}}"#
+            ))
+            .unwrap()
+        };
+        let n = |r| build_meshes(&mk(r), &Chassis::standard(), MeshMode::Fold)[0].verts.len();
+        assert!(n(3) > n(0));
     }
 
     #[test]
