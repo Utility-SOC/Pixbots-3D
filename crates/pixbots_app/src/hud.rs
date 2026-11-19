@@ -143,47 +143,39 @@ impl Hud {
             b.rect(w * 0.94, 0.0, w * 0.06, h);
             self.flush(gl, &b, [0.10, 0.11, 0.13, 0.96]);
             let mut e = Batch::new(w, h);
-            e.line(w * 0.06, h * 0.10, w * 0.94, h * 0.10, 2.0);
-            e.line(w * 0.06, h * 0.82, w * 0.94, h * 0.82, 2.0);
+            e.line(w * 0.06, h * 0.10, w * 0.94, h * 0.10, 1.0);
+            e.line(w * 0.06, h * 0.82, w * 0.94, h * 0.82, 1.0);
             self.flush(gl, &e, [0.45, 0.55, 0.65, 0.9]);
         }
         if let Some([x, y, iw, ih]) = f.inset {
-            // Frame and a small crosshair for the zoom window.
-            let mut dark = Batch::new(w, h);
-            let t = 5.0;
-            dark.rect(x - t, y - t, iw + 2.0 * t, t);
-            dark.rect(x - t, y + ih, iw + 2.0 * t, t);
-            dark.rect(x - t, y, t, ih);
-            dark.rect(x + iw, y, t, ih);
-            self.flush(gl, &dark, [0.10, 0.11, 0.13, 0.95]);
+            // Hairline frame and a fine crosshair for the zoom lens (very light line weight).
             let mut edge = Batch::new(w, h);
-            edge.line(x, y, x + iw, y, 2.0);
-            edge.line(x, y + ih, x + iw, y + ih, 2.0);
-            edge.line(x, y, x, y + ih, 2.0);
-            edge.line(x + iw, y, x + iw, y + ih, 2.0);
-            self.flush(gl, &edge, [1.0, 0.78, 0.15, 0.9]);
+            edge.line(x, y, x + iw, y, 1.0);
+            edge.line(x, y + ih, x + iw, y + ih, 1.0);
+            edge.line(x, y, x, y + ih, 1.0);
+            edge.line(x + iw, y, x + iw, y + ih, 1.0);
+            self.flush(gl, &edge, [1.0, 0.82, 0.30, 0.75]);
             let (cx, cy) = (x + iw * 0.5, y + ih * 0.5);
             let mut cross = Batch::new(w, h);
-            cross.line(cx - 28.0, cy, cx - 6.0, cy, 1.5);
-            cross.line(cx + 6.0, cy, cx + 28.0, cy, 1.5);
-            cross.line(cx, cy - 28.0, cx, cy - 6.0, 1.5);
-            cross.line(cx, cy + 6.0, cx, cy + 28.0, 1.5);
-            cross.ring(cx, cy, 14.0, 1.5, 28);
-            self.flush(gl, &cross, [1.0, 0.78, 0.15, 0.95]);
+            cross.line(cx - 14.0, cy, cx - 4.0, cy, 1.0);
+            cross.line(cx + 4.0, cy, cx + 14.0, cy, 1.0);
+            cross.line(cx, cy - 14.0, cx, cy - 4.0, 1.0);
+            cross.line(cx, cy + 4.0, cx, cy + 14.0, 1.0);
+            self.flush(gl, &cross, [1.0, 0.82, 0.30, 0.85]);
         }
         if f.show_reticle {
             if let (Some(a), Some(t)) = (f.aim_px, f.torso_px) {
                 // Zoom: the aim ring is wide while the torso is far behind the aim and contracts to a tight ring as they converge.
                 let r = 18.0 + (f.lead * 150.0).clamp(0.0, 80.0);
                 let mut ring = Batch::new(w, h);
-                ring.ring(a[0], a[1], r, 2.0, 40);
+                ring.ring(a[0], a[1], r, 1.0, 40);
                 for k in 0..4 {
                     let ang = k as f32 * std::f32::consts::FRAC_PI_2;
                     let (c, s) = (ang.cos(), ang.sin());
-                    ring.line(a[0] + c * (r + 3.0), a[1] + s * (r + 3.0), a[0] + c * (r + 11.0), a[1] + s * (r + 11.0), 2.0);
+                    ring.line(a[0] + c * (r + 3.0), a[1] + s * (r + 3.0), a[0] + c * (r + 11.0), a[1] + s * (r + 11.0), 1.0);
                 }
                 if f.inset.is_none() {
-                    self.flush(gl, &ring, [1.0, 0.78, 0.15, 0.95]);
+                    self.flush(gl, &ring, [1.0, 0.82, 0.30, 0.85]);
                 }
                 let mut link = Batch::new(w, h);
                 let (dx, dy) = (a[0] - t[0], a[1] - t[1]);
@@ -192,9 +184,9 @@ impl Hud {
                 }
                 self.flush(gl, &link, [1.0, 1.0, 1.0, 0.35]);
                 let mut torso = Batch::new(w, h);
-                torso.line(t[0] - 9.0, t[1], t[0] + 9.0, t[1], 2.0);
-                torso.line(t[0], t[1] - 9.0, t[0], t[1] + 9.0, 2.0);
-                self.flush(gl, &torso, [0.55, 0.95, 1.0, 0.95]);
+                torso.line(t[0] - 8.0, t[1], t[0] + 8.0, t[1], 1.0);
+                torso.line(t[0], t[1] - 8.0, t[0], t[1] + 8.0, 1.0);
+                self.flush(gl, &torso, [0.55, 0.95, 1.0, 0.85]);
             }
         }
         unsafe {

@@ -356,7 +356,7 @@ impl Renderer {
         let mut inset: Option<[f32; 4]> = None;
         if zoom > 0.05 && !matches!(view_mode, View::Garage { .. }) {
             if let Some(a) = aim_px {
-                let iw = (0.085 + 0.045 * zoom) * w; // small lens, right where the reticle is
+                let iw = (0.075 + 0.035 * zoom) * w; // small lens, right where the reticle is
                 let ih = iw * 0.75;
                 let ix = (a[0] - iw * 0.5).clamp(0.01 * w, w - iw - 0.01 * w);
                 let iy_top = (a[1] - ih * 0.5).clamp(0.01 * h, h - ih - 0.01 * h);
