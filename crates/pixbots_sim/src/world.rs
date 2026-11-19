@@ -1,7 +1,8 @@
 //! The authoritative world. P0 holds only player mechs with decoupled legs/torso movement so the tick, commands,
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
-use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_TORSO_LOCK};
+use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_TORSO_LOCK};
+use crate::game::{award_kill, award_wave, enemies_in_wave, Director, EnemyTemplate, GameView, Phase};
 use crate::ai::{command_for, AiParams};
 use crate::body::{Body, BodySpec, Cell, GROUP_LEGS, GROUP_TORSO};
 use crate::projectile::{env_hit, pillars, ray_distance, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_SPEED, SHOT_TTL};
@@ -97,6 +98,10 @@ pub struct MechState {
     pub dead: bool,
     /// Remaining hit points of the body as a fraction (1 = untouched).
     pub integrity: f32,
+    /// Which enemy template this bot was built from (0 = the player's own build, n = template n-1); clients pick the mesh from it.
+    pub kind: u16,
+    /// Bumped when the body is repaired, so clients clear their record of destroyed cubes.
+    pub revision: u32,
 }
 
 /// A shot that hit a bot's cube this tick (for sparks, and for destroyed cubes: debris and a mesh update).
@@ -118,6 +123,7 @@ pub struct Snapshot {
     pub flashes: Vec<[f32; 3]>,
     pub impacts: Vec<[f32; 3]>,
     pub hits: Vec<BodyHit>,
+    pub game: GameView,
     /// Half the playable size (x, z) in metres, for the renderer's floor, culling and far plane.
     pub extents: [f32; 2],
 }
@@ -135,6 +141,9 @@ pub struct World {
     pillars: Vec<Pillar>,
     layout: MapLayout,
     bodies: Vec<Option<Body>>,
+    director: Director,
+    confirm_prev: bool,
+    scored: Vec<bool>,
     ai: Vec<Option<AiParams>>,
     ai_seq: Vec<u32>,
     ai_noise: Vec<(f32, f32)>,
@@ -176,7 +185,7 @@ impl World {
         for i in 0..players {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, ..Default::default() });
         }
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0], [6.0, 14.0, -6.0]]; players], pillars: pillars(layout.tables_x, layout.tables_z), layout, bodies: vec![None; players], ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0], [6.0, 14.0, -6.0]]; players], pillars: pillars(layout.tables_x, layout.tables_z), layout, bodies: vec![None; players], director: Director::default(), confirm_prev: false, scored: vec![false; players], ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -195,8 +204,9 @@ impl World {
     }
 
     /// Add another bot (an enemy, say) and return its index.
-    pub fn add_bot(&mut self, team: u8, pos: [f32; 3], yaw: f32, spec: &BodySpec, muzzles: Vec<[f32; 3]>, mobility: Mobility, ai: Option<AiParams>) -> usize {
-        self.mechs.push(MechState { pos, leg_yaw: yaw, torso_yaw: yaw, aim_yaw: yaw, aim_range: 150.0, integrity: 1.0, team, ..Default::default() });
+    pub fn add_bot(&mut self, team: u8, pos: [f32; 3], yaw: f32, spec: &BodySpec, muzzles: Vec<[f32; 3]>, mobility: Mobility, ai: Option<AiParams>, kind: u16) -> usize {
+        self.mechs.push(MechState { pos, leg_yaw: yaw, torso_yaw: yaw, aim_yaw: yaw, aim_range: 150.0, integrity: 1.0, team, kind, ..Default::default() });
+        self.scored.push(false);
         self.mobility.push(mobility);
         self.fire_cd.push(0.0);
         self.fire_held.push(false);
@@ -207,6 +217,100 @@ impl World {
         self.ai_noise.push((0.0, 0.0));
         self.last_seq.push(0);
         self.mechs.len() - 1
+    }
+
+    pub fn set_templates(&mut self, templates: Vec<EnemyTemplate>) {
+        self.director.templates = templates;
+    }
+
+    pub fn director(&self) -> &Director {
+        &self.director
+    }
+
+    fn enemies_left(&self) -> u32 {
+        self.mechs.iter().skip(1).filter(|m| m.team != self.mechs[0].team && !m.dead).count() as u32
+    }
+
+    /// Spawn the next wave: clear the previous enemies (indices 1.. are rebuilt), repair the player, place enemies around the map edge.
+    fn start_wave(&mut self) {
+        self.director.wave += 1;
+        self.director.phase = Phase::Fighting;
+        self.mechs.truncate(1);
+        self.mobility.truncate(1);
+        self.fire_cd.truncate(1);
+        self.fire_held.truncate(1);
+        self.muzzles.truncate(1);
+        self.bodies.truncate(1);
+        self.ai.truncate(1);
+        self.ai_seq.truncate(1);
+        self.ai_noise.truncate(1);
+        self.last_seq.truncate(1);
+        self.scored.truncate(1);
+        self.shots.clear();
+        if let Some(b) = self.bodies[0].as_mut() {
+            b.repair();
+        }
+        let p = &mut self.mechs[0];
+        p.dead = false;
+        p.integrity = 1.0;
+        p.revision += 1;
+        let player_pos = self.mechs[0].pos;
+        let half = self.layout.half_extents();
+        let templates = self.director.templates.clone();
+        if templates.is_empty() {
+            return;
+        }
+        let count = enemies_in_wave(self.director.wave);
+        for _ in 0..count {
+            let r = self.rng.stream("spawn");
+            let k = r.below(templates.len() as u32) as usize;
+            // a random spot on a ring at 80% of the map, at least 200 m from the player (retry a few times)
+            let mut spot = [0.0f32, 0.0];
+            for _ in 0..8 {
+                let a = r.next_f32() * std::f32::consts::TAU;
+                spot = [a.cos() * half[0] * 0.8, a.sin() * half[1] * 0.8];
+                if (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]) > 200.0 {
+                    break;
+                }
+            }
+            let yaw = (-spot[0]).atan2(spot[1]); // face the map centre: forward is (sin yaw, -cos yaw)
+            let t = &templates[k];
+            self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
+        }
+    }
+
+    fn update_director(&mut self, confirm_pressed: bool) {
+        match self.director.phase {
+            Phase::Ready | Phase::Cleared => {
+                if confirm_pressed {
+                    self.start_wave();
+                }
+            }
+            Phase::GameOver => {
+                if confirm_pressed {
+                    self.director.wave = 0;
+                    self.director.score = 0;
+                    self.director.kills = 0;
+                    self.start_wave();
+                }
+            }
+            Phase::Fighting => {
+                // award each newly destroyed enemy once
+                for j in 1..self.mechs.len() {
+                    if self.mechs[j].dead && !self.scored[j] && self.mechs[j].team != self.mechs[0].team {
+                        self.scored[j] = true;
+                        self.director.kills += 1;
+                        self.director.score = award_kill(self.director.score, self.director.wave);
+                    }
+                }
+                if self.mechs[0].dead {
+                    self.director.phase = Phase::GameOver;
+                } else if self.mechs.len() > 1 && self.enemies_left() == 0 {
+                    self.director.score = award_wave(self.director.score, self.director.wave);
+                    self.director.phase = Phase::Cleared;
+                }
+            }
+        }
     }
 
     pub fn body(&self, i: usize) -> Option<&Body> {
@@ -274,6 +378,10 @@ impl World {
         }
         self.update_aim_ranges();
         self.fire_and_step_shots();
+        let confirm_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_CONFIRM != 0);
+        let confirm_pressed = confirm_now && !self.confirm_prev;
+        self.confirm_prev = confirm_now;
+        self.update_director(confirm_pressed);
         self.tick += 1;
     }
 
@@ -446,7 +554,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), extents: self.layout.half_extents() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills }, extents: self.layout.half_extents() }
     }
 
     /// Hash of every piece of sim state (stable order).
@@ -475,6 +583,9 @@ impl World {
             h.f32(m.accel);
             h.f32(m.turn);
         }
+        h.u32(self.director.wave);
+        h.u32(self.director.score);
+        h.u32(self.director.phase as u32);
         h.u32(self.shots.len() as u32);
         for sh in &self.shots {
             for c in sh.pos {
@@ -781,7 +892,7 @@ mod tests {
     #[test]
     fn shots_break_the_exposed_cubes_first_then_the_core_and_the_bot_dies() {
         let mut w = arena();
-        let e = w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![], Mobility::default(), None);
+        let e = w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![], Mobility::default(), None, 1);
         let hits = fire_for(&mut w, 240, 1);
         let destroyed: Vec<_> = hits.iter().filter_map(|h| h.destroyed).collect();
         assert_eq!(destroyed.first().map(|d| d.1), Some([0, 5, 1]), "front armour breaks first: {destroyed:?}");
@@ -794,12 +905,12 @@ mod tests {
     #[test]
     fn no_friendly_fire_and_a_dead_bot_stops() {
         let mut w = arena();
-        let friend = w.add_bot(0, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![], Mobility::default(), None);
+        let friend = w.add_bot(0, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![], Mobility::default(), None, 1);
         let hits = fire_for(&mut w, 120, 1);
         assert!(hits.is_empty() && !w.mechs()[friend].dead, "shots pass through teammates");
         // an enemy that is dead ignores input and stays put
         let mut w = arena();
-        let e = w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![[0.0, 10.0, -3.0]], Mobility::default(), None);
+        let e = w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![[0.0, 10.0, -3.0]], Mobility::default(), None, 1);
         fire_for(&mut w, 240, 1);
         assert!(w.mechs()[e].dead);
         let at = w.mechs()[e].pos;
@@ -827,7 +938,7 @@ mod tests {
     fn duel(seconds: u32) -> (World, usize) {
         let mut w = World::new(7, 1);
         w.set_body(0, &block_spec());
-        let e = w.add_bot(1, [0.0, 0.0, -300.0], 0.0, &block_spec(), vec![[0.0, 10.0, -4.0]], Mobility::default(), Some(AiParams::default()));
+        let e = w.add_bot(1, [0.0, 0.0, -300.0], 0.0, &block_spec(), vec![[0.0, 10.0, -4.0]], Mobility::default(), Some(AiParams::default()), 1);
         for s in 1..=(60 * seconds) {
             w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
         }
@@ -842,6 +953,74 @@ mod tests {
         assert!(w.mechs()[0].integrity < 1.0, "the enemy shot the player: integrity {}", w.mechs()[0].integrity);
         let (w2, _) = duel(25);
         assert_eq!(w.state_hash(), w2.state_hash(), "same seed and inputs give the same world");
+    }
+
+    fn game_world() -> World {
+        let mut w = World::new(3, 1);
+        w.set_body(0, &block_spec());
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0]], mobility: Mobility::default(), ai: AiParams::default() }]);
+        w
+    }
+
+    fn press_confirm(w: &mut World, seq: &mut u32) {
+        *seq += 1;
+        w.tick(&[PlayerCommand { player: 0, seq: *seq, buttons: BTN_CONFIRM, ..Default::default() }]);
+        *seq += 1;
+        w.tick(&[PlayerCommand { player: 0, seq: *seq, ..Default::default() }]); // release
+    }
+
+    #[test]
+    fn a_run_goes_ready_fight_cleared_next_wave_game_over_restart() {
+        let mut w = game_world();
+        let mut seq = 0;
+        assert_eq!(w.snapshot().game.phase, Phase::Ready);
+        assert_eq!(w.mechs().len(), 1, "no enemies in the garage before wave 1");
+        press_confirm(&mut w, &mut seq);
+        let g = w.snapshot().game;
+        assert_eq!((g.wave, g.phase, g.enemies_left), (1, Phase::Fighting, 3), "wave 1 has three enemies");
+        assert!(w.mechs()[1..].iter().all(|m| m.team == 1 && (m.pos[0].hypot(m.pos[2]) > 100.0)), "enemies spawn out toward the map edge");
+        // holding confirm through the fight does nothing (acts on the press)
+        // kill the enemies: wave cleared, score awarded
+        for m in w.mechs.iter_mut().skip(1) {
+            m.dead = true;
+        }
+        seq += 1;
+        w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        let g = w.snapshot().game;
+        assert_eq!(g.phase, Phase::Cleared);
+        assert!(g.score >= 3 * 100 + 50, "kills and the wave bonus score: {}", g.score);
+        // damage the player a bit, then the next wave repairs them and bumps the body revision
+        w.mechs[0].integrity = 0.4;
+        let rev = w.mechs()[0].revision;
+        press_confirm(&mut w, &mut seq);
+        let g2 = w.snapshot().game;
+        assert_eq!((g2.wave, g2.phase, g2.enemies_left), (2, Phase::Fighting, 4));
+        assert_eq!(w.mechs()[0].integrity, 1.0);
+        assert!(w.mechs()[0].revision > rev);
+        // player dies: game over; confirm restarts from wave 1 with a zero score
+        w.mechs[0].dead = true;
+        seq += 1;
+        w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        assert_eq!(w.snapshot().game.phase, Phase::GameOver);
+        press_confirm(&mut w, &mut seq);
+        let g3 = w.snapshot().game;
+        assert_eq!((g3.wave, g3.phase, g3.score, g3.kills), (1, Phase::Fighting, 0, 0));
+        assert!(!w.mechs()[0].dead);
+    }
+
+    #[test]
+    fn waves_are_deterministic() {
+        let run = || {
+            let mut w = game_world();
+            let mut seq = 0;
+            press_confirm(&mut w, &mut seq);
+            for _ in 0..600 {
+                seq += 1;
+                w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+            }
+            w.state_hash()
+        };
+        assert_eq!(run(), run());
     }
 
     #[test]

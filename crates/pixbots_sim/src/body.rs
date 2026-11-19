@@ -86,6 +86,17 @@ impl Body {
         }
     }
 
+    /// Restore every cube to full health (the garage repair between waves).
+    pub fn repair(&mut self) {
+        for c in &mut self.cubes {
+            c.hp = c.max_hp;
+            c.alive = true;
+        }
+        self.alive = self.cubes.len();
+        self.hp_left = self.hp_max;
+        self.dead = false;
+    }
+
     pub fn is_dead(&self) -> bool {
         self.dead
     }
