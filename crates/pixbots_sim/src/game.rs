@@ -3,7 +3,7 @@
 //! the run (GameOver). One button (`BTN_CONFIRM`, Enter) starts the next wave from Ready/Cleared and restarts from GameOver.
 
 use crate::ai::AiParams;
-use crate::body::BodySpec;
+use crate::body::{BodySpec, Muzzle};
 use crate::world::Mobility;
 
 pub const MAX_ENEMIES: usize = 12;
@@ -22,7 +22,7 @@ pub enum Phase {
 #[derive(Clone, Debug)]
 pub struct EnemyTemplate {
     pub spec: BodySpec,
-    pub muzzles: Vec<[f32; 3]>,
+    pub muzzles: Vec<Muzzle>,
     pub mobility: Mobility,
     pub ai: AiParams,
 }
