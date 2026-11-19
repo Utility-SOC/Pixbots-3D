@@ -21,7 +21,7 @@ const LEG_TURN_RATE: f32 = 1.6; // rad/s at full stick
 const TORSO_MAX_RATE: f32 = 3.2; // rad/s, unencumbered
 const TORSO_ACCEL: f32 = 16.0; // rad/s^2, unencumbered
 /// How far the aim point may lead the torso (a twist limit): the torso never falls further behind than this.
-const MAX_AIM_LEAD: f32 = 1.5; // rad
+const MAX_AIM_LEAD: f32 = 0.8; // rad (about 46 degrees: the reticle can travel nearly to the screen edges, no further)
 /// Vertical aim limits (radians): look down a little, up more (like a head and torso tilt).
 const PITCH_MIN: f32 = -0.45;
 const PITCH_MAX: f32 = 0.70;
@@ -378,17 +378,17 @@ mod tests {
             let mut seq = 0;
             for t in 0..ticks {
                 seq += 1;
-                let flick = if t == 0 { 1000 } else { 0 }; // 1 rad of mouse, once
+                let flick = if t == 0 { 700 } else { 0 }; // 0.7 rad of mouse, once (within the aim lead limit)
                 w.tick(&[PlayerCommand { player: 0, seq, torso_turn: flick, ..Default::default() }]);
                 peak = peak.max(w.mechs()[0].torso_yaw);
             }
             (w.mechs()[0].torso_yaw, w.mechs()[0].aim_yaw, peak)
         };
         let (early, aim, _) = run(1.0, 6); // 0.1 s after the flick
-        assert!((aim - 1.0).abs() < 1e-3, "aim jumps at once");
-        assert!(early < 0.35, "torso should lag the aim, got {early}");
+        assert!((aim - 0.7).abs() < 1e-3, "aim jumps at once: {aim}");
+        assert!(early < 0.3, "torso should lag the aim, got {early}");
         let (late, aim, peak) = run(1.0, 300);
-        assert!((late - aim).abs() < 0.01 && peak < 1.02, "settles on the aim without overshoot: late {late} peak {peak}");
+        assert!((late - aim).abs() < 0.01 && peak < 0.72, "settles on the aim without overshoot: late {late} peak {peak}");
         let (light, _, _) = run(1.0, 20);
         let (heavy, _, _) = run(0.4, 20);
         assert!(heavy < light, "heavy bot turns slower: {heavy} vs {light}");
