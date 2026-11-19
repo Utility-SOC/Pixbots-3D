@@ -64,13 +64,17 @@ struct Args {
     cam: u32,
     zoomed: bool,
     fire: bool,
+    burst: u32,
+    span: u32,
+    free: Option<[f32; 3]>,
+    aim_pitch: f32,
     hud_theme: HudTheme,
     players: usize,
     ticks: u32,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -87,6 +91,15 @@ fn parse_args() -> Args {
             "--cam" => a.cam = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--zoomed" => a.zoomed = true,
             "--fire" => a.fire = true,
+            "--burst" => a.burst = it.next().and_then(|v| v.parse().ok()).unwrap_or(3),
+            "--span" => a.span = it.next().and_then(|v| v.parse().ok()).unwrap_or(15),
+            "--free" => {
+                let v: Vec<f32> = it.next().unwrap_or_default().split(',').filter_map(|x| x.parse().ok()).collect();
+                if v.len() == 3 {
+                    a.free = Some([v[0], v[1], v[2]]);
+                }
+            }
+            "--aim-pitch" => a.aim_pitch = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--hud" => a.hud_theme = it.next().as_deref().and_then(HudTheme::parse).unwrap_or(HudTheme::Amber),
             "--orbit" => a.orbit = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
@@ -152,6 +165,9 @@ struct App {
     hud_theme: HudTheme,
     cruise: bool,
     effects: Effects,
+    burst_frame: u32,
+    burst_done: u32,
+    pending_pitch: i16,
     cursor_mode: bool,
     /// Free cursor offset from the screen centre, in pixels (the reticle is locked to this).
     cursor: [f32; 2],
@@ -195,6 +211,8 @@ impl App {
         let start_zoomed = args.zoomed;
         let start_theme = args.hud_theme;
         let start_fire = args.fire;
+        let start_aim_pitch = args.aim_pitch;
+        let start_free = args.free;
         let world = {
             let mut w = World::new(1, 1);
             if let Some(b) = &build {
@@ -206,7 +224,7 @@ impl App {
                 println!("[mobility] mass {mass} cubes, torso capacity {cap:.0}, load {:.2} -> speed x{:.2}, accel x{:.2}, turn x{:.2}", mass / cap, m.speed, m.accel, m.turn);
                 w.set_mobility(0, pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn });
                 let mz = pixbots_build::muzzles(b, &chassis);
-                println!("[weapons] {} muzzle(s) from the build's weapon mounts", mz.len());
+                println!("[weapons] {} muzzle(s) from the build's weapon mounts: {:?}", mz.len(), mz);
                 if !mz.is_empty() {
                     w.set_muzzles(0, mz);
                 }
@@ -234,13 +252,16 @@ impl App {
             hud_theme: start_theme,
             cruise: true,
             effects: Effects::default(),
-            cursor_mode: true,
+            burst_frame: 0,
+            burst_done: 0,
+            pending_pitch: (start_aim_pitch * 1000.0) as i16,
+            cursor_mode: false,
             cursor: [0.0, 0.0],
             torso_lock: false,
-            freecam: false,
-            cam_yaw: 0.0,
-            cam_pitch: 0.35,
-            cam_dist: 85.0,
+            freecam: start_free.is_some(),
+            cam_yaw: start_free.map(|f| f[0]).unwrap_or(0.0),
+            cam_pitch: start_free.map(|f| f[1]).unwrap_or(0.35),
+            cam_dist: start_free.map(|f| f[2]).unwrap_or(85.0),
             build,
             garage: start_garage,
             orbit: start_orbit,
@@ -295,6 +316,10 @@ impl App {
         }
         let sens = self.sens * (1.0 - ZOOM_SENS_DROP * self.zoom);
         let (mut torso, mut pitch) = (if self.freecam || locked { 0 } else { mouse_to_torso(self.mouse_dx, sens) }, if self.freecam { 0 } else { mouse_to_torso(-self.mouse_dy, sens) });
+        if self.pending_pitch != 0 {
+            pitch = pitch.saturating_add(self.pending_pitch);
+            self.pending_pitch = 0;
+        }
         if self.cursor_mode && !self.freecam && !self.garage {
             // Free cursor: the world ray under the cursor gives the aim. Yaw is sent as an offset from the torso heading, pitch absolute.
             if let (Some(g), Some(snap)) = (self.gl.as_ref(), self.last_snap.as_ref()) {
@@ -474,7 +499,43 @@ impl App {
             };
             if let Some(path) = self.args.shot.clone() {
                 // Wait until the scene has really been drawn into the offscreen buffer (the first frames can precede the first sim snapshot).
-                if self.shot_fbo.is_some() && self.started.elapsed().as_secs_f32() > 0.6 {
+                // Burst mode: capture `burst` frames spread across `span` consecutive frames, as PPM files PATH_0.. (then exit).
+                let burst_active = self.args.burst > 0 && self.shot_fbo.is_some() && self.started.elapsed().as_secs_f32() > 0.6;
+                if burst_active {
+                    let step = (self.args.span / self.args.burst.max(1)).max(1);
+                    if self.burst_frame % step == 0 && self.burst_done < self.args.burst {
+                        let (w, h) = (g.size.0 as usize, g.size.1 as usize);
+                        let mut px = vec![0u8; w * h * 4];
+                        unsafe {
+                            g.gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+                            g.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, self.shot_fbo);
+                            g.gl.read_buffer(glow::COLOR_ATTACHMENT0);
+                            g.gl.read_pixels(0, 0, w as i32, h as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut px)));
+                        }
+                        let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+                        for y in (0..h).rev() {
+                            for x in 0..w {
+                                let i = (y * w + x) * 4;
+                                out.extend_from_slice(&px[i..i + 3]);
+                            }
+                        }
+                        if std::env::var_os("PB_DEBUG_FX").is_some() {
+                            println!("[fx] frame {}: flashes {:?}", self.burst_done, self.effects.flashes.iter().map(|f| (f.pos, f.size)).collect::<Vec<_>>());
+                            if let Some(sn) = &self.last_snap {
+                                println!("[fx]   shots {:?}", sn.shots.iter().map(|s| (s.pos, s.vel)).take(6).collect::<Vec<_>>());
+                            }
+                        }
+                        let base = path.trim_end_matches(".ppm");
+                        let _ = std::fs::write(format!("{base}_{}.ppm", self.burst_done), out);
+                        self.burst_done += 1;
+                    }
+                    self.burst_frame += 1;
+                    if self.burst_done >= self.args.burst {
+                        self.done = true;
+                        el.exit();
+                        return;
+                    }
+                } else if self.args.burst == 0 && self.shot_fbo.is_some() && self.started.elapsed().as_secs_f32() > 0.6 {
                     // Save the back buffer as a binary PPM (convert with ImageMagick), then exit. Used for visual checks.
                     let (w, h) = (g.size.0 as usize, g.size.1 as usize);
                     let mut px = vec![0u8; w * h * 4];
@@ -575,7 +636,7 @@ impl ApplicationHandler for App {
                                     Action::AimMode => {
                                         self.cursor_mode = !self.cursor_mode;
                                         self.cursor = [0.0, 0.0];
-                                        println!("[aim] {}", if self.cursor_mode { "free cursor: the reticle follows the mouse, the torso turns toward it" } else { "aim point: the mouse steers the torso directly" });
+                                        println!("[aim] {}", if self.cursor_mode { "joystick cursor: the torso turns for as long as the cursor is off centre" } else { "aim point: the mouse moves a world-locked aim, the torso catches up" });
                                     }
                                     Action::ThrottleMode => {
                                         self.cruise = !self.cruise;

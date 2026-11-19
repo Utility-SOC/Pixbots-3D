@@ -306,6 +306,8 @@ impl Renderer {
             }
 
             // Shots (stretched tracers along their velocity), muzzle flashes and impact sparks: unlit, cosmetic.
+            // The bot's part meshes left their own vertex array bound: rebind the unit cube before drawing boxes again.
+            gl.bind_vertex_array(Some(self.vao));
             for sh in shots {
                 let v = Vec3::from(sh.vel);
                 let dir = v.normalize_or_zero();
