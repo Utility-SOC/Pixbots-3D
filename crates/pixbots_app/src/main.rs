@@ -33,7 +33,7 @@ use winit::event::{DeviceEvent, DeviceId, ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
 use winit::raw_window_handle::HasWindowHandle;
-use winit::window::{Window, WindowId};
+use winit::window::{CursorGrabMode, Window, WindowId};
 
 /// Torso mouse sensitivity in milliradians per pixel of mouse movement (5 = 0.29 degrees per pixel). `[` and `]` adjust it live.
 const DEFAULT_SENS: f32 = 5.0;
@@ -171,6 +171,9 @@ struct App {
     hud_theme: HudTheme,
     cruise: bool,
     effects: Effects,
+    /// The player wants the mouse captured (F2 toggles); `captured` is whether it is grabbed right now (released while unfocused).
+    want_capture: bool,
+    captured: bool,
     burst_frame: u32,
     burst_done: u32,
     pending_pitch: i16,
@@ -259,6 +262,8 @@ impl App {
             hud_theme: start_theme,
             cruise: true,
             effects: Effects::default(),
+            want_capture: true,
+            captured: false,
             burst_frame: 0,
             burst_done: 0,
             pending_pitch: (start_aim_pitch * 1000.0) as i16,
@@ -289,6 +294,23 @@ impl App {
             shot_fbo_size: (0, 0),
             last_title: Instant::now(),
             done: false,
+        }
+    }
+
+    /// Grab and hide the OS cursor (the reticle is the only cursor while playing), or release it. X11 has no relative "locked" grab, so
+    /// fall back to confining the cursor to the window; mouse motion comes from raw device deltas either way.
+    fn set_capture(&mut self, on: bool) {
+        let Some(g) = &self.gl else { return };
+        if on {
+            let res = g.window.set_cursor_grab(CursorGrabMode::Locked).or_else(|_| g.window.set_cursor_grab(CursorGrabMode::Confined));
+            g.window.set_cursor_visible(false);
+            self.captured = res.is_ok();
+            println!("[mouse] captured: {}", if res.is_ok() { "yes" } else { "no (grab refused; cursor hidden only)" });
+        } else {
+            let _ = g.window.set_cursor_grab(CursorGrabMode::None);
+            g.window.set_cursor_visible(true);
+            self.captured = false;
+            println!("[mouse] released");
         }
     }
 
@@ -596,6 +618,9 @@ impl ApplicationHandler for App {
                 self.gl = Some(g);
                 self.started = Instant::now();
                 self.last = Instant::now();
+                if self.args.shot.is_none() && self.args.seconds.is_none() {
+                    self.set_capture(true);
+                }
             }
             Err(e) => {
                 eprintln!("fatal: {e}");
@@ -640,6 +665,11 @@ impl ApplicationHandler for App {
                                         }
                                         println!("[camera] {}", self.cam.label());
                                     }
+                                    Action::MouseCapture => {
+                                        self.want_capture = !self.want_capture;
+                                        let on = self.want_capture;
+                                        self.set_capture(on);
+                                    }
                                     Action::AimMode => {
                                         self.cursor_mode = !self.cursor_mode;
                                         self.cursor = [0.0, 0.0];
@@ -679,6 +709,17 @@ impl ApplicationHandler for App {
                         }
                     }
                 }
+            }
+            WindowEvent::Focused(focused) => {
+                // Release the mouse when the window loses focus (alt-tab), take it back when focus returns.
+                if focused && self.want_capture && !self.captured {
+                    self.set_capture(true);
+                } else if !focused && self.captured {
+                    self.set_capture(false);
+                }
+            }
+            WindowEvent::MouseInput { state: ElementState::Pressed, .. } if self.want_capture && !self.captured && self.args.shot.is_none() => {
+                self.set_capture(true); // a click takes the mouse back after it was released
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } => {
                 self.zoom_held = state == ElementState::Pressed;
