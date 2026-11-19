@@ -316,7 +316,7 @@ impl Renderer {
                 ),
                 CamMode::FirstCockpit | CamMode::FirstClear => {
                     let e = pos + torso_rot.transform_vector3(Vec3::from(self.eye_local));
-                    (e, e + torso_rot.transform_vector3(Vec3::new(0.0, -0.02, -100.0)))
+                    (e, e + torso_rot.transform_vector3(Vec3::new(0.0, 100.0 * m.torso_pitch.tan(), -100.0)))
                 }
             },
             View::Free { yaw, pitch, dist } => {
@@ -336,34 +336,7 @@ impl Renderer {
         let first_person = matches!(view_mode, View::Drive { cam } if cam.is_first_person());
         self.draw_scene(gl, &vp, eye, pos, leg_rot, torso_rot, bot, first_person);
 
-        // Zoom window (MechWarrior style): hold right mouse for a framed, magnified view from the bot's eye along the aim,
-        // while the main view keeps its normal field of view. Drawn as a second scene pass into a scissored viewport.
         let (w, h) = (size.0 as f32, size.1 as f32);
-        let mut inset: Option<[f32; 4]> = None;
-        if zoom > 0.05 && !matches!(view_mode, View::Garage { .. }) {
-            let iw = (0.30 + 0.06 * zoom) * w;
-            let ih = iw * 0.66;
-            let (ix, iy_top) = (w - iw - 0.025 * w, 0.05 * h);
-            let eye_pos = pos + torso_rot.transform_vector3(Vec3::from(self.eye_local));
-            let aim_dir = Vec3::new(m.aim_yaw.sin(), 0.0, -m.aim_yaw.cos());
-            let iview = glam::camera::rh::view::look_at_mat4(eye_pos, eye_pos + aim_dir * 100.0, Vec3::Y);
-            let iproj = glam::camera::rh::proj::opengl::perspective(INSET_FOV.to_radians(), iw / ih, 1.0, 3000.0);
-            let ivp = iproj * iview;
-            unsafe {
-                let (vx, vy) = (ix as i32, (h - iy_top - ih) as i32);
-                gl.enable(glow::SCISSOR_TEST);
-                gl.scissor(vx, vy, iw as i32, ih as i32);
-                gl.viewport(vx, vy, iw as i32, ih as i32);
-            }
-            self.draw_scene(gl, &ivp, eye_pos, pos, leg_rot, torso_rot, bot, true);
-            unsafe {
-                gl.disable(glow::SCISSOR_TEST);
-                gl.viewport(0, 0, size.0 as i32, size.1 as i32);
-            }
-            inset = Some([ix, iy_top, iw, ih]);
-        }
-
-        // HUD: reticle (aim point and torso marker projected from the world) and the optional cockpit frame.
         let project = |p: Vec3| -> Option<[f32; 2]> {
             let c = vp * p.extend(1.0);
             if c.w <= 0.01 {
@@ -374,11 +347,41 @@ impl Renderer {
         };
         const RANGE: f32 = 220.0; // metres ahead where the reticle is drawn until real targets set the range
         let chest = pos + Vec3::new(0.0, 12.0, 0.0);
-        let ahead = |yaw: f32| chest + Vec3::new(yaw.sin(), 0.0, -yaw.cos()) * RANGE;
+        let ahead = |yaw: f32, pitch: f32| chest + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * RANGE;
+        // In-situ zoom (MechWarrior style): hold right mouse and a framed lens opens right over the aim point, showing a magnified
+        // view of what is under the reticle. Same camera position, narrower field of view, looking at the aim point; the rest of the
+        // screen is unchanged. A second scene pass into a scissored viewport.
+        let aim_world = ahead(m.aim_yaw, m.aim_pitch);
+        let aim_px = project(aim_world);
+        let mut inset: Option<[f32; 4]> = None;
+        if zoom > 0.05 && !matches!(view_mode, View::Garage { .. }) {
+            if let Some(a) = aim_px {
+                let iw = (0.18 + 0.10 * zoom) * w;
+                let ih = iw * 0.66;
+                let ix = (a[0] - iw * 0.5).clamp(0.01 * w, w - iw - 0.01 * w);
+                let iy_top = (a[1] - ih * 0.5).clamp(0.01 * h, h - ih - 0.01 * h);
+                let iview = glam::camera::rh::view::look_at_mat4(eye, aim_world, Vec3::Y);
+                let iproj = glam::camera::rh::proj::opengl::perspective(INSET_FOV.to_radians(), iw / ih, 1.0, 3000.0);
+                let ivp = iproj * iview;
+                unsafe {
+                    let (vx, vy) = (ix as i32, (h - iy_top - ih) as i32);
+                    gl.enable(glow::SCISSOR_TEST);
+                    gl.scissor(vx, vy, iw as i32, ih as i32);
+                    gl.viewport(vx, vy, iw as i32, ih as i32);
+                }
+                self.draw_scene(gl, &ivp, eye, pos, leg_rot, torso_rot, bot, first_person);
+                unsafe {
+                    gl.disable(glow::SCISSOR_TEST);
+                    gl.viewport(0, 0, size.0 as i32, size.1 as i32);
+                }
+                inset = Some([ix, iy_top, iw, ih]);
+            }
+        }
+
         let frame = HudFrame {
-            aim_px: project(ahead(m.aim_yaw)),
-            torso_px: project(ahead(m.torso_yaw)),
-            lead: (m.aim_yaw - m.torso_yaw).abs(),
+            aim_px,
+            torso_px: project(ahead(m.torso_yaw, m.torso_pitch)),
+            lead: (m.aim_yaw - m.torso_yaw).hypot(m.aim_pitch - m.torso_pitch),
             cockpit: matches!(view_mode, View::Drive { cam: CamMode::FirstCockpit }),
             show_reticle: hud_on && !matches!(view_mode, View::Garage { .. }),
             zoom,

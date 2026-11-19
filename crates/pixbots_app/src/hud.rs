@@ -182,7 +182,9 @@ impl Hud {
                     let (c, s) = (ang.cos(), ang.sin());
                     ring.line(a[0] + c * (r + 3.0), a[1] + s * (r + 3.0), a[0] + c * (r + 11.0), a[1] + s * (r + 11.0), 2.0);
                 }
-                self.flush(gl, &ring, [1.0, 0.78, 0.15, 0.95]);
+                if f.inset.is_none() {
+                    self.flush(gl, &ring, [1.0, 0.78, 0.15, 0.95]);
+                }
                 let mut link = Batch::new(w, h);
                 let (dx, dy) = (a[0] - t[0], a[1] - t[1]);
                 if (dx * dx + dy * dy).sqrt() > r + 6.0 {

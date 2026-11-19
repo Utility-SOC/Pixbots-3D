@@ -161,6 +161,7 @@ struct App {
     stats: FrameStats,
     last_snap: Option<pixbots_sim::Snapshot>,
     shot_fbo: Option<glow::Framebuffer>,
+    shot_fbo_size: (u32, u32),
     last_title: Instant,
     done: bool,
 }
@@ -222,6 +223,7 @@ impl App {
             stats: FrameStats::new(warmup),
             last_snap: None,
             shot_fbo: None,
+            shot_fbo_size: (0, 0),
             last_title: Instant::now(),
             done: false,
         }
@@ -253,7 +255,9 @@ impl App {
         if locked {
             buttons |= pixbots_sim::command::BTN_TORSO_LOCK;
         }
-        let torso = if self.freecam || locked { 0 } else { mouse_to_torso(self.mouse_dx, self.sens * (1.0 - ZOOM_SENS_DROP * self.zoom)) };
+        let sens = self.sens * (1.0 - ZOOM_SENS_DROP * self.zoom);
+        let torso = if self.freecam || locked { 0 } else { mouse_to_torso(self.mouse_dx, sens) };
+        let pitch = if self.freecam { 0 } else { mouse_to_torso(-self.mouse_dy, sens) };
         self.mouse_dx = 0.0;
         self.mouse_dy = 0.0;
         PlayerCommand {
@@ -264,6 +268,7 @@ impl App {
             strafe: if locked { h.axis(Action::TurnLegsLeft, Action::TurnLegsRight) } else { h.axis(Action::StrafeLeft, Action::StrafeRight) },
             leg_turn: if locked { h.axis(Action::StrafeLeft, Action::StrafeRight) } else { h.axis(Action::TurnLegsLeft, Action::TurnLegsRight) },
             torso_turn: torso,
+            torso_pitch: pitch,
             buttons,
         }
     }
@@ -381,7 +386,7 @@ impl App {
                         View::Drive { cam: self.cam }
                     };
                     if self.args.shot.is_some() {
-                        if self.shot_fbo.is_none() {
+                        if self.shot_fbo.is_none() || self.shot_fbo_size != g.size {
                             // Offscreen target so screenshots do not depend on the window being visible or uncovered.
                             unsafe {
                                 let (w, h) = (g.size.0 as i32, g.size.1 as i32);
@@ -397,6 +402,7 @@ impl App {
                                 g.gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, tex, 0);
                                 g.gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::RENDERBUFFER, depth);
                                 self.shot_fbo = fbo;
+                                self.shot_fbo_size = g.size;
                             }
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
@@ -407,7 +413,8 @@ impl App {
                 None => (0.0, 0.0),
             };
             if let Some(path) = self.args.shot.clone() {
-                if self.stats.frame_ms.len() >= 30 {
+                // Wait until the scene has really been drawn into the offscreen buffer (the first frames can precede the first sim snapshot).
+                if self.shot_fbo.is_some() && self.started.elapsed().as_secs_f32() > 0.6 {
                     // Save the back buffer as a binary PPM (convert with ImageMagick), then exit. Used for visual checks.
                     let (w, h) = (g.size.0 as usize, g.size.1 as usize);
                     let mut px = vec![0u8; w * h * 4];
@@ -418,6 +425,7 @@ impl App {
                         g.gl.finish();
                     }
                     unsafe { g.gl.read_pixels(0, 0, w as i32, h as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut px))) };
+                    println!("[shot] fbo_status=0x{:x} fbo_size={:?} win={:?}", unsafe { g.gl.check_framebuffer_status(glow::READ_FRAMEBUFFER) }, self.shot_fbo_size, g.size);
                     println!("[shot] {}x{} sum={} err={}", w, h, px.iter().map(|b| *b as u64).sum::<u64>(), unsafe { g.gl.get_error() });
                     let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
                     for y in (0..h).rev() {
