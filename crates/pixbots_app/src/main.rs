@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--optics 1.5|2.5|4|8] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -65,6 +65,9 @@ struct Args {
     cam: u32,
     zoomed: bool,
     fire: bool,
+    jet: bool,
+    topple: bool,
+    look_enemy: bool,
     optics: pixbots3d_core::OpticsTier,
     wave: bool,
     tables: (u32, u32),
@@ -78,7 +81,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -96,6 +99,9 @@ fn parse_args() -> Args {
             "--zoomed" => a.zoomed = true,
             "--fire" => a.fire = true,
             "--wave" => a.wave = true,
+            "--jet" => a.jet = true,
+            "--topple" => a.topple = true,
+            "--look-enemy" => a.look_enemy = true,
             "--optics" => a.optics = it.next().as_deref().and_then(pixbots3d_core::OpticsTier::parse).unwrap_or_default(),
             "--tables" => {
                 let v = it.next().unwrap_or_default();
@@ -185,7 +191,7 @@ fn load_enemies() -> (Vec<pixbots_build::Build>, Vec<pixbots_sim::EnemyTemplate>
         let m = pixbots3d_core::mobility(mass, cap);
         let mut muzzles = pixbots_build::muzzles(&b, &chassis);
         if muzzles.is_empty() {
-            muzzles = vec![[0.0, 12.0, -4.0]];
+            muzzles = vec![[0.0f32, 12.0, -4.0].into()];
         }
         println!("[enemy] {name}: {} cubes, {} muzzle(s), load {:.2}", mass, muzzles.len(), mass / cap);
         templates.push(pixbots_sim::EnemyTemplate {
@@ -224,6 +230,7 @@ struct App {
     hud_theme: HudTheme,
     cruise: bool,
     effects: Effects,
+    topple_done: bool,
     /// The player's installed optics (zoom lens magnification); the demo build has the 1.5x tier.
     optics: pixbots3d_core::OpticsTier,
     views: Vec<BotView>,
@@ -278,6 +285,7 @@ impl App {
         let start_zoomed = args.zoomed;
         let start_theme = args.hud_theme;
         let start_fire = args.fire;
+        let start_jet = args.jet;
         let start_optics = args.optics;
         let start_tables = args.tables;
         let start_aim_pitch = args.aim_pitch;
@@ -313,6 +321,9 @@ impl App {
                 if start_fire {
                     h.set(Action::Fire1, true);
                 }
+                if start_jet {
+                    h.set(Action::Jumpjet, true);
+                }
                 h
             },
             mouse_dx: 0.0,
@@ -325,6 +336,7 @@ impl App {
             hud_theme: start_theme,
             cruise: true,
             effects: Effects::default(),
+            topple_done: false,
             optics: start_optics,
             views: Vec::new(),
             enemy_builds,
@@ -597,11 +609,24 @@ impl App {
             let t0 = Instant::now();
             self.world.tick(&self.cmd_buf);
             self.stats.push_tick(t0.elapsed().as_secs_f32() * 1000.0);
+            if self.args.topple && !self.topple_done && self.world.mechs().len() > 3 {
+                // debug: cut the spine of every enemy once the wave has spawned
+                for j in 1..self.world.mechs().len() {
+                    self.world.debug_cut_spine(j);
+                }
+                self.topple_done = true;
+            }
             let snap = self.world.snapshot();
             self.effects.ingest(&snap);
             for h in &snap.hits {
                 if let (Some((_, cell)), Some(v)) = (h.destroyed, self.views.get_mut(h.mech as usize)) {
                     v.dead.insert(cell);
+                    v.dirty = true;
+                }
+            }
+            for d in &snap.detached {
+                if let Some(v) = self.views.get_mut(d.mech as usize) {
+                    v.dead.insert(d.cell); // cubes cut off from the core fall away: gone from the mesh, thrown as debris
                     v.dirty = true;
                 }
             }
@@ -622,7 +647,7 @@ impl App {
                     let view = if self.in_garage() {
                         View::Garage { orbit: self.orbit }
                     } else if self.freecam {
-                        View::Free { yaw: self.cam_yaw, pitch: self.cam_pitch, dist: self.cam_dist }
+                        View::Free { yaw: self.cam_yaw, pitch: self.cam_pitch, dist: self.cam_dist, focus: if self.args.look_enemy { sn.mechs.get(1).map(|m| m.pos) } else { None } }
                     } else {
                         View::Drive { cam: self.cam }
                     };
@@ -648,7 +673,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, is_player: i == 0 }))).collect();
+                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0 }))).collect();
                     g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on, self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }

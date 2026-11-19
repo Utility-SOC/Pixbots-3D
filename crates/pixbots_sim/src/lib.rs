@@ -20,10 +20,10 @@ pub mod world;
 
 pub use ai::AiParams;
 pub use game::{enemies_in_wave, Director, EnemyTemplate, GameView, Phase, MAX_ENEMIES};
-pub use body::{Body, BodySpec, Cell, CubeSpec, GROUP_LEGS, GROUP_TORSO};
+pub use body::{Body, BodySpec, Cell, CubeSpec, Damage, Muzzle, GROUP_LEGS, GROUP_TORSO};
 pub use command::PlayerCommand;
 pub use replay::ReplayLog;
 pub use rng::SimRng;
 pub use projectile::{pillars, ray_distance, Pillar, Shot, MAX_WEAPON_RANGE};
-pub use world::BodyHit;
+pub use world::{BodyHit, DetachedCube, JumpjetSpec};
 pub use world::{MapLayout, MechState, Mobility, Snapshot, World, MAX_SPEED, TICK_HZ};

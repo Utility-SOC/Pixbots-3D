@@ -1,10 +1,10 @@
 //! The authoritative world. P0 holds only player mechs with decoupled legs/torso movement so the tick, commands,
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
-use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_TORSO_LOCK};
+use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
 use crate::game::{award_kill, award_wave, enemies_in_wave, Director, EnemyTemplate, GameView, Phase};
 use crate::ai::{command_for, AiParams};
-use crate::body::{Body, BodySpec, Cell, GROUP_LEGS, GROUP_TORSO};
+use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO};
 use crate::projectile::{env_hit, pillars, ray_distance, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_SPEED, SHOT_TTL};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
@@ -35,6 +35,14 @@ const FIRE_INTERVAL: f32 = 0.16;
 /// would have to cross, so they converge at MIN_CONVERGE instead; with nothing hit they converge at MAX_CONVERGE = the weapon's maximum range, where the shots expire (no crossing before that).
 /// Dummy damage per shot to the cube it hits (real weapon damage comes from the hex framework later).
 const SHOT_DAMAGE: f32 = 22.0;
+/// A toppled bot (legs cut away) crawls: it keeps aiming and firing but moves and turns very little.
+const TOPPLED_SPEED: f32 = 0.12;
+const TOPPLED_ACCEL: f32 = 0.5;
+const TOPPLED_TURN: f32 = 0.6;
+/// Jumpjets: held thrust against gravity while fuel lasts; fuel refills on the ground (slowly in the air).
+const GRAVITY: f32 = 30.0;
+const LAUNCH_FUEL: f32 = 0.15;
+const AIR_CONTROL: f32 = 0.45;
 const MIN_CONVERGE: f32 = 25.0;
 const MAX_CONVERGE: f32 = MAX_WEAPON_RANGE;
 /// Table 8 ft x 4 ft = 2438 x 1219 mm = ~975 x 488 m.
@@ -75,6 +83,25 @@ impl Default for Mobility {
     }
 }
 
+/// A jumpjet unit (installed in the base configuration; later it comes from the hex grid's Jumpjet tile).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JumpjetSpec {
+    /// Upward acceleration while thrusting (m/s^2); gravity is 30.
+    pub thrust: f32,
+    /// Fuel burned per second of thrust (fuel is 0..1).
+    pub burn: f32,
+    /// Fuel regained per second on the ground / in the air.
+    pub regen_ground: f32,
+    pub regen_air: f32,
+    /// Top rising speed (m/s).
+    pub max_rise: f32,
+}
+
+impl JumpjetSpec {
+    /// The base configuration: about 2 s of thrust, roughly a 35 m hop, and a few seconds to refuel.
+    pub const BASE: JumpjetSpec = JumpjetSpec { thrust: 58.0, burn: 0.5, regen_ground: 0.35, regen_air: 0.04, max_rise: 20.0 };
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct MechState {
     pub pos: [f32; 3],
@@ -98,6 +125,15 @@ pub struct MechState {
     pub dead: bool,
     /// Remaining hit points of the body as a fraction (1 = untouched).
     pub integrity: f32,
+    /// The legs were cut away: the body has dropped to the ground and crawls, but still aims and fires.
+    pub toppled: bool,
+    /// Jumpjets: vertical speed, fuel (0..1), thrusting this tick, and whether this bot has jumpjets at all.
+    pub vel_y: f32,
+    pub fuel: f32,
+    pub jetting: bool,
+    pub jump_capable: bool,
+    /// How far (metres) the remaining body has dropped (legs gone), for drawing and hit tests.
+    pub drop: f32,
     /// Which enemy template this bot was built from (0 = the player's own build, n = template n-1); clients pick the mesh from it.
     pub kind: u16,
     /// Bumped when the body is repaired, so clients clear their record of destroyed cubes.
@@ -113,6 +149,15 @@ pub struct BodyHit {
     pub destroyed: Option<(u8, Cell)>,
 }
 
+/// A cube that lost its connection to the core this tick and falls away (for the mesh and falling debris).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DetachedCube {
+    pub mech: u8,
+    pub group: u8,
+    pub cell: Cell,
+    pub pos: [f32; 3],
+}
+
 /// What a client needs to draw a frame. Plain data, cloneable, sendable.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
@@ -123,6 +168,7 @@ pub struct Snapshot {
     pub flashes: Vec<[f32; 3]>,
     pub impacts: Vec<[f32; 3]>,
     pub hits: Vec<BodyHit>,
+    pub detached: Vec<DetachedCube>,
     pub game: GameView,
     /// Half the playable size (x, z) in metres, for the renderer's floor, culling and far plane.
     pub extents: [f32; 2],
@@ -137,10 +183,11 @@ pub struct World {
     fire_cd: Vec<f32>,
     fire_held: Vec<bool>,
     /// Muzzle positions per mech in bot-local metres (set from the build's weapon mounts).
-    muzzles: Vec<Vec<[f32; 3]>>,
+    muzzles: Vec<Vec<Muzzle>>,
     pillars: Vec<Pillar>,
     layout: MapLayout,
     bodies: Vec<Option<Body>>,
+    jumpjets: Vec<Option<JumpjetSpec>>,
     director: Director,
     confirm_prev: bool,
     scored: Vec<bool>,
@@ -148,6 +195,7 @@ pub struct World {
     ai_seq: Vec<u32>,
     ai_noise: Vec<(f32, f32)>,
     hits: Vec<BodyHit>,
+    detached: Vec<DetachedCube>,
     flashes: Vec<[f32; 3]>,
     impacts: Vec<[f32; 3]>,
     /// Last sequence number applied per player, for ordering checks.
@@ -183,9 +231,9 @@ impl World {
     pub fn with_layout(seed: u64, players: usize, layout: MapLayout) -> Self {
         let mut mechs = Vec::with_capacity(players);
         for i in 0..players {
-            mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, ..Default::default() });
+            mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0], [6.0, 14.0, -6.0]]; players], pillars: pillars(layout.tables_x, layout.tables_z), layout, bodies: vec![None; players], director: Director::default(), confirm_prev: false, scored: vec![false; players], ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: pillars(layout.tables_x, layout.tables_z), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -204,14 +252,15 @@ impl World {
     }
 
     /// Add another bot (an enemy, say) and return its index.
-    pub fn add_bot(&mut self, team: u8, pos: [f32; 3], yaw: f32, spec: &BodySpec, muzzles: Vec<[f32; 3]>, mobility: Mobility, ai: Option<AiParams>, kind: u16) -> usize {
-        self.mechs.push(MechState { pos, leg_yaw: yaw, torso_yaw: yaw, aim_yaw: yaw, aim_range: 150.0, integrity: 1.0, team, kind, ..Default::default() });
+    pub fn add_bot(&mut self, team: u8, pos: [f32; 3], yaw: f32, spec: &BodySpec, muzzles: Vec<Muzzle>, mobility: Mobility, ai: Option<AiParams>, kind: u16) -> usize {
+        self.mechs.push(MechState { pos, leg_yaw: yaw, torso_yaw: yaw, aim_yaw: yaw, aim_range: 150.0, integrity: 1.0, fuel: 1.0, team, kind, ..Default::default() });
         self.scored.push(false);
         self.mobility.push(mobility);
         self.fire_cd.push(0.0);
         self.fire_held.push(false);
         self.muzzles.push(muzzles);
         self.bodies.push(Some(Body::from_spec(spec)));
+        self.jumpjets.push(None);
         self.ai.push(ai);
         self.ai_seq.push(0);
         self.ai_noise.push((0.0, 0.0));
@@ -241,6 +290,7 @@ impl World {
         self.fire_held.truncate(1);
         self.muzzles.truncate(1);
         self.bodies.truncate(1);
+        self.jumpjets.truncate(1);
         self.ai.truncate(1);
         self.ai_seq.truncate(1);
         self.ai_noise.truncate(1);
@@ -252,6 +302,8 @@ impl World {
         }
         let p = &mut self.mechs[0];
         p.dead = false;
+        p.toppled = false;
+        p.drop = 0.0;
         p.integrity = 1.0;
         p.revision += 1;
         let player_pos = self.mechs[0].pos;
@@ -317,9 +369,18 @@ impl World {
         self.bodies.get(i).and_then(|b| b.as_ref())
     }
 
-    pub fn set_muzzles(&mut self, player: usize, m: Vec<[f32; 3]>) {
+    pub fn set_jumpjets(&mut self, player: usize, spec: Option<JumpjetSpec>) {
+        if let Some(slot) = self.jumpjets.get_mut(player) {
+            *slot = spec;
+        }
+        if let Some(m) = self.mechs.get_mut(player) {
+            m.jump_capable = spec.is_some();
+        }
+    }
+
+    pub fn set_muzzles<M: Into<Muzzle>>(&mut self, player: usize, m: Vec<M>) {
         if let Some(slot) = self.muzzles.get_mut(player) {
-            *slot = m;
+            *slot = m.into_iter().map(Into::into).collect();
         }
     }
 
@@ -340,6 +401,7 @@ impl World {
         self.flashes.clear();
         self.impacts.clear();
         self.hits.clear();
+        self.detached.clear();
         for h in self.fire_held.iter_mut() {
             *h = false;
         }
@@ -385,6 +447,90 @@ impl World {
         self.tick += 1;
     }
 
+    /// Bot-local point for a world point, for one of a bot's two rotating groups (legs / torso).
+    fn world_to_local(m: &MechState, yaw: f32, p: [f32; 3]) -> [f32; 3] {
+        let (st, ct) = yaw.sin_cos();
+        let (dx, dz) = (p[0] - m.pos[0], p[2] - m.pos[2]);
+        [dx * ct + dz * st, p[1] - m.pos[1] + m.drop, -dx * st + dz * ct]
+    }
+
+    /// Distance along a unit-direction ray to the first living enemy cube (so the reticle and the shots' convergence sit on the target).
+    fn ray_body_distance(&self, shooter: usize, origin: [f32; 3], dir: [f32; 3], max: f32) -> Option<f32> {
+        let team = self.mechs[shooter].team;
+        let dxz2 = dir[0] * dir[0] + dir[2] * dir[2];
+        if dxz2 < 1e-6 {
+            return None;
+        }
+        let mut best: Option<f32> = None;
+        for j in 0..self.mechs.len() {
+            let m = self.mechs[j];
+            if j == shooter || m.dead || m.team == team {
+                continue;
+            }
+            let Some(body) = &self.bodies[j] else { continue };
+            // closest horizontal approach of the ray to this bot; skip bots well off the line
+            let (ox, oz) = (origin[0] - m.pos[0], origin[2] - m.pos[2]);
+            let t0 = -(ox * dir[0] + oz * dir[2]) / dxz2;
+            let (px, pz) = (ox + dir[0] * t0, oz + dir[2] * t0);
+            if px * px + pz * pz > 24.0 * 24.0 || t0 < -30.0 || t0 > max + 30.0 {
+                continue;
+            }
+            let (ta, tb) = ((t0 - 32.0).max(0.0), (t0 + 32.0).min(max));
+            if tb <= ta {
+                continue;
+            }
+            let at = |t: f32| [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t];
+            for (group, yaw) in [(GROUP_TORSO, m.torso_yaw), (GROUP_LEGS, m.leg_yaw)] {
+                if let Some((_, f)) = body.sweep(group, Self::world_to_local(&m, yaw, at(ta)), Self::world_to_local(&m, yaw, at(tb))) {
+                    let d = ta + f * (tb - ta);
+                    best = Some(best.map_or(d, |b| b.min(d)));
+                }
+            }
+        }
+        best
+    }
+
+    /// Record what a hit did (event for the client, new structural state, death) for bot `j`.
+    fn after_damage(&mut self, j: usize, pos: [f32; 3], dmg: crate::body::Damage) {
+        self.hits.push(BodyHit { mech: j as u8, pos, destroyed: dmg.destroyed });
+        if let Some(b) = &self.bodies[j] {
+            let m = &mut self.mechs[j];
+            m.integrity = b.integrity();
+            m.toppled = b.is_toppled();
+            m.drop = b.drop_height();
+            if b.is_dead() {
+                m.dead = true;
+            }
+            // everything that lost its connection falls away: report it with a world position (for the mesh and debris)
+            let mm = *m;
+            for (g, c) in dmg.detached {
+                let yaw = if g == GROUP_LEGS { mm.leg_yaw } else { mm.torso_yaw };
+                let (st, ct) = yaw.sin_cos();
+                let l = cell_centre(c);
+                self.detached.push(DetachedCube { mech: j as u8, group: g, cell: c, pos: [mm.pos[0] + l[0] * ct - l[2] * st, mm.pos[1] + l[1] - mm.drop, mm.pos[2] + l[0] * st + l[2] * ct] });
+            }
+        }
+    }
+
+    /// Debug aid: destroy a "spine" cube of bot `j` (a single cube whose loss topples it without killing it). Returns whether one was found.
+    pub fn debug_cut_spine(&mut self, j: usize) -> bool {
+        let Some(body) = self.bodies.get(j).and_then(|b| b.as_ref()) else { return false };
+        let mut found = None;
+        for i in 0..body.cube_count() {
+            let mut test = body.clone();
+            let d = test.damage(i, 1.0e6);
+            if d.destroyed.is_some() && test.is_toppled() && !test.is_dead() {
+                found = Some(i);
+                break;
+            }
+        }
+        let Some(i) = found else { return false };
+        let pos = [self.mechs[j].pos[0], self.mechs[j].pos[1] + 6.0, self.mechs[j].pos[2]];
+        let dmg = self.bodies[j].as_mut().map(|b| b.damage(i, 1.0e6)).unwrap_or_default();
+        self.after_damage(j, pos, dmg);
+        true
+    }
+
     fn update_aim_ranges(&mut self) {
         for i in 0..self.mechs.len() {
             let m = self.mechs[i];
@@ -392,7 +538,13 @@ impl World {
             let (sy, cy) = m.aim_yaw.sin_cos();
             let (sp, cp) = m.aim_pitch.sin_cos();
             let dir = [sy * cp, sp, -cy * cp];
-            let hit = ray_distance(chest, dir, MAX_CONVERGE, &self.pillars).unwrap_or(MAX_CONVERGE);
+            let env = ray_distance(chest, dir, MAX_CONVERGE, &self.pillars);
+            let body = self.ray_body_distance(i, chest, dir, MAX_CONVERGE);
+            let hit = match (env, body) {
+                (Some(a), Some(b)) => a.min(b),
+                (Some(a), None) | (None, Some(a)) => a,
+                (None, None) => MAX_CONVERGE,
+            };
             self.mechs[i].aim_range = hit.clamp(MIN_CONVERGE, MAX_CONVERGE);
         }
     }
@@ -411,9 +563,16 @@ impl World {
                 let r = m.aim_range;
                 let target = [chest[0] + aim[0] * r, chest[1] + aim[1] * r, chest[2] + aim[2] * r];
                 let (st, ct) = m.torso_yaw.sin_cos();
-                for local in self.muzzles[i].clone() {
+                let drop = m.drop;
+                for mz in self.muzzles[i].clone() {
+                    if let (Some((g, c)), Some(body)) = (mz.mount, self.bodies[i].as_ref()) {
+                        if !body.is_attached(g, c) {
+                            continue; // the gun was shot off (or fell off with its arm)
+                        }
+                    }
+                    let local = mz.pos;
                     // arms ride with the torso: rotate the bot-local muzzle by the torso yaw
-                    let pos = [m.pos[0] + local[0] * ct - local[2] * st, m.pos[1] + local[1], m.pos[2] + local[0] * st + local[2] * ct];
+                    let pos = [m.pos[0] + local[0] * ct - local[2] * st, m.pos[1] + local[1] - drop, m.pos[2] + local[0] * st + local[2] * ct];
                     let d = [target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]];
                     let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
                     if self.shots.len() >= MAX_SHOTS {
@@ -445,11 +604,7 @@ impl World {
                     continue;
                 }
                 for (group, yaw) in [(GROUP_TORSO, m.torso_yaw), (GROUP_LEGS, m.leg_yaw)] {
-                    let (st, ct) = yaw.sin_cos();
-                    let to_local = |p: [f32; 3]| {
-                        let (dx, dz) = (p[0] - m.pos[0], p[2] - m.pos[2]);
-                        [dx * ct + dz * st, p[1] - m.pos[1], -dx * st + dz * ct]
-                    };
+                    let to_local = |p: [f32; 3]| Self::world_to_local(&m, yaw, p);
                     if let Some((ci, t)) = body.sweep(group, to_local(p0), to_local(p1)) {
                         if body_hit.map_or(true, |b| t < b.2) {
                             body_hit = Some((j, ci, t));
@@ -462,14 +617,8 @@ impl World {
             match (body_hit, env_t) {
                 (Some((j, ci, t)), e) if e.map_or(true, |et| t <= et) => {
                     let pos = lerp(t);
-                    let destroyed = self.bodies[j].as_mut().and_then(|b| b.damage(ci, SHOT_DAMAGE));
-                    self.hits.push(BodyHit { mech: j as u8, pos, destroyed });
-                    if let Some(b) = &self.bodies[j] {
-                        self.mechs[j].integrity = b.integrity();
-                        if b.is_dead() {
-                            self.mechs[j].dead = true;
-                        }
-                    }
+                    let dmg = self.bodies[j].as_mut().map(|b| b.damage(ci, SHOT_DAMAGE)).unwrap_or_default();
+                    self.after_damage(j, pos, dmg);
                     consumed = true;
                 }
                 (_, Some(et)) => {
@@ -490,7 +639,12 @@ impl World {
     fn step_mech(&mut self, i: usize, c: PlayerCommand) {
         // A destroyed bot ignores all input: it coasts to a stop and stays as a wreck.
         let c = if self.mechs[i].dead { PlayerCommand { player: c.player, seq: c.seq, ..Default::default() } } else { c };
-        let mob = self.mobility[i];
+        let mut mob = self.mobility[i];
+        if self.mechs[i].toppled {
+            mob.speed *= TOPPLED_SPEED;
+            mob.accel *= TOPPLED_ACCEL;
+            mob.turn *= TOPPLED_TURN;
+        }
         self.fire_held[i] = c.buttons & BTN_FIRE_1 != 0;
         let m = &mut self.mechs[i];
         // Legs steer and throttle; the torso aims independently (decoupled torso).
@@ -545,8 +699,31 @@ impl World {
         let want = [(fwd[0] * t + right[0] * st) * top, (fwd[1] * t + right[1] * st) * top];
         for k in 0..2 {
             let d = want[k] - m.vel[k];
-            let max = ACCEL * mob.accel * DT;
+            let max = ACCEL * mob.accel * DT * if m.pos[1] > 0.05 { AIR_CONTROL } else { 1.0 };
             m.vel[k] += d.clamp(-max, max);
+        }
+        // Jumpjets (base configuration): hold the jump button to thrust while fuel lasts; fuel refills on the ground.
+        m.jetting = false;
+        if let Some(spec) = self.jumpjets[i] {
+            let grounded = m.pos[1] <= 0.001 && m.vel_y <= 0.0;
+            let want = c.buttons & BTN_JUMPJET != 0 && !m.toppled && !m.dead;
+            if want && m.fuel > 0.0 && (!grounded || m.fuel >= LAUNCH_FUEL) {
+                m.jetting = true;
+                m.fuel = (m.fuel - spec.burn * DT).max(0.0);
+                m.vel_y = (m.vel_y + (spec.thrust - GRAVITY) * DT).min(spec.max_rise);
+            } else {
+                m.vel_y -= GRAVITY * DT;
+            }
+            m.pos[1] += m.vel_y * DT;
+            if m.pos[1] <= 0.0 {
+                m.pos[1] = 0.0;
+                m.vel_y = m.vel_y.max(0.0);
+                if !m.jetting {
+                    m.fuel = (m.fuel + spec.regen_ground * DT).min(1.0);
+                }
+            } else if !m.jetting {
+                m.fuel = (m.fuel + spec.regen_air * DT).min(1.0);
+            }
         }
         let half = self.layout.half_extents();
         m.pos[0] = (m.pos[0] + m.vel[0] * DT).clamp(-half[0], half[0]);
@@ -554,7 +731,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills }, extents: self.layout.half_extents() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills }, extents: self.layout.half_extents() }
     }
 
     /// Hash of every piece of sim state (stable order).
@@ -576,6 +753,10 @@ impl World {
             h.f32(m.lever);
             h.f32(m.aim_range);
             h.u32(m.dead as u32);
+            h.u32(m.toppled as u32);
+            h.f32(m.pos[1]);
+            h.f32(m.fuel);
+            h.f32(m.drop);
             h.f32(m.integrity);
         }
         for m in &self.mobility {
@@ -863,13 +1044,13 @@ mod tests {
         use crate::body::CubeSpec;
         BodySpec {
             cubes: vec![
-                CubeSpec { cell: [0, 5, 1], group: GROUP_TORSO, hp: 44.0, core: false },
-                CubeSpec { cell: [0, 5, 0], group: GROUP_TORSO, hp: 44.0, core: false },
-                CubeSpec { cell: [0, 5, -1], group: GROUP_TORSO, hp: 66.0, core: true },
+                CubeSpec { cell: [0, 5, 1], group: GROUP_TORSO, hp: 44.0, core: false, head: false },
+                CubeSpec { cell: [0, 5, 0], group: GROUP_TORSO, hp: 44.0, core: false, head: false },
+                CubeSpec { cell: [0, 5, -1], group: GROUP_TORSO, hp: 66.0, core: true, head: false },
                 // padding so the bot is not "under a quarter left" after losing the column
-                CubeSpec { cell: [4, 0, 0], group: GROUP_TORSO, hp: 500.0, core: false },
-                CubeSpec { cell: [6, 0, 0], group: GROUP_TORSO, hp: 500.0, core: false },
-                CubeSpec { cell: [8, 0, 0], group: GROUP_TORSO, hp: 500.0, core: false },
+                CubeSpec { cell: [4, 0, 0], group: GROUP_TORSO, hp: 500.0, core: false, head: false },
+                CubeSpec { cell: [6, 0, 0], group: GROUP_TORSO, hp: 500.0, core: false, head: false },
+                CubeSpec { cell: [8, 0, 0], group: GROUP_TORSO, hp: 500.0, core: false, head: false },
             ],
         }
     }
@@ -910,7 +1091,7 @@ mod tests {
         assert!(hits.is_empty() && !w.mechs()[friend].dead, "shots pass through teammates");
         // an enemy that is dead ignores input and stays put
         let mut w = arena();
-        let e = w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![[0.0, 10.0, -3.0]], Mobility::default(), None, 1);
+        let e = w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![[0.0f32, 10.0, -3.0].into()], Mobility::default(), None, 1);
         fire_for(&mut w, 240, 1);
         assert!(w.mechs()[e].dead);
         let at = w.mechs()[e].pos;
@@ -928,7 +1109,7 @@ mod tests {
         for x in -1..=1 {
             for y in 0..6 {
                 for z in -1..=1 {
-                    cubes.push(CubeSpec { cell: [x, y, z], group: GROUP_TORSO, hp: 45.0, core: x == 0 && y == 2 && z == 0 });
+                    cubes.push(CubeSpec { cell: [x, y, z], group: GROUP_TORSO, hp: 45.0, core: x == 0 && y == 2 && z == 0, head: false });
                 }
             }
         }
@@ -938,7 +1119,7 @@ mod tests {
     fn duel(seconds: u32) -> (World, usize) {
         let mut w = World::new(7, 1);
         w.set_body(0, &block_spec());
-        let e = w.add_bot(1, [0.0, 0.0, -300.0], 0.0, &block_spec(), vec![[0.0, 10.0, -4.0]], Mobility::default(), Some(AiParams::default()), 1);
+        let e = w.add_bot(1, [0.0, 0.0, -300.0], 0.0, &block_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), Some(AiParams::default()), 1);
         for s in 1..=(60 * seconds) {
             w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
         }
@@ -958,7 +1139,7 @@ mod tests {
     fn game_world() -> World {
         let mut w = World::new(3, 1);
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0]], mobility: Mobility::default(), ai: AiParams::default() }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default() }]);
         w
     }
 
@@ -1021,6 +1202,107 @@ mod tests {
             w.state_hash()
         };
         assert_eq!(run(), run());
+    }
+
+    /// Regression: aiming at an enemy must land shots from BOTH widely spaced barrels on it. The aim ray used to ignore enemy bodies, so the
+    /// shots converged out at maximum range and passed 6-8 m either side of a target only a few metres wide.
+    #[test]
+    fn aiming_at_an_enemy_converges_both_barrels_on_it() {
+        let mut w = World::new(1, 1);
+        w.set_muzzles(0, vec![[-6.0f32, 8.5, -5.4], [8.0, 11.0, -3.4]]); // the real demo muzzle spread
+        let e = w.add_bot(1, [50.0, 0.0, -150.0], 0.0, &block_spec(), vec![], Mobility::default(), None, 1); // off the pillar line
+        let (mut hits, mut early_range) = (0, 0.0f32);
+        let (mut min_x, mut max_x) = (f32::MAX, f32::MIN);
+        for s in 1..=180u32 {
+            if s == 6 {
+                early_range = w.mechs()[0].aim_range; // measured while the target is still alive
+            }
+            // aim at the enemy's body: a little below chest height (y 12) toward its middle (y ~6)
+            // one aim-point nudge on the first tick (yaw toward the enemy, a little down), then just hold fire
+            let nudge = if s == 1 { (322, -40) } else { (0, 0) };
+            w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_FIRE_1, torso_turn: nudge.0, torso_pitch: nudge.1, ..Default::default() }]);
+            for h in w.snapshot().hits {
+                hits += 1;
+                min_x = min_x.min(h.pos[0]);
+                max_x = max_x.max(h.pos[0]);
+            }
+        }
+        assert!(early_range < 165.0 && early_range > 140.0, "the aim ray stops on the enemy: {early_range}");
+        assert!(hits >= 4, "shots hit the enemy: {hits}");
+        assert!(max_x - min_x < 4.0, "shots from both barrels converge on one spot: x spread {}", max_x - min_x);
+        assert!(w.mechs()[e].integrity < 1.0 && w.mechs()[e].dead, "and the enemy dies from it");
+    }
+
+    #[test]
+    fn a_toppled_bot_crawls_instead_of_walking() {
+        let speed_after = |toppled: bool| {
+            let mut w = World::new(1, 1);
+            w.mechs[0].toppled = toppled;
+            for s in 1..=120u32 {
+                w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }]);
+            }
+            w.mechs()[0].vel[0].hypot(w.mechs()[0].vel[1])
+        };
+        let (walking, crawling) = (speed_after(false), speed_after(true));
+        assert!(crawling < walking * 0.2, "toppled: {crawling} vs walking {walking}");
+    }
+
+    #[test]
+    fn base_jumpjets_lift_the_bot_burn_fuel_and_refill_on_the_ground() {
+        let mut w = World::new(1, 1);
+        assert!(w.mechs()[0].jump_capable, "jumpjets are part of the base configuration");
+        let (mut peak, mut seq) = (0.0f32, 0u32);
+        let mut hold = |w: &mut World, jet: bool, ticks: u32, seq: &mut u32, peak: &mut f32| {
+            for _ in 0..ticks {
+                *seq += 1;
+                w.tick(&[PlayerCommand { player: 0, seq: *seq, buttons: if jet { BTN_JUMPJET } else { 0 }, ..Default::default() }]);
+                *peak = peak.max(w.mechs()[0].pos[1]);
+            }
+        };
+        hold(&mut w, true, 60, &mut seq, &mut peak);
+        assert!(w.mechs()[0].pos[1] > 8.0 && w.mechs()[0].jetting && w.mechs()[0].fuel < 0.75, "airborne and burning fuel: y {} fuel {}", w.mechs()[0].pos[1], w.mechs()[0].fuel);
+        hold(&mut w, true, 120, &mut seq, &mut peak); // hold until the tank runs dry
+        assert!(w.mechs()[0].fuel < 0.05, "fuel runs out: {}", w.mechs()[0].fuel);
+        hold(&mut w, false, 240, &mut seq, &mut peak);
+        assert_eq!(w.mechs()[0].pos[1], 0.0, "and it comes back down");
+        assert!(peak > 20.0 && peak < 60.0, "a hop of tens of metres, peak {peak}");
+        hold(&mut w, false, 360, &mut seq, &mut peak);
+        assert!(w.mechs()[0].fuel > 0.9, "refuels on the ground: {}", w.mechs()[0].fuel);
+    }
+
+    #[test]
+    fn cannot_launch_on_an_empty_tank_toppled_or_without_jumpjets() {
+        let jump_for = |setup: &dyn Fn(&mut World), ticks: u32| {
+            let mut w = World::new(1, 1);
+            setup(&mut w);
+            for s in 1..=ticks {
+                w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_JUMPJET, ..Default::default() }]);
+            }
+            w.mechs()[0].pos[1]
+        };
+        let jump = |setup: &dyn Fn(&mut World)| jump_for(setup, 60);
+        assert!(jump(&|_| {}) > 8.0);
+        assert_eq!(jump_for(&|w| w.mechs[0].fuel = 0.05, 8), 0.0, "an almost-empty tank cannot launch (it must refill to the launch threshold first)");
+        assert_eq!(jump(&|w| w.mechs[0].toppled = true), 0.0, "a bot with no legs cannot jump");
+        assert_eq!(jump(&|w| w.set_jumpjets(0, None)), 0.0, "no jumpjets installed, no jump");
+    }
+
+    #[test]
+    fn air_control_is_weaker_than_ground_control() {
+        let drift = |airborne: bool| {
+            let mut w = World::new(1, 1);
+            if airborne {
+                for s in 1..=40u32 {
+                    w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_JUMPJET, ..Default::default() }]);
+                }
+            }
+            let x0 = w.mechs()[0].vel[0];
+            for s in 100..=108u32 {
+                w.tick(&[PlayerCommand { player: 0, seq: s, strafe: 127, buttons: if airborne { BTN_JUMPJET } else { 0 }, ..Default::default() }]);
+            }
+            w.mechs()[0].vel[0] - x0
+        };
+        assert!(drift(true) < drift(false) * 0.7, "less sideways acceleration in the air");
     }
 
     #[test]

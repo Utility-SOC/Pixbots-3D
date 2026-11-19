@@ -824,13 +824,15 @@ pub fn bot_eye(build: &Build, chassis: &Chassis) -> [f32; 3] {
     [0.0, (top - ymin) as f32 * HEX_FLAT + HEX_FLAT, 0.0]
 }
 
-/// Barrel tips of the bot's weapon mounts (bot-local metres), where shots leave. Arms' hand rows hang 0.5 m lower, as in the mesh.
-pub fn muzzles(build: &Build, chassis: &Chassis) -> Vec<[f32; 3]> {
+/// Barrel tips of the bot's weapon mounts (bot-local metres) with the mount cube each belongs to (so a gun is lost with its arm).
+/// Arms' hand rows hang 0.5 m lower, as in the mesh.
+pub fn muzzles(build: &Build, chassis: &Chassis) -> Vec<pixbots_sim::Muzzle> {
     let (placed, occupied) = fold_layout(build, &chassis.style);
     let ymin = occupied.iter().map(|c| c[1]).min().unwrap_or(0);
     let mut out = Vec::new();
     for (i, part) in build.parts.iter().enumerate() {
         let hand_y = if matches!(part.slot, BodySlot::LeftArm | BodySlot::RightArm) { placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| c[1]).min() } else { None };
+        let group = if part.slot.is_leg() { pixbots_sim::GROUP_LEGS } else { pixbots_sim::GROUP_TORSO };
         for (h, c) in &placed[i] {
             let Some(t) = part.tiles.iter().find(|t| t.coord == *h) else { continue };
             if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") {
@@ -838,7 +840,10 @@ pub fn muzzles(build: &Build, chassis: &Chassis) -> Vec<[f32; 3]> {
                 if hand_y == Some(c[1]) {
                     y -= 0.5;
                 }
-                out.push([c[0] as f32 * HEX_FLAT, y, c[2] as f32 * HEX_FLAT - HEX_FLAT * 1.7]); // barrel tip, 3.4 m ahead of the mount's centre
+                out.push(pixbots_sim::Muzzle {
+                    pos: [c[0] as f32 * HEX_FLAT, y, c[2] as f32 * HEX_FLAT - HEX_FLAT * 1.7], // barrel tip, 3.4 m ahead of the mount's centre
+                    mount: Some((group, [c[0], c[1] - ymin, c[2]])),
+                });
             }
         }
     }
@@ -865,7 +870,9 @@ pub fn body_spec(build: &Build, chassis: &Chassis) -> pixbots_sim::BodySpec {
                 Some(_) => (HP_MODULE, false),
                 None => (HP_ARMOUR, false),
             };
-            cubes.push(pixbots_sim::CubeSpec { cell: [c[0], c[1] - ymin, c[2]], group, hp, core });
+            // the head's real modules are the cockpit: destroy them all and the bot dies
+            let head = part.slot == BodySlot::Head && tile.is_some();
+            cubes.push(pixbots_sim::CubeSpec { cell: [c[0], c[1] - ymin, c[2]], group, hp, core, head });
         }
     }
     pixbots_sim::BodySpec { cubes }
@@ -1138,10 +1145,49 @@ mod tests {
         let spec = body_spec(&b, &ch);
         assert_eq!(spec.cubes.len(), bot_mass(&b, &ch), "one sim cube per mesh cube");
         assert_eq!(spec.cubes.iter().filter(|c| c.core).count(), 1, "exactly one reactor core");
+        assert!(spec.cubes.iter().any(|c| c.head), "the head has cockpit cubes");
+        let mz = muzzles(&b, &ch);
+        assert!(!mz.is_empty() && mz.iter().all(|m| m.mount.map(|(g, c)| spec.cubes.iter().any(|q| q.group == g && q.cell == c)).unwrap_or(false)), "every muzzle is tied to a real cube");
         assert!(spec.cubes.iter().any(|c| c.group == pixbots_sim::GROUP_LEGS) && spec.cubes.iter().any(|c| c.group == pixbots_sim::GROUP_TORSO));
         assert!(spec.cubes.iter().all(|c| c.cell[1] >= 0), "cells are measured up from the lowest cube");
         let unique: std::collections::HashSet<_> = spec.cubes.iter().map(|c| (c.group, c.cell)).collect();
         assert_eq!(unique.len(), spec.cubes.len(), "no two cubes share a cell");
+    }
+
+    /// Do real builds have a "spine" (a cube whose loss drops the legs and topples the torso without killing the bot)? Prints what it finds.
+    #[test]
+    fn stock_builds_can_be_toppled_by_cutting_the_spine() {
+        let Some(home) = std::env::var_os("HOME") else { return };
+        let ch = Chassis::standard();
+        let mut report = Vec::new();
+        for name in ["assassin", "gunner", "pyro", "ranger", "warden"] {
+            let p = std::path::Path::new(&home).join(format!("pixbots/Pixbots-G/config/demo_builds/{name}.json"));
+            let Ok(b) = crate::load::load_build(p.to_str().unwrap()) else { continue };
+            let spec = body_spec(&b, &ch);
+            let (mut cuts, mut armed_after) = (0usize, 0usize);
+            for c in spec.cubes.iter().filter(|c| !c.core) {
+                let mut body = pixbots_sim::Body::from_spec(&spec);
+                let idx = (0..spec.cubes.len()).find(|&i| spec.cubes[i].cell == c.cell && spec.cubes[i].group == c.group).unwrap();
+                let mut d = pixbots_sim::Damage::default();
+                for _ in 0..20 {
+                    d = body.damage(idx, 100.0);
+                    if d.destroyed.is_some() {
+                        break;
+                    }
+                }
+                if body.is_toppled() && !body.is_dead() {
+                    cuts += 1;
+                    if muzzles(&b, &ch).iter().any(|m| m.mount.map(|(g, cell)| body.is_attached(g, cell)).unwrap_or(false)) {
+                        armed_after += 1;
+                    }
+                    let _ = d;
+                }
+            }
+            assert!(cuts > 0, "{name} has a spine: some single cube's loss topples it without killing it");
+            assert!(armed_after > 0, "{name} still has a working gun after being toppled");
+            report.push(format!("{name}: {cuts} single cubes topple it ({armed_after} leave it armed)"));
+        }
+        println!("SPINE {}", report.join(" | "));
     }
 
     #[test]
