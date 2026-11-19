@@ -109,6 +109,10 @@ pub enum View {
     Free { yaw: f32, pitch: f32, dist: f32 },
 }
 
+/// Main camera vertical field of view, and the zoom window's (about 4x magnification).
+pub const MAIN_FOV: f32 = 65.0;
+pub const INSET_FOV: f32 = 16.0;
+
 pub const CLEAR: [f32; 3] = [0.80, 0.88, 0.95];
 
 pub struct Renderer {
@@ -234,7 +238,59 @@ impl Renderer {
     }
 
     /// Draw the scene for the local player (mech 0) from a centre-behind-torso camera.
-    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View, hud_on: bool) {
+
+    /// One full scene pass (clear, floor, pillars, the bot) with the given view-projection; used for the main view and the zoom window.
+    fn draw_scene(&self, gl: &glow::Context, vp: &Mat4, eye: Vec3, pos: Vec3, leg_rot: Mat4, torso_rot: Mat4, bot: Option<&GpuBot>, hide_body: bool) {
+        unsafe {
+            gl.enable(glow::DEPTH_TEST);
+            gl.enable(glow::CULL_FACE);
+            gl.clear_color(CLEAR[0], CLEAR[1], CLEAR[2], 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.bind_vertex_array(Some(self.vao));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+
+            // The table: 8 ft x 4 ft = 975 x 488 m, neoprene-mat green-grey with a 20 m grid.
+            let floor = Mat4::from_translation(Vec3::new(0.0, -0.5, 0.0)) * Mat4::from_scale(Vec3::new(TABLE_HALF_X * 2.0, 1.0, TABLE_HALF_Z * 2.0));
+            self.draw_box(gl, floor, [0.50, 0.58, 0.55], 1);
+
+            // Scale-reference pillars (cosmetic only, placed on a fixed pattern).
+            for ix in -4i32..=4 {
+                for iz in -2i32..=2 {
+                    if ix == 0 && iz == 0 {
+                        continue;
+                    }
+                    let h = 14.0 + ((ix * 7 + iz * 13).rem_euclid(5) as f32) * 8.0;
+                    let t = Mat4::from_translation(Vec3::new(ix as f32 * 100.0, h * 0.5, iz as f32 * 80.0)) * Mat4::from_scale(Vec3::new(10.0, h, 10.0));
+                    self.draw_box(gl, t, [0.72, 0.66, 0.58], 0);
+                }
+            }
+
+            // The mech: the real hex-block bot when one is loaded, else the placeholder boxes.
+            let base = Mat4::from_translation(pos);
+            let legs = base * leg_rot;
+            let torso = base * torso_rot;
+            if hide_body {
+                // the camera sits inside the head: draw no body
+            } else if let Some(b) = bot {
+                for part in &b.parts {
+                    let model = if part.slot.is_leg() { legs } else { torso };
+                    gl.bind_vertex_array(Some(part.vao));
+                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
+                    gl.uniform_1_i32(self.u_kind.as_ref(), 2);
+                    gl.draw_arrays(glow::TRIANGLES, 0, part.count);
+                }
+            } else {
+                for sx in [-3.0f32, 3.0] {
+                    self.draw_box(gl, legs * Mat4::from_translation(Vec3::new(sx, 3.0, 0.0)) * Mat4::from_scale(Vec3::new(2.6, 6.0, 4.0)), [0.28, 0.34, 0.44], 0);
+                }
+                self.draw_box(gl, torso * Mat4::from_translation(Vec3::new(0.0, 8.5, 0.0)) * Mat4::from_scale(Vec3::new(8.0, 5.0, 6.0)), [0.86, 0.45, 0.16], 0);
+            }
+        }
+    }
+
+    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View, hud_on: bool, zoom: f32) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let Some(m) = snap.mechs.first() else { return };
         let pos = Vec3::new(m.pos[0], 0.0, m.pos[2]);
@@ -275,59 +331,39 @@ impl Renderer {
             ),
         };
         let view = glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
-        let proj = glam::camera::rh::proj::opengl::perspective(65f32.to_radians(), aspect.max(0.1), 1.0, 3000.0);
+        let proj = glam::camera::rh::proj::opengl::perspective(MAIN_FOV.to_radians(), aspect.max(0.1), 1.0, 3000.0);
         let vp = proj * view;
-        unsafe {
-            gl.enable(glow::DEPTH_TEST);
-            gl.enable(glow::CULL_FACE);
-            gl.clear_color(CLEAR[0], CLEAR[1], CLEAR[2], 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            gl.use_program(Some(self.prog));
-            gl.bind_vertex_array(Some(self.vao));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        let first_person = matches!(view_mode, View::Drive { cam } if cam.is_first_person());
+        self.draw_scene(gl, &vp, eye, pos, leg_rot, torso_rot, bot, first_person);
 
-            // The table: 8 ft x 4 ft = 975 x 488 m, neoprene-mat green-grey with a 20 m grid.
-            let floor = Mat4::from_translation(Vec3::new(0.0, -0.5, 0.0)) * Mat4::from_scale(Vec3::new(TABLE_HALF_X * 2.0, 1.0, TABLE_HALF_Z * 2.0));
-            self.draw_box(gl, floor, [0.50, 0.58, 0.55], 1);
-
-            // Scale-reference pillars (cosmetic only, placed on a fixed pattern).
-            for ix in -4i32..=4 {
-                for iz in -2i32..=2 {
-                    if ix == 0 && iz == 0 {
-                        continue;
-                    }
-                    let h = 14.0 + ((ix * 7 + iz * 13).rem_euclid(5) as f32) * 8.0;
-                    let t = Mat4::from_translation(Vec3::new(ix as f32 * 100.0, h * 0.5, iz as f32 * 80.0)) * Mat4::from_scale(Vec3::new(10.0, h, 10.0));
-                    self.draw_box(gl, t, [0.72, 0.66, 0.58], 0);
-                }
+        // Zoom window (MechWarrior style): hold right mouse for a framed, magnified view from the bot's eye along the aim,
+        // while the main view keeps its normal field of view. Drawn as a second scene pass into a scissored viewport.
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        let mut inset: Option<[f32; 4]> = None;
+        if zoom > 0.05 && !matches!(view_mode, View::Garage { .. }) {
+            let iw = (0.30 + 0.06 * zoom) * w;
+            let ih = iw * 0.66;
+            let (ix, iy_top) = (w - iw - 0.025 * w, 0.05 * h);
+            let eye_pos = pos + torso_rot.transform_vector3(Vec3::from(self.eye_local));
+            let aim_dir = Vec3::new(m.aim_yaw.sin(), 0.0, -m.aim_yaw.cos());
+            let iview = glam::camera::rh::view::look_at_mat4(eye_pos, eye_pos + aim_dir * 100.0, Vec3::Y);
+            let iproj = glam::camera::rh::proj::opengl::perspective(INSET_FOV.to_radians(), iw / ih, 1.0, 3000.0);
+            let ivp = iproj * iview;
+            unsafe {
+                let (vx, vy) = (ix as i32, (h - iy_top - ih) as i32);
+                gl.enable(glow::SCISSOR_TEST);
+                gl.scissor(vx, vy, iw as i32, ih as i32);
+                gl.viewport(vx, vy, iw as i32, ih as i32);
             }
-
-            // The mech: the real hex-block bot when one is loaded, else the placeholder boxes.
-            let base = Mat4::from_translation(pos);
-            let legs = base * leg_rot;
-            let torso = base * torso_rot;
-            let first_person = matches!(view_mode, View::Drive { cam } if cam.is_first_person());
-            if first_person {
-                // the camera sits inside the head: draw no body
-            } else if let Some(b) = bot {
-                for part in &b.parts {
-                    let model = if part.slot.is_leg() { legs } else { torso };
-                    gl.bind_vertex_array(Some(part.vao));
-                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
-                    gl.uniform_1_i32(self.u_kind.as_ref(), 2);
-                    gl.draw_arrays(glow::TRIANGLES, 0, part.count);
-                }
-            } else {
-                for sx in [-3.0f32, 3.0] {
-                    self.draw_box(gl, legs * Mat4::from_translation(Vec3::new(sx, 3.0, 0.0)) * Mat4::from_scale(Vec3::new(2.6, 6.0, 4.0)), [0.28, 0.34, 0.44], 0);
-                }
-                self.draw_box(gl, torso * Mat4::from_translation(Vec3::new(0.0, 8.5, 0.0)) * Mat4::from_scale(Vec3::new(8.0, 5.0, 6.0)), [0.86, 0.45, 0.16], 0);
+            self.draw_scene(gl, &ivp, eye_pos, pos, leg_rot, torso_rot, bot, true);
+            unsafe {
+                gl.disable(glow::SCISSOR_TEST);
+                gl.viewport(0, 0, size.0 as i32, size.1 as i32);
             }
+            inset = Some([ix, iy_top, iw, ih]);
         }
 
         // HUD: reticle (aim point and torso marker projected from the world) and the optional cockpit frame.
-        let (w, h) = (size.0 as f32, size.1 as f32);
         let project = |p: Vec3| -> Option<[f32; 2]> {
             let c = vp * p.extend(1.0);
             if c.w <= 0.01 {
@@ -345,6 +381,8 @@ impl Renderer {
             lead: (m.aim_yaw - m.torso_yaw).abs(),
             cockpit: matches!(view_mode, View::Drive { cam: CamMode::FirstCockpit }),
             show_reticle: hud_on && !matches!(view_mode, View::Garage { .. }),
+            zoom,
+            inset,
         };
         self.hud.draw(gl, w, h, &frame);
     }
