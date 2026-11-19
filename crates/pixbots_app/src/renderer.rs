@@ -389,7 +389,8 @@ impl Renderer {
         };
         const RANGE: f32 = 220.0; // metres ahead where the reticle is drawn until real targets set the range
         let chest = pos + Vec3::new(0.0, 12.0, 0.0);
-        let ahead = |yaw: f32, pitch: f32| chest + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * RANGE;
+        // The reticle sits where the shots converge: the sim's aim range (what the aim ray hits), at any distance.
+        let ahead = |yaw: f32, pitch: f32| chest + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * m.aim_range;
         // In-situ zoom (MechWarrior style): hold right mouse and a framed lens opens right over the aim point, showing a magnified
         // view of what is under the reticle. Same camera position, narrower field of view, looking at the aim point; the rest of the
         // screen is unchanged. A second scene pass into a scissored viewport.

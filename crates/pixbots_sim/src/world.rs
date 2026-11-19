@@ -2,7 +2,7 @@
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
 use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_TORSO_LOCK};
-use crate::projectile::{pillars, step_shot, Pillar, Shot, MAX_SHOTS, SHOT_SPEED, SHOT_TTL};
+use crate::projectile::{pillars, ray_distance, step_shot, Pillar, Shot, MAX_SHOTS, SHOT_SPEED, SHOT_TTL};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
 
@@ -28,7 +28,10 @@ const PITCH_MAX: f32 = 0.70;
 const PITCH_RATE_SCALE: f32 = 0.8;
 /// Dummy weapon: one volley (all muzzles) every FIRE_INTERVAL seconds while the fire button is held; shots converge on the aim point.
 const FIRE_INTERVAL: f32 = 0.16;
-const CONVERGE_RANGE: f32 = 150.0;
+/// Shots converge where the aim ray hits something (so the reticle shows where they land at any range). Closer than MIN_CONVERGE the barrels
+/// would have to cross, so they converge at MIN_CONVERGE instead; with nothing hit they converge at MAX_CONVERGE, beyond shot range (no crossing).
+const MIN_CONVERGE: f32 = 25.0;
+const MAX_CONVERGE: f32 = 900.0;
 /// Table 8 ft x 4 ft = 2438 x 1219 mm = ~975 x 488 m.
 pub const TABLE_HALF_X: f32 = 487.5;
 pub const TABLE_HALF_Z: f32 = 243.8;
@@ -62,6 +65,8 @@ pub struct MechState {
     pub pitch_vel: f32,
     /// Engine-power lever (-REVERSE_MAX..1): the speed setting the bot holds in cruise mode.
     pub lever: f32,
+    /// Distance along the aim ray to what it hits (clamped to MIN_CONVERGE..MAX_CONVERGE): where shots converge and the reticle sits.
+    pub aim_range: f32,
 }
 
 /// What a client needs to draw a frame. Plain data, cloneable, sendable.
@@ -108,7 +113,7 @@ impl World {
     pub fn new(seed: u64, players: usize) -> Self {
         let mut mechs = Vec::with_capacity(players);
         for i in 0..players {
-            mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], ..Default::default() });
+            mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, ..Default::default() });
         }
         Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0], [6.0, 14.0, -6.0]]; players], pillars: pillars(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
     }
@@ -164,8 +169,21 @@ impl World {
                 self.step_mech(i, PlayerCommand { player: i as u8, ..Default::default() });
             }
         }
+        self.update_aim_ranges();
         self.fire_and_step_shots();
         self.tick += 1;
+    }
+
+    fn update_aim_ranges(&mut self) {
+        for i in 0..self.mechs.len() {
+            let m = self.mechs[i];
+            let chest = [m.pos[0], m.pos[1] + 12.0, m.pos[2]];
+            let (sy, cy) = m.aim_yaw.sin_cos();
+            let (sp, cp) = m.aim_pitch.sin_cos();
+            let dir = [sy * cp, sp, -cy * cp];
+            let hit = ray_distance(chest, dir, MAX_CONVERGE, &self.pillars).unwrap_or(MAX_CONVERGE);
+            self.mechs[i].aim_range = hit.clamp(MIN_CONVERGE, MAX_CONVERGE);
+        }
     }
 
     /// Dummy weapons: volleys while fire is held (no recoil on the shooter), then advance every shot with swept hit tests.
@@ -179,7 +197,8 @@ impl World {
                 let (sy, cy) = m.aim_yaw.sin_cos();
                 let (sp, cp) = m.aim_pitch.sin_cos();
                 let aim = [sy * cp, sp, -cy * cp];
-                let target = [chest[0] + aim[0] * CONVERGE_RANGE, chest[1] + aim[1] * CONVERGE_RANGE, chest[2] + aim[2] * CONVERGE_RANGE];
+                let r = m.aim_range;
+                let target = [chest[0] + aim[0] * r, chest[1] + aim[1] * r, chest[2] + aim[2] * r];
                 let (st, ct) = m.torso_yaw.sin_cos();
                 for local in self.muzzles[i].clone() {
                     // arms ride with the torso: rotate the bot-local muzzle by the torso yaw
@@ -292,6 +311,7 @@ impl World {
             h.f32(m.aim_pitch);
             h.f32(m.torso_pitch);
             h.f32(m.lever);
+            h.f32(m.aim_range);
         }
         for m in &self.mobility {
             h.f32(m.speed);
@@ -509,6 +529,54 @@ mod tests {
         let m = w.mechs()[0];
         assert!(m.torso_vel.abs() < 0.05, "stops once centred");
         assert!((m.torso_yaw - m.aim_yaw).abs() < 0.01);
+    }
+
+    /// The reticle is where shots land at any range: both streams converge on the aimed point and never cross before or after it.
+    #[test]
+    fn shots_converge_on_the_aimed_point_at_any_range_and_streams_never_cross() {
+        let mut w = World::new(1, 1);
+        w.set_muzzles(0, vec![[-6.0, 8.5, -5.4], [8.0, 11.0, -3.4]]);
+        // Aim down at the ground ahead: both impacts land on (nearly) the same spot.
+        let mut impacts: Vec<[f32; 3]> = Vec::new();
+        for s in 1..=40u32 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_FIRE_1 | BTN_CURSOR, torso_pitch: -120, ..Default::default() }]);
+            impacts.extend(w.snapshot().impacts);
+        }
+        assert!(impacts.len() >= 2, "{impacts:?}");
+        let aim_hit = w.mechs()[0].aim_range;
+        let gap = |a: [f32; 3], b: [f32; 3]| ((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+        assert!(gap(impacts[0], impacts[1]) < 3.0, "left and right shots land together: {:?} vs {:?} (aim range {aim_hit})", impacts[0], impacts[1]);
+        // Aim at the sky: nothing to hit, so the streams stay apart (left muzzle stays left of the right) for the whole flight.
+        let mut w = World::new(1, 1);
+        w.set_muzzles(0, vec![[-6.0, 8.5, -5.4], [8.0, 11.0, -3.4]]);
+        for s in 1..=60u32 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_FIRE_1 | BTN_CURSOR, torso_pitch: 250, ..Default::default() }]);
+            let shots = w.snapshot().shots;
+            let left: Vec<_> = shots.iter().filter(|sh| sh.vel[0] > 0.0).collect(); // left muzzle aims right
+            let right: Vec<_> = shots.iter().filter(|sh| sh.vel[0] < 0.0).collect();
+            if let (Some(l), Some(r)) = (left.first(), right.first()) {
+                let _ = (l, r);
+            }
+            for l in &left {
+                for r in &right {
+                    // compare shots fired on the same tick (same distance from the barrels' z)
+                    if (l.pos[2] - r.pos[2]).abs() < 4.0 {
+                        assert!(l.pos[0] <= r.pos[0] + 0.5, "streams crossed: left at x={} right at x={}", l.pos[0], r.pos[0]);
+                    }
+                }
+            }
+        }
+        assert!((w.mechs()[0].aim_range - 900.0).abs() < 1.0, "no hit converges beyond shot range");
+    }
+
+    #[test]
+    fn very_close_aim_converges_no_closer_than_the_minimum() {
+        let mut w = World::new(1, 1);
+        // aim steeply at the ground next to the feet
+        for s in 1..=5u32 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_CURSOR, torso_pitch: -440, ..Default::default() }]);
+        }
+        assert!(w.mechs()[0].aim_range >= 25.0 - 1e-3);
     }
 
     #[test]
