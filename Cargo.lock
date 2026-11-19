@@ -1031,6 +1031,7 @@ dependencies = [
  "glow",
  "glutin",
  "glutin-winit",
+ "pixbots3d_core",
  "pixbots_build",
  "pixbots_sim",
  "winit",

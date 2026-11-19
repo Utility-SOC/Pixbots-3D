@@ -115,6 +115,11 @@ struct App {
     bindings: Bindings,
     held: HeldActions,
     mouse_dx: f32,
+    mouse_dy: f32,
+    freecam: bool,
+    cam_yaw: f32,
+    cam_pitch: f32,
+    cam_dist: f32,
     build: Option<pixbots_build::Build>,
     garage: bool,
     orbit: f32,
@@ -144,12 +149,30 @@ impl App {
         let build = resolve_build(args.build.as_deref());
         let start_garage = args.start_garage;
         let start_orbit = args.orbit;
+        let world = {
+            let mut w = World::new(1, 1);
+            if let Some(b) = &build {
+                let chassis = pixbots_build::Chassis::standard();
+                let mass = pixbots_build::bot_mass(b, &chassis) as f32;
+                let torso = b.part(pixbots_build::BodySlot::Torso);
+                let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
+                let m = pixbots3d_core::mobility(mass, cap);
+                println!("[mobility] mass {mass} cubes, torso capacity {cap:.0}, load {:.2} -> speed x{:.2}, accel x{:.2}, turn x{:.2}", mass / cap, m.speed, m.accel, m.turn);
+                w.set_mobility(0, pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn });
+            }
+            w
+        };
         Self {
             args,
             gl: None,
             bindings: Bindings::default(),
             held: HeldActions::default(),
             mouse_dx: 0.0,
+            mouse_dy: 0.0,
+            freecam: false,
+            cam_yaw: 0.0,
+            cam_pitch: 0.35,
+            cam_dist: 85.0,
             build,
             garage: start_garage,
             orbit: start_orbit,
@@ -158,7 +181,7 @@ impl App {
             show_stats: true,
             server,
             client,
-            world: World::new(1, 1),
+            world,
             cmd_buf: Vec::with_capacity(8),
             seq: 0,
             acc: 0.0,
@@ -181,14 +204,22 @@ impl App {
             return PlayerCommand { player: 0, seq: self.seq, ..Default::default() };
         }
         let h = self.held;
+        if self.freecam {
+            // Mouse swings the camera; the torso keeps its heading. Movement keys still drive the bot.
+            self.cam_yaw += self.mouse_dx * 0.005;
+            self.cam_pitch = (self.cam_pitch - self.mouse_dy * 0.004).clamp(-0.2, 1.45);
+            self.mouse_dx = 0.0;
+            self.mouse_dy = 0.0;
+        }
         let mut buttons = 0;
         if h.held(Action::Fire1) { buttons |= BTN_FIRE_1; }
         if h.held(Action::Fire2) { buttons |= BTN_FIRE_2; }
         if h.held(Action::Fire3) { buttons |= BTN_FIRE_3; }
         if h.held(Action::Jumpjet) { buttons |= BTN_JUMPJET; }
         if h.held(Action::Brake) { buttons |= BTN_BRAKE; }
-        let torso = (self.mouse_dx * 2.0).clamp(-3000.0, 3000.0) as i16;
+        let torso = if self.freecam { 0 } else { (self.mouse_dx * 2.0).clamp(-3000.0, 3000.0) as i16 };
         self.mouse_dx = 0.0;
+        self.mouse_dy = 0.0;
         PlayerCommand {
             player: 0,
             seq: self.seq,
@@ -299,7 +330,13 @@ impl App {
             let aspect = g.size.0 as f32 / g.size.1.max(1) as f32;
             let (x, z) = match &snap {
                 Some(sn) => {
-                    let view = if self.garage { View::Garage { orbit: self.orbit } } else { View::Drive };
+                    let view = if self.garage {
+                        View::Garage { orbit: self.orbit }
+                    } else if self.freecam {
+                        View::Free { yaw: self.cam_yaw, pitch: self.cam_pitch, dist: self.cam_dist }
+                    } else {
+                        View::Drive
+                    };
                     if self.args.shot.is_some() {
                         if self.shot_fbo.is_none() {
                             // Offscreen target so screenshots do not depend on the window being visible or uncovered.
@@ -409,6 +446,11 @@ impl ApplicationHandler for App {
                                     Action::Quit => self.finish(el),
                                     Action::ToggleStats => self.show_stats = !self.show_stats,
                                     Action::ToggleGarage => self.garage = !self.garage,
+                                    Action::FreeCam => {
+                                        self.freecam = !self.freecam;
+                                        self.cam_yaw = 0.0;
+                                        println!("[camera] free camera {}", if self.freecam { "on" } else { "off" });
+                                    }
                                     Action::CycleBlockStyle => {
                                         self.mode = match self.mode {
                                             pixbots_build::MeshMode::Fold => pixbots_build::MeshMode::Slab,
@@ -423,6 +465,13 @@ impl ApplicationHandler for App {
                     }
                 }
             }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let lines = match delta {
+                    winit::event::MouseScrollDelta::LineDelta(_, y) => y,
+                    winit::event::MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
+                };
+                self.cam_dist = (self.cam_dist * (1.0 - lines * 0.08)).clamp(25.0, 400.0);
+            }
             WindowEvent::RedrawRequested => {
                 if !self.done {
                     self.frame(el);
@@ -435,6 +484,7 @@ impl ApplicationHandler for App {
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
         if let DeviceEvent::MouseMotion { delta } = event {
             self.mouse_dx += delta.0 as f32;
+            self.mouse_dy += delta.1 as f32;
         }
     }
 
