@@ -782,6 +782,22 @@ pub fn bot_mass(build: &Build, chassis: &Chassis) -> usize {
     fold_layout(build, &chassis.style).1.len()
 }
 
+/// Where a first-person camera sits (metres, bot-local): just in front of the head's front-most cube, or above the torso if there is no head.
+pub fn bot_eye(build: &Build, chassis: &Chassis) -> [f32; 3] {
+    let (placed, occupied) = fold_layout(build, &chassis.style);
+    let ymin = occupied.iter().map(|c| c[1]).min().unwrap_or(0);
+    let world = |c: Cell| [c[0] as f32 * HEX_FLAT, (c[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5, c[2] as f32 * HEX_FLAT];
+    let head = build.parts.iter().position(|p| p.slot == BodySlot::Head);
+    if let Some(hi) = head {
+        if let Some(c) = placed[hi].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| *c).min_by_key(|c| (c[2], -c[1])) {
+            let p = world(c);
+            return [p[0], p[1] + 0.2, p[2] - HEX_FLAT * 0.5 - 0.3];
+        }
+    }
+    let top = occupied.iter().map(|c| c[1]).max().unwrap_or(0);
+    [0.0, (top - ymin) as f32 * HEX_FLAT + HEX_FLAT, 0.0]
+}
+
 pub fn build_meshes(build: &Build, chassis: &Chassis, mode: MeshMode) -> Vec<PartMesh> {
     match mode {
         MeshMode::Slab => build.parts.iter().map(|p| build_part(p, chassis)).collect(),

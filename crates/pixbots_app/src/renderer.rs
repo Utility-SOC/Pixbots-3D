@@ -5,6 +5,7 @@
 use glam::{Mat4, Vec3};
 use glow::HasContext;
 use pixbots_sim::world::{TABLE_HALF_X, TABLE_HALF_Z};
+use crate::hud::{Hud, HudFrame};
 use pixbots_build::PartMesh;
 use pixbots_build::BodySlot;
 use pixbots_sim::Snapshot;
@@ -63,10 +64,45 @@ pub struct GpuBot {
     parts: Vec<GpuPart>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CamMode {
+    CenterBehind,
+    RightLow,
+    LeftLow,
+    /// First person from the head, with the cockpit frame.
+    FirstCockpit,
+    /// First person from the head, no cockpit frame.
+    FirstClear,
+}
+
+impl CamMode {
+    pub fn next(self) -> CamMode {
+        match self {
+            CamMode::CenterBehind => CamMode::RightLow,
+            CamMode::RightLow => CamMode::LeftLow,
+            CamMode::LeftLow => CamMode::FirstCockpit,
+            CamMode::FirstCockpit => CamMode::FirstClear,
+            CamMode::FirstClear => CamMode::CenterBehind,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            CamMode::CenterBehind => "center behind",
+            CamMode::RightLow => "right low",
+            CamMode::LeftLow => "left low",
+            CamMode::FirstCockpit => "first person (cockpit)",
+            CamMode::FirstClear => "first person",
+        }
+    }
+    pub fn is_first_person(self) -> bool {
+        matches!(self, CamMode::FirstCockpit | CamMode::FirstClear)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum View {
-    /// Centre-behind-torso drive camera.
-    Drive,
+    /// Drive camera, one of the five MechWarrior-style views.
+    Drive { cam: CamMode },
     /// Garage turntable: bot shown with straight legs and torso, camera orbiting by `orbit` radians.
     Garage { orbit: f32 },
     /// Free camera: orbit the bot by yaw/pitch (radians) at `dist` metres; the torso is not steered by the mouse.
@@ -85,6 +121,9 @@ pub struct Renderer {
     u_color: Option<glow::UniformLocation>,
     u_kind: Option<glow::UniformLocation>,
     u_cam: Option<glow::UniformLocation>,
+    hud: Hud,
+    /// Bot-local eye position for the first-person views (metres).
+    pub eye_local: [f32; 3],
 }
 
 fn cube_vertices() -> Vec<f32> {
@@ -148,6 +187,8 @@ impl Renderer {
                 u_color: gl.get_uniform_location(prog, "uColor"),
                 u_kind: gl.get_uniform_location(prog, "uKind"),
                 u_cam: gl.get_uniform_location(prog, "uCam"),
+                hud: Hud::new(gl)?,
+                eye_local: [0.0, 22.0, -6.0],
                 prog,
                 vao,
                 _vbo: vbo,
@@ -193,20 +234,35 @@ impl Renderer {
     }
 
     /// Draw the scene for the local player (mech 0) from a centre-behind-torso camera.
-    pub fn draw(&self, gl: &glow::Context, aspect: f32, snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View) {
+    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View, hud_on: bool) {
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
         let Some(m) = snap.mechs.first() else { return };
         let pos = Vec3::new(m.pos[0], 0.0, m.pos[2]);
         let (torso_yaw, leg_yaw) = match view_mode {
-            View::Drive | View::Free { .. } => (m.torso_yaw, m.leg_yaw),
+            View::Drive { .. } | View::Free { .. } => (m.torso_yaw, m.leg_yaw),
             View::Garage { .. } => (0.0, 0.0),
         };
         let torso_rot = Mat4::from_rotation_y(-torso_yaw);
         let leg_rot = Mat4::from_rotation_y(-leg_yaw);
         let (eye, target) = match view_mode {
-            View::Drive => (
-                pos + torso_rot.transform_vector3(Vec3::new(0.0, 38.0, 78.0)),
-                pos + Vec3::new(0.0, 10.0, 0.0) + torso_rot.transform_vector3(Vec3::new(0.0, 0.0, -50.0)),
-            ),
+            View::Drive { cam } => match cam {
+                CamMode::CenterBehind => (
+                    pos + torso_rot.transform_vector3(Vec3::new(0.0, 38.0, 78.0)),
+                    pos + Vec3::new(0.0, 10.0, 0.0) + torso_rot.transform_vector3(Vec3::new(0.0, 0.0, -50.0)),
+                ),
+                CamMode::RightLow => (
+                    pos + torso_rot.transform_vector3(Vec3::new(30.0, 13.0, 62.0)),
+                    pos + Vec3::new(0.0, 12.0, 0.0) + torso_rot.transform_vector3(Vec3::new(-6.0, 0.0, -55.0)),
+                ),
+                CamMode::LeftLow => (
+                    pos + torso_rot.transform_vector3(Vec3::new(-30.0, 13.0, 62.0)),
+                    pos + Vec3::new(0.0, 12.0, 0.0) + torso_rot.transform_vector3(Vec3::new(6.0, 0.0, -55.0)),
+                ),
+                CamMode::FirstCockpit | CamMode::FirstClear => {
+                    let e = pos + torso_rot.transform_vector3(Vec3::from(self.eye_local));
+                    (e, e + torso_rot.transform_vector3(Vec3::new(0.0, -0.02, -100.0)))
+                }
+            },
             View::Free { yaw, pitch, dist } => {
                 // Direction from the bot to the camera; yaw 0 = behind (+Z), positive yaw swings the camera to the bot's right.
                 let dir = Vec3::new(-yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
@@ -251,7 +307,10 @@ impl Renderer {
             let base = Mat4::from_translation(pos);
             let legs = base * leg_rot;
             let torso = base * torso_rot;
-            if let Some(b) = bot {
+            let first_person = matches!(view_mode, View::Drive { cam } if cam.is_first_person());
+            if first_person {
+                // the camera sits inside the head: draw no body
+            } else if let Some(b) = bot {
                 for part in &b.parts {
                     let model = if part.slot.is_leg() { legs } else { torso };
                     gl.bind_vertex_array(Some(part.vao));
@@ -266,5 +325,27 @@ impl Renderer {
                 self.draw_box(gl, torso * Mat4::from_translation(Vec3::new(0.0, 8.5, 0.0)) * Mat4::from_scale(Vec3::new(8.0, 5.0, 6.0)), [0.86, 0.45, 0.16], 0);
             }
         }
+
+        // HUD: reticle (aim point and torso marker projected from the world) and the optional cockpit frame.
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        let project = |p: Vec3| -> Option<[f32; 2]> {
+            let c = vp * p.extend(1.0);
+            if c.w <= 0.01 {
+                return None;
+            }
+            let (nx, ny) = (c.x / c.w, c.y / c.w);
+            Some([(nx * 0.5 + 0.5) * w, (1.0 - (ny * 0.5 + 0.5)) * h])
+        };
+        const RANGE: f32 = 220.0; // metres ahead where the reticle is drawn until real targets set the range
+        let chest = pos + Vec3::new(0.0, 12.0, 0.0);
+        let ahead = |yaw: f32| chest + Vec3::new(yaw.sin(), 0.0, -yaw.cos()) * RANGE;
+        let frame = HudFrame {
+            aim_px: project(ahead(m.aim_yaw)),
+            torso_px: project(ahead(m.torso_yaw)),
+            lead: (m.aim_yaw - m.torso_yaw).abs(),
+            cockpit: matches!(view_mode, View::Drive { cam: CamMode::FirstCockpit }),
+            show_reticle: hud_on && !matches!(view_mode, View::Garage { .. }),
+        };
+        self.hud.draw(gl, w, h, &frame);
     }
 }
