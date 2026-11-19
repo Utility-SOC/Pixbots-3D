@@ -27,11 +27,12 @@ pub enum Action {
     HudColor,
     ThrottleMode,
     AimMode,
+    MouseCapture,
     ToggleStats,
     Quit,
 }
 
-pub const ALL_ACTIONS: [Action; 24] = [
+pub const ALL_ACTIONS: [Action; 25] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -54,6 +55,7 @@ pub const ALL_ACTIONS: [Action; 24] = [
     Action::HudColor,
     Action::ThrottleMode,
     Action::AimMode,
+    Action::MouseCapture,
     Action::ToggleStats,
     Action::Quit,
 ];
@@ -83,6 +85,7 @@ impl Action {
             Action::HudColor => "HUD colour (amber / green)",
             Action::ThrottleMode => "Throttle mode (engine power / direct)",
             Action::AimMode => "Aim mode (free cursor / aim point)",
+            Action::MouseCapture => "Capture / release the mouse",
             Action::ToggleStats => "Toggle stats overlay",
             Action::Quit => "Quit",
         }
@@ -121,6 +124,7 @@ impl Default for Bindings {
                 (Action::HudColor, KeyCode::KeyC),
                 (Action::ThrottleMode, KeyCode::KeyR),
                 (Action::AimMode, KeyCode::KeyV),
+                (Action::MouseCapture, KeyCode::F2),
                 (Action::ToggleStats, KeyCode::F3),
                 (Action::Quit, KeyCode::Escape),
             ],
