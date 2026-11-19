@@ -816,6 +816,27 @@ pub fn bot_eye(build: &Build, chassis: &Chassis) -> [f32; 3] {
     [0.0, (top - ymin) as f32 * HEX_FLAT + HEX_FLAT, 0.0]
 }
 
+/// Barrel tips of the bot's weapon mounts (bot-local metres), where shots leave. Arms' hand rows hang 0.5 m lower, as in the mesh.
+pub fn muzzles(build: &Build, chassis: &Chassis) -> Vec<[f32; 3]> {
+    let (placed, occupied) = fold_layout(build, &chassis.style);
+    let ymin = occupied.iter().map(|c| c[1]).min().unwrap_or(0);
+    let mut out = Vec::new();
+    for (i, part) in build.parts.iter().enumerate() {
+        let hand_y = if matches!(part.slot, BodySlot::LeftArm | BodySlot::RightArm) { placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| c[1]).min() } else { None };
+        for (h, c) in &placed[i] {
+            let Some(t) = part.tiles.iter().find(|t| t.coord == *h) else { continue };
+            if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") {
+                let mut y = (c[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5;
+                if hand_y == Some(c[1]) {
+                    y -= 0.5;
+                }
+                out.push([c[0] as f32 * HEX_FLAT, y, c[2] as f32 * HEX_FLAT - HEX_FLAT * 1.7]); // barrel tip, 3.4 m ahead of the mount's centre
+            }
+        }
+    }
+    out
+}
+
 pub fn build_meshes(build: &Build, chassis: &Chassis, mode: MeshMode) -> Vec<PartMesh> {
     match mode {
         MeshMode::Slab => build.parts.iter().map(|p| build_part(p, chassis)).collect(),

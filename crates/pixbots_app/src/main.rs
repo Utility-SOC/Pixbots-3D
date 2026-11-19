@@ -6,9 +6,11 @@
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
 mod actions;
+mod effects;
 mod hud;
 mod renderer;
 mod stats;
+use effects::Effects;
 use hud::HudTheme;
 
 use actions::{Action, Bindings, HeldActions};
@@ -39,6 +41,10 @@ const DEFAULT_SENS: f32 = 5.0;
 const ZOOM_SENS_DROP: f32 = 0.4;
 
 /// Mouse movement (pixels this tick) to the quantised torso turn the sim receives (milliradians, clamped to the i16 command field).
+fn glam_zero() -> glam::Vec3 {
+    glam::Vec3::ZERO
+}
+
 fn mouse_to_torso(dx: f32, sens: f32) -> i16 {
     (dx * sens).clamp(-30_000.0, 30_000.0) as i16
 }
@@ -57,13 +63,14 @@ struct Args {
     sens: f32,
     cam: u32,
     zoomed: bool,
+    fire: bool,
     hud_theme: HudTheme,
     players: usize,
     ticks: u32,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -79,6 +86,7 @@ fn parse_args() -> Args {
             "--sens" => a.sens = it.next().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_SENS),
             "--cam" => a.cam = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--zoomed" => a.zoomed = true,
+            "--fire" => a.fire = true,
             "--hud" => a.hud_theme = it.next().as_deref().and_then(HudTheme::parse).unwrap_or(HudTheme::Amber),
             "--orbit" => a.orbit = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
@@ -143,6 +151,10 @@ struct App {
     hud_on: bool,
     hud_theme: HudTheme,
     cruise: bool,
+    effects: Effects,
+    cursor_mode: bool,
+    /// Free cursor offset from the screen centre, in pixels (the reticle is locked to this).
+    cursor: [f32; 2],
     torso_lock: bool,
     freecam: bool,
     cam_yaw: f32,
@@ -182,6 +194,7 @@ impl App {
         let start_cam = args.cam;
         let start_zoomed = args.zoomed;
         let start_theme = args.hud_theme;
+        let start_fire = args.fire;
         let world = {
             let mut w = World::new(1, 1);
             if let Some(b) = &build {
@@ -192,6 +205,11 @@ impl App {
                 let m = pixbots3d_core::mobility(mass, cap);
                 println!("[mobility] mass {mass} cubes, torso capacity {cap:.0}, load {:.2} -> speed x{:.2}, accel x{:.2}, turn x{:.2}", mass / cap, m.speed, m.accel, m.turn);
                 w.set_mobility(0, pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn });
+                let mz = pixbots_build::muzzles(b, &chassis);
+                println!("[weapons] {} muzzle(s) from the build's weapon mounts", mz.len());
+                if !mz.is_empty() {
+                    w.set_muzzles(0, mz);
+                }
             }
             w
         };
@@ -199,7 +217,13 @@ impl App {
             args,
             gl: None,
             bindings: Bindings::default(),
-            held: HeldActions::default(),
+            held: {
+                let mut h = HeldActions::default();
+                if start_fire {
+                    h.set(Action::Fire1, true);
+                }
+                h
+            },
             mouse_dx: 0.0,
             mouse_dy: 0.0,
             sens: start_sens,
@@ -209,6 +233,9 @@ impl App {
             hud_on: true,
             hud_theme: start_theme,
             cruise: true,
+            effects: Effects::default(),
+            cursor_mode: true,
+            cursor: [0.0, 0.0],
             torso_lock: false,
             freecam: false,
             cam_yaw: 0.0,
@@ -267,8 +294,27 @@ impl App {
             buttons |= pixbots_sim::command::BTN_TORSO_LOCK;
         }
         let sens = self.sens * (1.0 - ZOOM_SENS_DROP * self.zoom);
-        let torso = if self.freecam || locked { 0 } else { mouse_to_torso(self.mouse_dx, sens) };
-        let pitch = if self.freecam { 0 } else { mouse_to_torso(-self.mouse_dy, sens) };
+        let (mut torso, mut pitch) = (if self.freecam || locked { 0 } else { mouse_to_torso(self.mouse_dx, sens) }, if self.freecam { 0 } else { mouse_to_torso(-self.mouse_dy, sens) });
+        if self.cursor_mode && !self.freecam && !self.garage {
+            // Free cursor: the world ray under the cursor gives the aim. Yaw is sent as an offset from the torso heading, pitch absolute.
+            if let (Some(g), Some(snap)) = (self.gl.as_ref(), self.last_snap.as_ref()) {
+                let c = [g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]];
+                let d = g.scene.cursor_dir(c, g.size);
+                if d != glam_zero() {
+                    let torso_yaw = snap.mechs.first().map(|m| m.torso_yaw).unwrap_or(0.0);
+                    let mut off = d.x.atan2(-d.z) - torso_yaw;
+                    while off > std::f32::consts::PI {
+                        off -= std::f32::consts::TAU;
+                    }
+                    while off < -std::f32::consts::PI {
+                        off += std::f32::consts::TAU;
+                    }
+                    torso = (off * 1000.0).clamp(-3000.0, 3000.0) as i16;
+                    pitch = (d.y.clamp(-1.0, 1.0).asin() * 1000.0) as i16;
+                    buttons |= pixbots_sim::command::BTN_CURSOR;
+                }
+            }
+        }
         self.mouse_dx = 0.0;
         self.mouse_dy = 0.0;
         PlayerCommand {
@@ -348,6 +394,7 @@ impl App {
         let dt = now.duration_since(self.last);
         self.last = now;
         self.stats.push_frame(dt.as_secs_f32() * 1000.0);
+        self.effects.update(dt.as_secs_f32().min(0.1));
         // Smooth zoom toward the target (about 0.1 s).
         let target = if self.zoom_held { 1.0 } else { 0.0 };
         self.zoom += (target - self.zoom) * (dt.as_secs_f32() * 14.0).min(1.0);
@@ -364,7 +411,9 @@ impl App {
             let t0 = Instant::now();
             self.world.tick(&self.cmd_buf);
             self.stats.push_tick(t0.elapsed().as_secs_f32() * 1000.0);
-            self.server.send_snapshot(self.world.snapshot());
+            let snap = self.world.snapshot();
+            self.effects.ingest(&snap);
+            self.server.send_snapshot(snap);
             self.acc -= step;
         }
         // Keep the newest snapshot: frames that run between sim ticks must still draw the scene.
@@ -418,7 +467,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    g.scene.draw(&g.gl, g.size, sn, g.bot.as_ref(), view, self.hud_on, self.zoom, self.hud_theme, self.cruise);
+                    g.scene.draw(&g.gl, g.size, sn, g.bot.as_ref(), view, self.hud_on, self.zoom, self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.garage { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
                 None => (0.0, 0.0),
@@ -523,6 +572,11 @@ impl ApplicationHandler for App {
                                         }
                                         println!("[camera] {}", self.cam.label());
                                     }
+                                    Action::AimMode => {
+                                        self.cursor_mode = !self.cursor_mode;
+                                        self.cursor = [0.0, 0.0];
+                                        println!("[aim] {}", if self.cursor_mode { "free cursor: the reticle follows the mouse, the torso turns toward it" } else { "aim point: the mouse steers the torso directly" });
+                                    }
                                     Action::ThrottleMode => {
                                         self.cruise = !self.cruise;
                                         println!("[throttle] {}", if self.cruise { "engine power: W/S set the speed, X = all stop" } else { "direct: hold W/S" });
@@ -561,6 +615,9 @@ impl ApplicationHandler for App {
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } => {
                 self.zoom_held = state == ElementState::Pressed;
             }
+            WindowEvent::MouseInput { state, button: winit::event::MouseButton::Left, .. } => {
+                self.held.set(Action::Fire1, state == ElementState::Pressed);
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 let lines = match delta {
                     winit::event::MouseScrollDelta::LineDelta(_, y) => y,
@@ -581,6 +638,15 @@ impl ApplicationHandler for App {
         if let DeviceEvent::MouseMotion { delta } = event {
             self.mouse_dx += delta.0 as f32;
             self.mouse_dy += delta.1 as f32;
+            if self.cursor_mode && !self.freecam && !self.garage {
+                // The reticle is locked to the mouse across most of the screen.
+                if let Some(g) = &self.gl {
+                    let gain = (self.sens / DEFAULT_SENS) * (1.0 - ZOOM_SENS_DROP * self.zoom);
+                    let (hx, hy) = (g.size.0 as f32 * 0.42, g.size.1 as f32 * 0.38);
+                    self.cursor[0] = (self.cursor[0] + delta.0 as f32 * gain).clamp(-hx, hx);
+                    self.cursor[1] = (self.cursor[1] + delta.1 as f32 * gain).clamp(-hy, hy);
+                }
+            }
         }
     }
 

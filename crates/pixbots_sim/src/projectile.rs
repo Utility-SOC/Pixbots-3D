@@ -1,0 +1,127 @@
+//! Dummy projectiles (v0): enough to feel shooting. Fixed-capacity pool, swept-segment hit tests each tick against the ground and
+//! the table's pillars, no recoil on the shooter (zero kickback is a design rule). Real weapons (from the hex framework, element
+//! blending, damage) come later; this only proves the loop: fire, travel, impact.
+
+pub const SHOT_SPEED: f32 = 320.0; // m/s
+pub const SHOT_TTL: f32 = 2.2; // s
+pub const MAX_SHOTS: usize = 512;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shot {
+    pub pos: [f32; 3],
+    pub vel: [f32; 3],
+    pub ttl: f32,
+    pub owner: u8,
+}
+
+/// An axis-aligned box obstacle (the scale-reference pillars on the table).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pillar {
+    pub center: [f32; 3],
+    pub half: [f32; 3],
+}
+
+/// The fixed pillar layout (shared by the sim's hit tests and the renderer): a 9 x 5 grid, 100 m by 80 m apart, heights 14..46 m.
+pub fn pillars() -> Vec<Pillar> {
+    let mut v = Vec::new();
+    for ix in -4i32..=4 {
+        for iz in -2i32..=2 {
+            if ix == 0 && iz == 0 {
+                continue;
+            }
+            let h = 14.0 + ((ix * 7 + iz * 13).rem_euclid(5) as f32) * 8.0;
+            v.push(Pillar { center: [ix as f32 * 100.0, h * 0.5, iz as f32 * 80.0], half: [5.0, h * 0.5, 5.0] });
+        }
+    }
+    v
+}
+
+/// Segment p0 -> p1 against a box: entry parameter t in [0, 1], or None.
+pub fn segment_vs_box(p0: [f32; 3], p1: [f32; 3], b: &Pillar) -> Option<f32> {
+    let (mut tmin, mut tmax) = (0.0f32, 1.0f32);
+    for k in 0..3 {
+        let d = p1[k] - p0[k];
+        let (lo, hi) = (b.center[k] - b.half[k], b.center[k] + b.half[k]);
+        if d.abs() < 1e-9 {
+            if p0[k] < lo || p0[k] > hi {
+                return None;
+            }
+        } else {
+            let (mut t0, mut t1) = ((lo - p0[k]) / d, (hi - p0[k]) / d);
+            if t0 > t1 {
+                std::mem::swap(&mut t0, &mut t1);
+            }
+            tmin = tmin.max(t0);
+            tmax = tmax.min(t1);
+            if tmin > tmax {
+                return None;
+            }
+        }
+    }
+    Some(tmin)
+}
+
+/// Advance one shot by `dt`; returns Some(impact position) if it hit something this step.
+pub fn step_shot(s: &mut Shot, dt: f32, pillars: &[Pillar]) -> Option<[f32; 3]> {
+    let p0 = s.pos;
+    let p1 = [p0[0] + s.vel[0] * dt, p0[1] + s.vel[1] * dt, p0[2] + s.vel[2] * dt];
+    let mut best: Option<f32> = None;
+    if p1[1] <= 0.0 && p0[1] > 0.0 {
+        best = Some(p0[1] / (p0[1] - p1[1]));
+    }
+    for b in pillars {
+        // cheap reject: segment bounding box vs pillar footprint
+        if (p0[0].min(p1[0]) > b.center[0] + b.half[0]) || (p0[0].max(p1[0]) < b.center[0] - b.half[0]) {
+            continue;
+        }
+        if (p0[2].min(p1[2]) > b.center[2] + b.half[2]) || (p0[2].max(p1[2]) < b.center[2] - b.half[2]) {
+            continue;
+        }
+        if let Some(t) = segment_vs_box(p0, p1, b) {
+            best = Some(best.map_or(t, |c| c.min(t)));
+        }
+    }
+    s.ttl -= dt;
+    match best {
+        Some(t) => Some([p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t]),
+        None => {
+            s.pos = p1;
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pillar_layout_matches_the_table_grid() {
+        let p = pillars();
+        assert_eq!(p.len(), 9 * 5 - 1);
+        assert!(p.iter().all(|b| b.center[1] > 0.0 && (b.center[1] - b.half[1]).abs() < 1e-4), "pillars stand on the ground");
+    }
+
+    #[test]
+    fn a_shot_hits_the_ground() {
+        let mut s = Shot { pos: [0.0, 2.0, 0.0], vel: [0.0, -300.0, 0.0], ttl: 2.0, owner: 0 }; // 5 m per tick, starts 2 m up
+        let hit = step_shot(&mut s, 1.0 / 60.0, &[]).expect("ground hit");
+        assert!(hit[1].abs() < 1e-3 && hit[0].abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_fast_shot_cannot_tunnel_through_a_pillar() {
+        let b = Pillar { center: [0.0, 10.0, -100.0], half: [5.0, 10.0, 5.0] };
+        // 320 m/s at 60 Hz moves 5.3 m a tick; start so one step straddles the 10 m deep pillar entirely
+        let mut s = Shot { pos: [0.0, 5.0, -90.0], vel: [0.0, 0.0, -2000.0], ttl: 2.0, owner: 0 };
+        let hit = step_shot(&mut s, 1.0 / 60.0, &[b]).expect("swept hit");
+        assert!((hit[2] + 95.0).abs() < 1e-3, "enters the near face at z=-95, got {hit:?}");
+    }
+
+    #[test]
+    fn a_miss_keeps_flying() {
+        let mut s = Shot { pos: [50.0, 5.0, 0.0], vel: [0.0, 0.0, -300.0], ttl: 2.0, owner: 0 };
+        assert!(step_shot(&mut s, 1.0 / 60.0, &pillars()).is_none());
+        assert!(s.pos[2] < 0.0 && s.ttl < 2.0);
+    }
+}

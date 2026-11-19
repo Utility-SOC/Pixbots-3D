@@ -9,6 +9,7 @@
 
 pub mod command;
 pub mod hash;
+pub mod projectile;
 pub mod replay;
 pub mod rng;
 pub mod transport;
@@ -17,4 +18,5 @@ pub mod world;
 pub use command::PlayerCommand;
 pub use replay::ReplayLog;
 pub use rng::SimRng;
+pub use projectile::{pillars, Pillar, Shot};
 pub use world::{MechState, Mobility, Snapshot, World, MAX_SPEED, TICK_HZ};
