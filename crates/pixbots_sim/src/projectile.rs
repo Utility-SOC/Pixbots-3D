@@ -85,10 +85,8 @@ pub fn ray_distance(origin: [f32; 3], dir: [f32; 3], max: f32, pillars: &[Pillar
     best
 }
 
-/// Advance one shot by `dt`; returns Some(impact position) if it hit something this step.
-pub fn step_shot(s: &mut Shot, dt: f32, pillars: &[Pillar]) -> Option<[f32; 3]> {
-    let p0 = s.pos;
-    let p1 = [p0[0] + s.vel[0] * dt, p0[1] + s.vel[1] * dt, p0[2] + s.vel[2] * dt];
+/// Where a segment p0 -> p1 first meets the environment (ground or a pillar): parameter t in 0..=1.
+pub fn env_hit(p0: [f32; 3], p1: [f32; 3], pillars: &[Pillar]) -> Option<f32> {
     let mut best: Option<f32> = None;
     if p1[1] <= 0.0 && p0[1] > 0.0 {
         best = Some(p0[1] / (p0[1] - p1[1]));
@@ -105,8 +103,15 @@ pub fn step_shot(s: &mut Shot, dt: f32, pillars: &[Pillar]) -> Option<[f32; 3]> 
             best = Some(best.map_or(t, |c| c.min(t)));
         }
     }
+    best
+}
+
+/// Advance one shot by `dt` against the environment only; returns Some(impact position) if it hit something this step.
+pub fn step_shot(s: &mut Shot, dt: f32, pillars: &[Pillar]) -> Option<[f32; 3]> {
+    let p0 = s.pos;
+    let p1 = [p0[0] + s.vel[0] * dt, p0[1] + s.vel[1] * dt, p0[2] + s.vel[2] * dt];
     s.ttl -= dt;
-    match best {
+    match env_hit(p0, p1, pillars) {
         Some(t) => Some([p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t]),
         None => {
             s.pos = p1;
