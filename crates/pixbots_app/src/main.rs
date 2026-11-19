@@ -23,7 +23,8 @@ use glutin_winit::{DisplayBuilder, GlWindow};
 use pixbots_sim::command::{BTN_FIRE_1, BTN_FIRE_2, BTN_FIRE_3, BTN_JUMPJET, BTN_BRAKE};
 use pixbots_sim::transport::{local_pair, ClientTransport, LocalClient, LocalServer, ServerTransport};
 use pixbots_sim::{PlayerCommand, World, TICK_HZ};
-use renderer::{CamMode, GpuBot, Renderer, View};
+use renderer::{BotDraw, CamMode, GpuBot, Renderer, View};
+use std::collections::HashSet;
 use stats::FrameStats;
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
@@ -64,6 +65,7 @@ struct Args {
     cam: u32,
     zoomed: bool,
     fire: bool,
+    wave: bool,
     tables: (u32, u32),
     burst: u32,
     span: u32,
@@ -75,7 +77,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, tables: (1, 1), burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, wave: false, tables: (1, 1), burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -92,6 +94,7 @@ fn parse_args() -> Args {
             "--cam" => a.cam = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--zoomed" => a.zoomed = true,
             "--fire" => a.fire = true,
+            "--wave" => a.wave = true,
             "--tables" => {
                 let v = it.next().unwrap_or_default();
                 let mut p = v.split(['x', 'X']);
@@ -145,6 +148,55 @@ fn sim_bench(players: usize, ticks: u32) {
     );
 }
 
+/// The GPU side of one bot in the world: its mesh (rebuilt when cubes are destroyed) and the destroyed cells so far.
+struct BotView {
+    kind: u16,
+    revision: u32,
+    dead: HashSet<[i32; 3]>,
+    gpu: Option<GpuBot>,
+    dirty: bool,
+}
+
+/// Enemy AI settings by stock build: how close it wants to fight, how much it strafes, how well it aims.
+fn ai_for(name: &str) -> pixbots_sim::AiParams {
+    use pixbots_sim::AiParams;
+    match name {
+        "assassin" => AiParams { preferred_range: 60.0, strafe: 0.9, aim_noise: 0.04, burst_on: 30, burst_off: 40 },
+        "pyro" => AiParams { preferred_range: 45.0, strafe: 0.6, aim_noise: 0.05, burst_on: 70, burst_off: 30 },
+        "gunner" => AiParams { preferred_range: 120.0, strafe: 0.4, aim_noise: 0.025, burst_on: 50, burst_off: 50 },
+        "ranger" => AiParams { preferred_range: 230.0, strafe: 0.25, aim_noise: 0.02, burst_on: 25, burst_off: 70 },
+        _ => AiParams { preferred_range: 150.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50 }, // warden and others
+    }
+}
+
+/// The enemy roster: G's stock builds, each a different cube bot (mesh from its build, body, muzzles, mobility, AI).
+fn load_enemies() -> (Vec<pixbots_build::Build>, Vec<pixbots_sim::EnemyTemplate>) {
+    let (mut builds, mut templates) = (Vec::new(), Vec::new());
+    let Ok(home) = std::env::var("HOME") else { return (builds, templates) };
+    let chassis = pixbots_build::Chassis::standard();
+    for name in ["assassin", "gunner", "pyro", "ranger", "warden"] {
+        let path = format!("{home}/pixbots/Pixbots-G/config/demo_builds/{name}.json");
+        let Ok(b) = pixbots_build::load_build(&path) else { continue };
+        let mass = pixbots_build::bot_mass(&b, &chassis) as f32;
+        let torso = b.part(pixbots_build::BodySlot::Torso);
+        let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
+        let m = pixbots3d_core::mobility(mass, cap);
+        let mut muzzles = pixbots_build::muzzles(&b, &chassis);
+        if muzzles.is_empty() {
+            muzzles = vec![[0.0, 12.0, -4.0]];
+        }
+        println!("[enemy] {name}: {} cubes, {} muzzle(s), load {:.2}", mass, muzzles.len(), mass / cap);
+        templates.push(pixbots_sim::EnemyTemplate {
+            spec: pixbots_build::body_spec(&b, &chassis),
+            muzzles,
+            mobility: pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn },
+            ai: ai_for(name),
+        });
+        builds.push(b);
+    }
+    (builds, templates)
+}
+
 struct GlState {
     window: Window,
     surface: Surface<WindowSurface>,
@@ -152,7 +204,6 @@ struct GlState {
     gl: glow::Context,
     renderer: String,
     scene: Renderer,
-    bot: Option<GpuBot>,
     size: (u32, u32),
 }
 
@@ -171,6 +222,9 @@ struct App {
     hud_theme: HudTheme,
     cruise: bool,
     effects: Effects,
+    views: Vec<BotView>,
+    enemy_builds: Vec<pixbots_build::Build>,
+    game_enabled: bool,
     /// The player wants the mouse captured (F2 toggles); `captured` is whether it is grabbed right now (released while unfocused).
     want_capture: bool,
     captured: bool,
@@ -223,6 +277,8 @@ impl App {
         let start_tables = args.tables;
         let start_aim_pitch = args.aim_pitch;
         let start_free = args.free;
+        let (enemy_builds, templates) = load_enemies();
+        let game_enabled = !templates.is_empty();
         let world = {
             let mut w = World::with_layout(1, 1, pixbots_sim::MapLayout::new(start_tables.0, start_tables.1));
             if let Some(b) = &build {
@@ -238,7 +294,9 @@ impl App {
                 if !mz.is_empty() {
                     w.set_muzzles(0, mz);
                 }
+                w.set_body(0, &pixbots_build::body_spec(b, &chassis));
             }
+            w.set_templates(templates);
             w
         };
         Self {
@@ -262,6 +320,9 @@ impl App {
             hud_theme: start_theme,
             cruise: true,
             effects: Effects::default(),
+            views: Vec::new(),
+            enemy_builds,
+            game_enabled,
             want_capture: true,
             captured: false,
             burst_frame: 0,
@@ -297,6 +358,76 @@ impl App {
         }
     }
 
+    /// Enter, or the test option `--wave` which starts wave 1 by itself.
+    fn confirm_bits(&self) -> u32 {
+        let auto = self.args.wave && self.last_snap.as_ref().map(|s| s.game.phase == pixbots_sim::Phase::Ready).unwrap_or(true);
+        if self.held.held(Action::Confirm) || auto {
+            pixbots_sim::command::BTN_CONFIRM
+        } else {
+            0
+        }
+    }
+
+    /// The garage view is shown in the pauses between waves (and by Tab).
+    fn in_garage(&self) -> bool {
+        self.garage || (self.game_enabled && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting).unwrap_or(true))
+    }
+
+    /// Keep one GPU mesh per bot in the snapshot: add new bots, reset when a bot is rebuilt or repaired, and rebuild any mesh whose cubes
+    /// were destroyed since the last frame (destroyed cubes vanish and expose the ones behind).
+    fn sync_views(&mut self) {
+        let Some(snap) = self.last_snap.clone() else { return };
+        while self.views.len() < snap.mechs.len() {
+            let m = &snap.mechs[self.views.len()];
+            self.views.push(BotView { kind: m.kind, revision: m.revision, dead: HashSet::new(), gpu: None, dirty: true });
+        }
+        if self.views.len() > snap.mechs.len() {
+            let extra: Vec<BotView> = self.views.drain(snap.mechs.len()..).collect();
+            if let Some(g) = self.gl.as_ref() {
+                for v in extra {
+                    if let Some(old) = v.gpu {
+                        g.scene.free_bot(&g.gl, old);
+                    }
+                }
+            }
+        }
+        for (i, m) in snap.mechs.iter().enumerate() {
+            let v = &mut self.views[i];
+            if v.kind != m.kind || v.revision != m.revision {
+                v.kind = m.kind;
+                v.revision = m.revision;
+                v.dead.clear();
+                v.dirty = true;
+            }
+        }
+        if self.mode_dirty {
+            self.mode_dirty = false;
+            for v in &mut self.views {
+                v.dirty = true;
+            }
+        }
+        let chassis = pixbots_build::Chassis::standard();
+        let Some(g) = self.gl.as_ref() else { return };
+        for v in self.views.iter_mut().filter(|v| v.dirty) {
+            let build = if v.kind == 0 { self.build.as_ref() } else { self.enemy_builds.get(v.kind as usize - 1) };
+            let Some(b) = build else {
+                v.dirty = false;
+                continue;
+            };
+            let meshes = if v.dead.is_empty() || self.mode == pixbots_build::MeshMode::Slab {
+                pixbots_build::build_meshes(b, &chassis, self.mode)
+            } else {
+                pixbots_build::build_meshes_masked(b, &chassis, &v.dead)
+            };
+            if let Ok(new_bot) = g.scene.upload_bot(&g.gl, &meshes) {
+                if let Some(old) = v.gpu.replace(new_bot) {
+                    g.scene.free_bot(&g.gl, old);
+                }
+            }
+            v.dirty = false;
+        }
+    }
+
     /// Grab and hide the OS cursor (the reticle is the only cursor while playing), or release it. X11 has no relative "locked" grab, so
     /// fall back to confining the cursor to the window; mouse motion comes from raw device deltas either way.
     fn set_capture(&mut self, on: bool) {
@@ -316,11 +447,11 @@ impl App {
 
     fn make_command(&mut self) -> PlayerCommand {
         self.seq += 1;
-        if self.garage {
+        if self.in_garage() {
             // Garage view: the bot stands still and the mouse orbits the camera.
             self.orbit += self.mouse_dx * 0.005 + 0.004; // slow auto-turn so every side of the bot shows
             self.mouse_dx = 0.0;
-            return PlayerCommand { player: 0, seq: self.seq, ..Default::default() };
+            return PlayerCommand { player: 0, seq: self.seq, buttons: self.confirm_bits(), ..Default::default() };
         }
         let h = self.held;
         if self.freecam {
@@ -339,6 +470,7 @@ impl App {
         if self.cruise {
             buttons |= pixbots_sim::command::BTN_CRUISE;
         }
+        buttons |= self.confirm_bits();
         let locked = self.torso_lock;
         if locked {
             buttons |= pixbots_sim::command::BTN_TORSO_LOCK;
@@ -349,7 +481,7 @@ impl App {
             pitch = pitch.saturating_add(self.pending_pitch);
             self.pending_pitch = 0;
         }
-        if self.cursor_mode && !self.freecam && !self.garage {
+        if self.cursor_mode && !self.freecam && !self.in_garage() {
             // Free cursor: the world ray under the cursor gives the aim. Yaw is sent as an offset from the torso heading, pitch absolute.
             if let (Some(g), Some(snap)) = (self.gl.as_ref(), self.last_snap.as_ref()) {
                 let c = [g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]];
@@ -415,18 +547,12 @@ impl App {
         if let Some(b) = &self.build {
             scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::standard());
         }
-        let bot = match &self.build {
-            Some(b) => {
-                let meshes = pixbots_build::build_meshes(b, &pixbots_build::Chassis::standard(), self.mode);
-                let tris: usize = meshes.iter().map(|m| m.verts.len() / 3).sum();
-                println!("[build] '{}' parts={} tiles={} triangles={}", b.name, b.parts.len(), b.tile_count(), tris);
-                Some(scene.upload_bot(&gl, &meshes)?)
-            }
-            None => None,
-        };
+        if let Some(b) = &self.build {
+            println!("[build] '{}' parts={} tiles={}", b.name, b.parts.len(), b.tile_count());
+        }
         let sz = window.inner_size();
         unsafe { gl.viewport(0, 0, sz.width as i32, sz.height as i32) };
-        Ok(GlState { window, surface, ctx, gl, renderer: format!("{renderer} / {version}"), scene, bot, size: (sz.width, sz.height) })
+        Ok(GlState { window, surface, ctx, gl, renderer: format!("{renderer} / {version}"), scene, size: (sz.width, sz.height) })
     }
 
     fn finish(&mut self, el: &ActiveEventLoop) {
@@ -467,6 +593,12 @@ impl App {
             self.stats.push_tick(t0.elapsed().as_secs_f32() * 1000.0);
             let snap = self.world.snapshot();
             self.effects.ingest(&snap);
+            for h in &snap.hits {
+                if let (Some((_, cell)), Some(v)) = (h.destroyed, self.views.get_mut(h.mech as usize)) {
+                    v.dead.insert(cell);
+                    v.dirty = true;
+                }
+            }
             self.server.send_snapshot(snap);
             self.acc -= step;
         }
@@ -476,23 +608,12 @@ impl App {
         }
         let snap = self.last_snap.clone();
 
-        if self.mode_dirty {
-            self.mode_dirty = false;
-            if let (Some(g), Some(b)) = (self.gl.as_mut(), self.build.as_ref()) {
-                let meshes = pixbots_build::build_meshes(b, &pixbots_build::Chassis::standard(), self.mode);
-                println!("[build] style {:?}, triangles={}", self.mode, meshes.iter().map(|m| m.verts.len() / 3).sum::<usize>());
-                if let Ok(new_bot) = g.scene.upload_bot(&g.gl, &meshes) {
-                    if let Some(old) = g.bot.replace(new_bot) {
-                        g.scene.free_bot(&g.gl, old);
-                    }
-                }
-            }
-        }
+        self.sync_views();
         if let Some(g) = &self.gl {
             let aspect = g.size.0 as f32 / g.size.1.max(1) as f32;
             let (x, z) = match &snap {
                 Some(sn) => {
-                    let view = if self.garage {
+                    let view = if self.in_garage() {
                         View::Garage { orbit: self.orbit }
                     } else if self.freecam {
                         View::Free { yaw: self.cam_yaw, pitch: self.cam_pitch, dist: self.cam_dist }
@@ -521,7 +642,8 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    g.scene.draw(&g.gl, g.size, sn, g.bot.as_ref(), view, self.hud_on, self.zoom, self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.garage { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
+                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, is_player: i == 0 }))).collect();
+                    g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on, self.zoom, self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
                 None => (0.0, 0.0),
@@ -595,7 +717,17 @@ impl App {
             if self.show_stats && self.last_title.elapsed() > Duration::from_millis(500) {
                 let ms = self.stats.frame_ms.last().copied().unwrap_or(0.0);
                 let (px, pz) = (x, z);
-                g.window.set_title(&format!("Pixbots-3D | {:.1} fps ({:.1} ms) | pos {:.0},{:.0}", 1000.0 / ms.max(0.001), ms, px, pz));
+                let fps = 1000.0 / ms.max(0.001);
+                let msg = match self.last_snap.as_ref().map(|s| s.game).filter(|_| self.game_enabled) {
+                    Some(gv) => match gv.phase {
+                        pixbots_sim::Phase::Ready => format!("GARAGE - press Enter to start wave 1 (Tab views, mouse orbits)"),
+                        pixbots_sim::Phase::Fighting => format!("WAVE {} | enemies {} | score {}", gv.wave, gv.enemies_left, gv.score),
+                        pixbots_sim::Phase::Cleared => format!("WAVE {} CLEARED | score {} | Enter: wave {}", gv.wave, gv.score, gv.wave + 1),
+                        pixbots_sim::Phase::GameOver => format!("CORE DESTROYED on wave {} | score {} | Enter: restart", gv.wave, gv.score),
+                    },
+                    None => String::new(),
+                };
+                g.window.set_title(&format!("Pixbots-3D | {msg} | {:.0} fps | pos {:.0},{:.0}", fps, px, pz));
                 self.last_title = Instant::now();
             }
         }
@@ -747,7 +879,7 @@ impl ApplicationHandler for App {
         if let DeviceEvent::MouseMotion { delta } = event {
             self.mouse_dx += delta.0 as f32;
             self.mouse_dy += delta.1 as f32;
-            if self.cursor_mode && !self.freecam && !self.garage {
+            if self.cursor_mode && !self.freecam && !self.in_garage() {
                 // The reticle is locked to the mouse across most of the screen.
                 if let Some(g) = &self.gl {
                     let gain = (self.sens / DEFAULT_SENS) * (1.0 - ZOOM_SENS_DROP * self.zoom);

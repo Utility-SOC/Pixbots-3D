@@ -701,10 +701,18 @@ fn module_details(out: &mut Vec<Vertex>, p: [f32; 3], cell: Cell, t: &Tile, occu
     }
 }
 
-fn build_fold(build: &Build, style: &crate::chassis::Style) -> Vec<PartMesh> {
-    let (placed, occupied) = fold_layout(build, style);
-    // Stand the whole bot on the table.
+fn build_fold(build: &Build, style: &crate::chassis::Style, dead_rel: &std::collections::HashSet<Cell>) -> Vec<PartMesh> {
+    let (mut placed, mut occupied) = fold_layout(build, style);
+    // Stand the whole bot on the table (from the intact bot, so damage never changes its height).
     let ymin = occupied.iter().map(|c| c[1]).min().unwrap_or(0);
+    if !dead_rel.is_empty() {
+        // Destroyed cubes (cells as the sim reports them, y measured up from the lowest cube) vanish; their neighbours become exposed.
+        let dead: std::collections::HashSet<Cell> = dead_rel.iter().map(|c| [c[0], c[1] + ymin, c[2]]).collect();
+        for v in placed.iter_mut() {
+            v.retain(|(_, c)| !dead.contains(c));
+        }
+        occupied.retain(|c| !dead.contains(c));
+    }
     let pos = |c: Cell| -> [f32; 3] { [c[0] as f32 * HEX_FLAT, (c[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5, c[2] as f32 * HEX_FLAT] };
     let inset = HEX_FLAT - 0.04;
     let exposed = |c: Cell| -> [bool; 6] {
@@ -866,8 +874,13 @@ pub fn body_spec(build: &Build, chassis: &Chassis) -> pixbots_sim::BodySpec {
 pub fn build_meshes(build: &Build, chassis: &Chassis, mode: MeshMode) -> Vec<PartMesh> {
     match mode {
         MeshMode::Slab => build.parts.iter().map(|p| build_part(p, chassis)).collect(),
-        MeshMode::Fold => build_fold(build, &chassis.style),
+        MeshMode::Fold => build_fold(build, &chassis.style, &std::collections::HashSet::new()),
     }
+}
+
+/// Fold-mode meshes with some cubes destroyed (cells in the sim's lattice: y up from the lowest cube).
+pub fn build_meshes_masked(build: &Build, chassis: &Chassis, dead: &std::collections::HashSet<[i32; 3]>) -> Vec<PartMesh> {
+    build_fold(build, &chassis.style, dead)
 }
 
 #[cfg(test)]
@@ -1095,6 +1108,22 @@ mod tests {
             }
             println!("LAYOUT {:?}: {} cubes, x {}..{} y {}..{} z {}..{}", b.parts[i].slot, v.len(), lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]);
         }
+    }
+
+    #[test]
+    fn destroyed_cubes_disappear_from_the_mesh_and_expose_what_is_behind() {
+        let b = parse_build(r#"{"components":{"1":{"slot_type":1,"valid_hexes":[{"q":0,"r":0},{"q":1,"r":0},{"q":2,"r":0}],"tiles":[]}}}"#).unwrap();
+        let ch = Chassis::standard();
+        let intact: usize = build_meshes(&b, &ch, MeshMode::Fold).iter().map(|m| m.verts.len()).sum();
+        let spec = body_spec(&b, &ch);
+        let first = spec.cubes[0].cell;
+        let mut dead = std::collections::HashSet::new();
+        dead.insert(first);
+        let masked: usize = build_meshes_masked(&b, &ch, &dead).iter().map(|m| m.verts.len()).sum();
+        assert_ne!(intact, masked, "removing a cube changes the mesh");
+        let all: std::collections::HashSet<_> = spec.cubes.iter().map(|c| c.cell).collect();
+        let none: usize = build_meshes_masked(&b, &ch, &all).iter().map(|m| m.verts.len()).sum();
+        assert_eq!(none, 0, "a fully destroyed bot has no geometry left");
     }
 
     #[test]
