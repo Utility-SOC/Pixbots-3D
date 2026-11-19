@@ -42,7 +42,33 @@
     {
       "id": "P1",
       "name": "Garage + 3D bot viewer",
-      "status": "later"
+      "status": "active",
+      "done": [
+        "pixbots_build crate: G loader (loadouts+saves v6), hex->cube fold (tested), attach-at-links layout, vertical limbs, greebled structure cubes, 10 tests incl. real loadout is one face-connected solid",
+        "Garage turntable view (Tab), block style toggle (M), --build NAME|PATH, --garage"
+      ],
+      "todo": [
+        {
+          "who": "claude",
+          "text": "egui hex editor panel + Keys page",
+          "done": false
+        },
+        {
+          "who": "claude",
+          "text": "Role chassis table (2 roles), real tile weights/element tint",
+          "done": false
+        },
+        {
+          "who": "claude",
+          "text": "Cosmetic layer data model (themes, saved per bot)",
+          "done": false
+        },
+        {
+          "who": "you",
+          "text": "Look at the bot: tools Tab (garage/drive), M (cubes/slabs); say what to change",
+          "done": false
+        }
+      ]
     },
     {
       "id": "P2",

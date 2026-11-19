@@ -5,16 +5,21 @@
 use glam::{Mat4, Vec3};
 use glow::HasContext;
 use pixbots_sim::world::{TABLE_HALF_X, TABLE_HALF_Z};
+use pixbots_build::PartMesh;
+use pixbots_build::BodySlot;
 use pixbots_sim::Snapshot;
 
 const VS: &str = r#"#version 330 core
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNormal;
+layout(location=2) in vec3 aColor;
 uniform mat4 uViewProj;
 uniform mat4 uModel;
 out vec3 vN;
 out vec3 vW;
+out vec3 vC;
 void main(){
+    vC = aColor;
     vec4 w = uModel * vec4(aPos, 1.0);
     vW = w.xyz;
     vN = mat3(uModel) * aNormal;
@@ -24,15 +29,16 @@ void main(){
 const FS: &str = r#"#version 330 core
 in vec3 vN;
 in vec3 vW;
+in vec3 vC;
 uniform vec3 uColor;
-uniform int uKind;      // 0 = solid, 1 = floor grid
+uniform int uKind;      // 0 = solid, 1 = floor grid, 2 = per-vertex colour (bot blocks)
 uniform vec3 uCam;
 out vec4 oColor;
 void main(){
     vec3 n = normalize(vN);
     // Fluorescent overhead: strong cool-white key from above, bright ambient, no hard shadows.
     float key = max(dot(n, normalize(vec3(0.15, 1.0, 0.25))), 0.0);
-    vec3 base = uColor;
+    vec3 base = (uKind == 2) ? vC : uColor;
     if (uKind == 1) {
         vec2 g = vW.xz / 20.0;
         vec2 f = abs(fract(g - 0.5) - 0.5) / max(fwidth(g), vec2(0.0001));
@@ -44,6 +50,26 @@ void main(){
     lit = mix(lit, vec3(0.80, 0.88, 0.95), fog * 0.55);
     oColor = vec4(lit, 1.0);
 }"#;
+
+pub struct GpuPart {
+    slot: BodySlot,
+    vao: glow::VertexArray,
+    _vbo: glow::Buffer,
+    count: i32,
+}
+
+/// A bot's blocks, uploaded once (one draw call per body part).
+pub struct GpuBot {
+    parts: Vec<GpuPart>,
+}
+
+#[derive(Clone, Copy)]
+pub enum View {
+    /// Centre-behind-torso drive camera.
+    Drive,
+    /// Garage turntable: bot shown with straight legs and torso, camera orbiting by `orbit` radians.
+    Garage { orbit: f32 },
+}
 
 pub const CLEAR: [f32; 3] = [0.80, 0.88, 0.95];
 
@@ -128,6 +154,35 @@ impl Renderer {
         }
     }
 
+    pub fn upload_bot(&self, gl: &glow::Context, meshes: &[PartMesh]) -> Result<GpuBot, String> {
+        let mut parts = Vec::with_capacity(meshes.len());
+        unsafe {
+            for m in meshes {
+                let vao = gl.create_vertex_array()?;
+                let vbo = gl.create_buffer()?;
+                gl.bind_vertex_array(Some(vao));
+                gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
+                let bytes: &[u8] = std::slice::from_raw_parts(m.verts.as_ptr() as *const u8, m.verts.len() * std::mem::size_of::<pixbots_build::Vertex>());
+                gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STATIC_DRAW);
+                for (loc, off) in [(0u32, 0i32), (1, 12), (2, 24)] {
+                    gl.enable_vertex_attrib_array(loc);
+                    gl.vertex_attrib_pointer_f32(loc, 3, glow::FLOAT, false, 36, off);
+                }
+                parts.push(GpuPart { slot: m.slot, vao, _vbo: vbo, count: m.verts.len() as i32 });
+            }
+        }
+        Ok(GpuBot { parts })
+    }
+
+    pub fn free_bot(&self, gl: &glow::Context, bot: GpuBot) {
+        unsafe {
+            for p in bot.parts {
+                gl.delete_vertex_array(p.vao);
+                gl.delete_buffer(p._vbo);
+            }
+        }
+    }
+
     unsafe fn draw_box(&self, gl: &glow::Context, model: Mat4, color: [f32; 3], kind: i32) {
         gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
         gl.uniform_3_f32(self.u_color.as_ref(), color[0], color[1], color[2]);
@@ -136,13 +191,25 @@ impl Renderer {
     }
 
     /// Draw the scene for the local player (mech 0) from a centre-behind-torso camera.
-    pub fn draw(&self, gl: &glow::Context, aspect: f32, snap: &Snapshot) {
+    pub fn draw(&self, gl: &glow::Context, aspect: f32, snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View) {
         let Some(m) = snap.mechs.first() else { return };
         let pos = Vec3::new(m.pos[0], 0.0, m.pos[2]);
-        let torso_rot = Mat4::from_rotation_y(-m.torso_yaw);
-        let leg_rot = Mat4::from_rotation_y(-m.leg_yaw);
-        let eye = pos + torso_rot.transform_vector3(Vec3::new(0.0, 22.0, 38.0));
-        let target = pos + Vec3::new(0.0, 6.0, 0.0) + torso_rot.transform_vector3(Vec3::new(0.0, 0.0, -40.0));
+        let (torso_yaw, leg_yaw) = match view_mode {
+            View::Drive => (m.torso_yaw, m.leg_yaw),
+            View::Garage { .. } => (0.0, 0.0),
+        };
+        let torso_rot = Mat4::from_rotation_y(-torso_yaw);
+        let leg_rot = Mat4::from_rotation_y(-leg_yaw);
+        let (eye, target) = match view_mode {
+            View::Drive => (
+                pos + torso_rot.transform_vector3(Vec3::new(0.0, 26.0, 44.0)),
+                pos + Vec3::new(0.0, 7.0, 0.0) + torso_rot.transform_vector3(Vec3::new(0.0, 0.0, -40.0)),
+            ),
+            View::Garage { orbit } => (
+                pos + Mat4::from_rotation_y(-orbit).transform_vector3(Vec3::new(0.0, 15.0, 42.0)),
+                pos + Vec3::new(0.0, 10.0, 0.0),
+            ),
+        };
         let view = glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         let proj = glam::camera::rh::proj::opengl::perspective(65f32.to_radians(), aspect.max(0.1), 1.0, 3000.0);
         let vp = proj * view;
@@ -172,17 +239,23 @@ impl Renderer {
                 }
             }
 
-            // The mech (about 11 m tall): legs follow leg_yaw, torso and arms follow torso_yaw.
+            // The mech: the real hex-block bot when one is loaded, else the placeholder boxes.
             let base = Mat4::from_translation(pos);
             let legs = base * leg_rot;
-            for sx in [-3.0f32, 3.0] {
-                self.draw_box(gl, legs * Mat4::from_translation(Vec3::new(sx, 3.0, 0.0)) * Mat4::from_scale(Vec3::new(2.6, 6.0, 4.0)), [0.28, 0.34, 0.44], 0);
-            }
             let torso = base * torso_rot;
-            self.draw_box(gl, torso * Mat4::from_translation(Vec3::new(0.0, 8.5, 0.0)) * Mat4::from_scale(Vec3::new(8.0, 5.0, 6.0)), [0.86, 0.45, 0.16], 0);
-            self.draw_box(gl, torso * Mat4::from_translation(Vec3::new(0.0, 11.6, -0.5)) * Mat4::from_scale(Vec3::new(3.0, 1.8, 3.0)), [0.30, 0.32, 0.36], 0);
-            for sx in [-5.5f32, 5.5] {
-                self.draw_box(gl, torso * Mat4::from_translation(Vec3::new(sx, 8.8, -4.0)) * Mat4::from_scale(Vec3::new(2.0, 2.0, 9.0)), [0.40, 0.42, 0.46], 0);
+            if let Some(b) = bot {
+                for part in &b.parts {
+                    let model = if part.slot.is_leg() { legs } else { torso };
+                    gl.bind_vertex_array(Some(part.vao));
+                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
+                    gl.uniform_1_i32(self.u_kind.as_ref(), 2);
+                    gl.draw_arrays(glow::TRIANGLES, 0, part.count);
+                }
+            } else {
+                for sx in [-3.0f32, 3.0] {
+                    self.draw_box(gl, legs * Mat4::from_translation(Vec3::new(sx, 3.0, 0.0)) * Mat4::from_scale(Vec3::new(2.6, 6.0, 4.0)), [0.28, 0.34, 0.44], 0);
+                }
+                self.draw_box(gl, torso * Mat4::from_translation(Vec3::new(0.0, 8.5, 0.0)) * Mat4::from_scale(Vec3::new(8.0, 5.0, 6.0)), [0.86, 0.45, 0.16], 0);
             }
         }
     }

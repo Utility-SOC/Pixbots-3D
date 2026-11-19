@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/pixbots_sim", "crates/pixbots_app"]
+members = ["crates/pixbots_sim", "crates/pixbots_build", "crates/pixbots_app"]
 
 [workspace.package]
 edition = "2021"
