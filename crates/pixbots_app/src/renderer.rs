@@ -4,9 +4,10 @@
 
 use crate::effects::Effects;
 use glam::{Mat4, Vec3};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use glow::HasContext;
 use pixbots_sim::world::{TABLE_HALF_X, TABLE_HALF_Z};
+use pixbots_sim::MAX_WEAPON_RANGE;
 use crate::hud::{Hud, HudFrame, HudTheme};
 use pixbots_build::PartMesh;
 use pixbots_build::BodySlot;
@@ -113,6 +114,9 @@ pub enum View {
 }
 
 /// Main camera vertical field of view, and the zoom window's (about 4x magnification).
+/// Draw distance: everything within this of the camera is drawn (pillars, shots, effects), so projectiles stay visible for their whole
+/// flight to the weapon's maximum range, with margin. The far plane is derived from this and the map size.
+pub const VIEW_DISTANCE: f32 = MAX_WEAPON_RANGE * 1.6;
 pub const MAIN_FOV: f32 = 65.0;
 pub const INSET_FOV: f32 = 16.0;
 
@@ -129,7 +133,8 @@ pub struct Renderer {
     u_kind: Option<glow::UniformLocation>,
     u_cam: Option<glow::UniformLocation>,
     hud: Hud,
-    pillars: Vec<Pillar>,
+    pillars: RefCell<Vec<Pillar>>,
+    extents: Cell<[f32; 2]>,
     /// Last frame's camera, for turning a cursor position into a world ray.
     last_vp: Cell<Mat4>,
     last_eye: Cell<Vec3>,
@@ -199,7 +204,8 @@ impl Renderer {
                 u_kind: gl.get_uniform_location(prog, "uKind"),
                 u_cam: gl.get_uniform_location(prog, "uCam"),
                 hud: Hud::new(gl)?,
-                pillars: pixbots_sim::pillars(),
+                pillars: RefCell::new(pixbots_sim::pillars(1, 1)),
+                extents: Cell::new([TABLE_HALF_X, TABLE_HALF_Z]),
                 last_vp: Cell::new(Mat4::IDENTITY),
                 last_eye: Cell::new(Vec3::ZERO),
                 eye_local: [0.0, 22.0, -6.0],
@@ -249,6 +255,12 @@ impl Renderer {
 
     /// Draw the scene for the local player (mech 0) from a centre-behind-torso camera.
 
+    /// Far plane for a map of half-extents `e`: the draw distance with margin, or the whole map's diagonal if that is larger.
+    fn far_plane(e: [f32; 2]) -> f32 {
+        let diag = 2.0 * (e[0] * e[0] + e[1] * e[1]).sqrt();
+        (VIEW_DISTANCE * 2.5).max(diag * 1.2)
+    }
+
     /// World direction under a cursor at screen position `px` (pixels, origin top-left) for the given camera.
     fn cursor_dir_for(&self, px: [f32; 2], size: (f32, f32), vp: &Mat4, eye: Vec3) -> Vec3 {
         let (nx, ny) = (px[0] / size.0 * 2.0 - 1.0, 1.0 - px[1] / size.1 * 2.0);
@@ -263,7 +275,7 @@ impl Renderer {
     }
 
     /// One full scene pass (clear, floor, pillars, the bot) with the given view-projection; used for the main view and the zoom window.
-    fn draw_scene(&self, gl: &glow::Context, vp: &Mat4, eye: Vec3, pos: Vec3, leg_rot: Mat4, torso_rot: Mat4, bot: Option<&GpuBot>, hide_body: bool, shots: &[Shot], fx: &Effects) {
+    fn draw_scene(&self, gl: &glow::Context, vp: &Mat4, eye: Vec3, pos: Vec3, leg_rot: Mat4, torso_rot: Mat4, bot: Option<&GpuBot>, hide_body: bool, shots: &[Shot], fx: &Effects, extents: [f32; 2]) {
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
@@ -274,12 +286,26 @@ impl Renderer {
             gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
             gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
 
-            // The table: 8 ft x 4 ft = 975 x 488 m, neoprene-mat green-grey with a 20 m grid.
-            let floor = Mat4::from_translation(Vec3::new(0.0, -0.5, 0.0)) * Mat4::from_scale(Vec3::new(TABLE_HALF_X * 2.0, 1.0, TABLE_HALF_Z * 2.0));
-            self.draw_box(gl, floor, [0.50, 0.58, 0.55], 1);
+            // The tables: each 8 ft x 4 ft (975 x 488 m), neoprene-mat green-grey with a 20 m grid, pushed together with a visible seam over a
+            // dark underlay (a 1 x 1 map is a single table).
+            let (tx, tz) = ((extents[0] / TABLE_HALF_X).round().max(1.0) as i32, (extents[1] / TABLE_HALF_Z).round().max(1.0) as i32);
+            self.draw_box(gl, Mat4::from_translation(Vec3::new(0.0, -1.3, 0.0)) * Mat4::from_scale(Vec3::new(extents[0] * 2.0 + 4.0, 1.0, extents[1] * 2.0 + 4.0)), [0.16, 0.18, 0.20], 0);
+            for ix in 0..tx {
+                for iz in 0..tz {
+                    let cx = (ix as f32 - (tx - 1) as f32 * 0.5) * TABLE_HALF_X * 2.0;
+                    let cz = (iz as f32 - (tz - 1) as f32 * 0.5) * TABLE_HALF_Z * 2.0;
+                    let floor = Mat4::from_translation(Vec3::new(cx, -0.5, cz)) * Mat4::from_scale(Vec3::new(TABLE_HALF_X * 2.0 - 1.2, 1.0, TABLE_HALF_Z * 2.0 - 1.2));
+                    self.draw_box(gl, floor, [0.50, 0.58, 0.55], 1);
+                }
+            }
 
-            // Pillars: scale references and the shot-blocking obstacles (layout shared with the sim).
-            for p in &self.pillars {
+            // Pillars: scale references and the shot-blocking obstacles (layout shared with the sim); distance-culled.
+            let cull2 = (VIEW_DISTANCE + 20.0) * (VIEW_DISTANCE + 20.0);
+            for p in self.pillars.borrow().iter() {
+                let (dx, dz) = (p.center[0] - eye.x, p.center[2] - eye.z);
+                if dx * dx + dz * dz > cull2 {
+                    continue;
+                }
                 let t = Mat4::from_translation(Vec3::from(p.center)) * Mat4::from_scale(Vec3::new(p.half[0] * 2.0, p.half[1] * 2.0, p.half[2] * 2.0));
                 self.draw_box(gl, t, [0.72, 0.66, 0.58], 0);
             }
@@ -308,7 +334,12 @@ impl Renderer {
             // Shots (stretched tracers along their velocity), muzzle flashes and impact sparks: unlit, cosmetic.
             // The bot's part meshes left their own vertex array bound: rebind the unit cube before drawing boxes again.
             gl.bind_vertex_array(Some(self.vao));
+            let fx_cull2 = VIEW_DISTANCE * VIEW_DISTANCE;
+            let near = |p: [f32; 3]| (p[0] - eye.x).powi(2) + (p[1] - eye.y).powi(2) + (p[2] - eye.z).powi(2) <= fx_cull2;
             for sh in shots {
+                if !near(sh.pos) {
+                    continue;
+                }
                 let v = Vec3::from(sh.vel);
                 let dir = v.normalize_or_zero();
                 if dir == Vec3::ZERO {
@@ -319,11 +350,11 @@ impl Renderer {
                 let m = Mat4::from_translation(centre) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(0.45, 0.45, len));
                 self.draw_box(gl, m, [1.0, 0.86, 0.45], 3);
             }
-            for f in &fx.flashes {
+            for f in fx.flashes.iter().filter(|f| near(f.pos)) {
                 let sc = f.size * Effects::flash_scale(f);
                 self.draw_box(gl, Mat4::from_translation(Vec3::from(f.pos)) * Mat4::from_scale(Vec3::splat(sc)), [1.0, 0.75, 0.30], 3);
             }
-            for sp in &fx.sparks {
+            for sp in fx.sparks.iter().filter(|sp| near(sp.pos)) {
                 let sc = 0.6 * Effects::spark_scale(sp);
                 self.draw_box(gl, Mat4::from_translation(Vec3::from(sp.pos)) * Mat4::from_scale(Vec3::splat(sc)), [1.0, 0.62, 0.22], 3);
             }
@@ -333,6 +364,13 @@ impl Renderer {
     pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View, hud_on: bool, zoom: f32, theme: HudTheme, cruise: bool, fx: &Effects, cursor: Option<[f32; 2]>) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let Some(m) = snap.mechs.first() else { return };
+        if self.extents.get() != snap.extents {
+            // The map changed size: rebuild the pillar grid from the layout (tables are TABLE_HALF_X x TABLE_HALF_Z each).
+            self.extents.set(snap.extents);
+            let (tx, tz) = ((snap.extents[0] / TABLE_HALF_X).round().max(1.0) as u32, (snap.extents[1] / TABLE_HALF_Z).round().max(1.0) as u32);
+            *self.pillars.borrow_mut() = pixbots_sim::pillars(tx, tz);
+        }
+        let far = Self::far_plane(snap.extents);
         let pos = Vec3::new(m.pos[0], 0.0, m.pos[2]);
         let (torso_yaw, leg_yaw) = match view_mode {
             View::Drive { .. } | View::Free { .. } => (m.torso_yaw, m.leg_yaw),
@@ -371,12 +409,12 @@ impl Renderer {
             ),
         };
         let view = glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
-        let proj = glam::camera::rh::proj::opengl::perspective(MAIN_FOV.to_radians(), aspect.max(0.1), 1.0, 3000.0);
+        let proj = glam::camera::rh::proj::opengl::perspective(MAIN_FOV.to_radians(), aspect.max(0.1), 1.0, far);
         let vp = proj * view;
         let first_person = matches!(view_mode, View::Drive { cam } if cam.is_first_person());
         self.last_vp.set(vp);
         self.last_eye.set(eye);
-        self.draw_scene(gl, &vp, eye, pos, leg_rot, torso_rot, bot, first_person, &snap.shots, fx);
+        self.draw_scene(gl, &vp, eye, pos, leg_rot, torso_rot, bot, first_person, &snap.shots, fx, snap.extents);
 
         let (w, h) = (size.0 as f32, size.1 as f32);
         let project = |p: Vec3| -> Option<[f32; 2]> {
@@ -410,7 +448,7 @@ impl Renderer {
                 let ix = (a[0] - iw * 0.5).clamp(0.01 * w, w - iw - 0.01 * w);
                 let iy_top = (a[1] - ih * 0.5).clamp(0.01 * h, h - ih - 0.01 * h);
                 let iview = glam::camera::rh::view::look_at_mat4(eye, aim_world, Vec3::Y);
-                let iproj = glam::camera::rh::proj::opengl::perspective(INSET_FOV.to_radians(), iw / ih, 1.0, 3000.0);
+                let iproj = glam::camera::rh::proj::opengl::perspective(INSET_FOV.to_radians(), iw / ih, 1.0, far);
                 let ivp = iproj * iview;
                 unsafe {
                     let (vx, vy) = (ix as i32, (h - iy_top - ih) as i32);
@@ -418,7 +456,7 @@ impl Renderer {
                     gl.scissor(vx, vy, iw as i32, ih as i32);
                     gl.viewport(vx, vy, iw as i32, ih as i32);
                 }
-                self.draw_scene(gl, &ivp, eye, pos, leg_rot, torso_rot, bot, first_person, &snap.shots, fx);
+                self.draw_scene(gl, &ivp, eye, pos, leg_rot, torso_rot, bot, first_person, &snap.shots, fx, snap.extents);
                 unsafe {
                     gl.disable(glow::SCISSOR_TEST);
                     gl.viewport(0, 0, size.0 as i32, size.1 as i32);

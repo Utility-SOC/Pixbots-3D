@@ -18,5 +18,5 @@ pub mod world;
 pub use command::PlayerCommand;
 pub use replay::ReplayLog;
 pub use rng::SimRng;
-pub use projectile::{pillars, ray_distance, Pillar, Shot};
-pub use world::{MechState, Mobility, Snapshot, World, MAX_SPEED, TICK_HZ};
+pub use projectile::{pillars, ray_distance, Pillar, Shot, MAX_WEAPON_RANGE};
+pub use world::{MapLayout, MechState, Mobility, Snapshot, World, MAX_SPEED, TICK_HZ};

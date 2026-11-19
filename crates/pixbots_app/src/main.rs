@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -64,6 +64,7 @@ struct Args {
     cam: u32,
     zoomed: bool,
     fire: bool,
+    tables: (u32, u32),
     burst: u32,
     span: u32,
     free: Option<[f32; 3]>,
@@ -74,7 +75,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, tables: (1, 1), burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -91,6 +92,11 @@ fn parse_args() -> Args {
             "--cam" => a.cam = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--zoomed" => a.zoomed = true,
             "--fire" => a.fire = true,
+            "--tables" => {
+                let v = it.next().unwrap_or_default();
+                let mut p = v.split(['x', 'X']);
+                a.tables = (p.next().and_then(|x| x.parse().ok()).unwrap_or(1), p.next().and_then(|x| x.parse().ok()).unwrap_or(1));
+            }
             "--burst" => a.burst = it.next().and_then(|v| v.parse().ok()).unwrap_or(3),
             "--span" => a.span = it.next().and_then(|v| v.parse().ok()).unwrap_or(15),
             "--free" => {
@@ -211,10 +217,11 @@ impl App {
         let start_zoomed = args.zoomed;
         let start_theme = args.hud_theme;
         let start_fire = args.fire;
+        let start_tables = args.tables;
         let start_aim_pitch = args.aim_pitch;
         let start_free = args.free;
         let world = {
-            let mut w = World::new(1, 1);
+            let mut w = World::with_layout(1, 1, pixbots_sim::MapLayout::new(start_tables.0, start_tables.1));
             if let Some(b) = &build {
                 let chassis = pixbots_build::Chassis::standard();
                 let mass = pixbots_build::bot_mass(b, &chassis) as f32;

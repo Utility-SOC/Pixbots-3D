@@ -2,7 +2,7 @@
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
 use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_TORSO_LOCK};
-use crate::projectile::{pillars, ray_distance, step_shot, Pillar, Shot, MAX_SHOTS, SHOT_SPEED, SHOT_TTL};
+use crate::projectile::{pillars, ray_distance, step_shot, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_SPEED, SHOT_TTL};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
 
@@ -29,12 +29,32 @@ const PITCH_RATE_SCALE: f32 = 0.8;
 /// Dummy weapon: one volley (all muzzles) every FIRE_INTERVAL seconds while the fire button is held; shots converge on the aim point.
 const FIRE_INTERVAL: f32 = 0.16;
 /// Shots converge where the aim ray hits something (so the reticle shows where they land at any range). Closer than MIN_CONVERGE the barrels
-/// would have to cross, so they converge at MIN_CONVERGE instead; with nothing hit they converge at MAX_CONVERGE, beyond shot range (no crossing).
+/// would have to cross, so they converge at MIN_CONVERGE instead; with nothing hit they converge at MAX_CONVERGE = the weapon's maximum range, where the shots expire (no crossing before that).
 const MIN_CONVERGE: f32 = 25.0;
-const MAX_CONVERGE: f32 = 900.0;
+const MAX_CONVERGE: f32 = MAX_WEAPON_RANGE;
 /// Table 8 ft x 4 ft = 2438 x 1219 mm = ~975 x 488 m.
 pub const TABLE_HALF_X: f32 = 487.5;
 pub const TABLE_HALF_Z: f32 = 243.8;
+
+/// The map: `tables_x` x `tables_z` tables pushed together (1 x 1 is a single 8 ft x 4 ft table; later maps can be three or four tables).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MapLayout {
+    pub tables_x: u32,
+    pub tables_z: u32,
+}
+
+impl MapLayout {
+    pub const SINGLE: MapLayout = MapLayout { tables_x: 1, tables_z: 1 };
+
+    pub fn new(tables_x: u32, tables_z: u32) -> MapLayout {
+        MapLayout { tables_x: tables_x.clamp(1, 8), tables_z: tables_z.clamp(1, 8) }
+    }
+
+    /// Half the playable size in metres: x, z.
+    pub fn half_extents(&self) -> [f32; 2] {
+        [TABLE_HALF_X * self.tables_x as f32, TABLE_HALF_Z * self.tables_z as f32]
+    }
+}
 
 /// Scales on the base movement constants (1.0 = unencumbered). Set once per bot from its build (weight vs torso capacity).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,6 +98,8 @@ pub struct Snapshot {
     pub shots: Vec<Shot>,
     pub flashes: Vec<[f32; 3]>,
     pub impacts: Vec<[f32; 3]>,
+    /// Half the playable size (x, z) in metres, for the renderer's floor, culling and far plane.
+    pub extents: [f32; 2],
 }
 
 pub struct World {
@@ -91,6 +113,7 @@ pub struct World {
     /// Muzzle positions per mech in bot-local metres (set from the build's weapon mounts).
     muzzles: Vec<Vec<[f32; 3]>>,
     pillars: Vec<Pillar>,
+    layout: MapLayout,
     flashes: Vec<[f32; 3]>,
     impacts: Vec<[f32; 3]>,
     /// Last sequence number applied per player, for ordering checks.
@@ -111,11 +134,15 @@ fn chase(angle: &mut f32, vel: &mut f32, aim: f32, max_rate: f32, acc: f32) {
 
 impl World {
     pub fn new(seed: u64, players: usize) -> Self {
+        Self::with_layout(seed, players, MapLayout::SINGLE)
+    }
+
+    pub fn with_layout(seed: u64, players: usize, layout: MapLayout) -> Self {
         let mut mechs = Vec::with_capacity(players);
         for i in 0..players {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, ..Default::default() });
         }
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0], [6.0, 14.0, -6.0]]; players], pillars: pillars(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0], [6.0, 14.0, -6.0]]; players], pillars: pillars(layout.tables_x, layout.tables_z), layout, flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -286,12 +313,13 @@ impl World {
             let max = ACCEL * mob.accel * DT;
             m.vel[k] += d.clamp(-max, max);
         }
-        m.pos[0] = (m.pos[0] + m.vel[0] * DT).clamp(-TABLE_HALF_X, TABLE_HALF_X);
-        m.pos[2] = (m.pos[2] + m.vel[1] * DT).clamp(-TABLE_HALF_Z, TABLE_HALF_Z);
+        let half = self.layout.half_extents();
+        m.pos[0] = (m.pos[0] + m.vel[0] * DT).clamp(-half[0], half[0]);
+        m.pos[2] = (m.pos[2] + m.vel[1] * DT).clamp(-half[1], half[1]);
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), extents: self.layout.half_extents() }
     }
 
     /// Hash of every piece of sim state (stable order).
@@ -566,7 +594,18 @@ mod tests {
                 }
             }
         }
-        assert!((w.mechs()[0].aim_range - 900.0).abs() < 1.0, "no hit converges beyond shot range");
+        assert!((w.mechs()[0].aim_range - MAX_WEAPON_RANGE).abs() < 1.0, "no hit converges at the weapon's maximum range");
+    }
+
+    #[test]
+    fn a_bigger_map_has_bigger_extents_and_the_bot_can_roam_it() {
+        let mut w = World::with_layout(1, 1, MapLayout::new(2, 2));
+        assert_eq!(w.snapshot().extents, [TABLE_HALF_X * 2.0, TABLE_HALF_Z * 2.0]);
+        for s in 1..=60 * 60u32 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }]); // a minute at full throttle
+        }
+        assert!(w.mechs()[0].pos[2] < -TABLE_HALF_Z - 10.0, "can drive past a single table's edge: {}", w.mechs()[0].pos[2]);
+        assert_eq!(MapLayout::new(0, 99), MapLayout { tables_x: 1, tables_z: 8 });
     }
 
     #[test]
