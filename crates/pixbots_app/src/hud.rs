@@ -158,6 +158,15 @@ impl Batch {
     }
 }
 
+/// The run status shown while fighting: your core integrity, the wave, enemies left and the score.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GameHud {
+    pub wave: u32,
+    pub enemies: u32,
+    pub score: u32,
+    pub integrity: f32,
+}
+
 /// What the HUD needs each frame (screen-space points are `None` when behind the camera).
 pub struct HudFrame {
     pub aim_px: Option<[f32; 2]>,
@@ -173,6 +182,7 @@ pub struct HudFrame {
     pub theme: HudTheme,
     /// Engine-power gauge: (lever setting, actual signed speed as a fraction of top speed), both -0.4..1. None when not in cruise mode.
     pub gauge: Option<(f32, f32)>,
+    pub game: Option<GameHud>,
 }
 
 impl Hud {
@@ -260,6 +270,37 @@ impl Hud {
             cross.line(cx, cy - 14.0, cx, cy - 4.0, 1.0);
             cross.line(cx, cy + 4.0, cx, cy + 14.0, 1.0);
             self.flush(gl, &cross, with(acc, 0.85));
+        }
+        if let (true, Some(g)) = (f.show_reticle, f.game) {
+            // Integrity bar (top left): a hairline frame with a fill that turns red when the core is in danger.
+            let mut frame = Batch::new(w, h);
+            let (bx, by, bw, bh) = (24.0, 24.0, 230.0, 9.0);
+            frame.line(bx, by, bx + bw, by, 1.0);
+            frame.line(bx, by + bh, bx + bw, by + bh, 1.0);
+            frame.line(bx, by, bx, by + bh, 1.0);
+            frame.line(bx + bw, by, bx + bw, by + bh, 1.0);
+            self.flush(gl, &frame, with(acc, 0.7));
+            let mut fill = Batch::new(w, h);
+            fill.rect(bx + 2.0, by + 2.0, (bw - 4.0) * g.integrity.clamp(0.0, 1.0), bh - 4.0);
+            self.flush(gl, &fill, if g.integrity < 0.35 { [1.0, 0.30, 0.25, 0.85] } else { with(acc, 0.5) });
+            // Wave number (top centre, large), enemies left under it with a small marker, score (top right).
+            let digit_w = |h: f32, n: u32| -> f32 { n.to_string().len() as f32 * (h * 0.85) - h * 0.35 };
+            let mut wave = Batch::new(w, h);
+            let wh = 26.0;
+            wave.number(w * 0.5 - digit_w(wh, g.wave) * 0.5, 16.0, wh, g.wave as i32, 1.0);
+            self.flush(gl, &wave, with(acc, 0.9));
+            let mut en = Batch::new(w, h);
+            let eh = 14.0;
+            let ex = w * 0.5 - digit_w(eh, g.enemies) * 0.5 + 8.0;
+            en.number(ex, 56.0, eh, g.enemies as i32, 1.0);
+            self.flush(gl, &en, with(sec, 0.9));
+            let mut marker = Batch::new(w, h);
+            marker.rect(ex - 16.0, 59.0, 7.0, 7.0);
+            self.flush(gl, &marker, [1.0, 0.35, 0.30, 0.9]);
+            let mut sc = Batch::new(w, h);
+            let sh = 16.0;
+            sc.number(w - 24.0 - digit_w(sh, g.score), 20.0, sh, g.score as i32, 1.0);
+            self.flush(gl, &sc, with(acc, 0.75));
         }
         if let (true, Some((lever, speed))) = (f.show_reticle, f.gauge) {
             // Hairline throttle gauge, bottom left: the filled bar is the engine-power setting from the zero line, the long tick is actual speed.

@@ -22,3 +22,12 @@ warden) loaded through our pipeline; a run is wave survival on the map with the 
 
 ## Out of scope for M1 (later)
 Real weapons from the hex framework and elements (radiation etc.), heat, the egui garage editor, sound, bosses, rivals, shop.
+
+## Status (2026-11-19)
+- Step 1 bodies and damage: DONE in the sim (cube hit points, shots hit the first living cube, bot death, no friendly fire; 6 body tests + combat tests).
+- Step 2 enemy AI: DONE (deterministic controller emitting ordinary commands; closes in, holds range, strafes, aims with noise, fires in bursts; end-to-end test).
+- Step 3 rendering: DONE (many bots, per-bot meshes rebuilt as cubes are destroyed, debris and hit sparks, wreck tint).
+- Step 4 wave director: DONE in the sim (Ready -> Fighting -> Cleared -> GameOver, scoring, repair, restart) with the garage view between waves, game HUD (integrity bar, wave, enemies, score) and window-title messages.
+- Step 5 map rectangles (L shapes): not yet (grid maps work: --tables NxM).
+- Step 6 perf: wave 1 with 3 enemies: 307 fps, p95 4.4 ms on the HD 4000 (no vsync); needs a heavy-wave bench (12 enemies, many shots).
+- Known gaps: pillars and bots do not block movement yet; no sound; weapons are dummy shots (22 damage per cube hit); no real UI text (status is in the window title); no shield bubbles (design recorded).

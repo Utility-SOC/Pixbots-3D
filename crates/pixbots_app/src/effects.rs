@@ -6,11 +6,20 @@ use pixbots_sim::Snapshot;
 const FLASH_LIFE: f32 = 0.07;
 const SPARK_LIFE: f32 = 0.35;
 const GRAVITY: f32 = 60.0;
+const DEBRIS_LIFE: f32 = 1.4;
 
 pub struct Spark {
     pub pos: [f32; 3],
     pub vel: [f32; 3],
     pub age: f32,
+}
+
+/// A chunk of a destroyed cube, tumbling away under gravity.
+pub struct Debris {
+    pub pos: [f32; 3],
+    pub vel: [f32; 3],
+    pub age: f32,
+    pub size: f32,
 }
 
 pub struct Flash {
@@ -23,6 +32,7 @@ pub struct Flash {
 pub struct Effects {
     pub sparks: Vec<Spark>,
     pub flashes: Vec<Flash>,
+    pub debris: Vec<Debris>,
 }
 
 /// Small deterministic hash -> [0, 1).
@@ -49,6 +59,28 @@ impl Effects {
                 self.sparks.push(Spark { pos: *p, vel: [ang.cos() * speed * (1.0 - up * 0.5), up * speed, ang.sin() * speed * (1.0 - up * 0.5)], age: 0.0 });
             }
         }
+        for h in &snap.hits {
+            // a shot landing on a bot: a small flash and sparks; a destroyed cube also throws chunks
+            self.flashes.push(Flash { pos: h.pos, age: 0.0, size: 3.0 });
+            for k in 0..6u32 {
+                let (u, v, sp) = (hash01(h.pos[0], h.pos[2], k * 5 + 1), hash01(h.pos[2], h.pos[1], k * 5 + 2), hash01(h.pos[1], h.pos[0], k * 5 + 3));
+                let ang = u * std::f32::consts::TAU;
+                let speed = 20.0 + 40.0 * sp;
+                self.sparks.push(Spark { pos: h.pos, vel: [ang.cos() * speed, (0.2 + v) * speed, ang.sin() * speed], age: 0.0 });
+            }
+            if h.destroyed.is_some() {
+                for k in 0..7u32 {
+                    let (u, v, sp) = (hash01(h.pos[0], h.pos[1], k * 7 + 11), hash01(h.pos[1], h.pos[2], k * 7 + 12), hash01(h.pos[2], h.pos[0], k * 7 + 13));
+                    let ang = u * std::f32::consts::TAU;
+                    let speed = 8.0 + 22.0 * sp;
+                    self.debris.push(Debris { pos: h.pos, vel: [ang.cos() * speed, 6.0 + 22.0 * v, ang.sin() * speed], age: 0.0, size: 0.6 + 0.9 * sp });
+                }
+            }
+        }
+        if self.debris.len() > 300 {
+            let drop = self.debris.len() - 300;
+            self.debris.drain(0..drop);
+        }
         if self.sparks.len() > 600 {
             let drop = self.sparks.len() - 600;
             self.sparks.drain(0..drop);
@@ -72,11 +104,27 @@ impl Effects {
             }
         }
         self.sparks.retain(|s| s.age < SPARK_LIFE);
+        for d in &mut self.debris {
+            d.age += dt;
+            d.vel[1] -= GRAVITY * dt;
+            for k in 0..3 {
+                d.pos[k] += d.vel[k] * dt;
+            }
+            if d.pos[1] < d.size * 0.5 {
+                d.pos[1] = d.size * 0.5;
+                d.vel = [d.vel[0] * 0.5, -d.vel[1] * 0.25, d.vel[2] * 0.5];
+            }
+        }
+        self.debris.retain(|d| d.age < DEBRIS_LIFE);
     }
 
     /// 1 -> 0 over a flash's life (for shrinking).
     pub fn flash_scale(f: &Flash) -> f32 {
         (1.0 - f.age / FLASH_LIFE).max(0.0)
+    }
+
+    pub fn debris_scale(d: &Debris) -> f32 {
+        (1.0 - d.age / DEBRIS_LIFE).clamp(0.0, 1.0).sqrt()
     }
 
     pub fn spark_scale(s: &Spark) -> f32 {
@@ -87,10 +135,10 @@ impl Effects {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pixbots_sim::Snapshot;
+    use pixbots_sim::{GameView, Phase, Snapshot};
 
     fn snap(flashes: Vec<[f32; 3]>, impacts: Vec<[f32; 3]>) -> Snapshot {
-        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, impacts }
+        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, impacts, hits: vec![], game: GameView { wave: 0, phase: Phase::Ready, score: 0, enemies_left: 0, kills: 0 }, extents: [1.0, 1.0] }
     }
 
     #[test]
@@ -103,6 +151,23 @@ mod tests {
             fx.update(1.0 / 60.0);
         }
         assert!(fx.flashes.is_empty() && fx.sparks.is_empty(), "everything fades");
+    }
+
+    #[test]
+    fn a_destroyed_cube_throws_debris_and_a_plain_hit_only_sparks() {
+        use pixbots_sim::BodyHit;
+        let mut fx = Effects::default();
+        let mut sn = snap(vec![], vec![]);
+        sn.hits = vec![BodyHit { mech: 1, pos: [1.0, 5.0, -9.0], destroyed: None }];
+        fx.ingest(&sn);
+        assert_eq!((fx.debris.len(), fx.sparks.len()), (0, 6));
+        sn.hits = vec![BodyHit { mech: 1, pos: [1.0, 5.0, -9.0], destroyed: Some((0, [0, 1, 2])) }];
+        fx.ingest(&sn);
+        assert_eq!(fx.debris.len(), 7);
+        for _ in 0..120 {
+            fx.update(1.0 / 60.0);
+        }
+        assert!(fx.debris.is_empty(), "debris fades");
     }
 
     #[test]
