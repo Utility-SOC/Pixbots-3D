@@ -31,3 +31,4 @@ Real weapons from the hex framework and elements (radiation etc.), heat, the egu
 - Step 5 map rectangles (L shapes): not yet (grid maps work: --tables NxM).
 - Step 6 perf: wave 1 with 3 enemies: 307 fps, p95 4.4 ms on the HD 4000 (no vsync); needs a heavy-wave bench (12 enemies, many shots).
 - Known gaps: pillars and bots do not block movement yet; no sound; weapons are dummy shots (22 damage per cube hit); no real UI text (status is in the window title); no shield bubbles (design recorded).
+- On-screen text (2026-11-19): a stroke font in the HUD (letters, digits via seven-segment) drives the banners (GARAGE / WAVE N CLEARED / CORE DESTROYED, with a prompt) and a controls cheat sheet in the garage screen. Reason: the game opens in the garage until Enter is pressed and the only hint was in the window title ("I don't have control over my mech").
