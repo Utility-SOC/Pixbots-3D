@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = ["crates/pixbots_sim", "crates/pixbots_app"]
+
+[workspace.package]
+edition = "2021"
+version = "0.0.1"
+
+# Playable debug builds: our crates lightly optimised, dependencies fully optimised (fast iteration on a dual-core laptop).
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 3
+
+# Bench / shipping builds.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+panic = "abort"

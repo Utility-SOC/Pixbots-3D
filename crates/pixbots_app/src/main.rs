@@ -1,0 +1,341 @@
+//! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
+//! frame/tick stats and the DebugRoom-style report.
+//!
+//! Usage: pixbots [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
+//!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
+
+mod actions;
+mod stats;
+
+use actions::{Action, Bindings, HeldActions};
+use glow::HasContext;
+use glutin::config::ConfigTemplateBuilder;
+use glutin::context::{ContextApi, ContextAttributesBuilder, GlProfile, NotCurrentGlContext, PossiblyCurrentContext, Version};
+use glutin::display::{GetGlDisplay, GlDisplay};
+use glutin::surface::{GlSurface, Surface, SwapInterval, WindowSurface};
+use glutin_winit::{DisplayBuilder, GlWindow};
+use pixbots_sim::command::{BTN_FIRE_1, BTN_FIRE_2, BTN_FIRE_3, BTN_JUMPJET, BTN_BRAKE};
+use pixbots_sim::transport::{local_pair, ClientTransport, LocalClient, LocalServer, ServerTransport};
+use pixbots_sim::{PlayerCommand, World, TICK_HZ};
+use stats::FrameStats;
+use std::num::NonZeroU32;
+use std::time::{Duration, Instant};
+use winit::application::ApplicationHandler;
+use winit::dpi::LogicalSize;
+use winit::event::{DeviceEvent, DeviceId, ElementState, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::keyboard::PhysicalKey;
+use winit::raw_window_handle::HasWindowHandle;
+use winit::window::{Window, WindowId};
+
+struct Args {
+    seconds: Option<f32>,
+    vsync: bool,
+    warmup: usize,
+    report: Option<String>,
+    sim_bench: bool,
+    calibrate: bool,
+    players: usize,
+    ticks: u32,
+}
+
+fn parse_args() -> Args {
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, players: 64, ticks: 20_000 };
+    let mut it = std::env::args().skip(1);
+    while let Some(s) = it.next() {
+        match s.as_str() {
+            "--seconds" => a.seconds = it.next().and_then(|v| v.parse().ok()),
+            "--no-vsync" => a.vsync = false,
+            "--warmup" => a.warmup = it.next().and_then(|v| v.parse().ok()).unwrap_or(120),
+            "--report" => a.report = it.next(),
+            "--sim-bench" => a.sim_bench = true,
+            "--calibrate" => a.calibrate = true,
+            "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
+            "--ticks" => a.ticks = it.next().and_then(|v| v.parse().ok()).unwrap_or(20_000),
+            "--help" | "-h" => {
+                println!("pixbots [--seconds N] [--no-vsync] [--warmup N] [--report PATH] | --sim-bench [--players N] [--ticks N] | --calibrate");
+                std::process::exit(0);
+            }
+            other => eprintln!("ignoring unknown argument: {}", other),
+        }
+    }
+    a
+}
+
+/// Headless sim benchmark: no window, no GPU. Prints one ROOM_SUMMARY line.
+fn sim_bench(players: usize, ticks: u32) {
+    let mut world = World::new(7, players);
+    let mut cmds: Vec<PlayerCommand> = Vec::with_capacity(players);
+    let mut tick_ms: Vec<f32> = Vec::with_capacity(ticks as usize);
+    let start = Instant::now();
+    for t in 0..ticks {
+        cmds.clear();
+        for p in 0..players {
+            cmds.push(PlayerCommand { player: p as u8, seq: t + 1, throttle: 90, leg_turn: (((t / 30 + p as u32) % 3) as i8 - 1) * 60, strafe: 20, ..Default::default() });
+        }
+        let t0 = Instant::now();
+        world.tick(&cmds);
+        tick_ms.push(t0.elapsed().as_secs_f32() * 1000.0);
+    }
+    let total = start.elapsed().as_secs_f32();
+    tick_ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let mean = tick_ms.iter().sum::<f32>() / tick_ms.len().max(1) as f32;
+    let p99 = tick_ms[((tick_ms.len().max(1) - 1) as f32 * 0.99) as usize];
+    println!(
+        "ROOM_SUMMARY {{\"mode\":\"sim_bench\",\"players\":{},\"ticks\":{},\"wall_s\":{:.3},\"tick_mean_ms\":{:.5},\"tick_p99_ms\":{:.5},\"tick_max_ms\":{:.5},\"state_hash\":\"{:016x}\"}}",
+        players, ticks, total, mean, p99, tick_ms.last().copied().unwrap_or(0.0), world.state_hash()
+    );
+}
+
+struct GlState {
+    window: Window,
+    surface: Surface<WindowSurface>,
+    ctx: PossiblyCurrentContext,
+    gl: glow::Context,
+    renderer: String,
+}
+
+struct App {
+    args: Args,
+    gl: Option<GlState>,
+    bindings: Bindings,
+    held: HeldActions,
+    mouse_dx: f32,
+    show_stats: bool,
+    // sim + transport (single-player = local host)
+    server: LocalServer,
+    client: LocalClient,
+    world: World,
+    cmd_buf: Vec<PlayerCommand>,
+    seq: u32,
+    acc: f64,
+    last: Instant,
+    started: Instant,
+    stats: FrameStats,
+    last_title: Instant,
+    done: bool,
+}
+
+impl App {
+    fn new(args: Args) -> Self {
+        let (server, client) = local_pair();
+        let warmup = args.warmup;
+        Self {
+            args,
+            gl: None,
+            bindings: Bindings::default(),
+            held: HeldActions::default(),
+            mouse_dx: 0.0,
+            show_stats: true,
+            server,
+            client,
+            world: World::new(1, 1),
+            cmd_buf: Vec::with_capacity(8),
+            seq: 0,
+            acc: 0.0,
+            last: Instant::now(),
+            started: Instant::now(),
+            stats: FrameStats::new(warmup),
+            last_title: Instant::now(),
+            done: false,
+        }
+    }
+
+    fn make_command(&mut self) -> PlayerCommand {
+        self.seq += 1;
+        let h = self.held;
+        let mut buttons = 0;
+        if h.held(Action::Fire1) { buttons |= BTN_FIRE_1; }
+        if h.held(Action::Fire2) { buttons |= BTN_FIRE_2; }
+        if h.held(Action::Fire3) { buttons |= BTN_FIRE_3; }
+        if h.held(Action::Jumpjet) { buttons |= BTN_JUMPJET; }
+        if h.held(Action::Brake) { buttons |= BTN_BRAKE; }
+        let torso = (self.mouse_dx * 2.0).clamp(-3000.0, 3000.0) as i16;
+        self.mouse_dx = 0.0;
+        PlayerCommand {
+            player: 0,
+            seq: self.seq,
+            throttle: h.axis(Action::Back, Action::Forward),
+            strafe: h.axis(Action::StrafeLeft, Action::StrafeRight),
+            leg_turn: h.axis(Action::TurnLegsLeft, Action::TurnLegsRight),
+            torso_turn: torso,
+            buttons,
+        }
+    }
+
+    fn create_gl(&mut self, el: &ActiveEventLoop) -> Result<GlState, String> {
+        let attrs = Window::default_attributes().with_title("Pixbots-3D").with_inner_size(LogicalSize::new(1280.0, 720.0));
+        let template = ConfigTemplateBuilder::new();
+        let builder = DisplayBuilder::new().with_window_attributes(Some(attrs));
+        let (window, config) = builder
+            .build(el, template, |mut configs| configs.next().expect("no GL config"))
+            .map_err(|e| format!("display build failed: {e}"))?;
+        let window = window.ok_or("no window created")?;
+        let raw = window.window_handle().ok().map(|h| h.as_raw());
+        let display = config.display();
+        let try_ctx = |v: Version| {
+            let a = ContextAttributesBuilder::new().with_profile(GlProfile::Core).with_context_api(ContextApi::OpenGl(Some(v))).build(raw);
+            unsafe { display.create_context(&config, &a) }
+        };
+        let not_current = try_ctx(Version::new(4, 2)).or_else(|_| try_ctx(Version::new(3, 3))).map_err(|e| format!("no GL 4.2/3.3 core context: {e}"))?;
+        let surf_attrs = window.build_surface_attributes(Default::default()).map_err(|e| format!("surface attrs: {e}"))?;
+        let surface = unsafe { display.create_window_surface(&config, &surf_attrs) }.map_err(|e| format!("surface: {e}"))?;
+        let ctx = not_current.make_current(&surface).map_err(|e| format!("make_current: {e}"))?;
+        let gl = unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) };
+        let interval = if self.args.vsync { SwapInterval::Wait(NonZeroU32::new(1).unwrap()) } else { SwapInterval::DontWait };
+        let _ = surface.set_swap_interval(&ctx, interval);
+        let (renderer, version) = unsafe { (gl.get_parameter_string(glow::RENDERER), gl.get_parameter_string(glow::VERSION)) };
+        let exts: Vec<&str> = ["GL_ARB_buffer_storage", "GL_ARB_timer_query", "GL_ARB_base_instance", "GL_ARB_multi_draw_indirect"]
+            .into_iter()
+            .filter(|e| gl.supported_extensions().contains(*e))
+            .collect();
+        println!("[GL] renderer: {renderer} | version: {version} | extensions: {}", exts.join(","));
+        Ok(GlState { window, surface, ctx, gl, renderer: format!("{renderer} / {version}") })
+    }
+
+    fn finish(&mut self, el: &ActiveEventLoop) {
+        let secs = self.started.elapsed().as_secs_f32();
+        let renderer = self.gl.as_ref().map(|g| g.renderer.clone()).unwrap_or_default();
+        let json = self.stats.summary_json(&renderer, secs);
+        println!("ROOM_SUMMARY {json}");
+        if let Some(path) = &self.args.report {
+            if let Err(e) = std::fs::write(path, &json) {
+                eprintln!("could not write report {path}: {e}");
+            }
+        }
+        self.done = true;
+        el.exit();
+    }
+
+    fn frame(&mut self, el: &ActiveEventLoop) {
+        let now = Instant::now();
+        let dt = now.duration_since(self.last);
+        self.last = now;
+        self.stats.push_frame(dt.as_secs_f32() * 1000.0);
+        self.stats.maybe_canary();
+
+        // Fixed-step sim, driven through the local transport (same path a network host would use).
+        self.acc += dt.as_secs_f64().min(0.25);
+        let step = 1.0 / TICK_HZ as f64;
+        while self.acc >= step {
+            let c = self.make_command();
+            self.client.send_command(c);
+            self.cmd_buf.clear();
+            self.server.drain_commands(&mut self.cmd_buf);
+            let t0 = Instant::now();
+            self.world.tick(&self.cmd_buf);
+            self.stats.push_tick(t0.elapsed().as_secs_f32() * 1000.0);
+            self.server.send_snapshot(self.world.snapshot());
+            self.acc -= step;
+        }
+        let snap = self.client.latest_snapshot();
+
+        if let Some(g) = &self.gl {
+            // P0 "scene": a cool fluorescent-white clear whose tint follows the mech's position, so motion is visible.
+            let (x, z) = snap.as_ref().map(|s| (s.mechs[0].pos[0], s.mechs[0].pos[2])).unwrap_or((0.0, 0.0));
+            let tint = 0.04 * ((x * 0.02).sin() * 0.5 + (z * 0.02).cos() * 0.5);
+            unsafe {
+                g.gl.clear_color(0.80 + tint, 0.88 + tint, 0.95, 1.0);
+                g.gl.clear(glow::COLOR_BUFFER_BIT);
+            }
+            let _ = g.surface.swap_buffers(&g.ctx);
+            if self.show_stats && self.last_title.elapsed() > Duration::from_millis(500) {
+                let ms = self.stats.frame_ms.last().copied().unwrap_or(0.0);
+                let (px, pz) = (x, z);
+                g.window.set_title(&format!("Pixbots-3D | {:.1} fps ({:.1} ms) | pos {:.0},{:.0}", 1000.0 / ms.max(0.001), ms, px, pz));
+                self.last_title = Instant::now();
+            }
+        }
+
+        if let Some(limit) = self.args.seconds {
+            if self.started.elapsed().as_secs_f32() >= limit {
+                self.finish(el);
+            }
+        }
+    }
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, el: &ActiveEventLoop) {
+        if self.gl.is_some() {
+            return;
+        }
+        match self.create_gl(el) {
+            Ok(g) => {
+                self.gl = Some(g);
+                self.started = Instant::now();
+                self.last = Instant::now();
+            }
+            Err(e) => {
+                eprintln!("fatal: {e}");
+                el.exit();
+            }
+        }
+    }
+
+    fn window_event(&mut self, el: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => self.finish(el),
+            WindowEvent::Resized(size) => {
+                if let (Some(g), Some(w), Some(h)) = (&self.gl, NonZeroU32::new(size.width), NonZeroU32::new(size.height)) {
+                    g.surface.resize(&g.ctx, w, h);
+                    unsafe { g.gl.viewport(0, 0, size.width as i32, size.height as i32) };
+                }
+            }
+            WindowEvent::KeyboardInput { event, .. } => {
+                if let PhysicalKey::Code(code) = event.physical_key {
+                    if let Some(action) = self.bindings.action_for(code) {
+                        let down = event.state == ElementState::Pressed;
+                        if !event.repeat {
+                            self.held.set(action, down);
+                            if down {
+                                match action {
+                                    Action::Quit => self.finish(el),
+                                    Action::ToggleStats => self.show_stats = !self.show_stats,
+                                    _ => {}
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            WindowEvent::RedrawRequested => {
+                if !self.done {
+                    self.frame(el);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+        if let DeviceEvent::MouseMotion { delta } = event {
+            self.mouse_dx += delta.0 as f32;
+        }
+    }
+
+    fn about_to_wait(&mut self, _el: &ActiveEventLoop) {
+        if let Some(g) = &self.gl {
+            g.window.request_redraw();
+        }
+    }
+}
+
+fn main() {
+    let args = parse_args();
+    if args.calibrate {
+        let mut v: Vec<f32> = (0..20).map(|_| stats::canary_ms()).collect();
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        println!("canary_ms min {:.3} median {:.3} (CAL_REF_MS is {:.3})", v[0], v[v.len() / 2], stats::CAL_REF_MS);
+        return;
+    }
+    if args.sim_bench {
+        sim_bench(args.players, args.ticks);
+        return;
+    }
+    let el = EventLoop::new().expect("event loop");
+    el.set_control_flow(ControlFlow::Poll);
+    let mut app = App::new(args);
+    el.run_app(&mut app).expect("run");
+}
