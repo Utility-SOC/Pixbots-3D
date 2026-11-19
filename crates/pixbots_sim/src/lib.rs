@@ -17,4 +17,4 @@ pub mod world;
 pub use command::PlayerCommand;
 pub use replay::ReplayLog;
 pub use rng::SimRng;
-pub use world::{MechState, Mobility, Snapshot, World, TICK_HZ};
+pub use world::{MechState, Mobility, Snapshot, World, MAX_SPEED, TICK_HZ};

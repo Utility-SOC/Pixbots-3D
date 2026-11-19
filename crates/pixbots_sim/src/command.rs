@@ -7,6 +7,8 @@ pub const BTN_JUMPJET: u32 = 1 << 3;
 pub const BTN_BRAKE: u32 = 1 << 4;
 /// Torso locked to the legs: the aim point follows the leg heading instead of the mouse.
 pub const BTN_TORSO_LOCK: u32 = 1 << 5;
+/// Engine-power throttle (MechWarrior style): `throttle` moves a persistent lever, the bot holds that speed with no key held.
+pub const BTN_CRUISE: u32 = 1 << 6;
 
 /// `throttle`, `strafe`, `leg_turn` are -127..=127 (full deflection). `torso_turn` is the aim yaw change this tick in
 /// 1/1000 radian units (so a mouse delta is quantised before it ever reaches the sim).

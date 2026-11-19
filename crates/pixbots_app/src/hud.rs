@@ -103,6 +103,56 @@ impl Batch {
         }
     }
 
+    /// One seven-segment digit, `h` tall, top-left at (x, y).
+    pub fn digit(&mut self, x: f32, y: f32, h: f32, d: u8, thick: f32) {
+        // segments: a top, b upper right, c lower right, d bottom, e lower left, f upper left, g middle
+        const SEG: [[bool; 7]; 10] = [
+            [true, true, true, true, true, true, false],
+            [false, true, true, false, false, false, false],
+            [true, true, false, true, true, false, true],
+            [true, true, true, true, false, false, true],
+            [false, true, true, false, false, true, true],
+            [true, false, true, true, false, true, true],
+            [true, false, true, true, true, true, true],
+            [true, true, true, false, false, false, false],
+            [true, true, true, true, true, true, true],
+            [true, true, true, true, false, true, true],
+        ];
+        let w = h * 0.5;
+        let (x1, ym, y1) = (x + w, y + h * 0.5, y + h);
+        let s = SEG[(d % 10) as usize];
+        let lines = [
+            (x, y, x1, y),
+            (x1, y, x1, ym),
+            (x1, ym, x1, y1),
+            (x, y1, x1, y1),
+            (x, ym, x, y1),
+            (x, y, x, ym),
+            (x, ym, x1, ym),
+        ];
+        for (on, l) in s.iter().zip(lines) {
+            if *on {
+                self.line(l.0, l.1, l.2, l.3, thick);
+            }
+        }
+    }
+
+    /// A signed integer in seven-segment digits; returns the width used.
+    pub fn number(&mut self, x: f32, y: f32, h: f32, value: i32, thick: f32) -> f32 {
+        let mut cx = x;
+        let step = h * 0.5 + h * 0.35;
+        if value < 0 {
+            self.line(cx, y + h * 0.5, cx + h * 0.4, y + h * 0.5, thick);
+            cx += h * 0.4 + h * 0.3;
+        }
+        let digits: Vec<u8> = value.unsigned_abs().to_string().bytes().map(|b| b - b'0').collect();
+        for d in digits {
+            self.digit(cx, y, h, d, thick);
+            cx += step;
+        }
+        cx - x
+    }
+
     pub fn is_empty(&self) -> bool {
         self.verts.is_empty()
     }
@@ -121,6 +171,8 @@ pub struct HudFrame {
     /// Zoom window rectangle (x, y from the top, width, height) in pixels, when it is up.
     pub inset: Option<[f32; 4]>,
     pub theme: HudTheme,
+    /// Engine-power gauge: (lever setting, actual signed speed as a fraction of top speed), both -0.4..1. None when not in cruise mode.
+    pub gauge: Option<(f32, f32)>,
 }
 
 impl Hud {
@@ -209,6 +261,34 @@ impl Hud {
             cross.line(cx, cy + 4.0, cx, cy + 14.0, 1.0);
             self.flush(gl, &cross, with(acc, 0.85));
         }
+        if let (true, Some((lever, speed))) = (f.show_reticle, f.gauge) {
+            // Hairline throttle gauge, bottom left: the filled bar is the engine-power setting from the zero line, the long tick is actual speed.
+            let (gx, gh) = (34.0, 130.0);
+            let gy = h - 46.0 - gh;
+            let (lo, hi) = (-0.4f32, 1.0f32);
+            let at = |v: f32| gy + gh - (v.clamp(lo, hi) - lo) / (hi - lo) * gh;
+            let mut frame = Batch::new(w, h);
+            frame.line(gx, gy, gx, gy + gh, 1.0);
+            frame.line(gx + 12.0, gy, gx + 12.0, gy + gh, 1.0);
+            frame.line(gx, gy, gx + 12.0, gy, 1.0);
+            frame.line(gx, gy + gh, gx + 12.0, gy + gh, 1.0);
+            frame.line(gx - 5.0, at(0.0), gx + 17.0, at(0.0), 1.0);
+            self.flush(gl, &frame, with(acc, 0.7));
+            let mut fill = Batch::new(w, h);
+            let (y0, y1) = (at(0.0), at(lever));
+            fill.rect(gx + 2.0, y0.min(y1), 8.0, (y0 - y1).abs().max(1.0));
+            self.flush(gl, &fill, with(acc, 0.4));
+            let mut tick = Batch::new(w, h);
+            tick.line(gx - 7.0, at(speed), gx + 19.0, at(speed), 1.0);
+            self.flush(gl, &tick, with(sec, 0.9));
+            // Numbers: engine power (percent) beside the setting mark, actual speed (km/h) under the gauge in the contrasting colour.
+            let mut pw = Batch::new(w, h);
+            pw.number(gx + 24.0, at(lever) - 7.0, 14.0, (lever * 100.0).round() as i32, 1.0);
+            self.flush(gl, &pw, with(acc, 0.9));
+            let mut sp = Batch::new(w, h);
+            sp.number(gx - 2.0, gy + gh + 10.0, 14.0, (speed * pixbots_sim::MAX_SPEED * 3.6).round() as i32, 1.0);
+            self.flush(gl, &sp, with(sec, 0.9));
+        }
         if f.show_reticle {
             if let (Some(a), Some(t)) = (f.aim_px, f.torso_px) {
                 // Zoom: the aim ring is wide while the torso is far behind the aim and contracts to a tight ring as they converge.
@@ -246,6 +326,18 @@ impl Hud {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn digits_and_signed_numbers_produce_geometry() {
+        let mut b = Batch::new(800.0, 600.0);
+        let w = b.number(10.0, 10.0, 14.0, -42, 1.0);
+        assert!(w > 20.0 && !b.is_empty());
+        let mut one = Batch::new(800.0, 600.0);
+        one.digit(0.0, 0.0, 14.0, 1, 1.0);
+        let mut eight = Batch::new(800.0, 600.0);
+        eight.digit(0.0, 0.0, 14.0, 8, 1.0);
+        assert!(eight.verts.len() > one.verts.len(), "8 lights all seven segments, 1 only two");
+    }
 
     #[test]
     fn theme_cycles_parses_and_differs() {
