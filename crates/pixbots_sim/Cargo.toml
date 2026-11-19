@@ -1,0 +1,9 @@
+[package]
+name = "pixbots_sim"
+edition.workspace = true
+version.workspace = true
+description = "Authoritative fixed-tick Pixbots simulation. Pure library: no windowing, no GL, no wall clock, no HashMap iteration."
+
+[dependencies]
+# Shared rules core (also used by Pixbots-G through its gdext bridge). Path dependency on the G checkout.
+pixbots_core = { path = "../../../Pixbots-G/rust_ext/pixbots_core" }

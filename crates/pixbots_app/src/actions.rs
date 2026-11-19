@@ -1,0 +1,199 @@
+//! Abstract input actions and a remappable binding table. The game only ever asks "is Action X held?"; which key (or, later,
+//! which gamepad button) is bound is data. The Keys settings page edits this table (egui UI lands in P1).
+
+use winit::keyboard::KeyCode;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Forward,
+    Back,
+    StrafeLeft,
+    StrafeRight,
+    TurnLegsLeft,
+    TurnLegsRight,
+    Fire1,
+    Fire2,
+    Fire3,
+    Jumpjet,
+    Brake,
+    CameraNext,
+    ToggleHud,
+    ToggleStats,
+    Quit,
+}
+
+pub const ALL_ACTIONS: [Action; 15] = [
+    Action::Forward,
+    Action::Back,
+    Action::StrafeLeft,
+    Action::StrafeRight,
+    Action::TurnLegsLeft,
+    Action::TurnLegsRight,
+    Action::Fire1,
+    Action::Fire2,
+    Action::Fire3,
+    Action::Jumpjet,
+    Action::Brake,
+    Action::CameraNext,
+    Action::ToggleHud,
+    Action::ToggleStats,
+    Action::Quit,
+];
+
+impl Action {
+    pub fn label(self) -> &'static str {
+        match self {
+            Action::Forward => "Throttle forward",
+            Action::Back => "Throttle back",
+            Action::StrafeLeft => "Strafe left",
+            Action::StrafeRight => "Strafe right",
+            Action::TurnLegsLeft => "Turn legs left",
+            Action::TurnLegsRight => "Turn legs right",
+            Action::Fire1 => "Fire group 1",
+            Action::Fire2 => "Fire group 2",
+            Action::Fire3 => "Fire group 3",
+            Action::Jumpjet => "Jumpjet",
+            Action::Brake => "Brake",
+            Action::CameraNext => "Next camera",
+            Action::ToggleHud => "Toggle HUD",
+            Action::ToggleStats => "Toggle stats overlay",
+            Action::Quit => "Quit",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Bindings {
+    /// One key per action (a second slot per action comes with the Keys page).
+    keys: Vec<(Action, KeyCode)>,
+}
+
+impl Default for Bindings {
+    fn default() -> Self {
+        Self {
+            keys: vec![
+                (Action::Forward, KeyCode::KeyW),
+                (Action::Back, KeyCode::KeyS),
+                (Action::StrafeLeft, KeyCode::KeyA),
+                (Action::StrafeRight, KeyCode::KeyD),
+                (Action::TurnLegsLeft, KeyCode::KeyQ),
+                (Action::TurnLegsRight, KeyCode::KeyE),
+                (Action::Fire1, KeyCode::Space),
+                (Action::Fire2, KeyCode::KeyF),
+                (Action::Fire3, KeyCode::KeyG),
+                (Action::Jumpjet, KeyCode::ShiftLeft),
+                (Action::Brake, KeyCode::KeyX),
+                (Action::CameraNext, KeyCode::KeyV),
+                (Action::ToggleHud, KeyCode::KeyH),
+                (Action::ToggleStats, KeyCode::F3),
+                (Action::Quit, KeyCode::Escape),
+            ],
+        }
+    }
+}
+
+impl Bindings {
+    pub fn key_for(&self, a: Action) -> Option<KeyCode> {
+        self.keys.iter().find(|(x, _)| *x == a).map(|(_, k)| *k)
+    }
+
+    pub fn action_for(&self, k: KeyCode) -> Option<Action> {
+        self.keys.iter().find(|(_, x)| *x == k).map(|(a, _)| *a)
+    }
+
+    /// Bind `key` to `action`. Returns `Err(other)` if the key is already used by a different action (nothing changes).
+    pub fn bind(&mut self, action: Action, key: KeyCode) -> Result<(), Action> {
+        if let Some(other) = self.action_for(key) {
+            if other != action {
+                return Err(other);
+            }
+        }
+        match self.keys.iter_mut().find(|(a, _)| *a == action) {
+            Some(slot) => slot.1 = key,
+            None => self.keys.push((action, key)),
+        }
+        Ok(())
+    }
+
+    /// Swap two actions' keys: the Keys page offers this when a conflict is reported.
+    pub fn swap(&mut self, a: Action, b: Action) {
+        let (ka, kb) = (self.key_for(a), self.key_for(b));
+        for slot in self.keys.iter_mut() {
+            if slot.0 == a {
+                if let Some(k) = kb {
+                    slot.1 = k;
+                }
+            } else if slot.0 == b {
+                if let Some(k) = ka {
+                    slot.1 = k;
+                }
+            }
+        }
+    }
+}
+
+/// Which actions are held right now.
+#[derive(Default, Clone, Copy)]
+pub struct HeldActions(u32);
+
+impl HeldActions {
+    fn bit(a: Action) -> u32 {
+        1 << (a as u32)
+    }
+    pub fn set(&mut self, a: Action, down: bool) {
+        if down {
+            self.0 |= Self::bit(a);
+        } else {
+            self.0 &= !Self::bit(a);
+        }
+    }
+    pub fn held(&self, a: Action) -> bool {
+        self.0 & Self::bit(a) != 0
+    }
+    /// -127, 0 or 127 from a negative and a positive action.
+    pub fn axis(&self, neg: Action, pos: Action) -> i8 {
+        (self.held(pos) as i8 - self.held(neg) as i8) * 127
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_action_has_a_default_key_and_no_two_share() {
+        let b = Bindings::default();
+        let mut seen: Vec<KeyCode> = Vec::new();
+        for a in ALL_ACTIONS {
+            let k = b.key_for(a).unwrap_or_else(|| panic!("{:?} unbound", a));
+            assert!(!seen.contains(&k), "{:?} shares a key", a);
+            seen.push(k);
+        }
+    }
+
+    #[test]
+    fn conflicting_bind_is_rejected_and_changes_nothing() {
+        let mut b = Bindings::default();
+        assert_eq!(b.bind(Action::Fire2, KeyCode::KeyW), Err(Action::Forward));
+        assert_eq!(b.key_for(Action::Fire2), Some(KeyCode::KeyF));
+    }
+
+    #[test]
+    fn rebinding_works_and_swap_exchanges_keys() {
+        let mut b = Bindings::default();
+        assert_eq!(b.bind(Action::Jumpjet, KeyCode::KeyJ), Ok(()));
+        assert_eq!(b.action_for(KeyCode::KeyJ), Some(Action::Jumpjet));
+        b.swap(Action::Forward, Action::Back);
+        assert_eq!(b.key_for(Action::Forward), Some(KeyCode::KeyS));
+        assert_eq!(b.key_for(Action::Back), Some(KeyCode::KeyW));
+    }
+
+    #[test]
+    fn held_axis() {
+        let mut h = HeldActions::default();
+        h.set(Action::Forward, true);
+        assert_eq!(h.axis(Action::Back, Action::Forward), 127);
+        h.set(Action::Back, true);
+        assert_eq!(h.axis(Action::Back, Action::Forward), 0);
+    }
+}

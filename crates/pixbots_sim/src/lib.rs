@@ -1,0 +1,20 @@
+//! Authoritative fixed-tick simulation for Pixbots-3D.
+//!
+//! Rules (they make later multiplayer possible, see docs/PLAN.md and docs/RESEARCH.md):
+//! * `World::tick(&[PlayerCommand])` is the only way state changes. Commands are small quantised integers.
+//! * No wall clock, no `thread_rng`, no `HashMap` iteration in sim steps. Randomness comes from named, seeded streams.
+//! * Rendering never mutates the sim; it reads `World` or a `Snapshot`.
+//! * Float determinism is only promised for the same binary on the same machine (replay and regression tests);
+//!   across machines the authoritative snapshots correct drift.
+
+pub mod command;
+pub mod hash;
+pub mod replay;
+pub mod rng;
+pub mod transport;
+pub mod world;
+
+pub use command::PlayerCommand;
+pub use replay::ReplayLog;
+pub use rng::SimRng;
+pub use world::{MechState, Snapshot, World, TICK_HZ};

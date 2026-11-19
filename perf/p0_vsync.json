@@ -1,0 +1,1 @@
+{"renderer":"Mesa Intel(R) HD Graphics 4000 (IVB GT2) / 4.2 (Core Profile) Mesa 23.2.1-1ubuntu3.1~22.04.4","seconds":8.0,"frames":425,"avg_fps":60.2,"norm_fps":150.3,"p50_ms":16.62,"p95_ms":17.10,"worst_ms":19.23,"hitches_over_50ms":0,"ticks":479,"tick_mean_ms":0.0018,"tick_max_ms":0.0763,"canary_mean_ms":0.75}
