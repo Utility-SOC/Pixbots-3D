@@ -19,13 +19,15 @@ pub enum Action {
     CameraNext,
     ToggleGarage,
     FreeCam,
+    SensDown,
+    SensUp,
     CycleBlockStyle,
     ToggleHud,
     ToggleStats,
     Quit,
 }
 
-pub const ALL_ACTIONS: [Action; 18] = [
+pub const ALL_ACTIONS: [Action; 20] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -40,6 +42,8 @@ pub const ALL_ACTIONS: [Action; 18] = [
     Action::CameraNext,
     Action::ToggleGarage,
     Action::FreeCam,
+    Action::SensDown,
+    Action::SensUp,
     Action::CycleBlockStyle,
     Action::ToggleHud,
     Action::ToggleStats,
@@ -63,6 +67,8 @@ impl Action {
             Action::CameraNext => "Next camera",
             Action::ToggleGarage => "Garage / drive view",
             Action::FreeCam => "Free camera (mouse orbits, torso stops)",
+            Action::SensDown => "Mouse sensitivity down",
+            Action::SensUp => "Mouse sensitivity up",
             Action::CycleBlockStyle => "Cycle block style (cubes / hex slabs)",
             Action::ToggleHud => "Toggle HUD",
             Action::ToggleStats => "Toggle stats overlay",
@@ -95,6 +101,8 @@ impl Default for Bindings {
                 (Action::CameraNext, KeyCode::KeyV),
                 (Action::ToggleGarage, KeyCode::Tab),
                 (Action::FreeCam, KeyCode::F1),
+                (Action::SensDown, KeyCode::BracketLeft),
+                (Action::SensUp, KeyCode::BracketRight),
                 (Action::CycleBlockStyle, KeyCode::KeyM),
                 (Action::ToggleHud, KeyCode::KeyH),
                 (Action::ToggleStats, KeyCode::F3),
