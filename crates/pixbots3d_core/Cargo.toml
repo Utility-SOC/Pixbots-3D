@@ -1,0 +1,8 @@
+[package]
+name = "pixbots3d_core"
+edition.workspace = true
+version.workspace = true
+description = "Addon core for Pixbots-3D (the sequel): armatures, multi-hex module footprints, placement rules. Pure data and rules, no engine types. Reuses pixbots_core only for hex maths."
+
+[dependencies]
+pixbots_core = { path = "../../../Pixbots-G/rust_ext/pixbots_core" }

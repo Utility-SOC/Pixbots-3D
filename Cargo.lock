@@ -1017,6 +1017,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
+name = "pixbots3d_core"
+version = "0.0.1"
+dependencies = [
+ "pixbots_core",
+]
+
+[[package]]
 name = "pixbots_app"
 version = "0.0.1"
 dependencies = [
@@ -1033,6 +1040,7 @@ dependencies = [
 name = "pixbots_build"
 version = "0.0.1"
 dependencies = [
+ "pixbots3d_core",
  "pixbots_core",
  "serde",
  "serde_json",

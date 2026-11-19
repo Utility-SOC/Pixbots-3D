@@ -2,11 +2,13 @@
 //! placement table, and the mesh builder that turns every hex tile into a visible 3D block (the "hex mirror").
 
 pub mod chassis;
+pub mod convert;
 pub mod load;
 pub mod mesh;
 pub mod model;
 
 pub use chassis::{Chassis, SlotPlacement};
+pub use convert::{armature_from_build, placements_from_build};
 pub use load::{load_build, parse_build};
 pub use mesh::{build_meshes, fold_cell, MeshMode, PartMesh, Vertex};
 pub use model::{BodySlot, Build, Part, Tile};
