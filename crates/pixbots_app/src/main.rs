@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -40,12 +40,14 @@ struct Args {
     calibrate: bool,
     build: Option<String>,
     start_garage: bool,
+    shot: Option<String>,
+    orbit: f32,
     players: usize,
     ticks: u32,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -57,6 +59,8 @@ fn parse_args() -> Args {
             "--calibrate" => a.calibrate = true,
             "--build" => a.build = it.next(),
             "--garage" => a.start_garage = true,
+            "--shot" => a.shot = it.next(),
+            "--orbit" => a.orbit = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
             "--ticks" => a.ticks = it.next().and_then(|v| v.parse().ok()).unwrap_or(20_000),
             "--help" | "-h" => {
@@ -127,6 +131,8 @@ struct App {
     last: Instant,
     started: Instant,
     stats: FrameStats,
+    last_snap: Option<pixbots_sim::Snapshot>,
+    shot_fbo: Option<glow::Framebuffer>,
     last_title: Instant,
     done: bool,
 }
@@ -137,6 +143,7 @@ impl App {
         let warmup = args.warmup;
         let build = resolve_build(args.build.as_deref());
         let start_garage = args.start_garage;
+        let start_orbit = args.orbit;
         Self {
             args,
             gl: None,
@@ -145,7 +152,7 @@ impl App {
             mouse_dx: 0.0,
             build,
             garage: start_garage,
-            orbit: 0.0,
+            orbit: start_orbit,
             mode: pixbots_build::MeshMode::Fold,
             mode_dirty: false,
             show_stats: true,
@@ -158,6 +165,8 @@ impl App {
             last: Instant::now(),
             started: Instant::now(),
             stats: FrameStats::new(warmup),
+            last_snap: None,
+            shot_fbo: None,
             last_title: Instant::now(),
             done: false,
         }
@@ -268,7 +277,11 @@ impl App {
             self.server.send_snapshot(self.world.snapshot());
             self.acc -= step;
         }
-        let snap = self.client.latest_snapshot();
+        // Keep the newest snapshot: frames that run between sim ticks must still draw the scene.
+        if let Some(n) = self.client.latest_snapshot() {
+            self.last_snap = Some(n);
+        }
+        let snap = self.last_snap.clone();
 
         if self.mode_dirty {
             self.mode_dirty = false;
@@ -287,11 +300,59 @@ impl App {
             let (x, z) = match &snap {
                 Some(sn) => {
                     let view = if self.garage { View::Garage { orbit: self.orbit } } else { View::Drive };
+                    if self.args.shot.is_some() {
+                        if self.shot_fbo.is_none() {
+                            // Offscreen target so screenshots do not depend on the window being visible or uncovered.
+                            unsafe {
+                                let (w, h) = (g.size.0 as i32, g.size.1 as i32);
+                                let tex = g.gl.create_texture().ok();
+                                g.gl.bind_texture(glow::TEXTURE_2D, tex);
+                                g.gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA8 as i32, w, h, 0, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(None));
+                                g.gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32);
+                                let depth = g.gl.create_renderbuffer().ok();
+                                g.gl.bind_renderbuffer(glow::RENDERBUFFER, depth);
+                                g.gl.renderbuffer_storage(glow::RENDERBUFFER, glow::DEPTH_COMPONENT24, w, h);
+                                let fbo = g.gl.create_framebuffer().ok();
+                                g.gl.bind_framebuffer(glow::FRAMEBUFFER, fbo);
+                                g.gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, tex, 0);
+                                g.gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::RENDERBUFFER, depth);
+                                self.shot_fbo = fbo;
+                            }
+                        }
+                        unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
+                    }
                     g.scene.draw(&g.gl, aspect, sn, g.bot.as_ref(), view);
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
                 None => (0.0, 0.0),
             };
+            if let Some(path) = self.args.shot.clone() {
+                if self.stats.frame_ms.len() >= 30 {
+                    // Save the back buffer as a binary PPM (convert with ImageMagick), then exit. Used for visual checks.
+                    let (w, h) = (g.size.0 as usize, g.size.1 as usize);
+                    let mut px = vec![0u8; w * h * 4];
+                    unsafe {
+                        g.gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+                        g.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, self.shot_fbo);
+                        g.gl.read_buffer(glow::COLOR_ATTACHMENT0);
+                        g.gl.finish();
+                    }
+                    unsafe { g.gl.read_pixels(0, 0, w as i32, h as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut px))) };
+                    println!("[shot] {}x{} sum={} err={}", w, h, px.iter().map(|b| *b as u64).sum::<u64>(), unsafe { g.gl.get_error() });
+                    let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+                    for y in (0..h).rev() {
+                        for x in 0..w {
+                            let i = (y * w + x) * 4;
+                            out.extend_from_slice(&px[i..i + 3]);
+                        }
+                    }
+                    let _ = std::fs::write(&path, out);
+                    self.done = true;
+                    el.exit();
+                    return;
+                }
+            }
+            unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, None) };
             let _ = g.surface.swap_buffers(&g.ctx);
             if self.show_stats && self.last_title.elapsed() > Duration::from_millis(500) {
                 let ms = self.stats.frame_ms.last().copied().unwrap_or(0.0);

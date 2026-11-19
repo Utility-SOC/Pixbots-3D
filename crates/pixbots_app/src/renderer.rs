@@ -206,8 +206,8 @@ impl Renderer {
                 pos + Vec3::new(0.0, 7.0, 0.0) + torso_rot.transform_vector3(Vec3::new(0.0, 0.0, -40.0)),
             ),
             View::Garage { orbit } => (
-                pos + Mat4::from_rotation_y(-orbit).transform_vector3(Vec3::new(0.0, 15.0, 42.0)),
-                pos + Vec3::new(0.0, 10.0, 0.0),
+                pos + Mat4::from_rotation_y(-orbit).transform_vector3(Vec3::new(0.0, 20.0, 62.0)),
+                pos + Vec3::new(0.0, 14.0, 0.0),
             ),
         };
         let view = glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
