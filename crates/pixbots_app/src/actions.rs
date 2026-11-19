@@ -29,11 +29,12 @@ pub enum Action {
     AimMode,
     MouseCapture,
     Confirm,
+    CycleOptics,
     ToggleStats,
     Quit,
 }
 
-pub const ALL_ACTIONS: [Action; 26] = [
+pub const ALL_ACTIONS: [Action; 27] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -58,6 +59,7 @@ pub const ALL_ACTIONS: [Action; 26] = [
     Action::AimMode,
     Action::MouseCapture,
     Action::Confirm,
+    Action::CycleOptics,
     Action::ToggleStats,
     Action::Quit,
 ];
@@ -89,6 +91,7 @@ impl Action {
             Action::AimMode => "Aim mode (free cursor / aim point)",
             Action::MouseCapture => "Capture / release the mouse",
             Action::Confirm => "Confirm (start the next wave / restart)",
+            Action::CycleOptics => "Cycle optics tier (debug until optics are a garage module)",
             Action::ToggleStats => "Toggle stats overlay",
             Action::Quit => "Quit",
         }
@@ -129,6 +132,7 @@ impl Default for Bindings {
                 (Action::AimMode, KeyCode::KeyV),
                 (Action::MouseCapture, KeyCode::F2),
                 (Action::Confirm, KeyCode::Enter),
+                (Action::CycleOptics, KeyCode::KeyO),
                 (Action::ToggleStats, KeyCode::F3),
                 (Action::Quit, KeyCode::Escape),
             ],

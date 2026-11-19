@@ -130,8 +130,9 @@ pub enum View {
 /// flight to the weapon's maximum range, with margin. The far plane is derived from this and the map size.
 pub const VIEW_DISTANCE: f32 = MAX_WEAPON_RANGE * 1.6;
 pub const MAIN_FOV: f32 = 65.0;
-/// How much the zoom lens magnifies the view under it, relative to the main camera (4 = four times as many pixels per degree).
-pub const LENS_MAGNIFICATION: f32 = 4.0;
+/// Magnification used by the unit tests (the real value comes from the bot's installed optics, see `pixbots3d_core::OpticsTier`).
+#[cfg(test)]
+const LENS_MAGNIFICATION: f32 = 4.0;
 
 /// Vertical field of view (degrees) for a zoom lens `lens_h` pixels tall on a `screen_h` pixel tall screen, so that it magnifies the main view
 /// (vertical FOV `main_fov_deg`) by exactly `magnification` at the centre. A fixed lens FOV would zoom OUT whenever the lens window is small.
@@ -385,7 +386,7 @@ impl Renderer {
         }
     }
 
-    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bots: &[BotDraw], view_mode: View, hud_on: bool, zoom: f32, theme: HudTheme, cruise: bool, fx: &Effects, cursor: Option<[f32; 2]>) {
+    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bots: &[BotDraw], view_mode: View, hud_on: bool, zoom: f32, magnification: f32, theme: HudTheme, cruise: bool, fx: &Effects, cursor: Option<[f32; 2]>) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let Some(m) = snap.mechs.first() else { return };
         if self.extents.get() != snap.extents {
@@ -472,7 +473,7 @@ impl Renderer {
                 let ix = (a[0] - iw * 0.5).clamp(0.01 * w, w - iw - 0.01 * w);
                 let iy_top = (a[1] - ih * 0.5).clamp(0.01 * h, h - ih - 0.01 * h);
                 let iview = glam::camera::rh::view::look_at_mat4(eye, aim_world, Vec3::Y);
-                let iproj = glam::camera::rh::proj::opengl::perspective(lens_vfov(MAIN_FOV, ih, h, LENS_MAGNIFICATION).to_radians(), iw / ih, 1.0, far);
+                let iproj = glam::camera::rh::proj::opengl::perspective(lens_vfov(MAIN_FOV, ih, h, magnification).to_radians(), iw / ih, 1.0, far);
                 let ivp = iproj * iview;
                 unsafe {
                     let (vx, vy) = (ix as i32, (h - iy_top - ih) as i32);
