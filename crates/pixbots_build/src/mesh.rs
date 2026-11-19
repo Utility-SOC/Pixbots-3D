@@ -360,7 +360,7 @@ fn greeble(out: &mut Vec<Vertex>, centre: [f32; 3], cell: Cell, occupied: &std::
 }
 
 /// Shortest run of free cells joining `own` to `others` (face-connected). Empty if they already touch or no path is found nearby.
-fn connect(own: &std::collections::HashSet<Cell>, others: &std::collections::HashSet<Cell>) -> Vec<Cell> {
+fn connect(own: &std::collections::HashSet<Cell>, others: &std::collections::HashSet<Cell>, avoid: &std::collections::HashSet<Cell>) -> Vec<Cell> {
     use std::collections::{HashMap, VecDeque};
     const DIRS: [Cell; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
     let mut queue: VecDeque<Cell> = VecDeque::new();
@@ -384,7 +384,7 @@ fn connect(own: &std::collections::HashSet<Cell>, others: &std::collections::Has
                 }
                 return path;
             }
-            if own.contains(&n) || parent.contains_key(&n) || n.iter().any(|v| v.abs() > 30) {
+            if own.contains(&n) || avoid.contains(&n) || parent.contains_key(&n) || n.iter().any(|v| v.abs() > 30) {
                 continue;
             }
             parent.insert(n, c);
@@ -435,22 +435,49 @@ fn fold_layout(build: &Build) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::
                 hi[k] = hi[k].max(c[k]);
             }
         }
+        let is_arm = matches!(part.slot, BodySlot::LeftArm | BodySlot::RightArm);
+        let leg_neighbourhood: HashSet<Cell> = if is_arm {
+            let mut set = HashSet::new();
+            for (j, other) in build.parts.iter().enumerate() {
+                if other.slot.is_leg() {
+                    for (_, c) in &placed[j] {
+                        set.insert(*c);
+                        for axis in 0..3 {
+                            for sg in [-1, 1] {
+                                let mut n = *c;
+                                n[axis] += sg;
+                                set.insert(n);
+                            }
+                        }
+                    }
+                }
+            }
+            set
+        } else {
+            HashSet::new()
+        };
         let off: Cell = if matches!(part.slot, BodySlot::LeftLeg | BodySlot::RightLeg) {
             // Legs stand side by side under the torso, at the same ground level, centred front to back.
             let torso_min_y = torso_idx.map(|ti| placed[ti].iter().map(|(_, c)| c[1]).min().unwrap_or(0)).unwrap_or(0);
             let ox = if part.slot == BodySlot::LeftLeg { -1 - hi[0] } else { 1 - lo[0] };
             [ox, torso_min_y - 1 - hi[1], -((lo[2] + hi[2]) / 2)]
         } else {
-            // Other parts leave the torso at their Link tile and slide sideways until they no longer overlap.
+            // Other parts leave the torso at their Link tile and slide until they no longer overlap. Arms must also clear the legs by one
+            // full cube (no face contact), so they slide outward: the shoulders end up wider than the stance.
             let side: Cell = match part.slot {
-                BodySlot::LeftArm | BodySlot::RightArm | BodySlot::Head => [0, 0, 1],
+                BodySlot::LeftArm => [-1, 0, 0],
+                BodySlot::RightArm => [1, 0, 0],
+                BodySlot::Head => [0, 0, 1],
                 BodySlot::Backpack => [0, 1, 0],
                 _ => [1, 0, 0],
             };
             let mut slide = 0;
             loop {
                 let off = [d[0] - a[0] + side[0] * slide, d[1] - a[1] + side[1] * slide, d[2] - a[2] + side[2] * slide];
-                let clash = frames[i].cells.iter().any(|(_, c)| occupied.contains(&[c[0] + off[0], c[1] + off[1], c[2] + off[2]]));
+                let clash = frames[i].cells.iter().any(|(_, c)| {
+                    let n = [c[0] + off[0], c[1] + off[1], c[2] + off[2]];
+                    occupied.contains(&n) || leg_neighbourhood.contains(&n)
+                });
                 if !clash || slide >= 12 {
                     break off;
                 }
@@ -460,7 +487,7 @@ fn fold_layout(build: &Build) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::
         placed[i] = frames[i].cells.iter().map(|(h, c)| (*h, [c[0] + off[0], c[1] + off[1], c[2] + off[2]])).collect();
         // Guarantee contact: carve the shortest strut of structural cubes to whatever is already placed.
         let own: HashSet<Cell> = placed[i].iter().map(|(_, c)| *c).collect();
-        for c in connect(&own, &occupied) {
+        for c in connect(&own, &occupied, &leg_neighbourhood) {
             placed[i].push((HexCoord::new(i32::MAX, i32::MAX), c)); // no tile: structure + greebling
         }
         occupied.extend(placed[i].iter().map(|(_, c)| *c));
@@ -574,8 +601,23 @@ fn build_fold(build: &Build) -> Vec<PartMesh> {
     let mut out = Vec::new();
     for (i, part) in build.parts.iter().enumerate() {
         let mut verts = Vec::with_capacity(placed[i].len() * 80);
+        // Arms end in a hand: the lowest row of real cubes. It hangs a little lower with a dark wrist joint in the gap.
+        let is_arm = matches!(part.slot, BodySlot::LeftArm | BodySlot::RightArm);
+        let hand_y = if is_arm { placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| c[1]).min() } else { None };
+        let part_cells: std::collections::HashSet<Cell> = placed[i].iter().map(|(_, c)| *c).collect();
         for (h, c) in &placed[i] {
-            let p = pos(*c);
+            let mut p = pos(*c);
+            if hand_y == Some(c[1]) && h.q != i32::MAX {
+                p[1] -= 0.5;
+                if part_cells.contains(&[c[0], c[1] + 1, c[2]]) {
+                    // wrist: dark joint block with two pins, centred in the gap above the hand
+                    let jy = p[1] + 1.25;
+                    cuboid(&mut verts, [p[0], jy, p[2]], [1.15, 0.7, 1.15], [0.20, 0.22, 0.27]);
+                    for sx in [-1.0f32, 1.0] {
+                        cuboid(&mut verts, [p[0] + sx * 0.62, jy, p[2]], [0.18, 0.38, 0.38], [0.75, 0.78, 0.84]);
+                    }
+                }
+            }
             match part.tiles.iter().find(|t| t.coord == *h) {
                 Some(t) => {
                     cuboid(&mut verts, p, [inset, inset, inset], category_color(t));
@@ -777,6 +819,32 @@ mod tests {
         assert!(n(3) > n(0));
     }
 
+    /// User feedback: arms must not touch the legs, and the stance must be narrower than the shoulders.
+    #[test]
+    fn arms_do_not_touch_legs_and_stance_is_narrower_than_shoulders() {
+        let Some(home) = std::env::var_os("HOME") else { return };
+        let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json");
+        if !p.exists() {
+            return;
+        }
+        let b = crate::load::load_build(p.to_str().unwrap()).unwrap();
+        let (placed, _) = fold_layout(&b);
+        let cells = |pred: &dyn Fn(BodySlot) -> bool| -> Vec<Cell> {
+            b.parts.iter().enumerate().filter(|(_, pt)| pred(pt.slot)).flat_map(|(i, _)| placed[i].iter().map(|(_, c)| *c)).collect()
+        };
+        let legs = cells(&|s| s.is_leg());
+        let arms = cells(&|s| matches!(s, BodySlot::LeftArm | BodySlot::RightArm));
+        for a in &arms {
+            for l in &legs {
+                let d: i32 = (0..3).map(|k| (a[k] - l[k]).abs()).sum();
+                assert!(d > 1, "arm cube {a:?} touches leg cube {l:?}");
+            }
+        }
+        let stance = legs.iter().map(|c| c[0].abs()).max().unwrap();
+        let shoulders = arms.iter().map(|c| c[0].abs()).max().unwrap();
+        assert!(stance < shoulders, "stance {stance} should be narrower than shoulders {shoulders}");
+    }
+
     #[test]
     fn print_layout_of_real_loadout() {
         let Some(home) = std::env::var_os("HOME") else { return };
@@ -785,6 +853,17 @@ mod tests {
             return;
         }
         let b = crate::load::load_build(p.to_str().unwrap()).unwrap();
+        for part in &b.parts {
+            let f = fold_frame(part);
+            let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
+            for (_, c) in &f.cells {
+                for k in 0..3 {
+                    lo[k] = lo[k].min(c[k]);
+                    hi[k] = hi[k].max(c[k]);
+                }
+            }
+            println!("FRAME {:?}: extents x{} y{} z{}", part.slot, hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1);
+        }
         let (placed, _) = fold_layout(&b);
         for (i, v) in placed.iter().enumerate() {
             let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
