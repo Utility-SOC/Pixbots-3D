@@ -73,6 +73,10 @@ pub struct HudFrame {
     pub lead: f32,
     pub cockpit: bool,
     pub show_reticle: bool,
+    /// 0 = normal view, 1 = fully zoomed (right mouse button held).
+    pub zoom: f32,
+    /// Zoom window rectangle (x, y from the top, width, height) in pixels, when it is up.
+    pub inset: Option<[f32; 4]>,
 }
 
 impl Hud {
@@ -142,6 +146,30 @@ impl Hud {
             e.line(w * 0.06, h * 0.10, w * 0.94, h * 0.10, 2.0);
             e.line(w * 0.06, h * 0.82, w * 0.94, h * 0.82, 2.0);
             self.flush(gl, &e, [0.45, 0.55, 0.65, 0.9]);
+        }
+        if let Some([x, y, iw, ih]) = f.inset {
+            // Frame and a small crosshair for the zoom window.
+            let mut dark = Batch::new(w, h);
+            let t = 5.0;
+            dark.rect(x - t, y - t, iw + 2.0 * t, t);
+            dark.rect(x - t, y + ih, iw + 2.0 * t, t);
+            dark.rect(x - t, y, t, ih);
+            dark.rect(x + iw, y, t, ih);
+            self.flush(gl, &dark, [0.10, 0.11, 0.13, 0.95]);
+            let mut edge = Batch::new(w, h);
+            edge.line(x, y, x + iw, y, 2.0);
+            edge.line(x, y + ih, x + iw, y + ih, 2.0);
+            edge.line(x, y, x, y + ih, 2.0);
+            edge.line(x + iw, y, x + iw, y + ih, 2.0);
+            self.flush(gl, &edge, [1.0, 0.78, 0.15, 0.9]);
+            let (cx, cy) = (x + iw * 0.5, y + ih * 0.5);
+            let mut cross = Batch::new(w, h);
+            cross.line(cx - 28.0, cy, cx - 6.0, cy, 1.5);
+            cross.line(cx + 6.0, cy, cx + 28.0, cy, 1.5);
+            cross.line(cx, cy - 28.0, cx, cy - 6.0, 1.5);
+            cross.line(cx, cy + 6.0, cx, cy + 28.0, 1.5);
+            cross.ring(cx, cy, 14.0, 1.5, 28);
+            self.flush(gl, &cross, [1.0, 0.78, 0.15, 0.95]);
         }
         if f.show_reticle {
             if let (Some(a), Some(t)) = (f.aim_px, f.torso_px) {

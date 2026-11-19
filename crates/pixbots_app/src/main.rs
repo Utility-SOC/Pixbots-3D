@@ -34,6 +34,8 @@ use winit::window::{Window, WindowId};
 
 /// Torso mouse sensitivity in milliradians per pixel of mouse movement (5 = 0.29 degrees per pixel). `[` and `]` adjust it live.
 const DEFAULT_SENS: f32 = 5.0;
+/// Right mouse button = hold for the zoom window (an inset magnified view along the aim). Mouse sensitivity drops a little while it is up.
+const ZOOM_SENS_DROP: f32 = 0.4;
 
 /// Mouse movement (pixels this tick) to the quantised torso turn the sim receives (milliradians, clamped to the i16 command field).
 fn mouse_to_torso(dx: f32, sens: f32) -> i16 {
@@ -53,12 +55,13 @@ struct Args {
     orbit: f32,
     sens: f32,
     cam: u32,
+    zoomed: bool,
     players: usize,
     ticks: u32,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -73,6 +76,7 @@ fn parse_args() -> Args {
             "--shot" => a.shot = it.next(),
             "--sens" => a.sens = it.next().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_SENS),
             "--cam" => a.cam = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+            "--zoomed" => a.zoomed = true,
             "--orbit" => a.orbit = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
             "--ticks" => a.ticks = it.next().and_then(|v| v.parse().ok()).unwrap_or(20_000),
@@ -131,6 +135,8 @@ struct App {
     mouse_dy: f32,
     sens: f32,
     cam: CamMode,
+    zoom_held: bool,
+    zoom: f32,
     hud_on: bool,
     torso_lock: bool,
     freecam: bool,
@@ -168,6 +174,7 @@ impl App {
         let start_orbit = args.orbit;
         let start_sens = args.sens;
         let start_cam = args.cam;
+        let start_zoomed = args.zoomed;
         let world = {
             let mut w = World::new(1, 1);
             if let Some(b) = &build {
@@ -190,6 +197,8 @@ impl App {
             mouse_dy: 0.0,
             sens: start_sens,
             cam: (0..start_cam).fold(CamMode::CenterBehind, |c, _| c.next()),
+            zoom_held: start_zoomed,
+            zoom: if start_zoomed { 1.0 } else { 0.0 },
             hud_on: true,
             torso_lock: false,
             freecam: false,
@@ -244,7 +253,7 @@ impl App {
         if locked {
             buttons |= pixbots_sim::command::BTN_TORSO_LOCK;
         }
-        let torso = if self.freecam || locked { 0 } else { mouse_to_torso(self.mouse_dx, self.sens) };
+        let torso = if self.freecam || locked { 0 } else { mouse_to_torso(self.mouse_dx, self.sens * (1.0 - ZOOM_SENS_DROP * self.zoom)) };
         self.mouse_dx = 0.0;
         self.mouse_dy = 0.0;
         PlayerCommand {
@@ -323,6 +332,9 @@ impl App {
         let dt = now.duration_since(self.last);
         self.last = now;
         self.stats.push_frame(dt.as_secs_f32() * 1000.0);
+        // Smooth zoom toward the target (about 0.1 s).
+        let target = if self.zoom_held { 1.0 } else { 0.0 };
+        self.zoom += (target - self.zoom) * (dt.as_secs_f32() * 14.0).min(1.0);
         self.stats.maybe_canary();
 
         // Fixed-step sim, driven through the local transport (same path a network host would use).
@@ -389,7 +401,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    g.scene.draw(&g.gl, g.size, sn, g.bot.as_ref(), view, self.hud_on);
+                    g.scene.draw(&g.gl, g.size, sn, g.bot.as_ref(), view, self.hud_on, self.zoom);
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
                 None => (0.0, 0.0),
@@ -512,6 +524,9 @@ impl ApplicationHandler for App {
                         }
                     }
                 }
+            }
+            WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } => {
+                self.zoom_held = state == ElementState::Pressed;
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let lines = match delta {
