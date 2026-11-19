@@ -359,6 +359,41 @@ fn greeble(out: &mut Vec<Vertex>, centre: [f32; 3], cell: Cell, occupied: &std::
     }
 }
 
+/// Shortest run of free cells joining `own` to `others` (face-connected). Empty if they already touch or no path is found nearby.
+fn connect(own: &std::collections::HashSet<Cell>, others: &std::collections::HashSet<Cell>) -> Vec<Cell> {
+    use std::collections::{HashMap, VecDeque};
+    const DIRS: [Cell; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    let mut queue: VecDeque<Cell> = VecDeque::new();
+    let mut parent: HashMap<Cell, Cell> = HashMap::new();
+    let mut starts: Vec<Cell> = own.iter().copied().collect();
+    starts.sort(); // deterministic
+    for c in starts {
+        parent.insert(c, c);
+        queue.push_back(c);
+    }
+    while let Some(c) = queue.pop_front() {
+        for d in DIRS {
+            let n = [c[0] + d[0], c[1] + d[1], c[2] + d[2]];
+            if others.contains(&n) {
+                // c touches the rest. Walk back to the part collecting only the carved cells.
+                let mut path = Vec::new();
+                let mut cur = c;
+                while !own.contains(&cur) {
+                    path.push(cur);
+                    cur = parent[&cur];
+                }
+                return path;
+            }
+            if own.contains(&n) || parent.contains_key(&n) || n.iter().any(|v| v.abs() > 30) {
+                continue;
+            }
+            parent.insert(n, c);
+            queue.push_back(n);
+        }
+    }
+    Vec::new()
+}
+
 fn fold_layout(build: &Build) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::HashSet<Cell>) {
     use std::collections::HashSet;
     let frames: Vec<FoldFrame> = build.parts.iter().map(fold_frame).collect();
@@ -370,7 +405,11 @@ fn fold_layout(build: &Build) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::
         placed[ti] = frames[ti].cells.clone();
         occupied.extend(frames[ti].cells.iter().map(|(_, c)| *c));
     }
-    for (i, part) in build.parts.iter().enumerate() {
+    // Torso is placed; legs next (they stand on the ground), then everything else routes around them.
+    let mut order: Vec<usize> = (0..build.parts.len()).collect();
+    order.sort_by_key(|&i| if build.parts[i].slot.is_leg() { 0 } else { 1 });
+    for i in order {
+        let part = &build.parts[i];
         if Some(i) == torso_idx {
             continue;
         }
@@ -389,41 +428,40 @@ fn fold_layout(build: &Build) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::
             guard += 1;
         }
         let a = frames[i].attach;
-        // Slide sideways until the part no longer overlaps anything already placed.
-        let side: Cell = match part.slot {
-            BodySlot::LeftLeg => [-1, 0, 0],
-            BodySlot::RightLeg => [1, 0, 0],
-            BodySlot::LeftArm | BodySlot::RightArm => [0, 0, 1],
-            BodySlot::Head => [0, 0, 1],
-            BodySlot::Backpack => [0, 1, 0],
-            _ => [1, 0, 0],
-        };
-        let mut slide = 0;
-        let off = loop {
-            let off = [d[0] - a[0] + side[0] * slide, d[1] - a[1] + side[1] * slide, d[2] - a[2] + side[2] * slide];
-            let clash = frames[i].cells.iter().any(|(_, c)| occupied.contains(&[c[0] + off[0], c[1] + off[1], c[2] + off[2]]));
-            if !clash || slide >= 12 {
-                break off;
+        let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
+        for (_, c) in &frames[i].cells {
+            for k in 0..3 {
+                lo[k] = lo[k].min(c[k]);
+                hi[k] = hi[k].max(c[k]);
             }
-            slide += 1;
+        }
+        let off: Cell = if matches!(part.slot, BodySlot::LeftLeg | BodySlot::RightLeg) {
+            // Legs stand side by side under the torso, at the same ground level, centred front to back.
+            let torso_min_y = torso_idx.map(|ti| placed[ti].iter().map(|(_, c)| c[1]).min().unwrap_or(0)).unwrap_or(0);
+            let ox = if part.slot == BodySlot::LeftLeg { -1 - hi[0] } else { 1 - lo[0] };
+            [ox, torso_min_y - 1 - hi[1], -((lo[2] + hi[2]) / 2)]
+        } else {
+            // Other parts leave the torso at their Link tile and slide sideways until they no longer overlap.
+            let side: Cell = match part.slot {
+                BodySlot::LeftArm | BodySlot::RightArm | BodySlot::Head => [0, 0, 1],
+                BodySlot::Backpack => [0, 1, 0],
+                _ => [1, 0, 0],
+            };
+            let mut slide = 0;
+            loop {
+                let off = [d[0] - a[0] + side[0] * slide, d[1] - a[1] + side[1] * slide, d[2] - a[2] + side[2] * slide];
+                let clash = frames[i].cells.iter().any(|(_, c)| occupied.contains(&[c[0] + off[0], c[1] + off[1], c[2] + off[2]]));
+                if !clash || slide >= 12 {
+                    break off;
+                }
+                slide += 1;
+            }
         };
         placed[i] = frames[i].cells.iter().map(|(h, c)| (*h, [c[0] + off[0], c[1] + off[1], c[2] + off[2]])).collect();
-        // Strut: a short run of structural cubes from the attachment cube back toward the torso, so the part always touches.
-        let attach_now = [a[0] + off[0], a[1] + off[1], a[2] + off[2]];
-        let mut run = Vec::new();
-        let mut c = [attach_now[0] - dir[0], attach_now[1] - dir[1], attach_now[2] - dir[2]];
-        let mut hit = occupied.contains(&c);
-        let mut n = 0;
-        while !hit && n < 10 && !placed[i].iter().any(|(_, pc)| *pc == c) {
-            run.push(c);
-            c = [c[0] - dir[0], c[1] - dir[1], c[2] - dir[2]];
-            hit = occupied.contains(&c);
-            n += 1;
-        }
-        if hit {
-            for r in run {
-                placed[i].push((HexCoord::new(i32::MAX, i32::MAX), r)); // no tile: rendered as structure + greebling
-            }
+        // Guarantee contact: carve the shortest strut of structural cubes to whatever is already placed.
+        let own: HashSet<Cell> = placed[i].iter().map(|(_, c)| *c).collect();
+        for c in connect(&own, &occupied) {
+            placed[i].push((HexCoord::new(i32::MAX, i32::MAX), c)); // no tile: structure + greebling
         }
         occupied.extend(placed[i].iter().map(|(_, c)| *c));
     }
@@ -553,9 +591,35 @@ fn build_fold(build: &Build) -> Vec<PartMesh> {
                 }
             }
         }
+        if part.slot == BodySlot::Head {
+            head_face(&mut verts, &placed[i], &occupied, part, pos);
+        }
         out.push(PartMesh { slot: part.slot, verts });
     }
     out
+}
+
+/// The face on the front of the head, reflecting the cockpit inside: a dark glass visor with two glowing eyes. Every bot's head gets one.
+fn head_face(out: &mut Vec<Vertex>, cells: &[(HexCoord, Cell)], occupied: &std::collections::HashSet<Cell>, part: &Part, pos: impl Fn(Cell) -> [f32; 3]) {
+    // Front-most head cube (smallest z, then highest y); real tiles only, not struts.
+    let front = cells
+        .iter()
+        .filter(|(h, _)| h.q != i32::MAX)
+        .map(|(_, c)| *c)
+        .min_by_key(|c| (c[2], -c[1]));
+    let Some(c) = front else { return };
+    let mut n = c;
+    n[2] -= 1;
+    if occupied.contains(&n) {
+        return;
+    }
+    let p = pos(c);
+    let glow = rarity_color(part.rarity).unwrap_or([0.55, 0.95, 1.0]);
+    face_box(out, p, 2, -1, [0.0, 0.1], [1.7, 0.8], 0.14, [0.10, 0.13, 0.20]); // visor glass
+    for u in [-0.45f32, 0.45] {
+        face_box(out, p, 2, -1, [u, 0.1], [0.32, 0.3], 0.22, glow); // eyes
+    }
+    face_box(out, p, 2, -1, [0.0, -0.55], [0.9, 0.12], 0.1, [0.30, 0.34, 0.40]); // chin vent
 }
 
 pub fn build_meshes(build: &Build, chassis: &Chassis, mode: MeshMode) -> Vec<PartMesh> {
@@ -711,6 +775,27 @@ mod tests {
         };
         let n = |r| build_meshes(&mk(r), &Chassis::standard(), MeshMode::Fold)[0].verts.len();
         assert!(n(3) > n(0));
+    }
+
+    #[test]
+    fn print_layout_of_real_loadout() {
+        let Some(home) = std::env::var_os("HOME") else { return };
+        let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json");
+        if !p.exists() {
+            return;
+        }
+        let b = crate::load::load_build(p.to_str().unwrap()).unwrap();
+        let (placed, _) = fold_layout(&b);
+        for (i, v) in placed.iter().enumerate() {
+            let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
+            for (_, c) in v {
+                for k in 0..3 {
+                    lo[k] = lo[k].min(c[k]);
+                    hi[k] = hi[k].max(c[k]);
+                }
+            }
+            println!("LAYOUT {:?}: {} cubes, x {}..{} y {}..{} z {}..{}", b.parts[i].slot, v.len(), lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]);
+        }
     }
 
     #[test]
