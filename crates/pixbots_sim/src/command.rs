@@ -5,6 +5,8 @@ pub const BTN_FIRE_2: u32 = 1 << 1;
 pub const BTN_FIRE_3: u32 = 1 << 2;
 pub const BTN_JUMPJET: u32 = 1 << 3;
 pub const BTN_BRAKE: u32 = 1 << 4;
+/// Torso locked to the legs: the aim point follows the leg heading instead of the mouse.
+pub const BTN_TORSO_LOCK: u32 = 1 << 5;
 
 /// `throttle`, `strafe`, `leg_turn` are -127..=127 (full deflection). `torso_turn` is the aim yaw change this tick in
 /// 1/1000 radian units (so a mouse delta is quantised before it ever reaches the sim).

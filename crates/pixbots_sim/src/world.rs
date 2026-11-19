@@ -1,7 +1,7 @@
 //! The authoritative world. P0 holds only player mechs with decoupled legs/torso movement so the tick, commands,
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
-use crate::command::PlayerCommand;
+use crate::command::{PlayerCommand, BTN_TORSO_LOCK};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
 
@@ -121,7 +121,11 @@ impl World {
         // Legs steer and throttle; the torso aims independently (decoupled torso).
         m.leg_yaw += (c.leg_turn as f32 / 127.0) * LEG_TURN_RATE * mob.turn * DT;
         // Torso: mouse input moves the aim point; the torso chases it with acceleration and a rate cap.
-        m.aim_yaw += c.torso_turn as f32 * 0.001;
+        if c.buttons & BTN_TORSO_LOCK != 0 {
+            m.aim_yaw = m.leg_yaw; // locked: the torso follows the legs (with its usual weight)
+        } else {
+            m.aim_yaw += c.torso_turn as f32 * 0.001;
+        }
         let err = (m.aim_yaw - m.torso_yaw).clamp(-MAX_AIM_LEAD, MAX_AIM_LEAD);
         m.aim_yaw = m.torso_yaw + err;
         let (max_rate, acc) = (TORSO_MAX_RATE * mob.turn, TORSO_ACCEL * mob.turn);
@@ -262,6 +266,18 @@ mod tests {
         let (light, _, _) = run(1.0, 20);
         let (heavy, _, _) = run(0.4, 20);
         assert!(heavy < light, "heavy bot turns slower: {heavy} vs {light}");
+    }
+
+    #[test]
+    fn locked_torso_follows_the_legs_and_ignores_the_mouse() {
+        let mut w = World::new(1, 1);
+        for s in 1..=240u32 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, leg_turn: 127, torso_turn: 500, buttons: crate::command::BTN_TORSO_LOCK, ..Default::default() }]);
+        }
+        let m = w.mechs()[0];
+        assert!(m.leg_yaw > 1.0, "legs turned: {}", m.leg_yaw);
+        assert!((m.aim_yaw - m.leg_yaw).abs() < 1e-3, "aim sticks to the legs, not the mouse");
+        assert!((m.torso_yaw - m.leg_yaw).abs() < 0.5, "torso keeps up with the legs");
     }
 
     #[test]
