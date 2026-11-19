@@ -130,7 +130,15 @@ pub enum View {
 /// flight to the weapon's maximum range, with margin. The far plane is derived from this and the map size.
 pub const VIEW_DISTANCE: f32 = MAX_WEAPON_RANGE * 1.6;
 pub const MAIN_FOV: f32 = 65.0;
-pub const INSET_FOV: f32 = 16.0;
+/// How much the zoom lens magnifies the view under it, relative to the main camera (4 = four times as many pixels per degree).
+pub const LENS_MAGNIFICATION: f32 = 4.0;
+
+/// Vertical field of view (degrees) for a zoom lens `lens_h` pixels tall on a `screen_h` pixel tall screen, so that it magnifies the main view
+/// (vertical FOV `main_fov_deg`) by exactly `magnification` at the centre. A fixed lens FOV would zoom OUT whenever the lens window is small.
+pub fn lens_vfov(main_fov_deg: f32, lens_h: f32, screen_h: f32, magnification: f32) -> f32 {
+    let half = (main_fov_deg.to_radians() * 0.5).tan() * (lens_h / screen_h) / magnification.max(0.01);
+    (2.0 * half.atan()).to_degrees()
+}
 
 pub const CLEAR: [f32; 3] = [0.80, 0.88, 0.95];
 
@@ -464,7 +472,7 @@ impl Renderer {
                 let ix = (a[0] - iw * 0.5).clamp(0.01 * w, w - iw - 0.01 * w);
                 let iy_top = (a[1] - ih * 0.5).clamp(0.01 * h, h - ih - 0.01 * h);
                 let iview = glam::camera::rh::view::look_at_mat4(eye, aim_world, Vec3::Y);
-                let iproj = glam::camera::rh::proj::opengl::perspective(INSET_FOV.to_radians(), iw / ih, 1.0, far);
+                let iproj = glam::camera::rh::proj::opengl::perspective(lens_vfov(MAIN_FOV, ih, h, LENS_MAGNIFICATION).to_radians(), iw / ih, 1.0, far);
                 let ivp = iproj * iview;
                 unsafe {
                     let (vx, vy) = (ix as i32, (h - iy_top - ih) as i32);
@@ -504,5 +512,38 @@ impl Renderer {
             },
         };
         self.hud.draw(gl, w, h, &frame);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Pixels per radian at the centre of a view with vertical FOV `fov_deg` rendered `px` pixels tall.
+    fn px_per_rad(fov_deg: f32, px: f32) -> f32 {
+        (px * 0.5) / (fov_deg.to_radians() * 0.5).tan()
+    }
+
+    #[test]
+    fn the_lens_magnifies_by_the_target_at_every_lens_size() {
+        let screen_h = 699.0;
+        for lens_h in [60.0, 80.0, 112.0, 200.0, 350.0, 600.0] {
+            let fov = lens_vfov(MAIN_FOV, lens_h, screen_h, LENS_MAGNIFICATION);
+            let mag = px_per_rad(fov, lens_h) / px_per_rad(MAIN_FOV, screen_h);
+            assert!((mag - LENS_MAGNIFICATION).abs() < 1e-3, "lens {lens_h} px: magnification {mag}");
+            assert!(mag > 1.0, "a zoom lens never zooms out");
+        }
+    }
+
+    #[test]
+    fn the_old_fixed_fov_did_zoom_out_for_small_lenses() {
+        // documents the bug: a fixed 16 degree lens that is 112 px tall magnifies by less than 1
+        let mag = px_per_rad(16.0, 112.0) / px_per_rad(MAIN_FOV, 699.0);
+        assert!(mag < 1.0, "fixed-FOV lens magnification was {mag}");
+    }
+
+    #[test]
+    fn a_taller_lens_needs_a_wider_fov_for_the_same_magnification() {
+        assert!(lens_vfov(MAIN_FOV, 300.0, 699.0, 4.0) > lens_vfov(MAIN_FOV, 100.0, 699.0, 4.0));
     }
 }
