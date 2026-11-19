@@ -25,11 +25,12 @@ pub enum Action {
     CycleBlockStyle,
     ToggleHud,
     HudColor,
+    ThrottleMode,
     ToggleStats,
     Quit,
 }
 
-pub const ALL_ACTIONS: [Action; 22] = [
+pub const ALL_ACTIONS: [Action; 23] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -50,6 +51,7 @@ pub const ALL_ACTIONS: [Action; 22] = [
     Action::CycleBlockStyle,
     Action::ToggleHud,
     Action::HudColor,
+    Action::ThrottleMode,
     Action::ToggleStats,
     Action::Quit,
 ];
@@ -77,6 +79,7 @@ impl Action {
             Action::CycleBlockStyle => "Cycle block style (cubes / hex slabs)",
             Action::ToggleHud => "Toggle HUD",
             Action::HudColor => "HUD colour (amber / green)",
+            Action::ThrottleMode => "Throttle mode (engine power / direct)",
             Action::ToggleStats => "Toggle stats overlay",
             Action::Quit => "Quit",
         }
@@ -113,6 +116,7 @@ impl Default for Bindings {
                 (Action::CycleBlockStyle, KeyCode::KeyM),
                 (Action::ToggleHud, KeyCode::KeyH),
                 (Action::HudColor, KeyCode::KeyC),
+                (Action::ThrottleMode, KeyCode::KeyR),
                 (Action::ToggleStats, KeyCode::F3),
                 (Action::Quit, KeyCode::Escape),
             ],

@@ -769,12 +769,30 @@ fn head_face(out: &mut Vec<Vertex>, cells: &[(HexCoord, Cell)], occupied: &std::
         return;
     }
     let p = pos(c);
-    let glow = rarity_color(part.rarity).unwrap_or([0.55, 0.95, 1.0]);
-    face_box(out, p, 2, -1, [0.0, 0.1], [1.7, 0.8], 0.14, [0.10, 0.13, 0.20]); // visor glass
-    for u in [-0.45f32, 0.45] {
-        face_box(out, p, 2, -1, [u, 0.1], [0.32, 0.3], 0.22, glow); // eyes
+    // A cockpit canopy, not a painted face: armoured brow, three framed glass panes with mullions, cheek posts, a chin plate with
+    // vents and a sensor lens, all standing proud of the head's front face (BattleTech-style Bushwacker / Daishi / Supernova cues).
+    let glow = rarity_color(part.rarity).unwrap_or([0.45, 0.90, 1.0]);
+    let armour = [0.44, 0.47, 0.52];
+    let dark = [0.17, 0.19, 0.23];
+    let glass = [0.07, 0.17, 0.23];
+    let glass_lit = [0.16, 0.50, 0.58];
+    let mut fb = |uv: [f32; 2], wh: [f32; 2], depth: f32, col: [f32; 3]| face_box(out, p, 2, -1, uv, wh, depth, col);
+    fb([0.0, 0.74], [2.0, 0.42], 0.50, armour); // heavy brow slab
+    fb([0.0, 0.52], [1.7, 0.10], 0.62, dark); // brow shadow lip
+    fb([-0.93, 0.18], [0.14, 0.78], 0.34, armour); // cheek posts
+    fb([0.93, 0.18], [0.14, 0.78], 0.34, armour);
+    fb([-0.56, 0.16], [0.56, 0.62], 0.10, glass); // left pane
+    fb([0.56, 0.16], [0.56, 0.62], 0.10, glass); // right pane
+    fb([0.0, 0.16], [0.48, 0.66], 0.20, glass_lit); // centre pane, lit from inside, sits proud
+    for u in [-0.27f32, 0.27] {
+        fb([u, 0.16], [0.08, 0.70], 0.24, dark); // mullions
     }
-    face_box(out, p, 2, -1, [0.0, -0.55], [0.9, 0.12], 0.1, [0.30, 0.34, 0.40]); // chin vent
+    fb([0.0, -0.20], [1.5, 0.12], 0.30, armour); // sill
+    fb([0.0, -0.62], [1.30, 0.34], 0.34, armour); // chin plate
+    for u in [-0.3f32, 0.0, 0.3] {
+        fb([u, -0.62], [0.10, 0.20], 0.38, dark); // vent slits
+    }
+    fb([0.74, -0.62], [0.26, 0.26], 0.42, glow); // sensor lens
 }
 
 /// Total cube count of the laid-out bot (armour fill and struts included): the "mass" the torso has to carry.
