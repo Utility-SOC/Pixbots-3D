@@ -202,8 +202,8 @@ impl Renderer {
         let leg_rot = Mat4::from_rotation_y(-leg_yaw);
         let (eye, target) = match view_mode {
             View::Drive => (
-                pos + torso_rot.transform_vector3(Vec3::new(0.0, 26.0, 44.0)),
-                pos + Vec3::new(0.0, 7.0, 0.0) + torso_rot.transform_vector3(Vec3::new(0.0, 0.0, -40.0)),
+                pos + torso_rot.transform_vector3(Vec3::new(0.0, 38.0, 78.0)),
+                pos + Vec3::new(0.0, 10.0, 0.0) + torso_rot.transform_vector3(Vec3::new(0.0, 0.0, -50.0)),
             ),
             View::Garage { orbit } => (
                 pos + Mat4::from_rotation_y(-orbit).transform_vector3(Vec3::new(0.0, 20.0, 62.0)),
