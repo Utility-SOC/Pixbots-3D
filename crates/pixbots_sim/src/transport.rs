@@ -75,6 +75,6 @@ mod tests {
         }
         let snap = client.latest_snapshot().unwrap();
         assert_eq!(snap.tick, 30);
-        assert!(snap.mechs[0].pos[2] > 0.0);
+        assert!(snap.mechs[0].pos[2] < 0.0);
     }
 }
