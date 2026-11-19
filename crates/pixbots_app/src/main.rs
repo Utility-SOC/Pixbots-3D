@@ -31,6 +31,14 @@ use winit::keyboard::PhysicalKey;
 use winit::raw_window_handle::HasWindowHandle;
 use winit::window::{Window, WindowId};
 
+/// Torso mouse sensitivity in milliradians per pixel of mouse movement (5 = 0.29 degrees per pixel). `[` and `]` adjust it live.
+const DEFAULT_SENS: f32 = 5.0;
+
+/// Mouse movement (pixels this tick) to the quantised torso turn the sim receives (milliradians, clamped to the i16 command field).
+fn mouse_to_torso(dx: f32, sens: f32) -> i16 {
+    (dx * sens).clamp(-30_000.0, 30_000.0) as i16
+}
+
 struct Args {
     seconds: Option<f32>,
     vsync: bool,
@@ -42,12 +50,13 @@ struct Args {
     start_garage: bool,
     shot: Option<String>,
     orbit: f32,
+    sens: f32,
     players: usize,
     ticks: u32,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -60,6 +69,7 @@ fn parse_args() -> Args {
             "--build" => a.build = it.next(),
             "--garage" => a.start_garage = true,
             "--shot" => a.shot = it.next(),
+            "--sens" => a.sens = it.next().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_SENS),
             "--orbit" => a.orbit = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
             "--ticks" => a.ticks = it.next().and_then(|v| v.parse().ok()).unwrap_or(20_000),
@@ -116,6 +126,7 @@ struct App {
     held: HeldActions,
     mouse_dx: f32,
     mouse_dy: f32,
+    sens: f32,
     freecam: bool,
     cam_yaw: f32,
     cam_pitch: f32,
@@ -149,6 +160,7 @@ impl App {
         let build = resolve_build(args.build.as_deref());
         let start_garage = args.start_garage;
         let start_orbit = args.orbit;
+        let start_sens = args.sens;
         let world = {
             let mut w = World::new(1, 1);
             if let Some(b) = &build {
@@ -169,6 +181,7 @@ impl App {
             held: HeldActions::default(),
             mouse_dx: 0.0,
             mouse_dy: 0.0,
+            sens: start_sens,
             freecam: false,
             cam_yaw: 0.0,
             cam_pitch: 0.35,
@@ -217,7 +230,7 @@ impl App {
         if h.held(Action::Fire3) { buttons |= BTN_FIRE_3; }
         if h.held(Action::Jumpjet) { buttons |= BTN_JUMPJET; }
         if h.held(Action::Brake) { buttons |= BTN_BRAKE; }
-        let torso = if self.freecam { 0 } else { (self.mouse_dx * 2.0).clamp(-3000.0, 3000.0) as i16 };
+        let torso = if self.freecam { 0 } else { mouse_to_torso(self.mouse_dx, self.sens) };
         self.mouse_dx = 0.0;
         self.mouse_dy = 0.0;
         PlayerCommand {
@@ -446,6 +459,11 @@ impl ApplicationHandler for App {
                                     Action::Quit => self.finish(el),
                                     Action::ToggleStats => self.show_stats = !self.show_stats,
                                     Action::ToggleGarage => self.garage = !self.garage,
+                                    Action::SensUp | Action::SensDown => {
+                                        let f = if action == Action::SensUp { 1.25 } else { 0.8 };
+                                        self.sens = (self.sens * f).clamp(0.5, 60.0);
+                                        println!("[input] torso sensitivity {:.1} mrad/px", self.sens);
+                                    }
                                     Action::FreeCam => {
                                         self.freecam = !self.freecam;
                                         self.cam_yaw = 0.0;
@@ -511,6 +529,19 @@ fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
     }
     eprintln!("[build] no build found for '{name}', using placeholder mech");
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn higher_sensitivity_turns_the_torso_more_and_is_clamped() {
+        assert!(mouse_to_torso(100.0, 5.0) > mouse_to_torso(100.0, 2.0));
+        assert_eq!(mouse_to_torso(100.0, 5.0), 500);
+        assert_eq!(mouse_to_torso(-100.0, 5.0), -500);
+        assert_eq!(mouse_to_torso(1e9, 5.0), 30_000);
+    }
 }
 
 fn main() {

@@ -12,6 +12,12 @@ pub const DT: f32 = 1.0 / TICK_HZ as f32;
 const MAX_SPEED: f32 = 18.0; // m/s
 const ACCEL: f32 = 40.0; // m/s^2, deliberately snappier than MechWarrior
 const LEG_TURN_RATE: f32 = 1.6; // rad/s at full stick
+/// Torso pivot: the mouse moves an aim point; the torso chases it with a top turn rate and limited angular acceleration
+/// (both scaled by the bot's mobility), braking early so it settles without overshoot. Heavy bots feel heavy.
+const TORSO_MAX_RATE: f32 = 3.2; // rad/s, unencumbered
+const TORSO_ACCEL: f32 = 16.0; // rad/s^2, unencumbered
+/// How far the aim point may lead the torso (a twist limit): the torso never falls further behind than this.
+const MAX_AIM_LEAD: f32 = 1.5; // rad
 /// Table 8 ft x 4 ft = 2438 x 1219 mm = ~975 x 488 m.
 pub const TABLE_HALF_X: f32 = 487.5;
 pub const TABLE_HALF_Z: f32 = 243.8;
@@ -36,6 +42,9 @@ pub struct MechState {
     pub vel: [f32; 2],
     pub leg_yaw: f32,
     pub torso_yaw: f32,
+    /// Where the player is pointing (mouse). The torso chases this; renderers can draw it as an aim marker.
+    pub aim_yaw: f32,
+    pub torso_vel: f32,
 }
 
 /// What a client needs to draw a frame. Plain data, cloneable, sendable.
@@ -111,7 +120,19 @@ impl World {
         let m = &mut self.mechs[i];
         // Legs steer and throttle; the torso aims independently (decoupled torso).
         m.leg_yaw += (c.leg_turn as f32 / 127.0) * LEG_TURN_RATE * mob.turn * DT;
-        m.torso_yaw += c.torso_turn as f32 * 0.001 * mob.turn;
+        // Torso: mouse input moves the aim point; the torso chases it with acceleration and a rate cap.
+        m.aim_yaw += c.torso_turn as f32 * 0.001;
+        let err = (m.aim_yaw - m.torso_yaw).clamp(-MAX_AIM_LEAD, MAX_AIM_LEAD);
+        m.aim_yaw = m.torso_yaw + err;
+        let (max_rate, acc) = (TORSO_MAX_RATE * mob.turn, TORSO_ACCEL * mob.turn);
+        let want = err.signum() * max_rate.min((2.0 * 0.6 * acc * err.abs()).sqrt()); // plan braking at 60% of the available deceleration: no overshoot
+        let dv = (want - m.torso_vel).clamp(-acc * DT, acc * DT);
+        m.torso_vel += dv;
+        m.torso_yaw += m.torso_vel * DT;
+        if err.abs() < 1e-3 && m.torso_vel.abs() < 0.05 {
+            m.torso_yaw = m.aim_yaw;
+            m.torso_vel = 0.0;
+        }
         let (s, co) = m.leg_yaw.sin_cos();
         // OpenGL convention: +X right, +Y up, -Z forward. Positive yaw turns clockwise seen from above.
         let fwd = [s, -co];
@@ -145,6 +166,8 @@ impl World {
             h.f32(m.vel[1]);
             h.f32(m.leg_yaw);
             h.f32(m.torso_yaw);
+            h.f32(m.aim_yaw);
+            h.f32(m.torso_vel);
         }
         for m in &self.mobility {
             h.f32(m.speed);
@@ -212,6 +235,33 @@ mod tests {
         let full = run(Mobility::default());
         let heavy = run(Mobility { speed: 0.6, accel: 0.5, turn: 0.4 });
         assert!(heavy.0 < full.0 && heavy.1 < full.1 && heavy.2 < full.2, "{full:?} vs {heavy:?}");
+    }
+
+    /// Torso weight: a mouse flick moves the aim point at once but the torso follows with lag, settles without overshoot,
+    /// and a heavy bot lags more.
+    #[test]
+    fn torso_lags_the_aim_settles_without_overshoot_and_heavy_lags_more() {
+        let run = |turn: f32, ticks: u32| {
+            let mut w = World::new(1, 1);
+            w.set_mobility(0, Mobility { speed: 1.0, accel: 1.0, turn });
+            let mut peak = 0.0f32;
+            let mut seq = 0;
+            for t in 0..ticks {
+                seq += 1;
+                let flick = if t == 0 { 1000 } else { 0 }; // 1 rad of mouse, once
+                w.tick(&[PlayerCommand { player: 0, seq, torso_turn: flick, ..Default::default() }]);
+                peak = peak.max(w.mechs()[0].torso_yaw);
+            }
+            (w.mechs()[0].torso_yaw, w.mechs()[0].aim_yaw, peak)
+        };
+        let (early, aim, _) = run(1.0, 6); // 0.1 s after the flick
+        assert!((aim - 1.0).abs() < 1e-3, "aim jumps at once");
+        assert!(early < 0.35, "torso should lag the aim, got {early}");
+        let (late, aim, peak) = run(1.0, 300);
+        assert!((late - aim).abs() < 0.01 && peak < 1.02, "settles on the aim without overshoot: late {late} peak {peak}");
+        let (light, _, _) = run(1.0, 20);
+        let (heavy, _, _) = run(0.4, 20);
+        assert!(heavy < light, "heavy bot turns slower: {heavy} vs {light}");
     }
 
     #[test]
