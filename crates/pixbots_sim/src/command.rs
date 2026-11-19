@@ -9,6 +9,9 @@ pub const BTN_BRAKE: u32 = 1 << 4;
 pub const BTN_TORSO_LOCK: u32 = 1 << 5;
 /// Engine-power throttle (MechWarrior style): `throttle` moves a persistent lever, the bot holds that speed with no key held.
 pub const BTN_CRUISE: u32 = 1 << 6;
+/// Cursor aim: `torso_turn` is the yaw offset (mrad) of the aim from the torso heading and `torso_pitch` the absolute aim pitch (mrad),
+/// both set by the client from where the mouse cursor points; the torso chases that aim with weight (offset = how hard it turns).
+pub const BTN_CURSOR: u32 = 1 << 7;
 
 /// `throttle`, `strafe`, `leg_turn` are -127..=127 (full deflection). `torso_turn` is the aim yaw change this tick in
 /// 1/1000 radian units (so a mouse delta is quantised before it ever reaches the sim).

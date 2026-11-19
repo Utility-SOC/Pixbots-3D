@@ -1,7 +1,8 @@
 //! The authoritative world. P0 holds only player mechs with decoupled legs/torso movement so the tick, commands,
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
-use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CRUISE, BTN_TORSO_LOCK};
+use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_TORSO_LOCK};
+use crate::projectile::{pillars, step_shot, Pillar, Shot, MAX_SHOTS, SHOT_SPEED, SHOT_TTL};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
 
@@ -25,6 +26,9 @@ const MAX_AIM_LEAD: f32 = 1.5; // rad
 const PITCH_MIN: f32 = -0.45;
 const PITCH_MAX: f32 = 0.70;
 const PITCH_RATE_SCALE: f32 = 0.8;
+/// Dummy weapon: one volley (all muzzles) every FIRE_INTERVAL seconds while the fire button is held; shots converge on the aim point.
+const FIRE_INTERVAL: f32 = 0.16;
+const CONVERGE_RANGE: f32 = 150.0;
 /// Table 8 ft x 4 ft = 2438 x 1219 mm = ~975 x 488 m.
 pub const TABLE_HALF_X: f32 = 487.5;
 pub const TABLE_HALF_Z: f32 = 243.8;
@@ -65,6 +69,10 @@ pub struct MechState {
 pub struct Snapshot {
     pub tick: u32,
     pub mechs: Vec<MechState>,
+    /// Live shots, plus this tick's one-off events (muzzle flashes and impacts) for cosmetic effects.
+    pub shots: Vec<Shot>,
+    pub flashes: Vec<[f32; 3]>,
+    pub impacts: Vec<[f32; 3]>,
 }
 
 pub struct World {
@@ -72,6 +80,14 @@ pub struct World {
     rng: SimRng,
     mechs: Vec<MechState>,
     mobility: Vec<Mobility>,
+    shots: Vec<Shot>,
+    fire_cd: Vec<f32>,
+    fire_held: Vec<bool>,
+    /// Muzzle positions per mech in bot-local metres (set from the build's weapon mounts).
+    muzzles: Vec<Vec<[f32; 3]>>,
+    pillars: Vec<Pillar>,
+    flashes: Vec<[f32; 3]>,
+    impacts: Vec<[f32; 3]>,
     /// Last sequence number applied per player, for ordering checks.
     last_seq: Vec<u32>,
 }
@@ -94,7 +110,7 @@ impl World {
         for i in 0..players {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], ..Default::default() });
         }
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], last_seq: vec![0; players] }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0], [6.0, 14.0, -6.0]]; players], pillars: pillars(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -103,6 +119,12 @@ impl World {
 
     pub fn mechs(&self) -> &[MechState] {
         &self.mechs
+    }
+
+    pub fn set_muzzles(&mut self, player: usize, m: Vec<[f32; 3]>) {
+        if let Some(slot) = self.muzzles.get_mut(player) {
+            *slot = m;
+        }
     }
 
     pub fn set_mobility(&mut self, player: usize, m: Mobility) {
@@ -119,6 +141,11 @@ impl World {
     pub fn tick(&mut self, commands: &[PlayerCommand]) {
         // Players that sent nothing this tick coast to a stop with zeroed input.
         let n = self.mechs.len();
+        self.flashes.clear();
+        self.impacts.clear();
+        for h in self.fire_held.iter_mut() {
+            *h = false;
+        }
         let mut used = [false; 64];
         for c in commands {
             let i = c.player as usize;
@@ -137,17 +164,63 @@ impl World {
                 self.step_mech(i, PlayerCommand { player: i as u8, ..Default::default() });
             }
         }
+        self.fire_and_step_shots();
         self.tick += 1;
+    }
+
+    /// Dummy weapons: volleys while fire is held (no recoil on the shooter), then advance every shot with swept hit tests.
+    fn fire_and_step_shots(&mut self) {
+        for i in 0..self.mechs.len() {
+            self.fire_cd[i] = (self.fire_cd[i] - DT).max(0.0);
+            if self.fire_held[i] && self.fire_cd[i] <= 0.0 {
+                self.fire_cd[i] = FIRE_INTERVAL;
+                let m = self.mechs[i];
+                let chest = [m.pos[0], m.pos[1] + 12.0, m.pos[2]];
+                let (sy, cy) = m.aim_yaw.sin_cos();
+                let (sp, cp) = m.aim_pitch.sin_cos();
+                let aim = [sy * cp, sp, -cy * cp];
+                let target = [chest[0] + aim[0] * CONVERGE_RANGE, chest[1] + aim[1] * CONVERGE_RANGE, chest[2] + aim[2] * CONVERGE_RANGE];
+                let (st, ct) = m.torso_yaw.sin_cos();
+                for local in self.muzzles[i].clone() {
+                    // arms ride with the torso: rotate the bot-local muzzle by the torso yaw
+                    let pos = [m.pos[0] + local[0] * ct - local[2] * st, m.pos[1] + local[1], m.pos[2] + local[0] * st + local[2] * ct];
+                    let d = [target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]];
+                    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
+                    if self.shots.len() >= MAX_SHOTS {
+                        self.shots.remove(0);
+                    }
+                    self.shots.push(Shot { pos, vel: [d[0] / len * SHOT_SPEED, d[1] / len * SHOT_SPEED, d[2] / len * SHOT_SPEED], ttl: SHOT_TTL, owner: i as u8 });
+                    self.flashes.push(pos);
+                }
+            }
+        }
+        let mut k = 0;
+        while k < self.shots.len() {
+            let hit = step_shot(&mut self.shots[k], DT, &self.pillars);
+            if let Some(p) = hit {
+                self.impacts.push(p);
+            }
+            if hit.is_some() || self.shots[k].ttl <= 0.0 {
+                self.shots.swap_remove(k);
+            } else {
+                k += 1;
+            }
+        }
     }
 
     fn step_mech(&mut self, i: usize, c: PlayerCommand) {
         let mob = self.mobility[i];
+        self.fire_held[i] = c.buttons & BTN_FIRE_1 != 0;
         let m = &mut self.mechs[i];
         // Legs steer and throttle; the torso aims independently (decoupled torso).
         m.leg_yaw += (c.leg_turn as f32 / 127.0) * LEG_TURN_RATE * mob.turn * DT;
         // Torso: mouse input moves the aim point; the torso chases it with acceleration and a rate cap.
         if c.buttons & BTN_TORSO_LOCK != 0 {
             m.aim_yaw = m.leg_yaw; // locked: the torso follows the legs (with its usual weight)
+        } else if c.buttons & BTN_CURSOR != 0 {
+            // Cursor aim: the client sends where the cursor points as a yaw offset from the torso heading; the torso chases it, so the
+            // further the cursor is from the centre, the harder (and longer) the torso turns. Centre the cursor to stop.
+            m.aim_yaw = m.torso_yaw + c.torso_turn as f32 * 0.001;
         } else {
             m.aim_yaw += c.torso_turn as f32 * 0.001;
         }
@@ -163,7 +236,12 @@ impl World {
             m.torso_vel = 0.0;
         }
         // Vertical aim: the mouse moves the pitch aim point (clamped); the torso tilts after it with the same weight.
-        m.aim_pitch = (m.aim_pitch + c.torso_pitch as f32 * 0.001).clamp(PITCH_MIN, PITCH_MAX);
+        m.aim_pitch = if c.buttons & BTN_CURSOR != 0 {
+            // cursor aim: the client sends the absolute pitch of the world direction under the cursor
+            (c.torso_pitch as f32 * 0.001).clamp(PITCH_MIN, PITCH_MAX)
+        } else {
+            (m.aim_pitch + c.torso_pitch as f32 * 0.001).clamp(PITCH_MIN, PITCH_MAX)
+        };
         chase(&mut m.torso_pitch, &mut m.pitch_vel, m.aim_pitch, TORSO_MAX_RATE * PITCH_RATE_SCALE * mob.turn, TORSO_ACCEL * mob.turn);
         let (s, co) = m.leg_yaw.sin_cos();
         // OpenGL convention: +X right, +Y up, -Z forward. Positive yaw turns clockwise seen from above.
@@ -194,7 +272,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone() }
     }
 
     /// Hash of every piece of sim state (stable order).
@@ -219,6 +297,12 @@ impl World {
             h.f32(m.speed);
             h.f32(m.accel);
             h.f32(m.turn);
+        }
+        h.u32(self.shots.len() as u32);
+        for sh in &self.shots {
+            for c in sh.pos {
+                h.f32(c);
+            }
         }
         for s in &self.last_seq {
             h.u32(*s);
@@ -383,6 +467,48 @@ mod tests {
             w.tick(&[PlayerCommand { player: 0, seq, throttle: -127, buttons: BTN_CRUISE, ..Default::default() }]);
         }
         assert!((w.mechs()[0].lever + REVERSE_MAX).abs() < 1e-5, "reverse caps at -0.4");
+    }
+
+    #[test]
+    fn holding_fire_spawns_volleys_that_travel_and_hit_the_ground_with_no_recoil() {
+        let mut w = World::new(1, 1);
+        // aim down a little so shots reach the ground within the test
+        let fire = |seq: u32| PlayerCommand { player: 0, seq, buttons: BTN_FIRE_1 | BTN_CURSOR, torso_pitch: -250, ..Default::default() };
+        let before = w.mechs()[0];
+        let (mut flashes, mut impacts) = (0, 0);
+        for s in 1..=120u32 {
+            w.tick(&[fire(s)]);
+            let snap = w.snapshot();
+            flashes += snap.flashes.len();
+            impacts += snap.impacts.len();
+        }
+        assert!(flashes >= 2 * 10, "about 6 volleys per second of two muzzles each: {flashes}");
+        assert!(impacts > 0, "shots hit the ground");
+        let after = w.mechs()[0];
+        assert_eq!((after.pos, after.vel, after.leg_yaw), (before.pos, before.vel, before.leg_yaw), "zero kickback: firing does not move the shooter");
+        for s in 121..=240u32 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]); // stop firing
+        }
+        assert!(w.snapshot().shots.is_empty(), "shots expire or hit");
+    }
+
+    #[test]
+    fn cursor_aim_turns_the_torso_toward_the_offset_and_stops_when_centred() {
+        let mut w = World::new(1, 1);
+        let mut seq = 0;
+        for _ in 0..60 {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, torso_turn: 400, buttons: BTN_CURSOR, ..Default::default() }]); // cursor held right
+        }
+        let turned = w.mechs()[0].torso_yaw;
+        assert!(turned > 0.5, "torso keeps turning while the cursor is off centre: {turned}");
+        for _ in 0..240 {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, torso_turn: 0, buttons: BTN_CURSOR, ..Default::default() }]); // cursor centred
+        }
+        let m = w.mechs()[0];
+        assert!(m.torso_vel.abs() < 0.05, "stops once centred");
+        assert!((m.torso_yaw - m.aim_yaw).abs() < 0.01);
     }
 
     #[test]
