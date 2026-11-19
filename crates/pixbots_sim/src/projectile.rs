@@ -61,6 +61,25 @@ pub fn segment_vs_box(p0: [f32; 3], p1: [f32; 3], b: &Pillar) -> Option<f32> {
     Some(tmin)
 }
 
+/// Distance along a ray (unit `dir`) to the first thing it hits within `max` metres: the ground or a pillar.
+pub fn ray_distance(origin: [f32; 3], dir: [f32; 3], max: f32, pillars: &[Pillar]) -> Option<f32> {
+    let end = [origin[0] + dir[0] * max, origin[1] + dir[1] * max, origin[2] + dir[2] * max];
+    let mut best: Option<f32> = None;
+    if dir[1] < -1e-6 && origin[1] > 0.0 {
+        let t = (-origin[1] / dir[1]).min(max);
+        if t <= max {
+            best = Some(t);
+        }
+    }
+    for b in pillars {
+        if let Some(t) = segment_vs_box(origin, end, b) {
+            let d = t * max;
+            best = Some(best.map_or(d, |c| c.min(d)));
+        }
+    }
+    best
+}
+
 /// Advance one shot by `dt`; returns Some(impact position) if it hit something this step.
 pub fn step_shot(s: &mut Shot, dt: f32, pillars: &[Pillar]) -> Option<[f32; 3]> {
     let p0 = s.pos;
@@ -116,6 +135,15 @@ mod tests {
         let mut s = Shot { pos: [0.0, 5.0, -90.0], vel: [0.0, 0.0, -2000.0], ttl: 2.0, owner: 0 };
         let hit = step_shot(&mut s, 1.0 / 60.0, &[b]).expect("swept hit");
         assert!((hit[2] + 95.0).abs() < 1e-3, "enters the near face at z=-95, got {hit:?}");
+    }
+
+    #[test]
+    fn ray_distance_finds_ground_pillar_or_nothing() {
+        let b = Pillar { center: [0.0, 10.0, -100.0], half: [5.0, 10.0, 5.0] };
+        assert!((ray_distance([0.0, 10.0, 0.0], [0.0, 0.0, -1.0], 900.0, &[b]).unwrap() - 95.0).abs() < 1e-3, "pillar face");
+        let d = ray_distance([0.0, 10.0, 0.0], [0.0, -0.6, -0.8], 900.0, &[]).unwrap();
+        assert!((d - 16.666).abs() < 0.01, "ground: {d}");
+        assert!(ray_distance([0.0, 10.0, 0.0], [0.0, 0.2, -0.98], 900.0, &[b]).is_none(), "aimed at the sky");
     }
 
     #[test]
