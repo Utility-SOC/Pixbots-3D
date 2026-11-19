@@ -5,6 +5,9 @@
 pub const SHOT_SPEED: f32 = 320.0; // m/s
 pub const SHOT_TTL: f32 = 2.2; // s
 pub const MAX_SHOTS: usize = 512;
+/// How far a shot can travel before it expires (the weapon's maximum range, about 704 m): shots converge here when nothing is hit, and
+/// the renderer's view distance, culling and far plane are derived from it so projectiles stay visible for their whole flight.
+pub const MAX_WEAPON_RANGE: f32 = SHOT_SPEED * SHOT_TTL;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
@@ -21,11 +24,13 @@ pub struct Pillar {
     pub half: [f32; 3],
 }
 
-/// The fixed pillar layout (shared by the sim's hit tests and the renderer): a 9 x 5 grid, 100 m by 80 m apart, heights 14..46 m.
-pub fn pillars() -> Vec<Pillar> {
+/// The fixed pillar layout (shared by the sim's hit tests and the renderer): a grid 100 m by 80 m apart, heights 14..46 m, covering
+/// `tables_x` x `tables_z` tables (one table is 9 x 5 pillars).
+pub fn pillars(tables_x: u32, tables_z: u32) -> Vec<Pillar> {
     let mut v = Vec::new();
-    for ix in -4i32..=4 {
-        for iz in -2i32..=2 {
+    let (nx, nz) = (4 * tables_x.max(1) as i32, 2 * tables_z.max(1) as i32);
+    for ix in -nx..=nx {
+        for iz in -nz..=nz {
             if ix == 0 && iz == 0 {
                 continue;
             }
@@ -116,9 +121,15 @@ mod tests {
 
     #[test]
     fn pillar_layout_matches_the_table_grid() {
-        let p = pillars();
+        let p = pillars(1, 1);
         assert_eq!(p.len(), 9 * 5 - 1);
+        assert_eq!(pillars(2, 2).len(), 17 * 9 - 1, "a 2 x 2 map has the grid across all four tables");
         assert!(p.iter().all(|b| b.center[1] > 0.0 && (b.center[1] - b.half[1]).abs() < 1e-4), "pillars stand on the ground");
+    }
+
+    #[test]
+    fn weapon_range_is_speed_times_lifetime() {
+        assert!((MAX_WEAPON_RANGE - 704.0).abs() < 0.1);
     }
 
     #[test]
@@ -149,7 +160,7 @@ mod tests {
     #[test]
     fn a_miss_keeps_flying() {
         let mut s = Shot { pos: [50.0, 5.0, 0.0], vel: [0.0, 0.0, -300.0], ttl: 2.0, owner: 0 };
-        assert!(step_shot(&mut s, 1.0 / 60.0, &pillars()).is_none());
+        assert!(step_shot(&mut s, 1.0 / 60.0, &pillars(1, 1)).is_none());
         assert!(s.pos[2] < 0.0 && s.ttl < 2.0);
     }
 }
