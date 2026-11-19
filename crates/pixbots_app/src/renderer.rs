@@ -8,7 +8,7 @@ use std::cell::{Cell, RefCell};
 use glow::HasContext;
 use pixbots_sim::world::{TABLE_HALF_X, TABLE_HALF_Z};
 use pixbots_sim::MAX_WEAPON_RANGE;
-use crate::hud::{Hud, HudFrame, HudTheme};
+use crate::hud::{GameHud, Hud, HudFrame, HudTheme};
 use pixbots_build::PartMesh;
 use pixbots_build::BodySlot;
 use pixbots_sim::{Pillar, Shot, Snapshot};
@@ -43,7 +43,7 @@ void main(){
     vec3 n = normalize(vN);
     // Fluorescent overhead: strong cool-white key from above, bright ambient, no hard shadows.
     float key = max(dot(n, normalize(vec3(0.15, 1.0, 0.25))), 0.0);
-    vec3 base = (uKind == 2) ? vC : uColor;
+    vec3 base = (uKind == 2) ? vC * uColor : uColor;
     if (uKind == 1) {
         vec2 g = vW.xz / 20.0;
         vec2 f = abs(fract(g - 0.5) - 0.5) / max(fwidth(g), vec2(0.0001));
@@ -101,6 +101,18 @@ impl CamMode {
     pub fn is_first_person(self) -> bool {
         matches!(self, CamMode::FirstCockpit | CamMode::FirstClear)
     }
+}
+
+/// One bot to draw this frame: its uploaded blocks and its pose.
+pub struct BotDraw<'a> {
+    pub gpu: &'a GpuBot,
+    pub pos: [f32; 3],
+    pub torso_yaw: f32,
+    pub leg_yaw: f32,
+    /// A wreck: drawn dark.
+    pub dead: bool,
+    /// The player's own bot (hidden in first person, shown straight in the garage view).
+    pub is_player: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -275,7 +287,7 @@ impl Renderer {
     }
 
     /// One full scene pass (clear, floor, pillars, the bot) with the given view-projection; used for the main view and the zoom window.
-    fn draw_scene(&self, gl: &glow::Context, vp: &Mat4, eye: Vec3, pos: Vec3, leg_rot: Mat4, torso_rot: Mat4, bot: Option<&GpuBot>, hide_body: bool, shots: &[Shot], fx: &Effects, extents: [f32; 2]) {
+    fn draw_scene(&self, gl: &glow::Context, vp: &Mat4, eye: Vec3, bots: &[BotDraw], hide_first: bool, garage: bool, shots: &[Shot], fx: &Effects, extents: [f32; 2]) {
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
@@ -310,25 +322,25 @@ impl Renderer {
                 self.draw_box(gl, t, [0.72, 0.66, 0.58], 0);
             }
 
-            // The mech: the real hex-block bot when one is loaded, else the placeholder boxes.
-            let base = Mat4::from_translation(pos);
-            let legs = base * leg_rot;
-            let torso = base * torso_rot;
-            if hide_body {
-                // the camera sits inside the head: draw no body
-            } else if let Some(b) = bot {
-                for part in &b.parts {
+            // The bots: the real hex-block meshes, each at its own pose (legs with the leg yaw, everything else with the torso yaw); wrecks dark.
+            let bot_cull2 = (VIEW_DISTANCE + 40.0) * (VIEW_DISTANCE + 40.0);
+            for b in bots.iter() {
+                if (hide_first && b.is_player) || (b.pos[0] - eye.x).powi(2) + (b.pos[2] - eye.z).powi(2) > bot_cull2 {
+                    continue;
+                }
+                let (ty, ly) = if garage && b.is_player { (0.0, 0.0) } else { (b.torso_yaw, b.leg_yaw) };
+                let base = Mat4::from_translation(Vec3::from(b.pos));
+                let legs = base * Mat4::from_rotation_y(-ly);
+                let torso = base * Mat4::from_rotation_y(-ty);
+                let tint = if b.dead { [0.28, 0.27, 0.27] } else { [1.0, 1.0, 1.0] };
+                gl.uniform_3_f32(self.u_color.as_ref(), tint[0], tint[1], tint[2]);
+                gl.uniform_1_i32(self.u_kind.as_ref(), 2);
+                for part in &b.gpu.parts {
                     let model = if part.slot.is_leg() { legs } else { torso };
                     gl.bind_vertex_array(Some(part.vao));
                     gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
-                    gl.uniform_1_i32(self.u_kind.as_ref(), 2);
                     gl.draw_arrays(glow::TRIANGLES, 0, part.count);
                 }
-            } else {
-                for sx in [-3.0f32, 3.0] {
-                    self.draw_box(gl, legs * Mat4::from_translation(Vec3::new(sx, 3.0, 0.0)) * Mat4::from_scale(Vec3::new(2.6, 6.0, 4.0)), [0.28, 0.34, 0.44], 0);
-                }
-                self.draw_box(gl, torso * Mat4::from_translation(Vec3::new(0.0, 8.5, 0.0)) * Mat4::from_scale(Vec3::new(8.0, 5.0, 6.0)), [0.86, 0.45, 0.16], 0);
             }
 
             // Shots (stretched tracers along their velocity), muzzle flashes and impact sparks: unlit, cosmetic.
@@ -354,6 +366,10 @@ impl Renderer {
                 let sc = f.size * Effects::flash_scale(f);
                 self.draw_box(gl, Mat4::from_translation(Vec3::from(f.pos)) * Mat4::from_scale(Vec3::splat(sc)), [1.0, 0.75, 0.30], 3);
             }
+            for d in fx.debris.iter().filter(|d| near(d.pos)) {
+                let sc = d.size * Effects::debris_scale(d);
+                self.draw_box(gl, Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(d.age * 4.0) * Mat4::from_scale(Vec3::splat(sc)), [0.55, 0.58, 0.64], 0);
+            }
             for sp in fx.sparks.iter().filter(|sp| near(sp.pos)) {
                 let sc = 0.6 * Effects::spark_scale(sp);
                 self.draw_box(gl, Mat4::from_translation(Vec3::from(sp.pos)) * Mat4::from_scale(Vec3::splat(sc)), [1.0, 0.62, 0.22], 3);
@@ -361,7 +377,7 @@ impl Renderer {
         }
     }
 
-    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View, hud_on: bool, zoom: f32, theme: HudTheme, cruise: bool, fx: &Effects, cursor: Option<[f32; 2]>) {
+    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bots: &[BotDraw], view_mode: View, hud_on: bool, zoom: f32, theme: HudTheme, cruise: bool, fx: &Effects, cursor: Option<[f32; 2]>) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let Some(m) = snap.mechs.first() else { return };
         if self.extents.get() != snap.extents {
@@ -414,7 +430,7 @@ impl Renderer {
         let first_person = matches!(view_mode, View::Drive { cam } if cam.is_first_person());
         self.last_vp.set(vp);
         self.last_eye.set(eye);
-        self.draw_scene(gl, &vp, eye, pos, leg_rot, torso_rot, bot, first_person, &snap.shots, fx, snap.extents);
+        self.draw_scene(gl, &vp, eye, bots, first_person, matches!(view_mode, View::Garage { .. }), &snap.shots, fx, snap.extents);
 
         let (w, h) = (size.0 as f32, size.1 as f32);
         let project = |p: Vec3| -> Option<[f32; 2]> {
@@ -456,7 +472,7 @@ impl Renderer {
                     gl.scissor(vx, vy, iw as i32, ih as i32);
                     gl.viewport(vx, vy, iw as i32, ih as i32);
                 }
-                self.draw_scene(gl, &ivp, eye, pos, leg_rot, torso_rot, bot, first_person, &snap.shots, fx, snap.extents);
+                self.draw_scene(gl, &ivp, eye, bots, first_person, matches!(view_mode, View::Garage { .. }), &snap.shots, fx, snap.extents);
                 unsafe {
                     gl.disable(glow::SCISSOR_TEST);
                     gl.viewport(0, 0, size.0 as i32, size.1 as i32);
@@ -474,6 +490,11 @@ impl Renderer {
             zoom,
             inset,
             theme,
+            game: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {
+                Some(GameHud { wave: snap.game.wave, enemies: snap.game.enemies_left, score: snap.game.score, integrity: m.integrity })
+            } else {
+                None
+            },
             gauge: if cruise {
                 let (sy, cy) = m.leg_yaw.sin_cos();
                 let signed = (m.vel[0] * sy + m.vel[1] * -cy) / pixbots_sim::MAX_SPEED;
