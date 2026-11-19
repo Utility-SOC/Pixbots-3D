@@ -504,6 +504,12 @@ impl Renderer {
             } else {
                 None
             },
+            banner: match snap.game.phase {
+                pixbots_sim::Phase::Ready if hud_on => Some(("GARAGE".to_string(), "PRESS ENTER TO START WAVE 1".to_string())),
+                pixbots_sim::Phase::Cleared if hud_on => Some((format!("WAVE {} CLEARED", snap.game.wave), format!("PRESS ENTER FOR WAVE {}", snap.game.wave + 1))),
+                pixbots_sim::Phase::GameOver if hud_on => Some(("CORE DESTROYED".to_string(), format!("WAVE {}  SCORE {}   PRESS ENTER TO RESTART", snap.game.wave, snap.game.score))),
+                _ => None,
+            },
             gauge: if cruise {
                 let (sy, cy) = m.leg_yaw.sin_cos();
                 let signed = (m.vel[0] * sy + m.vel[1] * -cy) / pixbots_sim::MAX_SPEED;

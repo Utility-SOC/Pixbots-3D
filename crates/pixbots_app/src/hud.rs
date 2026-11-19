@@ -103,7 +103,45 @@ impl Batch {
         }
     }
 
-    /// One seven-segment digit, `h` tall, top-left at (x, y).
+    /// Stroke font on a 3 x 5 grid (x 0..2, y 0..4): each glyph is a list of polylines. Enough for prompts and labels.
+fn glyph(c: char) -> &'static [&'static [(u8, u8)]] {
+    match c.to_ascii_uppercase() {
+        'A' => &[&[(0, 4), (0, 1), (1, 0), (2, 1), (2, 4)], &[(0, 2), (2, 2)]],
+        'B' => &[&[(0, 0), (1, 0), (2, 1), (1, 2), (0, 2)], &[(0, 2), (1, 2), (2, 3), (1, 4), (0, 4)], &[(0, 0), (0, 4)]],
+        'C' => &[&[(2, 0), (0, 0), (0, 4), (2, 4)]],
+        'D' => &[&[(0, 0), (0, 4), (1, 4), (2, 3), (2, 1), (1, 0), (0, 0)]],
+        'E' => &[&[(2, 0), (0, 0), (0, 4), (2, 4)], &[(0, 2), (1, 2)]],
+        'F' => &[&[(2, 0), (0, 0), (0, 4)], &[(0, 2), (1, 2)]],
+        'G' => &[&[(2, 0), (0, 0), (0, 4), (2, 4), (2, 2), (1, 2)]],
+        'H' => &[&[(0, 0), (0, 4)], &[(2, 0), (2, 4)], &[(0, 2), (2, 2)]],
+        'I' => &[&[(0, 0), (2, 0)], &[(1, 0), (1, 4)], &[(0, 4), (2, 4)]],
+        'J' => &[&[(2, 0), (2, 4), (0, 4), (0, 3)]],
+        'K' => &[&[(0, 0), (0, 4)], &[(2, 0), (0, 2), (2, 4)]],
+        'L' => &[&[(0, 0), (0, 4), (2, 4)]],
+        'M' => &[&[(0, 4), (0, 0), (1, 2), (2, 0), (2, 4)]],
+        'N' => &[&[(0, 4), (0, 0), (2, 4), (2, 0)]],
+        'O' => &[&[(0, 0), (2, 0), (2, 4), (0, 4), (0, 0)]],
+        'P' => &[&[(0, 4), (0, 0), (2, 0), (2, 2), (0, 2)]],
+        'Q' => &[&[(0, 0), (2, 0), (2, 4), (0, 4), (0, 0)], &[(1, 3), (2, 4)]],
+        'R' => &[&[(0, 4), (0, 0), (2, 0), (2, 2), (0, 2)], &[(1, 2), (2, 4)]],
+        'S' => &[&[(2, 0), (0, 0), (0, 2), (2, 2), (2, 4), (0, 4)]],
+        'T' => &[&[(0, 0), (2, 0)], &[(1, 0), (1, 4)]],
+        'U' => &[&[(0, 0), (0, 4), (2, 4), (2, 0)]],
+        'V' => &[&[(0, 0), (1, 4), (2, 0)]],
+        'W' => &[&[(0, 0), (0, 4), (1, 2), (2, 4), (2, 0)]],
+        'X' => &[&[(0, 0), (2, 4)], &[(2, 0), (0, 4)]],
+        'Y' => &[&[(0, 0), (1, 2), (2, 0)], &[(1, 2), (1, 4)]],
+        'Z' => &[&[(0, 0), (2, 0), (0, 4), (2, 4)]],
+        '-' => &[&[(0, 2), (2, 2)]],
+        '/' => &[&[(0, 4), (2, 0)]],
+        ':' => &[&[(1, 1), (1, 1)], &[(1, 3), (1, 3)]],
+        '.' => &[&[(1, 4), (1, 4)]],
+        '+' => &[&[(0, 2), (2, 2)], &[(1, 1), (1, 3)]],
+        _ => &[],
+    }
+}
+
+/// One seven-segment digit, `h` tall, top-left at (x, y).
     pub fn digit(&mut self, x: f32, y: f32, h: f32, d: u8, thick: f32) {
         // segments: a top, b upper right, c lower right, d bottom, e lower left, f upper left, g middle
         const SEG: [[bool; 7]; 10] = [
@@ -134,6 +172,36 @@ impl Batch {
             if *on {
                 self.line(l.0, l.1, l.2, l.3, thick);
             }
+        }
+    }
+
+    /// Width in pixels of `text` at height `h` (see `text`).
+    pub fn text_width(text: &str, h: f32) -> f32 {
+        let adv = h * 0.78;
+        (text.chars().count() as f32 * adv - h * 0.28).max(0.0)
+    }
+
+    /// Text in the stroke font (digits use the seven-segment digits); `h` is the glyph height, top-left at (x, y).
+    pub fn text(&mut self, x: f32, y: f32, h: f32, text: &str, thick: f32) {
+        let (gw, adv) = (h * 0.5, h * 0.78);
+        let mut cx = x;
+        for ch in text.chars() {
+            if let Some(d) = ch.to_digit(10) {
+                self.digit(cx, y, h, d as u8, thick);
+            } else {
+                for stroke in Self::glyph(ch) {
+                    for w in stroke.windows(2) {
+                        let p = |(gx, gy): (u8, u8)| (cx + gx as f32 / 2.0 * gw, y + gy as f32 / 4.0 * h);
+                        let (a, b) = (p(w[0]), p(w[1]));
+                        self.line(a.0, a.1, b.0, b.1, thick);
+                    }
+                    if stroke.len() == 1 || (stroke.len() == 2 && stroke[0] == stroke[1]) {
+                        let (px, py) = (cx + stroke[0].0 as f32 / 2.0 * gw, y + stroke[0].1 as f32 / 4.0 * h);
+                        self.rect(px - thick * 0.6, py - thick * 0.6, thick * 1.2, thick * 1.2);
+                    }
+                }
+            }
+            cx += adv;
         }
     }
 
@@ -183,6 +251,8 @@ pub struct HudFrame {
     /// Engine-power gauge: (lever setting, actual signed speed as a fraction of top speed), both -0.4..1. None when not in cruise mode.
     pub gauge: Option<(f32, f32)>,
     pub game: Option<GameHud>,
+    /// Big message and a smaller prompt line (garage, wave cleared, game over...).
+    pub banner: Option<(String, String)>,
 }
 
 impl Hud {
@@ -270,6 +340,30 @@ impl Hud {
             cross.line(cx, cy - 14.0, cx, cy - 4.0, 1.0);
             cross.line(cx, cy + 4.0, cx, cy + 14.0, 1.0);
             self.flush(gl, &cross, with(acc, 0.85));
+        }
+        if let Some((title, prompt)) = &f.banner {
+            // Centre-screen message: a dark backing strip, the title big and the prompt below it, with a hint line at the bottom.
+            let (th, ph) = (34.0, 20.0);
+            let (tw, pw) = (Batch::text_width(title, th), Batch::text_width(prompt, ph));
+            let bw = tw.max(pw) + 80.0;
+            let (bx, by) = (w * 0.5 - bw * 0.5, h * 0.74);
+            let mut back = Batch::new(w, h);
+            back.rect(bx, by - 18.0, bw, th + ph + 52.0);
+            self.flush(gl, &back, [0.06, 0.07, 0.09, 0.62]);
+            let mut t = Batch::new(w, h);
+            t.text(w * 0.5 - tw * 0.5, by, th, title, 2.0);
+            self.flush(gl, &t, with(acc, 0.95));
+            let mut p = Batch::new(w, h);
+            p.text(w * 0.5 - pw * 0.5, by + th + 22.0, ph, prompt, 1.5);
+            self.flush(gl, &p, with(sec, 0.95));
+            // Controls cheat sheet along the bottom.
+            let hints = ["W S ENGINE POWER   A D STRAFE   Q E TURN LEGS   MOUSE AIM   LEFT CLICK FIRE   RIGHT CLICK ZOOM", "X STOP   K CAMERA   TAB GARAGE VIEW   F1 FREE CAM   F2 MOUSE   ESC QUIT"];
+            for (i, hint) in hints.iter().enumerate() {
+                let hw = Batch::text_width(hint, 11.0);
+                let mut hb = Batch::new(w, h);
+                hb.text(w * 0.5 - hw * 0.5, h - 44.0 + i as f32 * 18.0, 11.0, hint, 1.0);
+                self.flush(gl, &hb, with(acc, 0.7));
+            }
         }
         if let (true, Some(g)) = (f.show_reticle, f.game) {
             // Integrity bar (top left): a hairline frame with a fill that turns red when the core is in danger.
@@ -367,6 +461,20 @@ impl Hud {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_draws_every_letter_the_prompts_use_and_has_a_width() {
+        let mut b = Batch::new(800.0, 600.0);
+        b.text(10.0, 10.0, 20.0, "PRESS ENTER TO START WAVE 1 - CORE DESTROYED / RESTART", 1.0);
+        assert!(!b.is_empty());
+        for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ".chars() {
+            let mut one = Batch::new(800.0, 600.0);
+            one.text(0.0, 0.0, 20.0, &c.to_string(), 1.0);
+            assert!(!one.is_empty(), "letter {c} has strokes");
+        }
+        assert!(Batch::text_width("WAVE", 20.0) > Batch::text_width("W", 20.0));
+        assert_eq!(Batch::text_width("", 20.0), 0.0);
+    }
 
     #[test]
     fn digits_and_signed_numbers_produce_geometry() {
