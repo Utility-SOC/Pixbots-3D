@@ -2,13 +2,15 @@
 //! check scale; instancing, the real bot builder and the fluorescent look come in later phases. Conventions:
 //! +X right, +Y up, -Z forward, 1 unit = 1 m, positive yaw turns clockwise seen from above.
 
+use crate::effects::Effects;
 use glam::{Mat4, Vec3};
+use std::cell::Cell;
 use glow::HasContext;
 use pixbots_sim::world::{TABLE_HALF_X, TABLE_HALF_Z};
 use crate::hud::{Hud, HudFrame, HudTheme};
 use pixbots_build::PartMesh;
 use pixbots_build::BodySlot;
-use pixbots_sim::Snapshot;
+use pixbots_sim::{Pillar, Shot, Snapshot};
 
 const VS: &str = r#"#version 330 core
 layout(location=0) in vec3 aPos;
@@ -32,10 +34,11 @@ in vec3 vN;
 in vec3 vW;
 in vec3 vC;
 uniform vec3 uColor;
-uniform int uKind;      // 0 = solid, 1 = floor grid, 2 = per-vertex colour (bot blocks)
+uniform int uKind;      // 0 = solid, 1 = floor grid, 2 = per-vertex colour (bot blocks), 3 = unlit (effects)
 uniform vec3 uCam;
 out vec4 oColor;
 void main(){
+    if (uKind == 3) { oColor = vec4(uColor, 1.0); return; }   // unlit (tracers, flashes, sparks)
     vec3 n = normalize(vN);
     // Fluorescent overhead: strong cool-white key from above, bright ambient, no hard shadows.
     float key = max(dot(n, normalize(vec3(0.15, 1.0, 0.25))), 0.0);
@@ -126,6 +129,10 @@ pub struct Renderer {
     u_kind: Option<glow::UniformLocation>,
     u_cam: Option<glow::UniformLocation>,
     hud: Hud,
+    pillars: Vec<Pillar>,
+    /// Last frame's camera, for turning a cursor position into a world ray.
+    last_vp: Cell<Mat4>,
+    last_eye: Cell<Vec3>,
     /// Bot-local eye position for the first-person views (metres).
     pub eye_local: [f32; 3],
 }
@@ -192,6 +199,9 @@ impl Renderer {
                 u_kind: gl.get_uniform_location(prog, "uKind"),
                 u_cam: gl.get_uniform_location(prog, "uCam"),
                 hud: Hud::new(gl)?,
+                pillars: pixbots_sim::pillars(),
+                last_vp: Cell::new(Mat4::IDENTITY),
+                last_eye: Cell::new(Vec3::ZERO),
                 eye_local: [0.0, 22.0, -6.0],
                 prog,
                 vao,
@@ -239,8 +249,21 @@ impl Renderer {
 
     /// Draw the scene for the local player (mech 0) from a centre-behind-torso camera.
 
+    /// World direction under a cursor at screen position `px` (pixels, origin top-left) for the given camera.
+    fn cursor_dir_for(&self, px: [f32; 2], size: (f32, f32), vp: &Mat4, eye: Vec3) -> Vec3 {
+        let (nx, ny) = (px[0] / size.0 * 2.0 - 1.0, 1.0 - px[1] / size.1 * 2.0);
+        let far = vp.inverse() * glam::Vec4::new(nx, ny, 1.0, 1.0);
+        let p = far.truncate() / far.w;
+        (p - eye).normalize_or_zero()
+    }
+
+    /// Same, using the camera from the last drawn frame (for building the next sim command from the cursor).
+    pub fn cursor_dir(&self, px: [f32; 2], size: (u32, u32)) -> Vec3 {
+        self.cursor_dir_for(px, (size.0 as f32, size.1 as f32), &self.last_vp.get(), self.last_eye.get())
+    }
+
     /// One full scene pass (clear, floor, pillars, the bot) with the given view-projection; used for the main view and the zoom window.
-    fn draw_scene(&self, gl: &glow::Context, vp: &Mat4, eye: Vec3, pos: Vec3, leg_rot: Mat4, torso_rot: Mat4, bot: Option<&GpuBot>, hide_body: bool) {
+    fn draw_scene(&self, gl: &glow::Context, vp: &Mat4, eye: Vec3, pos: Vec3, leg_rot: Mat4, torso_rot: Mat4, bot: Option<&GpuBot>, hide_body: bool, shots: &[Shot], fx: &Effects) {
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
@@ -255,16 +278,10 @@ impl Renderer {
             let floor = Mat4::from_translation(Vec3::new(0.0, -0.5, 0.0)) * Mat4::from_scale(Vec3::new(TABLE_HALF_X * 2.0, 1.0, TABLE_HALF_Z * 2.0));
             self.draw_box(gl, floor, [0.50, 0.58, 0.55], 1);
 
-            // Scale-reference pillars (cosmetic only, placed on a fixed pattern).
-            for ix in -4i32..=4 {
-                for iz in -2i32..=2 {
-                    if ix == 0 && iz == 0 {
-                        continue;
-                    }
-                    let h = 14.0 + ((ix * 7 + iz * 13).rem_euclid(5) as f32) * 8.0;
-                    let t = Mat4::from_translation(Vec3::new(ix as f32 * 100.0, h * 0.5, iz as f32 * 80.0)) * Mat4::from_scale(Vec3::new(10.0, h, 10.0));
-                    self.draw_box(gl, t, [0.72, 0.66, 0.58], 0);
-                }
+            // Pillars: scale references and the shot-blocking obstacles (layout shared with the sim).
+            for p in &self.pillars {
+                let t = Mat4::from_translation(Vec3::from(p.center)) * Mat4::from_scale(Vec3::new(p.half[0] * 2.0, p.half[1] * 2.0, p.half[2] * 2.0));
+                self.draw_box(gl, t, [0.72, 0.66, 0.58], 0);
             }
 
             // The mech: the real hex-block bot when one is loaded, else the placeholder boxes.
@@ -287,10 +304,31 @@ impl Renderer {
                 }
                 self.draw_box(gl, torso * Mat4::from_translation(Vec3::new(0.0, 8.5, 0.0)) * Mat4::from_scale(Vec3::new(8.0, 5.0, 6.0)), [0.86, 0.45, 0.16], 0);
             }
+
+            // Shots (stretched tracers along their velocity), muzzle flashes and impact sparks: unlit, cosmetic.
+            for sh in shots {
+                let v = Vec3::from(sh.vel);
+                let dir = v.normalize_or_zero();
+                if dir == Vec3::ZERO {
+                    continue;
+                }
+                let len = 14.0;
+                let centre = Vec3::from(sh.pos) - dir * (len * 0.5);
+                let m = Mat4::from_translation(centre) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(0.45, 0.45, len));
+                self.draw_box(gl, m, [1.0, 0.86, 0.45], 3);
+            }
+            for f in &fx.flashes {
+                let sc = f.size * Effects::flash_scale(f);
+                self.draw_box(gl, Mat4::from_translation(Vec3::from(f.pos)) * Mat4::from_scale(Vec3::splat(sc)), [1.0, 0.75, 0.30], 3);
+            }
+            for sp in &fx.sparks {
+                let sc = 0.6 * Effects::spark_scale(sp);
+                self.draw_box(gl, Mat4::from_translation(Vec3::from(sp.pos)) * Mat4::from_scale(Vec3::splat(sc)), [1.0, 0.62, 0.22], 3);
+            }
         }
     }
 
-    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View, hud_on: bool, zoom: f32, theme: HudTheme, cruise: bool) {
+    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View, hud_on: bool, zoom: f32, theme: HudTheme, cruise: bool, fx: &Effects, cursor: Option<[f32; 2]>) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let Some(m) = snap.mechs.first() else { return };
         let pos = Vec3::new(m.pos[0], 0.0, m.pos[2]);
@@ -334,7 +372,9 @@ impl Renderer {
         let proj = glam::camera::rh::proj::opengl::perspective(MAIN_FOV.to_radians(), aspect.max(0.1), 1.0, 3000.0);
         let vp = proj * view;
         let first_person = matches!(view_mode, View::Drive { cam } if cam.is_first_person());
-        self.draw_scene(gl, &vp, eye, pos, leg_rot, torso_rot, bot, first_person);
+        self.last_vp.set(vp);
+        self.last_eye.set(eye);
+        self.draw_scene(gl, &vp, eye, pos, leg_rot, torso_rot, bot, first_person, &snap.shots, fx);
 
         let (w, h) = (size.0 as f32, size.1 as f32);
         let project = |p: Vec3| -> Option<[f32; 2]> {
@@ -351,8 +391,14 @@ impl Renderer {
         // In-situ zoom (MechWarrior style): hold right mouse and a framed lens opens right over the aim point, showing a magnified
         // view of what is under the reticle. Same camera position, narrower field of view, looking at the aim point; the rest of the
         // screen is unchanged. A second scene pass into a scissored viewport.
-        let aim_world = ahead(m.aim_yaw, m.aim_pitch);
-        let aim_px = project(aim_world);
+        // Aim point: with the free cursor it is the world ray under the cursor; otherwise the projected aim direction.
+        let (aim_world, aim_px) = match cursor {
+            Some(px) => (eye + self.cursor_dir_for(px, (w, h), &vp, eye) * RANGE, Some(px)),
+            None => {
+                let aw = ahead(m.aim_yaw, m.aim_pitch);
+                (aw, project(aw))
+            }
+        };
         let mut inset: Option<[f32; 4]> = None;
         if zoom > 0.05 && !matches!(view_mode, View::Garage { .. }) {
             if let Some(a) = aim_px {
@@ -369,7 +415,7 @@ impl Renderer {
                     gl.scissor(vx, vy, iw as i32, ih as i32);
                     gl.viewport(vx, vy, iw as i32, ih as i32);
                 }
-                self.draw_scene(gl, &ivp, eye, pos, leg_rot, torso_rot, bot, first_person);
+                self.draw_scene(gl, &ivp, eye, pos, leg_rot, torso_rot, bot, first_person, &snap.shots, fx);
                 unsafe {
                     gl.disable(glow::SCISSOR_TEST);
                     gl.viewport(0, 0, size.0 as i32, size.1 as i32);
@@ -381,7 +427,7 @@ impl Renderer {
         let frame = HudFrame {
             aim_px,
             torso_px: project(ahead(m.torso_yaw, m.torso_pitch)),
-            lead: (m.aim_yaw - m.torso_yaw).hypot(m.aim_pitch - m.torso_pitch),
+            lead: if cursor.is_some() { 0.0 } else { (m.aim_yaw - m.torso_yaw).hypot(m.aim_pitch - m.torso_pitch) },
             cockpit: matches!(view_mode, View::Drive { cam: CamMode::FirstCockpit }),
             show_reticle: hud_on && !matches!(view_mode, View::Garage { .. }),
             zoom,
