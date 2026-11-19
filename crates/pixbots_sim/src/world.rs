@@ -2,6 +2,7 @@
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
 use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_TORSO_LOCK};
+use crate::ai::{command_for, AiParams};
 use crate::body::{Body, BodySpec, Cell, GROUP_LEGS, GROUP_TORSO};
 use crate::projectile::{env_hit, pillars, ray_distance, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_SPEED, SHOT_TTL};
 use crate::hash::StateHasher;
@@ -134,6 +135,9 @@ pub struct World {
     pillars: Vec<Pillar>,
     layout: MapLayout,
     bodies: Vec<Option<Body>>,
+    ai: Vec<Option<AiParams>>,
+    ai_seq: Vec<u32>,
+    ai_noise: Vec<(f32, f32)>,
     hits: Vec<BodyHit>,
     flashes: Vec<[f32; 3]>,
     impacts: Vec<[f32; 3]>,
@@ -172,7 +176,7 @@ impl World {
         for i in 0..players {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, ..Default::default() });
         }
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0], [6.0, 14.0, -6.0]]; players], pillars: pillars(layout.tables_x, layout.tables_z), layout, bodies: vec![None; players], hits: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0], [6.0, 14.0, -6.0]]; players], pillars: pillars(layout.tables_x, layout.tables_z), layout, bodies: vec![None; players], ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -191,13 +195,16 @@ impl World {
     }
 
     /// Add another bot (an enemy, say) and return its index.
-    pub fn add_bot(&mut self, team: u8, pos: [f32; 3], yaw: f32, spec: &BodySpec, muzzles: Vec<[f32; 3]>, mobility: Mobility) -> usize {
+    pub fn add_bot(&mut self, team: u8, pos: [f32; 3], yaw: f32, spec: &BodySpec, muzzles: Vec<[f32; 3]>, mobility: Mobility, ai: Option<AiParams>) -> usize {
         self.mechs.push(MechState { pos, leg_yaw: yaw, torso_yaw: yaw, aim_yaw: yaw, aim_range: 150.0, integrity: 1.0, team, ..Default::default() });
         self.mobility.push(mobility);
         self.fire_cd.push(0.0);
         self.fire_held.push(false);
         self.muzzles.push(muzzles);
         self.bodies.push(Some(Body::from_spec(spec)));
+        self.ai.push(ai);
+        self.ai_seq.push(0);
+        self.ai_noise.push((0.0, 0.0));
         self.last_seq.push(0);
         self.mechs.len() - 1
     }
@@ -232,8 +239,23 @@ impl World {
         for h in self.fire_held.iter_mut() {
             *h = false;
         }
+        // AI-controlled bots emit their commands first, then the external (player) commands; all go through the same step.
+        let mut ai_cmds: Vec<PlayerCommand> = Vec::new();
+        for i in 0..n {
+            if let Some(p) = self.ai[i] {
+                if self.mechs[i].dead {
+                    continue;
+                }
+                if self.tick % 20 == (i as u32 * 7) % 20 {
+                    let r = self.rng.stream("ai");
+                    self.ai_noise[i] = ((r.next_f32() - 0.5) * 2.0 * p.aim_noise, (r.next_f32() - 0.5) * p.aim_noise);
+                }
+                self.ai_seq[i] += 1;
+                ai_cmds.push(command_for(&self.mechs, i, &p, self.tick, self.ai_noise[i], self.ai_seq[i]));
+            }
+        }
         let mut used = [false; 64];
-        for c in commands {
+        for c in ai_cmds.iter().chain(commands.iter()) {
             let i = c.player as usize;
             if i >= n || i >= 64 {
                 continue;
@@ -759,7 +781,7 @@ mod tests {
     #[test]
     fn shots_break_the_exposed_cubes_first_then_the_core_and_the_bot_dies() {
         let mut w = arena();
-        let e = w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![], Mobility::default());
+        let e = w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![], Mobility::default(), None);
         let hits = fire_for(&mut w, 240, 1);
         let destroyed: Vec<_> = hits.iter().filter_map(|h| h.destroyed).collect();
         assert_eq!(destroyed.first().map(|d| d.1), Some([0, 5, 1]), "front armour breaks first: {destroyed:?}");
@@ -772,12 +794,12 @@ mod tests {
     #[test]
     fn no_friendly_fire_and_a_dead_bot_stops() {
         let mut w = arena();
-        let friend = w.add_bot(0, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![], Mobility::default());
+        let friend = w.add_bot(0, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![], Mobility::default(), None);
         let hits = fire_for(&mut w, 120, 1);
         assert!(hits.is_empty() && !w.mechs()[friend].dead, "shots pass through teammates");
         // an enemy that is dead ignores input and stays put
         let mut w = arena();
-        let e = w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![[0.0, 10.0, -3.0]], Mobility::default());
+        let e = w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &column_spec(), vec![[0.0, 10.0, -3.0]], Mobility::default(), None);
         fire_for(&mut w, 240, 1);
         assert!(w.mechs()[e].dead);
         let at = w.mechs()[e].pos;
@@ -786,6 +808,40 @@ mod tests {
         }
         assert_eq!(w.mechs()[e].pos, at, "dead bots do not move");
         assert!(w.snapshot().flashes.is_empty(), "and do not fire");
+    }
+
+    /// A solid 3 x 6 x 3 block of cubes: a target-sized body.
+    fn block_spec() -> BodySpec {
+        use crate::body::CubeSpec;
+        let mut cubes = Vec::new();
+        for x in -1..=1 {
+            for y in 0..6 {
+                for z in -1..=1 {
+                    cubes.push(CubeSpec { cell: [x, y, z], group: GROUP_TORSO, hp: 45.0, core: x == 0 && y == 2 && z == 0 });
+                }
+            }
+        }
+        BodySpec { cubes }
+    }
+
+    fn duel(seconds: u32) -> (World, usize) {
+        let mut w = World::new(7, 1);
+        w.set_body(0, &block_spec());
+        let e = w.add_bot(1, [0.0, 0.0, -300.0], 0.0, &block_spec(), vec![[0.0, 10.0, -4.0]], Mobility::default(), Some(AiParams::default()));
+        for s in 1..=(60 * seconds) {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+        }
+        (w, e)
+    }
+
+    #[test]
+    fn an_enemy_closes_to_its_range_and_damages_a_standing_player_deterministically() {
+        let (w, e) = duel(25);
+        let dist = (w.mechs()[e].pos[0] - w.mechs()[0].pos[0]).hypot(w.mechs()[e].pos[2] - w.mechs()[0].pos[2]);
+        assert!(dist > 90.0 && dist < 160.0, "enemy holds around its 120 m range, got {dist}");
+        assert!(w.mechs()[0].integrity < 1.0, "the enemy shot the player: integrity {}", w.mechs()[0].integrity);
+        let (w2, _) = duel(25);
+        assert_eq!(w.state_hash(), w2.state_hash(), "same seed and inputs give the same world");
     }
 
     #[test]

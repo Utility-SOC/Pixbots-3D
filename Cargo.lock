@@ -1043,6 +1043,7 @@ version = "0.0.1"
 dependencies = [
  "pixbots3d_core",
  "pixbots_core",
+ "pixbots_sim",
  "serde",
  "serde_json",
 ]

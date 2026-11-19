@@ -7,6 +7,7 @@
 //! * Float determinism is only promised for the same binary on the same machine (replay and regression tests);
 //!   across machines the authoritative snapshots correct drift.
 
+pub mod ai;
 pub mod body;
 pub mod command;
 pub mod hash;
@@ -16,6 +17,7 @@ pub mod rng;
 pub mod transport;
 pub mod world;
 
+pub use ai::AiParams;
 pub use body::{Body, BodySpec, Cell, CubeSpec, GROUP_LEGS, GROUP_TORSO};
 pub use command::PlayerCommand;
 pub use replay::ReplayLog;

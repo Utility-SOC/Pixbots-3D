@@ -1,0 +1,133 @@
+//! Enemy controller (v0): deterministic, runs inside the sim, and emits ordinary `PlayerCommand`s, so enemies obey exactly the same
+//! physics, weight and weapon rules as the player. Behaviour: face the nearest enemy-team bot, close to a preferred range or back off
+//! from it, strafe, aim with a little noise, and fire in bursts when roughly aligned and in range.
+
+use crate::command::{PlayerCommand, BTN_FIRE_1};
+use crate::projectile::MAX_WEAPON_RANGE;
+use crate::world::MechState;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AiParams {
+    /// Distance (m) the bot tries to hold from its target.
+    pub preferred_range: f32,
+    /// 0..1 strafing strength while holding range.
+    pub strafe: f32,
+    /// Aim error (radians) applied per aim-refresh; bigger = worse shot.
+    pub aim_noise: f32,
+    /// Fire in bursts: this many ticks on, then this many off.
+    pub burst_on: u32,
+    pub burst_off: u32,
+}
+
+impl Default for AiParams {
+    fn default() -> Self {
+        AiParams { preferred_range: 120.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50 }
+    }
+}
+
+fn wrap(mut a: f32) -> f32 {
+    while a > std::f32::consts::PI {
+        a -= std::f32::consts::TAU;
+    }
+    while a < -std::f32::consts::PI {
+        a += std::f32::consts::TAU;
+    }
+    a
+}
+
+/// Index of the nearest living bot on another team, if any.
+pub fn nearest_enemy(mechs: &[MechState], me: usize) -> Option<usize> {
+    let m = mechs[me];
+    let mut best: Option<(f32, usize)> = None;
+    for (j, o) in mechs.iter().enumerate() {
+        if j == me || o.dead || o.team == m.team {
+            continue;
+        }
+        let d2 = (o.pos[0] - m.pos[0]).powi(2) + (o.pos[2] - m.pos[2]).powi(2);
+        if best.map_or(true, |b| d2 < b.0) {
+            best = Some((d2, j));
+        }
+    }
+    best.map(|b| b.1)
+}
+
+/// One tick of the enemy controller for bot `me`. `noise` is the current aim error (yaw, pitch) in radians, refreshed by the caller.
+pub fn command_for(mechs: &[MechState], me: usize, params: &AiParams, tick: u32, noise: (f32, f32), seq: u32) -> PlayerCommand {
+    let mut cmd = PlayerCommand { player: me as u8, seq, ..Default::default() };
+    let Some(ti) = nearest_enemy(mechs, me) else { return cmd };
+    let (m, t) = (mechs[me], mechs[ti]);
+    let (dx, dz) = (t.pos[0] - m.pos[0], t.pos[2] - m.pos[2]);
+    let dist = (dx * dx + dz * dz).sqrt().max(0.01);
+    let bearing = dx.atan2(-dz); // yaw convention: forward is (sin yaw, -cos yaw)
+
+    // Legs turn toward the target; throttle holds the preferred range; strafe while holding it.
+    cmd.leg_turn = (wrap(bearing - m.leg_yaw) * 3.0).clamp(-1.0, 1.0).mul_add(127.0, 0.0) as i8;
+    let band = 15.0;
+    cmd.throttle = if dist > params.preferred_range + band {
+        127
+    } else if dist < params.preferred_range - band {
+        -100
+    } else {
+        0
+    };
+    if (dist - params.preferred_range).abs() < 60.0 {
+        let phase = (tick / (70 + (me as u32 * 37) % 60)) % 2;
+        cmd.strafe = ((if phase == 0 { 1.0 } else { -1.0 }) * params.strafe * 127.0) as i8;
+    }
+
+    // Aim at the target's centre (with noise) using the aim-point controls: deltas toward the wanted yaw / pitch.
+    let chest_y = m.pos[1] + 12.0;
+    let want_yaw = bearing + noise.0;
+    let want_pitch = ((t.pos[1] + 10.0 - chest_y).atan2(dist) + noise.1).clamp(-0.45, 0.70);
+    cmd.torso_turn = (wrap(want_yaw - m.aim_yaw) * 1000.0).clamp(-50.0, 50.0) as i16;
+    cmd.torso_pitch = ((want_pitch - m.aim_pitch) * 1000.0).clamp(-40.0, 40.0) as i16;
+
+    // Fire in bursts when the torso roughly faces the target and it is within range.
+    let aligned = wrap(bearing - m.torso_yaw).abs() < 0.10;
+    let cycle = (params.burst_on + params.burst_off).max(1);
+    let burst = (tick + me as u32 * 17) % cycle < params.burst_on;
+    if aligned && burst && dist < MAX_WEAPON_RANGE * 0.85 {
+        cmd.buttons |= BTN_FIRE_1;
+    }
+    cmd
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mech(x: f32, z: f32, team: u8) -> MechState {
+        MechState { pos: [x, 0.0, z], team, integrity: 1.0, aim_range: 150.0, ..Default::default() }
+    }
+
+    #[test]
+    fn picks_the_nearest_living_enemy_and_ignores_teammates_and_the_dead() {
+        let mut dead = mech(0.0, -10.0, 0);
+        dead.dead = true;
+        let ms = [mech(0.0, 0.0, 1), mech(5.0, 0.0, 1), dead, mech(100.0, 0.0, 0), mech(50.0, 0.0, 0)];
+        assert_eq!(nearest_enemy(&ms, 0), Some(4));
+        assert_eq!(nearest_enemy(&[mech(0.0, 0.0, 1), mech(1.0, 0.0, 1)], 0), None);
+    }
+
+    #[test]
+    fn closes_in_when_far_backs_off_when_close_and_holds_in_between() {
+        let p = AiParams::default();
+        let far = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -400.0, 0)], 0, &p, 0, (0.0, 0.0), 1);
+        let near = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -30.0, 0)], 0, &p, 0, (0.0, 0.0), 1);
+        let mid = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -120.0, 0)], 0, &p, 0, (0.0, 0.0), 1);
+        assert!(far.throttle > 0 && near.throttle < 0 && mid.throttle == 0);
+    }
+
+    #[test]
+    fn fires_only_when_aligned_and_in_range() {
+        let p = AiParams { burst_on: 100, burst_off: 0, ..Default::default() };
+        let mut facing = mech(0.0, 0.0, 1); // yaw 0 faces -z
+        facing.torso_yaw = 0.0;
+        let target = mech(0.0, -100.0, 0);
+        assert!(command_for(&[facing, target], 0, &p, 0, (0.0, 0.0), 1).buttons & BTN_FIRE_1 != 0);
+        facing.torso_yaw = 2.0; // turned away
+        assert!(command_for(&[facing, target], 0, &p, 0, (0.0, 0.0), 1).buttons & BTN_FIRE_1 == 0);
+        facing.torso_yaw = 0.0;
+        assert!(command_for(&[facing, mech(0.0, -5000.0, 0)], 0, &p, 0, (0.0, 0.0), 1).buttons & BTN_FIRE_1 == 0, "out of range");
+    }
+}
