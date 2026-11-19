@@ -7,6 +7,7 @@
 //! * Float determinism is only promised for the same binary on the same machine (replay and regression tests);
 //!   across machines the authoritative snapshots correct drift.
 
+pub mod body;
 pub mod command;
 pub mod hash;
 pub mod projectile;
@@ -15,8 +16,10 @@ pub mod rng;
 pub mod transport;
 pub mod world;
 
+pub use body::{Body, BodySpec, Cell, CubeSpec, GROUP_LEGS, GROUP_TORSO};
 pub use command::PlayerCommand;
 pub use replay::ReplayLog;
 pub use rng::SimRng;
 pub use projectile::{pillars, ray_distance, Pillar, Shot, MAX_WEAPON_RANGE};
+pub use world::BodyHit;
 pub use world::{MapLayout, MechState, Mobility, Snapshot, World, MAX_SPEED, TICK_HZ};
