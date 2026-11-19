@@ -1,4 +1,6 @@
-//! A bot's body as sim data: a set of 2 m cubes, each with hit points. Shots hit the first living cube they reach, so exposed cubes
+//! A bot's body as sim data: a set of 2 m cubes, each with hit points. Structure matters: cubes that lose their face-connected path to
+//! the reactor core detach and fall away (cutting a strut drops a whole arm; cutting the spine drops the legs and the torso topples to the
+//! ground, still alive and firing, crawling). A bot dies when its reactor core or its head is destroyed. Shots hit the first living cube they reach, so exposed cubes
 //! (armour) take damage before the ones behind them (the reactor); a destroyed cube vanishes and exposes its neighbours. Cells are
 //! in the build's lattice (x, y from the bot's lowest cube = 0, z); the torso group rotates with the torso and the legs group with the legs.
 
@@ -9,6 +11,20 @@ pub const CUBE: f32 = 2.0;
 /// Sample spacing when sweeping a shot segment through the cube lattice (cubes are 2 m, so this cannot skip one).
 const SWEEP_STEP: f32 = 0.5;
 
+/// A weapon barrel tip (bot-local metres) and the mount cube it belongs to: lose the mount (destroyed or detached) and the gun goes with it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Muzzle {
+    pub pos: [f32; 3],
+    pub mount: Option<(u8, Cell)>,
+}
+
+impl From<[f32; 3]> for Muzzle {
+    /// A muzzle with no mount cube (always works): handy for tests and for bots without cube-level weapons.
+    fn from(pos: [f32; 3]) -> Muzzle {
+        Muzzle { pos, mount: None }
+    }
+}
+
 pub const GROUP_TORSO: u8 = 0;
 pub const GROUP_LEGS: u8 = 1;
 
@@ -17,8 +33,10 @@ pub struct CubeSpec {
     pub cell: Cell,
     pub group: u8,
     pub hp: f32,
-    /// Destroying a core cube kills the bot.
+    /// Destroying the core cube kills the bot; every other cube must stay face-connected to it or it detaches.
     pub core: bool,
+    /// Head (cockpit) cubes: the bot dies when all of them are gone.
+    pub head: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -33,6 +51,7 @@ struct Cube {
     hp: f32,
     max_hp: f32,
     core: bool,
+    head: bool,
     alive: bool,
 }
 
@@ -40,11 +59,30 @@ struct Cube {
 pub struct Body {
     cubes: Vec<Cube>,
     index: HashMap<(u8, Cell), usize>,
+    by_cell: HashMap<Cell, usize>,
+    core_idx: Option<usize>,
     alive: usize,
     hp_left: f32,
     hp_max: f32,
     dead: bool,
+    head_total: usize,
+    head_alive: usize,
+    legs_total: usize,
+    legs_alive: usize,
+    toppled: bool,
+    drop: f32,
 }
+
+/// What one hit did to the structure.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Damage {
+    /// The cube that broke, if this hit broke one.
+    pub destroyed: Option<(u8, Cell)>,
+    /// Cubes that lost their connection to the core because of it and fell away.
+    pub detached: Vec<(u8, Cell)>,
+}
+
+const NEIGHBOURS: [Cell; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
 /// Lattice cell containing a bot-local point (metres). Cube centres sit at x = 2 i, y = 2 j + 1, z = 2 k.
 pub fn cell_of(local: [f32; 3]) -> Cell {
@@ -60,13 +98,36 @@ impl Body {
     pub fn from_spec(spec: &BodySpec) -> Body {
         let mut cubes = Vec::with_capacity(spec.cubes.len());
         let mut index = HashMap::with_capacity(spec.cubes.len());
-        let mut hp_max = 0.0;
+        let mut by_cell = HashMap::with_capacity(spec.cubes.len());
+        let (mut hp_max, mut head_total, mut legs_total) = (0.0, 0usize, 0usize);
+        let mut core_idx = None;
         for (i, c) in spec.cubes.iter().enumerate() {
             index.insert((c.group, c.cell), i);
+            by_cell.insert(c.cell, i);
             hp_max += c.hp;
-            cubes.push(Cube { cell: c.cell, group: c.group, hp: c.hp, max_hp: c.hp, core: c.core, alive: true });
+            head_total += c.head as usize;
+            legs_total += (c.group == GROUP_LEGS) as usize;
+            if c.core && core_idx.is_none() {
+                core_idx = Some(i);
+            }
+            cubes.push(Cube { cell: c.cell, group: c.group, hp: c.hp, max_hp: c.hp, core: c.core, head: c.head, alive: true });
         }
-        Body { alive: cubes.len(), hp_left: hp_max, hp_max, cubes, index, dead: false }
+        Body {
+            alive: cubes.len(),
+            hp_left: hp_max,
+            hp_max,
+            cubes,
+            index,
+            by_cell,
+            core_idx,
+            dead: false,
+            head_total,
+            head_alive: head_total,
+            legs_total,
+            legs_alive: legs_total,
+            toppled: false,
+            drop: 0.0,
+        }
     }
 
     pub fn cube_count(&self) -> usize {
@@ -95,6 +156,25 @@ impl Body {
         self.alive = self.cubes.len();
         self.hp_left = self.hp_max;
         self.dead = false;
+        self.head_alive = self.head_total;
+        self.legs_alive = self.legs_total;
+        self.toppled = false;
+        self.drop = 0.0;
+    }
+
+    /// The legs were cut away: the torso has fallen to the ground and the bot crawls.
+    pub fn is_toppled(&self) -> bool {
+        self.toppled
+    }
+
+    /// How far (metres) the remaining body has dropped now that its legs are gone.
+    pub fn drop_height(&self) -> f32 {
+        self.drop
+    }
+
+    /// Is this cube still part of the bot (not destroyed, not detached)?
+    pub fn is_attached(&self, group: u8, cell: Cell) -> bool {
+        self.is_alive_at(group, cell)
     }
 
     pub fn is_dead(&self) -> bool {
@@ -122,25 +202,74 @@ impl Body {
         None
     }
 
-    /// Apply damage to a cube. Returns the destroyed cell (and group) if it broke.
-    pub fn damage(&mut self, idx: usize, amount: f32) -> Option<(u8, Cell)> {
-        let total = self.cubes.len();
+    fn lose(&mut self, j: usize) {
+        let c = &mut self.cubes[j];
+        if !c.alive {
+            return;
+        }
+        c.alive = false;
+        self.alive -= 1;
+        self.head_alive -= c.head as usize;
+        self.legs_alive -= (c.group == GROUP_LEGS) as usize;
+    }
+
+    /// Apply damage to a cube; breaking it can detach whatever it was holding up.
+    pub fn damage(&mut self, idx: usize, amount: f32) -> Damage {
+        let mut out = Damage::default();
         let c = &mut self.cubes[idx];
         if !c.alive {
-            return None;
+            return out;
         }
         let dealt = amount.min(c.hp);
         c.hp -= dealt;
         self.hp_left -= dealt;
-        if c.hp <= 0.0 {
-            c.alive = false;
-            self.alive -= 1;
-            if c.core || self.alive * 4 < total {
-                self.dead = true; // core destroyed, or under a quarter of the bot is left
-            }
-            return Some((c.group, c.cell));
+        if c.hp > 0.0 {
+            return out;
         }
-        None
+        let (group, cell, core) = (c.group, c.cell, c.core);
+        self.lose(idx);
+        out.destroyed = Some((group, cell));
+        if core {
+            self.dead = true; // the reactor went: the whole bot dies
+            return out;
+        }
+        self.settle(&mut out);
+        out
+    }
+
+    /// After a cube broke: detach everything no longer face-connected to the core, then check the head and the legs.
+    fn settle(&mut self, out: &mut Damage) {
+        if let Some(root) = self.core_idx {
+            let mut reach = vec![false; self.cubes.len()];
+            let mut stack = vec![root];
+            reach[root] = true;
+            while let Some(i) = stack.pop() {
+                let cell = self.cubes[i].cell;
+                for d in NEIGHBOURS {
+                    if let Some(&j) = self.by_cell.get(&[cell[0] + d[0], cell[1] + d[1], cell[2] + d[2]]) {
+                        if self.cubes[j].alive && !reach[j] {
+                            reach[j] = true;
+                            stack.push(j);
+                        }
+                    }
+                }
+            }
+            let lost: Vec<usize> = (0..self.cubes.len()).filter(|&j| self.cubes[j].alive && !reach[j]).collect();
+            for j in lost {
+                self.hp_left -= self.cubes[j].hp.max(0.0);
+                out.detached.push((self.cubes[j].group, self.cubes[j].cell));
+                self.lose(j);
+            }
+        }
+        if self.head_total > 0 && self.head_alive == 0 {
+            self.dead = true; // the head (cockpit) is gone
+        }
+        if !self.toppled && self.legs_total > 0 && self.legs_alive == 0 {
+            // the legs are gone: the rest drops until its lowest cube rests on the table
+            self.toppled = true;
+            let lowest = self.cubes.iter().filter(|c| c.alive).map(|c| c.cell[1]).min().unwrap_or(0);
+            self.drop = lowest.max(0) as f32 * CUBE;
+        }
     }
 }
 
@@ -152,10 +281,10 @@ mod tests {
     fn column() -> Body {
         Body::from_spec(&BodySpec {
             cubes: vec![
-                CubeSpec { cell: [0, 0, -1], group: GROUP_TORSO, hp: 40.0, core: false },
-                CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true },
-                CubeSpec { cell: [0, 0, 1], group: GROUP_TORSO, hp: 40.0, core: false },
-                CubeSpec { cell: [4, 0, 0], group: GROUP_TORSO, hp: 40.0, core: false },
+                CubeSpec { cell: [0, 0, -1], group: GROUP_TORSO, hp: 40.0, core: false, head: false },
+                CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false },
+                CubeSpec { cell: [0, 0, 1], group: GROUP_TORSO, hp: 40.0, core: false, head: false },
+                CubeSpec { cell: [4, 0, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false },
             ],
         })
     }
@@ -180,8 +309,8 @@ mod tests {
     fn destroying_the_front_exposes_the_core_and_killing_the_core_kills_the_bot() {
         let mut b = column();
         let front = b.sweep(GROUP_TORSO, [0.0, 1.0, -10.0], [0.0, 1.0, 10.0]).unwrap().0;
-        assert_eq!(b.damage(front, 25.0), None, "armour survives the first hit");
-        assert_eq!(b.damage(front, 25.0), Some((GROUP_TORSO, [0, 0, -1])), "and breaks on the second");
+        assert_eq!(b.damage(front, 25.0).destroyed, None, "armour survives the first hit");
+        assert_eq!(b.damage(front, 25.0).destroyed, Some((GROUP_TORSO, [0, 0, -1])), "and breaks on the second");
         let next = b.sweep(GROUP_TORSO, [0.0, 1.0, -10.0], [0.0, 1.0, 10.0]).unwrap().0;
         assert_eq!(b.cubes[next].cell, [0, 0, 0], "the core is exposed now");
         assert!(!b.is_dead());
@@ -196,6 +325,80 @@ mod tests {
         let b = column();
         assert!(b.sweep(GROUP_TORSO, [10.0, 1.0, -10.0], [10.0, 1.0, 10.0]).is_none());
         assert!(b.sweep(GROUP_LEGS, [0.0, 1.0, -10.0], [0.0, 1.0, 10.0]).is_none());
+    }
+
+    fn cube(cell: Cell, group: u8, hp: f32, core: bool, head: bool) -> CubeSpec {
+        CubeSpec { cell, group, hp, core, head }
+    }
+
+    /// A little bot: legs (two cubes) under a single-cube spine, the core above it, the head on top, and an arm hanging off a strut.
+    fn little_bot() -> Body {
+        Body::from_spec(&BodySpec {
+            cubes: vec![
+                cube([0, 0, 0], GROUP_LEGS, 40.0, false, false),
+                cube([0, 1, 0], GROUP_LEGS, 40.0, false, false),
+                cube([0, 2, 0], GROUP_TORSO, 40.0, false, false), // the spine
+                cube([0, 3, 0], GROUP_TORSO, 100.0, true, false), // reactor core
+                cube([0, 4, 0], GROUP_TORSO, 40.0, false, true),  // head
+                cube([1, 3, 0], GROUP_TORSO, 40.0, false, false), // arm strut
+                cube([2, 3, 0], GROUP_TORSO, 40.0, false, false), // arm
+            ],
+        })
+    }
+
+    fn break_cube(b: &mut Body, group: u8, cell: Cell) -> Damage {
+        let idx = b.index[&(group, cell)];
+        let mut last = Damage::default();
+        for _ in 0..20 {
+            let d = b.damage(idx, 25.0);
+            if d.destroyed.is_some() {
+                last = d;
+                break;
+            }
+        }
+        last
+    }
+
+    #[test]
+    fn cutting_the_spine_drops_the_legs_and_topples_the_bot_but_it_lives() {
+        let mut b = little_bot();
+        let d = break_cube(&mut b, GROUP_TORSO, [0, 2, 0]);
+        assert_eq!(d.destroyed, Some((GROUP_TORSO, [0, 2, 0])));
+        let mut gone = d.detached.clone();
+        gone.sort();
+        assert_eq!(gone, vec![(GROUP_LEGS, [0, 0, 0]), (GROUP_LEGS, [0, 1, 0])], "the legs fall away with the cut spine");
+        assert!(b.is_toppled() && !b.is_dead(), "toppled but alive");
+        assert!((b.drop_height() - 3.0 * CUBE).abs() < 1e-4, "the body drops to rest on the table: {}", b.drop_height());
+        assert!(b.is_attached(GROUP_TORSO, [0, 4, 0]) && b.is_attached(GROUP_TORSO, [2, 3, 0]), "head and arm stay on");
+    }
+
+    #[test]
+    fn cutting_an_arm_strut_drops_only_the_arm() {
+        let mut b = little_bot();
+        let d = break_cube(&mut b, GROUP_TORSO, [1, 3, 0]);
+        assert_eq!(d.detached, vec![(GROUP_TORSO, [2, 3, 0])]);
+        assert!(!b.is_toppled() && !b.is_dead() && b.is_attached(GROUP_LEGS, [0, 0, 0]));
+    }
+
+    #[test]
+    fn the_head_going_kills_even_a_healthy_toppled_bot_and_so_does_the_core() {
+        let mut b = little_bot();
+        break_cube(&mut b, GROUP_TORSO, [0, 2, 0]);
+        assert!(!b.is_dead());
+        break_cube(&mut b, GROUP_TORSO, [0, 4, 0]);
+        assert!(b.is_dead(), "blowing up the head ends the crawling torso");
+        let mut c = little_bot();
+        break_cube(&mut c, GROUP_TORSO, [0, 3, 0]);
+        assert!(c.is_dead(), "the reactor core going also kills");
+    }
+
+    #[test]
+    fn repair_restores_structure_and_standing() {
+        let mut b = little_bot();
+        break_cube(&mut b, GROUP_TORSO, [0, 2, 0]);
+        b.repair();
+        assert!(!b.is_toppled() && !b.is_dead() && b.drop_height() == 0.0 && b.is_attached(GROUP_LEGS, [0, 1, 0]));
+        assert!((b.integrity() - 1.0).abs() < 1e-6);
     }
 
     #[test]

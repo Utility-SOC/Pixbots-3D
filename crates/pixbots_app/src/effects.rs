@@ -59,6 +59,24 @@ impl Effects {
                 self.sparks.push(Spark { pos: *p, vel: [ang.cos() * speed * (1.0 - up * 0.5), up * speed, ang.sin() * speed * (1.0 - up * 0.5)], age: 0.0 });
             }
         }
+        for m in snap.mechs.iter().filter(|m| m.jetting) {
+            // jumpjet flame: sparks streaming down from both feet while thrusting
+            let (st, ct) = m.leg_yaw.sin_cos();
+            for (k, sx) in [-4.0f32, 4.0].iter().enumerate() {
+                let p = [m.pos[0] + sx * ct, m.pos[1] + 0.5, m.pos[2] + sx * st];
+                for n in 0..3u32 {
+                    let (u, v) = (hash01(p[0], p[2], snap.tick.wrapping_mul(7) + n + k as u32 * 3), hash01(p[2], p[1], snap.tick.wrapping_mul(5) + n));
+                    let ang = u * std::f32::consts::TAU;
+                    self.sparks.push(Spark { pos: p, vel: [ang.cos() * 6.0 * v, -22.0 - 14.0 * v, ang.sin() * 6.0 * v], age: 0.1 * v });
+                }
+            }
+        }
+        for d in snap.detached.iter().take(14) {
+            // a cube cut loose from its bot: it falls away as a bigger chunk
+            let (u, v) = (hash01(d.pos[0], d.pos[2], 91), hash01(d.pos[2], d.pos[1], 92));
+            let ang = u * std::f32::consts::TAU;
+            self.debris.push(Debris { pos: d.pos, vel: [ang.cos() * 6.0, 2.0 + 6.0 * v, ang.sin() * 6.0], age: 0.0, size: 1.7 });
+        }
         for h in &snap.hits {
             // a shot landing on a bot: a small flash and sparks; a destroyed cube also throws chunks
             self.flashes.push(Flash { pos: h.pos, age: 0.0, size: 3.0 });
@@ -138,7 +156,7 @@ mod tests {
     use pixbots_sim::{GameView, Phase, Snapshot};
 
     fn snap(flashes: Vec<[f32; 3]>, impacts: Vec<[f32; 3]>) -> Snapshot {
-        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, impacts, hits: vec![], game: GameView { wave: 0, phase: Phase::Ready, score: 0, enemies_left: 0, kills: 0 }, extents: [1.0, 1.0] }
+        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, impacts, hits: vec![], detached: vec![], game: GameView { wave: 0, phase: Phase::Ready, score: 0, enemies_left: 0, kills: 0 }, extents: [1.0, 1.0] }
     }
 
     #[test]

@@ -251,6 +251,8 @@ pub struct HudFrame {
     /// Engine-power gauge: (lever setting, actual signed speed as a fraction of top speed), both -0.4..1. None when not in cruise mode.
     pub gauge: Option<(f32, f32)>,
     pub game: Option<GameHud>,
+    /// Jumpjet fuel (0..1) when the bot has jumpjets.
+    pub fuel: Option<f32>,
     /// Big message and a smaller prompt line (garage, wave cleared, game over...).
     pub banner: Option<(String, String)>,
 }
@@ -357,7 +359,7 @@ impl Hud {
             p.text(w * 0.5 - pw * 0.5, by + th + 22.0, ph, prompt, 1.5);
             self.flush(gl, &p, with(sec, 0.95));
             // Controls cheat sheet along the bottom.
-            let hints = ["W S ENGINE POWER   A D STRAFE   Q E TURN LEGS   MOUSE AIM   LEFT CLICK FIRE   RIGHT CLICK ZOOM", "X STOP   K CAMERA   TAB GARAGE VIEW   F1 FREE CAM   F2 MOUSE   ESC QUIT"];
+            let hints = ["W S ENGINE POWER   A D STRAFE   Q E TURN LEGS   SHIFT JUMPJETS   MOUSE AIM   LEFT CLICK FIRE   RIGHT CLICK ZOOM", "X STOP   K CAMERA   TAB GARAGE VIEW   F1 FREE CAM   F2 MOUSE   ESC QUIT"];
             for (i, hint) in hints.iter().enumerate() {
                 let hw = Batch::text_width(hint, 11.0);
                 let mut hb = Batch::new(w, h);
@@ -395,6 +397,23 @@ impl Hud {
             let sh = 16.0;
             sc.number(w - 24.0 - digit_w(sh, g.score), 20.0, sh, g.score as i32, 1.0);
             self.flush(gl, &sc, with(acc, 0.75));
+        }
+        if let (true, Some(fuel)) = (f.show_reticle, f.fuel) {
+            // Jumpjet fuel: a hairline vertical bar beside the throttle gauge, turning red when nearly empty.
+            let (fx, fh) = (34.0 + 84.0, 130.0);
+            let fy = h - 46.0 - fh;
+            let mut frame = Batch::new(w, h);
+            for (x0, y0, x1, y1) in [(fx, fy, fx, fy + fh), (fx + 9.0, fy, fx + 9.0, fy + fh), (fx, fy, fx + 9.0, fy), (fx, fy + fh, fx + 9.0, fy + fh)] {
+                frame.line(x0, y0, x1, y1, 1.0);
+            }
+            self.flush(gl, &frame, with(acc, 0.7));
+            let mut fill = Batch::new(w, h);
+            let fh2 = (fh - 4.0) * fuel.clamp(0.0, 1.0);
+            fill.rect(fx + 2.0, fy + fh - 2.0 - fh2, 5.0, fh2);
+            self.flush(gl, &fill, if fuel < 0.2 { [1.0, 0.30, 0.25, 0.85] } else { with(acc, 0.5) });
+            let mut ic = Batch::new(w, h);
+            ic.text(fx - 1.0, fy + fh + 6.0, 10.0, "JET", 1.0);
+            self.flush(gl, &ic, with(acc, 0.7));
         }
         if let (true, Some((lever, speed))) = (f.show_reticle, f.gauge) {
             // Hairline throttle gauge, bottom left: the filled bar is the engine-power setting from the zero line, the long tick is actual speed.

@@ -111,6 +111,8 @@ pub struct BotDraw<'a> {
     pub leg_yaw: f32,
     /// A wreck: drawn dark.
     pub dead: bool,
+    /// Metres the body has dropped now that its legs are gone (a toppled bot rests on the table).
+    pub drop: f32,
     /// The player's own bot (hidden in first person, shown straight in the garage view).
     pub is_player: bool,
 }
@@ -122,7 +124,7 @@ pub enum View {
     /// Garage turntable: bot shown with straight legs and torso, camera orbiting by `orbit` radians.
     Garage { orbit: f32 },
     /// Free camera: orbit the bot by yaw/pitch (radians) at `dist` metres; the torso is not steered by the mouse.
-    Free { yaw: f32, pitch: f32, dist: f32 },
+    Free { yaw: f32, pitch: f32, dist: f32, focus: Option<[f32; 3]> },
 }
 
 /// Main camera vertical field of view, and the zoom window's (about 4x magnification).
@@ -338,7 +340,7 @@ impl Renderer {
                     continue;
                 }
                 let (ty, ly) = if garage && b.is_player { (0.0, 0.0) } else { (b.torso_yaw, b.leg_yaw) };
-                let base = Mat4::from_translation(Vec3::from(b.pos));
+                let base = Mat4::from_translation(Vec3::new(b.pos[0], b.pos[1] - b.drop, b.pos[2]));
                 let legs = base * Mat4::from_rotation_y(-ly);
                 let torso = base * Mat4::from_rotation_y(-ty);
                 let tint = if b.dead { [0.28, 0.27, 0.27] } else { [1.0, 1.0, 1.0] };
@@ -396,7 +398,7 @@ impl Renderer {
             *self.pillars.borrow_mut() = pixbots_sim::pillars(tx, tz);
         }
         let far = Self::far_plane(snap.extents);
-        let pos = Vec3::new(m.pos[0], 0.0, m.pos[2]);
+        let pos = Vec3::new(m.pos[0], m.pos[1], m.pos[2]);
         let (torso_yaw, leg_yaw) = match view_mode {
             View::Drive { .. } | View::Free { .. } => (m.torso_yaw, m.leg_yaw),
             View::Garage { .. } => (0.0, 0.0),
@@ -422,10 +424,10 @@ impl Renderer {
                     (e, e + torso_rot.transform_vector3(Vec3::new(0.0, 100.0 * m.torso_pitch.tan(), -100.0)))
                 }
             },
-            View::Free { yaw, pitch, dist } => {
+            View::Free { yaw, pitch, dist, focus } => {
                 // Direction from the bot to the camera; yaw 0 = behind (+Z), positive yaw swings the camera to the bot's right.
                 let dir = Vec3::new(-yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
-                let target = pos + Vec3::new(0.0, 11.0, 0.0);
+                let target = focus.map(Vec3::from).unwrap_or(pos) + Vec3::new(0.0, 11.0, 0.0);
                 (target + dir * dist, target)
             }
             View::Garage { orbit } => (
@@ -510,6 +512,7 @@ impl Renderer {
                 pixbots_sim::Phase::GameOver if hud_on => Some(("CORE DESTROYED".to_string(), format!("WAVE {}  SCORE {}   PRESS ENTER TO RESTART", snap.game.wave, snap.game.score))),
                 _ => None,
             },
+            fuel: if m.jump_capable { Some(m.fuel) } else { None },
             gauge: if cruise {
                 let (sy, cy) = m.leg_yaw.sin_cos();
                 let signed = (m.vel[0] * sy + m.vel[1] * -cy) / pixbots_sim::MAX_SPEED;
