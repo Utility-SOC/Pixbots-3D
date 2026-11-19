@@ -41,3 +41,8 @@ Build      { armature: id, placements: [Placement], cell_upgrades: [{part, cell,
 3. Mesher: one module = several cubes with its own silhouette; first modules: Weapon Mount line-3, Reactor flower-7, Armour plate triangle-3.
 4. Core/Rust sim: generalise the multi-cell capture; parity test against G's Lance.
 5. Then the egui garage editor, built against armatures and footprints from the start.
+
+## Layout rules learned from the demo (2026-11-19, user feedback)
+- Arms must not touch legs: arms keep one full cube of clearance from every leg cube (struts too), sliding outward if needed. Guarded by a test on the real loadout.
+- Stance narrower than shoulders: the leg stance (max |x|) must be smaller than the shoulder width. Stated as a style rule (`stance_width < shoulder_width`); tracks are a narrower, tighter locomotion style later.
+- Articulated wrists: each arm ends in a hand (its lowest row). Today the hand hangs 0.5 m lower with a dark joint block and pins in the gap. Next: make arms and hands separate rigid groups so the hand aims independently of the arm (P2 animation), with the joint as the pivot.
