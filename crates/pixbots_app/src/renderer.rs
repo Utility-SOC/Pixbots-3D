@@ -1,0 +1,189 @@
+//! P0 renderer: one shader, one unit-cube mesh, drawn many times (floor grid, pillars, the mech). Enough to see motion and
+//! check scale; instancing, the real bot builder and the fluorescent look come in later phases. Conventions:
+//! +X right, +Y up, -Z forward, 1 unit = 1 m, positive yaw turns clockwise seen from above.
+
+use glam::{Mat4, Vec3};
+use glow::HasContext;
+use pixbots_sim::world::{TABLE_HALF_X, TABLE_HALF_Z};
+use pixbots_sim::Snapshot;
+
+const VS: &str = r#"#version 330 core
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+uniform mat4 uViewProj;
+uniform mat4 uModel;
+out vec3 vN;
+out vec3 vW;
+void main(){
+    vec4 w = uModel * vec4(aPos, 1.0);
+    vW = w.xyz;
+    vN = mat3(uModel) * aNormal;
+    gl_Position = uViewProj * w;
+}"#;
+
+const FS: &str = r#"#version 330 core
+in vec3 vN;
+in vec3 vW;
+uniform vec3 uColor;
+uniform int uKind;      // 0 = solid, 1 = floor grid
+uniform vec3 uCam;
+out vec4 oColor;
+void main(){
+    vec3 n = normalize(vN);
+    // Fluorescent overhead: strong cool-white key from above, bright ambient, no hard shadows.
+    float key = max(dot(n, normalize(vec3(0.15, 1.0, 0.25))), 0.0);
+    vec3 base = uColor;
+    if (uKind == 1) {
+        vec2 g = vW.xz / 20.0;
+        vec2 f = abs(fract(g - 0.5) - 0.5) / max(fwidth(g), vec2(0.0001));
+        float line = 1.0 - min(min(f.x, f.y), 1.0);
+        base = mix(base, vec3(0.30, 0.42, 0.52), line * 0.7);
+    }
+    vec3 lit = base * (0.50 + 0.62 * key);
+    float fog = clamp(length(vW - uCam) / 1400.0, 0.0, 1.0);
+    lit = mix(lit, vec3(0.80, 0.88, 0.95), fog * 0.55);
+    oColor = vec4(lit, 1.0);
+}"#;
+
+pub const CLEAR: [f32; 3] = [0.80, 0.88, 0.95];
+
+pub struct Renderer {
+    prog: glow::Program,
+    vao: glow::VertexArray,
+    _vbo: glow::Buffer,
+    count: i32,
+    u_vp: Option<glow::UniformLocation>,
+    u_model: Option<glow::UniformLocation>,
+    u_color: Option<glow::UniformLocation>,
+    u_kind: Option<glow::UniformLocation>,
+    u_cam: Option<glow::UniformLocation>,
+}
+
+fn cube_vertices() -> Vec<f32> {
+    // 6 faces x 2 triangles x (pos, normal); unit cube centred on the origin.
+    let faces: [([f32; 3], [[f32; 3]; 4]); 6] = [
+        ([0., 0., 1.], [[-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.5, 0.5, 0.5], [-0.5, 0.5, 0.5]]),
+        ([0., 0., -1.], [[0.5, -0.5, -0.5], [-0.5, -0.5, -0.5], [-0.5, 0.5, -0.5], [0.5, 0.5, -0.5]]),
+        ([1., 0., 0.], [[0.5, -0.5, 0.5], [0.5, -0.5, -0.5], [0.5, 0.5, -0.5], [0.5, 0.5, 0.5]]),
+        ([-1., 0., 0.], [[-0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [-0.5, 0.5, 0.5], [-0.5, 0.5, -0.5]]),
+        ([0., 1., 0.], [[-0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.5, 0.5, -0.5], [-0.5, 0.5, -0.5]]),
+        ([0., -1., 0.], [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [-0.5, -0.5, 0.5]]),
+    ];
+    let mut v = Vec::with_capacity(6 * 6 * 6);
+    for (n, q) in faces {
+        for i in [0usize, 1, 2, 0, 2, 3] {
+            v.extend_from_slice(&q[i]);
+            v.extend_from_slice(&n);
+        }
+    }
+    v
+}
+
+unsafe fn compile(gl: &glow::Context, kind: u32, src: &str) -> Result<glow::Shader, String> {
+    let s = gl.create_shader(kind)?;
+    gl.shader_source(s, src);
+    gl.compile_shader(s);
+    if !gl.get_shader_compile_status(s) {
+        return Err(gl.get_shader_info_log(s));
+    }
+    Ok(s)
+}
+
+impl Renderer {
+    pub fn new(gl: &glow::Context) -> Result<Self, String> {
+        unsafe {
+            let vs = compile(gl, glow::VERTEX_SHADER, VS)?;
+            let fs = compile(gl, glow::FRAGMENT_SHADER, FS)?;
+            let prog = gl.create_program()?;
+            gl.attach_shader(prog, vs);
+            gl.attach_shader(prog, fs);
+            gl.link_program(prog);
+            if !gl.get_program_link_status(prog) {
+                return Err(gl.get_program_info_log(prog));
+            }
+            gl.delete_shader(vs);
+            gl.delete_shader(fs);
+            let verts = cube_vertices();
+            let vao = gl.create_vertex_array()?;
+            let vbo = gl.create_buffer()?;
+            gl.bind_vertex_array(Some(vao));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
+            let bytes: &[u8] = std::slice::from_raw_parts(verts.as_ptr() as *const u8, verts.len() * 4);
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STATIC_DRAW);
+            gl.enable_vertex_attrib_array(0);
+            gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, 24, 0);
+            gl.enable_vertex_attrib_array(1);
+            gl.vertex_attrib_pointer_f32(1, 3, glow::FLOAT, false, 24, 12);
+            Ok(Self {
+                u_vp: gl.get_uniform_location(prog, "uViewProj"),
+                u_model: gl.get_uniform_location(prog, "uModel"),
+                u_color: gl.get_uniform_location(prog, "uColor"),
+                u_kind: gl.get_uniform_location(prog, "uKind"),
+                u_cam: gl.get_uniform_location(prog, "uCam"),
+                prog,
+                vao,
+                _vbo: vbo,
+                count: (verts.len() / 6) as i32,
+            })
+        }
+    }
+
+    unsafe fn draw_box(&self, gl: &glow::Context, model: Mat4, color: [f32; 3], kind: i32) {
+        gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
+        gl.uniform_3_f32(self.u_color.as_ref(), color[0], color[1], color[2]);
+        gl.uniform_1_i32(self.u_kind.as_ref(), kind);
+        gl.draw_arrays(glow::TRIANGLES, 0, self.count);
+    }
+
+    /// Draw the scene for the local player (mech 0) from a centre-behind-torso camera.
+    pub fn draw(&self, gl: &glow::Context, aspect: f32, snap: &Snapshot) {
+        let Some(m) = snap.mechs.first() else { return };
+        let pos = Vec3::new(m.pos[0], 0.0, m.pos[2]);
+        let torso_rot = Mat4::from_rotation_y(-m.torso_yaw);
+        let leg_rot = Mat4::from_rotation_y(-m.leg_yaw);
+        let eye = pos + torso_rot.transform_vector3(Vec3::new(0.0, 22.0, 38.0));
+        let target = pos + Vec3::new(0.0, 6.0, 0.0) + torso_rot.transform_vector3(Vec3::new(0.0, 0.0, -40.0));
+        let view = glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let proj = glam::camera::rh::proj::opengl::perspective(65f32.to_radians(), aspect.max(0.1), 1.0, 3000.0);
+        let vp = proj * view;
+        unsafe {
+            gl.enable(glow::DEPTH_TEST);
+            gl.enable(glow::CULL_FACE);
+            gl.clear_color(CLEAR[0], CLEAR[1], CLEAR[2], 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.bind_vertex_array(Some(self.vao));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+
+            // The table: 8 ft x 4 ft = 975 x 488 m, neoprene-mat green-grey with a 20 m grid.
+            let floor = Mat4::from_translation(Vec3::new(0.0, -0.5, 0.0)) * Mat4::from_scale(Vec3::new(TABLE_HALF_X * 2.0, 1.0, TABLE_HALF_Z * 2.0));
+            self.draw_box(gl, floor, [0.50, 0.58, 0.55], 1);
+
+            // Scale-reference pillars (cosmetic only, placed on a fixed pattern).
+            for ix in -4i32..=4 {
+                for iz in -2i32..=2 {
+                    if ix == 0 && iz == 0 {
+                        continue;
+                    }
+                    let h = 14.0 + ((ix * 7 + iz * 13).rem_euclid(5) as f32) * 8.0;
+                    let t = Mat4::from_translation(Vec3::new(ix as f32 * 100.0, h * 0.5, iz as f32 * 80.0)) * Mat4::from_scale(Vec3::new(10.0, h, 10.0));
+                    self.draw_box(gl, t, [0.72, 0.66, 0.58], 0);
+                }
+            }
+
+            // The mech (about 11 m tall): legs follow leg_yaw, torso and arms follow torso_yaw.
+            let base = Mat4::from_translation(pos);
+            let legs = base * leg_rot;
+            for sx in [-3.0f32, 3.0] {
+                self.draw_box(gl, legs * Mat4::from_translation(Vec3::new(sx, 3.0, 0.0)) * Mat4::from_scale(Vec3::new(2.6, 6.0, 4.0)), [0.28, 0.34, 0.44], 0);
+            }
+            let torso = base * torso_rot;
+            self.draw_box(gl, torso * Mat4::from_translation(Vec3::new(0.0, 8.5, 0.0)) * Mat4::from_scale(Vec3::new(8.0, 5.0, 6.0)), [0.86, 0.45, 0.16], 0);
+            self.draw_box(gl, torso * Mat4::from_translation(Vec3::new(0.0, 11.6, -0.5)) * Mat4::from_scale(Vec3::new(3.0, 1.8, 3.0)), [0.30, 0.32, 0.36], 0);
+            for sx in [-5.5f32, 5.5] {
+                self.draw_box(gl, torso * Mat4::from_translation(Vec3::new(sx, 8.8, -4.0)) * Mat4::from_scale(Vec3::new(2.0, 2.0, 9.0)), [0.40, 0.42, 0.46], 0);
+            }
+        }
+    }
+}

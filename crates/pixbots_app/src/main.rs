@@ -6,6 +6,7 @@
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
 mod actions;
+mod renderer;
 mod stats;
 
 use actions::{Action, Bindings, HeldActions};
@@ -18,6 +19,7 @@ use glutin_winit::{DisplayBuilder, GlWindow};
 use pixbots_sim::command::{BTN_FIRE_1, BTN_FIRE_2, BTN_FIRE_3, BTN_JUMPJET, BTN_BRAKE};
 use pixbots_sim::transport::{local_pair, ClientTransport, LocalClient, LocalServer, ServerTransport};
 use pixbots_sim::{PlayerCommand, World, TICK_HZ};
+use renderer::Renderer;
 use stats::FrameStats;
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
@@ -94,6 +96,8 @@ struct GlState {
     ctx: PossiblyCurrentContext,
     gl: glow::Context,
     renderer: String,
+    scene: Renderer,
+    size: (u32, u32),
 }
 
 struct App {
@@ -166,7 +170,7 @@ impl App {
 
     fn create_gl(&mut self, el: &ActiveEventLoop) -> Result<GlState, String> {
         let attrs = Window::default_attributes().with_title("Pixbots-3D").with_inner_size(LogicalSize::new(1280.0, 720.0));
-        let template = ConfigTemplateBuilder::new();
+        let template = ConfigTemplateBuilder::new().with_depth_size(24);
         let builder = DisplayBuilder::new().with_window_attributes(Some(attrs));
         let (window, config) = builder
             .build(el, template, |mut configs| configs.next().expect("no GL config"))
@@ -191,7 +195,10 @@ impl App {
             .filter(|e| gl.supported_extensions().contains(*e))
             .collect();
         println!("[GL] renderer: {renderer} | version: {version} | extensions: {}", exts.join(","));
-        Ok(GlState { window, surface, ctx, gl, renderer: format!("{renderer} / {version}") })
+        let scene = Renderer::new(&gl)?;
+        let sz = window.inner_size();
+        unsafe { gl.viewport(0, 0, sz.width as i32, sz.height as i32) };
+        Ok(GlState { window, surface, ctx, gl, renderer: format!("{renderer} / {version}"), scene, size: (sz.width, sz.height) })
     }
 
     fn finish(&mut self, el: &ActiveEventLoop) {
@@ -232,13 +239,14 @@ impl App {
         let snap = self.client.latest_snapshot();
 
         if let Some(g) = &self.gl {
-            // P0 "scene": a cool fluorescent-white clear whose tint follows the mech's position, so motion is visible.
-            let (x, z) = snap.as_ref().map(|s| (s.mechs[0].pos[0], s.mechs[0].pos[2])).unwrap_or((0.0, 0.0));
-            let tint = 0.04 * ((x * 0.02).sin() * 0.5 + (z * 0.02).cos() * 0.5);
-            unsafe {
-                g.gl.clear_color(0.80 + tint, 0.88 + tint, 0.95, 1.0);
-                g.gl.clear(glow::COLOR_BUFFER_BIT);
-            }
+            let aspect = g.size.0 as f32 / g.size.1.max(1) as f32;
+            let (x, z) = match &snap {
+                Some(sn) => {
+                    g.scene.draw(&g.gl, aspect, sn);
+                    (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
+                }
+                None => (0.0, 0.0),
+            };
             let _ = g.surface.swap_buffers(&g.ctx);
             if self.show_stats && self.last_title.elapsed() > Duration::from_millis(500) {
                 let ms = self.stats.frame_ms.last().copied().unwrap_or(0.0);
@@ -278,7 +286,8 @@ impl ApplicationHandler for App {
         match event {
             WindowEvent::CloseRequested => self.finish(el),
             WindowEvent::Resized(size) => {
-                if let (Some(g), Some(w), Some(h)) = (&self.gl, NonZeroU32::new(size.width), NonZeroU32::new(size.height)) {
+                if let (Some(g), Some(w), Some(h)) = (self.gl.as_mut(), NonZeroU32::new(size.width), NonZeroU32::new(size.height)) {
+                    g.size = (size.width, size.height);
                     g.surface.resize(&g.ctx, w, h);
                     unsafe { g.gl.viewport(0, 0, size.width as i32, size.height as i32) };
                 }
