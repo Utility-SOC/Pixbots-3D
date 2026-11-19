@@ -91,8 +91,9 @@ impl World {
         m.leg_yaw += (c.leg_turn as f32 / 127.0) * LEG_TURN_RATE * DT;
         m.torso_yaw += c.torso_turn as f32 * 0.001;
         let (s, co) = m.leg_yaw.sin_cos();
-        let fwd = [s, co];
-        let right = [co, -s];
+        // OpenGL convention: +X right, +Y up, -Z forward. Positive yaw turns clockwise seen from above.
+        let fwd = [s, -co];
+        let right = [co, s];
         let t = c.throttle as f32 / 127.0;
         let st = c.strafe as f32 / 127.0;
         let want = [(fwd[0] * t + right[0] * st) * MAX_SPEED, (fwd[1] * t + right[1] * st) * MAX_SPEED];
@@ -147,7 +148,7 @@ mod tests {
         for s in 1..=120 {
             w.tick(&[cmd(s, 127, 0)]);
         }
-        assert!(w.mechs()[0].pos[2] > 10.0);
+        assert!(w.mechs()[0].pos[2] < -10.0);
     }
 
     #[test]
@@ -156,7 +157,7 @@ mod tests {
         for s in 1..=60 * 120 {
             w.tick(&[cmd(s, 127, 0)]);
         }
-        assert!(w.mechs()[0].pos[2] <= TABLE_HALF_Z + 0.01);
+        assert!(w.mechs()[0].pos[2] >= -TABLE_HALF_Z - 0.01);
     }
 
     #[test]
