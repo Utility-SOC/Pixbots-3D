@@ -1,0 +1,43 @@
+# Armatures and multi-hex modules (design, 2026-11-19)
+
+Status: decided in principle by the user (answers below); data model is a proposal to implement in P1/P2. Nothing here changes G's rules until the shared core grows it, and G stays the reference.
+
+## Problem
+A bot needs more cubes to look good, but placing one tile per hex is tedious, and a fixed per-part grid (torso 18, arm 10, leg 9, head 3, backpack 9) gives few cubes and little silhouette control.
+
+## Decisions (user)
+1. **Armature catalog.** A bot is built on an armature chosen or unlocked from a catalog (shop, rarity, Black Market). An armature defines every part's hex shape, the attach points between parts (the Link / Intake tiles), symmetry, locomotion (legs now, tracks later), and the base look. Enemy roles and drones are armatures too, so each class gets its own silhouette. This replaces today's per-part shape growth with authored (later rule-generated) shapes.
+2. **Empty hexes are free structural armour**, and players can upgrade cells later (plating: more health and weight, optional layer). Only modules the player cares about must be placed, so more cells per bot does not mean more clicking.
+3. **Multi-hex modules.** A module has a footprint (a set of hex offsets from an anchor) that can be rotated in six directions. It is one node in the energy graph with ports on its boundary cells. Power, mass and cost scale with cell count, so big modules are about convenience and silhouette, not free value.
+
+## What already exists in G (reuse)
+- `HexTile.footprint_offsets` (anchor + offsets, assigned at placement), `get_footprint_size()`, `get_footprint_shape()` ("line", cluster for the Orbiting Array), and `HexGridComponent.add_tile/remove_tile/get_all_tiles` dedupe a multi-cell tile into one logical tile.
+- Rust sim: `RustGridSim.gd` passes footprint cells and the core does multi-cell capture with per-face bookkeeping. Only the Lance (3-cell line) and Orbiting Array use it today.
+- 3D mesher: a tile outside the declared part shape is already drawn; this extends naturally to one module covering several cubes.
+
+## Proposed data model (shared core, serialisable)
+```
+Armature   { id, name, locomotion, symmetry, style, parts: [PartSpec] }
+PartSpec   { slot, cells: [Hex], attach: [AttachPoint{ cell, to_slot }], upgrade_cap }
+Module     { id, name, category, footprint: [HexOffset], ports, rarity, cost_curve }
+Placement  { module, anchor: Hex, rotation: 0..5 }
+Build      { armature: id, placements: [Placement], cell_upgrades: [{part, cell, level}], cosmetics }  // cosmetics separate
+```
+- G's current seven parts become the "standard" armature, so every existing G save loads (converter: unplaced cells become free armour).
+- Footprint library starts small: line-2, line-3, triangle-3, rhombus-4, bar-4, flower-7. Rotation applies the six hex rotations to the offsets. Placement is valid if every cell is free and inside the part's cells.
+- Energy graph: a module is one node. Ports are the boundary cells' outward edges (the footprint's interior edges are internal). Multi-cell capture already exists in the Rust sim; generalise it from Lance to any footprint, with a parity check against G for the Lance first.
+- Balance: cost, weight and output scale with cell count (start with a mildly sub-linear curve so big modules are not strictly better, then tune with the solver and bench).
+- Modules and armour look: each cell of a module is a cube; the module chooses its silhouette (barrel across three cubes, a reactor flower, a plate), so one placement adds several cubes of character.
+
+## Open items
+- Part grid shapes may change (user: grids may need substantial rework; tiles may need rescaling). Armatures make that a data change, not a rules change.
+- Hex-to-cube fold limitation (triangles) still applies; modules whose footprint contains a triangle fold into an L; check the fold keeps a footprint face-connected.
+- Cell upgrades (plating) are a second phase; the first phase only needs free armour.
+- Rule-generated armatures (design rules for symmetry, stance, proportions) are later; the catalog format is the target for such a generator.
+
+## Next steps
+1. Add `Armature`, `Module`, `Placement` to `pixbots_build` and a converter from G builds to the standard armature.
+2. Footprint rotation + placement validity + tests.
+3. Mesher: one module = several cubes with its own silhouette; first modules: Weapon Mount line-3, Reactor flower-7, Armour plate triangle-3.
+4. Core/Rust sim: generalise the multi-cell capture; parity test against G's Lance.
+5. Then the egui garage editor, built against armatures and footprints from the start.
