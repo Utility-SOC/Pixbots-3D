@@ -142,6 +142,7 @@ struct App {
     zoom: f32,
     hud_on: bool,
     hud_theme: HudTheme,
+    cruise: bool,
     torso_lock: bool,
     freecam: bool,
     cam_yaw: f32,
@@ -207,6 +208,7 @@ impl App {
             zoom: if start_zoomed { 1.0 } else { 0.0 },
             hud_on: true,
             hud_theme: start_theme,
+            cruise: true,
             torso_lock: false,
             freecam: false,
             cam_yaw: 0.0,
@@ -257,6 +259,9 @@ impl App {
         if h.held(Action::Fire3) { buttons |= BTN_FIRE_3; }
         if h.held(Action::Jumpjet) { buttons |= BTN_JUMPJET; }
         if h.held(Action::Brake) { buttons |= BTN_BRAKE; }
+        if self.cruise {
+            buttons |= pixbots_sim::command::BTN_CRUISE;
+        }
         let locked = self.torso_lock;
         if locked {
             buttons |= pixbots_sim::command::BTN_TORSO_LOCK;
@@ -413,7 +418,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    g.scene.draw(&g.gl, g.size, sn, g.bot.as_ref(), view, self.hud_on, self.zoom, self.hud_theme);
+                    g.scene.draw(&g.gl, g.size, sn, g.bot.as_ref(), view, self.hud_on, self.zoom, self.hud_theme, self.cruise);
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
                 None => (0.0, 0.0),
@@ -509,8 +514,18 @@ impl ApplicationHandler for App {
                                         println!("[input] torso sensitivity {:.1} mrad/px", self.sens);
                                     }
                                     Action::CameraNext => {
-                                        self.cam = self.cam.next();
+                                        // Choosing a camera view leaves the free camera and the garage view (they override the drive views).
+                                        if self.freecam || self.garage {
+                                            self.freecam = false;
+                                            self.garage = false;
+                                        } else {
+                                            self.cam = self.cam.next();
+                                        }
                                         println!("[camera] {}", self.cam.label());
+                                    }
+                                    Action::ThrottleMode => {
+                                        self.cruise = !self.cruise;
+                                        println!("[throttle] {}", if self.cruise { "engine power: W/S set the speed, X = all stop" } else { "direct: hold W/S" });
                                     }
                                     Action::HudColor => {
                                         self.hud_theme = self.hud_theme.next();

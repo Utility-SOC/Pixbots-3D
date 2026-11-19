@@ -290,7 +290,7 @@ impl Renderer {
         }
     }
 
-    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View, hud_on: bool, zoom: f32, theme: HudTheme) {
+    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View, hud_on: bool, zoom: f32, theme: HudTheme, cruise: bool) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let Some(m) = snap.mechs.first() else { return };
         let pos = Vec3::new(m.pos[0], 0.0, m.pos[2]);
@@ -387,6 +387,13 @@ impl Renderer {
             zoom,
             inset,
             theme,
+            gauge: if cruise {
+                let (sy, cy) = m.leg_yaw.sin_cos();
+                let signed = (m.vel[0] * sy + m.vel[1] * -cy) / pixbots_sim::MAX_SPEED;
+                Some((m.lever, signed))
+            } else {
+                None
+            },
         };
         self.hud.draw(gl, w, h, &frame);
     }

@@ -1,7 +1,7 @@
 //! The authoritative world. P0 holds only player mechs with decoupled legs/torso movement so the tick, commands,
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
-use crate::command::{PlayerCommand, BTN_TORSO_LOCK};
+use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CRUISE, BTN_TORSO_LOCK};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
 
@@ -9,7 +9,10 @@ pub const TICK_HZ: u32 = 60;
 pub const DT: f32 = 1.0 / TICK_HZ as f32;
 
 // Units: 1 world unit = 1 metre. A mech is ~11 m tall (a 28 mm figure at 1 table-mm = 0.4 m).
-const MAX_SPEED: f32 = 18.0; // m/s
+pub const MAX_SPEED: f32 = 18.0; // m/s
+/// Engine-power lever: how fast W/S move it (per second), and how far back it can go (fraction of top speed).
+const LEVER_RATE: f32 = 0.7;
+const REVERSE_MAX: f32 = 0.4;
 const ACCEL: f32 = 40.0; // m/s^2, deliberately snappier than MechWarrior
 const LEG_TURN_RATE: f32 = 1.6; // rad/s at full stick
 /// Torso pivot: the mouse moves an aim point; the torso chases it with a top turn rate and limited angular acceleration
@@ -53,6 +56,8 @@ pub struct MechState {
     pub aim_pitch: f32,
     pub torso_pitch: f32,
     pub pitch_vel: f32,
+    /// Engine-power lever (-REVERSE_MAX..1): the speed setting the bot holds in cruise mode.
+    pub lever: f32,
 }
 
 /// What a client needs to draw a frame. Plain data, cloneable, sendable.
@@ -164,7 +169,18 @@ impl World {
         // OpenGL convention: +X right, +Y up, -Z forward. Positive yaw turns clockwise seen from above.
         let fwd = [s, -co];
         let right = [co, s];
-        let t = c.throttle as f32 / 127.0;
+        let stick = c.throttle as f32 / 127.0;
+        let t = if c.buttons & BTN_CRUISE != 0 {
+            // Engine power: W/S move the lever; the bot holds that speed. Brake = all stop.
+            m.lever = (m.lever + stick * LEVER_RATE * DT).clamp(-REVERSE_MAX, 1.0);
+            if c.buttons & BTN_BRAKE != 0 {
+                m.lever = 0.0;
+            }
+            m.lever
+        } else {
+            m.lever = 0.0;
+            stick
+        };
         let st = c.strafe as f32 / 127.0;
         let top = MAX_SPEED * mob.speed;
         let want = [(fwd[0] * t + right[0] * st) * top, (fwd[1] * t + right[1] * st) * top];
@@ -197,6 +213,7 @@ impl World {
             h.f32(m.torso_vel);
             h.f32(m.aim_pitch);
             h.f32(m.torso_pitch);
+            h.f32(m.lever);
         }
         for m in &self.mobility {
             h.f32(m.speed);
@@ -324,6 +341,48 @@ mod tests {
         let (bot, aim_bot) = run(-30_000, 240);
         assert!(aim_top <= PITCH_MAX + 1e-4 && top <= PITCH_MAX + 0.05, "limited up: {top}");
         assert!(aim_bot >= PITCH_MIN - 1e-4 && bot >= PITCH_MIN - 0.05, "limited down: {bot}");
+    }
+
+    #[test]
+    fn engine_power_lever_holds_speed_after_the_key_is_released() {
+        let mut w = World::new(1, 1);
+        let cruise = |seq: u32, throttle: i8, brake: bool| PlayerCommand { player: 0, seq, throttle, buttons: BTN_CRUISE | if brake { BTN_BRAKE } else { 0 }, ..Default::default() };
+        let mut seq = 0;
+        for _ in 0..42 {
+            seq += 1;
+            w.tick(&[cruise(seq, 127, false)]); // hold W for 0.7 s: lever about 0.49
+        }
+        let lever = w.mechs()[0].lever;
+        assert!((lever - 0.49).abs() < 0.03, "lever {lever}");
+        for _ in 0..180 {
+            seq += 1;
+            w.tick(&[cruise(seq, 0, false)]); // no keys: still holding the setting
+        }
+        let m = w.mechs()[0];
+        assert!((m.lever - lever).abs() < 1e-5, "lever holds with no input");
+        let speed = m.vel[0].hypot(m.vel[1]);
+        assert!((speed - MAX_SPEED * lever).abs() < 0.5, "cruising at the set speed: {speed}");
+        for _ in 0..10 {
+            seq += 1;
+            w.tick(&[cruise(seq, 0, true)]); // all stop
+        }
+        assert_eq!(w.mechs()[0].lever, 0.0);
+    }
+
+    #[test]
+    fn lever_is_clamped_and_reverse_is_slower() {
+        let mut w = World::new(1, 1);
+        let mut seq = 0;
+        for _ in 0..300 {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, throttle: 127, buttons: BTN_CRUISE, ..Default::default() }]);
+        }
+        assert!((w.mechs()[0].lever - 1.0).abs() < 1e-5, "full power caps at 1");
+        for _ in 0..600 {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, throttle: -127, buttons: BTN_CRUISE, ..Default::default() }]);
+        }
+        assert!((w.mechs()[0].lever + REVERSE_MAX).abs() < 1e-5, "reverse caps at -0.4");
     }
 
     #[test]
