@@ -1,0 +1,590 @@
+//! Turns a `Build` into one static vertex array per body part: every valid hex becomes a hexagonal prism (a thin base
+//! plate where nothing is built, a taller coloured block where a tile sits). 1 hex tile = 2 m flat-to-flat.
+//!
+//! The block depths and colours below are VISUAL stand-ins keyed on tile category/rarity/name. They are not game rules
+//! (no weapon or stat comes from here); real per-tile weight and element tint arrive when the tile rules are ported.
+
+use crate::chassis::Chassis;
+use crate::model::{BodySlot, Build, Part, Tile};
+use pixbots_core::hex::HexCoord;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Vertex {
+    pub pos: [f32; 3],
+    pub normal: [f32; 3],
+    pub color: [f32; 3],
+}
+
+/// How hex tiles become blocks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeshMode {
+    /// Hexagonal prisms laid flat in the part's plane (exact hex layout, not cubes).
+    Slab,
+    /// One 2 m cube per hex; the hex's six sides become the cube's six faces (see `fold_cell`).
+    Fold,
+}
+
+pub struct PartMesh {
+    pub slot: BodySlot,
+    pub verts: Vec<Vertex>,
+}
+
+/// Hex tile size: flat-to-flat 2 m, so circumradius = 1 / cos(30 deg).
+pub const HEX_FLAT: f32 = 2.0;
+const GAP: f32 = 0.07;
+
+fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+fn add(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+fn mul(a: [f32; 3], s: f32) -> [f32; 3] {
+    [a[0] * s, a[1] * s, a[2] * s]
+}
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+/// Push a triangle, flipping the winding if needed so it faces `n` (counter-clockwise seen from outside).
+fn tri(out: &mut Vec<Vertex>, a: [f32; 3], b: [f32; 3], c: [f32; 3], n: [f32; 3], color: [f32; 3]) {
+    let facing = dot(cross(sub(b, a), sub(c, a)), n);
+    let (b, c) = if facing < 0.0 { (c, b) } else { (b, c) };
+    for p in [a, b, c] {
+        out.push(Vertex { pos: p, normal: n, color });
+    }
+}
+
+/// A hexagonal prism: base plane centred at `c` (normal `n`), extruded `depth` along `n`. `u`,`v` span the base plane.
+fn prism(out: &mut Vec<Vertex>, c: [f32; 3], u: [f32; 3], v: [f32; 3], n: [f32; 3], depth: f32, radius: f32, color: [f32; 3]) {
+    let corner = |k: usize, d: f32| -> [f32; 3] {
+        let a = (30.0 + 60.0 * k as f32).to_radians();
+        add(add(add(c, mul(u, radius * a.cos())), mul(v, radius * a.sin())), mul(n, d))
+    };
+    let top_c = add(c, mul(n, depth));
+    let side = [color[0] * 0.78, color[1] * 0.78, color[2] * 0.78];
+    for k in 0..6 {
+        let k2 = (k + 1) % 6;
+        tri(out, top_c, corner(k, depth), corner(k2, depth), n, color);
+        // Back cap (faces into the body) so a slab is solid when seen from behind or inside.
+        tri(out, c, corner(k, 0.0), corner(k2, 0.0), mul(n, -1.0), side);
+        // Side quad, outward normal = middle of the two corners seen from the axis.
+        let mid = add(corner(k, 0.0), corner(k2, 0.0));
+        let nrm = {
+            let m = sub(mid, mul(c, 2.0));
+            let l = dot(m, m).sqrt().max(1e-6);
+            mul(m, 1.0 / l)
+        };
+        tri(out, corner(k, 0.0), corner(k2, 0.0), corner(k2, depth), nrm, side);
+        tri(out, corner(k, 0.0), corner(k2, depth), corner(k, depth), nrm, side);
+    }
+}
+
+/// Bright, readable category palette (restomod: a little saturated, never dark).
+fn category_color(t: &Tile) -> [f32; 3] {
+    if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") {
+        return [0.90, 0.28, 0.24];
+    }
+    if t.is_fixed || t.tile_type.contains("Link") || t.tile_type.contains("Return") || t.tile_type.contains("Intake") {
+        return [0.62, 0.66, 0.72];
+    }
+    match t.category {
+        0 => [0.32, 0.58, 0.86], // conduit
+        1 => [0.20, 0.72, 0.66], // processor
+        2 => [0.93, 0.78, 0.28], // storage
+        3 => [0.62, 0.46, 0.86], // router
+        4 => [0.96, 0.52, 0.16], // converter / core
+        5 => [0.90, 0.28, 0.24], // output
+        _ => [0.42, 0.78, 0.42], // special
+    }
+}
+
+/// Visual extrusion depth in metres (stand-in until real tile weights are ported).
+fn tile_depth(t: &Tile) -> f32 {
+    let base = if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") {
+        2.8
+    } else if t.tile_type.contains("Core") || t.tile_type.contains("Reactor") {
+        1.8
+    } else if t.tile_type == "Amplifier" || t.tile_type == "Accumulator" {
+        1.2
+    } else {
+        0.8
+    };
+    base + 0.14 * t.rarity as f32
+}
+
+/// Axial -> metres in the part plane (garage +y is down, so v is negated by the caller).
+pub fn hex_to_plane(h: HexCoord) -> (f32, f32) {
+    let x = HEX_FLAT * (h.q as f32 + h.r as f32 * 0.5);
+    let y = HEX_FLAT * 0.866_025_4 * h.r as f32;
+    (x, y)
+}
+
+fn is_limb(slot: BodySlot) -> bool {
+    matches!(slot, BodySlot::LeftArm | BodySlot::RightArm | BodySlot::LeftLeg | BodySlot::RightLeg)
+}
+
+/// The hex where a limb attaches to the torso: its Energy Intake tile (else the first fixed sink, else the first hex).
+fn attach_hex(part: &Part) -> HexCoord {
+    part.tiles
+        .iter()
+        .find(|t| t.tile_type.contains("Intake"))
+        .or_else(|| part.tiles.iter().find(|t| t.tile_type.contains("Torso Return")))
+        .map(|t| t.coord)
+        .or_else(|| part.fixed_sinks.first().copied())
+        .or_else(|| part.hexes.first().copied())
+        .unwrap_or(HexCoord::new(0, 0))
+}
+
+fn build_part(part: &Part, chassis: &Chassis) -> PartMesh {
+    let pl = chassis.placement(part.slot);
+    let radius = (HEX_FLAT / 2.0) / (30.0f32).to_radians().cos() - GAP;
+    // Centre the part's footprint on its slot origin.
+    let n = part.hexes.len().max(1) as f32;
+    let (mut cx, mut cy) = (0.0, 0.0);
+    for h in &part.hexes {
+        let (x, y) = hex_to_plane(*h);
+        cx += x;
+        cy += y;
+    }
+    let (cx, cy) = (cx / n, cy / n);
+    let mut verts = Vec::with_capacity(part.hexes.len() * 36 * 2);
+    // Limbs hang vertically: if the part is longer along the plane's x axis than its y axis, lay x along world up instead,
+    // with the attachment end (Energy Intake) at the top.
+    let (mut xmin, mut xmax, mut ymin, mut ymax) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
+    for h in &part.hexes {
+        let (x, y) = hex_to_plane(*h);
+        xmin = xmin.min(x);
+        xmax = xmax.max(x);
+        ymin = ymin.min(y);
+        ymax = ymax.max(y);
+    }
+    let swapped = is_limb(part.slot) && (xmax - xmin) > (ymax - ymin) + 0.01;
+    let ax = hex_to_plane(attach_hex(part)).0;
+    let sgn = if (xmax - ax) < (ax - xmin) { 1.0 } else { -1.0 }; // attachment nearer the max end -> max end goes up
+    // Garage +y points down on screen, so world "up" is -y in plane coordinates.
+    let place = |h: HexCoord| -> [f32; 3] {
+        let (x, y) = hex_to_plane(h);
+        if swapped {
+            add(add(pl.origin, mul(pl.up, (x - cx) * sgn)), mul(pl.right, y - cy))
+        } else {
+            add(add(pl.origin, mul(pl.right, x - cx)), mul(pl.up, -(y - cy)))
+        }
+    };
+    let (u_axis, v_axis) = if swapped { (pl.up, pl.right) } else { (pl.right, pl.up) };
+    for h in &part.hexes {
+        let tile = part.tiles.iter().find(|t| t.coord == *h);
+        let (depth, color) = match tile {
+            Some(t) => (tile_depth(t), category_color(t)),
+            None => (0.25, [0.55, 0.60, 0.66]),
+        };
+        prism(&mut verts, place(*h), u_axis, v_axis, pl.normal, depth, radius, color);
+    }
+    // Tiles outside the declared shape (multi-cell footprints) still get drawn so nothing silently vanishes.
+    for t in part.tiles.iter().filter(|t| !part.hexes.contains(&t.coord)) {
+        prism(&mut verts, place(t.coord), u_axis, v_axis, pl.normal, tile_depth(t), radius, category_color(t));
+    }
+    PartMesh { slot: part.slot, verts }
+}
+
+/// Direction -> cube axis. Hex directions in G's order are E, SE, SW, W, NW, NE; the six cube faces are +X, +Z, -Y, -X, -Z, +Y,
+/// so each hex neighbour of a tile lands on a different face of that tile's cube: a fully surrounded tile is wrapped by six cubes.
+const DIR_AXIS: [[i32; 3]; 6] = [[1, 0, 0], [0, 0, 1], [0, -1, 0], [-1, 0, 0], [0, 0, -1], [0, 1, 0]];
+
+/// Fold the hex plane into the cube lattice. Every hex lies in one of six 60-degree wedges between two adjacent hex
+/// directions, (q, r) = a*d_i + b*d_{i+1} with a, b >= 0, and lands at a*axis_i + b*axis_{i+1}. Injective, and the six wedges share
+/// their boundary rays, so the result is one connected sheet of cubes folded around the origin cube like the corner of a room.
+pub fn fold_cell(h: HexCoord) -> [i32; 3] {
+    let (q, r) = (h.q, h.r);
+    // (a, b, i) for the wedge between direction i and i+1.
+    let (a, b, i) = if q >= 0 && r >= 0 {
+        (q, r, 0)
+    } else if q <= 0 && r + q >= 0 {
+        (r + q, -q, 1)
+    } else if r >= 0 && q + r <= 0 {
+        (r, -q - r, 2)
+    } else if q <= 0 && r <= 0 {
+        (-q, -r, 3)
+    } else if q >= 0 && r + q <= 0 {
+        (-r - q, q, 4)
+    } else {
+        (-r, q + r, 5)
+    };
+    let (d0, d1) = (DIR_AXIS[i], DIR_AXIS[(i + 1) % 6]);
+    [a * d0[0] + b * d1[0], a * d0[1] + b * d1[1], a * d0[2] + b * d1[2]]
+}
+
+fn cuboid(out: &mut Vec<Vertex>, c: [f32; 3], size: [f32; 3], color: [f32; 3]) {
+    let h = [size[0] * 0.5, size[1] * 0.5, size[2] * 0.5];
+    let corner = |sx: f32, sy: f32, sz: f32| [c[0] + sx * h[0], c[1] + sy * h[1], c[2] + sz * h[2]];
+    // (normal, four corners)
+    let faces: [([f32; 3], [[f32; 3]; 4]); 6] = [
+        ([0., 0., 1.], [corner(-1., -1., 1.), corner(1., -1., 1.), corner(1., 1., 1.), corner(-1., 1., 1.)]),
+        ([0., 0., -1.], [corner(1., -1., -1.), corner(-1., -1., -1.), corner(-1., 1., -1.), corner(1., 1., -1.)]),
+        ([1., 0., 0.], [corner(1., -1., 1.), corner(1., -1., -1.), corner(1., 1., -1.), corner(1., 1., 1.)]),
+        ([-1., 0., 0.], [corner(-1., -1., -1.), corner(-1., -1., 1.), corner(-1., 1., 1.), corner(-1., 1., -1.)]),
+        ([0., 1., 0.], [corner(-1., 1., 1.), corner(1., 1., 1.), corner(1., 1., -1.), corner(-1., 1., -1.)]),
+        ([0., -1., 0.], [corner(-1., -1., -1.), corner(1., -1., -1.), corner(1., -1., 1.), corner(-1., -1., 1.)]),
+    ];
+    for (i, (n, q)) in faces.iter().enumerate() {
+        let shade = if i == 4 { 1.0 } else if i == 5 { 0.6 } else { 0.8 };
+        let col = [color[0] * shade, color[1] * shade, color[2] * shade];
+        tri(out, q[0], q[1], q[2], *n, col);
+        tri(out, q[0], q[2], q[3], *n, col);
+    }
+}
+
+type Cell = [i32; 3];
+
+/// A part's cubes in its own frame (centre cube at the origin, limbs turned vertical with the attachment end on top).
+struct FoldFrame {
+    cells: Vec<(HexCoord, Cell)>,
+    attach: Cell,
+}
+
+fn fold_frame(part: &Part) -> FoldFrame {
+    let n = part.hexes.len().max(1) as f32;
+    let (mut cx, mut cy) = (0.0, 0.0);
+    for h in &part.hexes {
+        let (x, y) = hex_to_plane(*h);
+        cx += x;
+        cy += y;
+    }
+    let (cx, cy) = (cx / n, cy / n);
+    let centre = part
+        .hexes
+        .iter()
+        .min_by(|a, b| {
+            let da = { let (x, y) = hex_to_plane(**a); (x - cx).powi(2) + (y - cy).powi(2) };
+            let db = { let (x, y) = hex_to_plane(**b); (x - cx).powi(2) + (y - cy).powi(2) };
+            da.partial_cmp(&db).unwrap()
+        })
+        .copied()
+        .unwrap_or(HexCoord::new(0, 0));
+    let c0 = fold_cell(centre);
+    let rel = |h: HexCoord| -> Cell {
+        let c = fold_cell(h);
+        [c[0] - c0[0], c[1] - c0[1], c[2] - c0[2]]
+    };
+    let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
+    for h in &part.hexes {
+        let c = rel(*h);
+        for k in 0..3 {
+            lo[k] = lo[k].min(c[k]);
+            hi[k] = hi[k].max(c[k]);
+        }
+    }
+    let mut long = 1usize; // prefer Y on ties so the identity mapping stays
+    for k in [0usize, 2] {
+        if hi[k] - lo[k] > hi[long] - lo[long] {
+            long = k;
+        }
+    }
+    let limb = is_limb(part.slot);
+    let swap = limb && long != 1;
+    let turn = |mut c: Cell| -> Cell {
+        if swap {
+            c.swap(long, 1);
+        }
+        c
+    };
+    let (lo2, hi2) = (turn(lo), turn(hi));
+    let attach_rel = turn(rel(attach_hex(part)));
+    let ysgn: i32 = if limb && (hi2[1] - attach_rel[1]) > (attach_rel[1] - lo2[1]) { -1 } else { 1 };
+    let map = |h: HexCoord| -> Cell {
+        let mut c = turn(rel(h));
+        c[1] *= ysgn;
+        c
+    };
+    FoldFrame { cells: part.hexes.iter().map(|h| (*h, map(*h))).collect(), attach: map(attach_hex(part)) }
+}
+
+/// Which way a part leaves the torso (cube axis direction).
+fn leave_dir(slot: BodySlot) -> Cell {
+    match slot {
+        BodySlot::LeftArm => [-1, 0, 0],
+        BodySlot::RightArm => [1, 0, 0],
+        BodySlot::LeftLeg | BodySlot::RightLeg => [0, -1, 0],
+        BodySlot::Head => [0, 1, 0],
+        BodySlot::Backpack => [0, 0, 1],
+        BodySlot::Drone => [0, 1, 0],
+        BodySlot::Torso => [0, 0, 0],
+    }
+}
+
+fn h3(c: Cell, k: u32) -> u32 {
+    let mut h = (c[0] as u32).wrapping_mul(0x9E37_79B1) ^ (c[1] as u32).wrapping_mul(0x85EB_CA77) ^ (c[2] as u32).wrapping_mul(0xC2B2_AE3D) ^ k.wrapping_mul(0x27D4_EB2F);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2C1B_3C6D);
+    h ^ (h >> 12)
+}
+
+/// Small panels, vents and bolts on the exposed faces of structural cubes (deterministic per cell).
+fn greeble(out: &mut Vec<Vertex>, centre: [f32; 3], cell: Cell, occupied: &std::collections::HashSet<Cell>) {
+    for axis in 0..3usize {
+        for sign in [-1i32, 1] {
+            let mut nb = cell;
+            nb[axis] += sign;
+            if occupied.contains(&nb) {
+                continue; // face is buried against another cube
+            }
+            let seed = h3(cell, axis as u32 * 2 + (sign > 0) as u32);
+            if seed % 100 >= 70 {
+                continue;
+            }
+            let count = 1 + (seed >> 8) % 2;
+            for i in 0..count {
+                let g = h3(cell, seed ^ (i * 977 + 13));
+                let f = |k: u32| ((g >> k) & 0xff) as f32 / 255.0;
+                let height = 0.18 + 0.3 * f(0);
+                let (w, d) = (0.45 + 0.7 * f(8), 0.35 + 0.8 * f(16));
+                let (t1, t2) = ((f(24) - 0.5) * 0.9, (f(4) - 0.5) * 0.9);
+                let mut size = [0.0f32; 3];
+                let mut pos = centre;
+                let (a1, a2) = ((axis + 1) % 3, (axis + 2) % 3);
+                size[axis] = height;
+                size[a1] = w;
+                size[a2] = d;
+                pos[axis] += sign as f32 * (HEX_FLAT * 0.5 + height * 0.5 - 0.02);
+                pos[a1] += t1;
+                pos[a2] += t2;
+                let shade = if g % 5 == 0 { [0.34, 0.37, 0.43] } else { [0.72, 0.75, 0.80] };
+                cuboid(out, pos, size, shade);
+            }
+        }
+    }
+}
+
+fn fold_layout(build: &Build) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::HashSet<Cell>) {
+    use std::collections::HashSet;
+    let frames: Vec<FoldFrame> = build.parts.iter().map(fold_frame).collect();
+    let torso_idx = build.parts.iter().position(|p| p.slot == BodySlot::Torso);
+    let mut placed: Vec<Vec<(HexCoord, Cell)>> = vec![Vec::new(); build.parts.len()];
+    let mut occupied: HashSet<Cell> = HashSet::new();
+    // Torso first, centred on the origin.
+    if let Some(ti) = torso_idx {
+        placed[ti] = frames[ti].cells.clone();
+        occupied.extend(frames[ti].cells.iter().map(|(_, c)| *c));
+    }
+    for (i, part) in build.parts.iter().enumerate() {
+        if Some(i) == torso_idx {
+            continue;
+        }
+        // The torso Link tile for this slot says where the part plugs in; the part's Intake/Return tile is its other end.
+        let link_cell = torso_idx
+            .and_then(|ti| {
+                let torso = &build.parts[ti];
+                torso.tiles.iter().find(|t| t.target_slot == Some(part.slot as u8)).map(|t| t.coord).and_then(|hc| frames[ti].cells.iter().find(|(h, _)| *h == hc).map(|(_, c)| *c))
+            })
+            .unwrap_or([0, 0, 0]);
+        let dir = leave_dir(part.slot);
+        let mut d = [link_cell[0] + dir[0], link_cell[1] + dir[1], link_cell[2] + dir[2]];
+        let mut guard = 0;
+        while occupied.contains(&d) && guard < 32 {
+            d = [d[0] + dir[0], d[1] + dir[1], d[2] + dir[2]];
+            guard += 1;
+        }
+        let a = frames[i].attach;
+        // Slide sideways until the part no longer overlaps anything already placed.
+        let side: Cell = match part.slot {
+            BodySlot::LeftLeg => [-1, 0, 0],
+            BodySlot::RightLeg => [1, 0, 0],
+            BodySlot::LeftArm | BodySlot::RightArm => [0, 0, 1],
+            BodySlot::Head => [0, 0, 1],
+            BodySlot::Backpack => [0, 1, 0],
+            _ => [1, 0, 0],
+        };
+        let mut slide = 0;
+        let off = loop {
+            let off = [d[0] - a[0] + side[0] * slide, d[1] - a[1] + side[1] * slide, d[2] - a[2] + side[2] * slide];
+            let clash = frames[i].cells.iter().any(|(_, c)| occupied.contains(&[c[0] + off[0], c[1] + off[1], c[2] + off[2]]));
+            if !clash || slide >= 12 {
+                break off;
+            }
+            slide += 1;
+        };
+        placed[i] = frames[i].cells.iter().map(|(h, c)| (*h, [c[0] + off[0], c[1] + off[1], c[2] + off[2]])).collect();
+        // Strut: a short run of structural cubes from the attachment cube back toward the torso, so the part always touches.
+        let attach_now = [a[0] + off[0], a[1] + off[1], a[2] + off[2]];
+        let mut run = Vec::new();
+        let mut c = [attach_now[0] - dir[0], attach_now[1] - dir[1], attach_now[2] - dir[2]];
+        let mut hit = occupied.contains(&c);
+        let mut n = 0;
+        while !hit && n < 10 && !placed[i].iter().any(|(_, pc)| *pc == c) {
+            run.push(c);
+            c = [c[0] - dir[0], c[1] - dir[1], c[2] - dir[2]];
+            hit = occupied.contains(&c);
+            n += 1;
+        }
+        if hit {
+            for r in run {
+                placed[i].push((HexCoord::new(i32::MAX, i32::MAX), r)); // no tile: rendered as structure + greebling
+            }
+        }
+        occupied.extend(placed[i].iter().map(|(_, c)| *c));
+    }
+    (placed, occupied)
+}
+
+fn build_fold(build: &Build) -> Vec<PartMesh> {
+    let (placed, occupied) = fold_layout(build);
+    // Stand the whole bot on the table.
+    let ymin = occupied.iter().map(|c| c[1]).min().unwrap_or(0);
+    let pos = |c: Cell| -> [f32; 3] { [c[0] as f32 * HEX_FLAT, (c[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5, c[2] as f32 * HEX_FLAT] };
+    let inset = HEX_FLAT - 0.04;
+    let mut out = Vec::new();
+    for (i, part) in build.parts.iter().enumerate() {
+        let mut verts = Vec::with_capacity(placed[i].len() * 80);
+        for (h, c) in &placed[i] {
+            let p = pos(*c);
+            match part.tiles.iter().find(|t| t.coord == *h) {
+                Some(t) => {
+                    cuboid(&mut verts, p, [inset, inset, inset], category_color(t));
+                    if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") {
+                        cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.1], [0.9, 0.9, HEX_FLAT * 1.2], [0.55, 0.14, 0.12]);
+                    }
+                }
+                None => {
+                    // Untouched structure: a plain armoured cube with greebling on its exposed faces.
+                    cuboid(&mut verts, p, [inset, inset, inset], [0.56, 0.60, 0.67]);
+                    greeble(&mut verts, p, *c, &occupied);
+                }
+            }
+        }
+        out.push(PartMesh { slot: part.slot, verts });
+    }
+    out
+}
+
+pub fn build_meshes(build: &Build, chassis: &Chassis, mode: MeshMode) -> Vec<PartMesh> {
+    match mode {
+        MeshMode::Slab => build.parts.iter().map(|p| build_part(p, chassis)).collect(),
+        MeshMode::Fold => build_fold(build),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::load::parse_build;
+
+    fn tiny() -> Build {
+        parse_build(
+            r#"{"components":{"1":{"slot_type":1,"valid_hexes":[{"q":0,"r":0},{"q":1,"r":0},{"q":0,"r":1}],
+            "tiles":[{"tile_type":"Weapon Mount","category":5,"q":1,"r":0}]}}}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn one_prism_is_72_vertices_per_hex_and_finite() {
+        let m = build_meshes(&tiny(), &Chassis::standard(), MeshMode::Slab);
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[0].verts.len(), 3 * 6 * 12); // 3 hexes x 6 sides x (cap + back cap + 2 side) triangles x 3 vertices
+        assert!(m[0].verts.iter().all(|v| v.pos.iter().chain(v.normal.iter()).all(|c| c.is_finite())));
+    }
+
+    #[test]
+    fn weapon_mount_sticks_out_further_than_a_plain_plate() {
+        let m = build_meshes(&tiny(), &Chassis::standard(), MeshMode::Slab);
+        let max_z = m[0].verts.iter().map(|v| v.pos[2]).fold(f32::MIN, f32::max);
+        let min_z = m[0].verts.iter().map(|v| v.pos[2]).fold(f32::MAX, f32::min);
+        assert!(max_z > 2.5 && (max_z - min_z) > 2.5, "{min_z}..{max_z}"); // torso plane is z=0, mount depth ~2.8
+    }
+
+    #[test]
+    fn triangles_face_their_normals() {
+        let m = build_meshes(&tiny(), &Chassis::standard(), MeshMode::Slab);
+        for t in m[0].verts.chunks(3) {
+            let g = cross(sub(t[1].pos, t[0].pos), sub(t[2].pos, t[0].pos));
+            assert!(dot(g, t[0].normal) >= -1e-4);
+        }
+    }
+
+    #[test]
+    fn fold_puts_the_six_neighbours_on_the_six_faces_of_the_cube() {
+        let o = HexCoord::new(0, 0);
+        let mut faces: Vec<[i32; 3]> = (0..6).map(|d| fold_cell(o.neighbor(d))).collect();
+        faces.sort();
+        faces.dedup();
+        assert_eq!(faces.len(), 6);
+        for f in faces {
+            assert_eq!(f.iter().map(|c| c.abs()).sum::<i32>(), 1, "{f:?} is not a face neighbour");
+        }
+    }
+
+    #[test]
+    fn fold_is_injective_and_keeps_distance_along_rays() {
+        let mut seen = std::collections::HashSet::new();
+        for q in -8..=8 {
+            for r in -8..=8 {
+                assert!(seen.insert(fold_cell(HexCoord::new(q, r))), "collision at {q},{r}");
+            }
+        }
+        // Straight hex lines stay straight cube lines.
+        assert_eq!(fold_cell(HexCoord::new(3, 0)), [3, 0, 0]);
+        assert_eq!(fold_cell(HexCoord::new(0, 3)), [0, 0, 3]);
+        assert_eq!(fold_cell(HexCoord::new(-3, 0)), [-3, 0, 0]);
+    }
+
+    fn face_components(cells: &std::collections::HashSet<Cell>) -> usize {
+        let mut seen = std::collections::HashSet::new();
+        let mut comps = 0;
+        for &start in cells {
+            if seen.contains(&start) {
+                continue;
+            }
+            comps += 1;
+            let mut stack = vec![start];
+            while let Some(c) = stack.pop() {
+                if !seen.insert(c) {
+                    continue;
+                }
+                for axis in 0..3 {
+                    for sgn in [-1, 1] {
+                        let mut n = c;
+                        n[axis] += sgn;
+                        if cells.contains(&n) && !seen.contains(&n) {
+                            stack.push(n);
+                        }
+                    }
+                }
+            }
+        }
+        comps
+    }
+
+    /// "It should all be touching": every placed cube must belong to one face-connected structure.
+    #[test]
+    fn real_loadout_is_one_face_connected_solid_in_fold_mode() {
+        let Some(home) = std::env::var_os("HOME") else { return };
+        let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json");
+        if !p.exists() {
+            return;
+        }
+        let b = crate::load::load_build(p.to_str().unwrap()).unwrap();
+        let (placed, occupied) = fold_layout(&b);
+        let mut owner: std::collections::HashMap<Cell, usize> = std::collections::HashMap::new();
+        let mut clashes = Vec::new();
+        for (i, v) in placed.iter().enumerate() {
+            for (_, c) in v {
+                if let Some(j) = owner.insert(*c, i) {
+                    clashes.push(format!("{:?}<->{:?} at {:?}", b.parts[j].slot, b.parts[i].slot, c));
+                }
+            }
+        }
+        assert!(clashes.is_empty(), "cubes overlap: {:?}", clashes);
+        assert_eq!(face_components(&occupied), 1, "bot is not one face-connected structure");
+    }
+
+    #[test]
+    fn hex_spacing_is_two_metres_flat_to_flat() {
+        let (x0, _) = hex_to_plane(HexCoord::new(0, 0));
+        let (x1, _) = hex_to_plane(HexCoord::new(1, 0));
+        assert!((x1 - x0 - 2.0).abs() < 1e-5);
+    }
+}

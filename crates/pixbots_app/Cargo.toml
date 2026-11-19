@@ -9,6 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 pixbots_sim = { path = "../pixbots_sim" }
+pixbots_build = { path = "../pixbots_build" }
 # Version pins from docs/RESEARCH.md: egui 0.37 needs glow 0.17 and winit 0.30, so do not float these.
 glam = "0.34"
 winit = "=0.30.13"
