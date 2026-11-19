@@ -5,7 +5,7 @@
 use glam::{Mat4, Vec3};
 use glow::HasContext;
 use pixbots_sim::world::{TABLE_HALF_X, TABLE_HALF_Z};
-use crate::hud::{Hud, HudFrame};
+use crate::hud::{Hud, HudFrame, HudTheme};
 use pixbots_build::PartMesh;
 use pixbots_build::BodySlot;
 use pixbots_sim::Snapshot;
@@ -290,7 +290,7 @@ impl Renderer {
         }
     }
 
-    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View, hud_on: bool, zoom: f32) {
+    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bot: Option<&GpuBot>, view_mode: View, hud_on: bool, zoom: f32, theme: HudTheme) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let Some(m) = snap.mechs.first() else { return };
         let pos = Vec3::new(m.pos[0], 0.0, m.pos[2]);
@@ -386,6 +386,7 @@ impl Renderer {
             show_reticle: hud_on && !matches!(view_mode, View::Garage { .. }),
             zoom,
             inset,
+            theme,
         };
         self.hud.draw(gl, w, h, &frame);
     }

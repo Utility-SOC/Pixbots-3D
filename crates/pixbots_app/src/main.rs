@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -9,6 +9,7 @@ mod actions;
 mod hud;
 mod renderer;
 mod stats;
+use hud::HudTheme;
 
 use actions::{Action, Bindings, HeldActions};
 use glow::HasContext;
@@ -56,12 +57,13 @@ struct Args {
     sens: f32,
     cam: u32,
     zoomed: bool,
+    hud_theme: HudTheme,
     players: usize,
     ticks: u32,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -77,6 +79,7 @@ fn parse_args() -> Args {
             "--sens" => a.sens = it.next().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_SENS),
             "--cam" => a.cam = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--zoomed" => a.zoomed = true,
+            "--hud" => a.hud_theme = it.next().as_deref().and_then(HudTheme::parse).unwrap_or(HudTheme::Amber),
             "--orbit" => a.orbit = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
             "--ticks" => a.ticks = it.next().and_then(|v| v.parse().ok()).unwrap_or(20_000),
@@ -138,6 +141,7 @@ struct App {
     zoom_held: bool,
     zoom: f32,
     hud_on: bool,
+    hud_theme: HudTheme,
     torso_lock: bool,
     freecam: bool,
     cam_yaw: f32,
@@ -176,6 +180,7 @@ impl App {
         let start_sens = args.sens;
         let start_cam = args.cam;
         let start_zoomed = args.zoomed;
+        let start_theme = args.hud_theme;
         let world = {
             let mut w = World::new(1, 1);
             if let Some(b) = &build {
@@ -201,6 +206,7 @@ impl App {
             zoom_held: start_zoomed,
             zoom: if start_zoomed { 1.0 } else { 0.0 },
             hud_on: true,
+            hud_theme: start_theme,
             torso_lock: false,
             freecam: false,
             cam_yaw: 0.0,
@@ -407,7 +413,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    g.scene.draw(&g.gl, g.size, sn, g.bot.as_ref(), view, self.hud_on, self.zoom);
+                    g.scene.draw(&g.gl, g.size, sn, g.bot.as_ref(), view, self.hud_on, self.zoom, self.hud_theme);
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
                 None => (0.0, 0.0),
@@ -505,6 +511,10 @@ impl ApplicationHandler for App {
                                     Action::CameraNext => {
                                         self.cam = self.cam.next();
                                         println!("[camera] {}", self.cam.label());
+                                    }
+                                    Action::HudColor => {
+                                        self.hud_theme = self.hud_theme.next();
+                                        println!("[hud] colour {}", self.hud_theme.label());
                                     }
                                     Action::ToggleHud => {
                                         self.hud_on = !self.hud_on;

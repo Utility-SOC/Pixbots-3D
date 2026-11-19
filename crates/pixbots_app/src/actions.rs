@@ -24,11 +24,12 @@ pub enum Action {
     SensUp,
     CycleBlockStyle,
     ToggleHud,
+    HudColor,
     ToggleStats,
     Quit,
 }
 
-pub const ALL_ACTIONS: [Action; 21] = [
+pub const ALL_ACTIONS: [Action; 22] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -48,6 +49,7 @@ pub const ALL_ACTIONS: [Action; 21] = [
     Action::SensUp,
     Action::CycleBlockStyle,
     Action::ToggleHud,
+    Action::HudColor,
     Action::ToggleStats,
     Action::Quit,
 ];
@@ -74,6 +76,7 @@ impl Action {
             Action::SensUp => "Mouse sensitivity up",
             Action::CycleBlockStyle => "Cycle block style (cubes / hex slabs)",
             Action::ToggleHud => "Toggle HUD",
+            Action::HudColor => "HUD colour (amber / green)",
             Action::ToggleStats => "Toggle stats overlay",
             Action::Quit => "Quit",
         }
@@ -109,6 +112,7 @@ impl Default for Bindings {
                 (Action::SensUp, KeyCode::BracketRight),
                 (Action::CycleBlockStyle, KeyCode::KeyM),
                 (Action::ToggleHud, KeyCode::KeyH),
+                (Action::HudColor, KeyCode::KeyC),
                 (Action::ToggleStats, KeyCode::F3),
                 (Action::Quit, KeyCode::Escape),
             ],
