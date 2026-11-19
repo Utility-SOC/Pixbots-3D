@@ -6,6 +6,7 @@
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
 mod actions;
+mod hud;
 mod renderer;
 mod stats;
 
@@ -19,7 +20,7 @@ use glutin_winit::{DisplayBuilder, GlWindow};
 use pixbots_sim::command::{BTN_FIRE_1, BTN_FIRE_2, BTN_FIRE_3, BTN_JUMPJET, BTN_BRAKE};
 use pixbots_sim::transport::{local_pair, ClientTransport, LocalClient, LocalServer, ServerTransport};
 use pixbots_sim::{PlayerCommand, World, TICK_HZ};
-use renderer::{GpuBot, Renderer, View};
+use renderer::{CamMode, GpuBot, Renderer, View};
 use stats::FrameStats;
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
@@ -51,12 +52,13 @@ struct Args {
     shot: Option<String>,
     orbit: f32,
     sens: f32,
+    cam: u32,
     players: usize,
     ticks: u32,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -70,6 +72,7 @@ fn parse_args() -> Args {
             "--garage" => a.start_garage = true,
             "--shot" => a.shot = it.next(),
             "--sens" => a.sens = it.next().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_SENS),
+            "--cam" => a.cam = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--orbit" => a.orbit = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
             "--ticks" => a.ticks = it.next().and_then(|v| v.parse().ok()).unwrap_or(20_000),
@@ -127,6 +130,9 @@ struct App {
     mouse_dx: f32,
     mouse_dy: f32,
     sens: f32,
+    cam: CamMode,
+    hud_on: bool,
+    torso_lock: bool,
     freecam: bool,
     cam_yaw: f32,
     cam_pitch: f32,
@@ -161,6 +167,7 @@ impl App {
         let start_garage = args.start_garage;
         let start_orbit = args.orbit;
         let start_sens = args.sens;
+        let start_cam = args.cam;
         let world = {
             let mut w = World::new(1, 1);
             if let Some(b) = &build {
@@ -182,6 +189,9 @@ impl App {
             mouse_dx: 0.0,
             mouse_dy: 0.0,
             sens: start_sens,
+            cam: (0..start_cam).fold(CamMode::CenterBehind, |c, _| c.next()),
+            hud_on: true,
+            torso_lock: false,
             freecam: false,
             cam_yaw: 0.0,
             cam_pitch: 0.35,
@@ -230,15 +240,20 @@ impl App {
         if h.held(Action::Fire3) { buttons |= BTN_FIRE_3; }
         if h.held(Action::Jumpjet) { buttons |= BTN_JUMPJET; }
         if h.held(Action::Brake) { buttons |= BTN_BRAKE; }
-        let torso = if self.freecam { 0 } else { mouse_to_torso(self.mouse_dx, self.sens) };
+        let locked = self.torso_lock;
+        if locked {
+            buttons |= pixbots_sim::command::BTN_TORSO_LOCK;
+        }
+        let torso = if self.freecam || locked { 0 } else { mouse_to_torso(self.mouse_dx, self.sens) };
         self.mouse_dx = 0.0;
         self.mouse_dy = 0.0;
         PlayerCommand {
             player: 0,
             seq: self.seq,
             throttle: h.axis(Action::Back, Action::Forward),
-            strafe: h.axis(Action::StrafeLeft, Action::StrafeRight),
-            leg_turn: h.axis(Action::TurnLegsLeft, Action::TurnLegsRight),
+            // Torso lock swaps the pairs: A/D turn the whole bot and Q/E strafe (tank layout).
+            strafe: if locked { h.axis(Action::TurnLegsLeft, Action::TurnLegsRight) } else { h.axis(Action::StrafeLeft, Action::StrafeRight) },
+            leg_turn: if locked { h.axis(Action::StrafeLeft, Action::StrafeRight) } else { h.axis(Action::TurnLegsLeft, Action::TurnLegsRight) },
             torso_turn: torso,
             buttons,
         }
@@ -271,7 +286,10 @@ impl App {
             .filter(|e| gl.supported_extensions().contains(*e))
             .collect();
         println!("[GL] renderer: {renderer} | version: {version} | extensions: {}", exts.join(","));
-        let scene = Renderer::new(&gl)?;
+        let mut scene = Renderer::new(&gl)?;
+        if let Some(b) = &self.build {
+            scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::standard());
+        }
         let bot = match &self.build {
             Some(b) => {
                 let meshes = pixbots_build::build_meshes(b, &pixbots_build::Chassis::standard(), self.mode);
@@ -348,7 +366,7 @@ impl App {
                     } else if self.freecam {
                         View::Free { yaw: self.cam_yaw, pitch: self.cam_pitch, dist: self.cam_dist }
                     } else {
-                        View::Drive
+                        View::Drive { cam: self.cam }
                     };
                     if self.args.shot.is_some() {
                         if self.shot_fbo.is_none() {
@@ -371,7 +389,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    g.scene.draw(&g.gl, aspect, sn, g.bot.as_ref(), view);
+                    g.scene.draw(&g.gl, g.size, sn, g.bot.as_ref(), view, self.hud_on);
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
                 None => (0.0, 0.0),
@@ -463,6 +481,18 @@ impl ApplicationHandler for App {
                                         let f = if action == Action::SensUp { 1.25 } else { 0.8 };
                                         self.sens = (self.sens * f).clamp(0.5, 60.0);
                                         println!("[input] torso sensitivity {:.1} mrad/px", self.sens);
+                                    }
+                                    Action::CameraNext => {
+                                        self.cam = self.cam.next();
+                                        println!("[camera] {}", self.cam.label());
+                                    }
+                                    Action::ToggleHud => {
+                                        self.hud_on = !self.hud_on;
+                                        println!("[hud] {}", if self.hud_on { "on" } else { "off" });
+                                    }
+                                    Action::TorsoLock => {
+                                        self.torso_lock = !self.torso_lock;
+                                        println!("[torso] {} (A/D {} , Q/E {})", if self.torso_lock { "locked" } else { "free" }, if self.torso_lock { "turn" } else { "strafe" }, if self.torso_lock { "strafe" } else { "turn legs" });
                                     }
                                     Action::FreeCam => {
                                         self.freecam = !self.freecam;
