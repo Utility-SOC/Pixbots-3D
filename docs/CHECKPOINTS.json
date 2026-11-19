@@ -1,0 +1,83 @@
+{
+  "project": "Pixbots-3D (Rust-native)",
+  "updated": "2026-11-19",
+  "checkpoints": [
+    {
+      "id": "P0",
+      "name": "Foundation: workspace, GL window, fixed tick, perf harness",
+      "status": "testing",
+      "todo": [
+        {
+          "who": "claude",
+          "text": "egui Keys page UI (action map exists; UI lands with the garage in P1)",
+          "done": false
+        },
+        {
+          "who": "claude",
+          "text": "Port G save loader (JSON v6) and wire pixbots_core HexCoord/hexgrid_sim in P1",
+          "done": false
+        },
+        {
+          "who": "claude",
+          "text": "Triangle/fill-rate benchmark, timer-query pass timing, persistent-map vs orphan, 30 min soak (RESEARCH.md experiments)",
+          "done": false
+        },
+        {
+          "who": "you",
+          "text": "Run: tools/room.sh 10 (a window opens, WASD/QE move, mouse turns torso, F3 title stats, Esc quits)",
+          "done": false
+        }
+      ],
+      "tests": [
+        "tools/check.sh -> all pass",
+        "tools/room.sh 10 -> ROOM_SUMMARY p95 under 20 ms with vsync, no hitches"
+      ],
+      "done": [
+        "Cargo workspace (mold+clang, dev opt-level 1 / deps 3, release thin LTO), pins from RESEARCH.md (winit 0.30.13, glutin 0.32.3, glow 0.17.0; one glow in tree)",
+        "pixbots_sim: fixed 60 Hz tick, quantised PlayerCommand, named seeded RNG streams, state hash, replay log, Transport seam (local in-process pair), 14 tests",
+        "pixbots_app: GL 4.2 core window on HD 4000, fixed-tick loop via local transport, action map with conflict detection (6 tests), frame stats + CPU canary + ROOM_SUMMARY, --sim-bench, --calibrate",
+        "tools/check.sh (tests + perf gate), tools/room.sh, perf/baseline.json (sim bench 64 mechs 0.0021 ms/tick, deterministic hash)"
+      ]
+    },
+    {
+      "id": "P1",
+      "name": "Garage + 3D bot viewer",
+      "status": "later"
+    },
+    {
+      "id": "P2",
+      "name": "Arena + drive + 5 cameras + HUD",
+      "status": "later"
+    },
+    {
+      "id": "P3",
+      "name": "Combat core: packet->shot, elements, status",
+      "status": "later"
+    },
+    {
+      "id": "P4",
+      "name": "Enemies + waves (Milestone 1)",
+      "status": "later"
+    },
+    {
+      "id": "P5",
+      "name": "World: tabletop, terrain themes, FightShovel 1920",
+      "status": "later"
+    },
+    {
+      "id": "P6",
+      "name": "Meta and modes",
+      "status": "later"
+    },
+    {
+      "id": "P7",
+      "name": "Net-ready",
+      "status": "later"
+    },
+    {
+      "id": "P8",
+      "name": "Polish and perf",
+      "status": "later"
+    }
+  ]
+}

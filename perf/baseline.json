@@ -1,0 +1,7 @@
+{
+  "tolerance": 0.25,
+  "sim_bench_64": {
+    "tick_mean_ms": 0.00211,
+    "state_hash": "fd912cd7fb86489f"
+  }
+}

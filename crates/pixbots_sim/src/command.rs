@@ -1,0 +1,72 @@
+//! Player input as one small, quantised, serialisable command per tick.
+
+pub const BTN_FIRE_1: u32 = 1 << 0;
+pub const BTN_FIRE_2: u32 = 1 << 1;
+pub const BTN_FIRE_3: u32 = 1 << 2;
+pub const BTN_JUMPJET: u32 = 1 << 3;
+pub const BTN_BRAKE: u32 = 1 << 4;
+
+/// `throttle`, `strafe`, `leg_turn` are -127..=127 (full deflection). `torso_turn` is the aim yaw change this tick in
+/// 1/1000 radian units (so a mouse delta is quantised before it ever reaches the sim).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct PlayerCommand {
+    pub player: u8,
+    /// Monotonic per-player sequence number (used later for prediction and reconciliation).
+    pub seq: u32,
+    pub throttle: i8,
+    pub strafe: i8,
+    pub leg_turn: i8,
+    pub torso_turn: i16,
+    pub buttons: u32,
+}
+
+impl PlayerCommand {
+    pub const WIRE_BYTES: usize = 1 + 4 + 1 + 1 + 1 + 2 + 4;
+
+    pub fn write(&self, out: &mut Vec<u8>) {
+        out.push(self.player);
+        out.extend_from_slice(&self.seq.to_le_bytes());
+        out.push(self.throttle as u8);
+        out.push(self.strafe as u8);
+        out.push(self.leg_turn as u8);
+        out.extend_from_slice(&self.torso_turn.to_le_bytes());
+        out.extend_from_slice(&self.buttons.to_le_bytes());
+    }
+
+    pub fn read(b: &[u8]) -> Option<(PlayerCommand, &[u8])> {
+        if b.len() < Self::WIRE_BYTES {
+            return None;
+        }
+        let c = PlayerCommand {
+            player: b[0],
+            seq: u32::from_le_bytes([b[1], b[2], b[3], b[4]]),
+            throttle: b[5] as i8,
+            strafe: b[6] as i8,
+            leg_turn: b[7] as i8,
+            torso_turn: i16::from_le_bytes([b[8], b[9]]),
+            buttons: u32::from_le_bytes([b[10], b[11], b[12], b[13]]),
+        };
+        Some((c, &b[Self::WIRE_BYTES..]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wire_round_trip() {
+        let c = PlayerCommand { player: 2, seq: 99, throttle: -100, strafe: 5, leg_turn: 127, torso_turn: -321, buttons: BTN_FIRE_1 | BTN_JUMPJET };
+        let mut v = Vec::new();
+        c.write(&mut v);
+        assert_eq!(v.len(), PlayerCommand::WIRE_BYTES);
+        let (d, rest) = PlayerCommand::read(&v).unwrap();
+        assert_eq!(c, d);
+        assert!(rest.is_empty());
+    }
+
+    #[test]
+    fn short_buffer_is_rejected() {
+        assert!(PlayerCommand::read(&[1, 2, 3]).is_none());
+    }
+}
