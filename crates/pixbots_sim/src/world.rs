@@ -16,6 +16,20 @@ const LEG_TURN_RATE: f32 = 1.6; // rad/s at full stick
 pub const TABLE_HALF_X: f32 = 487.5;
 pub const TABLE_HALF_Z: f32 = 243.8;
 
+/// Scales on the base movement constants (1.0 = unencumbered). Set once per bot from its build (weight vs torso capacity).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mobility {
+    pub speed: f32,
+    pub accel: f32,
+    pub turn: f32,
+}
+
+impl Default for Mobility {
+    fn default() -> Self {
+        Mobility { speed: 1.0, accel: 1.0, turn: 1.0 }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct MechState {
     pub pos: [f32; 3],
@@ -35,6 +49,7 @@ pub struct World {
     tick: u32,
     rng: SimRng,
     mechs: Vec<MechState>,
+    mobility: Vec<Mobility>,
     /// Last sequence number applied per player, for ordering checks.
     last_seq: Vec<u32>,
 }
@@ -45,7 +60,7 @@ impl World {
         for i in 0..players {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], ..Default::default() });
         }
-        Self { tick: 0, rng: SimRng::new(seed), mechs, last_seq: vec![0; players] }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], last_seq: vec![0; players] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -54,6 +69,12 @@ impl World {
 
     pub fn mechs(&self) -> &[MechState] {
         &self.mechs
+    }
+
+    pub fn set_mobility(&mut self, player: usize, m: Mobility) {
+        if let Some(slot) = self.mobility.get_mut(player) {
+            *slot = m;
+        }
     }
 
     pub fn rng_mut(&mut self) -> &mut SimRng {
@@ -86,20 +107,22 @@ impl World {
     }
 
     fn step_mech(&mut self, i: usize, c: PlayerCommand) {
+        let mob = self.mobility[i];
         let m = &mut self.mechs[i];
         // Legs steer and throttle; the torso aims independently (decoupled torso).
-        m.leg_yaw += (c.leg_turn as f32 / 127.0) * LEG_TURN_RATE * DT;
-        m.torso_yaw += c.torso_turn as f32 * 0.001;
+        m.leg_yaw += (c.leg_turn as f32 / 127.0) * LEG_TURN_RATE * mob.turn * DT;
+        m.torso_yaw += c.torso_turn as f32 * 0.001 * mob.turn;
         let (s, co) = m.leg_yaw.sin_cos();
         // OpenGL convention: +X right, +Y up, -Z forward. Positive yaw turns clockwise seen from above.
         let fwd = [s, -co];
         let right = [co, s];
         let t = c.throttle as f32 / 127.0;
         let st = c.strafe as f32 / 127.0;
-        let want = [(fwd[0] * t + right[0] * st) * MAX_SPEED, (fwd[1] * t + right[1] * st) * MAX_SPEED];
+        let top = MAX_SPEED * mob.speed;
+        let want = [(fwd[0] * t + right[0] * st) * top, (fwd[1] * t + right[1] * st) * top];
         for k in 0..2 {
             let d = want[k] - m.vel[k];
-            let max = ACCEL * DT;
+            let max = ACCEL * mob.accel * DT;
             m.vel[k] += d.clamp(-max, max);
         }
         m.pos[0] = (m.pos[0] + m.vel[0] * DT).clamp(-TABLE_HALF_X, TABLE_HALF_X);
@@ -122,6 +145,11 @@ impl World {
             h.f32(m.vel[1]);
             h.f32(m.leg_yaw);
             h.f32(m.torso_yaw);
+        }
+        for m in &self.mobility {
+            h.f32(m.speed);
+            h.f32(m.accel);
+            h.f32(m.turn);
         }
         for s in &self.last_seq {
             h.u32(*s);
@@ -169,6 +197,21 @@ mod tests {
         a.tick(&[cmd(3, -127, 0)]); // older seq: dropped, so the mech just coasts
         b.tick(&[]);
         assert_eq!(a.mechs()[0].pos, b.mechs()[0].pos);
+    }
+
+    #[test]
+    fn a_heavier_bot_is_slower_and_turns_slower() {
+        let run = |mob: Mobility| {
+            let mut w = World::new(1, 1);
+            w.set_mobility(0, mob);
+            for s in 1..=120 {
+                w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, leg_turn: 127, torso_turn: 20, ..Default::default() }]);
+            }
+            (w.mechs()[0].leg_yaw, w.mechs()[0].torso_yaw, w.mechs()[0].vel[0].hypot(w.mechs()[0].vel[1]))
+        };
+        let full = run(Mobility::default());
+        let heavy = run(Mobility { speed: 0.6, accel: 0.5, turn: 0.4 });
+        assert!(heavy.0 < full.0 && heavy.1 < full.1 && heavy.2 < full.2, "{full:?} vs {heavy:?}");
     }
 
     #[test]
