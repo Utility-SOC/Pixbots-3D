@@ -69,6 +69,8 @@ pub enum View {
     Drive,
     /// Garage turntable: bot shown with straight legs and torso, camera orbiting by `orbit` radians.
     Garage { orbit: f32 },
+    /// Free camera: orbit the bot by yaw/pitch (radians) at `dist` metres; the torso is not steered by the mouse.
+    Free { yaw: f32, pitch: f32, dist: f32 },
 }
 
 pub const CLEAR: [f32; 3] = [0.80, 0.88, 0.95];
@@ -195,7 +197,7 @@ impl Renderer {
         let Some(m) = snap.mechs.first() else { return };
         let pos = Vec3::new(m.pos[0], 0.0, m.pos[2]);
         let (torso_yaw, leg_yaw) = match view_mode {
-            View::Drive => (m.torso_yaw, m.leg_yaw),
+            View::Drive | View::Free { .. } => (m.torso_yaw, m.leg_yaw),
             View::Garage { .. } => (0.0, 0.0),
         };
         let torso_rot = Mat4::from_rotation_y(-torso_yaw);
@@ -205,6 +207,12 @@ impl Renderer {
                 pos + torso_rot.transform_vector3(Vec3::new(0.0, 38.0, 78.0)),
                 pos + Vec3::new(0.0, 10.0, 0.0) + torso_rot.transform_vector3(Vec3::new(0.0, 0.0, -50.0)),
             ),
+            View::Free { yaw, pitch, dist } => {
+                // Direction from the bot to the camera; yaw 0 = behind (+Z), positive yaw swings the camera to the bot's right.
+                let dir = Vec3::new(-yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
+                let target = pos + Vec3::new(0.0, 11.0, 0.0);
+                (target + dir * dist, target)
+            }
             View::Garage { orbit } => (
                 pos + Mat4::from_rotation_y(-orbit).transform_vector3(Vec3::new(0.0, 20.0, 62.0)),
                 pos + Vec3::new(0.0, 14.0, 0.0),

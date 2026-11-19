@@ -777,6 +777,11 @@ fn head_face(out: &mut Vec<Vertex>, cells: &[(HexCoord, Cell)], occupied: &std::
     face_box(out, p, 2, -1, [0.0, -0.55], [0.9, 0.12], 0.1, [0.30, 0.34, 0.40]); // chin vent
 }
 
+/// Total cube count of the laid-out bot (armour fill and struts included): the "mass" the torso has to carry.
+pub fn bot_mass(build: &Build, chassis: &Chassis) -> usize {
+    fold_layout(build, &chassis.style).1.len()
+}
+
 pub fn build_meshes(build: &Build, chassis: &Chassis, mode: MeshMode) -> Vec<PartMesh> {
     match mode {
         MeshMode::Slab => build.parts.iter().map(|p| build_part(p, chassis)).collect(),
