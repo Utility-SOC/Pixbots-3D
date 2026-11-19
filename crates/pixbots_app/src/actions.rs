@@ -17,12 +17,14 @@ pub enum Action {
     Jumpjet,
     Brake,
     CameraNext,
+    ToggleGarage,
+    CycleBlockStyle,
     ToggleHud,
     ToggleStats,
     Quit,
 }
 
-pub const ALL_ACTIONS: [Action; 15] = [
+pub const ALL_ACTIONS: [Action; 17] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -35,6 +37,8 @@ pub const ALL_ACTIONS: [Action; 15] = [
     Action::Jumpjet,
     Action::Brake,
     Action::CameraNext,
+    Action::ToggleGarage,
+    Action::CycleBlockStyle,
     Action::ToggleHud,
     Action::ToggleStats,
     Action::Quit,
@@ -55,6 +59,8 @@ impl Action {
             Action::Jumpjet => "Jumpjet",
             Action::Brake => "Brake",
             Action::CameraNext => "Next camera",
+            Action::ToggleGarage => "Garage / drive view",
+            Action::CycleBlockStyle => "Cycle block style (cubes / hex slabs)",
             Action::ToggleHud => "Toggle HUD",
             Action::ToggleStats => "Toggle stats overlay",
             Action::Quit => "Quit",
@@ -84,6 +90,8 @@ impl Default for Bindings {
                 (Action::Jumpjet, KeyCode::ShiftLeft),
                 (Action::Brake, KeyCode::KeyX),
                 (Action::CameraNext, KeyCode::KeyV),
+                (Action::ToggleGarage, KeyCode::Tab),
+                (Action::CycleBlockStyle, KeyCode::KeyM),
                 (Action::ToggleHud, KeyCode::KeyH),
                 (Action::ToggleStats, KeyCode::F3),
                 (Action::Quit, KeyCode::Escape),

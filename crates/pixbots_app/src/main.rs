@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -19,7 +19,7 @@ use glutin_winit::{DisplayBuilder, GlWindow};
 use pixbots_sim::command::{BTN_FIRE_1, BTN_FIRE_2, BTN_FIRE_3, BTN_JUMPJET, BTN_BRAKE};
 use pixbots_sim::transport::{local_pair, ClientTransport, LocalClient, LocalServer, ServerTransport};
 use pixbots_sim::{PlayerCommand, World, TICK_HZ};
-use renderer::Renderer;
+use renderer::{GpuBot, Renderer, View};
 use stats::FrameStats;
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
@@ -38,12 +38,14 @@ struct Args {
     report: Option<String>,
     sim_bench: bool,
     calibrate: bool,
+    build: Option<String>,
+    start_garage: bool,
     players: usize,
     ticks: u32,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -53,6 +55,8 @@ fn parse_args() -> Args {
             "--report" => a.report = it.next(),
             "--sim-bench" => a.sim_bench = true,
             "--calibrate" => a.calibrate = true,
+            "--build" => a.build = it.next(),
+            "--garage" => a.start_garage = true,
             "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
             "--ticks" => a.ticks = it.next().and_then(|v| v.parse().ok()).unwrap_or(20_000),
             "--help" | "-h" => {
@@ -97,6 +101,7 @@ struct GlState {
     gl: glow::Context,
     renderer: String,
     scene: Renderer,
+    bot: Option<GpuBot>,
     size: (u32, u32),
 }
 
@@ -106,6 +111,11 @@ struct App {
     bindings: Bindings,
     held: HeldActions,
     mouse_dx: f32,
+    build: Option<pixbots_build::Build>,
+    garage: bool,
+    orbit: f32,
+    mode: pixbots_build::MeshMode,
+    mode_dirty: bool,
     show_stats: bool,
     // sim + transport (single-player = local host)
     server: LocalServer,
@@ -125,12 +135,19 @@ impl App {
     fn new(args: Args) -> Self {
         let (server, client) = local_pair();
         let warmup = args.warmup;
+        let build = resolve_build(args.build.as_deref());
+        let start_garage = args.start_garage;
         Self {
             args,
             gl: None,
             bindings: Bindings::default(),
             held: HeldActions::default(),
             mouse_dx: 0.0,
+            build,
+            garage: start_garage,
+            orbit: 0.0,
+            mode: pixbots_build::MeshMode::Fold,
+            mode_dirty: false,
             show_stats: true,
             server,
             client,
@@ -148,6 +165,12 @@ impl App {
 
     fn make_command(&mut self) -> PlayerCommand {
         self.seq += 1;
+        if self.garage {
+            // Garage view: the bot stands still and the mouse orbits the camera.
+            self.orbit += self.mouse_dx * 0.005 + 0.004; // slow auto-turn so every side of the bot shows
+            self.mouse_dx = 0.0;
+            return PlayerCommand { player: 0, seq: self.seq, ..Default::default() };
+        }
         let h = self.held;
         let mut buttons = 0;
         if h.held(Action::Fire1) { buttons |= BTN_FIRE_1; }
@@ -196,9 +219,18 @@ impl App {
             .collect();
         println!("[GL] renderer: {renderer} | version: {version} | extensions: {}", exts.join(","));
         let scene = Renderer::new(&gl)?;
+        let bot = match &self.build {
+            Some(b) => {
+                let meshes = pixbots_build::build_meshes(b, &pixbots_build::Chassis::standard(), self.mode);
+                let tris: usize = meshes.iter().map(|m| m.verts.len() / 3).sum();
+                println!("[build] '{}' parts={} tiles={} triangles={}", b.name, b.parts.len(), b.tile_count(), tris);
+                Some(scene.upload_bot(&gl, &meshes)?)
+            }
+            None => None,
+        };
         let sz = window.inner_size();
         unsafe { gl.viewport(0, 0, sz.width as i32, sz.height as i32) };
-        Ok(GlState { window, surface, ctx, gl, renderer: format!("{renderer} / {version}"), scene, size: (sz.width, sz.height) })
+        Ok(GlState { window, surface, ctx, gl, renderer: format!("{renderer} / {version}"), scene, bot, size: (sz.width, sz.height) })
     }
 
     fn finish(&mut self, el: &ActiveEventLoop) {
@@ -238,11 +270,24 @@ impl App {
         }
         let snap = self.client.latest_snapshot();
 
+        if self.mode_dirty {
+            self.mode_dirty = false;
+            if let (Some(g), Some(b)) = (self.gl.as_mut(), self.build.as_ref()) {
+                let meshes = pixbots_build::build_meshes(b, &pixbots_build::Chassis::standard(), self.mode);
+                println!("[build] style {:?}, triangles={}", self.mode, meshes.iter().map(|m| m.verts.len() / 3).sum::<usize>());
+                if let Ok(new_bot) = g.scene.upload_bot(&g.gl, &meshes) {
+                    if let Some(old) = g.bot.replace(new_bot) {
+                        g.scene.free_bot(&g.gl, old);
+                    }
+                }
+            }
+        }
         if let Some(g) = &self.gl {
             let aspect = g.size.0 as f32 / g.size.1.max(1) as f32;
             let (x, z) = match &snap {
                 Some(sn) => {
-                    g.scene.draw(&g.gl, aspect, sn);
+                    let view = if self.garage { View::Garage { orbit: self.orbit } } else { View::Drive };
+                    g.scene.draw(&g.gl, aspect, sn, g.bot.as_ref(), view);
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
                 None => (0.0, 0.0),
@@ -302,6 +347,14 @@ impl ApplicationHandler for App {
                                 match action {
                                     Action::Quit => self.finish(el),
                                     Action::ToggleStats => self.show_stats = !self.show_stats,
+                                    Action::ToggleGarage => self.garage = !self.garage,
+                                    Action::CycleBlockStyle => {
+                                        self.mode = match self.mode {
+                                            pixbots_build::MeshMode::Fold => pixbots_build::MeshMode::Slab,
+                                            pixbots_build::MeshMode::Slab => pixbots_build::MeshMode::Fold,
+                                        };
+                                        self.mode_dirty = true;
+                                    }
                                     _ => {}
                                 }
                             }
@@ -329,6 +382,24 @@ impl ApplicationHandler for App {
             g.window.request_redraw();
         }
     }
+}
+
+/// `--build NAME|PATH`: a path, or a bare name looked up in G's loadouts/ then saves/. Default: the full_auto loadout.
+fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
+    let home = std::env::var("HOME").ok()?;
+    let root = format!("{home}/.local/share/godot/app_userdata/Pixbots-G");
+    let name = arg.unwrap_or("full_auto");
+    let candidates = if name.contains('/') { vec![name.to_string()] } else { vec![format!("{root}/loadouts/{name}.json"), format!("{root}/saves/{name}.json")] };
+    for c in candidates {
+        if std::path::Path::new(&c).exists() {
+            match pixbots_build::load_build(&c) {
+                Ok(b) => return Some(b),
+                Err(e) => eprintln!("[build] {e}"),
+            }
+        }
+    }
+    eprintln!("[build] no build found for '{name}', using placeholder mech");
+    None
 }
 
 fn main() {

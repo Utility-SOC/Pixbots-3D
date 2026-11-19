@@ -1,0 +1,140 @@
+//! Loader for Pixbots-G JSON. Works on loadout files (`{"components": {...}}`) and full saves (which carry the same
+//! `components` object next to a huge inventory that we skip). Tolerant on purpose: unknown fields are ignored and
+//! missing ones default, the same "tolerate anything" convention as G's SaveManager.
+
+use crate::model::{BodySlot, Build, Part, Tile};
+use pixbots_core::hex::HexCoord;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+#[derive(Deserialize, Default)]
+struct RawHex {
+    #[serde(default)]
+    q: i32,
+    #[serde(default)]
+    r: i32,
+}
+
+#[derive(Deserialize, Default)]
+struct RawTile {
+    #[serde(default)]
+    tile_type: String,
+    #[serde(default)]
+    category: u8,
+    #[serde(default)]
+    rarity: u8,
+    #[serde(default)]
+    level: u8,
+    #[serde(default)]
+    q: i32,
+    #[serde(default)]
+    r: i32,
+    #[serde(default)]
+    is_fixed: bool,
+    #[serde(default)]
+    target_slot: Option<u8>,
+}
+
+#[derive(Deserialize, Default)]
+struct RawComp {
+    #[serde(default)]
+    slot_type: i64,
+    #[serde(default)]
+    rarity: u8,
+    #[serde(default)]
+    component_name: String,
+    #[serde(default)]
+    valid_hexes: Vec<RawHex>,
+    #[serde(default)]
+    fixed_sinks: Vec<RawHex>,
+    #[serde(default)]
+    tiles: Vec<RawTile>,
+}
+
+#[derive(Deserialize, Default)]
+struct RawFile {
+    #[serde(default)]
+    display_name: String,
+    #[serde(default)]
+    components: BTreeMap<String, RawComp>,
+}
+
+pub fn parse_build(json: &str) -> Result<Build, String> {
+    let raw: RawFile = serde_json::from_str(json).map_err(|e| format!("bad build json: {e}"))?;
+    let mut parts = Vec::new();
+    for (_, c) in raw.components {
+        let Some(slot) = BodySlot::from_index(c.slot_type) else { continue };
+        parts.push(Part {
+            slot,
+            rarity: c.rarity.min(4),
+            name: c.component_name,
+            hexes: c.valid_hexes.iter().map(|h| HexCoord::new(h.q, h.r)).collect(),
+            fixed_sinks: c.fixed_sinks.iter().map(|h| HexCoord::new(h.q, h.r)).collect(),
+            tiles: c
+                .tiles
+                .into_iter()
+                .map(|t| Tile {
+                    tile_type: t.tile_type,
+                    category: t.category,
+                    rarity: t.rarity.min(4),
+                    level: t.level,
+                    coord: HexCoord::new(t.q, t.r),
+                    is_fixed: t.is_fixed,
+                    target_slot: t.target_slot,
+                })
+                .collect(),
+        });
+    }
+    parts.sort_by_key(|p| p.slot);
+    if parts.is_empty() {
+        return Err("build has no components".into());
+    }
+    Ok(Build { name: raw.display_name, parts })
+}
+
+pub fn load_build(path: &str) -> Result<Build, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    parse_build(&text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TINY: &str = r#"{"display_name":"tiny","version":6,"inventory":[1,2,3],
+        "components":{"1":{"slot_type":1,"rarity":2,"component_name":"Torso",
+          "valid_hexes":[{"q":0,"r":0},{"q":1,"r":0}],"fixed_sinks":[{"q":1,"r":0}],
+          "tiles":[{"tile_type":"Core Reactor","category":4,"rarity":1,"level":1,"q":0,"r":0,"unknown_field":9}]},
+          "9":{"slot_type":99}}}"#;
+
+    #[test]
+    fn parses_tiny_build_and_ignores_unknowns() {
+        let b = parse_build(TINY).unwrap();
+        assert_eq!(b.name, "tiny");
+        assert_eq!(b.parts.len(), 1); // slot 99 skipped
+        assert_eq!(b.parts[0].slot, BodySlot::Torso);
+        assert_eq!(b.parts[0].hexes.len(), 2);
+        assert_eq!(b.parts[0].tiles[0].tile_type, "Core Reactor");
+        assert_eq!(b.tile_count(), 1);
+    }
+
+    #[test]
+    fn rejects_garbage_and_empty() {
+        assert!(parse_build("not json").is_err());
+        assert!(parse_build("{}").is_err());
+    }
+
+    /// If the user's real G loadout exists on this machine, it must load with all seven parts.
+    #[test]
+    fn loads_real_g_loadout_when_present() {
+        let Some(home) = std::env::var_os("HOME") else { return };
+        let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json");
+        if !p.exists() {
+            return;
+        }
+        let b = load_build(p.to_str().unwrap()).unwrap();
+        assert_eq!(b.parts.len(), 7);
+        assert!(b.tile_count() > 30);
+        assert!(b.part(BodySlot::Torso).unwrap().hexes.len() >= 10);
+    }
+}
