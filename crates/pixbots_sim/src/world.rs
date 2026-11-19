@@ -18,6 +18,10 @@ const TORSO_MAX_RATE: f32 = 3.2; // rad/s, unencumbered
 const TORSO_ACCEL: f32 = 16.0; // rad/s^2, unencumbered
 /// How far the aim point may lead the torso (a twist limit): the torso never falls further behind than this.
 const MAX_AIM_LEAD: f32 = 1.5; // rad
+/// Vertical aim limits (radians): look down a little, up more (like a head and torso tilt).
+const PITCH_MIN: f32 = -0.45;
+const PITCH_MAX: f32 = 0.70;
+const PITCH_RATE_SCALE: f32 = 0.8;
 /// Table 8 ft x 4 ft = 2438 x 1219 mm = ~975 x 488 m.
 pub const TABLE_HALF_X: f32 = 487.5;
 pub const TABLE_HALF_Z: f32 = 243.8;
@@ -45,6 +49,10 @@ pub struct MechState {
     /// Where the player is pointing (mouse). The torso chases this; renderers can draw it as an aim marker.
     pub aim_yaw: f32,
     pub torso_vel: f32,
+    /// Vertical aim point and the torso's tilt chasing it (radians, positive = up).
+    pub aim_pitch: f32,
+    pub torso_pitch: f32,
+    pub pitch_vel: f32,
 }
 
 /// What a client needs to draw a frame. Plain data, cloneable, sendable.
@@ -61,6 +69,18 @@ pub struct World {
     mobility: Vec<Mobility>,
     /// Last sequence number applied per player, for ordering checks.
     last_seq: Vec<u32>,
+}
+
+/// Weighted chase of `angle` toward `aim`: velocity-limited, acceleration-limited, braking early so it settles without overshoot.
+fn chase(angle: &mut f32, vel: &mut f32, aim: f32, max_rate: f32, acc: f32) {
+    let err = aim - *angle;
+    let want = err.signum() * max_rate.min((2.0 * 0.6 * acc * err.abs()).sqrt());
+    *vel += (want - *vel).clamp(-acc * DT, acc * DT);
+    *angle += *vel * DT;
+    if err.abs() < 1e-3 && vel.abs() < 0.05 {
+        *angle = aim;
+        *vel = 0.0;
+    }
 }
 
 impl World {
@@ -137,6 +157,9 @@ impl World {
             m.torso_yaw = m.aim_yaw;
             m.torso_vel = 0.0;
         }
+        // Vertical aim: the mouse moves the pitch aim point (clamped); the torso tilts after it with the same weight.
+        m.aim_pitch = (m.aim_pitch + c.torso_pitch as f32 * 0.001).clamp(PITCH_MIN, PITCH_MAX);
+        chase(&mut m.torso_pitch, &mut m.pitch_vel, m.aim_pitch, TORSO_MAX_RATE * PITCH_RATE_SCALE * mob.turn, TORSO_ACCEL * mob.turn);
         let (s, co) = m.leg_yaw.sin_cos();
         // OpenGL convention: +X right, +Y up, -Z forward. Positive yaw turns clockwise seen from above.
         let fwd = [s, -co];
@@ -172,6 +195,8 @@ impl World {
             h.f32(m.torso_yaw);
             h.f32(m.aim_yaw);
             h.f32(m.torso_vel);
+            h.f32(m.aim_pitch);
+            h.f32(m.torso_pitch);
         }
         for m in &self.mobility {
             h.f32(m.speed);
@@ -278,6 +303,27 @@ mod tests {
         assert!(m.leg_yaw > 1.0, "legs turned: {}", m.leg_yaw);
         assert!((m.aim_yaw - m.leg_yaw).abs() < 1e-3, "aim sticks to the legs, not the mouse");
         assert!((m.torso_yaw - m.leg_yaw).abs() < 0.5, "torso keeps up with the legs");
+    }
+
+    #[test]
+    fn can_aim_up_and_down_within_limits_with_weight() {
+        let run = |dy: i16, ticks: u32| {
+            let mut w = World::new(1, 1);
+            for s in 1..=ticks {
+                w.tick(&[PlayerCommand { player: 0, seq: s, torso_pitch: if s == 1 { dy } else { 0 }, ..Default::default() }]);
+            }
+            (w.mechs()[0].torso_pitch, w.mechs()[0].aim_pitch)
+        };
+        let (early, aim) = run(300, 5);
+        assert!((aim - 0.3).abs() < 1e-3 && early < aim, "aim jumps, torso tilts after it: {early} {aim}");
+        let (late, aim) = run(300, 240);
+        assert!((late - aim).abs() < 0.01);
+        let (down, aim_down) = run(-300, 240);
+        assert!(down < -0.2 && aim_down < 0.0, "can aim down: {down}");
+        let (top, aim_top) = run(30_000, 240);
+        let (bot, aim_bot) = run(-30_000, 240);
+        assert!(aim_top <= PITCH_MAX + 1e-4 && top <= PITCH_MAX + 0.05, "limited up: {top}");
+        assert!(aim_bot >= PITCH_MIN - 1e-4 && bot >= PITCH_MIN - 0.05, "limited down: {bot}");
     }
 
     #[test]

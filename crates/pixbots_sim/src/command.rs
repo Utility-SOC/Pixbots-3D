@@ -19,11 +19,13 @@ pub struct PlayerCommand {
     pub strafe: i8,
     pub leg_turn: i8,
     pub torso_turn: i16,
+    /// Aim pitch change this tick in 1/1000 radian units (positive = up).
+    pub torso_pitch: i16,
     pub buttons: u32,
 }
 
 impl PlayerCommand {
-    pub const WIRE_BYTES: usize = 1 + 4 + 1 + 1 + 1 + 2 + 4;
+    pub const WIRE_BYTES: usize = 1 + 4 + 1 + 1 + 1 + 2 + 2 + 4;
 
     pub fn write(&self, out: &mut Vec<u8>) {
         out.push(self.player);
@@ -32,6 +34,7 @@ impl PlayerCommand {
         out.push(self.strafe as u8);
         out.push(self.leg_turn as u8);
         out.extend_from_slice(&self.torso_turn.to_le_bytes());
+        out.extend_from_slice(&self.torso_pitch.to_le_bytes());
         out.extend_from_slice(&self.buttons.to_le_bytes());
     }
 
@@ -46,7 +49,8 @@ impl PlayerCommand {
             strafe: b[6] as i8,
             leg_turn: b[7] as i8,
             torso_turn: i16::from_le_bytes([b[8], b[9]]),
-            buttons: u32::from_le_bytes([b[10], b[11], b[12], b[13]]),
+            torso_pitch: i16::from_le_bytes([b[10], b[11]]),
+            buttons: u32::from_le_bytes([b[12], b[13], b[14], b[15]]),
         };
         Some((c, &b[Self::WIRE_BYTES..]))
     }
@@ -58,7 +62,7 @@ mod tests {
 
     #[test]
     fn wire_round_trip() {
-        let c = PlayerCommand { player: 2, seq: 99, throttle: -100, strafe: 5, leg_turn: 127, torso_turn: -321, buttons: BTN_FIRE_1 | BTN_JUMPJET };
+        let c = PlayerCommand { player: 2, seq: 99, throttle: -100, strafe: 5, leg_turn: 127, torso_turn: -321, torso_pitch: 150, buttons: BTN_FIRE_1 | BTN_JUMPJET };
         let mut v = Vec::new();
         c.write(&mut v);
         assert_eq!(v.len(), PlayerCommand::WIRE_BYTES);
