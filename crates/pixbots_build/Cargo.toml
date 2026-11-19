@@ -7,5 +7,6 @@ description = "Bot builds: load Pixbots-G saves/loadouts and turn the hex grid i
 [dependencies]
 pixbots_core = { path = "../../../Pixbots-G/rust_ext/pixbots_core" }
 pixbots3d_core = { path = "../pixbots3d_core" }
+pixbots_sim = { path = "../pixbots_sim" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

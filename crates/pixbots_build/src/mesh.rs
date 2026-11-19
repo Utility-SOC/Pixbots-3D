@@ -837,6 +837,32 @@ pub fn muzzles(build: &Build, chassis: &Chassis) -> Vec<[f32; 3]> {
     out
 }
 
+/// Hit points by cube kind (placeholder balance, to tune): armour fill is cheap, modules cost more, the reactor core is the tough heart.
+const HP_ARMOUR: f32 = 45.0;
+const HP_MODULE: f32 = 90.0;
+const HP_CORE: f32 = 150.0;
+
+/// The bot as sim data: every cube with its group (legs rotate with the legs, everything else with the torso), hit points and core flag.
+/// Cells are in the build lattice with y measured up from the bot's lowest cube, matching the mesh and the muzzles.
+pub fn body_spec(build: &Build, chassis: &Chassis) -> pixbots_sim::BodySpec {
+    let (placed, occupied) = fold_layout(build, &chassis.style);
+    let ymin = occupied.iter().map(|c| c[1]).min().unwrap_or(0);
+    let mut cubes = Vec::with_capacity(occupied.len());
+    for (i, part) in build.parts.iter().enumerate() {
+        let group = if part.slot.is_leg() { pixbots_sim::GROUP_LEGS } else { pixbots_sim::GROUP_TORSO };
+        for (h, c) in &placed[i] {
+            let tile = part.tiles.iter().find(|t| t.coord == *h);
+            let (hp, core) = match tile {
+                Some(t) if t.tile_type == "Core Reactor" => (HP_CORE, true),
+                Some(_) => (HP_MODULE, false),
+                None => (HP_ARMOUR, false),
+            };
+            cubes.push(pixbots_sim::CubeSpec { cell: [c[0], c[1] - ymin, c[2]], group, hp, core });
+        }
+    }
+    pixbots_sim::BodySpec { cubes }
+}
+
 pub fn build_meshes(build: &Build, chassis: &Chassis, mode: MeshMode) -> Vec<PartMesh> {
     match mode {
         MeshMode::Slab => build.parts.iter().map(|p| build_part(p, chassis)).collect(),
@@ -1069,6 +1095,24 @@ mod tests {
             }
             println!("LAYOUT {:?}: {} cubes, x {}..{} y {}..{} z {}..{}", b.parts[i].slot, v.len(), lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]);
         }
+    }
+
+    #[test]
+    fn real_loadout_has_a_body_with_one_core_and_matching_cubes() {
+        let Some(home) = std::env::var_os("HOME") else { return };
+        let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json");
+        if !p.exists() {
+            return;
+        }
+        let b = crate::load::load_build(p.to_str().unwrap()).unwrap();
+        let ch = Chassis::standard();
+        let spec = body_spec(&b, &ch);
+        assert_eq!(spec.cubes.len(), bot_mass(&b, &ch), "one sim cube per mesh cube");
+        assert_eq!(spec.cubes.iter().filter(|c| c.core).count(), 1, "exactly one reactor core");
+        assert!(spec.cubes.iter().any(|c| c.group == pixbots_sim::GROUP_LEGS) && spec.cubes.iter().any(|c| c.group == pixbots_sim::GROUP_TORSO));
+        assert!(spec.cubes.iter().all(|c| c.cell[1] >= 0), "cells are measured up from the lowest cube");
+        let unique: std::collections::HashSet<_> = spec.cubes.iter().map(|c| (c.group, c.cell)).collect();
+        assert_eq!(unique.len(), spec.cubes.len(), "no two cubes share a cell");
     }
 
     #[test]
