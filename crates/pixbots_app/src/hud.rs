@@ -12,6 +12,49 @@ uniform vec4 uColor;
 out vec4 oColor;
 void main(){ oColor = uColor; }"#;
 
+/// HUD colour theme: amber (default) or green phosphor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HudTheme {
+    Amber,
+    Green,
+}
+
+impl HudTheme {
+    pub fn next(self) -> HudTheme {
+        match self {
+            HudTheme::Amber => HudTheme::Green,
+            HudTheme::Green => HudTheme::Amber,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            HudTheme::Amber => "amber",
+            HudTheme::Green => "green",
+        }
+    }
+    pub fn parse(s: &str) -> Option<HudTheme> {
+        match s.to_ascii_lowercase().as_str() {
+            "amber" | "orange" => Some(HudTheme::Amber),
+            "green" => Some(HudTheme::Green),
+            _ => None,
+        }
+    }
+    /// Main reticle / frame colour.
+    pub fn accent(self) -> [f32; 3] {
+        match self {
+            HudTheme::Amber => [1.0, 0.82, 0.30],
+            HudTheme::Green => [0.35, 1.0, 0.45],
+        }
+    }
+    /// Torso marker colour (contrasts with the accent).
+    pub fn secondary(self) -> [f32; 3] {
+        match self {
+            HudTheme::Amber => [0.55, 0.95, 1.0],
+            HudTheme::Green => [0.85, 1.0, 0.85],
+        }
+    }
+}
+
 pub struct Hud {
     prog: glow::Program,
     vao: glow::VertexArray,
@@ -77,6 +120,7 @@ pub struct HudFrame {
     pub zoom: f32,
     /// Zoom window rectangle (x, y from the top, width, height) in pixels, when it is up.
     pub inset: Option<[f32; 4]>,
+    pub theme: HudTheme,
 }
 
 impl Hud {
@@ -126,6 +170,8 @@ impl Hud {
     }
 
     pub fn draw(&self, gl: &glow::Context, w: f32, h: f32, f: &HudFrame) {
+        let (acc, sec) = (f.theme.accent(), f.theme.secondary());
+        let with = |c: [f32; 3], a: f32| [c[0], c[1], c[2], a];
         unsafe {
             gl.disable(glow::DEPTH_TEST);
             gl.disable(glow::CULL_FACE);
@@ -154,14 +200,14 @@ impl Hud {
             edge.line(x, y + ih, x + iw, y + ih, 1.0);
             edge.line(x, y, x, y + ih, 1.0);
             edge.line(x + iw, y, x + iw, y + ih, 1.0);
-            self.flush(gl, &edge, [1.0, 0.82, 0.30, 0.75]);
+            self.flush(gl, &edge, with(acc, 0.75));
             let (cx, cy) = (x + iw * 0.5, y + ih * 0.5);
             let mut cross = Batch::new(w, h);
             cross.line(cx - 14.0, cy, cx - 4.0, cy, 1.0);
             cross.line(cx + 4.0, cy, cx + 14.0, cy, 1.0);
             cross.line(cx, cy - 14.0, cx, cy - 4.0, 1.0);
             cross.line(cx, cy + 4.0, cx, cy + 14.0, 1.0);
-            self.flush(gl, &cross, [1.0, 0.82, 0.30, 0.85]);
+            self.flush(gl, &cross, with(acc, 0.85));
         }
         if f.show_reticle {
             if let (Some(a), Some(t)) = (f.aim_px, f.torso_px) {
@@ -175,7 +221,7 @@ impl Hud {
                     ring.line(a[0] + c * (r + 3.0), a[1] + s * (r + 3.0), a[0] + c * (r + 11.0), a[1] + s * (r + 11.0), 1.0);
                 }
                 if f.inset.is_none() {
-                    self.flush(gl, &ring, [1.0, 0.82, 0.30, 0.85]);
+                    self.flush(gl, &ring, with(acc, 0.85));
                 }
                 let mut link = Batch::new(w, h);
                 let (dx, dy) = (a[0] - t[0], a[1] - t[1]);
@@ -186,7 +232,7 @@ impl Hud {
                 let mut torso = Batch::new(w, h);
                 torso.line(t[0] - 8.0, t[1], t[0] + 8.0, t[1], 1.0);
                 torso.line(t[0], t[1] - 8.0, t[0], t[1] + 8.0, 1.0);
-                self.flush(gl, &torso, [0.55, 0.95, 1.0, 0.85]);
+                self.flush(gl, &torso, with(sec, 0.85));
             }
         }
         unsafe {
@@ -194,5 +240,21 @@ impl Hud {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_cycles_parses_and_differs() {
+        assert_eq!(HudTheme::Amber.next(), HudTheme::Green);
+        assert_eq!(HudTheme::Green.next(), HudTheme::Amber);
+        assert_eq!(HudTheme::parse("Green"), Some(HudTheme::Green));
+        assert_eq!(HudTheme::parse("amber"), Some(HudTheme::Amber));
+        assert_eq!(HudTheme::parse("blue"), None);
+        assert_ne!(HudTheme::Amber.accent(), HudTheme::Green.accent());
+        assert!(HudTheme::Green.accent()[1] > HudTheme::Green.accent()[0], "green accent is green");
     }
 }
