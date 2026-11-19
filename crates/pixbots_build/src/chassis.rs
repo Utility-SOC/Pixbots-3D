@@ -16,14 +16,38 @@ pub struct SlotPlacement {
     pub normal: [f32; 3],
 }
 
+/// Proportion rules for the cube mesher (data, so a chassis or a set can override them). Units are cubes (2 m).
+#[derive(Clone, Copy, Debug)]
+pub struct Style {
+    /// Empty cubes between the torso's underside and the tops of the legs (taller bot, arms clear the legs without sliding outward).
+    pub hip_rise: i32,
+    /// Fill the torso's centre (|x|,|y|,|z| <= this) with free armour so the body reads thick. 0 = off.
+    pub torso_core: i32,
+    /// Fill each limb's and the head's bounding box with free armour (chunky limbs instead of a thin lattice).
+    pub fill_limbs: bool,
+    /// Arms attach at the top row of the torso (shoulders high, like pauldrons) instead of at the Link tile's height.
+    pub shoulder_top: bool,
+    /// Broad chest: fill the torso's upper rows across its full width, leaving a narrower waist below.
+    pub chest: bool,
+    /// Pelvis block joining the legs to the torso so the hips are not thin columns.
+    pub pelvis: bool,
+}
+
+impl Style {
+    pub fn standard() -> Style {
+        Style { hip_rise: 1, torso_core: 1, fill_limbs: true, shoulder_top: true, chest: true, pelvis: true }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Chassis {
     pub name: &'static str,
+    pub style: Style,
 }
 
 impl Chassis {
     pub fn standard() -> Chassis {
-        Chassis { name: "standard" }
+        Chassis { name: "standard", style: Style::standard() }
     }
 
     pub fn placement(&self, slot: BodySlot) -> SlotPlacement {

@@ -46,3 +46,21 @@ Build      { armature: id, placements: [Placement], cell_upgrades: [{part, cell,
 - Arms must not touch legs: arms keep one full cube of clearance from every leg cube (struts too), sliding outward if needed. Guarded by a test on the real loadout.
 - Stance narrower than shoulders: the leg stance (max |x|) must be smaller than the shoulder width. Stated as a style rule (`stance_width < shoulder_width`); tracks are a narrower, tighter locomotion style later.
 - Articulated wrists: each arm ends in a hand (its lowest row). Today the hand hangs 0.5 m lower with a dark joint block and pins in the gap. Next: make arms and hands separate rigid groups so the hand aims independently of the arm (P2 animation), with the joint as the pivot.
+
+## Volumetric modules (user idea, 2026-11-19; interpretation to confirm)
+- A reactor (and other large modules) may be a true 3D block, e.g. 3x3x3 = 27 cubes (the user wrote "27 cubes (9x9x9)"; read as 3x3x3), not a flat hex footprint. It is still ONE node in the energy graph; the hex rules layer sees one module with ports on its surface, and the 3D layer sees a volume.
+- The torso must expand around a big module so it does not eat the whole torso: an armature's part shape is not fixed when a module needs room. Options to design: (a) the armature declares a reactor bay (a reserved volume), (b) the part shape grows by the module's cell count plus a shell, (c) bigger modules require a bigger armature tier. Prefer (a)+(c): each armature has bays of defined size; bigger armatures have bigger bays.
+- Consequence for the model: a `Module` footprint becomes either hex offsets (flat, rotatable by 60 degrees) or a cube volume (3D, rotatable by the 24 cube rotations); both map to cells in the part's cube lattice. Armour fill and the shell around a bay are free armour, as before.
+- Volumetric modules also change cost scaling: cost by cell count still applies (27 cells ~ 14x base on the current curve), so balance stays a data question.
+- **Reactor size tiers (user):** basic/common reactors are 1x1x1 (1 cube), small low-level ones 2x2x2 (8 cubes), large ones 3x3x3 (27 cubes). Tier sets the volume; the torso/armature bay and the shell around it scale with it, so a big reactor never eats the whole torso.
+
+## Hitboxes from exposed cubes (user idea, 2026-11-19)
+- Today G's mechs use simple collision shapes. With cube bots the hittable surface is the set of EXPOSED cubes (faces with no neighbour). Buried cubes are protected by the cubes around them; destroying an outer cube exposes the one behind it. So armour fill, greebling and module placement matter in combat: a reactor deep in a torso is safe until the armour shell is breached.
+- Design to prototype: per-cube hit points (armour cubes cheap, modules costly), segment-vs-cube sweep for projectiles against the bot's occupancy grid (a small voxel DDA per bot, reusing the projectile sweep), destruction removes the cube and re-exposes neighbours (and can detach limbs connected only through the destroyed cube, matching "destroyed tiles visibly fall off").
+- Netcode: the occupancy grid and cube HP are sim state per bot (deterministic, compact); the client mesh rebuild uses the same data. Broadphase: one AABB per bot first, then the voxel walk.
+
+## Influences: the game is a love letter to mecha (user, 2026-11-19)
+Armored Core (modular parts, boosters), BattleTech (heavy 'Mechs, torso twist), Gundam and Zaku (broad chest, pauldrons, small head), Code Geass knightmare frames (slimmer frames, wheeled/landspinner movement), Shogo (anime-FPS), Star Wars AT-AT walkers and their ilk (quad walkers). Design consequences:
+- The armature catalog should span traditions, not one body plan: heroic biped (broad chest, high shoulders, small head), heavy biped, quad walker (AT-AT: four legs, slung body, head at the front), tracked tank-mech, wheeled/hover frame (knightmare), light skirmisher, drone. Locomotion and proportions are armature data.
+- Style rules express the look: chest bulk, shoulder height, waist, head size and fins, pauldron size, stance width, hip height. The current standard style is the "heroic biped": high shoulders, broad chest, narrower waist, pelvis, chunky leg blocks.
+- Reference study is welcome (the user is open to browsing Gundam/Zaku/AT-AT shapes for bulk and silhouette); original shapes only, no copied designs.

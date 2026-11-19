@@ -219,6 +219,11 @@ pub fn fold_cell(h: HexCoord) -> [i32; 3] {
 }
 
 fn cuboid(out: &mut Vec<Vertex>, c: [f32; 3], size: [f32; 3], color: [f32; 3]) {
+    cuboid_faces(out, c, size, color, [true; 6]);
+}
+
+/// Faces in order +Z, -Z, +X, -X, +Y, -Y; a `false` skips that face (buried against another cube).
+fn cuboid_faces(out: &mut Vec<Vertex>, c: [f32; 3], size: [f32; 3], color: [f32; 3], draw: [bool; 6]) {
     let h = [size[0] * 0.5, size[1] * 0.5, size[2] * 0.5];
     let corner = |sx: f32, sy: f32, sz: f32| [c[0] + sx * h[0], c[1] + sy * h[1], c[2] + sz * h[2]];
     // (normal, four corners)
@@ -231,6 +236,9 @@ fn cuboid(out: &mut Vec<Vertex>, c: [f32; 3], size: [f32; 3], color: [f32; 3]) {
         ([0., -1., 0.], [corner(-1., -1., -1.), corner(1., -1., -1.), corner(1., -1., 1.), corner(-1., -1., 1.)]),
     ];
     for (i, (n, q)) in faces.iter().enumerate() {
+        if !draw[i] {
+            continue;
+        }
         let shade = if i == 4 { 1.0 } else if i == 5 { 0.6 } else { 0.8 };
         let col = [color[0] * shade, color[1] * shade, color[2] * shade];
         tri(out, q[0], q[1], q[2], *n, col);
@@ -394,7 +402,25 @@ fn connect(own: &std::collections::HashSet<Cell>, others: &std::collections::Has
     Vec::new()
 }
 
-fn fold_layout(build: &Build) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::HashSet<Cell>) {
+/// True if filling `fill` would leave a tile cube with no exposed face (modules must stay visible).
+fn would_bury_tile(fill: Cell, tile_cells: &std::collections::HashSet<Cell>, occupied: &std::collections::HashSet<Cell>) -> bool {
+    const DIRS: [Cell; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    for d in DIRS {
+        let n = [fill[0] + d[0], fill[1] + d[1], fill[2] + d[2]];
+        if tile_cells.contains(&n) {
+            let free = DIRS.iter().filter(|e| {
+                let m = [n[0] + e[0], n[1] + e[1], n[2] + e[2]];
+                m != fill && !occupied.contains(&m)
+            });
+            if free.count() == 0 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::HashSet<Cell>) {
     use std::collections::HashSet;
     let frames: Vec<FoldFrame> = build.parts.iter().map(fold_frame).collect();
     let torso_idx = build.parts.iter().position(|p| p.slot == BodySlot::Torso);
@@ -404,14 +430,70 @@ fn fold_layout(build: &Build) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::
     if let Some(ti) = torso_idx {
         placed[ti] = frames[ti].cells.clone();
         occupied.extend(frames[ti].cells.iter().map(|(_, c)| *c));
+        // Free armour in the torso's centre so the body reads thick (never burying a module's last exposed face).
+        let tile_cells: HashSet<Cell> = frames[ti].cells.iter().filter(|(h, _)| build.parts[ti].tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
+        let k = style.torso_core;
+        for x in -k..=k {
+            for y in -k..=k {
+                for z in -k..=k {
+                    let c = [x, y, z];
+                    if !occupied.contains(&c) && !would_bury_tile(c, &tile_cells, &occupied) {
+                        occupied.insert(c);
+                        placed[ti].push((HexCoord::new(i32::MAX, i32::MAX), c));
+                    }
+                }
+            }
+        }
+        // Broad chest: the upper rows of the torso across its full width, with a narrower waist below.
+        if style.chest {
+            let (tmin, tmax) = (frames[ti].cells.iter().map(|(_, c)| c[1]).min().unwrap_or(0), frames[ti].cells.iter().map(|(_, c)| c[1]).max().unwrap_or(0));
+            let top_rows_from = (tmin + tmax) / 2; // upper half
+            let (xlo, xhi) = (frames[ti].cells.iter().map(|(_, c)| c[0]).min().unwrap_or(0), frames[ti].cells.iter().map(|(_, c)| c[0]).max().unwrap_or(0));
+            let (zlo, zhi) = (frames[ti].cells.iter().map(|(_, c)| c[2]).min().unwrap_or(0), frames[ti].cells.iter().map(|(_, c)| c[2]).max().unwrap_or(0));
+            for y in top_rows_from..=tmax {
+                for x in xlo..=xhi {
+                    for z in zlo..=zhi {
+                        let c = [x, y, z];
+                        if !occupied.contains(&c) && !would_bury_tile(c, &tile_cells, &occupied) {
+                            occupied.insert(c);
+                            placed[ti].push((HexCoord::new(i32::MAX, i32::MAX), c));
+                        }
+                    }
+                }
+            }
+        }
     }
     // Torso is placed; legs next (they stand on the ground), then everything else routes around them.
     let mut order: Vec<usize> = (0..build.parts.len()).collect();
     order.sort_by_key(|&i| if build.parts[i].slot.is_leg() { 0 } else { 1 });
+    let mut pelvis_done = false;
     for i in order {
         let part = &build.parts[i];
         if Some(i) == torso_idx {
             continue;
+        }
+        // Once the legs are down, fill the pelvis between them and the torso.
+        if !part.slot.is_leg() && !pelvis_done {
+            pelvis_done = true;
+            if style.pelvis {
+                if let Some(ti) = torso_idx {
+                    let tmin = placed[ti].iter().map(|(_, c)| c[1]).min().unwrap_or(0);
+                    let leg_top = (0..build.parts.len()).filter(|j| build.parts[*j].slot.is_leg()).flat_map(|j| placed[j].iter().map(|(_, c)| c[1])).max();
+                    if let Some(lt) = leg_top {
+                        let owner = (0..build.parts.len()).find(|j| build.parts[*j].slot.is_leg()).unwrap_or(ti);
+                        for y in (lt + 1)..tmin {
+                            for x in -2..=2 {
+                                for z in -1..=1 {
+                                    let c = [x, y, z];
+                                    if occupied.insert(c) {
+                                        placed[owner].push((HexCoord::new(i32::MAX, i32::MAX), c));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         // The torso Link tile for this slot says where the part plugs in; the part's Intake/Return tile is its other end.
         let link_cell = torso_idx
@@ -420,6 +502,12 @@ fn fold_layout(build: &Build) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::
                 torso.tiles.iter().find(|t| t.target_slot == Some(part.slot as u8)).map(|t| t.coord).and_then(|hc| frames[ti].cells.iter().find(|(h, _)| *h == hc).map(|(_, c)| *c))
             })
             .unwrap_or([0, 0, 0]);
+        let mut link_cell = link_cell;
+        if style.shoulder_top && matches!(part.slot, BodySlot::LeftArm | BodySlot::RightArm) {
+            if let Some(ti) = torso_idx {
+                link_cell[1] = placed[ti].iter().map(|(_, c)| c[1]).max().unwrap_or(link_cell[1]);
+            }
+        }
         let dir = leave_dir(part.slot);
         let mut d = [link_cell[0] + dir[0], link_cell[1] + dir[1], link_cell[2] + dir[2]];
         let mut guard = 0;
@@ -460,7 +548,7 @@ fn fold_layout(build: &Build) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::
             // Legs stand side by side under the torso, at the same ground level, centred front to back.
             let torso_min_y = torso_idx.map(|ti| placed[ti].iter().map(|(_, c)| c[1]).min().unwrap_or(0)).unwrap_or(0);
             let ox = if part.slot == BodySlot::LeftLeg { -1 - hi[0] } else { 1 - lo[0] };
-            [ox, torso_min_y - 1 - hi[1], -((lo[2] + hi[2]) / 2)]
+            [ox, torso_min_y - 1 - style.hip_rise - hi[1], -((lo[2] + hi[2]) / 2)]
         } else {
             // Other parts leave the torso at their Link tile and slide until they no longer overlap. Arms must also clear the legs by one
             // full cube (no face contact), so they slide outward: the shoulders end up wider than the stance.
@@ -491,6 +579,27 @@ fn fold_layout(build: &Build) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::
             placed[i].push((HexCoord::new(i32::MAX, i32::MAX), c)); // no tile: structure + greebling
         }
         occupied.extend(placed[i].iter().map(|(_, c)| *c));
+        // Chunky limbs and head: fill the part's bounding box with free armour (arms keep clear of the legs).
+        if style.fill_limbs && (is_limb(part.slot) || part.slot == BodySlot::Head) {
+            let real: Vec<Cell> = placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| *c).collect();
+            let tile_cells_here: HashSet<Cell> = placed[i].iter().filter(|(h, _)| part.tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
+            if let (Some(lo), Some(hi)) = (
+                (0..3).map(|k| real.iter().map(|c| c[k]).min()).collect::<Option<Vec<i32>>>(),
+                (0..3).map(|k| real.iter().map(|c| c[k]).max()).collect::<Option<Vec<i32>>>(),
+            ) {
+                for x in lo[0]..=hi[0] {
+                    for y in lo[1]..=hi[1] {
+                        for z in lo[2]..=hi[2] {
+                            let c = [x, y, z];
+                            if !occupied.contains(&c) && !leg_neighbourhood.contains(&c) && !would_bury_tile(c, &tile_cells_here, &occupied) {
+                                occupied.insert(c);
+                                placed[i].push((HexCoord::new(i32::MAX, i32::MAX), c));
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     (placed, occupied)
 }
@@ -592,12 +701,16 @@ fn module_details(out: &mut Vec<Vertex>, p: [f32; 3], cell: Cell, t: &Tile, occu
     }
 }
 
-fn build_fold(build: &Build) -> Vec<PartMesh> {
-    let (placed, occupied) = fold_layout(build);
+fn build_fold(build: &Build, style: &crate::chassis::Style) -> Vec<PartMesh> {
+    let (placed, occupied) = fold_layout(build, style);
     // Stand the whole bot on the table.
     let ymin = occupied.iter().map(|c| c[1]).min().unwrap_or(0);
     let pos = |c: Cell| -> [f32; 3] { [c[0] as f32 * HEX_FLAT, (c[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5, c[2] as f32 * HEX_FLAT] };
     let inset = HEX_FLAT - 0.04;
+    let exposed = |c: Cell| -> [bool; 6] {
+        let free = |d: Cell| !occupied.contains(&[c[0] + d[0], c[1] + d[1], c[2] + d[2]]);
+        [free([0, 0, 1]), free([0, 0, -1]), free([1, 0, 0]), free([-1, 0, 0]), free([0, 1, 0]), free([0, -1, 0])]
+    };
     let mut out = Vec::new();
     for (i, part) in build.parts.iter().enumerate() {
         let mut verts = Vec::with_capacity(placed[i].len() * 80);
@@ -620,7 +733,7 @@ fn build_fold(build: &Build) -> Vec<PartMesh> {
             }
             match part.tiles.iter().find(|t| t.coord == *h) {
                 Some(t) => {
-                    cuboid(&mut verts, p, [inset, inset, inset], category_color(t));
+                    cuboid_faces(&mut verts, p, [inset, inset, inset], category_color(t), exposed(*c));
                     module_details(&mut verts, p, *c, t, &occupied);
                     if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") {
                         cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.1], [0.9, 0.9, HEX_FLAT * 1.2], [0.55, 0.14, 0.12]);
@@ -628,7 +741,7 @@ fn build_fold(build: &Build) -> Vec<PartMesh> {
                 }
                 None => {
                     // Untouched structure: a plain armoured cube with greebling on its exposed faces.
-                    cuboid(&mut verts, p, [inset, inset, inset], [0.56, 0.60, 0.67]);
+                    cuboid_faces(&mut verts, p, [inset, inset, inset], [0.56, 0.60, 0.67], exposed(*c));
                     greeble(&mut verts, p, *c, &occupied);
                 }
             }
@@ -667,7 +780,7 @@ fn head_face(out: &mut Vec<Vertex>, cells: &[(HexCoord, Cell)], occupied: &std::
 pub fn build_meshes(build: &Build, chassis: &Chassis, mode: MeshMode) -> Vec<PartMesh> {
     match mode {
         MeshMode::Slab => build.parts.iter().map(|p| build_part(p, chassis)).collect(),
-        MeshMode::Fold => build_fold(build),
+        MeshMode::Fold => build_fold(build, &chassis.style),
     }
 }
 
@@ -771,7 +884,7 @@ mod tests {
             return;
         }
         let b = crate::load::load_build(p.to_str().unwrap()).unwrap();
-        let (placed, occupied) = fold_layout(&b);
+        let (placed, occupied) = fold_layout(&b, &crate::chassis::Style::standard());
         let mut owner: std::collections::HashMap<Cell, usize> = std::collections::HashMap::new();
         let mut clashes = Vec::new();
         for (i, v) in placed.iter().enumerate() {
@@ -828,7 +941,7 @@ mod tests {
             return;
         }
         let b = crate::load::load_build(p.to_str().unwrap()).unwrap();
-        let (placed, _) = fold_layout(&b);
+        let (placed, _) = fold_layout(&b, &crate::chassis::Style::standard());
         let cells = |pred: &dyn Fn(BodySlot) -> bool| -> Vec<Cell> {
             b.parts.iter().enumerate().filter(|(_, pt)| pred(pt.slot)).flat_map(|(i, _)| placed[i].iter().map(|(_, c)| *c)).collect()
         };
@@ -843,6 +956,27 @@ mod tests {
         let stance = legs.iter().map(|c| c[0].abs()).max().unwrap();
         let shoulders = arms.iter().map(|c| c[0].abs()).max().unwrap();
         assert!(stance < shoulders, "stance {stance} should be narrower than shoulders {shoulders}");
+    }
+
+    /// User feedback: overall narrower and taller, and not slender (limbs are thick blocks, not lattices).
+    #[test]
+    fn proportions_are_taller_than_wide_and_not_slender() {
+        let Some(home) = std::env::var_os("HOME") else { return };
+        let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json");
+        if !p.exists() {
+            return;
+        }
+        let b = crate::load::load_build(p.to_str().unwrap()).unwrap();
+        let (placed, occupied) = fold_layout(&b, &crate::chassis::Style::standard());
+        let ext = |k: usize| occupied.iter().map(|c| c[k]).max().unwrap() - occupied.iter().map(|c| c[k]).min().unwrap() + 1;
+        let (w, h) = (ext(0), ext(1));
+        assert!(h * 10 >= w * 11, "height {h} should be taller than wide ({w})");
+        // Not slender: legs are filled boxes, so each leg has well over its tile count in cubes.
+        for (i, part) in b.parts.iter().enumerate() {
+            if part.slot.is_leg() {
+                assert!(placed[i].len() >= 20, "{:?} has only {} cubes", part.slot, placed[i].len());
+            }
+        }
     }
 
     #[test]
@@ -864,7 +998,7 @@ mod tests {
             }
             println!("FRAME {:?}: extents x{} y{} z{}", part.slot, hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1);
         }
-        let (placed, _) = fold_layout(&b);
+        let (placed, _) = fold_layout(&b, &crate::chassis::Style::standard());
         for (i, v) in placed.iter().enumerate() {
             let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
             for (_, c) in v {
