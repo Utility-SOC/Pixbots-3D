@@ -272,6 +272,8 @@ pub struct HudFrame {
     /// Garage inspector: (title, detail) for the plate under the crosshair, and whether to draw the crosshair.
     pub inspector: Option<(String, String)>,
     pub garage_cross: Option<[f32; 2]>,
+    /// A sticky note from Frank: (text, opacity 0..1).
+    pub note: Option<(String, f32)>,
     /// Jumpjet fuel (0..1) when the bot has jumpjets.
     pub fuel: Option<f32>,
     /// Big message and a smaller prompt line (garage, wave cleared, game over...).
@@ -531,6 +533,35 @@ impl Hud {
             c.line(cx - 9.0, cy, cx + 9.0, cy, 1.0);
             c.line(cx, cy - 9.0, cx, cy + 9.0, 1.0);
             self.flush(gl, &c, with(acc, 0.9));
+        }
+        if let Some((text, alpha)) = &f.note {
+            let (px, py, pw) = (24.0, 74.0, (w * 0.30).clamp(280.0, 420.0));
+            let th = 14.0;
+            let mut lines: Vec<String> = vec![String::new()];
+            for word in text.split(' ') {
+                let cur = lines.last().cloned().unwrap_or_default();
+                let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+                if Batch::text_width(&cand, th) > pw - 28.0 && !cur.is_empty() {
+                    lines.push(word.to_string());
+                } else if let Some(l) = lines.last_mut() {
+                    *l = cand;
+                }
+            }
+            let ph = 40.0 + lines.len() as f32 * th * 1.4;
+            let mut paper = Batch::new(w, h);
+            paper.rect(px, py, pw, ph);
+            self.flush(gl, &paper, [0.98, 0.92, 0.52, 0.96 * alpha]);
+            let mut tape = Batch::new(w, h);
+            tape.rect(px + pw * 0.5 - 24.0, py - 6.0, 48.0, 12.0);
+            self.flush(gl, &tape, [0.85, 0.85, 0.80, 0.8 * alpha]);
+            let mut who = Batch::new(w, h);
+            who.text(px + 14.0, py + 12.0, 12.0, "FRANK", 1.0);
+            self.flush(gl, &who, [0.55, 0.30, 0.10, *alpha]);
+            let mut ink = Batch::new(w, h);
+            for (i, l) in lines.iter().enumerate() {
+                ink.text(px + 14.0, py + 32.0 + i as f32 * th * 1.4, th, l, 1.0);
+            }
+            self.flush(gl, &ink, [0.16, 0.12, 0.06, *alpha]);
         }
         if let Some((title, detail)) = &f.inspector {
             let (px, py, pw, ph) = (24.0, h - 118.0, 380.0, 70.0);

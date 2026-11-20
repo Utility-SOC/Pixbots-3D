@@ -53,6 +53,8 @@ fn mouse_to_torso(dx: f32, sens: f32) -> i16 {
 
 /// Seconds the garage plates take to roll up into the mech (and back).
 const GARAGE_ROLL_SECONDS: f32 = 1.6;
+/// Seconds a sticky note from Frank stays up (it fades over the last 1.5 s).
+const FRANK_NOTE_SECONDS: f32 = 9.0;
 
 struct Args {
     seconds: Option<f32>,
@@ -77,6 +79,8 @@ struct Args {
     tables: (u32, u32),
     /// Use the L-shaped map (two tables side by side and one turned onto the end) instead of a grid.
     map_l: bool,
+    /// Frank's tips (variants): --frank a|b loads config/frank_lines_<a|b>.json; tips appear as sticky notes. Y asks for one, U stamps the last topic "I know this".
+    frank: Option<String>,
     /// Start the garage cursor at this offset (pixels from the screen centre); for screenshots of the inspector.
     garage_cursor: Option<[f32; 2]>,
     /// Play a cutscene file (Pixbots-G scene JSON, plus optional `shot`): --cutscene PATH [--cutscene-at SECONDS to skip ahead, for screenshots].
@@ -102,7 +106,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -130,6 +134,7 @@ fn parse_args() -> Args {
                     a.garage_cursor = Some([v[0], v[1]]);
                 }
             }
+            "--frank" => a.frank = it.next(),
             "--cutscene" => a.cutscene = it.next(),
             "--cutscene-at" => a.cutscene_at = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--shape" => a.shape = it.next().unwrap_or_default(),
@@ -317,6 +322,13 @@ struct App {
     roll_pick: Option<usize>,
     /// The garage cursor (pixels from the screen centre): the mouse moves it once the plates lie flat; A and D orbit the view then.
     garage_cursor: [f32; 2],
+    /// Frank's tip engine, the note on screen (text, seconds since it appeared, topic), the last sim phase and weapon, and a run clock.
+    frank: Option<pixbots_build::frank::Frank>,
+    frank_note: Option<(String, f32, Option<String>)>,
+    frank_phase: Option<pixbots_sim::Phase>,
+    frank_toppled: bool,
+    frank_nuke_seen: bool,
+    run_time: f32,
     shot_fbo: Option<glow::Framebuffer>,
     shot_fbo_size: (u32, u32),
     last_title: Instant,
@@ -340,6 +352,16 @@ impl App {
         let (start_tables, map_l, enemies) = (args.tables, args.map_l, args.enemies);
         let (start_shape, start_look) = (args.shape.clone(), args.look);
         let start_cursor = args.garage_cursor.unwrap_or([0.0, 0.0]);
+        let start_frank = args.frank.as_ref().and_then(|v| {
+            let path = format!("config/frank_lines_{}.json", v.to_lowercase());
+            match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::frank::parse_lines(&t)) {
+                Ok(lines) => Some(pixbots_build::frank::Frank::new(lines, 0x5eed)),
+                Err(e) => {
+                    eprintln!("[frank] {path}: {e}");
+                    None
+                }
+            }
+        });
         let start_cutscene = args.cutscene.as_ref().and_then(|path| match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
             Ok(scene) => {
                 let mut p = pixbots_build::cutscene::Player::new(scene);
@@ -451,6 +473,12 @@ impl App {
             player_roll: None,
             roll_pick: None,
             garage_cursor: start_cursor,
+            frank: start_frank,
+            frank_note: None,
+            frank_phase: None,
+            frank_toppled: false,
+            frank_nuke_seen: false,
+            run_time: 0.0,
             shot_fbo: None,
             shot_fbo_size: (0, 0),
             last_title: Instant::now(),
@@ -715,6 +743,45 @@ impl App {
             None if open => (self.garage_u + step).min(1.0),
             None => (self.garage_u - step).max(0.0),
         };
+        // Frank: a tip when the situation changes (garage, wave cleared, death, losing the legs, the first nuke), and on request.
+        self.run_time += dt.as_secs_f32().min(0.1);
+        if let Some(n) = self.frank_note.as_mut() {
+            n.1 += dt.as_secs_f32().min(0.1);
+        }
+        if self.frank_note.as_ref().map_or(false, |n| n.1 > FRANK_NOTE_SECONDS) {
+            self.frank_note = None;
+        }
+        if let (Some(frank), Some(sn)) = (self.frank.as_mut(), self.last_snap.as_ref()) {
+            let phase = sn.game.phase;
+            let mut tag: Option<&str> = None;
+            if self.frank_phase != Some(phase) {
+                tag = match phase {
+                    pixbots_sim::Phase::Ready => Some("first_garage"),
+                    pixbots_sim::Phase::Cleared => Some("garage_return"),
+                    pixbots_sim::Phase::GameOver => Some("after_death_core"),
+                    pixbots_sim::Phase::Fighting => None,
+                };
+                self.frank_phase = Some(phase);
+            }
+            let m = &sn.mechs[0];
+            if m.toppled && !self.frank_toppled {
+                tag = Some("after_topple");
+            }
+            self.frank_toppled = m.toppled;
+            if m.weapon == 3 && !self.frank_nuke_seen {
+                self.frank_nuke_seen = true;
+                tag = Some("first_nuke");
+            }
+            if let Some(tag) = tag {
+                if let Some(line) = frank.say(tag, self.run_time) {
+                    self.frank_note = Some((line.text, 0.0, line.topic));
+                }
+            }
+        }
+        if let Some(g) = self.gl.as_ref() {
+            let alpha = self.frank_note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));
+            g.scene.set_note(alpha.map(|(a, t)| (t, a)));
+        }
         // A cutscene runs on its own clock; a click advances it, and it ends back in the garage.
         let click = std::mem::take(&mut self.cutscene_click);
         if let Some(cs) = self.cutscene.as_mut() {
@@ -971,6 +1038,21 @@ impl ApplicationHandler for App {
                                     }
                                     Action::Quit => self.finish(el),
                                     Action::ToggleStats => self.show_stats = !self.show_stats,
+                                    Action::TipJar => {
+                                        if let Some(frank) = self.frank.as_mut() {
+                                            frank.cooldown = 0.0;
+                                            if let Some(line) = frank.say("idle", self.run_time).or_else(|| frank.say("garage_return", self.run_time)) {
+                                                self.frank_note = Some((line.text, 0.0, line.topic));
+                                            }
+                                            frank.cooldown = 25.0;
+                                        }
+                                    }
+                                    Action::Stamp => {
+                                        if let (Some(frank), Some((_, _, Some(topic)))) = (self.frank.as_mut(), self.frank_note.as_ref()) {
+                                            frank.silence(topic);
+                                            self.frank_note = Some(("Noted. I'll stop mentioning that one.".to_string(), FRANK_NOTE_SECONDS - 3.0, None));
+                                        }
+                                    }
                                     Action::Weapon1 => self.weapon_req = 1,
                                     Action::Weapon2 => self.weapon_req = 2,
                                     Action::Weapon3 => self.weapon_req = 3,

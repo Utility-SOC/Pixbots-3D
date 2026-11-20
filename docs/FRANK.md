@@ -41,7 +41,9 @@ Unskippable and interrupting tutorials; repeated barks; condescension ("Remember
 
 **Telemetry tips.** Keep G's idea: lines built from what the game actually saw ("Your spine took the hit. Legs are a lot of work to carry."). They are the best writing in the system and should fire often, not rarely.
 
-**Data format** (a plain JSON file in this repo, `config/frank_lines.json`, written after you pick): `{ "tag": [ { "id": "...", "text": "...", "needs": ["topic"], "picture": "optional" } ] }`. Lines carry the topic they teach so the stamp can silence it.
+**Built (2026-11-20):** `crates/pixbots_build/src/frank.rs` (engine, tested) and `--frank a|b` in the app (sticky notes, Y tip jar, U stamp). Triggers wired so far: first garage, wave cleared, death, legs lost, first nuke. Not yet: the telemetry tips, the Black Market lines, the diorama demos.
+
+**Data format** (a plain JSON file in this repo, `config/frank_lines_a.json` / `_b.json`; the full bank is written after you pick): `{ "tag": [ { "id": "...", "text": "...", "needs": ["topic"], "picture": "optional" } ] }`. Lines carry the topic they teach so the stamp can silence it.
 
 ## Black Market (the other half of Frank)
 Today: one line, always. Proposed: the market is Silas's glass case, and the banter is what is *in* the case. Each rotation has a theme line and each item has its own line (what it is for, what it forbids, how it can go wrong). Sold-out and returning visits have their own lines. Items are described by what they do to a build ("oversized grid, no amplifiers"), never by a price table.
