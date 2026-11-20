@@ -903,7 +903,7 @@ fn shelving_small(out: &mut Mesh, len: f32, seed: i32) {
     }
 }
 
-/// A toy-brick person: legs and feet, a torso in `shirt` with a pale apron, arms, a stud-topped head with eyes, and a mug in one hand.
+/// A toy-brick person: legs and feet, a torso in `shirt` with a pale apron, arms, a plain blocky head with eyes, and a mug in one hand.
 /// 44 units tall, standing on y = 0, facing +Z.
 pub fn build_figure(shirt: V3) -> Mesh {
     let mut m = Mesh::new();
@@ -921,9 +921,6 @@ pub fn build_figure(shirt: V3) -> Mesh {
     m.cuboid([0.0, 28.0, 5.4], [5.0, 3.0, 0.5], [0.85, 0.2, 0.2]); // a name patch
     m.cuboid([0.0, 33.8, 0.0], [5.0, 2.4, 5.0], skin); // neck
     m.cuboid([0.0, 39.8, 0.0], [12.0, 11.0, 11.0], skin); // head
-    for (sx, sz) in [(-2.8f32, -2.8f32), (2.8, -2.8), (2.8, 2.8), (-2.8, 2.8)] {
-        m.cuboid([sx, 45.8, sz], [3.2, 1.6, 3.2], scale(skin, 1.04)); // studs
-    }
     for sx in [-1.0f32, 1.0] {
         m.cuboid([sx * 2.8, 41.0, 5.6], [1.9, 2.4, 0.5], [0.08, 0.08, 0.10]); // eyes
         m.cuboid([sx * 4.4, 42.8, 5.6], [3.4, 0.7, 0.5], [0.35, 0.22, 0.10]); // brows
