@@ -25,7 +25,7 @@ In the garage, once the plates lie flat: the mouse moves a cursor over them, **A
 
 ## Looks and variants (for approval; defaults are unchanged)
     --theme mat|felt|dungeon|gothic|scifi|city|dust        terrain
-    --room none|shop|rails|corner                          the game shop around the table
+    --room none|shop|rails|corner|skyline|farm|crypt       the game shop (or a backdrop) around the table
     --shape standard|knight|grunt|hulk|titan|skirmisher|brawler|nova     the player's primary shape ("Voxelbots")
     --look plain|studs|pins|clay                           how the cubes are dressed
     --frank a|b [--intro]                                  Frank's tips (and his first-garage scene) in voice A or B
