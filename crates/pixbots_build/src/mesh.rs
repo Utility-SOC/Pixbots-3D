@@ -25,6 +25,7 @@ pub enum MeshMode {
     Fold,
 }
 
+#[derive(Clone, Debug)]
 pub struct PartMesh {
     pub slot: BodySlot,
     pub verts: Vec<Vertex>,
