@@ -1,6 +1,6 @@
 {
   "project": "Pixbots-3D (Rust-native)",
-  "updated": "2026-11-19",
+  "updated": "2026-11-20",
   "checkpoints": [
     {
       "id": "P0",
@@ -73,17 +73,47 @@
     {
       "id": "P2",
       "name": "Arena + drive + 5 cameras + HUD",
-      "status": "later"
+      "status": "partial",
+      "done": [
+        "Arena (single table, L map via --map l, table grid via --tables NxM), 5 camera views, HUD (reticle, gauges, fuel, wave info, weapon list), drive with decoupled torso, camera-origin aim, jumpjets, crawl when the legs are gone"
+      ],
+      "todo": [
+        {
+          "who": "claude",
+          "text": "pillars and bots block movement",
+          "done": false
+        }
+      ]
     },
     {
       "id": "P3",
       "name": "Combat core: packet->shot, elements, status",
-      "status": "later"
+      "status": "partial",
+      "done": [
+        "Four stand-in weapons (kinetic, vortex, explosive, nuclear), swept projectiles, cube damage and structural damage, blasts and a standing vortex"
+      ],
+      "todo": [
+        {
+          "who": "claude",
+          "text": "packet to shot from the hex framework, elements, statuses (needs the shared core)",
+          "done": false
+        }
+      ]
     },
     {
       "id": "P4",
       "name": "Enemies + waves (Milestone 1)",
-      "status": "later"
+      "status": "partial",
+      "done": [
+        "Milestone 1 steps 1-5: bodies and damage, enemy AI, many-bot rendering, wave director with garage between waves, map rectangles (L maps)"
+      ],
+      "todo": [
+        {
+          "who": "claude",
+          "text": "Milestone 1 step 6: heavy-wave perf bench (12 enemies, many shots)",
+          "done": false
+        }
+      ]
     },
     {
       "id": "P5",
