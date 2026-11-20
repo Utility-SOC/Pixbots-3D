@@ -269,6 +269,9 @@ pub struct HudFrame {
     pub game: Option<GameHud>,
     /// Selected weapon (index into the roster); the roster is listed bottom right with this one lit.
     pub weapon: Option<usize>,
+    /// Garage inspector: (title, detail) for the plate under the crosshair, and whether to draw the crosshair.
+    pub inspector: Option<(String, String)>,
+    pub garage_cross: Option<[f32; 2]>,
     /// Jumpjet fuel (0..1) when the bot has jumpjets.
     pub fuel: Option<f32>,
     /// Big message and a smaller prompt line (garage, wave cleared, game over...).
@@ -522,6 +525,24 @@ impl Hud {
             let mut sp = Batch::new(w, h);
             sp.number(gx - 2.0, gy + gh + 10.0, 14.0, (speed * pixbots_sim::MAX_SPEED * 3.6).round() as i32, 1.0);
             self.flush(gl, &sp, with(sec, 0.9));
+        }
+        if let Some([cx, cy]) = f.garage_cross {
+            let mut c = Batch::new(w, h);
+            c.line(cx - 9.0, cy, cx + 9.0, cy, 1.0);
+            c.line(cx, cy - 9.0, cx, cy + 9.0, 1.0);
+            self.flush(gl, &c, with(acc, 0.9));
+        }
+        if let Some((title, detail)) = &f.inspector {
+            let (px, py, pw, ph) = (24.0, h - 118.0, 380.0, 70.0);
+            let mut panel = Batch::new(w, h);
+            panel.rect(px, py, pw, ph);
+            self.flush(gl, &panel, [0.05, 0.07, 0.14, 0.85]);
+            let mut t = Batch::new(w, h);
+            t.text(px + 14.0, py + 12.0, 17.0, title, 1.0);
+            self.flush(gl, &t, with(acc, 0.98));
+            let mut d = Batch::new(w, h);
+            d.text(px + 14.0, py + 40.0, 12.0, detail, 1.0);
+            self.flush(gl, &d, [0.85, 0.9, 0.97, 0.95]);
         }
         if let (true, Some(sel)) = (f.show_reticle, f.weapon) {
             for k in 0..pixbots_sim::WEAPON_COUNT {

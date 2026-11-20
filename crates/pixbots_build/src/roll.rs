@@ -32,6 +32,16 @@ pub struct RollCell {
     pub cube: Vec<Vertex>,
     /// The flat hexagonal plate relative to `slab_centre`. Empty for cells with no hex of their own.
     pub plate: Vec<Vertex>,
+    /// What the plate is, for the garage inspector (None for cells with no hex of their own).
+    pub info: Option<PlateInfo>,
+}
+
+/// What a plate stands for: its hex, and the tile on it (name, G category 0-6, rarity 0-4) if any.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlateInfo {
+    pub slot: BodySlot,
+    pub hex: (i32, i32),
+    pub tile: Option<(String, u8, u8)>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -155,6 +165,7 @@ pub fn build_roll(build: &Build, chassis: &Chassis) -> RollMesh {
                 .iter()
                 .map(|v| Vertex { pos: [v.pos[0] - centre[0], v.pos[1] - centre[1], v.pos[2] - centre[2]], normal: v.normal, color: v.color })
                 .collect();
+            let info = if real { Some(PlateInfo { slot: part.slot, hex: (h.q, h.r), tile: part.tiles.iter().find(|t| t.coord == h).map(|t| (t.tile_type.clone(), t.category, t.rarity)) }) } else { None };
             let (slab_centre, plate, delay) = if real {
                 let (x, y) = hex_to_plane(h);
                 let tile = part.tiles.iter().find(|t| t.coord == h);
@@ -170,7 +181,7 @@ pub fn build_roll(build: &Build, chassis: &Chassis) -> RollMesh {
             } else {
                 ([0.0; 3], Vec::new(), 0.0) // filled in below from the nearest real hex
             };
-            cells.push(RollCell { slot: part.slot, fold_centre: centre, slab_centre, delay, cube, plate });
+            cells.push(RollCell { slot: part.slot, fold_centre: centre, slab_centre, delay, cube, plate, info });
         }
         // synthetic cells follow their nearest real hex (by fold distance) in the same part
         let reals: Vec<usize> = (first..cells.len()).filter(|&k| !cells[k].plate.is_empty()).collect();
@@ -198,6 +209,27 @@ pub fn build_roll(build: &Build, chassis: &Chassis) -> RollMesh {
     RollMesh { cells, max_vertices, layout_radius }
 }
 
+/// Which plate a ray from `origin` along `dir` (both in the garage layout's frame) lands on, if any: the nearest plate whose hexagon the ray
+/// crosses at the plate's own height. Returns the cell index.
+pub fn pick_plate(roll: &RollMesh, origin: [f32; 3], dir: [f32; 3]) -> Option<usize> {
+    let mut best: Option<(f32, usize)> = None;
+    for (i, c) in roll.cells.iter().enumerate() {
+        if c.plate.is_empty() || dir[1].abs() < 1e-5 {
+            continue;
+        }
+        let top = c.slab_centre[1] + c.plate.iter().map(|v| v.pos[1]).fold(f32::MIN, f32::max);
+        let t = (top - origin[1]) / dir[1];
+        if t <= 0.0 {
+            continue;
+        }
+        let (px, pz) = (origin[0] + dir[0] * t - c.slab_centre[0], origin[2] + dir[2] * t - c.slab_centre[2]);
+        if px.hypot(pz) <= HEX_FLAT * 0.5 + 0.1 && best.map_or(true, |b| t < b.0) {
+            best = Some((t, i));
+        }
+    }
+    best.map(|b| b.1)
+}
+
 /// Where a cell is at unrolled amount `u`: progress (0 = cube, 1 = plate), centre, and the rotation matrix of its tumble.
 fn cell_pose(cell: &RollCell, u: f32) -> (f32, [f32; 3], [[f32; 3]; 3]) {
     let p = smooth(((u - 0.45 * cell.delay) / 0.55).clamp(0.0, 1.0));
@@ -222,7 +254,14 @@ fn cell_pose(cell: &RollCell, u: f32) -> (f32, [f32; 3], [[f32; 3]; 3]) {
 /// Emit this cell's geometry at unrolled amount `u` (cube while it is mostly folded, plate once it is mostly flat; each shrinks away at
 /// the swap so the change hides inside the tumble).
 pub fn roll_vertices(cell: &RollCell, u: f32, out: &mut Vec<Vertex>) {
+    roll_vertices_hl(cell, u, false, out)
+}
+
+/// The same, with the plate picked in the garage drawn raised and brightened.
+pub fn roll_vertices_hl(cell: &RollCell, u: f32, highlight: bool, out: &mut Vec<Vertex>) {
     let (p, centre, r) = cell_pose(cell, u);
+    let lift = if highlight && u > 0.98 { 0.9 } else { 0.0 };
+    let centre = [centre[0], centre[1] + lift, centre[2]];
     // a cross-fade of size while it tumbles: the cube shrinks into the plate as the plate grows out of it
     let morph = smoothstep(0.3, 0.7, p);
     let cube_scale = if cell.plate.is_empty() { 1.0 - smoothstep(0.3, 0.5, p) } else { 1.0 - morph };
@@ -235,7 +274,8 @@ pub fn roll_vertices(cell: &RollCell, u: f32, out: &mut Vec<Vertex>) {
             let q = [v.pos[0] * scale, v.pos[1] * scale, v.pos[2] * scale];
             let rot = |m: [f32; 3]| [r[0][0] * m[0] + r[0][1] * m[1] + r[0][2] * m[2], r[1][0] * m[0] + r[1][1] * m[1] + r[1][2] * m[2], r[2][0] * m[0] + r[2][1] * m[1] + r[2][2] * m[2]];
             let w = rot(q);
-            out.push(Vertex { pos: [centre[0] + w[0], centre[1] + w[1], centre[2] + w[2]], normal: rot(v.normal), color: v.color });
+            let c = if highlight && u > 0.98 { [(v.color[0] * 0.6 + 0.5).min(1.0), (v.color[1] * 0.6 + 0.5).min(1.0), (v.color[2] * 0.6 + 0.5).min(1.0)] } else { v.color };
+            out.push(Vertex { pos: [centre[0] + w[0], centre[1] + w[1], centre[2] + w[2]], normal: rot(v.normal), color: c });
         }
     }
 }
@@ -344,6 +384,32 @@ mod tests {
             high = high.max(all.iter().map(|v| v.pos[1]).fold(0.0, f32::max));
         }
         assert!(high > 8.0, "cells hop while they roll");
+    }
+
+    #[test]
+    fn a_ray_picks_the_plate_under_it() {
+        let b = build();
+        let roll = build_roll(&b, &Chassis::standard());
+        for (k, c) in roll.cells.iter().enumerate().filter(|(_, c)| !c.plate.is_empty()) {
+            let target = [c.slab_centre[0], c.slab_centre[1], c.slab_centre[2]];
+            // from 30 m up and 20 m back, aimed straight at the plate's centre
+            let origin = [target[0], 30.0, target[2] + 20.0];
+            let d = [target[0] - origin[0], target[1] - origin[1], target[2] - origin[2]];
+            let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            assert_eq!(pick_plate(&roll, origin, [d[0] / len, d[1] / len, d[2] / len]), Some(k));
+        }
+        assert_eq!(pick_plate(&roll, [0.0, 30.0, 0.0], [0.0, 1.0, 0.0]), None, "looking up hits nothing");
+        assert_eq!(pick_plate(&roll, [500.0, 30.0, 500.0], [0.0, -1.0, 0.0]), None, "off the layout hits nothing");
+    }
+
+    #[test]
+    fn plates_know_what_they_are() {
+        let b = build();
+        let roll = build_roll(&b, &Chassis::standard());
+        let infos: Vec<&PlateInfo> = roll.cells.iter().filter_map(|c| c.info.as_ref()).collect();
+        assert_eq!(infos.len(), real_hexes(&b));
+        assert!(infos.iter().any(|i| i.tile.as_ref().map_or(false, |t| t.0 == "Core Reactor")), "the reactor is labelled");
+        assert!(infos.iter().any(|i| i.tile.is_none()), "empty hexes have no tile");
     }
 
     #[test]
