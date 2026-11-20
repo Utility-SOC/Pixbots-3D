@@ -70,9 +70,15 @@ pub fn command_for(mechs: &[MechState], me: usize, params: &AiParams, tick: u32,
     } else {
         0
     };
-    if (dist - params.preferred_range).abs() < 60.0 {
-        let phase = (tick / (70 + (me as u32 * 37) % 60)) % 2;
-        cmd.strafe = ((if phase == 0 { 1.0 } else { -1.0 }) * params.strafe * 127.0) as i8;
+    let phase = (tick / (70 + (me as u32 * 37) % 60)) % 2;
+    let side = if phase == 0 { 1.0 } else { -1.0 };
+    if cmd.throttle == 0 && (dist - params.preferred_range).abs() < 60.0 {
+        cmd.strafe = (side * params.strafe * 127.0) as i8;
+    } else {
+        // while closing in or backing off, weave a little: it dodges fire and slides a bot off a pillar it is pushing against
+        // (a slow weave, a few seconds each way: long enough to carry a bot clear of a pillar's width)
+        let slow = ((tick + me as u32 * 53) / 300) % 2;
+        cmd.strafe = ((if slow == 0 { 1.0 } else { -1.0 }) * params.strafe * 0.7 * 127.0) as i8;
     }
 
     // Aim at the target's centre (with noise) using the aim-point controls: deltas toward the wanted yaw / pitch.
