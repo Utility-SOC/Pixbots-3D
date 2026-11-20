@@ -77,6 +77,9 @@ struct Args {
     tables: (u32, u32),
     /// Use the L-shaped map (two tables side by side and one turned onto the end) instead of a grid.
     map_l: bool,
+    /// Play a cutscene file (Pixbots-G scene JSON, plus optional `shot`): --cutscene PATH [--cutscene-at SECONDS to skip ahead, for screenshots].
+    cutscene: Option<String>,
+    cutscene_at: f32,
     /// The player's Voxelbots shape and look (see pixbots_build::shapes): --shape standard|knight|grunt|hulk|titan|skirmisher|brawler|nova, --look plain|studs|pins|clay.
     shape: String,
     look: pixbots_build::Look,
@@ -97,7 +100,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -119,6 +122,8 @@ fn parse_args() -> Args {
             "--topple" => a.topple = true,
             "--look-enemy" => a.look_enemy = true,
             "--optics" => a.optics = it.next().as_deref().and_then(pixbots3d_core::OpticsTier::parse).unwrap_or_default(),
+            "--cutscene" => a.cutscene = it.next(),
+            "--cutscene-at" => a.cutscene_at = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--shape" => a.shape = it.next().unwrap_or_default(),
             "--look" => a.look = it.next().as_deref().and_then(pixbots_build::shapes::parse_look).unwrap_or(pixbots_build::Look::Plain),
             "--garage-u" => a.garage_u = it.next().and_then(|v| v.parse().ok()),
@@ -294,6 +299,9 @@ struct App {
     weapon_req: u8,
     /// Garage roll: 0 = the folded mech, 1 = flat hex plates on the table. Eases toward 1 while the garage is open and 0 when it closes.
     garage_u: f32,
+    /// The cutscene being played, and a click (Space, Enter, mouse) waiting to advance it.
+    cutscene: Option<pixbots_build::cutscene::Player>,
+    cutscene_click: bool,
     shot_fbo: Option<glow::Framebuffer>,
     shot_fbo_size: (u32, u32),
     last_title: Instant,
@@ -316,6 +324,21 @@ impl App {
         let start_optics = args.optics;
         let (start_tables, map_l, enemies) = (args.tables, args.map_l, args.enemies);
         let (start_shape, start_look) = (args.shape.clone(), args.look);
+        let start_cutscene = args.cutscene.as_ref().and_then(|path| match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
+            Ok(scene) => {
+                let mut p = pixbots_build::cutscene::Player::new(scene);
+                let mut t = 0.0;
+                while t < args.cutscene_at && !p.done {
+                    p.update(1.0 / 60.0, false); // skip ahead (for screenshots)
+                    t += 1.0 / 60.0;
+                }
+                Some(p)
+            }
+            Err(e) => {
+                eprintln!("[cutscene] {path}: {e}");
+                None
+            }
+        });
         let start_aim_pitch = args.aim_pitch;
         let start_free = args.free;
         let (enemy_builds, templates) = load_enemies();
@@ -401,6 +424,8 @@ impl App {
             last_snap: None,
             weapon_req: 0,
             garage_u: 0.0,
+            cutscene: start_cutscene,
+            cutscene_click: false,
             shot_fbo: None,
             shot_fbo_size: (0, 0),
             last_title: Instant::now(),
@@ -650,6 +675,14 @@ impl App {
             None if open => (self.garage_u + step).min(1.0),
             None => (self.garage_u - step).max(0.0),
         };
+        // A cutscene runs on its own clock; a click advances it, and it ends back in the garage.
+        let click = std::mem::take(&mut self.cutscene_click);
+        if let Some(cs) = self.cutscene.as_mut() {
+            cs.update(dt.as_secs_f32().min(0.1), click);
+            if cs.done {
+                self.cutscene = None;
+            }
+        }
         // Smooth zoom toward the target (about 0.1 s).
         let target = if self.zoom_held { 1.0 } else { 0.0 };
         self.zoom += (target - self.zoom) * (dt.as_secs_f32() * 14.0).min(1.0);
@@ -702,7 +735,12 @@ impl App {
             let aspect = g.size.0 as f32 / g.size.1.max(1) as f32;
             let (x, z) = match &snap {
                 Some(sn) => {
-                    let view = if self.in_garage() || self.garage_u > 0.001 {
+                    if let Some(cs) = &self.cutscene {
+                        g.scene.set_cutscene(Some(cutscene_frame(cs)));
+                    }
+                    let view = if self.cutscene.is_some() {
+                        View::Cutscene
+                    } else if self.in_garage() || self.garage_u > 0.001 {
                         View::Garage { orbit: self.orbit, unroll: self.garage_u, fit: self.views.first().and_then(|v| v.gpu.as_ref()).map_or(0.0, Renderer::roll_radius) }
                     } else if self.freecam {
                         View::Free { yaw: self.cam_yaw, pitch: self.cam_pitch, dist: self.cam_dist, focus: if self.args.look_enemy { sn.mechs.get(1).map(|m| m.pos) } else { None } }
@@ -868,6 +906,15 @@ impl ApplicationHandler for App {
                             self.held.set(action, down);
                             if down {
                                 match action {
+                                    Action::Quit if self.cutscene.is_some() => {
+                                        if let Some(cs) = self.cutscene.as_mut() {
+                                            cs.skip(); // Esc skips the scene instead of quitting
+                                        }
+                                    }
+                                    Action::Confirm | Action::Fire1 if self.cutscene.is_some() => {
+                                        self.cutscene_click = true;
+                                        self.held.set(action, false); // the click belongs to the scene, not the game
+                                    }
                                     Action::Quit => self.finish(el),
                                     Action::ToggleStats => self.show_stats = !self.show_stats,
                                     Action::Weapon1 => self.weapon_req = 1,
@@ -996,6 +1043,25 @@ impl ApplicationHandler for App {
 }
 
 /// `--build NAME|PATH`: a path, or a bare name looked up in G's loadouts/ then saves/. Default: the full_auto loadout.
+/// What the renderer needs to draw a cutscene frame from the player's state.
+fn cutscene_frame(p: &pixbots_build::cutscene::Player) -> renderer::CutsceneFrame {
+    let scene = p.scene();
+    renderer::CutsceneFrame {
+        actors: p
+            .actors
+            .iter()
+            .filter(|a| a.visible)
+            .map(|a| {
+                let def = scene.actors.iter().find(|d| d.id == a.id);
+                renderer::CutsceneActor { pos: a.pos, flipped: a.flipped, shake: a.shake, speaking: a.speaking, colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour), scale: def.map_or(5.0, |d| d.scale) }
+            })
+            .collect(),
+        shot: p.shot.clone(),
+        elapsed: p.elapsed,
+        line: p.line.as_ref().map(|l| (l.name.clone(), l.text.clone(), l.shown, l.shown >= l.text.chars().count())),
+    }
+}
+
 fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
     let home = std::env::var("HOME").ok()?;
     let root = format!("{home}/.local/share/godot/app_userdata/Pixbots-G");
