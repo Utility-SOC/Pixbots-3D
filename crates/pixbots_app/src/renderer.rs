@@ -7,6 +7,7 @@ use glam::{Mat4, Vec3};
 use std::cell::{Cell, RefCell};
 use glow::HasContext;
 use pixbots_sim::world::{TABLE_HALF_X, TABLE_HALF_Z};
+use pixbots_sim::{MapLayout, TableRect};
 use pixbots_sim::MAX_WEAPON_RANGE;
 use crate::hud::{GameHud, Hud, HudFrame, HudTheme};
 use pixbots_build::PartMesh;
@@ -58,9 +59,23 @@ void main(){
 
 pub struct GpuPart {
     slot: BodySlot,
+    /// Which piece of an articulated leg this is (a leg is uploaded as pelvis, thigh, shin and foot), with the joint data for the hinges.
+    seg: LegSeg,
+    joints: Option<pixbots_build::LegJoints>,
+    /// Where an arm hangs from (bbox centre x, top y, centre z): the shoulder the crawl animation swings it about.
+    pivot: [f32; 3],
     vao: glow::VertexArray,
     _vbo: glow::Buffer,
     count: i32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LegSeg {
+    Whole,
+    Pelvis,
+    Thigh,
+    Shin,
+    Foot,
 }
 
 /// A bot's blocks, uploaded once (one draw call per body part).
@@ -115,6 +130,10 @@ pub struct BotDraw<'a> {
     pub drop: f32,
     /// The player's own bot (hidden in first person, shown straight in the garage view).
     pub is_player: bool,
+    /// Walk / crawl cycle from the sim: (phase, amplitude).
+    pub gait: (f32, f32),
+    /// The legs are gone: the torso lies on the table and drags itself along (arms pull, the body rocks).
+    pub toppled: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -158,6 +177,7 @@ pub struct Renderer {
     hud: Hud,
     pillars: RefCell<Vec<Pillar>>,
     extents: Cell<[f32; 2]>,
+    map: RefCell<MapLayout>,
     /// Last frame's camera, for turning a cursor position into a world ray.
     last_vp: Cell<Mat4>,
     last_eye: Cell<Vec3>,
@@ -227,7 +247,8 @@ impl Renderer {
                 u_kind: gl.get_uniform_location(prog, "uKind"),
                 u_cam: gl.get_uniform_location(prog, "uCam"),
                 hud: Hud::new(gl)?,
-                pillars: RefCell::new(pixbots_sim::pillars(1, 1)),
+                pillars: RefCell::new(MapLayout::single().pillars()),
+                map: RefCell::new(MapLayout::single()),
                 extents: Cell::new([TABLE_HALF_X, TABLE_HALF_Z]),
                 last_vp: Cell::new(Mat4::IDENTITY),
                 last_eye: Cell::new(Vec3::ZERO),
@@ -241,23 +262,69 @@ impl Renderer {
     }
 
     pub fn upload_bot(&self, gl: &glow::Context, meshes: &[PartMesh]) -> Result<GpuBot, String> {
-        let mut parts = Vec::with_capacity(meshes.len());
-        unsafe {
-            for m in meshes {
-                let vao = gl.create_vertex_array()?;
-                let vbo = gl.create_buffer()?;
-                gl.bind_vertex_array(Some(vao));
-                gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-                let bytes: &[u8] = std::slice::from_raw_parts(m.verts.as_ptr() as *const u8, m.verts.len() * std::mem::size_of::<pixbots_build::Vertex>());
-                gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STATIC_DRAW);
-                for (loc, off) in [(0u32, 0i32), (1, 12), (2, 24)] {
-                    gl.enable_vertex_attrib_array(loc);
-                    gl.vertex_attrib_pointer_f32(loc, 3, glow::FLOAT, false, 36, off);
+        let mut parts = Vec::with_capacity(meshes.len() + 6);
+        for m in meshes {
+            match m.joints {
+                Some(j) => {
+                    // An articulated leg: split its triangles by height into pelvis (above the hip, stays put), thigh, shin and foot.
+                    let mut segs: [Vec<pixbots_build::Vertex>; 4] = Default::default();
+                    for t in m.verts.chunks(3) {
+                        let y = t.iter().map(|v| v.pos[1]).sum::<f32>() / t.len() as f32;
+                        let k = if y >= j.hip { 0 } else if y >= j.knee { 1 } else if y >= j.ankle { 2 } else { 3 };
+                        segs[k].extend_from_slice(t);
+                    }
+                    for (verts, seg) in segs.into_iter().zip([LegSeg::Pelvis, LegSeg::Thigh, LegSeg::Shin, LegSeg::Foot]) {
+                        if !verts.is_empty() {
+                            parts.push(self.upload_part(gl, m.slot, seg, Some(j), &verts)?);
+                        }
+                    }
                 }
-                parts.push(GpuPart { slot: m.slot, vao, _vbo: vbo, count: m.verts.len() as i32 });
+                None => parts.push(self.upload_part(gl, m.slot, LegSeg::Whole, None, &m.verts)?),
             }
         }
         Ok(GpuBot { parts })
+    }
+
+    fn upload_part(&self, gl: &glow::Context, slot: BodySlot, seg: LegSeg, joints: Option<pixbots_build::LegJoints>, verts: &[pixbots_build::Vertex]) -> Result<GpuPart, String> {
+        unsafe {
+            let vao = gl.create_vertex_array()?;
+            let vbo = gl.create_buffer()?;
+            gl.bind_vertex_array(Some(vao));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
+            let bytes: &[u8] = std::slice::from_raw_parts(verts.as_ptr() as *const u8, verts.len() * std::mem::size_of::<pixbots_build::Vertex>());
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STATIC_DRAW);
+            for (loc, off) in [(0u32, 0i32), (1, 12), (2, 24)] {
+                gl.enable_vertex_attrib_array(loc);
+                gl.vertex_attrib_pointer_f32(loc, 3, glow::FLOAT, false, 36, off);
+            }
+            let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+            for v in verts {
+                for k in 0..3 {
+                    lo[k] = lo[k].min(v.pos[k]);
+                    hi[k] = hi[k].max(v.pos[k]);
+                }
+            }
+            let pivot = if verts.is_empty() { [0.0; 3] } else { [(lo[0] + hi[0]) * 0.5, hi[1], (lo[2] + hi[2]) * 0.5] };
+            Ok(GpuPart { slot, seg, joints, pivot, vao, _vbo: vbo, count: verts.len() as i32 })
+        }
+    }
+
+    /// Hinge chain of an articulated leg segment (hip, then knee, then ankle), each about the x axis through the joint's height.
+    fn leg_pose(part: &GpuPart, b: &BotDraw, garage: bool) -> Mat4 {
+        let Some(j) = part.joints else { return Mat4::IDENTITY };
+        if part.seg == LegSeg::Whole || part.seg == LegSeg::Pelvis || (garage && b.is_player) {
+            return Mat4::IDENTITY;
+        }
+        let (hip, knee, ankle) = pixbots_sim::gait::leg_angles(b.gait.0, b.gait.1, part.slot == BodySlot::RightLeg);
+        let hinge = |y: f32, a: f32| Mat4::from_translation(Vec3::new(0.0, y, j.pivot_z)) * Mat4::from_rotation_x(a) * Mat4::from_translation(Vec3::new(0.0, -y, -j.pivot_z));
+        let mut m = hinge(j.hip, hip);
+        if part.seg != LegSeg::Thigh {
+            m *= hinge(j.knee, knee);
+        }
+        if part.seg == LegSeg::Foot {
+            m *= hinge(j.ankle, ankle);
+        }
+        m
     }
 
     pub fn free_bot(&self, gl: &glow::Context, bot: GpuBot) {
@@ -293,12 +360,17 @@ impl Renderer {
     }
 
     /// Same, using the camera from the last drawn frame (for building the next sim command from the cursor).
+    /// The camera position of the last drawn frame (sent to the sim so aim rays start there).
+    pub fn eye(&self) -> Vec3 {
+        self.last_eye.get()
+    }
+
     pub fn cursor_dir(&self, px: [f32; 2], size: (u32, u32)) -> Vec3 {
         self.cursor_dir_for(px, (size.0 as f32, size.1 as f32), &self.last_vp.get(), self.last_eye.get())
     }
 
     /// One full scene pass (clear, floor, pillars, the bot) with the given view-projection; used for the main view and the zoom window.
-    fn draw_scene(&self, gl: &glow::Context, vp: &Mat4, eye: Vec3, bots: &[BotDraw], hide_first: bool, garage: bool, shots: &[Shot], fx: &Effects, extents: [f32; 2]) {
+    fn draw_scene(&self, gl: &glow::Context, vp: &Mat4, eye: Vec3, bots: &[BotDraw], hide_first: bool, garage: bool, snap: &Snapshot, fx: &Effects, rects: &[TableRect]) {
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
@@ -310,16 +382,11 @@ impl Renderer {
             gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
 
             // The tables: each 8 ft x 4 ft (975 x 488 m), neoprene-mat green-grey with a 20 m grid, pushed together with a visible seam over a
-            // dark underlay (a 1 x 1 map is a single table).
-            let (tx, tz) = ((extents[0] / TABLE_HALF_X).round().max(1.0) as i32, (extents[1] / TABLE_HALF_Z).round().max(1.0) as i32);
-            self.draw_box(gl, Mat4::from_translation(Vec3::new(0.0, -1.3, 0.0)) * Mat4::from_scale(Vec3::new(extents[0] * 2.0 + 4.0, 1.0, extents[1] * 2.0 + 4.0)), [0.16, 0.18, 0.20], 0);
-            for ix in 0..tx {
-                for iz in 0..tz {
-                    let cx = (ix as f32 - (tx - 1) as f32 * 0.5) * TABLE_HALF_X * 2.0;
-                    let cz = (iz as f32 - (tz - 1) as f32 * 0.5) * TABLE_HALF_Z * 2.0;
-                    let floor = Mat4::from_translation(Vec3::new(cx, -0.5, cz)) * Mat4::from_scale(Vec3::new(TABLE_HALF_X * 2.0 - 1.2, 1.0, TABLE_HALF_Z * 2.0 - 1.2));
-                    self.draw_box(gl, floor, [0.50, 0.58, 0.55], 1);
-                }
+            // dark underlay. Each rectangle has its own centre and yaw, so a table can be turned onto the end of the others (an L).
+            for r in rects {
+                let at = |y: f32, grow: f32| Mat4::from_translation(Vec3::new(r.centre[0], y, r.centre[1])) * Mat4::from_rotation_y(-r.yaw) * Mat4::from_scale(Vec3::new(r.half[0] * 2.0 + grow, 1.0, r.half[1] * 2.0 + grow));
+                self.draw_box(gl, at(-1.3, 4.0), [0.16, 0.18, 0.20], 0);
+                self.draw_box(gl, at(-0.5, -1.2), [0.50, 0.58, 0.55], 1);
             }
 
             // Pillars: scale references and the shot-blocking obstacles (layout shared with the sim); distance-culled.
@@ -347,7 +414,23 @@ impl Renderer {
                 gl.uniform_3_f32(self.u_color.as_ref(), tint[0], tint[1], tint[2]);
                 gl.uniform_1_i32(self.u_kind.as_ref(), 2);
                 for part in &b.gpu.parts {
-                    let model = if part.slot.is_leg() { legs } else { torso };
+                    let crawling = b.toppled && !(garage && b.is_player);
+                    let model = if part.slot.is_leg() {
+                        legs * Self::leg_pose(part, b, garage)
+                    } else if crawling {
+                        // dragging itself along: the body rocks, and the arms reach ahead and pull, alternately (same phase the sim steps)
+                        let rock = Mat4::from_translation(Vec3::new(0.0, 0.5 * b.gait.1 * (b.gait.0 * 2.0).sin(), 0.0));
+                        match part.slot {
+                            BodySlot::LeftArm | BodySlot::RightArm => {
+                                let a = pixbots_sim::gait::crawl_arm_angle(b.gait.0, b.gait.1, part.slot == BodySlot::RightArm);
+                                let p = Vec3::from(part.pivot);
+                                torso * rock * Mat4::from_translation(p) * Mat4::from_rotation_x(a) * Mat4::from_translation(-p)
+                            }
+                            _ => torso * rock,
+                        }
+                    } else {
+                        torso
+                    };
                     gl.bind_vertex_array(Some(part.vao));
                     gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
                     gl.draw_arrays(glow::TRIANGLES, 0, part.count);
@@ -359,7 +442,8 @@ impl Renderer {
             gl.bind_vertex_array(Some(self.vao));
             let fx_cull2 = VIEW_DISTANCE * VIEW_DISTANCE;
             let near = |p: [f32; 3]| (p[0] - eye.x).powi(2) + (p[1] - eye.y).powi(2) + (p[2] - eye.z).powi(2) <= fx_cull2;
-            for sh in shots {
+            let time = snap.tick as f32 / pixbots_sim::TICK_HZ as f32;
+            for sh in &snap.shots {
                 if !near(sh.pos) {
                     continue;
                 }
@@ -368,10 +452,70 @@ impl Renderer {
                 if dir == Vec3::ZERO {
                     continue;
                 }
-                let len = 14.0;
-                let centre = Vec3::from(sh.pos) - dir * (len * 0.5);
-                let m = Mat4::from_translation(centre) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(0.45, 0.45, len));
-                self.draw_box(gl, m, [1.0, 0.86, 0.45], 3);
+                let pos = Vec3::from(sh.pos);
+                let spin = |t: f32| Mat4::from_rotation_y(time * t) * Mat4::from_rotation_x(time * t * 0.7);
+                match sh.kind {
+                    // vortex: a dark violet core in a spinning shell, with motes orbiting it
+                    1 => {
+                        self.draw_box(gl, Mat4::from_translation(pos) * spin(6.0) * Mat4::from_scale(Vec3::splat(3.4)), [0.10, 0.04, 0.22], 3);
+                        self.draw_box(gl, Mat4::from_translation(pos) * spin(-9.0) * Mat4::from_scale(Vec3::splat(5.4)), [0.55, 0.35, 1.0], 0);
+                        for n in 0..4 {
+                            let a = time * 7.0 + n as f32 * std::f32::consts::FRAC_PI_2;
+                            self.draw_box(gl, Mat4::from_translation(pos + Vec3::new(a.cos() * 5.0, (a * 1.3).sin() * 2.0, a.sin() * 5.0)) * Mat4::from_scale(Vec3::splat(1.1)), [0.75, 0.6, 1.0], 3);
+                        }
+                    }
+                    // explosive: a fat orange shell with a short tail
+                    2 => {
+                        let len = 12.0;
+                        let m = Mat4::from_translation(pos - dir * (len * 0.5)) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(2.2, 2.2, len));
+                        self.draw_box(gl, m, [1.0, 0.50, 0.12], 3);
+                        self.draw_box(gl, Mat4::from_translation(pos) * Mat4::from_scale(Vec3::splat(3.0)), [1.0, 0.85, 0.45], 3);
+                    }
+                    // nuclear: a big pale-green warhead core with a pulsing halo
+                    3 => {
+                        let pulse = 1.0 + 0.15 * (time * 14.0).sin();
+                        self.draw_box(gl, Mat4::from_translation(pos) * spin(3.0) * Mat4::from_scale(Vec3::splat(9.0 * pulse)), [0.72, 1.0, 0.55], 3);
+                        self.draw_box(gl, Mat4::from_translation(pos) * spin(-2.0) * Mat4::from_scale(Vec3::splat(5.0)), [1.0, 1.0, 0.95], 3);
+                        let len = 30.0;
+                        let m = Mat4::from_translation(pos - dir * (len * 0.5 + 4.0)) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(3.0, 3.0, len));
+                        self.draw_box(gl, m, [0.45, 0.85, 0.35], 3);
+                    }
+                    _ => {
+                        let len = 14.0;
+                        let centre = pos - dir * (len * 0.5);
+                        let m = Mat4::from_translation(centre) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(0.45, 0.45, len));
+                        self.draw_box(gl, m, [1.0, 0.86, 0.45], 3);
+                    }
+                }
+            }
+            // Standing vortices: a dark core, and motes spiralling in and round.
+            for f in &snap.fields {
+                if !near(f.pos) {
+                    continue;
+                }
+                let c = Vec3::from(f.pos);
+                let fade = (f.ttl / 0.6).clamp(0.0, 1.0);
+                let spin = |t: f32| Mat4::from_rotation_y(time * t) * Mat4::from_rotation_z(time * t * 0.6);
+                self.draw_box(gl, Mat4::from_translation(c) * spin(2.0) * Mat4::from_scale(Vec3::splat(f.radius * 0.16 * fade)), [0.06, 0.02, 0.14], 3);
+                self.draw_box(gl, Mat4::from_translation(c) * spin(-1.3) * Mat4::from_scale(Vec3::splat(f.radius * 0.26 * fade)), [0.40, 0.25, 0.80], 0);
+                for n in 0..18u32 {
+                    let k = n as f32 / 18.0;
+                    let a = time * (1.6 + 1.4 * ((n * 7) % 5) as f32 / 5.0) + k * std::f32::consts::TAU * 3.0;
+                    let r = f.radius * (0.3 + 0.7 * ((n * 11) % 18) as f32 / 18.0) * fade;
+                    let y = ((n * 5) % 9) as f32 - 4.0;
+                    self.draw_box(gl, Mat4::from_translation(c + Vec3::new(a.cos() * r, y * 1.6, a.sin() * r)) * spin(5.0) * Mat4::from_scale(Vec3::splat(1.8 * fade)), [0.65, 0.45, 1.0], 3);
+                }
+            }
+            // Blasts: an expanding shell (three crossed cubes read as a sphere) fading from white through orange to dark.
+            for b in fx.blasts.iter().filter(|b| near(b.pos)) {
+                let t = (b.age / b.life).clamp(0.0, 1.0);
+                let e = 1.0 - (1.0 - t) * (1.0 - t);
+                let r = b.radius * (0.15 + 0.85 * e);
+                let col = if t < 0.25 { [1.0, 0.95, 0.8] } else { let u = (t - 0.25) / 0.75; [1.0 - 0.7 * u, 0.55 - 0.45 * u, 0.15 - 0.1 * u] };
+                for (k, ang) in [0.0f32, 0.6, 1.2].iter().enumerate() {
+                    let rot = Mat4::from_rotation_y(*ang) * Mat4::from_rotation_x(*ang * 0.8) * Mat4::from_rotation_z(k as f32 * 0.5);
+                    self.draw_box(gl, Mat4::from_translation(Vec3::from(b.pos)) * rot * Mat4::from_scale(Vec3::splat(r * 1.15)), col, 3);
+                }
             }
             for f in fx.flashes.iter().filter(|f| near(f.pos)) {
                 let sc = f.size * Effects::flash_scale(f);
@@ -391,12 +535,12 @@ impl Renderer {
     pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bots: &[BotDraw], view_mode: View, hud_on: bool, zoom: f32, magnification: f32, theme: HudTheme, cruise: bool, fx: &Effects, cursor: Option<[f32; 2]>) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let Some(m) = snap.mechs.first() else { return };
-        if self.extents.get() != snap.extents {
-            // The map changed size: rebuild the pillar grid from the layout (tables are TABLE_HALF_X x TABLE_HALF_Z each).
-            self.extents.set(snap.extents);
-            let (tx, tz) = ((snap.extents[0] / TABLE_HALF_X).round().max(1.0) as u32, (snap.extents[1] / TABLE_HALF_Z).round().max(1.0) as u32);
-            *self.pillars.borrow_mut() = pixbots_sim::pillars(tx, tz);
+        if *self.map.borrow() != snap.map {
+            // The map changed: rebuild the pillar lattice from the table rectangles.
+            *self.pillars.borrow_mut() = snap.map.pillars();
+            *self.map.borrow_mut() = snap.map.clone();
         }
+        self.extents.set(snap.extents);
         let far = Self::far_plane(snap.extents);
         let pos = Vec3::new(m.pos[0], m.pos[1], m.pos[2]);
         let (torso_yaw, leg_yaw) = match view_mode {
@@ -441,7 +585,7 @@ impl Renderer {
         let first_person = matches!(view_mode, View::Drive { cam } if cam.is_first_person());
         self.last_vp.set(vp);
         self.last_eye.set(eye);
-        self.draw_scene(gl, &vp, eye, bots, first_person, matches!(view_mode, View::Garage { .. }), &snap.shots, fx, snap.extents);
+        self.draw_scene(gl, &vp, eye, bots, first_person, matches!(view_mode, View::Garage { .. }), snap, fx, &snap.map.rects);
 
         let (w, h) = (size.0 as f32, size.1 as f32);
         let project = |p: Vec3| -> Option<[f32; 2]> {
@@ -452,10 +596,12 @@ impl Renderer {
             let (nx, ny) = (c.x / c.w, c.y / c.w);
             Some([(nx * 0.5 + 0.5) * w, (1.0 - (ny * 0.5 + 0.5)) * h])
         };
+        const RETICLE_RANGE: f32 = 400.0; // any distance gives the same pixel; far keeps it inside the far plane's reach
         const RANGE: f32 = 220.0; // metres ahead where the reticle is drawn until real targets set the range
         let chest = pos + Vec3::new(0.0, 12.0, 0.0);
-        // The reticle sits where the shots converge: the sim's aim range (what the aim ray hits), at any distance.
-        let ahead = |yaw: f32, pitch: f32| chest + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * m.aim_range;
+        // The reticle is where the aim points on screen. The sim's aim ray starts at the camera (this eye), so every point along it lands on
+        // the same pixel: nothing the ray hits, near or far, moves the reticle, and the shots converge exactly under it.
+        let ahead = |yaw: f32, pitch: f32| eye + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * RETICLE_RANGE;
         // In-situ zoom (MechWarrior style): hold right mouse and a framed lens opens right over the aim point, showing a magnified
         // view of what is under the reticle. Same camera position, narrower field of view, looking at the aim point; the rest of the
         // screen is unchanged. A second scene pass into a scissored viewport.
@@ -483,7 +629,7 @@ impl Renderer {
                     gl.scissor(vx, vy, iw as i32, ih as i32);
                     gl.viewport(vx, vy, iw as i32, ih as i32);
                 }
-                self.draw_scene(gl, &ivp, eye, bots, first_person, matches!(view_mode, View::Garage { .. }), &snap.shots, fx, snap.extents);
+                self.draw_scene(gl, &ivp, eye, bots, first_person, matches!(view_mode, View::Garage { .. }), snap, fx, &snap.map.rects);
                 unsafe {
                     gl.disable(glow::SCISSOR_TEST);
                     gl.viewport(0, 0, size.0 as i32, size.1 as i32);
@@ -501,6 +647,7 @@ impl Renderer {
             zoom,
             inset,
             theme,
+            weapon: Some(m.weapon as usize),
             game: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {
                 Some(GameHud { wave: snap.game.wave, enemies: snap.game.enemies_left, score: snap.game.score, integrity: m.integrity })
             } else {

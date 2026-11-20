@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -71,6 +71,10 @@ struct Args {
     optics: pixbots3d_core::OpticsTier,
     wave: bool,
     tables: (u32, u32),
+    /// Use the L-shaped map (two tables side by side and one turned onto the end) instead of a grid.
+    map_l: bool,
+    /// Enemies in every wave (demo default 1); 0 restores the growing waves.
+    enemies: usize,
     burst: u32,
     span: u32,
     free: Option<[f32; 3]>,
@@ -81,7 +85,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -103,6 +107,8 @@ fn parse_args() -> Args {
             "--topple" => a.topple = true,
             "--look-enemy" => a.look_enemy = true,
             "--optics" => a.optics = it.next().as_deref().and_then(pixbots3d_core::OpticsTier::parse).unwrap_or_default(),
+            "--map" => a.map_l = it.next().is_some_and(|m| m.eq_ignore_ascii_case("l")),
+            "--enemies" => a.enemies = it.next().and_then(|x| x.parse().ok()).unwrap_or(1),
             "--tables" => {
                 let v = it.next().unwrap_or_default();
                 let mut p = v.split(['x', 'X']);
@@ -267,6 +273,8 @@ struct App {
     started: Instant,
     stats: FrameStats,
     last_snap: Option<pixbots_sim::Snapshot>,
+    /// Weapon chosen with the number keys, sent with the next command (0 = none pending).
+    weapon_req: u8,
     shot_fbo: Option<glow::Framebuffer>,
     shot_fbo_size: (u32, u32),
     last_title: Instant,
@@ -287,13 +295,15 @@ impl App {
         let start_fire = args.fire;
         let start_jet = args.jet;
         let start_optics = args.optics;
-        let start_tables = args.tables;
+        let (start_tables, map_l, enemies) = (args.tables, args.map_l, args.enemies);
         let start_aim_pitch = args.aim_pitch;
         let start_free = args.free;
         let (enemy_builds, templates) = load_enemies();
         let game_enabled = !templates.is_empty();
         let world = {
-            let mut w = World::with_layout(1, 1, pixbots_sim::MapLayout::new(start_tables.0, start_tables.1));
+            let mut w = World::with_layout(1, 1, if map_l { pixbots_sim::MapLayout::l_shape() } else { pixbots_sim::MapLayout::grid(start_tables.0, start_tables.1) });
+            w.set_weapon(0, pixbots_sim::WeaponSpec::DEMO);
+            w.set_fixed_enemies(if enemies == 0 { None } else { Some(enemies) });
             if let Some(b) = &build {
                 let chassis = pixbots_build::Chassis::standard();
                 let mass = pixbots_build::bot_mass(b, &chassis) as f32;
@@ -369,6 +379,7 @@ impl App {
             started: Instant::now(),
             stats: FrameStats::new(warmup),
             last_snap: None,
+            weapon_req: 0,
             shot_fbo: None,
             shot_fbo_size: (0, 0),
             last_title: Instant::now(),
@@ -519,6 +530,15 @@ impl App {
                 }
             }
         }
+        // The camera's position relative to the bot (cm): aim rays start there, so the on-screen reticle and the shots agree.
+        let eye = match (self.gl.as_ref(), self.last_snap.as_ref().and_then(|s| s.mechs.first())) {
+            (Some(g), Some(m)) if !self.freecam && !self.in_garage() => {
+                let e = g.scene.eye();
+                let cm = |v: f32| (v * 100.0).clamp(-32_000.0, 32_000.0) as i16;
+                [cm(e.x - m.pos[0]), cm(e.y - m.pos[1]), cm(e.z - m.pos[2])]
+            }
+            _ => [0; 3],
+        };
         self.mouse_dx = 0.0;
         self.mouse_dy = 0.0;
         PlayerCommand {
@@ -531,6 +551,8 @@ impl App {
             torso_turn: torso,
             torso_pitch: pitch,
             buttons,
+            weapon: std::mem::take(&mut self.weapon_req),
+            eye,
         }
     }
 
@@ -637,6 +659,7 @@ impl App {
         if let Some(n) = self.client.latest_snapshot() {
             self.last_snap = Some(n);
         }
+
         let snap = self.last_snap.clone();
 
         self.sync_views();
@@ -673,7 +696,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0 }))).collect();
+                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled }))).collect();
                     g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on, self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
@@ -812,6 +835,10 @@ impl ApplicationHandler for App {
                                 match action {
                                     Action::Quit => self.finish(el),
                                     Action::ToggleStats => self.show_stats = !self.show_stats,
+                                    Action::Weapon1 => self.weapon_req = 1,
+                                    Action::Weapon2 => self.weapon_req = 2,
+                                    Action::Weapon3 => self.weapon_req = 3,
+                                    Action::Weapon4 => self.weapon_req = 4,
                                     Action::ToggleGarage => self.garage = !self.garage,
                                     Action::SensUp | Action::SensDown => {
                                         let f = if action == Action::SensUp { 1.25 } else { 0.8 };

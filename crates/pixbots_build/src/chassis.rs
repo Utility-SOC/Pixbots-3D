@@ -31,11 +31,14 @@ pub struct Style {
     pub chest: bool,
     /// Pelvis block joining the legs to the torso so the hips are not thin columns.
     pub pelvis: bool,
+    /// Legs read as legs: the shank is stretched by this many rows, the top row (thigh) and bottom row (foot, with a toe) are filled out,
+    /// and the legs are not box-filled. 0 = off (legs are filled boxes as before).
+    pub leg_stretch: i32,
 }
 
 impl Style {
     pub fn standard() -> Style {
-        Style { hip_rise: 1, torso_core: 1, fill_limbs: true, shoulder_top: true, chest: true, pelvis: true }
+        Style { hip_rise: 1, torso_core: 1, fill_limbs: true, shoulder_top: true, chest: true, pelvis: true, leg_stretch: 2 }
     }
 }
 
