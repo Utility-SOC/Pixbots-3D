@@ -7,7 +7,7 @@ Nothing was blocked by tooling. Everything below is either not attempted or deli
 - **Real garage editing** (place, move, rotate, inventory, shop): blocked on the UI choice (egui or the stroke font). The egui dependency check passed (`docs/EGUI_SPIKE.md`).
 - **Sound:** no audio exists in the engine; several ideas in `DREAM_GAME.md` wait on it.
 - **Tracks:** a design note only (`docs/TRACKS.md`).
-- **Arms' hit boxes while crawling:** only the legs' hit boxes follow their animation. Arms swing visually when the bot crawls but their hit cubes stay at rest.
+- Arm hit boxes while crawling: done after all (`ArmRig`).
 - **A dungeon-style room** (walls and ceiling of stone for the dungeon and gothic themes): the shop is the only room.
 - **Black Market banter and Frank's telemetry tips:** designed in `docs/FRANK.md`, not built.
 

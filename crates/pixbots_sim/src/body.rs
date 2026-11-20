@@ -56,10 +56,22 @@ pub const SEG_THIGH: u8 = 1;
 pub const SEG_SHIN: u8 = 2;
 pub const SEG_FOOT: u8 = 3;
 
+/// The arms, for the crawl: which cells belong to the left and right arm and where each hangs from (bot-local metres), so the hit cubes can
+/// swing with the arm while the bot drags itself along.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ArmRig {
+    pub shoulder_y: f32,
+    /// Hinge z of the left and right arm.
+    pub pivot_z: [f32; 2],
+    pub left: Vec<Cell>,
+    pub right: Vec<Cell>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BodySpec {
     pub cubes: Vec<CubeSpec>,
     pub rig: Option<LegRig>,
+    pub arms: Option<ArmRig>,
 }
 
 #[derive(Clone, Debug)]
@@ -74,6 +86,8 @@ struct Cube {
     /// Leg articulation class: segment (SEG_*) and side (0 left, 1 right); see `LegRig`.
     seg: u8,
     side: u8,
+    /// 0 = not an arm, 1 = left arm, 2 = right arm.
+    arm: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -93,6 +107,7 @@ pub struct Body {
     toppled: bool,
     drop: f32,
     rig: Option<LegRig>,
+    arms: Option<ArmRig>,
 }
 
 /// What one hit did to the structure.
@@ -138,7 +153,8 @@ impl Body {
                 seg = if y >= r.hip { SEG_FIXED } else if y >= r.knee { SEG_THIGH } else if y >= r.ankle { SEG_SHIN } else { SEG_FOOT };
                 side = (c.cell[0] > r.left_max_x) as u8;
             }
-            cubes.push(Cube { cell: c.cell, group: c.group, hp: c.hp, max_hp: c.hp, core: c.core, head: c.head, alive: true, seg, side });
+            let arm = spec.arms.as_ref().map_or(0, |a| if a.left.contains(&c.cell) { 1 } else if a.right.contains(&c.cell) { 2 } else { 0 });
+            cubes.push(Cube { cell: c.cell, group: c.group, hp: c.hp, max_hp: c.hp, core: c.core, head: c.head, alive: true, seg, side, arm });
         }
         Body {
             alive: cubes.len(),
@@ -156,7 +172,12 @@ impl Body {
             toppled: false,
             drop: 0.0,
             rig: spec.rig,
+            arms: spec.arms.clone(),
         }
+    }
+
+    pub fn arm_rig(&self) -> Option<&ArmRig> {
+        self.arms.as_ref()
     }
 
     pub fn rig(&self) -> Option<LegRig> {
@@ -221,6 +242,16 @@ impl Body {
     /// First living cube along the bot-local segment p0 -> p1 for one group: (cube index, entry parameter t in 0..=1).
     pub fn sweep(&self, group: u8, p0: [f32; 3], p1: [f32; 3]) -> Option<(usize, f32)> {
         self.sweep_where(group, p0, p1, |_| true)
+    }
+
+    /// Sweep the torso group's cubes that are not part of an arm (used while the arms are drawn swinging).
+    pub fn sweep_torso_without_arms(&self, p0: [f32; 3], p1: [f32; 3]) -> Option<(usize, f32)> {
+        self.sweep_where(GROUP_TORSO, p0, p1, |c| c.arm == 0)
+    }
+
+    /// Sweep one arm's cubes (`side` 0 = left, 1 = right) at rest positions.
+    pub fn sweep_arm(&self, side: u8, p0: [f32; 3], p1: [f32; 3]) -> Option<(usize, f32)> {
+        self.sweep_where(GROUP_TORSO, p0, p1, |c| c.arm == side + 1)
     }
 
     /// The same sweep restricted to one articulated leg segment (`side` is ignored for the fixed segment).
@@ -354,6 +385,7 @@ mod tests {
                 CubeSpec { cell: [4, 0, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false },
             ],
             rig: None,
+            arms: None,
         })
     }
 
@@ -412,6 +444,7 @@ mod tests {
                 cube([2, 3, 0], GROUP_TORSO, 40.0, false, false), // arm
             ],
             rig: None,
+            arms: None,
         })
     }
 
