@@ -349,15 +349,6 @@ fn h3(c: Cell, k: u32) -> u32 {
 }
 
 /// Small panels, vents and bolts on the exposed faces of structural cubes (deterministic per cell).
-/// Four round-ish studs on an exposed top face (a little lighter than the cube).
-fn studs(out: &mut Vec<Vertex>, centre: [f32; 3], base: [f32; 3]) {
-    let col = [(base[0] * 1.08).min(1.0), (base[1] * 1.08).min(1.0), (base[2] * 1.08).min(1.0)];
-    let y = centre[1] + HEX_FLAT * 0.5 - 0.02 + 0.14;
-    for (sx, sz) in [(-0.5f32, -0.5f32), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)] {
-        cuboid(out, [centre[0] + sx, y, centre[2] + sz], [0.62, 0.28, 0.62], col);
-    }
-}
-
 /// A pin hole (a Technic-ish socket: a pale ring and a dark centre) on some exposed side faces.
 fn pin_holes(out: &mut Vec<Vertex>, centre: [f32; 3], cell: Cell, occupied: &std::collections::HashSet<Cell>, base: [f32; 3]) {
     for (axis, sign) in [(0usize, -1i32), (0, 1), (2, -1), (2, 1)] {
@@ -769,7 +760,7 @@ fn rarity_color(r: u8) -> Option<[f32; 3]> {
 }
 
 /// What each module looks like, built from small boxes on the cube's best exposed face. Looks are visual only (the rules never
-/// read this); a later cosmetic "set" can swap these per theme. Unknown tile types get a neutral category stud.
+/// read this); a later cosmetic "set" can swap these per theme. Unknown tile types get a neutral category marker.
 fn module_details(out: &mut Vec<Vertex>, p: [f32; 3], cell: Cell, t: &Tile, occupied: &std::collections::HashSet<Cell>) {
     // Prefer the top, then sides, then bottom: the first exposed face.
     let order: [(usize, i32); 6] = [(1, 1), (0, 1), (0, -1), (2, 1), (2, -1), (1, -1)];
@@ -833,7 +824,7 @@ fn module_details(out: &mut Vec<Vertex>, p: [f32; 3], cell: Cell, t: &Tile, occu
     } else {
         fb([0.0, 0.0], [0.7, 0.7], 0.25, steel);
     }
-    // Rarity trim: corner studs (none for Common).
+    // Rarity trim: corner pips (none for Common).
     if let Some(col) = rarity_color(t.rarity) {
         for (u, v) in [(-0.82, -0.82), (0.82, -0.82), (-0.82, 0.82), (0.82, 0.82)] {
             fb([u, v], [0.2, 0.2], 0.12 + 0.03 * t.rarity as f32, col);
@@ -941,7 +932,6 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                     cuboid_faces(&mut verts, p, [inset, inset, inset], base, ex);
                     match style.look {
                         crate::chassis::Look::Plain => greeble(&mut verts, p, *c, &occupied),
-                        crate::chassis::Look::Studs if ex[4] => studs(&mut verts, p, base),
                         crate::chassis::Look::PinHoles => pin_holes(&mut verts, p, *c, &occupied, base),
                         _ => {}
                     }

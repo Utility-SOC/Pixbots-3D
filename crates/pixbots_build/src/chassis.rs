@@ -62,8 +62,6 @@ pub enum HeadKind {
 pub enum Look {
     /// Greebles on exposed faces (the original look).
     Plain,
-    /// Round-ish studs on every exposed top face.
-    Studs,
     /// Smooth plates with pin holes on exposed sides.
     PinHoles,
     /// Chunky matte clay: wide seams, no detail.

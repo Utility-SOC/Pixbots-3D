@@ -109,7 +109,6 @@ pub fn by_id(id: &str) -> Option<Shape> {
 pub fn parse_look(s: &str) -> Option<Look> {
     Some(match s.to_ascii_lowercase().as_str() {
         "plain" | "l0" => Look::Plain,
-        "studs" | "l1" => Look::Studs,
         "pins" | "pinholes" | "l2" => Look::PinHoles,
         "clay" | "l3" => Look::Clay,
         _ => return None,
@@ -119,7 +118,6 @@ pub fn parse_look(s: &str) -> Option<Look> {
 pub fn look_id(l: Look) -> &'static str {
     match l {
         Look::Plain => "L0",
-        Look::Studs => "L1",
         Look::PinHoles => "L2",
         Look::Clay => "L3",
     }
@@ -185,7 +183,7 @@ mod tests {
         assert_eq!(ids.len(), all().len());
         assert!(by_id("KNIGHT").is_some() && by_id("nope").is_none());
         assert_eq!(Chassis::shaped("nope", Look::Plain).name, "standard");
-        assert_eq!(parse_look("l1"), Some(Look::Studs));
+        assert_eq!(parse_look("l1"), None, "the stud look was removed");
     }
 
     /// Every shape keeps the rules the earlier play-tests set: one solid piece, arms clear of the legs, a stance narrower than the
@@ -197,7 +195,7 @@ mod tests {
             return;
         }
         for shape in all() {
-            for look in [Look::Plain, Look::Studs, Look::PinHoles, Look::Clay] {
+            for look in [Look::Plain, Look::PinHoles, Look::Clay] {
                 let ch = Chassis::shaped(shape.id, look);
                 for (name, b) in &all_builds {
                     let (placed, occupied) = fold_layout(b, &ch.style);
