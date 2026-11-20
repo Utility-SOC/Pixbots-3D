@@ -33,4 +33,21 @@ Frame times on the HD 4000 (p95, 6 s run, 1 enemy): mat/none 4.3 ms, city/shop 5
 - Posters and shelving are simple boxes and panels. Real poster art and a shop sign with text need the stroke font's lowercase work (stage 5).
 - Dungeon and gothic have no walls or ceilings of their own (the room is separate). A "dungeon box" room could be an R4.
 
+## Garage roll (stage 3) - `review/garage/`
+`roll_default_build.png` shows the plates rolling up into the mech at six points (u = 0.25 to 1); `unrolled_auto_vs_myth80.png` shows the flat layout for the small and the huge stock build. Try it: `--garage --garage-u 0.5` holds a point; without `--garage-u`, Tab and Enter play the 1.6 s animation both ways.
+Choices to react to: plates are hexagonal prisms coloured by tile category; cubes hop 7 m and make one full tumble on the way; the roll goes centre hex first, outer hexes last; parts lie in rows (arms with the torso between, then legs, then head and backpack).
+
+## Shapes and looks (stage 4) - `review/shapes/`
+| ID | Flag | Notes |
+|---|---|---|
+| S0 | `--shape standard` | Today's grey frame |
+| S1 | `--shape knight` | Tall white hero, blue legs, red V-fin |
+| S2 | `--shape grunt` | Stocky green with a big shoulder block |
+| S3 | `--shape hulk` | Hunched orange heavy (cannot be toppled by one hit) |
+| S4 | `--shape titan` | Towering dark red, block head |
+| S5 | `--shape skirmisher` | Lean yellow and black, horns |
+| S6 | `--shape brawler` | Squat olive, wide helm |
+| S7 | `--shape nova` | Purple and teal, wide stance, crest |
+Looks: L0 `--look plain`, L1 `studs`, L2 `pins`, L3 `clay`. Sheets: `shape_<id>.png` (three angles, studs), `looks_matrix_L0_L1_L2_L3.png` (knight, hulk, nova x the four looks). Details and open questions: `docs/VOXELBOTS.md`.
+
 See also: `docs/DREAM_GAME.md` (complaints turned into design ideas), `docs/WISHLIST.md` (the queue).
