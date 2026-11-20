@@ -686,6 +686,141 @@ fn shelving_at(m: &mut Mesh, len: f32, seed: i32, inset: f32) {
     m.v.extend(local.v);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Cutscene stage: the shop counter (a diorama set), and a toy-brick figure for the people in it. Units here are small (a figure is 44
+// units tall), unrelated to the table's game metres; the cutscene camera is its own world.
+
+/// The shop behind the counter: a wood floor, the back wall with slatwall cards and shelving, the counter with a register, a dice tower and the cat,
+/// a drop ceiling with fluorescent panels, and neon signs. Everything faces +Z toward the camera.
+pub fn build_shop_counter_set() -> Mesh {
+    let mut m = Mesh::new();
+    m.place([0.0; 3], 0.0);
+    let wood = [0.55, 0.40, 0.26];
+    m.cuboid([0.0, -2.0, -20.0], [420.0, 4.0, 220.0], wood); // floor
+    for k in 0..14 {
+        m.cuboid([-190.0 + k as f32 * 30.0, 0.05, -20.0], [0.6, 0.1, 220.0], scale(wood, 0.8)); // floorboards
+    }
+    // back wall: a blue band and pale upper wall
+    m.cuboid([0.0, 70.0, -92.0], [420.0, 150.0, 4.0], [0.86, 0.84, 0.78]);
+    m.cuboid([0.0, 24.0, -89.6], [420.0, 48.0, 1.0], [0.20, 0.34, 0.62]);
+    // slatwall hung with blister-pack cards in the saturated box colours
+    m.cuboid([-60.0, 72.0, -89.0], [140.0, 52.0, 1.0], [0.62, 0.64, 0.68]);
+    for r in 0..4 {
+        for c in 0..12 {
+            let h = hash(r, c, 31);
+            m.cuboid([-118.0 + c as f32 * 11.4, 56.0 + r as f32 * 12.0, -88.0], [8.6, 10.5, 0.8], BOX_COLOURS[(h * 9.0) as usize % 9]);
+            m.cuboid([-118.0 + c as f32 * 11.4, 56.0 + r as f32 * 12.0, -87.5], [6.0, 2.4, 0.5], [0.95, 0.93, 0.85]);
+        }
+    }
+    // shelving to the right, scaled down to this stage
+    m.place([60.0, 0.0, -84.0], 0.0);
+    let mut sh = Mesh::new();
+    sh.place([60.0, 0.0, -84.0], 0.0);
+    shelving_small(&mut sh, 110.0, 5);
+    m.v.extend(sh.v);
+    m.place([0.0; 3], 0.0);
+    // posters
+    poster(&mut m, [-150.0, 80.0, -87.0], 26.0, 38.0, 3);
+    poster(&mut m, [150.0, 84.0, -87.0], 24.0, 34.0, 4);
+    // neon signs (emissive)
+    m.cuboid([-110.0, 112.0, -88.0], [64.0, 9.0, 1.5], glow([1.0, 0.3, 0.28]));
+    m.cuboid([40.0, 114.0, -88.0], [88.0, 7.0, 1.5], glow([0.25, 0.9, 1.0]));
+    // counter: a wooden body with a glass-topped display and a front panel
+    m.cuboid([0.0, 13.0, -22.0], [190.0, 26.0, 26.0], [0.46, 0.33, 0.21]);
+    m.cuboid([0.0, 27.0, -22.0], [194.0, 2.4, 30.0], [0.70, 0.56, 0.38]);
+    m.cuboid([-40.0, 20.0, -8.7], [100.0, 14.0, 0.6], [0.60, 0.78, 0.88]); // the glass case front
+    for k in 0..9 {
+        m.cuboid([-82.0 + k as f32 * 10.5, 18.0, -14.0], [8.0, 9.0, 5.0], BOX_COLOURS[(hash(k, 5, 8) * 9.0) as usize % 9]); // boxes in the case
+    }
+    // register
+    m.cuboid([62.0, 33.0, -24.0], [22.0, 8.0, 14.0], [0.30, 0.31, 0.34]);
+    m.cuboid([62.0, 40.0, -26.0], [14.0, 8.0, 1.6], [0.06, 0.10, 0.14]);
+    m.cuboid([62.0, 40.0, -25.0], [11.0, 5.5, 0.4], glow([0.35, 0.95, 0.65]));
+    // dice tower: stacked dice
+    for (k, c) in [[0.85, 0.12, 0.12], [0.14, 0.30, 0.85], [0.95, 0.95, 0.90], [0.12, 0.60, 0.30]].iter().enumerate() {
+        m.cuboid_yaw([92.0 + (k as f32 * 0.6).sin() * 1.5, 31.0 + k as f32 * 7.5, -22.0], [7.0, 7.0, 7.0], k as f32 * 0.5, *c);
+    }
+    // the cat: an orange loaf on the counter, with a head, ears, a tail and stripes
+    let (cx, cy, cz) = (-78.0, 32.0, -20.0);
+    m.cuboid([cx, cy, cz], [20.0, 9.0, 9.0], [0.90, 0.52, 0.16]);
+    m.cuboid([cx + 12.0, cy + 3.0, cz + 0.5], [8.0, 8.0, 8.0], [0.92, 0.55, 0.18]);
+    m.frustum([cx + 10.5, cy + 7.0, cz - 2.2], [1.2, 1.2], [0.0, 0.0], 3.0, 0.0, [0.92, 0.55, 0.18]);
+    m.frustum([cx + 10.5, cy + 7.0, cz + 3.2], [1.2, 1.2], [0.0, 0.0], 3.0, 0.0, [0.92, 0.55, 0.18]);
+    m.cuboid_yaw([cx - 13.0, cy + 2.0, cz + 4.0], [12.0, 2.4, 2.4], 0.5, [0.88, 0.50, 0.14]);
+    for k in 0..4 {
+        m.cuboid([cx - 6.0 + k as f32 * 4.0, cy + 4.6, cz], [1.2, 0.5, 9.2], [0.55, 0.28, 0.08]);
+    }
+    m.cuboid([cx + 15.6, cy + 3.6, cz - 1.8], [0.5, 1.6, 1.4], glow([0.5, 1.0, 0.4]));
+    m.cuboid([cx + 15.6, cy + 3.6, cz + 2.8], [0.5, 1.6, 1.4], glow([0.5, 1.0, 0.4]));
+    // drop ceiling and fluorescent panels
+    m.cuboid([0.0, 142.0, -20.0], [420.0, 4.0, 220.0], [0.88, 0.88, 0.86]);
+    for k in 0..4 {
+        for j in 0..3 {
+            m.cuboid([-150.0 + k as f32 * 100.0, 139.6, -80.0 + j as f32 * 60.0], [64.0, 1.0, 22.0], glow([0.95, 1.0, 1.0]));
+        }
+    }
+    m.cuboid([-215.0, 70.0, -20.0], [4.0, 150.0, 220.0], [0.84, 0.82, 0.76]);
+    m.cuboid([215.0, 70.0, -20.0], [4.0, 150.0, 220.0], [0.84, 0.82, 0.76]);
+    m
+}
+
+/// `shelving`, but sized for the cutscene stage (shelves 36 units high, boxes about 12).
+fn shelving_small(out: &mut Mesh, len: f32, seed: i32) {
+    let (depth, levels, level_h) = (14.0, 4, 22.0);
+    let wood = [0.42, 0.30, 0.20];
+    for k in 0..=(len / 28.0) as i32 {
+        out.cuboid([k as f32 * 28.0, levels as f32 * level_h * 0.5, 0.0], [1.6, levels as f32 * level_h, depth], scale(wood, 0.85));
+    }
+    for l in 0..levels {
+        let y = l as f32 * level_h;
+        out.cuboid([len * 0.5, y + 0.8, 0.0], [len, 1.6, depth], wood);
+        let mut x = 2.0f32;
+        let mut i = 0;
+        while x < len - 8.0 {
+            let w = 5.0 + hash(seed + l, i, 1) * 8.0;
+            let h = 10.0 + hash(seed + l, i, 2) * 8.0;
+            let c = BOX_COLOURS[(hash(seed + l, i, 3) * 9.0) as usize % 9];
+            out.cuboid([x + w * 0.5, y + 1.6 + h * 0.5, 0.5], [w, h, depth * 0.7], c);
+            out.cuboid([x + w * 0.5, y + 1.6 + h * 0.7, 0.5 + depth * 0.35 + 0.2], [w * 0.8, h * 0.2, 0.3], scale(c, 0.55).map(|v| v + 0.38));
+            x += w + 0.4;
+            i += 1;
+        }
+    }
+}
+
+/// A toy-brick person: legs and feet, a torso in `shirt` with a pale apron, arms, a stud-topped head with eyes, and a mug in one hand.
+/// 44 units tall, standing on y = 0, facing +Z.
+pub fn build_figure(shirt: V3) -> Mesh {
+    let mut m = Mesh::new();
+    m.place([0.0; 3], 0.0);
+    let dark = [0.20, 0.22, 0.30];
+    let skin = [0.95, 0.80, 0.30];
+    for sx in [-1.0f32, 1.0] {
+        m.cuboid([sx * 4.2, 7.0, 0.0], [6.0, 14.0, 6.5], dark); // legs
+        m.cuboid([sx * 4.2, 1.5, 1.6], [7.0, 3.0, 9.5], scale(dark, 0.7)); // feet
+        m.cuboid([sx * 11.0, 23.0, 0.0], [4.6, 15.0, 4.6], shirt); // arms
+        m.cuboid([sx * 11.0, 14.2, 0.6], [5.0, 3.6, 5.0], skin); // hands
+    }
+    m.cuboid([0.0, 24.0, 0.0], [17.0, 17.0, 10.0], shirt); // torso
+    m.cuboid([0.0, 21.0, 5.2], [13.0, 14.0, 0.6], [0.93, 0.92, 0.88]); // apron
+    m.cuboid([0.0, 28.0, 5.4], [5.0, 3.0, 0.5], [0.85, 0.2, 0.2]); // a name patch
+    m.cuboid([0.0, 33.8, 0.0], [5.0, 2.4, 5.0], skin); // neck
+    m.cuboid([0.0, 39.8, 0.0], [12.0, 11.0, 11.0], skin); // head
+    for (sx, sz) in [(-2.8f32, -2.8f32), (2.8, -2.8), (2.8, 2.8), (-2.8, 2.8)] {
+        m.cuboid([sx, 45.8, sz], [3.2, 1.6, 3.2], scale(skin, 1.04)); // studs
+    }
+    for sx in [-1.0f32, 1.0] {
+        m.cuboid([sx * 2.8, 41.0, 5.6], [1.9, 2.4, 0.5], [0.08, 0.08, 0.10]); // eyes
+        m.cuboid([sx * 4.4, 42.8, 5.6], [3.4, 0.7, 0.5], [0.35, 0.22, 0.10]); // brows
+    }
+    m.cuboid([0.0, 36.8, 5.6], [5.0, 1.0, 0.5], [0.45, 0.14, 0.12]); // mouth
+    m.cuboid([0.0, 36.4, 5.5], [8.0, 1.2, 0.6], [0.30, 0.20, 0.12]); // moustache
+    // a mug in the right hand
+    m.cuboid([11.6, 17.4, 4.6], [4.4, 5.0, 4.4], [0.95, 0.95, 0.92]);
+    m.cuboid([11.6, 19.9, 4.6], [3.4, 0.6, 3.4], [0.30, 0.18, 0.10]);
+    m
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

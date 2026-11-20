@@ -3,6 +3,7 @@
 
 pub mod chassis;
 pub mod convert;
+pub mod cutscene;
 pub mod load;
 pub mod mesh;
 pub mod roll;

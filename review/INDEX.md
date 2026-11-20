@@ -50,4 +50,15 @@ Choices to react to: plates are hexagonal prisms coloured by tile category; cube
 | S7 | `--shape nova` | Purple and teal, wide stance, crest |
 Looks: L0 `--look plain`, L1 `studs`, L2 `pins`, L3 `clay`. Sheets: `shape_<id>.png` (three angles, studs), `looks_matrix_L0_L1_L2_L3.png` (knight, hulk, nova x the four looks). Details and open questions: `docs/VOXELBOTS.md`.
 
+## Frank and the cinematic (stage 5) - `review/frank/`, `review/cutscene/`
+| ID | What | Where |
+|---|---|---|
+| F-A | The mentor: warm, deadpan, small-business tired. Tips as craft advice | `review/frank/F-A.md` (14 lines, 3 scenes) |
+| F-B | The league-night host: harried, affectionate, rulings and house rules | `review/frank/F-B.md` (14 lines, 3 scenes) |
+
+Both first-garage-visit scenes play in the engine so you can judge voice and staging together:
+`target/release/pixbots --cutscene config/cutscenes/frank_garage_a.json` (or `_b.json`). Click, Space or Enter advances a line (the first press finishes the typing), Esc skips, and it ends back in the garage. `review/cutscene/frank_garage_A_top_B_bottom.png` shows both. The stage is a voxel Frank behind a toy-brick shop counter with slatwall cards, shelving, a register, a dice tower, a ceiling of fluorescent panels, and the cat on the counter; slow push-in camera and named shots (`wide`, `two`, `close`, `low`) via an optional `{"cmd":"shot","name":"close"}` step.
+The player also runs all 27 of G's own scene files without changes (a test parses every one and plays it to the end), so existing cutscenes can be staged in 3D by pointing at them. The diagnosis, the tip-engine design and the open questions are in `docs/FRANK.md`.
+Rough edges: Frank is one figure with a colour swap; the lines are small caps because the stroke font has no true lowercase; no sound yet.
+
 See also: `docs/DREAM_GAME.md` (complaints turned into design ideas), `docs/WISHLIST.md` (the queue).

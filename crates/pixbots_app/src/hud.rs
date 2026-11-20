@@ -321,6 +321,68 @@ impl Hud {
         }
     }
 
+    /// The cutscene overlay: letterbox bars, the dialogue box with its typewriter text, and a skip hint.
+    pub fn draw_cutscene(&self, gl: &glow::Context, w: f32, h: f32, line: Option<(&str, &str, usize, bool)>, t: f32) {
+        unsafe {
+            gl.disable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+            gl.use_program(Some(self.prog));
+            gl.bind_vertex_array(Some(self.vao));
+        }
+        let mut bars = Batch::new(w, h);
+        bars.rect(0.0, 0.0, w, h * 0.115);
+        bars.rect(0.0, h * 0.885, w, h * 0.115);
+        self.flush(gl, &bars, [0.0, 0.0, 0.0, 1.0]);
+        let mut hint = Batch::new(w, h);
+        hint.text(w - 24.0 - Batch::text_width("esc  skip", 11.0), 12.0, 11.0, "esc  skip", 1.0);
+        self.flush(gl, &hint, [0.7, 0.75, 0.85, 0.55]);
+        if let Some((name, text, shown, complete)) = line {
+            let (px, py, pw, ph) = (w * 0.10, h * 0.70, w * 0.80, h * 0.155);
+            let mut panel = Batch::new(w, h);
+            panel.rect(px, py, pw, ph);
+            self.flush(gl, &panel, [0.05, 0.07, 0.14, 0.90]);
+            let mut edge = Batch::new(w, h);
+            edge.line(px, py, px + pw, py, 1.0);
+            edge.line(px, py + ph, px + pw, py + ph, 1.0);
+            edge.line(px, py, px, py + ph, 1.0);
+            edge.line(px + pw, py, px + pw, py + ph, 1.0);
+            self.flush(gl, &edge, [0.32, 0.42, 0.62, 0.95]);
+            let mut nm = Batch::new(w, h);
+            nm.text(px + 18.0, py + 12.0, 15.0, name, 1.0);
+            self.flush(gl, &nm, [0.70, 0.95, 1.0, 1.0]);
+            // typewriter text, word-wrapped to the box
+            let typed: String = text.chars().take(shown).collect();
+            let th = (h * 0.032).clamp(16.0, 26.0);
+            let mut lines: Vec<String> = vec![String::new()];
+            for word in typed.split(' ') {
+                let cur = lines.last().cloned().unwrap_or_default();
+                let candidate = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+                if Batch::text_width(&candidate, th) > pw - 36.0 && !cur.is_empty() {
+                    lines.push(word.to_string());
+                } else if let Some(l) = lines.last_mut() {
+                    *l = candidate;
+                }
+            }
+            let mut tb = Batch::new(w, h);
+            for (i, l) in lines.iter().enumerate() {
+                tb.text(px + 18.0, py + 40.0 + i as f32 * (th * 1.35), th, l, 1.0);
+            }
+            self.flush(gl, &tb, [0.93, 0.95, 0.99, 1.0]);
+            if complete && (t * 2.0) as i32 % 2 == 0 {
+                let mut go = Batch::new(w, h);
+                go.text(px + pw - 40.0, py + ph - 26.0, 14.0, ">", 1.5);
+                self.flush(gl, &go, [0.70, 0.95, 1.0, 0.95]);
+            }
+        }
+        unsafe {
+            gl.disable(glow::BLEND);
+            gl.enable(glow::DEPTH_TEST);
+            gl.enable(glow::CULL_FACE);
+        }
+    }
+
     pub fn draw(&self, gl: &glow::Context, w: f32, h: f32, f: &HudFrame) {
         let (acc, sec) = (f.theme.accent(), f.theme.secondary());
         let with = |c: [f32; 3], a: f32| [c[0], c[1], c[2], a];
