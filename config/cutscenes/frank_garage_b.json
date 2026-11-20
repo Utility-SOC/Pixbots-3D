@@ -1,0 +1,15 @@
+{
+	"_comment": "Frank, first garage visit, voice B (the league-night host). Same schema as Pixbots-G cutscenes.",
+	"background": { "scene": "shop" },
+	"actors": { "frank": { "scale": 5, "placeholder_color": "#d4884d" } },
+	"steps": [
+		{ "cmd": "enter", "actor": "frank", "from": [-0.08, 0.62], "to": [0.30, 0.62], "duration": 0.8 },
+		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "You made it! Okay, friendly rules before league starts. I'll be quick. I'm never quick.", "auto": 4.2 },
+		{ "cmd": "shake", "actor": "frank", "duration": 0.35, "strength": 4 },
+		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "Three pieces in the box. Reactor in the middle, gun on the end, plumbing between. That's a mech.", "auto": 4.6 },
+		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "Gun sees out. Reactor hides in. Everything else, creative license, house approved.", "auto": 4.2 },
+		{ "cmd": "flip", "actor": "frank" },
+		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "I'll hover nearby. If you need me, wave. If you don't, I'll rearrange the dice.", "auto": 4.0 },
+		{ "cmd": "exit", "actor": "frank", "to": [1.1, 0.62], "duration": 0.7 }
+	]
+}
