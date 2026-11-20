@@ -27,7 +27,7 @@ In the garage, once the plates lie flat: the mouse moves a cursor over them, **A
     --theme mat|felt|dungeon|gothic|scifi|city|dust        terrain
     --room none|shop|rails|corner|skyline|farm|crypt       the game shop (or a backdrop) around the table
     --shape standard|knight|grunt|hulk|titan|skirmisher|brawler|nova     the player's primary shape ("Voxelbots")
-    --look plain|studs|pins|clay                           how the cubes are dressed
+    --look plain|pins|clay                           how the cubes are dressed
     --frank a|b [--intro]                                  Frank's tips (and his first-garage scene) in voice A or B
     --cutscene PATH [--cutscene-at SECONDS]                play a scene file (Pixbots-G scene JSON works as it is)
     --garage [--garage-u 0..1] [--garage-cursor X,Y]       open in the garage; hold the roll at a point; place the cursor
