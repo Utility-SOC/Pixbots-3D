@@ -77,6 +77,9 @@ struct Args {
     tables: (u32, u32),
     /// Use the L-shaped map (two tables side by side and one turned onto the end) instead of a grid.
     map_l: bool,
+    /// The player's Voxelbots shape and look (see pixbots_build::shapes): --shape standard|knight|grunt|hulk|titan|skirmisher|brawler|nova, --look plain|studs|pins|clay.
+    shape: String,
+    look: pixbots_build::Look,
     /// Hold the garage roll at this unrolled amount (0 = mech, 1 = flat plates) instead of animating; for screenshots.
     garage_u: Option<f32>,
     /// Terrain theme and room variants (see scenery.rs): --theme mat|felt|dungeon|gothic|scifi|city|dust, --room none|shop|rails|corner.
@@ -94,7 +97,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -116,6 +119,8 @@ fn parse_args() -> Args {
             "--topple" => a.topple = true,
             "--look-enemy" => a.look_enemy = true,
             "--optics" => a.optics = it.next().as_deref().and_then(pixbots3d_core::OpticsTier::parse).unwrap_or_default(),
+            "--shape" => a.shape = it.next().unwrap_or_default(),
+            "--look" => a.look = it.next().as_deref().and_then(pixbots_build::shapes::parse_look).unwrap_or(pixbots_build::Look::Plain),
             "--garage-u" => a.garage_u = it.next().and_then(|v| v.parse().ok()),
             "--theme" => a.theme = it.next().as_deref().and_then(scenery::Theme::parse).unwrap_or_default(),
             "--room" => a.room = it.next().as_deref().and_then(scenery::Room::parse).unwrap_or_default(),
@@ -310,6 +315,7 @@ impl App {
         let start_jet = args.jet;
         let start_optics = args.optics;
         let (start_tables, map_l, enemies) = (args.tables, args.map_l, args.enemies);
+        let (start_shape, start_look) = (args.shape.clone(), args.look);
         let start_aim_pitch = args.aim_pitch;
         let start_free = args.free;
         let (enemy_builds, templates) = load_enemies();
@@ -319,7 +325,7 @@ impl App {
             w.set_weapon(0, pixbots_sim::WeaponSpec::DEMO);
             w.set_fixed_enemies(if enemies == 0 { None } else { Some(enemies) });
             if let Some(b) = &build {
-                let chassis = pixbots_build::Chassis::standard();
+                let chassis = pixbots_build::Chassis::shaped(&start_shape, start_look);
                 let mass = pixbots_build::bot_mass(b, &chassis) as f32;
                 let torso = b.part(pixbots_build::BodySlot::Torso);
                 let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
@@ -450,9 +456,11 @@ impl App {
                 v.dirty = true;
             }
         }
-        let chassis = pixbots_build::Chassis::standard();
+        let player_chassis = pixbots_build::Chassis::shaped(&self.args.shape, self.args.look);
+        let enemy_chassis = pixbots_build::Chassis::standard();
         let Some(g) = self.gl.as_ref() else { return };
         for v in self.views.iter_mut().filter(|v| v.dirty) {
+            let chassis = if v.kind == 0 { player_chassis.clone() } else { enemy_chassis.clone() };
             let build = if v.kind == 0 { self.build.as_ref() } else { self.enemy_builds.get(v.kind as usize - 1) };
             let Some(b) = build else {
                 v.dirty = false;
@@ -605,7 +613,7 @@ impl App {
         let mut scene = Renderer::new(&gl)?;
         scene.set_look(self.args.theme, self.args.room);
         if let Some(b) = &self.build {
-            scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::standard());
+            scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::shaped(&self.args.shape, self.args.look));
         }
         if let Some(b) = &self.build {
             println!("[build] '{}' parts={} tiles={}", b.name, b.parts.len(), b.tile_count());
