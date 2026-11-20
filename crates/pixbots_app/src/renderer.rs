@@ -15,6 +15,32 @@ use pixbots_build::BodySlot;
 use pixbots_sim::{Pillar, Shot, Snapshot};
 use crate::scenery::{self, Room, Theme};
 
+/// One person on the cutscene stage this frame.
+pub struct CutsceneActor {
+    /// Normalised viewport position from the scene file (x along the counter, y unused for depth).
+    pub pos: [f32; 2],
+    pub flipped: bool,
+    pub shake: f32,
+    pub speaking: bool,
+    pub colour: [f32; 3],
+    pub scale: f32,
+}
+
+/// Everything the cutscene stage needs for one frame.
+pub struct CutsceneFrame {
+    pub actors: Vec<CutsceneActor>,
+    /// Named camera: wide, two, close, low.
+    pub shot: String,
+    pub elapsed: f32,
+    /// The line on screen: (name, text, characters shown, complete).
+    pub line: Option<(String, String, usize, bool)>,
+}
+
+struct CutStage {
+    set: Option<StaticMesh>,
+    figures: Vec<([f32; 3], Option<StaticMesh>)>,
+}
+
 /// Static scenery meshes uploaded for one (map, theme, room): the restyled pillars and dressing, and the room.
 struct StaticMesh {
     vao: glow::VertexArray,
@@ -244,6 +270,8 @@ pub enum View {
     /// Drive camera, one of the five MechWarrior-style views.
     Drive { cam: CamMode },
     /// Garage turntable: bot shown with straight legs and torso, camera orbiting by `orbit` radians.
+    /// A cutscene: the frame comes from `Renderer::set_cutscene`.
+    Cutscene,
     Garage { orbit: f32, unroll: f32, /** radius of the flat layout (m), so the camera frames it */ fit: f32 },
     /// Free camera: orbit the bot by yaw/pitch (radians) at `dist` metres; the torso is not steered by the mouse.
     Free { yaw: f32, pitch: f32, dist: f32, focus: Option<[f32; 3]> },
@@ -285,6 +313,10 @@ pub struct Renderer {
     /// The look: terrain theme and room (variants, chosen with --theme / --room), and their static meshes, rebuilt when the map changes.
     look: Cell<(Theme, Room)>,
     scenery: RefCell<Option<Scenery>>,
+    cut: RefCell<Option<CutsceneFrame>>,
+    stage: RefCell<Option<CutStage>>,
+    cut_cam: Cell<(Vec3, Vec3, f32)>,
+    cut_last: Cell<f32>,
     roll_scratch: RefCell<Vec<pixbots_build::Vertex>>,
     hud: Hud,
     pillars: RefCell<Vec<Pillar>>,
@@ -365,6 +397,10 @@ impl Renderer {
                 u_fog: gl.get_uniform_location(prog, "uFog"),
                 look: Cell::new((Theme::Mat, Room::None)),
                 scenery: RefCell::new(None),
+                cut: RefCell::new(None),
+                stage: RefCell::new(None),
+                cut_cam: Cell::new((Vec3::ZERO, Vec3::ZERO, 0.0)),
+                cut_last: Cell::new(0.0),
                 roll_scratch: RefCell::new(Vec::new()),
                 hud: Hud::new(gl)?,
                 pillars: RefCell::new(MapLayout::single().pillars()),
@@ -379,6 +415,94 @@ impl Renderer {
                 count: (verts.len() / 6) as i32,
             })
         }
+    }
+
+    /// Set (or clear) the cutscene to draw when the view is `View::Cutscene`.
+    pub fn set_cutscene(&self, frame: Option<CutsceneFrame>) {
+        *self.cut.borrow_mut() = frame;
+    }
+
+    /// Where the camera wants to be for a named shot: (eye, target, vertical field of view in degrees). Slow push-in and sway on top.
+    fn shot_camera(name: &str, elapsed: f32) -> (Vec3, Vec3, f32) {
+        let (mut eye, target, fov) = match name {
+            "wide" => (Vec3::new(0.0, 52.0, 150.0), Vec3::new(0.0, 38.0, -30.0), 44.0),
+            "close" => (Vec3::new(-24.0, 41.0, 46.0), Vec3::new(-30.0, 39.0, -48.0), 30.0),
+            "low" => (Vec3::new(-10.0, 10.0, 86.0), Vec3::new(-24.0, 40.0, -40.0), 46.0),
+            _ => (Vec3::new(-8.0, 40.0, 74.0), Vec3::new(-16.0, 37.0, -40.0), 36.0), // "two"
+        };
+        eye.z -= 10.0 * (1.0 - (-elapsed / 25.0).exp()); // a slow push-in across the scene
+        eye.x += 2.0 * (elapsed * 0.5).sin();
+        (eye, target, fov)
+    }
+
+    fn upload_stage_mesh(&self, gl: &glow::Context, m: &scenery::Mesh) -> Option<StaticMesh> {
+        self.upload_static(gl, m).ok().flatten()
+    }
+
+    fn draw_cutscene(&self, gl: &glow::Context, size: (u32, u32), f: &CutsceneFrame) {
+        if self.stage.borrow().is_none() {
+            let set = self.upload_stage_mesh(gl, &scenery::build_shop_counter_set());
+            *self.stage.borrow_mut() = Some(CutStage { set, figures: Vec::new() });
+        }
+        // a figure mesh per shirt colour, built on first use
+        for a in &f.actors {
+            let has = self.stage.borrow().as_ref().map_or(false, |st| st.figures.iter().any(|(c, _)| *c == a.colour));
+            if !has {
+                let mesh = self.upload_stage_mesh(gl, &scenery::build_figure(a.colour));
+                if let Some(st) = self.stage.borrow_mut().as_mut() {
+                    st.figures.push((a.colour, mesh));
+                }
+            }
+        }
+        // camera: ease toward the shot's camera (cuts become short glides)
+        let (want_eye, want_target, want_fov) = Self::shot_camera(&f.shot, f.elapsed);
+        let (mut eye, mut target, mut fov) = self.cut_cam.get();
+        if fov == 0.0 {
+            (eye, target, fov) = (want_eye, want_target, want_fov);
+        }
+        let dt = (f.elapsed - self.cut_last.get()).clamp(0.0, 0.2);
+        self.cut_last.set(f.elapsed);
+        let k = 1.0 - (-dt * 2.6).exp();
+        eye += (want_eye - eye) * k;
+        target += (want_target - target) * k;
+        fov += (want_fov - fov) * k;
+        self.cut_cam.set((eye, target, fov));
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let vp = glam::camera::rh::proj::opengl::perspective(fov.to_radians(), aspect.max(0.1), 1.0, 2000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        unsafe {
+            gl.enable(glow::DEPTH_TEST);
+            gl.enable(glow::CULL_FACE);
+            gl.clear_color(0.07, 0.06, 0.08, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.07, 0.06, 0.08);
+            gl.uniform_2_f32(self.u_fog.as_ref(), 4000.0, 0.0); // no fog on the stage
+            gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+            gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+            if let Some(st) = self.stage.borrow().as_ref() {
+                if let Some(set) = &st.set {
+                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+                    gl.bind_vertex_array(Some(set.vao));
+                    gl.draw_arrays(glow::TRIANGLES, 0, set.count);
+                }
+                for a in &f.actors {
+                    let Some((_, Some(fig))) = st.figures.iter().find(|(c, _)| *c == a.colour) else { continue };
+                    // along the counter by the scene's x; behind it; a slight turn toward the middle, and a bob while talking
+                    let x = (a.pos[0] - 0.5) * 150.0 + (f.elapsed * 55.0).sin() * a.shake * 0.35;
+                    let yaw = if a.flipped { -0.6 } else { 0.55 };
+                    let bob = if a.speaking { 1.0 + 0.018 * (f.elapsed * 13.0).sin().abs() } else { 1.0 };
+                    let s = a.scale / 5.0;
+                    let m = Mat4::from_translation(Vec3::new(x, 0.0, -50.0)) * Mat4::from_rotation_y(yaw) * Mat4::from_scale(Vec3::new(s, s * bob, s));
+                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
+                    gl.bind_vertex_array(Some(fig.vao));
+                    gl.draw_arrays(glow::TRIANGLES, 0, fig.count);
+                }
+            }
+            gl.bind_vertex_array(Some(self.vao));
+        }
+        self.hud.draw_cutscene(gl, size.0 as f32, size.1 as f32, f.line.as_ref().map(|(n, t, s, c)| (n.as_str(), t.as_str(), *s, *c)), f.elapsed);
     }
 
     /// Choose the terrain theme and room (variants for approval; the default is the plain mat in the void).
@@ -778,6 +902,12 @@ impl Renderer {
     }
 
     pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bots: &[BotDraw], view_mode: View, hud_on: bool, zoom: f32, magnification: f32, theme: HudTheme, cruise: bool, fx: &Effects, cursor: Option<[f32; 2]>) {
+        if let View::Cutscene = view_mode {
+            if let Some(f) = self.cut.borrow().as_ref() {
+                self.draw_cutscene(gl, size, f);
+            }
+            return;
+        }
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let Some(m) = snap.mechs.first() else { return };
         if *self.map.borrow() != snap.map {
@@ -794,7 +924,7 @@ impl Renderer {
         let pos = Vec3::new(m.pos[0], m.pos[1], m.pos[2]);
         let (torso_yaw, leg_yaw) = match view_mode {
             View::Drive { .. } | View::Free { .. } => (m.torso_yaw, m.leg_yaw),
-            View::Garage { .. } => (0.0, 0.0),
+            View::Garage { .. } | View::Cutscene => (0.0, 0.0),
         };
         let torso_rot = Mat4::from_rotation_y(-torso_yaw);
         let leg_rot = Mat4::from_rotation_y(-leg_yaw);
@@ -823,6 +953,7 @@ impl Renderer {
                 let target = focus.map(Vec3::from).unwrap_or(pos) + Vec3::new(0.0, 11.0, 0.0);
                 (target + dir * dist, target)
             }
+            View::Cutscene => (Vec3::ZERO, Vec3::NEG_Z),
             // the camera rises and looks down as the parts lay out flat, so the whole grid layout is in frame
             View::Garage { orbit, unroll, fit } => {
                 let r = fit.max(18.0);
