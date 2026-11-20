@@ -2,7 +2,7 @@
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
 use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
-use crate::game::{award_kill, award_wave, enemies_in_wave, Director, EnemyTemplate, GameView, Phase};
+use crate::game::{award_kill, award_wave, enemies_in_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
 use crate::ai::{command_for, AiParams};
 use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO, SEG_FIXED};
 use crate::weapons::{Blast, Field, WeaponKind, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAPON_COUNT};
@@ -298,6 +298,8 @@ impl World {
     fn start_wave(&mut self) {
         self.director.wave += 1;
         self.director.phase = Phase::Fighting;
+        // a house rule for this wave (wave 1 is always plain); drawn from its own seeded stream so replays agree
+        self.director.rule = if self.director.wave <= 1 { TableRule::Plain } else { TableRule::ALL[self.rng.stream("rule").below(TableRule::ALL.len() as u32) as usize] };
         self.mechs.truncate(1);
         self.mobility.truncate(1);
         self.fire_cd.truncate(1);
@@ -744,12 +746,17 @@ impl World {
         best
     }
 
+    /// The wave's house rule as a damage multiplier for a shooter (by bot index).
+    fn rule_mult(&self, owner: usize) -> f32 {
+        self.director.rule.damage_mult(self.mechs.get(owner).map_or(0, |m| m.team))
+    }
+
     /// A projectile arrives (on a bot's cube, on the environment, or spent in the air).
     fn shot_lands(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3], on: Option<(usize, usize)>) {
         match kind {
             WeaponKind::Kinetic => match on {
                 Some((j, ci)) => {
-                    let damage = self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage);
+                    let damage = self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage) * self.rule_mult(owner);
                     let dmg = self.bodies[j].as_mut().map(|b| b.damage(ci, damage)).unwrap_or_default();
                     self.after_damage(j, pos, dmg, true);
                 }
@@ -786,7 +793,7 @@ impl World {
             }
         }
         for (j, group, idx, d) in hits {
-            let dmg = st.damage * (1.0 - (1.0 - st.edge) * (d / st.radius).clamp(0.0, 1.0));
+            let dmg = st.damage * (1.0 - (1.0 - st.edge) * (d / st.radius).clamp(0.0, 1.0)) * self.rule_mult(owner);
             let cell = self.bodies[j].as_ref().map(|b| b.cube_cell(idx).1).unwrap_or([0, 0, 0]);
             let m = self.mechs[j];
             let (s, c) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
@@ -825,7 +832,7 @@ impl World {
                 if pulse {
                     if let Some((ci, t)) = self.sweep_bot(j, f.pos, centre) {
                         let at = [f.pos[0] + (centre[0] - f.pos[0]) * t, f.pos[1] + (centre[1] - f.pos[1]) * t, f.pos[2] + (centre[2] - f.pos[2]) * t];
-                        let dmg = WeaponKind::Vortex.stats().damage * (0.5 + 0.5 * fall);
+                        let dmg = WeaponKind::Vortex.stats().damage * (0.5 + 0.5 * fall) * self.rule_mult(f.owner as usize);
                         let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, dmg)).unwrap_or_default();
                         self.after_damage(j, at, dm, true);
                     }
@@ -902,7 +909,7 @@ impl World {
             stick.max(-REVERSE_MAX) // reversing is slow in either throttle mode
         };
         let st = c.strafe as f32 / 127.0 * STRAFE_MAX;
-        let top = MAX_SPEED * mob.speed;
+        let top = MAX_SPEED * mob.speed * self.director.rule.speed_mult();
         let mut want = [(fwd[0] * t + right[0] * st) * top, (fwd[1] * t + right[1] * st) * top];
         let mag = want[0].hypot(want[1]);
         if mag > top {
@@ -952,7 +959,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone() }
     }
 
     /// Hash of every piece of sim state (stable order).
@@ -991,6 +998,7 @@ impl World {
         h.u32(self.director.wave);
         h.u32(self.director.score);
         h.u32(self.director.phase as u32);
+        h.u32(self.director.rule as u32);
         h.u32(self.shots.len() as u32);
         for sh in &self.shots {
             for c in sh.pos {
@@ -1785,6 +1793,52 @@ mod tests {
         w.mechs[e].gait_amp = 0.0;
         let hit = w.sweep_bot(e, [rest[0], rest[1], rest[2] + 0.05], rest).expect("at rest the foot is at rest");
         assert_eq!(w.body(e).unwrap().cube_cell(hit.0).1, [-2, 0, 0]);
+    }
+
+    #[test]
+    fn house_rules_change_damage_and_speed_and_wave_one_is_plain() {
+        // glass cannons double the player's damage: the same duel is over sooner
+        let kill_ticks = |rule: TableRule| {
+            let (mut w, e) = duel_world();
+            w.director.rule = rule;
+            let mut s = 0u32;
+            while !w.mechs()[e].dead && s < 60 * 30 {
+                s += 1;
+                w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_FIRE_1, torso_turn: if s == 1 { 322 } else { 0 }, torso_pitch: if s == 1 { -40 } else { 0 }, ..Default::default() }]);
+            }
+            assert!(w.mechs()[e].dead);
+            s
+        };
+        assert!(kill_ticks(TableRule::GlassCannons) <= kill_ticks(TableRule::Plain));
+        assert!(kill_ticks(TableRule::Heavyweights) > kill_ticks(TableRule::Plain), "halved damage takes longer");
+        // sprint: a faster top speed
+        let top = |rule: TableRule| {
+            let mut w = World::new(1, 1);
+            w.director.rule = rule;
+            let mut seq = 0;
+            run_ticks(&mut w, 120, &mut seq, || PlayerCommand { throttle: 127, ..Default::default() });
+            w.mechs()[0].vel[0].hypot(w.mechs()[0].vel[1])
+        };
+        assert!(top(TableRule::Sprint) > top(TableRule::Plain) * 1.2);
+        // wave 1 is plain; later waves draw from the rules, deterministically
+        let mut w = game_world();
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        assert_eq!(w.director().rule, TableRule::Plain);
+        let rules = |seed: u64| {
+            let mut w = game_world();
+            w.rng = SimRng::new(seed);
+            let mut seen = Vec::new();
+            for _ in 0..8 {
+                w.director.phase = Phase::Cleared;
+                let mut seq = 0;
+                press_confirm(&mut w, &mut seq);
+                seen.push(w.director().rule);
+            }
+            seen
+        };
+        assert_eq!(rules(5), rules(5));
+        assert!(rules(5).iter().any(|r| *r != TableRule::Plain), "later waves get a rule");
     }
 }
 

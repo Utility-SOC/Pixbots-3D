@@ -249,6 +249,8 @@ pub struct GameHud {
     pub enemies: u32,
     pub score: u32,
     pub integrity: f32,
+    /// This wave's house rule (name, blurb), None for a plain wave.
+    pub rule: Option<(&'static str, &'static str)>,
 }
 
 /// What the HUD needs each frame (screen-space points are `None` when behind the camera).
@@ -478,6 +480,15 @@ impl Hud {
             let mut marker = Batch::new(w, h);
             marker.rect(ex - 16.0, 59.0, 7.0, 7.0);
             self.flush(gl, &marker, [1.0, 0.35, 0.30, 0.9]);
+            if let Some((name, blurb)) = g.rule {
+                let card = format!("HOUSE RULE: {name}");
+                let mut r = Batch::new(w, h);
+                r.text(w * 0.5 - Batch::text_width(&card, 13.0) * 0.5, 84.0, 13.0, &card, 1.0);
+                self.flush(gl, &r, with(acc, 0.95));
+                let mut b = Batch::new(w, h);
+                b.text(w * 0.5 - Batch::text_width(blurb, 11.0) * 0.5, 104.0, 11.0, blurb, 1.0);
+                self.flush(gl, &b, with(sec, 0.8));
+            }
             let mut sc = Batch::new(w, h);
             let sh = 16.0;
             sc.number(w - 24.0 - digit_w(sh, g.score), 20.0, sh, g.score as i32, 1.0);

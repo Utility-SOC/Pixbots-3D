@@ -1064,7 +1064,7 @@ impl Renderer {
             note: self.note.borrow().clone(),
             garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9) { self.garage_cursor.get() } else { None },
             game: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {
-                Some(GameHud { wave: snap.game.wave, enemies: snap.game.enemies_left, score: snap.game.score, integrity: m.integrity })
+                Some(GameHud { wave: snap.game.wave, enemies: snap.game.enemies_left, score: snap.game.score, integrity: m.integrity, rule: if snap.game.rule == pixbots_sim::TableRule::Plain { None } else { Some((snap.game.rule.name(), snap.game.rule.blurb())) } })
             } else {
                 None
             },
