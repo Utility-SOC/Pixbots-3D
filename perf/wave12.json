@@ -1,0 +1,26 @@
+{
+  "date": "2026-11-20",
+  "machine": "Intel HD 4000, Mesa 23.2.1, GL 4.2 core",
+  "note": "12 enemies, player firing continuously, no vsync, 12 s after a 60-frame warmup. One 58 ms hitch in each run is the wave start (12 enemy meshes are built on the frame they spawn).",
+  "runs": {
+    "mat/none": {
+      "frames": 2170,
+      "avg_fps": 181.1,
+      "p50_ms": 5.22,
+      "p95_ms": 7.13,
+      "worst_ms": 58.03,
+      "tick_mean_ms": 0.1769,
+      "tick_max_ms": 1.322
+    },
+    "city/shop": {
+      "frames": 1777,
+      "avg_fps": 148.3,
+      "p50_ms": 6.5,
+      "p95_ms": 8.4,
+      "worst_ms": 57.62,
+      "tick_mean_ms": 0.2215,
+      "tick_max_ms": 2.2168
+    }
+  },
+  "budget_p95_ms": 33
+}
