@@ -283,6 +283,8 @@ struct App {
     orbit: f32,
     mode: pixbots_build::MeshMode,
     mode_dirty: bool,
+    /// Intact enemy meshes by (kind, mesh mode): every enemy of a kind shares one build, so a wave spawning twelve of them does not mesh twelve times.
+    mesh_cache: std::collections::HashMap<(u16, u8), Vec<pixbots_build::PartMesh>>,
     show_stats: bool,
     // sim + transport (single-player = local host)
     server: LocalServer,
@@ -342,6 +344,11 @@ impl App {
         let start_aim_pitch = args.aim_pitch;
         let start_free = args.free;
         let (enemy_builds, templates) = load_enemies();
+        // Mesh every enemy kind now, while the garage is open, so the first wave never stalls on it.
+        let mut warm_cache = std::collections::HashMap::new();
+        for (i, b) in enemy_builds.iter().enumerate() {
+            warm_cache.insert((i as u16 + 1, pixbots_build::MeshMode::Fold as u8), pixbots_build::build_meshes(b, &pixbots_build::Chassis::standard(), pixbots_build::MeshMode::Fold));
+        }
         let game_enabled = !templates.is_empty();
         let world = {
             let mut w = World::with_layout(1, 1, if map_l { pixbots_sim::MapLayout::l_shape() } else { pixbots_sim::MapLayout::grid(start_tables.0, start_tables.1) });
@@ -411,6 +418,7 @@ impl App {
             orbit: start_orbit,
             mode: pixbots_build::MeshMode::Fold,
             mode_dirty: false,
+            mesh_cache: warm_cache,
             show_stats: true,
             server,
             client,
@@ -492,7 +500,11 @@ impl App {
                 continue;
             };
             let meshes = if v.dead.is_empty() || self.mode == pixbots_build::MeshMode::Slab {
-                pixbots_build::build_meshes(b, &chassis, self.mode)
+                if v.kind != 0 {
+                    self.mesh_cache.entry((v.kind, self.mode as u8)).or_insert_with(|| pixbots_build::build_meshes(b, &chassis, self.mode)).clone()
+                } else {
+                    pixbots_build::build_meshes(b, &chassis, self.mode)
+                }
             } else {
                 pixbots_build::build_meshes_masked(b, &chassis, &v.dead)
             };
