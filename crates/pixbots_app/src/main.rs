@@ -51,6 +51,9 @@ fn mouse_to_torso(dx: f32, sens: f32) -> i16 {
     (dx * sens).clamp(-30_000.0, 30_000.0) as i16
 }
 
+/// Seconds the garage plates take to roll up into the mech (and back).
+const GARAGE_ROLL_SECONDS: f32 = 1.6;
+
 struct Args {
     seconds: Option<f32>,
     vsync: bool,
@@ -74,6 +77,8 @@ struct Args {
     tables: (u32, u32),
     /// Use the L-shaped map (two tables side by side and one turned onto the end) instead of a grid.
     map_l: bool,
+    /// Hold the garage roll at this unrolled amount (0 = mech, 1 = flat plates) instead of animating; for screenshots.
+    garage_u: Option<f32>,
     /// Terrain theme and room variants (see scenery.rs): --theme mat|felt|dungeon|gothic|scifi|city|dust, --room none|shop|rails|corner.
     theme: scenery::Theme,
     room: scenery::Room,
@@ -89,7 +94,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -111,6 +116,7 @@ fn parse_args() -> Args {
             "--topple" => a.topple = true,
             "--look-enemy" => a.look_enemy = true,
             "--optics" => a.optics = it.next().as_deref().and_then(pixbots3d_core::OpticsTier::parse).unwrap_or_default(),
+            "--garage-u" => a.garage_u = it.next().and_then(|v| v.parse().ok()),
             "--theme" => a.theme = it.next().as_deref().and_then(scenery::Theme::parse).unwrap_or_default(),
             "--room" => a.room = it.next().as_deref().and_then(scenery::Room::parse).unwrap_or_default(),
             "--map" => a.map_l = it.next().is_some_and(|m| m.eq_ignore_ascii_case("l")),
@@ -281,6 +287,8 @@ struct App {
     last_snap: Option<pixbots_sim::Snapshot>,
     /// Weapon chosen with the number keys, sent with the next command (0 = none pending).
     weapon_req: u8,
+    /// Garage roll: 0 = the folded mech, 1 = flat hex plates on the table. Eases toward 1 while the garage is open and 0 when it closes.
+    garage_u: f32,
     shot_fbo: Option<glow::Framebuffer>,
     shot_fbo_size: (u32, u32),
     last_title: Instant,
@@ -386,6 +394,7 @@ impl App {
             stats: FrameStats::new(warmup),
             last_snap: None,
             weapon_req: 0,
+            garage_u: 0.0,
             shot_fbo: None,
             shot_fbo_size: (0, 0),
             last_title: Instant::now(),
@@ -454,7 +463,11 @@ impl App {
             } else {
                 pixbots_build::build_meshes_masked(b, &chassis, &v.dead)
             };
-            if let Ok(new_bot) = g.scene.upload_bot(&g.gl, &meshes) {
+            if let Ok(mut new_bot) = g.scene.upload_bot(&g.gl, &meshes) {
+                if v.kind == 0 {
+                    // the player's bot rolls: its cubes and the flat plates they unroll into
+                    let _ = g.scene.upload_roll(&g.gl, &mut new_bot, &pixbots_build::build_roll(b, &chassis));
+                }
                 if let Some(old) = v.gpu.replace(new_bot) {
                     g.scene.free_bot(&g.gl, old);
                 }
@@ -622,6 +635,13 @@ impl App {
         self.last = now;
         self.stats.push_frame(dt.as_secs_f32() * 1000.0);
         self.effects.update(dt.as_secs_f32().min(0.1));
+        // The garage roll: plates roll up into the mech when the garage closes, and unroll when it opens (about 1.6 s).
+        let (open, step) = (self.in_garage(), dt.as_secs_f32().min(0.1) / GARAGE_ROLL_SECONDS);
+        self.garage_u = match self.args.garage_u {
+            Some(u) => u,
+            None if open => (self.garage_u + step).min(1.0),
+            None => (self.garage_u - step).max(0.0),
+        };
         // Smooth zoom toward the target (about 0.1 s).
         let target = if self.zoom_held { 1.0 } else { 0.0 };
         self.zoom += (target - self.zoom) * (dt.as_secs_f32() * 14.0).min(1.0);
@@ -674,8 +694,8 @@ impl App {
             let aspect = g.size.0 as f32 / g.size.1.max(1) as f32;
             let (x, z) = match &snap {
                 Some(sn) => {
-                    let view = if self.in_garage() {
-                        View::Garage { orbit: self.orbit }
+                    let view = if self.in_garage() || self.garage_u > 0.001 {
+                        View::Garage { orbit: self.orbit, unroll: self.garage_u, fit: self.views.first().and_then(|v| v.gpu.as_ref()).map_or(0.0, Renderer::roll_radius) }
                     } else if self.freecam {
                         View::Free { yaw: self.cam_yaw, pitch: self.cam_pitch, dist: self.cam_dist, focus: if self.args.look_enemy { sn.mechs.get(1).map(|m| m.pos) } else { None } }
                     } else {
@@ -703,7 +723,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled }))).collect();
+                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 { self.garage_u } else { 0.0 }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled }))).collect();
                     g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on, self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
