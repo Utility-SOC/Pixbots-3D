@@ -77,6 +77,8 @@ struct Args {
     tables: (u32, u32),
     /// Use the L-shaped map (two tables side by side and one turned onto the end) instead of a grid.
     map_l: bool,
+    /// Start the garage cursor at this offset (pixels from the screen centre); for screenshots of the inspector.
+    garage_cursor: Option<[f32; 2]>,
     /// Play a cutscene file (Pixbots-G scene JSON, plus optional `shot`): --cutscene PATH [--cutscene-at SECONDS to skip ahead, for screenshots].
     cutscene: Option<String>,
     cutscene_at: f32,
@@ -100,7 +102,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -122,6 +124,12 @@ fn parse_args() -> Args {
             "--topple" => a.topple = true,
             "--look-enemy" => a.look_enemy = true,
             "--optics" => a.optics = it.next().as_deref().and_then(pixbots3d_core::OpticsTier::parse).unwrap_or_default(),
+            "--garage-cursor" => {
+                let v: Vec<f32> = it.next().unwrap_or_default().split(',').filter_map(|x| x.parse().ok()).collect();
+                if v.len() == 2 {
+                    a.garage_cursor = Some([v[0], v[1]]);
+                }
+            }
             "--cutscene" => a.cutscene = it.next(),
             "--cutscene-at" => a.cutscene_at = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--shape" => a.shape = it.next().unwrap_or_default(),
@@ -304,6 +312,11 @@ struct App {
     /// The cutscene being played, and a click (Space, Enter, mouse) waiting to advance it.
     cutscene: Option<pixbots_build::cutscene::Player>,
     cutscene_click: bool,
+    /// The player's roll (cells with plate info), for picking the plate under the garage crosshair, and the current pick.
+    player_roll: Option<pixbots_build::RollMesh>,
+    roll_pick: Option<usize>,
+    /// The garage cursor (pixels from the screen centre): the mouse moves it once the plates lie flat; A and D orbit the view then.
+    garage_cursor: [f32; 2],
     shot_fbo: Option<glow::Framebuffer>,
     shot_fbo_size: (u32, u32),
     last_title: Instant,
@@ -326,6 +339,7 @@ impl App {
         let start_optics = args.optics;
         let (start_tables, map_l, enemies) = (args.tables, args.map_l, args.enemies);
         let (start_shape, start_look) = (args.shape.clone(), args.look);
+        let start_cursor = args.garage_cursor.unwrap_or([0.0, 0.0]);
         let start_cutscene = args.cutscene.as_ref().and_then(|path| match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
             Ok(scene) => {
                 let mut p = pixbots_build::cutscene::Player::new(scene);
@@ -434,6 +448,9 @@ impl App {
             garage_u: 0.0,
             cutscene: start_cutscene,
             cutscene_click: false,
+            player_roll: None,
+            roll_pick: None,
+            garage_cursor: start_cursor,
             shot_fbo: None,
             shot_fbo_size: (0, 0),
             last_title: Instant::now(),
@@ -511,7 +528,9 @@ impl App {
             if let Ok(mut new_bot) = g.scene.upload_bot(&g.gl, &meshes) {
                 if v.kind == 0 {
                     // the player's bot rolls: its cubes and the flat plates they unroll into
-                    let _ = g.scene.upload_roll(&g.gl, &mut new_bot, &pixbots_build::build_roll(b, &chassis));
+                    let roll = pixbots_build::build_roll(b, &chassis);
+                    let _ = g.scene.upload_roll(&g.gl, &mut new_bot, &roll);
+                    self.player_roll = Some(roll);
                 }
                 if let Some(old) = v.gpu.replace(new_bot) {
                     g.scene.free_bot(&g.gl, old);
@@ -542,7 +561,16 @@ impl App {
         self.seq += 1;
         if self.in_garage() {
             // Garage view: the bot stands still and the mouse orbits the camera.
-            self.orbit += self.mouse_dx * 0.005 + 0.004; // slow auto-turn so every side of the bot shows
+            if self.garage_u >= 0.98 && self.cutscene.is_none() {
+                // plates laid flat: the mouse is a cursor over them, and A / D swing the camera round
+                let (hw, hh) = self.gl.as_ref().map_or((600.0, 340.0), |g| (g.size.0 as f32 * 0.5, g.size.1 as f32 * 0.5));
+                self.garage_cursor[0] = (self.garage_cursor[0] + self.mouse_dx).clamp(-hw, hw);
+                self.garage_cursor[1] = (self.garage_cursor[1] + self.mouse_dy).clamp(-hh, hh);
+                self.orbit += self.held.axis(Action::StrafeLeft, Action::StrafeRight) as f32 / 127.0 * 0.02;
+                self.mouse_dy = 0.0;
+            } else {
+                self.orbit += self.mouse_dx * 0.005 + 0.004; // slow auto-turn so every side of the bot shows
+            }
             self.mouse_dx = 0.0;
             return PlayerCommand { player: 0, seq: self.seq, buttons: self.confirm_bits(), ..Default::default() };
         }
@@ -743,6 +771,20 @@ impl App {
         let snap = self.last_snap.clone();
 
         self.sync_views();
+        // Garage inspector: with the plates laid flat, whatever the crosshair is over is raised and described.
+        self.roll_pick = None;
+        if let (Some(g), Some(roll), Some(sn)) = (self.gl.as_ref(), self.player_roll.as_ref(), snap.as_ref()) {
+            let mut text = None;
+            if self.garage_u >= 0.98 && self.cutscene.is_none() {
+                let (eye, dir) = (g.scene.eye(), g.scene.cursor_dir([g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]], g.size));
+                let p = sn.mechs[0].pos;
+                self.roll_pick = pixbots_build::pick_plate(roll, [eye.x - p[0], eye.y, eye.z - p[2]], [dir.x, dir.y, dir.z]);
+                if let Some(info) = self.roll_pick.and_then(|i| roll.cells[i].info.as_ref()) {
+                    text = Some(plate_text(info));
+                }
+            }
+            g.scene.set_inspector(text, if self.garage_u >= 0.98 && self.cutscene.is_none() { Some([g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]]) } else { None });
+        }
         if let Some(g) = &self.gl {
             let aspect = g.size.0 as f32 / g.size.1.max(1) as f32;
             let (x, z) = match &snap {
@@ -781,7 +823,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 { self.garage_u } else { 0.0 }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled }))).collect();
+                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 { self.garage_u } else { 0.0 }, roll_pick: if i == 0 { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled }))).collect();
                     g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on, self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
@@ -1055,6 +1097,17 @@ impl ApplicationHandler for App {
 }
 
 /// `--build NAME|PATH`: a path, or a bare name looked up in G's loadouts/ then saves/. Default: the full_auto loadout.
+/// The inspector's two lines for a plate: the tile (or "EMPTY HEX") and where it is, what kind it is, and how rare.
+fn plate_text(info: &pixbots_build::PlateInfo) -> (String, String) {
+    const CATEGORY: [&str; 7] = ["CONDUIT", "PROCESSOR", "STORAGE", "ROUTER", "CONVERTER", "OUTPUT", "SPECIAL"];
+    const RARITY: [&str; 5] = ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"];
+    let slot = format!("{:?}", info.slot).to_uppercase();
+    match &info.tile {
+        Some((name, cat, rarity)) => (name.to_uppercase(), format!("{slot}  HEX {},{}  {}  {}", info.hex.0, info.hex.1, CATEGORY[(*cat as usize).min(6)], RARITY[(*rarity as usize).min(4)])),
+        None => ("EMPTY HEX".to_string(), format!("{slot}  HEX {},{}  ARMOUR PLATE", info.hex.0, info.hex.1)),
+    }
+}
+
 /// What the renderer needs to draw a cutscene frame from the player's state.
 fn cutscene_frame(p: &pixbots_build::cutscene::Player) -> renderer::CutsceneFrame {
     let scene = p.scene();

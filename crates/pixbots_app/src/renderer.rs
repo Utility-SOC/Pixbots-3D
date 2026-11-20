@@ -259,6 +259,8 @@ pub struct BotDraw<'a> {
     pub is_player: bool,
     /// Garage roll: 0 = the folded mech, 1 = flat plates on the table (only the player's bot rolls).
     pub roll: f32,
+    /// The plate under the garage crosshair (index into the roll's cells), drawn raised.
+    pub roll_pick: Option<usize>,
     /// Walk / crawl cycle from the sim: (phase, amplitude).
     pub gait: (f32, f32),
     /// The legs are gone: the torso lies on the table and drags itself along (arms pull, the body rocks).
@@ -314,6 +316,9 @@ pub struct Renderer {
     look: Cell<(Theme, Room)>,
     scenery: RefCell<Option<Scenery>>,
     cut: RefCell<Option<CutsceneFrame>>,
+    /// The garage inspector: what the crosshair is over (title, detail), or None.
+    inspector: RefCell<Option<(String, String)>>,
+    garage_cursor: Cell<Option<[f32; 2]>>,
     stage: RefCell<Option<CutStage>>,
     cut_cam: Cell<(Vec3, Vec3, f32)>,
     cut_last: Cell<f32>,
@@ -398,6 +403,8 @@ impl Renderer {
                 look: Cell::new((Theme::Mat, Room::None)),
                 scenery: RefCell::new(None),
                 cut: RefCell::new(None),
+                inspector: RefCell::new(None),
+                garage_cursor: Cell::new(None),
                 stage: RefCell::new(None),
                 cut_cam: Cell::new((Vec3::ZERO, Vec3::ZERO, 0.0)),
                 cut_last: Cell::new(0.0),
@@ -415,6 +422,12 @@ impl Renderer {
                 count: (verts.len() / 6) as i32,
             })
         }
+    }
+
+    /// Set (or clear) the garage inspector text shown at the lower left, with a crosshair at the screen centre.
+    pub fn set_inspector(&self, text: Option<(String, String)>, cursor: Option<[f32; 2]>) {
+        *self.inspector.borrow_mut() = text;
+        self.garage_cursor.set(cursor);
     }
 
     /// Set (or clear) the cutscene to draw when the view is `View::Cutscene`.
@@ -646,11 +659,11 @@ impl Renderer {
     }
 
     /// Animate and draw the roll for `unroll` (0..1) with the bot standing at `pos`.
-    unsafe fn draw_roll(&self, gl: &glow::Context, roll: &RollGpu, unroll: f32, pos: [f32; 3]) {
+    unsafe fn draw_roll(&self, gl: &glow::Context, roll: &RollGpu, unroll: f32, pos: [f32; 3], pick: Option<usize>) {
         let mut scratch = self.roll_scratch.borrow_mut();
         scratch.clear();
-        for c in &roll.cells {
-            pixbots_build::roll_vertices(c, unroll, &mut scratch);
+        for (i, c) in roll.cells.iter().enumerate() {
+            pixbots_build::roll_vertices_hl(c, unroll, pick == Some(i), &mut scratch);
         }
         if scratch.is_empty() {
             return;
@@ -772,7 +785,7 @@ impl Renderer {
                     continue;
                 }
                 if let (true, Some(roll)) = (b.is_player && b.roll > 0.001, b.gpu.roll.as_ref()) {
-                    self.draw_roll(gl, roll, b.roll, b.pos);
+                    self.draw_roll(gl, roll, b.roll, b.pos, b.roll_pick);
                     continue;
                 }
                 let (ty, ly) = if garage && b.is_player { (0.0, 0.0) } else { (b.torso_yaw, b.leg_yaw) };
@@ -1033,6 +1046,8 @@ impl Renderer {
             inset,
             theme,
             weapon: Some(m.weapon as usize),
+            inspector: self.inspector.borrow().clone(),
+            garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9) { self.garage_cursor.get() } else { None },
             game: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {
                 Some(GameHud { wave: snap.game.wave, enemies: snap.game.enemies_left, score: snap.game.score, integrity: m.integrity })
             } else {

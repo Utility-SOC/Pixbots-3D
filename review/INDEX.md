@@ -35,6 +35,7 @@ Frame times on the HD 4000 (p95, 6 s run, 1 enemy): mat/none 4.3 ms, city/shop 5
 
 ## Garage roll (stage 3) - `review/garage/`
 `roll_default_build.png` shows the plates rolling up into the mech at six points (u = 0.25 to 1); `unrolled_auto_vs_myth80.png` shows the flat layout for the small and the huge stock build. Try it: `--garage --garage-u 0.5` holds a point; without `--garage-u`, Tab and Enter play the 1.6 s animation both ways.
+Inspector: once the plates lie flat the mouse is a cursor over them (A and D swing the view round); the plate under it rises and brightens and a panel at the lower left says what it is (`inspector.png`: the torso's Left Arm Link, a router, common). `--garage-cursor X,Y` places the cursor for screenshots.
 Choices to react to: plates are hexagonal prisms coloured by tile category; cubes hop 7 m and make one full tumble on the way; the roll goes centre hex first, outer hexes last; parts lie in rows (arms with the torso between, then legs, then head and backpack).
 
 ## Shapes and looks (stage 4) - `review/shapes/`
