@@ -23,6 +23,9 @@ Every theme also scatters dice, token stacks and pencils as scale cues (not obst
 | R1 | `--room shop` | Table in the middle of the shop: walls with the blue band, shelving of saturated game boxes, posters, a drop ceiling with fluorescent troffers, the table's legs above a wood floor (see `felt_shop.png`, `mat_shop.png`) |
 | R2 | `--room rails` | R1 plus a red cardboard game-board wall round the table edge (see `felt_rails.png`, `dust_rails.png`) |
 | R3 | `--room corner` | The table pushed into a corner; two walls and their shelving rise right at its edge (see `felt_corner.png`) |
+| R4 | `--room skyline` | A ring of towers with lit windows on an asphalt plain, bright sky (pairs with T6 city: `city_skyline.png`) |
+| R5 | `--room farm` | Barns, silos, windmills and trees on a wheat plain under a warm hazy sky (pairs with T7 dust: `dust_farm.png`) |
+| R6 | `--room crypt` | Dark stone piers with torches under a vault (pairs with T3 dungeon: `dungeon_crypt.png`) |
 
 Scale: 1 table-mm = 0.4 game metres, so the ceiling is 720 m up and a 300 mm game box is 120 m long. At that scale the shelves loom over the mech, which is the point of R3.
 

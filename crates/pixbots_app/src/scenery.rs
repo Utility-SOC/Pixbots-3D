@@ -35,6 +35,12 @@ pub enum Room {
     Rails,
     /// The table pushed into a corner: two walls rise at its edge.
     Corner,
+    /// A city skyline all round the table, on an asphalt plain.
+    Skyline,
+    /// A farm horizon: wheat, barns, silos and a windmill under a big warm sky.
+    Farm,
+    /// A crypt: dark stone walls, arches and torches under a vault.
+    Crypt,
 }
 
 pub struct Floor {
@@ -114,7 +120,7 @@ impl Theme {
 }
 
 impl Room {
-    pub const ALL: [Room; 4] = [Room::None, Room::Shop, Room::Rails, Room::Corner];
+    pub const ALL: [Room; 7] = [Room::None, Room::Shop, Room::Rails, Room::Corner, Room::Skyline, Room::Farm, Room::Crypt];
 
     pub fn parse(s: &str) -> Option<Room> {
         Some(match s.to_ascii_lowercase().as_str() {
@@ -122,8 +128,22 @@ impl Room {
             "shop" | "r1" => Room::Shop,
             "rails" | "r2" => Room::Rails,
             "corner" | "r3" => Room::Corner,
+            "skyline" | "r4" => Room::Skyline,
+            "farm" | "r5" => Room::Farm,
+            "crypt" | "r6" => Room::Crypt,
             _ => return None,
         })
+    }
+
+    /// Sky and fog for the room: colour, the distance fog ramps over, and its strongest mix. Rooms keep the air clear; the outdoor ones haze
+    /// toward the horizon so the distant props sit in the sky.
+    pub fn atmosphere(self) -> ([f32; 3], f32, f32) {
+        match self {
+            Room::Skyline => ([0.66, 0.76, 0.90], 5200.0, 0.55),
+            Room::Farm => ([0.90, 0.80, 0.60], 4200.0, 0.60),
+            Room::Crypt => ([0.10, 0.09, 0.11], 3800.0, 0.55),
+            _ => ([0.86, 0.87, 0.90], 6000.0, 0.30),
+        }
     }
 
     pub fn id(self) -> &'static str {
@@ -132,6 +152,9 @@ impl Room {
             Room::Shop => "R1",
             Room::Rails => "R2",
             Room::Corner => "R3",
+            Room::Skyline => "R4",
+            Room::Farm => "R5",
+            Room::Crypt => "R6",
         }
     }
 
@@ -141,6 +164,9 @@ impl Room {
             Room::Shop => "shop",
             Room::Rails => "rails",
             Room::Corner => "corner",
+            Room::Skyline => "skyline",
+            Room::Farm => "farm",
+            Room::Crypt => "crypt",
         }
     }
 }
@@ -540,7 +566,96 @@ fn poster(m: &mut Mesh, c: V3, w: f32, h: f32, seed: i32) {
     m.panel([c[0], c[1] + h * 0.18, c[2] + 1.8], w * 0.42, h * 0.32, scale(base, 0.55));
 }
 
+/// Backdrops that are not a shop interior: a ring of far-off buildings, farm buildings, or a crypt's walls, on a big ground plane.
+fn build_outdoor(room: Room, layout: &MapLayout) -> Mesh {
+    let mut m = Mesh::new();
+    m.place([0.0; 3], 0.0);
+    let b = bounds(layout);
+    let (cx, cz) = ((b[0] + b[1]) * 0.5, (b[2] + b[3]) * 0.5);
+    let r0 = ((b[1] - b[0]).max(b[3] - b[2]) * 0.5 + 900.0).max(1500.0); // inner radius of the ring of props
+    let ground = match room {
+        Room::Skyline => [0.22, 0.23, 0.26],
+        Room::Farm => [0.74, 0.62, 0.36],
+        _ => [0.16, 0.15, 0.17],
+    };
+    m.cuboid([cx, -TABLE_TOP_TO_FLOOR - 2.0, cz], [14000.0, 4.0, 14000.0], ground);
+    let n = match room {
+        Room::Skyline => 90,
+        Room::Farm => 44,
+        _ => 28,
+    };
+    for k in 0..n {
+        let a = k as f32 / n as f32 * std::f32::consts::TAU + hash(k, 1, 61) * 0.05;
+        let r = r0 + hash(k, 2, 61) * 900.0 + if room == Room::Crypt { 0.0 } else { 200.0 };
+        let (x, z) = (cx + a.cos() * r, cz + a.sin() * r);
+        let yaw = -a;
+        m.place([x, -TABLE_TOP_TO_FLOOR, z], yaw);
+        match room {
+            Room::Skyline => {
+                let h = 380.0 + hash(k, 3, 61) * 1100.0;
+                let w = 160.0 + hash(k, 4, 61) * 220.0;
+                let tint = [[0.52, 0.58, 0.68], [0.66, 0.64, 0.60], [0.44, 0.52, 0.50], [0.60, 0.54, 0.62]][k as usize % 4];
+                m.cuboid([0.0, h * 0.5, 0.0], [w, h, w], tint);
+                m.cuboid([0.0, h * 0.5 + h * 0.4, 0.0], [w * 0.7, h * 0.4, w * 0.7], scale(tint, 0.92));
+                for f in 0..((h / 60.0) as i32) {
+                    let lit = hash(k * 13 + f, 5, 61) < 0.5;
+                    let c = if lit { glow([1.0, 0.88, 0.55]) } else { [0.20, 0.28, 0.38] };
+                    m.cuboid([0.0, 30.0 + f as f32 * 60.0, w * 0.5 + 0.5], [w * 0.8, 24.0, 1.0], c);
+                }
+                if hash(k, 6, 61) < 0.25 {
+                    m.cuboid([0.0, h + 70.0, 0.0], [6.0, 140.0, 6.0], [0.4, 0.4, 0.42]);
+                    m.cuboid([0.0, h + 142.0, 0.0], [14.0, 14.0, 14.0], glow([1.0, 0.2, 0.2]));
+                }
+            }
+            Room::Farm => {
+                let kind = hash(k, 3, 61);
+                if kind < 0.34 {
+                    m.cuboid([0.0, 60.0, 0.0], [240.0, 120.0, 200.0], [0.55, 0.18, 0.14]); // barn
+                    m.frustum([0.0, 120.0, 0.0], [130.0, 110.0], [130.0, 14.0], 80.0, 0.0, [0.34, 0.26, 0.22]);
+                    m.cuboid([0.0, 56.0, 101.0], [90.0, 100.0, 4.0], [0.92, 0.90, 0.82]);
+                } else if kind < 0.56 {
+                    m.cuboid([0.0, 160.0, 0.0], [80.0, 320.0, 80.0], [0.74, 0.74, 0.72]); // silo
+                    m.frustum([0.0, 320.0, 0.0], [46.0, 46.0], [0.0, 0.0], 60.0, 0.0, [0.45, 0.45, 0.48]);
+                } else if kind < 0.78 {
+                    m.cuboid([0.0, 90.0, 0.0], [20.0, 180.0, 20.0], [0.50, 0.38, 0.28]); // windmill tower
+                    for s in 0..4 {
+                        let ang = s as f32 * std::f32::consts::FRAC_PI_2 + hash(k, 7, 61);
+                        m.cuboid_yaw([ang.cos() * 60.0, 190.0 + ang.sin() * 60.0, 14.0], [8.0, 120.0, 3.0], ang, [0.9, 0.88, 0.8]);
+                    }
+                } else {
+                    m.cuboid([0.0, 60.0, 0.0], [14.0, 120.0, 14.0], [0.30, 0.24, 0.20]); // a tree
+                    m.frustum([0.0, 110.0, 0.0], [90.0, 90.0], [20.0, 20.0], 130.0, 0.0, [0.28, 0.42, 0.20]);
+                }
+            }
+            _ => {
+                // crypt: a stone pier and arch, with a torch
+                let stone = [0.34, 0.32, 0.31];
+                m.cuboid([0.0, 300.0, 0.0], [120.0, 600.0, 120.0], stone);
+                m.cuboid([0.0, 620.0, 0.0], [170.0, 40.0, 170.0], scale(stone, 0.8));
+                m.cuboid([0.0, 24.0, 0.0], [170.0, 48.0, 170.0], scale(stone, 0.7));
+                m.cuboid([0.0, 260.0, 62.0], [26.0, 60.0, 8.0], glow([1.0, 0.5, 0.14]));
+            }
+        }
+    }
+    if room == Room::Crypt {
+        m.place([0.0; 3], 0.0);
+        m.cuboid([cx, 1000.0, cz], [14000.0, 40.0, 14000.0], [0.12, 0.11, 0.13]); // the vault, as a slab
+    }
+    // the table's legs, so it stands on the plain
+    for r in &layout.rects {
+        m.place([r.centre[0], 0.0, r.centre[1]], -r.yaw);
+        for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            m.cuboid([sx * (r.half[0] - 24.0), -TABLE_TOP_TO_FLOOR * 0.5 - 10.0, sz * (r.half[1] - 24.0)], [22.0, TABLE_TOP_TO_FLOOR - 20.0, 22.0], [0.36, 0.27, 0.18]);
+        }
+        m.cuboid([0.0, -14.0, 0.0], [r.half[0] * 2.0 - 8.0, 26.0, r.half[1] * 2.0 - 8.0], [0.40, 0.30, 0.20]);
+    }
+    m
+}
+
 pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
+    if matches!(room, Room::Skyline | Room::Farm | Room::Crypt) {
+        return build_outdoor(room, layout);
+    }
     let mut m = Mesh::new();
     if room == Room::None {
         return m;

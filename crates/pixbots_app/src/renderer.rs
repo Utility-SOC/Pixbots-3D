@@ -736,7 +736,7 @@ impl Renderer {
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
-            let sky = if self.look.get().1 == Room::None { self.look.get().0.fog().0 } else { [0.86, 0.87, 0.90] }; // the void takes the theme's fog colour (dusty, navy, grey...)
+            let sky = if self.look.get().1 == Room::None { self.look.get().0.fog().0 } else { self.look.get().1.atmosphere().0 }; // the void takes the theme's fog colour (dusty, navy, grey...)
             gl.clear_color(sky[0], sky[1], sky[2], 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
             gl.use_program(Some(self.prog));
@@ -752,7 +752,7 @@ impl Renderer {
             gl.uniform_3_f32(self.u_col2.as_ref(), floor.col2[0], floor.col2[1], floor.col2[2]);
             gl.uniform_3_f32(self.u_accent.as_ref(), floor.accent[0], floor.accent[1], floor.accent[2]);
             // inside a room the air is clear: the walls, shelves and ceiling lights stay saturated and only the far corners soften
-            let (fog_col, fog_dist, fog_amt) = if room == Room::None { theme.fog() } else { ([0.86, 0.87, 0.90], 6000.0, 0.30) };
+            let (fog_col, fog_dist, fog_amt) = if room == Room::None { theme.fog() } else { room.atmosphere() };
             gl.uniform_3_f32(self.u_fog_col.as_ref(), fog_col[0], fog_col[1], fog_col[2]);
             gl.uniform_2_f32(self.u_fog.as_ref(), fog_dist, fog_amt);
             for r in rects {
@@ -946,7 +946,7 @@ impl Renderer {
         self.sync_scenery(gl, &snap.map);
         let far = match self.look.get().1 {
             Room::None => Self::far_plane(snap.extents),
-            _ => Self::far_plane(snap.extents).max(2.0 * ((snap.extents[0] + 1500.0).hypot(snap.extents[1] + 1500.0))), // see the walls and ceiling
+            _ => Self::far_plane(snap.extents).max(2.0 * ((snap.extents[0] + 4200.0).hypot(snap.extents[1] + 4200.0))), // see the walls, the ceiling and the far skyline
         };
         let pos = Vec3::new(m.pos[0], m.pos[1], m.pos[2]);
         let (torso_yaw, leg_yaw) = match view_mode {
