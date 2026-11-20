@@ -1,0 +1,79 @@
+[
+ {
+  "id": "a-first_garage",
+  "tag": "first_garage",
+  "text": "Box is open on the bench. Three pieces, one flow. The red hex is the one that shoots.",
+  "topic": "garage_basics"
+ },
+ {
+  "id": "a-power_core",
+  "tag": "power_core",
+  "text": "Reactor's the orange one in the middle. Everything else is plumbing. Good plumbing wins fights.",
+  "topic": "reactor"
+ },
+ {
+  "id": "a-garage_return",
+  "tag": "garage_return",
+  "text": "Welcome back. Anything missing, I put on the bench. Anything extra is a feature."
+ },
+ {
+  "id": "a-after_death_core",
+  "tag": "after_death_core",
+  "text": "Core went first. It does that. Look at what sits next to it and ask who's protecting whom.",
+  "topic": "core"
+ },
+ {
+  "id": "a-after_topple",
+  "tag": "after_topple",
+  "text": "No legs, still shooting. That's a very determined tabletop. Use the arms.",
+  "topic": "legs"
+ },
+ {
+  "id": "a-overweight",
+  "tag": "overweight",
+  "text": "That's a lot of armour for one frame. She'll walk. She won't dance. Your call.",
+  "topic": "weight"
+ },
+ {
+  "id": "a-jumpjet",
+  "tag": "jumpjet",
+  "text": "Shift's your hop. A hop, not a flight. The pillars are on your side.",
+  "topic": "jumpjets"
+ },
+ {
+  "id": "a-black_market_open",
+  "tag": "black_market_open",
+  "text": "Silas's cases. No warranty, no refunds, no I-told-you-so. Mostly."
+ },
+ {
+  "id": "a-wave_clear",
+  "tag": "wave_clear",
+  "text": "Wave's down. Kettle's on. Look at what you used and what you ignored."
+ },
+ {
+  "id": "a-cat_on_table",
+  "tag": "cat_on_table",
+  "text": "That's the cat. She's inventory. Don't count her."
+ },
+ {
+  "id": "a-idle",
+  "tag": "idle",
+  "text": "Take your time. The lights are on whether you're thinking or not."
+ },
+ {
+  "id": "a-first_boss",
+  "tag": "first_boss",
+  "text": "Big one's up next. Big ones have a pattern. Watch it twice before you spend anything."
+ },
+ {
+  "id": "a-first_nuke",
+  "tag": "first_nuke",
+  "text": "Slot four. Don't point it at anything you'd miss. That includes my east wall.",
+  "topic": "nuke"
+ },
+ {
+  "id": "a-stamp",
+  "tag": "stamp",
+  "text": "Say 'I know this' and I'll stop mentioning it. I'll still think it. Quietly."
+ }
+]

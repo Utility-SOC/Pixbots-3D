@@ -36,9 +36,11 @@ pub enum Action {
     Weapon2,
     Weapon3,
     Weapon4,
+    TipJar,
+    Stamp,
 }
 
-pub const ALL_ACTIONS: [Action; 31] = [
+pub const ALL_ACTIONS: [Action; 33] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -70,6 +72,8 @@ pub const ALL_ACTIONS: [Action; 31] = [
     Action::Weapon2,
     Action::Weapon3,
     Action::Weapon4,
+    Action::TipJar,
+    Action::Stamp,
 ];
 
 impl Action {
@@ -106,6 +110,8 @@ impl Action {
             Action::Weapon2 => "Weapon 2: vortex",
             Action::Weapon3 => "Weapon 3: explosive",
             Action::Weapon4 => "Weapon 4: nuclear",
+            Action::TipJar => "Tip jar: ask Frank for a tip",
+            Action::Stamp => "\"I know this\" stamp: silence the last tip's topic"
         }
     }
 }
@@ -151,6 +157,8 @@ impl Default for Bindings {
                 (Action::Weapon2, KeyCode::Digit2),
                 (Action::Weapon3, KeyCode::Digit3),
                 (Action::Weapon4, KeyCode::Digit4),
+                (Action::TipJar, KeyCode::KeyY),
+                (Action::Stamp, KeyCode::KeyU),
             ],
         }
     }
@@ -198,10 +206,10 @@ impl Bindings {
 
 /// Which actions are held right now.
 #[derive(Default, Clone, Copy)]
-pub struct HeldActions(u32);
+pub struct HeldActions(u64);
 
 impl HeldActions {
-    fn bit(a: Action) -> u32 {
+    fn bit(a: Action) -> u64 {
         1 << (a as u32)
     }
     pub fn set(&mut self, a: Action, down: bool) {
