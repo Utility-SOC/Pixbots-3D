@@ -172,6 +172,16 @@ enum LegSeg {
 /// A bot's blocks, uploaded once (one draw call per body part).
 pub struct GpuBot {
     parts: Vec<GpuPart>,
+    /// The garage roll for this bot (its cubes and their flat plates), if it has one.
+    roll: Option<RollGpu>,
+}
+
+/// A bot's roll uploaded: the per-cell records (animated on the CPU each frame) and a dynamic vertex buffer sized for the worst case.
+struct RollGpu {
+    cells: Vec<pixbots_build::RollCell>,
+    radius: f32,
+    vao: glow::VertexArray,
+    vbo: glow::Buffer,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -221,6 +231,8 @@ pub struct BotDraw<'a> {
     pub drop: f32,
     /// The player's own bot (hidden in first person, shown straight in the garage view).
     pub is_player: bool,
+    /// Garage roll: 0 = the folded mech, 1 = flat plates on the table (only the player's bot rolls).
+    pub roll: f32,
     /// Walk / crawl cycle from the sim: (phase, amplitude).
     pub gait: (f32, f32),
     /// The legs are gone: the torso lies on the table and drags itself along (arms pull, the body rocks).
@@ -232,7 +244,7 @@ pub enum View {
     /// Drive camera, one of the five MechWarrior-style views.
     Drive { cam: CamMode },
     /// Garage turntable: bot shown with straight legs and torso, camera orbiting by `orbit` radians.
-    Garage { orbit: f32 },
+    Garage { orbit: f32, unroll: f32, /** radius of the flat layout (m), so the camera frames it */ fit: f32 },
     /// Free camera: orbit the bot by yaw/pitch (radians) at `dist` metres; the torso is not steered by the mouse.
     Free { yaw: f32, pitch: f32, dist: f32, focus: Option<[f32; 3]> },
 }
@@ -273,6 +285,7 @@ pub struct Renderer {
     /// The look: terrain theme and room (variants, chosen with --theme / --room), and their static meshes, rebuilt when the map changes.
     look: Cell<(Theme, Room)>,
     scenery: RefCell<Option<Scenery>>,
+    roll_scratch: RefCell<Vec<pixbots_build::Vertex>>,
     hud: Hud,
     pillars: RefCell<Vec<Pillar>>,
     extents: Cell<[f32; 2]>,
@@ -352,6 +365,7 @@ impl Renderer {
                 u_fog: gl.get_uniform_location(prog, "uFog"),
                 look: Cell::new((Theme::Mat, Room::None)),
                 scenery: RefCell::new(None),
+                roll_scratch: RefCell::new(Vec::new()),
                 hud: Hud::new(gl)?,
                 pillars: RefCell::new(MapLayout::single().pillars()),
                 map: RefCell::new(MapLayout::single()),
@@ -437,7 +451,7 @@ impl Renderer {
                 None => parts.push(self.upload_part(gl, m.slot, LegSeg::Whole, None, &m.verts)?),
             }
         }
-        Ok(GpuBot { parts })
+        Ok(GpuBot { parts, roll: None })
     }
 
     fn upload_part(&self, gl: &glow::Context, slot: BodySlot, seg: LegSeg, joints: Option<pixbots_build::LegJoints>, verts: &[pixbots_build::Vertex]) -> Result<GpuPart, String> {
@@ -482,8 +496,57 @@ impl Renderer {
         m
     }
 
+    /// Radius of this bot's flat garage layout (0 if it has no roll).
+    pub fn roll_radius(bot: &GpuBot) -> f32 {
+        bot.roll.as_ref().map_or(0.0, |r| r.radius)
+    }
+
+    /// Give a bot its garage roll (call after `upload_bot`). The vertex buffer is sized for every cube and plate at once.
+    pub fn upload_roll(&self, gl: &glow::Context, bot: &mut GpuBot, roll: &pixbots_build::RollMesh) -> Result<(), String> {
+        unsafe {
+            let vao = gl.create_vertex_array()?;
+            let vbo = gl.create_buffer()?;
+            gl.bind_vertex_array(Some(vao));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
+            gl.buffer_data_size(glow::ARRAY_BUFFER, (roll.max_vertices * std::mem::size_of::<pixbots_build::Vertex>()) as i32, glow::STREAM_DRAW);
+            for (loc, off) in [(0u32, 0i32), (1, 12), (2, 24)] {
+                gl.enable_vertex_attrib_array(loc);
+                gl.vertex_attrib_pointer_f32(loc, 3, glow::FLOAT, false, 36, off);
+            }
+            if let Some(old) = bot.roll.replace(RollGpu { cells: roll.cells.clone(), radius: roll.layout_radius, vao, vbo }) {
+                gl.delete_vertex_array(old.vao);
+                gl.delete_buffer(old.vbo);
+            }
+        }
+        Ok(())
+    }
+
+    /// Animate and draw the roll for `unroll` (0..1) with the bot standing at `pos`.
+    unsafe fn draw_roll(&self, gl: &glow::Context, roll: &RollGpu, unroll: f32, pos: [f32; 3]) {
+        let mut scratch = self.roll_scratch.borrow_mut();
+        scratch.clear();
+        for c in &roll.cells {
+            pixbots_build::roll_vertices(c, unroll, &mut scratch);
+        }
+        if scratch.is_empty() {
+            return;
+        }
+        gl.bind_vertex_array(Some(roll.vao));
+        gl.bind_buffer(glow::ARRAY_BUFFER, Some(roll.vbo));
+        let bytes: &[u8] = std::slice::from_raw_parts(scratch.as_ptr() as *const u8, scratch.len() * std::mem::size_of::<pixbots_build::Vertex>());
+        gl.buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, 0, bytes);
+        gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::from_translation(Vec3::new(pos[0], 0.0, pos[2])).to_cols_array());
+        gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+        gl.uniform_1_i32(self.u_kind.as_ref(), 2);
+        gl.draw_arrays(glow::TRIANGLES, 0, scratch.len() as i32);
+    }
+
     pub fn free_bot(&self, gl: &glow::Context, bot: GpuBot) {
         unsafe {
+            if let Some(r) = bot.roll {
+                gl.delete_vertex_array(r.vao);
+                gl.delete_buffer(r.vbo);
+            }
             for p in bot.parts {
                 gl.delete_vertex_array(p.vao);
                 gl.delete_buffer(p._vbo);
@@ -582,6 +645,10 @@ impl Renderer {
             let bot_cull2 = (VIEW_DISTANCE + 40.0) * (VIEW_DISTANCE + 40.0);
             for b in bots.iter() {
                 if (hide_first && b.is_player) || (b.pos[0] - eye.x).powi(2) + (b.pos[2] - eye.z).powi(2) > bot_cull2 {
+                    continue;
+                }
+                if let (true, Some(roll)) = (b.is_player && b.roll > 0.001, b.gpu.roll.as_ref()) {
+                    self.draw_roll(gl, roll, b.roll, b.pos);
                     continue;
                 }
                 let (ty, ly) = if garage && b.is_player { (0.0, 0.0) } else { (b.torso_yaw, b.leg_yaw) };
@@ -756,10 +823,15 @@ impl Renderer {
                 let target = focus.map(Vec3::from).unwrap_or(pos) + Vec3::new(0.0, 11.0, 0.0);
                 (target + dir * dist, target)
             }
-            View::Garage { orbit } => (
-                pos + Mat4::from_rotation_y(-orbit).transform_vector3(Vec3::new(0.0, 20.0, 62.0)),
-                pos + Vec3::new(0.0, 14.0, 0.0),
-            ),
+            // the camera rises and looks down as the parts lay out flat, so the whole grid layout is in frame
+            View::Garage { orbit, unroll, fit } => {
+                let r = fit.max(18.0);
+                let (down, back) = (1.39 * r, 0.8 * r); // about 60 degrees down, far enough that the layout's radius fits the frame
+                (
+                    pos + Mat4::from_rotation_y(-orbit).transform_vector3(Vec3::new(0.0, 20.0 + (down - 20.0) * unroll, 62.0 + (back - 62.0) * unroll)),
+                    pos + Vec3::new(0.0, 14.0 * (1.0 - unroll), 0.2 * r * unroll),
+                )
+            }
         };
         let view = glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         let proj = glam::camera::rh::proj::opengl::perspective(MAIN_FOV.to_radians(), aspect.max(0.1), 1.0, far);
