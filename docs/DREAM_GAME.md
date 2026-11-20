@@ -80,3 +80,11 @@ Fit with the game: tabletop shop, Lego-like voxel mechs, dice, tokens, a cat, fl
 ## What the garage and room work already moves toward
 - Roll-up transition (24), the shop room and fluorescent lighting (23, 25), and the Lego-like readable silhouettes (4, 5) are in the current queue.
 - The Frank variants (`review/frank/`, stage 5) are the first try at 28-30.
+
+## Already built from this list (2026-11-20)
+- **#19 Table Rules:** every wave after the first draws a house rule (Glass Cannons: all damage doubled; Heavyweights: your damage halved; Sprint: everyone 30% faster), named on the HUD. Chosen from a seeded stream, so replays agree. More rules are one enum arm each.
+- **#5 Shiny is mine, matte is danger:** your tracers are bright unlit streaks; enemy shots are fatter, matte, lit and dark red.
+- **#28-30 Frank's tips:** a tested tip engine (never repeats a line, tag cooldowns, the "I know this" stamp that silences a topic), sticky notes in the garage, a tip jar on Y. See `docs/FRANK.md`.
+- **#24 Transitions:** the garage hex plates roll up into the mech and back in 1.6 s, no loading screen.
+- **#23 Table as budget:** the HD 4000 gate holds with the whole shop room and 12 enemies firing (p95 7-8 ms).
+- **#9 Opaque energy flow (first step):** the garage inspector names whatever hex the cursor is over. Energy flow itself is not drawn yet.
