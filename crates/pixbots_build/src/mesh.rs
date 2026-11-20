@@ -1078,7 +1078,17 @@ pub fn body_spec(build: &Build, chassis: &Chassis) -> pixbots_sim::BodySpec {
         }
     }
     let rig = shared_leg_joints(build, &placed, ymin, &chassis.style).map(|(j, left_max_x)| pixbots_sim::LegRig { ankle: j.ankle, knee: j.knee, hip: j.hip, pivot_z: j.pivot_z, left_max_x });
-    pixbots_sim::BodySpec { cubes, rig }
+    // the arms, so their hit cubes can swing with the crawl (hinged where the renderer hinges them: the arm's top and z centre)
+    let arm_cells = |slot: BodySlot| -> Vec<[i32; 3]> { build.parts.iter().enumerate().filter(|(_, p)| p.slot == slot).flat_map(|(i, _)| placed[i].iter().map(|(_, c)| [c[0], c[1] - ymin, c[2]])).collect() };
+    let (left, right) = (arm_cells(BodySlot::LeftArm), arm_cells(BodySlot::RightArm));
+    let arms = if left.is_empty() && right.is_empty() {
+        None
+    } else {
+        let top = left.iter().chain(right.iter()).map(|c| c[1]).max().unwrap_or(0);
+        let zc = |v: &Vec<[i32; 3]>| if v.is_empty() { 0.0 } else { (v.iter().map(|c| c[2]).min().unwrap() + v.iter().map(|c| c[2]).max().unwrap()) as f32 * 0.5 * HEX_FLAT };
+        Some(pixbots_sim::ArmRig { shoulder_y: (top + 1) as f32 * HEX_FLAT, pivot_z: [zc(&left), zc(&right)], left, right })
+    };
+    pixbots_sim::BodySpec { cubes, rig, arms }
 }
 
 pub fn build_meshes(build: &Build, chassis: &Chassis, mode: MeshMode) -> Vec<PartMesh> {

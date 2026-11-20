@@ -729,7 +729,19 @@ impl World {
                 }
             }
         };
-        offer(body.sweep(GROUP_TORSO, Self::world_to_local(&m, m.torso_yaw, p0), Self::world_to_local(&m, m.torso_yaw, p1)));
+        let (t0, t1) = (Self::world_to_local(&m, m.torso_yaw, p0), Self::world_to_local(&m, m.torso_yaw, p1));
+        match (m.toppled, body.arm_rig()) {
+            // crawling: the arms are drawn swinging about their shoulders, so test them at their swung pose
+            (true, Some(arms)) => {
+                offer(body.sweep_torso_without_arms(t0, t1));
+                for side in 0..2u8 {
+                    let angle = crate::gait::crawl_arm_angle(m.gait_phase, m.gait_amp, side == 1);
+                    let (y, z) = (arms.shoulder_y, arms.pivot_z[side as usize]);
+                    offer(body.sweep_arm(side, crate::gait::unpose_arm(y, z, angle, t0), crate::gait::unpose_arm(y, z, angle, t1)));
+                }
+            }
+            _ => offer(body.sweep(GROUP_TORSO, t0, t1)),
+        }
         let (l0, l1) = (Self::world_to_local(&m, m.leg_yaw, p0), Self::world_to_local(&m, m.leg_yaw, p1));
         match body.rig() {
             None => offer(body.sweep(GROUP_LEGS, l0, l1)),
@@ -1285,6 +1297,7 @@ mod tests {
                 CubeSpec { cell: [8, 0, 0], group: GROUP_TORSO, hp: 500.0, core: false, head: false },
             ],
             rig: None,
+            arms: None,
         }
     }
 
@@ -1346,7 +1359,7 @@ mod tests {
                 }
             }
         }
-        BodySpec { cubes, rig: None }
+        BodySpec { cubes, rig: None, arms: None }
     }
 
     fn duel(seconds: u32) -> (World, usize) {
@@ -1663,7 +1676,7 @@ mod tests {
         for y in 1..5 {
             cubes.push(CubeSpec { cell: [0, y, 0], group: GROUP_LEGS, hp: 40.0, core: false, head: false });
         }
-        let mut b = Body::from_spec(&BodySpec { cubes, rig: None });
+        let mut b = Body::from_spec(&BodySpec { cubes, rig: None, arms: None });
         for i in 0..b.cube_count() {
             if b.cube_cell(i).0 == GROUP_LEGS {
                 b.damage(i, 1.0e6);
@@ -1772,7 +1785,7 @@ mod tests {
             cubes.push(CubeSpec { cell: [-2, y, 0], group: GROUP_LEGS, hp: 40.0, core: false, head: false });
         }
         let mut w = World::new(1, 1);
-        let e = w.add_bot(1, [0.0, 0.0, 0.0], 0.0, &BodySpec { cubes, rig: Some(rig) }, vec![], Mobility::default(), None, 1);
+        let e = w.add_bot(1, [0.0, 0.0, 0.0], 0.0, &BodySpec { cubes, rig: Some(rig), arms: None }, vec![], Mobility::default(), None, 1);
         w.mechs[e].gait_phase = std::f32::consts::FRAC_PI_2;
         w.mechs[e].gait_amp = 1.0;
         let angles = crate::gait::leg_angles(w.mechs[e].gait_phase, 1.0, false);
@@ -1840,6 +1853,37 @@ mod tests {
         assert_eq!(rules(5), rules(5));
         assert!(rules(5).iter().any(|r| *r != TableRule::Plain), "later waves get a rule");
     }
+
+    #[test]
+    fn arm_hit_boxes_swing_with_the_crawl() {
+        // a core with a left arm hanging four cubes down from the shoulder (x = -2), linked to the core by one cube
+        let mut cubes = vec![CubeSpec { cell: [0, 5, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }, CubeSpec { cell: [-1, 5, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false }];
+        let mut left = vec![[-1, 5, 0]];
+        for y in 2..=5 {
+            cubes.push(CubeSpec { cell: [-2, y, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false });
+            left.push([-2, y, 0]);
+        }
+        let arms = crate::body::ArmRig { shoulder_y: 12.0, pivot_z: [0.0, 0.0], left, right: vec![] };
+        let mut w = World::new(1, 1);
+        let e = w.add_bot(1, [0.0, 0.0, 0.0], 0.0, &BodySpec { cubes, rig: None, arms: Some(arms) }, vec![], Mobility::default(), None, 1);
+        w.mechs[e].toppled = true;
+        w.mechs[e].gait_phase = std::f32::consts::FRAC_PI_2;
+        w.mechs[e].gait_amp = 1.0;
+        let angle = crate::gait::crawl_arm_angle(std::f32::consts::FRAC_PI_2, 1.0, false);
+        assert!(angle > 1.0, "the arm reaches well forward: {angle}");
+        let rest = cell_centre([-2, 2, 0]); // the fingertip cube at rest
+        let posed = crate::gait::pose_arm(12.0, 0.0, angle, rest);
+        assert!((posed[2] - rest[2]).abs() > 3.0, "it really moved: {rest:?} -> {posed:?}");
+        let body = w.body(e).unwrap();
+        let hit = w.sweep_bot(e, [posed[0], posed[1], posed[2] + 0.05], posed).expect("a probe at the drawn fingertip hits");
+        assert_eq!(body.cube_cell(hit.0).1, [-2, 2, 0]);
+        let miss = w.sweep_bot(e, [rest[0], rest[1], rest[2] + 0.05], rest);
+        assert!(miss.map_or(true, |h| body.cube_cell(h.0).1 != [-2, 2, 0]), "the fingertip is no longer where it rested");
+        // not crawling: the arm is where it always was
+        w.mechs[e].toppled = false;
+        let hit = w.sweep_bot(e, [rest[0], rest[1], rest[2] + 0.05], rest).expect("at rest it is at rest");
+        assert_eq!(w.body(e).unwrap().cube_cell(hit.0).1, [-2, 2, 0]);
+    }
 }
 
 #[cfg(test)]
@@ -1879,7 +1923,7 @@ mod collision_tests {
     fn bots_do_not_overlap() {
         let mut w = World::new(1, 1);
         w.mechs[0].pos = [50.0, 0.0, 0.0]; // between pillar columns
-        let e = w.add_bot(1, [50.0, 0.0, -40.0], 0.0, &BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None }, vec![], Mobility::default(), None, 1);
+        let e = w.add_bot(1, [50.0, 0.0, -40.0], 0.0, &BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None, arms: None }, vec![], Mobility::default(), None, 1);
         w.mechs[e].leg_yaw = std::f32::consts::PI; // faces +z: toward the player
         for s in 1..=60 * 6 {
             // the player drives at the enemy; the enemy drives at the player
@@ -1893,7 +1937,7 @@ mod collision_tests {
     fn an_enemy_still_reaches_you_with_a_pillar_in_the_way() {
         // the enemy walks straight at a standing player with a pillar dead between them (x = 0, pillar at z = -80)
         let mut w = World::new(1, 1);
-        let spec = BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None };
+        let spec = BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None, arms: None };
         let e = w.add_bot(1, [0.0, 0.0, -230.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams { burst_on: 0, ..Default::default() }), 1);
         w.mechs[e].leg_yaw = std::f32::consts::PI;
         w.mechs[e].aim_yaw = std::f32::consts::PI;
