@@ -28,8 +28,17 @@ pub struct Flash {
     pub size: f32,
 }
 
+/// An explosion shell expanding and fading (client only).
+pub struct BlastFx {
+    pub pos: [f32; 3],
+    pub radius: f32,
+    pub age: f32,
+    pub life: f32,
+}
+
 #[derive(Default)]
 pub struct Effects {
+    pub blasts: Vec<BlastFx>,
     pub sparks: Vec<Spark>,
     pub flashes: Vec<Flash>,
     pub debris: Vec<Debris>,
@@ -46,6 +55,16 @@ fn hash01(a: f32, b: f32, k: u32) -> f32 {
 
 impl Effects {
     pub fn ingest(&mut self, snap: &Snapshot) {
+        for b in &snap.blasts {
+            let life = if b.kind == pixbots_sim::WeaponKind::Nuclear { 2.2 } else { 0.55 };
+            self.blasts.push(BlastFx { pos: b.pos, radius: b.radius, age: 0.0, life });
+            for k in 0..14u32 {
+                let (u, v, sp) = (hash01(b.pos[0], b.pos[2], k * 3 + 40), hash01(b.pos[2], b.pos[0], k * 3 + 41), hash01(b.pos[1], b.pos[0], k * 3 + 42));
+                let ang = u * std::f32::consts::TAU;
+                let speed = (0.4 + 0.8 * sp) * b.radius * 1.2;
+                self.sparks.push(Spark { pos: b.pos, vel: [ang.cos() * speed, (0.2 + v) * speed, ang.sin() * speed], age: 0.0 });
+            }
+        }
         for p in &snap.flashes {
             self.flashes.push(Flash { pos: *p, age: 0.0, size: 3.2 });
         }
@@ -106,6 +125,10 @@ impl Effects {
     }
 
     pub fn update(&mut self, dt: f32) {
+        for b in &mut self.blasts {
+            b.age += dt;
+        }
+        self.blasts.retain(|b| b.age < b.life);
         for f in &mut self.flashes {
             f.age += dt;
         }
@@ -156,7 +179,7 @@ mod tests {
     use pixbots_sim::{GameView, Phase, Snapshot};
 
     fn snap(flashes: Vec<[f32; 3]>, impacts: Vec<[f32; 3]>) -> Snapshot {
-        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, impacts, hits: vec![], detached: vec![], game: GameView { wave: 0, phase: Phase::Ready, score: 0, enemies_left: 0, kills: 0 }, extents: [1.0, 1.0] }
+        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, impacts, hits: vec![], detached: vec![], game: GameView { wave: 0, phase: Phase::Ready, score: 0, enemies_left: 0, kills: 0 }, extents: [1.0, 1.0], map: pixbots_sim::MapLayout::single(), fields: vec![], blasts: vec![] }
     }
 
     #[test]

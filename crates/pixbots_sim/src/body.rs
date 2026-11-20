@@ -39,9 +39,27 @@ pub struct CubeSpec {
     pub head: bool,
 }
 
+/// Where an articulated leg's joints are (bot-local metres, y up from the lowest cube), so cubes can be grouped into pelvis, thigh, shin
+/// and foot and swing with the walk cycle. Cubes of the legs group with x <= `left_max_x` belong to the left leg.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LegRig {
+    pub ankle: f32,
+    pub knee: f32,
+    pub hip: f32,
+    pub pivot_z: f32,
+    pub left_max_x: i32,
+}
+
+/// Leg segments (0 = fixed to the hips: the pelvis and anything that is not a leg).
+pub const SEG_FIXED: u8 = 0;
+pub const SEG_THIGH: u8 = 1;
+pub const SEG_SHIN: u8 = 2;
+pub const SEG_FOOT: u8 = 3;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BodySpec {
     pub cubes: Vec<CubeSpec>,
+    pub rig: Option<LegRig>,
 }
 
 #[derive(Clone, Debug)]
@@ -53,6 +71,9 @@ struct Cube {
     core: bool,
     head: bool,
     alive: bool,
+    /// Leg articulation class: segment (SEG_*) and side (0 left, 1 right); see `LegRig`.
+    seg: u8,
+    side: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -71,6 +92,7 @@ pub struct Body {
     legs_alive: usize,
     toppled: bool,
     drop: f32,
+    rig: Option<LegRig>,
 }
 
 /// What one hit did to the structure.
@@ -110,7 +132,13 @@ impl Body {
             if c.core && core_idx.is_none() {
                 core_idx = Some(i);
             }
-            cubes.push(Cube { cell: c.cell, group: c.group, hp: c.hp, max_hp: c.hp, core: c.core, head: c.head, alive: true });
+            let (mut seg, mut side) = (SEG_FIXED, 0u8);
+            if let (Some(r), true) = (spec.rig, c.group == GROUP_LEGS) {
+                let y = c.cell[1] as f32 * CUBE + CUBE * 0.5;
+                seg = if y >= r.hip { SEG_FIXED } else if y >= r.knee { SEG_THIGH } else if y >= r.ankle { SEG_SHIN } else { SEG_FOOT };
+                side = (c.cell[0] > r.left_max_x) as u8;
+            }
+            cubes.push(Cube { cell: c.cell, group: c.group, hp: c.hp, max_hp: c.hp, core: c.core, head: c.head, alive: true, seg, side });
         }
         Body {
             alive: cubes.len(),
@@ -127,7 +155,12 @@ impl Body {
             legs_alive: legs_total,
             toppled: false,
             drop: 0.0,
+            rig: spec.rig,
         }
+    }
+
+    pub fn rig(&self) -> Option<LegRig> {
+        self.rig
     }
 
     pub fn cube_count(&self) -> usize {
@@ -187,6 +220,15 @@ impl Body {
 
     /// First living cube along the bot-local segment p0 -> p1 for one group: (cube index, entry parameter t in 0..=1).
     pub fn sweep(&self, group: u8, p0: [f32; 3], p1: [f32; 3]) -> Option<(usize, f32)> {
+        self.sweep_where(group, p0, p1, |_| true)
+    }
+
+    /// The same sweep restricted to one articulated leg segment (`side` is ignored for the fixed segment).
+    pub fn sweep_leg(&self, side: u8, seg: u8, p0: [f32; 3], p1: [f32; 3]) -> Option<(usize, f32)> {
+        self.sweep_where(GROUP_LEGS, p0, p1, |c| c.seg == seg && (seg == SEG_FIXED || c.side == side))
+    }
+
+    fn sweep_where(&self, group: u8, p0: [f32; 3], p1: [f32; 3], keep: impl Fn(&Cube) -> bool) -> Option<(usize, f32)> {
         let d = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
         let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
         let n = (len / SWEEP_STEP).ceil().max(1.0) as u32;
@@ -194,12 +236,33 @@ impl Body {
             let t = s as f32 / n as f32;
             let p = [p0[0] + d[0] * t, p0[1] + d[1] * t, p0[2] + d[2] * t];
             if let Some(&i) = self.index.get(&(group, cell_of(p))) {
-                if self.cubes[i].alive {
+                if self.cubes[i].alive && keep(&self.cubes[i]) {
                     return Some((i, t));
                 }
             }
         }
         None
+    }
+
+    /// Living cubes of one group whose centre is within `radius` metres of `centre` (bot-local): (cube index, distance). For blasts.
+    pub fn cubes_within(&self, group: u8, centre: [f32; 3], radius: f32) -> Vec<(usize, f32)> {
+        let mut v = Vec::new();
+        for (i, c) in self.cubes.iter().enumerate() {
+            if !c.alive || c.group != group {
+                continue;
+            }
+            let p = cell_centre(c.cell);
+            let d = ((p[0] - centre[0]).powi(2) + (p[1] - centre[1]).powi(2) + (p[2] - centre[2]).powi(2)).sqrt();
+            if d <= radius {
+                v.push((i, d));
+            }
+        }
+        v
+    }
+
+    /// The world's centre of a living cube's bot-local position and group (for the one that was just hit).
+    pub fn cube_cell(&self, idx: usize) -> (u8, Cell) {
+        (self.cubes[idx].group, self.cubes[idx].cell)
     }
 
     fn lose(&mut self, j: usize) {
@@ -267,7 +330,11 @@ impl Body {
         if !self.toppled && self.legs_total > 0 && self.legs_alive == 0 {
             // the legs are gone: the rest drops until its lowest cube rests on the table
             self.toppled = true;
-            let lowest = self.cubes.iter().filter(|c| c.alive).map(|c| c.cell[1]).min().unwrap_or(0);
+            // The torso lies on its own underside, not on the arms hanging below it: the lowest cube within the torso's footprint
+            // (two cubes either side of the core) sets how far it drops. Arms may sink into the table, which reads as them dragging.
+            let core = self.core_idx.map(|i| self.cubes[i].cell).unwrap_or([0, 0, 0]);
+            let under = |c: &&Cube| c.alive && (c.cell[0] - core[0]).abs() <= 2 && (c.cell[2] - core[2]).abs() <= 2;
+            let lowest = self.cubes.iter().filter(under).map(|c| c.cell[1]).min().or_else(|| self.cubes.iter().filter(|c| c.alive).map(|c| c.cell[1]).min()).unwrap_or(0);
             self.drop = lowest.max(0) as f32 * CUBE;
         }
     }
@@ -286,6 +353,7 @@ mod tests {
                 CubeSpec { cell: [0, 0, 1], group: GROUP_TORSO, hp: 40.0, core: false, head: false },
                 CubeSpec { cell: [4, 0, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false },
             ],
+            rig: None,
         })
     }
 
@@ -343,6 +411,7 @@ mod tests {
                 cube([1, 3, 0], GROUP_TORSO, 40.0, false, false), // arm strut
                 cube([2, 3, 0], GROUP_TORSO, 40.0, false, false), // arm
             ],
+            rig: None,
         })
     }
 

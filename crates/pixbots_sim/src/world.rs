@@ -4,8 +4,9 @@
 use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
 use crate::game::{award_kill, award_wave, enemies_in_wave, Director, EnemyTemplate, GameView, Phase};
 use crate::ai::{command_for, AiParams};
-use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO};
-use crate::projectile::{env_hit, pillars, ray_distance, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_SPEED, SHOT_TTL};
+use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO, SEG_FIXED};
+use crate::weapons::{Blast, Field, WeaponKind, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAPON_COUNT};
+use crate::projectile::{env_hit, ray_distance, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_SPEED, SHOT_TTL};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
 
@@ -13,10 +14,12 @@ pub const TICK_HZ: u32 = 60;
 pub const DT: f32 = 1.0 / TICK_HZ as f32;
 
 // Units: 1 world unit = 1 metre. A mech is ~11 m tall (a 28 mm figure at 1 table-mm = 0.4 m).
-pub const MAX_SPEED: f32 = 18.0; // m/s
+pub const MAX_SPEED: f32 = 28.0; // m/s
 /// Engine-power lever: how fast W/S move it (per second), and how far back it can go (fraction of top speed).
 const LEVER_RATE: f32 = 0.7;
 const REVERSE_MAX: f32 = 0.4;
+/// Sideways speed as a fraction of top speed: strafing is slower than going forward (and never beats it).
+const STRAFE_MAX: f32 = 0.5;
 const ACCEL: f32 = 40.0; // m/s^2, deliberately snappier than MechWarrior
 const LEG_TURN_RATE: f32 = 1.6; // rad/s at full stick
 /// Torso pivot: the mouse moves an aim point; the torso chases it with a top turn rate and limited angular acceleration
@@ -35,6 +38,21 @@ const FIRE_INTERVAL: f32 = 0.16;
 /// would have to cross, so they converge at MIN_CONVERGE instead; with nothing hit they converge at MAX_CONVERGE = the weapon's maximum range, where the shots expire (no crossing before that).
 /// Dummy damage per shot to the cube it hits (real weapon damage comes from the hex framework later).
 const SHOT_DAMAGE: f32 = 22.0;
+/// A bot's weapon stats: damage to the cube each shot hits, and seconds between volleys (all muzzles fire together). Real weapons come
+/// from the hex framework later; until then bots carry one of these.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WeaponSpec {
+    pub damage: f32,
+    pub interval: f32,
+}
+
+impl WeaponSpec {
+    /// What enemies carry (and the default for any bot): 22 damage a shot, a volley every 0.16 s.
+    pub const BASE: WeaponSpec = WeaponSpec { damage: SHOT_DAMAGE, interval: FIRE_INTERVAL };
+    /// The demo player's weapon: 60 damage (armour cubes die in one hit, the reactor in two) every 0.14 s, about 3x the base damage output.
+    pub const DEMO: WeaponSpec = WeaponSpec { damage: 60.0, interval: 0.14 };
+}
+
 /// A toppled bot (legs cut away) crawls: it keeps aiming and firing but moves and turns very little.
 const TOPPLED_SPEED: f32 = 0.12;
 const TOPPLED_ACCEL: f32 = 0.5;
@@ -45,29 +63,7 @@ const LAUNCH_FUEL: f32 = 0.15;
 const AIR_CONTROL: f32 = 0.45;
 const MIN_CONVERGE: f32 = 25.0;
 const MAX_CONVERGE: f32 = MAX_WEAPON_RANGE;
-/// Table 8 ft x 4 ft = 2438 x 1219 mm = ~975 x 488 m.
-pub const TABLE_HALF_X: f32 = 487.5;
-pub const TABLE_HALF_Z: f32 = 243.8;
-
-/// The map: `tables_x` x `tables_z` tables pushed together (1 x 1 is a single 8 ft x 4 ft table; later maps can be three or four tables).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct MapLayout {
-    pub tables_x: u32,
-    pub tables_z: u32,
-}
-
-impl MapLayout {
-    pub const SINGLE: MapLayout = MapLayout { tables_x: 1, tables_z: 1 };
-
-    pub fn new(tables_x: u32, tables_z: u32) -> MapLayout {
-        MapLayout { tables_x: tables_x.clamp(1, 8), tables_z: tables_z.clamp(1, 8) }
-    }
-
-    /// Half the playable size in metres: x, z.
-    pub fn half_extents(&self) -> [f32; 2] {
-        [TABLE_HALF_X * self.tables_x as f32, TABLE_HALF_Z * self.tables_z as f32]
-    }
-}
+pub use crate::map::{MapLayout, TableRect, TABLE_HALF_X, TABLE_HALF_Z};
 
 /// Scales on the base movement constants (1.0 = unencumbered). Set once per bot from its build (weight vs torso capacity).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -138,6 +134,13 @@ pub struct MechState {
     pub kind: u16,
     /// Bumped when the body is repaired, so clients clear their record of destroyed cubes.
     pub revision: u32,
+    /// Selected weapon (index into the roster: kinetic, vortex, explosive, nuclear).
+    pub weapon: u8,
+    /// Where aim rays start: the camera (as reported by the client), or the chest.
+    pub eye: [f32; 3],
+    /// Walk / crawl cycle: phase (radians) and amplitude (0 = standing still). Hit boxes swing with it.
+    pub gait_phase: f32,
+    pub gait_amp: f32,
 }
 
 /// A shot that hit a bot's cube this tick (for sparks, and for destroyed cubes: debris and a mesh update).
@@ -172,6 +175,11 @@ pub struct Snapshot {
     pub game: GameView,
     /// Half the playable size (x, z) in metres, for the renderer's floor, culling and far plane.
     pub extents: [f32; 2],
+    /// The table rectangles, for drawing the floor and rebuilding the pillar lattice.
+    pub map: MapLayout,
+    /// Standing vortices (state) and this tick's blasts (events).
+    pub fields: Vec<Field>,
+    pub blasts: Vec<Blast>,
 }
 
 pub struct World {
@@ -181,6 +189,9 @@ pub struct World {
     mobility: Vec<Mobility>,
     shots: Vec<Shot>,
     fire_cd: Vec<f32>,
+    weapons: Vec<WeaponSpec>,
+    fields: Vec<Field>,
+    blasts: Vec<Blast>,
     fire_held: Vec<bool>,
     /// Muzzle positions per mech in bot-local metres (set from the build's weapon mounts).
     muzzles: Vec<Vec<Muzzle>>,
@@ -225,7 +236,7 @@ fn seg_distance_xz(p0: [f32; 3], p1: [f32; 3], q: [f32; 3]) -> f32 {
 
 impl World {
     pub fn new(seed: u64, players: usize) -> Self {
-        Self::with_layout(seed, players, MapLayout::SINGLE)
+        Self::with_layout(seed, players, MapLayout::single())
     }
 
     pub fn with_layout(seed: u64, players: usize, layout: MapLayout) -> Self {
@@ -233,7 +244,7 @@ impl World {
         for i in 0..players {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: pillars(layout.tables_x, layout.tables_z), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: layout.pillars(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -257,6 +268,7 @@ impl World {
         self.scored.push(false);
         self.mobility.push(mobility);
         self.fire_cd.push(0.0);
+        self.weapons.push(WeaponSpec::BASE);
         self.fire_held.push(false);
         self.muzzles.push(muzzles);
         self.bodies.push(Some(Body::from_spec(spec)));
@@ -287,6 +299,7 @@ impl World {
         self.mechs.truncate(1);
         self.mobility.truncate(1);
         self.fire_cd.truncate(1);
+        self.weapons.truncate(1);
         self.fire_held.truncate(1);
         self.muzzles.truncate(1);
         self.bodies.truncate(1);
@@ -297,6 +310,7 @@ impl World {
         self.last_seq.truncate(1);
         self.scored.truncate(1);
         self.shots.clear();
+        self.fields.clear();
         if let Some(b) = self.bodies[0].as_mut() {
             b.repair();
         }
@@ -307,25 +321,23 @@ impl World {
         p.integrity = 1.0;
         p.revision += 1;
         let player_pos = self.mechs[0].pos;
-        let half = self.layout.half_extents();
         let templates = self.director.templates.clone();
         if templates.is_empty() {
             return;
         }
-        let count = enemies_in_wave(self.director.wave);
+        let count = self.director.fixed_enemies.unwrap_or_else(|| enemies_in_wave(self.director.wave));
         for _ in 0..count {
             let r = self.rng.stream("spawn");
             let k = r.below(templates.len() as u32) as usize;
-            // a random spot on a ring at 80% of the map, at least 200 m from the player (retry a few times)
-            let mut spot = [0.0f32, 0.0];
+            // a random spot on any table, at least 200 m from the player (retry a few times)
+            let mut spot = self.layout.random_spot(r);
             for _ in 0..8 {
-                let a = r.next_f32() * std::f32::consts::TAU;
-                spot = [a.cos() * half[0] * 0.8, a.sin() * half[1] * 0.8];
                 if (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]) > 200.0 {
                     break;
                 }
+                spot = self.layout.random_spot(r);
             }
-            let yaw = (-spot[0]).atan2(spot[1]); // face the map centre: forward is (sin yaw, -cos yaw)
+            let yaw = (player_pos[0] - spot[0]).atan2(spot[1] - player_pos[2]); // face the player: forward is (sin yaw, -cos yaw)
             let t = &templates[k];
             self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
         }
@@ -384,6 +396,17 @@ impl World {
         }
     }
 
+    pub fn set_weapon(&mut self, player: usize, w: WeaponSpec) {
+        if let Some(slot) = self.weapons.get_mut(player) {
+            *slot = w;
+        }
+    }
+
+    /// Fix the enemy count of every wave (a demo with one opponent); `None` restores the growing waves.
+    pub fn set_fixed_enemies(&mut self, n: Option<usize>) {
+        self.director.fixed_enemies = n;
+    }
+
     pub fn set_mobility(&mut self, player: usize, m: Mobility) {
         if let Some(slot) = self.mobility.get_mut(player) {
             *slot = m;
@@ -400,6 +423,7 @@ impl World {
         let n = self.mechs.len();
         self.flashes.clear();
         self.impacts.clear();
+        self.blasts.clear();
         self.hits.clear();
         self.detached.clear();
         for h in self.fire_held.iter_mut() {
@@ -440,6 +464,7 @@ impl World {
         }
         self.update_aim_ranges();
         self.fire_and_step_shots();
+        self.step_fields();
         let confirm_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_CONFIRM != 0);
         let confirm_pressed = confirm_now && !self.confirm_prev;
         self.confirm_prev = confirm_now;
@@ -491,8 +516,10 @@ impl World {
     }
 
     /// Record what a hit did (event for the client, new structural state, death) for bot `j`.
-    fn after_damage(&mut self, j: usize, pos: [f32; 3], dmg: crate::body::Damage) {
-        self.hits.push(BodyHit { mech: j as u8, pos, destroyed: dmg.destroyed });
+    fn after_damage(&mut self, j: usize, pos: [f32; 3], dmg: crate::body::Damage, show: bool) {
+        if show || dmg.destroyed.is_some() {
+            self.hits.push(BodyHit { mech: j as u8, pos, destroyed: dmg.destroyed });
+        }
         if let Some(b) = &self.bodies[j] {
             let m = &mut self.mechs[j];
             m.integrity = b.integrity();
@@ -527,42 +554,49 @@ impl World {
         let Some(i) = found else { return false };
         let pos = [self.mechs[j].pos[0], self.mechs[j].pos[1] + 6.0, self.mechs[j].pos[2]];
         let dmg = self.bodies[j].as_mut().map(|b| b.damage(i, 1.0e6)).unwrap_or_default();
-        self.after_damage(j, pos, dmg);
+        self.after_damage(j, pos, dmg, true);
         true
     }
 
     fn update_aim_ranges(&mut self) {
         for i in 0..self.mechs.len() {
             let m = self.mechs[i];
+            // aim rays start at the camera (the eye), so what the reticle covers on screen is exactly where the shots converge
+            let eye = m.eye;
             let chest = [m.pos[0], m.pos[1] + 12.0, m.pos[2]];
+            let back = ((eye[0] - chest[0]).powi(2) + (eye[1] - chest[1]).powi(2) + (eye[2] - chest[2]).powi(2)).sqrt();
             let (sy, cy) = m.aim_yaw.sin_cos();
             let (sp, cp) = m.aim_pitch.sin_cos();
             let dir = [sy * cp, sp, -cy * cp];
-            let env = ray_distance(chest, dir, MAX_CONVERGE, &self.pillars);
-            let body = self.ray_body_distance(i, chest, dir, MAX_CONVERGE);
+            let env = ray_distance(eye, dir, MAX_CONVERGE, &self.pillars);
+            let body = self.ray_body_distance(i, eye, dir, MAX_CONVERGE);
             let hit = match (env, body) {
                 (Some(a), Some(b)) => a.min(b),
                 (Some(a), None) | (None, Some(a)) => a,
                 (None, None) => MAX_CONVERGE,
             };
-            self.mechs[i].aim_range = hit.clamp(MIN_CONVERGE, MAX_CONVERGE);
+            // never converge closer than the barrels can cross, measured from the bot (the camera may be well behind it)
+            self.mechs[i].aim_range = hit.clamp(MIN_CONVERGE + back, MAX_CONVERGE + back);
         }
     }
 
-    /// Dummy weapons: volleys while fire is held (no recoil on the shooter), then advance every shot with swept hit tests.
+    /// Volleys while fire is held (no recoil on the shooter), then advance every shot with swept hit tests.
     fn fire_and_step_shots(&mut self) {
         for i in 0..self.mechs.len() {
             self.fire_cd[i] = (self.fire_cd[i] - DT).max(0.0);
             if self.fire_held[i] && !self.mechs[i].dead && self.fire_cd[i] <= 0.0 {
-                self.fire_cd[i] = FIRE_INTERVAL;
                 let m = self.mechs[i];
-                let chest = [m.pos[0], m.pos[1] + 12.0, m.pos[2]];
+                let kind = WeaponKind::from_index(m.weapon as usize);
+                let st = kind.stats();
+                // kinetic fires every muzzle on the bot's own rate; the heavy weapons fire one projectile from the first working muzzle
+                let (interval, one) = if kind == WeaponKind::Kinetic { (self.weapons[i].interval, false) } else { (st.interval, true) };
+                self.fire_cd[i] = interval;
                 let (sy, cy) = m.aim_yaw.sin_cos();
                 let (sp, cp) = m.aim_pitch.sin_cos();
                 let aim = [sy * cp, sp, -cy * cp];
                 let r = m.aim_range;
-                let target = [chest[0] + aim[0] * r, chest[1] + aim[1] * r, chest[2] + aim[2] * r];
-                let (st, ct) = m.torso_yaw.sin_cos();
+                let target = [m.eye[0] + aim[0] * r, m.eye[1] + aim[1] * r, m.eye[2] + aim[2] * r];
+                let (st_y, ct_y) = m.torso_yaw.sin_cos();
                 let drop = m.drop;
                 for mz in self.muzzles[i].clone() {
                     if let (Some((g, c)), Some(body)) = (mz.mount, self.bodies[i].as_ref()) {
@@ -572,14 +606,17 @@ impl World {
                     }
                     let local = mz.pos;
                     // arms ride with the torso: rotate the bot-local muzzle by the torso yaw
-                    let pos = [m.pos[0] + local[0] * ct - local[2] * st, m.pos[1] + local[1] - drop, m.pos[2] + local[0] * st + local[2] * ct];
+                    let pos = [m.pos[0] + local[0] * ct_y - local[2] * st_y, m.pos[1] + local[1] - drop, m.pos[2] + local[0] * st_y + local[2] * ct_y];
                     let d = [target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]];
                     let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
                     if self.shots.len() >= MAX_SHOTS {
                         self.shots.remove(0);
                     }
-                    self.shots.push(Shot { pos, vel: [d[0] / len * SHOT_SPEED, d[1] / len * SHOT_SPEED, d[2] / len * SHOT_SPEED], ttl: SHOT_TTL, owner: i as u8 });
+                    self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: kind as u8 });
                     self.flashes.push(pos);
+                    if one {
+                        break;
+                    }
                 }
             }
         }
@@ -597,40 +634,156 @@ impl World {
                 if j == sh.owner as usize || self.mechs[j].dead || self.mechs[j].team == team {
                     continue;
                 }
-                let Some(body) = &self.bodies[j] else { continue };
                 let m = self.mechs[j];
                 // reject shots whose segment stays well away from this bot
                 if seg_distance_xz(p0, p1, m.pos) > 24.0 || p0[1].min(p1[1]) > 40.0 {
                     continue;
                 }
-                for (group, yaw) in [(GROUP_TORSO, m.torso_yaw), (GROUP_LEGS, m.leg_yaw)] {
-                    let to_local = |p: [f32; 3]| Self::world_to_local(&m, yaw, p);
-                    if let Some((ci, t)) = body.sweep(group, to_local(p0), to_local(p1)) {
-                        if body_hit.map_or(true, |b| t < b.2) {
-                            body_hit = Some((j, ci, t));
-                        }
+                if let Some((ci, t)) = self.sweep_bot(j, p0, p1) {
+                    if body_hit.map_or(true, |b| t < b.2) {
+                        body_hit = Some((j, ci, t));
                     }
                 }
             }
-            let mut consumed = false;
             let lerp = |t: f32| [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t];
+            let kind = WeaponKind::from_index(sh.kind as usize);
+            let mut consumed = true;
             match (body_hit, env_t) {
-                (Some((j, ci, t)), e) if e.map_or(true, |et| t <= et) => {
-                    let pos = lerp(t);
-                    let dmg = self.bodies[j].as_mut().map(|b| b.damage(ci, SHOT_DAMAGE)).unwrap_or_default();
-                    self.after_damage(j, pos, dmg);
-                    consumed = true;
-                }
-                (_, Some(et)) => {
-                    self.impacts.push(lerp(et));
-                    consumed = true;
-                }
-                _ => {}
+                (Some((j, ci, t)), e) if e.map_or(true, |et| t <= et) => self.shot_lands(sh.owner as usize, kind, lerp(t), Some((j, ci))),
+                (_, Some(et)) => self.shot_lands(sh.owner as usize, kind, lerp(et), None),
+                _ if self.shots[k].ttl <= 0.0 && kind != WeaponKind::Kinetic => self.shot_lands(sh.owner as usize, kind, p1, None), // spent in the air: still goes off
+                _ => consumed = false,
             }
             if consumed || self.shots[k].ttl <= 0.0 {
                 self.shots.swap_remove(k);
             } else {
                 self.shots[k].pos = p1;
+                k += 1;
+            }
+        }
+    }
+
+    /// First living cube of bot `j` along the world segment p0 -> p1: (cube index, entry parameter). The torso group rotates with the torso;
+    /// the legs group with the legs, and each articulated leg segment is tested at its swung pose (the cubes are unposed, not the shot).
+    fn sweep_bot(&self, j: usize, p0: [f32; 3], p1: [f32; 3]) -> Option<(usize, f32)> {
+        let body = self.bodies[j].as_ref()?;
+        let m = self.mechs[j];
+        let mut best: Option<(usize, f32)> = None;
+        let mut offer = |hit: Option<(usize, f32)>| {
+            if let Some(h) = hit {
+                if best.map_or(true, |b| h.1 < b.1) {
+                    best = Some(h);
+                }
+            }
+        };
+        offer(body.sweep(GROUP_TORSO, Self::world_to_local(&m, m.torso_yaw, p0), Self::world_to_local(&m, m.torso_yaw, p1)));
+        let (l0, l1) = (Self::world_to_local(&m, m.leg_yaw, p0), Self::world_to_local(&m, m.leg_yaw, p1));
+        match body.rig() {
+            None => offer(body.sweep(GROUP_LEGS, l0, l1)),
+            Some(rig) => {
+                offer(body.sweep_leg(0, SEG_FIXED, l0, l1));
+                for side in 0..2u8 {
+                    let angles = crate::gait::leg_angles(m.gait_phase, m.gait_amp, side == 1);
+                    for seg in [crate::body::SEG_THIGH, crate::body::SEG_SHIN, crate::body::SEG_FOOT] {
+                        offer(body.sweep_leg(side, seg, crate::gait::unpose(&rig, seg, angles, l0), crate::gait::unpose(&rig, seg, angles, l1)));
+                    }
+                }
+            }
+        }
+        best
+    }
+
+    /// A projectile arrives (on a bot's cube, on the environment, or spent in the air).
+    fn shot_lands(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3], on: Option<(usize, usize)>) {
+        match kind {
+            WeaponKind::Kinetic => match on {
+                Some((j, ci)) => {
+                    let damage = self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage);
+                    let dmg = self.bodies[j].as_mut().map(|b| b.damage(ci, damage)).unwrap_or_default();
+                    self.after_damage(j, pos, dmg, true);
+                }
+                None => self.impacts.push(pos),
+            },
+            WeaponKind::Vortex => {
+                self.fields.push(Field { pos, radius: kind.stats().radius, ttl: VORTEX_LIFE, life: VORTEX_LIFE, owner: owner as u8 });
+                self.impacts.push(pos);
+            }
+            WeaponKind::Explosive | WeaponKind::Nuclear => self.explode(owner, kind, pos),
+        }
+    }
+
+    /// A blast: every living cube of every enemy bot within the radius takes damage, strongest at the centre.
+    fn explode(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3]) {
+        let st = kind.stats();
+        self.blasts.push(Blast { pos, radius: st.radius, kind });
+        let team = self.mechs.get(owner).map(|m| m.team).unwrap_or(0);
+        let mut hits: Vec<(usize, u8, usize, f32)> = Vec::new(); // (bot, group, cube, distance)
+        for j in 0..self.mechs.len() {
+            let m = self.mechs[j];
+            if m.dead || m.team == team {
+                continue;
+            }
+            let Some(body) = &self.bodies[j] else { continue };
+            let centre = [m.pos[0], m.pos[1] + 8.0 - m.drop, m.pos[2]];
+            if (centre[0] - pos[0]).powi(2) + (centre[1] - pos[1]).powi(2) + (centre[2] - pos[2]).powi(2) > (st.radius + 24.0).powi(2) {
+                continue;
+            }
+            for (group, yaw) in [(GROUP_TORSO, m.torso_yaw), (GROUP_LEGS, m.leg_yaw)] {
+                for (idx, d) in body.cubes_within(group, Self::world_to_local(&m, yaw, pos), st.radius) {
+                    hits.push((j, group, idx, d));
+                }
+            }
+        }
+        for (j, group, idx, d) in hits {
+            let dmg = st.damage * (1.0 - (1.0 - st.edge) * (d / st.radius).clamp(0.0, 1.0));
+            let cell = self.bodies[j].as_ref().map(|b| b.cube_cell(idx).1).unwrap_or([0, 0, 0]);
+            let m = self.mechs[j];
+            let (s, c) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
+            let l = cell_centre(cell);
+            let at = [m.pos[0] + l[0] * c - l[2] * s, m.pos[1] + l[1] - m.drop, m.pos[2] + l[0] * s + l[2] * c];
+            let dm = self.bodies[j].as_mut().map(|b| b.damage(idx, dmg)).unwrap_or_default();
+            self.after_damage(j, at, dm, false);
+        }
+    }
+
+    /// Vortices: drag enemy bots toward the centre and chew at the first cube between them and it a few times a second.
+    fn step_fields(&mut self) {
+        let mut k = 0;
+        while k < self.fields.len() {
+            let f = self.fields[k];
+            let (prev, now) = (((f.life - f.ttl) / VORTEX_PULSE).floor(), ((f.life - f.ttl + DT) / VORTEX_PULSE).floor());
+            let pulse = now > prev;
+            let team = self.mechs.get(f.owner as usize).map(|m| m.team).unwrap_or(0);
+            for j in 0..self.mechs.len() {
+                let m = self.mechs[j];
+                if m.dead || m.team == team || self.bodies[j].is_none() {
+                    continue;
+                }
+                let centre = [m.pos[0], m.pos[1] + 8.0 - m.drop, m.pos[2]];
+                let d = ((centre[0] - f.pos[0]).powi(2) + (centre[1] - f.pos[1]).powi(2) + (centre[2] - f.pos[2]).powi(2)).sqrt();
+                if d >= f.radius {
+                    continue;
+                }
+                let fall = 1.0 - d / f.radius;
+                let (dx, dz) = (f.pos[0] - m.pos[0], f.pos[2] - m.pos[2]);
+                let len = dx.hypot(dz).max(1e-3);
+                let step = (VORTEX_PULL * fall * DT).min(len); // never past the centre
+                let on_map = self.layout.clamp(m.pos[0] + dx / len * step, m.pos[2] + dz / len * step);
+                self.mechs[j].pos[0] = on_map[0];
+                self.mechs[j].pos[2] = on_map[1];
+                if pulse {
+                    if let Some((ci, t)) = self.sweep_bot(j, f.pos, centre) {
+                        let at = [f.pos[0] + (centre[0] - f.pos[0]) * t, f.pos[1] + (centre[1] - f.pos[1]) * t, f.pos[2] + (centre[2] - f.pos[2]) * t];
+                        let dmg = WeaponKind::Vortex.stats().damage * (0.5 + 0.5 * fall);
+                        let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, dmg)).unwrap_or_default();
+                        self.after_damage(j, at, dm, true);
+                    }
+                }
+            }
+            self.fields[k].ttl -= DT;
+            if self.fields[k].ttl <= 0.0 {
+                self.fields.swap_remove(k);
+            } else {
                 k += 1;
             }
         }
@@ -647,6 +800,9 @@ impl World {
         }
         self.fire_held[i] = c.buttons & BTN_FIRE_1 != 0;
         let m = &mut self.mechs[i];
+        if c.weapon >= 1 && (c.weapon as usize) <= WEAPON_COUNT {
+            m.weapon = c.weapon - 1;
+        }
         // Legs steer and throttle; the torso aims independently (decoupled torso).
         m.leg_yaw += (c.leg_turn as f32 / 127.0) * LEG_TURN_RATE * mob.turn * DT;
         // Torso: mouse input moves the aim point; the torso chases it with acceleration and a rate cap.
@@ -692,11 +848,15 @@ impl World {
             m.lever
         } else {
             m.lever = 0.0;
-            stick
+            stick.max(-REVERSE_MAX) // reversing is slow in either throttle mode
         };
-        let st = c.strafe as f32 / 127.0;
+        let st = c.strafe as f32 / 127.0 * STRAFE_MAX;
         let top = MAX_SPEED * mob.speed;
-        let want = [(fwd[0] * t + right[0] * st) * top, (fwd[1] * t + right[1] * st) * top];
+        let mut want = [(fwd[0] * t + right[0] * st) * top, (fwd[1] * t + right[1] * st) * top];
+        let mag = want[0].hypot(want[1]);
+        if mag > top {
+            want = [want[0] / mag * top, want[1] / mag * top]; // diagonals never beat straight ahead
+        }
         for k in 0..2 {
             let d = want[k] - m.vel[k];
             let max = ACCEL * mob.accel * DT * if m.pos[1] > 0.05 { AIR_CONTROL } else { 1.0 };
@@ -725,13 +885,22 @@ impl World {
                 m.fuel = (m.fuel + spec.regen_air * DT).min(1.0);
             }
         }
-        let half = self.layout.half_extents();
-        m.pos[0] = (m.pos[0] + m.vel[0] * DT).clamp(-half[0], half[0]);
-        m.pos[2] = (m.pos[2] + m.vel[1] * DT).clamp(-half[1], half[1]);
+        let on_map = self.layout.clamp(m.pos[0] + m.vel[0] * DT, m.pos[2] + m.vel[1] * DT);
+        // sliding along an edge: drop the velocity component that pushed the bot off the map
+        if (on_map[0] - (m.pos[0] + m.vel[0] * DT)).abs() > 1e-4 {
+            m.vel[0] = 0.0;
+        }
+        if (on_map[1] - (m.pos[2] + m.vel[1] * DT)).abs() > 1e-4 {
+            m.vel[1] = 0.0;
+        }
+        m.pos[0] = on_map[0];
+        m.pos[2] = on_map[1];
+        m.eye = if c.eye == [0; 3] { [m.pos[0], m.pos[1] + 12.0, m.pos[2]] } else { [m.pos[0] + c.eye[0] as f32 * 0.01, m.pos[1] + c.eye[1] as f32 * 0.01, m.pos[2] + c.eye[2] as f32 * 0.01] };
+        crate::gait::step(m, DT);
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills }, extents: self.layout.half_extents() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone() }
     }
 
     /// Hash of every piece of sim state (stable order).
@@ -758,7 +927,10 @@ impl World {
             h.f32(m.fuel);
             h.f32(m.drop);
             h.f32(m.integrity);
+            h.u32(m.weapon as u32);
+            h.f32(m.gait_phase);
         }
+        h.u32(self.fields.len() as u32);
         for m in &self.mobility {
             h.f32(m.speed);
             h.f32(m.accel);
@@ -787,6 +959,7 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::body::{CubeSpec, LegRig};
 
     fn cmd(seq: u32, throttle: i8, turn: i8) -> PlayerCommand {
         PlayerCommand { player: 0, seq, throttle, leg_turn: turn, ..Default::default() }
@@ -1020,13 +1193,12 @@ mod tests {
 
     #[test]
     fn a_bigger_map_has_bigger_extents_and_the_bot_can_roam_it() {
-        let mut w = World::with_layout(1, 1, MapLayout::new(2, 2));
+        let mut w = World::with_layout(1, 1, MapLayout::grid(2, 2));
         assert_eq!(w.snapshot().extents, [TABLE_HALF_X * 2.0, TABLE_HALF_Z * 2.0]);
         for s in 1..=60 * 60u32 {
             w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }]); // a minute at full throttle
         }
         assert!(w.mechs()[0].pos[2] < -TABLE_HALF_Z - 10.0, "can drive past a single table's edge: {}", w.mechs()[0].pos[2]);
-        assert_eq!(MapLayout::new(0, 99), MapLayout { tables_x: 1, tables_z: 8 });
     }
 
     #[test]
@@ -1052,6 +1224,7 @@ mod tests {
                 CubeSpec { cell: [6, 0, 0], group: GROUP_TORSO, hp: 500.0, core: false, head: false },
                 CubeSpec { cell: [8, 0, 0], group: GROUP_TORSO, hp: 500.0, core: false, head: false },
             ],
+            rig: None,
         }
     }
 
@@ -1113,7 +1286,7 @@ mod tests {
                 }
             }
         }
-        BodySpec { cubes }
+        BodySpec { cubes, rig: None }
     }
 
     fn duel(seconds: u32) -> (World, usize) {
@@ -1317,5 +1490,248 @@ mod tests {
         };
         assert_eq!(run(9), run(9));
         assert_ne!(run(9), run(10));
+    }
+
+    /// Drive a bot at full throttle along its heading for `secs` seconds from `pos`, returning every position visited.
+    fn drive_on(layout: MapLayout, pos: [f32; 3], leg_yaw: f32, secs: u32) -> Vec<[f32; 3]> {
+        let mut w = World::with_layout(1, 1, layout);
+        w.mechs[0].pos = pos;
+        w.mechs[0].leg_yaw = leg_yaw;
+        let mut seen = Vec::new();
+        for s in 1..=60 * secs {
+            w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }]);
+            seen.push(w.mechs()[0].pos);
+        }
+        seen
+    }
+
+    #[test]
+    fn the_bot_cannot_leave_the_l_and_can_drive_onto_the_turned_table() {
+        let l = MapLayout::l_shape();
+        let on = |p: [f32; 3]| l.rects.iter().any(|r| r.contains(p[0], p[2], -0.05));
+        // heading +z (yaw pi) from the left arm: stops at the arm's edge, the notch above it is not map
+        let path = drive_on(MapLayout::l_shape(), [-900.0, 0.0, 200.0], std::f32::consts::PI, 20);
+        assert!(path.iter().all(|&p| on(p)), "never off the map");
+        assert!((path.last().unwrap()[2] - TABLE_HALF_Z).abs() < 0.1, "held at the arm's edge: {:?}", path.last());
+        // heading +z from the turned table: runs the whole 975 m length of it
+        let path = drive_on(MapLayout::l_shape(), [1300.0, 0.0, 0.0], std::f32::consts::PI, 60);
+        assert!(path.iter().all(|&p| on(p)));
+        assert!(path.last().unwrap()[2] > 700.0, "reaches the far end of the turned table: {:?}", path.last());
+        // heading +x along the arm from the left table: crosses the seam and the junction onto the turned table, then stops at its end
+        let path = drive_on(MapLayout::l_shape(), [0.0, 0.0, 0.0], std::f32::consts::FRAC_PI_2, 90);
+        assert!(path.iter().all(|&p| on(p)));
+        assert!(path.last().unwrap()[0] > 1400.0, "{:?}", path.last());
+    }
+
+    #[test]
+    fn enemies_spawn_on_the_l_and_a_fixed_count_holds_every_wave() {
+        let mut w = World::with_layout(3, 1, MapLayout::l_shape());
+        w.set_body(0, &block_spec());
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default() }]);
+        w.set_fixed_enemies(Some(1));
+        let mut seq = 0;
+        for wave in 1..=6u32 {
+            // start the next wave directly (the director waits for Confirm in Ready / Cleared / GameOver)
+            w.director.phase = Phase::Cleared;
+            press_confirm(&mut w, &mut seq);
+            assert_eq!(w.director().wave, wave);
+            assert_eq!(w.mechs().len(), 2, "one player and exactly one enemy in wave {wave}");
+            let e = w.mechs()[1];
+            assert!(MapLayout::l_shape().rects.iter().any(|r| r.contains(e.pos[0], e.pos[2], -0.05)), "spawned on a table: {:?}", e.pos);
+        }
+    }
+
+    #[test]
+    fn the_demo_weapon_out_damages_the_base_weapon() {
+        let hits_to_kill = |weapon: WeaponSpec| {
+            let mut w = World::new(1, 1);
+            w.set_weapon(0, weapon);
+            let e = w.add_bot(1, [50.0, 0.0, -150.0], 0.0, &block_spec(), vec![], Mobility::default(), None, 1); // off the pillar lattice
+            let mut s = 0u32;
+            while !w.mechs()[e].dead && s < 60 * 20 {
+                s += 1;
+                w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_FIRE_1, torso_turn: if s == 1 { 322 } else { 0 }, torso_pitch: if s == 1 { -40 } else { 0 }, ..Default::default() }]);
+            }
+            assert!(w.mechs()[e].dead, "the target dies");
+            s
+        };
+        let (base, demo) = (hits_to_kill(WeaponSpec::BASE), hits_to_kill(WeaponSpec::DEMO));
+        assert!(demo + 10 < base, "the demo weapon kills clearly faster (flight time is common to both): demo {demo} ticks, base {base} ticks");
+    }
+
+    fn run_ticks(w: &mut World, n: u32, seq: &mut u32, mut cmd: impl FnMut() -> PlayerCommand) {
+        for _ in 0..n {
+            *seq += 1;
+            let mut c = cmd();
+            c.seq = *seq;
+            w.tick(&[c]);
+        }
+    }
+
+    #[test]
+    fn strafing_and_reversing_are_slower_than_going_forward() {
+        let top = |c: PlayerCommand| {
+            let mut w = World::new(1, 1);
+            let mut seq = 0;
+            run_ticks(&mut w, 120, &mut seq, || c);
+            w.mechs()[0].vel[0].hypot(w.mechs()[0].vel[1])
+        };
+        let fwd = top(PlayerCommand { throttle: 127, ..Default::default() });
+        let side = top(PlayerCommand { strafe: 127, ..Default::default() });
+        let back = top(PlayerCommand { throttle: -127, ..Default::default() });
+        let diag = top(PlayerCommand { throttle: 127, strafe: 127, ..Default::default() });
+        assert!(side < fwd * 0.6, "strafe {side} vs forward {fwd}");
+        assert!(back < fwd * 0.5, "reverse {back} vs forward {fwd}");
+        assert!(diag <= fwd + 1e-3, "a diagonal never beats straight ahead: {diag} vs {fwd}");
+    }
+
+    #[test]
+    fn a_toppled_torso_lies_on_its_underside_not_on_its_arms() {
+        // legs below, a 3-high torso column (core in the middle), and an arm hanging four cubes lower than the torso's underside
+        let mut cubes = vec![
+            CubeSpec { cell: [0, 0, 0], group: GROUP_LEGS, hp: 40.0, core: false, head: false },
+            CubeSpec { cell: [0, 5, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false },
+        ];
+        for y in 6..9 {
+            cubes.push(CubeSpec { cell: [0, y, 0], group: GROUP_TORSO, hp: 100.0, core: y == 7, head: false });
+        }
+        for y in 1..9 {
+            cubes.push(CubeSpec { cell: [3, y, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false }); // arm, 3 cubes out
+        }
+        cubes.push(CubeSpec { cell: [1, 8, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false });
+        cubes.push(CubeSpec { cell: [2, 8, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false });
+        for y in 1..5 {
+            cubes.push(CubeSpec { cell: [0, y, 0], group: GROUP_LEGS, hp: 40.0, core: false, head: false });
+        }
+        let mut b = Body::from_spec(&BodySpec { cubes, rig: None });
+        for i in 0..b.cube_count() {
+            if b.cube_cell(i).0 == GROUP_LEGS {
+                b.damage(i, 1.0e6);
+            }
+        }
+        assert!(b.is_toppled());
+        assert!((b.drop_height() - 5.0 * 2.0).abs() < 1e-4, "dropped by the torso's underside (cell 5 = 10 m), not the arm (cell 1): {}", b.drop_height());
+    }
+
+    #[test]
+    fn shots_land_where_the_camera_ray_hits_not_where_a_chest_ray_would() {
+        // Camera 25 m up and 40 m behind the bot, aimed 0.3 rad down: the ray meets the ground 80.8 m ahead of the camera, 40.8 m in
+        // front of the bot (z = -40.8). Both barrels must converge there.
+        let mut w = World::new(1, 1);
+        w.set_muzzles(0, vec![[-6.0f32, 8.5, -5.4], [8.0, 11.0, -3.4]]);
+        let mut seq = 0;
+        let mut landed = Vec::new();
+        for s in 0..40u32 {
+            seq += 1;
+            let c = PlayerCommand { player: 0, seq, buttons: BTN_FIRE_1, torso_pitch: if s == 0 { -300 } else { 0 }, eye: [0, 2500, 4000], ..Default::default() };
+            w.tick(&[c]);
+            landed.extend(w.snapshot().impacts);
+        }
+        assert!(!landed.is_empty(), "the shots hit the ground");
+        for p in &landed {
+            assert!(p[0].abs() < 1.5 && (p[2] + 40.8).abs() < 3.0, "converged on the camera ray's ground point: {p:?}");
+        }
+    }
+
+    fn duel_world() -> (World, usize) {
+        let mut w = World::new(1, 1);
+        w.set_muzzles(0, vec![[0.0f32, 12.0, -4.0]]);
+        w.set_body(0, &block_spec());
+        let e = w.add_bot(1, [50.0, 0.0, -150.0], 0.0, &block_spec(), vec![], Mobility::default(), None, 1); // off the pillar lattice
+        (w, e)
+    }
+
+    fn fire_at_enemy(w: &mut World, weapon: u8, ticks: u32) {
+        let mut seq = 0;
+        for s in 0..ticks {
+            seq += 1;
+            let first = s == 0;
+            w.tick(&[PlayerCommand { player: 0, seq, buttons: BTN_FIRE_1, weapon: if first { weapon } else { 0 }, torso_turn: if first { 322 } else { 0 }, torso_pitch: if first { -40 } else { 0 }, ..Default::default() }]);
+        }
+    }
+
+    #[test]
+    fn weapon_keys_switch_the_selected_weapon() {
+        let mut w = World::new(1, 1);
+        assert_eq!(w.mechs()[0].weapon, 0);
+        w.tick(&[PlayerCommand { player: 0, seq: 1, weapon: 3, ..Default::default() }]);
+        assert_eq!(w.mechs()[0].weapon, 2);
+        w.tick(&[PlayerCommand { player: 0, seq: 2, weapon: 0, ..Default::default() }]);
+        assert_eq!(w.mechs()[0].weapon, 2, "0 keeps the selection");
+        w.tick(&[PlayerCommand { player: 0, seq: 3, weapon: 9, ..Default::default() }]);
+        assert_eq!(w.mechs()[0].weapon, 2, "out of range is ignored");
+    }
+
+    #[test]
+    fn an_explosive_hurts_cubes_around_the_impact_and_a_nuke_kills_the_bot() {
+        let (mut w, e) = duel_world();
+        fire_at_enemy(&mut w, 3, 140);
+        assert!(w.mechs()[e].integrity < 1.0, "the blast damaged the enemy: {}", w.mechs()[e].integrity);
+        let blasts_seen = {
+            let (mut w2, _) = duel_world();
+            let mut n = 0;
+            let mut seq = 0;
+            for s in 0..140u32 {
+                seq += 1;
+                w2.tick(&[PlayerCommand { player: 0, seq, buttons: BTN_FIRE_1, weapon: if s == 0 { 3 } else { 0 }, torso_turn: if s == 0 { 322 } else { 0 }, torso_pitch: if s == 0 { -40 } else { 0 }, ..Default::default() }]);
+                n += w2.snapshot().blasts.len();
+            }
+            n
+        };
+        assert!(blasts_seen >= 1, "an explosion event reaches the client");
+        let (mut w, e) = duel_world();
+        fire_at_enemy(&mut w, 4, 300);
+        assert!(w.mechs()[e].dead, "a nuclear warhead destroys the bot");
+        assert!(w.mechs()[0].integrity > 0.99, "no friendly fire");
+    }
+
+    #[test]
+    fn a_vortex_drags_the_bot_in_and_chews_at_it_then_fades() {
+        let (mut w, e) = duel_world();
+        let spot = [50.0, 6.0, -180.0];
+        w.fields.push(Field { pos: spot, radius: 48.0, ttl: VORTEX_LIFE, life: VORTEX_LIFE, owner: 0 });
+        let before = (w.mechs()[e].pos[0] - spot[0]).hypot(w.mechs()[e].pos[2] - spot[2]);
+        let mut seq = 0;
+        run_ticks(&mut w, 90, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
+        let after = (w.mechs()[e].pos[0] - spot[0]).hypot(w.mechs()[e].pos[2] - spot[2]);
+        assert!(after < before - 5.0, "pulled toward the centre: {before} -> {after}");
+        assert!(w.mechs()[e].integrity < 1.0, "and damaged");
+        run_ticks(&mut w, 60 * 5, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
+        assert!(w.snapshot().fields.is_empty(), "the vortex fades");
+    }
+
+    #[test]
+    fn leg_hit_boxes_swing_with_the_legs() {
+        // left leg column at x = -2 (foot, shin, shin, thigh, thigh), pelvis row linking it to the core
+        let rig = LegRig { ankle: 2.0, knee: 6.0, hip: 10.0, pivot_z: 0.0, left_max_x: -1 };
+        let mut cubes = vec![CubeSpec { cell: [0, 6, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }];
+        for x in -2..=0 {
+            cubes.push(CubeSpec { cell: [x, 5, 0], group: GROUP_LEGS, hp: 40.0, core: false, head: false });
+        }
+        for y in 0..5 {
+            cubes.push(CubeSpec { cell: [-2, y, 0], group: GROUP_LEGS, hp: 40.0, core: false, head: false });
+        }
+        let mut w = World::new(1, 1);
+        let e = w.add_bot(1, [0.0, 0.0, 0.0], 0.0, &BodySpec { cubes, rig: Some(rig) }, vec![], Mobility::default(), None, 1);
+        w.mechs[e].gait_phase = std::f32::consts::FRAC_PI_2;
+        w.mechs[e].gait_amp = 1.0;
+        let angles = crate::gait::leg_angles(w.mechs[e].gait_phase, 1.0, false);
+        assert!(angles.0 > 0.4, "the left hip is well forward: {angles:?}");
+        let body = w.body(e).unwrap();
+        for (cell, seg) in [([-2, 0, 0], crate::body::SEG_FOOT), ([-2, 2, 0], crate::body::SEG_SHIN), ([-2, 4, 0], crate::body::SEG_THIGH)] {
+            let rest = cell_centre(cell);
+            let posed = crate::gait::pose(&rig, seg, angles, rest);
+            assert!((0..3).any(|k| (posed[k] - rest[k]).abs() > 0.3), "{cell:?} really moved: {rest:?} -> {posed:?}");
+            let hit = w.sweep_bot(e, [posed[0], posed[1], posed[2] + 0.05], posed).expect("a probe at the drawn position hits");
+            assert_eq!(body.cube_cell(hit.0), (GROUP_LEGS, cell), "the cube drawn at {posed:?} is the one that gets hit");
+        }
+        // and the empty space where the foot used to be is empty now
+        let rest = cell_centre([-2, 0, 0]);
+        let miss = w.sweep_bot(e, [rest[0], rest[1], rest[2] + 0.05], rest);
+        assert!(miss.map_or(true, |h| body.cube_cell(h.0).1 != [-2, 0, 0]), "the foot is no longer at rest: {miss:?}");
+        // standing still, it is back where it was
+        w.mechs[e].gait_amp = 0.0;
+        let hit = w.sweep_bot(e, [rest[0], rest[1], rest[2] + 0.05], rest).expect("at rest the foot is at rest");
+        assert_eq!(w.body(e).unwrap().cube_cell(hit.0).1, [-2, 0, 0]);
     }
 }

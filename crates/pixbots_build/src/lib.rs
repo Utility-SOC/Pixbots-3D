@@ -10,5 +10,5 @@ pub mod model;
 pub use chassis::{Chassis, SlotPlacement, Style};
 pub use convert::{armature_from_build, placements_from_build};
 pub use load::{load_build, parse_build};
-pub use mesh::{body_spec, bot_eye, bot_mass, build_meshes_masked, muzzles, build_meshes, fold_cell, MeshMode, PartMesh, Vertex};
+pub use mesh::{body_spec, bot_eye, bot_mass, build_meshes_masked, muzzles, build_meshes, fold_cell, LegJoints, MeshMode, PartMesh, Vertex};
 pub use model::{BodySlot, Build, Part, Tile};

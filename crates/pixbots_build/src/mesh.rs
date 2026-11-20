@@ -28,7 +28,21 @@ pub enum MeshMode {
 pub struct PartMesh {
     pub slot: BodySlot,
     pub verts: Vec<Vertex>,
+    /// For a shaped leg: where its joints sit, so a renderer can articulate it. Vertices above the hip (the pelvis) stay put.
+    pub joints: Option<LegJoints>,
 }
+
+/// Joint heights of a leg in bot-local metres (ankle < knee < hip) and the hinge axis position (z) of the leg.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LegJoints {
+    pub ankle: f32,
+    pub knee: f32,
+    pub hip: f32,
+    pub pivot_z: f32,
+}
+
+/// Marks pelvis cubes (they live in a leg's part but belong to the hips, not to the thigh).
+const PELVIS: HexCoord = HexCoord { q: i32::MAX, r: i32::MAX - 1 };
 
 /// Hex tile size: flat-to-flat 2 m, so circumradius = 1 / cos(30 deg).
 pub const HEX_FLAT: f32 = 2.0;
@@ -188,7 +202,7 @@ fn build_part(part: &Part, chassis: &Chassis) -> PartMesh {
     for t in part.tiles.iter().filter(|t| !part.hexes.contains(&t.coord)) {
         prism(&mut verts, place(t.coord), u_axis, v_axis, pl.normal, tile_depth(t), radius, category_color(t));
     }
-    PartMesh { slot: part.slot, verts }
+    PartMesh { slot: part.slot, verts, joints: None }
 }
 
 /// Direction -> cube axis. Hex directions in G's order are E, SE, SW, W, NW, NE; the six cube faces are +X, +Z, -Y, -X, -Z, +Y,
@@ -486,7 +500,7 @@ fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<Vec<(HexCoo
                                 for z in -1..=1 {
                                     let c = [x, y, z];
                                     if occupied.insert(c) {
-                                        placed[owner].push((HexCoord::new(i32::MAX, i32::MAX), c));
+                                        placed[owner].push((PELVIS, c));
                                     }
                                 }
                             }
@@ -578,9 +592,47 @@ fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<Vec<(HexCoo
         for c in connect(&own, &occupied, &leg_neighbourhood) {
             placed[i].push((HexCoord::new(i32::MAX, i32::MAX), c)); // no tile: structure + greebling
         }
+        // Legs: stretch the shank (rows below the middle drop by `leg_stretch`, the gap is filled with copies of the middle row), then give
+        // the leg a thigh (top row filled across) and a foot (bottom row filled across plus a toe forward). The lowest cube is the new ground.
+        let shaped_leg = style.leg_stretch > 0 && part.slot.is_leg();
+        let mut leg_rows: Option<(i32, i32)> = None;
+        if shaped_leg {
+            // the leg's own cubes (not the connecting strut, which runs up to the torso)
+            let real_y = |p: &Vec<(HexCoord, Cell)>| p.iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| c[1]).collect::<Vec<i32>>();
+            let ys = real_y(&placed[i]);
+            let (ylo, yhi) = (ys.iter().copied().min().unwrap_or(0), ys.iter().copied().max().unwrap_or(0));
+            let (mid, extra) = ((ylo + yhi) / 2, style.leg_stretch);
+            let mid_row: Vec<Cell> = placed[i].iter().filter(|(h, c)| h.q != i32::MAX && c[1] == mid).map(|(_, c)| *c).collect();
+            for (_, c) in placed[i].iter_mut() {
+                if c[1] < mid {
+                    c[1] -= extra;
+                }
+            }
+            for dy in 1..=extra {
+                for c in &mid_row {
+                    placed[i].push((HexCoord::new(i32::MAX, i32::MAX), [c[0], mid - dy, c[2]]));
+                }
+            }
+            leg_rows = Some((ylo - extra, yhi));
+        }
         occupied.extend(placed[i].iter().map(|(_, c)| *c));
+        if let Some((foot_y, thigh_y)) = leg_rows {
+            let real: Vec<Cell> = placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| *c).collect();
+            let (xlo, xhi) = (real.iter().map(|c| c[0]).min().unwrap_or(0), real.iter().map(|c| c[0]).max().unwrap_or(0));
+            let (zlo, zhi) = (real.iter().map(|c| c[2]).min().unwrap_or(0), real.iter().map(|c| c[2]).max().unwrap_or(0));
+            for (y, zfrom) in [(thigh_y, zlo), (foot_y, zlo - 1)] {
+                for x in xlo..=xhi {
+                    for z in zfrom..=zhi {
+                        let c = [x, y, z];
+                        if occupied.insert(c) {
+                            placed[i].push((HexCoord::new(i32::MAX, i32::MAX), c));
+                        }
+                    }
+                }
+            }
+        }
         // Chunky limbs and head: fill the part's bounding box with free armour (arms keep clear of the legs).
-        if style.fill_limbs && (is_limb(part.slot) || part.slot == BodySlot::Head) {
+        if style.fill_limbs && !shaped_leg && (is_limb(part.slot) || part.slot == BodySlot::Head) {
             let real: Vec<Cell> = placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| *c).collect();
             let tile_cells_here: HashSet<Cell> = placed[i].iter().filter(|(h, _)| part.tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
             if let (Some(lo), Some(hi)) = (
@@ -701,8 +753,36 @@ fn module_details(out: &mut Vec<Vertex>, p: [f32; 3], cell: Cell, t: &Tile, occu
     }
 }
 
+/// Joint heights shared by both legs (from the legs' own cubes, not the pelvis or the connecting strut): the foot is the lowest row, the
+/// thigh the highest, the knee splits the rest. Also the last x cell of the left leg, to tell the legs apart.
+fn shared_leg_joints(build: &Build, placed: &[Vec<(HexCoord, Cell)>], ymin: i32, style: &crate::chassis::Style) -> Option<(LegJoints, i32)> {
+    if style.leg_stretch <= 0 {
+        return None;
+    }
+    let (mut rows, mut zs) = (Vec::new(), Vec::new());
+    let mut left_max_x: Option<i32> = None;
+    for (i, part) in build.parts.iter().enumerate().filter(|(_, p)| p.slot.is_leg()) {
+        for (_, c) in placed[i].iter().filter(|(h, _)| h.q != i32::MAX) {
+            rows.push(c[1]);
+            zs.push(c[2]);
+            if part.slot == BodySlot::LeftLeg {
+                left_max_x = Some(left_max_x.map_or(c[0], |m| m.max(c[0])));
+            }
+        }
+    }
+    match (rows.iter().min(), rows.iter().max(), zs.iter().min(), zs.iter().max()) {
+        (Some(&foot), Some(&thigh), Some(&zlo), Some(&zhi)) => {
+            let n = thigh - foot + 1;
+            let edge = |row: i32| (row - ymin) as f32 * HEX_FLAT;
+            Some((LegJoints { ankle: edge(foot + 1), knee: edge(foot + (n + 1) / 2), hip: edge(thigh + 1), pivot_z: (zlo + zhi) as f32 * 0.5 * HEX_FLAT }, left_max_x.unwrap_or(-1)))
+        }
+        _ => None,
+    }
+}
+
 fn build_fold(build: &Build, style: &crate::chassis::Style, dead_rel: &std::collections::HashSet<Cell>) -> Vec<PartMesh> {
     let (mut placed, mut occupied) = fold_layout(build, style);
+    let intact = placed.clone();
     // Stand the whole bot on the table (from the intact bot, so damage never changes its height).
     let ymin = occupied.iter().map(|c| c[1]).min().unwrap_or(0);
     if !dead_rel.is_empty() {
@@ -713,6 +793,7 @@ fn build_fold(build: &Build, style: &crate::chassis::Style, dead_rel: &std::coll
         }
         occupied.retain(|c| !dead.contains(c));
     }
+    let shared = shared_leg_joints(build, &intact, ymin, style);
     let pos = |c: Cell| -> [f32; 3] { [c[0] as f32 * HEX_FLAT, (c[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5, c[2] as f32 * HEX_FLAT] };
     let inset = HEX_FLAT - 0.04;
     let exposed = |c: Cell| -> [bool; 6] {
@@ -757,7 +838,8 @@ fn build_fold(build: &Build, style: &crate::chassis::Style, dead_rel: &std::coll
         if part.slot == BodySlot::Head {
             head_face(&mut verts, &placed[i], &occupied, part, pos);
         }
-        out.push(PartMesh { slot: part.slot, verts });
+        let joints = if part.slot.is_leg() { shared.map(|(j, _)| j) } else { None };
+        out.push(PartMesh { slot: part.slot, verts, joints });
     }
     out
 }
@@ -875,7 +957,8 @@ pub fn body_spec(build: &Build, chassis: &Chassis) -> pixbots_sim::BodySpec {
             cubes.push(pixbots_sim::CubeSpec { cell: [c[0], c[1] - ymin, c[2]], group, hp, core, head });
         }
     }
-    pixbots_sim::BodySpec { cubes }
+    let rig = shared_leg_joints(build, &placed, ymin, &chassis.style).map(|(j, left_max_x)| pixbots_sim::LegRig { ankle: j.ankle, knee: j.knee, hip: j.hip, pivot_z: j.pivot_z, left_max_x });
+    pixbots_sim::BodySpec { cubes, rig }
 }
 
 pub fn build_meshes(build: &Build, chassis: &Chassis, mode: MeshMode) -> Vec<PartMesh> {

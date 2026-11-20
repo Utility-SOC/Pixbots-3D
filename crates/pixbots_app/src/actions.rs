@@ -32,9 +32,13 @@ pub enum Action {
     CycleOptics,
     ToggleStats,
     Quit,
+    Weapon1,
+    Weapon2,
+    Weapon3,
+    Weapon4,
 }
 
-pub const ALL_ACTIONS: [Action; 27] = [
+pub const ALL_ACTIONS: [Action; 31] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -62,6 +66,10 @@ pub const ALL_ACTIONS: [Action; 27] = [
     Action::CycleOptics,
     Action::ToggleStats,
     Action::Quit,
+    Action::Weapon1,
+    Action::Weapon2,
+    Action::Weapon3,
+    Action::Weapon4,
 ];
 
 impl Action {
@@ -94,6 +102,10 @@ impl Action {
             Action::CycleOptics => "Cycle optics tier (debug until optics are a garage module)",
             Action::ToggleStats => "Toggle stats overlay",
             Action::Quit => "Quit",
+            Action::Weapon1 => "Weapon 1: kinetic",
+            Action::Weapon2 => "Weapon 2: vortex",
+            Action::Weapon3 => "Weapon 3: explosive",
+            Action::Weapon4 => "Weapon 4: nuclear",
         }
     }
 }
@@ -135,6 +147,10 @@ impl Default for Bindings {
                 (Action::CycleOptics, KeyCode::KeyO),
                 (Action::ToggleStats, KeyCode::F3),
                 (Action::Quit, KeyCode::Escape),
+                (Action::Weapon1, KeyCode::Digit1),
+                (Action::Weapon2, KeyCode::Digit2),
+                (Action::Weapon3, KeyCode::Digit3),
+                (Action::Weapon4, KeyCode::Digit4),
             ],
         }
     }
