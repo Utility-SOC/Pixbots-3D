@@ -1,5 +1,21 @@
 # Review package (updated as work proceeds)
 
+## Start here (about 10 minutes)
+1. `cargo build --release`, then try: `target/release/pixbots --map l --theme felt --room shop --shape knight --look studs --frank a --intro`
+   (Enter starts a wave; Tab opens the garage, where the plates unroll; Y asks Frank for a tip; Esc quits.)
+2. Look at the contact sheets below, then reply with your picks: **T** (terrain), **R** (room), **S** (shape), **L** (look), **F** (Frank's voice), and anything to change or drop.
+3. `docs/WISHLIST.md` is the queue for what comes next; `docs/DREAM_GAME.md` is the player-complaint research turned into design ideas; `review/BLOCKERS.md` lists what I did not do and why.
+
+| Decision | Options | Your pick |
+|---|---|---|
+| Terrain | T1 mat, T2 felt, T3 dungeon, T4 gothic, T5 scifi, T6 city, T7 dust | |
+| Room | R0 void, R1 shop, R2 rails, R3 corner, R4 skyline, R5 farm, R6 crypt | |
+| Shape | S0 standard, S1 knight, S2 grunt, S3 hulk, S4 titan, S5 skirmisher, S6 brawler, S7 nova | |
+| Look | L0 plain, L1 studs, L2 pins, L3 clay | |
+| Frank | F-A mentor, F-B league-night host | |
+| Name | keep "Voxelbots"? | |
+| UI | egui editor or the stroke-font widgets? | |
+
 Pick by ID in your reply, e.g. "T4, R2, L1, F-A". Nothing below is the default yet; the game still starts on the plain mat in the void.
 Try any of it live: `target/release/pixbots --wave --theme dust --room rails` (themes `mat felt dungeon gothic scifi city dust`, rooms `none shop rails corner`; add `--map l` for the L).
 
