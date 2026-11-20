@@ -67,6 +67,17 @@ pub fn pose(rig: &LegRig, seg: u8, angles: (f32, f32, f32), p: [f32; 3]) -> [f32
     hinge(q, rig.hip, rig.pivot_z, angles.0)
 }
 
+/// Where a point of an arm is drawn (and hit) while the bot crawls: the whole arm swings about its shoulder (a hinge about x at height
+/// `shoulder_y`, at the arm's z `pivot_z`) by `angle`.
+pub fn pose_arm(shoulder_y: f32, pivot_z: f32, angle: f32, p: [f32; 3]) -> [f32; 3] {
+    hinge(p, shoulder_y, pivot_z, angle)
+}
+
+/// Undo `pose_arm`: the rest position of a point that is now at `p`.
+pub fn unpose_arm(shoulder_y: f32, pivot_z: f32, angle: f32, p: [f32; 3]) -> [f32; 3] {
+    hinge(p, shoulder_y, pivot_z, -angle)
+}
+
 /// Undo a leg segment's pose: where a point in the posed leg was before it was swung (so a shot can be tested against the cubes at rest).
 pub fn unpose(rig: &LegRig, seg: u8, angles: (f32, f32, f32), p: [f32; 3]) -> [f32; 3] {
     // pose = hip * knee * ankle (ankle applied first), so undo the hip first, then the knee, then the ankle
