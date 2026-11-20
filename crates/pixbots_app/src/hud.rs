@@ -137,6 +137,19 @@ fn glyph(c: char) -> &'static [&'static [(u8, u8)]] {
         ':' => &[&[(1, 1), (1, 1)], &[(1, 3), (1, 3)]],
         '.' => &[&[(1, 4), (1, 4)]],
         '+' => &[&[(0, 2), (2, 2)], &[(1, 1), (1, 3)]],
+        ',' => &[&[(1, 3), (0, 4)]],
+        '!' => &[&[(1, 0), (1, 2)], &[(1, 4), (1, 4)]],
+        '?' => &[&[(0, 1), (0, 0), (2, 0), (2, 2), (1, 2), (1, 3)], &[(1, 4), (1, 4)]],
+        '\'' | '`' => &[&[(1, 0), (1, 1)]],
+        '"' => &[&[(0, 0), (0, 1)], &[(2, 0), (2, 1)]],
+        '(' => &[&[(2, 0), (1, 1), (1, 3), (2, 4)]],
+        ')' => &[&[(0, 0), (1, 1), (1, 3), (0, 4)]],
+        ';' => &[&[(1, 1), (1, 1)], &[(1, 3), (0, 4)]],
+        '_' => &[&[(0, 4), (2, 4)]],
+        '*' => &[&[(0, 1), (2, 3)], &[(2, 1), (0, 3)], &[(1, 0), (1, 4)]],
+        '=' => &[&[(0, 1), (2, 1)], &[(0, 3), (2, 3)]],
+        '<' => &[&[(2, 0), (0, 2), (2, 4)]],
+        '>' => &[&[(0, 0), (2, 2), (0, 4)]],
         _ => &[],
     }
 }
@@ -182,10 +195,13 @@ fn glyph(c: char) -> &'static [&'static [(u8, u8)]] {
     }
 
     /// Text in the stroke font (digits use the seven-segment digits); `h` is the glyph height, top-left at (x, y).
-    pub fn text(&mut self, x: f32, y: f32, h: f32, text: &str, thick: f32) {
-        let (gw, adv) = (h * 0.5, h * 0.78);
+    pub fn text(&mut self, x: f32, y: f32, h0: f32, text: &str, thick: f32) {
+        let adv = h0 * 0.78;
         let mut cx = x;
         for ch in text.chars() {
+            // lower case is drawn as small capitals standing on the same baseline
+            let (h, y) = if ch.is_ascii_lowercase() { (h0 * 0.74, y + h0 * 0.26) } else { (h0, y) };
+            let gw = h * 0.5;
             if let Some(d) = ch.to_digit(10) {
                 self.digit(cx, y, h, d as u8, thick);
             } else {
@@ -502,6 +518,13 @@ mod tests {
             one.text(0.0, 0.0, 20.0, &c.to_string(), 1.0);
             assert!(!one.is_empty(), "letter {c} has strokes");
         }
+        // dialogue needs lower case (small caps) and punctuation
+        for c in "abcdefghijklmnopqrstuvwxyz,!?'\"();_*=<>".chars() {
+            let mut one = Batch::new(800.0, 600.0);
+            one.text(0.0, 0.0, 20.0, &c.to_string(), 1.0);
+            assert!(!one.is_empty(), "glyph {c:?} has strokes");
+        }
+        assert_eq!(Batch::text_width("hello", 20.0), Batch::text_width("HELLO", 20.0), "small caps keep the advance");
         assert!(Batch::text_width("WAVE", 20.0) > Batch::text_width("W", 20.0));
         assert_eq!(Batch::text_width("", 20.0), 0.0);
     }
