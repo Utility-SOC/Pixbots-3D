@@ -88,7 +88,7 @@ struct Args {
     /// Play a cutscene file (Pixbots-G scene JSON, plus optional `shot`): --cutscene PATH [--cutscene-at SECONDS to skip ahead, for screenshots].
     cutscene: Option<String>,
     cutscene_at: f32,
-    /// The player's Voxelbots shape and look (see pixbots_build::shapes): --shape standard|knight|grunt|hulk|titan|skirmisher|brawler|nova, --look plain|studs|pins|clay.
+    /// The player's Voxelbots shape and look (see pixbots_build::shapes): --shape standard|knight|grunt|hulk|titan|skirmisher|brawler|nova, --look plain|pins|clay.
     shape: String,
     look: pixbots_build::Look,
     /// Hold the garage roll at this unrolled amount (0 = mech, 1 = flat plates) instead of animating; for screenshots.

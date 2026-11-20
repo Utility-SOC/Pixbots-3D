@@ -13,7 +13,7 @@ A build is a set of hex grids (torso, arms, legs, head, backpack). The mech you 
 - `crates/pixbots_build/src/chassis.rs`: `Style` now carries the shape knobs (`stance`, `pauldron`, `head: HeadKind`, `palette`, `look`) next to the existing ones (`hip_rise`, `leg_stretch`, `torso_core`, `chest`, ...).
 - `crates/pixbots_build/src/shapes.rs`: the shape table, `Chassis::shaped(id, look)`, the invariant tests.
 - `crates/pixbots_build/src/mesh.rs`: `fold_layout` applies the knobs; the emitter dresses cubes by look and palette.
-- Try one: `target/release/pixbots --shape knight --look studs --garage` (shapes below, looks `plain studs pins clay`). Enemies still use the standard frame so they read differently from you.
+- Try one: `target/release/pixbots --shape knight --look pins --garage` (shapes below, looks `plain pins clay`). Enemies still use the standard frame so they read differently from you.
 
 ## The seven shapes (plus `standard`)
 | ID | Nod | Silhouette | Colours | Notes |
@@ -32,11 +32,11 @@ Sizes on the five demo enemy builds and `full_auto` (cubes): standard 181-311, k
 | ID | Look | What it is |
 |---|---|---|
 | L0 | plain | The original: random greebles on exposed faces |
-| L1 | studs | Four studs on every exposed top face, saturated palette. The most "toy brick" |
+| L1 | (removed) | Studs were dropped on request: toy-brick feel is general guidance, not literal studs |
 | L2 | pins | Smooth plates with pin-hole sockets on some exposed sides (Technic-ish) |
 | L3 | clay | Wide seams, no detail, matte chunk |
 
-"Lego-like without being explicitly Lego": studs and bricks are generic toy-brick language; there is no brand palette matching, no logo on the studs, no minifigure copy.
+"Lego-like without being explicitly Lego": blocky bricks and primary colours are general guidance only (no literal studs); there is no brand palette matching and no minifigure copy.
 
 ## How the hex grids are guided by practical shapes
 Today the hex shapes come from G's generator (`valid_hexes` per slot: torsos 18-28 hexes at low rarity, limbs 10-18 as 2-3 row strips, heads 3-10, packs 9-15; `full_myth80` goes to 100-hex torsos and 72-hex limbs). The fold maps whatever shape arrives onto cubes, so every build already folds. What a shape does not yet do is *ask* for hexes that fold well into it. The plan, in order:

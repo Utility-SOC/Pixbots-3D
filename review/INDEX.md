@@ -1,7 +1,7 @@
 # Review package (updated as work proceeds)
 
 ## Start here (about 10 minutes)
-1. `cargo build --release`, then try: `target/release/pixbots --map l --theme felt --room shop --shape knight --look studs --frank a --intro`
+1. `cargo build --release`, then try: `target/release/pixbots --map l --theme felt --room shop --shape knight --look pins --frank a --intro`
    (Enter starts a wave; Tab opens the garage, where the plates unroll; Y asks Frank for a tip; Esc quits.)
 2. Look at the contact sheets below, then reply with your picks: **T** (terrain), **R** (room), **S** (shape), **L** (look), **F** (Frank's voice), and anything to change or drop.
 3. `docs/WISHLIST.md` is the queue for what comes next; `docs/DREAM_GAME.md` is the player-complaint research turned into design ideas; `review/BLOCKERS.md` lists what I did not do and why.
@@ -11,7 +11,7 @@
 | Terrain | T1 mat, T2 felt, T3 dungeon, T4 gothic, T5 scifi, T6 city, T7 dust | |
 | Room | R0 void, R1 shop, R2 rails, R3 corner, R4 skyline, R5 farm, R6 crypt | |
 | Shape | S0 standard, S1 knight, S2 grunt, S3 hulk, S4 titan, S5 skirmisher, S6 brawler, S7 nova | |
-| Look | L0 plain, L1 studs, L2 pins, L3 clay | |
+| Look | L0 plain, L2 pins, L3 clay (L1 studs removed by request) | |
 | Frank | F-A mentor, F-B league-night host | |
 | Name | keep "Voxelbots"? | |
 | UI | egui editor or the stroke-font widgets? | |
@@ -68,7 +68,7 @@ Choices to react to: plates are hexagonal prisms coloured by tile category; cube
 | S5 | `--shape skirmisher` | Lean yellow and black, horns |
 | S6 | `--shape brawler` | Squat olive, wide helm |
 | S7 | `--shape nova` | Purple and teal, wide stance, crest |
-Looks: L0 `--look plain`, L1 `studs`, L2 `pins`, L3 `clay`. Sheets: `shape_<id>.png` (three angles, studs), `looks_matrix_L0_L1_L2_L3.png` (knight, hulk, nova x the four looks). Details and open questions: `docs/VOXELBOTS.md`.
+Looks: L0 `--look plain`, L2 `pins`, L3 `clay` (L1 studs removed by request; older review images still show studs). Details: `docs/VOXELBOTS.md`.
 
 ## Frank and the cinematic (stage 5) - `review/frank/`, `review/cutscene/`
 | ID | What | Where |
