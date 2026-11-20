@@ -6,9 +6,10 @@ pub mod convert;
 pub mod load;
 pub mod mesh;
 pub mod roll;
+pub mod shapes;
 pub mod model;
 
-pub use chassis::{Chassis, SlotPlacement, Style};
+pub use chassis::{Chassis, HeadKind, Look, Palette, SlotPlacement, Style};
 pub use convert::{armature_from_build, placements_from_build};
 pub use load::{load_build, parse_build};
 pub use mesh::{body_spec, bot_eye, bot_mass, build_meshes_masked, muzzles, build_meshes, fold_cell, LegJoints, MeshMode, PartMesh, Vertex};

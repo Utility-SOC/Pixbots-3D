@@ -43,6 +43,8 @@ pub struct LegJoints {
 
 /// Marks pelvis cubes (they live in a leg's part but belong to the hips, not to the thigh).
 const PELVIS: HexCoord = HexCoord { q: i32::MAX, r: i32::MAX - 1 };
+/// Marks shape ornaments (shoulder caps, crests, horns): synthetic cubes drawn in the palette's accent colour.
+const ACCENT: HexCoord = HexCoord { q: i32::MAX, r: i32::MAX - 2 };
 
 /// Hex tile size: flat-to-flat 2 m, so circumradius = 1 / cos(30 deg).
 pub const HEX_FLAT: f32 = 2.0;
@@ -346,6 +348,29 @@ fn h3(c: Cell, k: u32) -> u32 {
 }
 
 /// Small panels, vents and bolts on the exposed faces of structural cubes (deterministic per cell).
+/// Four round-ish studs on an exposed top face (a little lighter than the cube).
+fn studs(out: &mut Vec<Vertex>, centre: [f32; 3], base: [f32; 3]) {
+    let col = [(base[0] * 1.08).min(1.0), (base[1] * 1.08).min(1.0), (base[2] * 1.08).min(1.0)];
+    let y = centre[1] + HEX_FLAT * 0.5 - 0.02 + 0.14;
+    for (sx, sz) in [(-0.5f32, -0.5f32), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)] {
+        cuboid(out, [centre[0] + sx, y, centre[2] + sz], [0.62, 0.28, 0.62], col);
+    }
+}
+
+/// A pin hole (a Technic-ish socket: a pale ring and a dark centre) on some exposed side faces.
+fn pin_holes(out: &mut Vec<Vertex>, centre: [f32; 3], cell: Cell, occupied: &std::collections::HashSet<Cell>, base: [f32; 3]) {
+    for (axis, sign) in [(0usize, -1i32), (0, 1), (2, -1), (2, 1)] {
+        let mut nb = cell;
+        nb[axis] += sign;
+        if occupied.contains(&nb) || h3(cell, 40 + axis as u32 * 2 + (sign > 0) as u32) % 100 >= 45 {
+            continue;
+        }
+        let ring = [(base[0] * 1.15).min(1.0), (base[1] * 1.15).min(1.0), (base[2] * 1.15).min(1.0)];
+        face_box(out, centre, axis, sign, [0.0, 0.0], [1.0, 1.0], 0.08, ring);
+        face_box(out, centre, axis, sign, [0.0, 0.0], [0.56, 0.56], 0.12, [0.10, 0.11, 0.14]);
+    }
+}
+
 fn greeble(out: &mut Vec<Vertex>, centre: [f32; 3], cell: Cell, occupied: &std::collections::HashSet<Cell>) {
     for axis in 0..3usize {
         for sign in [-1i32, 1] {
@@ -434,7 +459,7 @@ fn would_bury_tile(fill: Cell, tile_cells: &std::collections::HashSet<Cell>, occ
     false
 }
 
-fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::HashSet<Cell>) {
+pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<Vec<(HexCoord, Cell)>>, std::collections::HashSet<Cell>) {
     use std::collections::HashSet;
     let frames: Vec<FoldFrame> = build.parts.iter().map(fold_frame).collect();
     let torso_idx = build.parts.iter().position(|p| p.slot == BodySlot::Torso);
@@ -496,7 +521,7 @@ fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<Vec<(HexCoo
                     if let Some(lt) = leg_top {
                         let owner = (0..build.parts.len()).find(|j| build.parts[*j].slot.is_leg()).unwrap_or(ti);
                         for y in (lt + 1)..tmin {
-                            for x in -2..=2 {
+                            for x in -(2 + style.stance)..=(2 + style.stance) {
                                 for z in -1..=1 {
                                     let c = [x, y, z];
                                     if occupied.insert(c) {
@@ -561,7 +586,7 @@ fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<Vec<(HexCoo
         let off: Cell = if matches!(part.slot, BodySlot::LeftLeg | BodySlot::RightLeg) {
             // Legs stand side by side under the torso, at the same ground level, centred front to back.
             let torso_min_y = torso_idx.map(|ti| placed[ti].iter().map(|(_, c)| c[1]).min().unwrap_or(0)).unwrap_or(0);
-            let ox = if part.slot == BodySlot::LeftLeg { -1 - hi[0] } else { 1 - lo[0] };
+            let ox = if part.slot == BodySlot::LeftLeg { -1 - hi[0] - style.stance } else { 1 - lo[0] + style.stance };
             [ox, torso_min_y - 1 - style.hip_rise - hi[1], -((lo[2] + hi[2]) / 2)]
         } else {
             // Other parts leave the torso at their Link tile and slide until they no longer overlap. Arms must also clear the legs by one
@@ -649,6 +674,68 @@ fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<Vec<(HexCoo
                             }
                         }
                     }
+                }
+            }
+        }
+        // Shape extras: shoulder armour and head ornaments. Accent cubes, each face-connected to the part it decorates.
+        let mut add = |placed: &mut Vec<Vec<(HexCoord, Cell)>>, occupied: &mut HashSet<Cell>, tag: HexCoord, c: Cell| {
+            if occupied.insert(c) {
+                placed[i].push((tag, c));
+            }
+        };
+        if is_arm && style.pauldron > 0 {
+            let ymax = placed[i].iter().map(|(_, c)| c[1]).max().unwrap_or(0);
+            let top: Vec<Cell> = placed[i].iter().filter(|(_, c)| c[1] == ymax).map(|(_, c)| *c).collect();
+            let out = if part.slot == BodySlot::LeftArm { -1 } else { 1 };
+            for c in &top {
+                add(&mut placed, &mut occupied, ACCENT, [c[0], c[1] + 1, c[2]]);
+            }
+            if style.pauldron >= 2 {
+                for c in &top {
+                    add(&mut placed, &mut occupied, ACCENT, [c[0] + out, c[1], c[2]]);
+                    add(&mut placed, &mut occupied, ACCENT, [c[0] + out, c[1] + 1, c[2]]);
+                }
+            }
+        }
+        if part.slot == BodySlot::Head && style.head != crate::chassis::HeadKind::Plain {
+            use crate::chassis::HeadKind;
+            let real: Vec<Cell> = placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| *c).collect();
+            if let Some(&ytop) = real.iter().map(|c| &c[1]).max() {
+                let top: Vec<Cell> = real.iter().filter(|c| c[1] == ytop).copied().collect();
+                let (xlo, xhi) = (real.iter().map(|c| c[0]).min().unwrap_or(0), real.iter().map(|c| c[0]).max().unwrap_or(0));
+                let (cx, cz) = ((xlo + xhi) / 2, (real.iter().map(|c| c[2]).min().unwrap_or(0) + real.iter().map(|c| c[2]).max().unwrap_or(0)) / 2);
+                let t0 = top.iter().copied().min_by_key(|c| (c[0] - cx).abs() + (c[2] - cz).abs()).unwrap_or([cx, ytop, cz]);
+                match style.head {
+                    HeadKind::Crest => {
+                        add(&mut placed, &mut occupied, ACCENT, [t0[0], ytop + 1, t0[2]]);
+                        for sx in [-1, 1] {
+                            add(&mut placed, &mut occupied, ACCENT, [t0[0] + sx, ytop + 1, t0[2]]);
+                            add(&mut placed, &mut occupied, ACCENT, [t0[0] + sx, ytop + 2, t0[2]]);
+                        }
+                    }
+                    HeadKind::Horns => {
+                        for sx in [-1, 1] {
+                            add(&mut placed, &mut occupied, ACCENT, [t0[0] + sx, ytop, t0[2]]);
+                            add(&mut placed, &mut occupied, ACCENT, [t0[0] + sx, ytop + 1, t0[2]]);
+                            add(&mut placed, &mut occupied, ACCENT, [t0[0] + sx * 2, ytop + 1, t0[2]]);
+                        }
+                    }
+                    HeadKind::Dome => {
+                        for c in &top {
+                            add(&mut placed, &mut occupied, ACCENT, [c[0], ytop + 1, c[2]]);
+                        }
+                    }
+                    HeadKind::Wide => {
+                        for c in real.iter() {
+                            if c[0] == xlo {
+                                add(&mut placed, &mut occupied, HexCoord::new(i32::MAX, i32::MAX), [xlo - 1, c[1], c[2]]);
+                            }
+                            if c[0] == xhi {
+                                add(&mut placed, &mut occupied, HexCoord::new(i32::MAX, i32::MAX), [xhi + 1, c[1], c[2]]);
+                            }
+                        }
+                    }
+                    HeadKind::Plain => {}
                 }
             }
         }
@@ -803,7 +890,7 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
     }
     let shared = shared_leg_joints(build, &intact, ymin, style);
     let pos = |c: Cell| -> [f32; 3] { [c[0] as f32 * HEX_FLAT, (c[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5, c[2] as f32 * HEX_FLAT] };
-    let inset = HEX_FLAT - 0.04;
+    let inset = if style.look == crate::chassis::Look::Clay { HEX_FLAT - 0.16 } else { HEX_FLAT - 0.04 };
     let exposed = |c: Cell| -> [bool; 6] {
         let free = |d: Cell| !occupied.contains(&[c[0] + d[0], c[1] + d[1], c[2] + d[2]]);
         [free([0, 0, 1]), free([0, 0, -1]), free([1, 0, 0]), free([-1, 0, 0]), free([0, 1, 0]), free([0, -1, 0])]
@@ -839,9 +926,24 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                     }
                 }
                 None => {
-                    // Untouched structure: a plain armoured cube with greebling on its exposed faces.
-                    cuboid_faces(&mut verts, p, [inset, inset, inset], [0.56, 0.60, 0.67], exposed(*c));
-                    greeble(&mut verts, p, *c, &occupied);
+                    // Untouched structure: an armoured cube in the shape's colours, dressed according to the look.
+                    let base = if *h == PELVIS {
+                        [0.30, 0.33, 0.38]
+                    } else if *h == ACCENT {
+                        style.palette.accent
+                    } else if part.slot.is_leg() || part.slot == BodySlot::Backpack {
+                        style.palette.secondary
+                    } else {
+                        style.palette.primary
+                    };
+                    let ex = exposed(*c);
+                    cuboid_faces(&mut verts, p, [inset, inset, inset], base, ex);
+                    match style.look {
+                        crate::chassis::Look::Plain => greeble(&mut verts, p, *c, &occupied),
+                        crate::chassis::Look::Studs if ex[4] => studs(&mut verts, p, base),
+                        crate::chassis::Look::PinHoles => pin_holes(&mut verts, p, *c, &occupied, base),
+                        _ => {}
+                    }
                 }
             }
             part_ranges.push((*h, *c, p, cell_start, verts.len()));

@@ -34,11 +34,58 @@ pub struct Style {
     /// Legs read as legs: the shank is stretched by this many rows, the top row (thigh) and bottom row (foot, with a toe) are filled out,
     /// and the legs are not box-filled. 0 = off (legs are filled boxes as before).
     pub leg_stretch: i32,
+    /// Extra cubes between the legs and the hips' centre line (a wider stance).
+    pub stance: i32,
+    /// Shoulder armour: 0 none, 1 a cap over each shoulder, 2 a cap plus a flange outward.
+    pub pauldron: i32,
+    pub head: HeadKind,
+    pub palette: Palette,
+    pub look: Look,
+}
+
+/// What sits on top of the head (all in the accent colour, all face-connected to the head).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeadKind {
+    Plain,
+    /// A V-fin: a base cube and two prongs.
+    Crest,
+    /// Two horns at the sides.
+    Horns,
+    /// A flat cap over the whole head.
+    Dome,
+    /// The head one cube wider each side (a blocky helm).
+    Wide,
+}
+
+/// How the cubes are dressed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    /// Greebles on exposed faces (the original look).
+    Plain,
+    /// Round-ish studs on every exposed top face.
+    Studs,
+    /// Smooth plates with pin holes on exposed sides.
+    PinHoles,
+    /// Chunky matte clay: wide seams, no detail.
+    Clay,
+}
+
+/// Armour colours: `primary` for torso, arms and head, `secondary` for legs and backpack, `accent` for crests, shoulders and trim.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Palette {
+    pub primary: [f32; 3],
+    pub secondary: [f32; 3],
+    pub accent: [f32; 3],
+}
+
+impl Palette {
+    /// The original steel grey.
+    pub const STEEL: Palette = Palette { primary: [0.56, 0.60, 0.67], secondary: [0.56, 0.60, 0.67], accent: [0.56, 0.60, 0.67] };
 }
 
 impl Style {
     pub fn standard() -> Style {
-        Style { hip_rise: 1, torso_core: 1, fill_limbs: true, shoulder_top: true, chest: true, pelvis: true, leg_stretch: 2 }
+        Style { hip_rise: 1, torso_core: 1, fill_limbs: true, shoulder_top: true, chest: true, pelvis: true, leg_stretch: 2, stance: 0, pauldron: 0, head: HeadKind::Plain, palette: Palette::STEEL, look: Look::Plain }
     }
 }
 
