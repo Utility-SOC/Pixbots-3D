@@ -319,6 +319,7 @@ pub struct Renderer {
     /// The garage inspector: what the crosshair is over (title, detail), or None.
     inspector: RefCell<Option<(String, String)>>,
     garage_cursor: Cell<Option<[f32; 2]>>,
+    note: RefCell<Option<(String, f32)>>,
     stage: RefCell<Option<CutStage>>,
     cut_cam: Cell<(Vec3, Vec3, f32)>,
     cut_last: Cell<f32>,
@@ -405,6 +406,7 @@ impl Renderer {
                 cut: RefCell::new(None),
                 inspector: RefCell::new(None),
                 garage_cursor: Cell::new(None),
+                note: RefCell::new(None),
                 stage: RefCell::new(None),
                 cut_cam: Cell::new((Vec3::ZERO, Vec3::ZERO, 0.0)),
                 cut_last: Cell::new(0.0),
@@ -428,6 +430,11 @@ impl Renderer {
     pub fn set_inspector(&self, text: Option<(String, String)>, cursor: Option<[f32; 2]>) {
         *self.inspector.borrow_mut() = text;
         self.garage_cursor.set(cursor);
+    }
+
+    /// Frank's sticky note (text, opacity), or None.
+    pub fn set_note(&self, note: Option<(String, f32)>) {
+        *self.note.borrow_mut() = note;
     }
 
     /// Set (or clear) the cutscene to draw when the view is `View::Cutscene`.
@@ -1047,6 +1054,7 @@ impl Renderer {
             theme,
             weapon: Some(m.weapon as usize),
             inspector: self.inspector.borrow().clone(),
+            note: self.note.borrow().clone(),
             garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9) { self.garage_cursor.get() } else { None },
             game: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {
                 Some(GameHud { wave: snap.game.wave, enemies: snap.game.enemies_left, score: snap.game.score, integrity: m.integrity })

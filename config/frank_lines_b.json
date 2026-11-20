@@ -1,0 +1,79 @@
+[
+ {
+  "id": "b-first_garage",
+  "tag": "first_garage",
+  "text": "Okay okay okay! League night! Bench is yours. Three pieces. The red hex shoots. That's the entire rulebook. For now.",
+  "topic": "garage_basics"
+ },
+ {
+  "id": "b-power_core",
+  "tag": "power_core",
+  "text": "Ruling on the reactor: orange, centre, load-bearing. Don't touch anything near it until you know why.",
+  "topic": "reactor"
+ },
+ {
+  "id": "b-garage_return",
+  "tag": "garage_return",
+  "text": "You're back! Great! Did you win? Don't tell me. Tell the chalkboard."
+ },
+ {
+  "id": "b-after_death_core",
+  "tag": "after_death_core",
+  "text": "Ruling: the core went first. That's a core thing. Let's talk about who was standing next to it.",
+  "topic": "core"
+ },
+ {
+  "id": "b-after_topple",
+  "tag": "after_topple",
+  "text": "Legs gone. Okay. Technically still legal. Technically still shooting. I'm going to allow it.",
+  "topic": "legs"
+ },
+ {
+  "id": "b-overweight",
+  "tag": "overweight",
+  "text": "House rule: heavy frames walk, they don't waltz. I'll note it on the card. In pencil.",
+  "topic": "weight"
+ },
+ {
+  "id": "b-jumpjet",
+  "tag": "jumpjet",
+  "text": "Shift is your hop. It is a hop. We don't call it flying in this shop, the insurance people read the minutes.",
+  "topic": "jumpjets"
+ },
+ {
+  "id": "b-black_market_open",
+  "tag": "black_market_open",
+  "text": "Silas's case! I'm required to say 'no warranty'. I'm required to say it twice. No warranty."
+ },
+ {
+  "id": "b-wave_clear",
+  "tag": "wave_clear",
+  "text": "Wave cleared! Intermission! Somebody put the kettle on! It's me. I'm somebody."
+ },
+ {
+  "id": "b-cat_on_table",
+  "tag": "cat_on_table",
+  "text": "Cat on the table. Cat on the table. Nobody move. She's counted as inventory, don't ask."
+ },
+ {
+  "id": "b-idle",
+  "tag": "idle",
+  "text": "No rush! Take the whole round! I have a snack to find anyway."
+ },
+ {
+  "id": "b-first_boss",
+  "tag": "first_boss",
+  "text": "Boss mini incoming. Official advice: watch it twice before you commit anything. Unofficial advice: also that."
+ },
+ {
+  "id": "b-first_nuke",
+  "tag": "first_nuke",
+  "text": "Slot four. I'm legally obligated to ask that you aim it away from the east wall. Again.",
+  "topic": "nuke"
+ },
+ {
+  "id": "b-stamp",
+  "tag": "stamp",
+  "text": "Say 'I know this' and I will stop explaining it. Out loud. I'm still going to be thinking it."
+ }
+]
