@@ -13,6 +13,20 @@ use crate::hud::{GameHud, Hud, HudFrame, HudTheme};
 use pixbots_build::PartMesh;
 use pixbots_build::BodySlot;
 use pixbots_sim::{Pillar, Shot, Snapshot};
+use crate::scenery::{self, Room, Theme};
+
+/// Static scenery meshes uploaded for one (map, theme, room): the restyled pillars and dressing, and the room.
+struct StaticMesh {
+    vao: glow::VertexArray,
+    _vbo: glow::Buffer,
+    count: i32,
+}
+
+struct Scenery {
+    key: (MapLayout, Theme, Room),
+    dressing: Option<StaticMesh>,
+    room: Option<StaticMesh>,
+}
 
 const VS: &str = r#"#version 330 core
 layout(location=0) in vec3 aPos;
@@ -36,24 +50,101 @@ in vec3 vN;
 in vec3 vW;
 in vec3 vC;
 uniform vec3 uColor;
-uniform int uKind;      // 0 = solid, 1 = floor grid, 2 = per-vertex colour (bot blocks), 3 = unlit (effects)
+uniform int uKind;      // 0 = solid, 1 = floor pattern, 2 = per-vertex colour (bot blocks), 3 = unlit (effects), 4 = scenery (vertex colour, > 1.0 = emissive)
 uniform vec3 uCam;
+uniform int uPattern;   // floor pattern for kind 1 (see scenery.rs Theme::floor)
+uniform vec3 uCol2;
+uniform vec3 uAccent;
+uniform vec3 uFogCol;
+uniform vec2 uFog;      // x = distance over which fog ramps in, y = strongest mix
 out vec4 oColor;
+float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// 1 on a line of half-width w (metres) repeating every `period`, anti-aliased by the pixel footprint
+float band(float x, float period, float w){
+    float d = abs(fract(x / period - 0.5) - 0.5) * period;
+    float aa = max(fwidth(x), 0.0001);
+    return 1.0 - smoothstep(w - aa, w + aa, d);
+}
+vec3 floorColour(vec2 p, vec3 base){
+    if (uPattern == 1) {            // felt with painted roads
+        float n = vnoise(p / 3.0) * 0.08 + vnoise(p / 0.9) * 0.05;
+        vec3 c = base * (0.92 + n * 2.0);
+        float roadH = 1.0 - smoothstep(12.0 - fwidth(p.y), 12.0 + fwidth(p.y), abs(p.y));
+        float roadV = band(p.x + 150.0, 300.0, 12.0);
+        float road = max(roadH, roadV);
+        c = mix(c, uCol2 * (0.95 + n), road);
+        float dashH = roadH * (1.0 - smoothstep(0.7, 0.9, abs(p.y))) * step(fract(p.x / 18.0), 0.55);
+        float dashV = roadV * band(p.x + 150.0, 300.0, 0.8) * step(fract(p.y / 18.0), 0.55);
+        return mix(c, uAccent, max(dashH, dashV));
+    }
+    if (uPattern == 2) {            // dungeon flagstones
+        vec2 id = floor(p / 24.0);
+        float tone = 0.82 + 0.3 * hash21(id);
+        vec3 c = base * tone * (0.93 + 0.14 * vnoise(p / 1.7));
+        float mortar = max(band(p.x, 24.0, 0.6), band(p.y, 24.0, 0.6));
+        return mix(c, uCol2, mortar * 0.9);
+    }
+    if (uPattern == 3) {            // cathedral marble checker with gold inlay
+        vec2 cell = floor(p / 30.0);
+        vec3 c = mix(base, uCol2, mod(cell.x + cell.y, 2.0));
+        c *= 0.95 + 0.08 * vnoise(p / 5.0);
+        float inlay = max(band(p.x, 120.0, 0.9), band(p.y, 120.0, 0.9));
+        return mix(c, uAccent, inlay * 0.85);
+    }
+    if (uPattern == 4) {            // sci-fi deck plating with lit seams
+        vec2 id = floor(p / 16.0);
+        vec3 c = base * (0.85 + 0.3 * hash21(id));
+        c = mix(c, uAccent * 0.55, step(0.94, hash21(id + 7.0)) * 0.55);
+        float seam = max(band(p.x, 16.0, 0.35), band(p.y, 16.0, 0.35));
+        return mix(c, uAccent, seam * 0.6);
+    }
+    if (uPattern == 5) {            // city blocks: asphalt, centre lines, pavements
+        vec2 q = abs(mod(p + 75.0, 150.0) - 75.0);          // distance to the nearest road centre line, per axis
+        float roadX = 1.0 - smoothstep(15.0 - fwidth(p.x), 15.0 + fwidth(p.x), q.x);
+        float roadY = 1.0 - smoothstep(15.0 - fwidth(p.y), 15.0 + fwidth(p.y), q.y);
+        float walk = (1.0 - smoothstep(21.0 - fwidth(p.x), 21.0 + fwidth(p.x), min(q.x, q.y) < 15.0 ? 99.0 : min(q.x, q.y)));
+        vec3 c = base * (0.94 + 0.08 * vnoise(p / 4.0));
+        c = mix(c, base * 1.12, walk);
+        c = mix(c, uCol2, max(roadX, roadY));
+        float lineX = roadX * band(p.x + 75.0, 150.0, 0.7) * step(fract(p.y / 14.0), 0.5);
+        float lineY = roadY * band(p.y + 75.0, 150.0, 0.7) * step(fract(p.x / 14.0), 0.5);
+        return mix(c, uAccent, max(lineX, lineY));
+    }
+    if (uPattern == 6) {            // dust bowl: sand drifts and furrowed fields
+        float n = vnoise(p / 40.0) * 0.6 + vnoise(p / 9.0) * 0.3 + vnoise(p / 2.5) * 0.1;
+        vec3 c = mix(base, uCol2, n * 0.8);
+        float field = step(0.5, hash21(floor(p / 200.0)));
+        c *= 1.0 - 0.22 * field * band(p.y, 7.0, 1.6);
+        return c;
+    }
+    vec2 g = p / 20.0;                // 0: the neoprene mat with a 20 m grid
+    vec2 f = abs(fract(g - 0.5) - 0.5) / max(fwidth(g), vec2(0.0001));
+    float line = 1.0 - min(min(f.x, f.y), 1.0);
+    return mix(base, uAccent, line * 0.7);
+}
 void main(){
+    if (uKind == 4) {               // static scenery: lit vertex colours; a channel above 1.0 marks an emissive surface
+        float m = max(vC.r, max(vC.g, vC.b));
+        vec3 nn = normalize(vN);
+        float k = max(dot(nn, normalize(vec3(0.15, 1.0, 0.25))), 0.0);
+        vec3 col = (m > 1.0) ? vC / m : vC * (0.55 + 0.6 * k);
+        float fg = clamp(length(vW - uCam) / uFog.x, 0.0, 1.0);
+        oColor = vec4(mix(col, uFogCol, fg * uFog.y), 1.0);
+        return;
+    }
     if (uKind == 3) { oColor = vec4(uColor, 1.0); return; }   // unlit (tracers, flashes, sparks)
     vec3 n = normalize(vN);
     // Fluorescent overhead: strong cool-white key from above, bright ambient, no hard shadows.
     float key = max(dot(n, normalize(vec3(0.15, 1.0, 0.25))), 0.0);
     vec3 base = (uKind == 2) ? vC * uColor : uColor;
-    if (uKind == 1) {
-        vec2 g = vW.xz / 20.0;
-        vec2 f = abs(fract(g - 0.5) - 0.5) / max(fwidth(g), vec2(0.0001));
-        float line = 1.0 - min(min(f.x, f.y), 1.0);
-        base = mix(base, vec3(0.30, 0.42, 0.52), line * 0.7);
-    }
+    if (uKind == 1) base = floorColour(vW.xz, base);
     vec3 lit = base * (0.50 + 0.62 * key);
-    float fog = clamp(length(vW - uCam) / 1400.0, 0.0, 1.0);
-    lit = mix(lit, vec3(0.80, 0.88, 0.95), fog * 0.55);
+    float fog = clamp(length(vW - uCam) / uFog.x, 0.0, 1.0);
+    lit = mix(lit, uFogCol, fog * uFog.y);
     oColor = vec4(lit, 1.0);
 }"#;
 
@@ -174,6 +265,14 @@ pub struct Renderer {
     u_color: Option<glow::UniformLocation>,
     u_kind: Option<glow::UniformLocation>,
     u_cam: Option<glow::UniformLocation>,
+    u_pattern: Option<glow::UniformLocation>,
+    u_col2: Option<glow::UniformLocation>,
+    u_accent: Option<glow::UniformLocation>,
+    u_fog_col: Option<glow::UniformLocation>,
+    u_fog: Option<glow::UniformLocation>,
+    /// The look: terrain theme and room (variants, chosen with --theme / --room), and their static meshes, rebuilt when the map changes.
+    look: Cell<(Theme, Room)>,
+    scenery: RefCell<Option<Scenery>>,
     hud: Hud,
     pillars: RefCell<Vec<Pillar>>,
     extents: Cell<[f32; 2]>,
@@ -246,6 +345,13 @@ impl Renderer {
                 u_color: gl.get_uniform_location(prog, "uColor"),
                 u_kind: gl.get_uniform_location(prog, "uKind"),
                 u_cam: gl.get_uniform_location(prog, "uCam"),
+                u_pattern: gl.get_uniform_location(prog, "uPattern"),
+                u_col2: gl.get_uniform_location(prog, "uCol2"),
+                u_accent: gl.get_uniform_location(prog, "uAccent"),
+                u_fog_col: gl.get_uniform_location(prog, "uFogCol"),
+                u_fog: gl.get_uniform_location(prog, "uFog"),
+                look: Cell::new((Theme::Mat, Room::None)),
+                scenery: RefCell::new(None),
                 hud: Hud::new(gl)?,
                 pillars: RefCell::new(MapLayout::single().pillars()),
                 map: RefCell::new(MapLayout::single()),
@@ -258,6 +364,55 @@ impl Renderer {
                 _vbo: vbo,
                 count: (verts.len() / 6) as i32,
             })
+        }
+    }
+
+    /// Choose the terrain theme and room (variants for approval; the default is the plain mat in the void).
+    pub fn set_look(&self, theme: Theme, room: Room) {
+        self.look.set((theme, room));
+    }
+
+    fn upload_static(&self, gl: &glow::Context, mesh: &scenery::Mesh) -> Result<Option<StaticMesh>, String> {
+        if mesh.v.is_empty() {
+            return Ok(None);
+        }
+        unsafe {
+            let vao = gl.create_vertex_array()?;
+            let vbo = gl.create_buffer()?;
+            gl.bind_vertex_array(Some(vao));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
+            let bytes: &[u8] = std::slice::from_raw_parts(mesh.v.as_ptr() as *const u8, mesh.v.len() * std::mem::size_of::<pixbots_build::Vertex>());
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STATIC_DRAW);
+            for (loc, off) in [(0u32, 0i32), (1, 12), (2, 24)] {
+                gl.enable_vertex_attrib_array(loc);
+                gl.vertex_attrib_pointer_f32(loc, 3, glow::FLOAT, false, 36, off);
+            }
+            Ok(Some(StaticMesh { vao, _vbo: vbo, count: mesh.v.len() as i32 }))
+        }
+    }
+
+    /// Rebuild the themed dressing and the room when the map, theme or room changed.
+    fn sync_scenery(&self, gl: &glow::Context, map: &MapLayout) {
+        let (theme, room) = self.look.get();
+        let key = (map.clone(), theme, room);
+        if self.scenery.borrow().as_ref().map_or(false, |s| s.key == key) {
+            return;
+        }
+        let pillars = map.pillars();
+        let dressing = scenery::build_dressing(theme, map, &pillars);
+        let room_mesh = scenery::build_room(room, map);
+        let sc = Scenery {
+            dressing: self.upload_static(gl, &dressing).ok().flatten().filter(|_| theme != Theme::Mat || !dressing.v.is_empty()),
+            room: self.upload_static(gl, &room_mesh).ok().flatten(),
+            key,
+        };
+        if let Some(old) = self.scenery.borrow_mut().replace(sc) {
+            unsafe {
+                for m in [old.dressing, old.room].into_iter().flatten() {
+                    gl.delete_vertex_array(m.vao);
+                    gl.delete_buffer(m._vbo);
+                }
+            }
         }
     }
 
@@ -374,7 +529,8 @@ impl Renderer {
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
-            gl.clear_color(CLEAR[0], CLEAR[1], CLEAR[2], 1.0);
+            let sky = if self.look.get().1 == Room::None { self.look.get().0.fog().0 } else { [0.86, 0.87, 0.90] }; // the void takes the theme's fog colour (dusty, navy, grey...)
+            gl.clear_color(sky[0], sky[1], sky[2], 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
             gl.use_program(Some(self.prog));
             gl.bind_vertex_array(Some(self.vao));
@@ -383,15 +539,24 @@ impl Renderer {
 
             // The tables: each 8 ft x 4 ft (975 x 488 m), neoprene-mat green-grey with a 20 m grid, pushed together with a visible seam over a
             // dark underlay. Each rectangle has its own centre and yaw, so a table can be turned onto the end of the others (an L).
+            let (theme, room) = self.look.get();
+            let floor = theme.floor();
+            gl.uniform_1_i32(self.u_pattern.as_ref(), floor.pattern);
+            gl.uniform_3_f32(self.u_col2.as_ref(), floor.col2[0], floor.col2[1], floor.col2[2]);
+            gl.uniform_3_f32(self.u_accent.as_ref(), floor.accent[0], floor.accent[1], floor.accent[2]);
+            // inside a room the air is clear: the walls, shelves and ceiling lights stay saturated and only the far corners soften
+            let (fog_col, fog_dist, fog_amt) = if room == Room::None { theme.fog() } else { ([0.86, 0.87, 0.90], 6000.0, 0.30) };
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), fog_col[0], fog_col[1], fog_col[2]);
+            gl.uniform_2_f32(self.u_fog.as_ref(), fog_dist, fog_amt);
             for r in rects {
                 let at = |y: f32, grow: f32| Mat4::from_translation(Vec3::new(r.centre[0], y, r.centre[1])) * Mat4::from_rotation_y(-r.yaw) * Mat4::from_scale(Vec3::new(r.half[0] * 2.0 + grow, 1.0, r.half[1] * 2.0 + grow));
                 self.draw_box(gl, at(-1.3, 4.0), [0.16, 0.18, 0.20], 0);
-                self.draw_box(gl, at(-0.5, -1.2), [0.50, 0.58, 0.55], 1);
+                self.draw_box(gl, at(-0.5, -1.2), floor.base, 1);
             }
 
             // Pillars: scale references and the shot-blocking obstacles (layout shared with the sim); distance-culled.
             let cull2 = (VIEW_DISTANCE + 20.0) * (VIEW_DISTANCE + 20.0);
-            for p in self.pillars.borrow().iter() {
+            for p in self.pillars.borrow().iter().filter(|_| !theme.restyles_pillars()) {
                 let (dx, dz) = (p.center[0] - eye.x, p.center[2] - eye.z);
                 if dx * dx + dz * dz > cull2 {
                     continue;
@@ -399,6 +564,19 @@ impl Renderer {
                 let t = Mat4::from_translation(Vec3::from(p.center)) * Mat4::from_scale(Vec3::new(p.half[0] * 2.0, p.half[1] * 2.0, p.half[2] * 2.0));
                 self.draw_box(gl, t, [0.72, 0.66, 0.58], 0);
             }
+
+            // Themed pillars and set dressing, and the room: static vertex-colour meshes, one draw call each.
+            if let Some(sc) = self.scenery.borrow().as_ref() {
+                for mesh in [sc.dressing.as_ref(), sc.room.as_ref()].into_iter().flatten() {
+                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+                    gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+                    gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+                    gl.bind_vertex_array(Some(mesh.vao));
+                    gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+                }
+                gl.bind_vertex_array(Some(self.vao));
+            }
+            let _ = room;
 
             // The bots: the real hex-block meshes, each at its own pose (legs with the leg yaw, everything else with the torso yaw); wrecks dark.
             let bot_cull2 = (VIEW_DISTANCE + 40.0) * (VIEW_DISTANCE + 40.0);
@@ -541,7 +719,11 @@ impl Renderer {
             *self.map.borrow_mut() = snap.map.clone();
         }
         self.extents.set(snap.extents);
-        let far = Self::far_plane(snap.extents);
+        self.sync_scenery(gl, &snap.map);
+        let far = match self.look.get().1 {
+            Room::None => Self::far_plane(snap.extents),
+            _ => Self::far_plane(snap.extents).max(2.0 * ((snap.extents[0] + 1500.0).hypot(snap.extents[1] + 1500.0))), // see the walls and ceiling
+        };
         let pos = Vec3::new(m.pos[0], m.pos[1], m.pos[2]);
         let (torso_yaw, leg_yaw) = match view_mode {
             View::Drive { .. } | View::Free { .. } => (m.torso_yaw, m.leg_yaw),
