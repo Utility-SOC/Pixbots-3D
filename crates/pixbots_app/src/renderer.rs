@@ -869,6 +869,13 @@ impl Renderer {
                         let m = Mat4::from_translation(pos - dir * (len * 0.5 + 4.0)) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(3.0, 3.0, len));
                         self.draw_box(gl, m, [0.45, 0.85, 0.35], 3);
                     }
+                    // kinetic: your shots are bright unlit tracers; enemy shots are matte, lit and a little fatter, so "shiny is mine, matte is danger"
+                    _ if sh.owner != 0 => {
+                        let len = 12.0;
+                        let centre = pos - dir * (len * 0.5);
+                        let m = Mat4::from_translation(centre) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(0.8, 0.8, len));
+                        self.draw_box(gl, m, [0.62, 0.22, 0.18], 0);
+                    }
                     _ => {
                         let len = 14.0;
                         let centre = pos - dir * (len * 0.5);
