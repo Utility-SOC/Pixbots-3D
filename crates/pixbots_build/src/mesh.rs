@@ -99,7 +99,7 @@ fn prism(out: &mut Vec<Vertex>, c: [f32; 3], u: [f32; 3], v: [f32; 3], n: [f32; 
 }
 
 /// Bright, readable category palette (restomod: a little saturated, never dark).
-fn category_color(t: &Tile) -> [f32; 3] {
+pub(crate) fn category_color(t: &Tile) -> [f32; 3] {
     if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") {
         return [0.90, 0.28, 0.24];
     }
@@ -118,7 +118,7 @@ fn category_color(t: &Tile) -> [f32; 3] {
 }
 
 /// Visual extrusion depth in metres (stand-in until real tile weights are ported).
-fn tile_depth(t: &Tile) -> f32 {
+pub(crate) fn tile_depth(t: &Tile) -> f32 {
     let base = if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") {
         2.8
     } else if t.tile_type.contains("Core") || t.tile_type.contains("Reactor") {
@@ -780,7 +780,15 @@ fn shared_leg_joints(build: &Build, placed: &[Vec<(HexCoord, Cell)>], ymin: i32,
     }
 }
 
+/// Where one cell's cube geometry sits in a part's vertex list (for the garage roll): the hex it came from (q == i32::MAX for fill, struts
+/// and the pelvis), its cell, the cube centre in bot-local metres, and the vertex range [start, end).
+pub(crate) type CellRange = (HexCoord, Cell, [f32; 3], usize, usize);
+
 fn build_fold(build: &Build, style: &crate::chassis::Style, dead_rel: &std::collections::HashSet<Cell>) -> Vec<PartMesh> {
+    build_fold_ranges(build, style, dead_rel, None)
+}
+
+pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, dead_rel: &std::collections::HashSet<Cell>, mut ranges: Option<&mut Vec<Vec<CellRange>>>) -> Vec<PartMesh> {
     let (mut placed, mut occupied) = fold_layout(build, style);
     let intact = placed.clone();
     // Stand the whole bot on the table (from the intact bot, so damage never changes its height).
@@ -807,7 +815,9 @@ fn build_fold(build: &Build, style: &crate::chassis::Style, dead_rel: &std::coll
         let is_arm = matches!(part.slot, BodySlot::LeftArm | BodySlot::RightArm);
         let hand_y = if is_arm { placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| c[1]).min() } else { None };
         let part_cells: std::collections::HashSet<Cell> = placed[i].iter().map(|(_, c)| *c).collect();
+        let mut part_ranges: Vec<CellRange> = Vec::new();
         for (h, c) in &placed[i] {
+            let cell_start = verts.len();
             let mut p = pos(*c);
             if hand_y == Some(c[1]) && h.q != i32::MAX {
                 p[1] -= 0.5;
@@ -834,9 +844,16 @@ fn build_fold(build: &Build, style: &crate::chassis::Style, dead_rel: &std::coll
                     greeble(&mut verts, p, *c, &occupied);
                 }
             }
+            part_ranges.push((*h, *c, p, cell_start, verts.len()));
         }
         if part.slot == BodySlot::Head {
             head_face(&mut verts, &placed[i], &occupied, part, pos);
+            if let Some(last) = part_ranges.last_mut() {
+                last.4 = verts.len(); // the visor belongs to the head's last cube as far as animation goes
+            }
+        }
+        if let Some(r) = ranges.as_deref_mut() {
+            r.push(part_ranges);
         }
         let joints = if part.slot.is_leg() { shared.map(|(j, _)| j) } else { None };
         out.push(PartMesh { slot: part.slot, verts, joints });
