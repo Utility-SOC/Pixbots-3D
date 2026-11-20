@@ -81,6 +81,8 @@ struct Args {
     map_l: bool,
     /// Frank's tips (variants): --frank a|b loads config/frank_lines_<a|b>.json; tips appear as sticky notes. Y asks for one, U stamps the last topic "I know this".
     frank: Option<String>,
+    /// With --frank, play Frank's first-garage scene (config/cutscenes/frank_garage_<voice>.json) before the garage opens.
+    intro: bool,
     /// Start the garage cursor at this offset (pixels from the screen centre); for screenshots of the inspector.
     garage_cursor: Option<[f32; 2]>,
     /// Play a cutscene file (Pixbots-G scene JSON, plus optional `shot`): --cutscene PATH [--cutscene-at SECONDS to skip ahead, for screenshots].
@@ -106,7 +108,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -135,6 +137,7 @@ fn parse_args() -> Args {
                 }
             }
             "--frank" => a.frank = it.next(),
+            "--intro" => a.intro = true,
             "--cutscene" => a.cutscene = it.next(),
             "--cutscene-at" => a.cutscene_at = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--shape" => a.shape = it.next().unwrap_or_default(),
@@ -362,7 +365,8 @@ impl App {
                 }
             }
         });
-        let start_cutscene = args.cutscene.as_ref().and_then(|path| match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
+        let intro_path = if args.intro { args.frank.as_ref().map(|v| format!("config/cutscenes/frank_garage_{}.json", v.to_lowercase())) } else { None };
+        let start_cutscene = args.cutscene.as_ref().or(intro_path.as_ref()).and_then(|path| match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
             Ok(scene) => {
                 let mut p = pixbots_build::cutscene::Player::new(scene);
                 let mut t = 0.0;
