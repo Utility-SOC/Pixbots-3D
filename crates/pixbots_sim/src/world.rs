@@ -20,6 +20,8 @@ const LEVER_RATE: f32 = 0.7;
 const REVERSE_MAX: f32 = 0.4;
 /// Sideways speed as a fraction of top speed: strafing is slower than going forward (and never beats it).
 const STRAFE_MAX: f32 = 0.5;
+/// Bots are solid: this is the radius (m) of the circle a bot occupies on the table. Pillars and other bots keep this far from its centre.
+pub const MECH_RADIUS: f32 = 5.0;
 const ACCEL: f32 = 40.0; // m/s^2, deliberately snappier than MechWarrior
 const LEG_TURN_RATE: f32 = 1.6; // rad/s at full stick
 /// Torso pivot: the mouse moves an aim point; the torso chases it with a top turn rate and limited angular acceleration
@@ -462,6 +464,7 @@ impl World {
                 self.step_mech(i, PlayerCommand { player: i as u8, ..Default::default() });
             }
         }
+        self.separate_bots();
         self.update_aim_ranges();
         self.fire_and_step_shots();
         self.step_fields();
@@ -470,6 +473,54 @@ impl World {
         self.confirm_prev = confirm_now;
         self.update_director(confirm_pressed);
         self.tick += 1;
+    }
+
+    /// Push a bot out of any pillar it is inside (the pillar's footprint grown by the bot's radius), along the shallower axis so it slides
+    /// along a face; the velocity into the face is lost. A bot above a pillar's top (a jump) is not blocked.
+    fn collide_pillars(pillars: &[Pillar], m: &mut MechState) {
+        for p in pillars {
+            if m.pos[1] >= p.center[1] + p.half[1] {
+                continue;
+            }
+            let (hx, hz) = (p.half[0] + MECH_RADIUS, p.half[2] + MECH_RADIUS);
+            let (dx, dz) = (m.pos[0] - p.center[0], m.pos[2] - p.center[2]);
+            if dx.abs() >= hx || dz.abs() >= hz {
+                continue;
+            }
+            let (px, pz) = (hx - dx.abs(), hz - dz.abs());
+            if px < pz {
+                m.pos[0] += px * dx.signum();
+                m.vel[0] = 0.0;
+            } else {
+                m.pos[2] += pz * dz.signum();
+                m.vel[1] = 0.0;
+            }
+        }
+    }
+
+    /// Living bots do not overlap: any two closer than two radii are pushed apart equally (then kept on the map).
+    fn separate_bots(&mut self) {
+        let n = self.mechs.len();
+        for i in 0..n {
+            for j in (i + 1)..n {
+                if self.mechs[i].dead || self.mechs[j].dead || (self.mechs[i].pos[1] - self.mechs[j].pos[1]).abs() > 14.0 {
+                    continue;
+                }
+                let (dx, dz) = (self.mechs[j].pos[0] - self.mechs[i].pos[0], self.mechs[j].pos[2] - self.mechs[i].pos[2]);
+                let d = dx.hypot(dz);
+                let min = 2.0 * MECH_RADIUS;
+                if d >= min {
+                    continue;
+                }
+                let (nx, nz) = if d > 1e-4 { (dx / d, dz / d) } else { (1.0, 0.0) };
+                let push = (min - d) * 0.5;
+                for (k, sign) in [(i, -1.0f32), (j, 1.0)] {
+                    let p = self.layout.clamp(self.mechs[k].pos[0] + nx * push * sign, self.mechs[k].pos[2] + nz * push * sign);
+                    self.mechs[k].pos[0] = p[0];
+                    self.mechs[k].pos[2] = p[1];
+                }
+            }
+        }
     }
 
     /// Bot-local point for a world point, for one of a bot's two rotating groups (legs / torso).
@@ -897,6 +948,7 @@ impl World {
         m.pos[2] = on_map[1];
         m.eye = if c.eye == [0; 3] { [m.pos[0], m.pos[1] + 12.0, m.pos[2]] } else { [m.pos[0] + c.eye[0] as f32 * 0.01, m.pos[1] + c.eye[1] as f32 * 0.01, m.pos[2] + c.eye[2] as f32 * 0.01] };
         crate::gait::step(m, DT);
+        Self::collide_pillars(&self.pillars, m);
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -1514,11 +1566,11 @@ mod tests {
         assert!(path.iter().all(|&p| on(p)), "never off the map");
         assert!((path.last().unwrap()[2] - TABLE_HALF_Z).abs() < 0.1, "held at the arm's edge: {:?}", path.last());
         // heading +z from the turned table: runs the whole 975 m length of it
-        let path = drive_on(MapLayout::l_shape(), [1300.0, 0.0, 0.0], std::f32::consts::PI, 60);
+        let path = drive_on(MapLayout::l_shape(), [1250.0, 0.0, 0.0], std::f32::consts::PI, 60); // between pillar columns
         assert!(path.iter().all(|&p| on(p)));
         assert!(path.last().unwrap()[2] > 700.0, "reaches the far end of the turned table: {:?}", path.last());
         // heading +x along the arm from the left table: crosses the seam and the junction onto the turned table, then stops at its end
-        let path = drive_on(MapLayout::l_shape(), [0.0, 0.0, 0.0], std::f32::consts::FRAC_PI_2, 90);
+        let path = drive_on(MapLayout::l_shape(), [0.0, 0.0, 40.0], std::f32::consts::FRAC_PI_2, 90); // between pillar rows
         assert!(path.iter().all(|&p| on(p)));
         assert!(path.last().unwrap()[0] > 1400.0, "{:?}", path.last());
     }
@@ -1733,5 +1785,69 @@ mod tests {
         w.mechs[e].gait_amp = 0.0;
         let hit = w.sweep_bot(e, [rest[0], rest[1], rest[2] + 0.05], rest).expect("at rest the foot is at rest");
         assert_eq!(w.body(e).unwrap().cube_cell(hit.0).1, [-2, 0, 0]);
+    }
+}
+
+#[cfg(test)]
+mod collision_tests {
+    use super::*;
+
+    fn drive(w: &mut World, secs: u32, c: PlayerCommand) {
+        for s in 1..=60 * secs {
+            w.tick(&[PlayerCommand { seq: s, ..c }]);
+        }
+    }
+
+    #[test]
+    fn a_bot_cannot_drive_through_a_pillar_and_slides_along_it() {
+        // the pillar at (0, -80) is 10 m wide; a bot's radius is 5 m, so a bot driving straight at it stops 10 m short of its centre
+        let mut w = World::new(1, 1);
+        drive(&mut w, 8, PlayerCommand { player: 0, throttle: 127, ..Default::default() });
+        let z = w.mechs()[0].pos[2];
+        assert!(z >= -70.0 - 1e-3 && z < -60.0, "stopped at the pillar's face: {z}");
+        // approaching at an angle slides along the face and carries on past it
+        let mut w = World::new(1, 1);
+        w.mechs[0].pos = [-3.0, 0.0, 0.0];
+        drive(&mut w, 20, PlayerCommand { player: 0, throttle: 127, strafe: 60, ..Default::default() });
+        assert!(w.mechs()[0].pos[0] > 10.0, "slid off the side: {:?}", w.mechs()[0].pos);
+    }
+
+    #[test]
+    fn a_bot_over_a_pillar_is_not_blocked() {
+        let mut w = World::new(1, 1);
+        w.mechs[0].pos = [0.0, 80.0, -70.0]; // above the 46 m tallest pillar
+        w.mechs[0].vel = [0.0, -10.0];
+        w.tick(&[PlayerCommand { player: 0, seq: 1, ..Default::default() }]);
+        assert!(w.mechs()[0].pos[2] < -65.0, "not pushed out while above the top: {:?}", w.mechs()[0].pos);
+    }
+
+    #[test]
+    fn bots_do_not_overlap() {
+        let mut w = World::new(1, 1);
+        w.mechs[0].pos = [50.0, 0.0, 0.0]; // between pillar columns
+        let e = w.add_bot(1, [50.0, 0.0, -40.0], 0.0, &BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None }, vec![], Mobility::default(), None, 1);
+        w.mechs[e].leg_yaw = std::f32::consts::PI; // faces +z: toward the player
+        for s in 1..=60 * 6 {
+            // the player drives at the enemy; the enemy drives at the player
+            w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }, PlayerCommand { player: e as u8, seq: s, throttle: 127, ..Default::default() }]);
+        }
+        let d = (w.mechs()[0].pos[0] - w.mechs()[e].pos[0]).hypot(w.mechs()[0].pos[2] - w.mechs()[e].pos[2]);
+        assert!(d >= 2.0 * MECH_RADIUS - 0.05, "kept apart: {d}");
+    }
+
+    #[test]
+    fn an_enemy_still_reaches_you_with_a_pillar_in_the_way() {
+        // the enemy walks straight at a standing player with a pillar dead between them (x = 0, pillar at z = -80)
+        let mut w = World::new(1, 1);
+        let spec = BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None };
+        let e = w.add_bot(1, [0.0, 0.0, -230.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams { burst_on: 0, ..Default::default() }), 1);
+        w.mechs[e].leg_yaw = std::f32::consts::PI;
+        w.mechs[e].aim_yaw = std::f32::consts::PI;
+        w.mechs[e].torso_yaw = std::f32::consts::PI;
+        for s in 1..=60 * 40 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+        }
+        let d = (w.mechs()[0].pos[0] - w.mechs()[e].pos[0]).hypot(w.mechs()[0].pos[2] - w.mechs()[e].pos[2]);
+        assert!(d < 170.0, "the enemy got round the pillar and closed to its range: {d}");
     }
 }

@@ -21,8 +21,8 @@ There is no file literally called "wishlist". This queue merges every place a wi
 
 | # | Item | Source | Tag | Size | Notes / depends on |
 |---|---|---|---|---|---|
-| A1 | Garage roll-up / unroll animation (hex slabs roll into the mech, and back) | ask | auto | M | Per-cell emitter in `pixbots_build`, vertex-shader mix, garage state machine. In progress on branch `autonomy/garage-2026-11`. |
-| A2 | Garage hex inspector (pick a hex, read tile, rarity, weight) | CP16-17 | auto | M | After A1. Stroke-font text for now. |
+| A1 | Garage roll-up / unroll animation (hex slabs roll into the mech, and back) | ask | auto | M | **Done 2026-11-20** (CPU-animated per cell, `review/garage/`). |
+| A2 | Garage hex inspector (pick a hex, read tile, rarity, weight) | CP16-17 | auto | M | **Done 2026-11-20** (cursor, raised plate, panel); weight not yet shown. |
 | A3 | Primary mech shapes ("Voxelbots": knight, grunt, hulk, titan, skirmisher, brawler, nova) | ask | decide (variants) | L | `shapes.rs`, `docs/VOXELBOTS.md`; every shape must keep the existing mesh invariants. |
 | A4 | Lego-like (not Lego) look: studs, bevels, saturated palette | ask | decide (variants L1-L3) | M | Per-cube mesh changes; perf check on HD 4000. |
 | A5 | Game-shop room: drop ceiling with fluorescent panels, shelves, posters, walls at the table edge | ask, PLAN P5 | decide (variants R1-R3) | M | Static mesh in one VBO; fog colour decoupled from `CLEAR`; wall placement from `MapLayout.rects`. |
@@ -30,8 +30,8 @@ There is no file literally called "wishlist". This queue merges every place a wi
 | A7 | Frank (shopkeeper) rework: voice bible, contextual tips, Black Market banter | ask | decide (variants F-A, F-B) | M | `docs/FRANK.md`; G is not edited. |
 | A8 | 3D cinematics in the shop-diorama style | ask, CP46 | decide | L | Needs lowercase and punctuation in the stroke font (S). Pilot scene first. |
 | A9 | Tracks as an alternative to legs (wider top or bottom), animated tread surface | ask | decide | M | Build model has only leg slots today; needs a locomotion field per armature. |
-| A10 | Heavy-wave perf bench (12 enemies, many shots) | M1 step 6 | auto | S | `perf/`, `tools/perf_gate.py`. |
-| A11 | Pillars and bots block movement | M1 known gap | auto | M | Sim change; keep hash and determinism tests green. |
+| A10 | Heavy-wave perf bench (12 enemies, many shots) | M1 step 6 | auto | S | **Done 2026-11-20**: p95 7-8 ms, `perf/wave12.json`. |
+| A11 | Pillars and bots block movement | M1 known gap | auto | M | **Done 2026-11-20**; see `MILESTONE1.md`. |
 | A12 | Arms' hit boxes follow the crawl pose | ask | auto | S | Same approach as the leg rig. |
 
 ## B. Garage (P1) and UI
