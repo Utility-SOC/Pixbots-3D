@@ -8,6 +8,7 @@
 mod actions;
 mod effects;
 mod hud;
+mod scenery;
 mod renderer;
 mod stats;
 use effects::Effects;
@@ -73,6 +74,9 @@ struct Args {
     tables: (u32, u32),
     /// Use the L-shaped map (two tables side by side and one turned onto the end) instead of a grid.
     map_l: bool,
+    /// Terrain theme and room variants (see scenery.rs): --theme mat|felt|dungeon|gothic|scifi|city|dust, --room none|shop|rails|corner.
+    theme: scenery::Theme,
+    room: scenery::Room,
     /// Enemies in every wave (demo default 1); 0 restores the growing waves.
     enemies: usize,
     burst: u32,
@@ -85,7 +89,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -107,6 +111,8 @@ fn parse_args() -> Args {
             "--topple" => a.topple = true,
             "--look-enemy" => a.look_enemy = true,
             "--optics" => a.optics = it.next().as_deref().and_then(pixbots3d_core::OpticsTier::parse).unwrap_or_default(),
+            "--theme" => a.theme = it.next().as_deref().and_then(scenery::Theme::parse).unwrap_or_default(),
+            "--room" => a.room = it.next().as_deref().and_then(scenery::Room::parse).unwrap_or_default(),
             "--map" => a.map_l = it.next().is_some_and(|m| m.eq_ignore_ascii_case("l")),
             "--enemies" => a.enemies = it.next().and_then(|x| x.parse().ok()).unwrap_or(1),
             "--tables" => {
@@ -584,6 +590,7 @@ impl App {
             .collect();
         println!("[GL] renderer: {renderer} | version: {version} | extensions: {}", exts.join(","));
         let mut scene = Renderer::new(&gl)?;
+        scene.set_look(self.args.theme, self.args.room);
         if let Some(b) = &self.build {
             scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::standard());
         }

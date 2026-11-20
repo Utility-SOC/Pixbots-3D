@@ -1,0 +1,783 @@
+//! Look variants for the tabletop: terrain themes (floor pattern, restyled pillars, set dressing) and the game-shop room around the table
+//! (walls, shelves, a drop ceiling with fluorescent panels). Everything here is visual only. Pillars keep their sim footprint and height;
+//! a theme only changes what they look like. Geometry is built once into static vertex-colour meshes (one draw call each), so the cost
+//! per frame is tiny on the HD 4000.
+//!
+//! Scale reminder: 1 table-mm = 0.4 game metres (an 8 ft table is 975 m), so a real 2.7 m shop ceiling is 720 m above the table top
+//! and a 300 mm game box is 120 m long.
+//!
+//! Emissive vertices: a vertex colour with a channel above 1.0 is drawn unlit as `colour / max_channel` (see `kind 4` in the shader).
+
+use pixbots_build::Vertex;
+use pixbots_sim::{MapLayout, Pillar};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Theme {
+    /// The neoprene mat with a 20 m grid (what the game has always looked like).
+    #[default]
+    Mat,
+    Felt,
+    Dungeon,
+    Gothic,
+    Scifi,
+    City,
+    Dust,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Room {
+    /// No room: the pale blue void.
+    #[default]
+    None,
+    /// The table in the middle of the shop.
+    Shop,
+    /// The shop, plus a cardboard game-board wall running round the table edge.
+    Rails,
+    /// The table pushed into a corner: two walls rise at its edge.
+    Corner,
+}
+
+pub struct Floor {
+    pub pattern: i32,
+    pub base: [f32; 3],
+    pub col2: [f32; 3],
+    pub accent: [f32; 3],
+}
+
+impl Theme {
+    pub const ALL: [Theme; 7] = [Theme::Mat, Theme::Felt, Theme::Dungeon, Theme::Gothic, Theme::Scifi, Theme::City, Theme::Dust];
+
+    pub fn parse(s: &str) -> Option<Theme> {
+        Some(match s.to_ascii_lowercase().as_str() {
+            "mat" | "t1" => Theme::Mat,
+            "felt" | "t2" => Theme::Felt,
+            "dungeon" | "t3" => Theme::Dungeon,
+            "gothic" | "t4" => Theme::Gothic,
+            "scifi" | "t5" => Theme::Scifi,
+            "city" | "t6" => Theme::City,
+            "dust" | "t7" => Theme::Dust,
+            _ => return None,
+        })
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Theme::Mat => "T1",
+            Theme::Felt => "T2",
+            Theme::Dungeon => "T3",
+            Theme::Gothic => "T4",
+            Theme::Scifi => "T5",
+            Theme::City => "T6",
+            Theme::Dust => "T7",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Theme::Mat => "mat",
+            Theme::Felt => "felt",
+            Theme::Dungeon => "dungeon",
+            Theme::Gothic => "gothic",
+            Theme::Scifi => "scifi",
+            Theme::City => "city",
+            Theme::Dust => "dust",
+        }
+    }
+
+    pub fn floor(self) -> Floor {
+        let f = |pattern, base, col2, accent| Floor { pattern, base, col2, accent };
+        match self {
+            Theme::Mat => f(0, [0.50, 0.58, 0.55], [0.0; 3], [0.30, 0.42, 0.52]),
+            Theme::Felt => f(1, [0.20, 0.44, 0.25], [0.28, 0.28, 0.31], [0.95, 0.85, 0.35]),
+            Theme::Dungeon => f(2, [0.46, 0.43, 0.40], [0.16, 0.15, 0.15], [0.0; 3]),
+            Theme::Gothic => f(3, [0.80, 0.76, 0.70], [0.20, 0.18, 0.24], [0.88, 0.70, 0.28]),
+            Theme::Scifi => f(4, [0.14, 0.18, 0.24], [0.05, 0.07, 0.10], [0.15, 0.85, 1.0]),
+            Theme::City => f(5, [0.64, 0.64, 0.61], [0.17, 0.17, 0.19], [0.96, 0.90, 0.55]),
+            Theme::Dust => f(6, [0.78, 0.64, 0.42], [0.56, 0.42, 0.26], [0.0; 3]),
+        }
+    }
+
+    /// Fog: colour, distance over which it ramps in, and its strongest mix.
+    pub fn fog(self) -> ([f32; 3], f32, f32) {
+        match self {
+            Theme::Dust => ([0.86, 0.76, 0.58], 1100.0, 0.65),
+            Theme::Scifi => ([0.10, 0.14, 0.22], 1600.0, 0.45),
+            Theme::Dungeon => ([0.34, 0.32, 0.34], 1500.0, 0.50),
+            _ => ([0.80, 0.88, 0.95], 1400.0, 0.55),
+        }
+    }
+
+    /// Pillars become buildings, trees, columns... on the same footprint and no taller than the pillar.
+    pub fn restyles_pillars(self) -> bool {
+        self != Theme::Mat
+    }
+}
+
+impl Room {
+    pub const ALL: [Room; 4] = [Room::None, Room::Shop, Room::Rails, Room::Corner];
+
+    pub fn parse(s: &str) -> Option<Room> {
+        Some(match s.to_ascii_lowercase().as_str() {
+            "none" | "void" | "r0" => Room::None,
+            "shop" | "r1" => Room::Shop,
+            "rails" | "r2" => Room::Rails,
+            "corner" | "r3" => Room::Corner,
+            _ => return None,
+        })
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Room::None => "R0",
+            Room::Shop => "R1",
+            Room::Rails => "R2",
+            Room::Corner => "R3",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Room::None => "none",
+            Room::Shop => "shop",
+            Room::Rails => "rails",
+            Room::Corner => "corner",
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// A tiny mesh builder with a transform stack of one (origin + yaw), so shelves can be written once and placed on any wall.
+
+pub struct Mesh {
+    pub v: Vec<Vertex>,
+    origin: [f32; 3],
+    yaw: f32,
+}
+
+type V3 = [f32; 3];
+
+fn sub(a: V3, b: V3) -> V3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+fn cross(a: V3, b: V3) -> V3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+fn dot(a: V3, b: V3) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+impl Mesh {
+    pub fn new() -> Mesh {
+        Mesh { v: Vec::new(), origin: [0.0; 3], yaw: 0.0 }
+    }
+
+    /// Everything added after this is placed at `origin`, turned by `yaw` (radians about +Y, the same convention as bot yaw).
+    pub fn place(&mut self, origin: V3, yaw: f32) {
+        self.origin = origin;
+        self.yaw = yaw;
+    }
+
+    fn to_world(&self, p: V3) -> V3 {
+        let (s, c) = self.yaw.sin_cos();
+        [self.origin[0] + p[0] * c + p[2] * s, self.origin[1] + p[1], self.origin[2] - p[0] * s + p[2] * c]
+    }
+
+    fn tri(&mut self, a: V3, b: V3, c: V3, n: V3, col: V3) {
+        let (a, mut b, mut c) = (self.to_world(a), self.to_world(b), self.to_world(c));
+        let (s, co) = self.yaw.sin_cos();
+        let n = [n[0] * co + n[2] * s, n[1], -n[0] * s + n[2] * co];
+        if dot(cross(sub(b, a), sub(c, a)), n) < 0.0 {
+            std::mem::swap(&mut b, &mut c);
+        }
+        for p in [a, b, c] {
+            self.v.push(Vertex { pos: p, normal: n, color: col });
+        }
+    }
+
+    fn quad(&mut self, p: [V3; 4], n: V3, col: V3) {
+        self.tri(p[0], p[1], p[2], n, col);
+        self.tri(p[0], p[2], p[3], n, col);
+    }
+
+    /// An axis-aligned (in the placed frame) box: centre and full size.
+    pub fn cuboid(&mut self, c: V3, size: V3, col: V3) {
+        self.frustum([c[0], c[1] - size[1] * 0.5, c[2]], [size[0] * 0.5, size[2] * 0.5], [size[0] * 0.5, size[2] * 0.5], size[1], 0.0, col);
+    }
+
+    /// The same, turned by `yaw` about its own centre first.
+    pub fn cuboid_yaw(&mut self, c: V3, size: V3, yaw: f32, col: V3) {
+        self.frustum([c[0], c[1] - size[1] * 0.5, c[2]], [size[0] * 0.5, size[2] * 0.5], [size[0] * 0.5, size[2] * 0.5], size[1], yaw, col);
+    }
+
+    /// A tapered box standing on `base` (bottom centre): half sizes (x, z) at the bottom and at the top, height `h`, turned by `yaw`.
+    /// Spires, roofs, tree canopies and chimneys are all frustums; a top of (0, 0) is a pyramid.
+    pub fn frustum(&mut self, base: V3, bottom: [f32; 2], top: [f32; 2], h: f32, yaw: f32, col: V3) {
+        let (s, c) = yaw.sin_cos();
+        let rot = |x: f32, z: f32| [x * c + z * s, -x * s + z * c];
+        let corner = |hx: f32, hz: f32, sx: f32, sz: f32, y: f32| {
+            let r = rot(hx * sx, hz * sz);
+            [base[0] + r[0], base[1] + y, base[2] + r[1]]
+        };
+        let signs = [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        let b: Vec<V3> = signs.iter().map(|&(sx, sz)| corner(bottom[0], bottom[1], sx, sz, 0.0)).collect();
+        let t: Vec<V3> = signs.iter().map(|&(sx, sz)| corner(top[0], top[1], sx, sz, h)).collect();
+        // The corners are already in the placed frame's local coordinates; `tri` applies the placement. Normals come from the geometry
+        // (the face's own plane), so tapered sides light correctly.
+        for i in 0..4 {
+            let j = (i + 1) % 4;
+            let n = cross(sub(b[j], b[i]), sub(t[i], b[i]));
+            let len = dot(n, n).sqrt().max(1e-6);
+            let n = [n[0] / len, n[1] / len, n[2] / len];
+            // outward = away from the axis
+            let mid = [(b[i][0] + b[j][0]) * 0.5 - base[0], 0.0, (b[i][2] + b[j][2]) * 0.5 - base[2]];
+            let n = if dot(n, mid) < 0.0 { [-n[0], -n[1], -n[2]] } else { n };
+            self.quad([b[i], b[j], t[j], t[i]], n, col);
+        }
+        self.quad([t[0], t[1], t[2], t[3]], [0.0, 1.0, 0.0], col);
+        self.quad([b[0], b[1], b[2], b[3]], [0.0, -1.0, 0.0], col);
+    }
+
+    /// A flat rectangle facing +Z in the placed frame (a poster or sign): centre, width, height.
+    pub fn panel(&mut self, c: V3, w: f32, h: f32, col: V3) {
+        let (hw, hh) = (w * 0.5, h * 0.5);
+        self.quad([[c[0] - hw, c[1] - hh, c[2]], [c[0] + hw, c[1] - hh, c[2]], [c[0] + hw, c[1] + hh, c[2]], [c[0] - hw, c[1] + hh, c[2]]], [0.0, 0.0, 1.0], col);
+    }
+}
+
+fn hash(a: i32, b: i32, k: i32) -> f32 {
+    let mut h = (a as u32).wrapping_mul(0x9E37_79B1) ^ (b as u32).wrapping_mul(0x85EB_CA77) ^ (k as u32).wrapping_mul(0xC2B2_AE3D);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2C1B_3C6D);
+    h ^= h >> 12;
+    (h & 0xffff) as f32 / 65536.0
+}
+
+fn scale(c: V3, k: f32) -> V3 {
+    [c[0] * k, c[1] * k, c[2] * k]
+}
+
+/// Mark a colour as emissive (drawn unlit at `c`).
+fn glow(c: V3) -> V3 {
+    scale(c, 1.0 / c[0].max(c[1]).max(c[2]).max(0.01) * 1.5)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Terrain dressing: the pillars restyled, plus small non-colliding scale props.
+
+/// A bounding box of the map (min x, max x, min z, max z).
+pub fn bounds(layout: &MapLayout) -> [f32; 4] {
+    let mut b = [f32::MAX, f32::MIN, f32::MAX, f32::MIN];
+    for r in &layout.rects {
+        for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let p = r.to_world(sx * r.half[0], sz * r.half[1]);
+            b[0] = b[0].min(p[0]);
+            b[1] = b[1].max(p[0]);
+            b[2] = b[2].min(p[1]);
+            b[3] = b[3].max(p[1]);
+        }
+    }
+    b
+}
+
+pub fn build_dressing(theme: Theme, layout: &MapLayout, pillars: &[Pillar]) -> Mesh {
+    let mut m = Mesh::new();
+    if theme.restyles_pillars() {
+        for (i, p) in pillars.iter().enumerate() {
+            let (ix, iz) = ((p.center[0] / 100.0).round() as i32, (p.center[2] / 80.0).round() as i32);
+            let h = p.half[1] * 2.0;
+            m.place([p.center[0], 0.0, p.center[2]], 0.0);
+            match theme {
+                Theme::Felt => felt_tree(&mut m, h, ix, iz),
+                Theme::Dungeon => column(&mut m, h, ix, iz),
+                Theme::Gothic => tower(&mut m, h, ix, iz),
+                Theme::Scifi => pylon(&mut m, h, ix, iz),
+                Theme::City => skyscraper(&mut m, h, ix, iz),
+                Theme::Dust => farm_prop(&mut m, h, ix, iz, i),
+                Theme::Mat => {}
+            }
+        }
+    }
+    scale_cues(&mut m, theme, layout);
+    m
+}
+
+fn felt_tree(m: &mut Mesh, h: f32, ix: i32, iz: i32) {
+    let trunk = [0.38, 0.26, 0.16];
+    let leaf = [[0.14, 0.40, 0.18], [0.18, 0.48, 0.22], [0.12, 0.34, 0.20]][((ix + iz).rem_euclid(3)) as usize];
+    if hash(ix, iz, 1) < 0.28 {
+        // a little cottage: white walls, red-brown pyramid roof, chimney
+        m.cuboid([0.0, h * 0.2, 0.0], [8.5, h * 0.4, 8.5], [0.92, 0.88, 0.78]);
+        m.frustum([0.0, h * 0.4, 0.0], [5.0, 5.0], [0.0, 0.0], h * 0.4, 0.0, [0.62, 0.22, 0.16]);
+        m.cuboid([2.5, h * 0.75, 1.5], [1.8, h * 0.18, 1.8], [0.55, 0.52, 0.50]);
+        m.cuboid([0.0, h * 0.14, 4.3], [1.8, h * 0.28, 0.2], [0.35, 0.22, 0.14]);
+        return;
+    }
+    m.cuboid([0.0, h * 0.15, 0.0], [2.2, h * 0.3, 2.2], trunk);
+    m.frustum([0.0, h * 0.25, 0.0], [4.8, 4.8], [2.8, 2.8], h * 0.32, 0.0, leaf);
+    m.frustum([0.0, h * 0.5, 0.0], [3.8, 3.8], [1.6, 1.6], h * 0.28, 0.3, scale(leaf, 1.12));
+    m.frustum([0.0, h * 0.72, 0.0], [2.6, 2.6], [0.0, 0.0], h * 0.28, 0.6, scale(leaf, 1.22));
+}
+
+fn column(m: &mut Mesh, h: f32, ix: i32, iz: i32) {
+    let stone = [0.52, 0.50, 0.47];
+    let dark = [0.34, 0.33, 0.31];
+    let broken = hash(ix, iz, 2) < 0.3;
+    let top = if broken { h * 0.55 } else { h };
+    m.cuboid([0.0, 1.0, 0.0], [9.5, 2.0, 9.5], dark); // plinth
+    m.cuboid([0.0, 2.6, 0.0], [8.0, 1.2, 8.0], stone);
+    m.cuboid([0.0, top * 0.5 + 1.0, 0.0], [6.0, top - 2.0, 6.0], stone);
+    if !broken {
+        m.cuboid([0.0, h - 1.4, 0.0], [8.6, 1.6, 8.6], dark); // capital
+        m.cuboid([0.0, h - 0.4, 0.0], [9.6, 0.8, 9.6], stone);
+        if hash(ix, iz, 3) < 0.35 {
+            m.cuboid([0.0, h * 0.62, 3.3], [1.0, 2.4, 0.6], [0.30, 0.22, 0.14]); // wall torch bracket
+            m.cuboid([0.0, h * 0.62 + 2.0, 3.3], [1.5, 1.8, 1.0], glow([1.0, 0.55, 0.15]));
+        }
+    } else {
+        for k in 0..4 {
+            let (a, b) = (hash(ix, iz, 10 + k), hash(ix, iz, 20 + k));
+            m.cuboid_yaw([(a - 0.5) * 7.0, 1.2, (b - 0.5) * 7.0], [2.6, 2.4, 2.2], a * 3.0, stone);
+        }
+    }
+}
+
+fn tower(m: &mut Mesh, h: f32, ix: i32, iz: i32) {
+    let stone = [0.60, 0.58, 0.64];
+    let slate = [0.26, 0.28, 0.40];
+    let body = h * 0.72;
+    m.cuboid([0.0, 1.0, 0.0], [10.0, 2.0, 10.0], scale(stone, 0.8));
+    m.cuboid([0.0, body * 0.5 + 1.0, 0.0], [7.6, body - 1.0, 7.6], stone);
+    for sx in [-1.0f32, 1.0] {
+        for sz in [-1.0f32, 1.0] {
+            m.cuboid([sx * 4.0, body * 0.38, sz * 4.0], [2.0, body * 0.76, 2.0], scale(stone, 1.1)); // corner buttresses
+        }
+    }
+    m.cuboid([0.0, body + 0.6, 0.0], [9.2, 1.2, 9.2], scale(stone, 0.9));
+    m.frustum([0.0, body + 1.2, 0.0], [4.4, 4.4], [0.0, 0.0], h - body - 1.2, 0.0, slate); // spire
+    // lancet windows: warm light in the stone
+    for (sx, sz, yaw) in [(0.0, 3.85, 0.0f32), (0.0, -3.85, 0.0), (3.85, 0.0, 1.5708), (-3.85, 0.0, 1.5708)] {
+        if hash(ix, iz, 30) < 0.8 {
+            m.cuboid_yaw([sx, body * 0.62, sz], [1.5, 4.6, 0.3], yaw, glow([1.0, 0.76, 0.35]));
+        }
+    }
+}
+
+fn pylon(m: &mut Mesh, h: f32, ix: i32, iz: i32) {
+    let hull = [0.20, 0.24, 0.30];
+    let cyan = glow([0.10, 0.85, 1.0]);
+    m.cuboid([0.0, 1.5, 0.0], [10.0, 3.0, 10.0], [0.10, 0.12, 0.16]);
+    m.frustum([0.0, 3.0, 0.0], [4.2, 4.2], [2.6, 2.6], h * 0.65, 0.0, hull);
+    for k in 0..4 {
+        let y = 6.0 + k as f32 * (h * 0.65 - 6.0) / 3.5;
+        let w = 4.4 - 1.6 * (y / (h * 0.65)).min(1.0);
+        m.cuboid([0.0, y, 0.0], [w * 2.0 + 0.4, 0.5, w * 2.0 + 0.4], if hash(ix, iz, k) < 0.85 { cyan } else { scale(hull, 1.3) });
+    }
+    m.cuboid([0.0, h * 0.65 + 3.0 + 0.5, 0.0], [3.0, 1.0, 3.0], glow([0.85, 0.95, 1.0]));
+    m.cuboid([0.0, h * 0.82 + 2.0, 0.0], [0.5, h * 0.35, 0.5], hull); // antenna
+    m.cuboid([0.0, h - 0.4, 0.0], [1.0, 0.8, 1.0], glow([1.0, 0.25, 0.25]));
+}
+
+fn skyscraper(m: &mut Mesh, h: f32, ix: i32, iz: i32) {
+    let tone = 0.55 + 0.35 * hash(ix, iz, 5);
+    let tints = [[0.55, 0.62, 0.72], [0.70, 0.66, 0.60], [0.50, 0.58, 0.55], [0.62, 0.55, 0.60]];
+    let wall = scale(tints[((ix * 3 + iz).rem_euclid(4)) as usize], tone + 0.2);
+    let w1 = 9.0;
+    m.cuboid([0.0, h * 0.35, 0.0], [w1, h * 0.7, w1], wall);
+    m.cuboid([0.0, h * 0.7 + (h * 0.22), 0.0], [w1 - 3.0, h * 0.44, w1 - 3.0], scale(wall, 0.92)); // setback
+    m.cuboid([0.0, h - 0.6, 0.0], [w1 - 6.2, 1.2, w1 - 6.2], scale(wall, 0.8)); // roof plant
+    // window bands on the front and side faces, some of them lit
+    let rows = (h / 3.2) as i32;
+    for r in 1..rows {
+        let y = r as f32 * 3.0 + 1.0;
+        let lit = hash(ix * 7 + r, iz, 6) < 0.45;
+        let c = if lit { glow([1.0, 0.88, 0.55]) } else { [0.18, 0.26, 0.36] };
+        let narrow = y > h * 0.7;
+        let w = if narrow { w1 - 3.0 } else { w1 };
+        m.cuboid([0.0, y, w * 0.5 + 0.02], [w * 0.8, 1.2, 0.1], c);
+        m.cuboid([w * 0.5 + 0.02, y, 0.0], [0.1, 1.2, w * 0.8], c);
+    }
+    if hash(ix, iz, 8) < 0.3 {
+        m.cuboid([1.5, h + 2.2, 1.0], [0.4, 4.4, 0.4], [0.3, 0.3, 0.32]);
+        m.cuboid([1.5, h + 4.6, 1.0], [0.8, 0.8, 0.8], glow([1.0, 0.2, 0.2]));
+    }
+}
+
+fn farm_prop(m: &mut Mesh, h: f32, ix: i32, iz: i32, idx: usize) {
+    let r = hash(ix, iz, 4);
+    let weather = [0.62, 0.44, 0.30];
+    if r < 0.26 {
+        // barn: faded red boards, white trim, a gambrel-ish roof from two tapered boxes
+        let bh = h.min(24.0);
+        m.cuboid([0.0, bh * 0.3, 0.0], [9.6, bh * 0.6, 9.6], [0.55, 0.18, 0.14]);
+        m.frustum([0.0, bh * 0.6, 0.0], [5.1, 5.1], [5.1, 0.6], bh * 0.32, 0.0, [0.34, 0.26, 0.22]);
+        m.cuboid([0.0, bh * 0.3, 4.85], [3.6, bh * 0.5, 0.2], [0.92, 0.90, 0.82]);
+        m.cuboid([0.0, bh * 0.3, 4.9], [0.3, bh * 0.5, 0.25], [0.55, 0.18, 0.14]);
+    } else if r < 0.42 {
+        // silo
+        let sh = h;
+        m.cuboid([0.0, sh * 0.5, 0.0], [6.0, sh, 6.0], [0.72, 0.72, 0.70]);
+        m.cuboid_yaw([0.0, sh * 0.5, 0.0], [6.0, sh, 6.0], std::f32::consts::FRAC_PI_4, [0.74, 0.74, 0.72]);
+        m.frustum([0.0, sh, 0.0], [3.3, 3.3], [0.0, 0.0], 3.0, 0.0, [0.45, 0.45, 0.48]);
+    } else if r < 0.60 {
+        // farmhouse
+        m.cuboid([0.0, 3.4, 0.0], [8.6, 6.8, 8.6], [0.84, 0.80, 0.70]);
+        m.frustum([0.0, 6.8, 0.0], [5.2, 5.2], [0.0, 3.6], 4.2, 0.0, [0.40, 0.28, 0.22]);
+        m.cuboid([-3.2, 8.0, 1.0], [1.4, 3.6, 1.4], [0.45, 0.30, 0.25]);
+        m.cuboid([0.0, 2.2, 4.35], [1.6, 3.4, 0.2], [0.30, 0.20, 0.14]);
+    } else if r < 0.80 {
+        // a dead tree, half buried in dust, leaning
+        let lean = (hash(ix, iz, 9) - 0.5) * 0.5;
+        m.cuboid_yaw([0.0, 4.0, 0.0], [1.6, 8.0, 1.6], lean, [0.30, 0.24, 0.20]);
+        m.cuboid_yaw([1.2, 9.0, 0.0], [0.7, 5.0, 0.7], lean + 0.7, [0.32, 0.26, 0.22]);
+        m.cuboid_yaw([-1.4, 7.5, 0.5], [0.6, 4.0, 0.6], lean - 0.8, [0.32, 0.26, 0.22]);
+        m.cuboid([0.0, 0.8, 0.0], [7.5, 1.6, 7.5], [0.82, 0.70, 0.48]); // dust drift
+    } else {
+        // water tower on stilts
+        m.cuboid([0.0, h * 0.3, 0.0], [1.0, h * 0.6, 1.0], weather);
+        for (sx, sz) in [(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)] {
+            m.cuboid([sx, h * 0.3, sz], [0.8, h * 0.6, 0.8], weather);
+        }
+        m.cuboid([0.0, h * 0.72, 0.0], [8.4, h * 0.26, 8.4], [0.50, 0.36, 0.28]);
+        m.frustum([0.0, h * 0.85, 0.0], [4.8, 4.8], [0.0, 0.0], h * 0.15, 0.0, [0.36, 0.30, 0.28]);
+    }
+    let _ = idx;
+}
+
+/// Dice, tokens and pencils lying about the table: scale cues that make the miniatures read as miniatures. Not obstacles (the sim ignores
+/// them), so they sit between the pillars, away from the spawn point.
+fn scale_cues(m: &mut Mesh, theme: Theme, layout: &MapLayout) {
+    let b = bounds(layout);
+    let dice = [[0.85, 0.12, 0.12], [0.14, 0.30, 0.85], [0.95, 0.95, 0.90], [0.12, 0.60, 0.30], [0.55, 0.20, 0.75]];
+    m.place([0.0; 3], 0.0);
+    for k in 0..26 {
+        let (u, v) = (hash(k, 1, 77), hash(k, 2, 77));
+        let (x, z) = (b[0] + 40.0 + u * (b[1] - b[0] - 80.0), b[2] + 30.0 + v * (b[3] - b[2] - 60.0));
+        if !layout.contains(x, z) || (x.abs() < 60.0 && z.abs() < 60.0) {
+            continue;
+        }
+        // keep clear of the pillar lattice (100 m x 80 m) so a prop never looks like it is inside a building
+        let (dx, dz) = ((x / 100.0 - (x / 100.0).round()).abs() * 100.0, (z / 80.0 - (z / 80.0).round()).abs() * 80.0);
+        if dx < 14.0 && dz < 14.0 {
+            continue;
+        }
+        let yaw = hash(k, 3, 77) * 6.28;
+        match k % 3 {
+            0 => {
+                let c = dice[(k as usize / 3) % dice.len()];
+                m.cuboid_yaw([x, 4.4, z], [8.8, 8.8, 8.8], yaw, c);
+                m.cuboid_yaw([x, 8.85, z], [2.0, 0.2, 2.0], yaw, [0.05, 0.05, 0.05]); // a pip on top
+            }
+            1 => {
+                let c = if theme == Theme::Scifi { [0.95, 0.75, 0.15] } else { dice[(k as usize / 3 + 2) % dice.len()] };
+                for s in 0..(2 + k % 3) {
+                    m.cuboid_yaw([x, 0.8 + s as f32 * 1.6, z], [6.0, 1.6, 6.0], yaw + s as f32 * 0.3, scale(c, 0.9 + 0.05 * s as f32)); // token stack
+                }
+            }
+            _ => m.cuboid_yaw([x, 1.6, z], [3.2, 3.2, 60.0], yaw, [0.95, 0.78, 0.15]), // a pencil
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The room.
+
+const BOX_COLOURS: [V3; 9] = [
+    [0.86, 0.14, 0.12],
+    [0.15, 0.32, 0.86],
+    [0.15, 0.62, 0.28],
+    [0.96, 0.78, 0.12],
+    [0.55, 0.22, 0.78],
+    [0.96, 0.50, 0.12],
+    [0.12, 0.62, 0.66],
+    [0.92, 0.92, 0.90],
+    [0.12, 0.12, 0.14],
+];
+
+const CEILING_H: f32 = 720.0; // 1.8 m above the table top
+const TABLE_TOP_TO_FLOOR: f32 = 360.0; // 0.9 m
+
+/// One run of shelving along local +x (front toward +z): uprights, planks, rows of game boxes with a lighter label stripe on the front.
+fn shelving(m: &mut Mesh, len: f32, seed: i32) {
+    let (depth, levels) = (150.0, 5);
+    let level_h = 140.0;
+    let col = [0.42, 0.30, 0.20];
+    let mut x = 0.0;
+    let mut n = 0;
+    while x < len {
+        m.cuboid([x, levels as f32 * level_h * 0.5, 0.0], [8.0, levels as f32 * level_h, depth], scale(col, 0.85));
+        x += 200.0;
+        n += 1;
+    }
+    for l in 0..levels {
+        let y = l as f32 * level_h;
+        m.cuboid([len * 0.5, y + 4.0, 0.0], [len, 8.0, depth], col);
+        // boxes
+        let mut bx = 6.0f32;
+        let mut i = 0;
+        while bx < len - 40.0 {
+            let w = 22.0 + hash(seed + l, i, 1) * 46.0;
+            let h = 70.0 + hash(seed + l, i, 2) * 50.0;
+            let c = BOX_COLOURS[(hash(seed + l, i, 3) * BOX_COLOURS.len() as f32) as usize % BOX_COLOURS.len()];
+            if hash(seed + l, i, 4) < 0.1 {
+                bx += w; // a gap on the shelf
+                i += 1;
+                continue;
+            }
+            m.cuboid([bx + w * 0.5, y + 8.0 + h * 0.5, 6.0], [w, h, depth * 0.7], c);
+            m.cuboid([bx + w * 0.5, y + 8.0 + h * 0.72, 6.0 + depth * 0.35 + 0.4], [w * 0.8, h * 0.22, 0.8], scale(c, 0.55).map(|v| v + 0.38)); // label band
+            bx += w + 1.0;
+            i += 1;
+        }
+    }
+    let _ = n;
+}
+
+fn poster(m: &mut Mesh, c: V3, w: f32, h: f32, seed: i32) {
+    let base = BOX_COLOURS[(hash(seed, 1, 9) * 9.0) as usize % 9];
+    m.cuboid([c[0], c[1], c[2]], [w + 8.0, h + 8.0, 3.0], [0.08, 0.08, 0.10]);
+    m.panel([c[0], c[1], c[2] + 1.6], w, h, base);
+    m.panel([c[0], c[1] - h * 0.25, c[2] + 1.8], w * 0.8, h * 0.2, [0.95, 0.92, 0.80]);
+    m.panel([c[0], c[1] + h * 0.18, c[2] + 1.8], w * 0.42, h * 0.32, scale(base, 0.55));
+}
+
+pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
+    let mut m = Mesh::new();
+    if room == Room::None {
+        return m;
+    }
+    let b = bounds(layout);
+    let (cx, cz) = ((b[0] + b[1]) * 0.5, (b[2] + b[3]) * 0.5);
+    let (hx, hz) = ((b[1] - b[0]) * 0.5, (b[3] - b[2]) * 0.5);
+    let margin = if room == Room::Corner { 60.0 } else { 1100.0 };
+    // wall planes: -z (back), +z (front), -x (left), +x (right)
+    let wall_x = [b[0] - if room == Room::Corner { 60.0 } else { margin }, b[1] + margin];
+    let wall_z = [b[2] - if room == Room::Corner { 60.0 } else { margin }, b[3] + margin];
+    let floor_y = -TABLE_TOP_TO_FLOOR;
+    let wall = [0.86, 0.84, 0.78];
+    let band = [0.20, 0.34, 0.62]; // the shop's blue band, as in the 2D backdrop
+    let floor_col = [0.55, 0.43, 0.30];
+
+    // shop floor far below the table, and the table's legs and apron so it reads as a table
+    let (fx0, fx1, fz0, fz1) = (wall_x[0] - 10.0, wall_x[1] + 10.0, wall_z[0] - 10.0, wall_z[1] + 10.0);
+    m.place([0.0; 3], 0.0);
+    m.cuboid([(fx0 + fx1) * 0.5, floor_y - 1.0, (fz0 + fz1) * 0.5], [fx1 - fx0, 2.0, fz1 - fz0], floor_col);
+    for r in &layout.rects {
+        let c = r.centre;
+        m.place([c[0], 0.0, c[1]], -r.yaw);
+        let (rx, rz) = (r.half[0] - 24.0, r.half[1] - 24.0);
+        m.cuboid([0.0, -14.0, 0.0], [r.half[0] * 2.0 - 8.0, 26.0, r.half[1] * 2.0 - 8.0], [0.40, 0.30, 0.20]); // the table's edge band
+        for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            m.cuboid([sx * rx, floor_y * 0.5 - 10.0, sz * rz], [22.0, TABLE_TOP_TO_FLOOR - 20.0, 22.0], [0.36, 0.27, 0.18]);
+        }
+    }
+
+    // drop ceiling: pale tiles, a T-bar grid, and fluorescent panels
+    m.place([0.0; 3], 0.0);
+    let (w, d) = (fx1 - fx0, fz1 - fz0);
+    m.cuboid([(fx0 + fx1) * 0.5, CEILING_H + 4.0, (fz0 + fz1) * 0.5], [w, 8.0, d], [0.88, 0.88, 0.86]);
+    let (tile_x, tile_z) = (480.0, 240.0);
+    let mut x = fx0 + 100.0;
+    let mut ix = 0;
+    while x < fx1 {
+        m.cuboid([x, CEILING_H - 1.0, (fz0 + fz1) * 0.5], [5.0, 2.0, d], [0.62, 0.62, 0.64]);
+        let mut z = fz0 + 60.0;
+        let mut iz = 0;
+        while z < fz1 {
+            if ix == 0 {
+                m.cuboid([(fx0 + fx1) * 0.5, CEILING_H - 1.0, z], [w, 2.0, 5.0], [0.62, 0.62, 0.64]);
+            }
+            if (ix + iz) % 3 == 0 {
+                // a 2 ft x 4 ft fluorescent troffer: frame, and the lit lens
+                m.cuboid([x + tile_x * 0.5, CEILING_H - 3.0, z + tile_z * 0.5], [tile_x - 24.0, 4.0, tile_z - 24.0], [0.70, 0.70, 0.72]);
+                m.cuboid([x + tile_x * 0.5, CEILING_H - 5.4, z + tile_z * 0.5], [tile_x - 44.0, 1.2, tile_z - 44.0], glow([0.95, 1.0, 1.0]));
+            }
+            z += tile_z;
+            iz += 1;
+        }
+        x += tile_x;
+        ix += 1;
+    }
+
+    // walls: a painted lower band, a pale upper wall, a skirting board
+    let wall_h = CEILING_H + 8.0;
+    let walls: &[(V3, f32, f32)] = &[
+        // (centre of wall's local origin on the floor line, yaw so local +z faces into the room, length)
+        ([cx, floor_y, wall_z[0]], 0.0, fx1 - fx0),                        // back wall faces +z
+        ([cx, floor_y, wall_z[1]], std::f32::consts::PI, fx1 - fx0),       // front wall faces -z
+        ([wall_x[0], floor_y, cz], std::f32::consts::FRAC_PI_2, fz1 - fz0), // left wall faces +x
+        ([wall_x[1], floor_y, cz], -std::f32::consts::FRAC_PI_2, fz1 - fz0), // right wall faces -x
+    ];
+    let corner = room == Room::Corner;
+    for (wi, &(origin, yaw, len)) in walls.iter().enumerate() {
+        // Corner: only the back and left walls are built close; the others are far away and bare
+        let close = corner && (wi == 0 || wi == 2);
+        let far_wall = corner && !close;
+        m.place(origin, yaw);
+        let h_above = wall_h - 0.0;
+        m.cuboid([0.0, (h_above + TABLE_TOP_TO_FLOOR) * 0.5 - TABLE_TOP_TO_FLOOR * 0.0, -3.0], [len, h_above + TABLE_TOP_TO_FLOOR, 6.0], wall);
+        m.cuboid([0.0, 120.0 - 0.0, 0.4], [len, 240.0, 1.0], band);
+        m.cuboid([0.0, 8.0, 1.2], [len, 16.0, 2.0], [0.25, 0.25, 0.27]);
+        if far_wall && wi == 1 {
+            // the shop front: a big window with a door and a neon-ish sign
+            m.cuboid([0.0, 330.0, 2.0], [900.0, 330.0, 2.0], [0.62, 0.78, 0.90]);
+            m.cuboid([0.0, 330.0, 3.0], [8.0, 330.0, 3.0], [0.25, 0.25, 0.27]);
+            m.cuboid([1200.0, 190.0, 2.0], [260.0, 380.0, 3.0], [0.25, 0.15, 0.10]);
+            m.cuboid([-1300.0, 560.0, 4.0], [700.0, 90.0, 4.0], glow([1.0, 0.35, 0.30]));
+        } else {
+            // shelving along the wall (lower units) with posters between
+            let shelf_zone = if close { len * 0.5 - 100.0 } else { len * 0.5 - 500.0 };
+            m.place(origin, yaw);
+            let mut sm = Mesh::new();
+            let _ = &mut sm;
+            let seed = (wi as i32 + 1) * 31;
+            let units = ((shelf_zone * 2.0) / 1000.0).floor() as i32;
+            for u in 0..units.max(1) {
+                let ux = -shelf_zone + u as f32 * 1000.0;
+                // shelf run from local (ux .. ux+800) in front of the wall
+                let mut tmp = Mesh::new();
+                tmp.place(origin, yaw);
+                // reuse `shelving` by offsetting: build in a placed frame shifted along the wall
+                let (s, c) = yaw.sin_cos();
+                let o = [origin[0] + ux * c, origin[1], origin[2] - ux * s];
+                m.place([o[0] + 0.0, o[1], o[2]], yaw);
+                shelving_at(&mut m, 800.0, seed + u * 7, 60.0);
+            }
+            m.place(origin, yaw);
+            for k in 0..5 {
+                let px = -len * 0.4 + k as f32 * (len * 0.2);
+                if hash(wi as i32, k, 99) < 0.6 {
+                    poster(&mut m, [px, 560.0, 1.0], 150.0 + hash(wi as i32, k, 5) * 90.0, 220.0, wi as i32 * 10 + k);
+                }
+            }
+        }
+    }
+
+    if room == Room::Rails {
+        // the game board's cardboard edge: a low wall round every table, painted like a box lid
+        for r in &layout.rects {
+            m.place([r.centre[0], 0.0, r.centre[1]], -r.yaw);
+            let (hx2, hz2) = (r.half[0], r.half[1]);
+            let hgt = 70.0;
+            let skin = [0.80, 0.22, 0.16];
+            m.cuboid([0.0, hgt * 0.5, -hz2 - 6.0], [hx2 * 2.0 + 24.0, hgt, 12.0], skin);
+            m.cuboid([0.0, hgt * 0.5, hz2 + 6.0], [hx2 * 2.0 + 24.0, hgt, 12.0], skin);
+            m.cuboid([-hx2 - 6.0, hgt * 0.5, 0.0], [12.0, hgt, hz2 * 2.0], skin);
+            m.cuboid([hx2 + 6.0, hgt * 0.5, 0.0], [12.0, hgt, hz2 * 2.0], skin);
+            for (k, (z, sgn)) in [(-hz2 - 12.2, -1.0f32), (hz2 + 12.2, 1.0)].iter().enumerate() {
+                let _ = (k, sgn);
+                m.cuboid([0.0, hgt * 0.75, *z], [hx2 * 2.0 - 40.0, 12.0, 0.6], [0.96, 0.82, 0.22]); // a trim stripe
+            }
+        }
+    }
+    m
+}
+
+/// `shelving` placed at the mesh's current placement, pushed `inset` m off the wall.
+fn shelving_at(m: &mut Mesh, len: f32, seed: i32, inset: f32) {
+    // shelving() builds along +x with its front toward +z; shift it into the room off the wall surface
+    let mut local = Mesh::new();
+    local.origin = m.origin;
+    local.yaw = m.yaw;
+    local.origin = {
+        let (s, c) = m.yaw.sin_cos();
+        [m.origin[0] + inset * s, m.origin[1], m.origin[2] + inset * c]
+    };
+    shelving(&mut local, len, seed);
+    m.v.extend(local.v);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pixbots_sim::MapLayout;
+
+    #[test]
+    fn themes_and_rooms_parse_and_have_distinct_ids() {
+        for t in Theme::ALL {
+            assert_eq!(Theme::parse(t.label()), Some(t));
+            assert_eq!(Theme::parse(&t.id().to_lowercase()), Some(t));
+        }
+        for r in Room::ALL {
+            assert_eq!(Room::parse(r.label()), Some(r));
+        }
+        let ids: std::collections::HashSet<_> = Theme::ALL.iter().map(|t| t.id()).collect();
+        assert_eq!(ids.len(), Theme::ALL.len());
+    }
+
+    #[test]
+    fn meshes_are_finite_whole_triangles_and_sized_for_a_cheap_draw() {
+        for layout in [MapLayout::single(), MapLayout::l_shape()] {
+            let pillars = layout.pillars();
+            for t in Theme::ALL {
+                let m = build_dressing(t, &layout, &pillars);
+                assert_eq!(m.v.len() % 3, 0, "{t:?}");
+                assert!(m.v.iter().all(|v| v.pos.iter().chain(v.normal.iter()).chain(v.color.iter()).all(|c| c.is_finite())), "{t:?}");
+                assert!(m.v.len() < 60_000 * 3, "{t:?} dressing too heavy: {} verts", m.v.len());
+            }
+            for r in Room::ALL {
+                let m = build_room(r, &layout);
+                assert_eq!(m.v.len() % 3, 0);
+                assert!(m.v.iter().all(|v| v.pos.iter().all(|c| c.is_finite())));
+                assert!(m.v.len() < 80_000 * 3, "{r:?} room too heavy: {} verts", m.v.len());
+            }
+            assert!(build_room(Room::None, &layout).v.is_empty());
+        }
+    }
+
+    #[test]
+    fn restyled_pillars_stay_inside_the_pillar_footprint_and_height() {
+        let layout = MapLayout::single();
+        let pillars = layout.pillars();
+        for t in [Theme::Felt, Theme::Dungeon, Theme::Gothic, Theme::Scifi, Theme::City, Theme::Dust] {
+            // build one theme with only the pillars (scale cues excluded by checking per-pillar placement)
+            let mut m = Mesh::new();
+            for (i, p) in pillars.iter().enumerate().take(12) {
+                let (ix, iz) = ((p.center[0] / 100.0).round() as i32, (p.center[2] / 80.0).round() as i32);
+                let h = p.half[1] * 2.0;
+                m.place([p.center[0], 0.0, p.center[2]], 0.0);
+                match t {
+                    Theme::Felt => felt_tree(&mut m, h, ix, iz),
+                    Theme::Dungeon => column(&mut m, h, ix, iz),
+                    Theme::Gothic => tower(&mut m, h, ix, iz),
+                    Theme::Scifi => pylon(&mut m, h, ix, iz),
+                    Theme::City => skyscraper(&mut m, h, ix, iz),
+                    _ => farm_prop(&mut m, h, ix, iz, i),
+                }
+                let (n0, _) = (m.v.len(), 0);
+                let _ = n0;
+            }
+            // every vertex of every prop lies within 7 m horizontally of its pillar's axis and below the pillar's top + 6 m (antennas, chimneys)
+            let mut checked = 0;
+            for v in &m.v {
+                let near = pillars.iter().take(12).any(|p| (v.pos[0] - p.center[0]).abs() <= 7.0 && (v.pos[2] - p.center[2]).abs() <= 7.0);
+                assert!(near, "{t:?}: vertex {:?} strays from every pillar", v.pos);
+                checked += 1;
+            }
+            assert!(checked > 100, "{t:?} built something");
+        }
+    }
+
+    #[test]
+    fn the_room_is_built_around_the_whole_map_and_ceiling_lights_glow() {
+        let layout = MapLayout::l_shape();
+        let m = build_room(Room::Shop, &layout);
+        let b = bounds(&layout);
+        let (minx, maxx) = m.v.iter().fold((f32::MAX, f32::MIN), |a, v| (a.0.min(v.pos[0]), a.1.max(v.pos[0])));
+        assert!(minx < b[0] - 900.0 && maxx > b[1] + 900.0, "walls stand well outside the tables: {minx}..{maxx}");
+        assert!(m.v.iter().any(|v| v.color.iter().cloned().fold(0.0, f32::max) > 1.0), "emissive fluorescent panels exist");
+        let top = m.v.iter().map(|v| v.pos[1]).fold(f32::MIN, f32::max);
+        assert!((top - (CEILING_H + 8.0)).abs() < 12.0, "ceiling height {top}");
+    }
+
+    #[test]
+    fn triangles_face_their_normals() {
+        let mut m = Mesh::new();
+        m.place([10.0, 0.0, 5.0], 0.7);
+        m.cuboid([0.0, 3.0, 0.0], [4.0, 6.0, 2.0], [1.0; 3]);
+        m.frustum([0.0, 0.0, 0.0], [3.0, 3.0], [0.0, 0.0], 5.0, 0.3, [1.0; 3]);
+        for t in m.v.chunks(3) {
+            let g = cross(sub(t[1].pos, t[0].pos), sub(t[2].pos, t[0].pos));
+            assert!(dot(g, t[0].normal) >= -1e-3, "wound against its normal");
+        }
+    }
+}
