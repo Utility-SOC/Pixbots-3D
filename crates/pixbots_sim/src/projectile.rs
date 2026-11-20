@@ -15,6 +15,8 @@ pub struct Shot {
     pub vel: [f32; 3],
     pub ttl: f32,
     pub owner: u8,
+    /// Weapon kind (see `WeaponKind`): 0 kinetic, 1 vortex, 2 explosive, 3 nuclear.
+    pub kind: u8,
 }
 
 /// An axis-aligned box obstacle (the scale-reference pillars on the table).
@@ -22,23 +24,6 @@ pub struct Shot {
 pub struct Pillar {
     pub center: [f32; 3],
     pub half: [f32; 3],
-}
-
-/// The fixed pillar layout (shared by the sim's hit tests and the renderer): a grid 100 m by 80 m apart, heights 14..46 m, covering
-/// `tables_x` x `tables_z` tables (one table is 9 x 5 pillars).
-pub fn pillars(tables_x: u32, tables_z: u32) -> Vec<Pillar> {
-    let mut v = Vec::new();
-    let (nx, nz) = (4 * tables_x.max(1) as i32, 2 * tables_z.max(1) as i32);
-    for ix in -nx..=nx {
-        for iz in -nz..=nz {
-            if ix == 0 && iz == 0 {
-                continue;
-            }
-            let h = 14.0 + ((ix * 7 + iz * 13).rem_euclid(5) as f32) * 8.0;
-            v.push(Pillar { center: [ix as f32 * 100.0, h * 0.5, iz as f32 * 80.0], half: [5.0, h * 0.5, 5.0] });
-        }
-    }
-    v
 }
 
 /// Segment p0 -> p1 against a box: entry parameter t in [0, 1], or None.
@@ -125,21 +110,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pillar_layout_matches_the_table_grid() {
-        let p = pillars(1, 1);
-        assert_eq!(p.len(), 9 * 5 - 1);
-        assert_eq!(pillars(2, 2).len(), 17 * 9 - 1, "a 2 x 2 map has the grid across all four tables");
-        assert!(p.iter().all(|b| b.center[1] > 0.0 && (b.center[1] - b.half[1]).abs() < 1e-4), "pillars stand on the ground");
-    }
-
-    #[test]
     fn weapon_range_is_speed_times_lifetime() {
         assert!((MAX_WEAPON_RANGE - 704.0).abs() < 0.1);
     }
 
     #[test]
     fn a_shot_hits_the_ground() {
-        let mut s = Shot { pos: [0.0, 2.0, 0.0], vel: [0.0, -300.0, 0.0], ttl: 2.0, owner: 0 }; // 5 m per tick, starts 2 m up
+        let mut s = Shot { pos: [0.0, 2.0, 0.0], vel: [0.0, -300.0, 0.0], ttl: 2.0, owner: 0, kind: 0 }; // 5 m per tick, starts 2 m up
         let hit = step_shot(&mut s, 1.0 / 60.0, &[]).expect("ground hit");
         assert!(hit[1].abs() < 1e-3 && hit[0].abs() < 1e-3);
     }
@@ -148,7 +125,7 @@ mod tests {
     fn a_fast_shot_cannot_tunnel_through_a_pillar() {
         let b = Pillar { center: [0.0, 10.0, -100.0], half: [5.0, 10.0, 5.0] };
         // 320 m/s at 60 Hz moves 5.3 m a tick; start so one step straddles the 10 m deep pillar entirely
-        let mut s = Shot { pos: [0.0, 5.0, -90.0], vel: [0.0, 0.0, -2000.0], ttl: 2.0, owner: 0 };
+        let mut s = Shot { pos: [0.0, 5.0, -90.0], vel: [0.0, 0.0, -2000.0], ttl: 2.0, owner: 0, kind: 0 };
         let hit = step_shot(&mut s, 1.0 / 60.0, &[b]).expect("swept hit");
         assert!((hit[2] + 95.0).abs() < 1e-3, "enters the near face at z=-95, got {hit:?}");
     }
@@ -164,8 +141,8 @@ mod tests {
 
     #[test]
     fn a_miss_keeps_flying() {
-        let mut s = Shot { pos: [50.0, 5.0, 0.0], vel: [0.0, 0.0, -300.0], ttl: 2.0, owner: 0 };
-        assert!(step_shot(&mut s, 1.0 / 60.0, &pillars(1, 1)).is_none());
+        let mut s = Shot { pos: [50.0, 5.0, 0.0], vel: [0.0, 0.0, -300.0], ttl: 2.0, owner: 0, kind: 0 };
+        assert!(step_shot(&mut s, 1.0 / 60.0, &crate::map::MapLayout::single().pillars()).is_none());
         assert!(s.pos[2] < 0.0 && s.ttl < 2.0);
     }
 }

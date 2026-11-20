@@ -34,11 +34,13 @@ pub struct Director {
     pub score: u32,
     pub kills: u32,
     pub templates: Vec<EnemyTemplate>,
+    /// When set, every wave has exactly this many enemies (instead of growing).
+    pub fixed_enemies: Option<usize>,
 }
 
 impl Default for Director {
     fn default() -> Self {
-        Director { wave: 0, phase: Phase::Ready, score: 0, kills: 0, templates: Vec::new() }
+        Director { wave: 0, phase: Phase::Ready, score: 0, kills: 0, templates: Vec::new(), fixed_enemies: None }
     }
 }
 

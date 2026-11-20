@@ -251,6 +251,8 @@ pub struct HudFrame {
     /// Engine-power gauge: (lever setting, actual signed speed as a fraction of top speed), both -0.4..1. None when not in cruise mode.
     pub gauge: Option<(f32, f32)>,
     pub game: Option<GameHud>,
+    /// Selected weapon (index into the roster); the roster is listed bottom right with this one lit.
+    pub weapon: Option<usize>,
     /// Jumpjet fuel (0..1) when the bot has jumpjets.
     pub fuel: Option<f32>,
     /// Big message and a smaller prompt line (garage, wave cleared, game over...).
@@ -359,7 +361,7 @@ impl Hud {
             p.text(w * 0.5 - pw * 0.5, by + th + 22.0, ph, prompt, 1.5);
             self.flush(gl, &p, with(sec, 0.95));
             // Controls cheat sheet along the bottom.
-            let hints = ["W S ENGINE POWER   A D STRAFE   Q E TURN LEGS   SHIFT JUMPJETS   MOUSE AIM   LEFT CLICK FIRE   RIGHT CLICK ZOOM", "X STOP   K CAMERA   TAB GARAGE VIEW   F1 FREE CAM   F2 MOUSE   ESC QUIT"];
+            let hints = ["W S ENGINE POWER   A D STRAFE   Q E TURN LEGS   SHIFT JUMPJETS   MOUSE AIM   LEFT CLICK FIRE   RIGHT CLICK ZOOM   1 2 3 4 WEAPONS", "X STOP   K CAMERA   TAB GARAGE VIEW   F1 FREE CAM   F2 MOUSE   ESC QUIT"];
             for (i, hint) in hints.iter().enumerate() {
                 let hw = Batch::text_width(hint, 11.0);
                 let mut hb = Batch::new(w, h);
@@ -442,6 +444,15 @@ impl Hud {
             let mut sp = Batch::new(w, h);
             sp.number(gx - 2.0, gy + gh + 10.0, 14.0, (speed * pixbots_sim::MAX_SPEED * 3.6).round() as i32, 1.0);
             self.flush(gl, &sp, with(sec, 0.9));
+        }
+        if let (true, Some(sel)) = (f.show_reticle, f.weapon) {
+            for k in 0..pixbots_sim::WEAPON_COUNT {
+                let label = format!("{} {}", k + 1, pixbots_sim::WeaponKind::from_index(k).name());
+                let th = if k == sel { 15.0 } else { 11.0 };
+                let mut b = Batch::new(w, h);
+                b.text(w - 24.0 - Batch::text_width(&label, th), h - 112.0 + k as f32 * 20.0, th, &label, 1.0);
+                self.flush(gl, &b, if k == sel { with(acc, 0.95) } else { with(sec, 0.5) });
+            }
         }
         if f.show_reticle {
             if let (Some(a), Some(t)) = (f.aim_px, f.torso_px) {

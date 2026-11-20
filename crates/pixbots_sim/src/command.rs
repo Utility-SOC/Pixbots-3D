@@ -29,10 +29,15 @@ pub struct PlayerCommand {
     /// Aim pitch change this tick in 1/1000 radian units (positive = up).
     pub torso_pitch: i16,
     pub buttons: u32,
+    /// Weapon select: 0 = keep the current weapon, n = switch to weapon n (1-based: kinetic, vortex, explosive, nuclear).
+    pub weapon: u8,
+    /// Where the camera is, as an offset from the bot in centimetres. Aim rays start here (so the reticle, which is drawn on screen, is
+    /// exactly where the shots converge). [0, 0, 0] = no camera: aim from the bot's chest.
+    pub eye: [i16; 3],
 }
 
 impl PlayerCommand {
-    pub const WIRE_BYTES: usize = 1 + 4 + 1 + 1 + 1 + 2 + 2 + 4;
+    pub const WIRE_BYTES: usize = 1 + 4 + 1 + 1 + 1 + 2 + 2 + 4 + 1 + 6;
 
     pub fn write(&self, out: &mut Vec<u8>) {
         out.push(self.player);
@@ -43,6 +48,10 @@ impl PlayerCommand {
         out.extend_from_slice(&self.torso_turn.to_le_bytes());
         out.extend_from_slice(&self.torso_pitch.to_le_bytes());
         out.extend_from_slice(&self.buttons.to_le_bytes());
+        out.push(self.weapon);
+        for e in self.eye {
+            out.extend_from_slice(&e.to_le_bytes());
+        }
     }
 
     pub fn read(b: &[u8]) -> Option<(PlayerCommand, &[u8])> {
@@ -58,6 +67,8 @@ impl PlayerCommand {
             torso_turn: i16::from_le_bytes([b[8], b[9]]),
             torso_pitch: i16::from_le_bytes([b[10], b[11]]),
             buttons: u32::from_le_bytes([b[12], b[13], b[14], b[15]]),
+            weapon: b[16],
+            eye: [i16::from_le_bytes([b[17], b[18]]), i16::from_le_bytes([b[19], b[20]]), i16::from_le_bytes([b[21], b[22]])],
         };
         Some((c, &b[Self::WIRE_BYTES..]))
     }
@@ -69,7 +80,7 @@ mod tests {
 
     #[test]
     fn wire_round_trip() {
-        let c = PlayerCommand { player: 2, seq: 99, throttle: -100, strafe: 5, leg_turn: 127, torso_turn: -321, torso_pitch: 150, buttons: BTN_FIRE_1 | BTN_JUMPJET };
+        let c = PlayerCommand { player: 2, seq: 99, throttle: -100, strafe: 5, leg_turn: 127, torso_turn: -321, torso_pitch: 150, buttons: BTN_FIRE_1 | BTN_JUMPJET, weapon: 3, eye: [-120, 2500, 4000] };
         let mut v = Vec::new();
         c.write(&mut v);
         assert_eq!(v.len(), PlayerCommand::WIRE_BYTES);
