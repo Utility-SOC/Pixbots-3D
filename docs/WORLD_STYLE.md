@@ -20,7 +20,7 @@ Door foot pedal; trays and a conveyor ledge instead of handing things; tongs on 
 6. 126-150: shuttered; only the league banner is lit; a billboard "sky" at 140.
 The arena sky (the table room) stays friendly; only the shop window carries the world.
 
-## Chargeable palette rules
+## Palette rules
 Sky and haze colours come from the beats file, so the art can be retuned without code. Keep the shop warm and saturated against a cold, desaturating window: the shop is the safe colour.
 
 ## Tone guard

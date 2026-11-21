@@ -37,5 +37,11 @@ Working draft for your review. The beat-by-beat table is `docs/STORY_BEATS.md` (
 ## Resolved with you
 The seven corporations are G's seven brands. You pick one at the start for your starter bot's look and a signature tile, and G's wave-125 sponsorship becomes a formal contract (the beat at 125).
 
+## Decided since
+- **Players discover most of it themselves.** Frank slips sometimes (a half-sentence he corrects, tagged `slip`, at most one per act, 8 lines in `config/story/beats.json`). Maker reps visit (waves 90 and 120) and hint, on purpose or by accident.
+- **Currencies:** one money (prize money, paint, body kits, component shop, black market, marketplace) and one Scrap (component and tile upgrades).
+- **Seven archetypes, one per maker** (`docs/CORPS.md`): tactical, western mecha, real-robot (snipers), kaiju-tech (stealth), deco (AWACS and subunits), industrial (power and repair), super-robot (big finishers). Names by vibes.
+- **Arc one ends at wave 150 on a question.** The story continues past 150; no conclusion is written.
+
 ## Left open (not blocking)
-How much of the premise players should discover themselves versus Frank saying it; whether there are arms inside the bells; whether prize money and paint share a currency; what arc two is about.
+Whether there are arms inside the bells (never shown; keep it open); what arc two is about.
