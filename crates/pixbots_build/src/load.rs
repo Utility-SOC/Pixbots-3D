@@ -33,6 +33,18 @@ struct RawTile {
     is_fixed: bool,
     #[serde(default)]
     target_slot: Option<u8>,
+    #[serde(default)]
+    rotation_steps: Option<u8>,
+    #[serde(default)]
+    active_faces: Vec<u8>,
+    #[serde(default)]
+    face_outputs: BTreeMap<String, u8>,
+    #[serde(default)]
+    secondary_synergy: Option<u8>,
+    #[serde(default)]
+    target_synergy: Option<u8>,
+    #[serde(default)]
+    allowed_synergy: Option<u8>,
 }
 
 #[derive(Deserialize, Default)]
@@ -73,7 +85,10 @@ pub fn parse_build(json: &str) -> Result<Build, String> {
             tiles: c
                 .tiles
                 .into_iter()
-                .map(|t| Tile {
+                .map(|t| {
+                    let first_face = t.active_faces.first().copied().unwrap_or(0);
+                    let syn = t.secondary_synergy.or(t.target_synergy).or(t.allowed_synergy).or_else(|| t.face_outputs.get(&first_face.to_string()).copied());
+                    Tile {
                     tile_type: t.tile_type,
                     category: t.category,
                     rarity: t.rarity.min(4),
@@ -81,6 +96,10 @@ pub fn parse_build(json: &str) -> Result<Build, String> {
                     coord: HexCoord::new(t.q, t.r),
                     is_fixed: t.is_fixed,
                     target_slot: t.target_slot,
+                    rotation: t.rotation_steps.unwrap_or(1),
+                    faces: t.active_faces,
+                    syn,
+                    }
                 })
                 .collect(),
         });

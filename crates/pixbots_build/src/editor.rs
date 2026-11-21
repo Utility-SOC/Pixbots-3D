@@ -1,0 +1,372 @@
+//! The garage editor's rules, with no GL and no UI: place a tile from the inventory onto a hex, take it back, move it, turn it, set its faces and
+//! element, undo and redo, and ask what the energy does (`flow`). Every edit is a plain function over a `Build`, so the same rules can run in tests,
+//! in the garage, and later in the enemy builder.
+//!
+//! Rules kept from G:
+//! - a tile sits on a hex of the part (`Part::hexes`), one tile per hex; fixed tiles (the arm and leg links the chassis comes with) are not movable
+//! - links and returns are plumbing: they only go on a fixed sink hex of the part
+//! - a Core Reactor or Microcore has a face count by rarity (`flow::max_faces`); a Splitter too; setting one more face than allowed drops the oldest
+//! - rotation applies to Reflectors and Directional Conduits (one step = 60 degrees), and turns the face set of cores, splitters and routers
+
+use crate::flow::{self, BuildFlow};
+use crate::model::{BodySlot, Build, Tile};
+use pixbots_core::hex::HexCoord;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EditError {
+    NoSuchPart,
+    /// The hex is not part of this component's shape.
+    OffPart,
+    Occupied,
+    Empty,
+    /// The chassis' own plumbing cannot be lifted.
+    Fixed,
+    /// Links and returns go on a fixed sink hex.
+    NeedsSink,
+    NothingToTurn,
+    NoElement,
+    NoFaces,
+}
+
+impl EditError {
+    /// A short sentence for the garage's message line.
+    pub fn say(&self) -> &'static str {
+        match self {
+            EditError::NoSuchPart => "no such part",
+            EditError::OffPart => "that hex is not part of this component",
+            EditError::Occupied => "that hex already holds a tile",
+            EditError::Empty => "nothing there",
+            EditError::Fixed => "that tile is part of the chassis",
+            EditError::NeedsSink => "links go on the chassis' link hexes",
+            EditError::NothingToTurn => "this tile has nothing to turn",
+            EditError::NoElement => "this tile has no element setting",
+            EditError::NoFaces => "this tile has no faces to set",
+        }
+    }
+}
+
+/// Where a link tile points, from its name (G's `ComponentLinkTile.target_slot`). `None` for plumbing that points nowhere (Energy Intake, Accessory Return).
+pub fn link_target(tile_type: &str) -> Option<BodySlot> {
+    Some(match tile_type {
+        "Left Arm Link" => BodySlot::LeftArm,
+        "Right Arm Link" => BodySlot::RightArm,
+        "Left Leg Link" => BodySlot::LeftLeg,
+        "Right Leg Link" => BodySlot::RightLeg,
+        "Head Link" => BodySlot::Head,
+        "Backpack Link" => BodySlot::Backpack,
+        "Torso Return" => BodySlot::Torso,
+        _ => return None,
+    })
+}
+
+#[derive(Clone, Debug)]
+pub struct Editor {
+    pub build: Build,
+    undo: Vec<Vec<(BodySlot, Vec<Tile>)>>,
+    redo: Vec<Vec<(BodySlot, Vec<Tile>)>>,
+}
+
+impl Editor {
+    pub fn new(build: Build) -> Self {
+        Self { build, undo: Vec::new(), redo: Vec::new() }
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    fn snapshot(&self, slots: &[BodySlot]) -> Vec<(BodySlot, Vec<Tile>)> {
+        slots.iter().filter_map(|s| self.build.part(*s).map(|p| (*s, p.tiles.clone()))).collect()
+    }
+
+    fn restore(&mut self, snap: Vec<(BodySlot, Vec<Tile>)>) -> Vec<(BodySlot, Vec<Tile>)> {
+        let before = self.snapshot(&snap.iter().map(|(s, _)| *s).collect::<Vec<_>>());
+        for (slot, tiles) in snap {
+            if let Some(p) = self.build.parts.iter_mut().find(|p| p.slot == slot) {
+                p.tiles = tiles;
+            }
+        }
+        before
+    }
+
+    /// Run an edit that touches `slots`; on success it becomes one undo step, on failure nothing changes.
+    fn edit<T>(&mut self, slots: &[BodySlot], f: impl FnOnce(&mut Build) -> Result<T, EditError>) -> Result<T, EditError> {
+        let before = self.snapshot(slots);
+        let r = f(&mut self.build);
+        if r.is_ok() {
+            self.undo.push(before);
+            self.redo.clear();
+            if self.undo.len() > 200 {
+                self.undo.remove(0);
+            }
+        } else {
+            self.restore(before);
+        }
+        r
+    }
+
+    pub fn undo(&mut self) -> bool {
+        let Some(s) = self.undo.pop() else { return false };
+        let redo = self.restore(s);
+        self.redo.push(redo);
+        true
+    }
+
+    pub fn redo(&mut self) -> bool {
+        let Some(s) = self.redo.pop() else { return false };
+        let undo = self.restore(s);
+        self.undo.push(undo);
+        true
+    }
+
+    /// Put `tile` on `hex` of `slot`. The tile keeps the faces, rotation and element it was made with.
+    pub fn place(&mut self, slot: BodySlot, hex: HexCoord, mut tile: Tile) -> Result<(), EditError> {
+        self.edit(&[slot], |b| {
+            let part = b.parts.iter_mut().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+            if !part.hexes.contains(&hex) {
+                return Err(EditError::OffPart);
+            }
+            if part.tiles.iter().any(|t| t.coord == hex) {
+                return Err(EditError::Occupied);
+            }
+            if flow::is_link(&tile.tile_type) && !part.fixed_sinks.contains(&hex) {
+                return Err(EditError::NeedsSink);
+            }
+            tile.coord = hex;
+            tile.target_slot = link_target(&tile.tile_type).map(|s| s as u8);
+            tile.is_fixed = false;
+            part.tiles.push(tile);
+            Ok(())
+        })
+    }
+
+    /// Lift the tile on `hex` and hand it back (for the inventory).
+    pub fn remove(&mut self, slot: BodySlot, hex: HexCoord) -> Result<Tile, EditError> {
+        self.edit(&[slot], |b| {
+            let part = b.parts.iter_mut().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+            let i = part.tiles.iter().position(|t| t.coord == hex).ok_or(EditError::Empty)?;
+            if part.tiles[i].is_fixed {
+                return Err(EditError::Fixed);
+            }
+            Ok(part.tiles.remove(i))
+        })
+    }
+
+    /// Move a tile to an empty hex of the same part.
+    pub fn move_tile(&mut self, slot: BodySlot, from: HexCoord, to: HexCoord) -> Result<(), EditError> {
+        self.edit(&[slot], |b| {
+            let part = b.parts.iter_mut().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+            if !part.hexes.contains(&to) {
+                return Err(EditError::OffPart);
+            }
+            if part.tiles.iter().any(|t| t.coord == to) {
+                return Err(EditError::Occupied);
+            }
+            let i = part.tiles.iter().position(|t| t.coord == from).ok_or(EditError::Empty)?;
+            if part.tiles[i].is_fixed {
+                return Err(EditError::Fixed);
+            }
+            if flow::is_link(&part.tiles[i].tile_type) && !part.fixed_sinks.contains(&to) {
+                return Err(EditError::NeedsSink);
+            }
+            part.tiles[i].coord = to;
+            Ok(())
+        })
+    }
+
+    /// Turn the tile one step (60 degrees clockwise): the rotation of a reflector or conduit, or every face of a core, splitter or router.
+    pub fn rotate(&mut self, slot: BodySlot, hex: HexCoord) -> Result<(), EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if flow::takes_rotation(&t.tile_type) {
+                t.rotation = (t.rotation + 1) % 6;
+                Ok(())
+            } else if !t.faces.is_empty() {
+                for f in t.faces.iter_mut() {
+                    *f = (*f + 1) % 6;
+                }
+                Ok(())
+            } else {
+                Err(EditError::NothingToTurn)
+            }
+        })
+    }
+
+    /// Switch an output face on or off. Past the tile's face limit the oldest face drops (G's rule); the last face cannot be switched off.
+    pub fn toggle_face(&mut self, slot: BodySlot, hex: HexCoord, dir: u8) -> Result<(), EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            let limit = flow::max_faces(&t.tile_type, t.rarity);
+            if limit == 0 && !flow::is_link(&t.tile_type) {
+                return Err(EditError::NoFaces);
+            }
+            let limit = if limit == 0 { 3 } else { limit };
+            let dir = dir % 6;
+            if t.faces.contains(&dir) {
+                if t.faces.len() > 1 {
+                    t.faces.retain(|f| *f != dir);
+                }
+            } else {
+                if t.faces.len() >= limit {
+                    t.faces.remove(0);
+                }
+                t.faces.push(dir);
+            }
+            Ok(())
+        })
+    }
+
+    /// Step the tile's element to the next of G's ten.
+    pub fn cycle_element(&mut self, slot: BodySlot, hex: HexCoord) -> Result<u8, EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if flow::element_label(&t.tile_type).is_none() {
+                return Err(EditError::NoElement);
+            }
+            let next = (t.syn.unwrap_or(0) + 1) % 10;
+            t.syn = Some(next);
+            Ok(next)
+        })
+    }
+
+    /// The energy flow of the build as it stands.
+    pub fn flow(&self) -> BuildFlow {
+        flow::simulate_build(&self.build)
+    }
+}
+
+fn tile_mut(b: &mut Build, slot: BodySlot, hex: HexCoord) -> Result<&mut Tile, EditError> {
+    let part = b.parts.iter_mut().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+    part.tiles.iter_mut().find(|t| t.coord == hex).ok_or(EditError::Empty)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flow::OutputKind;
+    use crate::model::Part;
+
+    fn hexes(n: i32) -> Vec<HexCoord> {
+        (0..=n).map(|q| HexCoord::new(q, 0)).collect()
+    }
+
+    fn base() -> Editor {
+        let mut core = Tile::fresh("Core Reactor", 0);
+        core.coord = HexCoord::new(0, 0);
+        let mut link = Tile::fresh("Left Arm Link", 0);
+        link.coord = HexCoord::new(6, 0);
+        link.is_fixed = true;
+        link.target_slot = Some(BodySlot::LeftArm as u8);
+        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: hexes(6), fixed_sinks: vec![HexCoord::new(6, 0)], tiles: vec![core, link] };
+        Editor::new(Build { name: "t".into(), parts: vec![torso] })
+    }
+
+    fn h(q: i32) -> HexCoord {
+        HexCoord::new(q, 0)
+    }
+
+    fn weapons(e: &Editor) -> f64 {
+        e.flow().delivered(OutputKind::Weapon)
+    }
+
+    #[test]
+    fn placing_a_mount_in_the_path_makes_the_flow_deliver_and_undo_takes_it_back() {
+        let mut e = base();
+        assert_eq!(weapons(&e), 0.0);
+        e.place(BodySlot::Torso, h(3), Tile::fresh("Weapon Mount", 0)).unwrap();
+        assert!(weapons(&e) > 8.0, "{}", weapons(&e));
+        assert!(e.undo());
+        assert_eq!(weapons(&e), 0.0);
+        assert!(e.redo());
+        assert!(weapons(&e) > 8.0);
+    }
+
+    #[test]
+    fn rules_refuse_bad_edits_and_leave_the_build_untouched() {
+        let mut e = base();
+        let before = e.build.part(BodySlot::Torso).unwrap().tiles.len();
+        assert_eq!(e.place(BodySlot::Torso, h(0), Tile::fresh("Amplifier", 0)), Err(EditError::Occupied));
+        assert_eq!(e.place(BodySlot::Torso, HexCoord::new(9, 9), Tile::fresh("Amplifier", 0)), Err(EditError::OffPart));
+        assert_eq!(e.place(BodySlot::Head, h(1), Tile::fresh("Amplifier", 0)), Err(EditError::NoSuchPart));
+        assert_eq!(e.place(BodySlot::Torso, h(2), Tile::fresh("Right Arm Link", 0)), Err(EditError::NeedsSink));
+        assert_eq!(e.remove(BodySlot::Torso, h(6)).unwrap_err(), EditError::Fixed);
+        assert_eq!(e.remove(BodySlot::Torso, h(2)).unwrap_err(), EditError::Empty);
+        assert_eq!(e.build.part(BodySlot::Torso).unwrap().tiles.len(), before);
+        assert!(!e.can_undo(), "failed edits are not undo steps");
+    }
+
+    #[test]
+    fn removing_returns_the_tile_and_moving_keeps_it() {
+        let mut e = base();
+        e.place(BodySlot::Torso, h(2), Tile::fresh("Amplifier", 2)).unwrap();
+        e.move_tile(BodySlot::Torso, h(2), h(4)).unwrap();
+        let t = e.remove(BodySlot::Torso, h(4)).unwrap();
+        assert_eq!((t.tile_type.as_str(), t.rarity), ("Amplifier", 2));
+        assert_eq!(e.move_tile(BodySlot::Torso, h(4), h(5)), Err(EditError::Empty));
+    }
+
+    #[test]
+    fn rotating_turns_a_reflector_and_the_faces_of_a_core() {
+        let mut e = base();
+        e.place(BodySlot::Torso, h(2), Tile::fresh("Reflector", 0)).unwrap();
+        let r0 = e.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord == h(2)).unwrap().rotation;
+        e.rotate(BodySlot::Torso, h(2)).unwrap();
+        let r1 = e.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord == h(2)).unwrap().rotation;
+        assert_eq!(r1, (r0 + 1) % 6);
+        e.rotate(BodySlot::Torso, h(0)).unwrap();
+        let core = e.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord == h(0)).unwrap();
+        assert_eq!(core.faces, vec![1]);
+        e.place(BodySlot::Torso, h(3), Tile::fresh("Weapon Mount", 0)).unwrap();
+        assert_eq!(e.rotate(BodySlot::Torso, h(3)), Err(EditError::NothingToTurn));
+    }
+
+    #[test]
+    fn faces_follow_the_rarity_limit_and_never_go_empty() {
+        let mut e = base();
+        // a common core has one face: switching on another drops the oldest
+        e.toggle_face(BodySlot::Torso, h(0), 2).unwrap();
+        let faces = |e: &Editor| e.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord == h(0)).unwrap().faces.clone();
+        assert_eq!(faces(&e), vec![2]);
+        // the last face cannot be switched off
+        e.toggle_face(BodySlot::Torso, h(0), 2).unwrap();
+        assert_eq!(faces(&e), vec![2]);
+        // a splitter allows two at common
+        e.place(BodySlot::Torso, h(2), Tile::fresh("Splitter", 0)).unwrap();
+        e.toggle_face(BodySlot::Torso, h(2), 3).unwrap();
+        e.toggle_face(BodySlot::Torso, h(2), 4).unwrap();
+        let sp = e.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord == h(2)).unwrap();
+        assert_eq!(sp.faces.len(), 2, "common splitter keeps two faces: {:?}", sp.faces);
+    }
+
+    #[test]
+    fn the_element_cycles_through_ten_and_only_where_it_means_something() {
+        let mut e = base();
+        e.place(BodySlot::Torso, h(2), Tile::fresh("Elemental Infuser", 0)).unwrap();
+        let start = e.cycle_element(BodySlot::Torso, h(2)).unwrap();
+        assert_eq!(start, 2, "fresh infusers start on fire (1), one step is ice");
+        for _ in 0..9 {
+            e.cycle_element(BodySlot::Torso, h(2)).unwrap();
+        }
+        let t = e.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord == h(2)).unwrap();
+        assert_eq!(t.syn, Some(1), "ten steps in all is a full turn back to fire");
+        e.place(BodySlot::Torso, h(3), Tile::fresh("Weapon Mount", 0)).unwrap();
+        assert_eq!(e.cycle_element(BodySlot::Torso, h(3)), Err(EditError::NoElement));
+    }
+
+    #[test]
+    fn a_new_edit_clears_redo_and_history_is_bounded() {
+        let mut e = base();
+        e.place(BodySlot::Torso, h(2), Tile::fresh("Amplifier", 0)).unwrap();
+        e.undo();
+        assert!(e.can_redo());
+        e.place(BodySlot::Torso, h(3), Tile::fresh("Amplifier", 0)).unwrap();
+        assert!(!e.can_redo());
+        for _ in 0..300 {
+            e.rotate(BodySlot::Torso, h(0)).unwrap();
+        }
+        assert!(e.undo.len() <= 200);
+    }
+}
