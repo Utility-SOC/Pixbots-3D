@@ -1,0 +1,485 @@
+{
+ "version": 1,
+ "acts": [
+  {
+   "id": 1,
+   "name": "Open for Business",
+   "waves": [
+    1,
+    25
+   ],
+   "hint_level": 1,
+   "sky": [
+    0.78,
+    0.86,
+    0.93
+   ],
+   "haze": 0.15,
+   "note": "pale daytime, a little haze"
+  },
+  {
+   "id": 2,
+   "name": "Regulars",
+   "waves": [
+    26,
+    50
+   ],
+   "hint_level": 2,
+   "sky": [
+    0.86,
+    0.82,
+    0.66
+   ],
+   "haze": 0.3,
+   "note": "yellow-brown smog creeping up the glass"
+  },
+  {
+   "id": 3,
+   "name": "Inspection",
+   "waves": [
+    51,
+    75
+   ],
+   "hint_level": 3,
+   "sky": [
+    0.88,
+    0.62,
+    0.4
+   ],
+   "haze": 0.45,
+   "note": "orange smog, drone shadows crossing the window"
+  },
+  {
+   "id": 4,
+   "name": "Telemetry",
+   "waves": [
+    76,
+    100
+   ],
+   "hint_level": 4,
+   "sky": [
+    0.62,
+    0.4,
+    0.36
+   ],
+   "haze": 0.6,
+   "note": "red-brown, neon smear, the odd lightning flicker"
+  },
+  {
+   "id": 5,
+   "name": "Contracts",
+   "waves": [
+    101,
+    125
+   ],
+   "hint_level": 5,
+   "sky": [
+    0.2,
+    0.36,
+    0.4
+   ],
+   "haze": 0.75,
+   "note": "dark teal glow, shutters half down"
+  },
+  {
+   "id": 6,
+   "name": "The Ledger",
+   "waves": [
+    126,
+    150
+   ],
+   "hint_level": 6,
+   "sky": [
+    0.1,
+    0.12,
+    0.16
+   ],
+   "haze": 0.9,
+   "note": "shuttered; only the league banner is lit"
+  }
+ ],
+ "beats": [
+  {
+   "wave": 5,
+   "tier": "mini",
+   "channel": "sticky",
+   "title": "Foot Pedal",
+   "summary": "A sticky note by the door: 'Door opens with the pedal. Please do not kick the cat.' The shop door has a pedal and no handle.",
+   "hint_level": 1,
+   "withheld": "That nobody has hands to use a handle.",
+   "lines": [
+    "Door's on the pedal. Mind the cat."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 10,
+   "tier": "mini",
+   "channel": "prop",
+   "title": "Counter Tray",
+   "summary": "Frank slides your build across the counter on a tray with a little hop, instead of handing it over.",
+   "hint_level": 1,
+   "withheld": "Why he cannot hand it over.",
+   "lines": [
+    "Tray's faster anyway."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 15,
+   "tier": "mini",
+   "channel": "prop",
+   "title": "Fresh Air Mints",
+   "summary": "A jar of cartridge-shaped sweets labelled 'Fresh Air Mints' appears by the register.",
+   "hint_level": 1,
+   "withheld": "What the mints are for.",
+   "lines": [
+    "Free with every build. Don't ask what's in them."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 20,
+   "tier": "mini",
+   "channel": "sticky",
+   "title": "Paint Shop Opens",
+   "summary": "Frank pins a note: the paint shop is open. The pots stand in a rack with tongs on a stand beside them.",
+   "hint_level": 1,
+   "withheld": "Tongs exist because nobody can pinch a lid.",
+   "lines": [
+    "Paint's in the back. Tongs are on the hook."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 25,
+   "tier": "full",
+   "channel": "cinematic",
+   "title": "Closing Time",
+   "summary": "After hours. Frank turns the sign, stops at the window, and a tall bell walks past outside. He says the smog is early this year, and nothing more.",
+   "hint_level": 2,
+   "withheld": "What the smog is, who the walker was.",
+   "lines": [
+    "Smog's early this year.",
+    "Come back tomorrow. Bring a plan."
+   ],
+   "max_seconds": 40
+  },
+  {
+   "wave": 30,
+   "tier": "mini",
+   "channel": "radio",
+   "title": "Air Quality: Acceptable",
+   "summary": "A cheerful league-radio jingle includes an air quality line: 'Acceptable, as always.'",
+   "hint_level": 2,
+   "withheld": "Acceptable to whom.",
+   "lines": [
+    "Acceptable. They always say acceptable."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 35,
+   "tier": "mini",
+   "channel": "prop",
+   "title": "Stay Inside, Stay Cheerful",
+   "summary": "A new poster by the door in a clean corporate font: STAY INSIDE, STAY CHEERFUL. A small Concordat logo in the corner.",
+   "hint_level": 2,
+   "withheld": "The Concordat's role.",
+   "lines": [
+    "Free poster. Came with the lease."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 40,
+   "tier": "mini",
+   "channel": "telemetry",
+   "title": "Distributed By",
+   "summary": "A tile box has fine print: 'Distributed by Meridian Holdings.' So does a box from a rival maker.",
+   "hint_level": 2,
+   "withheld": "That they share a parent.",
+   "lines": [
+    "Funny. Different logos, same fine print."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 45,
+   "tier": "mini",
+   "channel": "window",
+   "title": "The Standing Man",
+   "summary": "Across the street a tall dark bell with a visor slit stands still for a whole wave.",
+   "hint_level": 3,
+   "withheld": "Who he is.",
+   "lines": [],
+   "max_seconds": 10
+  },
+  {
+   "wave": 50,
+   "tier": "full",
+   "channel": "cinematic",
+   "title": "The Inspection",
+   "summary": "Two tall bells with visor slits visit. They look at the cash register, the cat and the tiles. Frank is extremely polite and extremely brief. They leave a card, and you receive a second chassis slot.",
+   "hint_level": 3,
+   "withheld": "What they inspect for.",
+   "lines": [
+    "Gentlemen. Mind the cat.",
+    "Don't take the card. Actually, take the card."
+   ],
+   "max_seconds": 40
+  },
+  {
+   "wave": 55,
+   "tier": "mini",
+   "channel": "radio",
+   "title": "Youth League Standings",
+   "summary": "The radio reads standings that list the seven makers as if they were football clubs.",
+   "hint_level": 3,
+   "withheld": "That the makers are one family.",
+   "lines": [
+    "Makers' table. Look at the sponsors' names."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 60,
+   "tier": "mini",
+   "channel": "prop",
+   "title": "The Back Door",
+   "summary": "The back-room door now has a lock. Frank stops using it.",
+   "hint_level": 3,
+   "withheld": "What is behind it.",
+   "lines": [],
+   "max_seconds": 10
+  },
+  {
+   "wave": 65,
+   "tier": "mini",
+   "channel": "telemetry",
+   "title": "Shared Without Asking",
+   "summary": "A sticky note says your tile usage appeared on a rival maker's dashboard. Frank: 'Did you sign that? I didn't.'",
+   "hint_level": 4,
+   "withheld": "Where the data goes after.",
+   "lines": [
+    "I didn't sign that."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 70,
+   "tier": "mini",
+   "channel": "window",
+   "title": "Shutters Next Door",
+   "summary": "The shop across the street closes for good. A league banner goes up in its window.",
+   "hint_level": 3,
+   "withheld": "Why.",
+   "lines": [],
+   "max_seconds": 10
+  },
+  {
+   "wave": 75,
+   "tier": "full",
+   "channel": "cinematic",
+   "title": "The Badge",
+   "summary": "The cat knocks a laminated badge off the top shelf: a Prime Circuits logo, 'Telemetry Division', a face too small to read. Frank takes it back and says it is from another life.",
+   "hint_level": 4,
+   "withheld": "What he did there.",
+   "lines": [
+    "Cat. Cat! Give me that.",
+    "That's from another life."
+   ],
+   "max_seconds": 40
+  },
+  {
+   "wave": 80,
+   "tier": "mini",
+   "channel": "radio",
+   "title": "Fair Play Notice",
+   "summary": "League rules now 'share match data across sponsor networks for fairness'.",
+   "hint_level": 4,
+   "withheld": "That fairness is the cover story.",
+   "lines": [
+    "Fair. Sure."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 85,
+   "tier": "mini",
+   "channel": "telemetry",
+   "title": "Copycat",
+   "summary": "A rival bot uses an arrangement you invented three waves ago. Frank raises the note: 'Funny, that one's yours.'",
+   "hint_level": 4,
+   "withheld": "That the enemies learn from the player.",
+   "lines": [
+    "That's yours. Check the hex layout."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 90,
+   "tier": "mini",
+   "channel": "prop",
+   "title": "The Browser",
+   "summary": "A tall dark bell comes in, buys nothing, and reads the tile boxes for a very long time.",
+   "hint_level": 4,
+   "withheld": "Who he reports to.",
+   "lines": [],
+   "max_seconds": 10
+  },
+  {
+   "wave": 95,
+   "tier": "mini",
+   "channel": "sticky",
+   "title": "Frank Mutters",
+   "summary": "A note in Frank's handwriting: 'Kids fight better when they think nobody's learning from them.' The next day it's gone.",
+   "hint_level": 5,
+   "withheld": "Who is learning.",
+   "lines": [],
+   "max_seconds": 10
+  },
+  {
+   "wave": 100,
+   "tier": "full",
+   "channel": "cinematic",
+   "title": "The Ledger of the Trainer",
+   "summary": "The Trainer shows you a chart of how the waves changed this season. The curve of enemy builds lines up with your own build history. Frank switches it off at the wall, politely.",
+   "hint_level": 5,
+   "withheld": "What the Trainer is trained for.",
+   "lines": [
+    "It's just a chart.",
+    "...Turn that off, please."
+   ],
+   "max_seconds": 40
+  },
+  {
+   "wave": 105,
+   "tier": "mini",
+   "channel": "radio",
+   "title": "Tender Notice",
+   "summary": "A procurement notice on the radio: the Concordat seeks 'adaptive systems for unattended operations.'",
+   "hint_level": 5,
+   "withheld": "Unattended operations of what.",
+   "lines": [],
+   "max_seconds": 10
+  },
+  {
+   "wave": 110,
+   "tier": "mini",
+   "channel": "window",
+   "title": "All Shuttered",
+   "summary": "Every shop on the street is shuttered. Only the league banner is lit.",
+   "hint_level": 5,
+   "withheld": "",
+   "lines": [],
+   "max_seconds": 10
+  },
+  {
+   "wave": 115,
+   "tier": "mini",
+   "channel": "telemetry",
+   "title": "The Loop",
+   "summary": "A partial ownership diagram on a tile box: arrows between makers lead back to the same trust.",
+   "hint_level": 5,
+   "withheld": "The trust's purpose.",
+   "lines": [
+    "Draw the arrows yourself. I'll wait."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 120,
+   "tier": "mini",
+   "channel": "prop",
+   "title": "Fewer Chairs",
+   "summary": "The waiting stools are stacked. Fewer kids come in. Frank has repainted his bell a plain grey.",
+   "hint_level": 5,
+   "withheld": "Where the kids went.",
+   "lines": [],
+   "max_seconds": 10
+  },
+  {
+   "wave": 125,
+   "tier": "full",
+   "channel": "cinematic",
+   "title": "The Contract",
+   "summary": "A maker offers you a formal sponsorship contract. Frank reads the fine print aloud in a flat voice: all telemetry assigned, all builds licensed. You choose.",
+   "hint_level": 5,
+   "withheld": "What the data is for.",
+   "lines": [
+    "Read the fine print. Out loud. I'll wait.",
+    "I won't tell you which one."
+   ],
+   "max_seconds": 40
+  },
+  {
+   "wave": 130,
+   "tier": "mini",
+   "channel": "radio",
+   "title": "Graduation Placement",
+   "summary": "The radio announces 'placement through Concordat Youth Services for graduating pilots.'",
+   "hint_level": 6,
+   "withheld": "Placement into what.",
+   "lines": [],
+   "max_seconds": 10
+  },
+  {
+   "wave": 135,
+   "tier": "mini",
+   "channel": "telemetry",
+   "title": "Your Own Name",
+   "summary": "An enemy bot carries a tile you named yourself. The name is in the telemetry log.",
+   "hint_level": 6,
+   "withheld": "",
+   "lines": [
+    "That's your tile. That's your name on it."
+   ],
+   "max_seconds": 10
+  },
+  {
+   "wave": 140,
+   "tier": "mini",
+   "channel": "window",
+   "title": "The Billboard Sky",
+   "summary": "Through the skylight, the 'sky' is a vast league billboard of smiling bells.",
+   "hint_level": 6,
+   "withheld": "",
+   "lines": [],
+   "max_seconds": 10
+  },
+  {
+   "wave": 145,
+   "tier": "mini",
+   "channel": "sticky",
+   "title": "Open Shutters",
+   "summary": "Frank: 'Whatever you decide, decide it with the shutters open.'",
+   "hint_level": 6,
+   "withheld": "",
+   "lines": [],
+   "max_seconds": 10
+  },
+  {
+   "wave": 150,
+   "tier": "full",
+   "channel": "cinematic",
+   "title": "The Ledger",
+   "summary": "Arc one closes. On the counter lie the badge, the fine print, the chart, the tender notice and the diagram, all of which you laid out yourself. Frank asks what to do with it, and the scene ends on the question. Nothing is resolved; the shop door is still open and the next arc continues from here.",
+   "hint_level": 6,
+   "withheld": "Any answer. Who is behind the trust, what placement means, and what happens next stay open for arc two.",
+   "lines": [
+    "Now you know what I knew.",
+    "What do we do with it?"
+   ],
+   "max_seconds": 40,
+   "arc_end": true
+  }
+ ],
+ "arc": {
+  "id": 1,
+  "name": "The Shop Window",
+  "first_wave": 1,
+  "last_wave": 150,
+  "note": "Arc 1 closes at wave 150 on a question, not a conclusion. The world and cast continue in later arcs (waves 151+); nothing here is a final answer."
+ }
+}
