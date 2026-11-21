@@ -10,15 +10,18 @@
   },
   "parent_a": {
    "scale": 6.4,
-   "placeholder_color": "#c9b8a0"
+   "placeholder_color": "#c9b8a0",
+   "figure": "kid:parent_a"
   },
   "parent_b": {
    "scale": 6.4,
-   "placeholder_color": "#a8b8c8"
+   "placeholder_color": "#a8b8c8",
+   "figure": "kid:parent_b"
   },
   "arthur": {
    "scale": 5,
-   "placeholder_color": "#d4af37"
+   "placeholder_color": "#d4af37",
+   "figure": "kid:arthur"
   }
  },
  "steps": [
@@ -32,7 +35,7 @@
   },
   {
    "cmd": "shot",
-   "name": "two"
+   "name": "wide"
   },
   {
    "cmd": "enter",
@@ -52,11 +55,11 @@
    "actor": "parent_a",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.52,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -65,11 +68,11 @@
    "actor": "parent_b",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.74,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -78,11 +81,11 @@
    "actor": "arthur",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.92,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -140,7 +143,7 @@
    "actor": "parent_a",
    "to": [
     1.1,
-    0.62
+    0.8
    ],
    "duration": 0.9
   },
@@ -149,7 +152,7 @@
    "actor": "parent_b",
    "to": [
     1.1,
-    0.62
+    0.8
    ],
    "duration": 0.9
   }

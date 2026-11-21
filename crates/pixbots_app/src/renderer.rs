@@ -26,6 +26,8 @@ pub struct CutsceneActor {
     pub scale: f32,
     /// A maker's rep (`reps::build_rep_mood`) instead of a bell: brand 0..8 and whether he has turned cold. Reps do not hum or hop.
     pub rep: Option<(usize, bool)>,
+    /// A named kid, parent, inspector or prop (`cast::build_person`) instead of a bell.
+    pub person: Option<crate::cast::Person>,
 }
 
 /// Everything the cutscene stage needs for one frame.
@@ -43,7 +45,7 @@ pub struct CutsceneFrame {
 struct CutStage {
     window: scenery::WindowSky,
     set: Option<StaticMesh>,
-    figures: Vec<(([f32; 3], Option<(usize, bool)>), Option<StaticMesh>)>,
+    figures: Vec<(([f32; 3], Option<(usize, bool)>, Option<crate::cast::Person>), Option<StaticMesh>)>,
 }
 
 /// Static scenery meshes uploaded for one (map, theme, room): the restyled pillars and dressing, and the room.
@@ -351,6 +353,7 @@ pub struct Renderer {
     lineup_mesh: RefCell<Option<(usize, Option<StaticMesh>)>>,
     lineup_floor: RefCell<Option<Option<StaticMesh>>>,
     lineup_all: RefCell<Vec<Option<StaticMesh>>>,
+    lineup_cast: RefCell<Vec<Option<StaticMesh>>>,
     lineup_yaw: std::cell::Cell<f32>,
     /// A subtitle for a sound (and Major Tom's mood), drawn near the bottom of the screen.
     subtitle: RefCell<Option<String>>,
@@ -457,6 +460,7 @@ impl Renderer {
                 lineup_mesh: RefCell::new(None),
                 lineup_floor: RefCell::new(None),
                 lineup_all: RefCell::new(Vec::new()),
+                lineup_cast: RefCell::new(Vec::new()),
                 lineup_yaw: std::cell::Cell::new(0.0),
                 subtitle: RefCell::new(None),
                 stage: RefCell::new(None),
@@ -542,10 +546,14 @@ impl Renderer {
         if k == 99 {
             return self.draw_studio_all(gl, size, yaw);
         }
-        let stale = k < 9 && self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
+        if k == 98 {
+            return self.draw_studio_cast(gl, size, yaw);
+        }
+        let stale = (k < 9 || k >= 100) && self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
         if stale {
             let mesh = match k {
                 0 => scenery::build_figure([0.30, 0.55, 0.83]),
+                100.. => crate::cast::build_person(crate::cast::Person::ALL[(k - 100).min(crate::cast::Person::ALL.len() - 1)]),
                 _ => crate::reps::build_rep(k - 1),
             };
             *self.lineup_mesh.borrow_mut() = Some((k, self.upload_static(gl, &mesh).ok().flatten()));
@@ -558,7 +566,7 @@ impl Renderer {
             *self.lineup_floor.borrow_mut() = Some(self.upload_static(gl, &f).ok().flatten());
         }
         let aspect = size.0 as f32 / size.1.max(1) as f32;
-        let (target, dist) = if k >= 9 { (Vec3::new(0.0, 15.0, 0.0), 230.0) } else { (Vec3::new(0.0, 33.0, 0.0), 170.0) };
+        let (target, dist) = if (9..=10).contains(&k) { (Vec3::new(0.0, 15.0, 0.0), 230.0) } else { (Vec3::new(0.0, 33.0, 0.0), 170.0) };
         let eye = target + Vec3::new(yaw.sin() * dist, 6.0, yaw.cos() * dist);
         let vp = glam::camera::rh::proj::opengl::perspective(26f32.to_radians(), aspect.max(0.1), 1.0, 3000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         unsafe {
@@ -578,11 +586,57 @@ impl Renderer {
                 gl.bind_vertex_array(Some(floor.vao));
                 gl.draw_arrays(glow::TRIANGLES, 0, floor.count);
             }
-            if k >= 9 {
+            if (9..=10).contains(&k) {
                 // the cat sits facing +x: turn him to face the camera. 9 is the happy pose, 10 the provoked crouch (the tail caught mid-twitch)
                 self.draw_tom(gl, Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2), k == 10, 0.55, 0.0, false, k == 10);
             } else if let Some((_, Some(mesh))) = self.lineup_mesh.borrow().as_ref() {
                 gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+                gl.bind_vertex_array(Some(mesh.vao));
+                gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+            }
+            gl.bind_vertex_array(Some(self.vao));
+        }
+    }
+
+    /// Everyone in the story's cast (`cast::Person::ALL`) in two rows on the plain stage (`--lineup cast`).
+    fn draw_studio_cast(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
+        if self.lineup_cast.borrow().is_empty() {
+            let meshes: Vec<scenery::Mesh> = crate::cast::Person::ALL.iter().map(|p| crate::cast::build_person(*p)).collect();
+            *self.lineup_cast.borrow_mut() = meshes.iter().map(|m| self.upload_static(gl, m).ok().flatten()).collect();
+        }
+        if self.lineup_floor.borrow().is_none() {
+            let mut f = scenery::Mesh::new();
+            f.place([0.0; 3], 0.0);
+            f.cuboid([0.0, -1.0, 0.0], [900.0, 2.0, 600.0], [0.62, 0.64, 0.68]);
+            *self.lineup_floor.borrow_mut() = Some(self.upload_static(gl, &f).ok().flatten());
+        }
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let (target, dist) = (Vec3::new(0.0, 40.0, 0.0), 520.0);
+        let eye = target + Vec3::new(yaw.sin() * dist, 200.0, yaw.cos() * dist);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        unsafe {
+            gl.enable(glow::DEPTH_TEST);
+            gl.enable(glow::CULL_FACE);
+            gl.clear_color(0.84, 0.86, 0.90, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.84, 0.86, 0.90);
+            gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
+            gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+            gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+            if let Some(Some(floor)) = self.lineup_floor.borrow().as_ref() {
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+                gl.bind_vertex_array(Some(floor.vao));
+                gl.draw_arrays(glow::TRIANGLES, 0, floor.count);
+            }
+            for (i, mesh) in self.lineup_cast.borrow().iter().enumerate() {
+                let Some(mesh) = mesh else { continue };
+                let (row, col) = (i / 9, i % 9);
+                let x = (col as f32 - 4.0) * 50.0;
+                let z = (row as f32 - 1.0) * -75.0;
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::from_translation(Vec3::new(x, 0.0, z)).to_cols_array());
                 gl.bind_vertex_array(Some(mesh.vao));
                 gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
             }
@@ -664,7 +718,8 @@ impl Renderer {
         }
         // the tail: a slow lazy sway when happy. Crouched it is flat and just above the rear feet, and it flips from side to side across the ground in a wide
         // fast sweep (a flail), faster and wider through the windup
-        let (sway, lift) = if crouch { ((1.0 + 0.5 * windup) * (0.95 * (t * 9.0).sin() + 0.18 * (t * 23.0).sin()), 0.0) } else { (0.22 * (t * 1.5).sin(), 0.0) };
+        // (the crouched sweep is the sim's, so what the tail touches is what the tail hurts)
+        let (sway, lift) = if crouch { (pixbots_sim::cat::tail_sway(t, windup), 0.0) } else { (0.22 * (t * 1.5).sin(), 0.0) };
         let tb = scenery::tom_tail_base(pose);
         let tail = body * Mat4::from_translation(Vec3::new(tb[0], tb[1], tb[2])) * Mat4::from_rotation_y(sway) * Mat4::from_rotation_z(-lift);
         if let Some(mesh) = &meshes[2 + crouch as usize] {
@@ -840,12 +895,13 @@ impl Renderer {
         }
         // a figure mesh per shirt colour, built on first use
         for a in &f.actors {
-            let key = (a.colour, a.rep);
+            let key = (a.colour, a.rep, a.person);
             let has = self.stage.borrow().as_ref().map_or(false, |st| st.figures.iter().any(|(c, _)| *c == key));
             if !has {
-                let mesh = self.upload_stage_mesh(gl, &match a.rep {
-                    Some((b, cold)) => crate::reps::build_rep_mood(b, if cold { crate::reps::Mood::Cold } else { crate::reps::Mood::Friendly }),
-                    None => scenery::build_figure(a.colour),
+                let mesh = self.upload_stage_mesh(gl, &match (a.rep, a.person) {
+                    (Some((b, cold)), _) => crate::reps::build_rep_mood(b, if cold { crate::reps::Mood::Cold } else { crate::reps::Mood::Friendly }),
+                    (None, Some(p)) => crate::cast::build_person(p),
+                    (None, None) => scenery::build_figure(a.colour),
                 });
                 if let Some(st) = self.stage.borrow_mut().as_mut() {
                     st.figures.push((key, mesh));
@@ -886,7 +942,7 @@ impl Renderer {
                     gl.draw_arrays(glow::TRIANGLES, 0, set.count);
                 }
                 for a in &f.actors {
-                    let Some((_, Some(fig))) = st.figures.iter().find(|(c, _)| *c == (a.colour, a.rep)) else { continue };
+                    let Some((_, Some(fig))) = st.figures.iter().find(|(c, _)| *c == (a.colour, a.rep, a.person)) else { continue };
                     // along the counter by the scene's x; behind it; a slight turn toward the middle, and a bob while talking
                     let t = f.elapsed;
                     // a constant fast hum (a tiny vibration), and when speaking a springy hop with squash and stretch
@@ -904,7 +960,9 @@ impl Renderer {
                         (0.0, 1.0 + 0.012 * (t * 83.0).cos())
                     };
                     let s = a.scale / 5.0;
-                    let m = Mat4::from_translation(Vec3::new(x, hop * s, -50.0)) * Mat4::from_rotation_y(yaw) * Mat4::from_scale(Vec3::new(s / squash.sqrt(), s * squash, s / squash.sqrt()));
+                    // an actor entered at a y past the counter's line (0.62, Frank's) stands in front of the counter, so a kid's whole body shows
+                    let z = -50.0 + (a.pos[1] - 0.62).max(0.0) * 250.0;
+                    let m = Mat4::from_translation(Vec3::new(x, hop * s, z)) * Mat4::from_rotation_y(yaw) * Mat4::from_scale(Vec3::new(s / squash.sqrt(), s * squash, s / squash.sqrt()));
                     gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
                     gl.bind_vertex_array(Some(fig.vao));
                     gl.draw_arrays(glow::TRIANGLES, 0, fig.count);

@@ -10,11 +10,13 @@
   },
   "beatrice": {
    "scale": 4.8,
-   "placeholder_color": "#2aa6a0"
+   "placeholder_color": "#2aa6a0",
+   "figure": "kid:beatrice"
   },
   "arthur": {
    "scale": 5,
-   "placeholder_color": "#d4af37"
+   "placeholder_color": "#d4af37",
+   "figure": "kid:arthur"
   }
  },
  "steps": [
@@ -28,7 +30,7 @@
   },
   {
    "cmd": "shot",
-   "name": "two"
+   "name": "wide"
   },
   {
    "cmd": "enter",
@@ -48,11 +50,11 @@
    "actor": "beatrice",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.62,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -61,11 +63,11 @@
    "actor": "arthur",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.86,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },

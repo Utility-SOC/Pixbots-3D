@@ -10,11 +10,13 @@
   },
   "trainer": {
    "scale": 4.2,
-   "placeholder_color": "#30b0c0"
+   "placeholder_color": "#30b0c0",
+   "figure": "kid:trainer"
   },
   "beatrice": {
    "scale": 4.8,
-   "placeholder_color": "#2aa6a0"
+   "placeholder_color": "#2aa6a0",
+   "figure": "kid:beatrice"
   }
  },
  "steps": [
@@ -61,11 +63,11 @@
    "actor": "beatrice",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.88,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },

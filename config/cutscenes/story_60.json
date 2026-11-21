@@ -10,11 +10,13 @@
   },
   "beatrice": {
    "scale": 4.8,
-   "placeholder_color": "#2aa6a0"
+   "placeholder_color": "#2aa6a0",
+   "figure": "kid:beatrice"
   },
   "vance": {
    "scale": 5.6,
-   "placeholder_color": "#7a8a9a"
+   "placeholder_color": "#7a8a9a",
+   "figure": "kid:vance"
   }
  },
  "steps": [
@@ -28,7 +30,7 @@
   },
   {
    "cmd": "shot",
-   "name": "two"
+   "name": "wide"
   },
   {
    "cmd": "enter",
@@ -48,11 +50,11 @@
    "actor": "beatrice",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.6,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -61,11 +63,11 @@
    "actor": "vance",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.88,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -123,7 +125,7 @@
    "actor": "vance",
    "to": [
     1.1,
-    0.62
+    0.8
    ],
    "duration": 0.9
   }
