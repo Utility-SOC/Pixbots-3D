@@ -61,8 +61,12 @@ pub fn to_json(b: &Build) -> String {
     serde_json::to_string_pretty(&json!({"display_name": b.name, "version": 6, "components": comps})).unwrap_or_default()
 }
 
-/// `~/.local/share/pixbots3d/loadouts` (created on demand by `save_build`).
+/// `~/.local/share/pixbots3d/loadouts` (created on demand by `save_build`), or `$PIXBOTS3D_DATA/loadouts` when that is set (validation and
+/// tests use it so they never touch the player's real saves).
 pub fn user_dir() -> Option<std::path::PathBuf> {
+    if let Some(d) = std::env::var_os("PIXBOTS3D_DATA") {
+        return Some(std::path::Path::new(&d).join("loadouts"));
+    }
     let home = std::env::var_os("HOME")?;
     Some(std::path::Path::new(&home).join(".local/share/pixbots3d/loadouts"))
 }
