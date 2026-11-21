@@ -516,11 +516,19 @@ impl Renderer {
                 for a in &f.actors {
                     let Some((_, Some(fig))) = st.figures.iter().find(|(c, _)| *c == a.colour) else { continue };
                     // along the counter by the scene's x; behind it; a slight turn toward the middle, and a bob while talking
-                    let x = (a.pos[0] - 0.5) * 150.0 + (f.elapsed * 55.0).sin() * a.shake * 0.35;
-                    let yaw = if a.flipped { -0.6 } else { 0.55 };
-                    let bob = if a.speaking { 1.0 + 0.018 * (f.elapsed * 13.0).sin().abs() } else { 1.0 };
+                    let t = f.elapsed;
+                    // a constant fast hum (a tiny vibration), and when speaking a springy hop with squash and stretch
+                    let hum = (t * 83.0 + a.pos[0] * 9.0).sin() * 0.16;
+                    let x = (a.pos[0] - 0.5) * 150.0 + (t * 55.0).sin() * a.shake * 0.35 + hum;
+                    let yaw = if a.flipped { -0.6 } else { 0.55 } + (t * 61.0).sin() * 0.012;
+                    let (hop, squash) = if a.speaking {
+                        let ph = (t * 7.5).sin().abs();
+                        (ph * 5.0, 1.0 + 0.10 * (ph - 0.5))
+                    } else {
+                        (0.0, 1.0 + 0.012 * (t * 83.0).cos())
+                    };
                     let s = a.scale / 5.0;
-                    let m = Mat4::from_translation(Vec3::new(x, 0.0, -50.0)) * Mat4::from_rotation_y(yaw) * Mat4::from_scale(Vec3::new(s, s * bob, s));
+                    let m = Mat4::from_translation(Vec3::new(x, hop * s, -50.0)) * Mat4::from_rotation_y(yaw) * Mat4::from_scale(Vec3::new(s / squash.sqrt(), s * squash, s / squash.sqrt()));
                     gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
                     gl.bind_vertex_array(Some(fig.vao));
                     gl.draw_arrays(glow::TRIANGLES, 0, fig.count);
