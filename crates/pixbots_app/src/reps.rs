@@ -1,17 +1,19 @@
-//! The makers' reps: the "men in black" of the shop. Each is the Quiet Detail's body (a tall charcoal bell, a visor slit, a chest plate, no arms,
-//! no hum, no hop) coded to one maker the way a trainer class or a duelist is coded to a type: a headgear silhouette you can read at a glance, a
-//! three-colour scheme (the maker's wall-ad colour, a secondary, and an accessory colour that goes on the shoes, belt, tie plate and trim), a
-//! visor that matches, and one or two floating or hanging props (a familiar orb, a radar dish, rune shards) since the figures have no hands.
+//! The makers' reps: the salespeople the makers send to the shop. They are the Quiet Detail's cousins (taller than a regular, in dark corporate
+//! colours) but they are *friendly*: a wide window with two eyes and a smile instead of a narrow visor slit, a suit in a deep shade of the maker's
+//! colour rather than black, a name tag with the maker's letter, a sample case at their feet, and one small, tidy piece of headgear that says which
+//! maker they are, the way a trainer class or a duelist is coded to a type. No arms (they have a case, not a handshake), no hum, no hop.
 //!
-//! The brand numbers are `scenery::BRANDS` (the wall ads), so a rep's colour is the same colour as that maker's advert on the shop wall.
-//! Standing on y = 0, facing +Z, about 55 to 70 units tall (Frank is 42).
+//! Three colours code a maker: the maker's wall-ad colour (the cap, the window frame, the name tag), a second colour (trim bands), and an accessory
+//! colour (shoes, tie plate, case clasp). The brand numbers are `scenery::BRANDS`, so a rep's colour is the colour of that maker's advert on the shop
+//! wall. Drama belongs to the bots (the makers' body kits); the reps are deliberately understated.
+//! Standing on y = 0, facing +Z, about 50 to 55 units tall (Frank is 42).
 
-use crate::scenery::{glow, scale, Mesh, BRANDS};
+use crate::scenery::{glow, glyph_rows, scale, Mesh, BRANDS};
 
 type V3 = [f32; 3];
 
-const BLACK: V3 = [0.055, 0.055, 0.07];
-const DARK: V3 = [0.12, 0.12, 0.15];
+const GLASS: V3 = [0.82, 0.91, 0.96];
+const EYE: V3 = [0.10, 0.12, 0.18];
 
 /// One rep's look, as data: the three colours that code the maker, and what to look for.
 #[derive(Clone, Copy, Debug)]
@@ -20,27 +22,30 @@ pub struct RepStyle {
     pub brand: usize,
     /// The trainer-class name of the figure.
     pub class: &'static str,
-    /// The maker's colour: headgear, chest piece, glow.
+    /// The maker's colour: the cap, the window frame, the name tag letter, the case.
     pub primary: V3,
-    /// The second colour: trim bands, shoulder pieces, hat bands.
+    /// The second colour: trim bands.
     pub secondary: V3,
-    /// The accessory colour: shoes, belt, tie plate, pins.
+    /// The accessory colour: shoes, tie plate, case clasp.
     pub accessory: V3,
-    /// What the silhouette says.
+    /// The suit: a deep shade of the maker's colour (never black).
+    pub suit: V3,
+    /// What to look for.
     pub tell: &'static str,
 }
 
 pub fn style(brand: usize) -> RepStyle {
     let b = brand % 7;
     let p = BRANDS[b].1;
+    let suit = scale(p, 0.42);
     match b {
-        0 => RepStyle { brand: 0, class: "Spotter", primary: p, secondary: [0.92, 0.94, 0.97], accessory: [0.85, 0.20, 0.22], tell: "a monocle lens, a red head fin, a long scope tube on the back" },
-        1 => RepStyle { brand: 1, class: "Operator", primary: p, secondary: [0.36, 0.40, 0.24], accessory: [0.95, 0.75, 0.15], tell: "a low helmet with rails, shoulder plates, a plate carrier with pouches, hazard stencils" },
-        2 => RepStyle { brand: 2, class: "Warlock", primary: p, secondary: [0.30, 0.45, 0.22], accessory: [0.90, 0.86, 0.74], tell: "a tall pointed hat, a long moss cloak, a floating rune orb with a bone ring" },
-        3 => RepStyle { brand: 3, class: "Marshal", primary: p, secondary: [0.62, 0.42, 0.22], accessory: [0.75, 0.78, 0.82], tell: "a wide-brim hat, a bolo tie, a star badge, spurs, shoulder fringe" },
-        4 => RepStyle { brand: 4, class: "Croupier", primary: p, secondary: [0.80, 0.62, 0.25], accessory: [0.95, 0.94, 0.88], tell: "a stepped deco hat with a radar dish, brass trim, a die for a tie pin, dice floating at the sides" },
-        5 => RepStyle { brand: 5, class: "Foreman", primary: p, secondary: [0.20, 0.20, 0.22], accessory: [0.95, 0.95, 0.95], tell: "a hard hat with a lamp and goggles, a hi-vis vest, hazard belt, tool belt, rivets" },
-        _ => RepStyle { brand: 6, class: "Conductor", primary: p, secondary: [0.95, 0.95, 0.97], accessory: [0.95, 0.78, 0.25], tell: "a gold crest, white cape, cyan rune lines, three orbiting shards" },
+        0 => RepStyle { brand: 0, class: "Spotter", primary: p, secondary: [0.92, 0.94, 0.97], accessory: [0.85, 0.20, 0.22], suit, tell: "a white visor cap with a lens badge and a small red fin; a red lens tie pin" },
+        1 => RepStyle { brand: 1, class: "Knight-errant", primary: p, secondary: [0.86, 0.88, 0.93], accessory: [0.95, 0.78, 0.22], suit, tell: "a steel skullcap with a gold rim and a small gold plume; a shield tie pin (the bots wear the full armour)" },
+        2 => RepStyle { brand: 2, class: "Warlock", primary: p, secondary: [0.30, 0.45, 0.22], accessory: [0.90, 0.86, 0.74], suit, tell: "a short pointed violet cap with a bone band; a rune tie pin" },
+        3 => RepStyle { brand: 3, class: "Marshal", primary: p, secondary: [0.62, 0.42, 0.22], accessory: [0.75, 0.78, 0.82], suit, tell: "a modest-brim tan hat with an orange band; a silver bolo tie pin" },
+        4 => RepStyle { brand: 4, class: "Croupier", primary: p, secondary: [0.80, 0.62, 0.25], accessory: [0.95, 0.94, 0.88], suit, tell: "a brass-rimmed pillbox cap with a green gem; a die for a tie pin" },
+        5 => RepStyle { brand: 5, class: "Foreman", primary: p, secondary: [0.20, 0.20, 0.22], accessory: [0.95, 0.95, 0.95], suit, tell: "a low yellow hard hat with a small lamp; a reflective-bar tie pin" },
+        _ => RepStyle { brand: 6, class: "Conductor", primary: p, secondary: [0.95, 0.95, 0.97], accessory: [0.62, 0.94, 0.98], suit, tell: "a red cap with a small pale-cyan crystal crest; a thin rune line at the belt" },
     }
 }
 
@@ -54,36 +59,49 @@ pub fn parse(s: &str) -> Option<usize> {
 }
 
 const RUNE: V3 = [0.30, 0.90, 1.0];
+const CARD: V3 = [0.95, 0.95, 0.92];
+const TOP: f32 = 42.2; // the top of the shoulder band: where headgear sits
 
 /// A box of `size` standing with its centre at `c`.
 fn b(m: &mut Mesh, c: V3, size: V3, col: V3) {
     m.cuboid(c, size, col);
 }
 
-/// The shared body: shoes in the accessory colour, the charcoal bell, trim bands in the secondary colour, and a visor slit.
+/// The shared body: shoes in the accessory colour, the suit (a deep shade of the maker's colour), trim bands, a friendly window with two eyes and a
+/// smile in a frame of the maker's colour, a name tag with the maker's letter, and a sample case at the feet.
 fn body(m: &mut Mesh, s: &RepStyle) {
     for sx in [-1.0f32, 1.0] {
-        b(m, [sx * 5.0, 2.0, 1.5], [6.0, 4.0, 11.0], s.accessory); // shoes: the accessory colour
+        b(m, [sx * 5.5, 2.0, 1.5], [6.5, 4.0, 11.0], s.accessory); // shoes
     }
-    b(m, [0.0, 25.0, 0.0], [18.0, 42.0, 14.0], BLACK);
-    b(m, [0.0, 7.0, 0.0], [19.4, 3.0, 15.4], s.secondary); // belt band
-    b(m, [0.0, 45.4, 0.0], [19.4, 2.4, 15.4], s.secondary); // shoulder band
-    b(m, [0.0, 38.0, 7.3], [14.0, 5.0, 1.0], DARK); // visor frame
-}
-
-/// The visor glass in the maker's glow: a slit, as the Quiet Detail wears.
-fn slit(m: &mut Mesh, col: V3, w: f32) {
-    b(m, [0.0, 38.0, 7.9], [w, 2.4, 0.6], glow(col));
-}
-
-/// A rectangle of dots (a die face, a dot array, rivets).
-fn dots(m: &mut Mesh, c: V3, nx: usize, nz: usize, gap: f32, size: f32, col: V3) {
-    for i in 0..nx {
-        for j in 0..nz {
-            let (x, y) = (c[0] + (i as f32 - (nx as f32 - 1.0) * 0.5) * gap, c[1] + (j as f32 - (nz as f32 - 1.0) * 0.5) * gap);
-            b(m, [x, y, c[2]], [size, size, 0.5], col);
+    b(m, [0.0, 23.0, 0.0], [20.0, 38.0, 15.0], s.suit);
+    b(m, [0.0, 7.0, 0.0], [21.4, 3.0, 16.4], s.secondary); // belt band
+    b(m, [0.0, 41.0, 0.0], [21.4, 2.4, 16.4], s.secondary); // shoulder band
+    // the window: wide, with a smile (the style guide: a wide window is friendly, a slit is not)
+    b(m, [0.0, 31.5, 7.8], [17.0, 12.5, 1.0], s.primary); // frame in the maker's colour
+    b(m, [0.0, 31.5, 8.3], [15.0, 10.5, 0.6], GLASS);
+    for sx in [-1.0f32, 1.0] {
+        b(m, [sx * 3.4, 33.2, 8.8], [2.2, 3.4, 0.5], EYE);
+        b(m, [sx * 3.4 + 0.5, 34.2, 9.1], [0.8, 0.8, 0.4], [1.0, 1.0, 1.0]); // a spark in each eye
+    }
+    for k in 0..5 {
+        let x = -3.6 + k as f32 * 1.8;
+        b(m, [x, 28.6 + (x.abs() / 3.6) * 0.9, 8.8], [1.4, 0.8, 0.5], EYE); // the smile
+    }
+    // the name tag: a white card with the maker's block letter
+    b(m, [-5.8, 20.5, 7.8], [7.4, 9.6, 0.5], CARD);
+    let rows = glyph_rows(BRANDS[s.brand % 7].3);
+    for (r, bits) in rows.iter().enumerate() {
+        for col in 0..5 {
+            if bits & (1 << (4 - col)) != 0 {
+                b(m, [-5.8 + (col as f32 - 2.0) * 0.85, 20.5 + (3.0 - r as f32) * 0.95, 8.2], [0.8, 0.9, 0.4], scale(s.primary, 0.75));
+            }
         }
     }
+    // the sample case at their feet (they have a case, not a handshake)
+    b(m, [15.5, 4.0, 1.0], [10.0, 8.0, 3.4], s.primary);
+    b(m, [15.5, 4.0, 1.0], [10.2, 1.2, 3.6], s.secondary);
+    b(m, [15.5, 9.0, 1.0], [4.0, 1.4, 1.0], scale(s.secondary, 0.6)); // handle
+    b(m, [15.5, 5.2, 2.9], [1.8, 1.4, 0.5], s.accessory); // clasp
 }
 
 /// One rep, by `scenery::BRANDS` id (0..7).
@@ -93,180 +111,73 @@ pub fn build_rep(brand: usize) -> Mesh {
     m.place([0.0; 3], 0.0);
     body(&mut m, &s);
     let (p, sec, acc) = (s.primary, s.secondary, s.accessory);
+    let tie = [3.8f32, 20.5, 7.9];
     match s.brand {
-        // Farsight: the sniper. A white and cyan suit with a red fin and a long scope.
+        // Farsight: a clean white visor cap with a lens badge and a small red fin.
         0 => {
-            slit(&mut m, p, 6.0); // a short slit: the monocle does the looking
-            let lens = [-4.5, 38.0, 8.0];
-            for k in 0..10 {
-                let a = k as f32 * std::f32::consts::TAU / 10.0;
-                b(&mut m, [lens[0] + a.cos() * 4.2, lens[1] + a.sin() * 4.2, lens[2]], [1.3, 1.3, 1.0], scale(p, 0.9)); // the ring
-            }
-            b(&mut m, [lens[0], lens[1], lens[2] - 0.2], [5.0, 5.0, 0.8], glow(p)); // the lens
-            b(&mut m, [lens[0], lens[1], lens[2] + 0.4], [1.8, 1.8, 0.8], [0.9, 0.97, 1.0]);
-            b(&mut m, [0.0, 49.0, -3.0], [1.4, 9.0, 8.0], acc); // the head fin
-            b(&mut m, [0.0, 55.0, -5.0], [1.2, 5.0, 4.0], acc);
-            b(&mut m, [0.0, 47.8, 0.0], [17.0, 1.2, 13.0], sec); // a white cap
-            for sx in [-1.0f32, 1.0] {
-                b(&mut m, [sx * 9.7, 38.0, 0.0], [0.8, 9.0, 12.0], sec); // white shoulder stripes
-                b(&mut m, [sx * 9.7, 31.0, 0.0], [0.8, 3.0, 12.0], p);
-            }
-            for k in 0..3 {
-                b(&mut m, [0.0, 26.0, 7.3], [2.0 + 5.0 * k as f32, 2.0 + 5.0 * k as f32, 0.4 + 0.1 * k as f32], if k % 2 == 0 { p } else { sec }); // concentric rings on the chest (stacked squares)
-            }
-            b(&mut m, [0.0, 21.0, 7.4], [4.0, 1.6, 0.5], acc); // the tie plate: a red bar
-            b(&mut m, [4.0, 30.0, -9.0], [2.4, 40.0, 2.4], sec); // the scope tube on the back
-            for y in [14.0f32, 28.0, 42.0] {
-                b(&mut m, [4.0, y, -9.0], [3.2, 2.0, 3.2], p);
-            }
-            b(&mut m, [4.0, 51.5, -9.0], [3.6, 3.0, 3.6], acc);
+            b(&mut m, [0.0, TOP + 1.5, 0.0], [18.0, 3.0, 13.6], sec);
+            b(&mut m, [0.0, TOP + 0.7, 8.0], [14.0, 0.8, 5.0], p); // the peak
+            b(&mut m, [0.0, TOP + 2.0, 6.9], [3.4, 3.0, 0.5], glow(p)); // the lens badge
+            b(&mut m, [0.0, TOP + 6.0, -3.0], [1.2, 6.0, 5.0], acc); // the fin
+            b(&mut m, [tie[0], tie[1], tie[2]], [3.2, 3.2, 0.5], acc); // a red lens tie pin
+            b(&mut m, [tie[0], tie[1], tie[2] + 0.3], [1.2, 1.2, 0.4], [1.0, 1.0, 1.0]);
         }
-        // Aegis: the operator. Olive and steel, hazard amber, plate carrier, a low railed helmet.
+        // Aegis: a steel skullcap with a gold rim and a small plume; a shield tie pin (the bots wear the whole armour).
         1 => {
-            slit(&mut m, p, 11.0);
-            m.frustum([0.0, 46.6, 0.0], [9.6, 7.6], [8.0, 6.2], 5.0, 0.0, sec); // helmet
-            b(&mut m, [0.0, 52.2, 0.0], [3.0, 1.0, 11.0], DARK); // top rail
-            b(&mut m, [0.0, 49.6, 7.4], [8.0, 2.2, 1.4], DARK); // night-vision mount
-            b(&mut m, [0.0, 49.6, 8.4], [4.0, 1.6, 0.8], glow(p));
-            for sx in [-1.0f32, 1.0] {
-                b(&mut m, [sx * 11.4, 43.0, 0.0], [5.0, 3.4, 12.0], p); // shoulder plates
-                b(&mut m, [sx * 11.4, 40.6, 0.0], [5.0, 1.4, 12.0], sec);
-            }
-            b(&mut m, [0.0, 30.0, 7.4], [15.0, 15.0, 1.0], sec); // plate carrier
-            dots(&mut m, [0.0, 33.0, 7.95], 3, 2, 4.2, 2.6, scale(p, 0.8)); // hex-grid plates
-            for sx in [-4.5f32, 0.0, 4.5] {
-                b(&mut m, [sx, 24.0, 8.0], [3.6, 3.4, 1.4], DARK); // pouches
-            }
-            b(&mut m, [0.0, 21.0, 7.6], [7.0, 1.4, 0.5], acc); // the tie plate: an amber stencil bar
-            for k in 0..9 {
-                b(&mut m, [-8.0 + k as f32 * 2.0, 7.0, 7.8], [1.2, 3.1, 0.5], if k % 2 == 0 { acc } else { BLACK }); // hazard stencil on the belt band
-            }
-            b(&mut m, [-6.0, 55.0, -5.0], [0.8, 12.0, 0.8], DARK); // radio antenna
-            b(&mut m, [-6.0, 61.4, -5.0], [1.6, 1.0, 1.6], acc);
+            m.frustum([0.0, TOP, 0.0], [9.0, 7.0], [7.4, 5.8], 4.0, 0.0, sec);
+            b(&mut m, [0.0, TOP + 0.6, 0.0], [19.2, 1.2, 14.8], acc); // the gold rim
+            b(&mut m, [0.0, TOP + 5.2, -1.0], [2.0, 2.4, 2.0], acc); // the plume
+            b(&mut m, [0.0, TOP + 7.0, -2.2], [2.0, 2.0, 2.0], acc);
+            b(&mut m, [tie[0], tie[1] + 0.6, tie[2]], [4.4, 2.2, 0.5], acc); // the shield pin: a taper of boxes
+            b(&mut m, [tie[0], tie[1] - 0.8, tie[2]], [3.4, 1.0, 0.5], acc);
+            b(&mut m, [tie[0], tie[1] - 1.7, tie[2]], [1.6, 0.9, 0.5], acc);
+            b(&mut m, [tie[0], tie[1] + 0.2, tie[2] + 0.3], [2.4, 2.2, 0.4], p);
         }
-        // Shadow Systems: the warlock. Tall pointed hat, moss cloak, a floating orb.
+        // Shadow Systems: a short pointed cap in violet with a bone band.
         2 => {
-            for sx in [-1.0f32, 1.0] {
-                b(&mut m, [sx * 3.2, 38.0, 7.9], [2.6, 2.6, 0.6], glow(p)); // two rune eyes instead of a slit
-            }
-            b(&mut m, [0.0, 47.0, 0.0], [27.0, 1.2, 22.0], p); // brim
-            m.frustum([0.0, 47.6, 0.0], [8.0, 6.5], [1.5, 1.5], 22.0, 0.0, p); // the cone
-            b(&mut m, [0.0, 49.5, 0.0], [16.4, 2.2, 13.4], acc); // bone band
-            b(&mut m, [2.5, 71.0, 0.0], [3.0, 3.5, 3.0], p); // the bent tip
-            b(&mut m, [0.0, 26.0, -8.2], [24.0, 40.0, 1.6], scale(sec, 0.22)); // the cloak: black-green, still a man in black
-            for k in 0..4 {
-                b(&mut m, [-9.0 + k as f32 * 6.0, 28.0, -9.1], [2.2, 34.0, 0.6], if k % 2 == 0 { scale(p, 0.8) } else { sec }); // violet and moss stripes
-            }
-            for sx in [-1.0f32, 1.0] {
-                b(&mut m, [sx * 11.0, 44.0, -3.0], [3.0, 8.0, 8.0], scale(sec, 0.6)); // the high collar
-            }
-            b(&mut m, [0.0, 23.0, 7.4], [5.0, 5.0, 0.5], acc); // the tie plate: a bone rune square
-            b(&mut m, [0.0, 23.0, 7.8], [2.4, 2.4, 0.4], p);
-            let orb = [15.0, 42.0, 5.0];
-            b(&mut m, orb, [5.0, 5.0, 5.0], glow(p)); // the familiar
-            for k in 0..8 {
-                let a = k as f32 * std::f32::consts::TAU / 8.0;
-                b(&mut m, [orb[0] + a.cos() * 5.5, orb[1], orb[2] + a.sin() * 5.5], [1.4, 1.0, 1.4], acc); // its bone ring
-            }
+            b(&mut m, [0.0, TOP + 0.5, 0.0], [17.0, 0.9, 13.6], p); // a tiny brim
+            m.frustum([0.0, TOP + 0.9, 0.0], [6.2, 5.0], [0.9, 0.9], 10.0, 0.0, p);
+            b(&mut m, [0.0, TOP + 2.2, 0.0], [12.6, 1.6, 10.2], acc); // the bone band
+            b(&mut m, [1.2, TOP + 11.2, 0.0], [1.8, 1.8, 1.8], p); // the tip, a little bent
+            b(&mut m, [tie[0], tie[1], tie[2]], [3.8, 3.8, 0.5], acc); // a rune pin
+            b(&mut m, [tie[0], tie[1], tie[2] + 0.3], [1.8, 1.8, 0.4], p);
         }
-        // Velocity Works: the marshal. Wide-brim hat, bolo tie, star, spurs.
+        // Velocity Works: a modest-brim tan hat with an orange band.
         3 => {
-            slit(&mut m, p, 12.0);
-            b(&mut m, [0.0, 47.0, 0.0], [32.0, 1.2, 26.0], sec); // the wide brim
-            m.frustum([0.0, 47.6, 0.0], [7.5, 6.0], [6.0, 5.0], 9.0, 0.0, sec); // the crown
-            b(&mut m, [0.0, 50.0, 0.0], [15.4, 2.2, 12.4], p); // orange hat band
-            b(&mut m, [0.0, 30.0, 7.5], [6.0, 6.0, 0.8], acc); // the bolo: a silver disc
-            b(&mut m, [0.0, 30.0, 8.0], [3.2, 3.2, 0.6], p);
-            for sx in [-1.2f32, 1.2] {
-                b(&mut m, [sx, 24.0, 7.6], [0.7, 8.0, 0.5], acc); // its cords
-            }
-            b(&mut m, [-6.0, 36.0, 7.6], [4.0, 1.2, 0.6], acc); // a star badge: a plus
-            b(&mut m, [-6.0, 36.0, 7.6], [1.2, 4.0, 0.6], acc);
-            b(&mut m, [-6.0, 36.0, 8.0], [1.6, 1.6, 0.5], p);
-            for k in 0..9 {
-                b(&mut m, [-8.0 + k as f32 * 2.0, 42.0, 7.6], [0.7, 3.0, 0.5], sec); // fringe on the chest yoke
-            }
-            b(&mut m, [0.0, 41.4, 7.6], [18.0, 0.9, 0.6], p);
-            for sx in [-1.0f32, 1.0] {
-                b(&mut m, [sx * 5.0, 3.0, -6.0], [1.0, 3.4, 3.4], acc); // spurs
-            }
+            b(&mut m, [0.0, TOP + 0.5, 0.0], [26.0, 0.9, 20.0], sec); // the brim
+            m.frustum([0.0, TOP + 0.9, 0.0], [6.8, 5.4], [5.6, 4.6], 5.5, 0.0, sec);
+            b(&mut m, [0.0, TOP + 2.3, 0.0], [14.0, 1.6, 11.4], p); // the band
+            b(&mut m, [tie[0], tie[1], tie[2]], [4.4, 4.4, 0.5], acc); // a silver bolo pin
+            b(&mut m, [tie[0], tie[1], tie[2] + 0.3], [2.2, 2.2, 0.4], p);
         }
-        // Keeneye: the croupier. A stepped deco hat with a radar dish, brass trim, a die for a tie pin.
+        // Keeneye Sensing: a brass-rimmed pillbox cap with a green gem; a die for a tie pin.
         4 => {
-            slit(&mut m, p, 11.0);
-            b(&mut m, [0.0, 47.0, 0.0], [22.0, 1.2, 18.0], sec);
-            for (k, (w, d)) in [(16.0f32, 12.0f32), (12.0, 9.0), (8.0, 6.0)].iter().enumerate() {
-                b(&mut m, [0.0, 49.5 + k as f32 * 3.2, 0.0], [*w, 3.0, *d], if k % 2 == 0 { BLACK } else { sec });
-            }
-            b(&mut m, [0.0, 57.5, 0.0], [1.2, 5.0, 1.2], sec); // the stem
-            b(&mut m, [0.0, 60.5, 0.0], [11.0, 1.0, 11.0], acc); // the radar dish
-            b(&mut m, [0.0, 61.3, 0.0], [4.0, 0.8, 4.0], glow(p));
-            b(&mut m, [0.0, 62.2, 4.5], [1.0, 2.0, 1.0], sec);
-            for sx in [-1.0f32, 1.0] {
-                b(&mut m, [sx * 10.6, 43.0, 0.0], [3.4, 2.4, 11.0], sec); // stepped deco shoulders
-                b(&mut m, [sx * 11.6, 45.0, 0.0], [2.0, 2.0, 11.0], sec);
-            }
-            b(&mut m, [0.0, 23.0, 7.4], [5.6, 5.6, 1.0], acc); // the tie pin: a die
-            dots(&mut m, [0.0, 23.0, 7.95], 2, 2, 2.4, 1.0, [0.8, 0.1, 0.1]);
-            b(&mut m, [0.0, 23.0, 7.95], [1.0, 1.0, 0.5], [0.8, 0.1, 0.1]);
-            dots(&mut m, [0.0, 31.0, 7.4], 4, 4, 3.0, 1.1, scale(p, 0.85)); // a dot array on the chest
-            for (sx, yaw) in [(-1.0f32, 0.5f32), (1.0, -0.4)] {
-                m.cuboid_yaw([sx * 14.5, 28.0 + sx * 3.0, 4.0], [4.6, 4.6, 4.6], yaw, acc); // dice floating at his sides
-                m.cuboid_yaw([sx * 14.5, 30.4 + sx * 3.0, 4.0], [1.2, 0.4, 1.2], yaw, [0.8, 0.1, 0.1]);
+            b(&mut m, [0.0, TOP + 0.5, 0.0], [18.0, 0.9, 14.0], sec); // the brass rim
+            b(&mut m, [0.0, TOP + 2.2, 0.0], [15.0, 2.6, 11.0], [0.14, 0.14, 0.17]);
+            b(&mut m, [0.0, TOP + 4.4, 0.0], [10.0, 1.8, 7.5], sec); // a step on top
+            b(&mut m, [0.0, TOP + 2.2, 5.7], [2.0, 1.4, 0.6], glow(p)); // the gem
+            b(&mut m, [tie[0], tie[1], tie[2]], [4.4, 4.4, 0.5], acc); // the die
+            for (dx, dy) in [(-1.2f32, 1.2f32), (1.2, 1.2), (0.0, 0.0), (-1.2, -1.2), (1.2, -1.2)] {
+                b(&mut m, [tie[0] + dx, tie[1] + dy, tie[2] + 0.3], [0.8, 0.8, 0.4], [0.8, 0.1, 0.1]);
             }
         }
-        // Prime Circuits: the foreman. Hard hat, hi-vis vest, hazard belt, tool belt.
+        // Prime Circuits: a low yellow hard hat with a small lamp.
         5 => {
-            slit(&mut m, [1.0, 0.95, 0.8], 11.0);
-            m.frustum([0.0, 46.6, 0.0], [10.0, 8.0], [7.6, 6.2], 6.0, 0.0, p); // the hard hat
-            b(&mut m, [0.0, 53.2, 0.0], [2.4, 1.0, 10.0], scale(p, 0.8)); // ridge
-            b(&mut m, [0.0, 47.8, 8.4], [15.0, 1.0, 5.0], p); // front brim
-            b(&mut m, [0.0, 51.0, 8.0], [3.4, 2.4, 1.6], glow([1.0, 0.95, 0.75])); // the lamp
-            for sx in [-1.0f32, 1.0] {
-                b(&mut m, [sx * 3.4, 44.2, 7.6], [4.2, 2.0, 1.2], acc); // goggles pushed up
-            }
-            b(&mut m, [0.0, 30.0, 7.4], [17.0, 19.0, 1.0], p); // the vest
-            for sx in [-4.2f32, 4.2] {
-                b(&mut m, [sx, 30.0, 7.95], [1.6, 19.0, 0.5], acc); // reflective stripes
-            }
-            b(&mut m, [0.0, 21.0, 8.0], [17.0, 1.4, 0.5], acc);
-            b(&mut m, [0.0, 38.0, 8.0], [17.0, 1.4, 0.5], acc);
-            for k in 0..9 {
-                b(&mut m, [-8.0 + k as f32 * 2.0, 7.0, 7.9], [2.0, 3.1, 0.5], if k % 2 == 0 { p } else { sec }); // a wide hazard belt
-            }
-            dots(&mut m, [0.0, 45.4, 7.8], 9, 1, 2.0, 0.9, acc); // rivets on the shoulder band
-            for sx in [-1.0f32, 1.0] {
-                b(&mut m, [sx * 9.8, 14.0, 1.0], [2.6, 10.0, 4.0], sec); // the tool belt hangs at the sides
-                b(&mut m, [sx * 9.8, 19.6, 1.0], [1.4, 2.0, 1.4], acc);
-            }
-            for (x, y, w, h) in [(-6.0f32, 14.0, 5.0, 0.6), (-3.6, 16.2, 0.6, 4.4), (3.0, 12.0, 5.0, 0.6), (5.4, 14.2, 0.6, 4.4)] {
-                b(&mut m, [x, y, 7.95], [w, h, 0.4], scale(sec, 1.5)); // circuit traces
-            }
-            b(&mut m, [0.0, 17.0, 8.0], [3.0, 3.0, 0.5], acc); // the tie plate: a white square
+            m.frustum([0.0, TOP, 0.0], [9.4, 7.6], [7.4, 6.0], 4.5, 0.0, p);
+            b(&mut m, [0.0, TOP + 0.5, 8.0], [15.0, 0.9, 4.5], p); // the front brim
+            b(&mut m, [0.0, TOP + 2.8, 7.4], [2.6, 1.8, 1.2], glow([1.0, 0.95, 0.75])); // the lamp
+            b(&mut m, [0.0, TOP + 4.9, 0.0], [2.2, 0.9, 9.0], scale(p, 0.8)); // the ridge
+            b(&mut m, [tie[0], tie[1], tie[2]], [4.4, 2.0, 0.5], acc); // a reflective bar
+            b(&mut m, [tie[0], tie[1], tie[2] + 0.3], [4.4, 0.7, 0.4], p);
         }
-        // Gridwork: the conductor. A gold crest, a white cape, rune lines, three orbiting shards.
+        // Gridwork Distribution: a red cap with a small crystal crest and a cyan gem; a rune line at the belt.
         _ => {
-            slit(&mut m, RUNE, 11.0);
-            m.frustum([0.0, 46.6, 1.0], [4.0, 3.0], [1.0, 1.0], 11.0, 0.0, acc); // the gold crest
-            b(&mut m, [0.0, 47.8, 3.4], [3.0, 3.0, 1.4], glow(RUNE)); // its gem
-            for sx in [-1.0f32, 1.0] {
-                b(&mut m, [sx * 4.0, 49.0, 0.0], [1.6, 6.0, 3.0], acc);
-                b(&mut m, [sx * 10.8, 43.5, 0.0], [4.0, 3.0, 12.0], acc); // gold epaulettes
-                b(&mut m, [sx * 9.2, 24.0, 3.0], [0.5, 30.0, 0.5], glow(RUNE)); // rune lines
-            }
-            b(&mut m, [0.0, 30.0, 7.4], [14.0, 0.5, 0.5], glow(RUNE));
-            b(&mut m, [0.0, 26.0, 7.4], [0.5, 8.0, 0.5], glow(RUNE));
-            b(&mut m, [0.0, 26.0, -8.2], [17.0, 34.0, 1.2], sec); // the cape
-            b(&mut m, [0.0, 9.5, -8.2], [17.4, 2.0, 1.4], p);
-            for sx in [-1.0f32, 1.0] {
-                b(&mut m, [sx * 8.4, 26.0, -8.2], [1.2, 34.0, 1.4], p);
-            }
-            b(&mut m, [0.0, 22.0, 7.4], [4.0, 4.0, 0.6], acc); // the tie plate: a gold hex-ish square
-            b(&mut m, [0.0, 22.0, 7.9], [2.0, 2.0, 0.5], p);
-            for (x, y, z, yaw) in [(13.0f32, 42.0, 5.0, 0.4f32), (-13.5, 35.0, 3.0, -0.7), (12.0, 27.0, 6.0, 1.0)] {
-                m.cuboid_yaw([x, y, z], [5.0, 1.0, 5.0], yaw, glow(RUNE)); // the shards
-                m.cuboid_yaw([x, y, z], [3.0, 1.4, 3.0], yaw, scale(p, 0.9));
-            }
+            b(&mut m, [0.0, TOP + 1.0, 0.0], [18.0, 2.0, 13.6], p);
+            m.frustum([0.0, TOP + 2.0, 0.5], [3.4, 2.6], [0.8, 0.8], 8.0, 0.0, acc); // the crystal crest
+            b(&mut m, [0.0, TOP + 3.0, 3.6], [2.0, 2.0, 1.0], glow(RUNE)); // the gem
+            b(&mut m, [0.0, 9.0, 7.9], [19.0, 0.5, 0.5], glow(RUNE)); // a rune line at the belt
+            b(&mut m, [tie[0], tie[1], tie[2]], [3.8, 3.8, 0.5], acc); // a gold pin
+            b(&mut m, [tie[0], tie[1], tie[2] + 0.3], [1.8, 1.8, 0.4], p);
         }
     }
     m
@@ -295,6 +206,22 @@ mod tests {
         (lo, hi)
     }
 
+    fn area_of(m: &Mesh, pick: impl Fn(V3) -> bool) -> (f32, f32) {
+        let (mut hit, mut all) = (0.0f32, 0.0f32);
+        for t in m.v.chunks(3) {
+            let (a, b, c) = (t[0].pos, t[1].pos, t[2].pos);
+            let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+            let cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+            let area = 0.5 * (cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]).sqrt();
+            all += area;
+            if pick(t[0].color) {
+                hit += area;
+            }
+        }
+        (hit, all)
+    }
+
     #[test]
     fn seven_reps_one_per_maker_parse_by_name_or_number() {
         let brands: Vec<usize> = (0..7).map(|i| style(i).brand).collect();
@@ -313,7 +240,7 @@ mod tests {
     }
 
     #[test]
-    fn every_rep_is_a_clean_cheap_figure_standing_on_the_floor() {
+    fn every_rep_is_a_clean_cheap_figure_standing_on_the_floor_not_towering() {
         for i in 0..7 {
             let m = build_rep(i);
             let (lo, hi) = bounds(&m);
@@ -321,30 +248,35 @@ mod tests {
             assert!(m.v.iter().all(|v| v.pos.iter().chain(v.normal.iter()).chain(v.color.iter()).all(|c| c.is_finite())), "{}", style(i).class);
             assert!(m.v.len() < 12_000, "{}: {} vertices", style(i).class, m.v.len());
             assert!(lo[1].abs() < 0.01, "{} stands on y = 0, not {}", style(i).class, lo[1]);
-            assert!(hi[1] > 50.0 && hi[1] < 75.0, "{} is {} tall: taller than Frank's 42, still a person-sized prop", style(i).class, hi[1]);
-            assert!(hi[0].max(-lo[0]) < 22.0 && hi[2].max(-lo[2]) < 14.0, "{} fits a counter spot: x {:?} z {:?}", style(i).class, (lo[0], hi[0]), (lo[2], hi[2]));
+            assert!(hi[1] > 46.0 && hi[1] < 58.0, "{} is {} tall: a little taller than Frank (42), nothing like a looming figure", style(i).class, hi[1]);
+            assert!(hi[0].max(-lo[0]) < 24.0 && hi[2].max(-lo[2]) < 14.0, "{} fits a counter spot: x {:?} z {:?}", style(i).class, (lo[0], hi[0]), (lo[2], hi[2]));
         }
     }
 
+    /// The brief: salespeople, not mobsters. A wide window with eyes and a smile, a suit in the maker's colour (never black), a name tag, a case.
     #[test]
-    fn they_are_men_in_black_with_a_glowing_visor() {
+    fn they_read_as_friendly_salespeople_not_heavies() {
         for i in 0..7 {
-            let m = build_rep(i);
-            // by surface area, not vertex count: many small trim boxes would otherwise outweigh the big black bell
-            let (mut black, mut all) = (0.0f32, 0.0f32);
-            for t in m.v.chunks(3) {
-                let (a, b, c) = (t[0].pos, t[1].pos, t[2].pos);
-                let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-                let w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-                let cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-                let area = 0.5 * (cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]).sqrt();
-                all += area;
-                if lum(t[0].color) < 0.12 {
-                    black += area;
-                }
-            }
-            assert!(black / all > 0.3, "{}: only {:.0} percent of its surface is black", style(i).class, black / all * 100.0);
-            assert!(m.v.iter().any(|v| v.color.iter().cloned().fold(0.0, f32::max) > 1.0), "{} has no glow (the visor)", style(i).class);
+            let (s, m) = (style(i), build_rep(i));
+            // the suit is a deep shade of the maker's colour, not black
+            assert!(lum(s.suit) > 0.08, "{}: the suit is nearly black ({:?})", s.class, s.suit);
+            let (suit_area, all) = area_of(&m, |c| dist(c, s.suit) < 0.02);
+            assert!(suit_area / all > 0.3, "{}: only {:.0} percent of it is suit", s.class, suit_area / all * 100.0);
+            let (black_area, _) = area_of(&m, |c| lum(c) < 0.06);
+            assert!(black_area / all < 0.12, "{}: {:.0} percent near-black reads as menacing", s.class, black_area / all * 100.0);
+            // a wide window, not a slit
+            let xs: Vec<f32> = m.v.iter().filter(|v| dist(v.color, GLASS) < 0.01 && v.pos[2] > 7.0).map(|v| v.pos[0]).collect();
+            let (gx0, gx1) = (xs.iter().cloned().fold(f32::MAX, f32::min), xs.iter().cloned().fold(f32::MIN, f32::max));
+            assert!(gx1 - gx0 > 13.0, "{}: the window is {} wide", s.class, gx1 - gx0);
+            // two eyes and a smile behind it
+            let eye_boxes = m.v.iter().filter(|v| dist(v.color, EYE) < 0.01).count() / 36;
+            assert!(eye_boxes >= 7, "{}: {eye_boxes} eye and smile boxes", s.class);
+            // a name tag with the maker's letter
+            assert!(m.v.iter().any(|v| dist(v.color, CARD) < 0.01), "{} has no name tag", s.class);
+            let glyph = m.v.iter().filter(|v| dist(v.color, scale(s.primary, 0.75)) < 0.01 && v.pos[1] > 14.0 && v.pos[1] < 27.0 && v.pos[0] < 0.0).count() / 36;
+            assert!(glyph >= 8, "{}: the letter on the tag is {glyph} boxes", s.class);
+            // a sample case at the feet, in the maker's colour
+            assert!(m.v.iter().any(|v| v.pos[0] > 12.0 && v.pos[1] < 9.0 && dist(v.color, s.primary) < 0.01), "{} has no case", s.class);
         }
     }
 
@@ -353,25 +285,23 @@ mod tests {
         let prims: Vec<V3> = BRANDS.iter().map(|b| b.1).collect();
         for i in 0..7 {
             let m = build_rep(i);
-            // count the vertices that are near each maker's wall-ad colour (also counting their glowing form)
             let mut counts = [0usize; 7];
             for v in &m.v {
                 let c = v.color;
                 let mx = c[0].max(c[1]).max(c[2]).max(0.01);
-                let c = if mx > 1.0 { [c[0] / mx, c[1] / mx, c[2] / mx] } else { c };
+                let cn = [c[0] / mx, c[1] / mx, c[2] / mx];
                 for (k, p) in prims.iter().enumerate() {
                     let pm = p[0].max(p[1]).max(p[2]);
                     let n = [p[0] / pm, p[1] / pm, p[2] / pm];
-                    let cn = [c[0] / c[0].max(c[1]).max(c[2]).max(0.01), c[1] / c[0].max(c[1]).max(c[2]).max(0.01), c[2] / c[0].max(c[1]).max(c[2]).max(0.01)];
-                    if lum(v.color.map(|x| x.min(1.0))) > 0.25 && dist(cn, n) < 0.18 {
+                    if dist(cn, n) < 0.18 {
                         counts[k] += 1;
                     }
                 }
             }
             let best = (0..7).max_by_key(|k| counts[*k]).unwrap();
-            // Farsight's cyan and Gridwork's cyan rune glow share a hue; each still has its own maker's colour in front
             assert!(counts[i] > 0, "{} carries no {} at all: {counts:?}", style(i).class, BRANDS[i].0);
-            assert!(best == i || (i == 6 && best == 0) || (i == 0 && best == 6), "{}: the most present maker colour is {} not {}: {counts:?}", style(i).class, BRANDS[best].0, BRANDS[i].0);
+            // the suit is the maker's hue, so the maker's own colour is the most present (Farsight's and Gridwork's cyan share a hue family only in the glow)
+            assert!(best == i, "{}: the most present maker colour is {} not {}: {counts:?}", style(i).class, BRANDS[best].0, BRANDS[i].0);
         }
     }
 
@@ -390,20 +320,20 @@ mod tests {
     }
 
     #[test]
-    fn the_silhouettes_differ_too_so_they_read_in_black_and_white() {
-        let sig: Vec<[f32; 4]> = (0..7)
+    fn the_headgear_silhouettes_differ_so_they_read_in_black_and_white() {
+        // the sample case sets the overall width, so compare what sits above the shoulders: the top, the width and the depth of the hat
+        let sig: Vec<[f32; 3]> = (0..7)
             .map(|i| {
-                let (lo, hi) = bounds(&build_rep(i));
-                [hi[1], hi[0].max(-lo[0]), hi[2].max(-lo[2]), build_rep(i).v.len() as f32 / 36.0]
+                let hat: Vec<_> = build_rep(i).v.into_iter().filter(|v| v.pos[1] > TOP + 0.3).collect();
+                let f = |k: usize| hat.iter().map(|v| v.pos[k].abs()).fold(0.0f32, f32::max);
+                [hat.iter().map(|v| v.pos[1]).fold(0.0f32, f32::max), f(0), f(2)]
             })
             .collect();
         for a in 0..7 {
             for c in (a + 1)..7 {
-                let tall = (sig[a][0] - sig[c][0]).abs() > 1.5;
-                let wide = (sig[a][1] - sig[c][1]).abs() > 1.5 || (sig[a][2] - sig[c][2]).abs() > 1.5;
-                let boxes = (sig[a][3] - sig[c][3]).abs() > 6.0;
-                assert!(tall || wide, "{} and {} share a silhouette ({:?} vs {:?})", style(a).class, style(c).class, sig[a], sig[c]);
-                assert!(boxes || tall || wide);
+                let tall = (sig[a][0] - sig[c][0]).abs() > 1.0;
+                let wide = (sig[a][1] - sig[c][1]).abs() > 1.0 || (sig[a][2] - sig[c][2]).abs() > 1.0;
+                assert!(tall || wide, "{} and {} share a hat silhouette ({:?} vs {:?})", style(a).class, style(c).class, sig[a], sig[c]);
             }
         }
     }

@@ -50,3 +50,7 @@ Today the hex shapes come from G's generator (`valid_hexes` per slot: torsos 18-
 3. Which shapes to keep, and should shape be a per-part garage choice or a whole-bot choice? (Now: whole-bot.)
 4. Should enemy roles each get a shape (sniper = skirmisher, brawler = brawler, ...)? The role chassis table in the plan is the same idea.
 5. Heads are the weakest part: ornaments only. A proper helmet per shape (a mono-eye visor, a skull face) needs a few more cells and a face emitter.
+
+
+## Aegis Knight (2026-11-21)
+`--shape aegis`: the first maker body kit. Pauldron level 3 (a second tier and a rim), a heater shield on the left arm (`Style::shield`), a closed helm with a crest and a curling plume (`HeadKind::Helm`), long legs, silver-blue, royal blue and gold. It keeps every invariant test (one solid piece, arms clear of the legs, topple by a single hit) on all six stock builds. Picture: `review/shapes/aegis_knight.png`.

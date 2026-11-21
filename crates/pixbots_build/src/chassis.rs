@@ -36,8 +36,10 @@ pub struct Style {
     pub leg_stretch: i32,
     /// Extra cubes between the legs and the hips' centre line (a wider stance).
     pub stance: i32,
-    /// Shoulder armour: 0 none, 1 a cap over each shoulder, 2 a cap plus a flange outward.
+    /// Shoulder armour: 0 none, 1 a cap over each shoulder, 2 a cap plus a flange outward, 3 layered knightly pauldrons (a second tier and a rim).
     pub pauldron: i32,
+    /// A heater shield on the left arm: a plate of armour outboard of the upper arm, rimmed and bossed in the accent colour.
+    pub shield: bool,
     pub head: HeadKind,
     pub palette: Palette,
     pub look: Look,
@@ -55,6 +57,8 @@ pub enum HeadKind {
     Dome,
     /// The head one cube wider each side (a blocky helm).
     Wide,
+    /// A closed knight's helm: a cap over the whole head, a crest running brow to nape, and a plume curling up at the back.
+    Helm,
 }
 
 /// How the cubes are dressed.
@@ -83,7 +87,7 @@ impl Palette {
 
 impl Style {
     pub fn standard() -> Style {
-        Style { hip_rise: 1, torso_core: 1, fill_limbs: true, shoulder_top: true, chest: true, pelvis: true, leg_stretch: 2, stance: 0, pauldron: 0, head: HeadKind::Plain, palette: Palette::STEEL, look: Look::Plain }
+        Style { hip_rise: 1, torso_core: 1, fill_limbs: true, shoulder_top: true, chest: true, pelvis: true, leg_stretch: 2, stance: 0, pauldron: 0, shield: false, head: HeadKind::Plain, palette: Palette::STEEL, look: Look::Plain }
     }
 }
 

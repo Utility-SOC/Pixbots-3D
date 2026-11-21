@@ -4,7 +4,7 @@ The seven are G's existing sponsor brands (`Pixbots-G/scripts/core/BrandRegistry
 
 | Maker | G specialism | Chassis look (archetype) | Colours and motif | Front / hint |
 |---|---|---|---|---|
-| Aegis Dynamics | defensive | tactical military contractor: bolt-on armour, stencilled serials, flat panels | olive, grey, hazard stencils; hexagon grid | "A Meridian Holdings company" |
+| Aegis Dynamics | defensive | **storybook knights (decided 2026-11-21; Knights of Justice-style cartoon armour, broadly)**: layered gold-trimmed pauldrons, a plumed closed helm, a heater shield, long legs. Built: `--shape aegis`. (The earlier tactical-contractor idea is dropped for the chassis; its hazard stencils and hex grid can live on the wall ads.) | silver-blue, royal blue, gold; hexagon grid | "A Meridian Holdings company" |
 | Velocity Works | mobility | western mecha: angular, big shoulder launchers, long strides | hazard orange and steel; chevrons | Lowell and Vance Logistics owns 30% |
 | Farsight Optics | sniper | real-robot mecha: white, blue and red, a visor and a head fin, slim | white and blue with red accent; concentric rings | sells lenses to the Concordat |
 | Shadow Systems | cloak | **high fantasy**: robes, staffs, hats and pauldrons of bark and bone; wizards and treants (see below) | violet, moss green and bone; diagonal stripes | a "foundation" for youth sport |
@@ -29,7 +29,7 @@ The seven are G's existing sponsor brands (`Pixbots-G/scripts/core/BrandRegistry
 Names stay as G has them (vibes); change freely. Chassis kits for each are a later block (needs the garage editor).
 
 ## Hints from reps
-(Each maker's rep is built: see `WORLD_STYLE.md`, "The makers' reps".)
+(Each maker's rep is built as a friendly salesperson: see `WORLD_STYLE.md`, "The makers' reps". Reps are understated; the bots, through their body kits, are where each maker's drama goes.)
 Makers send sales reps to the shop at waves 90 and 120. A rep is friendly and polished and lets slip a little too much (or says it on purpose). Reps never explain. Frank handles them with extreme politeness.
 
 ## Currencies (decided)
