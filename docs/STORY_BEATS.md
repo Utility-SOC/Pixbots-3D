@@ -38,13 +38,13 @@ Tiers: **full** = a short cinematic (at most 40 s, skippable) at an act door; **
 | 75 | full | cinematic | The Badge | The cat knocks a laminated badge off the top shelf: a Prime Circuits logo, 'Telemetry Division', a face too small to read. Frank takes it back and says it is from another life. | 4 | What he did there. |
 | 80 | mini | radio | Fair Play Notice | League rules now 'share match data across sponsor networks for fairness'. | 4 | That fairness is the cover story. |
 | 85 | mini | telemetry | Copycat | A rival bot uses an arrangement you invented three waves ago. Frank raises the note: 'Funny, that one's yours.' | 4 | That the enemies learn from the player. |
-| 90 | mini | prop | The Browser | A tall dark bell comes in, buys nothing, and reads the tile boxes for a very long time. | 4 | Who he reports to. |
+| 90 | mini | rep | The Rep | A maker's sales rep visits with a gift box of free tiles and a very smooth manner. They ask which builds you favour, and mention 'we already know' before correcting to 'we're always listening'. | 4 | What the rep is collecting for. |
 | 95 | mini | sticky | Frank Mutters | A note in Frank's handwriting: 'Kids fight better when they think nobody's learning from them.' The next day it's gone. | 5 | Who is learning. |
 | 100 | full | cinematic | The Ledger of the Trainer | The Trainer shows you a chart of how the waves changed this season. The curve of enemy builds lines up with your own build history. Frank switches it off at the wall, politely. | 5 | What the Trainer is trained for. |
 | 105 | mini | radio | Tender Notice | A procurement notice on the radio: the Concordat seeks 'adaptive systems for unattended operations.' | 5 | Unattended operations of what. |
 | 110 | mini | window | All Shuttered | Every shop on the street is shuttered. Only the league banner is lit. | 5 | - |
 | 115 | mini | telemetry | The Loop | A partial ownership diagram on a tile box: arrows between makers lead back to the same trust. | 5 | The trust's purpose. |
-| 120 | mini | prop | Fewer Chairs | The waiting stools are stacked. Fewer kids come in. Frank has repainted his bell a plain grey. | 5 | Where the kids went. |
+| 120 | mini | rep | Fewer Chairs | A different maker's rep stands among stacked stools and says the league has 'moved some pilots to the next programme'. The seat that was Silas's is empty. Frank repaints his bell a plain grey. | 5 | Where the kids went. |
 | 125 | full | cinematic | The Contract | A maker offers you a formal sponsorship contract. Frank reads the fine print aloud in a flat voice: all telemetry assigned, all builds licensed. You choose. | 5 | What the data is for. |
 | 130 | mini | radio | Graduation Placement | The radio announces 'placement through Concordat Youth Services for graduating pilots.' | 6 | Placement into what. |
 | 135 | mini | telemetry | Your Own Name | An enemy bot carries a tile you named yourself. The name is in the telemetry log. | 6 | - |

@@ -17,3 +17,20 @@ The seven are G's existing sponsor brands (`Pixbots-G/scripts/core/BrandRegistry
 - Mix and match is allowed: each maker's parts can be earned and combined. Cosmetic only, except armour kits (those will live on the heat layer, later).
 - The player's starter bot carries stock fairings and a stock body kit of the chosen maker. Extra kits drop rarely or come from the marketplace. Paint is bought in pots from prize money (a body shop, with the paint shop as a subset, unlocks at wave 20).
 - No real brands, no real mecha names. The archetypes are genres (tactical, real-robot, super-robot, western, industrial, deco, kaiju), not copies.
+
+## Roles (decided: each maker builds toward a job, seven archetypes, names by vibes)
+- **Aegis Dynamics (tactical military contractor):** shield and plating bots, escorts and wall-of-armour builds.
+- **Velocity Works (western mecha):** fast skirmishers and brawlers with shoulder launchers.
+- **Farsight Optics (real-robot mecha):** snipers, long barrels, aim assists.
+- **Shadow Systems (organic kaiju-tech):** cloaked ambushers, stealth swarms.
+- **Keeneye Sensing (retro-futurist deco):** AWACS-style command bots and subunits: spotting, target painting, drones that expire, the leader of a squad that sees for everyone.
+- **Prime Circuits (industrial):** efficiency and logistics bots: reactors, capacitors, repair rigs.
+- **Gridwork Distribution (super robot):** power bots: huge single shots, a signature finisher, "more magic than technology".
+Names stay as G has them (vibes); change freely. Chassis kits for each are a later block (needs the garage editor).
+
+## Hints from reps
+Makers send sales reps to the shop at waves 90 and 120. A rep is friendly and polished and lets slip a little too much (or says it on purpose). Reps never explain. Frank handles them with extreme politeness.
+
+## Currencies (decided)
+- **Money** (prize money): one currency for paint, body kits and fairings, the component shop, the black market and marketplace.
+- **Scrap:** a second currency for component and tile upgrades (and G's salvage loop). Trash auto-converts to Scrap; Scrap is never spent in shops.
