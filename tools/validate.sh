@@ -5,7 +5,7 @@
 #   7 garage editor (a scripted edit session runs, saves and reloads; the panel draws),
 #   9 packets (the packet fight renders with a charge meter; spicy enemies hit harder; all six tiers parse),
 #   10 Major Tom provoked (a hostile cat swats or pounces and slams),
-#   11 characters (the reps, Frank and Major Tom render on the plain stage and as cutscene actors),
+#   11 characters (the reps, Frank and Major Tom render on the plain stage and as cutscene actors; every story scene plays),
 #   12 body kits (all eight render on the bot, an unknown name is harmless, a fight with kitted bots renders),
 #   13 shop shelves (the vendors' bays are the default shop room, render at stock 0 and 1 and differ, a bad --stock spec is harmless),
 #   8 War Room (a learning run plans and learns, learned.json saves and reloads, the panel draws, a broken file is kept aside).
@@ -89,6 +89,13 @@ for k in 0 1 2 3 4 5 6 7 8 9 10; do
   sd=$(convert /tmp/validate_shots/char$k.ppm -crop 520x699+423+0 -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
   if echo "$r" | grep -q "err=0" && awk "BEGIN{exit !($sd > 0.03)}"; then ok "character $k renders (stddev $sd)"; else bad "character $k ($r, stddev $sd)"; fi
 done
+# every story cinematic (30 beats: 22 hand-written scenes and the 8 reps' 24 scene files) plays to a shot without a GL or parse error
+nscene=0; badscene=0
+for f in config/cutscenes/story_*.json config/cutscenes/rep_*_*.json; do
+  nscene=$((nscene+1))
+  timeout 60 target/release/pixbots --cutscene "$f" --cutscene-at 6 --shot /tmp/validate_shots/scene.ppm --warmup 3 --mute 2>&1 | grep -q "err=0" || { badscene=$((badscene+1)); echo "   scene failed: $f"; }
+done
+[ "$badscene" = 0 ] && ok "all $nscene story scenes render" || bad "$badscene of $nscene story scenes failed"
 timeout 60 target/release/pixbots --cutscene config/cutscenes/reps_lineup.json --cutscene-at 2 --shot /tmp/validate_shots/reps_scene.ppm --warmup 5 --mute 2>&1 | grep -q "err=0" && ok "the reps work as cutscene actors" || bad "reps lineup cutscene"
 step "12 body kits (one per maker, smooth shells over the voxel bot)"
 for k in aegis farsight velocity keeneye prime shadow gridwork heartwood; do

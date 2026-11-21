@@ -18,7 +18,7 @@ Working draft for your review. The beat-by-beat table is `docs/STORY_BEATS.md` (
 - **The Trainer.** The shop's coaching AI (already in G). Cheerful, helpful, and the thing the data feeds. It does not know it is bad.
 - **The Quiet Detail.** Tall, dark, visored bells from the Concordat Procurement Office. They inspect and watch; they are polite. Never threatening on screen.
 - **The eight makers** (G's seven plus Heartwood Biologics, the elves-and-ents maker). See `docs/CORPS.md`.
-- **Regulars.** G already has Silas, Arthur and others (`config/cutscenes/shop_*.json`). They become the kids whose seats empty late in the arc (wave 120) without anyone saying why.
+- **Regulars.** G already has Silas, Arthur and others (`config/cutscenes/shop_*.json`); the scenes use G's named competitors. They become the kids whose seats empty late in the arc (wave 120) without anyone saying why: Silas, who opened the black market at wave 30, is the first to be "moving up" (wave 115).
 
 ## The reveal ladder (hint level per act)
 1. Bells and no arms as normal life (act one).
@@ -29,7 +29,7 @@ Working draft for your review. The beat-by-beat table is `docs/STORY_BEATS.md` (
 6. What the leagues are for, and the graduates' placement; the player lays the evidence out (act six). Stop at the question.
 
 ## Pacing and delivery
-- Every five waves something is available (30 beats). Six are short cinematics at act doors (25, 50, 75, 100, 125, 150), at most 40 seconds, skippable with a click. The rest take at most 10 seconds each and cost no extra input.
+- Every fifth wave is a cinematic (30 beats, decided 2026-11-21): six at the act doors (25, 50, 75, 100, 125, 150) and 24 scenes of 20 to 40 seconds between them, all skippable with a click: parents, bracket set-ups, Silas and the black market, tutorials, and one visit from each maker's rep. See `docs/STORY_SCENES.md`.
 - A beat queues when its wave is cleared and plays when you next leave the garage. Skipping the garage, dying or sprinting past loses nothing.
 - Between beats the world drifts: the window sky follows the act, the era weight of the terrain shifts with wave (more worn), the shop props change.
 - Difficulty is a sawtooth, not a ramp: build up, a boss every fifth wave, a breather wave with a story beat and a house rule that changes the problem. The story is the breather's reward.
@@ -38,7 +38,7 @@ Working draft for your review. The beat-by-beat table is `docs/STORY_BEATS.md` (
 The eight corporations are G's seven brands plus Heartwood Biologics (added 2026-11-21). You pick one at the start for your starter bot's look and a signature tile, and G's wave-125 sponsorship becomes a formal contract (the beat at 125).
 
 ## Decided since
-- **Players discover most of it themselves.** Frank slips sometimes (a half-sentence he corrects, tagged `slip`, at most one per act, 8 lines in `config/story/beats.json`). Maker reps visit (waves 90 and 120) and hint, on purpose or by accident.
+- **Players discover most of it themselves.** Frank slips sometimes (a half-sentence he corrects, tagged `slip`, at most one per act, 8 lines in `config/story/beats.json`). Each maker's rep visits once (waves 40, 65, 70, 80, 90, 110, 120, 130), each with their own mood and their own quasi-protection squeeze (`docs/STORY_SCENES.md`), and hints on purpose or by accident.
 - **Currencies:** one money (prize money, paint, body kits, component shop, black market, marketplace) and one Scrap (component and tile upgrades).
 - **Eight archetypes, one per maker** (`docs/CORPS.md`): tactical, western mecha, real-robot (snipers), kaiju-tech (stealth), deco (AWACS and subunits), industrial (power and repair), super-robot (big finishers), fantasy nature (Heartwood: elves and ents, regrowth). Names by vibes.
 - **Arc one ends at wave 150 on a question.** The story continues past 150; no conclusion is written.
