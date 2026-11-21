@@ -163,7 +163,8 @@
     "Smog's early this year.",
     "Come back tomorrow. Bring a plan."
    ],
-   "max_seconds": 40
+   "max_seconds": 40,
+   "slip": true
   },
   {
    "wave": 30,
@@ -289,7 +290,8 @@
     "Cat. Cat! Give me that.",
     "That's from another life."
    ],
-   "max_seconds": 40
+   "max_seconds": 40,
+   "slip": true
   },
   {
    "wave": 80,
@@ -320,12 +322,14 @@
   {
    "wave": 90,
    "tier": "mini",
-   "channel": "prop",
-   "title": "The Browser",
-   "summary": "A tall dark bell comes in, buys nothing, and reads the tile boxes for a very long time.",
+   "channel": "rep",
+   "title": "The Rep",
+   "summary": "A maker's sales rep visits with a gift box of free tiles and a very smooth manner. They ask which builds you favour, and mention 'we already know' before correcting to 'we're always listening'.",
    "hint_level": 4,
-   "withheld": "Who he reports to.",
-   "lines": [],
+   "withheld": "What the rep is collecting for.",
+   "lines": [
+    "Love what you're doing with the hex layouts. We're always listening."
+   ],
    "max_seconds": 10
   },
   {
@@ -337,7 +341,8 @@
    "hint_level": 5,
    "withheld": "Who is learning.",
    "lines": [],
-   "max_seconds": 10
+   "max_seconds": 10,
+   "slip": true
   },
   {
    "wave": 100,
@@ -391,12 +396,14 @@
   {
    "wave": 120,
    "tier": "mini",
-   "channel": "prop",
+   "channel": "rep",
    "title": "Fewer Chairs",
-   "summary": "The waiting stools are stacked. Fewer kids come in. Frank has repainted his bell a plain grey.",
+   "summary": "A different maker's rep stands among stacked stools and says the league has 'moved some pilots to the next programme'. The seat that was Silas's is empty. Frank repaints his bell a plain grey.",
    "hint_level": 5,
    "withheld": "Where the kids went.",
-   "lines": [],
+   "lines": [
+    "Programme's going great. Some of the kids moved up."
+   ],
    "max_seconds": 10
   },
   {
@@ -457,7 +464,8 @@
    "hint_level": 6,
    "withheld": "",
    "lines": [],
-   "max_seconds": 10
+   "max_seconds": 10,
+   "slip": true
   },
   {
    "wave": 150,
@@ -481,5 +489,27 @@
   "first_wave": 1,
   "last_wave": 150,
   "note": "Arc 1 closes at wave 150 on a question, not a conclusion. The world and cast continue in later arcs (waves 151+); nothing here is a final answer."
+ },
+ "channels": {
+  "sticky": "a note on the board",
+  "radio": "league radio or announcements",
+  "prop": "a changed prop in the shop",
+  "telemetry": "tile box fine print or a data note",
+  "window": "what the shop window shows",
+  "rep": "a maker's sales rep visits and lets a hint slip (they hint on purpose or by accident, never explain)",
+  "cinematic": "a short skippable scene at an act door"
+ },
+ "frank_slips": {
+  "note": "Frank says a little too much, then corrects himself. The tip engine gets a 'slip' tag, at most one slip per act, never repeating, never explaining. The player is meant to catch them.",
+  "lines": [
+   "When I was upstairs-- when I was in sales, we called that 'coverage'.",
+   "Those tiles log everything. Everything's logged. Anyway, nice build.",
+   "Don't look at the sky. I mean, don't leave your window on.",
+   "Years ago somebody asked me why all our returns looked the same. I said coincidence. Heh.",
+   "Seven makers. Seven. Right. Seven logos.",
+   "The shop's clean. Cleaner than out-- than most shops.",
+   "I used to read these numbers for a living. Please don't ask which ones.",
+   "If a rep asks who told you, say the cat did."
+  ]
  }
 }
