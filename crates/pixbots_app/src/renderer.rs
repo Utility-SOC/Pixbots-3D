@@ -328,6 +328,7 @@ pub struct Renderer {
     /// The scrolling ad tape: its text, mesh and length (None until the story turns the boards on).
     ticker: RefCell<Option<(String, Option<StaticMesh>, f32)>>,
     ticker_text: RefCell<Option<String>>,
+    cat_mesh: RefCell<Option<Option<StaticMesh>>>,
     cut: RefCell<Option<CutsceneFrame>>,
     /// The garage inspector: what the crosshair is over (title, detail), or None.
     inspector: RefCell<Option<(String, String)>>,
@@ -422,6 +423,7 @@ impl Renderer {
                 terrain_mesh: RefCell::new(None),
                 ticker: RefCell::new(None),
                 ticker_text: RefCell::new(None),
+                cat_mesh: RefCell::new(None),
                 cut: RefCell::new(None),
                 inspector: RefCell::new(None),
                 garage_cursor: Cell::new(None),
@@ -478,6 +480,50 @@ impl Renderer {
             unsafe {
                 gl.delete_vertex_array(old.vao);
                 gl.delete_buffer(old._vbo);
+            }
+        }
+    }
+
+    /// Major Tom's visit: the landing shadow and a warning ring while he falls, the cat himself, and the swipe arc before a swipe lands.
+    fn draw_cat(&self, gl: &glow::Context, snap: &Snapshot) {
+        let Some(cat) = snap.cat else { return };
+        if self.cat_mesh.borrow().is_none() {
+            *self.cat_mesh.borrow_mut() = Some(self.upload_static(gl, &scenery::build_major_tom()).ok().flatten());
+        }
+        use pixbots_sim::cat::{Phase, LANDING_RADIUS, SWIPE_RADIUS, TELEGRAPH_SECONDS, LEAVE_SECONDS};
+        let ring = |this: &Self, r: f32, col: [f32; 3], pulse: f32| {
+            for k in 0..28 {
+                let a = k as f32 * std::f32::consts::TAU / 28.0;
+                let m = Mat4::from_translation(Vec3::new(cat.pos[0] + a.cos() * r, 0.4, cat.pos[1] + a.sin() * r)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(2.4, 0.5 + pulse, r * 0.23));
+                unsafe { this.draw_box(gl, m, col, 3) };
+            }
+        };
+        let mut y = 0.0;
+        let mut x_off = 0.0;
+        match cat.phase {
+            Phase::Telegraph => {
+                let k = (cat.t / TELEGRAPH_SECONDS).clamp(0.0, 1.0);
+                // a dark shadow disc that sharpens, and a red ring that tightens onto the landing circle
+                unsafe { self.draw_box(gl, Mat4::from_translation(Vec3::new(cat.pos[0], 0.25, cat.pos[1])) * Mat4::from_scale(Vec3::new(LANDING_RADIUS * 1.8, 0.3, LANDING_RADIUS * 1.8)), [0.18 - 0.1 * k, 0.12, 0.12], 3) };
+                ring(self, LANDING_RADIUS, [1.0, 0.25 + 0.5 * (cat.t * 8.0).sin().abs(), 0.2], 0.3);
+                y = 400.0 * (1.0 - k) * (1.0 - k); // he drops in from above
+            }
+            Phase::Sitting => {
+                let w = cat.swipe_warning();
+                if w > 0.0 {
+                    ring(self, SWIPE_RADIUS * (0.4 + 0.6 * w), [1.0, 0.7, 0.15], 0.2);
+                }
+            }
+            Phase::Leaving => x_off = (cat.t / LEAVE_SECONDS) * 150.0,
+        }
+        if let Some(Some(mesh)) = self.cat_mesh.borrow().as_ref() {
+            unsafe {
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &(Mat4::from_translation(Vec3::new(cat.pos[0] + x_off, y, cat.pos[1])) * Mat4::from_scale(Vec3::splat(1.0))).to_cols_array());
+                gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+                gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+                gl.bind_vertex_array(Some(mesh.vao));
+                gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+                gl.bind_vertex_array(Some(self.vao));
             }
         }
     }
@@ -922,6 +968,7 @@ impl Renderer {
             }
             let _ = room;
             self.draw_ticker(gl, snap, eye, snap.tick as f32 / pixbots_sim::TICK_HZ as f32);
+            self.draw_cat(gl, snap);
 
             // The bots: the real hex-block meshes, each at its own pose (legs with the leg yaw, everything else with the torso yaw); wrecks dark.
             let bot_cull2 = (VIEW_DISTANCE + 40.0) * (VIEW_DISTANCE + 40.0);

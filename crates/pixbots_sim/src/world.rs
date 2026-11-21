@@ -189,6 +189,9 @@ pub struct Snapshot {
     /// The terrain pieces and a counter that changes when the set changes (a piece broke), for the renderer.
     pub terrain: Vec<Piece>,
     pub terrain_gen: u32,
+    /// Major Tom's visit, if one is on, and this tick's events (thump, swipe, petted).
+    pub cat: Option<crate::cat::Cat>,
+    pub cat_events: Vec<crate::cat::CatEvent>,
     /// Loot lying on the table, and what was picked up this tick (an event, for toasts).
     pub pickups: Vec<Pickup>,
     pub picked: Vec<LootDrop>,
@@ -261,6 +264,10 @@ pub struct World {
     /// False on the plain pillar table: skips every per-tick terrain query (speed, hazards, spawners).
     terrain_active: bool,
     difficulty: Difficulty,
+    /// Major Tom: whether visits are enabled, the visit in progress, and this tick's events.
+    cat_enabled: bool,
+    cat: Option<crate::cat::Cat>,
+    cat_events: Vec<crate::cat::CatEvent>,
     /// Cap on the enemy hit point multiplier (1.0 = no scaling).
     hp_cap: f32,
     ai: Vec<Option<AiParams>>,
@@ -306,7 +313,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Normal, hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Normal, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -368,6 +375,18 @@ impl World {
         }
         self.director.wave += 1;
         self.director.phase = Phase::Fighting;
+        self.cat = None;
+        if crate::cat::visits(self.cat_enabled, self.director.wave, self.difficulty, self.rng.stream("event")) {
+            let r = self.rng.stream("event");
+            let mut at = self.layout.random_spot(r);
+            for _ in 0..10 {
+                if at[0].hypot(at[1]) > 120.0 {
+                    break;
+                }
+                at = self.layout.random_spot(r);
+            }
+            self.cat = Some(crate::cat::Cat::arriving(at));
+        }
         // a house rule for this wave (wave 1 is always plain); drawn from its own seeded stream so replays agree
         self.director.rule = if self.director.wave <= 1 { TableRule::Plain } else { TableRule::ALL[self.rng.stream("rule").below(TableRule::ALL.len() as u32) as usize] };
         self.mechs.truncate(1);
@@ -466,6 +485,55 @@ impl World {
                 i += 1;
             }
         }
+    }
+
+    /// Allow Major Tom's table visits (the story turns this on; multiplayer leaves it off unless the host enables it).
+    pub fn set_cat_enabled(&mut self, on: bool) {
+        self.cat_enabled = on;
+        if !on {
+            self.cat = None;
+        }
+    }
+
+    /// Debug aid: have Major Tom land at (x, z) now.
+    pub fn debug_cat_visit(&mut self, at: [f32; 2], skip_seconds: f32) {
+        let mut cat = crate::cat::Cat::arriving(at);
+        let mut t = 0.0;
+        while t < skip_seconds {
+            cat.step(DT, None); // skip ahead for screenshots (events are not applied)
+            t += DT;
+        }
+        self.cat = Some(cat);
+    }
+
+    /// Roll a visit for a new wave, and advance a visit in progress (shoves bots caught by a thump or swipe; a reward for petting).
+    fn step_cat(&mut self) {
+        use crate::cat::{knock, CatEvent};
+        let Some(mut cat) = self.cat else { return };
+        let player = if self.mechs[0].dead { None } else { Some([self.mechs[0].pos[0], self.mechs[0].pos[2]]) };
+        let (events, over) = cat.step(DT, player);
+        for e in &events {
+            match *e {
+                CatEvent::Thump { pos, radius } | CatEvent::Swipe { pos, radius } => {
+                    for m in self.mechs.iter_mut().filter(|m| !m.dead) {
+                        if let Some(k) = knock(pos, radius, [m.pos[0], m.pos[2]]) {
+                            m.vel[0] += k[0];
+                            m.vel[1] += k[1];
+                        }
+                    }
+                }
+                CatEvent::Petted => {
+                    // a lucky find: one tile of Uncommon or better, dropped beside the player
+                    let r = self.rng.stream("loot");
+                    let kind = crate::loot::TILE_TYPES[r.below(crate::loot::TILE_TYPES.len() as u32) as usize];
+                    let rarity = crate::loot::UNCOMMON + r.below(3) as u8;
+                    let at = self.mechs[0].pos;
+                    self.pickups.push(Pickup { pos: [at[0] + 12.0, 0.0, at[2]], drop: LootDrop::Tile(LootTile::new(kind, rarity)), age: 0.0 });
+                }
+            }
+        }
+        self.cat_events.extend(events);
+        self.cat = if over { None } else { Some(cat) };
     }
 
     /// Choose a difficulty tier. Wave sizes follow the tier at once; enemy hit points scale with the wave up to `hp_cap` (1.0 disables it).
@@ -707,6 +775,7 @@ impl World {
         self.blasts.clear();
         self.hits.clear();
         self.picked.clear();
+        self.cat_events.clear();
         self.detached.clear();
         for h in self.fire_held.iter_mut() {
             *h = false;
@@ -758,6 +827,7 @@ impl World {
         if self.terrain_active {
             self.step_terrain();
         }
+        self.step_cat();
         self.tick += 1;
     }
 
@@ -1267,7 +1337,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32) }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32) }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -1325,6 +1395,12 @@ impl World {
         h.u32(self.director.phase as u32);
         h.u32(self.director.rule as u32);
         self.terrain.hash_into(&mut h);
+        if let Some(c) = &self.cat {
+            h.f32(c.pos[0]);
+            h.f32(c.pos[1]);
+            h.f32(c.t);
+            h.u32(c.phase as u32);
+        }
         if self.difficulty != Difficulty::Normal || self.hp_cap != 1.0 {
             h.u32(self.difficulty as u32);
             h.f32(self.hp_cap);
@@ -2013,6 +2089,65 @@ mod tests {
             assert!(a.1 >= 1, "{family:?}: four waves of kills dropped no loot at all");
             assert!(a.2 >= 1 || matches!(family, Family::Aftermath | Family::Crash), "{family:?}: a nest never released a swarm bot in 40 simulated seconds");
         }
+    }
+
+    #[test]
+    fn major_tom_shoves_bots_never_hurts_them_pays_for_a_pet_and_is_off_by_default() {
+        let mut w = World::new(5, 1);
+        w.set_body(0, &block_spec());
+        w.mechs[0].pos = [300.0, 0.0, 0.0];
+        let (hp0, pos0) = (w.body(0).unwrap().integrity(), w.mechs[0].pos);
+        w.debug_cat_visit([280.0, 0.0], 0.0);
+        let mut thump = false;
+        let mut moved = 0.0f32;
+        for _ in 0..(60 * 3) {
+            w.tick(&[]);
+            thump |= w.snapshot().cat_events.iter().any(|e| matches!(e, crate::cat::CatEvent::Thump { .. }));
+            moved = moved.max((w.mechs[0].pos[0] - pos0[0]).abs());
+        }
+        assert!(thump, "he landed after the warning");
+        assert!(moved > 15.0, "the thump shoved the player: {moved}");
+        assert_eq!(w.body(0).unwrap().integrity(), hp0, "a shove is never damage");
+        // standing beside him pays a lucky find once
+        w.mechs[0].pos = [275.0, 0.0, 0.0];
+        for _ in 0..(60 * 6) {
+            w.tick(&[]);
+        }
+        assert!(w.snapshot().pickups.iter().any(|p| p.drop.rarity() >= crate::loot::UNCOMMON), "petting dropped a find");
+        // visits never start while disabled, and a disabled world has no cat
+        let mut off = game_world();
+        off.set_difficulty(Difficulty::WhyWouldYou, 1.0);
+        off.director.wave = 80;
+        let mut seq = 0;
+        for _ in 0..30 {
+            press_confirm(&mut off, &mut seq);
+            assert!(off.cat.is_none());
+            for m in off.mechs.iter_mut().skip(1) {
+                m.dead = true;
+            }
+            seq += 1;
+            off.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        }
+        // enabled: over many late waves at the top tier he turns up now and then, and only from wave 75
+        let mut on = game_world();
+        on.set_difficulty(Difficulty::WhyWouldYou, 1.0);
+        on.set_cat_enabled(true);
+        let (mut early, mut late) = (0, 0);
+        let mut seq = 0;
+        for wave in 1..=120u32 {
+            on.director.wave = wave - 1;
+            press_confirm(&mut on, &mut seq);
+            if on.cat.is_some() {
+                if wave < 75 { early += 1 } else { late += 1 }
+            }
+            for m in on.mechs.iter_mut().skip(1) {
+                m.dead = true;
+            }
+            seq += 1;
+            on.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        }
+        assert_eq!(early, 0);
+        assert!(late >= 3, "{late} visits over 46 late waves at the top tier");
     }
 
     #[test]
