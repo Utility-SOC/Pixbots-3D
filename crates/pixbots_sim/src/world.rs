@@ -11,6 +11,7 @@ use crate::weapons::{Blast, Field, WeaponKind, VORTEX_LIFE, VORTEX_PULL, VORTEX_
 use crate::projectile::{env_hit, ray_distance, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_SPEED, SHOT_TTL};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
+use pixbots_director::{EnemyRecord, Tactic, WavePlan, WaveTelemetry};
 
 pub const TICK_HZ: u32 = 60;
 pub const DT: f32 = 1.0 / TICK_HZ as f32;
@@ -296,6 +297,14 @@ pub struct World {
     impacts: Vec<[f32; 3]>,
     /// Last sequence number applied per player, for ordering checks.
     last_seq: Vec<u32>,
+    /// The next wave's plan (set by the director between waves; consumed when the wave starts). None = the classic random wave.
+    plan: Option<WavePlan>,
+    /// What the current wave measured, and whether it is finished and unread. Counted at damage events, never hashed.
+    tel: WaveTelemetry,
+    tel_ready: bool,
+    tel_start: u32,
+    /// Ticks a bot still waits before it moves (a synchronized strike's late starters), by mech index.
+    hold: Vec<u32>,
 }
 
 /// Weighted chase of `angle` toward `aim`: velocity-limited, acceleration-limited, braking early so it settles without overshoot.
@@ -330,7 +339,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Normal, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Normal, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new() }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -431,14 +440,24 @@ impl World {
         p.integrity = 1.0;
         p.revision += 1;
         let player_pos = self.mechs[0].pos;
+        // a fresh page of telemetry for this wave (counted at damage events; never hashed)
+        self.tel = WaveTelemetry { wave: self.director.wave, player_ehp: self.bodies[0].as_ref().map_or(0.0, |b| b.max_hp()), ..Default::default() };
+        self.tel_ready = false;
+        self.tel_start = self.tick;
+        self.hold.clear();
         let templates = self.director.templates.clone();
         if templates.is_empty() {
+            self.plan = None;
             return;
         }
         let count = self.director.fixed_enemies.unwrap_or_else(|| self.difficulty.enemies_in_wave(self.director.wave));
         // enemy hit points grow with the wave at this tier, up to the cap (until the garage editor lets the player's own power grow, the cap
         // keeps waves winnable; the default tier has the cap at 1, so the default game is unchanged)
         let hp_mult = self.difficulty.wave_hp_multiplier(self.director.wave).min(self.hp_cap);
+        if let Some(plan) = self.plan.take() {
+            self.spawn_plan(&plan, &templates, hp_mult, player_pos);
+            return;
+        }
         for _ in 0..count {
             let r = self.rng.stream("spawn");
             let k = r.below(templates.len() as u32) as usize;
@@ -454,6 +473,7 @@ impl World {
             }
             let yaw = (player_pos[0] - spot[0]).atan2(spot[1] - player_pos[2]); // face the player: forward is (sin yaw, -cos yaw)
             let t = &templates[k];
+            let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * hp_mult.max(1.0);
             if hp_mult > 1.001 {
                 let mut spec = t.spec.clone();
                 for c in spec.cubes.iter_mut() {
@@ -462,6 +482,96 @@ impl World {
                 self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
             } else {
                 self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
+            }
+            self.tel.enemies.push(EnemyRecord { template: k as u16, hp, ..Default::default() });
+        }
+    }
+
+    /// Spawn a wave from a director's plan. Each tactic is spawn geometry and arrival timing; the bots' own AI does the rest.
+    /// Bearings in the plan are relative to the way the player's torso faces now. A spot must be open ground and far from the player, else it falls
+    /// back to a random open spot (the same rule the classic spawn uses), so a plan can never wedge a bot into a piece of terrain.
+    fn spawn_plan(&mut self, plan: &WavePlan, templates: &[EnemyTemplate], hp_mult: f32, player_pos: [f32; 3]) {
+        let yaw0 = self.mechs[0].torso_yaw;
+        // (mech index, distance to the player, top speed) of the bots of each synchronized strike, to time their arrival
+        let mut sync: Vec<(usize, f32, f32)> = Vec::new();
+        for (si, sq) in plan.squads.iter().enumerate() {
+            let k = (sq.template as usize).min(templates.len() - 1);
+            let t = &templates[k];
+            let n = sq.count.max(1) as usize;
+            for m in 0..n {
+                let r = self.rng.stream("spawn");
+                let jitter = (r.next_f32() - 0.5) * sq.spread / 160.0;
+                let rel = match sq.tactic {
+                    Tactic::Swarm => sq.bearing + jitter,
+                    Tactic::Pincer => sq.bearing + if m % 2 == 0 { 0.0 } else { std::f32::consts::PI } + jitter,
+                    Tactic::SyncStrike => sq.bearing + std::f32::consts::TAU * m as f32 / n as f32,
+                };
+                let a = yaw0 + rel;
+                let dist = 250.0 + r.next_f32() * 60.0;
+                let c = self.layout.clamp(player_pos[0] + a.sin() * dist, player_pos[2] - a.cos() * dist);
+                let mut spot = self.layout.clamp(c[0] + (r.next_f32() - 0.5) * sq.spread * 2.0, c[1] + (r.next_f32() - 0.5) * sq.spread * 2.0);
+                for _ in 0..24 {
+                    let (gx, gz) = self.nav.cell_of(spot[0], spot[1]);
+                    if (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]) > 200.0 && !self.nav.is_solid(gx, gz) {
+                        break;
+                    }
+                    spot = self.layout.random_spot(r);
+                }
+                let yaw = (player_pos[0] - spot[0]).atan2(spot[1] - player_pos[2]);
+                let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * hp_mult.max(1.0);
+                let mut spec = t.spec.clone();
+                if hp_mult > 1.001 {
+                    for c in spec.cubes.iter_mut() {
+                        c.hp *= hp_mult;
+                    }
+                }
+                let j = self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
+                self.tel.enemies.push(EnemyRecord { template: k as u16, squad: si as u8, tactic: sq.tactic as u8, hp, ..Default::default() });
+                if sq.tactic == Tactic::SyncStrike {
+                    sync.push((j, (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]), (MAX_SPEED * t.mobility.speed).max(1.0)));
+                }
+            }
+        }
+        // a synchronized strike arrives together: the nearer bots wait for the farthest one (at most 8 seconds)
+        if let Some(latest) = sync.iter().map(|(_, d, v)| d / v).fold(None, |a: Option<f32>, x| Some(a.map_or(x, |b| b.max(x)))) {
+            self.hold.resize(self.mechs.len(), 0);
+            for (j, d, v) in sync {
+                self.hold[j] = (((latest - d / v) * 60.0).max(0.0) as u32).min(480);
+            }
+        }
+    }
+
+    /// Give the next wave a plan (from the director). It is used once, when the wave starts; with none, waves are the classic random ones.
+    pub fn set_wave_plan(&mut self, plan: Option<WavePlan>) {
+        self.plan = plan;
+    }
+
+    pub fn pending_plan(&self) -> Option<&WavePlan> {
+        self.plan.as_ref()
+    }
+
+    /// What the wave that just ended measured. Returned once per wave, after it is cleared or the player is destroyed.
+    pub fn take_telemetry(&mut self) -> Option<WaveTelemetry> {
+        if self.tel_ready {
+            self.tel_ready = false;
+            Some(self.tel.clone())
+        } else {
+            None
+        }
+    }
+
+    /// Count damage at the moment it is dealt: what the player dealt by weapon (and credit for the last hit on each bot), what the player took and
+    /// from whom. Plain additions, no random draws, never hashed.
+    fn note_damage(&mut self, owner: usize, target: usize, kind: u8, amount: f32) {
+        if owner == 0 && target >= 1 {
+            self.tel.dmg_by_weapon[(kind as usize).min(3)] += amount;
+            if let Some(r) = self.tel.enemies.get_mut(target - 1) {
+                r.last_hit = kind.min(3);
+            }
+        } else if target == 0 && owner >= 1 {
+            self.tel.taken += amount;
+            if let Some(r) = self.tel.enemies.get_mut(owner - 1) {
+                r.dealt += amount;
             }
         }
     }
@@ -734,16 +844,31 @@ impl World {
                 for j in 1..self.mechs.len() {
                     if self.mechs[j].dead && !self.scored[j] && self.mechs[j].team != self.mechs[0].team && self.mechs[j].kind != SWARM_KIND {
                         self.scored[j] = true;
+                        if let Some(r) = self.tel.enemies.get_mut(j - 1) {
+                            r.killed = true;
+                            self.tel.kills_by_weapon[r.last_hit as usize] += 1;
+                        }
                         self.director.kills += 1;
                         self.director.score = award_kill(self.director.score, self.director.wave);
                         self.shed_loot(j);
                     }
                 }
+                for j in 1..self.mechs.len() {
+                    if !self.mechs[j].dead {
+                        if let Some(r) = self.tel.enemies.get_mut(j - 1) {
+                            r.alive_ticks += 1;
+                        }
+                    }
+                }
                 if self.mechs[0].dead {
                     self.director.phase = Phase::GameOver;
+                    self.tel.ticks = self.tick - self.tel_start;
+                    self.tel_ready = true;
                 } else if self.mechs.len() > 1 && self.enemies_left() == 0 {
                     self.director.score = award_wave(self.director.score, self.director.wave);
                     self.director.phase = Phase::Cleared;
+                    self.tel.ticks = self.tick - self.tel_start;
+                    self.tel_ready = true;
                 }
             }
         }
@@ -808,6 +933,10 @@ impl World {
         for i in 0..n {
             if let Some(p) = self.ai[i] {
                 if self.mechs[i].dead {
+                    continue;
+                }
+                if self.hold.get(i).copied().unwrap_or(0) > 0 {
+                    self.hold[i] -= 1; // a synchronized strike's early arrival waits for the rest
                     continue;
                 }
                 if self.tick % 20 == (i as u32 * 7) % 20 {
@@ -1155,6 +1284,7 @@ impl World {
             WeaponKind::Kinetic => match on {
                 Some((j, ci)) => {
                     let damage = self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage) * self.rule_mult(owner);
+                    self.note_damage(owner, j, 0, damage);
                     let dmg = self.bodies[j].as_mut().map(|b| b.damage(ci, damage)).unwrap_or_default();
                     self.after_damage(j, pos, dmg, true);
                 }
@@ -1195,6 +1325,7 @@ impl World {
         }
         for (j, group, idx, d) in hits {
             let dmg = st.damage * (1.0 - (1.0 - st.edge) * (d / st.radius).clamp(0.0, 1.0)) * self.rule_mult(owner);
+            self.note_damage(owner, j, kind as u8, dmg);
             let cell = self.bodies[j].as_ref().map(|b| b.cube_cell(idx).1).unwrap_or([0, 0, 0]);
             let m = self.mechs[j];
             let (s, c) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
@@ -1234,6 +1365,7 @@ impl World {
                     if let Some((ci, t)) = self.sweep_bot(j, f.pos, centre) {
                         let at = [f.pos[0] + (centre[0] - f.pos[0]) * t, f.pos[1] + (centre[1] - f.pos[1]) * t, f.pos[2] + (centre[2] - f.pos[2]) * t];
                         let dmg = WeaponKind::Vortex.stats().damage * (0.5 + 0.5 * fall) * self.rule_mult(f.owner as usize);
+                        self.note_damage(f.owner as usize, j, 1, dmg);
                         let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, dmg)).unwrap_or_default();
                         self.after_damage(j, at, dm, true);
                     }
@@ -1423,6 +1555,15 @@ impl World {
             h.f32(c.pos[1]);
             h.f32(c.t);
             h.u32(c.phase as u32);
+        }
+        if let Some(p) = &self.plan {
+            h.u32(p.squads.len() as u32);
+            for q in &p.squads {
+                h.u32(q.template as u32);
+                h.u32(q.count as u32);
+                h.u32(q.tactic as u32);
+                h.f32(q.bearing);
+            }
         }
         if self.difficulty != Difficulty::Normal || self.hp_cap != 1.0 {
             h.u32(self.difficulty as u32);
@@ -2695,6 +2836,120 @@ mod tests {
         w.mechs[e].toppled = false;
         let hit = w.sweep_bot(e, [rest[0], rest[1], rest[2] + 0.05], rest).expect("at rest it is at rest");
         assert_eq!(w.body(e).unwrap().cube_cell(hit.0).1, [-2, 2, 0]);
+    }
+
+    fn plan_world(seed: u64) -> World {
+        let mut w = World::new(seed, 1);
+        w.set_body(0, &block_spec());
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], boss: false }]);
+        w
+    }
+
+    fn plan_of(squads: Vec<pixbots_director::SquadPlan>) -> WavePlan {
+        WavePlan { wave: 1, squads }
+    }
+
+    fn squad(count: u8, tactic: Tactic, bearing: f32) -> pixbots_director::SquadPlan {
+        pixbots_director::SquadPlan { template: 0, count, tactic, bearing, spread: 14.0 }
+    }
+
+    #[test]
+    fn a_wave_plan_spawns_exactly_what_it_says_on_open_ground_and_is_used_once() {
+        let positions = |seed| {
+            let mut w = plan_world(seed);
+            w.set_wave_plan(Some(plan_of(vec![squad(3, Tactic::Swarm, 0.0), squad(2, Tactic::Pincer, 1.0)])));
+            let mut seq = 0;
+            press_confirm(&mut w, &mut seq);
+            assert_eq!(w.mechs().len(), 6, "the player and exactly the five planned bots");
+            assert!(w.pending_plan().is_none(), "a plan is used once");
+            for m in w.mechs().iter().skip(1) {
+                assert!((m.pos[0] - w.mechs()[0].pos[0]).hypot(m.pos[2] - w.mechs()[0].pos[2]) > 200.0, "spawned too close: {:?}", m.pos);
+                let (gx, gz) = w.nav.cell_of(m.pos[0], m.pos[2]);
+                assert!(!w.nav.is_solid(gx, gz));
+            }
+            let tactics: Vec<u8> = w.tel.enemies.iter().map(|e| e.tactic).collect();
+            assert_eq!(tactics, vec![0, 0, 0, 1, 1], "the telemetry knows each bot's squad tactic");
+            assert_eq!(w.tel.enemies.iter().map(|e| e.squad).collect::<Vec<_>>(), vec![0, 0, 0, 1, 1]);
+            w.mechs().iter().skip(1).map(|m| m.pos).collect::<Vec<_>>()
+        };
+        assert_eq!(positions(5), positions(5), "the same plan and seed give the same wave");
+        assert_ne!(positions(5), positions(6), "a different seed scatters differently");
+        // without a plan the classic wave is what spawns
+        let mut c = plan_world(5);
+        let mut seq = 0;
+        press_confirm(&mut c, &mut seq);
+        assert_eq!(c.mechs().len(), 1 + c.difficulty.enemies_in_wave(1));
+    }
+
+    #[test]
+    fn a_pincer_comes_from_both_sides_and_a_strike_arrives_together() {
+        let mut w = plan_world(9);
+        w.set_wave_plan(Some(plan_of(vec![squad(6, Tactic::Pincer, 0.0)])));
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        let p = w.mechs()[0].pos;
+        let ahead = w.mechs().iter().skip(1).filter(|m| m.pos[2] < p[2]).count(); // forward is -z at yaw 0
+        assert!(ahead >= 1 && ahead <= 5, "a pincer has bots on both sides of the player: {ahead} of 6 ahead");
+
+        let mut s = plan_world(9);
+        s.set_wave_plan(Some(plan_of(vec![squad(5, Tactic::SyncStrike, 0.0)])));
+        press_confirm(&mut s, &mut seq);
+        let holds: Vec<u32> = (1..s.mechs().len()).map(|j| s.hold.get(j).copied().unwrap_or(0)).collect();
+        assert!(holds.iter().any(|h| *h == 0), "the farthest bot starts at once: {holds:?}");
+        assert!(holds.iter().all(|h| *h <= 480), "never more than 8 seconds: {holds:?}");
+        // a held bot really stays put
+        if let Some(j) = holds.iter().position(|h| *h > 30) {
+            let before = s.mechs()[j + 1].pos;
+            for _ in 0..20 {
+                seq += 1;
+                s.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+            }
+            assert_eq!(s.mechs()[j + 1].pos, before, "bot {} waited", j + 1);
+        }
+    }
+
+    #[test]
+    fn telemetry_counts_damage_each_way_credits_kills_and_comes_out_once_per_wave() {
+        let (w, _) = duel(25);
+        assert!(w.tel.taken > 0.0, "the enemy's shots on the player were counted: {}", w.tel.taken);
+        // a whole wave: bots are recorded, alive time accrues, and the finished page is handed over once
+        let mut w = plan_world(3);
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        assert!(w.take_telemetry().is_none(), "nothing to read while the wave is on");
+        for _ in 0..(60 * 5) {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        }
+        w.debug_kill_enemies();
+        for _ in 0..3 {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        }
+        let t = w.take_telemetry().expect("the cleared wave left a page");
+        assert_eq!(t.wave, 1);
+        assert_eq!(t.enemies.len(), 3);
+        assert!(t.enemies.iter().all(|e| e.alive_ticks >= 60 * 5 && e.killed && e.hp > 0.0), "{:?}", t.enemies);
+        assert_eq!(t.kills_by_weapon.iter().sum::<u32>(), 3, "every kill is credited to a weapon");
+        assert!(t.player_ehp > 0.0 && t.ticks >= 60 * 5);
+        assert!(w.take_telemetry().is_none(), "read once");
+    }
+
+    #[test]
+    fn plans_and_telemetry_do_not_touch_the_default_hash_but_a_pending_plan_is_folded_in() {
+        let mut a = plan_world(4);
+        let mut b = plan_world(4);
+        let mut seq = 0;
+        for w in [&mut a, &mut b] {
+            seq = 0;
+            press_confirm(w, &mut seq);
+        }
+        assert_eq!(a.state_hash(), b.state_hash());
+        b.set_wave_plan(Some(plan_of(vec![squad(2, Tactic::Swarm, 0.0)])));
+        assert_ne!(a.state_hash(), b.state_hash(), "a pending plan changes the future, so it is in the hash");
+        b.set_wave_plan(None);
+        assert_eq!(a.state_hash(), b.state_hash(), "and none is as if it never existed");
+        let _ = seq;
     }
 }
 

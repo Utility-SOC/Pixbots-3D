@@ -1,0 +1,479 @@
+//! The director: builds each wave's plan from what it has learned, and learns from each finished wave. All of it runs between waves (the learning
+//! budget is under 5 ms per wave); during a fight the sim only follows the plan.
+
+use crate::doctrine::{Doctrine, MAX_CUSTOM};
+use crate::model::{ModelUpdate, PlayerModel};
+use crate::plan::{SquadPlan, Tactic, WavePlan, TACTICS};
+use crate::pool::Pool;
+use crate::telemetry::WaveTelemetry;
+use serde::{Deserialize, Serialize};
+
+pub const LEARNED_VERSION: u32 = 1;
+/// A learned file bigger than this is refused (a real one is a few kilobytes).
+pub const MAX_LEARNED_BYTES: usize = 200_000;
+/// Wave size grows by this fraction per point of pressure (pressure is 0..4), so at most +20 percent.
+pub const COUNT_PER_PRESSURE: f32 = 0.05;
+
+/// What the director needs to know about the enemy kinds the sim can spawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TemplateInfo {
+    pub boss: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct WaveContext<'a> {
+    pub wave: u32,
+    /// The difficulty's enemy count for this wave, and the most the table can hold.
+    pub base_count: usize,
+    pub max_count: usize,
+    pub templates: &'a [TemplateInfo],
+    pub seed: u64,
+}
+
+/// What the director took from the last wave, for the War Room.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WaveReview {
+    pub wave: u32,
+    pub shifted: bool,
+    pub dominance: f32,
+    pub pressure: f32,
+    /// (template, tactic, this wave's fitness) for each combination that was fielded.
+    pub fielded: Vec<(u16, Tactic, f32)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Director {
+    pub version: u32,
+    pub model: PlayerModel,
+    pub pool: Pool,
+    /// Custom doctrines (imports); the built-in ones are not saved.
+    pub custom: Vec<Doctrine>,
+    /// The active doctrine by name.
+    pub active: String,
+    pub waves_seen: u32,
+    #[serde(skip)]
+    pub last_review: Option<WaveReview>,
+    #[serde(skip)]
+    pub last_plan: Option<WavePlan>,
+}
+
+impl Default for Director {
+    fn default() -> Self {
+        Self { version: LEARNED_VERSION, model: PlayerModel::default(), pool: Pool::default(), custom: Vec::new(), active: "Balanced".into(), waves_seen: 0, last_review: None, last_plan: None }
+    }
+}
+
+struct DirRng(u64);
+
+impl DirRng {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+    fn f32(&mut self) -> f32 {
+        ((self.next() >> 40) as f32) / 16_777_216.0
+    }
+    fn below(&mut self, n: usize) -> usize {
+        ((self.next() >> 32) as usize * n) >> 32
+    }
+    /// An index chosen in proportion to the weights (all zero falls back to uniform).
+    fn weighted(&mut self, w: &[f32]) -> usize {
+        let total: f32 = w.iter().sum();
+        if total <= 0.0 {
+            return self.below(w.len().max(1));
+        }
+        let mut x = self.f32() * total;
+        for (i, v) in w.iter().enumerate() {
+            if x < *v {
+                return i;
+            }
+            x -= v;
+        }
+        w.len() - 1
+    }
+}
+
+impl Director {
+    /// Every doctrine the player can pick: the four built in, then their imports.
+    pub fn doctrines(&self) -> Vec<Doctrine> {
+        let mut v = Doctrine::builtins();
+        v.extend(self.custom.iter().cloned());
+        v
+    }
+
+    pub fn active_doctrine(&self) -> Doctrine {
+        self.doctrines().into_iter().find(|d| d.name == self.active).unwrap_or_default()
+    }
+
+    /// Switch doctrine by index into `doctrines()`; false if there is no such one.
+    pub fn set_active(&mut self, index: usize) -> bool {
+        match self.doctrines().get(index) {
+            Some(d) => {
+                self.active = d.name.clone();
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Import a doctrine (clipboard JSON). Returns its index; refuses when the custom list is full or the name is taken.
+    pub fn import_doctrine(&mut self, json: &str) -> Result<usize, String> {
+        let d = Doctrine::import(json)?;
+        if self.custom.len() >= MAX_CUSTOM {
+            return Err(format!("already holding {MAX_CUSTOM} imported doctrines; delete one first"));
+        }
+        if self.doctrines().iter().any(|x| x.name == d.name) {
+            return Err(format!("a doctrine called '{}' already exists", d.name));
+        }
+        self.custom.push(d);
+        Ok(self.doctrines().len() - 1)
+    }
+
+    /// Remove an imported doctrine (built-ins stay). If it was active, fall back to Balanced.
+    pub fn remove_doctrine(&mut self, index: usize) -> bool {
+        let builtin = Doctrine::builtins().len();
+        if index < builtin || index - builtin >= self.custom.len() {
+            return false;
+        }
+        let gone = self.custom.remove(index - builtin);
+        if self.active == gone.name {
+            self.active = "Balanced".into();
+        }
+        true
+    }
+
+    /// Build the plan for the next wave from the model, the pool and the active doctrine. Deterministic in (state, wave, seed).
+    pub fn next_wave(&mut self, ctx: &WaveContext) -> WavePlan {
+        let doc = self.active_doctrine();
+        let eligible: Vec<u16> = ctx.templates.iter().enumerate().filter(|(_, t)| !t.boss).map(|(i, _)| i as u16).collect();
+        let mut plan = WavePlan { wave: ctx.wave, squads: Vec::new() };
+        if eligible.is_empty() || ctx.base_count == 0 {
+            self.last_plan = Some(plan.clone());
+            return plan;
+        }
+        let mut rng = DirRng(ctx.seed ^ (ctx.wave as u64).wrapping_mul(0xA24B_AED4_963E_E407) ^ 0x5851_F42D_4C95_7F2D);
+        let pressure = self.model.pressure;
+        let total = ((ctx.base_count as f32 * doc.count_bias * (1.0 + COUNT_PER_PRESSURE * pressure)).round() as usize).clamp(1, ctx.max_count.max(1));
+        let squads = (if total < 5 { 1 } else if total < 9 { 2 } else { 3 }).min(doc.max_squads as usize).max(1);
+        let tactics: Vec<Tactic> = TACTICS.iter().copied().filter(|t| t.unlock_pressure() <= pressure).collect();
+        let tw = doc.effective_weights();
+        let explore = (doc.explore + 0.05 * pressure).clamp(0.0, 0.6);
+        let base_bearing = (rng.f32() - 0.5) * std::f32::consts::TAU;
+        let mut left = total;
+        for k in 0..squads {
+            let size = if k + 1 == squads { left } else { (total / squads).max(1).min(left) };
+            if size == 0 {
+                break;
+            }
+            left -= size;
+            // every candidate (template, tactic) with its weight: what has worked, times the doctrine's pull
+            let mut cands: Vec<(u16, Tactic)> = Vec::new();
+            let mut weights: Vec<f32> = Vec::new();
+            for &t in &eligible {
+                for &tac in &tactics {
+                    cands.push((t, tac));
+                    weights.push(self.pool.weight(t, tac) * tw[tac as usize]);
+                }
+            }
+            let pick = if rng.f32() < explore { rng.below(cands.len()) } else { rng.weighted(&weights) };
+            let (template, tactic) = cands[pick];
+            let bearing = wrap(base_bearing + k as f32 * std::f32::consts::TAU / squads as f32);
+            let spread = match tactic {
+                Tactic::Swarm => 16.0 + 2.0 * size as f32,
+                Tactic::Pincer => 14.0,
+                Tactic::SyncStrike => 10.0,
+            };
+            plan.squads.push(SquadPlan { template, count: size as u8, tactic, bearing, spread });
+        }
+        self.last_plan = Some(plan.clone());
+        plan
+    }
+
+    /// Learn from a finished wave.
+    pub fn end_wave(&mut self, t: &WaveTelemetry) -> WaveReview {
+        let ModelUpdate { shifted, dominance } = self.model.end_wave(t);
+        let fielded = self.pool.learn(t);
+        self.waves_seen += 1;
+        for d in self.custom.iter_mut() {
+            d.probation = d.probation.saturating_sub(1);
+        }
+        let r = WaveReview { wave: t.wave, shifted, dominance, pressure: self.model.pressure, fielded };
+        self.last_review = Some(r.clone());
+        r
+    }
+
+    /// Short lines for the War Room's pressure tab: what the director believes and what it will do about it.
+    pub fn forecast(&self) -> Vec<String> {
+        let m = &self.model;
+        let mut v = Vec::new();
+        v.push(format!("PRESSURE {:.1} OF 4", m.pressure));
+        v.push(match m.top_style() {
+            Some((k, share)) => format!("YOU LEAN ON {} ({:.0} PERCENT)", style_name(k), share * 100.0),
+            None => "NOTHING LEARNED YET".to_string(),
+        });
+        v.push(format!("TIMES YOU SURPRISED IT {}", m.shift_count));
+        let tactics: Vec<&str> = TACTICS.iter().filter(|t| t.unlock_pressure() <= m.pressure).map(|t| t.name()).collect();
+        v.push(format!("TACTICS IN USE {}", tactics.join(", ")));
+        v.push(if m.pressure >= 1.0 {
+            "TO EASE IT: CHANGE HOW YOU FIGHT".to_string()
+        } else {
+            "IT IS STILL FEELING YOU OUT".to_string()
+        });
+        v
+    }
+
+    /// Clean everything after loading from a file.
+    pub fn sanitize(&mut self) {
+        self.model.sanitize();
+        self.pool.sanitize();
+        self.custom.truncate(MAX_CUSTOM);
+        for d in self.custom.iter_mut() {
+            d.sanitize();
+            d.builtin = false;
+        }
+        // names must be unique and must not shadow a built-in
+        let mut seen: Vec<String> = Doctrine::builtins().into_iter().map(|d| d.name).collect();
+        self.custom.retain(|d| {
+            if seen.contains(&d.name) {
+                false
+            } else {
+                seen.push(d.name.clone());
+                true
+            }
+        });
+        self.active = self.active.chars().filter(|c| c.is_ascii_graphic() || *c == ' ').take(24).collect();
+        if !self.doctrines().iter().any(|d| d.name == self.active) {
+            self.active = "Balanced".into();
+        }
+        self.waves_seen = self.waves_seen.min(1_000_000);
+        self.version = LEARNED_VERSION;
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).unwrap_or_default()
+    }
+
+    /// Load `learned.json`: size-capped, tolerant of missing fields, and sanitised. A newer version than this build knows is refused (never guessed at).
+    pub fn from_json(text: &str) -> Result<Director, String> {
+        if text.len() > MAX_LEARNED_BYTES {
+            return Err(format!("learned state is {} bytes, the most allowed is {MAX_LEARNED_BYTES}", text.len()));
+        }
+        let mut d: Director = serde_json::from_str(text).map_err(|e| format!("bad learned state: {e}"))?;
+        if d.version > LEARNED_VERSION {
+            return Err(format!("learned state is version {}, this build reads up to {LEARNED_VERSION}", d.version));
+        }
+        d.sanitize();
+        Ok(d)
+    }
+
+    /// `~/.local/share/pixbots3d/learned.json`, or under `$PIXBOTS3D_DATA`. Local only: nothing here is ever uploaded.
+    pub fn default_path() -> Option<std::path::PathBuf> {
+        if let Some(d) = std::env::var_os("PIXBOTS3D_DATA") {
+            return Some(std::path::Path::new(&d).join("learned.json"));
+        }
+        let home = std::env::var_os("HOME")?;
+        Some(std::path::Path::new(&home).join(".local/share/pixbots3d/learned.json"))
+    }
+
+    pub fn save(&self, path: &std::path::Path) -> Result<(), String> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, self.to_json()).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+        std::fs::rename(&tmp, path).map_err(|e| format!("cannot finish {}: {e}", path.display()))
+    }
+
+    /// Load from `path`; a missing file is a fresh director, a broken one is an error the caller can show (and the file is left alone).
+    pub fn load(path: &std::path::Path) -> Result<Director, String> {
+        match std::fs::read_to_string(path) {
+            Ok(t) => Director::from_json(&t),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Director::default()),
+            Err(e) => Err(format!("cannot read {}: {e}", path.display())),
+        }
+    }
+}
+
+fn wrap(a: f32) -> f32 {
+    let t = std::f32::consts::TAU;
+    let mut x = a % t;
+    if x > std::f32::consts::PI {
+        x -= t;
+    } else if x < -std::f32::consts::PI {
+        x += t;
+    }
+    x
+}
+
+pub fn style_name(k: usize) -> &'static str {
+    match k {
+        0 => "KINETIC",
+        1 => "VORTEX",
+        2 => "EXPLOSIVE",
+        3 => "NUCLEAR",
+        _ => "OTHER",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::telemetry::EnemyRecord;
+
+    fn templates(n: usize) -> Vec<TemplateInfo> {
+        (0..n).map(|_| TemplateInfo { boss: false }).collect()
+    }
+
+    fn ctx<'a>(wave: u32, count: usize, t: &'a [TemplateInfo]) -> WaveContext<'a> {
+        WaveContext { wave, base_count: count, max_count: 12, templates: t, seed: 7 }
+    }
+
+    fn wave_result(wave: u32, taken: f32, recs: Vec<EnemyRecord>) -> WaveTelemetry {
+        WaveTelemetry { wave, dmg_by_weapon: [200.0, 0.0, 0.0, 0.0], kills_by_weapon: [5, 0, 0, 0], taken, player_ehp: 1000.0, enemies: recs, ..Default::default() }
+    }
+
+    #[test]
+    fn a_plan_has_the_right_size_never_a_boss_and_is_deterministic() {
+        let mut ts = templates(4);
+        ts[3].boss = true;
+        let mut a = Director::default();
+        let mut b = Director::default();
+        let pa = a.next_wave(&ctx(5, 7, &ts));
+        let pb = b.next_wave(&ctx(5, 7, &ts));
+        assert_eq!(pa, pb, "same state, wave and seed: same plan");
+        assert_eq!(pa.total(), 7);
+        assert!(pa.squads.iter().all(|s| s.template < 3 && s.count >= 1));
+        assert_ne!(a.next_wave(&WaveContext { seed: 8, ..ctx(5, 7, &ts) }), pa, "a different seed changes it");
+        let big = a.next_wave(&ctx(30, 40, &ts));
+        assert!(big.total() <= 12, "never more than the table holds: {}", big.total());
+        assert!(Director::default().next_wave(&ctx(1, 3, &[])).squads.is_empty(), "no templates, no plan");
+    }
+
+    #[test]
+    fn tactics_unlock_with_pressure_and_the_doctrine_pulls() {
+        let ts = templates(3);
+        let mut d = Director::default();
+        for w in 1..=40 {
+            let p = d.next_wave(&ctx(w, 6, &ts));
+            assert!(p.squads.iter().all(|s| s.tactic == Tactic::Swarm), "no pressure, only swarm: {:?}", p.squads);
+        }
+        d.model.pressure = 3.5;
+        d.set_active(3); // alpha strike
+        let sync = (1..=60).filter(|w| d.next_wave(&ctx(*w, 6, &ts)).squads.iter().any(|s| s.tactic == Tactic::SyncStrike)).count();
+        assert!(sync > 30, "alpha strike at high pressure favours synchronized strikes: {sync}/60");
+    }
+
+    #[test]
+    fn pressure_makes_waves_a_little_bigger_but_only_a_little() {
+        let ts = templates(3);
+        let mut calm = Director::default();
+        let mut hot = Director::default();
+        hot.model.pressure = 4.0;
+        let (a, b) = (calm.next_wave(&ctx(10, 10, &ts)).total(), hot.next_wave(&ctx(10, 10, &ts)).total());
+        assert_eq!(a, 10);
+        assert_eq!(b, 12, "10 x 1.2 capped by the table");
+        let (a, b) = (calm.next_wave(&ctx(10, 5, &ts)).total(), hot.next_wave(&ctx(10, 5, &ts)).total());
+        assert_eq!((a, b), (5, 6));
+    }
+
+    #[test]
+    fn it_learns_to_field_what_hurts_this_player() {
+        let ts = templates(3);
+        let mut d = Director::default();
+        d.model.pressure = 0.0;
+        // template 1 hurts, the others do not: over many waves the plans should favour template 1
+        for w in 1..=12 {
+            let recs = vec![
+                EnemyRecord { template: 0, tactic: 0, dealt: 0.0, alive_ticks: 600, ..Default::default() },
+                EnemyRecord { template: 1, tactic: 0, dealt: 80.0, alive_ticks: 600, ..Default::default() },
+                EnemyRecord { template: 2, tactic: 0, dealt: 5.0, alive_ticks: 600, ..Default::default() },
+            ];
+            d.end_wave(&wave_result(w, 300.0, recs));
+            d.model.pressure = 0.0; // keep swarm-only so the comparison is about templates
+        }
+        let mut count = [0usize; 3];
+        for w in 100..300 {
+            for s in d.next_wave(&ctx(w, 3, &ts)).squads {
+                count[s.template as usize] += s.count as usize;
+            }
+        }
+        assert!(count[1] > count[0] * 2 && count[1] > count[2], "template 1 should dominate: {count:?}");
+        assert!(count[0] > 0, "but it keeps exploring: {count:?}");
+    }
+
+    #[test]
+    fn doctrine_swap_import_and_removal() {
+        let mut d = Director::default();
+        assert_eq!(d.doctrines().len(), 4);
+        assert!(d.set_active(1) && d.active == "Swarmers");
+        assert!(!d.set_active(99));
+        let json = Doctrine::builtins()[2].export().replace("Flankers", "My flankers");
+        let i = d.import_doctrine(&json).unwrap();
+        assert_eq!(i, 4);
+        assert!(d.import_doctrine(&json).unwrap_err().contains("already exists"));
+        assert!(d.set_active(i));
+        assert!(!d.remove_doctrine(0), "built-ins cannot be removed");
+        assert!(d.remove_doctrine(i));
+        assert_eq!(d.active, "Balanced", "removing the active doctrine falls back");
+        for n in 0..MAX_CUSTOM {
+            d.import_doctrine(&format!(r#"{{"name":"d{n}"}}"#)).unwrap();
+        }
+        assert!(d.import_doctrine(r#"{"name":"one too many"}"#).unwrap_err().contains("already holding"));
+    }
+
+    #[test]
+    fn learned_state_round_trips_and_hostile_files_are_refused_or_cleaned() {
+        let mut d = Director::default();
+        d.end_wave(&wave_result(1, 100.0, vec![EnemyRecord { template: 0, dealt: 20.0, alive_ticks: 300, ..Default::default() }]));
+        d.import_doctrine(r#"{"name":"mine","tactic_weight":[2,1,0.5]}"#).unwrap();
+        let back = Director::from_json(&d.to_json()).unwrap();
+        assert_eq!(back.model, d.model);
+        assert_eq!(back.pool, d.pool);
+        assert_eq!(back.custom.len(), 1);
+        assert!(Director::from_json(&"{".repeat(MAX_LEARNED_BYTES + 1)).unwrap_err().contains("bytes"));
+        assert!(Director::from_json("nonsense").is_err());
+        assert!(Director::from_json(r#"{"version":99}"#).unwrap_err().contains("version"));
+        let h = Director::from_json(r#"{"active":"\u0007<script>","model":{"pressure":1e30,"scale":-1},"pool":{"entries":[{"template":1,"tactic":77,"score":-5,"trials":4000000000}]},"custom":[{"name":"Balanced"},{"name":"ok"},{"name":"ok"}]}"#).unwrap();
+        assert_eq!(h.active, "Balanced", "an unknown active name falls back");
+        assert!(h.model.pressure <= 4.0 && h.model.scale == 0.0);
+        assert!(h.pool.entries[0].tactic <= 2 && h.pool.entries[0].score >= 0.0 && h.pool.entries[0].trials <= 100_000);
+        assert_eq!(h.custom.len(), 1, "a name shadowing a built-in or repeated is dropped: {:?}", h.custom.iter().map(|c| &c.name).collect::<Vec<_>>());
+        let missing = Director::load(std::path::Path::new("/nonexistent/pixbots3d/learned.json")).unwrap();
+        assert_eq!(missing, Director::default());
+    }
+
+    #[test]
+    fn saving_is_atomic_and_reloads() {
+        let dir = std::env::temp_dir().join(format!("pixbots3d_learned_test_{}", std::process::id()));
+        let path = dir.join("a/learned.json");
+        let mut d = Director::default();
+        d.waves_seen = 12;
+        d.save(&path).unwrap();
+        assert!(!path.with_extension("json.tmp").exists());
+        assert_eq!(Director::load(&path).unwrap().waves_seen, 12);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_wave_of_learning_and_planning_on_a_full_pool_is_far_under_five_milliseconds() {
+        let ts = templates(8);
+        let mut d = Director::default();
+        let recs: Vec<EnemyRecord> = (0..12).map(|i| EnemyRecord { template: (i % 8) as u16, tactic: (i % 3) as u8, dealt: i as f32 * 3.0, alive_ticks: 600, ..Default::default() }).collect();
+        for w in 0..300 {
+            d.end_wave(&wave_result(w, 100.0, recs.clone()));
+        }
+        d.model.pressure = 3.0;
+        let t0 = std::time::Instant::now();
+        for w in 0..50 {
+            d.end_wave(&wave_result(1000 + w, 100.0, recs.clone()));
+            let _ = d.next_wave(&ctx(1000 + w, 12, &ts));
+        }
+        let per = t0.elapsed().as_secs_f64() * 1000.0 / 50.0;
+        println!("learn + plan: {per:.3} ms per wave");
+        assert!(per < 5.0, "{per} ms");
+    }
+}
