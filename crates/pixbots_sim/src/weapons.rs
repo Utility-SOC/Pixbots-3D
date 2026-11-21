@@ -68,7 +68,33 @@ pub struct Field {
     pub ttl: f32,
     pub life: f32,
     pub owner: u8,
+    /// Damage per pulse (0 = the classic vortex's own number).
+    pub dmg: f32,
 }
+
+/// One weapon mount of a packet-driven bot: where its barrel is, what its packet makes of a shot, and which way the packet's entry face turns it.
+/// Built from the bot's energy flow (`pixbots_build::shots`); the sim only fires it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MountSpec {
+    pub muzzle: crate::body::Muzzle,
+    /// Damage of a full-strength shot (the packet's energy times the tile's power multiplier, scaled to this game).
+    pub damage: f32,
+    /// The projectile it throws: a kinetic bolt, an explosive shell, a vortex orb, or the nuclear warhead.
+    pub kind: WeaponKind,
+    /// The packet's dominant element (G's numbering, 0 raw to 9 vampiric): tints the shot and keys the telemetry.
+    pub elem: u8,
+    /// Yaw offset of the shot from the aim, radians (G turns a shot 15 or 35 degrees, or right round, by which face the packet entered).
+    pub angle: f32,
+    /// Seconds between this mount's shots: heavier mounts fire more slowly, so damage per second grows more slowly than damage per shot.
+    pub interval: f32,
+}
+
+/// The weak shot: what holding fire sends. A fully charged shot is 1.0.
+pub const WEAK_SHOT: f32 = 0.35;
+/// Seconds of holding fire to fill the charge meter, how long a full or part meter holds after you let go, and how fast it then drains.
+pub const CHARGE_SECONDS: f32 = 1.6;
+pub const CHARGE_HOLD_SECONDS: f32 = 0.6;
+pub const CHARGE_DRAIN_SECONDS: f32 = 3.2;
 
 pub const VORTEX_LIFE: f32 = 4.5;
 /// Pull speed at the centre of a vortex (m/s), falling to zero at its edge.

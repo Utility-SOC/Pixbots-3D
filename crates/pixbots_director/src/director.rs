@@ -8,7 +8,8 @@ use crate::pool::Pool;
 use crate::telemetry::WaveTelemetry;
 use serde::{Deserialize, Serialize};
 
-pub const LEARNED_VERSION: u32 = 1;
+/// 2: the player model's style keys became G's element numbers (version 1 keyed by weapon kind, so its style memory is dropped on load).
+pub const LEARNED_VERSION: u32 = 2;
 /// A learned file bigger than this is refused (a real one is a few kilobytes).
 pub const MAX_LEARNED_BYTES: usize = 200_000;
 /// Wave size grows by this fraction per point of pressure (pressure is 0..4), so at most +20 percent.
@@ -266,6 +267,11 @@ impl Director {
         if d.version > LEARNED_VERSION {
             return Err(format!("learned state is version {}, this build reads up to {LEARNED_VERSION}", d.version));
         }
+        if d.version < 2 {
+            // version 1 keyed style by weapon kind: keep the pressure, drop the style memory rather than misread it
+            let pressure = d.model.pressure;
+            d.model = PlayerModel { pressure, ..PlayerModel::default() };
+        }
         d.sanitize();
         Ok(d)
     }
@@ -309,14 +315,9 @@ fn wrap(a: f32) -> f32 {
     x
 }
 
+/// G's ten elements by number.
 pub fn style_name(k: usize) -> &'static str {
-    match k {
-        0 => "KINETIC",
-        1 => "VORTEX",
-        2 => "EXPLOSIVE",
-        3 => "NUCLEAR",
-        _ => "OTHER",
-    }
+    ["RAW", "FIRE", "ICE", "LIGHTNING", "VORTEX", "POISON", "EXPLOSION", "KINETIC", "PIERCE", "VAMPIRIC"].get(k).copied().unwrap_or("OTHER")
 }
 
 #[cfg(test)]
@@ -333,7 +334,10 @@ mod tests {
     }
 
     fn wave_result(wave: u32, taken: f32, recs: Vec<EnemyRecord>) -> WaveTelemetry {
-        WaveTelemetry { wave, dmg_by_weapon: [200.0, 0.0, 0.0, 0.0], kills_by_weapon: [5, 0, 0, 0], taken, player_ehp: 1000.0, enemies: recs, ..Default::default() }
+        let (mut d, mut k) = ([0.0; crate::telemetry::STYLE_KEYS], [0; crate::telemetry::STYLE_KEYS]);
+        d[0] = 200.0;
+        k[0] = 5;
+        WaveTelemetry { wave, dmg_by_weapon: d, kills_by_weapon: k, taken, player_ehp: 1000.0, enemies: recs, ..Default::default() }
     }
 
     #[test]
@@ -437,6 +441,8 @@ mod tests {
         assert!(Director::from_json(&"{".repeat(MAX_LEARNED_BYTES + 1)).unwrap_err().contains("bytes"));
         assert!(Director::from_json("nonsense").is_err());
         assert!(Director::from_json(r#"{"version":99}"#).unwrap_err().contains("version"));
+        let old = Director::from_json(r#"{"version":1,"model":{"pressure":2.0,"recent_damage":[5,0,0,0,0,0,0,0,0,0]}}"#).unwrap();
+        assert_eq!((old.model.pressure, old.model.recent_damage[0], old.version), (2.0, 0.0, LEARNED_VERSION), "a version 1 file keeps pressure and drops style");
         let h = Director::from_json(r#"{"active":"\u0007<script>","model":{"pressure":1e30,"scale":-1},"pool":{"entries":[{"template":1,"tactic":77,"score":-5,"trials":4000000000}]},"custom":[{"name":"Balanced"},{"name":"ok"},{"name":"ok"}]}"#).unwrap();
         assert_eq!(h.active, "Balanced", "an unknown active name falls back");
         assert!(h.model.pressure <= 4.0 && h.model.scale == 0.0);
