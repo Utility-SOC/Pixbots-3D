@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--editor] [--learn] [--packets] [--kit MAKER] [--enemy-kit MAKER] [--mute] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--editor] [--learn] [--packets] [--kit MAKER] [--enemy-kit MAKER] [--mute] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--cat-play SECONDS] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -111,6 +111,8 @@ struct Args {
     /// A garage script (see garage.rs) run once at start, for screenshots and tests. Implies --editor.
     garage_script: Option<String>,
     cat_skip: f32,
+    /// Debug: the cat has just killed enemy 1 and has been playing with it for this many seconds (for screenshots).
+    cat_play: Option<f32>,
     /// Difficulty tier (easy|medium|spicy-medium|hard|spicy-hard|why; spicy = enemy tiles one rarity higher) and the cap on enemy hit point growth (1 = off; the default game is unchanged).
     difficulty: pixbots_sim::Difficulty,
     hp_cap: f32,
@@ -152,7 +154,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, cat_angry: false, editor: false, learn: false, auto_waves: false, packets: false, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, cat_angry: false, editor: false, learn: false, auto_waves: false, packets: false, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -209,6 +211,11 @@ fn parse_args() -> Args {
                 a.cat = true;
                 a.cat_now = true;
                 a.cat_angry = true;
+            }
+            "--cat-play" => {
+                a.cat_now = true;
+                a.cat_angry = true;
+                a.cat_play = Some(it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0));
             }
             "--cat-skip" => a.cat_skip = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--story-beat" => {
@@ -723,7 +730,7 @@ impl App {
 
     /// Major Tom did something audible: play it and show the subtitle.
     fn on_cat_event(&mut self, e: pixbots_sim::cat::CatEvent) {
-        use pixbots_sim::cat::CatEvent;
+        use pixbots_sim::cat::{CatEvent, PlayMove};
         println!("[cat] {}", match e {
             CatEvent::Meow { protest: false, .. } => "meow",
             CatEvent::Meow { protest: true, .. } => "protest meow (hit)",
@@ -735,6 +742,11 @@ impl App {
             CatEvent::Thump { .. } => "thump",
             CatEvent::Swipe { .. } => "swipe",
             CatEvent::Petted => "petted",
+            CatEvent::Play { act: PlayMove::Bat, .. } => "play: bats the wreck",
+            CatEvent::Play { act: PlayMove::Grab, .. } => "play: grabs the wreck in his mouth",
+            CatEvent::Play { act: PlayMove::Toss, .. } => "play: tosses the wreck",
+            CatEvent::Play { act: PlayMove::Flip, .. } => "play: flops on his back",
+            CatEvent::Play { act: PlayMove::Kick, .. } => "play: kicks the wreck",
         });
         let sound = match e {
             CatEvent::Meow { protest: false, .. } => Some(audio::Sound::Meow),
@@ -743,8 +755,25 @@ impl App {
             CatEvent::Swat { .. } => Some(audio::Sound::Yowl),
             CatEvent::Pounce { .. } => Some(audio::Sound::Hiss),
             CatEvent::Slam { .. } => Some(audio::Sound::Yowl),
+            CatEvent::Play { act: PlayMove::Bat, .. } => Some(audio::Sound::Protest),
+            CatEvent::Play { act: PlayMove::Grab, .. } => Some(audio::Sound::Hiss),
+            CatEvent::Play { act: PlayMove::Kick, .. } => Some(audio::Sound::Yowl),
             _ => None,
         };
+        if let CatEvent::Play { act, .. } = e {
+            let line = match act {
+                PlayMove::Bat => "[MAJOR TOM BATS IT ACROSS THE TABLE]",
+                PlayMove::Grab => "[MAJOR TOM SHAKES IT IN HIS TEETH]",
+                PlayMove::Toss => "[MAJOR TOM TOSSES IT]",
+                PlayMove::Flip => "[MAJOR TOM FLOPS ONTO HIS BACK]",
+                PlayMove::Kick => "[MAJOR TOM KICKS IT. HARD.]",
+            };
+            if let Some(s) = sound {
+                self.audio.play(s);
+            }
+            self.subtitle = Some((line.to_string(), 0.0));
+            return;
+        }
         if let Some(s) = sound {
             self.audio.play(s);
             self.subtitle = Some((s.subtitle().to_string(), 0.0));
@@ -1304,6 +1333,9 @@ impl App {
                 if self.args.cat_angry {
                     self.world.debug_cat_hostile();
                 }
+                if let Some(secs) = self.args.cat_play {
+                    self.world.debug_cat_play(1, secs);
+                }
             }
             if self.args.loot_demo && !self.topple_done && self.world.mechs().len() > 3 {
                 // debug: destroy the wave at once to show the drops, and open the grant panel with a few items already granted
@@ -1416,6 +1448,10 @@ impl App {
                         View::Cutscene
                     } else if self.in_garage() || self.garage_u > 0.001 {
                         View::Garage { orbit: self.orbit, unroll: self.garage_u, fit: self.views.first().and_then(|v| v.gpu.as_ref()).map_or(0.0, Renderer::roll_radius) }
+                    } else if let Some(c) = sn.cat.filter(|c| c.toy > 0) {
+                        // a murder scene: the camera swings round Major Tom and his toy (and gives the view back when he is bored)
+                        let mid = [(c.pos[0] + c.toy_p[0]) * 0.5, 0.0, (c.pos[1] + c.toy_p[2]) * 0.5];
+                        View::Free { yaw: 0.6 + sn.tick as f32 * 0.011, pitch: 0.38, dist: 115.0, focus: Some(mid) }
                     } else if self.freecam {
                         View::Free { yaw: self.cam_yaw, pitch: self.cam_pitch, dist: self.cam_dist, focus: if self.args.look_enemy { sn.mechs.get(1).map(|m| m.pos) } else { None } }
                     } else {

@@ -904,7 +904,8 @@ pub fn build_tom_tail(pose: TomPose) -> Mesh {
     let mut m = Mesh::new();
     m.place([0.0; 3], 0.0);
     let parts: &[([f32; 3], [f32; 3])] = match pose {
-        TomPose::Happy => &[([-4.0, 0.0, 0.0], [8.0, 3.4, 3.4]), ([-10.0, 2.2, 0.0], [6.0, 3.4, 3.4]), ([-14.5, 5.6, 0.0], [3.4, 6.0, 3.4]), ([-15.5, 10.4, 0.0], [3.4, 5.0, 3.4])],
+        // happy: curved up like a question mark: back, up, then the hook folds forward over the top and points down
+        TomPose::Happy => &[([-4.0, 0.0, 0.0], [8.0, 3.4, 3.4]), ([-8.8, 3.6, 0.0], [3.4, 7.0, 3.4]), ([-9.2, 9.8, 0.0], [3.4, 5.6, 3.4]), ([-7.4, 13.4, 0.0], [5.4, 3.2, 3.4]), ([-4.4, 12.4, 0.0], [3.0, 3.2, 3.4]), ([-3.8, 9.6, 0.0], [2.8, 3.2, 3.0])],
         TomPose::Crouch => &[([-5.0, 0.0, 0.0], [10.0, 3.4, 3.4]), ([-14.0, 0.0, 0.0], [8.0, 3.2, 3.2]), ([-21.0, 0.0, 0.0], [6.0, 3.0, 3.0]), ([-26.0, 0.0, 0.0], [4.0, 2.8, 2.8])],
     };
     for &(c, size) in parts {
@@ -1466,7 +1467,7 @@ mod tests {
         assert_eq!(t.v.len() % 3, 0);
         assert!(t.v.iter().all(|v| v.pos.iter().all(|c| c.is_finite())));
         let (min_x, max_y) = (t.v.iter().map(|v| v.pos[0]).fold(f32::MAX, f32::min), t.v.iter().map(|v| v.pos[1]).fold(f32::MIN, f32::max));
-        assert!(min_x < -14.0 && max_y > 10.0, "runs back and curls up: {min_x} {max_y}");
+        assert!(min_x < -9.0 && max_y > 13.0, "back, up and over like a question mark: {min_x} {max_y}");
         assert!(t.v.iter().all(|v| v.pos[0] <= 0.1), "nothing sticks forward of the hinge");
         let (hb, cb) = (tom_tail_base(TomPose::Happy), tom_tail_base(TomPose::Crouch));
         assert!(cb[1] > 4.0 && cb[1] < 7.0, "the crouched tail swings just above the rear feet (4 m tall): {}", cb[1]);
