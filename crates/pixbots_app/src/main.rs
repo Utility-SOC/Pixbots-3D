@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty casual|normal|hard|why] [--hp-cap X] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -81,6 +81,9 @@ struct Args {
     story_at: u32,
     /// Play one story beat's cinematic at start (for review shots): --story-beat WAVE.
     story_beat: u32,
+    /// Difficulty tier (casual|normal|hard|why) and the cap on enemy hit point growth (1 = off; the default game is unchanged).
+    difficulty: pixbots_sim::Difficulty,
+    hp_cap: f32,
     /// Terrain family (see pixbots_sim::recipes) and nests per table.
     terrain: pixbots_sim::recipes::Family,
     nests: usize,
@@ -119,7 +122,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, difficulty: pixbots_sim::Difficulty::Normal, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -141,6 +144,14 @@ fn parse_args() -> Args {
             "--topple" => a.topple = true,
             "--loot-demo" => a.loot_demo = true,
             "--story" => a.story = true,
+            "--difficulty" => {
+                let v = it.next().unwrap_or_default();
+                a.difficulty = pixbots_sim::Difficulty::parse(&v).unwrap_or_else(|| {
+                    eprintln!("unknown difficulty {v:?}; use casual, normal, hard or why");
+                    std::process::exit(2)
+                });
+            }
+            "--hp-cap" => a.hp_cap = it.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
             "--story-beat" => {
                 a.story = true;
                 a.story_beat = it.next().and_then(|v| v.parse().ok()).unwrap_or(25);
@@ -397,6 +408,7 @@ impl App {
         let (start_tables, map_l, enemies) = (args.tables, args.map_l, args.enemies);
         let (start_shape, start_look) = (args.shape.clone(), args.look);
         let (start_terrain, start_nests) = (args.terrain, args.nests);
+        let (start_diff, start_hp_cap) = (args.difficulty, args.hp_cap);
         let start_cursor = args.garage_cursor.unwrap_or([0.0, 0.0]);
         let start_frank = args.frank.as_ref().and_then(|v| {
             let path = format!("config/frank_lines_{}.json", v.to_lowercase());
@@ -456,6 +468,7 @@ impl App {
         let world = {
             let layout = if map_l { pixbots_sim::MapLayout::l_shape() } else { pixbots_sim::MapLayout::grid(start_tables.0, start_tables.1)};
             let mut w = World::with_layout(1, 1, layout.clone());
+            w.set_difficulty(start_diff, start_hp_cap);
             if start_terrain != pixbots_sim::recipes::Family::Mat {
                 w.set_terrain(pixbots_sim::recipes::build(start_terrain, &layout, 1, start_nests));
             }

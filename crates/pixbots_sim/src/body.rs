@@ -184,6 +184,11 @@ impl Body {
         self.rig
     }
 
+    /// Current hit points of cube `idx`.
+    pub fn cube_hp(&self, idx: usize) -> f32 {
+        self.cubes[idx].hp
+    }
+
     pub fn cube_count(&self) -> usize {
         self.cubes.len()
     }
