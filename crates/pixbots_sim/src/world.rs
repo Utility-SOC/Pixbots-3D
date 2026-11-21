@@ -14,6 +14,13 @@ use crate::rng::SimRng;
 use pixbots_director::{EnemyRecord, Tactic, WavePlan, WaveTelemetry};
 
 pub const TICK_HZ: u32 = 60;
+/// The nuclear blast's three shells, as multiples of an explosion's range for the same damage, and each shell's share of the damage.
+pub const NUKE_INNER: f32 = 0.25;
+pub const NUKE_MID: f32 = 0.75;
+pub const NUKE_OUTER: f32 = 2.0;
+pub const NUKE_INNER_SHARE: f32 = 0.25;
+pub const NUKE_MID_SHARE: f32 = 0.25;
+pub const NUKE_OUTER_SHARE: f32 = 0.5;
 pub const DT: f32 = 1.0 / TICK_HZ as f32;
 
 // Units: 1 world unit = 1 metre. A mech is ~11 m tall (a 28 mm figure at 1 table-mm = 0.4 m).
@@ -1704,6 +1711,9 @@ impl World {
             st.radius *= (dmg / st.damage).powf(0.33).clamp(0.6, 2.5);
             st.damage = dmg;
         }
+        if kind == WeaponKind::Nuclear {
+            return self.explode_nuclear(owner, pos, st.damage, style);
+        }
         self.blasts.push(Blast { pos, radius: st.radius, kind });
         if let Some(c) = self.cat {
             if c.solid() && (c.pos[0] - pos[0]).hypot(c.pos[1] - pos[2]) <= st.radius + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + st.radius {
@@ -1713,6 +1723,34 @@ impl World {
         if self.terrain_active && self.terrain.blast(pos, st.radius, st.damage, st.edge) {
             self.rebuild_terrain_boxes();
         }
+        self.blast_cubes(owner, pos, st.radius, st.damage, st.edge, style, true);
+    }
+
+    /// The nuclear blast (the nuclear synergy's splash): the same energy as an explosion of that damage, but laid out in three shells of the explosion's range `R`.
+    /// **25 percent** of the damage within a quarter of `R`, **25 percent** within three quarters, and **50 percent within twice `R`** that goes through
+    /// structures (cover does not stop it) and through enemies (every cube in the shell is hit). The two inner shells are blocked by structures and break
+    /// terrain like any explosion; the long shell does not touch terrain on its way. A bot at the centre takes it all; one at the edge of the long shell takes half.
+    fn explode_nuclear(&mut self, owner: usize, pos: [f32; 3], damage: f32, style: u8) {
+        let ex = WeaponKind::Explosive.stats();
+        let r = ex.radius * (damage / ex.damage).powf(0.33).clamp(0.6, 2.5);
+        self.blasts.push(Blast { pos, radius: r * NUKE_OUTER, kind: WeaponKind::Nuclear });
+        if let Some(c) = self.cat {
+            if c.solid() && (c.pos[0] - pos[0]).hypot(c.pos[1] - pos[2]) <= r * NUKE_OUTER + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + r * NUKE_OUTER {
+                self.cat_struck(3.0, pos, owner);
+            }
+        }
+        if self.terrain_active && self.terrain.blast(pos, r * NUKE_MID, damage * (NUKE_INNER_SHARE + NUKE_MID_SHARE), 1.0) {
+            self.rebuild_terrain_boxes();
+        }
+        self.blast_cubes(owner, pos, r * NUKE_INNER, damage * NUKE_INNER_SHARE, 1.0, style, true);
+        self.blast_cubes(owner, pos, r * NUKE_MID, damage * NUKE_MID_SHARE, 1.0, style, true);
+        self.blast_cubes(owner, pos, r * NUKE_OUTER, damage * NUKE_OUTER_SHARE, 1.0, style, false);
+    }
+
+    /// Damage every cube of every enemy bot within `radius` of `pos` (`edge`: the share left at the radius). `blocked_by_structures`: a cube a pillar stands
+    /// between it and the blast is spared.
+    #[allow(clippy::too_many_arguments)]
+    fn blast_cubes(&mut self, owner: usize, pos: [f32; 3], radius: f32, damage: f32, edge: f32, style: u8, blocked_by_structures: bool) {
         let team = self.mechs.get(owner).map(|m| m.team).unwrap_or(0);
         let mut hits: Vec<(usize, u8, usize, f32)> = Vec::new(); // (bot, group, cube, distance)
         for j in 0..self.mechs.len() {
@@ -1722,23 +1760,26 @@ impl World {
             }
             let Some(body) = &self.bodies[j] else { continue };
             let centre = [m.pos[0], m.pos[1] + 8.0 - m.drop, m.pos[2]];
-            if (centre[0] - pos[0]).powi(2) + (centre[1] - pos[1]).powi(2) + (centre[2] - pos[2]).powi(2) > (st.radius + 24.0).powi(2) {
+            if (centre[0] - pos[0]).powi(2) + (centre[1] - pos[1]).powi(2) + (centre[2] - pos[2]).powi(2) > (radius + 24.0).powi(2) {
                 continue;
             }
             for (group, yaw) in [(GROUP_TORSO, m.torso_yaw), (GROUP_LEGS, m.leg_yaw)] {
-                for (idx, d) in body.cubes_within(group, Self::world_to_local(&m, yaw, pos), st.radius) {
+                for (idx, d) in body.cubes_within(group, Self::world_to_local(&m, yaw, pos), radius) {
                     hits.push((j, group, idx, d));
                 }
             }
         }
         for (j, group, idx, d) in hits {
-            let dmg = st.damage * (1.0 - (1.0 - st.edge) * (d / st.radius).clamp(0.0, 1.0)) * self.rule_mult(owner);
-            self.note_damage(owner, j, style, dmg);
+            let dmg = damage * (1.0 - (1.0 - edge) * (d / radius).clamp(0.0, 1.0)) * self.rule_mult(owner);
             let cell = self.bodies[j].as_ref().map(|b| b.cube_cell(idx).1).unwrap_or([0, 0, 0]);
             let m = self.mechs[j];
             let (s, c) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
             let l = cell_centre(cell);
             let at = [m.pos[0] + l[0] * c - l[2] * s, m.pos[1] + l[1] - m.drop, m.pos[2] + l[0] * s + l[2] * c];
+            if blocked_by_structures && pos[1] > 0.0 && env_hit(pos, at, &self.pillars).is_some() {
+                continue;
+            }
+            self.note_damage(owner, j, style, dmg);
             let dm = self.bodies[j].as_mut().map(|b| b.damage(idx, dmg)).unwrap_or_default();
             self.after_damage(j, at, dm, false);
         }
@@ -3529,6 +3570,43 @@ mod tests {
         let mut w = World::new(2, 1);
         w.shot_lands(0, WeaponKind::Vortex, [50.0, 0.0, 50.0], None, 90.0, 4);
         assert_eq!(w.fields[0].dmg, 90.0);
+    }
+
+    /// Damage a lone, very tough cube takes from a blast `d` metres along x from it (nothing else on the table), by the telemetry.
+    fn blast_damage_at(kind: WeaponKind, dmg: f32, d: f32, pillar_between: bool) -> f32 {
+        use crate::body::CubeSpec;
+        let mut w = World::new(2, 1);
+        w.set_body(0, &block_spec());
+        let spec = BodySpec { cubes: vec![CubeSpec { cell: [0, 1, 0], group: GROUP_TORSO, hp: 100000.0, core: true, head: false }], rig: None, arms: None };
+        let e = w.add_bot(1, [0.0, 0.0, 0.0], 0.0, &spec, vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
+        w.tel.enemies.resize_with(e, Default::default);
+        let y = cell_centre([0, 1, 0])[1];
+        if pillar_between {
+            w.pillars.push(Pillar { center: [d * 0.5, 20.0, 0.0], half: [0.5, 40.0, 40.0] });
+        }
+        w.explode(0, kind, [d, y, 0.0], dmg, 6);
+        w.tel.dmg_by_weapon[6]
+    }
+
+    #[test]
+    fn the_nuclear_blast_is_three_shells_with_the_long_one_through_cover_and_an_explosion_is_stopped_by_cover() {
+        let dmg = 100.0;
+        // the explosion's own range for this damage, from the classic stats
+        let r = WeaponKind::Explosive.stats().radius * (dmg / WeaponKind::Explosive.stats().damage).powf(0.33).clamp(0.6, 2.5);
+        let at = |d: f32, cover: bool| blast_damage_at(WeaponKind::Nuclear, dmg, d, cover);
+        let near = |a: f32, b: f32| (a - b).abs() < 1.0;
+        assert!(near(at(r * 0.1, false), 100.0), "inside a quarter of the range: everything: {}", at(r * 0.1, false));
+        assert!(near(at(r * 0.5, false), 75.0), "inside three quarters: 75 percent: {}", at(r * 0.5, false));
+        assert!(near(at(r * 1.5, false), 50.0), "out to twice the range: 50 percent: {}", at(r * 1.5, false));
+        assert_eq!(at(r * 2.3, false), 0.0, "and no further");
+        // cover stops the two inner shells but not the long one
+        assert!(near(at(r * 0.5, true), 50.0), "behind a pillar only the long shell arrives: {}", at(r * 0.5, true));
+        assert!(near(at(r * 1.5, true), 50.0), "the long shell goes through cover: {}", at(r * 1.5, true));
+        // an ordinary explosion is stopped by the same pillar
+        assert!(blast_damage_at(WeaponKind::Explosive, dmg, r * 0.5, false) > 40.0);
+        assert_eq!(blast_damage_at(WeaponKind::Explosive, dmg, r * 0.5, true), 0.0, "an explosion does not go through cover");
+        // the nuclear blast reaches further than the explosion for the same energy: twice as far
+        assert!(blast_damage_at(WeaponKind::Explosive, dmg, r * 1.5, false) == 0.0 && at(r * 1.5, false) > 0.0);
     }
 
     #[test]
