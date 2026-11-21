@@ -5,8 +5,8 @@
 //! recorded visits, so a replay or a save agrees with itself. The shelves draw a slot filled when its own fixed random number is below the level, so the
 //! same boxes always sit in the same places and a rising level only adds boxes.
 
-/// How many makers have a bay (the seven brands of Pixbots-G, in wall-ad order: Farsight, Aegis, Shadow, Velocity, Keeneye, Prime, Gridwork).
-pub const MAKERS: usize = 7;
+/// How many makers have a bay (the seven brands of Pixbots-G plus Heartwood Biologics, in wall-ad order: Farsight, Aegis, Shadow, Velocity, Keeneye, Prime, Gridwork, Heartwood).
+pub const MAKERS: usize = 8;
 /// The wander never goes below or above these between visits.
 pub const MIN_LEVEL: f32 = 0.15;
 pub const MAX_LEVEL: f32 = 0.90;
@@ -167,7 +167,7 @@ impl Stock {
 
     /// Parse `farsight=0.2,aegis=1,3=0` into forced levels (names are matched by their first letters, or use the number 0 to 6).
     pub fn force_from(&mut self, spec: &str) -> Result<(), String> {
-        const NAMES: [&str; MAKERS] = ["farsight", "aegis", "shadow", "velocity", "keeneye", "prime", "gridwork"];
+        const NAMES: [&str; MAKERS] = ["farsight", "aegis", "shadow", "velocity", "keeneye", "prime", "gridwork", "heartwood"];
         for part in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
             let (k, v) = part.split_once('=').ok_or_else(|| format!("stock: '{part}' is not maker=level"))?;
             let k = k.trim().to_ascii_lowercase();
