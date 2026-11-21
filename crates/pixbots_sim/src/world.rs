@@ -402,8 +402,10 @@ impl World {
             let k = r.below(templates.len() as u32) as usize;
             // a random spot on any table, at least 200 m from the player (retry a few times)
             let mut spot = self.layout.random_spot(r);
-            for _ in 0..8 {
-                if (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]) > 200.0 {
+            for _ in 0..24 {
+                let (gx, gz) = self.nav.cell_of(spot[0], spot[1]);
+                // far enough from the player, and on open ground (never inside a piece or wedged in a gap too narrow to leave)
+                if (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]) > 200.0 && !self.nav.is_solid(gx, gz) {
                     break;
                 }
                 spot = self.layout.random_spot(r);
@@ -482,7 +484,7 @@ impl World {
         if !blocked {
             return None;
         }
-        self.nav_field.dir_at(m.pos[0], m.pos[2])
+        self.nav_field.dir_at(m.pos[0], m.pos[2]).or_else(|| self.nav.way_out(m.pos[0], m.pos[2]))
     }
 
     /// Refresh the flow field toward the player a few times a second.
@@ -2462,3 +2464,4 @@ mod collision_tests {
         assert!(d < 170.0, "the enemy got round the pillar and closed to its range: {d}");
     }
 }
+
