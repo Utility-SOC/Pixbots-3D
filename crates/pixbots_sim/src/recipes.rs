@@ -20,10 +20,17 @@ pub enum Family {
     Forest,
     Cavern,
     Hyper,
+    City,
+    Fort,
+    Canyon,
+    Wizard,
+    Megacity,
+    Crash,
+    Aftermath,
 }
 
 impl Family {
-    pub const ALL: [Family; 9] = [Family::Mat, Family::Farmland, Family::Industrial, Family::Gothic, Family::Desert, Family::Wetland, Family::Forest, Family::Cavern, Family::Hyper];
+    pub const ALL: [Family; 16] = [Family::Mat, Family::Farmland, Family::Industrial, Family::Gothic, Family::Desert, Family::Wetland, Family::Forest, Family::Cavern, Family::Hyper, Family::City, Family::Fort, Family::Canyon, Family::Wizard, Family::Megacity, Family::Crash, Family::Aftermath];
 
     pub fn parse(s: &str) -> Option<Family> {
         Family::ALL.into_iter().find(|f| f.id() == s.to_ascii_lowercase())
@@ -40,6 +47,13 @@ impl Family {
             Family::Forest => "forest",
             Family::Cavern => "cavern",
             Family::Hyper => "hyper",
+            Family::City => "city",
+            Family::Fort => "fort",
+            Family::Canyon => "canyon",
+            Family::Wizard => "wizard",
+            Family::Megacity => "megacity",
+            Family::Crash => "crash",
+            Family::Aftermath => "aftermath",
         }
     }
 
@@ -55,6 +69,13 @@ impl Family {
             Family::Forest => "Dense Forest, Mountains, Hydrothermal Park",
             Family::Cavern => "Caves, Crypt",
             Family::Hyper => "Dreamscape and the Hyper twins of every map",
+            Family::City => "Urban grown up: skyscrapers, bombed blocks",
+            Family::Fort => "fortifications from mission walls and star forts to a modern base",
+            Family::Canyon => "Zion-style mesas, hoodoos and arches",
+            Family::Wizard => "fantasy: wizard towers and standing stones",
+            Family::Megacity => "Blade Runner style: a giant lit pyramid and ad towers",
+            Family::Crash => "crashed spaceships and naval hulls",
+            Family::Aftermath => "a battlefield just after the fight: wrecks, craters, burning hulks",
         }
     }
 }
@@ -98,6 +119,31 @@ pub mod art {
     pub const PYLON: u16 = 90;
     pub const MONOLITH: u16 = 91;
     pub const FLOATING_ARCH: u16 = 92;
+    pub const SKYSCRAPER: u16 = 110;
+    pub const TWIN_TOWER: u16 = 111;
+    pub const BOMBED_BLOCK: u16 = 112;
+    pub const BILLBOARD_TOWER: u16 = 113;
+    pub const MISSION_WALL: u16 = 120;
+    pub const STAR_BASTION: u16 = 121;
+    pub const TRENCH: u16 = 122;
+    pub const BUNKER: u16 = 123;
+    pub const RADAR_DOME: u16 = 124;
+    pub const HANGAR: u16 = 125;
+    pub const EARTHWORK: u16 = 126;
+    pub const MESA: u16 = 130;
+    pub const HOODOO: u16 = 131;
+    pub const ROCK_ARCH: u16 = 132;
+    pub const WIZARD_TOWER: u16 = 140;
+    pub const MAGIC_CIRCLE: u16 = 141;
+    pub const STANDING_STONES: u16 = 142;
+    pub const PYRAMID: u16 = 150;
+    pub const AD_TOWER: u16 = 151;
+    pub const CRASHED_SHIP: u16 = 160;
+    pub const SHIP_SCAR: u16 = 161;
+    pub const WRECKED_HULL: u16 = 162;
+    pub const CRATER: u16 = 163;
+    pub const BURNING_WRECK: u16 = 164;
+    pub const WRECK: u16 = 165;
     pub const DRAGON_BODY: u16 = 100;
     pub const DRAGON_NECK: u16 = 101;
     pub const DRAGON_HEAD: u16 = 102;
@@ -158,6 +204,31 @@ pub const ART: &[Art] = &[
     a!(art::PYLON, "energy pylon", Class::Blocker, [5.0, 30.0, 5.0], 0.0),
     a!(art::MONOLITH, "data monolith", Class::Blocker, [7.0, 26.0, 4.0], 0.0),
     a!(art::FLOATING_ARCH, "floating arch", Class::Blocker, [14.0, 24.0, 5.0], 0.0),
+    a!(art::SKYSCRAPER, "skyscraper", Class::Blocker, [14.0, 70.0, 14.0], 0.0),
+    a!(art::TWIN_TOWER, "twin tower", Class::Blocker, [22.0, 90.0, 12.0], 0.0),
+    a!(art::BOMBED_BLOCK, "bombed-out block", Class::Destructible, [22.0, 26.0, 16.0], 200.0),
+    a!(art::BILLBOARD_TOWER, "billboard tower", Class::Blocker, [10.0, 40.0, 4.0], 0.0),
+    a!(art::MISSION_WALL, "mission wall", Class::Blocker, [34.0, 9.0, 4.0], 0.0),
+    a!(art::STAR_BASTION, "star bastion", Class::Blocker, [22.0, 12.0, 22.0], 0.0),
+    a!(art::TRENCH, "trench", Class::Cover, [30.0, 2.0, 5.0], 0.0),
+    a!(art::BUNKER, "bunker", Class::Blocker, [16.0, 8.0, 12.0], 0.0),
+    a!(art::RADAR_DOME, "radar dome", Class::Blocker, [10.0, 20.0, 10.0], 0.0),
+    a!(art::HANGAR, "hangar", Class::Blocker, [32.0, 14.0, 22.0], 0.0),
+    a!(art::EARTHWORK, "ringed earthwork", Class::Rough, [40.0, 3.0, 40.0], 0.8),
+    a!(art::MESA, "mesa", Class::Blocker, [44.0, 42.0, 32.0], 0.0),
+    a!(art::HOODOO, "hoodoo", Class::Blocker, [6.0, 32.0, 6.0], 0.0),
+    a!(art::ROCK_ARCH, "rock arch", Class::Blocker, [22.0, 26.0, 6.0], 0.0),
+    a!(art::WIZARD_TOWER, "wizard's tower", Class::Blocker, [10.0, 50.0, 10.0], 0.0),
+    a!(art::MAGIC_CIRCLE, "magic circle", Class::Hazard, [16.0, 0.5, 16.0], 3.0),
+    a!(art::STANDING_STONES, "standing stones", Class::Blocker, [10.0, 10.0, 10.0], 0.0),
+    a!(art::PYRAMID, "cyberpunk pyramid", Class::Blocker, [80.0, 100.0, 80.0], 0.0),
+    a!(art::AD_TOWER, "ad tower", Class::Blocker, [9.0, 48.0, 9.0], 0.0),
+    a!(art::CRASHED_SHIP, "crashed spaceship", Class::Blocker, [52.0, 18.0, 20.0], 0.0),
+    a!(art::SHIP_SCAR, "scorched scar", Class::Rough, [70.0, 0.5, 10.0], 0.75),
+    a!(art::WRECKED_HULL, "wrecked naval hull", Class::Blocker, [60.0, 20.0, 14.0], 0.0),
+    a!(art::CRATER, "crater", Class::Rough, [16.0, 0.5, 16.0], 0.7),
+    a!(art::BURNING_WRECK, "burning wreck", Class::Hazard, [8.0, 4.0, 5.0], 6.0),
+    a!(art::WRECK, "vehicle wreck", Class::Cover, [8.0, 4.0, 5.0], 0.0),
     a!(art::DRAGON_BODY, "dragon body", Class::Blocker, [30.0, 12.0, 10.0], 0.0),
     a!(art::DRAGON_NECK, "dragon neck", Class::Blocker, [7.0, 26.0, 7.0], 0.0),
     a!(art::DRAGON_HEAD, "dragon head", Class::Blocker, [10.0, 10.0, 12.0], 0.0),
@@ -205,6 +276,13 @@ fn palette(f: Family) -> Palette {
         Family::Wetland => Palette { centre: &[MANGROVE], blockers: &[MANGROVE, BOULDER], cover: &[REEDS, REEDS, BARRICADE], area: &[SHALLOWS, MUD], destructibles: &[CRATES, FUEL_TANK], nests: &[SCARAB_PILLAR] },
         Family::Forest => Palette { centre: &[BIG_TREE, BOULDER], blockers: &[BIG_TREE, BOULDER, BIG_TREE], cover: &[HEDGE, REEDS, BARRICADE], area: &[THORNS, GEYSER, MUD], destructibles: &[CRATES, HAYSTACK], nests: &[SCARAB_PILLAR] },
         Family::Cavern => Palette { centre: &[STALAGMITE, BOULDER], blockers: &[STALAGMITE, BOULDER, STALAGMITE], cover: &[BARRICADE, SANDBAGS], area: &[LAVA, RUBBLE_FIELD], destructibles: &[CRYSTALS, CRYSTALS], nests: &[SCARAB_PILLAR, SCARAB_PILLAR] },
+        Family::City => Palette { centre: &[SKYSCRAPER, TWIN_TOWER], blockers: &[SKYSCRAPER, TWIN_TOWER, BILLBOARD_TOWER, CONTAINERS], cover: &[JERSEY, BARRICADE, SANDBAGS], area: &[RUBBLE_FIELD, OIL_POOL], destructibles: &[BOMBED_BLOCK, FUEL_TANK], nests: &[SCARAB_PILLAR] },
+        Family::Fort => Palette { centre: &[STAR_BASTION, HANGAR, RADAR_DOME], blockers: &[MISSION_WALL, BUNKER, STAR_BASTION, HANGAR], cover: &[TRENCH, SANDBAGS, JERSEY], area: &[EARTHWORK, RUBBLE_FIELD], destructibles: &[FUEL_TANK, CRATES], nests: &[SCARAB_PILLAR] },
+        Family::Canyon => Palette { centre: &[MESA], blockers: &[MESA, HOODOO, ROCK_ARCH, BOULDER], cover: &[SANDBAGS, BARRICADE], area: &[SAND_DRIFT, RUBBLE_FIELD], destructibles: &[COLUMN, CRATES], nests: &[SCARAB_PILLAR] },
+        Family::Wizard => Palette { centre: &[WIZARD_TOWER], blockers: &[WIZARD_TOWER, STANDING_STONES, SPIRE], cover: &[HEDGE, BARRICADE], area: &[MAGIC_CIRCLE, GRAVES], destructibles: &[CRYSTALS], nests: &[SCARAB_PILLAR] },
+        Family::Megacity => Palette { centre: &[PYRAMID, SKYSCRAPER, AD_TOWER], blockers: &[AD_TOWER, SKYSCRAPER, PYLON, MONOLITH], cover: &[JERSEY, BARRICADE], area: &[OIL_POOL, RUBBLE_FIELD], destructibles: &[CRYSTALS, FUEL_TANK], nests: &[SCARAB_PILLAR] },
+        Family::Crash => Palette { centre: &[CRASHED_SHIP, WRECKED_HULL], blockers: &[CRASHED_SHIP, WRECKED_HULL, BOULDER], cover: &[WRECK, BARRICADE], area: &[SHIP_SCAR, CRATER, RUBBLE_FIELD], destructibles: &[FUEL_TANK, CRATES], nests: &[] },
+        Family::Aftermath => Palette { centre: &[WRECKED_HULL, CRASHED_SHIP], blockers: &[CONTAINERS, WRECKED_HULL, BOULDER], cover: &[WRECK, WRECK, SANDBAGS], area: &[CRATER, CRATER, BURNING_WRECK, RUBBLE_FIELD], destructibles: &[FUEL_TANK, CRATES], nests: &[] },
         Family::Hyper => Palette { centre: &[FLOATING_ARCH, PYLON], blockers: &[PYLON, MONOLITH, FLOATING_ARCH], cover: &[JERSEY, BARRICADE], area: &[OIL_POOL, RUBBLE_FIELD], destructibles: &[CRYSTALS, FUEL_TANK], nests: &[SCARAB_PILLAR] },
     }
 }
@@ -214,8 +292,22 @@ pub const SPAWN_CLEAR: f32 = 90.0;
 /// Pieces per table (excluding colossus parts).
 pub const PIECES_PER_TABLE: usize = 56;
 
+/// Landmarks that appear at most once per map: the throne, the dragon and the giant pyramid.
+pub const UNIQUE: &[u16] = &[art::THRONE_PLINTH, art::DRAGON_BODY, art::PYRAMID];
+
 fn pick(r: &mut Rng, list: &[u16]) -> u16 {
     list[r.below(list.len() as u32) as usize]
+}
+
+/// Like `pick`, but never a unique landmark that is already on the map (falls back to the first non-unique entry).
+fn pick_for(r: &mut Rng, list: &[u16], placed: &[Piece]) -> u16 {
+    for _ in 0..8 {
+        let id = pick(r, list);
+        if !UNIQUE.contains(&id) || !placed.iter().any(|p| p.art == id) {
+            return id;
+        }
+    }
+    list.iter().copied().find(|id| !UNIQUE.contains(id)).unwrap_or(art::CRATES)
 }
 
 fn fits(pieces: &[Piece], layout: &MapLayout, p: &Piece, gap: f32) -> bool {
@@ -235,9 +327,21 @@ fn fits(pieces: &[Piece], layout: &MapLayout, p: &Piece, gap: f32) -> bool {
     })
 }
 
-/// A coiled dragon (the colossus): body, neck, head and a cover-height tail curl. Returns the pieces, or none if it does not fit.
+/// How much bigger than the catalogue size the coiled dragon is: about 20 bots tall at the head (a bot is 11 m).
+pub const DRAGON_SCALE: f32 = 3.5;
+
+/// A piece enlarged about its base by `k` (footprint and height).
+fn scaled(id: u16, x: f32, z: f32, k: f32) -> Piece {
+    let mut p = piece(id, x, z);
+    p.half = [p.half[0] * k, p.half[1] * k, p.half[2] * k];
+    p.centre[1] = p.half[1];
+    p
+}
+
+/// The coiled dragon (the one colossus): body, neck, head and a cover-height tail curl, scaled up. Returns the pieces, or none if it does not fit.
 fn dragon(pieces: &[Piece], layout: &MapLayout, x: f32, z: f32) -> Vec<Piece> {
-    let set = vec![piece(art::DRAGON_BODY, x, z), piece(art::DRAGON_NECK, x + 20.0, z - 20.0), piece(art::DRAGON_HEAD, x + 26.0, z - 42.0), piece(art::DRAGON_TAIL, x - 30.0, z + 18.0)];
+    let k = DRAGON_SCALE;
+    let set = vec![scaled(art::DRAGON_BODY, x, z, k), scaled(art::DRAGON_NECK, x + 20.0 * k, z - 20.0 * k, k), scaled(art::DRAGON_HEAD, x + 26.0 * k, z - 42.0 * k, k), scaled(art::DRAGON_TAIL, x - 30.0 * k, z + 18.0 * k, k)];
     let mut so_far: Vec<Piece> = pieces.to_vec();
     for p in &set {
         if !fits(&so_far, layout, p, 2.0) {
@@ -274,39 +378,42 @@ pub fn build(family: Family, layout: &MapLayout, seed: u64, nests: usize) -> Vec
             }
             false
         };
-        // 1. the centrepiece (a colossus on the first table of a gothic or forest family now and then)
-        let c = rect.to_world((r.next_f32() - 0.5) * 80.0, 60.0 + r.next_f32() * 40.0);
-        let colossus = ti == 0 && matches!(family, Family::Gothic | Family::Forest | Family::Desert) && r.next_f32() < 0.6;
-        let mut centre_pos = c;
+        // 1. the centrepiece: the one colossus (a dragon, on some gothic, forest and desert maps) or a big line-of-sight blocker
+        let mut centre_pos = rect.to_world(0.0, 100.0);
         let mut placed_centre = false;
-        if colossus {
-            let d = dragon(&pieces, layout, c[0], c[1]);
-            if !d.is_empty() {
-                pieces.extend(d);
-                placed_centre = true;
+        if ti == 0 && matches!(family, Family::Gothic | Family::Forest | Family::Desert) && r.next_f32() < 0.6 && !pieces.iter().any(|p| p.art == art::DRAGON_BODY) {
+            for _ in 0..12 {
+                let sx = if r.next_f32() < 0.5 { -1.0 } else { 1.0 };
+                let c = rect.to_world(sx * (170.0 + r.next_f32() * 130.0), (r.next_f32() - 0.5) * 120.0);
+                let d = dragon(&pieces, layout, c[0], c[1]);
+                if !d.is_empty() {
+                    centre_pos = c;
+                    pieces.extend(d);
+                    placed_centre = true;
+                    break;
+                }
             }
         }
         if !placed_centre {
-            let id = pick(&mut r, pal.centre);
-            let p = piece(id, c[0], c[1]);
-            if fits(&pieces, layout, &p, 6.0) {
-                pieces.push(p);
-            } else {
-                centre_pos = rect.to_world(0.0, 100.0);
-                let p = piece(id, centre_pos[0], centre_pos[1]);
+            let id = pick_for(&mut r, pal.centre, &pieces);
+            for _ in 0..60 {
+                let c = rect.to_world((r.next_f32() - 0.5) * (rect.half[0] - 60.0), (r.next_f32() - 0.5) * (rect.half[1] - 60.0));
+                let p = piece(id, c[0], c[1]);
                 if fits(&pieces, layout, &p, 6.0) {
+                    centre_pos = c;
                     pieces.push(p);
+                    break;
                 }
             }
         }
         // 2. two flanking blockers
         for _ in 0..2 {
-            let id = pick(&mut r, pal.blockers);
+            let id = pick_for(&mut r, pal.blockers, &pieces);
             try_place(&mut pieces, &mut r, id, None, 0.0);
         }
         // 3. a ring of cover near the centrepiece
         for _ in 0..5 {
-            let id = pick(&mut r, pal.cover);
+            let id = pick_for(&mut r, pal.cover, &pieces);
             try_place(&mut pieces, &mut r, id, Some(centre_pos), 160.0);
         }
         // 4. scattered area terrain, destructibles, generic cover, until the target
@@ -314,7 +421,7 @@ pub fn build(family: Family, layout: &MapLayout, seed: u64, nests: usize) -> Vec
         while pieces.len() < target && guard < 200 {
             guard += 1;
             let roll = r.next_f32();
-            let id = if roll < 0.35 { pick(&mut r, pal.area) } else if roll < 0.55 { pick(&mut r, pal.destructibles) } else if roll < 0.75 { pick(&mut r, GENERIC_COVER) } else { pick(&mut r, pal.blockers) };
+            let id = if roll < 0.35 { pick_for(&mut r, pal.area, &pieces) } else if roll < 0.55 { pick_for(&mut r, pal.destructibles, &pieces) } else if roll < 0.75 { pick_for(&mut r, GENERIC_COVER, &pieces) } else { pick_for(&mut r, pal.blockers, &pieces) };
             try_place(&mut pieces, &mut r, id, None, 0.0);
         }
         // 5. nests
@@ -322,7 +429,7 @@ pub fn build(family: Family, layout: &MapLayout, seed: u64, nests: usize) -> Vec
             if pal.nests.is_empty() {
                 break;
             }
-            let id = pick(&mut r, pal.nests);
+            let id = pick_for(&mut r, pal.nests, &pieces);
             try_place(&mut pieces, &mut r, id, None, 0.0);
         }
     }
@@ -436,8 +543,37 @@ mod tests {
     #[test]
     fn a_dragon_is_four_pieces_and_leaves_a_blocker_footprint_not_an_arena() {
         let l = MapLayout::single();
-        let d = dragon(&[], &l, 150.0, 60.0);
+        let d = dragon(&[], &l, 330.0, 60.0);
         assert_eq!(d.len(), 4);
+        let top = d.iter().map(|p| p.centre[1] + p.half[1]).fold(0.0f32, f32::max);
+        assert!(top >= 150.0, "the dragon towers over the field: {top} m (a bot is 11 m)");
         assert_eq!(d.iter().filter(|p| p.class == Class::Cover).count(), 1);
+    }
+
+    #[test]
+    fn the_throne_the_dragon_and_the_pyramid_appear_at_most_once_per_map() {
+        for layout in [MapLayout::single(), MapLayout::l_shape(), MapLayout::grid(2, 2)] {
+            for f in Family::ALL {
+                for seed in 0..10u64 {
+                    let pieces = build(f, &layout, seed, 1);
+                    for id in UNIQUE {
+                        let n = pieces.iter().filter(|p| p.art == *id).count();
+                        assert!(n <= 1, "{f:?} seed {seed} on {} tables: {n} copies of unique art {id}", layout.rects.len());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_catalogue_covers_the_requested_themes() {
+        let have: Vec<&str> = Family::ALL.iter().map(|f| f.id()).collect();
+        for want in ["city", "fort", "canyon", "wizard", "megacity", "crash", "aftermath", "gothic", "forest"] {
+            assert!(have.contains(&want), "{want}");
+        }
+        // aftermath fields hold wrecks, craters and burning hulks, never people: every piece is a vehicle wreck, a crater, scenery or rubble
+        let l = MapLayout::single();
+        let p = build(Family::Aftermath, &l, 3, 0);
+        assert!(p.iter().any(|x| x.art == art::WRECK) && p.iter().any(|x| x.art == art::CRATER));
     }
 }

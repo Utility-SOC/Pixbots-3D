@@ -152,7 +152,7 @@ fn parse_args() -> Args {
             "--terrain" => {
                 let v = it.next().unwrap_or_default();
                 a.terrain = pixbots_sim::recipes::Family::parse(&v).unwrap_or_else(|| {
-                    eprintln!("unknown terrain family {v:?}; use one of: mat farmland industrial gothic desert wetland forest cavern hyper");
+                    eprintln!("unknown terrain family {v:?}; use one of: mat farmland industrial gothic desert wetland forest cavern hyper city fort canyon wizard megacity crash aftermath");
                     std::process::exit(2)
                 });
             }
@@ -195,7 +195,7 @@ fn parse_args() -> Args {
             "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
             "--ticks" => a.ticks = it.next().and_then(|v| v.parse().ok()).unwrap_or(20_000),
             "--help" | "-h" => {
-                println!("pixbots [--seconds N] [--no-vsync] [--warmup N] [--report PATH] | --sim-bench [--players N] [--ticks N] | --calibrate\n       looks: [--theme T] [--room R] [--shape S] [--look L] [--map l] [--tables NxM] [--enemies N]\n       terrain: [--terrain mat|farmland|industrial|gothic|desert|wetland|forest|cavern|hyper] [--nests N]\n       garage: [--garage] [--garage-u 0..1] [--garage-cursor X,Y] [--build NAME|PATH]\n       story: [--story] [--story-at WAVE] [--frank a|b] [--intro] [--cutscene PATH] [--cutscene-at S]\n       shots: [--shot OUT.ppm] [--free yaw,pitch,dist] [--orbit R] [--wave] [--fire]\nsee README.md");
+                println!("pixbots [--seconds N] [--no-vsync] [--warmup N] [--report PATH] | --sim-bench [--players N] [--ticks N] | --calibrate\n       looks: [--theme T] [--room R] [--shape S] [--look L] [--map l] [--tables NxM] [--enemies N]\n       terrain: [--terrain mat|farmland|industrial|gothic|desert|wetland|forest|cavern|hyper|city|fort|canyon|wizard|megacity|crash|aftermath] [--nests N]\n       garage: [--garage] [--garage-u 0..1] [--garage-cursor X,Y] [--build NAME|PATH]\n       story: [--story] [--story-at WAVE] [--frank a|b] [--intro] [--cutscene PATH] [--cutscene-at S]\n       shots: [--shot OUT.ppm] [--free yaw,pitch,dist] [--orbit R] [--wave] [--fire]\nsee README.md");
                 std::process::exit(0);
             }
             other => eprintln!("ignoring unknown argument: {}", other),
