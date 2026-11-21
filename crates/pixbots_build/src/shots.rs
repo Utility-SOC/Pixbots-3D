@@ -43,6 +43,16 @@ pub struct ShotPreview {
     pub rate: f32,
 }
 
+/// The nuclear synergy: fire and explosion in one packet, each at least this share of its energy. (G's ten synergies are fixed in its shared core, which this
+/// game does not change, so nuclear is the combination of two of them.) A nuclear packet throws the nuclear warhead whatever its damage; its blast is
+/// three shells (see `pixbots_sim::NUKE_INNER` and friends): a bit more splash than an explosion, half of the damage going twice as far, through cover.
+pub const NUCLEAR_SHARE: f64 = 0.3;
+
+pub fn is_nuclear(syn: &[f64]) -> bool {
+    let total: f64 = syn.iter().sum();
+    total > 0.0 && syn.get(1).copied().unwrap_or(0.0) >= total * NUCLEAR_SHARE && syn.get(6).copied().unwrap_or(0.0) >= total * NUCLEAR_SHARE
+}
+
 /// Which projectile an element throws at this damage.
 pub fn kind_for(elem: u8, damage: f64) -> WeaponKind {
     match elem {
@@ -95,7 +105,7 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     let damage = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * DAMAGE_PER_ENERGY).min(MAX_SHOT_DAMAGE);
     let interval = mount_interval(damage);
     Some((
-        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: kind_for(elem, damage), elem, rate: (1.0 / interval) as f32 },
+        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) }, elem, rate: (1.0 / interval) as f32 },
         entry_angle(o.part, o.entry_dir),
     ))
 }
@@ -132,6 +142,57 @@ mod tests {
         let mut t = Tile::fresh(kind, rarity);
         t.coord = HexCoord::new(q, 0);
         t
+    }
+
+    /// The game's own starting build (config/builds/starter.json): a Rare reactor feeds both arms through one amplifier in the torso and three in each arm,
+    /// ending straight in a weapon mount (no reflector: a packet that enters a mount head-on fires straight at the reticle, a side entry veers 15 or 35
+    /// degrees). Two matched mounts, nothing recirculating, nothing lost.
+    #[test]
+    fn fire_and_explosion_together_make_the_nuclear_synergy() {
+        let mut syn = [0.0f64; 10];
+        assert!(!is_nuclear(&syn));
+        syn[1] = 50.0;
+        assert!(!is_nuclear(&syn), "fire alone is fire");
+        syn[6] = 50.0;
+        assert!(is_nuclear(&syn));
+        syn[6] = 5.0;
+        syn[7] = 90.0;
+        assert!(!is_nuclear(&syn), "a trace of explosion in a kinetic packet is not nuclear");
+    }
+
+    #[test]
+    fn the_starter_build_has_two_matched_straight_mounts_and_no_loops() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json");
+        let b = crate::load_build(path).expect("the starter build loads");
+        let f = flow::simulate_build(&b);
+        assert!(f.warnings().is_empty(), "no loops or overloads: {:?}", f.warnings());
+        assert!(f.lost() < 0.01, "nothing is lost: {}", f.lost());
+        let m = mount_specs(&b, &Chassis::standard(), &f);
+        assert_eq!(m.len(), 2, "both arms fire");
+        assert!(m.iter().all(|s| s.angle == 0.0), "straight shots: {:?}", m.iter().map(|s| s.angle).collect::<Vec<_>>());
+        assert!((m[0].damage - m[1].damage).abs() < m[0].damage * 0.02, "matched arms: {} vs {}", m[0].damage, m[1].damage);
+        assert!(m[0].damage > 150.0 && m[0].damage < 400.0, "a sane damage per shot: {}", m[0].damage);
+        let dps: f32 = m.iter().map(|s| pixbots_sim::WEAK_SHOT * s.damage / s.interval).sum();
+        assert!(dps > 300.0 && dps < 1200.0, "held-fire damage per second is in the old weapon's range: {dps}");
+    }
+
+    /// `--build mythic`: every tile Mythic (rarity 4), a mythic weapon mount in the left arm, a missile rack in the right, a backpack Microcore feeding three more
+    /// missile racks. Every shot is at the damage cap, nothing loops, and the backpack racks throw the nuclear warhead (fire above the nuke threshold).
+    #[test]
+    fn the_mythic_test_build_fires_five_capped_shots_and_three_nuclear_missiles() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/mythic.json");
+        let b = crate::load_build(path).expect("the mythic build loads");
+        let f = flow::simulate_build(&b);
+        assert!(f.warnings().is_empty(), "{:?}", f.warnings());
+        let m = mount_specs(&b, &Chassis::standard(), &f);
+        assert_eq!(m.len(), 5, "a mount, a rack in the arm, three racks on the back");
+        assert!(m.iter().all(|s| (s.damage - MAX_SHOT_DAMAGE as f32).abs() < 1e-3), "all at the cap");
+        assert_eq!(m.iter().filter(|s| s.kind == WeaponKind::Nuclear).count(), 3);
+        assert!(b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| !is_link_tile(t)).all(|t| t.rarity == 4), "every tile is Mythic");
+    }
+
+    fn is_link_tile(t: &crate::model::Tile) -> bool {
+        flow::is_link(&t.tile_type)
     }
 
     fn specs(b: &Build) -> Vec<MountSpec> {

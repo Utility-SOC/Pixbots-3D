@@ -1,6 +1,6 @@
 # Packet to shot, and the charge meter (built 2026-11-21, behind `--packets`)
 
-**Status: off by default.** It was briefly the default; the player found that when the charge bar showed up the weapons felt broken (the four weapons and keys 1-4 are replaced, there has been no balance pass, and the held-fire harness cleared no waves). It stays behind `--packets` until it is reworked.
+**Status: on by default again (2026-11-21), with the new `starter` build.** It was briefly the default with G's `full_auto` build and the player found the weapons broken. The cause was the build: one arm made 561 damage and the other 117 (a 5x imbalance), both mounts took their packet from the side so every shot veered 15 or 35 degrees off the reticle (which reads as a short range), and legs and head looped. `--no-packets` brings back the four hand-made weapons.
 
 Until now the four weapons (kinetic, vortex, explosive, nuclear) were hand-made numbers, and the energy flow (`GARAGE_EDITOR.md`) was only feedback. With `--packets` every weapon mount fires the shot its energy makes, so the garage edits change the fight.
 
@@ -29,3 +29,17 @@ Enemies are built from the stock builds with every tile one rarity higher, so th
 
 ## Not done
 G's critical hits (random), the Mythic patterns (shotgun, radial, beam, mortar), chopper splits, saturation, accumulator banking, jamming and ambush multipliers; a Lance Mount or Orbiting Array fires nothing (their rules are not ported). **No balance pass:** the constants above are a first guess calibrated to the old enemy's damage output. Enemies cannot yet resist or be weak to an element, so "counter the player's element" is still not something the director can do, though it can now see the elements.
+
+## Starter build, the mythic test build, and how to design a grid (2026-11-21)
+- **Shots go where the packet was going.** A packet that enters a mount **head-on** (travelling the way the arm points: west for the left arm, east for the right) fires straight at the reticle. Entering from a neighbouring face veers the shot 15 degrees, from two faces round 35, from behind 180. So end each arm's row **in** the mount with no reflector.
+- **`config/builds/starter.json` (the default build):** a Rare Core Reactor in the torso feeding both arms (faces east and west) through one Uncommon amplifier each side, then three Uncommon amplifiers in each arm ending straight in a Weapon Mount. 258 damage per shot per mount, 0.28 s apart, both arms matched, 321 per second each when holding fire (642 together, 516 for a full charge volley), nothing loops or is lost. Legs, head and backpack hold only their links. Test: `the_starter_build_has_two_matched_straight_mounts_and_no_loops`.
+- **`config/builds/mythic.json` (`--build mythic`):** the all-Mythic test grid: a Mythic reactor, Mythic amplifiers, a Mythic Weapon Mount in the left arm, a Missile Rack in the right, and a backpack Microcore feeding three more Missile Racks (two straight, one fanned). Every shot is at the damage cap (1500), five mounts, no loops; the backpack racks throw the nuclear warhead. The Mythic firing patterns (shotgun, radial, beam, mortar) and Lance Mount / Orbiting Array rules are still not ported, so every mount fires its plain shot.
+- **Check any build:** `cargo run --release -p pixbots_build --example flow_report -- path/to/build.json` prints the outputs, each mount's damage, rate and angle, and the warnings (`-v` for per-hex energy).
+- **Order of loading** for `--build NAME`: your saved copy (`~/.local/share/pixbots3d/loadouts`), the game's `config/builds`, then G's loadouts. The garage `S` key saves over your own copy of `starter`.
+
+## The nuclear synergy (2026-11-21)
+G's ten synergies are fixed in its shared core (read-only to this game), so **nuclear is fire plus explosion in one packet** (each at least 30 percent of its energy, `shots::is_nuclear`), or the old rule (fire or explosion above 900 damage). A nuclear packet throws the nuclear warhead and its blast (`World::explode_nuclear`) is three shells of the range `R` an explosion of the same damage would have:
+- **25 percent** of the damage to everything within **R / 4**,
+- **25 percent** within **3R / 4**,
+- **50 percent** within **2R**, which **passes through structures** (cover does not stop it) and **through enemies** (every cube in the shell is hit).
+A bot at the centre takes it all, one in the middle shell 75 percent, one at the edge of the long shell 50 percent. The two inner shells are blocked by pillars and break terrain; the long one does not touch terrain on its way. Ordinary explosions are now **also stopped by pillars** (new: before, a blast reached round cover), so cover means something against explosives and not against nuclear. Tests: `the_nuclear_blast_is_three_shells_with_the_long_one_through_cover_and_an_explosion_is_stopped_by_cover`, `fire_and_explosion_together_make_the_nuclear_synergy`.
