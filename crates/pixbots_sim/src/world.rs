@@ -2,6 +2,7 @@
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
 use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
+use crate::terrain::{Class as TerrainClass, NavField, NavGrid, Piece, Terrain, SWARM_KIND};
 use crate::loot::{Drop as LootDrop, LootState, LootTile};
 use crate::game::{award_kill, award_wave, enemies_in_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
 use crate::ai::{command_for, AiParams};
@@ -185,6 +186,9 @@ pub struct Snapshot {
     /// Standing vortices (state) and this tick's blasts (events).
     pub fields: Vec<Field>,
     pub blasts: Vec<Blast>,
+    /// The terrain pieces and a counter that changes when the set changes (a piece broke), for the renderer.
+    pub terrain: Vec<Piece>,
+    pub terrain_gen: u32,
     /// Loot lying on the table, and what was picked up this tick (an event, for toasts).
     pub pickups: Vec<Pickup>,
     pub picked: Vec<LootDrop>,
@@ -247,6 +251,15 @@ pub struct World {
     picked: Vec<LootDrop>,
     haul: Haul,
     loot: LootState,
+    terrain: Terrain,
+    terrain_pristine: Vec<Piece>,
+    /// Boxes bots collide with (solid pieces); `pillars` stays the set shots hit (solid plus cover).
+    solid: Vec<Pillar>,
+    nav: NavGrid,
+    nav_field: NavField,
+    hazard_acc: Vec<f32>,
+    /// False on the plain pillar table: skips every per-tick terrain query (speed, hazards, spawners).
+    terrain_active: bool,
     ai: Vec<Option<AiParams>>,
     ai_seq: Vec<u32>,
     ai_noise: Vec<(f32, f32)>,
@@ -289,7 +302,8 @@ impl World {
         for i in 0..players {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: layout.pillars(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
+        let terrain0 = Terrain::from_pillars(&layout.pillars());
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -334,11 +348,17 @@ impl World {
     }
 
     fn enemies_left(&self) -> u32 {
-        self.mechs.iter().skip(1).filter(|m| m.team != self.mechs[0].team && !m.dead).count() as u32
+        self.mechs.iter().skip(1).filter(|m| m.team != self.mechs[0].team && !m.dead && m.kind != SWARM_KIND).count() as u32
     }
 
     /// Spawn the next wave: clear the previous enemies (indices 1.. are rebuilt), repair the player, place enemies around the map edge.
     fn start_wave(&mut self) {
+        // broken pieces and nests come back for the new wave
+        if self.terrain.pieces != self.terrain_pristine {
+            self.terrain.pieces = self.terrain_pristine.clone();
+            self.terrain.generation += 1;
+            self.rebuild_terrain_boxes();
+        }
         // anything still lying on the table flies into the haul as the next wave starts (no loot is ever lost to a missed pickup)
         for pk in std::mem::take(&mut self.pickups) {
             self.collect(pk.drop);
@@ -432,6 +452,122 @@ impl World {
         }
     }
 
+    /// Replace the terrain (a recipe's pieces). The pieces become the pristine set restored at every wave start.
+    pub fn set_terrain(&mut self, pieces: Vec<Piece>) {
+        self.terrain = Terrain { pieces: pieces.clone(), generation: self.terrain.generation + 1 };
+        self.terrain_pristine = pieces;
+        self.terrain_active = self.terrain.pieces.iter().any(|p| p.class != TerrainClass::Blocker);
+        self.rebuild_terrain_boxes();
+    }
+
+    pub fn terrain(&self) -> &Terrain {
+        &self.terrain
+    }
+
+    fn rebuild_terrain_boxes(&mut self) {
+        self.pillars = self.terrain.shot_boxes();
+        self.solid = self.terrain.solid_boxes();
+        self.nav = NavGrid::build(&self.layout, &self.terrain);
+        self.nav_field = NavField::default();
+    }
+
+    /// Where a bot should walk when the straight line to its target is blocked by a piece: the flow field's step, else None.
+    fn nav_dir_for(&mut self, i: usize) -> Option<[f32; 2]> {
+        if !self.terrain_active && self.solid.len() < 2 {
+            return None;
+        }
+        let ti = crate::ai::nearest_enemy(&self.mechs, i)?;
+        let (m, t) = (self.mechs[i], self.mechs[ti]);
+        let blocked = env_hit([m.pos[0], 8.0, m.pos[2]], [t.pos[0], 8.0, t.pos[2]], &self.solid).is_some();
+        if !blocked {
+            return None;
+        }
+        self.nav_field.dir_at(m.pos[0], m.pos[2])
+    }
+
+    /// Refresh the flow field toward the player a few times a second.
+    fn refresh_nav(&mut self) {
+        if self.tick % 15 == 0 && !self.mechs[0].dead && self.director.phase == Phase::Fighting {
+            let p = self.mechs[0].pos;
+            self.nav_field = self.nav.field_to(p[0], p[2]);
+        }
+    }
+
+    /// Hazard burns, swarm contact bites and nest spawns (only on tables that have non-plain terrain).
+    fn step_terrain(&mut self) {
+        // hazards: damage over time to one cube every quarter second
+        for j in 0..self.mechs.len() {
+            if self.mechs[j].dead || j >= self.hazard_acc.len() {
+                continue;
+            }
+            let dps = self.terrain.hazard_dps_at(self.mechs[j].pos[0], self.mechs[j].pos[2]);
+            if dps <= 0.0 {
+                self.hazard_acc[j] = 0.0;
+                continue;
+            }
+            self.hazard_acc[j] += dps * DT;
+            if self.tick % 15 == (j as u32) % 15 {
+                let amount = std::mem::take(&mut self.hazard_acc[j]);
+                self.bite(j, amount);
+            }
+        }
+        if self.director.phase != Phase::Fighting {
+            return;
+        }
+        // swarm bots bite what they touch
+        let n = self.mechs.len();
+        for s in 0..n {
+            if self.mechs[s].kind != SWARM_KIND || self.mechs[s].dead || self.tick % 20 != (s as u32) % 20 {
+                continue;
+            }
+            for t in 0..n {
+                let (a, b) = (self.mechs[s], self.mechs[t]);
+                if t == s || b.dead || b.team == a.team {
+                    continue;
+                }
+                if (a.pos[0] - b.pos[0]).hypot(a.pos[2] - b.pos[2]) < crate::world::MECH_RADIUS * 2.0 + 3.0 {
+                    self.bite(t, SWARM_BITE);
+                }
+            }
+        }
+        // nests release swarm bots
+        let swarm_alive = self.mechs.iter().filter(|m| m.kind == SWARM_KIND && !m.dead).count();
+        let mechs = &self.mechs;
+        let near = |c: [f32; 2]| mechs.iter().filter(|m| m.kind == SWARM_KIND && !m.dead && (m.pos[0] - c[0]).hypot(m.pos[2] - c[1]) < 60.0).count();
+        let spawns = self.terrain.step_spawners(DT, swarm_alive, &near, self.rng.stream("nest"));
+        for at in spawns {
+            let spec = swarm_spec();
+            let p = self.mechs[0].pos;
+            let yaw = (p[0] - at[0]).atan2(at[2] - p[2]);
+            self.add_bot(1, at, yaw, &spec, vec![], SWARM_MOBILITY, Some(SWARM_AI), SWARM_KIND);
+            self.last_seq.push(0);
+        }
+    }
+
+    /// Damage one living cube of bot `j` (chosen from the tick and the bot, deterministic), as a hazard or a bite.
+    fn bite(&mut self, j: usize, amount: f32) {
+        let tick = self.tick as usize;
+        let hit = {
+            let Some(body) = self.bodies[j].as_mut() else { return };
+            let count = body.cube_count();
+            let start = if count == 0 { 0 } else { (tick * 7 + j * 13) % count };
+            let mut found = None;
+            for k in 0..count {
+                let ci = (start + k) % count;
+                let (g, c) = body.cube_cell(ci);
+                if body.is_alive_at(g, c) {
+                    found = Some(body.damage(ci, amount));
+                    break;
+                }
+            }
+            found
+        };
+        if let Some(dmg) = hit {
+            let pos = self.mechs[j].pos;
+            self.after_damage(j, pos, dmg, false);
+        }
+    }
+
     /// Debug aid: put a drop straight into the haul (not part of the replayable command stream).
     pub fn debug_grant(&mut self, d: LootDrop) {
         self.collect(d);
@@ -479,7 +615,7 @@ impl World {
             Phase::Fighting => {
                 // award each newly destroyed enemy once
                 for j in 1..self.mechs.len() {
-                    if self.mechs[j].dead && !self.scored[j] && self.mechs[j].team != self.mechs[0].team {
+                    if self.mechs[j].dead && !self.scored[j] && self.mechs[j].team != self.mechs[0].team && self.mechs[j].kind != SWARM_KIND {
                         self.scored[j] = true;
                         self.director.kills += 1;
                         self.director.score = award_kill(self.director.score, self.director.wave);
@@ -561,7 +697,8 @@ impl World {
                     self.ai_noise[i] = ((r.next_f32() - 0.5) * 2.0 * p.aim_noise, (r.next_f32() - 0.5) * p.aim_noise);
                 }
                 self.ai_seq[i] += 1;
-                ai_cmds.push(command_for(&self.mechs, i, &p, self.tick, self.ai_noise[i], self.ai_seq[i]));
+                let nav = self.nav_dir_for(i);
+                ai_cmds.push(command_for(&self.mechs, i, &p, self.tick, self.ai_noise[i], self.ai_seq[i], nav));
             }
         }
         let mut used = [false; 64];
@@ -584,6 +721,7 @@ impl World {
         }
         self.separate_bots();
         self.update_aim_ranges();
+        self.refresh_nav();
         self.fire_and_step_shots();
         self.step_fields();
         let confirm_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_CONFIRM != 0);
@@ -591,6 +729,9 @@ impl World {
         self.confirm_prev = confirm_now;
         self.update_director(confirm_pressed);
         self.step_pickups();
+        if self.terrain_active {
+            self.step_terrain();
+        }
         self.tick += 1;
     }
 
@@ -882,6 +1023,12 @@ impl World {
 
     /// A projectile arrives (on a bot's cube, on the environment, or spent in the air).
     fn shot_lands(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3], on: Option<(usize, usize)>) {
+        if on.is_none() && self.terrain_active && kind == WeaponKind::Kinetic {
+            let dmg = self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage);
+            if self.terrain.hit_at(pos, dmg) {
+                self.rebuild_terrain_boxes();
+            }
+        }
         match kind {
             WeaponKind::Kinetic => match on {
                 Some((j, ci)) => {
@@ -903,6 +1050,9 @@ impl World {
     fn explode(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3]) {
         let st = kind.stats();
         self.blasts.push(Blast { pos, radius: st.radius, kind });
+        if self.terrain_active && self.terrain.blast(pos, st.radius, st.damage, st.edge) {
+            self.rebuild_terrain_boxes();
+        }
         let team = self.mechs.get(owner).map(|m| m.team).unwrap_or(0);
         let mut hits: Vec<(usize, u8, usize, f32)> = Vec::new(); // (bot, group, cube, distance)
         for j in 0..self.mechs.len() {
@@ -1038,7 +1188,7 @@ impl World {
             stick.max(-REVERSE_MAX) // reversing is slow in either throttle mode
         };
         let st = c.strafe as f32 / 127.0 * STRAFE_MAX;
-        let top = MAX_SPEED * mob.speed * self.director.rule.speed_mult();
+        let top = MAX_SPEED * mob.speed * self.director.rule.speed_mult() * if self.terrain_active { self.terrain.speed_mult_at(m.pos[0], m.pos[2]) } else { 1.0 };
         let mut want = [(fwd[0] * t + right[0] * st) * top, (fwd[1] * t + right[1] * st) * top];
         let mag = want[0].hypot(want[1]);
         if mag > top {
@@ -1084,11 +1234,11 @@ impl World {
         m.pos[2] = on_map[1];
         m.eye = if c.eye == [0; 3] { [m.pos[0], m.pos[1] + 12.0, m.pos[2]] } else { [m.pos[0] + c.eye[0] as f32 * 0.01, m.pos[1] + c.eye[1] as f32 * 0.01, m.pos[2] + c.eye[2] as f32 * 0.01] };
         crate::gait::step(m, DT);
-        Self::collide_pillars(&self.pillars, m);
+        Self::collide_pillars(&self.solid, m);
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32) }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32) }
     }
 
     /// Hash of every piece of sim state (stable order).
@@ -1128,6 +1278,7 @@ impl World {
         h.u32(self.director.score);
         h.u32(self.director.phase as u32);
         h.u32(self.director.rule as u32);
+        self.terrain.hash_into(&mut h);
         h.u32(self.pickups.len() as u32);
         h.u32(self.haul.tile_total());
         h.u32(self.haul.parts.len() as u32);
@@ -1147,6 +1298,23 @@ impl World {
         }
         h.finish()
     }
+}
+
+/// A swarm bot's bite (damage to one cube) every third of a second while it touches an enemy.
+const SWARM_BITE: f32 = 7.0;
+const SWARM_MOBILITY: Mobility = Mobility { speed: 1.25, accel: 1.6, turn: 2.2 };
+const SWARM_AI: AiParams = AiParams { preferred_range: 4.0, strafe: 0.0, aim_noise: 0.0, burst_on: 0, burst_off: 1 };
+
+/// A scarab: a low 2x1x2 body whose centre cube is the core. It has no muzzles; it charges and bites.
+fn swarm_spec() -> BodySpec {
+    use crate::body::CubeSpec;
+    let mut cubes = Vec::new();
+    for x in 0..2 {
+        for z in 0..2 {
+            cubes.push(CubeSpec { cell: [x, 0, z], group: GROUP_TORSO, hp: 12.0, core: x == 0 && z == 0, head: false });
+        }
+    }
+    BodySpec { cubes, rig: None, arms: None }
 }
 
 #[cfg(test)]
