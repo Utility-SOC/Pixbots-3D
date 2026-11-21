@@ -294,6 +294,8 @@ pub struct HudFrame {
     pub weapon: Option<usize>,
     /// The charge meter (0..1) in packet mode: hold fire for weak shots while it fills, a full meter sends one full-damage shot.
     pub charge: Option<f32>,
+    /// A subtitle for a sound, bottom centre.
+    pub subtitle: Option<String>,
     /// Garage inspector: (title, detail) for the plate under the crosshair, and whether to draw the crosshair.
     pub inspector: Option<(String, String)>,
     /// The garage editor's panel (the haul, the energy summary, the keys).
@@ -773,6 +775,16 @@ impl Hud {
                 d.text(px + 14.0, py + 40.0 + i as f32 * 17.0, 12.0, line, 1.0);
                 self.flush(gl, &d, [0.85, 0.9, 0.97, 0.95]);
             }
+        }
+        if let Some(text) = &f.subtitle {
+            let th = 14.0;
+            let (tw, ty) = (Batch::text_width(text, th), h - 132.0);
+            let mut back = Batch::new(w, h);
+            back.rect(w * 0.5 - tw * 0.5 - 12.0, ty - 6.0, tw + 24.0, th + 12.0);
+            self.flush(gl, &back, [0.04, 0.05, 0.10, 0.72]);
+            let mut t = Batch::new(w, h);
+            t.text(w * 0.5 - tw * 0.5, ty, th, text, 1.0);
+            self.flush(gl, &t, [1.0, 0.86, 0.55, 0.98]);
         }
         if let (true, Some(c)) = (f.show_reticle, f.charge) {
             let (bw, bh) = (260.0, 12.0);

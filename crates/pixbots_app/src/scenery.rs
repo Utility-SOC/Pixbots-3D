@@ -278,12 +278,12 @@ fn hash(a: i32, b: i32, k: i32) -> f32 {
     (h & 0xffff) as f32 / 65536.0
 }
 
-fn scale(c: V3, k: f32) -> V3 {
+pub(crate) fn scale(c: V3, k: f32) -> V3 {
     [c[0] * k, c[1] * k, c[2] * k]
 }
 
 /// Mark a colour as emissive (drawn unlit at `c`).
-fn glow(c: V3) -> V3 {
+pub(crate) fn glow(c: V3) -> V3 {
     scale(c, 1.0 / c[0].max(c[1]).max(c[2]).max(0.01) * 1.5)
 }
 
