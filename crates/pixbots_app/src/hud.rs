@@ -292,6 +292,8 @@ pub struct HudFrame {
     pub game: Option<GameHud>,
     /// Selected weapon (index into the roster); the roster is listed bottom right with this one lit.
     pub weapon: Option<usize>,
+    /// The charge meter (0..1) in packet mode: hold fire for weak shots while it fills, a full meter sends one full-damage shot.
+    pub charge: Option<f32>,
     /// Garage inspector: (title, detail) for the plate under the crosshair, and whether to draw the crosshair.
     pub inspector: Option<(String, String)>,
     /// The garage editor's panel (the haul, the energy summary, the keys).
@@ -638,7 +640,8 @@ impl Hud {
             let sel = p.rows.iter().position(|r| r.2).unwrap_or(0);
             let first = sel.saturating_sub(shown - 1).min(p.rows.len().saturating_sub(shown));
             let rows: Vec<&(String, u8, bool)> = p.rows.iter().skip(first).take(shown).collect();
-            let ph = 18.0 + 22.0 + rows.len().max(1) as f32 * 19.0 + 12.0 + p.summary.len() as f32 * 17.0 + 12.0 + p.hints.len() as f32 * 15.0 + 12.0 + 22.0;
+            let shots_h = if p.shots.is_empty() { 0.0 } else { 8.0 + p.shots.len() as f32 * 17.0 };
+            let ph = 18.0 + 22.0 + rows.len().max(1) as f32 * 19.0 + 12.0 + p.summary.len() as f32 * 17.0 + shots_h + 12.0 + p.hints.len() as f32 * 15.0 + 12.0 + 22.0;
             let mut panel = Batch::new(w, h);
             panel.rect(px, py, pw, ph);
             self.flush(gl, &panel, [0.05, 0.07, 0.14, 0.88]);
@@ -669,6 +672,15 @@ impl Hud {
                 b.text(px + 14.0, y, 11.0, line, 1.0);
                 self.flush(gl, &b, if line.starts_with('!') { [1.0, 0.45, 0.4, 0.95] } else { [0.85, 0.92, 1.0, 0.92] });
                 y += 17.0;
+            }
+            if !p.shots.is_empty() {
+                y += 8.0;
+                for line in &p.shots {
+                    let mut b = Batch::new(w, h);
+                    b.text(px + 14.0, y, 11.0, line, 1.0);
+                    self.flush(gl, &b, [1.0, 0.82, 0.45, 0.95]);
+                    y += 17.0;
+                }
             }
             y += 12.0;
             for line in &p.hints {
@@ -761,6 +773,21 @@ impl Hud {
                 d.text(px + 14.0, py + 40.0 + i as f32 * 17.0, 12.0, line, 1.0);
                 self.flush(gl, &d, [0.85, 0.9, 0.97, 0.95]);
             }
+        }
+        if let (true, Some(c)) = (f.show_reticle, f.charge) {
+            let (bw, bh) = (260.0, 12.0);
+            let (bx, by) = (w * 0.5 - bw * 0.5, h - 96.0);
+            let ready = c >= 0.999;
+            let mut back = Batch::new(w, h);
+            back.rect(bx - 2.0, by - 2.0, bw + 4.0, bh + 4.0);
+            self.flush(gl, &back, [0.04, 0.05, 0.10, 0.7]);
+            let mut fill = Batch::new(w, h);
+            fill.rect(bx, by, bw * c.clamp(0.0, 1.0), bh);
+            self.flush(gl, &fill, if ready { [1.0, 0.95, 0.55, 1.0] } else { with(acc, 0.9) });
+            let label = if ready { "CHARGED - FIRE FOR FULL DAMAGE" } else { "CHARGE" };
+            let mut t = Batch::new(w, h);
+            t.text(w * 0.5 - Batch::text_width(label, 10.0) * 0.5, by - 18.0, 10.0, label, 1.0);
+            self.flush(gl, &t, if ready { [1.0, 0.95, 0.55, 1.0] } else { with(sec, 0.8) });
         }
         if let (true, Some(sel)) = (f.show_reticle, f.weapon) {
             for k in 0..pixbots_sim::WEAPON_COUNT {

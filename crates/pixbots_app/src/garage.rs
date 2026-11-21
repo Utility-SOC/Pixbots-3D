@@ -46,6 +46,19 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
     })
 }
 
+fn slot_short(s: BodySlot) -> &'static str {
+    match s {
+        BodySlot::Torso => "TORSO",
+        BodySlot::LeftArm => "L ARM",
+        BodySlot::RightArm => "R ARM",
+        BodySlot::LeftLeg => "L LEG",
+        BodySlot::RightLeg => "R LEG",
+        BodySlot::Head => "HEAD",
+        BodySlot::Backpack => "PACK",
+        BodySlot::Drone => "DRONE",
+    }
+}
+
 /// The six face directions in G's order.
 pub const DIR_NAMES: [&str; 6] = ["E", "SE", "SW", "W", "NW", "NE"];
 const RARITY: [&str; 5] = ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"];
@@ -65,6 +78,8 @@ pub struct Session {
     pub unsaved: bool,
     /// Set when the player asked to save; the app does the writing (it knows the path) and clears it.
     pub save_requested: bool,
+    /// Packet-driven weapons are on (--packets): the panel and the inspector say what each mount would fire.
+    pub show_shots: bool,
 }
 
 /// The inventory as a sorted list: by tile type, then rarity.
@@ -78,7 +93,7 @@ impl Session {
     pub fn new(build: Build) -> Self {
         let editor = Editor::new(build);
         let flow = editor.flow();
-        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false }
+        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false }
     }
 
     fn say(&mut self, s: impl Into<String>) {
@@ -266,9 +281,24 @@ impl Session {
         if !self.editor.build.parts.iter().any(|p| p.tiles.iter().any(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack"))) {
             summary.push("! NO WEAPON MOUNTS".to_string());
         }
+        let mut shots = Vec::new();
+        if self.show_shots {
+            let previews = pixbots_build::shots::previews(&self.editor.build, &self.flow);
+            for p in &previews {
+                shots.push(format!("{} {:.0} DMG {:.1} PER S {}", slot_short(p.slot), p.damage, p.rate, SYN_NAMES[p.elem as usize % 10].to_uppercase()));
+            }
+            if previews.is_empty() {
+                shots.push("NO MOUNT IS FED, NOTHING FIRES".to_string());
+            } else {
+                let weak: f32 = previews.iter().map(|p| p.damage * pixbots_sim::WEAK_SHOT * p.rate).sum();
+                let full: f32 = previews.iter().map(|p| p.damage).sum();
+                shots.push(format!("HOLD FIRE {:.0} PER S   CHARGED VOLLEY {:.0}", weak, full));
+            }
+        }
         Panel {
             rows,
             summary,
+            shots,
             hints: vec![
                 "CLICK PLACE  RIGHT-CLICK LIFT".into(),
                 "R TURN  T ELEMENT  1-6 FACES".into(),
@@ -298,6 +328,11 @@ impl Session {
         if pixbots_build::flow::is_reactor(&tile.tile_type) {
             cfg.push(format!("MAKES {:.0} PER FACE", pixbots_build::flow::reactor_power(&tile.tile_type, tile.rarity)));
         }
+        if self.show_shots {
+            if let Some(p) = pixbots_build::shots::previews(&self.editor.build, &self.flow).into_iter().find(|p| p.slot == t.0 && p.coord == t.1) {
+                cfg.push(format!("FIRES {:.0} DAMAGE {} {:.1} PER SECOND", p.damage, SYN_NAMES[p.elem as usize % 10].to_uppercase(), p.rate));
+            }
+        }
         if let Some(cf) = self.flow.part(t.0).and_then(|p| p.cell(t.1)) {
             cfg.push(format!("CARRIED {:.0}", cf.energy));
             if cf.stand_in {
@@ -316,12 +351,14 @@ pub struct Panel {
     /// (label, rarity, selected)
     pub rows: Vec<(String, u8, bool)>,
     pub summary: Vec<String>,
+    /// What each fed weapon mount fires (packet mode only).
+    pub shots: Vec<String>,
     pub hints: Vec<String>,
     pub message: Option<String>,
     pub unsaved: bool,
 }
 
-fn element_rgb(syn: Option<u8>) -> [f32; 3] {
+pub(crate) fn element_rgb(syn: Option<u8>) -> [f32; 3] {
     match syn {
         Some(1) => [1.00, 0.55, 0.15], // fire
         Some(2) => [0.40, 0.85, 1.00], // ice

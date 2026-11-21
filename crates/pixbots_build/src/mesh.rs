@@ -1016,9 +1016,18 @@ pub fn bot_eye(build: &Build, chassis: &Chassis) -> [f32; 3] {
     [0.0, (top - ymin) as f32 * HEX_FLAT + HEX_FLAT, 0.0]
 }
 
-/// Barrel tips of the bot's weapon mounts (bot-local metres) with the mount cube each belongs to (so a gun is lost with its arm).
-/// Arms' hand rows hang 0.5 m lower, as in the mesh.
-pub fn muzzles(build: &Build, chassis: &Chassis) -> Vec<pixbots_sim::Muzzle> {
+/// A weapon mount tile's barrel tip with which tile it is.
+#[derive(Clone, Debug)]
+pub struct MountMuzzle {
+    pub muzzle: pixbots_sim::Muzzle,
+    pub slot: BodySlot,
+    pub coord: (i32, i32),
+    pub tile_type: String,
+}
+
+/// Barrel tips of the bot's weapon mounts (bot-local metres) with the mount cube each belongs to (so a gun is lost with its arm), and which tile
+/// each is. Arms' hand rows hang 0.5 m lower, as in the mesh.
+pub fn weapon_muzzles(build: &Build, chassis: &Chassis) -> Vec<MountMuzzle> {
     let (placed, occupied) = fold_layout(build, &chassis.style);
     let ymin = occupied.iter().map(|c| c[1]).min().unwrap_or(0);
     let mut out = Vec::new();
@@ -1032,14 +1041,24 @@ pub fn muzzles(build: &Build, chassis: &Chassis) -> Vec<pixbots_sim::Muzzle> {
                 if hand_y == Some(c[1]) {
                     y -= 0.5;
                 }
-                out.push(pixbots_sim::Muzzle {
-                    pos: [c[0] as f32 * HEX_FLAT, y, c[2] as f32 * HEX_FLAT - HEX_FLAT * 1.7], // barrel tip, 3.4 m ahead of the mount's centre
-                    mount: Some((group, [c[0], c[1] - ymin, c[2]])),
+                out.push(MountMuzzle {
+                    muzzle: pixbots_sim::Muzzle {
+                        pos: [c[0] as f32 * HEX_FLAT, y, c[2] as f32 * HEX_FLAT - HEX_FLAT * 1.7], // barrel tip, 3.4 m ahead of the mount's centre
+                        mount: Some((group, [c[0], c[1] - ymin, c[2]])),
+                    },
+                    slot: part.slot,
+                    coord: (h.q, h.r),
+                    tile_type: t.tile_type.clone(),
                 });
             }
         }
     }
     out
+}
+
+/// Barrel tips of the bot's weapon mounts (see `weapon_muzzles`).
+pub fn muzzles(build: &Build, chassis: &Chassis) -> Vec<pixbots_sim::Muzzle> {
+    weapon_muzzles(build, chassis).into_iter().map(|m| m.muzzle).collect()
 }
 
 /// Hit points by cube kind (placeholder balance, to tune): armour fill is cheap, modules cost more, the reactor core is the tough heart.
