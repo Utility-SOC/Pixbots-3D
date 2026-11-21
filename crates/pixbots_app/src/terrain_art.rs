@@ -281,6 +281,186 @@ fn model(m: &mut Mesh, p: &Piece) {
             bx(m, c, h * 0.62, [hx * 2.0, h * 0.32, hz * 2.0], [0.82, 0.80, 0.88]); // the keystone hovers above its legs
             bx(m, c, h * 0.55, [hx * 0.8, 0.5, hz * 0.8], [0.5, 1.6, 1.9]);
         }
+        art::SKYSCRAPER | art::TWIN_TOWER | art::AD_TOWER | art::BILLBOARD_TOWER => {
+            let towers: &[(f32, f32)] = if p.art == art::TWIN_TOWER { &[(-0.5, 1.0), (0.5, 0.85)] } else { &[(0.0, 1.0)] };
+            for (k, (dx, hf)) in towers.iter().enumerate() {
+                let (w, th) = (if towers.len() > 1 { hx * 0.9 } else { hx * 2.0 }, h * hf);
+                let cx = x + dx * hx * 2.0 * 0.5 * if towers.len() > 1 { 1.0 } else { 0.0 };
+                bx(m, [cx, z], 0.0, [w, th, hz * 2.0], [0.20 + k as f32 * 0.03, 0.22, 0.28]);
+                // rows of windows, some lit
+                let rows = (th / 9.0) as i32;
+                for r in 0..rows {
+                    for c in 0..3 {
+                        let lit = hash(p, (r * 3 + c + k as i32 * 40) as u32) < 0.45;
+                        if lit {
+                            bx(m, [cx - w * 0.3 + c as f32 * w * 0.3, z + hz + 0.15], 4.0 + r as f32 * 9.0, [w * 0.18, 3.0, 0.3], [1.6, 1.4, 0.8]);
+                        }
+                    }
+                }
+                bx(m, [cx, z], th, [0.8, th * 0.12, 0.8], [0.6, 0.6, 0.62]); // antenna
+            }
+            if towers.len() > 1 {
+                bx(m, c, h * 0.55, [hx * 0.8, 3.0, hz * 1.2], [0.30, 0.32, 0.38]); // the skybridge
+            }
+            if p.art == art::AD_TOWER || p.art == art::BILLBOARD_TOWER {
+                bx(m, [x, z + hz + 0.5], h * 0.6, [hx * 1.6, h * 0.25, 0.6], [1.9, 0.5, 1.6]); // a lit ad panel
+            }
+        }
+        art::BOMBED_BLOCK => {
+            bx(m, [x - hx * 0.3, z], 0.0, [hx * 1.3, h * 0.9, hz * 2.0], [0.50, 0.47, 0.44]);
+            bx(m, [x + hx * 0.5, z], 0.0, [hx * 0.8, h * 0.45, hz * 2.0], [0.46, 0.43, 0.40]);
+            bx(m, [x + hx * 0.5, z - hz * 0.3], h * 0.45, [hx * 0.5, h * 0.2, hz * 0.8], [0.44, 0.41, 0.38]); // a broken edge
+            for k in 0..4 {
+                bx(m, [x + (hash(p, k) - 0.5) * hx * 1.4, z + (hash(p, k + 9) - 0.5) * hz], h * 0.9, [0.5, 4.0 + hash(p, k + 3) * 4.0, 0.5], [0.45, 0.28, 0.2]); // rebar
+                bx(m, [x + (hash(p, k + 5) - 0.5) * hx * 2.0, z + hz + 3.0], 0.0, [3.0 + hash(p, k + 2) * 3.0, 2.0, 3.0], [0.40, 0.38, 0.36]);
+            }
+            for r in 0..3 {
+                bx(m, [x - hx * 0.3, z + hz + 0.15], 5.0 + r as f32 * 7.0, [hx * 0.9, 2.5, 0.3], [0.10, 0.11, 0.14]);
+            }
+        }
+        art::MISSION_WALL => {
+            let adobe = [0.80, 0.68, 0.50];
+            bx(m, c, 0.0, [hx * 2.0, h * 0.8, hz * 2.0], adobe);
+            for k in 0..((hx / 5.0) as i32).max(3) {
+                let n = ((hx / 5.0) as i32).max(3);
+                let fx = -hx + (k as f32 + 0.5) * hx * 2.0 / n as f32;
+                bx(m, [x + fx, z], h * 0.8, [hx * 2.0 / n as f32 * 0.6, h * 0.2, hz * 2.2], mul(adobe, 0.92));
+            }
+            bx(m, [x, z + hz + 0.2], h * 0.35, [hx * 0.3, h * 0.4, 0.4], [0.30, 0.22, 0.16]);
+        }
+        art::STAR_BASTION => {
+            m.frustum([x, 0.0, z], [hx, hz], [hx * 0.8, hz * 0.8], h, 0.0, [0.50, 0.52, 0.46]);
+            m.frustum([x, 0.0, z], [hx, hz], [hx * 0.8, hz * 0.8], h, std::f32::consts::FRAC_PI_4, [0.48, 0.50, 0.44]);
+            bx(m, c, h, [hx * 1.2, 1.4, hz * 1.2], [0.40, 0.40, 0.36]);
+        }
+        art::TRENCH => {
+            bx(m, c, 0.0, [hx * 2.0, 0.4, hz * 2.0], [0.20, 0.15, 0.10]);
+            for sgn in [-1.0f32, 1.0] {
+                for k in 0..((hx / 3.0) as i32).max(4) {
+                    let n = ((hx / 3.0) as i32).max(4) as f32;
+                    bx(m, [x - hx + (k as f32 + 0.5) * hx * 2.0 / n, z + sgn * hz], 0.0, [hx * 2.0 / n + 0.2, h, 1.6], [0.62, 0.55, 0.38]);
+                }
+            }
+        }
+        art::BUNKER => {
+            bx(m, c, 0.0, [hx * 2.0, h * 0.85, hz * 2.0], [0.46, 0.46, 0.44]);
+            bx(m, c, h * 0.85, [hx * 2.2, h * 0.2, hz * 2.2], [0.40, 0.42, 0.38]);
+            bx(m, [x, z + hz + 0.2], h * 0.5, [hx * 1.2, 1.2, 0.4], [0.05, 0.05, 0.06]);
+        }
+        art::RADAR_DOME => {
+            m.frustum([x, 0.0, z], [hx * 0.4, hz * 0.4], [hx * 0.4, hz * 0.4], h * 0.6, 0.0, [0.55, 0.55, 0.58]);
+            m.frustum([x, h * 0.55, z], [hx, hz], [hx * 0.3, hz * 0.3], h * 0.45, 0.0, [0.92, 0.92, 0.94]);
+            bx(m, [x, z], h, [1.0, 3.0, 1.0], [1.8, 0.4, 0.4]);
+        }
+        art::HANGAR => {
+            bx(m, c, 0.0, [hx * 2.0, h * 0.6, hz * 2.0], [0.52, 0.54, 0.50]);
+            m.frustum([x, h * 0.6, z], [hx, hz], [hx * 0.7, hz * 0.3], h * 0.4, 0.0, [0.40, 0.42, 0.40]);
+            bx(m, [x, z + hz + 0.2], 0.0, [hx * 1.0, h * 0.5, 0.4], [0.18, 0.2, 0.22]);
+        }
+        art::EARTHWORK => {
+            bx(m, c, 0.0, [hx * 2.0, 0.6, hz * 2.0], [0.34, 0.40, 0.24]);
+            for k in 0..14 {
+                let a = k as f32 * std::f32::consts::TAU / 14.0;
+                m.cuboid_yaw([x + a.cos() * hx * 0.8, h * 0.5, z + a.sin() * hz * 0.8], [hx * 0.5, h, 5.0], -a, [0.40, 0.34, 0.22]);
+            }
+        }
+        art::MESA => {
+            let bands = [[0.72, 0.38, 0.24], [0.80, 0.50, 0.32], [0.66, 0.32, 0.22], [0.84, 0.60, 0.40]];
+            for (k, col) in bands.iter().enumerate() {
+                let t = k as f32 / 4.0;
+                m.frustum([x, h * t, z], [hx * (1.0 - 0.12 * t), hz * (1.0 - 0.12 * t)], [hx * (1.0 - 0.12 * (t + 0.25)), hz * (1.0 - 0.12 * (t + 0.25))], h * 0.25, 0.0, *col);
+            }
+            bx(m, c, h, [hx * 1.6, 1.0, hz * 1.6], [0.50, 0.45, 0.30]);
+        }
+        art::HOODOO => {
+            for k in 0..5 {
+                let t = k as f32 / 5.0;
+                bx(m, [x + (hash(p, k) - 0.5) * 1.5, z], h * t, [hx * 2.0 * (1.0 - 0.35 * t), h * 0.2, hz * 2.0 * (1.0 - 0.35 * t)], [0.76 - t * 0.1, 0.46, 0.30]);
+            }
+            bx(m, c, h * 0.98, [hx * 1.6, 2.0, hz * 1.6], [0.55, 0.45, 0.36]);
+        }
+        art::ROCK_ARCH => {
+            for sgn in [-1.0f32, 1.0] {
+                bx(m, [x + sgn * hx * 0.75, z], 0.0, [hx * 0.5, h * 0.8, hz * 2.0], [0.74, 0.44, 0.28]);
+            }
+            bx(m, [x, z], h * 0.78, [hx * 2.0, h * 0.22, hz * 2.0], [0.70, 0.42, 0.26]);
+        }
+        art::WIZARD_TOWER => {
+            m.frustum([x, 0.0, z], [hx, hz], [hx * 0.55, hz * 0.55], h * 0.75, 0.0, [0.50, 0.46, 0.60]);
+            m.frustum([x, h * 0.75, z], [hx * 0.8, hz * 0.8], [0.0, 0.0], h * 0.25, 0.0, [0.28, 0.22, 0.50]);
+            for r in 0..4 {
+                bx(m, [x, z + hz * (1.0 - 0.45 * r as f32 / 4.0)], 6.0 + r as f32 * 8.0, [2.0, 3.0, 0.4], [1.8, 1.4, 0.6]);
+            }
+            bx(m, [x + hx * 1.4, z], h * 0.8, [2.6, 2.6, 2.6], [0.5, 1.2, 1.9]); // a floating orb
+        }
+        art::MAGIC_CIRCLE => {
+            bx(m, c, 0.0, [hx * 2.0, 0.4, hz * 2.0], [0.14, 0.10, 0.22]);
+            for k in 0..12 {
+                let a = k as f32 * std::f32::consts::TAU / 12.0;
+                m.cuboid_yaw([x + a.cos() * hx * 0.85, 0.5, z + a.sin() * hz * 0.85], [hx * 0.3, 0.4, 0.8], -a + 1.57, [0.6, 1.2, 1.9]);
+            }
+            bx(m, c, 0.4, [hx * 0.7, 0.3, hz * 0.7], [0.5, 0.9, 1.8]);
+        }
+        art::STANDING_STONES => {
+            for k in 0..5 {
+                let a = k as f32 * std::f32::consts::TAU / 5.0;
+                m.cuboid_yaw([x + a.cos() * hx * 0.7, h * (0.4 + hash(p, k) * 0.2), z + a.sin() * hz * 0.7], [2.6, h * (0.8 + hash(p, k) * 0.4), 1.6], -a, [0.46, 0.46, 0.50]);
+            }
+            bx(m, c, h * 0.7, [hx * 1.4, 1.0, hz * 1.4], [0.42, 0.42, 0.46]);
+        }
+        art::PYRAMID => {
+            for t in 0..4 {
+                let f = 1.0 - t as f32 * 0.22;
+                bx(m, c, h * t as f32 / 4.0, [hx * 2.0 * f, h * 0.25, hz * 2.0 * f], [0.16 + t as f32 * 0.02, 0.17, 0.22]);
+                bx(m, [x, z + hz * f + 0.2], h * t as f32 / 4.0 + h * 0.2, [hx * 2.0 * f * 0.96, 1.2, 0.4], [0.9, 0.5, 1.8]); // lit tier edge
+            }
+            m.frustum([x, h * 0.98, z], [hx * 0.1, hz * 0.1], [0.0, 0.0], h * 0.1, 0.0, [1.6, 1.4, 0.8]);
+            bx(m, [x, z + hz * 0.78 + 0.5], h * 0.35, [hx * 0.6, h * 0.35, 0.6], [1.9, 0.5, 1.5]); // a giant lit ad face
+        }
+        art::CRASHED_SHIP => {
+            m.cuboid_yaw([x, h * 0.45, z], [hx * 1.6, h * 0.8, hz * 1.0], 0.15, [0.58, 0.60, 0.66]);
+            m.frustum([x + hx * 0.8, 0.0, z], [hz * 0.5, hz * 0.5], [0.0, 0.0], h * 0.9, 0.0, [0.50, 0.52, 0.58]); // a broken nose
+            m.cuboid_yaw([x - hx * 0.3, h * 0.5, z + hz * 0.9], [hx * 0.7, 1.4, hz * 0.8], -0.5, [0.44, 0.46, 0.52]); // a wing
+            bx(m, [x - hx * 0.9, z], h * 0.2, [4.0, h * 0.5, hz * 0.8], [1.8, 0.7, 0.3]); // a glowing engine
+            bx(m, [x - hx * 1.1, z], 0.0, [hx * 0.5, 0.3, hz * 0.8], [0.08, 0.07, 0.06]);
+        }
+        art::SHIP_SCAR => {
+            bx(m, c, 0.0, [hx * 2.0, 0.4, hz * 2.0], [0.10, 0.09, 0.08]);
+            for k in 0..9 {
+                bx(m, [x - hx + (k as f32 + 0.5) * hx * 2.0 / 9.0, z + (hash(p, k) - 0.5) * hz], 0.3, [2.0 + hash(p, k + 5) * 3.0, 0.8, 1.5], [0.40, 0.40, 0.44]);
+            }
+        }
+        art::WRECKED_HULL => {
+            m.cuboid_yaw([x, h * 0.4, z], [hx * 1.8, h * 0.8, hz * 1.3], 0.1, [0.46, 0.22, 0.18]);
+            m.frustum([x + hx * 0.85, 0.0, z], [hz * 0.65, hz * 0.65], [0.0, 0.0], h * 0.7, 0.0, [0.40, 0.20, 0.16]); // the bow
+            bx(m, [x - hx * 0.2, z], h * 0.8, [hx * 0.5, h * 0.4, hz * 0.8], [0.62, 0.62, 0.64]); // the bridge
+            bx(m, [x - hx * 0.2, z], h * 1.2, [1.0, h * 0.5, 1.0], [0.30, 0.30, 0.32]); // a funnel
+            bx(m, [x + hx * 0.3, z + hz * 0.5], h * 0.8, [3.0, 3.0, 3.0], [1.8, 0.6, 0.2]); // a fire
+        }
+        art::CRATER => {
+            bx(m, c, 0.0, [hx * 2.0, 0.4, hz * 2.0], [0.30, 0.26, 0.20]);
+            for k in 0..10 {
+                let a = k as f32 * std::f32::consts::TAU / 10.0;
+                bx(m, [x + a.cos() * hx * 0.85, z + a.sin() * hz * 0.85], 0.3, [4.0, 1.6 + hash(p, k) * 1.5, 4.0], [0.38, 0.32, 0.24]);
+            }
+            bx(m, c, 0.4, [hx * 0.9, 0.2, hz * 0.9], [0.10, 0.09, 0.08]);
+        }
+        art::BURNING_WRECK | art::WRECK => {
+            let burning = p.art == art::BURNING_WRECK;
+            bx(m, c, 1.2, [hx * 2.0, h * 0.5, hz * 1.4], [0.18, 0.17, 0.16]);
+            bx(m, [x - hx * 0.2, z], 1.2 + h * 0.5, [hx * 1.0, h * 0.4, hz * 1.1], [0.22, 0.2, 0.18]);
+            for (dx, dz) in [(-0.7, -0.6), (0.7, -0.6), (-0.7, 0.6), (0.7, 0.6)] {
+                bx(m, [x + dx * hx, z + dz * hz], 0.0, [2.0, 2.2, 1.2], [0.05, 0.05, 0.06]);
+            }
+            if burning {
+                for k in 0..4 {
+                    bx(m, [x + (hash(p, k) - 0.5) * hx, z + (hash(p, k + 4) - 0.5) * hz], h * 0.9, [1.6, 2.0 + hash(p, k + 8) * 3.0, 1.6], [2.0, 0.8 + hash(p, k) * 0.5, 0.15]);
+                }
+                bx(m, c, h * 1.6, [2.5, 8.0, 2.5], [0.08, 0.08, 0.09]); // a smoke column
+            } else {
+                bx(m, [x + hx * 0.3, z], 1.2 + h * 0.5, [hx * 0.4, 0.6, hz * 0.6], [0.35, 0.18, 0.12]);
+            }
+        }
         art::DRAGON_BODY => {
             let scale = [0.20, 0.42, 0.30];
             bx(m, c, 0.0, [hx * 2.0, h * 0.75, hz * 2.0], scale);

@@ -309,6 +309,36 @@ impl NavGrid {
         NavField { dirs, w: self.w, h: self.h, x0: self.x0, z0: self.z0, cell: self.cell }
     }
 
+    /// A unit direction (x, z) toward the nearest open cell when (x, z) is inside a closed one (a bot pressed against a piece, or in a gap
+    /// too narrow to stand in), so it can work its way out instead of pushing into the wall. None when already on open ground.
+    pub fn way_out(&self, x: f32, z: f32) -> Option<[f32; 2]> {
+        let (gx, gz) = self.cell_of(x, z);
+        if !self.is_solid(gx, gz) {
+            return None;
+        }
+        let (cx, cz) = (self.x0 + (gx as f32 + 0.5) * self.cell, self.z0 + (gz as f32 + 0.5) * self.cell);
+        let mut best: Option<(f32, [f32; 2])> = None;
+        for r in 1..6i32 {
+            for dz in -r..=r {
+                for dx in -r..=r {
+                    if dx.abs().max(dz.abs()) != r || self.is_solid(gx + dx, gz + dz) {
+                        continue;
+                    }
+                    let (ox, oz) = (self.x0 + ((gx + dx) as f32 + 0.5) * self.cell, self.z0 + ((gz + dz) as f32 + 0.5) * self.cell);
+                    let d = (ox - x).hypot(oz - z);
+                    if best.map_or(true, |b| d < b.0) {
+                        best = Some((d, [(ox - x) / d.max(0.01), (oz - z) / d.max(0.01)]));
+                    }
+                }
+            }
+            if best.is_some() {
+                break;
+            }
+        }
+        let _ = (cx, cz);
+        best.map(|b| b.1)
+    }
+
     pub fn open_cells(&self) -> usize {
         self.solid.iter().filter(|s| **s == 0).count()
     }
@@ -478,6 +508,16 @@ mod tests {
             }
         }
         assert!(x < -100.0, "followed the field to the far side: ({x}, {z})");
+    }
+
+    #[test]
+    fn a_bot_inside_a_closed_cell_is_pointed_at_the_nearest_open_ground() {
+        let layout = MapLayout::single();
+        let t = Terrain { pieces: vec![tower(300.0, 0.0)], generation: 0 };
+        let nav = NavGrid::build(&layout, &t);
+        assert!(nav.way_out(0.0, 100.0).is_none(), "open ground needs no help");
+        let d = nav.way_out(300.0 - 18.0, 0.0).expect("inside the clearance ring");
+        assert!(d[0] < -0.5, "pushed away from the tower: {d:?}");
     }
 
     #[test]
