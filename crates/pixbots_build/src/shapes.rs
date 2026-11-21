@@ -132,6 +132,12 @@ pub fn look_id(l: Look) -> &'static str {
 }
 
 impl Chassis {
+    /// This chassis dressed in a maker's body kit (an unknown id leaves it bare).
+    pub fn with_kit(mut self, id: &str) -> Chassis {
+        self.style.kit = crate::kit::by_id(id).map(|k| k.id);
+        self
+    }
+
     /// A chassis for a shape (by id) dressed in a look. Unknown shapes fall back to `standard`.
     pub fn shaped(shape: &str, look: Look) -> Chassis {
         let sh = by_id(shape).unwrap_or_else(|| by_id("standard").expect("standard shape"));
