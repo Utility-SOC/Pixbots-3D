@@ -28,7 +28,7 @@ for f in mat gothic forest cavern hyper city megacity aftermath; do
   p95=$(echo "$j" | python3 -I -c "import sys,json;print(json.load(sys.stdin)['p95_ms'])" 2>/dev/null)
   if [ -n "$p95" ] && awk "BEGIN{exit !($p95 <= 33)}"; then ok "$f p95 $p95 ms"; else bad "$f p95 '$p95'"; fi
 done
-for room in "shop --theme felt" "shop --map l --theme felt --terrain gothic --nests 1"; do
+for room in "shop --theme felt" "shop --theme felt --story-at 150" "shop --map l --theme felt --terrain gothic --nests 1 --story-at 150"; do
   j=$(timeout 120 tools/room.sh 6 --wave --enemies 12 --fire --room $room 2>&1 | grep ROOM_SUMMARY | sed 's/^ROOM_SUMMARY //')
   p95=$(echo "$j" | python3 -I -c "import sys,json;print(json.load(sys.stdin)['p95_ms'])" 2>/dev/null)
   if [ -n "$p95" ] && awk "BEGIN{exit !($p95 <= 33)}"; then ok "room $room p95 $p95 ms"; else bad "room $room p95 '$p95'"; fi

@@ -935,6 +935,36 @@ fn shop_floor_detail(m: &mut Mesh, ext: [f32; 4], floor_y: f32) {
     m.cuboid([fx1 - lw, y + 0.5, (fz0 + fz1) * 0.5], [6.0, 0.3, fz1 - fz0], edge);
 }
 
+/// One free side of one table (no other table joins it): where an ad board can run along the wall.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WallSide {
+    pub centre: [f32; 2],
+    pub yaw: f32,
+    /// 0 back (-z local), 1 front (+z), 2 left (-x), 3 right (+x).
+    pub side: u8,
+    pub len: f32,
+    pub half: [f32; 2],
+}
+
+pub fn wall_sides(layout: &MapLayout) -> Vec<WallSide> {
+    let mut out = Vec::new();
+    for (ri, r) in layout.rects.iter().enumerate() {
+        let (hx, hz) = (r.half[0], r.half[1]);
+        for side in 0..4u8 {
+            let len = if side < 2 { hx * 2.0 } else { hz * 2.0 };
+            let free = (0..9).all(|k| {
+                let t = -len * 0.5 + (k as f32 + 0.5) * len / 9.0;
+                let outside = r.to_world(match side { 0 | 1 => t, 2 => -hx - 20.0, _ => hx + 20.0 }, match side { 0 => -hz - 20.0, 1 => hz + 20.0, _ => t });
+                !layout.rects.iter().enumerate().any(|(j, o)| j != ri && o.contains(outside[0], outside[1], 0.0))
+            });
+            if free {
+                out.push(WallSide { centre: r.centre, yaw: r.yaw, side, len, half: [hx, hz] });
+            }
+        }
+    }
+    out
+}
+
 /// The wall round the table edge (`pixbots_sim::map::TABLE_WALL_HEIGHT` tall; bots cannot leave the table and shots stop at it): a game-box
 /// board wall in cardboard with the seven makers' colours printed along its top. Where two tables join there is no wall across the seam.
 fn table_wall(m: &mut Mesh, layout: &MapLayout) {
