@@ -103,6 +103,8 @@ for id in silas arthur beatrice grog leo luna rudy professor zane chloe vance ma
   timeout 60 target/release/pixbots --lineup kid:$id --orbit 0.3 --shot /tmp/validate_shots/cast_$id.ppm --warmup 3 --seconds 1 --mute 2>&1 | grep -q "err=0" || { badcast=$((badcast+1)); echo "   cast figure failed: $id"; }
 done
 [ "$badcast" = 0 ] && ok "all $ncast cast figures render" || bad "$badcast of $ncast cast figures failed"
+# every shot model (ten synergies, the bomb, and mixes) renders side-on
+timeout 60 target/release/pixbots --lineup shots --shot /tmp/validate_shots/shots.ppm --warmup 4 --seconds 1 --mute 2>&1 | grep -q "err=0" && sd=$(convert /tmp/validate_shots/shots.ppm -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null) && awk "BEGIN{exit !($sd > 0.01)}" && ok "the shot models render (stddev $sd)" || bad "shot model gallery"
 timeout 60 target/release/pixbots --cutscene config/cutscenes/reps_lineup.json --cutscene-at 2 --shot /tmp/validate_shots/reps_scene.ppm --warmup 5 --mute 2>&1 | grep -q "err=0" && ok "the reps work as cutscene actors" || bad "reps lineup cutscene"
 step "12 body kits (one per maker, smooth shells over the voxel bot)"
 for k in aegis farsight velocity keeneye prime shadow gridwork heartwood; do

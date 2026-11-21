@@ -43,3 +43,22 @@ G's ten synergies are fixed in its shared core (read-only to this game), so **nu
 - **25 percent** within **3R / 4**,
 - **50 percent** within **2R**, which **passes through structures** (cover does not stop it) and **through enemies** (every cube in the shell is hit).
 A bot at the centre takes it all, one in the middle shell 75 percent, one at the edge of the long shell 50 percent. The two inner shells are blocked by pillars and break terrain; the long one does not touch terrain on its way. Ordinary explosions are now **also stopped by pillars** (new: before, a blast reached round cover), so cover means something against explosives and not against nuclear. Tests: `the_nuclear_blast_is_three_shells_with_the_long_one_through_cover_and_an_explosion_is_stopped_by_cover`, `fire_and_explosion_together_make_the_nuclear_synergy`.
+
+## What shots look like (2026-11-21)
+Every synergy has a box-built model and **a shot is every synergy in it, each as big as its share of the packet** (`crates/pixbots_app/src/shotmodels.rs`; the share travels with the shot as `Shot::mix`, from the packet's composition at the mount, `shots::mix_of`). The biggest share leads and the rest trail behind it; each model is scaled by the square root of its share (so its area follows the share) and the whole shot by its damage; a synergy under 8 percent of the packet is not drawn. Enemy shots use the same models matte and darker ("shiny is mine, matte is danger").
+
+| synergy | model |
+|---|---|
+| raw | red bolts of energy (pew pew) |
+| fire | a flame: bright head, ragged flickering tail |
+| ice | an icicle: a tapering pale prism |
+| lightning | a bolt, straight at the head, breaking into a jagged chain behind (more jagged toward the back) |
+| vortex | a tiny black hole: a black core in a spinning glowing ring with spiralling motes |
+| poison | a green blob trailing green particles |
+| explosion | an AIM-120-style missile: white body, dark nose, a green band, tail fins, mid wings, an exhaust flame |
+| kinetic | a bullet: brass case, copper nose, a tracer streak |
+| pierce | a spear: a long shaft, a leaf-shaped steel head, fletching |
+| vampiric | a drop of blood with two little fangs |
+| nuclear | a bomb like Fat Man: a chubby olive egg, a black band, a square box-fin tail (it stands for the fire and explosion in a nuclear packet; the other synergies trail behind it) |
+
+The classic weapons use the same models: the vortex orb is the black hole, the explosive shell the missile, the warhead the bomb (the classic kinetic bullet keeps its tracer). `pixbots --lineup shots` shows every model side-on and several mixes (`review/shots/shot_models.png`). Not done: impact effects per synergy (the lightning does not yet chain between bots, the vortex does not yet look like it pulls), a model for the Mythic firing patterns, and sound.
