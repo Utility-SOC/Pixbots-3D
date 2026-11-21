@@ -4,7 +4,7 @@
 use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
 use crate::terrain::{Class as TerrainClass, NavField, NavGrid, Piece, Terrain, SWARM_KIND};
 use crate::loot::{Drop as LootDrop, LootState, LootTile};
-use crate::game::{Difficulty, award_kill, award_wave, enemies_in_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
+use crate::game::{Difficulty, award_kill, award_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
 use crate::ai::{command_for, AiParams};
 use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO, SEG_FIXED};
 use crate::weapons::{Blast, Field, WeaponKind, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAPON_COUNT};
@@ -1943,7 +1943,7 @@ mod tests {
         let (n_why, _, _, _) = hp_of(Difficulty::WhyWouldYou, 1.0, 5);
         let (n_casual, _, _, _) = hp_of(Difficulty::Casual, 1.0, 5);
         assert!(n_casual < n_normal && n_normal < n_why, "{n_casual} {n_normal} {n_why}");
-        assert_eq!(n_normal, enemies_in_wave(6), "Normal is today's wave");
+        assert_eq!(n_normal, crate::game::enemies_in_wave(6), "Normal is today's wave");
         // with a cap above 1 the cubes of a later wave have more hit points
         let mut w = game_world();
         w.set_difficulty(Difficulty::Hard, 10.0);
@@ -1963,6 +1963,56 @@ mod tests {
         let total = |w: &World| (0..w.body(1).unwrap().cube_count()).map(|i| w.body(1).unwrap().cube_hp(i)).sum::<f32>();
         assert!(total(&w) > total(&base) * 1.5, "later Hard waves have tougher cubes: {} vs {}", total(&w), total(&base));
         let _ = h0;
+    }
+
+    /// A campaign soak: four waves on a terrain family with nests, hazards and difficulty scaling. Each wave runs ten seconds (nests release
+    /// swarm bots, hazards burn, enemies walk round pieces), then the enemies are destroyed (loot drops), and the next wave starts. The
+    /// whole run must stay healthy (every wave ends, loot flows, nothing panics) and be bit-for-bit repeatable.
+    fn play_campaign(family: crate::recipes::Family, seed: u64) -> (u32, u32, usize, u64) {
+        use crate::recipes::build;
+        let layout = crate::MapLayout::single();
+        let mut w = World::with_layout(seed, 1, layout.clone());
+        w.set_body(0, &block_spec());
+        let kit: Vec<LootTile> = (0..8).map(|i| LootTile::new(["Amplifier", "Splitter", "Core Reactor", "Microcore"][i % 4], (i % 3) as u8)).collect();
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit, boss: false }]);
+        w.set_terrain(build(family, &layout, seed, 1));
+        w.set_difficulty(Difficulty::Hard, 3.0);
+        let mut seq = 0;
+        let mut waves_done = 0;
+        let mut swarm_seen = 0;
+        for _ in 0..4 {
+            press_confirm(&mut w, &mut seq);
+            assert_eq!(w.snapshot().game.phase, Phase::Fighting);
+            for _ in 0..(60 * 10) {
+                seq += 1;
+                w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+                swarm_seen = swarm_seen.max(w.mechs().iter().filter(|m| m.kind == SWARM_KIND && !m.dead).count());
+            }
+            w.debug_kill_enemies();
+            for _ in 0..3 {
+                seq += 1;
+                w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+            }
+            if w.snapshot().game.phase == Phase::Cleared {
+                waves_done += 1;
+            } else if w.snapshot().game.phase == Phase::GameOver {
+                // the player was ground down by the nests: restart the same wave count
+                press_confirm(&mut w, &mut seq);
+            }
+        }
+        (waves_done, w.haul().tile_total() + w.haul().parts.len() as u32, swarm_seen, w.state_hash())
+    }
+
+    #[test]
+    fn four_waves_run_healthily_on_several_families_and_the_run_is_repeatable() {
+        use crate::recipes::Family;
+        for family in [Family::Farmland, Family::Cavern, Family::Aftermath, Family::City] {
+            let a = play_campaign(family, 11);
+            assert_eq!(a, play_campaign(family, 11), "{family:?}: the same seed plays the same game");
+            assert!(a.0 >= 3, "{family:?}: only {} of 4 waves finished (the nests ground the player down?)", a.0);
+            assert!(a.1 >= 1, "{family:?}: four waves of kills dropped no loot at all");
+            assert!(a.2 >= 1 || matches!(family, Family::Aftermath | Family::Crash), "{family:?}: a nest never released a swarm bot in 40 simulated seconds");
+        }
     }
 
     #[test]
