@@ -1,0 +1,144 @@
+{
+ "_comment": "The seven makers' reps in a row (a look-at scene, not a story beat): Farsight, Aegis, Shadow, Velocity, Keeneye, Prime, Gridwork. Figure 'rep:<maker>' selects a rep instead of a bell.",
+ "background": {
+  "scene": "shop"
+ },
+ "actors": {
+  "farsight": {
+   "scale": 4,
+   "figure": "rep:farsight",
+   "placeholder_color": "#101018"
+  },
+  "aegis": {
+   "scale": 4,
+   "figure": "rep:aegis",
+   "placeholder_color": "#101018"
+  },
+  "shadow": {
+   "scale": 4,
+   "figure": "rep:shadow",
+   "placeholder_color": "#101018"
+  },
+  "velocity": {
+   "scale": 4,
+   "figure": "rep:velocity",
+   "placeholder_color": "#101018"
+  },
+  "keeneye": {
+   "scale": 4,
+   "figure": "rep:keeneye",
+   "placeholder_color": "#101018"
+  },
+  "prime": {
+   "scale": 4,
+   "figure": "rep:prime",
+   "placeholder_color": "#101018"
+  },
+  "gridwork": {
+   "scale": 4,
+   "figure": "rep:gridwork",
+   "placeholder_color": "#101018"
+  }
+ },
+ "steps": [
+  {
+   "cmd": "enter",
+   "actor": "farsight",
+   "from": [
+    0.050000000000000044,
+    0.62
+   ],
+   "to": [
+    0.050000000000000044,
+    0.62
+   ],
+   "duration": 0.1
+  },
+  {
+   "cmd": "enter",
+   "actor": "aegis",
+   "from": [
+    0.2,
+    0.62
+   ],
+   "to": [
+    0.2,
+    0.62
+   ],
+   "duration": 0.1
+  },
+  {
+   "cmd": "enter",
+   "actor": "shadow",
+   "from": [
+    0.35,
+    0.62
+   ],
+   "to": [
+    0.35,
+    0.62
+   ],
+   "duration": 0.1
+  },
+  {
+   "cmd": "enter",
+   "actor": "velocity",
+   "from": [
+    0.5,
+    0.62
+   ],
+   "to": [
+    0.5,
+    0.62
+   ],
+   "duration": 0.1
+  },
+  {
+   "cmd": "enter",
+   "actor": "keeneye",
+   "from": [
+    0.65,
+    0.62
+   ],
+   "to": [
+    0.65,
+    0.62
+   ],
+   "duration": 0.1
+  },
+  {
+   "cmd": "enter",
+   "actor": "prime",
+   "from": [
+    0.8,
+    0.62
+   ],
+   "to": [
+    0.8,
+    0.62
+   ],
+   "duration": 0.1
+  },
+  {
+   "cmd": "enter",
+   "actor": "gridwork",
+   "from": [
+    0.95,
+    0.62
+   ],
+   "to": [
+    0.95,
+    0.62
+   ],
+   "duration": 0.1
+  },
+  {
+   "cmd": "shot",
+   "name": "wide"
+  },
+  {
+   "cmd": "wait",
+   "duration": 6.0
+  }
+ ]
+}

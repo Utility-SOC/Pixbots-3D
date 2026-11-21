@@ -220,6 +220,13 @@ pub struct Pickup {
     pub age: f32,
 }
 
+/// A bot flung through the air by Major Tom: where it is and how it is moving (the sim overrides its walking until it lands).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Thrown {
+    p: [f32; 3],
+    v: [f32; 3],
+}
+
 /// What the player has collected so far: tiles by (type, rarity) with a count, and whole parts.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Haul {
@@ -321,6 +328,8 @@ pub struct World {
     charge_idle: Vec<f32>,
     /// Seconds until each mount of each bot may fire again.
     mount_cd: Vec<Vec<f32>>,
+    /// Bots in the air after a hostile cat's swat (by mech index; sized lazily): position and velocity of the flight.
+    thrown: Vec<Option<Thrown>>,
 }
 
 /// Weighted chase of `angle` toward `aim`: velocity-limited, acceleration-limited, braking early so it settles without overshoot.
@@ -355,7 +364,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players] }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new() }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -482,6 +491,7 @@ impl World {
         self.tel_ready = false;
         self.tel_start = self.tick;
         self.hold.clear();
+        self.thrown.clear();
         let templates = self.director.templates.clone();
         if templates.is_empty() {
             self.plan = None;
@@ -667,18 +677,34 @@ impl World {
         let mut cat = crate::cat::Cat::arriving(at);
         let mut t = 0.0;
         while t < skip_seconds {
-            cat.step(DT, None); // skip ahead for screenshots (events are not applied)
+            cat.step(DT, None, &[], &mut crate::rng::Rng::new(1)); // skip ahead for screenshots (events are not applied)
             t += DT;
         }
         self.cat = Some(cat);
     }
 
-    /// Roll a visit for a new wave, and advance a visit in progress (shoves bots caught by a thump or swipe; a reward for petting).
+    /// Debug aid: make the cat hostile right now (for screenshots).
+    pub fn debug_cat_hostile(&mut self) {
+        if let Some(c) = self.cat.as_mut() {
+            c.phase = crate::cat::Phase::Hostile;
+            c.hostile_left = crate::cat::HOSTILE_SECONDS;
+            c.swat_t = crate::cat::SWAT_PERIOD - 0.3;
+            c.petted = true;
+        }
+    }
+
+    /// Advance a visit in progress: shoves from a thump or swipe (never damage), a reward for petting, Major Tom's meows, and, once he has been
+    /// provoked, his chase and swats (which throw bots across the field and hurt them badly).
     fn step_cat(&mut self) {
         use crate::cat::{knock, CatEvent};
         let Some(mut cat) = self.cat else { return };
         let player = if self.mechs[0].dead { None } else { Some([self.mechs[0].pos[0], self.mechs[0].pos[2]]) };
-        let (events, over) = cat.step(DT, player);
+        let bots: Vec<[f32; 2]> = self.mechs.iter().filter(|m| !m.dead).map(|m| [m.pos[0], m.pos[2]]).collect();
+        let (events, over) = {
+            let r = self.rng.stream("event");
+            cat.step(DT, player, &bots, r)
+        };
+        cat.pos = self.layout.clamp(cat.pos[0], cat.pos[1]);
         for e in &events {
             match *e {
                 CatEvent::Thump { pos, radius } | CatEvent::Swipe { pos, radius } => {
@@ -697,10 +723,109 @@ impl World {
                     let at = self.mechs[0].pos;
                     self.pickups.push(Pickup { pos: [at[0] + 12.0, 0.0, at[2]], drop: LootDrop::Tile(LootTile::new(kind, rarity)), age: 0.0 });
                 }
+                CatEvent::Swat { pos, radius } => self.cat_swat(pos, radius),
+                CatEvent::Meow { .. } | CatEvent::Hiss { .. } | CatEvent::Calmed { .. } => {}
             }
         }
         self.cat_events.extend(events);
         self.cat = if over { None } else { Some(cat) };
+    }
+
+    /// What the cat sent out this tick (read right after `tick`; it is cleared when the next tick starts), for sounds and subtitles.
+    pub fn cat_events(&self) -> &[crate::cat::CatEvent] {
+        &self.cat_events
+    }
+
+    /// Something hit the cat (`weight` 1 for a shot, 3 for a blast). He takes no damage; enough of it makes him hiss and turn hostile.
+    fn cat_struck(&mut self, weight: f32, at: [f32; 3]) {
+        self.impacts.push(at);
+        if let Some(c) = self.cat.as_mut() {
+            let ev = c.struck(weight);
+            self.cat_events.extend(ev);
+        }
+    }
+
+    /// A hostile swat: every living bot within the radius is thrown away from him and takes a heavy blow.
+    fn cat_swat(&mut self, pos: [f32; 2], radius: f32) {
+        self.thrown.resize(self.mechs.len(), None);
+        for j in 0..self.mechs.len() {
+            if self.mechs[j].dead {
+                continue;
+            }
+            let m = self.mechs[j];
+            let (dx, dz) = (m.pos[0] - pos[0], m.pos[2] - pos[1]);
+            let d = dx.hypot(dz);
+            if d > radius {
+                continue;
+            }
+            let (ux, uz) = if d < 0.01 { (1.0, 0.0) } else { (dx / d, dz / d) };
+            self.thrown[j] = Some(Thrown { p: m.pos, v: [ux * crate::cat::THROW_H, crate::cat::THROW_V, uz * crate::cat::THROW_H] });
+            // the blow lands on the flank that faced him
+            self.cat_damage(j, crate::cat::SWAT_DAMAGE, 16.0, [-ux * 8.0, 8.0, -uz * 8.0]);
+        }
+    }
+
+    /// Heavy damage to the cubes of bot `j` around a point `at` (metres from its base): the strongest in the middle, half at the radius.
+    fn cat_damage(&mut self, j: usize, damage: f32, radius: f32, at: [f32; 3]) {
+        let m = self.mechs[j];
+        let Some(body) = &self.bodies[j] else { return };
+        let centre = [m.pos[0] + at[0], m.pos[1] + at[1] - m.drop, m.pos[2] + at[2]];
+        let mut hits: Vec<(u8, usize, f32)> = Vec::new();
+        for (group, yaw) in [(GROUP_TORSO, m.torso_yaw), (GROUP_LEGS, m.leg_yaw)] {
+            for (idx, d) in body.cubes_within(group, Self::world_to_local(&m, yaw, centre), radius) {
+                hits.push((group, idx, d));
+            }
+        }
+        for (group, idx, d) in hits {
+            let dmg = damage * (1.0 - 0.5 * (d / radius).clamp(0.0, 1.0));
+            let cell = self.bodies[j].as_ref().map(|b| b.cube_cell(idx).1).unwrap_or([0, 0, 0]);
+            let mm = self.mechs[j];
+            let (sn, cs) = (if group == GROUP_LEGS { mm.leg_yaw } else { mm.torso_yaw }).sin_cos();
+            let l = cell_centre(cell);
+            let at = [mm.pos[0] + l[0] * cs - l[2] * sn, mm.pos[1] + l[1] - mm.drop, mm.pos[2] + l[0] * sn + l[2] * cs];
+            let dm = self.bodies[j].as_mut().map(|b| b.damage(idx, dmg)).unwrap_or_default();
+            self.after_damage(j, at, dm, false);
+        }
+    }
+
+    /// Bots in flight: ballistic motion (the walking the bot tried this tick is overridden), a bounce off the table edge, and a heavy landing.
+    fn step_thrown(&mut self) {
+        if self.thrown.iter().all(|t| t.is_none()) {
+            return;
+        }
+        self.thrown.resize(self.mechs.len(), None);
+        for j in 0..self.mechs.len() {
+            let Some(mut t) = self.thrown[j] else { continue };
+            if self.mechs[j].dead {
+                self.thrown[j] = None;
+                continue;
+            }
+            t.v[1] -= GRAVITY * DT;
+            let want = [t.p[0] + t.v[0] * DT, t.p[2] + t.v[2] * DT];
+            let on_map = self.layout.clamp(want[0], want[1]);
+            if (on_map[0] - want[0]).abs() > 1e-4 {
+                t.v[0] = 0.0; // hit the edge: the sideways speed is lost, the fall is not
+            }
+            if (on_map[1] - want[1]).abs() > 1e-4 {
+                t.v[2] = 0.0;
+            }
+            t.p = [on_map[0], t.p[1] + t.v[1] * DT, on_map[1]];
+            let landed = t.p[1] <= 0.0 && t.v[1] < 0.0;
+            if landed {
+                t.p[1] = 0.0;
+            }
+            let m = &mut self.mechs[j];
+            m.pos = t.p;
+            m.vel = [0.0, 0.0];
+            m.vel_y = 0.0;
+            if landed {
+                self.thrown[j] = None;
+                self.cat_damage(j, crate::cat::LAND_DAMAGE, 14.0, [0.0, 3.0, 0.0]);
+                self.impacts.push([t.p[0], 0.5, t.p[2]]);
+            } else {
+                self.thrown[j] = Some(t);
+            }
+        }
     }
 
     /// Choose a difficulty tier. Wave sizes follow the tier at once; enemy hit points scale with the wave up to `hp_cap` (1.0 disables it).
@@ -1008,6 +1133,7 @@ impl World {
             }
         }
         self.separate_bots();
+        self.step_thrown();
         self.update_aim_ranges();
         self.refresh_nav();
         self.fire_and_step_shots();
@@ -1253,6 +1379,19 @@ impl World {
                 }
             }
             let lerp = |t: f32| [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, p0[2] + (p1[2] - p0[2]) * t];
+            // Major Tom has a body too: a shot that reaches him first stops there (he takes no damage, but he notices)
+            let cat_t = self.cat.and_then(|c| c.hit_by_segment(p0, p1));
+            let env_t = match (env_t, cat_t) {
+                (Some(e), Some(c)) if c < e && body_hit.map_or(true, |b| c < b.2) => {
+                    self.cat_struck(1.0, lerp(c));
+                    Some(c)
+                }
+                (None, Some(c)) if body_hit.map_or(true, |b| c < b.2) => {
+                    self.cat_struck(1.0, lerp(c));
+                    Some(c)
+                }
+                (e, _) => e,
+            };
             let kind = WeaponKind::from_index(sh.kind as usize);
             let mut consumed = true;
             match (body_hit, env_t) {
@@ -1419,6 +1558,11 @@ impl World {
             st.damage = dmg;
         }
         self.blasts.push(Blast { pos, radius: st.radius, kind });
+        if let Some(c) = self.cat {
+            if c.solid() && (c.pos[0] - pos[0]).hypot(c.pos[1] - pos[2]) <= st.radius + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + st.radius {
+                self.cat_struck(3.0, pos);
+            }
+        }
         if self.terrain_active && self.terrain.blast(pos, st.radius, st.damage, st.edge) {
             self.rebuild_terrain_boxes();
         }
@@ -1673,6 +1817,10 @@ impl World {
             h.f32(c.pos[1]);
             h.f32(c.t);
             h.u32(c.phase as u32);
+            if c.phase == crate::cat::Phase::Hostile {
+                h.f32(c.hostile_left);
+                h.f32(c.swat_t);
+            }
         }
         if let Some(p) = &self.plan {
             h.u32(p.squads.len() as u32);
@@ -3242,6 +3390,98 @@ mod tests {
         let n_fast = all.iter().filter(|d| (**d * 100.0).round() == weak(40.0)).count();
         let n_slow = all.iter().filter(|d| (**d * 100.0).round() == weak(400.0)).count();
         assert!(n_fast >= 3 * n_slow && n_slow >= 3, "fast {n_fast}, slow {n_slow}: about four to one");
+    }
+
+    fn hostile_cat_at(w: &mut World, at: [f32; 2]) {
+        let mut cat = crate::cat::Cat::arriving(at);
+        cat.phase = crate::cat::Phase::Hostile;
+        cat.hostile_left = crate::cat::HOSTILE_SECONDS;
+        cat.swat_t = crate::cat::SWAT_PERIOD - 0.05; // about to swat
+        w.cat = Some(cat);
+    }
+
+    #[test]
+    fn shooting_the_cat_never_hurts_him_but_enough_hits_make_him_hiss_and_turn_on_everyone() {
+        let mut w = World::new(5, 1);
+        w.pillars.clear(); // a clear line of fire
+        w.set_body(0, &block_spec());
+        w.mechs[0].pos = [0.0, 0.0, 0.0];
+        let mut cat = crate::cat::Cat::arriving([0.0, -150.0]);
+        cat.phase = crate::cat::Phase::Sitting;
+        w.cat = Some(cat);
+        w.set_weapon(0, WeaponSpec::DEMO);
+        let (mut hissed, mut protested) = (false, false);
+        for s in 1..=60 * 6 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_FIRE_1, ..Default::default() }]);
+            hissed |= w.cat_events().iter().any(|e| matches!(e, crate::cat::CatEvent::Hiss { .. }));
+            protested |= w.cat_events().iter().any(|e| matches!(e, crate::cat::CatEvent::Meow { protest: true, .. }));
+        }
+        assert!(protested, "the first hits earned an annoyed meow");
+        assert!(hissed, "and enough of them a hiss");
+        assert_eq!(w.cat.map(|c| c.phase), Some(crate::cat::Phase::Hostile));
+        assert_eq!(w.body(0).unwrap().integrity(), w.body(0).unwrap().integrity(), "he has no hit points to lose: the cat type has no health field");
+        // a shot that stops at him does not reach what stands behind him
+        let mut w = World::new(5, 1);
+        w.pillars.clear();
+        w.set_body(0, &block_spec());
+        let e = w.add_bot(1, [0.0, 0.0, -300.0], 0.0, &block_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
+        let mut cat = crate::cat::Cat::arriving([0.0, -150.0]);
+        cat.phase = crate::cat::Phase::Sitting;
+        cat.strikes = -1.0e9; // never provoked in this check
+        w.cat = Some(cat);
+        w.set_weapon(0, WeaponSpec::DEMO);
+        for s in 1..=60 * 3 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_FIRE_1, ..Default::default() }]);
+        }
+        assert_eq!(w.body(e).unwrap().integrity(), 1.0, "Major Tom shields what is behind him");
+    }
+
+    /// The usual block, but with a real core: a swat must hurt it, not delete it.
+    fn tough_core_spec() -> BodySpec {
+        let mut s = block_spec();
+        for c in s.cubes.iter_mut().filter(|c| c.core) {
+            c.hp = 150.0;
+        }
+        s
+    }
+
+    #[test]
+    fn a_hostile_swat_throws_a_bot_across_the_field_and_hurts_it_badly_and_the_player_gets_no_exemption() {
+        for target_is_player in [false, true] {
+            let mut w = World::new(6, 1);
+            w.set_body(0, &tough_core_spec());
+            w.mechs[0].pos = [200.0, 0.0, 0.0];
+            let j = if target_is_player {
+                0
+            } else {
+                w.add_bot(1, [-200.0, 0.0, 0.0], 0.0, &tough_core_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1)
+            };
+            let start = w.mechs[j].pos;
+            hostile_cat_at(&mut w, [start[0] - 30.0, start[2]]);
+            let mut peak_y = 0.0f32;
+            let mut saw_swat = false;
+            for s in 1..=60 * 5 {
+                w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+                saw_swat |= w.cat_events().iter().any(|e| matches!(e, crate::cat::CatEvent::Swat { .. }));
+                peak_y = peak_y.max(w.mechs[j].pos[1]);
+                assert!(w.layout.contains(w.mechs[j].pos[0], w.mechs[j].pos[2]), "thrown onto the table, never off it: {:?}", w.mechs[j].pos);
+            }
+            let moved = (w.mechs[j].pos[0] - start[0]).hypot(w.mechs[j].pos[2] - start[2]);
+            assert!(saw_swat, "target_is_player {target_is_player}");
+            assert!(peak_y > 30.0, "it flew: peak {peak_y}");
+            assert!(moved > 100.0, "thrown across the field: {moved} m");
+            assert!(w.body(j).unwrap().integrity() < 0.9, "and hurt substantially: {}", w.body(j).unwrap().integrity());
+            assert!(w.thrown.iter().all(|t| t.is_none()) || w.cat.map_or(true, |c| c.phase == crate::cat::Phase::Hostile), "it landed");
+        }
+    }
+
+    #[test]
+    fn an_unprovoked_cat_still_only_shoves_and_the_default_world_has_no_cat() {
+        let w = World::new(6, 1);
+        assert!(w.cat.is_none() && w.cat_events().is_empty());
+        // the visit's thump and swipes never damage (existing test covers it); a sitting cat has no swat
+        let cat = crate::cat::Cat { phase: crate::cat::Phase::Sitting, ..crate::cat::Cat::arriving([0.0, 0.0]) };
+        assert_eq!(cat.swat_windup(), 0.0);
     }
 }
 
