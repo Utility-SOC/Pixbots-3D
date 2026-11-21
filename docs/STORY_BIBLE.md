@@ -14,7 +14,7 @@ Working draft for your review. The beat-by-beat table is `docs/STORY_BEATS.md` (
 
 ## Cast
 - **Frank.** Runs the shop. A diving-bell suit in blue, hums and hops when he talks. Warm, wry, a craftsman. Used to be senior in the telemetry division of Prime Circuits, saw the cross-maker data, understood it, and left. Keeps a shop because a shop is a place where kids bring their ideas where he can see them, and he can warn without being able to prove. He tips off the player by craft advice, never by lecture.
-- **The cat.** An event generator and a witness. It knocks the badge off the shelf (wave 75).
+- **Major Tom, the cat.** Wears a small space suit (the strangest hint in the shop, never explained). An event generator and a witness. Jumps onto the table on harder difficulties (`docs/DIFFICULTY_AND_CAT.md`); knocks the badge off the shelf (wave 75).
 - **The Trainer.** The shop's coaching AI (already in G). Cheerful, helpful, and the thing the data feeds. It does not know it is bad.
 - **The Quiet Detail.** Tall, dark, visored bells from the Concordat Procurement Office. They inspect and watch; they are polite. Never threatening on screen.
 - **The seven makers.** See `docs/CORPS.md`.
