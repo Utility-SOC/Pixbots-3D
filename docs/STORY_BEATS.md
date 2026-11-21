@@ -31,7 +31,7 @@ Tiers: **full** = a short cinematic (at most 40 s, skippable) at an act door; **
 | 40 | mini | telemetry | Distributed By | A tile box has fine print: 'Distributed by Meridian Holdings.' So does a box from a rival maker. | 2 | That they share a parent. |
 | 45 | mini | window | The Standing Man | Across the street a tall dark bell with a visor slit stands still for a whole wave. | 3 | Who he is. |
 | 50 | full | cinematic | The Inspection | Two tall bells with visor slits visit. They look at the cash register, the cat and the tiles. Frank is extremely polite and extremely brief. They leave a card, and you receive a second chassis slot. | 3 | What they inspect for. |
-| 55 | mini | radio | Youth League Standings | The radio reads standings that list the seven makers as if they were football clubs. | 3 | That the makers are one family. |
+| 55 | mini | radio | Youth League Standings | The radio reads standings that list the eight makers as if they were football clubs. | 3 | That the makers are one family. |
 | 60 | mini | prop | The Back Door | The back-room door now has a lock. Frank stops using it. | 3 | What is behind it. |
 | 65 | mini | telemetry | Shared Without Asking | A sticky note says your tile usage appeared on a rival maker's dashboard. Frank: 'Did you sign that? I didn't.' | 4 | Where the data goes after. |
 | 70 | mini | window | Shutters Next Door | The shop across the street closes for good. A league banner goes up in its window. | 3 | Why. |

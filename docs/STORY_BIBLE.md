@@ -17,7 +17,7 @@ Working draft for your review. The beat-by-beat table is `docs/STORY_BEATS.md` (
 - **Major Tom, the cat.** Wears a small space suit (the strangest hint in the shop, never explained). An event generator and a witness. Jumps onto the table on harder difficulties (`docs/DIFFICULTY_AND_CAT.md`); knocks the badge off the shelf (wave 75).
 - **The Trainer.** The shop's coaching AI (already in G). Cheerful, helpful, and the thing the data feeds. It does not know it is bad.
 - **The Quiet Detail.** Tall, dark, visored bells from the Concordat Procurement Office. They inspect and watch; they are polite. Never threatening on screen.
-- **The seven makers.** See `docs/CORPS.md`.
+- **The eight makers** (G's seven plus Heartwood Biologics, the elves-and-ents maker). See `docs/CORPS.md`.
 - **Regulars.** G already has Silas, Arthur and others (`config/cutscenes/shop_*.json`). They become the kids whose seats empty late in the arc (wave 120) without anyone saying why.
 
 ## The reveal ladder (hint level per act)
@@ -35,12 +35,12 @@ Working draft for your review. The beat-by-beat table is `docs/STORY_BEATS.md` (
 - Difficulty is a sawtooth, not a ramp: build up, a boss every fifth wave, a breather wave with a story beat and a house rule that changes the problem. The story is the breather's reward.
 
 ## Resolved with you
-The seven corporations are G's seven brands. You pick one at the start for your starter bot's look and a signature tile, and G's wave-125 sponsorship becomes a formal contract (the beat at 125).
+The eight corporations are G's seven brands plus Heartwood Biologics (added 2026-11-21). You pick one at the start for your starter bot's look and a signature tile, and G's wave-125 sponsorship becomes a formal contract (the beat at 125).
 
 ## Decided since
 - **Players discover most of it themselves.** Frank slips sometimes (a half-sentence he corrects, tagged `slip`, at most one per act, 8 lines in `config/story/beats.json`). Maker reps visit (waves 90 and 120) and hint, on purpose or by accident.
 - **Currencies:** one money (prize money, paint, body kits, component shop, black market, marketplace) and one Scrap (component and tile upgrades).
-- **Seven archetypes, one per maker** (`docs/CORPS.md`): tactical, western mecha, real-robot (snipers), kaiju-tech (stealth), deco (AWACS and subunits), industrial (power and repair), super-robot (big finishers). Names by vibes.
+- **Eight archetypes, one per maker** (`docs/CORPS.md`): tactical, western mecha, real-robot (snipers), kaiju-tech (stealth), deco (AWACS and subunits), industrial (power and repair), super-robot (big finishers), fantasy nature (Heartwood: elves and ents, regrowth). Names by vibes.
 - **Arc one ends at wave 150 on a question.** The story continues past 150; no conclusion is written.
 
 ## Left open (not blocking)
