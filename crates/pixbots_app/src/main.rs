@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--editor] [--learn] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty casual|normal|hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--editor] [--learn] [--packets] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -92,12 +92,15 @@ struct Args {
     learn: bool,
     /// Debug: start every wave as soon as the garage is ready (for headless runs of many waves).
     auto_waves: bool,
+    /// Packet-driven weapons: every weapon mount fires the shot its energy makes (damage, element), holding fire sends weak shots while a charge meter
+    /// fills, a full meter sends a full-damage shot; enemies fight the same way. Without it the four hand-made weapons are used.
+    packets: bool,
     /// Open the War Room on this tab (1-3) at start, for screenshots.
     warroom_tab: Option<usize>,
     /// A garage script (see garage.rs) run once at start, for screenshots and tests. Implies --editor.
     garage_script: Option<String>,
     cat_skip: f32,
-    /// Difficulty tier (casual|normal|hard|why) and the cap on enemy hit point growth (1 = off; the default game is unchanged).
+    /// Difficulty tier (easy|medium|spicy-medium|hard|spicy-hard|why; spicy = enemy tiles one rarity higher) and the cap on enemy hit point growth (1 = off; the default game is unchanged).
     difficulty: pixbots_sim::Difficulty,
     hp_cap: f32,
     /// Terrain family (see pixbots_sim::recipes) and nests per table.
@@ -138,7 +141,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, editor: false, learn: false, auto_waves: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, difficulty: pixbots_sim::Difficulty::Normal, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, editor: false, learn: false, auto_waves: false, packets: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -153,6 +156,7 @@ fn parse_args() -> Args {
             "--editor" => a.editor = true,
             "--learn" => a.learn = true,
             "--auto-waves" => a.auto_waves = true,
+            "--packets" => a.packets = true,
             "--warroom-tab" => {
                 a.warroom_tab = it.next().and_then(|v| v.parse::<usize>().ok()).map(|t| t.clamp(1, 3) - 1);
                 a.learn = true;
@@ -298,13 +302,14 @@ fn ai_for(name: &str) -> pixbots_sim::AiParams {
 }
 
 /// The enemy roster: G's stock builds, each a different cube bot (mesh from its build, body, muzzles, mobility, AI).
-fn load_enemies() -> (Vec<pixbots_build::Build>, Vec<pixbots_sim::EnemyTemplate>) {
+fn load_enemies(rarity_bonus: u8, packets: bool) -> (Vec<pixbots_build::Build>, Vec<pixbots_sim::EnemyTemplate>) {
     let (mut builds, mut templates) = (Vec::new(), Vec::new());
     let Ok(home) = std::env::var("HOME") else { return (builds, templates) };
     let chassis = pixbots_build::Chassis::standard();
     for name in ["assassin", "gunner", "pyro", "ranger", "warden"] {
         let path = format!("{home}/pixbots/Pixbots-G/config/demo_builds/{name}.json");
         let Ok(b) = pixbots_build::load_build(&path) else { continue };
+        let b = b.with_rarity_bonus(rarity_bonus); // spicy tiers: every enemy tile one rarity higher
         let mass = pixbots_build::bot_mass(&b, &chassis) as f32;
         let torso = b.part(pixbots_build::BodySlot::Torso);
         let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
@@ -320,6 +325,7 @@ fn load_enemies() -> (Vec<pixbots_build::Build>, Vec<pixbots_sim::EnemyTemplate>
             mobility: pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn },
             ai: ai_for(name),
             kit: b.parts.iter().flat_map(|p| p.tiles.iter()).map(|t| pixbots_sim::LootTile::new(&t.tile_type, t.rarity)).collect(),
+            mounts: if packets { pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)) } else { Vec::new() },
             boss: false,
         });
         builds.push(b);
@@ -440,6 +446,7 @@ impl App {
         let build = resolve_build(args.build.as_deref());
         let (story_enabled, story_at) = (args.story, args.story_at);
         let start_garage = args.start_garage;
+        let packets = args.packets;
         let script = match &args.garage_script {
             Some(t) => garage::parse_script(t).unwrap_or_else(|e| {
                 eprintln!("[garage] bad --garage-script: {e}");
@@ -463,7 +470,15 @@ impl App {
         } else {
             None
         };
-        let session = if args.editor { build.clone().map(garage::Session::new) } else { None };
+        let session = if args.editor {
+            build.clone().map(|b| {
+                let mut s = garage::Session::new(b);
+                s.show_shots = args.packets;
+                s
+            })
+        } else {
+            None
+        };
         let start_orbit = args.orbit;
         let start_sens = args.sens;
         let start_cam = args.cam;
@@ -526,7 +541,7 @@ impl App {
         }));
         let start_aim_pitch = args.aim_pitch;
         let start_free = args.free;
-        let (enemy_builds, templates) = load_enemies();
+        let (enemy_builds, templates) = load_enemies(args.difficulty.rarity_bonus(), args.packets);
         // Mesh every enemy kind now, while the garage is open, so the first wave never stalls on it.
         let mut warm_cache = std::collections::HashMap::new();
         for (i, b) in enemy_builds.iter().enumerate() {
@@ -557,6 +572,11 @@ impl App {
                     w.set_muzzles(0, mz);
                 }
                 w.set_body(0, &pixbots_build::body_spec(b, &chassis));
+                if packets {
+                    let mounts = pixbots_build::shots::mount_specs(b, &chassis, &pixbots_build::simulate_build(b));
+                    println!("[packets] {} weapon mount(s) fire from the energy flow: {}", mounts.len(), mounts.iter().map(|m| format!("{:.0} damage {:?} (element {})", m.damage, m.kind, m.elem)).collect::<Vec<_>>().join(", "));
+                    w.set_mounts(0, mounts);
+                }
             }
             w.set_templates(templates);
             w
@@ -782,6 +802,9 @@ impl App {
             self.world.set_muzzles(0, mz);
         }
         self.world.set_body(0, &pixbots_build::body_spec(&b, &chassis));
+        if self.args.packets {
+            self.world.set_mounts(0, pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)));
+        }
         self.build = Some(b);
         if let Some(v) = self.views.first_mut() {
             v.dead.clear();
@@ -1266,6 +1289,9 @@ impl App {
         let snap = self.last_snap.clone();
 
         self.learn_frame(dt.as_secs_f32());
+        if let Some(g) = &self.gl {
+            g.scene.set_packet_mode(self.args.packets);
+        }
         self.sync_views();
         self.garage_editor_frame(dt.as_secs_f32());
         self.sync_views();

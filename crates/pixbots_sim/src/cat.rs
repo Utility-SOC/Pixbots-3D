@@ -52,7 +52,7 @@ pub enum CatEvent {
 
 /// Chance per wave that he visits (numbers to tune; G's friendly cat is 2 percent).
 pub fn chance_per_wave(d: Difficulty) -> f32 {
-    [0.04, 0.08, 0.12, 0.20][d as usize]
+    [0.04, 0.08, 0.12, 0.20][d.base()]
 }
 
 /// Whether this wave brings him: never before wave 75, never when the event is off, otherwise one roll on the seeded `event` stream.
@@ -140,14 +140,15 @@ mod tests {
     fn he_never_visits_before_wave_75_or_when_off_and_visits_more_on_harder_tiers() {
         let mut r = Rng::new(1);
         for w in 1..75 {
-            assert!(!visits(true, w, Difficulty::WhyWouldYou, &mut r));
+            assert!(!visits(true, w, Difficulty::WhyAreYou, &mut r));
         }
-        assert!(!(75..200).any(|w| visits(false, w, Difficulty::WhyWouldYou, &mut r)));
+        assert!(!(75..200).any(|w| visits(false, w, Difficulty::WhyAreYou, &mut r)));
         let count = |d: Difficulty| {
             let mut r = Rng::new(9);
             (0..5000).filter(|_| visits(true, 80, d, &mut r)).count()
         };
-        let (c, n, h, y) = (count(Difficulty::Casual), count(Difficulty::Normal), count(Difficulty::Hard), count(Difficulty::WhyWouldYou));
+        let (c, n, h, y) = (count(Difficulty::Easy), count(Difficulty::Medium), count(Difficulty::Hard), count(Difficulty::WhyAreYou));
+        assert_eq!(count(Difficulty::SpicyMedium), n, "spicy shares its plain tier's visit rate");
         assert!(0 < c && c < n && n < h && h < y, "{c} {n} {h} {y}");
         assert!((y as f32 / 5000.0 - 0.20).abs() < 0.03);
     }

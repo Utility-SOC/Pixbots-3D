@@ -87,7 +87,7 @@ impl PlayerModel {
 
     /// Fold in a finished wave.
     pub fn end_wave(&mut self, t: &WaveTelemetry) -> ModelUpdate {
-        for k in 0..4 {
+        for k in 0..STYLE_KEYS {
             self.recent_damage[k] += t.dmg_by_weapon[k] as f64;
             self.slow_damage[k] += t.dmg_by_weapon[k] as f64;
             self.recent_kills[k] += t.kills_by_weapon[k] as f64;
@@ -162,7 +162,10 @@ mod tests {
     use super::*;
 
     fn wave(dmg: [f32; 4], kills: [u32; 4], taken: f32) -> WaveTelemetry {
-        WaveTelemetry { wave: 1, dmg_by_weapon: dmg, kills_by_weapon: kills, taken, player_ehp: 1000.0, enemies: vec![crate::telemetry::EnemyRecord { hp: 400.0, ..Default::default() }], ..Default::default() }
+        let (mut d, mut k) = ([0.0; STYLE_KEYS], [0; STYLE_KEYS]);
+        d[..4].copy_from_slice(&dmg);
+        k[..4].copy_from_slice(&kills);
+        WaveTelemetry { wave: 1, dmg_by_weapon: d, kills_by_weapon: k, taken, player_ehp: 1000.0, enemies: vec![crate::telemetry::EnemyRecord { hp: 400.0, ..Default::default() }], ..Default::default() }
     }
 
     #[test]
@@ -222,7 +225,7 @@ mod tests {
     fn the_damage_floor_follows_the_size_of_the_game() {
         let mut small = PlayerModel::default();
         let mut big = PlayerModel::default();
-        let mk = |ehp: f32, d: f32| WaveTelemetry { dmg_by_weapon: [d, 0.0, 0.0, 0.0], player_ehp: 1000.0, enemies: vec![crate::telemetry::EnemyRecord { hp: ehp, ..Default::default() }], ..Default::default() };
+        let mk = |ehp: f32, d: f32| WaveTelemetry { dmg_by_weapon: { let mut a = [0.0; STYLE_KEYS]; a[0] = d; a }, player_ehp: 1000.0, enemies: vec![crate::telemetry::EnemyRecord { hp: ehp, ..Default::default() }], ..Default::default() };
         small.end_wave(&mk(100.0, 80.0));
         big.end_wave(&mk(10_000.0, 80.0));
         assert!(small.scale < big.scale);
