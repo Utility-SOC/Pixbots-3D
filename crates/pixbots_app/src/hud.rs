@@ -254,7 +254,28 @@ pub struct GameHud {
 }
 
 /// What the HUD needs each frame (screen-space points are `None` when behind the camera).
+/// Loot read-out: haul totals, pickup toasts (text, rarity, age in seconds) and the debug grant panel.
+#[derive(Clone, Debug, Default)]
+pub struct LootHud {
+    pub haul: Option<(u32, u32)>,
+    pub toasts: Vec<(String, u8, f32)>,
+    /// Debug panel lines: (text, selected). Empty when closed.
+    pub debug: Vec<(String, bool)>,
+}
+
+/// Rarity colours (shared by the HUD and the pickups on the table): grey, green, blue, gold, magenta.
+pub fn rarity_rgb(r: u8) -> [f32; 3] {
+    match r {
+        0 => [0.78, 0.80, 0.84],
+        1 => [0.35, 0.85, 0.40],
+        2 => [0.30, 0.55, 1.00],
+        3 => [1.00, 0.70, 0.15],
+        _ => [0.95, 0.30, 0.95],
+    }
+}
+
 pub struct HudFrame {
+    pub loot: LootHud,
     pub aim_px: Option<[f32; 2]>,
     pub torso_px: Option<[f32; 2]>,
     /// Radians the aim leads the torso; drives the reticle zoom (wide while the torso is still catching up).
@@ -573,6 +594,36 @@ impl Hud {
                 ink.text(px + 14.0, py + 32.0 + i as f32 * th * 1.4, th, l, 1.0);
             }
             self.flush(gl, &ink, [0.16, 0.12, 0.06, *alpha]);
+        }
+        if let Some((tiles, parts)) = f.loot.haul {
+            let label = format!("HAUL  {tiles} TILES  {parts} PARTS");
+            let mut b = Batch::new(w, h);
+            b.text(w - 24.0 - Batch::text_width(&label, 12.0), 22.0, 12.0, &label, 1.0);
+            self.flush(gl, &b, with(sec, 0.75));
+        }
+        for (i, (text, rarity, age)) in f.loot.toasts.iter().enumerate() {
+            let fade = (1.0 - (age - 3.0).max(0.0) / 1.5).clamp(0.0, 1.0);
+            let slide = (1.0 - (age / 0.18).min(1.0)) * 24.0;
+            let (th, y) = (13.0, 46.0 + i as f32 * 20.0);
+            let x = w - 24.0 - Batch::text_width(text, th) + slide;
+            let mut chip = Batch::new(w, h);
+            chip.rect(x - 14.0, y - 3.0, 8.0, th + 6.0);
+            self.flush(gl, &chip, { let c = rarity_rgb(*rarity); [c[0], c[1], c[2], 0.95 * fade] });
+            let mut b = Batch::new(w, h);
+            b.text(x, y, th, text, 1.0);
+            self.flush(gl, &b, [0.95, 0.96, 0.98, 0.95 * fade]);
+        }
+        if !f.loot.debug.is_empty() {
+            let (px, py, pw) = (24.0, 70.0, 390.0);
+            let ph = 16.0 + f.loot.debug.len() as f32 * 18.0;
+            let mut panel = Batch::new(w, h);
+            panel.rect(px, py, pw, ph);
+            self.flush(gl, &panel, [0.05, 0.07, 0.14, 0.88]);
+            for (i, (line, sel)) in f.loot.debug.iter().enumerate() {
+                let mut b = Batch::new(w, h);
+                b.text(px + 12.0, py + 10.0 + i as f32 * 18.0, if *sel { 13.0 } else { 11.0 }, line, 1.0);
+                self.flush(gl, &b, if *sel { with(acc, 0.98) } else { [0.80, 0.86, 0.94, 0.85] });
+            }
         }
         if let Some((title, detail)) = &f.inspector {
             let (px, py, pw, ph) = (24.0, h - 118.0, 380.0, 70.0);

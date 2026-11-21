@@ -77,6 +77,10 @@ pub struct EnemyTemplate {
     pub muzzles: Vec<Muzzle>,
     pub mobility: Mobility,
     pub ai: AiParams,
+    /// The tiles this enemy carries: its loot table when it is destroyed.
+    pub kit: Vec<crate::loot::LootTile>,
+    /// Bosses always shed a whole part and roll tiles at the boss rate.
+    pub boss: bool,
 }
 
 #[derive(Clone, Debug)]
