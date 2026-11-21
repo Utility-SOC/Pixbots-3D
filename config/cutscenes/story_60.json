@@ -13,6 +13,11 @@
    "placeholder_color": "#2aa6a0",
    "figure": "kid:beatrice"
   },
+  "tiny": {
+   "scale": 4.0,
+   "placeholder_color": "#f28c33",
+   "figure": "kid:tiny"
+  },
   "vance": {
    "scale": 5.6,
    "placeholder_color": "#7a8a9a",
@@ -40,7 +45,7 @@
     0.62
    ],
    "to": [
-    0.28,
+    0.2,
     0.62
    ],
    "duration": 1.0
@@ -49,11 +54,24 @@
    "cmd": "enter",
    "actor": "beatrice",
    "from": [
+    -0.1,
+    0.8
+   ],
+   "to": [
+    0.45,
+    0.8
+   ],
+   "duration": 1.0
+  },
+  {
+   "cmd": "enter",
+   "actor": "tiny",
+   "from": [
     1.1,
     0.8
    ],
    "to": [
-    0.6,
+    0.66,
     0.8
    ],
    "duration": 1.0
@@ -108,21 +126,30 @@
   },
   {
    "cmd": "say",
-   "actor": "beatrice",
-   "name": "Beatrice",
-   "text": "Chain reactions are the whole game. One tile, one reaction. Three tiles: a theorem.",
-   "auto": 4.6
+   "actor": "tiny",
+   "name": "Tiny",
+   "text": "Is there a tile for a really, really big bot?",
+   "auto": 2.5
   },
   {
    "cmd": "say",
    "actor": "vance",
    "name": "Vance",
-   "text": "Or a wall. I like walls.",
-   "auto": 2.3
+   "text": "Shield tile. Put it at the end. It will hold.",
+   "auto": 2.5
   },
   {
    "cmd": "exit",
    "actor": "vance",
+   "to": [
+    1.1,
+    0.8
+   ],
+   "duration": 0.9
+  },
+  {
+   "cmd": "exit",
+   "actor": "tiny",
    "to": [
     1.1,
     0.8

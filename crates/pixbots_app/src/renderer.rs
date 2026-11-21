@@ -611,8 +611,8 @@ impl Renderer {
             *self.lineup_floor.borrow_mut() = Some(self.upload_static(gl, &f).ok().flatten());
         }
         let aspect = size.0 as f32 / size.1.max(1) as f32;
-        let (target, dist) = (Vec3::new(0.0, 40.0, 0.0), 520.0);
-        let eye = target + Vec3::new(yaw.sin() * dist, 200.0, yaw.cos() * dist);
+        let (target, dist) = (Vec3::new(0.0, 30.0, -20.0), 620.0);
+        let eye = target + Vec3::new(yaw.sin() * dist, 260.0, yaw.cos() * dist);
         let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         unsafe {
             gl.enable(glow::DEPTH_TEST);
@@ -633,9 +633,9 @@ impl Renderer {
             }
             for (i, mesh) in self.lineup_cast.borrow().iter().enumerate() {
                 let Some(mesh) = mesh else { continue };
-                let (row, col) = (i / 9, i % 9);
-                let x = (col as f32 - 4.0) * 50.0;
-                let z = (row as f32 - 1.0) * -75.0;
+                let (row, col) = (i / 8, i % 8);
+                let x = (col as f32 - 3.5) * 58.0;
+                let z = (row as f32 - 1.5) * -80.0;
                 gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::from_translation(Vec3::new(x, 0.0, z)).to_cols_array());
                 gl.bind_vertex_array(Some(mesh.vao));
                 gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
