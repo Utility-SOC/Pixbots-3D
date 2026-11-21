@@ -315,6 +315,8 @@ pub struct Renderer {
     /// The look: terrain theme and room (variants, chosen with --theme / --room), and their static meshes, rebuilt when the map changes.
     look: Cell<(Theme, Room)>,
     scenery: RefCell<Option<Scenery>>,
+    /// The terrain pieces' static mesh, with the (generation, piece count) it was built for.
+    terrain_mesh: RefCell<Option<((u32, usize), Option<StaticMesh>)>>,
     cut: RefCell<Option<CutsceneFrame>>,
     /// The garage inspector: what the crosshair is over (title, detail), or None.
     inspector: RefCell<Option<(String, String)>>,
@@ -404,6 +406,7 @@ impl Renderer {
                 u_fog: gl.get_uniform_location(prog, "uFog"),
                 look: Cell::new((Theme::Mat, Room::None)),
                 scenery: RefCell::new(None),
+                terrain_mesh: RefCell::new(None),
                 cut: RefCell::new(None),
                 inspector: RefCell::new(None),
                 garage_cursor: Cell::new(None),
@@ -564,6 +567,21 @@ impl Renderer {
     }
 
     /// Rebuild the themed dressing and the room when the map, theme or room changed.
+    /// Rebuild the terrain mesh when the set of pieces changed (a new recipe, or a piece broke). Plain pillar tables draw the old way.
+    fn sync_terrain(&self, gl: &glow::Context, snap: &Snapshot) {
+        let key = (snap.terrain_gen, snap.terrain.len());
+        if self.terrain_mesh.borrow().as_ref().map_or(false, |(k, _)| *k == key) {
+            return;
+        }
+        let mesh = if snap.terrain.iter().any(|p| p.art != 0) { self.upload_static(gl, &crate::terrain_art::build(&snap.terrain)).ok().flatten() } else { None };
+        if let Some((_, Some(old))) = self.terrain_mesh.borrow_mut().replace((key, mesh)) {
+            unsafe {
+                gl.delete_vertex_array(old.vao);
+                gl.delete_buffer(old._vbo);
+            }
+        }
+    }
+
     fn sync_scenery(&self, gl: &glow::Context, map: &MapLayout) {
         let (theme, room) = self.look.get();
         let key = (map.clone(), theme, room);
@@ -777,7 +795,18 @@ impl Renderer {
 
             // Pillars: scale references and the shot-blocking obstacles (layout shared with the sim); distance-culled.
             let cull2 = (VIEW_DISTANCE + 20.0) * (VIEW_DISTANCE + 20.0);
-            for p in self.pillars.borrow().iter().filter(|_| !theme.restyles_pillars()) {
+            let terrain_mode = snap.terrain.iter().any(|p| p.art != 0);
+            if terrain_mode {
+                if let Some((_, Some(mesh))) = self.terrain_mesh.borrow().as_ref() {
+                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+                    gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+                    gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+                    gl.bind_vertex_array(Some(mesh.vao));
+                    gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+                    gl.bind_vertex_array(Some(self.vao));
+                }
+            }
+            for p in self.pillars.borrow().iter().filter(|_| !theme.restyles_pillars() && !terrain_mode) {
                 let (dx, dz) = (p.center[0] - eye.x, p.center[2] - eye.z);
                 if dx * dx + dz * dz > cull2 {
                     continue;
@@ -974,6 +1003,7 @@ impl Renderer {
         }
         self.extents.set(snap.extents);
         self.sync_scenery(gl, &snap.map);
+        self.sync_terrain(gl, snap);
         let far = match self.look.get().1 {
             Room::None => Self::far_plane(snap.extents),
             _ => Self::far_plane(snap.extents).max(2.0 * ((snap.extents[0] + 4200.0).hypot(snap.extents[1] + 4200.0))), // see the walls, the ceiling and the far skyline
