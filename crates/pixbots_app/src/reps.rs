@@ -24,7 +24,7 @@ const CHARCOAL: V3 = [0.15, 0.15, 0.16];
 /// One rep's look, as data.
 #[derive(Clone, Copy, Debug)]
 pub struct RepStyle {
-    /// Index into `scenery::BRANDS` (0 Farsight, 1 Aegis, 2 Shadow, 3 Velocity, 4 Keeneye, 5 Prime, 6 Gridwork).
+    /// Index into `scenery::BRANDS` (0 Farsight, 1 Aegis, 2 Shadow, 3 Velocity, 4 Keeneye, 5 Prime, 6 Gridwork, 7 Heartwood).
     pub brand: usize,
     pub class: &'static str,
     /// The tie: the maker's logo colour.
@@ -44,7 +44,7 @@ pub struct RepStyle {
 }
 
 pub fn style(brand: usize) -> RepStyle {
-    let b = brand % 7;
+    let b = brand % 8;
     let p = BRANDS[b].1;
     let suit = [CHARCOAL[0] * 0.82 + p[0] * 0.09, CHARCOAL[1] * 0.82 + p[1] * 0.09, CHARCOAL[2] * 0.82 + p[2] * 0.09];
     match b {
@@ -54,7 +54,8 @@ pub fn style(brand: usize) -> RepStyle {
         3 => RepStyle { brand: 3, class: "Marshal", primary: p, secondary: [0.93, 0.94, 0.96], accessory: [0.75, 0.78, 0.82], hair: [0.20, 0.14, 0.10], suit, glasses: "sleek wraparound visor", tell: "an orange chevron tie, a thin sleek visor, a swept spike swoosh with orange tips, a silver pocket square" },
         4 => RepStyle { brand: 4, class: "Croupier", primary: p, secondary: [0.80, 0.62, 0.25], accessory: [0.95, 0.94, 0.88], hair: [0.12, 0.10, 0.09], suit, glasses: "aviators", tell: "a green dot-array tie, brass aviators, a side-swept pompadour, an ivory pocket square" },
         5 => RepStyle { brand: 5, class: "Foreman", primary: p, secondary: [0.20, 0.20, 0.22], accessory: [0.95, 0.95, 0.95], hair: [0.38, 0.28, 0.16], suit, glasses: "safety glasses", tell: "a gold circuit-line tie, clear yellow-trimmed safety glasses, short tousled hair, a reflective pocket square" },
-        _ => RepStyle { brand: 6, class: "Conductor", primary: p, secondary: [0.95, 0.95, 0.97], accessory: [0.62, 0.94, 0.98], hair: [0.10, 0.08, 0.12], suit, glasses: "holodeck visor band", tell: "a red cross-hatch tie, a thin glowing visor band, sleek swept-back hair with one long bang, a pale-cyan pocket square" },
+        6 => RepStyle { brand: 6, class: "Conductor", primary: p, secondary: [0.95, 0.95, 0.97], accessory: [0.62, 0.94, 0.98], hair: [0.10, 0.08, 0.12], suit, glasses: "holodeck visor band", tell: "a red cross-hatch tie, a thin glowing visor band, sleek swept-back hair with one long bang, a pale-cyan pocket square" },
+        _ => RepStyle { brand: 7, class: "Warden", primary: p, secondary: [0.40, 0.28, 0.16], accessory: [0.95, 0.90, 0.75], hair: [0.80, 0.80, 0.70], suit, glasses: "round wire spectacles", tell: "a leaf-green vine-pattern tie, bark-brown round wire spectacles, a cream pocket square, long silver hair with one braid, a small leaf pin" },
     }
 }
 
@@ -71,11 +72,11 @@ pub fn parse_figure(f: &str) -> Option<(usize, Mood)> {
     Some((brand, mood))
 }
 
-/// `aegis`, `velocity`..., or a number 0..6 (the brand's place in `BRANDS`).
+/// `aegis`, `velocity`..., or a number 0..7 (the brand's place in `BRANDS`).
 pub fn parse(s: &str) -> Option<usize> {
     let k = s.trim().to_ascii_lowercase();
     if let Ok(n) = k.parse::<usize>() {
-        return (n < 7).then_some(n);
+        return (n < 8).then_some(n);
     }
     BRANDS.iter().position(|(name, ..)| name.to_ascii_lowercase().starts_with(&k) && !k.is_empty())
 }
@@ -130,7 +131,7 @@ fn tie(m: &mut Mesh, s: &RepStyle) {
     b(m, [0.0, 18.5, 7.9], [3.8, 13.0, 0.7], p); // the blade
     b(m, [0.0, 11.5, 7.9], [2.4, 1.4, 0.7], p); // a pointed tip
     let z = 8.4;
-    match BRANDS[s.brand % 7].2 {
+    match BRANDS[s.brand % 8].2 {
         0 => {
             for k in 0..3 {
                 b(m, [0.0, 20.0, z + 0.05 * k as f32], [1.0 + 1.0 * (2 - k) as f32, 1.0 + 1.0 * (2 - k) as f32, 0.3], if k % 2 == 0 { q } else { p }); // concentric squares
@@ -168,12 +169,20 @@ fn tie(m: &mut Mesh, s: &RepStyle) {
             b(m, [0.9, 23.0, z], [1.0, 1.0, 0.3], q);
             b(m, [-0.9, 17.5, z], [1.0, 1.0, 0.3], q);
         }
-        _ => {
+        6 => {
             for x in [-0.9f32, 0.9] {
                 b(m, [x, 18.5, z], [0.4, 11.0, 0.3], q); // cross-hatch
             }
             for k in 0..4 {
                 b(m, [0.0, 23.0 - k as f32 * 3.0, z], [3.6, 0.4, 0.3], q);
+            }
+        }
+        _ => {
+            b(m, [0.0, 18.5, z], [0.5, 10.0, 0.3], q); // a vine down the tie with leaves in pairs
+            for k in 0..3 {
+                let y = 22.5 - k as f32 * 3.2;
+                m.cuboid_yaw([-0.9, y, z], [1.6, 0.8, 0.3], 0.6, q);
+                m.cuboid_yaw([0.9, y - 1.0, z], [1.6, 0.8, 0.3], -0.6, q);
             }
         }
     }
@@ -245,10 +254,22 @@ fn glasses(m: &mut Mesh, s: &RepStyle) {
             }
             b(m, [0.0, 34.6, z], [13.8, 0.7, 0.6], tint);
         }
-        _ => {
+        6 => {
             b(m, [0.0, 32.4, z], [15.0, 1.7, 0.6], glow([1.0, 0.62, 0.08])); // the holodeck visor band
             b(m, [0.0, 33.5, z], [15.2, 0.35, 0.5], [0.1, 0.1, 0.12]);
             b(m, [0.0, 31.3, z], [15.2, 0.35, 0.5], [0.1, 0.1, 0.12]);
+        }
+        _ => {
+            for sx in [-1.0f32, 1.0] {
+                let c = [sx * 4.0, 32.4, z];
+                for k in 0..8 {
+                    let a = k as f32 * std::f32::consts::TAU / 8.0;
+                    b(m, [c[0] + a.cos() * 2.5, c[1] + a.sin() * 2.5, z], [0.6, 0.6, 0.45], frame); // thin round wire rims
+                }
+                b(m, [c[0], c[1], z - 0.1], [4.4, 4.4, 0.3], scale(tint, 0.9)); // faintly green lenses
+                b(m, [sx * 7.4, 32.4, z - 0.3], [0.5, 0.5, 1.8], frame); // the arms
+            }
+            b(m, [0.0, 32.6, z], [1.4, 0.4, 0.45], frame);
         }
     }
 }
@@ -302,16 +323,29 @@ fn hair(m: &mut Mesh, s: &RepStyle) {
             b(m, [9.5, TOP - 2.0, -3.0], [1.6, 2.5, 3.0], scale(h, 0.9)); // a sideburn on one side
         }
         // Gridwork Distribution: sleek swept-back hair with one long bang across the face.
-        _ => {
+        6 => {
             b(m, [0.0, TOP + 1.0, -1.0], [19.5, 2.0, 12.5], h); // long and sleek: wider than the others
             b(m, [0.0, TOP + 1.8, 2.5], [14.0, 1.2, 6.0], scale(h, 1.2));
             b(m, [-5.0, TOP - 0.5, 7.0], [3.2, 6.0, 1.2], h); // the long bang, over the left side of the window
             b(m, [-5.0, TOP - 0.5, 7.7], [0.5, 5.0, 0.4], s.primary);
         }
+        // Heartwood Biologics: long silver hair swept back off the face, one braid down the right side, a small leaf pin, and the faintest point to the ears.
+        _ => {
+            b(m, [1.4, TOP + 1.2, -2.5], [17.5, 2.4, 14.0], h);
+            b(m, [3.0, TOP + 2.4, -3.0], [12.0, 1.2, 9.0], scale(h, 1.08));
+            for (k, dy) in [0.0f32, 3.2, 6.4, 9.6].iter().enumerate() {
+                b(m, [9.4, TOP - 1.0 - dy, -2.0 + (k % 2) as f32 * 1.2], [2.4, 3.0, 3.4], scale(h, 0.92)); // the braid
+            }
+            b(m, [9.4, TOP - 11.0, -1.5], [2.0, 1.4, 3.0], s.primary); // a leaf-green tie at the end of it
+            m.cuboid_yaw([-5.5, TOP + 2.0, 4.0], [3.0, 0.9, 1.4], 0.5, s.primary); // a small leaf pin over the left brow
+            for sx in [-1.0f32, 1.0] {
+                m.cuboid_yaw([sx * 10.2, TOP - 3.0, 0.5], [0.9, 3.4, 1.6], -sx * 0.25, scale(h, 1.1)); // a pointed ear-tip, subtle
+            }
+        }
     }
 }
 
-/// One rep, by `scenery::BRANDS` id (0..7), in the everyday friendly look.
+/// One rep, by `scenery::BRANDS` id (0..8), in the everyday friendly look.
 pub fn build_rep(brand: usize) -> Mesh {
     build_rep_mood(brand, Mood::Friendly)
 }
@@ -369,25 +403,26 @@ mod tests {
     }
 
     #[test]
-    fn seven_reps_one_per_maker_parse_by_name_or_number() {
-        let brands: Vec<usize> = (0..7).map(|i| style(i).brand).collect();
-        assert_eq!(brands, vec![0, 1, 2, 3, 4, 5, 6]);
+    fn eight_reps_one_per_maker_parse_by_name_or_number() {
+        let brands: Vec<usize> = (0..8).map(|i| style(i).brand).collect();
+        assert_eq!(brands, vec![0, 1, 2, 3, 4, 5, 6, 7]);
         for (i, (name, ..)) in BRANDS.iter().enumerate() {
             let first = name.split(' ').next().unwrap();
             assert_eq!(parse(first), Some(i), "{first}");
             assert_eq!(parse(&i.to_string()), Some(i));
         }
         assert_eq!(parse("aegis"), Some(1));
-        assert_eq!(parse("7"), None);
+        assert_eq!(parse("8"), None);
+        assert_eq!(parse("heartwood"), Some(7));
         assert_eq!(parse(""), None);
         assert_eq!(parse("nobody"), None);
-        let classes: std::collections::HashSet<_> = (0..7).map(|i| style(i).class).collect();
-        assert_eq!(classes.len(), 7, "seven distinct classes");
+        let classes: std::collections::HashSet<_> = (0..8).map(|i| style(i).class).collect();
+        assert_eq!(classes.len(), 8, "eight distinct classes");
     }
 
     #[test]
     fn every_rep_is_a_clean_cheap_figure_standing_on_the_floor_not_towering() {
-        for i in 0..7 {
+        for i in 0..8 {
             let m = build_rep(i);
             let (lo, hi) = bounds(&m);
             assert_eq!(m.v.len() % 3, 0);
@@ -406,7 +441,7 @@ mod tests {
     /// The brief: salespeople, not mobsters, never smiling, no mouth, just eyes; no hats.
     #[test]
     fn they_show_only_a_pair_of_eyes_never_a_mouth_in_a_charcoal_suit_that_is_not_black() {
-        for i in 0..7 {
+        for i in 0..8 {
             let (s, m) = (style(i), build_rep(i));
             assert_eq!(boxes(&m, |v| dist(v.color, EYE) < 0.01), 2, "{}: exactly two eye boxes, no smile, no mouth", s.class);
             let xs: Vec<f32> = m.v.iter().filter(|v| dist(v.color, GLASS) < 0.01 && v.pos[2] > 7.0).map(|v| v.pos[0]).collect();
@@ -427,7 +462,7 @@ mod tests {
 
     #[test]
     fn a_cold_rep_is_the_same_figure_with_flat_slit_eyes_and_a_colder_window_and_nothing_else_changed() {
-        for i in 0..7 {
+        for i in 0..8 {
             let (warm, cold) = (build_rep(i), build_rep_mood(i, Mood::Cold));
             let eyes = |m: &Mesh| -> Vec<[f32; 2]> {
                 let mut v: Vec<[f32; 2]> = m.v.iter().filter(|v| dist(v.color, EYE) < 0.01).map(|v| [v.pos[0], v.pos[1]]).collect();
@@ -459,7 +494,7 @@ mod tests {
     #[test]
     fn the_tie_is_the_logo_colour_with_the_logo_pattern_the_glasses_are_a_maker_style_and_hair_is_lopsided() {
         let mut glasses = std::collections::HashSet::new();
-        for i in 0..7 {
+        for i in 0..8 {
             let (s, m) = (style(i), build_rep(i));
             glasses.insert(s.glasses);
             // the tie: the maker's logo colour down the middle of the chest, with the pattern in the second colour
@@ -475,20 +510,20 @@ mod tests {
             let cx = hairv.iter().sum::<f32>() / hairv.len() as f32;
             assert!(cx.abs() > 0.4, "{}: hair centred at {cx}: it should be swept to one side", s.class);
         }
-        assert_eq!(glasses.len(), 7, "seven different glasses: {glasses:?}");
+        assert_eq!(glasses.len(), 8, "eight different glasses: {glasses:?}");
         assert_eq!(style(2).glasses, "sunglasses", "Shadow wears sunglasses");
-        // the tie pattern follows the logo pattern number: the seven patterns draw different tie decoration
-        let sig: Vec<usize> = (0..7).map(|i| build_rep(i).v.len()).collect();
+        // the tie pattern follows the logo pattern number: the eight patterns draw different tie decoration
+        let sig: Vec<usize> = (0..8).map(|i| build_rep(i).v.len()).collect();
         let distinct: std::collections::HashSet<_> = sig.iter().collect();
-        assert!(distinct.len() >= 6, "the seven reps are seven different meshes: {sig:?}");
+        assert!(distinct.len() >= 7, "the eight reps are eight different meshes: {sig:?}");
     }
 
     #[test]
     fn each_is_colour_coded_to_their_own_maker_and_no_other() {
         let prims: Vec<V3> = BRANDS.iter().map(|b| b.1).collect();
-        for i in 0..7 {
+        for i in 0..8 {
             let m = build_rep(i);
-            let mut counts = [0usize; 7];
+            let mut counts = [0usize; 8];
             for v in &m.v {
                 let c = v.color;
                 let mx = c[0].max(c[1]).max(c[2]).max(0.01);
@@ -501,7 +536,7 @@ mod tests {
                     }
                 }
             }
-            let best = (0..7).max_by_key(|k| counts[*k]).unwrap();
+            let best = (0..8).max_by_key(|k| counts[*k]).unwrap();
             assert!(counts[i] > 0, "{} carries no {} at all: {counts:?}", style(i).class, BRANDS[i].0);
             // the suit is the maker's hue, so the maker's own colour is the most present (Farsight's and Gridwork's cyan share a hue family only in the glow)
             // (the accessories, glasses and hair can legitimately resemble a neighbour's colour: Shadow's brass trim and Aegis's gold frames read as Prime's yellow;
@@ -512,8 +547,8 @@ mod tests {
 
     #[test]
     fn the_three_colour_schemes_are_all_different_from_each_other() {
-        for a in 0..7 {
-            for c in (a + 1)..7 {
+        for a in 0..8 {
+            for c in (a + 1)..8 {
                 let (x, y) = (style(a), style(c));
                 assert!(dist(x.primary, y.primary) > 0.2, "{} vs {} primary", x.class, y.class);
                 assert!(dist(x.accessory, y.accessory) > 0.05 || dist(x.secondary, y.secondary) > 0.25, "{} vs {}: the accessory colours must tell them apart", x.class, y.class);
@@ -527,15 +562,15 @@ mod tests {
     #[test]
     fn the_hair_silhouettes_differ_so_they_read_in_black_and_white() {
         // the sample case sets the overall width, so compare what sits above the shoulders: the top, the width and the depth of the hair
-        let sig: Vec<[f32; 3]> = (0..7)
+        let sig: Vec<[f32; 3]> = (0..8)
             .map(|i| {
                 let hat: Vec<_> = build_rep(i).v.into_iter().filter(|v| v.pos[1] > TOP + 0.3).collect();
                 let f = |k: usize| hat.iter().map(|v| v.pos[k].abs()).fold(0.0f32, f32::max);
                 [hat.iter().map(|v| v.pos[1]).fold(0.0f32, f32::max), f(0), f(2)]
             })
             .collect();
-        for a in 0..7 {
-            for c in (a + 1)..7 {
+        for a in 0..8 {
+            for c in (a + 1)..8 {
                 let tall = (sig[a][0] - sig[c][0]).abs() > 1.0;
                 let wide = (sig[a][1] - sig[c][1]).abs() > 1.0 || (sig[a][2] - sig[c][2]).abs() > 1.0;
                 assert!(tall || wide, "{} and {} share a hair silhouette ({:?} vs {:?})", style(a).class, style(c).class, sig[a], sig[c]);
