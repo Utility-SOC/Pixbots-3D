@@ -230,7 +230,9 @@ impl Terrain {
             h.f32(p.centre[0]);
             h.f32(p.centre[2]);
         }
-        h.u32(self.generation);
+        if self.generation != 0 {
+            h.u32(self.generation);
+        }
     }
 }
 
