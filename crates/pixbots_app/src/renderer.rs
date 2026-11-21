@@ -330,7 +330,8 @@ pub struct Renderer {
     /// The scrolling ad tape: its text, mesh and length (None until the story turns the boards on).
     ticker: RefCell<Option<(String, Option<StaticMesh>, f32)>>,
     ticker_text: RefCell<Option<String>>,
-    cat_mesh: RefCell<Option<Option<StaticMesh>>>,
+    /// Major Tom: the happy body, the crouched body and the tail (each uploaded once).
+    tom: RefCell<Option<[Option<StaticMesh>; 3]>>,
     cut: RefCell<Option<CutsceneFrame>>,
     /// The garage inspector: what the crosshair is over (title, detail), or None.
     inspector: RefCell<Option<(String, String)>>,
@@ -439,7 +440,7 @@ impl Renderer {
                 terrain_mesh: RefCell::new(None),
                 ticker: RefCell::new(None),
                 ticker_text: RefCell::new(None),
-                cat_mesh: RefCell::new(None),
+                tom: RefCell::new(None),
                 cut: RefCell::new(None),
                 inspector: RefCell::new(None),
                 garage_cursor: Cell::new(None),
@@ -538,12 +539,11 @@ impl Renderer {
         if k == 99 {
             return self.draw_studio_all(gl, size, yaw);
         }
-        let stale = self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
+        let stale = k < 8 && self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
         if stale {
             let mesh = match k {
                 0 => scenery::build_figure([0.30, 0.55, 0.83]),
-                1..=7 => crate::reps::build_rep(k - 1),
-                _ => scenery::build_major_tom(), // 8 calm, 9 provoked (the same mesh, bristled and flushed below)
+                _ => crate::reps::build_rep(k - 1),
             };
             *self.lineup_mesh.borrow_mut() = Some((k, self.upload_static(gl, &mesh).ok().flatten()));
         }
@@ -575,13 +575,11 @@ impl Renderer {
                 gl.bind_vertex_array(Some(floor.vao));
                 gl.draw_arrays(glow::TRIANGLES, 0, floor.count);
             }
-            if let Some((_, Some(mesh))) = self.lineup_mesh.borrow().as_ref() {
-                // the cat sits facing +x; everyone else faces +z, toward the camera
-                let face = if k >= 8 { -std::f32::consts::FRAC_PI_2 } else { 0.0 };
-                let angry = k == 9;
-                let m = Mat4::from_rotation_y(face) * if angry { Mat4::from_scale(Vec3::new(1.0, 1.22, 1.22)) } else { Mat4::IDENTITY };
-                gl.uniform_3_f32(self.u_color.as_ref(), 1.0, if angry { 0.55 } else { 1.0 }, if angry { 0.5 } else { 1.0 });
-                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
+            if k >= 8 {
+                // the cat sits facing +x: turn him to face the camera. 8 is the happy pose, 9 the provoked crouch (the tail caught mid-twitch)
+                self.draw_tom(gl, Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2), k == 9, 0.55, 0.0, false, k == 9);
+            } else if let Some((_, Some(mesh))) = self.lineup_mesh.borrow().as_ref() {
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
                 gl.bind_vertex_array(Some(mesh.vao));
                 gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
             }
@@ -592,7 +590,7 @@ impl Renderer {
     /// Everyone in a row on the plain stage: Frank, the seven reps in wall-ad order, Major Tom.
     fn draw_studio_all(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
         if self.lineup_all.borrow().is_empty() {
-            let meshes: Vec<scenery::Mesh> = std::iter::once(scenery::build_figure([0.30, 0.55, 0.83])).chain((0..7).map(crate::reps::build_rep)).chain(std::iter::once(scenery::build_major_tom())).collect();
+            let meshes: Vec<scenery::Mesh> = std::iter::once(scenery::build_figure([0.30, 0.55, 0.83])).chain((0..7).map(crate::reps::build_rep)).collect();
             *self.lineup_all.borrow_mut() = meshes.iter().map(|m| self.upload_static(gl, m).ok().flatten()).collect();
         }
         if self.lineup_floor.borrow().is_none() {
@@ -624,34 +622,70 @@ impl Renderer {
             }
             for (i, mesh) in self.lineup_all.borrow().iter().enumerate() {
                 let Some(mesh) = mesh else { continue };
-                // the cat sits facing +x: turn him to face the camera; everyone else already faces +z
-                let face = if i == 8 { -std::f32::consts::FRAC_PI_2 } else { 0.0 };
                 let x = (i as f32 - 4.0) * 42.0;
-                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &(Mat4::from_translation(Vec3::new(x, 0.0, 0.0)) * Mat4::from_rotation_y(face)).to_cols_array());
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::from_translation(Vec3::new(x, 0.0, 0.0)).to_cols_array());
                 gl.bind_vertex_array(Some(mesh.vao));
                 gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
             }
+            // the cat, turned to face the camera
+            self.draw_tom(gl, Mat4::from_translation(Vec3::new(4.0 * 42.0, 0.0, 0.0)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2), false, 0.55, 0.0, false, false);
             gl.bind_vertex_array(Some(self.vao));
         }
+    }
+
+    /// Draw Major Tom at `base` (his foot on the table, facing +x turned by `base`): the body in a pose, and the tail twitching about its base. `t` is seconds,
+    /// `windup` 0..1 the crouch before a pounce, `airborne` is leaping (nose up), `flush` is the provoked colour.
+    unsafe fn draw_tom(&self, gl: &glow::Context, base: Mat4, crouch: bool, t: f32, windup: f32, airborne: bool, flush: bool) {
+        if self.tom.borrow().is_none() {
+            let up = |m: scenery::Mesh| self.upload_static(gl, &m).ok().flatten();
+            *self.tom.borrow_mut() = Some([up(scenery::build_major_tom(scenery::TomPose::Happy)), up(scenery::build_major_tom(scenery::TomPose::Crouch)), up(scenery::build_tom_tail())]);
+        }
+        let guard = self.tom.borrow();
+        let Some(meshes) = guard.as_ref() else { return };
+        let pose = if crouch { scenery::TomPose::Crouch } else { scenery::TomPose::Happy };
+        // the body: a wiggle of the haunches while he winds up to pounce, the nose up in the air
+        let body = base * Mat4::from_rotation_y(0.05 * windup * (t * 32.0).sin()) * Mat4::from_rotation_z(if airborne { 0.35 } else { 0.0 });
+        let tint = if flush { [1.0, 0.78, 0.72] } else { [1.0, 1.0, 1.0] };
+        gl.uniform_3_f32(self.u_color.as_ref(), tint[0], tint[1], tint[2]);
+        gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+        if let Some(mesh) = &meshes[crouch as usize] {
+            gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &body.to_cols_array());
+            gl.bind_vertex_array(Some(mesh.vao));
+            gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+        }
+        // the tail: a slow sway when happy; when provoked a lifted tail with a fast small twitch and now and then a hard flick
+        let (sway, lift) = if crouch {
+            let flick = (t * 2.9).sin().max(0.0).powi(8);
+            (0.12 * (t * 19.0).sin() + 0.25 * (t * 2.1).sin() + 0.9 * flick * (t * 31.0).sin(), 0.45 + 0.5 * flick)
+        } else {
+            (0.30 * (t * 1.5).sin(), 0.25 + 0.08 * (t * 0.9).sin())
+        };
+        let tb = scenery::tom_tail_base(pose);
+        let tail = body * Mat4::from_translation(Vec3::new(tb[0], tb[1], tb[2])) * Mat4::from_rotation_y(sway) * Mat4::from_rotation_z(-lift);
+        if let Some(mesh) = &meshes[2] {
+            gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &tail.to_cols_array());
+            gl.bind_vertex_array(Some(mesh.vao));
+            gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+        }
+        gl.bind_vertex_array(Some(self.vao));
     }
 
     /// Major Tom's visit: the landing shadow and a warning ring while he falls, the cat himself, and the swipe arc before a swipe lands.
     fn draw_cat(&self, gl: &glow::Context, snap: &Snapshot) {
         let Some(cat) = snap.cat else { return };
-        if self.cat_mesh.borrow().is_none() {
-            *self.cat_mesh.borrow_mut() = Some(self.upload_static(gl, &scenery::build_major_tom()).ok().flatten());
-        }
-        use pixbots_sim::cat::{Phase, LANDING_RADIUS, SWIPE_RADIUS, TELEGRAPH_SECONDS, LEAVE_SECONDS};
-        let ring = |this: &Self, r: f32, col: [f32; 3], pulse: f32| {
+        use pixbots_sim::cat::{Phase, LANDING_RADIUS, LEAP_SECONDS, SLAM_RADIUS, SWIPE_RADIUS, TELEGRAPH_SECONDS, LEAVE_SECONDS};
+        let ring_at = |this: &Self, at: [f32; 2], r: f32, col: [f32; 3], pulse: f32| {
             for k in 0..28 {
                 let a = k as f32 * std::f32::consts::TAU / 28.0;
-                let m = Mat4::from_translation(Vec3::new(cat.pos[0] + a.cos() * r, 0.4, cat.pos[1] + a.sin() * r)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(2.4, 0.5 + pulse, r * 0.23));
+                let m = Mat4::from_translation(Vec3::new(at[0] + a.cos() * r, 0.4, at[1] + a.sin() * r)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(2.4, 0.5 + pulse, r * 0.23));
                 unsafe { this.draw_box(gl, m, col, 3) };
             }
         };
-        let mut y = 0.0;
+        let t_now = snap.tick as f32 / pixbots_sim::TICK_HZ as f32;
+        let ring = |this: &Self, r: f32, col: [f32; 3], pulse: f32| ring_at(this, cat.pos, r, col, pulse);
+        let mut y = cat.y;
         let mut x_off = 0.0;
-        let (mut tint, mut bristle, mut shake) = ([1.0f32, 1.0, 1.0], 1.0f32, 0.0f32);
+        let (mut crouch, mut shake) = (false, 0.0f32);
         match cat.phase {
             Phase::Telegraph => {
                 let k = (cat.t / TELEGRAPH_SECONDS).clamp(0.0, 1.0);
@@ -666,34 +700,28 @@ impl Renderer {
                     ring(self, SWIPE_RADIUS * (0.4 + 0.6 * w), [1.0, 0.7, 0.15], 0.2);
                 }
             }
-            // provoked: bristling, flushed, shaking; a red ring grows over the half second before each swat
+            // provoked: crouched, flushed, ears back, tail twitching; a red ring grows over the half second before each swat, and an orange one
+            // fills at the spot he is leaping to
             Phase::Hostile => {
-                tint = [1.0, 0.55, 0.5];
-                bristle = 1.22;
-                shake = 0.7;
+                crouch = true;
+                shake = 0.25;
                 let w = cat.swat_windup();
                 if w > 0.0 {
                     ring(self, pixbots_sim::cat::SWAT_RADIUS * (0.3 + 0.7 * w), [1.0, 0.2, 0.15], 0.5);
                 }
+                // the landing spot is rung from the moment he crouches, filling as the leap goes: the player has the whole wind-up and flight to leave it
+                if cat.crouch_t > 0.0 {
+                    ring_at(self, cat.leap_to, SLAM_RADIUS, [1.0, 0.45, 0.1], 0.2 + 0.4 * (t_now * 14.0).sin().abs());
+                } else if cat.leap_t > 0.0 {
+                    let p = 1.0 - cat.leap_t / LEAP_SECONDS;
+                    ring_at(self, cat.leap_to, SLAM_RADIUS * (0.5 + 0.5 * p), [1.0, 0.3, 0.1], 0.7);
+                }
             }
             Phase::Leaving => x_off = (cat.t / LEAVE_SECONDS) * 150.0,
         }
-        if let Some(Some(mesh)) = self.cat_mesh.borrow().as_ref() {
-            unsafe {
-                let t = snap.tick as f32 / pixbots_sim::TICK_HZ as f32;
-                let rear = if cat.phase == Phase::Hostile { cat.swat_windup() * 0.45 } else { 0.0 }; // rears back before the swat
-                let m = Mat4::from_translation(Vec3::new(cat.pos[0] + x_off + (t * 47.0).sin() * shake, y, cat.pos[1] + (t * 53.0).cos() * shake))
-                    * Mat4::from_rotation_y(-cat.facing)
-                    * Mat4::from_rotation_z(rear)
-                    * Mat4::from_scale(Vec3::new(1.0, bristle, bristle));
-                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
-                gl.uniform_3_f32(self.u_color.as_ref(), tint[0], tint[1], tint[2]);
-                gl.uniform_1_i32(self.u_kind.as_ref(), 4);
-                gl.bind_vertex_array(Some(mesh.vao));
-                gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
-                gl.bind_vertex_array(Some(self.vao));
-            }
-        }
+        let t = snap.tick as f32 / pixbots_sim::TICK_HZ as f32;
+        let base = Mat4::from_translation(Vec3::new(cat.pos[0] + x_off + (t * 47.0).sin() * shake, y, cat.pos[1] + (t * 53.0).cos() * shake)) * Mat4::from_rotation_y(-cat.facing);
+        unsafe { self.draw_tom(gl, base, crouch, t, cat.pounce_windup(), cat.leap_t > 0.0, cat.phase == Phase::Hostile) };
     }
 
     /// Draw the scrolling boards: each free side of each table gets copies of the tape sliding along its inner face, clipped to the side's length.
