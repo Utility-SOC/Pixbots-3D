@@ -38,6 +38,13 @@ pub fn all() -> Vec<Shape> {
             style: Style { hip_rise: 2, leg_stretch: 3, pauldron: 1, head: HeadKind::Crest, palette: Palette { primary: p(0.90, 0.91, 0.94), secondary: p(0.16, 0.30, 0.74), accent: p(0.86, 0.14, 0.14) }, ..s },
         },
         Shape {
+            id: "aegis",
+            name: "Aegis Knight",
+            nod: "heroic cartoon knight armour: layered pauldrons, a plumed helm, a shield on the arm",
+            blurb: "The Aegis Dynamics body kit. A tall knight in storybook plate: layered pauldrons, a closed helm with a gold crest and a curling plume, a heater shield on the left arm, a broad chest. Silver-blue armour, royal-blue legs, gold trim.",
+            style: Style { hip_rise: 2, leg_stretch: 3, pauldron: 3, shield: true, head: HeadKind::Helm, palette: Palette { primary: p(0.66, 0.74, 0.88), secondary: p(0.17, 0.30, 0.66), accent: p(0.95, 0.78, 0.22) }, ..s },
+        },
+        Shape {
             id: "grunt",
             name: "Grunt",
             nod: "one-eyed mass-production soldier with a big shoulder spike",
@@ -88,6 +95,7 @@ impl Shape {
         match self.id {
             "standard" => 1.1,
             "knight" | "titan" => 1.4,
+            "aegis" => 1.1,
             "skirmisher" => 1.3,
             "grunt" => 0.95,
             "brawler" => 0.8,

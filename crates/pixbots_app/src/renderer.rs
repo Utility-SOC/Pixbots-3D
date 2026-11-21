@@ -347,6 +347,7 @@ pub struct Renderer {
     lineup: std::cell::Cell<Option<usize>>,
     lineup_mesh: RefCell<Option<(usize, Option<StaticMesh>)>>,
     lineup_floor: RefCell<Option<Option<StaticMesh>>>,
+    lineup_all: RefCell<Vec<Option<StaticMesh>>>,
     lineup_yaw: std::cell::Cell<f32>,
     /// A subtitle for a sound (and Major Tom's mood), drawn near the bottom of the screen.
     subtitle: RefCell<Option<String>>,
@@ -451,6 +452,7 @@ impl Renderer {
                 lineup: std::cell::Cell::new(None),
                 lineup_mesh: RefCell::new(None),
                 lineup_floor: RefCell::new(None),
+                lineup_all: RefCell::new(Vec::new()),
                 lineup_yaw: std::cell::Cell::new(0.0),
                 subtitle: RefCell::new(None),
                 stage: RefCell::new(None),
@@ -533,6 +535,9 @@ impl Renderer {
     /// The character-sheet mode: one character on a plain floor against a plain backdrop, in front of a fixed camera turned by `yaw` (radians).
     /// 0 is Frank, 1 to 7 the makers' reps in wall-ad order, 8 Major Tom.
     fn draw_studio(&self, gl: &glow::Context, size: (u32, u32), k: usize, yaw: f32) {
+        if k == 99 {
+            return self.draw_studio_all(gl, size, yaw);
+        }
         let stale = self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
         if stale {
             let mesh = match k {
@@ -577,6 +582,52 @@ impl Renderer {
                 let m = Mat4::from_rotation_y(face) * if angry { Mat4::from_scale(Vec3::new(1.0, 1.22, 1.22)) } else { Mat4::IDENTITY };
                 gl.uniform_3_f32(self.u_color.as_ref(), 1.0, if angry { 0.55 } else { 1.0 }, if angry { 0.5 } else { 1.0 });
                 gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
+                gl.bind_vertex_array(Some(mesh.vao));
+                gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+            }
+            gl.bind_vertex_array(Some(self.vao));
+        }
+    }
+
+    /// Everyone in a row on the plain stage: Frank, the seven reps in wall-ad order, Major Tom.
+    fn draw_studio_all(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
+        if self.lineup_all.borrow().is_empty() {
+            let meshes: Vec<scenery::Mesh> = std::iter::once(scenery::build_figure([0.30, 0.55, 0.83])).chain((0..7).map(crate::reps::build_rep)).chain(std::iter::once(scenery::build_major_tom())).collect();
+            *self.lineup_all.borrow_mut() = meshes.iter().map(|m| self.upload_static(gl, m).ok().flatten()).collect();
+        }
+        if self.lineup_floor.borrow().is_none() {
+            let mut f = scenery::Mesh::new();
+            f.place([0.0; 3], 0.0);
+            f.cuboid([0.0, -1.0, 0.0], [900.0, 2.0, 600.0], [0.62, 0.64, 0.68]);
+            *self.lineup_floor.borrow_mut() = Some(self.upload_static(gl, &f).ok().flatten());
+        }
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let (target, dist) = (Vec3::new(0.0, 27.0, 0.0), 560.0);
+        let eye = target + Vec3::new(yaw.sin() * dist, 70.0, yaw.cos() * dist);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        unsafe {
+            gl.enable(glow::DEPTH_TEST);
+            gl.enable(glow::CULL_FACE);
+            gl.clear_color(0.84, 0.86, 0.90, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.84, 0.86, 0.90);
+            gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
+            gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+            gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+            if let Some(Some(floor)) = self.lineup_floor.borrow().as_ref() {
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+                gl.bind_vertex_array(Some(floor.vao));
+                gl.draw_arrays(glow::TRIANGLES, 0, floor.count);
+            }
+            for (i, mesh) in self.lineup_all.borrow().iter().enumerate() {
+                let Some(mesh) = mesh else { continue };
+                // the cat sits facing +x: turn him to face the camera; everyone else already faces +z
+                let face = if i == 8 { -std::f32::consts::FRAC_PI_2 } else { 0.0 };
+                let x = (i as f32 - 4.0) * 42.0;
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &(Mat4::from_translation(Vec3::new(x, 0.0, 0.0)) * Mat4::from_rotation_y(face)).to_cols_array());
                 gl.bind_vertex_array(Some(mesh.vao));
                 gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
             }
