@@ -730,6 +730,8 @@ impl App {
             CatEvent::Hiss { .. } => "hiss: too many hits, he turns hostile",
             CatEvent::Swat { .. } => "swat: bots thrown",
             CatEvent::Calmed { .. } => "calmed",
+            CatEvent::Pounce { .. } => "pounce: he leaps",
+            CatEvent::Slam { .. } => "slam: he lands on a bot",
             CatEvent::Thump { .. } => "thump",
             CatEvent::Swipe { .. } => "swipe",
             CatEvent::Petted => "petted",
@@ -739,6 +741,8 @@ impl App {
             CatEvent::Meow { protest: true, .. } => Some(audio::Sound::Protest),
             CatEvent::Hiss { .. } => Some(audio::Sound::Hiss),
             CatEvent::Swat { .. } => Some(audio::Sound::Yowl),
+            CatEvent::Pounce { .. } => Some(audio::Sound::Hiss),
+            CatEvent::Slam { .. } => Some(audio::Sound::Yowl),
             _ => None,
         };
         if let Some(s) = sound {
