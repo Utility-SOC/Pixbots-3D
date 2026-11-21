@@ -14,6 +14,11 @@
    "placeholder_color": "#2aa6a0",
    "figure": "kid:beatrice"
   },
+  "preppy": {
+   "scale": 4.8,
+   "placeholder_color": "#14224f",
+   "figure": "kid:preppy"
+  },
   "grog": {
    "scale": 6.2,
    "placeholder_color": "#a0522d",
@@ -37,7 +42,7 @@
     0.8
    ],
    "to": [
-    0.2,
+    0.14,
     0.8
    ],
    "duration": 1.0
@@ -50,7 +55,20 @@
     0.8
    ],
    "to": [
-    0.45,
+    0.34,
+    0.8
+   ],
+   "duration": 1.0
+  },
+  {
+   "cmd": "enter",
+   "actor": "preppy",
+   "from": [
+    1.1,
+    0.8
+   ],
+   "to": [
+    0.52,
     0.8
    ],
    "duration": 1.0
@@ -63,7 +81,7 @@
     0.8
    ],
    "to": [
-    0.78,
+    0.74,
     0.8
    ],
    "duration": 1.0
@@ -122,6 +140,13 @@
    "name": "Beatrice",
    "text": "Unseeded. Which makes them the most dangerous name on the sheet.",
    "auto": 3.5
+  },
+  {
+   "cmd": "say",
+   "actor": "preppy",
+   "name": "Hall Monitor",
+   "text": "Hall monitor. Sign in at the sheet, please. No running. I am writing it down.",
+   "auto": 4.2
   },
   {
    "cmd": "say",

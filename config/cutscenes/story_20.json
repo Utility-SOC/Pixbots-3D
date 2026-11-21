@@ -17,6 +17,11 @@
    "scale": 4.6,
    "placeholder_color": "#5fb85f",
    "figure": "kid:chloe"
+  },
+  "influencer": {
+   "scale": 4.8,
+   "placeholder_color": "#f2a6c0",
+   "figure": "kid:influencer"
   }
  },
  "steps": [
@@ -40,7 +45,7 @@
     0.62
    ],
    "to": [
-    0.3,
+    0.22,
     0.62
    ],
    "duration": 1.0
@@ -49,11 +54,11 @@
    "cmd": "enter",
    "actor": "zane",
    "from": [
-    1.1,
+    -0.1,
     0.8
    ],
    "to": [
-    0.62,
+    0.46,
     0.8
    ],
    "duration": 1.0
@@ -66,7 +71,20 @@
     0.8
    ],
    "to": [
-    0.86,
+    0.68,
+    0.8
+   ],
+   "duration": 1.0
+  },
+  {
+   "cmd": "enter",
+   "actor": "influencer",
+   "from": [
+    1.1,
+    0.8
+   ],
+   "to": [
+    0.9,
     0.8
    ],
    "duration": 1.0
@@ -108,6 +126,13 @@
   },
   {
    "cmd": "say",
+   "actor": "influencer",
+   "name": "Influencer",
+   "text": "Okay, guys, smash that follow, this paint pot is unreal. Say hi to the pot.",
+   "auto": 4.1
+  },
+  {
+   "cmd": "say",
    "actor": "zane",
    "name": "Zane",
    "text": "Does it make me faster?",
@@ -124,7 +149,7 @@
    "cmd": "exit",
    "actor": "zane",
    "to": [
-    1.1,
+    -0.1,
     0.8
    ],
    "duration": 0.9
@@ -132,6 +157,15 @@
   {
    "cmd": "exit",
    "actor": "chloe",
+   "to": [
+    1.1,
+    0.8
+   ],
+   "duration": 0.9
+  },
+  {
+   "cmd": "exit",
+   "actor": "influencer",
    "to": [
     1.1,
     0.8

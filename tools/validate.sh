@@ -55,7 +55,7 @@ target/release/pixbots --build full_auto --garage --garage-u 1 --shot /tmp/valid
 unset PIXBOTS3D_DATA
 step "8 War Room (learn, plan, save, reload, panel)"
 export PIXBOTS3D_DATA=/tmp/validate_learn; rm -rf "$PIXBOTS3D_DATA"
-r=$(timeout 100 target/release/pixbots --learn --auto-waves --fire --enemies 0 --seconds 40 --no-vsync --warmup 10 2>&1)
+r=$(timeout 100 target/release/pixbots --no-packets --learn --auto-waves --fire --enemies 0 --seconds 40 --no-vsync --warmup 10 2>&1)
 echo "$r" | grep -q "learned: dominance" && echo "$r" | grep -qE "\[warroom\] wave [0-9]+: [0-9]+x type" && ok "waves planned and learned from" || bad "learning run: $(echo "$r" | grep -E "warroom|error|panick" | head -3)"
 waves=$(python3 -I -c "import json;d=json.load(open('$PIXBOTS3D_DATA/learned.json'));assert d['version']==2 and d['waves_seen']>=1 and 0<=d['model']['pressure']<=4;print(d['waves_seen'])" 2>/dev/null)
 [ -n "$waves" ] && ok "learned.json saved ($waves waves, valid)" || bad "learned.json missing or invalid"
@@ -98,7 +98,7 @@ done
 [ "$badscene" = 0 ] && ok "all $nscene story scenes render" || bad "$badscene of $nscene story scenes failed"
 # every figure of the story's cast (the kids, parents, inspectors, Silas, the Trainer, the radio) renders on the plain stage
 ncast=0; badcast=0
-for id in silas arthur beatrice grog leo luna rudy professor zane chloe vance maya declan jin sammy rex hrothgar dan evan parent_a parent_b inspector_a inspector_b trainer radio; do
+for id in silas arthur beatrice grog leo luna rudy professor zane chloe vance maya declan jin sammy rex hrothgar dan evan parent_a parent_b inspector_a inspector_b cosplayer coach preppy band influencer tiny trainer radio; do
   ncast=$((ncast+1))
   timeout 60 target/release/pixbots --lineup kid:$id --orbit 0.3 --shot /tmp/validate_shots/cast_$id.ppm --warmup 3 --seconds 1 --mute 2>&1 | grep -q "err=0" || { badcast=$((badcast+1)); echo "   cast figure failed: $id"; }
 done
