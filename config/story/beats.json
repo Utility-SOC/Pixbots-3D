@@ -260,7 +260,7 @@
    "kind": "bracket",
    "scene": "config/cutscenes/story_55.json",
    "title": "Standings",
-   "summary": "The radio reads the league standings with the eight makers as if they were football clubs, and Zane, Maya and Chloe argue over seeds in the qualifier bracket. Maya notices every pilot's bot wears a maker's colours; Chloe wants to know which side the new pilot is on.",
+   "summary": "The radio reads the league standings with the eight makers as if they were football clubs. Zane, Maya and Chloe argue over seeds in the qualifier bracket, and the creepy twins Leo and Luna note, together, that they are in the same half again. Maya notices every pilot's bot wears a maker's colours; Chloe wants to know which side the new pilot is on.",
    "hint_level": 3,
    "withheld": "Why the makers are a league.",
    "lines": [
@@ -413,7 +413,7 @@
    "kind": "bracket",
    "scene": "config/cutscenes/story_105.json",
    "title": "Tender Notice",
-   "summary": "The radio reads a Concordat procurement notice seeking 'adaptive systems for unattended operations' while Maya, Declan and Jin look at the quarter-final draw. Nobody connects the two; Jin offers a mint on getting close to Maya.",
+   "summary": "The radio reads a Concordat procurement notice seeking 'adaptive systems for unattended operations' while Rudy, Professor P., Maya, Declan and Jin look at the quarter-final draw. Nobody connects the two; Professor P. says somebody wants the experiment without the observer, and Jin offers a mint on getting close to Maya.",
    "hint_level": 5,
    "withheld": "Unattended operations of what.",
    "lines": [

@@ -330,6 +330,8 @@ pub struct World {
     mount_cd: Vec<Vec<f32>>,
     /// Bots in the air after a hostile cat's swat (by mech index; sized lazily): position and velocity of the flight.
     thrown: Vec<Option<Thrown>>,
+    /// Seconds before the hostile cat's tail can hit each bot again.
+    tail_cd: Vec<f32>,
 }
 
 /// Weighted chase of `angle` toward `aim`: velocity-limited, acceleration-limited, braking early so it settles without overshoot.
@@ -364,7 +366,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new() }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new() }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -775,6 +777,7 @@ impl World {
                 cat.toy = 0;
             }
         }
+        self.cat_tail(&cat);
         for e in &events {
             match *e {
                 CatEvent::Thump { pos, radius } | CatEvent::Swipe { pos, radius } => {
@@ -802,11 +805,47 @@ impl World {
                         }
                     }
                 }
-                CatEvent::Meow { .. } | CatEvent::Hiss { .. } | CatEvent::Calmed { .. } | CatEvent::Pounce { .. } | CatEvent::Play { .. } => {}
+                CatEvent::TailHit { .. } | CatEvent::Meow { .. } | CatEvent::Hiss { .. } | CatEvent::Calmed { .. } | CatEvent::Pounce { .. } | CatEvent::Play { .. } => {}
             }
         }
         self.cat_events.extend(events);
         self.cat = if over { None } else { Some(cat) };
+    }
+
+    /// The hostile cat's flailing tail: while he is angry and on the table, every living bot the tail sweeps takes a blow and is thrown along the sweep
+    /// (a bot it just hit is spared for `TAIL_COOLDOWN`). Not while he leaps or plays with a wreck's grip (the toy is dead anyway).
+    fn cat_tail(&mut self, cat: &crate::cat::Cat) {
+        use crate::cat::*;
+        self.tail_cd.resize(self.mechs.len(), 0.0);
+        for c in self.tail_cd.iter_mut() {
+            *c = (*c - DT).max(0.0);
+        }
+        if cat.phase != Phase::Hostile || cat.y > 0.5 || cat.leap_t > 0.0 {
+            return;
+        }
+        let t = self.tick as f32 / TICK_HZ as f32;
+        let (pts, sweep) = cat.tail_points(t);
+        self.thrown.resize(self.mechs.len(), None);
+        for j in 0..self.mechs.len() {
+            if self.mechs[j].dead || self.tail_cd[j] > 0.0 || (cat.toy > 0 && cat.toy as usize - 1 == j) {
+                continue;
+            }
+            let m = self.mechs[j];
+            let near = pts.iter().any(|p| (m.pos[0] - p[0]).hypot(m.pos[2] - p[1]) <= TAIL_HIT_RADIUS);
+            if !near {
+                continue;
+            }
+            // thrown along the sweep, with a little away from the cat
+            let (dx, dz) = (m.pos[0] - cat.pos[0], m.pos[2] - cat.pos[1]);
+            let d = dx.hypot(dz).max(0.01);
+            let (ox, oz) = (dx / d, dz / d);
+            let (ux, uz) = (sweep[0] + 0.35 * ox, sweep[1] + 0.35 * oz);
+            let l = ux.hypot(uz).max(0.01);
+            self.thrown[j] = Some(Thrown { p: m.pos, v: [ux / l * TAIL_KNOCK_H, TAIL_KNOCK_V, uz / l * TAIL_KNOCK_H] });
+            self.tail_cd[j] = TAIL_COOLDOWN;
+            self.cat_events.push(CatEvent::TailHit { pos: [m.pos[0], m.pos[2]] });
+            self.cat_damage(j, TAIL_DAMAGE, 14.0, [-sweep[0] * 8.0, 6.0, -sweep[1] * 8.0]);
+        }
     }
 
     /// What the cat sent out this tick (read right after `tick`; it is cleared when the next tick starts), for sounds and subtitles.
@@ -1933,6 +1972,12 @@ impl World {
                 h.f32(c.leap_t);
                 h.f32(c.recover);
                 h.u32(c.grudge as u32);
+                for (j, cd) in self.tail_cd.iter().enumerate() {
+                    if *cd > 0.0 {
+                        h.u32(j as u32);
+                        h.f32(*cd);
+                    }
+                }
                 if c.toy > 0 {
                     h.u32(c.toy as u32);
                     h.u32(c.play_n as u32 * 8 + c.play_stage as u32);
@@ -3594,6 +3639,63 @@ mod tests {
             assert!(w.body(j).unwrap().integrity() < 0.9, "and hurt substantially: {}", w.body(j).unwrap().integrity());
             assert!(w.thrown.iter().all(|t| t.is_none()) || w.cat.map_or(true, |c| c.phase == crate::cat::Phase::Hostile), "it landed");
         }
+    }
+
+    #[test]
+    fn his_flailing_tail_hurts_and_throws_a_bystander_behind_him_but_a_sitting_cat_never_does_and_it_cannot_hit_twice_at_once() {
+        let mut w = World::new(9, 1);
+        w.set_body(0, &tough_core_spec());
+        w.mechs[0].pos = [350.0, 0.0, 350.0];
+        let prey = w.add_bot(1, [220.0, 0.0, 0.0], 0.0, &tough_core_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
+        let behind = w.add_bot(1, [-32.0, 0.0, 0.0], 0.0, &tough_core_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
+        let mut cat = crate::cat::Cat::arriving([0.0, 0.0]);
+        cat.phase = crate::cat::Phase::Hostile;
+        cat.hostile_left = crate::cat::HOSTILE_SECONDS;
+        cat.grudge = prey as u8 + 1; // he is after the far one, so he faces +x and the other bot is behind him, in the tail's way
+        w.cat = Some(cat);
+        let start = w.mechs[behind].pos;
+        let mut hits = Vec::new();
+        for s in 1..=60 * 4 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+            if w.cat_events().iter().any(|e| matches!(e, crate::cat::CatEvent::TailHit { .. })) {
+                hits.push(s);
+            }
+        }
+        assert!(!hits.is_empty(), "the tail swept the bot behind him");
+        assert!(hits.windows(2).all(|p| (p[1] - p[0]) as f32 * DT >= crate::cat::TAIL_COOLDOWN - 0.02), "no second hit inside the cooldown: {hits:?}");
+        assert!(w.body(behind).unwrap().integrity() < 0.97, "hurt: {}", w.body(behind).unwrap().integrity());
+        let moved = (w.mechs[behind].pos[0] - start[0]).hypot(w.mechs[behind].pos[2] - start[2]);
+        assert!(moved > 60.0 || w.mechs[behind].dead, "knocked well away: {moved} m");
+        // a sitting (unprovoked) cat has no tail whip at all
+        let mut calm = World::new(9, 1);
+        calm.set_body(0, &tough_core_spec());
+        calm.mechs[0].pos = [350.0, 0.0, 350.0];
+        let b2 = calm.add_bot(1, [-32.0, 0.0, 0.0], 0.0, &tough_core_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
+        let mut sit = crate::cat::Cat::arriving([0.0, 0.0]);
+        sit.phase = crate::cat::Phase::Sitting;
+        sit.t = 0.0;
+        calm.cat = Some(sit);
+        for s in 1..=60 * 4 {
+            calm.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+            assert!(!calm.cat_events().iter().any(|e| matches!(e, crate::cat::CatEvent::TailHit { .. })));
+        }
+        assert!(calm.body(b2).unwrap().integrity() > 0.99);
+    }
+
+    #[test]
+    fn the_tail_is_the_same_shape_the_renderer_draws_and_stays_within_its_length() {
+        let mut cat = crate::cat::Cat::arriving([100.0, 50.0]);
+        cat.phase = crate::cat::Phase::Hostile;
+        cat.facing = 0.7;
+        for k in 0..200 {
+            let (pts, v) = cat.tail_points(k as f32 * 0.05);
+            assert!((v[0].hypot(v[1]) - 1.0).abs() < 1e-3, "a unit sweep direction");
+            for p in pts {
+                let d = (p[0] - cat.pos[0]).hypot(p[1] - cat.pos[1]);
+                assert!(d >= crate::cat::TAIL_BASE * 0.6 && d <= crate::cat::TAIL_BASE + crate::cat::TAIL_LEN + 0.01, "{d}");
+            }
+        }
+        assert!(crate::cat::tail_sway(0.3, 1.0).abs() <= 1.5 * 1.13 + 1e-3);
     }
 
     #[test]
