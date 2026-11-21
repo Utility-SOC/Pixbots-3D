@@ -17,6 +17,11 @@
    "scale": 4.4,
    "placeholder_color": "#8a6a40",
    "figure": "kid:sammy"
+  },
+  "cosplayer": {
+   "scale": 5,
+   "placeholder_color": "#b08850",
+   "figure": "kid:cosplayer"
   }
  },
  "steps": [
@@ -40,7 +45,7 @@
     0.62
    ],
    "to": [
-    0.28,
+    0.2,
     0.62
    ],
    "duration": 1.0
@@ -49,11 +54,11 @@
    "cmd": "enter",
    "actor": "rex",
    "from": [
-    1.1,
+    -0.1,
     0.8
    ],
    "to": [
-    0.6,
+    0.42,
     0.8
    ],
    "duration": 1.0
@@ -66,7 +71,20 @@
     0.8
    ],
    "to": [
-    0.86,
+    0.64,
+    0.8
+   ],
+   "duration": 1.0
+  },
+  {
+   "cmd": "enter",
+   "actor": "cosplayer",
+   "from": [
+    1.1,
+    0.8
+   ],
+   "to": [
+    0.88,
     0.8
    ],
    "duration": 1.0
@@ -96,20 +114,6 @@
    "cmd": "say",
    "actor": "sammy",
    "name": "Sammy",
-   "text": "Do they come in rust?",
-   "auto": 2.3
-  },
-  {
-   "cmd": "say",
-   "actor": "frank",
-   "name": "Frank",
-   "text": "No. That's what the paint shop is for.",
-   "auto": 2.3
-  },
-  {
-   "cmd": "say",
-   "actor": "sammy",
-   "name": "Sammy",
    "text": "Mister Frank. That tall bell across the street. He's been standing there since lunch.",
    "auto": 4.7
   },
@@ -121,8 +125,31 @@
    "auto": 4.8
   },
   {
+   "cmd": "say",
+   "actor": "cosplayer",
+   "name": "Cosplayer",
+   "text": "I made my own kit out of cardboard and duct tape. Is it screen accurate?",
+   "auto": 4.0
+  },
+  {
+   "cmd": "say",
+   "actor": "frank",
+   "name": "Frank",
+   "text": "It is... extremely committed.",
+   "auto": 2.3
+  },
+  {
    "cmd": "exit",
    "actor": "rex",
+   "to": [
+    -0.1,
+    0.8
+   ],
+   "duration": 0.9
+  },
+  {
+   "cmd": "exit",
+   "actor": "sammy",
    "to": [
     1.1,
     0.8
@@ -131,7 +158,7 @@
   },
   {
    "cmd": "exit",
-   "actor": "sammy",
+   "actor": "cosplayer",
    "to": [
     1.1,
     0.8

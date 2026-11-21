@@ -132,6 +132,42 @@
    "scale": 6.6,
    "figure": "kid:inspector_b"
   },
+  "cosplayer": {
+   "name": "Cosplayer",
+   "colour": "#b08850",
+   "scale": 5,
+   "figure": "kid:cosplayer"
+  },
+  "coach": {
+   "name": "Coach",
+   "colour": "#c02028",
+   "scale": 5.6,
+   "figure": "kid:coach"
+  },
+  "preppy": {
+   "name": "Hall Monitor",
+   "colour": "#14224f",
+   "scale": 4.8,
+   "figure": "kid:preppy"
+  },
+  "band": {
+   "name": "Band Kid",
+   "colour": "#c01a22",
+   "scale": 5,
+   "figure": "kid:band"
+  },
+  "influencer": {
+   "name": "Influencer",
+   "colour": "#f2a6c0",
+   "scale": 4.8,
+   "figure": "kid:influencer"
+  },
+  "tiny": {
+   "name": "Tiny",
+   "colour": "#f28c33",
+   "scale": 4.0,
+   "figure": "kid:tiny"
+  },
   "rudy": {
    "name": "Rudy",
    "colour": "#d0501f",
@@ -387,17 +423,22 @@
     [
      "in",
      "frank",
-     0.3
+     0.22
     ],
     [
      "in",
      "zane",
-     0.62
+     0.46
     ],
     [
      "in",
      "chloe",
-     0.86
+     0.68
+    ],
+    [
+     "in",
+     "influencer",
+     0.9
     ],
     [
      "say",
@@ -426,6 +467,11 @@
     ],
     [
      "say",
+     "influencer",
+     "Okay, guys, smash that follow, this paint pot is unreal. Say hi to the pot."
+    ],
+    [
+     "say",
      "zane",
      "Does it make me faster?"
     ],
@@ -441,6 +487,10 @@
     [
      "out",
      "chloe"
+    ],
+    [
+     "out",
+     "influencer"
     ]
    ]
   },
@@ -610,17 +660,22 @@
     [
      "in",
      "arthur",
-     0.2
+     0.14
     ],
     [
      "in",
      "beatrice",
-     0.45
+     0.34
+    ],
+    [
+     "in",
+     "preppy",
+     0.52
     ],
     [
      "in",
      "grog",
-     0.78
+     0.74
     ],
     [
      "in",
@@ -659,6 +714,11 @@
     ],
     [
      "say",
+     "preppy",
+     "Hall monitor. Sign in at the sheet, please. No running. I am writing it down."
+    ],
+    [
+     "say",
      "frank",
      "Mind the new poster by the door, everyone. 'Stay inside, stay cheerful.' Nobody asked for it."
     ],
@@ -682,17 +742,22 @@
     [
      "in",
      "frank",
-     0.28
+     0.2
     ],
     [
      "in",
      "rex",
-     0.6
+     0.42
     ],
     [
      "in",
      "sammy",
-     0.86
+     0.64
+    ],
+    [
+     "in",
+     "cosplayer",
+     0.88
     ],
     [
      "say",
@@ -712,16 +777,6 @@
     [
      "say",
      "sammy",
-     "Do they come in rust?"
-    ],
-    [
-     "say",
-     "frank",
-     "No. That's what the paint shop is for."
-    ],
-    [
-     "say",
-     "sammy",
      "Mister Frank. That tall bell across the street. He's been standing there since lunch."
     ],
     [
@@ -730,12 +785,26 @@
      "Third wave running. Doing nothing. Don't stare. ...Try the Heartwood one; it has leaves."
     ],
     [
+     "say",
+     "cosplayer",
+     "I made my own kit out of cardboard and duct tape. Is it screen accurate?"
+    ],
+    [
+     "say",
+     "frank",
+     "It is... extremely committed."
+    ],
+    [
      "out",
      "rex"
     ],
     [
      "out",
      "sammy"
+    ],
+    [
+     "out",
+     "cosplayer"
     ]
    ]
   },
@@ -941,12 +1010,17 @@
     [
      "in",
      "frank",
-     0.28
+     0.2
     ],
     [
      "in",
      "beatrice",
-     0.6
+     0.45
+    ],
+    [
+     "in",
+     "tiny",
+     0.66
     ],
     [
      "in",
@@ -980,17 +1054,21 @@
     ],
     [
      "say",
-     "beatrice",
-     "Chain reactions are the whole game. One tile, one reaction. Three tiles: a theorem."
+     "tiny",
+     "Is there a tile for a really, really big bot?"
     ],
     [
      "say",
      "vance",
-     "Or a wall. I like walls."
+     "Shield tile. Put it at the end. It will hold."
     ],
     [
      "out",
      "vance"
+    ],
+    [
+     "out",
+     "tiny"
     ]
    ]
   },
@@ -1079,22 +1157,27 @@
     [
      "in",
      "rex",
-     0.2
+     0.16
     ],
     [
      "in",
      "declan",
-     0.45
+     0.36
     ],
     [
      "in",
      "jin",
-     0.7
+     0.56
+    ],
+    [
+     "in",
+     "coach",
+     0.76
     ],
     [
      "in",
      "frank",
-     0.92
+     0.95
     ],
     [
      "say",
@@ -1125,6 +1208,11 @@
      "say",
      "declan",
      "Round two's Thursday. I'd check the floor for wires. I'm just saying."
+    ],
+    [
+     "say",
+     "coach",
+     "Rex! Copying is benching. Drop and give me ten laps. Around the table."
     ],
     [
      "say",
@@ -1606,22 +1694,27 @@
     [
      "in",
      "frank",
-     0.28
+     0.2
     ],
     [
      "in",
      "parent_a",
-     0.52
+     0.4
     ],
     [
      "in",
      "parent_b",
-     0.74
+     0.58
     ],
     [
      "in",
      "arthur",
-     0.92
+     0.76
+    ],
+    [
+     "in",
+     "band",
+     0.94
     ],
     [
      "say",
@@ -1647,6 +1740,11 @@
      "say",
      "frank",
      "Yes. Smiling."
+    ],
+    [
+     "say",
+     "band",
+     "The pep band is warmed up for the finals! Ska-ba-da-doo!"
     ],
     [
      "say",

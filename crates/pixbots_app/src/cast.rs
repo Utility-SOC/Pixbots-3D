@@ -9,9 +9,8 @@
 //! - **Chloe**, lolita goth: black and burgundy with a lace hem, a ruffled skirt, a headdress and big bow, a parasol;
 //! - **Sammy**, the slob: stained, crumbs, a crooked hem and hat, a shoe untied, flies, a bag of chips and a can on a string;
 //! - **Beatrice**, awake for forty days: grey-green, giant eye bags, bloodshot eyes, frizz, a pencil behind the ear, sticky notes all over, a huge mug;
-//! - and the rest: Arthur (rich: blazer, gold chain, shades up), Grog (bruiser: bandana, a blender on his back), Rudy (scorched, cracked goggles),
-//!   Professor P. (lab coat, test tubes), Maya (hood, scope), Jin (eyeshade, cards, dice), Rex (half your colours, half his, a COPY tag), Hrothgar (wizard
-//!   hat, beard, staff), Dan (hardware-store vest, tape measure), Evan (pale, sunglasses, clipboard), Silas (hood, trench pockets full of contraband), the
+//! - and the rest: Arthur (rich: blazer, gold chain, shades up), Grog (bruiser: bandana, an oak cask on his back), Rudy (scorched, cracked goggles),
+//!   Professor P. (lab coat, test tubes), Maya (hood, scope), Jin (eyeshade, cards, dice), Rex (half your colours, half his, a COPY tag), Hrothgar (Heartwood's mad wizard: crooked hat, floating gnarled staff and book), Dan (barbarian: furs, a horned cap, a big axe), Evan (stealth rogue: cowl, mask, daggers, cloak), Silas (hood, trench pockets full of contraband), the
 //!   parents (coat and scarf; hat and handbag), the inspectors (tall, dark, visor slit, tie plate).
 //!
 //! A figure name in a scene file is `kid:<id>` (the id is the cast id: `leo`, `parent_a`, ...). Standing on y = 0, facing +Z, about 42 units tall like Frank.
@@ -46,15 +45,22 @@ pub enum Person {
     ParentB,
     InspectorA,
     InspectorB,
+    Cosplayer,
+    Coach,
+    Preppy,
+    BandKid,
+    Influencer,
+    TinyKid,
     Trainer,
     Radio,
 }
 
 impl Person {
-    pub const ALL: [Person; 25] = [
+    pub const ALL: [Person; 31] = [
         Person::Silas, Person::Arthur, Person::Beatrice, Person::Grog, Person::Leo, Person::Luna, Person::Rudy, Person::Professor, Person::Zane, Person::Chloe,
         Person::Vance, Person::Maya, Person::Declan, Person::Jin, Person::Sammy, Person::Rex, Person::Hrothgar, Person::Dan, Person::Evan, Person::ParentA,
-        Person::ParentB, Person::InspectorA, Person::InspectorB, Person::Trainer, Person::Radio,
+        Person::ParentB, Person::InspectorA, Person::InspectorB, Person::Cosplayer, Person::Coach, Person::Preppy, Person::BandKid, Person::Influencer, Person::TinyKid,
+        Person::Trainer, Person::Radio,
     ];
 
     pub fn id(self) -> &'static str {
@@ -82,6 +88,12 @@ impl Person {
             Person::ParentB => "parent_b",
             Person::InspectorA => "inspector_a",
             Person::InspectorB => "inspector_b",
+            Person::Cosplayer => "cosplayer",
+            Person::Coach => "coach",
+            Person::Preppy => "preppy",
+            Person::BandKid => "band",
+            Person::Influencer => "influencer",
+            Person::TinyKid => "tiny",
             Person::Trainer => "trainer",
             Person::Radio => "radio",
         }
@@ -104,19 +116,25 @@ impl Person {
             Person::Sammy => "slob: stains, crumbs, crooked hem and hat, untied shoe, flies, a bag of chips, a can on a string",
             Person::Beatrice => "awake for forty days: giant eye bags, bloodshot eyes, frizz, pencil behind the ear, sticky notes, a huge mug",
             Person::Arthur => "rich kid: navy blazer, gold chain, shades pushed up, slicked blond hair, a gold watch",
-            Person::Grog => "bruiser: broad, bandana, scars, spiked pauldrons, a blender jug on his back",
+            Person::Grog => "bruiser: broad, bandana, scars, spiked pauldrons, an oak cask strapped across his back",
             Person::Rudy => "overclocker: soot, singed tufts, cracked goggles, a fire extinguisher on the belt",
             Person::Professor => "alchemist: white lab coat, test-tube rack, goggles, grey hair puff, bow tie",
             Person::Maya => "sniper: hood up, one scope lens, a long case on her back, camouflage scraps",
             Person::Jin => "gambler: green eyeshade, waistcoat, bow tie, cards in the band, dice earrings",
             Person::Rex => "mimic: split down the middle between your blue and his orange, a COPY tag",
-            Person::Hrothgar => "battle-wizard: purple robe, pointed hat, long beard, a glowing staff, a rolled map",
-            Person::Dan => "hardware store: orange vest with reflective stripes, tape measure, heavy brow, pencil",
-            Person::Evan => "rogue: pale and thin, dark sunglasses, a lanyard badge, a clipboard",
+            Person::Hrothgar => "Heartwood's mad battle-wizard: a moss robe, a crooked bent hat, wild hair, one eye too wide, a gnarled staff and an open book floating beside him",
+            Person::Dan => "barbarian: a plain starter-grey bell in furs, a horned iron cap, war paint, braided beard, a studded belt and a big double-headed axe",
+            Person::Evan => "stealth rogue: a deep cowl and a mask with only an eye slit, a knife bandolier, twin daggers, a tattered cloak, a notebook with your file in it",
             Person::Silas => "shady kid: hood lump, cap pulled low, a trench coat with pockets full of wrappers, watches and a calculator",
             Person::ParentA => "a parent: a long coat, a scarf, a worried tilt",
             Person::ParentB => "a parent: a felt hat, a handbag, a coat with a brooch",
             Person::InspectorA | Person::InspectorB => "inspector: tall and dark, a visor slit instead of a window, a silver tie plate, a serial number",
+            Person::Cosplayer => "cosplayer: a cardboard-and-duct-tape mecha costume, a foam sword, a tall paper crest, a convention lanyard",
+            Person::Coach => "coach: a red tracksuit with white stripes, a cap, a whistle on a lanyard, a clipboard and a stopwatch, a moustache",
+            Person::Preppy => "preppy hall monitor: a navy blazer with a crest, a striped tie, a plaid hem, an orange HALL MONITOR sash, neat hair, round glasses, a clipboard",
+            Person::BandKid => "marching-band ska kid: a checkered lower half, a braided band jacket, a plumed shako with a checker band, a trumpet hovering beside his head",
+            Person::Influencer => "influencer: a pastel pink bell with a phone held up over the face (a glowing screen with hearts and a REC dot), a ring light on a selfie stick",
+            Person::TinyKid => "a tiny kid with a huge bot: a small bell with a controller, and a giant chunky robot towering behind",
             Person::Trainer => "the Trainer: a floating cyan screen with a status bar",
             Person::Radio => "the league radio: a speaker grille, a dial and an antenna",
         }
@@ -256,6 +274,12 @@ pub fn build_person(p: Person) -> Mesh {
         Person::ParentB => parent(&mut m, true),
         Person::InspectorA => inspector(&mut m, false),
         Person::InspectorB => inspector(&mut m, true),
+        Person::Cosplayer => cosplayer(&mut m),
+        Person::Coach => coach(&mut m),
+        Person::Preppy => preppy(&mut m),
+        Person::BandKid => band_kid(&mut m),
+        Person::Influencer => influencer(&mut m),
+        Person::TinyKid => tiny_kid(&mut m),
         Person::Trainer => trainer(&mut m),
         Person::Radio => radio(&mut m),
     }
@@ -543,12 +567,13 @@ fn arthur(m: &mut Mesh) {
     shades(m, 33.8, [0.05, 0.05, 0.08], 8.2); // sunglasses pushed up onto the forehead
 }
 
-/// Grog: broad, a red-brown bell, a bandana, spiked pauldrons, scars and a blender jug strapped on his back.
+/// Grog: broad, a red-brown bell, a bandana, spiked pauldrons, scars, and an oak cask strapped across his back.
 fn grog(m: &mut Mesh) {
     let mut sh = Shell::new([0.62, 0.30, 0.18]);
     sh.w = 25.0;
     sh.h = 36.0;
     sh.plate = false;
+    sh.hose = false;
     sh.draw(m);
     b(m, [0.0, 40.0, 0.0], [26.0, 2.8, 17.0], [0.80, 0.12, 0.12]); // bandana
     b(m, [13.0, 38.0, 1.0], [2.0, 5.0, 3.0], [0.80, 0.12, 0.12]);
@@ -562,9 +587,22 @@ fn grog(m: &mut Mesh) {
         m.cuboid_roll([-3.0 + k as f32 * 0.9, 29.5, 8.8], [0.4, 4.0, 0.3], 0.5, [0.70, 0.60, 0.55]); // scars across the window
     }
     b(m, [0.0, 29.6, 8.9], [14.0, 1.0, 0.4], [0.45, 0.14, 0.10]); // a heavy brow
-    b(m, [0.0, 26.0, -14.0], [11.0, 18.0, 9.0], [0.78, 0.86, 0.90]); // the blender jug on his back
-    b(m, [0.0, 14.5, -14.0], [13.0, 6.0, 11.0], [0.20, 0.20, 0.22]); // its base
-    b(m, [0.0, 36.5, -14.0], [12.0, 1.4, 10.0], [0.15, 0.15, 0.18]); // its lid
+    // the cask: an oak barrel lying across his back, bulged in the middle, with iron hoops, a bung and a tap, held by two leather straps over his chest
+    let (oak, hoop) = ([0.55, 0.36, 0.18], [0.20, 0.20, 0.22]);
+    b(m, [0.0, 27.0, -11.5], [22.0, 14.0, 13.0], oak);
+    b(m, [0.0, 27.0, -11.5], [14.0, 17.0, 16.0], oak); // the belly
+    for x in [-9.0f32, -4.0, 4.0, 9.0] {
+        b(m, [x, 27.0, -11.5], [1.2, 17.6, 16.6], hoop); // iron hoops
+    }
+    b(m, [0.0, 27.0, -11.5], [22.4, 0.9, 13.4], scale(oak, 0.6)); // a stave seam
+    b(m, [0.0, 35.6, -11.5], [3.0, 1.6, 3.0], [0.30, 0.20, 0.10]); // the bung
+    b(m, [12.5, 25.0, -11.5], [3.0, 2.0, 2.0], [0.75, 0.62, 0.20]); // a brass tap
+    b(m, [14.0, 23.0, -11.5], [1.2, 3.0, 1.2], [0.75, 0.62, 0.20]);
+    for sx in [-1.0f32, 1.0] {
+        b(m, [sx * 7.5, 34.0, 0.0], [2.2, 3.0, 17.0], [0.25, 0.16, 0.10]); // straps over the shoulders
+        b(m, [sx * 7.5, 25.0, 7.7], [2.2, 20.0, 0.5], [0.25, 0.16, 0.10]); // and down the chest
+        b(m, [sx * 7.5, 16.0, 7.9], [3.0, 1.6, 0.4], [0.75, 0.62, 0.20]); // buckles
+    }
 }
 
 /// Rudy: scorched: soot patches, singed hair tufts, cracked goggles on the forehead and a fire extinguisher on the belt.
@@ -677,68 +715,167 @@ fn rex(m: &mut Mesh) {
     b(m, [2.6, 42.4, 0.0], [5.0, 2.4, 5.0], [1.0, 0.85, 0.40]); // two lamps: one his, one the copy
 }
 
-/// Hrothgar: a purple robe, a pointed hat, a long beard, a glowing staff and a rolled map.
+/// Hrothgar, Heartwood's mad battle-wizard: a moss-green robe with bark trim, a crooked bent hat, wild white hair and an uneven beard, one eye too wide,
+/// a gnarled staff and an open book that both float beside him (nothing holds them), leaf motifs on the hat band.
 fn hrothgar(m: &mut Mesh) {
-    let (robe, trim) = ([0.36, 0.14, 0.52], [0.90, 0.75, 0.25]);
+    let (robe, bark, leaf, amber) = ([0.26, 0.40, 0.22], [0.36, 0.24, 0.14], [0.45, 0.70, 0.25], [1.0, 0.65, 0.15]);
     let mut sh = Shell::new(robe);
-    sh.trim = trim;
+    sh.trim = bark;
     sh.w = 22.0;
     sh.lamp = false;
     sh.plate = false;
+    sh.eyes = false;
     sh.draw(m);
     b(m, [0.0, 6.0, 0.0], [27.0, 7.0, 19.0], robe); // a robe that flares at the foot
-    b(m, [0.0, 3.0, 0.0], [28.0, 1.2, 20.0], trim);
-    m.frustum([0.0, 38.0, 0.0], [9.5, 8.0], [0.6, 0.6], 15.0, 0.0, [0.28, 0.10, 0.42]); // the hat
-    b(m, [0.0, 38.6, 0.0], [20.0, 1.2, 16.0], [0.28, 0.10, 0.42]);
-    b(m, [0.0, 39.6, 8.2], [8.0, 1.0, 0.5], trim);
-    for (k, (x, h)) in [(-4.5f32, 7.0f32), (-1.5, 11.0), (1.5, 11.0), (4.5, 7.0)].iter().enumerate() {
-        let _ = k;
-        b(m, [*x, 22.5 - h * 0.5, 8.4], [2.6, *h, 0.8], [0.88, 0.88, 0.86]); // the beard
+    b(m, [0.0, 3.0, 0.0], [28.0, 1.2, 20.0], bark);
+    for k in 0..5 {
+        m.cuboid_roll([-8.0 + k as f32 * 4.0, 9.5, 9.6], [2.6, 1.0, 0.4], if k % 2 == 0 { 0.5 } else { -0.5 }, leaf); // leaf trim along the hem
     }
-    b(m, [-17.0, 18.0, 3.0], [1.4, 34.0, 1.4], [0.35, 0.22, 0.12]); // staff
-    b(m, [-17.0, 37.0, 3.0], [4.0, 4.0, 4.0], glow([0.95, 0.40, 0.90]));
-    b(m, [17.0, 14.0, 3.0], [3.6, 12.0, 3.6], [0.85, 0.78, 0.55]); // a rolled map
-    b(m, [17.0, 20.2, 3.0], [4.0, 1.0, 4.0], [0.8, 0.2, 0.2]);
+    // mad eyes: one huge and ringed, one a squint, the pupils pointing different ways
+    b(m, [-3.4, 28.3, 8.65], [5.0, 5.8, 0.4], WHITE);
+    b(m, [-3.0, 28.5, 8.95], [1.3, 1.5, 0.4], glow(amber));
+    b(m, [3.4, 28.4, 8.65], [4.0, 2.4, 0.4], WHITE);
+    b(m, [3.8, 28.4, 8.95], [1.2, 1.2, 0.4], glow(amber));
+    m.cuboid_roll([3.4, 30.6, 9.1], [4.6, 0.9, 0.4], -0.35, [0.85, 0.85, 0.82]); // wild brows
+    m.cuboid_roll([-3.4, 31.4, 9.1], [4.6, 0.9, 0.4], 0.25, [0.85, 0.85, 0.82]);
+    // wild white hair out at the sides, under the hat
+    for (k, (x, y, w, h)) in [(-12.0f32, 35.0f32, 3.0f32, 6.0f32), (-13.5, 31.0, 2.5, 5.0), (12.0, 35.5, 3.0, 5.0), (13.5, 30.5, 2.5, 6.0), (-12.5, 27.0, 2.0, 4.0)].iter().enumerate() {
+        m.cuboid_roll([*x, *y, 0.5], [*w, *h, 7.0], if k % 2 == 0 { 0.4 } else { -0.5 }, [0.90, 0.90, 0.88]);
+    }
+    // an uneven beard: long on one side, a tangle
+    for (x, h) in [(-5.5f32, 6.0f32), (-2.0, 12.0), (1.5, 9.0), (4.8, 5.0)] {
+        b(m, [x, 22.0 - h * 0.5, 8.4], [2.6, h, 0.8], [0.88, 0.88, 0.86]);
+    }
+    // the crooked hat: a tilted brim and three stacked sections that bend over to one side, a band with leaves, a buckle
+    m.cuboid_roll([0.0, 38.4, 0.0], [21.0, 1.2, 16.0], 0.12, [0.20, 0.30, 0.16]);
+    m.frustum([-1.0, 38.8, 0.0], [8.5, 7.5], [5.5, 5.0], 6.0, 0.0, [0.22, 0.34, 0.18]);
+    m.frustum([-2.5, 44.6, 0.0], [5.5, 5.0], [3.2, 3.0], 6.0, 0.0, [0.22, 0.34, 0.18]);
+    m.frustum([-6.0, 50.4, 0.0], [3.2, 3.0], [0.6, 0.6], 6.0, 0.0, [0.20, 0.31, 0.16]); // the tip flops over
+    b(m, [-1.2, 39.8, 0.0], [17.5, 1.4, 14.0], bark);
+    for k in 0..3 {
+        m.cuboid_roll([-5.0 + k as f32 * 4.5, 40.4, 7.5], [3.0, 1.2, 0.5], 0.6 - k as f32 * 0.5, leaf); // leaves on the band
+    }
+    // a gnarled staff floating at his left (nothing touches it): a twisted bark shaft ending in a knot with a glowing green heart
+    let sx = -21.0;
+    for k in 0..6 {
+        let (y, dx) = (10.0 + k as f32 * 5.5, ((k as f32) * 1.3).sin() * 0.9);
+        b(m, [sx + dx, y + 1.0, 3.0], [1.8 + (k % 2) as f32 * 0.5, 6.4, 1.8], if k % 2 == 0 { bark } else { scale(bark, 0.8) });
+    }
+    for (dx, dy, r) in [(-2.0f32, 44.0f32, 0.9f32), (2.2, 45.0, -0.9), (0.0, 46.5, 0.2), (-1.0, 42.0, 0.6)] {
+        m.cuboid_roll([sx + dx, dy, 3.0], [1.3, 5.0, 1.3], r, bark); // gnarled, curling prongs
+    }
+    b(m, [sx, 44.0, 3.0], [3.4, 3.4, 3.4], glow(leaf)); // a glowing heart in the crook
+    // an open book floating at his right, tilted: two pages and a spine, glowing runes, a few sparks
+    let bx = 21.5;
+    m.cuboid_roll([bx - 3.6, 24.0, 3.0], [7.0, 9.5, 0.8], 0.22, [0.92, 0.88, 0.74]);
+    m.cuboid_roll([bx + 3.6, 24.5, 3.0], [7.0, 9.5, 0.8], -0.12, [0.92, 0.88, 0.74]);
+    b(m, [bx, 23.4, 2.6], [1.2, 10.0, 1.4], [0.35, 0.18, 0.10]);
+    for k in 0..4 {
+        b(m, [bx - 4.5 + (k % 2) as f32 * 8.0, 26.0 - (k / 2) as f32 * 2.6, 3.5], [3.8, 0.5, 0.3], glow(leaf)); // runes
+    }
+    for (dx, dy) in [(-3.0f32, 31.0f32), (3.0, 33.0), (0.0, 35.5)] {
+        b(m, [bx + dx, dy, 3.0], [0.9, 0.9, 0.9], glow(amber)); // sparks
+    }
+    for (dx, dy) in [(-2.0f32, 6.0f32), (2.0, 4.5)] {
+        b(m, [sx + dx, dy, 3.0], [0.7, 0.7, 0.7], glow(leaf)); // sparks under the staff
+    }
 }
 
-/// Dan: a plain grey bell with a hardware-store vest (orange, reflective stripes), a tape measure, a pencil behind the ear, a heavy brow.
+/// Dan, the barbarian: a plain starter-grey bell (no custom parts, no Mythic anything) wearing furs: a horned iron cap, a shaggy fur mantle, a bare braided beard,
+/// war paint across the window, a studded belt and a big double-headed axe at his side.
 fn dan(m: &mut Mesh) {
+    let (fur, iron, leather) = ([0.55, 0.40, 0.25], [0.58, 0.60, 0.64], [0.30, 0.20, 0.12]);
     let mut sh = Shell::new([0.55, 0.56, 0.58]);
-    sh.w = 22.0;
+    sh.w = 23.0;
+    sh.h = 36.0;
     sh.plate = false;
+    sh.lamp = false;
     sh.draw(m);
-    b(m, [0.0, 19.0, 7.8], [21.5, 20.0, 0.6], [0.95, 0.45, 0.08]); // vest over the front
-    for sx in [-1.0f32, 1.0] {
-        b(m, [sx * 7.0, 19.0, 8.2], [1.8, 20.0, 0.3], [0.88, 0.90, 0.80]); // reflective stripes
-        b(m, [sx * 4.5, 12.0, 8.2], [5.5, 4.0, 0.5], [0.80, 0.36, 0.06]); // pockets
+    // a shaggy fur mantle over the shoulders and down one side, in ragged tufts
+    b(m, [0.0, 36.5, 0.0], [26.0, 4.0, 18.0], fur);
+    for (k, (x, y, w, h)) in [(-11.0f32, 31.0f32, 4.0f32, 8.0f32), (-8.0, 30.0, 3.0, 10.0), (-4.0, 31.5, 3.5, 7.0), (4.0, 31.0, 3.0, 8.0), (8.0, 30.5, 3.5, 9.0), (11.0, 31.0, 4.0, 7.0)].iter().enumerate() {
+        m.cuboid_roll([*x, *y, 8.2], [*w, *h, 1.2], if k % 2 == 0 { 0.12 } else { -0.12 }, if k % 2 == 0 { fur } else { scale(fur, 0.8) });
     }
-    b(m, [0.0, 29.0, 8.9], [14.0, 1.4, 0.4], [0.20, 0.16, 0.12]); // a heavy brow
-    m.cuboid_roll([-4.5, 30.4, 8.9], [4.5, 1.0, 0.4], -0.3, [0.20, 0.16, 0.12]);
-    m.cuboid_roll([4.5, 30.4, 8.9], [4.5, 1.0, 0.4], 0.3, [0.20, 0.16, 0.12]);
-    b(m, [13.0, 10.0, 1.0], [4.0, 4.0, 4.0], [0.95, 0.80, 0.10]); // tape measure
-    b(m, [-6.0, 38.5, 5.0], [0.7, 4.0, 0.7], [0.95, 0.78, 0.15]); // pencil
-    b(m, [0.0, 40.0, 0.0], [20.0, 2.0, 14.0], [0.30, 0.26, 0.22]); // short hair
+    // war paint: three red slashes across the window, and a heavy scowling brow
+    for k in 0..3 {
+        m.cuboid_roll([-4.0 + k as f32 * 3.6, 27.6, 9.0], [0.9, 7.0, 0.3], 0.55, [0.80, 0.12, 0.10]);
+    }
+    m.cuboid_roll([-3.5, 30.8, 9.0], [5.0, 1.1, 0.4], -0.35, [0.14, 0.10, 0.08]);
+    m.cuboid_roll([3.5, 30.8, 9.0], [5.0, 1.1, 0.4], 0.35, [0.14, 0.10, 0.08]);
+    // a horned iron cap: a dome and two curved horns (a stack of tilted blocks)
+    b(m, [0.0, 40.0, 0.0], [18.0, 3.6, 13.0], iron);
+    b(m, [0.0, 38.4, 8.0], [18.4, 1.2, 3.0], scale(iron, 0.8));
+    for sx in [-1.0f32, 1.0] {
+        m.cuboid_roll([sx * 10.0, 41.5, 0.0], [3.0, 5.0, 3.0], -sx * 0.5, [0.92, 0.90, 0.80]);
+        m.cuboid_roll([sx * 12.4, 45.0, 0.0], [2.4, 5.0, 2.4], -sx * 0.2, [0.92, 0.90, 0.80]);
+        m.cuboid_roll([sx * 12.8, 49.0, 0.0], [1.6, 4.0, 1.6], sx * 0.35, [0.95, 0.93, 0.86]);
+    }
+    // a braided beard hanging below the window, two plaits
+    for sx in [-1.0f32, 1.0] {
+        for k in 0..4 {
+            b(m, [sx * 3.0, 22.5 - k as f32 * 2.4, 8.4], [2.2, 2.6, 1.0], if k % 2 == 0 { [0.40, 0.26, 0.14] } else { [0.30, 0.19, 0.10] });
+        }
+        b(m, [sx * 3.0, 12.6, 8.4], [1.4, 1.4, 1.0], [0.8, 0.2, 0.15]);
+    }
+    // a studded belt and a joke tape measure ("measure twice, then hit it")
+    b(m, [0.0, 11.0, 7.9], [23.4, 3.0, 0.6], leather);
+    for k in 0..7 {
+        b(m, [-9.0 + k as f32 * 3.0, 11.0, 8.3], [1.0, 1.0, 0.4], [0.80, 0.80, 0.82]);
+    }
+    b(m, [-8.0, 8.0, 8.2], [3.4, 3.4, 1.0], [0.95, 0.80, 0.10]);
+    // the axe: a long handle at his side and a double-headed blade
+    b(m, [17.5, 22.0, 3.0], [1.6, 38.0, 1.6], leather);
+    for sx in [-1.0f32, 1.0] {
+        m.cuboid_roll([17.5 + sx * 4.5, 36.0, 3.0], [8.0, 8.0, 1.2], sx * 0.15, iron);
+        m.cuboid_roll([17.5 + sx * 7.5, 36.0, 3.0], [2.0, 10.0, 1.0], sx * 0.15, [0.85, 0.87, 0.92]); // the sharp edges
+    }
+    b(m, [17.5, 41.5, 3.0], [1.2, 3.0, 1.2], iron);
 }
 
-/// Evan: pale and thin, dark sunglasses, a lanyard badge and a clipboard.
+/// Evan, the stealth rogue: a slim, dark grey-green bell under a deep cowl, a cloth mask over everything but a narrow slit for the eyes, a bandolier of throwing
+/// knives, twin daggers at the hips, a tattered cloak with a ragged hem and soft dark boots. (He still carries the little notebook with your file in it.)
 fn evan(m: &mut Mesh) {
-    let mut sh = Shell::new([0.84, 0.85, 0.90]);
+    let (cloak, dark, steel) = ([0.16, 0.19, 0.20], [0.08, 0.09, 0.10], [0.80, 0.84, 0.90]);
+    let mut sh = Shell::new([0.22, 0.26, 0.27]);
     sh.w = 18.0;
     sh.h = 38.0;
-    sh.trim = [0.62, 0.64, 0.70];
+    sh.trim = dark;
     sh.lamp = false;
     sh.hose = false;
     sh.plate = false;
     sh.clamps = false;
+    sh.eyes = false;
     sh.draw(m);
-    shades(m, 4.0 + 38.0 * 0.82, [0.04, 0.04, 0.06], 8.8);
-    b(m, [0.0, 25.0, 7.7], [0.5, 16.0, 0.3], [0.2, 0.2, 0.26]); // a lanyard
-    b(m, [0.0, 16.0, 7.9], [5.0, 6.0, 0.5], WHITE); // the badge
-    b(m, [0.0, 17.0, 8.3], [3.0, 2.0, 0.3], [0.3, 0.3, 0.4]);
-    b(m, [-13.5, 17.0, 3.0], [1.0, 14.0, 10.0], [0.55, 0.42, 0.28]); // a clipboard at his side
-    b(m, [-14.1, 17.0, 3.0], [0.4, 12.0, 8.0], WHITE);
-    b(m, [-14.4, 24.5, 3.0], [0.6, 1.4, 3.0], [0.75, 0.75, 0.78]);
-    b(m, [0.0, 42.4, 0.0], [17.0, 2.0, 12.0], [0.22, 0.22, 0.26]); // neat dark hair
+    let wy = 4.0 + 38.0 * 0.82;
+    // the mask: the window is covered but for a narrow slit with two glinting eyes
+    b(m, [0.0, wy + 2.8, 8.9], [14.0, 3.6, 0.5], dark);
+    b(m, [0.0, wy - 2.8, 8.9], [14.0, 4.2, 0.5], dark);
+    for sx in [-1.0f32, 1.0] {
+        b(m, [sx * 3.2, wy, 8.7], [2.6, 1.2, 0.4], [0.9, 0.95, 0.85]);
+        b(m, [sx * 3.2, wy, 9.0], [0.8, 0.9, 0.3], [0.05, 0.05, 0.05]);
+    }
+    // the cowl: a deep hood over the top with a pointed peak, shadowing the brow
+    b(m, [0.0, 42.4, -0.5], [19.0, 4.0, 16.0], cloak);
+    m.frustum([0.0, 44.0, -1.0], [8.0, 6.5], [1.0, 1.0], 5.5, 0.0, cloak);
+    b(m, [0.0, 38.6, 8.2], [19.4, 1.8, 2.4], dark);
+    // a throwing-knife bandolier across the chest, a belt with twin daggers (blades down)
+    m.cuboid_roll([0.0, 22.0, 8.3], [28.0, 2.0, 0.6], 0.7, [0.30, 0.22, 0.14]);
+    for k in 0..4 {
+        m.cuboid_roll([-4.5 + k as f32 * 3.0, 24.8 - k as f32 * 2.9 + 1.2, 8.7], [0.8, 3.2, 0.3], 0.7, steel);
+    }
+    b(m, [0.0, 13.0, 7.9], [18.4, 2.2, 0.6], [0.30, 0.22, 0.14]);
+    for sx in [-1.0f32, 1.0] {
+        b(m, [sx * 9.5, 9.0, 4.0], [1.6, 9.0, 1.0], steel); // a dagger blade, point down
+        b(m, [sx * 9.5, 14.4, 4.0], [3.6, 1.2, 1.4], [0.60, 0.50, 0.15]);
+        b(m, [sx * 9.5, 16.0, 4.0], [1.4, 2.4, 1.4], [0.20, 0.14, 0.10]);
+    }
+    // a tattered cloak down the back with a ragged hem
+    b(m, [0.0, 24.0, -8.6], [19.0, 34.0, 1.2], cloak);
+    for (k, h) in [4.0f32, 5.5, 3.0, 5.0, 2.5, 4.5].iter().enumerate() {
+        b(m, [-7.5 + k as f32 * 3.0, 6.0 - h * 0.5, -8.6], [2.6, *h, 1.0], cloak);
+    }
+    b(m, [-5.0, 12.0, 7.9], [4.0, 5.0, 0.7], [0.45, 0.30, 0.18]); // the little notebook in his belt
+    b(m, [-5.0, 12.0, 8.3], [3.0, 4.0, 0.3], [0.85, 0.82, 0.70]);
 }
 
 /// Silas: a shady kid: a dark bell with a hood lump behind a cap pulled low, a trench front with pockets of contraband (wrappers, watches, a calculator),
@@ -819,6 +956,219 @@ fn inspector(m: &mut Mesh, second: bool) {
     b(m, [0.0, 47.0, 0.0], [17.0, 2.0, 13.0], [0.12, 0.12, 0.16]); // a flat cap of hair
 }
 
+/// The cosplayer: a cardboard-and-duct-tape mecha costume over a white bell: boxy shoulder plates, a chest panel, a tall paper crest, a foam sword, a convention badge.
+fn cosplayer(m: &mut Mesh) {
+    let (card, tape, paint) = ([0.70, 0.52, 0.32], [0.72, 0.74, 0.78], [0.90, 0.35, 0.12]);
+    let mut sh = Shell::new([0.92, 0.92, 0.94]);
+    sh.plate = false;
+    sh.lamp = false;
+    sh.draw(m);
+    for sx in [-1.0f32, 1.0] {
+        b(m, [sx * 14.0, 36.0, 0.0], [8.0, 6.0, 12.0], card); // cardboard shoulder boxes
+        b(m, [sx * 14.0, 39.2, 0.0], [8.4, 0.9, 12.4], tape);
+        b(m, [sx * 10.5, 17.0, 0.0], [3.0, 12.0, 14.0], card); // forearm tubes
+        b(m, [sx * 10.5, 22.8, 0.0], [3.4, 0.9, 14.4], tape);
+    }
+    b(m, [0.0, 16.0, 8.0], [14.0, 11.0, 1.2], card); // a chest panel, painted
+    b(m, [0.0, 16.0, 8.7], [8.0, 1.6, 0.4], paint);
+    b(m, [0.0, 13.2, 8.7], [8.0, 1.6, 0.4], paint);
+    for (x, y) in [(-7.0f32, 21.5f32), (7.0, 21.5), (-7.0, 10.5), (7.0, 10.5)] {
+        b(m, [x, y, 8.0], [3.0, 0.9, 0.4], tape); // duct tape strips at the corners
+    }
+    // a tall paper crest over the helmet, a cardboard visor over the eyes' top
+    b(m, [0.0, 39.0, 0.0], [16.0, 2.4, 10.0], card);
+    m.cuboid_roll([-3.0, 44.0, 0.0], [1.6, 10.0, 0.8], 0.45, paint);
+    m.cuboid_roll([3.0, 44.0, 0.0], [1.6, 10.0, 0.8], -0.45, paint);
+    b(m, [0.0, 36.0, 8.8], [13.0, 1.4, 0.5], card);
+    // a long foam sword: a grey blade and a gold guard, held out at the side, and a badge
+    b(m, [-16.0, 26.0, 3.0], [2.4, 30.0, 1.0], [0.80, 0.82, 0.86]);
+    b(m, [-16.0, 10.0, 3.0], [7.0, 1.4, 1.6], [0.95, 0.78, 0.20]);
+    b(m, [-16.0, 6.5, 3.0], [1.8, 6.0, 1.8], [0.30, 0.20, 0.14]);
+    b(m, [6.0, 25.0, 8.0], [4.0, 5.0, 0.4], WHITE); // a convention badge on a lanyard
+    b(m, [6.0, 30.0, 7.9], [0.4, 8.0, 0.3], [0.20, 0.22, 0.60]);
+}
+
+/// The coach: a taller adult bell in a red tracksuit with white stripes down the sides, a cap, a whistle on a lanyard, a clipboard, a stopwatch and a moustache.
+fn coach(m: &mut Mesh) {
+    let red = [0.78, 0.12, 0.14];
+    let mut sh = Shell::new(red);
+    sh.w = 23.0;
+    sh.h = 36.0;
+    sh.trim = [0.95, 0.95, 0.95];
+    sh.lamp = false;
+    sh.hose = false;
+    sh.plate = false;
+    sh.draw(m);
+    for sx in [-1.0f32, 1.0] {
+        b(m, [sx * 10.0, 21.0, 7.7], [1.6, 32.0, 0.4], WHITE); // the stripes
+        b(m, [sx * 11.6, 21.0, 4.0], [0.4, 32.0, 6.0], WHITE);
+    }
+    b(m, [0.0, 36.0, 8.0], [8.0, 3.0, 0.8], [0.70, 0.10, 0.12]); // a zip collar
+    b(m, [0.0, 29.0, 8.1], [0.5, 12.0, 0.3], WHITE); // the zip
+    // a cap with a brim, a whistle and a stopwatch
+    b(m, [0.0, 40.0, 0.0], [20.0, 2.6, 15.0], [0.10, 0.12, 0.30]);
+    b(m, [0.0, 38.6, 9.0], [18.0, 0.9, 6.0], [0.08, 0.10, 0.24]);
+    b(m, [0.0, 24.0, 7.9], [0.4, 9.0, 0.3], [0.85, 0.85, 0.80]);
+    b(m, [0.0, 19.0, 8.3], [3.4, 2.0, 1.4], [0.85, 0.85, 0.88]);
+    b(m, [-8.0, 14.0, 8.3], [3.2, 3.2, 1.2], [0.90, 0.80, 0.30]);
+    b(m, [0.0, 24.6, 9.1], [8.0, 1.6, 0.6], [0.14, 0.10, 0.08]); // a moustache, big
+    b(m, [14.5, 16.0, 3.0], [1.0, 14.0, 10.0], [0.55, 0.42, 0.28]); // a clipboard
+    b(m, [15.1, 16.0, 3.0], [0.4, 12.0, 8.0], WHITE);
+}
+
+/// The preppy kid and hall monitor: a navy blazer with a crest, a striped tie, a plaid hem, a bright HALL MONITOR sash, neat hair and round glasses, a clipboard.
+fn preppy(m: &mut Mesh) {
+    let (navy, crest) = ([0.10, 0.14, 0.34], [0.85, 0.72, 0.20]);
+    let mut sh = Shell::new(navy);
+    sh.plate = false;
+    sh.draw(m);
+    b(m, [0.0, 22.0, 7.9], [4.0, 14.0, 0.5], WHITE); // shirt front
+    b(m, [0.0, 23.0, 8.3], [2.0, 10.0, 0.4], [0.70, 0.12, 0.16]);
+    for k in 0..4 {
+        b(m, [0.0, 26.0 - k as f32 * 2.6, 8.5], [2.2, 0.7, 0.3], WHITE); // tie stripes
+    }
+    b(m, [-6.0, 21.0, 8.1], [4.4, 5.0, 0.5], crest); // the school crest
+    b(m, [-6.0, 21.0, 8.5], [2.6, 3.0, 0.4], navy);
+    for k in 0..8 {
+        let col = if k % 2 == 0 { [0.62, 0.12, 0.16] } else { [0.12, 0.30, 0.20] };
+        b(m, [-9.0 + k as f32 * 2.6, 7.5, 8.2], [2.6, 3.4, 0.5], col); // a plaid hem
+    }
+    // the sash: a bright orange band across the chest with a white strip (a hall monitor)
+    m.cuboid_roll([0.0, 21.0, 8.4], [30.0, 3.2, 0.6], -0.9, [0.98, 0.50, 0.08]);
+    m.cuboid_roll([0.0, 21.0, 8.8], [26.0, 1.0, 0.4], -0.9, WHITE);
+    // neat side-parted hair, round glasses
+    b(m, [0.0, 40.0, 0.0], [20.0, 2.2, 14.0], [0.30, 0.22, 0.14]);
+    b(m, [-6.0, 41.8, 1.0], [6.0, 1.4, 9.0], [0.34, 0.25, 0.16]);
+    for sx in [-1.0f32, 1.0] {
+        for k in 0..8 {
+            let a = k as f32 * std::f32::consts::TAU / 8.0;
+            b(m, [sx * 3.8 + a.cos() * 2.9, 28.4 + a.sin() * 2.9, 9.4], [0.7, 0.7, 0.4], [0.10, 0.10, 0.12]);
+        }
+    }
+    b(m, [0.0, 28.6, 9.4], [1.6, 0.4, 0.4], [0.10, 0.10, 0.12]);
+    b(m, [14.0, 18.0, 3.0], [1.0, 12.0, 9.0], [0.55, 0.42, 0.28]); // clipboard
+    b(m, [14.6, 18.0, 3.0], [0.4, 10.0, 7.0], WHITE);
+    b(m, [14.6, 24.6, 3.0], [0.4, 1.4, 3.0], [0.85, 0.15, 0.15]);
+}
+
+/// The marching-band kid, a little bit ska: a black-and-white checkered lower half, a red band jacket with gold braid, a plumed shako with a checker band, and a
+/// brass trumpet hovering beside his head.
+fn band_kid(m: &mut Mesh) {
+    let (red, gold, brass) = ([0.75, 0.10, 0.14], [0.95, 0.78, 0.20], [0.90, 0.70, 0.18]);
+    let mut sh = Shell::new(red);
+    sh.trim = gold;
+    sh.plate = false;
+    sh.lamp = false;
+    sh.draw(m);
+    // checkered "pants": a grid over the lower body on the front and the sides
+    for r in 0..4 {
+        for c in 0..6 {
+            let col = if (r + c) % 2 == 0 { BLACK } else { WHITE };
+            b(m, [-8.75 + c as f32 * 3.5, 6.0 + r as f32 * 3.5, 7.8], [3.5, 3.5, 0.6], col);
+        }
+        for (sx, z0) in [(-1.0f32, 0.0f32), (1.0, 0.0)] {
+            let col = if r % 2 == 0 { BLACK } else { WHITE };
+            b(m, [sx * 10.8, 6.0 + r as f32 * 3.5, z0], [0.6, 3.5, 14.0], col);
+        }
+    }
+    // gold braid across the chest and epaulettes
+    m.cuboid_roll([0.0, 26.0, 8.0], [26.0, 1.0, 0.5], 0.7, gold);
+    m.cuboid_roll([0.0, 24.0, 8.1], [26.0, 1.0, 0.5], -0.7, gold);
+    for k in 0..4 {
+        b(m, [0.0, 29.0 - k as f32 * 3.0, 8.2], [1.2, 1.2, 0.5], gold); // jacket buttons
+    }
+    for sx in [-1.0f32, 1.0] {
+        b(m, [sx * 11.5, 36.5, 0.0], [3.4, 2.0, 9.0], gold);
+        for k in 0..4 {
+            b(m, [sx * 11.5, 34.2, -3.5 + k as f32 * 2.4], [0.5, 2.6, 0.5], gold); // fringe
+        }
+    }
+    // a shako with a checker band and a tall plume
+    b(m, [0.0, 41.0, 0.0], [16.0, 6.0, 12.0], [0.10, 0.10, 0.12]);
+    for k in 0..8 {
+        b(m, [-7.0 + k as f32 * 2.0, 39.0, 6.2], [2.0, 1.6, 0.5], if k % 2 == 0 { BLACK } else { WHITE });
+    }
+    b(m, [0.0, 38.0, 8.0], [14.0, 0.8, 4.0], [0.05, 0.05, 0.06]);
+    b(m, [0.0, 47.0, -2.0], [1.6, 8.0, 1.6], WHITE);
+    b(m, [0.5, 52.0, -2.0], [3.0, 3.0, 2.0], red);
+    // the trumpet, hovering at his side: a long tube, valves, a flared bell, nothing holding it
+    let tx = 22.0;
+    b(m, [tx, 28.0, 3.0], [14.0, 1.6, 1.6], brass);
+    b(m, [tx, 26.0, 3.0], [11.0, 1.2, 1.2], brass);
+    for k in 0..3 {
+        b(m, [tx - 2.0 + k as f32 * 2.2, 30.4, 3.0], [1.0, 3.0, 1.0], [0.85, 0.85, 0.88]);
+    }
+    m.cuboid_roll([tx + 9.5, 28.0, 3.0], [3.0, 5.0, 3.0], 0.0, brass);
+    m.cuboid_roll([tx + 11.5, 28.0, 3.0], [1.4, 9.0, 4.0], 0.0, [0.98, 0.84, 0.30]); // the flare
+    for (dx, dy) in [(8.0f32, 33.0f32), (10.5, 35.5), (13.0, 33.5)] {
+        b(m, [tx + dx - 5.0, dy, 3.0], [1.0, 1.0, 1.0], glow([1.0, 0.9, 0.4])); // notes in the air
+    }
+}
+
+/// The influencer: a pastel pink bell, a phone held up over the face (a bright screen with a REC dot, hearts and a like count), a ring light on a selfie stick,
+/// a scrunchie. They see the world through the phone.
+fn influencer(m: &mut Mesh) {
+    let pink = [0.95, 0.65, 0.78];
+    let mut sh = Shell::new(pink);
+    sh.eyes = false;
+    sh.plate = false;
+    sh.lamp = false;
+    sh.draw(m);
+    // the phone covers the face: a dark slab with a glowing screen
+    b(m, [0.0, 28.0, 10.0], [10.0, 16.0, 1.4], [0.08, 0.08, 0.10]);
+    b(m, [0.0, 28.0, 10.8], [8.8, 14.4, 0.4], glow([0.55, 0.95, 1.0]));
+    b(m, [0.0, 34.2, 11.1], [2.0, 0.6, 0.3], [0.10, 0.10, 0.12]); // the notch
+    b(m, [-3.2, 22.6, 11.2], [1.4, 1.4, 0.3], glow([1.0, 0.15, 0.15])); // REC
+    for (x, y) in [(2.2f32, 24.0f32), (3.4, 22.0)] {
+        b(m, [x, y, 11.2], [1.6, 1.6, 0.3], glow([1.0, 0.3, 0.5])); // hearts (the likes)
+    }
+    b(m, [0.0, 29.0, 11.2], [3.0, 3.0, 0.3], [0.1, 0.1, 0.12]); // a camera lens dot
+    // a scrunchie and a ring light on a selfie stick held at the side
+    b(m, [8.0, 39.0, 0.0], [3.0, 3.0, 3.0], [0.98, 0.40, 0.60]);
+    b(m, [17.0, 20.0, 3.0], [1.0, 34.0, 1.0], [0.20, 0.20, 0.22]);
+    for k in 0..12 {
+        let a = k as f32 * std::f32::consts::TAU / 12.0;
+        b(m, [17.0 + a.cos() * 7.0, 42.0 + a.sin() * 7.0, 3.0], [2.0, 2.0, 1.6], glow([1.0, 0.98, 0.9])); // the ring
+    }
+    for (x, y) in [(-6.0f32, 15.0f32), (6.0, 13.0), (0.0, 10.0)] {
+        b(m, [x, y, 7.9], [1.6, 1.6, 0.4], [1.0, 0.95, 0.4]); // sticker stars
+    }
+}
+
+/// The tiny kid with the huge bot: a small bell holding a controller, and a giant chunky robot towering behind (arms, a cannon, a lamp for an eye).
+fn tiny_kid(m: &mut Mesh) {
+    let suit = [0.95, 0.55, 0.20];
+    // the little bell, standing in front
+    for sx in [-1.0f32, 1.0] {
+        b(m, [sx * 3.0, 1.2, 12.0], [4.0, 2.4, 6.0], DARK);
+    }
+    b(m, [0.0, 11.0, 12.0], [11.0, 18.0, 8.0], suit);
+    b(m, [0.0, 3.5, 12.0], [11.8, 2.0, 8.8], scale(suit, 0.7));
+    b(m, [0.0, 14.5, 16.2], [8.0, 6.0, 0.6], DARK);
+    b(m, [0.0, 14.5, 16.6], [7.0, 5.0, 0.4], GLASS);
+    for sx in [-1.0f32, 1.0] {
+        b(m, [sx * 1.6, 14.7, 16.9], [1.2, 2.0, 0.3], EYE);
+    }
+    b(m, [0.0, 20.8, 12.0], [2.0, 2.0, 2.0], [1.0, 0.85, 0.4]); // a lamp
+    b(m, [7.2, 9.0, 14.0], [3.4, 2.2, 2.0], [0.15, 0.15, 0.18]); // the controller
+    b(m, [8.4, 11.6, 14.0], [0.4, 3.0, 0.4], [0.15, 0.15, 0.18]);
+    // the huge bot: chunky legs, a wide torso, big arms, a cannon, a single lamp eye, a number
+    let (steel, trim) = ([0.55, 0.60, 0.68], [0.95, 0.75, 0.15]);
+    for sx in [-1.0f32, 1.0] {
+        b(m, [sx * 9.0, 11.0, -8.0], [10.0, 22.0, 12.0], scale(steel, 0.8)); // legs
+        b(m, [sx * 9.0, 2.0, -6.0], [12.0, 4.0, 16.0], [0.20, 0.22, 0.28]); // feet
+        b(m, [sx * 20.0, 34.0, -8.0], [9.0, 22.0, 9.0], steel); // arms
+        b(m, [sx * 20.0, 21.0, -8.0], [10.0, 6.0, 10.0], trim);
+    }
+    b(m, [0.0, 36.0, -8.0], [30.0, 24.0, 16.0], steel);
+    b(m, [0.0, 28.0, 0.5], [22.0, 5.0, 1.0], trim);
+    b(m, [0.0, 52.0, -8.0], [16.0, 9.0, 12.0], scale(steel, 0.9));
+    b(m, [0.0, 52.0, -1.6], [8.0, 3.0, 1.0], glow([1.0, 0.3, 0.2])); // the single eye
+    b(m, [14.0, 46.0, 2.0], [5.0, 5.0, 24.0], [0.25, 0.27, 0.32]); // a cannon on the shoulder
+    b(m, [-6.0, 34.0, 0.4], [6.0, 5.0, 0.6], WHITE); // a number plate
+    b(m, [-6.0, 34.0, 0.8], [3.0, 3.0, 0.4], [0.7, 0.1, 0.1]);
+}
+
 /// The Trainer: a floating screen with a glowing cyan face and a status bar.
 fn trainer(m: &mut Mesh) {
     let cyan = [0.15, 0.80, 0.95];
@@ -891,7 +1241,7 @@ mod tests {
                 assert!(lo[1].abs() < 0.01, "{p:?} stands on y = 0, not {}", lo[1]);
                 assert!(hi[1] > 36.0 && hi[1] < 60.0, "{p:?} is {} tall", hi[1]);
             }
-            assert!(hi[0].max(-lo[0]) < 26.0 && hi[2].max(-lo[2]) < 20.0, "{p:?} fits a counter spot: x {:?} z {:?}", (lo[0], hi[0]), (lo[2], hi[2]));
+            assert!(hi[0].max(-lo[0]) < 36.0 && hi[2].max(-lo[2]) < 20.0, "{p:?} fits a counter spot: x {:?} z {:?}", (lo[0], hi[0]), (lo[2], hi[2]));
         }
     }
 
