@@ -807,7 +807,62 @@ fn shelving_at(m: &mut Mesh, len: f32, seed: i32, inset: f32) {
 
 /// The shop behind the counter: a wood floor, the back wall with slatwall cards and shelving, the counter with a register, a dice tower and the cat,
 /// a drop ceiling with fluorescent panels, and neon signs. Everything faces +Z toward the camera.
+/// What the stage window shows (see `pixbots_build::story::WindowLook`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowSky {
+    pub sky: V3,
+    pub haze: f32,
+    pub shutter: f32,
+    pub figure: bool,
+    pub banner: bool,
+}
+
+impl WindowSky {
+    /// Act one: a pale day, a little haze, nothing in the street.
+    pub const DAY: WindowSky = WindowSky { sky: [0.78, 0.86, 0.93], haze: 0.15, shutter: 0.0, figure: false, banner: false };
+}
+
+/// The shop window on the stage's back wall: frame, sky and a far skyline, then (as the story advances) the standing man, shutters and
+/// the league banner. About 40 boxes.
+fn stage_window(m: &mut Mesh, w: &WindowSky) {
+    let (cx, cy, z) = (-186.0f32, 78.0f32, -89.0f32);
+    let (pw, ph) = (44.0f32, 64.0f32);
+    let grey = [0.55, 0.55, 0.58];
+    let pane = [w.sky[0] + (grey[0] - w.sky[0]) * w.haze * 0.5, w.sky[1] + (grey[1] - w.sky[1]) * w.haze * 0.5, w.sky[2] + (grey[2] - w.sky[2]) * w.haze * 0.5];
+    m.cuboid([cx, cy, z], [pw + 5.0, ph + 5.0, 1.4], [0.18, 0.17, 0.20]); // frame
+    m.cuboid([cx, cy, z + 0.8], [pw, ph, 0.4], pane); // the sky
+    let far = [pane[0] * 0.55, pane[1] * 0.55, pane[2] * 0.6];
+    for k in 0..7 {
+        let h = 10.0 + hash(k, 5, 9) * 22.0;
+        m.cuboid([cx - pw * 0.5 + 4.0 + k as f32 * 8.2, cy - ph * 0.5 + h * 0.5, z + 1.1], [7.0, h, 0.4], far); // a skyline
+    }
+    if w.haze > 0.55 {
+        // neon smear low in the street
+        m.cuboid([cx - 8.0, cy - ph * 0.5 + 6.0, z + 1.4], [20.0, 1.2, 0.3], glow([1.0, 0.35, 0.45]));
+        m.cuboid([cx + 12.0, cy - ph * 0.5 + 11.0, z + 1.4], [12.0, 1.0, 0.3], glow([0.3, 0.9, 1.0]));
+    }
+    if w.figure {
+        // the standing man: a tall dark bell across the street with a visor slit
+        m.cuboid([cx + 6.0, cy - ph * 0.5 + 9.0, z + 1.6], [6.0, 14.0, 0.5], [0.07, 0.07, 0.09]);
+        m.cuboid([cx + 6.0, cy - ph * 0.5 + 12.5, z + 1.9], [4.2, 0.8, 0.3], [0.5, 0.55, 0.6]);
+    }
+    if w.banner {
+        m.cuboid([cx, cy + 4.0, z + 1.5], [30.0, 5.0, 0.4], glow([1.0, 0.92, 0.55])); // the league banner
+    }
+    // shutters: slats come down from the top
+    let slats = 10;
+    let covered = (w.shutter * slats as f32).ceil() as i32;
+    for k in 0..covered {
+        let y = cy + ph * 0.5 - (k as f32 + 0.5) * (ph / slats as f32);
+        m.cuboid([cx, y, z + 2.2], [pw + 1.0, ph / slats as f32 - 0.6, 0.6], [0.40, 0.42, 0.46]);
+    }
+}
+
 pub fn build_shop_counter_set() -> Mesh {
+    build_shop_counter_set_sky(&WindowSky::DAY)
+}
+
+pub fn build_shop_counter_set_sky(sky: &WindowSky) -> Mesh {
     let mut m = Mesh::new();
     m.place([0.0; 3], 0.0);
     let wood = [0.55, 0.40, 0.26];
@@ -818,6 +873,7 @@ pub fn build_shop_counter_set() -> Mesh {
     // back wall: a blue band and pale upper wall
     m.cuboid([0.0, 70.0, -92.0], [420.0, 150.0, 4.0], [0.86, 0.84, 0.78]);
     m.cuboid([0.0, 24.0, -89.6], [420.0, 48.0, 1.0], [0.20, 0.34, 0.62]);
+    stage_window(&mut m, sky);
     // slatwall hung with blister-pack cards in the saturated box colours
     m.cuboid([-60.0, 72.0, -89.0], [140.0, 52.0, 1.0], [0.62, 0.64, 0.68]);
     for r in 0..4 {
@@ -835,7 +891,7 @@ pub fn build_shop_counter_set() -> Mesh {
     m.v.extend(sh.v);
     m.place([0.0; 3], 0.0);
     // posters
-    poster(&mut m, [-150.0, 80.0, -87.0], 26.0, 38.0, 3);
+    poster(&mut m, [-134.0, 80.0, -87.0], 26.0, 38.0, 3);
     poster(&mut m, [150.0, 84.0, -87.0], 24.0, 34.0, 4);
     // neon signs (emissive)
     m.cuboid([-110.0, 112.0, -88.0], [64.0, 9.0, 1.5], glow([1.0, 0.3, 0.28]));
@@ -865,6 +921,14 @@ pub fn build_shop_counter_set() -> Mesh {
     for k in 0..4 {
         m.cuboid([cx - 6.0 + k as f32 * 4.0, cy + 4.6, cz], [1.2, 0.5, 9.2], [0.55, 0.28, 0.08]);
     }
+    // Major Tom's little space suit: a helmet frame round the head, a collar ring and a life-support pack
+    let glass = [0.80, 0.92, 0.98];
+    m.cuboid([cx + 12.0, cy + 8.2, cz + 0.5], [10.4, 0.6, 10.4], glass);
+    m.cuboid([cx + 12.0, cy - 1.0, cz + 0.5], [10.4, 1.0, 10.4], [0.9, 0.9, 0.92]);
+    for (dx, dz) in [(-5.0f32, -5.0f32), (5.0, -5.0), (5.0, 5.0), (-5.0, 5.0)] {
+        m.cuboid([cx + 12.0 + dx, cy + 3.6, cz + 0.5 + dz], [0.5, 9.6, 0.5], glass);
+    }
+    m.cuboid([cx + 1.0, cy + 6.2, cz], [7.0, 4.0, 7.0], [0.72, 0.74, 0.78]);
     m.cuboid([cx + 15.6, cy + 3.6, cz - 1.8], [0.5, 1.6, 1.4], glow([0.5, 1.0, 0.4]));
     m.cuboid([cx + 15.6, cy + 3.6, cz + 2.8], [0.5, 1.6, 1.4], glow([0.5, 1.0, 0.4]));
     // drop ceiling and fluorescent panels

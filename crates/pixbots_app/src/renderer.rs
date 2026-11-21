@@ -32,11 +32,14 @@ pub struct CutsceneFrame {
     /// Named camera: wide, two, close, low.
     pub shot: String,
     pub elapsed: f32,
+    /// The shop window's look (the story's quiet channel).
+    pub window: scenery::WindowSky,
     /// The line on screen: (name, text, characters shown, complete).
     pub line: Option<(String, String, usize, bool)>,
 }
 
 struct CutStage {
+    window: scenery::WindowSky,
     set: Option<StaticMesh>,
     figures: Vec<([f32; 3], Option<StaticMesh>)>,
 }
@@ -457,10 +460,13 @@ impl Renderer {
             "wide" => (Vec3::new(0.0, 52.0, 150.0), Vec3::new(0.0, 38.0, -30.0), 44.0),
             "close" => (Vec3::new(-24.0, 41.0, 46.0), Vec3::new(-30.0, 39.0, -48.0), 30.0),
             "low" => (Vec3::new(-10.0, 10.0, 86.0), Vec3::new(-24.0, 40.0, -40.0), 46.0),
+            "window" => (Vec3::new(-186.0, 78.0, 20.0), Vec3::new(-186.0, 78.0, -89.0), 34.0), // the shop window (story: the quiet channel)
             _ => (Vec3::new(-8.0, 40.0, 74.0), Vec3::new(-16.0, 37.0, -40.0), 36.0), // "two"
         };
-        eye.z -= 10.0 * (1.0 - (-elapsed / 25.0).exp()); // a slow push-in across the scene
-        eye.x += 2.0 * (elapsed * 0.5).sin();
+        if name != "window" {
+            eye.z -= 10.0 * (1.0 - (-elapsed / 25.0).exp()); // a slow push-in across the scene
+            eye.x += 2.0 * (elapsed * 0.5).sin();
+        }
         (eye, target, fov)
     }
 
@@ -469,9 +475,10 @@ impl Renderer {
     }
 
     fn draw_cutscene(&self, gl: &glow::Context, size: (u32, u32), f: &CutsceneFrame) {
-        if self.stage.borrow().is_none() {
-            let set = self.upload_stage_mesh(gl, &scenery::build_shop_counter_set());
-            *self.stage.borrow_mut() = Some(CutStage { set, figures: Vec::new() });
+        if self.stage.borrow().as_ref().map_or(true, |st| st.window != f.window) {
+            let set = self.upload_stage_mesh(gl, &scenery::build_shop_counter_set_sky(&f.window));
+            let figures = self.stage.borrow_mut().take().map(|st| st.figures).unwrap_or_default();
+            *self.stage.borrow_mut() = Some(CutStage { window: f.window, set, figures });
         }
         // a figure mesh per shirt colour, built on first use
         for a in &f.actors {
