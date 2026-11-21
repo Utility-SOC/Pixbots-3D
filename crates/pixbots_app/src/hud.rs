@@ -294,6 +294,8 @@ pub struct HudFrame {
     pub weapon: Option<usize>,
     /// Garage inspector: (title, detail) for the plate under the crosshair, and whether to draw the crosshair.
     pub inspector: Option<(String, String)>,
+    /// The garage editor's panel (the haul, the energy summary, the keys).
+    pub garage_panel: Option<crate::garage::Panel>,
     pub garage_cross: Option<[f32; 2]>,
     /// A sticky note from Frank: (text, opacity 0..1).
     pub note: Option<(String, f32)>,
@@ -467,7 +469,10 @@ impl Hud {
             p.text(w * 0.5 - pw * 0.5, by + th + 22.0, ph, prompt, 1.5);
             self.flush(gl, &p, with(sec, 0.95));
             // Controls cheat sheet along the bottom.
-            let hints = ["W S ENGINE POWER   A D STRAFE   Q E TURN LEGS   SHIFT JUMPJETS   MOUSE AIM   LEFT CLICK FIRE   RIGHT CLICK ZOOM   1 2 3 4 WEAPONS", "X STOP   K CAMERA   TAB GARAGE VIEW   F1 FREE CAM   F2 MOUSE   ESC QUIT"];
+            // the garage editor shows its own keys in its panel; the drive cheat sheet would contradict them (left click places, it does not fire)
+            let drive_hints = ["W S ENGINE POWER   A D STRAFE   Q E TURN LEGS   SHIFT JUMPJETS   MOUSE AIM   LEFT CLICK FIRE   RIGHT CLICK ZOOM   1 2 3 4 WEAPONS", "X STOP   K CAMERA   TAB GARAGE VIEW   F1 FREE CAM   F2 MOUSE   ESC QUIT"];
+            let editor_hints = ["A D SWING THE VIEW   ENTER START THE WAVE   TAB DRIVE VIEW   ESC QUIT"];
+            let hints: &[&str] = if f.garage_panel.is_some() { &editor_hints } else { &drive_hints };
             for (i, hint) in hints.iter().enumerate() {
                 let hw = Batch::text_width(hint, 11.0);
                 let mut hb = Batch::new(w, h);
@@ -625,17 +630,79 @@ impl Hud {
                 self.flush(gl, &b, if *sel { with(acc, 0.98) } else { [0.80, 0.86, 0.94, 0.85] });
             }
         }
+        if let Some(p) = &f.garage_panel {
+            let (pw, px, py) = (340.0, w - 24.0 - 340.0, 70.0);
+            let shown = 12usize;
+            let sel = p.rows.iter().position(|r| r.2).unwrap_or(0);
+            let first = sel.saturating_sub(shown - 1).min(p.rows.len().saturating_sub(shown));
+            let rows: Vec<&(String, u8, bool)> = p.rows.iter().skip(first).take(shown).collect();
+            let ph = 18.0 + 22.0 + rows.len().max(1) as f32 * 19.0 + 12.0 + p.summary.len() as f32 * 17.0 + 12.0 + p.hints.len() as f32 * 15.0 + 12.0 + 22.0;
+            let mut panel = Batch::new(w, h);
+            panel.rect(px, py, pw, ph);
+            self.flush(gl, &panel, [0.05, 0.07, 0.14, 0.88]);
+            let mut y = py + 12.0;
+            let mut head = Batch::new(w, h);
+            head.text(px + 14.0, y, 14.0, &format!("HAUL {}", p.rows.len()), 1.0);
+            self.flush(gl, &head, with(acc, 0.98));
+            y += 26.0;
+            if rows.is_empty() {
+                let mut b = Batch::new(w, h);
+                b.text(px + 14.0, y, 11.0, "EMPTY - KILL SOMETHING OR PRESS F4", 1.0);
+                self.flush(gl, &b, [0.7, 0.75, 0.85, 0.8]);
+                y += 19.0;
+            }
+            for (label, rarity, selected) in rows {
+                let c = rarity_rgb(*rarity);
+                let mut chip = Batch::new(w, h);
+                chip.rect(px + 12.0, y - 1.0, 6.0, 15.0);
+                self.flush(gl, &chip, [c[0], c[1], c[2], 0.95]);
+                let mut b = Batch::new(w, h);
+                b.text(px + 26.0, y, if *selected { 13.0 } else { 11.0 }, label, 1.0);
+                self.flush(gl, &b, if *selected { with(acc, 0.98) } else { [0.82, 0.88, 0.95, 0.88] });
+                y += 19.0;
+            }
+            y += 12.0;
+            for line in &p.summary {
+                let mut b = Batch::new(w, h);
+                b.text(px + 14.0, y, 11.0, line, 1.0);
+                self.flush(gl, &b, if line.starts_with('!') { [1.0, 0.45, 0.4, 0.95] } else { [0.85, 0.92, 1.0, 0.92] });
+                y += 17.0;
+            }
+            y += 12.0;
+            for line in &p.hints {
+                let mut b = Batch::new(w, h);
+                b.text(px + 14.0, y, 9.0, line, 1.0);
+                self.flush(gl, &b, with(sec, 0.6));
+                y += 15.0;
+            }
+            y += 10.0;
+            let note = match (&p.message, p.unsaved) {
+                (Some(m), _) => Some(m.clone()),
+                (None, true) => Some("UNSAVED CHANGES - S SAVES".to_string()),
+                _ => None,
+            };
+            if let Some(m) = note {
+                let mut b = Batch::new(w, h);
+                b.text(px + 14.0, y, 12.0, &m, 1.0);
+                self.flush(gl, &b, with(acc, 0.98));
+            }
+        }
         if let Some((title, detail)) = &f.inspector {
-            let (px, py, pw, ph) = (24.0, h - 118.0, 380.0, 70.0);
+            // the detail may carry several lines (location and rarity, then the tile's settings and what it carried)
+            let lines: Vec<&str> = detail.split('\n').collect();
+            let (pw, ph) = (440.0, 44.0 + lines.len() as f32 * 17.0);
+            let (px, py) = (24.0, h - 48.0 - ph);
             let mut panel = Batch::new(w, h);
             panel.rect(px, py, pw, ph);
             self.flush(gl, &panel, [0.05, 0.07, 0.14, 0.85]);
             let mut t = Batch::new(w, h);
             t.text(px + 14.0, py + 12.0, 17.0, title, 1.0);
             self.flush(gl, &t, with(acc, 0.98));
-            let mut d = Batch::new(w, h);
-            d.text(px + 14.0, py + 40.0, 12.0, detail, 1.0);
-            self.flush(gl, &d, [0.85, 0.9, 0.97, 0.95]);
+            for (i, line) in lines.iter().enumerate() {
+                let mut d = Batch::new(w, h);
+                d.text(px + 14.0, py + 40.0 + i as f32 * 17.0, 12.0, line, 1.0);
+                self.flush(gl, &d, [0.85, 0.9, 0.97, 0.95]);
+            }
         }
         if let (true, Some(sel)) = (f.show_reticle, f.weapon) {
             for k in 0..pixbots_sim::WEAPON_COUNT {

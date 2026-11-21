@@ -1,12 +1,13 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty casual|normal|hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--editor] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty casual|normal|hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
 mod actions;
 mod effects;
+mod garage;
 mod hud;
 mod scenery;
 mod renderer;
@@ -84,6 +85,10 @@ struct Args {
     /// Major Tom's table visits: on with --story or --cat; --cat-now has him land at the first wave (for a look).
     cat: bool,
     cat_now: bool,
+    /// The garage editor: place, lift, turn and configure tiles from the haul, with the energy view (garage.rs).
+    editor: bool,
+    /// A garage script (see garage.rs) run once at start, for screenshots and tests. Implies --editor.
+    garage_script: Option<String>,
     cat_skip: f32,
     /// Difficulty tier (casual|normal|hard|why) and the cap on enemy hit point growth (1 = off; the default game is unchanged).
     difficulty: pixbots_sim::Difficulty,
@@ -126,7 +131,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, cat_skip: 0.0, difficulty: pixbots_sim::Difficulty::Normal, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, editor: false, garage_script: None, cat_skip: 0.0, difficulty: pixbots_sim::Difficulty::Normal, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -138,6 +143,12 @@ fn parse_args() -> Args {
             "--calibrate" => a.calibrate = true,
             "--build" => a.build = it.next(),
             "--garage" => a.start_garage = true,
+            "--editor" => a.editor = true,
+            "--garage-script" => {
+                a.garage_script = it.next();
+                a.editor = true;
+                a.start_garage = true;
+            }
             "--shot" => a.shot = it.next(),
             "--sens" => a.sens = it.next().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_SENS),
             "--cam" => a.cam = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
@@ -217,7 +228,7 @@ fn parse_args() -> Args {
             "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
             "--ticks" => a.ticks = it.next().and_then(|v| v.parse().ok()).unwrap_or(20_000),
             "--help" | "-h" => {
-                println!("pixbots [--seconds N] [--no-vsync] [--warmup N] [--report PATH] | --sim-bench [--players N] [--ticks N] | --calibrate\n       looks: [--theme T] [--room R] [--shape S] [--look L] [--map l] [--tables NxM] [--enemies N]\n       terrain: [--terrain mat|farmland|industrial|gothic|desert|wetland|forest|cavern|hyper|city|fort|canyon|wizard|megacity|crash|aftermath] [--nests N]\n       garage: [--garage] [--garage-u 0..1] [--garage-cursor X,Y] [--build NAME|PATH]\n       story: [--story] [--story-at WAVE] [--frank a|b] [--intro] [--cutscene PATH] [--cutscene-at S]\n       shots: [--shot OUT.ppm] [--free yaw,pitch,dist] [--orbit R] [--wave] [--fire]\nsee README.md");
+                println!("pixbots [--seconds N] [--no-vsync] [--warmup N] [--report PATH] | --sim-bench [--players N] [--ticks N] | --calibrate\n       looks: [--theme T] [--room R] [--shape S] [--look L] [--map l] [--tables NxM] [--enemies N]\n       terrain: [--terrain mat|farmland|industrial|gothic|desert|wetland|forest|cavern|hyper|city|fort|canyon|wizard|megacity|crash|aftermath] [--nests N]\n       garage: [--garage] [--editor] [--garage-script \"grant Amplifier 2; select Amplifier 2; place torso 1 -1; flow on\"] [--garage-u 0..1] [--garage-cursor X,Y] [--build NAME|PATH]\n       story: [--story] [--story-at WAVE] [--frank a|b] [--intro] [--cutscene PATH] [--cutscene-at S]\n       shots: [--shot OUT.ppm] [--free yaw,pitch,dist] [--orbit R] [--wave] [--fire]\nsee README.md");
                 std::process::exit(0);
             }
             other => eprintln!("ignoring unknown argument: {}", other),
@@ -396,6 +407,9 @@ struct App {
     debug_open: bool,
     debug_sel: (usize, u8),
     debug_grants: Vec<pixbots_sim::LootDrop>,
+    /// The garage editor session (None unless --editor), the script still to run, and the screen position of the haul wheel.
+    session: Option<garage::Session>,
+    script: Vec<garage::Step>,
     shot_fbo: Option<glow::Framebuffer>,
     shot_fbo_size: (u32, u32),
     last_title: Instant,
@@ -409,6 +423,14 @@ impl App {
         let build = resolve_build(args.build.as_deref());
         let (story_enabled, story_at) = (args.story, args.story_at);
         let start_garage = args.start_garage;
+        let script = match &args.garage_script {
+            Some(t) => garage::parse_script(t).unwrap_or_else(|e| {
+                eprintln!("[garage] bad --garage-script: {e}");
+                std::process::exit(2)
+            }),
+            None => Vec::new(),
+        };
+        let session = if args.editor { build.clone().map(garage::Session::new) } else { None };
         let start_orbit = args.orbit;
         let start_sens = args.sens;
         let start_cam = args.cam;
@@ -585,6 +607,8 @@ impl App {
             debug_open: false,
             debug_sel: (0, 2),
             debug_grants: Vec::new(),
+            session,
+            script,
             run_time: 0.0,
             shot_fbo: None,
             shot_fbo_size: (0, 0),
@@ -600,6 +624,122 @@ impl App {
             pixbots_sim::command::BTN_CONFIRM
         } else {
             0
+        }
+    }
+
+    /// The editor takes the keys and clicks: only with --editor, only once the plates lie flat.
+    fn editing(&self) -> bool {
+        self.session.is_some() && self.garage_u >= 0.98 && self.in_garage() && self.cutscene.is_none()
+    }
+
+    /// The hex under the garage cursor, as (part, hex).
+    fn garage_target(&self) -> Option<garage::Target> {
+        let roll = self.player_roll.as_ref()?;
+        let info = roll.cells.get(self.roll_pick?)?.info.as_ref()?;
+        Some((info.slot, info.hex))
+    }
+
+    fn garage_do(&mut self, a: garage::GarageAction) {
+        if self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting) && !matches!(a, garage::GarageAction::Flow | garage::GarageAction::InvNext | garage::GarageAction::InvPrev) {
+            if let Some(s) = self.session.as_mut() {
+                s.message = Some(("the bot cannot be rebuilt mid-wave".to_string(), 0.0));
+            }
+            return;
+        }
+        let target = self.garage_target();
+        if let Some(s) = self.session.as_mut() {
+            s.apply(a, target, self.world.haul_mut());
+        }
+    }
+
+    /// Per frame: run the garage script once, push an edited build into the meshes and the sim body, save when asked.
+    fn garage_editor_frame(&mut self, dt: f32) {
+        if self.session.is_none() {
+            return;
+        }
+        if self.last_snap.is_some() && !self.script.is_empty() {
+            for step in std::mem::take(&mut self.script) {
+                match step {
+                    garage::Step::Grant(name, rarity, n) => {
+                        for _ in 0..n {
+                            self.world.debug_grant(pixbots_sim::LootDrop::Tile(pixbots_sim::LootTile::new(&name, rarity)));
+                        }
+                    }
+                    garage::Step::Select(name, rarity) => {
+                        let ok = self.session.as_mut().map_or(false, |s| s.select(self.world.haul(), &name, rarity));
+                        if !ok {
+                            eprintln!("[garage] script: no {name} (rarity {rarity}) in the haul");
+                        }
+                    }
+                    garage::Step::Act(a, t) => {
+                        if let Some(s) = self.session.as_mut() {
+                            s.apply(a, t, self.world.haul_mut());
+                            if let Some((m, _)) = &s.message {
+                                println!("[garage] {m}");
+                            }
+                        }
+                    }
+                    garage::Step::FlowOn(on) => {
+                        if let Some(s) = self.session.as_mut() {
+                            s.show_flow = on;
+                        }
+                    }
+                }
+            }
+        }
+        let Some(s) = self.session.as_mut() else { return };
+        s.tick(dt);
+        let (changed, save) = (std::mem::take(&mut s.changed), std::mem::take(&mut s.save_requested));
+        if changed {
+            self.refresh_player_build();
+        }
+        if save {
+            self.save_player_build();
+        }
+    }
+
+    /// The edited build becomes the bot: meshes, mass and mobility, muzzles and hit cubes (the next wave start repairs the body anyway).
+    fn refresh_player_build(&mut self) {
+        let Some(b) = self.session.as_ref().map(|s| s.editor.build.clone()) else { return };
+        let chassis = pixbots_build::Chassis::shaped(&self.args.shape, self.args.look);
+        let mass = pixbots_build::bot_mass(&b, &chassis) as f32;
+        let torso = b.part(pixbots_build::BodySlot::Torso);
+        let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
+        let m = pixbots3d_core::mobility(mass, cap);
+        self.world.set_mobility(0, pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn });
+        let mz = pixbots_build::muzzles(&b, &chassis);
+        if !mz.is_empty() {
+            self.world.set_muzzles(0, mz);
+        }
+        self.world.set_body(0, &pixbots_build::body_spec(&b, &chassis));
+        self.build = Some(b);
+        if let Some(v) = self.views.first_mut() {
+            v.dead.clear();
+            v.dirty = true;
+        }
+    }
+
+    fn save_player_build(&mut self) {
+        let Some(s) = self.session.as_mut() else { return };
+        // saved under the name it was launched with, so `--build NAME` finds the edited copy next time
+        let launched = self.args.build.as_deref().map(|b| std::path::Path::new(b).file_stem().and_then(|x| x.to_str()).unwrap_or(b).to_string()).unwrap_or_else(|| "full_auto".to_string());
+        let name: String = launched.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+        let name = if name.is_empty() { "build".to_string() } else { name };
+        let Some(dir) = pixbots_build::save::user_dir() else {
+            s.message = Some(("cannot find a home folder to save in".to_string(), 0.0));
+            return;
+        };
+        let path = dir.join(format!("{name}.json"));
+        match pixbots_build::save::save_build(&s.editor.build, &path) {
+            Ok(()) => {
+                s.unsaved = false;
+                println!("[garage] saved {}", path.display());
+                s.message = Some((format!("saved {name}"), 0.0));
+            }
+            Err(e) => {
+                eprintln!("[garage] {e}");
+                s.message = Some(("could not save (see the console)".to_string(), 0.0));
+            }
         }
     }
 
@@ -1056,6 +1196,8 @@ impl App {
         let snap = self.last_snap.clone();
 
         self.sync_views();
+        self.garage_editor_frame(dt.as_secs_f32());
+        self.sync_views();
         // Garage inspector: with the plates laid flat, whatever the crosshair is over is raised and described.
         self.roll_pick = None;
         if let (Some(g), Some(roll), Some(sn)) = (self.gl.as_ref(), self.player_roll.as_ref(), snap.as_ref()) {
@@ -1065,8 +1207,13 @@ impl App {
                 let p = sn.mechs[0].pos;
                 self.roll_pick = pixbots_build::pick_plate(roll, [eye.x - p[0], eye.y, eye.z - p[2]], [dir.x, dir.y, dir.z]);
                 if let Some(info) = self.roll_pick.and_then(|i| roll.cells[i].info.as_ref()) {
-                    text = Some(plate_text(info));
+                    text = self.session.as_ref().and_then(|s| s.describe((info.slot, info.hex))).or_else(|| Some(plate_text(info)));
                 }
+            }
+            let flat = self.garage_u >= 0.98 && self.cutscene.is_none();
+            match self.session.as_ref() {
+                Some(s) if flat => g.scene.set_garage_editor(s.tints(roll), Some(s.panel(self.world.haul()))),
+                _ => g.scene.set_garage_editor(Vec::new(), None),
             }
             g.scene.set_inspector(text, if self.garage_u >= 0.98 && self.cutscene.is_none() { Some([g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]]) } else { None });
         }
@@ -1239,6 +1386,14 @@ impl ApplicationHandler for App {
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
+                    if event.state == ElementState::Pressed && self.editing() {
+                        if let Some(ga) = garage::key_action(code) {
+                            if !event.repeat {
+                                self.garage_do(ga);
+                            }
+                            return; // the garage layer owns this key while the plates are flat
+                        }
+                    }
                     if let Some(action) = self.bindings.action_for(code) {
                         let down = event.state == ElementState::Pressed;
                         if !event.repeat {
@@ -1373,16 +1528,28 @@ impl ApplicationHandler for App {
                 self.set_capture(true); // a click takes the mouse back after it was released
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } => {
-                self.zoom_held = state == ElementState::Pressed;
+                if state == ElementState::Pressed && self.editing() {
+                    self.garage_do(garage::GarageAction::Remove);
+                } else {
+                    self.zoom_held = state == ElementState::Pressed;
+                }
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Left, .. } => {
-                self.held.set(Action::Fire1, state == ElementState::Pressed);
+                if state == ElementState::Pressed && self.editing() {
+                    self.garage_do(garage::GarageAction::Place);
+                } else {
+                    self.held.set(Action::Fire1, state == ElementState::Pressed);
+                }
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let lines = match delta {
                     winit::event::MouseScrollDelta::LineDelta(_, y) => y,
                     winit::event::MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
                 };
+                if self.editing() {
+                    self.garage_do(if lines > 0.0 { garage::GarageAction::InvPrev } else { garage::GarageAction::InvNext });
+                    return;
+                }
                 self.cam_dist = (self.cam_dist * (1.0 - lines * 0.08)).clamp(25.0, 400.0);
             }
             WindowEvent::RedrawRequested => {
@@ -1466,7 +1633,9 @@ fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
     let home = std::env::var("HOME").ok()?;
     let root = format!("{home}/.local/share/godot/app_userdata/Pixbots-G");
     let name = arg.unwrap_or("full_auto");
-    let candidates = if name.contains('/') { vec![name.to_string()] } else { vec![format!("{root}/loadouts/{name}.json"), format!("{root}/saves/{name}.json")] };
+    // a bare name finds the garage editor's own saved copy first (~/.local/share/pixbots3d/loadouts), then G's loadouts and saves
+    let mine = pixbots_build::save::user_dir().map(|d| d.display().to_string()).unwrap_or_else(|| format!("{home}/.local/share/pixbots3d/loadouts"));
+    let candidates = if name.contains('/') { vec![name.to_string()] } else { vec![format!("{mine}/{name}.json"), format!("{root}/loadouts/{name}.json"), format!("{root}/saves/{name}.json")] };
     for c in candidates {
         if std::path::Path::new(&c).exists() {
             match pixbots_build::load_build(&c) {

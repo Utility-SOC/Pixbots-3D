@@ -21,7 +21,8 @@ pub use convert::{armature_from_build, placements_from_build};
 pub use load::{load_build, parse_build};
 pub use mesh::{body_spec, bot_eye, bot_mass, build_meshes_masked, muzzles, build_meshes, fold_cell, LegJoints, MeshMode, PartMesh, Vertex};
 pub use model::{BodySlot, Build, Part, Tile};
+pub use pixbots_core::hex::HexCoord;
 pub use editor::{EditError, Editor};
 pub use flow::{simulate_build, BuildFlow};
 
-pub use roll::{build_roll, pick_plate, roll_vertices, roll_vertices_hl, PlateInfo, RollCell, RollMesh};
+pub use roll::{build_roll, pick_plate, roll_vertices, roll_vertices_hl, roll_vertices_tint, PlateInfo, RollCell, RollMesh};
