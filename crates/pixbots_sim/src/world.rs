@@ -2,6 +2,7 @@
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
 use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
+use crate::loot::{Drop as LootDrop, LootState, LootTile};
 use crate::game::{award_kill, award_wave, enemies_in_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
 use crate::ai::{command_for, AiParams};
 use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO, SEG_FIXED};
@@ -22,6 +23,8 @@ const REVERSE_MAX: f32 = 0.4;
 const STRAFE_MAX: f32 = 0.5;
 /// Bots are solid: this is the radius (m) of the circle a bot occupies on the table. Pillars and other bots keep this far from its centre.
 pub const MECH_RADIUS: f32 = 5.0;
+/// How close the player must be to take a drop (a little more than the mech's own radius).
+pub const PICKUP_RADIUS: f32 = 11.0;
 const ACCEL: f32 = 40.0; // m/s^2, deliberately snappier than MechWarrior
 const LEG_TURN_RATE: f32 = 1.6; // rad/s at full stick
 /// Torso pivot: the mouse moves an aim point; the torso chases it with a top turn rate and limited angular acceleration
@@ -182,6 +185,42 @@ pub struct Snapshot {
     /// Standing vortices (state) and this tick's blasts (events).
     pub fields: Vec<Field>,
     pub blasts: Vec<Blast>,
+    /// Loot lying on the table, and what was picked up this tick (an event, for toasts).
+    pub pickups: Vec<Pickup>,
+    pub picked: Vec<LootDrop>,
+    /// Totals in the haul: tiles (with duplicates) and whole parts.
+    pub haul: (u32, u32),
+}
+
+/// A drop lying on the table.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pickup {
+    pub pos: [f32; 3],
+    pub drop: LootDrop,
+    /// Seconds since it landed (for the pop-up bounce).
+    pub age: f32,
+}
+
+/// What the player has collected so far: tiles by (type, rarity) with a count, and whole parts.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Haul {
+    pub tiles: Vec<(LootTile, u32)>,
+    pub parts: Vec<crate::loot::ComponentDrop>,
+}
+
+impl Haul {
+    pub fn add(&mut self, d: LootDrop) {
+        match d {
+            LootDrop::Tile(t) => match self.tiles.iter_mut().find(|(x, _)| *x == t) {
+                Some((_, n)) => *n += 1,
+                None => self.tiles.push((t, 1)),
+            },
+            LootDrop::Component(c) => self.parts.push(c),
+        }
+    }
+    pub fn tile_total(&self) -> u32 {
+        self.tiles.iter().map(|(_, n)| *n).sum()
+    }
 }
 
 pub struct World {
@@ -204,6 +243,10 @@ pub struct World {
     director: Director,
     confirm_prev: bool,
     scored: Vec<bool>,
+    pickups: Vec<Pickup>,
+    picked: Vec<LootDrop>,
+    haul: Haul,
+    loot: LootState,
     ai: Vec<Option<AiParams>>,
     ai_seq: Vec<u32>,
     ai_noise: Vec<(f32, f32)>,
@@ -246,7 +289,7 @@ impl World {
         for i in 0..players {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: layout.pillars(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: layout.pillars(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -296,6 +339,10 @@ impl World {
 
     /// Spawn the next wave: clear the previous enemies (indices 1.. are rebuilt), repair the player, place enemies around the map edge.
     fn start_wave(&mut self) {
+        // anything still lying on the table flies into the haul as the next wave starts (no loot is ever lost to a missed pickup)
+        for pk in std::mem::take(&mut self.pickups) {
+            self.collect(pk.drop);
+        }
         self.director.wave += 1;
         self.director.phase = Phase::Fighting;
         // a house rule for this wave (wave 1 is always plain); drawn from its own seeded stream so replays agree
@@ -347,6 +394,73 @@ impl World {
         }
     }
 
+    /// Roll and drop the loot for destroyed enemy `j`, scattered around where it fell.
+    fn shed_loot(&mut self, j: usize) {
+        let kit = self.director.templates.get((self.mechs[j].kind as usize).wrapping_sub(1)).map(|t| t.kit.clone()).unwrap_or_default();
+        let boss = self.director.templates.get((self.mechs[j].kind as usize).wrapping_sub(1)).map_or(false, |t| t.boss);
+        let wave = self.director.wave;
+        let drops = self.loot.roll_kill(self.rng.stream("loot"), &kit, boss, wave);
+        let at = self.mechs[j].pos;
+        for d in drops {
+            let r = self.rng.stream("loot");
+            let (dx, dz) = (r.next_f32() * 2.0 - 1.0, r.next_f32() * 2.0 - 1.0);
+            self.pickups.push(Pickup { pos: [at[0] + dx * 8.0, 0.0, at[2] + dz * 8.0], drop: d, age: 0.0 });
+        }
+    }
+
+    fn collect(&mut self, d: LootDrop) {
+        if let LootDrop::Tile(t) = &d {
+            self.loot.note_discovered(&t.tile_type);
+        }
+        self.picked.push(d.clone());
+        self.haul.add(d);
+    }
+
+    /// Walk over loot to take it (the magnet pulls it in the last few metres).
+    fn step_pickups(&mut self) {
+        let p = self.mechs[0].pos;
+        let (mut i, alive) = (0, !self.mechs[0].dead);
+        while i < self.pickups.len() {
+            self.pickups[i].age += 1.0 / TICK_HZ as f32;
+            let pk = &self.pickups[i];
+            if alive && (pk.pos[0] - p[0]).hypot(pk.pos[2] - p[2]) <= PICKUP_RADIUS {
+                let pk = self.pickups.remove(i);
+                self.collect(pk.drop);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    /// Debug aid: put a drop straight into the haul (not part of the replayable command stream).
+    pub fn debug_grant(&mut self, d: LootDrop) {
+        self.collect(d);
+    }
+
+    /// Debug aid: destroy every enemy now (their loot drops on the next tick).
+    pub fn debug_kill_enemies(&mut self) {
+        for m in self.mechs.iter_mut().skip(1) {
+            m.dead = true;
+        }
+    }
+
+    pub fn tick_count(&self) -> u32 {
+        self.tick
+    }
+
+    pub fn haul(&self) -> &Haul {
+        &self.haul
+    }
+
+    pub fn loot_state(&self) -> &LootState {
+        &self.loot
+    }
+
+    /// The player has been through the garage: the streak bonus counts waves from now.
+    pub fn note_garage_visit(&mut self) {
+        self.loot.garage_wave = self.director.wave;
+    }
+
     fn update_director(&mut self, confirm_pressed: bool) {
         match self.director.phase {
             Phase::Ready | Phase::Cleared => {
@@ -369,6 +483,7 @@ impl World {
                         self.scored[j] = true;
                         self.director.kills += 1;
                         self.director.score = award_kill(self.director.score, self.director.wave);
+                        self.shed_loot(j);
                     }
                 }
                 if self.mechs[0].dead {
@@ -429,6 +544,7 @@ impl World {
         self.impacts.clear();
         self.blasts.clear();
         self.hits.clear();
+        self.picked.clear();
         self.detached.clear();
         for h in self.fire_held.iter_mut() {
             *h = false;
@@ -474,6 +590,7 @@ impl World {
         let confirm_pressed = confirm_now && !self.confirm_prev;
         self.confirm_prev = confirm_now;
         self.update_director(confirm_pressed);
+        self.step_pickups();
         self.tick += 1;
     }
 
@@ -971,7 +1088,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32) }
     }
 
     /// Hash of every piece of sim state (stable order).
@@ -1011,6 +1128,10 @@ impl World {
         h.u32(self.director.score);
         h.u32(self.director.phase as u32);
         h.u32(self.director.rule as u32);
+        h.u32(self.pickups.len() as u32);
+        h.u32(self.haul.tile_total());
+        h.u32(self.haul.parts.len() as u32);
+        h.u32(self.loot.drought);
         h.u32(self.shots.len() as u32);
         for sh in &self.shots {
             for c in sh.pos {
@@ -1385,7 +1506,7 @@ mod tests {
     fn game_world() -> World {
         let mut w = World::new(3, 1);
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default() }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], boss: false }]);
         w
     }
 
@@ -1394,6 +1515,60 @@ mod tests {
         w.tick(&[PlayerCommand { player: 0, seq: *seq, buttons: BTN_CONFIRM, ..Default::default() }]);
         *seq += 1;
         w.tick(&[PlayerCommand { player: 0, seq: *seq, ..Default::default() }]); // release
+    }
+
+    #[test]
+    fn destroyed_enemies_shed_loot_you_walk_over_and_the_rest_flies_in_at_the_next_wave() {
+        let mut w = game_world();
+        let mut t = w.director.templates.clone();
+        t[0].kit = (0..30).map(|_| LootTile::new("Splitter", 0)).collect();
+        w.set_templates(t);
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        for m in w.mechs.iter_mut().skip(1) {
+            m.dead = true;
+        }
+        seq += 1;
+        w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        let on_table = w.snapshot().pickups.len();
+        assert!(on_table >= 3, "three kills with a 30-tile kit drop something: {on_table}");
+        assert_eq!(w.haul().tile_total(), 0, "nothing is taken until you reach it");
+        // stand on the first pickup
+        let at = w.pickups[0].pos;
+        w.mechs[0].pos = at;
+        seq += 1;
+        w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        let s = w.snapshot();
+        assert!(s.pickups.len() < on_table, "the pickup under you was taken");
+        assert!(s.haul.0 + s.haul.1 >= 1 && !s.picked.is_empty());
+        assert!(w.loot_state().discovered.iter().any(|d| d == "Splitter"), "owning a type removes its discovery bonus");
+        seq += 1;
+        w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        assert!(w.snapshot().picked.is_empty(), "the pickup event lasts one tick");
+        let before = w.haul().tile_total() + w.haul().parts.len() as u32;
+        let left = w.pickups.len() as u32;
+        press_confirm(&mut w, &mut seq);
+        assert!(w.snapshot().pickups.iter().all(|p| p.age < 1.0), "old drops are gone");
+        assert_eq!(w.haul().tile_total() + w.haul().parts.len() as u32, before + left, "the next wave vacuums up what you left");
+    }
+
+    #[test]
+    fn loot_rolls_replay_identically() {
+        let run = || {
+            let mut w = game_world();
+            let mut t = w.director.templates.clone();
+            t[0].kit = (0..10).map(|i| LootTile::new("Amplifier", (i % 3) as u8)).collect();
+            w.set_templates(t);
+            let mut seq = 0;
+            press_confirm(&mut w, &mut seq);
+            for m in w.mechs.iter_mut().skip(1) {
+                m.dead = true;
+            }
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+            (w.pickups.clone(), w.state_hash())
+        };
+        assert_eq!(run(), run());
     }
 
     #[test]
@@ -1600,7 +1775,7 @@ mod tests {
     fn enemies_spawn_on_the_l_and_a_fixed_count_holds_every_wave() {
         let mut w = World::with_layout(3, 1, MapLayout::l_shape());
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default() }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], boss: false }]);
         w.set_fixed_enemies(Some(1));
         let mut seq = 0;
         for wave in 1..=6u32 {
