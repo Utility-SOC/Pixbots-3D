@@ -20,8 +20,8 @@ Each maker has a level from 0 (bare) to 1 (full). A slot on a shelf is filled wh
 ## The payoff in the story
 The reps read the shelf. At a visit the stock state picks the scene (`config/cutscenes/`):
 - **Full or healthy:** the friendly rep (gift box, smooth manner).
-- **Low (under 0.25) or bare from the start:** `rep_menace_not_stocked.json` ("Where's Aegis?").
-- **Sold out after being well stocked:** `rep_menace_sold_out.json` ("you didn't buy enough").
+- **Low (under 0.25) or bare from the start:** `rep_<maker>_not_stocked.json` ("Where's Aegis?"). Every maker has all three scenes, generated from `config/story/reps.json`.
+- **Sold out after being well stocked:** `rep_<maker>_sold_out.json` ("you didn't buy enough").
 After any visit the bay is full: you watch the shelf empty, the rep arrive, and the shelf refill (Frank's "put a little extra on the shelf" line).
 
 ## Build plan
@@ -35,11 +35,11 @@ After any visit the bay is full: you watch the shelf empty, the rep arrive, and 
 Budget: the room is one static mesh; a bay is about 250 boxes at full stock, eight bays under 2400 (the wall's random boxes today are of the same order), so the frame time stays inside the room gate.
 
 ## What is built
-- `pixbots_build::stock` (7 tests): `Stock` (seed, visits, forced levels), `level`, `wander`, `visit`, `state`, `rep_scene`, `deliver_rep`, `force_from`, `slot_hash`, `slot_filled`, and `rep_for_beat` (wave 90 is Aegis's rep, wave 120 Prime's).
+- `pixbots_build::stock` (7 tests): `Stock` (seed, visits, forced levels), `level`, `wander`, `visit`, `state`, `rep_scene`, `deliver_rep(maker, wave)`, `force_from`, `slot_hash`, `slot_filled`, `maker_index`; the rep beats in `beats.json` name their maker (eight visits, waves 40 to 130).
 - `pixbots_app::shelves` (5 tests): `build_bay` and the eight display bots; a full bay is about 580 boxes, a bare one about 80 (sign, planks, price tags, dust patches).
 - `scenery::build_room_stocked`: the back wall (four bays: Farsight, Aegis, Shadow, Velocity) and the left wall (four: Keeneye, Prime, Gridwork, Heartwood) get bays; plain shelving carries on beyond them, and the right and front walls keep their random generic shelving.
 - Flags: on by default in the shop rooms; `--no-shelves` turns them off; `--shelves` is kept for old scripts; `--stock farsight=0.2,aegis=1,3=0` (forces levels, implies `--shelves`), `--stock-wave N` (look at another wave).
-- With `--shelves` and `--story`, a rep beat (waves 90 and 120) asks the stock: a healthy bay gets the friendly sticky note, a low bay `rep_menace_not_stocked.json`, a bare one `rep_menace_sold_out.json`; either way the visit fills the bay.
+- With `--story`, a rep beat asks the stock: a healthy bay plays `rep_<maker>_friendly.json`, a low bay `rep_<maker>_not_stocked.json`, a bare one `rep_<maker>_sold_out.json`; either way the visit fills the bay.
 - Cost: shop-room p95 9.01 ms without the bays, 9.24 ms with every bay full (HD 4000, 12 enemies firing).
 - Review pictures: `review/shop/shelves_full.png`, `shelves_mixed.png`, `stock_levels.png`.
 

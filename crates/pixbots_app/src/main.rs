@@ -86,6 +86,8 @@ struct Args {
     story_at: u32,
     /// Play one story beat's cinematic at start (for review shots): --story-beat WAVE.
     story_beat: u32,
+    /// Game features the story may teach (`--story-features all|paint_shop,black_market,...`); a scene that needs one that is not on shows its note instead.
+    story_features: Option<String>,
     /// Major Tom's table visits: on with --story or --cat; --cat-now has him land at the first wave (for a look).
     cat: bool,
     cat_now: bool,
@@ -160,7 +162,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, cat_angry: false, editor: false, learn: false, auto_waves: false, packets: false, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: false, learn: false, auto_waves: false, packets: false, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -224,6 +226,7 @@ fn parse_args() -> Args {
                 a.cat_play = Some(it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0));
             }
             "--cat-skip" => a.cat_skip = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
+            "--story-features" => a.story_features = it.next(),
             "--story-beat" => {
                 a.story = true;
                 a.story_beat = it.next().and_then(|v| v.parse().ok()).unwrap_or(25);
@@ -575,8 +578,14 @@ impl App {
             std::fs::read_to_string("config/story/beats.json").ok().and_then(|t| pixbots_build::story::parse(&t).ok()).and_then(|d| {
                 let mut st = pixbots_build::story::StoryState::new();
                 st.on_wave_cleared(&d, args.story_beat);
+                let mut stock = pixbots_build::stock::Stock::new(1);
+                if let Some(spec) = &args.stock {
+                    let _ = stock.force_from(spec);
+                }
                 std::iter::from_fn(|| pixbots_build::story::deliver(&mut st, &d)).find_map(|x| match x {
                     pixbots_build::story::Delivery::Cinematic(b, json) if b.wave == args.story_beat => Some(json),
+                    // a review shot shows every scene, whatever features the game has yet
+                    pixbots_build::story::Delivery::Scene(b) if b.wave == args.story_beat => resolve_scene(&b, &mut stock, &StoryFeatures::all()).ok().flatten(),
                     _ => None,
                 })
             })
@@ -1011,23 +1020,23 @@ impl App {
                     }
                 }
             }
+            pixbots_build::story::Delivery::Scene(beat) => {
+                println!("[story] wave {}: {} ({})", beat.wave, beat.title, beat.kind);
+                let features = StoryFeatures::from_args(self.args.editor, self.args.story_features.as_deref());
+                match resolve_scene(&beat, &mut self.stock, &features).and_then(|t| t.map(|t| pixbots_build::cutscene::parse_scene(&t)).transpose()) {
+                    Ok(Some(sc)) => {
+                        self.cutscene = Some(pixbots_build::cutscene::Player::new(sc));
+                        return true;
+                    }
+                    Ok(None) => println!("[story] the scene waits for the feature '{}'; showing the note", beat.requires),
+                    Err(e) => eprintln!("[story] beat {}: {e}", beat.wave),
+                }
+                let line = beat.lines.first().cloned().unwrap_or_else(|| beat.summary.clone());
+                self.frank_note = Some((format!("{}: {}", beat.title, line).chars().take(150).collect(), 0.0, None));
+                false
+            }
             pixbots_build::story::Delivery::Note(beat, text) => {
                 println!("[story] wave {}: {} ({})", beat.wave, beat.title, beat.channel);
-                // a maker's rep visit (with the shop shelves on): the scene follows how full his bay is, and the visit fills it
-                if self.args.shelves && beat.channel == "rep" {
-                    if let Some((maker, scene)) = self.stock.deliver_rep(beat.wave) {
-                        println!("[story] the rep from maker {maker} found his bay as {scene:?}; the visit fills it");
-                        if let Some(file) = scene.file() {
-                            match std::fs::read_to_string(file).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
-                                Ok(sc) => {
-                                    self.cutscene = Some(pixbots_build::cutscene::Player::new(sc));
-                                    return true;
-                                }
-                                Err(e) => eprintln!("[story] {file}: {e}"),
-                            }
-                        }
-                    }
-                }
                 self.frank_note = Some((text, 0.0, None));
                 false
             }
@@ -1946,6 +1955,56 @@ mod tests {
         assert_eq!(mouse_to_torso(-100.0, 5.0), -500);
         assert_eq!(mouse_to_torso(1e9, 5.0), 30_000);
     }
+}
+
+/// Which game features the story may teach right now. A tutorial scene for a feature the game does not have yet (the paint shop, the black market, the
+/// body-kit picker, the contract choice) is held back and its beat shows the note instead; `--story-features all` lifts that (review and dev).
+pub struct StoryFeatures {
+    all: bool,
+    on: Vec<String>,
+}
+
+impl StoryFeatures {
+    pub fn all() -> StoryFeatures {
+        StoryFeatures { all: true, on: Vec::new() }
+    }
+    /// What exists today: the garage tile editor when it is switched on. The rest come with their features.
+    pub fn from_args(editor: bool, spec: Option<&str>) -> StoryFeatures {
+        let mut f = StoryFeatures { all: false, on: Vec::new() };
+        if editor {
+            f.on.push("editor".to_string());
+        }
+        for k in spec.unwrap_or("").split(',').map(str::trim).filter(|k| !k.is_empty()) {
+            if k == "all" {
+                f.all = true;
+            } else {
+                f.on.push(k.to_string());
+            }
+        }
+        f
+    }
+    pub fn has(&self, k: &str) -> bool {
+        k.is_empty() || self.all || self.on.iter().any(|x| x == k)
+    }
+}
+
+/// The cutscene text for a delivered scene beat: a rep's follows his bay (and the visit fills it), another is its own file. Ok(None) when the scene needs a
+/// feature the game does not have yet (the caller shows the beat's note).
+pub fn resolve_scene(beat: &pixbots_build::story::Beat, stock: &mut pixbots_build::stock::Stock, features: &StoryFeatures) -> Result<Option<String>, String> {
+    if !features.has(&beat.requires) {
+        return Ok(None);
+    }
+    let file = if beat.channel == "rep" {
+        let maker = pixbots_build::stock::maker_index(&beat.maker).ok_or_else(|| format!("beat {}: unknown maker '{}'", beat.wave, beat.maker))?;
+        let scene = stock.deliver_rep(maker, beat.wave);
+        println!("[story] the {} rep found his bay as {scene:?}; the visit fills it", beat.maker);
+        scene.file(maker)
+    } else if !beat.scene.is_empty() {
+        beat.scene.clone()
+    } else {
+        return Ok(None);
+    };
+    std::fs::read_to_string(&file).map_err(|e| format!("{file}: {e}")).map(Some)
 }
 
 fn main() {

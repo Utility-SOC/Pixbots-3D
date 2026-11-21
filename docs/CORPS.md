@@ -34,7 +34,7 @@ Names stay as G has them (vibes); change freely. Chassis kits for each are a lat
 
 ## Hints from reps
 (Each maker's rep is built as a friendly salesperson: see `WORLD_STYLE.md`, "The makers' reps". Reps are understated; the bots, through their body kits, are where each maker's drama goes.)
-Makers send sales reps to the shop at waves 90 and 120. A rep is friendly and polished and lets slip a little too much (or says it on purpose). Reps never explain. Frank handles them with extreme politeness.
+Each maker sends a sales rep once (waves 40 Farsight, 65 Keeneye, 70 Gridwork, 80 Velocity, 90 Aegis, 110 Heartwood, 120 Prime, 130 Shadow), each with their own mood and squeeze (`STORY_SCENES.md`). A rep is friendly and polished and lets slip a little too much (or says it on purpose). Reps never explain. Frank handles them with extreme politeness.
 
 ## Currencies (decided)
 - **Money** (prize money): one currency for paint, body kits and fairings, the component shop, the black market and marketplace.

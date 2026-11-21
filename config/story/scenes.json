@@ -1,0 +1,1731 @@
+{
+ "_comment": "Hand-written story scenes for the beats that are not rep visits (those are config/story/reps.json). Cast ids map to bells (colour, scale) or a rep figure. The generator tools/story_scenes.py writes config/cutscenes/story_<wave>.json and the beat table in beats.json carries each scene's title, summary and hint level. Edit this file, not the generated scenes. Tone guard: no harm shown; kids are kids, the world outside is only ever hinted.",
+ "cast": {
+  "frank": {
+   "name": "Frank",
+   "colour": "#4d8bd4",
+   "scale": 5
+  },
+  "silas": {
+   "name": "Silas",
+   "colour": "#4a4a52",
+   "scale": 4.6
+  },
+  "arthur": {
+   "name": "Arthur",
+   "colour": "#d4af37",
+   "scale": 5
+  },
+  "beatrice": {
+   "name": "Beatrice",
+   "colour": "#2aa6a0",
+   "scale": 4.8
+  },
+  "grog": {
+   "name": "Grog",
+   "colour": "#a0522d",
+   "scale": 6.2
+  },
+  "leo": {
+   "name": "Leo",
+   "colour": "#6b4fa0",
+   "scale": 4.8
+  },
+  "luna": {
+   "name": "Luna",
+   "colour": "#9b6fd0",
+   "scale": 4.8
+  },
+  "zane": {
+   "name": "Zane",
+   "colour": "#f0d020",
+   "scale": 4.4
+  },
+  "chloe": {
+   "name": "Chloe",
+   "colour": "#5fb85f",
+   "scale": 4.6
+  },
+  "vance": {
+   "name": "Vance",
+   "colour": "#7a8a9a",
+   "scale": 5.6
+  },
+  "maya": {
+   "name": "Maya",
+   "colour": "#c04060",
+   "scale": 4.6
+  },
+  "declan": {
+   "name": "Declan",
+   "colour": "#3050a0",
+   "scale": 4.8
+  },
+  "jin": {
+   "name": "Jin",
+   "colour": "#c02020",
+   "scale": 4.6
+  },
+  "sammy": {
+   "name": "Sammy",
+   "colour": "#8a6a40",
+   "scale": 4.4
+  },
+  "rex": {
+   "name": "Rex",
+   "colour": "#e8883a",
+   "scale": 4.8
+  },
+  "hrothgar": {
+   "name": "Hrothgar",
+   "colour": "#6a2a8a",
+   "scale": 5.8
+  },
+  "dan": {
+   "name": "Dan",
+   "colour": "#8a8a8a",
+   "scale": 5.4
+  },
+  "evan": {
+   "name": "Evan",
+   "colour": "#d8d8e0",
+   "scale": 5.2
+  },
+  "parent_a": {
+   "name": "Parent",
+   "colour": "#c9b8a0",
+   "scale": 6.4
+  },
+  "parent_b": {
+   "name": "Parent",
+   "colour": "#a8b8c8",
+   "scale": 6.4
+  },
+  "inspector_a": {
+   "name": "Inspector",
+   "colour": "#15151c",
+   "scale": 6.6
+  },
+  "inspector_b": {
+   "name": "Inspector",
+   "colour": "#1c1c26",
+   "scale": 6.6
+  },
+  "trainer": {
+   "name": "Trainer",
+   "colour": "#30b0c0",
+   "scale": 4.2
+  },
+  "tom": {
+   "name": "Major Tom",
+   "colour": "#d8c8a0",
+   "scale": 3.6
+  },
+  "radio": {
+   "name": "Radio",
+   "colour": "#8a8a90",
+   "scale": 2.8
+  },
+  "rep_prime": {
+   "name": "Rep",
+   "colour": "#101018",
+   "scale": 5,
+   "figure": "rep:prime"
+  },
+  "rep_aegis": {
+   "name": "Rep",
+   "colour": "#101018",
+   "scale": 5,
+   "figure": "rep:aegis"
+  },
+  "rep_velocity": {
+   "name": "Rep",
+   "colour": "#101018",
+   "scale": 5,
+   "figure": "rep:velocity"
+  },
+  "rep_heartwood": {
+   "name": "Rep",
+   "colour": "#101018",
+   "scale": 5,
+   "figure": "rep:heartwood"
+  }
+ },
+ "scenes": {
+  "5": {
+   "title": "Opening Day",
+   "kind": "tutorial",
+   "summary": "Frank opens the shop for the arc: the door is on a foot pedal, builds travel across the counter on a tray, and Arthur, the first rich kid, arrives and is unimpressed. A short welcome that teaches the loop: build, press Enter, the table is yours, come back when it breaks.",
+   "withheld": "",
+   "hint_level": "1",
+   "note": "Opening Day: the door is on the pedal, slide me your build.",
+   "requires": null,
+   "max_seconds": 30,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.3
+    ],
+    [
+     "say",
+     "frank",
+     "Welcome in. The door's on the foot pedal, the bell's on the shelf, and nothing in here bites. The cat is off duty."
+    ],
+    [
+     "in",
+     "arthur",
+     0.7
+    ],
+    [
+     "say",
+     "arthur",
+     "My father says this shop is 'quaint'. Is that good?"
+    ],
+    [
+     "say",
+     "frank",
+     "It's a word. Slide me your build across the tray. Just push; the tray does the rest."
+    ],
+    [
+     "say",
+     "arthur",
+     "I don't push things. Someone pushes things for me."
+    ],
+    [
+     "say",
+     "frank",
+     "Today that someone is you. Build in the garage, press Enter, the table's yours. Come back when it breaks."
+    ],
+    [
+     "say",
+     "arthur",
+     "...When, not if. Noted."
+    ],
+    [
+     "out",
+     "arthur"
+    ]
+   ]
+  },
+  "10": {
+   "title": "Safe Hands",
+   "kind": "parents",
+   "summary": "A parent drops off Beatrice, the careful one, and thanks Frank for keeping her safe from 'everything going on out there'. Frank says nothing gets past the door pedal. Beatrice reminds them she is in the room.",
+   "withheld": "What 'everything out there' is.",
+   "hint_level": "1",
+   "note": "A parent thanks Frank for keeping her kid safe.",
+   "requires": null,
+   "max_seconds": 32,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.3
+    ],
+    [
+     "in",
+     "parent_a",
+     0.62
+    ],
+    [
+     "in",
+     "beatrice",
+     0.86
+    ],
+    [
+     "say",
+     "parent_a",
+     "Mister Frank. Thank you for having her Tuesdays and Thursdays. It's so much quieter in here."
+    ],
+    [
+     "say",
+     "frank",
+     "Quiet is the house special. Beatrice, you've got the corner table."
+    ],
+    [
+     "say",
+     "beatrice",
+     "I brought a notebook. And a second notebook for the first notebook's errors."
+    ],
+    [
+     "say",
+     "parent_a",
+     "We keep her indoors as much as we can, with everything going on out there. You understand."
+    ],
+    [
+     "say",
+     "frank",
+     "I understand it's a shop with a cat. Nothing out there gets past the pedal."
+    ],
+    [
+     "say",
+     "parent_a",
+     "That's what we told her. Thank you for keeping her safe."
+    ],
+    [
+     "say",
+     "beatrice",
+     "I'm right here, you know."
+    ],
+    [
+     "out",
+     "parent_a"
+    ]
+   ]
+  },
+  "15": {
+   "title": "Fresh Air Mints",
+   "kind": "silas",
+   "summary": "Silas, a kid who sells candy on the playground and installs 'a thing for calculators', turns up at the counter, eyes the jar of cartridge-shaped Fresh Air Mints and offers to 'improve' it. He introduces himself as Procurement. Semi-shady the way a kid with a candy business is.",
+   "withheld": "Where Silas gets his stock.",
+   "hint_level": "1",
+   "note": "Silas offers to improve the mint jar.",
+   "requires": null,
+   "max_seconds": 34,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.3
+    ],
+    [
+     "in",
+     "silas",
+     0.72
+    ],
+    [
+     "say",
+     "silas",
+     "Mister Frank. I'm told you have a jar. I'm told I could improve your jar."
+    ],
+    [
+     "say",
+     "frank",
+     "It's mints. Cartridge-shaped. Fresh Air Mints. Don't touch the jar."
+    ],
+    [
+     "say",
+     "silas",
+     "They're fine. But I can get you a case at half price. Don't ask where. Oh, and I can do that thing for calculators."
+    ],
+    [
+     "say",
+     "frank",
+     "What thing for calculators?"
+    ],
+    [
+     "say",
+     "silas",
+     "Nothing. A thing nobody told you about. Anyway: Silas. Procurement. Ask me for anything."
+    ],
+    [
+     "say",
+     "frank",
+     "I'm asking you to leave the jar."
+    ],
+    [
+     "say",
+     "silas",
+     "You, pilot, if you ever need a part nobody sells, you know a guy. I'm the guy. First one's free. Well. First one's a mint."
+    ],
+    [
+     "out",
+     "silas"
+    ]
+   ]
+  },
+  "20": {
+   "title": "Paint Shop",
+   "kind": "tutorial",
+   "summary": "Frank pins a note: the paint shop is open. The pots stand in a rack with tongs on a stand beside them (no arms needed). Zane and Chloe argue about colours while Frank explains how painting works: pick a pot, pick a part, undo is free, pots cost prize money, paint is cosmetic only.",
+   "withheld": "",
+   "hint_level": "1",
+   "note": "The paint shop is open: pots in the rack, tongs on the stand.",
+   "requires": "paint_shop",
+   "max_seconds": 34,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.3
+    ],
+    [
+     "in",
+     "zane",
+     0.62
+    ],
+    [
+     "in",
+     "chloe",
+     0.86
+    ],
+    [
+     "say",
+     "frank",
+     "New in the back: the paint shop. Pots in the rack, tongs on the stand. No hands needed, which is lucky for all of us."
+    ],
+    [
+     "say",
+     "zane",
+     "Can I paint it fast? Go-faster stripes?"
+    ],
+    [
+     "say",
+     "frank",
+     "Paint dries at the speed paint dries. In the garage, pick a pot, pick a part, and the brush does the rest."
+    ],
+    [
+     "say",
+     "chloe",
+     "Can I paint my drones all the same colour?"
+    ],
+    [
+     "say",
+     "frank",
+     "You can. Undo is free. Pots are not; they cost prize money, so choose a colour you can live with."
+    ],
+    [
+     "say",
+     "zane",
+     "Does it make me faster?"
+    ],
+    [
+     "say",
+     "frank",
+     "It makes you look faster. That's half of racing."
+    ],
+    [
+     "out",
+     "zane"
+    ],
+    [
+     "out",
+     "chloe"
+    ]
+   ]
+  },
+  "25": {
+   "title": "Closing Time",
+   "kind": "door",
+   "summary": "After hours. Frank turns the sign and stops at the window: a tall bell walks past outside. He says the smog is early this year, and nothing more. Chloe and Zane ask whether the bracket sheet is up yet. First act door: still light, with one thing out of place.",
+   "withheld": "What the smog is, who the walker was.",
+   "hint_level": "2",
+   "note": "Smog's early this year.",
+   "requires": null,
+   "max_seconds": 38,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.3
+    ],
+    [
+     "in",
+     "chloe",
+     0.62
+    ],
+    [
+     "in",
+     "zane",
+     0.86
+    ],
+    [
+     "say",
+     "chloe",
+     "Is the bracket sheet up yet?"
+    ],
+    [
+     "say",
+     "frank",
+     "Thursday. Out you go; it's closing time."
+    ],
+    [
+     "say",
+     "zane",
+     "I'll be first in line. I'll be there before the line is."
+    ],
+    [
+     "out",
+     "zane"
+    ],
+    [
+     "out",
+     "chloe"
+    ],
+    [
+     "move",
+     "frank",
+     0.5
+    ],
+    [
+     "say",
+     "frank",
+     "Smog's early this year."
+    ],
+    [
+     "wait",
+     2.5
+    ],
+    [
+     "say",
+     "frank",
+     "That one walking past. Taller than the usual. Doesn't stop. Doesn't look."
+    ],
+    [
+     "say",
+     "frank",
+     "Come back tomorrow. Bring a plan."
+    ]
+   ]
+  },
+  "30": {
+   "title": "The Glass Case",
+   "kind": "silas",
+   "summary": "Silas opens the Black Market: the glass case in the back that Frank pretends not to see. He walks the player through it: the stock rotates every ten minutes, you pay prize money, parts are stronger than the shelf and a bit cursed, no warranty, and he buys spares too. A radio jingle assures everyone the air quality is acceptable.",
+   "withheld": "Where Silas gets the parts.",
+   "hint_level": "2",
+   "note": "Silas opens the glass case in the back.",
+   "requires": "black_market",
+   "max_seconds": 40,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.28
+    ],
+    [
+     "in",
+     "silas",
+     0.62
+    ],
+    [
+     "in",
+     "radio",
+     0.9
+    ],
+    [
+     "say",
+     "silas",
+     "Mister Frank has graciously not noticed the glass case in the back."
+    ],
+    [
+     "say",
+     "frank",
+     "I haven't noticed anything. I'm extremely unobservant."
+    ],
+    [
+     "say",
+     "silas",
+     "Welcome to the Glass Case. Officially it's 'returns pending inspection'. Here's how it works."
+    ],
+    [
+     "say",
+     "silas",
+     "The stock rotates every ten minutes. I don't say where it comes from. You pay with prize money."
+    ],
+    [
+     "say",
+     "silas",
+     "Parts in here beat the shelf. Mostly. They come with drawbacks. Glitches. A bit cursed. A good part with a drawback is still a good part."
+    ],
+    [
+     "say",
+     "frank",
+     "'A bit cursed.' Nobody can say I didn't warn them. No warranty."
+    ],
+    [
+     "say",
+     "silas",
+     "And you can sell me spares. I pay fair. Fair for me."
+    ],
+    [
+     "say",
+     "radio",
+     "League radio. Air quality: acceptable, as always."
+    ],
+    [
+     "say",
+     "silas",
+     "...Nice jingle. Anyway. The case is open."
+    ],
+    [
+     "out",
+     "radio"
+    ]
+   ]
+  },
+  "35": {
+   "title": "The Bracket Sheet",
+   "kind": "bracket",
+   "summary": "Frank pins the regional qualifier sheet: sixteen slots, single elimination. Arthur, Beatrice and Grog argue about seeding while a new poster reads STAY INSIDE, STAY CHEERFUL. Beatrice computes that the unseeded new pilot is the most dangerous name on the sheet.",
+   "withheld": "Who printed the poster.",
+   "hint_level": "2",
+   "note": "The bracket sheet is up. A new poster says STAY INSIDE, STAY CHEERFUL.",
+   "requires": null,
+   "max_seconds": 36,
+   "window": false,
+   "steps": [
+    [
+     "in",
+     "arthur",
+     0.2
+    ],
+    [
+     "in",
+     "beatrice",
+     0.45
+    ],
+    [
+     "in",
+     "grog",
+     0.78
+    ],
+    [
+     "in",
+     "frank",
+     0.95
+    ],
+    [
+     "say",
+     "frank",
+     "Regional qualifier. Sixteen slots, single elimination. Sign by Friday. No takebacks."
+    ],
+    [
+     "say",
+     "arthur",
+     "I'll take the top seed. Father has already rung ahead."
+    ],
+    [
+     "say",
+     "beatrice",
+     "Seeds go by record, not by father. I computed it. You're sixth."
+    ],
+    [
+     "say",
+     "grog",
+     "Grog fight everyone. No need seed."
+    ],
+    [
+     "say",
+     "arthur",
+     "Where is the new pilot on this? I'd like to know my path."
+    ],
+    [
+     "say",
+     "beatrice",
+     "Unseeded. Which makes them the most dangerous name on the sheet."
+    ],
+    [
+     "say",
+     "frank",
+     "Mind the new poster by the door, everyone. 'Stay inside, stay cheerful.' Nobody asked for it."
+    ],
+    [
+     "out",
+     "frank"
+    ]
+   ]
+  },
+  "45": {
+   "title": "Dress Code",
+   "kind": "tutorial",
+   "summary": "Frank unpacks the makers' sample kits: smooth cosmetic shells for a bot. He teaches how to change body kit parts in the garage (pick a kit, it fits itself over the build, cosmetic only), while Rex tries to copy one and Sammy notices a tall bell standing across the street, still, for a whole wave.",
+   "withheld": "Why the tall bell is standing still.",
+   "hint_level": "3",
+   "note": "The makers sent sample body kits; a tall bell stands across the street.",
+   "requires": "bodykit_picker",
+   "max_seconds": 38,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.28
+    ],
+    [
+     "in",
+     "rex",
+     0.6
+    ],
+    [
+     "in",
+     "sammy",
+     0.86
+    ],
+    [
+     "say",
+     "frank",
+     "The makers sent sample kits. Body kits: smooth shells that fit over your build. Cosmetic only. They don't change one hit box."
+    ],
+    [
+     "say",
+     "rex",
+     "Can I take the Aegis one? Same as theirs?"
+    ],
+    [
+     "say",
+     "frank",
+     "In the garage, pick a kit and it fits itself over whatever you built. One kit at a time, for now. Try the lot; I'll sweep up the plumes."
+    ],
+    [
+     "say",
+     "sammy",
+     "Do they come in rust?"
+    ],
+    [
+     "say",
+     "frank",
+     "No. That's what the paint shop is for."
+    ],
+    [
+     "say",
+     "sammy",
+     "Mister Frank. That tall bell across the street. He's been standing there since lunch."
+    ],
+    [
+     "say",
+     "frank",
+     "Third wave running. Doing nothing. Don't stare. ...Try the Heartwood one; it has leaves."
+    ],
+    [
+     "out",
+     "rex"
+    ],
+    [
+     "out",
+     "sammy"
+    ]
+   ]
+  },
+  "50": {
+   "title": "The Inspection",
+   "kind": "door",
+   "summary": "Two tall bells with visor slits visit. They look at the cash register, the cat and the tiles. Frank is extremely polite and extremely brief. They leave a card, and you receive a second chassis slot.",
+   "withheld": "What they inspect for.",
+   "hint_level": "3",
+   "note": "Gentlemen. Mind the cat.",
+   "requires": null,
+   "max_seconds": 40,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.28
+    ],
+    [
+     "in",
+     "inspector_a",
+     0.62
+    ],
+    [
+     "in",
+     "inspector_b",
+     0.86
+    ],
+    [
+     "say",
+     "frank",
+     "Gentlemen. Welcome. Mind the cat."
+    ],
+    [
+     "say",
+     "inspector_a",
+     "We are here to view the register."
+    ],
+    [
+     "say",
+     "frank",
+     "Of course. View the register. It's very ordinary."
+    ],
+    [
+     "say",
+     "inspector_b",
+     "And the tiles."
+    ],
+    [
+     "say",
+     "frank",
+     "Tiles. Yes. Several."
+    ],
+    [
+     "say",
+     "inspector_a",
+     "The animal is not on the inventory."
+    ],
+    [
+     "say",
+     "frank",
+     "He's lucky. By policy."
+    ],
+    [
+     "say",
+     "inspector_b",
+     "You have a second chassis slot available. It is for your records."
+    ],
+    [
+     "say",
+     "frank",
+     "Don't take the card. ...Actually, take the card."
+    ],
+    [
+     "say",
+     "inspector_a",
+     "We will return."
+    ],
+    [
+     "out",
+     "inspector_a"
+    ],
+    [
+     "out",
+     "inspector_b"
+    ],
+    [
+     "say",
+     "frank",
+     "That's what I was afraid of."
+    ]
+   ]
+  },
+  "55": {
+   "title": "Standings",
+   "kind": "bracket",
+   "summary": "The radio reads the league standings with the eight makers as if they were football clubs, and Zane, Maya and Chloe argue over seeds in the qualifier bracket. Maya notices every pilot's bot wears a maker's colours; Chloe wants to know which side the new pilot is on.",
+   "withheld": "Why the makers are a league.",
+   "hint_level": "3",
+   "note": "The radio reads the standings with the eight makers as clubs.",
+   "requires": null,
+   "max_seconds": 36,
+   "window": false,
+   "steps": [
+    [
+     "in",
+     "zane",
+     0.18
+    ],
+    [
+     "in",
+     "maya",
+     0.42
+    ],
+    [
+     "in",
+     "chloe",
+     0.66
+    ],
+    [
+     "in",
+     "radio",
+     0.92
+    ],
+    [
+     "in",
+     "frank",
+     0.1
+    ],
+    [
+     "say",
+     "radio",
+     "League standings. Aegis Dynamics three points, Farsight Optics two, Heartwood Biologics one. Velocity Works hold off Gridwork."
+    ],
+    [
+     "say",
+     "zane",
+     "Why does the radio read makers like football clubs?"
+    ],
+    [
+     "say",
+     "maya",
+     "Because they are one. Look at the seeds: every bot out there wears a maker's colours."
+    ],
+    [
+     "say",
+     "chloe",
+     "I'll draw the bracket in swarms. Twelve drones a side."
+    ],
+    [
+     "say",
+     "zane",
+     "My bracket's over before it starts. I'll be there before the seeds are."
+    ],
+    [
+     "say",
+     "maya",
+     "Which side is the new pilot on?"
+    ],
+    [
+     "say",
+     "chloe",
+     "The long side, I'd say."
+    ],
+    [
+     "say",
+     "frank",
+     "Fix the sheet to a wall, not a rumour. Standings change by the hour."
+    ],
+    [
+     "out",
+     "radio"
+    ]
+   ]
+  },
+  "60": {
+   "title": "New Tiles",
+   "kind": "tutorial",
+   "summary": "The back-room door now has a lock, and Frank has stopped using it. A crate of new tiles comes in through the front instead. Beatrice and Vance walk the player through new tiles: they appear in the inventory, must be placed where energy reaches them, and a tile on its own does nothing.",
+   "withheld": "Why the back door is locked.",
+   "hint_level": "3",
+   "note": "The back door has a lock now; a crate of new tiles came through the front.",
+   "requires": "editor",
+   "max_seconds": 40,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.28
+    ],
+    [
+     "in",
+     "beatrice",
+     0.6
+    ],
+    [
+     "in",
+     "vance",
+     0.88
+    ],
+    [
+     "say",
+     "frank",
+     "Back door's got a lock now. I've stopped using it. The new crate came through the front."
+    ],
+    [
+     "say",
+     "beatrice",
+     "New tiles! Check your haul; they land in your inventory. Place them on your grid in the garage."
+    ],
+    [
+     "say",
+     "vance",
+     "Put a shield tile at the end of a line. I'll wait. I've got all day."
+    ],
+    [
+     "say",
+     "beatrice",
+     "A tile only works if energy reaches it. Turn the flow view on in the garage and watch where the packets go."
+    ],
+    [
+     "say",
+     "frank",
+     "Conduits carry. Processors change it. Outputs fire. If a tile glows, it's connected; if it sizzles, it isn't."
+    ],
+    [
+     "say",
+     "beatrice",
+     "Chain reactions are the whole game. One tile, one reaction. Three tiles: a theorem."
+    ],
+    [
+     "say",
+     "vance",
+     "Or a wall. I like walls."
+    ],
+    [
+     "out",
+     "vance"
+    ]
+   ]
+  },
+  "75": {
+   "title": "The Badge",
+   "kind": "door",
+   "summary": "The cat knocks a laminated badge off the top shelf: a Prime Circuits logo, 'Telemetry Division', a face too small to read. Dan, the hardware-store regular, reads the logo aloud; Frank takes it back and says it is from another life. Major Tom is restless now that you are winning.",
+   "withheld": "What he did there.",
+   "hint_level": "4",
+   "note": "Cat. Cat! Give me that. That's from another life.",
+   "requires": null,
+   "max_seconds": 36,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.28
+    ],
+    [
+     "in",
+     "dan",
+     0.62
+    ],
+    [
+     "in",
+     "tom",
+     0.88
+    ],
+    [
+     "say",
+     "dan",
+     "Cat's up on the shelf. He's playing with something laminated."
+    ],
+    [
+     "say",
+     "frank",
+     "Cat. Cat! Give me that."
+    ],
+    [
+     "shake",
+     "tom"
+    ],
+    [
+     "say",
+     "dan",
+     "That's a Prime Circuits logo. 'Telemetry Division.' ...Is that you in the photo?"
+    ],
+    [
+     "say",
+     "frank",
+     "It's a face too small to read. I wrote their manual once. Nobody read that either."
+    ],
+    [
+     "say",
+     "dan",
+     "So you worked for them."
+    ],
+    [
+     "say",
+     "frank",
+     "That's from another life."
+    ],
+    [
+     "say",
+     "frank",
+     "Cat's been restless since someone started winning. Stay off the table, sir."
+    ],
+    [
+     "out",
+     "dan"
+    ]
+   ]
+  },
+  "85": {
+   "title": "Copycat",
+   "kind": "bracket",
+   "summary": "Rex has rebuilt the new pilot's bot piece for piece, Declan reads out the draw (Rex meets them in round two), and Jin offers odds. Frank mentions that the same tile arrangement is now on two bots in the league, three waves after it was invented in this shop.",
+   "withheld": "Who is copying whom, and who told them.",
+   "hint_level": "4",
+   "note": "Rex rebuilt your bot piece for piece. The same layout is on a rival maker's bot.",
+   "requires": null,
+   "max_seconds": 36,
+   "window": false,
+   "steps": [
+    [
+     "in",
+     "rex",
+     0.2
+    ],
+    [
+     "in",
+     "declan",
+     0.45
+    ],
+    [
+     "in",
+     "jin",
+     0.7
+    ],
+    [
+     "in",
+     "frank",
+     0.92
+    ],
+    [
+     "say",
+     "rex",
+     "I rebuilt it piece for piece. The new pilot's bot. Mine's smugger."
+    ],
+    [
+     "say",
+     "declan",
+     "Bracket's out. You drew them in round two, Rex. They'll walk right into your trap."
+    ],
+    [
+     "say",
+     "jin",
+     "Odds say you lose to your own build. I'll take that bet."
+    ],
+    [
+     "say",
+     "rex",
+     "I tweaked mine three waves ago. They tweaked theirs. They've got a tile I haven't seen yet."
+    ],
+    [
+     "say",
+     "frank",
+     "Funny thing. That arrangement was invented in this shop three waves ago. Now it's on two bots in the league."
+    ],
+    [
+     "say",
+     "declan",
+     "Round two's Thursday. I'd check the floor for wires. I'm just saying."
+    ],
+    [
+     "say",
+     "frank",
+     "Everything gets copied. Mostly by people who were told to."
+    ],
+    [
+     "out",
+     "jin"
+    ]
+   ]
+  },
+  "95": {
+   "title": "Parents' Evening",
+   "kind": "parents",
+   "summary": "Sammy's dad turns up to thank Frank for keeping his son safe from everything going on out there, and mentions an offer of 'placement' in the league's programme. Frank politely declines on Sammy's behalf; the dad says it is not safe at home either. Frank lets slip something from his old job.",
+   "withheld": "What 'placement' means.",
+   "hint_level": "5",
+   "note": "A parent thanks Frank and mentions 'the programme'.",
+   "requires": null,
+   "max_seconds": 40,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.28
+    ],
+    [
+     "in",
+     "parent_a",
+     0.6
+    ],
+    [
+     "in",
+     "sammy",
+     0.86
+    ],
+    [
+     "say",
+     "parent_a",
+     "Frank. Sammy tells me you keep him safe from everything going on out there. I wanted to thank you."
+    ],
+    [
+     "say",
+     "frank",
+     "He keeps himself busy. He's built a thing out of cans that shouldn't work."
+    ],
+    [
+     "say",
+     "parent_a",
+     "We've had an offer. The league's programme. Placement, a uniform, a stipend. Everyone says it's a very good programme."
+    ],
+    [
+     "say",
+     "frank",
+     "The programme can send a brochure. Sammy's got a bracket on Thursday."
+    ],
+    [
+     "say",
+     "parent_a",
+     "You don't understand. It's not safe at home, either."
+    ],
+    [
+     "say",
+     "sammy",
+     "Dad. I'm right here. I'm staying."
+    ],
+    [
+     "say",
+     "frank",
+     "When I was upstairs... in sales... we called that 'coverage'. Anyway. Go home; build a thing."
+    ],
+    [
+     "out",
+     "parent_a"
+    ]
+   ]
+  },
+  "100": {
+   "title": "The Ledger of the Trainer",
+   "kind": "door",
+   "summary": "The Trainer shows a chart of how the waves changed this season. The curve of enemy builds lines up with your own build history. Beatrice reads out the correlation; Frank switches it off at the wall, politely.",
+   "withheld": "What the Trainer is trained for.",
+   "hint_level": "5",
+   "note": "The Trainer's chart lines up with your build history. Frank turns it off.",
+   "requires": null,
+   "max_seconds": 40,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.28
+    ],
+    [
+     "in",
+     "trainer",
+     0.6
+    ],
+    [
+     "in",
+     "beatrice",
+     0.88
+    ],
+    [
+     "say",
+     "trainer",
+     "Season summary. Enemy build curve against pilot build history: correlation point nine four."
+    ],
+    [
+     "say",
+     "beatrice",
+     "Point nine four. That isn't a coincidence. That's a method."
+    ],
+    [
+     "say",
+     "frank",
+     "It's just a chart."
+    ],
+    [
+     "say",
+     "trainer",
+     "It is an excellent chart. The waves adapted. So did the pilot. We are very pleased."
+    ],
+    [
+     "say",
+     "beatrice",
+     "Adapted to what, exactly?"
+    ],
+    [
+     "say",
+     "frank",
+     "...Turn that off, please."
+    ],
+    [
+     "say",
+     "trainer",
+     "As you wish. Filing a complaint."
+    ],
+    [
+     "out",
+     "trainer"
+    ],
+    [
+     "say",
+     "frank",
+     "Beatrice. Notebook. Closed."
+    ]
+   ]
+  },
+  "105": {
+   "title": "Tender Notice",
+   "kind": "bracket",
+   "summary": "The radio reads a Concordat procurement notice seeking 'adaptive systems for unattended operations' while Maya, Declan and Jin look at the quarter-final draw. Nobody connects the two; Jin offers a mint on getting close to Maya.",
+   "withheld": "Unattended operations of what.",
+   "hint_level": "5",
+   "note": "A procurement notice on the radio: adaptive systems for unattended operations.",
+   "requires": null,
+   "max_seconds": 34,
+   "window": false,
+   "steps": [
+    [
+     "in",
+     "maya",
+     0.2
+    ],
+    [
+     "in",
+     "declan",
+     0.45
+    ],
+    [
+     "in",
+     "jin",
+     0.7
+    ],
+    [
+     "in",
+     "radio",
+     0.92
+    ],
+    [
+     "in",
+     "frank",
+     0.08
+    ],
+    [
+     "say",
+     "radio",
+     "Concordat procurement notice. The Concordat seeks adaptive systems for unattended operations. Bids close at the end of the season."
+    ],
+    [
+     "say",
+     "declan",
+     "Unattended. Sounds like a vending machine job."
+    ],
+    [
+     "say",
+     "jin",
+     "Quarter-final draw's up. I'm opposite Maya."
+    ],
+    [
+     "say",
+     "maya",
+     "Then I'll see you from the far end of the board."
+    ],
+    [
+     "say",
+     "jin",
+     "Bet you a mint I get close."
+    ],
+    [
+     "say",
+     "maya",
+     "Bet you a mint I never need to look up."
+    ],
+    [
+     "say",
+     "frank",
+     "Quarter-final's the first round with a trophy. Nobody break the trophy."
+    ],
+    [
+     "out",
+     "radio"
+    ]
+   ]
+  },
+  "115": {
+   "title": "Moving Up",
+   "kind": "silas",
+   "summary": "Silas does his last restock of the Glass Case: a part whose box carries an ownership diagram, arrows leading maker to maker and back to the same trust. He has been offered a place in the Prime programme and is moving up. He gives Frank the case. Frank tells the player to draw the arrows themselves.",
+   "withheld": "Where Silas went, and what the arrows show.",
+   "hint_level": "5",
+   "note": "Silas is moving up. The Glass Case is Frank's now.",
+   "requires": "black_market",
+   "max_seconds": 40,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.28
+    ],
+    [
+     "in",
+     "silas",
+     0.66
+    ],
+    [
+     "say",
+     "silas",
+     "Mister Frank. Last restock. Three glitchy parts, one cursed, and one with a free diagram on the box."
+    ],
+    [
+     "say",
+     "frank",
+     "A diagram?"
+    ],
+    [
+     "say",
+     "silas",
+     "Arrows. Maker to maker to maker, and back to the same trust. It's free with purchase."
+    ],
+    [
+     "say",
+     "frank",
+     "Draw the arrows yourself. I'll wait."
+    ],
+    [
+     "say",
+     "silas",
+     "I've got news. A man from the programme says I'm 'moving up'. Hard hat, early start, good pay."
+    ],
+    [
+     "say",
+     "frank",
+     "Silas. Are you sure?"
+    ],
+    [
+     "say",
+     "silas",
+     "It's a better job than candy. The case is yours. The stock still turns over every ten minutes; no warranty, no refunds."
+    ],
+    [
+     "say",
+     "frank",
+     "I'll keep it dusted. ...Silas, you could stay."
+    ],
+    [
+     "say",
+     "silas",
+     "First one's free, Mister Frank. Not the last one."
+    ],
+    [
+     "out",
+     "silas"
+    ]
+   ]
+  },
+  "125": {
+   "title": "The Contract",
+   "kind": "door",
+   "summary": "Three makers' reps lay a formal sponsorship contract on the counter. Frank reads the fine print aloud in a flat voice: all telemetry assigned, all builds licensed. The player chooses; Frank won't say which one he would.",
+   "withheld": "What the data is for.",
+   "hint_level": "5",
+   "note": "A maker offers you a sponsorship contract. Frank reads the fine print aloud.",
+   "requires": "sponsorship",
+   "max_seconds": 40,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.22
+    ],
+    [
+     "in",
+     "rep_aegis",
+     0.5
+    ],
+    [
+     "in",
+     "rep_velocity",
+     0.7
+    ],
+    [
+     "in",
+     "rep_heartwood",
+     0.9
+    ],
+    [
+     "say",
+     "rep_aegis",
+     "Congratulations. Three makers would like to sponsor you. It's all very standard."
+    ],
+    [
+     "say",
+     "rep_velocity",
+     "Quick signing! Fast! The pen's right here!"
+    ],
+    [
+     "say",
+     "rep_heartwood",
+     "There's no hurry. It will keep, like all good things in the ground."
+    ],
+    [
+     "say",
+     "frank",
+     "Read the fine print. Out loud. I'll wait."
+    ],
+    [
+     "say",
+     "frank",
+     "'All telemetry assigned. All builds licensed. All pilots eligible for placement at the maker's discretion.'"
+    ],
+    [
+     "say",
+     "rep_aegis",
+     "Standard."
+    ],
+    [
+     "say",
+     "frank",
+     "I won't tell you which one."
+    ],
+    [
+     "out",
+     "rep_aegis"
+    ],
+    [
+     "out",
+     "rep_velocity"
+    ],
+    [
+     "out",
+     "rep_heartwood"
+    ]
+   ]
+  },
+  "135": {
+   "title": "Your Own Name",
+   "kind": "bracket",
+   "summary": "Hrothgar and Dan discuss the finals draw; Evan, who is 'evaluating the venue', says an enemy bot carries a tile the player named themselves, and the name is in the telemetry log. Frank repeats it, flat.",
+   "withheld": "Who is using the player's name.",
+   "hint_level": "6",
+   "note": "An enemy bot carries a tile you named yourself.",
+   "requires": null,
+   "max_seconds": 36,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "hrothgar",
+     0.18
+    ],
+    [
+     "in",
+     "dan",
+     0.42
+    ],
+    [
+     "in",
+     "evan",
+     0.7
+    ],
+    [
+     "in",
+     "frank",
+     0.92
+    ],
+    [
+     "say",
+     "dan",
+     "Finals draw's up. I'm undefeated, so I'm at the bottom of the sheet, same as always."
+    ],
+    [
+     "say",
+     "hrothgar",
+     "I shall be at the top. Artillery against whatever you are, Dan."
+    ],
+    [
+     "say",
+     "evan",
+     "Apologies. I'm evaluating the venue. Is the new pilot here? I've read the file."
+    ],
+    [
+     "say",
+     "frank",
+     "There's a file?"
+    ],
+    [
+     "say",
+     "evan",
+     "The tile you named yourself. It's in the telemetry log. An enemy bot is carrying it, this wave."
+    ],
+    [
+     "say",
+     "frank",
+     "That's your tile. That's your name on it."
+    ],
+    [
+     "say",
+     "evan",
+     "That's not important right now."
+    ],
+    [
+     "out",
+     "evan"
+    ]
+   ]
+  },
+  "140": {
+   "title": "Visiting Day",
+   "kind": "parents",
+   "summary": "Parents arrive in numbers for the finals, grateful and anxious, while the 'sky' through the skylight is a billboard of smiling bells. They thank Frank for keeping the kids safe from everything out there; Arthur says his father bought a screen for the sky. Frank says only: look up.",
+   "withheld": "Why they came all at once.",
+   "hint_level": "6",
+   "note": "Parents fill the shop for the finals; the sky is a billboard.",
+   "requires": null,
+   "max_seconds": 38,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.28
+    ],
+    [
+     "in",
+     "parent_a",
+     0.52
+    ],
+    [
+     "in",
+     "parent_b",
+     0.74
+    ],
+    [
+     "in",
+     "arthur",
+     0.92
+    ],
+    [
+     "say",
+     "parent_a",
+     "We came as soon as we could. Everyone's here. It's not safe to be anywhere else."
+    ],
+    [
+     "say",
+     "parent_b",
+     "We're so grateful, Frank. You've kept them safe from everything out there."
+    ],
+    [
+     "say",
+     "arthur",
+     "Father bought a screen for the sky. He says it's smoother than the real one."
+    ],
+    [
+     "say",
+     "parent_b",
+     "Look at that lovely billboard. All those smiling faces."
+    ],
+    [
+     "say",
+     "frank",
+     "Yes. Smiling."
+    ],
+    [
+     "say",
+     "parent_a",
+     "They keep asking whether they can go home after."
+    ],
+    [
+     "say",
+     "frank",
+     "I'd keep them for the finals, then. We'll see."
+    ],
+    [
+     "out",
+     "parent_a"
+    ],
+    [
+     "out",
+     "parent_b"
+    ]
+   ]
+  },
+  "145": {
+   "title": "The Last Seat",
+   "kind": "bracket",
+   "summary": "Beatrice and Arthur read the finished bracket: one blank at the bottom, and a rule from the footnotes that the shop owner closes it out personally. Frank is the last seed. He rolls up the shutters and tells the player to decide with them open.",
+   "withheld": "What Frank has been taking notes on.",
+   "hint_level": "6",
+   "note": "The shop owner closes out the bracket. Frank: decide with the shutters open.",
+   "requires": null,
+   "max_seconds": 38,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "beatrice",
+     0.22
+    ],
+    [
+     "in",
+     "arthur",
+     0.46
+    ],
+    [
+     "in",
+     "frank",
+     0.78
+    ],
+    [
+     "say",
+     "beatrice",
+     "Sixteen entrants, fifteen eliminated, and one bracket sheet with a blank at the bottom."
+    ],
+    [
+     "say",
+     "arthur",
+     "Who's the last seed?"
+    ],
+    [
+     "say",
+     "frank",
+     "Me, apparently. There's a rule that the shop owner closes it out. Nobody's read it in nine years."
+    ],
+    [
+     "say",
+     "beatrice",
+     "I read it. It's in the footnotes. In very small print."
+    ],
+    [
+     "say",
+     "frank",
+     "I've been taking notes since your first wave. I'd like it to be fair."
+    ],
+    [
+     "say",
+     "arthur",
+     "Is it fair?"
+    ],
+    [
+     "say",
+     "frank",
+     "...Whatever you decide, decide it with the shutters open."
+    ],
+    [
+     "out",
+     "arthur"
+    ],
+    [
+     "out",
+     "beatrice"
+    ]
+   ]
+  },
+  "150": {
+   "title": "The Ledger",
+   "kind": "door",
+   "summary": "Arc one closes. On the counter lie the badge, the fine print, the chart, the tender notice and the diagram, all of which the player laid out themselves. Frank asks what to do with it, and the scene ends on the question. Nothing is resolved; the shop door is still open and the next arc continues from here.",
+   "withheld": "Any answer. Who is behind the trust, what placement means, and what happens next stay open for arc two.",
+   "hint_level": "6",
+   "note": "What do we do with it?",
+   "requires": null,
+   "max_seconds": 40,
+   "window": true,
+   "steps": [
+    [
+     "in",
+     "frank",
+     0.3
+    ],
+    [
+     "in",
+     "beatrice",
+     0.62
+    ],
+    [
+     "in",
+     "arthur",
+     0.86
+    ],
+    [
+     "say",
+     "frank",
+     "Badge. Fine print. A chart. A tender notice. A diagram with arrows. You laid them out. I didn't."
+    ],
+    [
+     "say",
+     "beatrice",
+     "It's all in the notebook. Page four. It all loops."
+    ],
+    [
+     "say",
+     "arthur",
+     "My father says it's nothing. My father has been wrong about the sky."
+    ],
+    [
+     "say",
+     "frank",
+     "Now you know what I knew."
+    ],
+    [
+     "say",
+     "frank",
+     "What do we do with it?"
+    ]
+   ]
+  }
+ }
+}
