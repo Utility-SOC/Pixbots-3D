@@ -42,3 +42,6 @@ Makers send sales reps to the shop at waves 90 and 120. A rep is friendly and po
 
 ## Vehicles carry spaceship vibes
 Tanks, APCs, helicopters and fighters wear hull kits with ship cues: plated hull ribs, engine nacelles and glow strips, canopy domes, antenna masts, hull numbers in a ship-registry font, panel lines. A tank reads like a landing craft; a helicopter like a dropship; a fighter like a starfighter. See `docs/VEHICLES.md`.
+
+## Gambler line
+A dice-and-slots bot style (dice fall into the battlefield and grant tabletop-style bonuses; slot reels with matches) is proposed as Keeneye Sensing's deco casino side. See `docs/DICE_BOTS.md`.
