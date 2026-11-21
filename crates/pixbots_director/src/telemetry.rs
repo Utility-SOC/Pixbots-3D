@@ -29,6 +29,8 @@ pub struct WaveTelemetry {
     pub taken: f32,
     pub player_ehp: f32,
     pub ticks: u32,
+    /// The player was destroyed in this wave (the wave did not end in a clear).
+    pub died: bool,
     pub enemies: Vec<EnemyRecord>,
 }
 
