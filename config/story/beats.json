@@ -324,11 +324,11 @@
    "tier": "mini",
    "channel": "rep",
    "title": "The Rep",
-   "summary": "A maker's sales rep visits with a gift box of free tiles and a very smooth manner. They ask which builds you favour, and mention 'we already know' before correcting to 'we're always listening'.",
+   "summary": "A maker's rep visits Frank. Friendly by default (a gift box of free tiles, a smooth manner); if the maker's tiles are not on his shelves, or he sold out and 'didn't buy enough', the eyes go flat and the politeness turns cold: one of the darkest things that clearly shows on screen, with nothing violent shown. They ask which builds you favour and mention 'we already know' before correcting to 'we're always listening'. Scenes: rep_menace_not_stocked.json, rep_menace_sold_out.json.",
    "hint_level": 4,
-   "withheld": "What the rep is collecting for.",
+   "withheld": "What the rep is collecting for, and what happens to a shelf that is not kept.",
    "lines": [
-    "Love what you're doing with the hex layouts. We're always listening."
+    "Love what you're doing with the hex layouts. We're always listening. A shelf is a promise, Frank."
    ],
    "max_seconds": 10
   },
@@ -398,7 +398,7 @@
    "tier": "mini",
    "channel": "rep",
    "title": "Fewer Chairs",
-   "summary": "A different maker's rep stands among stacked stools and says the league has 'moved some pilots to the next programme'. The seat that was Silas's is empty. Frank repaints his bell a plain grey.",
+   "summary": "A different maker's rep stands among stacked stools and says the league has 'moved some pilots to the next programme'. If Frank's shelf for them is bare or sold out, the same flat eyes and the same polite menace. The seat that was Silas's is empty. Frank repaints his bell a plain grey.",
    "hint_level": 5,
    "withheld": "Where the kids went.",
    "lines": [

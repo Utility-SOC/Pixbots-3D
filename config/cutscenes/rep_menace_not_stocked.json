@@ -1,0 +1,148 @@
+{
+ "_comment": "Menace A: the rep's tile is not on Frank's shelves. Cold-eyed reps; no weapons, no shouting, nothing on screen that is violent. The threat is the politeness and what the shelf 'promises'. Used at a maker's first visit when Frank does not stock them.",
+ "background": {
+  "scene": "shop"
+ },
+ "actors": {
+  "frank": {
+   "scale": 5,
+   "placeholder_color": "#4d8bd4"
+  },
+  "rep": {
+   "scale": 5,
+   "figure": "rep:aegis:cold",
+   "placeholder_color": "#101018"
+  }
+ },
+ "steps": [
+  {
+   "cmd": "shot",
+   "name": "window"
+  },
+  {
+   "cmd": "wait",
+   "duration": 2.0
+  },
+  {
+   "cmd": "shot",
+   "name": "two"
+  },
+  {
+   "cmd": "enter",
+   "actor": "frank",
+   "from": [
+    -0.08,
+    0.62
+   ],
+   "to": [
+    0.3,
+    0.62
+   ],
+   "duration": 1.0
+  },
+  {
+   "cmd": "enter",
+   "actor": "rep",
+   "from": [
+    1.1,
+    0.5
+   ],
+   "to": [
+    0.68,
+    0.5
+   ],
+   "duration": 1.4
+  },
+  {
+   "cmd": "say",
+   "actor": "rep",
+   "name": "Rep",
+   "text": "Frank! Lovely shop. Lovely shelves. Where's Aegis?",
+   "auto": 3.5
+  },
+  {
+   "cmd": "shake",
+   "actor": "rep",
+   "duration": 0.15,
+   "strength": 1
+  },
+  {
+   "cmd": "say",
+   "actor": "frank",
+   "name": "Frank",
+   "text": "Nobody's been asking for the heavy plate. I stock what moves.",
+   "auto": 4.0
+  },
+  {
+   "cmd": "say",
+   "actor": "rep",
+   "name": "Rep",
+   "text": "Mm. A shelf is a promise, Frank. Ours is empty, so someone is breaking one.",
+   "auto": 4.5
+  },
+  {
+   "cmd": "shake",
+   "actor": "rep",
+   "duration": 0.15,
+   "strength": 1
+  },
+  {
+   "cmd": "say",
+   "actor": "rep",
+   "name": "Rep",
+   "text": "We'd hate for the shop to feel... unsupported. Lots of things fall over without a good frame.",
+   "auto": 5.0
+  },
+  {
+   "cmd": "shake",
+   "actor": "rep",
+   "duration": 0.15,
+   "strength": 1
+  },
+  {
+   "cmd": "say",
+   "actor": "frank",
+   "name": "Frank",
+   "text": "I'll order a case.",
+   "auto": 2.5
+  },
+  {
+   "cmd": "say",
+   "actor": "rep",
+   "name": "Rep",
+   "text": "Two. Friday. We'll be listening for the box.",
+   "auto": 3.5
+  },
+  {
+   "cmd": "shake",
+   "actor": "rep",
+   "duration": 0.15,
+   "strength": 1
+  },
+  {
+   "cmd": "exit",
+   "actor": "rep",
+   "to": [
+    1.1,
+    0.5
+   ],
+   "duration": 1.2
+  },
+  {
+   "cmd": "say",
+   "actor": "frank",
+   "name": "Frank",
+   "text": "...Put a little extra on the shelf this month. No reason.",
+   "auto": 3.5
+  },
+  {
+   "cmd": "exit",
+   "actor": "frank",
+   "to": [
+    -0.1,
+    0.62
+   ],
+   "duration": 0.9
+  }
+ ]
+}
