@@ -6,15 +6,18 @@
  "actors": {
   "hrothgar": {
    "scale": 5.8,
-   "placeholder_color": "#6a2a8a"
+   "placeholder_color": "#6a2a8a",
+   "figure": "kid:hrothgar"
   },
   "dan": {
    "scale": 5.4,
-   "placeholder_color": "#8a8a8a"
+   "placeholder_color": "#8a8a8a",
+   "figure": "kid:dan"
   },
   "evan": {
    "scale": 5.2,
-   "placeholder_color": "#d8d8e0"
+   "placeholder_color": "#d8d8e0",
+   "figure": "kid:evan"
   },
   "frank": {
    "scale": 5,
@@ -32,18 +35,18 @@
   },
   {
    "cmd": "shot",
-   "name": "two"
+   "name": "wide"
   },
   {
    "cmd": "enter",
    "actor": "hrothgar",
    "from": [
     -0.1,
-    0.62
+    0.8
    ],
    "to": [
     0.18,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -52,11 +55,11 @@
    "actor": "dan",
    "from": [
     -0.1,
-    0.62
+    0.8
    ],
    "to": [
     0.42,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -65,11 +68,11 @@
    "actor": "evan",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.7,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -140,7 +143,7 @@
    "actor": "evan",
    "to": [
     1.1,
-    0.62
+    0.8
    ],
    "duration": 0.9
   }

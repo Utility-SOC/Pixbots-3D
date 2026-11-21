@@ -9,112 +9,146 @@
   "silas": {
    "name": "Silas",
    "colour": "#4a4a52",
-   "scale": 4.6
+   "scale": 4.6,
+   "figure": "kid:silas"
   },
   "arthur": {
    "name": "Arthur",
    "colour": "#d4af37",
-   "scale": 5
+   "scale": 5,
+   "figure": "kid:arthur"
   },
   "beatrice": {
    "name": "Beatrice",
    "colour": "#2aa6a0",
-   "scale": 4.8
+   "scale": 4.8,
+   "figure": "kid:beatrice"
   },
   "grog": {
    "name": "Grog",
    "colour": "#a0522d",
-   "scale": 6.2
+   "scale": 6.2,
+   "figure": "kid:grog"
   },
   "leo": {
    "name": "Leo",
    "colour": "#6b4fa0",
-   "scale": 4.8
+   "scale": 4.8,
+   "figure": "kid:leo"
   },
   "luna": {
    "name": "Luna",
    "colour": "#9b6fd0",
-   "scale": 4.8
+   "scale": 4.8,
+   "figure": "kid:luna"
   },
   "zane": {
    "name": "Zane",
    "colour": "#f0d020",
-   "scale": 4.4
+   "scale": 4.4,
+   "figure": "kid:zane"
   },
   "chloe": {
    "name": "Chloe",
    "colour": "#5fb85f",
-   "scale": 4.6
+   "scale": 4.6,
+   "figure": "kid:chloe"
   },
   "vance": {
    "name": "Vance",
    "colour": "#7a8a9a",
-   "scale": 5.6
+   "scale": 5.6,
+   "figure": "kid:vance"
   },
   "maya": {
    "name": "Maya",
    "colour": "#c04060",
-   "scale": 4.6
+   "scale": 4.6,
+   "figure": "kid:maya"
   },
   "declan": {
    "name": "Declan",
    "colour": "#3050a0",
-   "scale": 4.8
+   "scale": 4.8,
+   "figure": "kid:declan"
   },
   "jin": {
    "name": "Jin",
    "colour": "#c02020",
-   "scale": 4.6
+   "scale": 4.6,
+   "figure": "kid:jin"
   },
   "sammy": {
    "name": "Sammy",
    "colour": "#8a6a40",
-   "scale": 4.4
+   "scale": 4.4,
+   "figure": "kid:sammy"
   },
   "rex": {
    "name": "Rex",
    "colour": "#e8883a",
-   "scale": 4.8
+   "scale": 4.8,
+   "figure": "kid:rex"
   },
   "hrothgar": {
    "name": "Hrothgar",
    "colour": "#6a2a8a",
-   "scale": 5.8
+   "scale": 5.8,
+   "figure": "kid:hrothgar"
   },
   "dan": {
    "name": "Dan",
    "colour": "#8a8a8a",
-   "scale": 5.4
+   "scale": 5.4,
+   "figure": "kid:dan"
   },
   "evan": {
    "name": "Evan",
    "colour": "#d8d8e0",
-   "scale": 5.2
+   "scale": 5.2,
+   "figure": "kid:evan"
   },
   "parent_a": {
    "name": "Parent",
    "colour": "#c9b8a0",
-   "scale": 6.4
+   "scale": 6.4,
+   "figure": "kid:parent_a"
   },
   "parent_b": {
    "name": "Parent",
    "colour": "#a8b8c8",
-   "scale": 6.4
+   "scale": 6.4,
+   "figure": "kid:parent_b"
   },
   "inspector_a": {
    "name": "Inspector",
    "colour": "#15151c",
-   "scale": 6.6
+   "scale": 6.6,
+   "figure": "kid:inspector_a"
   },
   "inspector_b": {
    "name": "Inspector",
    "colour": "#1c1c26",
-   "scale": 6.6
+   "scale": 6.6,
+   "figure": "kid:inspector_b"
+  },
+  "rudy": {
+   "name": "Rudy",
+   "colour": "#d0501f",
+   "scale": 5,
+   "figure": "kid:rudy"
+  },
+  "professor": {
+   "name": "Professor P.",
+   "colour": "#e8e8e8",
+   "scale": 5.2,
+   "figure": "kid:professor"
   },
   "trainer": {
    "name": "Trainer",
    "colour": "#30b0c0",
-   "scale": 4.2
+   "scale": 4.2,
+   "figure": "kid:trainer"
   },
   "tom": {
    "name": "Major Tom",
@@ -124,7 +158,8 @@
   "radio": {
    "name": "Radio",
    "colour": "#8a8a90",
-   "scale": 2.8
+   "scale": 2.8,
+   "figure": "kid:radio"
   },
   "rep_prime": {
    "name": "Rep",
@@ -798,38 +833,43 @@
   "55": {
    "title": "Standings",
    "kind": "bracket",
-   "summary": "The radio reads the league standings with the eight makers as if they were football clubs, and Zane, Maya and Chloe argue over seeds in the qualifier bracket. Maya notices every pilot's bot wears a maker's colours; Chloe wants to know which side the new pilot is on.",
+   "summary": "The radio reads the league standings with the eight makers as if they were football clubs. Zane, Maya and Chloe argue over seeds in the qualifier bracket, and the creepy twins Leo and Luna note, together, that they are in the same half again. Maya notices every pilot's bot wears a maker's colours; Chloe wants to know which side the new pilot is on.",
    "withheld": "Why the makers are a league.",
    "hint_level": "3",
    "note": "The radio reads the standings with the eight makers as clubs.",
    "requires": null,
-   "max_seconds": 36,
+   "max_seconds": 40,
    "window": false,
    "steps": [
     [
      "in",
      "zane",
-     0.18
+     0.12
     ],
     [
      "in",
-     "maya",
+     "leo",
+     0.3
+    ],
+    [
+     "in",
+     "luna",
      0.42
     ],
     [
      "in",
+     "maya",
+     0.6
+    ],
+    [
+     "in",
      "chloe",
-     0.66
+     0.78
     ],
     [
      "in",
      "radio",
-     0.92
-    ],
-    [
-     "in",
-     "frank",
-     0.1
+     0.95
     ],
     [
      "say",
@@ -848,6 +888,16 @@
     ],
     [
      "say",
+     "leo",
+     "We are in the same half of the bracket."
+    ],
+    [
+     "say",
+     "luna",
+     "We always are."
+    ],
+    [
+     "say",
      "chloe",
      "I'll draw the bracket in swarms. Twelve drones a side."
     ],
@@ -863,13 +913,13 @@
     ],
     [
      "say",
-     "chloe",
-     "The long side, I'd say."
+     "luna",
+     "The side with the long shadow."
     ],
     [
      "say",
-     "frank",
-     "Fix the sheet to a wall, not a rumour. Standings change by the hour."
+     "leo",
+     "They won't even see us coming."
     ],
     [
      "out",
@@ -1229,7 +1279,7 @@
   "105": {
    "title": "Tender Notice",
    "kind": "bracket",
-   "summary": "The radio reads a Concordat procurement notice seeking 'adaptive systems for unattended operations' while Maya, Declan and Jin look at the quarter-final draw. Nobody connects the two; Jin offers a mint on getting close to Maya.",
+   "summary": "The radio reads a Concordat procurement notice seeking 'adaptive systems for unattended operations' while Rudy, Professor P., Maya, Declan and Jin look at the quarter-final draw. Nobody connects the two; Professor P. says somebody wants the experiment without the observer, and Jin offers a mint on getting close to Maya.",
    "withheld": "Unattended operations of what.",
    "hint_level": "5",
    "note": "A procurement notice on the radio: adaptive systems for unattended operations.",
@@ -1239,28 +1289,33 @@
    "steps": [
     [
      "in",
+     "rudy",
+     0.08
+    ],
+    [
+     "in",
+     "professor",
+     0.26
+    ],
+    [
+     "in",
      "maya",
-     0.2
+     0.44
     ],
     [
      "in",
      "declan",
-     0.45
+     0.62
     ],
     [
      "in",
      "jin",
-     0.7
+     0.8
     ],
     [
      "in",
      "radio",
-     0.92
-    ],
-    [
-     "in",
-     "frank",
-     0.08
+     0.96
     ],
     [
      "say",
@@ -1271,6 +1326,16 @@
      "say",
      "declan",
      "Unattended. Sounds like a vending machine job."
+    ],
+    [
+     "say",
+     "professor",
+     "Adaptive and unattended. Fascinating. Somebody wants the experiment without the observer."
+    ],
+    [
+     "say",
+     "rudy",
+     "Unattended is how my core melted. Limiters are for cowards."
     ],
     [
      "say",
@@ -1294,8 +1359,8 @@
     ],
     [
      "say",
-     "frank",
-     "Quarter-final's the first round with a trophy. Nobody break the trophy."
+     "professor",
+     "The quarter-final is the first round with a trophy. Do mind the trophy."
     ],
     [
      "out",

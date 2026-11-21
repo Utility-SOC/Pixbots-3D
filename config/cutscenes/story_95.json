@@ -10,11 +10,13 @@
   },
   "parent_a": {
    "scale": 6.4,
-   "placeholder_color": "#c9b8a0"
+   "placeholder_color": "#c9b8a0",
+   "figure": "kid:parent_a"
   },
   "sammy": {
    "scale": 4.4,
-   "placeholder_color": "#8a6a40"
+   "placeholder_color": "#8a6a40",
+   "figure": "kid:sammy"
   }
  },
  "steps": [
@@ -28,7 +30,7 @@
   },
   {
    "cmd": "shot",
-   "name": "two"
+   "name": "wide"
   },
   {
    "cmd": "enter",
@@ -48,11 +50,11 @@
    "actor": "parent_a",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.6,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -61,11 +63,11 @@
    "actor": "sammy",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.86,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -123,7 +125,7 @@
    "actor": "parent_a",
    "to": [
     1.1,
-    0.62
+    0.8
    ],
    "duration": 0.9
   }
