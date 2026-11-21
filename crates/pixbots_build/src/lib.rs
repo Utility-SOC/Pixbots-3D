@@ -13,6 +13,7 @@ pub mod load;
 pub mod mesh;
 pub mod roll;
 pub mod shots;
+pub mod stock;
 pub mod save;
 pub mod shapes;
 pub mod story;

@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--editor] [--learn] [--packets] [--kit MAKER] [--enemy-kit MAKER] [--mute] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--cat-play SECONDS] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--editor] [--learn] [--packets] [--kit MAKER] [--enemy-kit MAKER] [--mute] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--cat-play SECONDS] [--shelves] [--stock farsight=0.2,aegis=1] [--stock-wave N] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -14,6 +14,7 @@ mod hud;
 mod scenery;
 mod renderer;
 mod reps;
+mod shelves;
 mod stats;
 mod terrain_art;
 mod ticker;
@@ -113,6 +114,10 @@ struct Args {
     cat_skip: f32,
     /// Debug: the cat has just killed enemy 1 and has been playing with it for this many seconds (for screenshots).
     cat_play: Option<f32>,
+    /// Show the vendors' stocked bays on the shop walls (needs a shop room); `--stock` forces levels, `--stock-wave` looks at another wave.
+    shelves: bool,
+    stock: Option<String>,
+    stock_wave: Option<u32>,
     /// Difficulty tier (easy|medium|spicy-medium|hard|spicy-hard|why; spicy = enemy tiles one rarity higher) and the cap on enemy hit point growth (1 = off; the default game is unchanged).
     difficulty: pixbots_sim::Difficulty,
     hp_cap: f32,
@@ -154,7 +159,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, cat_angry: false, editor: false, learn: false, auto_waves: false, packets: false, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, cat_angry: false, editor: false, learn: false, auto_waves: false, packets: false, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: false, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -251,6 +256,12 @@ fn parse_args() -> Args {
             "--look" => a.look = it.next().as_deref().and_then(pixbots_build::shapes::parse_look).unwrap_or(pixbots_build::Look::Plain),
             "--garage-u" => a.garage_u = it.next().and_then(|v| v.parse().ok()),
             "--theme" => a.theme = it.next().as_deref().and_then(scenery::Theme::parse).unwrap_or_default(),
+            "--shelves" => a.shelves = true,
+            "--stock" => {
+                a.shelves = true;
+                a.stock = it.next();
+            }
+            "--stock-wave" => a.stock_wave = it.next().and_then(|v| v.parse().ok()),
             "--room" => a.room = it.next().as_deref().and_then(scenery::Room::parse).unwrap_or_default(),
             "--map" => a.map_l = it.next().is_some_and(|m| m.eq_ignore_ascii_case("l")),
             "--enemies" => a.enemies = it.next().and_then(|x| x.parse().ok()).unwrap_or(1),
@@ -455,6 +466,8 @@ struct App {
     story: Option<(pixbots_build::story::StoryData, pixbots_build::story::StoryState)>,
     /// The wave the world looks like (window sky, shutters): the last cleared wave, or --story-at.
     story_wave: u32,
+    /// How full each maker's bay of shop shelves is (`pixbots_build::stock`), and the wave the shelves are drawn at.
+    stock: pixbots_build::stock::Stock,
     ticker_wave: u32,
     cat_shown: bool,
     cat_seen: bool,
@@ -487,6 +500,15 @@ impl App {
         let warmup = args.warmup;
         let build = resolve_build(args.build.as_deref());
         let (story_enabled, story_at) = (args.story, args.story_at);
+        let stock = {
+            let mut st = pixbots_build::stock::Stock::new(1);
+            if let Some(spec) = &args.stock {
+                if let Err(e) = st.force_from(spec) {
+                    eprintln!("[stock] {e}");
+                }
+            }
+            st
+        };
         let start_garage = args.start_garage;
         let packets = args.packets;
         let script = match &args.garage_script {
@@ -694,6 +716,7 @@ impl App {
             frank_phase: None,
             story: load_story(story_enabled),
             story_wave: story_at,
+            stock,
             ticker_wave: u32::MAX,
             cat_shown: false,
             cat_seen: false,
@@ -943,6 +966,15 @@ impl App {
     /// Keep one GPU mesh per bot in the snapshot: add new bots, reset when a bot is rebuilt or repaired, and rebuild any mesh whose cubes
     /// were destroyed since the last frame (destroyed cubes vanish and expose the ones behind).
     /// The shop window's look for the current story wave (act one's pale day when the story is off).
+    /// The stock level of each maker's bay of shelves at the current wave, or None when the bays are off (`--shelves`).
+    fn shop_levels(&self) -> Option<[f32; 7]> {
+        if !self.args.shelves {
+            return None;
+        }
+        let wave = self.args.stock_wave.or_else(|| self.last_snap.as_ref().map(|s| s.game.wave)).unwrap_or(1).max(1);
+        Some(self.stock.levels(wave))
+    }
+
     fn window_sky(&self) -> scenery::WindowSky {
         match &self.story {
             Some((d, _)) => {
@@ -979,6 +1011,21 @@ impl App {
             }
             pixbots_build::story::Delivery::Note(beat, text) => {
                 println!("[story] wave {}: {} ({})", beat.wave, beat.title, beat.channel);
+                // a maker's rep visit (with the shop shelves on): the scene follows how full his bay is, and the visit fills it
+                if self.args.shelves && beat.channel == "rep" {
+                    if let Some((maker, scene)) = self.stock.deliver_rep(beat.wave) {
+                        println!("[story] the rep from maker {maker} found his bay as {scene:?}; the visit fills it");
+                        if let Some(file) = scene.file() {
+                            match std::fs::read_to_string(file).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
+                                Ok(sc) => {
+                                    self.cutscene = Some(pixbots_build::cutscene::Player::new(sc));
+                                    return true;
+                                }
+                                Err(e) => eprintln!("[story] {file}: {e}"),
+                            }
+                        }
+                    }
+                }
                 self.frank_note = Some((text, 0.0, None));
                 false
             }
@@ -1405,6 +1452,7 @@ impl App {
         }
         if let Some(g) = &self.gl {
             g.scene.set_packet_mode(self.args.packets);
+            g.scene.set_shelves(self.shop_levels());
             g.scene.set_lineup(self.args.lineup, self.args.orbit);
             let hostile = self.last_snap.as_ref().and_then(|s| s.cat).is_some_and(|c| c.phase == pixbots_sim::cat::Phase::Hostile);
             g.scene.set_subtitle(match (&self.subtitle, hostile) {
