@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--no-editor] [--no-learn] [--no-packets] [--kit MAKER] [--enemy-kit MAKER] [--mute] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--cat-play SECONDS] [--shelves|--no-shelves] [--stock farsight=0.2,aegis=1] [--stock-wave N] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--no-editor] [--no-learn] [--packets] [--kit MAKER] [--enemy-kit MAKER] [--mute] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--cat-play SECONDS] [--shelves|--no-shelves] [--stock farsight=0.2,aegis=1] [--stock-wave N] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -101,7 +101,7 @@ struct Args {
     /// Debug: start every wave as soon as the garage is ready (for headless runs of many waves).
     auto_waves: bool,
     /// Packet-driven weapons: every weapon mount fires the shot its energy makes (damage, element), holding fire sends weak shots while a charge meter
-    /// fills, a full meter sends a full-damage shot; enemies fight the same way. On by default; `--no-packets` brings back the four hand-made weapons.
+    /// fills, a full meter sends a full-damage shot; enemies fight the same way. OFF by default again (it replaces the four weapons and keys 1-4, and has had no balance pass); `--packets` turns it on.
     packets: bool,
     /// Debug: draw one character full-length at the player's spot (0 Frank, 1 to 7 the makers' reps in wall-ad order, 8 Major Tom, 9 Tom provoked, `all` for everyone in a row) for screenshots.
     lineup: Option<usize>,
@@ -163,7 +163,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: false, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -350,11 +350,8 @@ fn ai_for(name: &str) -> pixbots_sim::AiParams {
 
 /// The enemy roster: G's stock builds, each a different cube bot (mesh from its build, body, muzzles, mobility, AI).
 /// A chassis dressed in the named body kit, if any.
-fn kitted(c: pixbots_build::Chassis, kit: &Option<String>) -> pixbots_build::Chassis {
-    match kit {
-        Some(k) => c.with_kit(k),
-        None => c,
-    }
+fn kitted(c: pixbots_build::Chassis, kit: &pixbots_build::kit::KitSet) -> pixbots_build::Chassis {
+    c.with_kits(*kit)
 }
 
 fn load_enemies(rarity_bonus: u8, packets: bool) -> (Vec<pixbots_build::Build>, Vec<pixbots_sim::EnemyTemplate>) {
@@ -445,7 +442,7 @@ struct App {
     /// Intact enemy meshes by (kind, mesh mode): every enemy of a kind shares one build, so a wave spawning twelve of them does not mesh twelve times.
     mesh_cache: std::collections::HashMap<(u16, u8), Vec<pixbots_build::PartMesh>>,
     /// The body kit worn by the player's bot: `--kit`, else what the garage picker (K) saved last time.
-    kit_pick: Option<String>,
+    kit_pick: pixbots_build::kit::KitSet,
     show_stats: bool,
     // sim + transport (single-player = local host)
     server: LocalServer,
@@ -521,7 +518,7 @@ impl App {
             st
         };
         let start_garage = args.start_garage;
-        let start_kit = args.kit.clone().or_else(load_kit);
+        let start_kit = args.kit.as_deref().map(pixbots_build::kit::KitSet::parse).unwrap_or_else(load_kit);
         let packets = args.packets;
         let script = match &args.garage_script {
             Some(t) => garage::parse_script(t).unwrap_or_else(|e| {
@@ -628,7 +625,7 @@ impl App {
         // Mesh every enemy kind now, while the garage is open, so the first wave never stalls on it.
         let mut warm_cache = std::collections::HashMap::new();
         for (i, b) in enemy_builds.iter().enumerate() {
-            warm_cache.insert((i as u16 + 1, pixbots_build::MeshMode::Fold as u8), pixbots_build::build_meshes(b, &kitted(pixbots_build::Chassis::standard(), &args.enemy_kit), pixbots_build::MeshMode::Fold));
+            warm_cache.insert((i as u16 + 1, pixbots_build::MeshMode::Fold as u8), pixbots_build::build_meshes(b, &kitted(pixbots_build::Chassis::standard(), &pixbots_build::kit::KitSet::parse(args.enemy_kit.as_deref().unwrap_or(""))), pixbots_build::MeshMode::Fold));
         }
         let game_enabled = !templates.is_empty();
         let world = {
@@ -873,14 +870,20 @@ impl App {
         Some((info.slot, info.hex))
     }
 
-    /// The garage's K key: the next body kit for the player's bot (none, then each maker's), saved for next time, the bot's meshes rebuilt.
-    fn next_kit(&mut self) {
-        self.kit_pick = pixbots_build::kit::next_kit(self.kit_pick.as_deref()).map(str::to_string);
-        save_kit(self.kit_pick.as_deref());
+    /// The garage's K key (the part under the cursor) and L key (every part): the next body kit, saved for next time, the bot's meshes rebuilt. Every piece
+    /// of every kit can be mixed with any other: hover the left arm, press K until it wears the kit you want, then hover the head and do the same.
+    fn next_kit(&mut self, all: bool) {
+        let slot = if all { None } else { self.garage_target().map(|(slot, _)| slot as usize - 1) };
+        self.step_kit(slot);
+    }
+
+    fn step_kit(&mut self, slot: Option<usize>) {
+        self.kit_pick.cycle(slot);
+        save_kit(&self.kit_pick);
         for v in self.views.iter_mut().filter(|v| v.kind == 0) {
             v.dirty = true;
         }
-        let name = self.kit_pick.as_deref().and_then(pixbots_build::kit::by_id).map_or("NO KIT".to_string(), |k| k.maker.to_string());
+        let name = self.kit_pick.describe();
         println!("[kit] {name}");
         if let Some(s) = self.session.as_mut() {
             s.message = Some((format!("body kit: {name}"), 0.0));
@@ -896,8 +899,8 @@ impl App {
             }
             return;
         }
-        if a == garage::GarageAction::Kit {
-            self.next_kit();
+        if matches!(a, garage::GarageAction::Kit | garage::GarageAction::KitAll) {
+            self.next_kit(a == garage::GarageAction::KitAll);
             return;
         }
         let target = self.garage_target();
@@ -925,7 +928,9 @@ impl App {
                             eprintln!("[garage] script: no {name} (rarity {rarity}) in the haul");
                         }
                     }
-                    garage::Step::Act(garage::GarageAction::Kit, _) => self.next_kit(),
+                    garage::Step::KitSlot(i) => self.step_kit(Some(i)),
+                    garage::Step::Act(garage::GarageAction::Kit, _) => self.next_kit(true),
+                    garage::Step::Act(garage::GarageAction::KitAll, _) => self.next_kit(true),
                     garage::Step::Act(a, t) => {
                         if let Some(s) = self.session.as_mut() {
                             s.apply(a, t, self.world.haul_mut());
@@ -1107,7 +1112,7 @@ impl App {
             }
         }
         let player_chassis = kitted(pixbots_build::Chassis::shaped(&self.args.shape, self.args.look), &self.kit_pick);
-        let enemy_chassis = kitted(pixbots_build::Chassis::standard(), &self.args.enemy_kit);
+        let enemy_chassis = kitted(pixbots_build::Chassis::standard(), &pixbots_build::kit::KitSet::parse(self.args.enemy_kit.as_deref().unwrap_or("")));
         let Some(g) = self.gl.as_ref() else { return };
         for v in self.views.iter_mut().filter(|v| v.dirty) {
             let chassis = if v.kind == 0 { player_chassis.clone() } else { enemy_chassis.clone() };
@@ -1989,25 +1994,21 @@ mod tests {
     }
 }
 
-/// The body kit the player picked last time (`<data>/kit.txt`), if it is still a known kit.
-fn load_kit() -> Option<String> {
-    let dir = warroom::data_dir()?;
-    let t = std::fs::read_to_string(dir.join("kit.txt")).ok()?;
-    pixbots_build::kit::by_id(t.trim()).map(|k| k.id.to_string())
+/// The body kits the player picked last time (`<data>/kit.txt`, in `KitSet::encode` form).
+fn load_kit() -> pixbots_build::kit::KitSet {
+    let Some(dir) = warroom::data_dir() else { return Default::default() };
+    std::fs::read_to_string(dir.join("kit.txt")).map(|t| pixbots_build::kit::KitSet::parse(&t)).unwrap_or_default()
 }
 
-/// Remember the picked body kit (none removes the file). Failures are ignored: it is only a preference.
-fn save_kit(kit: Option<&str>) {
+/// Remember the picked kits (none removes the file). Failures are ignored: it is only a preference.
+fn save_kit(kit: &pixbots_build::kit::KitSet) {
     let Some(dir) = warroom::data_dir() else { return };
     let path = dir.join("kit.txt");
-    match kit {
-        Some(k) => {
-            let _ = std::fs::create_dir_all(&dir);
-            let _ = std::fs::write(path, k);
-        }
-        None => {
-            let _ = std::fs::remove_file(path);
-        }
+    if kit.is_bare() {
+        let _ = std::fs::remove_file(path);
+    } else {
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(path, kit.encode());
     }
 }
 

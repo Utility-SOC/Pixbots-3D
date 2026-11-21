@@ -134,7 +134,13 @@ pub fn look_id(l: Look) -> &'static str {
 impl Chassis {
     /// This chassis dressed in a maker's body kit (an unknown id leaves it bare).
     pub fn with_kit(mut self, id: &str) -> Chassis {
-        self.style.kit = crate::kit::by_id(id).map(|k| k.id);
+        self.style.kits = crate::kit::KitSet::all(id);
+        self
+    }
+
+    /// This chassis with a kit per body slot (see `kit::KitSet`).
+    pub fn with_kits(mut self, kits: crate::kit::KitSet) -> Chassis {
+        self.style.kits = kits;
         self
     }
 
