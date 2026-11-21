@@ -22,6 +22,11 @@
    "scale": 5,
    "placeholder_color": "#d4af37",
    "figure": "kid:arthur"
+  },
+  "band": {
+   "scale": 5,
+   "placeholder_color": "#c01a22",
+   "figure": "kid:band"
   }
  },
  "steps": [
@@ -45,7 +50,7 @@
     0.62
    ],
    "to": [
-    0.28,
+    0.2,
     0.62
    ],
    "duration": 1.0
@@ -54,11 +59,11 @@
    "cmd": "enter",
    "actor": "parent_a",
    "from": [
-    1.1,
+    -0.1,
     0.8
    ],
    "to": [
-    0.52,
+    0.4,
     0.8
    ],
    "duration": 1.0
@@ -71,7 +76,7 @@
     0.8
    ],
    "to": [
-    0.74,
+    0.58,
     0.8
    ],
    "duration": 1.0
@@ -84,7 +89,20 @@
     0.8
    ],
    "to": [
-    0.92,
+    0.76,
+    0.8
+   ],
+   "duration": 1.0
+  },
+  {
+   "cmd": "enter",
+   "actor": "band",
+   "from": [
+    1.1,
+    0.8
+   ],
+   "to": [
+    0.94,
     0.8
    ],
    "duration": 1.0
@@ -126,6 +144,13 @@
   },
   {
    "cmd": "say",
+   "actor": "band",
+   "name": "Band Kid",
+   "text": "The pep band is warmed up for the finals! Ska-ba-da-doo!",
+   "auto": 3.1
+  },
+  {
+   "cmd": "say",
    "actor": "parent_a",
    "name": "Parent",
    "text": "They keep asking whether they can go home after.",
@@ -142,7 +167,7 @@
    "cmd": "exit",
    "actor": "parent_a",
    "to": [
-    1.1,
+    -0.1,
     0.8
    ],
    "duration": 0.9
