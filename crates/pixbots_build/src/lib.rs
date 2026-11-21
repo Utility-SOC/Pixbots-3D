@@ -7,6 +7,7 @@ pub mod cutscene;
 pub mod editor;
 pub mod flow;
 pub mod form;
+pub mod kit;
 pub mod frank;
 pub mod load;
 pub mod mesh;
