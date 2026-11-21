@@ -23,8 +23,10 @@ pub enum GarageAction {
     Redo,
     Flow,
     Save,
-    /// Cycle the body kit (handled by the app: the choice is saved and the bot's meshes are rebuilt).
+    /// Cycle the body kit of the part under the cursor (handled by the app: the choice is saved and the bot's meshes are rebuilt).
     Kit,
+    /// Cycle one body kit for every part at once.
+    KitAll,
 }
 
 /// The garage's own key layer (checked before the drive bindings while the plates are flat).
@@ -45,6 +47,7 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
         KeyCode::KeyX => GarageAction::Redo,
         KeyCode::KeyS => GarageAction::Save,
         KeyCode::KeyK => GarageAction::Kit,
+        KeyCode::KeyL => GarageAction::KitAll,
         _ => return None,
     })
 }
@@ -168,7 +171,7 @@ impl Session {
                 }
             }
             GarageAction::Save => self.save_requested = true,
-            GarageAction::Kit => {} // the app handles this one (it owns the kit choice)
+            GarageAction::Kit | GarageAction::KitAll => {} // the app handles these (it owns the kit choice)
             GarageAction::Place => {
                 let Some(t) = target else { return self.say("point at a hex") };
                 let Some(item) = self.selected(haul) else { return self.say("the haul is empty (F4 grants tiles while testing)") };
@@ -308,7 +311,7 @@ impl Session {
                 "R TURN  T ELEMENT  1-6 FACES".into(),
                 "WHEEL OR BRACKET KEYS CHOOSE".into(),
                 "F ENERGY  Z UNDO  X REDO  S SAVE".into(),
-                "K BODY KIT".into(),
+                "K KIT FOR THIS PART  L KIT FOR ALL".into(),
             ],
             message: self.message.as_ref().map(|(m, _)| m.to_uppercase()),
             unsaved: self.unsaved,
@@ -432,6 +435,8 @@ pub enum Step {
     Select(String, u8),
     Act(GarageAction, Option<Target>),
     FlowOn(bool),
+    /// Step the body kit of one slot (the slot index; `kit torso`, `kit head`...).
+    KitSlot(usize),
 }
 
 /// `grant Amplifier 2 3; select Amplifier 2; place torso 1 -1; rotate torso 1 -1; face torso 0 0 3; flow on; undo`
@@ -460,7 +465,12 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
             "undo" => Step::Act(GarageAction::Undo, None),
             "redo" => Step::Act(GarageAction::Redo, None),
             "save" => Step::Act(GarageAction::Save, None),
-            "kit" => Step::Act(GarageAction::Kit, None),
+            "kit" => match w.get(1).and_then(|k| pixbots_build::kit::SLOT_KEYS.iter().position(|s| s == k)) {
+                Some(i) => Step::KitSlot(i),
+                None if w.len() > 1 => return Err(format!("unknown kit slot '{}'", w[1])),
+                None => Step::Act(GarageAction::Kit, None),
+            },
+            "kitall" => Step::Act(GarageAction::KitAll, None),
             "flow" => Step::FlowOn(w.get(1) != Some(&"off")),
             other => return Err(format!("unknown garage step '{other}'")),
         });

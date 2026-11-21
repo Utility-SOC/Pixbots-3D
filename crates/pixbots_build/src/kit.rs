@@ -349,6 +349,115 @@ pub fn next_kit(current: Option<&str>) -> Option<&'static str> {
     }
 }
 
+/// Which kit each body slot wears: every piece of every kit can be mixed and matched (Aegis arms, a Velocity torso, a Heartwood head...). Indexed by
+/// `BodySlot as usize - 1`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct KitSet {
+    pub slots: [Option<&'static str>; 8],
+}
+
+/// The short names the saved file and `--kit` use for each slot.
+pub const SLOT_KEYS: [&str; 8] = ["torso", "larm", "rarm", "lleg", "rleg", "head", "pack", "drone"];
+
+fn slot_key_index(k: &str) -> Option<usize> {
+    let k = k.trim().to_ascii_lowercase();
+    SLOT_KEYS.iter().position(|s| *s == k).or_else(|| match k.as_str() {
+        "arm" | "arms" => Some(1), // (handled as both arms in `parse`)
+        "leg" | "legs" => Some(3),
+        _ => None,
+    })
+}
+
+impl KitSet {
+    /// Every slot in one maker's kit (an unknown id leaves the bot bare).
+    pub fn all(id: &str) -> KitSet {
+        let k = by_id(id).map(|k| k.id);
+        KitSet { slots: [k; 8] }
+    }
+
+    pub fn is_bare(&self) -> bool {
+        self.slots.iter().all(|s| s.is_none())
+    }
+
+    /// `heartwood` (every slot), or `torso=aegis,head=velocity,arms=prime` (named slots; `arms` and `legs` mean both; unknown names and kits are ignored).
+    pub fn parse(text: &str) -> KitSet {
+        let text = text.trim();
+        if !text.contains('=') {
+            return KitSet::all(text);
+        }
+        let mut set = KitSet::default();
+        for part in text.split(',') {
+            let Some((slot, id)) = part.split_once('=') else { continue };
+            let kit = by_id(id).map(|k| k.id);
+            let key = slot.trim().to_ascii_lowercase();
+            match key.as_str() {
+                "arms" => (set.slots[1], set.slots[2]) = (kit, kit),
+                "legs" => (set.slots[3], set.slots[4]) = (kit, kit),
+                "all" => set.slots = [kit; 8],
+                _ => {
+                    if let Some(i) = slot_key_index(&key) {
+                        set.slots[i] = kit;
+                    }
+                }
+            }
+        }
+        set
+    }
+
+    /// The text `parse` reads back: the single id when every slot is the same, else the named slots that wear something. Empty when bare.
+    pub fn encode(&self) -> String {
+        if self.is_bare() {
+            return String::new();
+        }
+        if self.slots.iter().all(|s| *s == self.slots[0]) {
+            return self.slots[0].unwrap_or("").to_string();
+        }
+        SLOT_KEYS.iter().zip(&self.slots).filter_map(|(k, s)| s.map(|id| format!("{k}={id}"))).collect::<Vec<_>>().join(",")
+    }
+
+    /// Step one slot (`Some(i)`, the slot index) or every slot together (`None`, following the torso) to the next kit: none, then each maker, then none.
+    pub fn cycle(&mut self, slot: Option<usize>) {
+        match slot {
+            Some(i) if i < 8 => self.slots[i] = next_kit(self.slots[i]),
+            _ => {
+                let next = next_kit(self.slots[0]);
+                self.slots = [next; 8];
+            }
+        }
+    }
+
+    /// A short readable summary for the garage panel: one maker's name, or each slot that differs.
+    pub fn describe(&self) -> String {
+        if self.is_bare() {
+            return "NO KIT".to_string();
+        }
+        let name = |id: &str| by_id(id).map_or(id.to_string(), |k| k.maker.split_whitespace().next().unwrap_or("").to_uppercase());
+        if self.slots.iter().all(|s| *s == self.slots[0]) {
+            return self.slots[0].map_or("NO KIT".to_string(), name);
+        }
+        let label = ["TORSO", "L ARM", "R ARM", "L LEG", "R LEG", "HEAD", "PACK", "DRONE"];
+        label.iter().zip(&self.slots).filter_map(|(l, s)| s.map(|id| format!("{l} {}", name(id)))).collect::<Vec<_>>().join(", ")
+    }
+}
+
+/// Append each slot's pieces from the kit that slot wears. A kit's pieces are built once however many slots use it.
+pub fn apply_set(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx) {
+    let mut done: Vec<&'static str> = Vec::new();
+    for id in set.slots.iter().flatten() {
+        if done.contains(id) {
+            continue;
+        }
+        done.push(id);
+        let Some(kit) = by_id(id) else { continue };
+        let p = build_pieces(&kit, ctx);
+        for m in parts.iter_mut() {
+            if set.slots[m.slot as usize - 1] == Some(*id) {
+                m.verts.extend_from_slice(p.of(m.slot));
+            }
+        }
+    }
+}
+
 pub fn by_id(id: &str) -> Option<KitDef> {
     kits().into_iter().find(|k| k.id.eq_ignore_ascii_case(id.trim()))
 }
@@ -911,6 +1020,46 @@ mod tests {
         assert_eq!(next_kit(cur), None, "after the last kit, none again");
         assert_eq!(next_kit(Some("nonsense")), Some(kits()[0].id), "an unknown id starts over");
         assert_eq!(next_kit(Some(" HEARTWOOD ")), None);
+    }
+
+    #[test]
+    fn kit_sets_parse_encode_cycle_and_mix_pieces_per_slot() {
+        assert!(KitSet::parse("").is_bare() && KitSet::parse("nonsense").is_bare());
+        let all = KitSet::parse(" Heartwood ");
+        assert!(all.slots.iter().all(|s| *s == Some("heartwood")));
+        assert_eq!(all.encode(), "heartwood");
+        let mixed = KitSet::parse("torso=aegis,arms=velocity,head=heartwood,legs=bogus,wing=prime");
+        assert_eq!(mixed.slots[0], Some("aegis"));
+        assert_eq!((mixed.slots[1], mixed.slots[2]), (Some("velocity"), Some("velocity")));
+        assert_eq!(mixed.slots[5], Some("heartwood"));
+        assert_eq!((mixed.slots[3], mixed.slots[4], mixed.slots[6]), (None, None, None), "unknown kits and slots are ignored");
+        assert_eq!(KitSet::parse(&mixed.encode()), mixed, "it round-trips");
+        // cycling one slot leaves the others alone; cycling all follows the torso
+        let mut s = mixed;
+        s.cycle(Some(5));
+        assert_eq!(s.slots[5], None, "heartwood is last, so one more step is none");
+        assert_eq!(s.slots[0], Some("aegis"));
+        s.cycle(None);
+        assert!(s.slots.iter().all(|x| *x == Some("farsight")), "all slots to the kit after the torso's (aegis)");
+        assert!(mixed.describe().contains("TORSO AEGIS") && mixed.describe().contains("HEAD HEARTWOOD"));
+        assert_eq!(KitSet::default().describe(), "NO KIT");
+    }
+
+    #[test]
+    fn a_mixed_set_puts_each_slots_pieces_from_its_own_kit_and_only_those() {
+        let c = ctx();
+        let mut parts: Vec<PartMesh> = [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg]
+            .iter()
+            .map(|s| PartMesh { slot: *s, verts: Vec::new(), joints: None })
+            .collect();
+        let set = KitSet::parse("torso=aegis,head=heartwood");
+        apply_set(&mut parts, &set, &c);
+        let aegis = build_pieces(&by_id("aegis").unwrap(), &c);
+        let heart = build_pieces(&by_id("heartwood").unwrap(), &c);
+        let of = |s: BodySlot| parts.iter().find(|m| m.slot == s).unwrap().verts.len();
+        assert_eq!(of(BodySlot::Torso), aegis.of(BodySlot::Torso).len());
+        assert_eq!(of(BodySlot::Head), heart.of(BodySlot::Head).len());
+        assert_eq!(of(BodySlot::LeftArm) + of(BodySlot::RightLeg), 0, "slots without a kit stay bare");
     }
 
     #[test]

@@ -986,9 +986,9 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
         out.push(PartMesh { slot: part.slot, verts, joints });
     }
     // A maker's body kit: smooth decorative pieces fitted to the intact bot and appended to each slot's mesh (so they ride its animation).
-    if let Some(kit) = style.kit.and_then(crate::kit::by_id) {
+    if !style.kits.is_bare() {
         if let Some(ctx) = kit_ctx(build, &intact, ymin, shared.map(|(j, _)| j)) {
-            crate::kit::apply(&mut out, &kit, &ctx);
+            crate::kit::apply_set(&mut out, &style.kits, &ctx);
         }
     }
     out
