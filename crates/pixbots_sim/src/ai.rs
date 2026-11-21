@@ -52,7 +52,9 @@ pub fn nearest_enemy(mechs: &[MechState], me: usize) -> Option<usize> {
 }
 
 /// One tick of the enemy controller for bot `me`. `noise` is the current aim error (yaw, pitch) in radians, refreshed by the caller.
-pub fn command_for(mechs: &[MechState], me: usize, params: &AiParams, tick: u32, noise: (f32, f32), seq: u32) -> PlayerCommand {
+/// `nav` is a unit world direction (x, z) from the flow field when the straight line to the target is blocked: the legs then turn toward
+/// it instead of the target (the torso still aims at the target).
+pub fn command_for(mechs: &[MechState], me: usize, params: &AiParams, tick: u32, noise: (f32, f32), seq: u32, nav: Option<[f32; 2]>) -> PlayerCommand {
     let mut cmd = PlayerCommand { player: me as u8, seq, ..Default::default() };
     let Some(ti) = nearest_enemy(mechs, me) else { return cmd };
     let (m, t) = (mechs[me], mechs[ti]);
@@ -61,7 +63,8 @@ pub fn command_for(mechs: &[MechState], me: usize, params: &AiParams, tick: u32,
     let bearing = dx.atan2(-dz); // yaw convention: forward is (sin yaw, -cos yaw)
 
     // Legs turn toward the target; throttle holds the preferred range; strafe while holding it.
-    cmd.leg_turn = (wrap(bearing - m.leg_yaw) * 3.0).clamp(-1.0, 1.0).mul_add(127.0, 0.0) as i8;
+    let walk_bearing = nav.map_or(bearing, |d| d[0].atan2(-d[1]));
+    cmd.leg_turn = (wrap(walk_bearing - m.leg_yaw) * 3.0).clamp(-1.0, 1.0).mul_add(127.0, 0.0) as i8;
     let band = 15.0;
     cmd.throttle = if dist > params.preferred_range + band {
         127
@@ -118,9 +121,9 @@ mod tests {
     #[test]
     fn closes_in_when_far_backs_off_when_close_and_holds_in_between() {
         let p = AiParams::default();
-        let far = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -400.0, 0)], 0, &p, 0, (0.0, 0.0), 1);
-        let near = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -30.0, 0)], 0, &p, 0, (0.0, 0.0), 1);
-        let mid = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -120.0, 0)], 0, &p, 0, (0.0, 0.0), 1);
+        let far = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -400.0, 0)], 0, &p, 0, (0.0, 0.0), 1, None);
+        let near = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -30.0, 0)], 0, &p, 0, (0.0, 0.0), 1, None);
+        let mid = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -120.0, 0)], 0, &p, 0, (0.0, 0.0), 1, None);
         assert!(far.throttle > 0 && near.throttle < 0 && mid.throttle == 0);
     }
 
@@ -130,10 +133,10 @@ mod tests {
         let mut facing = mech(0.0, 0.0, 1); // yaw 0 faces -z
         facing.torso_yaw = 0.0;
         let target = mech(0.0, -100.0, 0);
-        assert!(command_for(&[facing, target], 0, &p, 0, (0.0, 0.0), 1).buttons & BTN_FIRE_1 != 0);
+        assert!(command_for(&[facing, target], 0, &p, 0, (0.0, 0.0), 1, None).buttons & BTN_FIRE_1 != 0);
         facing.torso_yaw = 2.0; // turned away
-        assert!(command_for(&[facing, target], 0, &p, 0, (0.0, 0.0), 1).buttons & BTN_FIRE_1 == 0);
+        assert!(command_for(&[facing, target], 0, &p, 0, (0.0, 0.0), 1, None).buttons & BTN_FIRE_1 == 0);
         facing.torso_yaw = 0.0;
-        assert!(command_for(&[facing, mech(0.0, -5000.0, 0)], 0, &p, 0, (0.0, 0.0), 1).buttons & BTN_FIRE_1 == 0, "out of range");
+        assert!(command_for(&[facing, mech(0.0, -5000.0, 0)], 0, &p, 0, (0.0, 0.0), 1, None).buttons & BTN_FIRE_1 == 0, "out of range");
     }
 }
