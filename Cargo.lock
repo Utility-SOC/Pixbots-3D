@@ -1033,6 +1033,7 @@ dependencies = [
  "glutin-winit",
  "pixbots3d_core",
  "pixbots_build",
+ "pixbots_director",
  "pixbots_sim",
  "winit",
 ]

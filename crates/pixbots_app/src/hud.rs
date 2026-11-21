@@ -296,6 +296,8 @@ pub struct HudFrame {
     pub inspector: Option<(String, String)>,
     /// The garage editor's panel (the haul, the energy summary, the keys).
     pub garage_panel: Option<crate::garage::Panel>,
+    /// The War Room, drawn over everything else in the garage.
+    pub warroom: Option<crate::warroom::WarRoomHud>,
     pub garage_cross: Option<[f32; 2]>,
     /// A sticky note from Frank: (text, opacity 0..1).
     pub note: Option<(String, f32)>,
@@ -684,6 +686,62 @@ impl Hud {
             if let Some(m) = note {
                 let mut b = Batch::new(w, h);
                 b.text(px + 14.0, y, 12.0, &m, 1.0);
+                self.flush(gl, &b, with(acc, 0.98));
+            }
+        }
+        if let Some(wr) = &f.warroom {
+            let (pw, px, py) = ((w - 80.0).min(860.0), ((w - 860.0) * 0.5).max(40.0), 60.0);
+            let shown = 14usize;
+            let sel = wr.rows.iter().position(|r| r.2).unwrap_or(0);
+            let first = sel.saturating_sub(shown - 1).min(wr.rows.len().saturating_sub(shown));
+            let rows: Vec<&(String, u8, bool)> = wr.rows.iter().skip(first).take(shown).collect();
+            let ph = 24.0 + 30.0 + rows.len().max(1) as f32 * 20.0 + 16.0 + wr.detail.len() as f32 * 17.0 + 16.0 + 18.0 + 28.0;
+            let mut back = Batch::new(w, h);
+            back.rect(px, py, pw, ph);
+            self.flush(gl, &back, [0.04, 0.05, 0.10, 0.94]);
+            let mut head = Batch::new(w, h);
+            head.text(px + 16.0, py + 14.0, 15.0, "WAR ROOM", 1.5);
+            self.flush(gl, &head, with(acc, 0.98));
+            let mut tx = px + 160.0;
+            for (i, name) in crate::warroom::TABS.iter().enumerate() {
+                let label = format!("{} {}", i + 1, name);
+                let mut b = Batch::new(w, h);
+                b.text(tx, py + 16.0, if i == wr.tab { 13.0 } else { 11.0 }, &label, 1.0);
+                self.flush(gl, &b, if i == wr.tab { with(acc, 0.98) } else { with(sec, 0.6) });
+                tx += Batch::text_width(&label, 13.0) + 30.0;
+            }
+            let mut y = py + 54.0;
+            for (text, tone, selected) in rows {
+                if *selected {
+                    let mut hl = Batch::new(w, h);
+                    hl.rect(px + 8.0, y - 3.0, pw - 16.0, 19.0);
+                    self.flush(gl, &hl, [1.0, 1.0, 1.0, 0.10]);
+                }
+                let c = match tone {
+                    1 => [0.45, 0.95, 0.55, 0.95],
+                    2 => [1.0, 0.50, 0.40, 0.95],
+                    3 => [0.62, 0.68, 0.78, 0.8],
+                    _ => [0.88, 0.93, 1.0, 0.95],
+                };
+                let mut b = Batch::new(w, h);
+                b.text(px + 18.0, y, 12.0, text, 1.0);
+                self.flush(gl, &b, c);
+                y += 20.0;
+            }
+            y += 14.0;
+            for line in &wr.detail {
+                let mut b = Batch::new(w, h);
+                b.text(px + 18.0, y, 10.0, line, 1.0);
+                self.flush(gl, &b, [0.78, 0.86, 0.96, 0.85]);
+                y += 17.0;
+            }
+            y += 14.0;
+            let mut hint = Batch::new(w, h);
+            hint.text(px + 18.0, y, 10.0, &wr.hints, 1.0);
+            self.flush(gl, &hint, with(sec, 0.65));
+            if let Some(m) = &wr.message {
+                let mut b = Batch::new(w, h);
+                b.text(px + 18.0, y + 22.0, 11.0, m, 1.0);
                 self.flush(gl, &b, with(acc, 0.98));
             }
         }

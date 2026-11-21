@@ -1,13 +1,14 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--editor] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty casual|normal|hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--editor] [--learn] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty casual|normal|hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
 mod actions;
 mod effects;
 mod garage;
+mod warroom;
 mod hud;
 mod scenery;
 mod renderer;
@@ -87,6 +88,12 @@ struct Args {
     cat_now: bool,
     /// The garage editor: place, lift, turn and configure tiles from the haul, with the energy view (garage.rs).
     editor: bool,
+    /// The War Room: waves are planned by the director from what it has learned about you (learned.json), and V opens it in the garage.
+    learn: bool,
+    /// Debug: start every wave as soon as the garage is ready (for headless runs of many waves).
+    auto_waves: bool,
+    /// Open the War Room on this tab (1-3) at start, for screenshots.
+    warroom_tab: Option<usize>,
     /// A garage script (see garage.rs) run once at start, for screenshots and tests. Implies --editor.
     garage_script: Option<String>,
     cat_skip: f32,
@@ -131,7 +138,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, editor: false, garage_script: None, cat_skip: 0.0, difficulty: pixbots_sim::Difficulty::Normal, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, editor: false, learn: false, auto_waves: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, difficulty: pixbots_sim::Difficulty::Normal, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -144,6 +151,13 @@ fn parse_args() -> Args {
             "--build" => a.build = it.next(),
             "--garage" => a.start_garage = true,
             "--editor" => a.editor = true,
+            "--learn" => a.learn = true,
+            "--auto-waves" => a.auto_waves = true,
+            "--warroom-tab" => {
+                a.warroom_tab = it.next().and_then(|v| v.parse::<usize>().ok()).map(|t| t.clamp(1, 3) - 1);
+                a.learn = true;
+                a.start_garage = true;
+            }
             "--garage-script" => {
                 a.garage_script = it.next();
                 a.editor = true;
@@ -409,6 +423,9 @@ struct App {
     debug_grants: Vec<pixbots_sim::LootDrop>,
     /// The garage editor session (None unless --editor), the script still to run, and the screen position of the haul wheel.
     session: Option<garage::Session>,
+    /// The War Room (None unless --learn) and whether the next wave already has its plan.
+    warroom: Option<warroom::WarRoom>,
+    plan_armed: bool,
     script: Vec<garage::Step>,
     shot_fbo: Option<glow::Framebuffer>,
     shot_fbo_size: (u32, u32),
@@ -429,6 +446,22 @@ impl App {
                 std::process::exit(2)
             }),
             None => Vec::new(),
+        };
+        let warroom = if args.learn {
+            let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+            let w = warroom::WarRoom::new(pixbots_director::Director::default_path(), seed);
+            if let Some(n) = &w.load_note {
+                eprintln!("[warroom] {n}");
+            }
+            let mut w = w;
+            if let Some(t) = args.warroom_tab {
+                w.open = true;
+                w.tab = t;
+            }
+            println!("[warroom] learning on: {} waves seen, pressure {:.2}, doctrine {}", w.director.waves_seen, w.director.model.pressure, w.director.active);
+            Some(w)
+        } else {
+            None
         };
         let session = if args.editor { build.clone().map(garage::Session::new) } else { None };
         let start_orbit = args.orbit;
@@ -608,6 +641,8 @@ impl App {
             debug_sel: (0, 2),
             debug_grants: Vec::new(),
             session,
+            warroom,
+            plan_armed: false,
             script,
             run_time: 0.0,
             shot_fbo: None,
@@ -619,7 +654,8 @@ impl App {
 
     /// Enter, or the test option `--wave` which starts wave 1 by itself.
     fn confirm_bits(&self) -> u32 {
-        let auto = self.args.wave && self.last_snap.as_ref().map(|s| s.game.phase == pixbots_sim::Phase::Ready).unwrap_or(true);
+        let auto = (self.args.wave && self.last_snap.as_ref().map(|s| s.game.phase == pixbots_sim::Phase::Ready).unwrap_or(true))
+            || (self.args.auto_waves && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting).unwrap_or(true) && self.run_time > 1.0);
         if self.held.held(Action::Confirm) || auto {
             pixbots_sim::command::BTN_CONFIRM
         } else {
@@ -629,7 +665,41 @@ impl App {
 
     /// The editor takes the keys and clicks: only with --editor, only once the plates lie flat.
     fn editing(&self) -> bool {
-        self.session.is_some() && self.garage_u >= 0.98 && self.in_garage() && self.cutscene.is_none()
+        self.session.is_some() && self.garage_u >= 0.98 && self.in_garage() && self.cutscene.is_none() && !self.warroom.as_ref().is_some_and(|w| w.open)
+    }
+
+    /// Names for the enemy kinds (the stock builds carry no display name, so fall back to their file names, in the order they load).
+    fn enemy_names(&self) -> Vec<String> {
+        const STOCK: [&str; 5] = ["assassin", "gunner", "pyro", "ranger", "warden"];
+        self.enemy_builds.iter().enumerate().map(|(i, b)| if b.name.is_empty() { STOCK.get(i).map_or(String::new(), |s| s.to_string()) } else { b.name.clone() }).collect()
+    }
+
+    /// The War Room is open over the garage: it owns the keys.
+    fn warroom_open(&self) -> bool {
+        self.warroom.as_ref().is_some_and(|w| w.open) && self.garage_u >= 0.98 && self.in_garage() && self.cutscene.is_none()
+    }
+
+    /// Between waves: learn from the wave that just ended and plan the next one. Runs on the frame path only when a wave has just finished,
+    /// and costs well under a millisecond (it never runs inside the tick).
+    fn learn_frame(&mut self, dt: f32) {
+        let Some(wr) = self.warroom.as_mut() else { return };
+        wr.tick(dt);
+        if let Some(tel) = self.world.take_telemetry() {
+            println!("{}", wr.after_wave(&tel));
+            self.plan_armed = false;
+        }
+        // the world is the source of truth (the client's snapshot can lag a frame behind the tick that ended the wave)
+        let (phase, wave) = (self.world.director().phase, self.world.director().wave);
+        if phase == pixbots_sim::Phase::Fighting {
+            self.plan_armed = false;
+        } else if !self.plan_armed {
+            let next = if phase == pixbots_sim::Phase::GameOver { 1 } else { wave + 1 };
+            let base = if self.args.enemies > 0 { self.args.enemies } else { self.args.difficulty.enemies_in_wave(next) };
+            let plan = wr.plan_for(next, base, pixbots_sim::MAX_ENEMIES, &self.world.director().templates);
+            println!("[warroom] wave {next}: {}", plan.squads.iter().map(|s| format!("{}x type {} {}", s.count, s.template + 1, s.tactic.name().to_lowercase())).collect::<Vec<_>>().join(", "));
+            self.world.set_wave_plan(if plan.squads.is_empty() { None } else { Some(plan) });
+            self.plan_armed = true;
+        }
     }
 
     /// The hex under the garage cursor, as (part, hex).
@@ -1195,6 +1265,7 @@ impl App {
 
         let snap = self.last_snap.clone();
 
+        self.learn_frame(dt.as_secs_f32());
         self.sync_views();
         self.garage_editor_frame(dt.as_secs_f32());
         self.sync_views();
@@ -1211,6 +1282,8 @@ impl App {
                 }
             }
             let flat = self.garage_u >= 0.98 && self.cutscene.is_none();
+            let names = self.enemy_names();
+            g.scene.set_warroom(self.warroom.as_ref().filter(|w| w.open && flat).map(|w| w.hud(&names)));
             match self.session.as_ref() {
                 Some(s) if flat => g.scene.set_garage_editor(s.tints(roll), Some(s.panel(self.world.haul()))),
                 _ => g.scene.set_garage_editor(Vec::new(), None),
@@ -1386,6 +1459,19 @@ impl ApplicationHandler for App {
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
+                    if event.state == ElementState::Pressed && !event.repeat && code == winit::keyboard::KeyCode::KeyV && self.warroom.is_some() && self.garage_u >= 0.98 && self.in_garage() && self.cutscene.is_none() && !self.warroom_open() {
+                        if let Some(w) = self.warroom.as_mut() {
+                            w.open = true;
+                        }
+                        return;
+                    }
+                    if event.state == ElementState::Pressed && self.warroom_open() {
+                        let names = self.enemy_names();
+                        let ours = self.warroom.as_mut().is_some_and(|w| w.key(code, &names));
+                        if ours {
+                            return;
+                        }
+                    }
                     if event.state == ElementState::Pressed && self.editing() {
                         if let Some(ga) = garage::key_action(code) {
                             if !event.repeat {

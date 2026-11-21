@@ -2,7 +2,8 @@
 # Serious validation. Needs a display for the GL steps. Exit status = number of failed steps.
 #   1 build, 2 unit and integration tests (incl. the per-family stuck-enemy soak), 3 perf gate (determinism hash + tick time),
 #   4 story data, 5 GL smoke per terrain family (renders, no GL error, image not blank), 6 frame time per family (12 enemies firing),
-#   7 garage editor (a scripted edit session runs, saves and reloads; the panel draws).
+#   7 garage editor (a scripted edit session runs, saves and reloads; the panel draws),
+#   8 War Room (a learning run plans and learns, learned.json saves and reloads, the panel draws, a broken file is kept aside).
 # Usage: tools/validate.sh [--quick]   (--quick skips steps 5 and 6)
 cd "$(dirname "$0")/.." || exit 1
 fail=0
@@ -46,5 +47,19 @@ saved=$(ls -t "$home_save"/*.json 2>/dev/null | head -1)
 [ -n "$saved" ] && target/release/pixbots --build "$saved" --garage --garage-u 1 --shot /tmp/validate_shots/reload.ppm --warmup 5 2>&1 | grep -q "err=0" && ok "saved loadout reloads" || bad "saved loadout does not reload ($saved)"
 # and a bare --build name finds the edited copy first (the default launch is unchanged when nothing was saved)
 target/release/pixbots --build full_auto --garage --garage-u 1 --shot /tmp/validate_shots/byname.ppm --warmup 5 2>&1 | grep -q "err=0" && ok "bare name resolves with a saved copy present" || bad "bare name with a saved copy"
+unset PIXBOTS3D_DATA
+step "8 War Room (learn, plan, save, reload, panel)"
+export PIXBOTS3D_DATA=/tmp/validate_learn; rm -rf "$PIXBOTS3D_DATA"
+r=$(timeout 100 target/release/pixbots --learn --auto-waves --fire --enemies 0 --seconds 40 --no-vsync --warmup 10 2>&1)
+echo "$r" | grep -q "learned: dominance" && echo "$r" | grep -qE "\[warroom\] wave [0-9]+: [0-9]+x type" && ok "waves planned and learned from" || bad "learning run: $(echo "$r" | grep -E "warroom|error|panick" | head -3)"
+waves=$(python3 -I -c "import json;d=json.load(open('$PIXBOTS3D_DATA/learned.json'));assert d['version']==1 and d['waves_seen']>=1 and 0<=d['model']['pressure']<=4;print(d['waves_seen'])" 2>/dev/null)
+[ -n "$waves" ] && ok "learned.json saved ($waves waves, valid)" || bad "learned.json missing or invalid"
+r=$(timeout 60 target/release/pixbots --warroom-tab 1 --garage-u 1 --warmup 5 --shot /tmp/validate_shots/warroom.ppm 2>&1)
+echo "$r" | grep -q "waves seen" && ok "a second launch reads it back" || bad "reload: $(echo "$r" | grep warroom | head -2)"
+sd=$(convert /tmp/validate_shots/warroom.ppm -crop 860x300+253+60 -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
+awk "BEGIN{exit !($sd > 0.05)}" && ok "War Room panel drawn (stddev $sd)" || bad "War Room panel blank (stddev $sd)"
+# a broken learned.json must be set aside, never overwritten
+echo "not json" > "$PIXBOTS3D_DATA/learned.json"
+timeout 60 target/release/pixbots --learn --garage --garage-u 1 --warmup 5 --shot /tmp/validate_shots/warroom_bad.ppm 2>&1 | grep -q "could not be read" && [ -f "$PIXBOTS3D_DATA/learned.json.bad" ] && ok "a broken learned.json is kept aside" || bad "broken learned.json handling"
 unset PIXBOTS3D_DATA
 echo; echo "validate: $fail failed"; exit $fail

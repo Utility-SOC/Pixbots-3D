@@ -9,6 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 pixbots_sim = { path = "../pixbots_sim" }
+pixbots_director = { path = "../pixbots_director" }
 pixbots_build = { path = "../pixbots_build" }
 pixbots3d_core = { path = "../pixbots3d_core" }
 # Version pins from docs/RESEARCH.md: egui 0.37 needs glow 0.17 and winit 0.30, so do not float these.

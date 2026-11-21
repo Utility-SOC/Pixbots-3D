@@ -862,6 +862,7 @@ impl World {
                 }
                 if self.mechs[0].dead {
                     self.director.phase = Phase::GameOver;
+                    self.tel.died = true;
                     self.tel.ticks = self.tick - self.tel_start;
                     self.tel_ready = true;
                 } else if self.mechs.len() > 1 && self.enemies_left() == 0 {

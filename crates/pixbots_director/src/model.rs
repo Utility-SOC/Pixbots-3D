@@ -112,7 +112,8 @@ impl PlayerModel {
             self.slow_damage = self.recent_damage;
             self.slow_kills = self.recent_kills;
         }
-        self.last_dominance = (1.0 - t.taken / t.player_ehp.max(1.0)).clamp(0.0, 1.0);
+        // dying is the opposite of dominating, however little damage the numbers show (a core hit ends a run long before the hit points do)
+        self.last_dominance = if t.died { 0.0 } else { (1.0 - t.taken / t.player_ehp.max(1.0)).clamp(0.0, 1.0) };
         if !shifted {
             if self.last_dominance > 0.6 {
                 self.pressure += 0.05 + 0.25 * (self.last_dominance - 0.6) / 0.4;
@@ -180,6 +181,17 @@ mod tests {
             m.end_wave(&wave([200.0, 0.0, 0.0, 0.0], [5, 0, 0, 0], 0.0));
         }
         assert!(m.pressure <= MAX_PRESSURE);
+    }
+
+    #[test]
+    fn dying_counts_as_losing_whatever_the_damage_numbers_say() {
+        let mut m = PlayerModel::default();
+        m.pressure = 2.0;
+        let mut t = wave([200.0, 0.0, 0.0, 0.0], [5, 0, 0, 0], 20.0);
+        t.died = true;
+        let u = m.end_wave(&t);
+        assert_eq!(u.dominance, 0.0);
+        assert!(m.pressure < 2.0, "pressure eases after a death: {}", m.pressure);
     }
 
     #[test]
