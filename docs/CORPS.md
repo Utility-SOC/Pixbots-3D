@@ -2,15 +2,18 @@
 
 The seven are G's existing sponsor brands (`Pixbots-G/scripts/core/BrandRegistry.gd`): their tile specialism stays as G has it. Added here: a chassis look and a front. You pick one at the start for your starter bot's look and a signature tile; wave 125 turns the same choice into a formal contract. All seven trace back to the same loop of holding trusts (fiction only).
 
-| Maker | G specialism | Chassis look (archetype) | Colours and motif | Front / hint |
+| Maker | G specialism | Bot look (the body kit; **decided 2026-11-21**, built: `docs/BODYKITS.md`) | Colours and motif | Front / hint |
 |---|---|---|---|---|
-| Aegis Dynamics | defensive | **storybook knights (decided 2026-11-21; Knights of Justice-style cartoon armour, broadly)**: layered gold-trimmed pauldrons, a plumed closed helm, a heater shield, long legs. Built: `--shape aegis`. (The earlier tactical-contractor idea is dropped for the chassis; its hazard stencils and hex grid can live on the wall ads.) | silver-blue, royal blue, gold; hexagon grid | "A Meridian Holdings company" |
-| Velocity Works | mobility | western mecha: angular, big shoulder launchers, long strides | hazard orange and steel; chevrons | Lowell and Vance Logistics owns 30% |
-| Farsight Optics | sniper | real-robot mecha: white, blue and red, a visor and a head fin, slim | white and blue with red accent; concentric rings | sells lenses to the Concordat |
-| Shadow Systems | cloak | **high fantasy**: robes, staffs, hats and pauldrons of bark and bone; wizards and treants (see below) | violet, moss green and bone; diagonal stripes | a "foundation" for youth sport |
-| Keeneye Sensing | sensors | retro-futurist deco: round, brass trim, scanner dishes | green and brass; dot arrays | "a division of" something that has none |
-| Prime Circuits | efficiency | industrial and civil engineering: rivets, boxy, safety yellow | gold and charcoal; circuit lines | Frank's old employer (telemetry division) |
-| Gridwork Distribution | power | **magitech** (with a super-robot heroic stance): rune-etched plates, floating shards, ley-line conduits, glowing crest | red, white and gold with cyan rune glow; cross-hatch | a utility on paper |
+| Aegis Dynamics | defensive | heavy armour panels, shields, heavy pauldrons (storybook knight plate, Knights of Justice-style cartoon armour broadly) | silver, royal blue, gold; hexagon grid | "A Meridian Holdings company" |
+| Velocity Works | mobility | a sleek anime mecha: faired chest, blade-crest helm, swept wing pauldrons, back thrusters | white, orange, graphite; chevrons | Lowell and Vance Logistics owns 30% |
+| Farsight Optics | sniper | lithe and sleek with big optics and sleek limb kits, MARPAT-style digital camouflage | camo greens and tans, white, cyan lens, red accent; concentric rings | sells lenses to the Concordat |
+| Shadow Systems | cloak | **art deco**: stepped ziggurat shoulders, a sunburst fan, fluting, gold rings (the earlier fantasy look moved out; see the eighth-maker proposal) | black, violet, gold; diagonal stripes | a "foundation" for youth sport |
+| Keeneye Sensing | sensors | **AWACS parts**: rotodome on a pylon, radar nose, sensor pods, wing fairings (the dice and gambler line stays here) | ivory, brass, green; dot arrays | "a division of" something that has none |
+| Prime Circuits | efficiency | **construction equipment**: yellow, utilitarian, safety rails, roll cage and beacon, hydraulic rams, a bucket, hazard stripes | safety yellow, charcoal, steel; circuit lines | Frank's old employer (telemetry division) |
+| Gridwork Distribution | power | **the wall of a TNG holodeck**: glossy black panels with a glowing amber grid, very sleek lines | black, amber grid, red, white; cross-hatch | a utility on paper |
+| *(proposed)* Heartwood Biologics | regrowth | fantasy nature: elves and ents, bark plates, leaf crests, root legs; **Regrowth tiles that heal neighbouring hexes** | moss, bark, leaf green, warm amber eyes | a "conservation trust" |
+
+**Reps are understated, bots are dramatic.** A rep is a tidy salesperson with the maker's logo colour and pattern on his tie, a maker-style pair of glasses, a pocket square and lopsided hair, and only subtle nods to the maker's aesthetic (`WORLD_STYLE.md`). The drama is in the bots: kits are smooth, rounded, decorative shells (not cubes, not voxels) that let players give their bots visual variety.
 
 ## Rules
 - A look is a bundle of fairings and a body kit on the same hex-driven mech (the garage rules, shapes and hit boxes do not change).

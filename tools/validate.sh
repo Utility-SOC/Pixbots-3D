@@ -6,6 +6,7 @@
 #   9 packets (the packet fight renders with a charge meter; spicy enemies hit harder; all six tiers parse),
 #   10 Major Tom provoked (a hostile cat swats),
 #   11 characters (the reps, Frank and Major Tom render on the plain stage and as cutscene actors),
+#   12 body kits (all seven render on the bot, an unknown name is harmless, a fight with kitted bots renders),
 #   8 War Room (a learning run plans and learns, learned.json saves and reloads, the panel draws, a broken file is kept aside).
 # Usage: tools/validate.sh [--quick]   (--quick skips steps 5 and 6)
 cd "$(dirname "$0")/.." || exit 1
@@ -87,4 +88,13 @@ for k in 0 1 2 3 4 5 6 7 8 9; do
   if echo "$r" | grep -q "err=0" && awk "BEGIN{exit !($sd > 0.03)}"; then ok "character $k renders (stddev $sd)"; else bad "character $k ($r, stddev $sd)"; fi
 done
 timeout 60 target/release/pixbots --cutscene config/cutscenes/reps_lineup.json --cutscene-at 2 --shot /tmp/validate_shots/reps_scene.ppm --warmup 5 --mute 2>&1 | grep -q "err=0" && ok "the reps work as cutscene actors" || bad "reps lineup cutscene"
+step "12 body kits (one per maker, smooth shells over the voxel bot)"
+for k in aegis farsight velocity keeneye prime shadow gridwork; do
+  r=$(timeout 60 target/release/pixbots --kit $k --garage --garage-u 0 --orbit 3.7 --shot /tmp/validate_shots/kit_$k.ppm --warmup 6 --seconds 2 --mute 2>&1 | grep "\[shot\]" | tail -1)
+  sd=$(convert /tmp/validate_shots/kit_$k.ppm -crop 420x320+473+120 -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
+  if echo "$r" | grep -q "err=0" && awk "BEGIN{exit !($sd > 0.05)}"; then ok "kit $k renders (stddev $sd)"; else bad "kit $k ($r, stddev $sd)"; fi
+done
+timeout 60 target/release/pixbots --kit nosuchkit --garage --garage-u 0 --shot /tmp/validate_shots/kit_none.ppm --warmup 4 --seconds 2 --mute 2>&1 | grep -q "err=0" && ok "an unknown kit name leaves the bot bare, no crash" || bad "unknown kit name"
+r=$(timeout 90 target/release/pixbots --kit prime --enemy-kit aegis --wave --fire --enemies 6 --shot /tmp/validate_shots/kit_fight.ppm --seconds 5 --warmup 200 --mute 2>&1 | grep "\[shot\]" | tail -1)
+echo "$r" | grep -q "err=0" && ok "a kitted fight renders" || bad "kitted fight ($r)"
 echo; echo "validate: $fail failed"; exit $fail

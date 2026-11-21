@@ -40,6 +40,8 @@ pub struct Style {
     pub pauldron: i32,
     /// A heater shield on the left arm: a plate of armour outboard of the upper arm, rimmed and bossed in the accent colour.
     pub shield: bool,
+    /// A decorative smooth body kit (`kit::by_id`), drawn over the voxel bot. None = the bare bot.
+    pub kit: Option<&'static str>,
     pub head: HeadKind,
     pub palette: Palette,
     pub look: Look,
@@ -87,7 +89,7 @@ impl Palette {
 
 impl Style {
     pub fn standard() -> Style {
-        Style { hip_rise: 1, torso_core: 1, fill_limbs: true, shoulder_top: true, chest: true, pelvis: true, leg_stretch: 2, stance: 0, pauldron: 0, shield: false, head: HeadKind::Plain, palette: Palette::STEEL, look: Look::Plain }
+        Style { hip_rise: 1, torso_core: 1, fill_limbs: true, shoulder_top: true, chest: true, pelvis: true, leg_stretch: 2, stance: 0, pauldron: 0, shield: false, kit: None, head: HeadKind::Plain, palette: Palette::STEEL, look: Look::Plain }
     }
 }
 
