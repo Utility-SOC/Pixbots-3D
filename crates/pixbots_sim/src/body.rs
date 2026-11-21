@@ -197,6 +197,11 @@ impl Body {
         self.alive
     }
 
+    /// Total hit points when whole.
+    pub fn max_hp(&self) -> f32 {
+        self.hp_max
+    }
+
     /// Remaining hit points as a fraction of the original total (the player's "core integrity" gauge).
     pub fn integrity(&self) -> f32 {
         if self.hp_max > 0.0 {
