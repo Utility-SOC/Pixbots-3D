@@ -1559,7 +1559,7 @@ impl Renderer {
                     gl.scissor(vx, vy, iw as i32, ih as i32);
                     gl.viewport(vx, vy, iw as i32, ih as i32);
                 }
-                self.draw_scene(gl, &ivp, eye, bots, first_person, matches!(view_mode, View::Garage { .. }), snap, fx, &snap.map.rects);
+                self.draw_scene(gl, &ivp, eye, bots, true, matches!(view_mode, View::Garage { .. }), snap, fx, &snap.map.rects);
                 unsafe {
                     gl.disable(glow::SCISSOR_TEST);
                     gl.viewport(0, 0, size.0 as i32, size.1 as i32);
