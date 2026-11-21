@@ -41,6 +41,8 @@ pub struct ShotPreview {
     pub elem: u8,
     /// Shots per second at full strength.
     pub rate: f32,
+    /// The packet's composition (each synergy's share of its energy, 0..=255), for drawing the shot.
+    pub mix: [u8; 10],
 }
 
 /// The nuclear synergy: fire and explosion in one packet, each at least this share of its energy. (G's ten synergies are fixed in its shared core, which this
@@ -51,6 +53,18 @@ pub const NUCLEAR_SHARE: f64 = 0.3;
 pub fn is_nuclear(syn: &[f64]) -> bool {
     let total: f64 = syn.iter().sum();
     total > 0.0 && syn.get(1).copied().unwrap_or(0.0) >= total * NUCLEAR_SHARE && syn.get(6).copied().unwrap_or(0.0) >= total * NUCLEAR_SHARE
+}
+
+/// Each synergy's share of a packet's energy as 0..=255 (all zero for an empty packet).
+pub fn mix_of(syn: &[f64]) -> [u8; 10] {
+    let total: f64 = syn.iter().take(10).sum();
+    let mut out = [0u8; 10];
+    if total > 0.0 {
+        for (k, v) in syn.iter().take(10).enumerate() {
+            out[k] = ((v / total) * 255.0).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+    out
 }
 
 /// Which projectile an element throws at this damage.
@@ -105,7 +119,7 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     let damage = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * DAMAGE_PER_ENERGY).min(MAX_SHOT_DAMAGE);
     let interval = mount_interval(damage);
     Some((
-        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) }, elem, rate: (1.0 / interval) as f32 },
+        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) }, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn) },
         entry_angle(o.part, o.entry_dir),
     ))
 }
@@ -122,7 +136,7 @@ pub fn mount_specs(build: &Build, chassis: &Chassis, flow: &BuildFlow) -> Vec<Mo
     for mm in weapon_muzzles(build, chassis) {
         let Some(o) = flow.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == mm.slot && o.coord == mm.coord) else { continue };
         let Some((p, angle)) = preview_for(build, o) else { continue };
-        out.push(MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32 });
+        out.push(MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix });
     }
     out
 }
