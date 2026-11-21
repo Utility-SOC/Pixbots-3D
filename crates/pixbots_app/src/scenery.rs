@@ -1079,7 +1079,6 @@ pub fn build_shop_counter_set_sky(sky: &WindowSky) -> Mesh {
     m.v.extend(sh.v);
     m.place([0.0; 3], 0.0);
     // posters
-    poster(&mut m, [-134.0, 80.0, -87.0], 26.0, 38.0, 3);
     poster(&mut m, [150.0, 84.0, -87.0], 24.0, 34.0, 4);
     // neon signs (emissive)
     m.cuboid([-110.0, 112.0, -88.0], [64.0, 9.0, 1.5], glow([1.0, 0.3, 0.28]));

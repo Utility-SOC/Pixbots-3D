@@ -209,6 +209,38 @@ impl StoryState {
     }
 }
 
+/// What to show for a delivered beat.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Delivery {
+    /// A short cinematic: the beat and the cutscene JSON to play.
+    Cinematic(Beat, String),
+    /// A sticky note: the beat and the text.
+    Note(Beat, String),
+}
+
+/// The player is leaving the garage: take the next queued beat and decide how to show it. A slip beat gets one of Frank's slips appended
+/// (one per act, in order). Notes are at most 150 characters.
+pub fn deliver(state: &mut StoryState, data: &StoryData) -> Option<Delivery> {
+    let mut beat = state.on_leave_garage(data)?;
+    if beat.slip && !data.slips.is_empty() {
+        let act = data.act_for(beat.wave).map_or(1, |a| a.id) as usize;
+        beat.lines.push(data.slips[(act - 1) % data.slips.len()].clone());
+    }
+    Some(match beat.tier {
+        Tier::Full => {
+            let json = scene_json(&beat);
+            Delivery::Cinematic(beat, json)
+        }
+        Tier::Mini => {
+            let text: String = match beat.lines.first() {
+                Some(l) => format!("{}: {}", beat.title, l),
+                None => beat.summary.clone(),
+            };
+            Delivery::Note(beat, text.chars().take(150).collect())
+        }
+    })
+}
+
 /// Seconds a generated scene looks at the window before cutting to the counter.
 pub const WINDOW_SECONDS: f32 = 2.5;
 
@@ -347,6 +379,44 @@ mod tests {
         assert_eq!(d.act_for(150).unwrap().id, 6);
         assert_eq!(d.act_for(1).unwrap().id, 1);
         assert_eq!(d.act_for(999).unwrap().id, 6, "past 150 stays in the last act until arc two");
+    }
+
+    #[test]
+    fn delivery_picks_the_right_form_adds_slips_and_keeps_notes_short() {
+        let d = real();
+        let mut s = StoryState::new();
+        s.on_wave_cleared(&d, 25);
+        // wave 25 is a full cinematic with a slip: it plays first and carries Frank's slip as an extra line
+        match deliver(&mut s, &d) {
+            Some(Delivery::Cinematic(b, json)) => {
+                assert_eq!(b.wave, 25);
+                assert!(b.lines.len() > d.beat(25).unwrap().lines.len(), "the slip was appended");
+                assert!(crate::cutscene::parse_scene(&json).is_ok());
+            }
+            other => panic!("expected a cinematic, got {other:?}"),
+        }
+        // the queued minis arrive as short notes
+        let mut notes = 0;
+        while let Some(x) = deliver(&mut s, &d) {
+            match x {
+                Delivery::Note(_, t) => {
+                    assert!(!t.is_empty() && t.chars().count() <= 150, "{t}");
+                    notes += 1;
+                }
+                Delivery::Cinematic(..) => panic!("no more cinematics were due"),
+            }
+        }
+        assert!(notes >= 1);
+        // every beat of the whole arc delivers without panicking, in order, exactly once
+        let mut s = StoryState::new();
+        let mut seen = Vec::new();
+        for w in (5..=150).step_by(5) {
+            s.on_wave_cleared(&d, w);
+            while let Some(x) = deliver(&mut s, &d) {
+                seen.push(match x { Delivery::Cinematic(b, _) | Delivery::Note(b, _) => b.wave });
+            }
+        }
+        assert_eq!(seen, (1..=30).map(|k| k * 5).collect::<Vec<_>>());
     }
 
     #[test]

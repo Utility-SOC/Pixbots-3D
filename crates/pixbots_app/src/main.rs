@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -78,6 +78,8 @@ struct Args {
     /// The arc-one story: beats queue as waves clear and play when you leave the garage. --story-at N shows the world as it is at wave N.
     story: bool,
     story_at: u32,
+    /// Play one story beat's cinematic at start (for review shots): --story-beat WAVE.
+    story_beat: u32,
     /// Terrain family (see pixbots_sim::recipes) and nests per table.
     terrain: pixbots_sim::recipes::Family,
     nests: usize,
@@ -116,7 +118,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -138,6 +140,11 @@ fn parse_args() -> Args {
             "--topple" => a.topple = true,
             "--loot-demo" => a.loot_demo = true,
             "--story" => a.story = true,
+            "--story-beat" => {
+                a.story = true;
+                a.story_beat = it.next().and_then(|v| v.parse().ok()).unwrap_or(25);
+                a.story_at = a.story_beat;
+            }
             "--story-at" => {
                 a.story = true;
                 a.story_at = it.next().and_then(|v| v.parse().ok()).unwrap_or(1);
@@ -400,7 +407,27 @@ impl App {
             }
         });
         let intro_path = if args.intro { args.frank.as_ref().map(|v| format!("config/cutscenes/frank_garage_{}.json", v.to_lowercase())) } else { None };
-        let start_cutscene = args.cutscene.as_ref().or(intro_path.as_ref()).and_then(|path| match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
+        let beat_scene = if args.story_beat > 0 {
+            std::fs::read_to_string("config/story/beats.json").ok().and_then(|t| pixbots_build::story::parse(&t).ok()).and_then(|d| {
+                let mut st = pixbots_build::story::StoryState::new();
+                st.on_wave_cleared(&d, args.story_beat);
+                std::iter::from_fn(|| pixbots_build::story::deliver(&mut st, &d)).find_map(|x| match x {
+                    pixbots_build::story::Delivery::Cinematic(b, json) if b.wave == args.story_beat => Some(json),
+                    _ => None,
+                })
+            })
+        } else {
+            None
+        };
+        let start_cutscene = beat_scene.as_ref().and_then(|json| pixbots_build::cutscene::parse_scene(json).ok()).map(|scene| {
+            let mut p = pixbots_build::cutscene::Player::new(scene);
+            let mut t = 0.0;
+            while t < args.cutscene_at && !p.done {
+                p.update(1.0 / 60.0, false);
+                t += 1.0 / 60.0;
+            }
+            p
+        }).or_else(|| args.cutscene.as_ref().or(intro_path.as_ref()).and_then(|path| match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
             Ok(scene) => {
                 let mut p = pixbots_build::cutscene::Player::new(scene);
                 let mut t = 0.0;
@@ -414,7 +441,7 @@ impl App {
                 eprintln!("[cutscene] {path}: {e}");
                 None
             }
-        });
+        }));
         let start_aim_pitch = args.aim_pitch;
         let start_free = args.free;
         let (enemy_builds, templates) = load_enemies();
@@ -571,15 +598,11 @@ impl App {
             return false;
         }
         let Some((data, state)) = self.story.as_mut() else { return false };
-        let Some(mut beat) = state.on_leave_garage(data) else { return false };
-        println!("[story] wave {}: {} ({:?}, {})", beat.wave, beat.title, beat.tier, beat.channel);
-        if beat.slip && !data.slips.is_empty() {
-            let act = data.act_for(beat.wave).map_or(1, |a| a.id) as usize;
-            beat.lines.push(data.slips[(act - 1) % data.slips.len()].clone());
-        }
-        match beat.tier {
-            pixbots_build::story::Tier::Full => {
-                match pixbots_build::cutscene::parse_scene(&pixbots_build::story::scene_json(&beat)) {
+        let Some(delivery) = pixbots_build::story::deliver(state, data) else { return false };
+        match delivery {
+            pixbots_build::story::Delivery::Cinematic(beat, json) => {
+                println!("[story] wave {}: {} (cinematic)", beat.wave, beat.title);
+                match pixbots_build::cutscene::parse_scene(&json) {
                     Ok(scene) => {
                         self.cutscene = Some(pixbots_build::cutscene::Player::new(scene));
                         true
@@ -590,11 +613,8 @@ impl App {
                     }
                 }
             }
-            pixbots_build::story::Tier::Mini => {
-                let text = match beat.lines.first() {
-                    Some(l) => format!("{}: {}", beat.title, l),
-                    None => beat.summary.chars().take(150).collect(),
-                };
+            pixbots_build::story::Delivery::Note(beat, text) => {
+                println!("[story] wave {}: {} ({})", beat.wave, beat.title, beat.channel);
                 self.frank_note = Some((text, 0.0, None));
                 false
             }
