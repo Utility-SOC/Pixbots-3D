@@ -340,6 +340,15 @@ pub fn kits() -> Vec<KitDef> {
     ]
 }
 
+/// The garage picker's cycle: no kit, then each maker's kit in `kits()` order, then no kit again. An unknown current id starts the cycle over.
+pub fn next_kit(current: Option<&str>) -> Option<&'static str> {
+    let all = kits();
+    match current.and_then(|c| all.iter().position(|k| k.id.eq_ignore_ascii_case(c.trim()))) {
+        None => all.first().map(|k| k.id),
+        Some(i) => all.get(i + 1).map(|k| k.id),
+    }
+}
+
 pub fn by_id(id: &str) -> Option<KitDef> {
     kits().into_iter().find(|k| k.id.eq_ignore_ascii_case(id.trim()))
 }
@@ -888,6 +897,20 @@ mod tests {
         assert!(by_id("PRIME").is_some() && by_id(" shadow ").is_some() && by_id("nope").is_none());
         let makers: std::collections::HashSet<_> = kits().iter().map(|k| k.maker).collect();
         assert_eq!(makers.len(), 8);
+    }
+
+    #[test]
+    fn the_picker_cycles_through_every_kit_and_back_to_none() {
+        let mut cur: Option<&'static str> = None;
+        let mut seen = Vec::new();
+        for _ in 0..kits().len() {
+            cur = next_kit(cur);
+            seen.push(cur.expect("a kit"));
+        }
+        assert_eq!(seen, kits().iter().map(|k| k.id).collect::<Vec<_>>());
+        assert_eq!(next_kit(cur), None, "after the last kit, none again");
+        assert_eq!(next_kit(Some("nonsense")), Some(kits()[0].id), "an unknown id starts over");
+        assert_eq!(next_kit(Some(" HEARTWOOD ")), None);
     }
 
     #[test]

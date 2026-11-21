@@ -23,6 +23,8 @@ pub enum GarageAction {
     Redo,
     Flow,
     Save,
+    /// Cycle the body kit (handled by the app: the choice is saved and the bot's meshes are rebuilt).
+    Kit,
 }
 
 /// The garage's own key layer (checked before the drive bindings while the plates are flat).
@@ -42,6 +44,7 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
         KeyCode::KeyZ => GarageAction::Undo,
         KeyCode::KeyX => GarageAction::Redo,
         KeyCode::KeyS => GarageAction::Save,
+        KeyCode::KeyK => GarageAction::Kit,
         _ => return None,
     })
 }
@@ -165,6 +168,7 @@ impl Session {
                 }
             }
             GarageAction::Save => self.save_requested = true,
+            GarageAction::Kit => {} // the app handles this one (it owns the kit choice)
             GarageAction::Place => {
                 let Some(t) = target else { return self.say("point at a hex") };
                 let Some(item) = self.selected(haul) else { return self.say("the haul is empty (F4 grants tiles while testing)") };
@@ -304,6 +308,7 @@ impl Session {
                 "R TURN  T ELEMENT  1-6 FACES".into(),
                 "WHEEL OR BRACKET KEYS CHOOSE".into(),
                 "F ENERGY  Z UNDO  X REDO  S SAVE".into(),
+                "K BODY KIT".into(),
             ],
             message: self.message.as_ref().map(|(m, _)| m.to_uppercase()),
             unsaved: self.unsaved,
@@ -455,6 +460,7 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
             "undo" => Step::Act(GarageAction::Undo, None),
             "redo" => Step::Act(GarageAction::Redo, None),
             "save" => Step::Act(GarageAction::Save, None),
+            "kit" => Step::Act(GarageAction::Kit, None),
             "flow" => Step::FlowOn(w.get(1) != Some(&"off")),
             other => return Err(format!("unknown garage step '{other}'")),
         });
