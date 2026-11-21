@@ -1,0 +1,545 @@
+//! The garage editor session: the layer between the editing rules (`pixbots_build::Editor`), the haul (`pixbots_sim::Haul`) and the screen. No GL here,
+//! so everything is testable: what a click does, what the panel says, which plate glows which colour in the energy view, and a small script
+//! language (`--garage-script`) that drives the same actions headlessly for screenshots and tests.
+//!
+//! Keys work only while the plates lie flat (the app asks `key_action` first and swallows the key), so none of the drive keys need rebinding:
+//! left click place, right click lift, R turn, T element, 1-6 face, wheel or [ ] choose from the haul, F energy view, Z undo, X redo, S save.
+
+use pixbots_build::flow::{BuildFlow, OutputKind, SYN_NAMES};
+use pixbots_build::{BodySlot, Build, Editor, HexCoord, RollMesh, Tile};
+use pixbots_sim::{Haul, LootTile};
+use winit::keyboard::KeyCode;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GarageAction {
+    Place,
+    Remove,
+    Rotate,
+    Element,
+    Face(u8),
+    InvPrev,
+    InvNext,
+    Undo,
+    Redo,
+    Flow,
+    Save,
+}
+
+/// The garage's own key layer (checked before the drive bindings while the plates are flat).
+pub fn key_action(code: KeyCode) -> Option<GarageAction> {
+    Some(match code {
+        KeyCode::KeyR => GarageAction::Rotate,
+        KeyCode::KeyT => GarageAction::Element,
+        KeyCode::Digit1 => GarageAction::Face(0),
+        KeyCode::Digit2 => GarageAction::Face(1),
+        KeyCode::Digit3 => GarageAction::Face(2),
+        KeyCode::Digit4 => GarageAction::Face(3),
+        KeyCode::Digit5 => GarageAction::Face(4),
+        KeyCode::Digit6 => GarageAction::Face(5),
+        KeyCode::BracketLeft => GarageAction::InvPrev,
+        KeyCode::BracketRight => GarageAction::InvNext,
+        KeyCode::KeyF => GarageAction::Flow,
+        KeyCode::KeyZ => GarageAction::Undo,
+        KeyCode::KeyX => GarageAction::Redo,
+        KeyCode::KeyS => GarageAction::Save,
+        _ => return None,
+    })
+}
+
+/// The six face directions in G's order.
+pub const DIR_NAMES: [&str; 6] = ["E", "SE", "SW", "W", "NW", "NE"];
+const RARITY: [&str; 5] = ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"];
+
+/// A hex of a part: where a click or a script line points.
+pub type Target = (BodySlot, (i32, i32));
+
+pub struct Session {
+    pub editor: Editor,
+    pub inv_sel: usize,
+    pub show_flow: bool,
+    pub flow: BuildFlow,
+    pub message: Option<(String, f32)>,
+    /// Set whenever the build changed; the app clears it after it has rebuilt the meshes and the sim body.
+    pub changed: bool,
+    /// Edits made since the last save.
+    pub unsaved: bool,
+    /// Set when the player asked to save; the app does the writing (it knows the path) and clears it.
+    pub save_requested: bool,
+}
+
+/// The inventory as a sorted list: by tile type, then rarity.
+pub fn inventory(haul: &Haul) -> Vec<(LootTile, u32)> {
+    let mut v = haul.tiles.clone();
+    v.sort_by(|a, b| a.0.tile_type.cmp(&b.0.tile_type).then(a.0.rarity.cmp(&b.0.rarity)));
+    v
+}
+
+impl Session {
+    pub fn new(build: Build) -> Self {
+        let editor = Editor::new(build);
+        let flow = editor.flow();
+        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false }
+    }
+
+    fn say(&mut self, s: impl Into<String>) {
+        self.message = Some((s.into(), 0.0));
+    }
+
+    fn edited(&mut self) {
+        self.changed = true;
+        self.unsaved = true;
+        self.flow = self.editor.flow();
+    }
+
+    pub fn tick(&mut self, dt: f32) {
+        if let Some((_, age)) = self.message.as_mut() {
+            *age += dt;
+        }
+        if self.message.as_ref().is_some_and(|(_, a)| *a > 4.0) {
+            self.message = None;
+        }
+    }
+
+    pub fn selected(&self, haul: &Haul) -> Option<LootTile> {
+        inventory(haul).get(self.inv_sel).map(|(t, _)| t.clone())
+    }
+
+    /// Select a specific haul entry by name and rarity (scripts and tests).
+    pub fn select(&mut self, haul: &Haul, name: &str, rarity: u8) -> bool {
+        match inventory(haul).iter().position(|(t, _)| t.tile_type.eq_ignore_ascii_case(name) && t.rarity == rarity) {
+            Some(i) => {
+                self.inv_sel = i;
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn tile_at(&self, (slot, (q, r)): Target) -> Option<&Tile> {
+        self.editor.build.part(slot)?.tiles.iter().find(|t| t.coord == HexCoord::new(q, r))
+    }
+
+    /// Do one editor action. `target` is the hex the cursor (or the script line) points at.
+    pub fn apply(&mut self, a: GarageAction, target: Option<Target>, haul: &mut Haul) {
+        let hex = |t: Target| (t.0, HexCoord::new((t.1).0, (t.1).1));
+        match a {
+            GarageAction::InvPrev | GarageAction::InvNext => {
+                let n = inventory(haul).len();
+                if n > 0 {
+                    self.inv_sel = if a == GarageAction::InvNext { (self.inv_sel + 1) % n } else { (self.inv_sel + n - 1) % n };
+                }
+            }
+            GarageAction::Flow => {
+                self.show_flow = !self.show_flow;
+                self.say(if self.show_flow { "energy view on" } else { "energy view off" });
+            }
+            GarageAction::Undo => {
+                if self.undo_with_haul(haul) {
+                    self.edited();
+                    self.say("undone");
+                } else {
+                    self.say("nothing to undo");
+                }
+            }
+            GarageAction::Redo => {
+                if self.redo_with_haul(haul) {
+                    self.edited();
+                    self.say("redone");
+                } else {
+                    self.say("nothing to redo");
+                }
+            }
+            GarageAction::Save => self.save_requested = true,
+            GarageAction::Place => {
+                let Some(t) = target else { return self.say("point at a hex") };
+                let Some(item) = self.selected(haul) else { return self.say("the haul is empty (F4 grants tiles while testing)") };
+                if haul.count(&item) == 0 {
+                    return self.say("none of that left");
+                }
+                let (slot, h) = hex(t);
+                match self.editor.place(slot, h, Tile::fresh(&item.tile_type, item.rarity)) {
+                    Ok(()) => {
+                        haul.take(&item);
+                        let n = inventory(haul).len();
+                        self.inv_sel = self.inv_sel.min(n.saturating_sub(1));
+                        self.edited();
+                        self.say(format!("placed {}", item.tile_type.to_lowercase()));
+                    }
+                    Err(e) => self.say(e.say()),
+                }
+            }
+            GarageAction::Remove => {
+                let Some(t) = target else { return self.say("point at a tile") };
+                let (slot, h) = hex(t);
+                match self.editor.remove(slot, h) {
+                    Ok(tile) => {
+                        haul.give(LootTile::new(&tile.tile_type, tile.rarity));
+                        self.edited();
+                        self.say(format!("{} back in the haul", tile.tile_type.to_lowercase()));
+                    }
+                    Err(e) => self.say(e.say()),
+                }
+            }
+            GarageAction::Rotate | GarageAction::Element | GarageAction::Face(_) => {
+                let Some(t) = target else { return self.say("point at a tile") };
+                let (slot, h) = hex(t);
+                let r = match a {
+                    GarageAction::Rotate => self.editor.rotate(slot, h).map(|_| "turned".to_string()),
+                    GarageAction::Element => self.editor.cycle_element(slot, h).map(|s| format!("now {}", SYN_NAMES[s as usize % 10])),
+                    GarageAction::Face(d) => self.editor.toggle_face(slot, h, d).map(|_| format!("face {} toggled", DIR_NAMES[d as usize % 6])),
+                    _ => unreachable!(),
+                };
+                match r {
+                    Ok(msg) => {
+                        self.edited();
+                        self.say(msg);
+                    }
+                    Err(e) => self.say(e.say()),
+                }
+            }
+        }
+    }
+
+    /// Undo and redo move tiles between the build and the haul, so the haul must follow: compare the tile sets before and after.
+    fn undo_with_haul(&mut self, haul: &mut Haul) -> bool {
+        let before = tile_counts(&self.editor.build);
+        if !self.editor.undo() {
+            return false;
+        }
+        reconcile(haul, &before, &tile_counts(&self.editor.build));
+        true
+    }
+
+    fn redo_with_haul(&mut self, haul: &mut Haul) -> bool {
+        let before = tile_counts(&self.editor.build);
+        if !self.editor.redo() {
+            return false;
+        }
+        reconcile(haul, &before, &tile_counts(&self.editor.build));
+        true
+    }
+
+    /// Plate tints for the energy view: dim where nothing flows, the element's colour where it does (brighter for more energy), red where it loops.
+    pub fn tints(&self, roll: &RollMesh) -> Vec<Option<[f32; 3]>> {
+        roll.cells
+            .iter()
+            .map(|c| {
+                if !self.show_flow {
+                    return None;
+                }
+                let info = c.info.as_ref()?;
+                let max = self.flow.part(info.slot).map_or(0.0, |p| p.cells.iter().map(|x| x.energy).fold(0.0, f64::max)).max(1.0);
+                let cell = self.flow.part(info.slot).and_then(|p| p.cell(info.hex));
+                // a reactor is where the energy starts: it is not "entered" by packets, so light it as the source
+                if let Some(t) = self.tile_at((info.slot, info.hex)).filter(|t| pixbots_build::flow::is_reactor(&t.tile_type)) {
+                    return Some(element_rgb(t.syn));
+                }
+                Some(match cell {
+                    None => [0.30, 0.32, 0.38],
+                    Some(cf) if cf.looping || cf.overload => [1.0, 0.18, 0.18],
+                    Some(cf) => {
+                        let k = (0.35 + 0.65 * (cf.energy / max).sqrt()) as f32;
+                        let e = element_rgb(cf.dominant());
+                        [e[0] * k, e[1] * k, e[2] * k]
+                    }
+                })
+            })
+            .collect()
+    }
+
+    /// The right-hand panel: haul list, summary, hints.
+    pub fn panel(&self, haul: &Haul) -> Panel {
+        let inv = inventory(haul);
+        let rows = inv.iter().enumerate().map(|(i, (t, n))| (format!("{} x{}", t.tile_type.to_uppercase(), n), t.rarity, i == self.inv_sel)).collect();
+        let mut summary = Vec::new();
+        summary.push(format!("MADE {:.0}   TO WEAPONS {:.0}", self.flow.generated, self.flow.delivered(OutputKind::Weapon)));
+        summary.push(format!("BANKS {:.0}   MOVEMENT {:.0}   LOST {:.0}", self.flow.delivered(OutputKind::Store), self.flow.delivered(OutputKind::Mobility), self.flow.lost()));
+        // one line each, naming the parts: the stock builds carry loops of their own, and a line per tile would bury the panel
+        let loops: Vec<String> = self.flow.parts.iter().filter(|p| p.saturated || p.cells.iter().any(|c| c.looping)).filter_map(|p| p.slot).map(|s| format!("{s:?}").to_uppercase()).collect();
+        if !loops.is_empty() {
+            summary.push(format!("! LOOPS IN {}", loops.join(", ")));
+        }
+        let over: Vec<String> = self.flow.parts.iter().filter(|p| p.cells.iter().any(|c| c.overload)).filter_map(|p| p.slot).map(|s| format!("{s:?}").to_uppercase()).collect();
+        if !over.is_empty() {
+            summary.push(format!("! OVERLOAD IN {}", over.join(", ")));
+        }
+        if !self.editor.build.parts.iter().any(|p| p.tiles.iter().any(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack"))) {
+            summary.push("! NO WEAPON MOUNTS".to_string());
+        }
+        Panel {
+            rows,
+            summary,
+            hints: vec![
+                "CLICK PLACE  RIGHT-CLICK LIFT".into(),
+                "R TURN  T ELEMENT  1-6 FACES".into(),
+                "WHEEL OR BRACKET KEYS CHOOSE".into(),
+                "F ENERGY  Z UNDO  X REDO  S SAVE".into(),
+            ],
+            message: self.message.as_ref().map(|(m, _)| m.to_uppercase()),
+            unsaved: self.unsaved,
+        }
+    }
+
+    /// The inspector for a hovered hex: the tile's settings and what the energy did there.
+    pub fn describe(&self, t: Target) -> Option<(String, String)> {
+        let tile = self.tile_at(t)?;
+        let mut parts: Vec<String> = Vec::new();
+        parts.push(format!("{:?}  HEX {},{}  {}", t.0, (t.1).0, (t.1).1, RARITY[tile.rarity.min(4) as usize]).to_uppercase());
+        let mut cfg = Vec::new();
+        if !tile.faces.is_empty() {
+            cfg.push(format!("FACES {}", tile.faces.iter().map(|f| DIR_NAMES[*f as usize % 6]).collect::<Vec<_>>().join(" ")));
+        }
+        if pixbots_build::flow::takes_rotation(&tile.tile_type) {
+            cfg.push(format!("TURN {}", tile.rotation));
+        }
+        if let (Some(label), Some(s)) = (pixbots_build::flow::element_label(&tile.tile_type), tile.syn) {
+            cfg.push(format!("{} {}", label.to_uppercase(), SYN_NAMES[s as usize % 10].to_uppercase()));
+        }
+        if pixbots_build::flow::is_reactor(&tile.tile_type) {
+            cfg.push(format!("MAKES {:.0} PER FACE", pixbots_build::flow::reactor_power(&tile.tile_type, tile.rarity)));
+        }
+        if let Some(cf) = self.flow.part(t.0).and_then(|p| p.cell(t.1)) {
+            cfg.push(format!("CARRIED {:.0}", cf.energy));
+            if cf.stand_in {
+                cfg.push("RULES NOT PORTED".into());
+            }
+        }
+        if !cfg.is_empty() {
+            parts.push(cfg.join("  "));
+        }
+        Some((tile.tile_type.to_uppercase(), parts.join("\n")))
+    }
+}
+
+#[derive(Clone)]
+pub struct Panel {
+    /// (label, rarity, selected)
+    pub rows: Vec<(String, u8, bool)>,
+    pub summary: Vec<String>,
+    pub hints: Vec<String>,
+    pub message: Option<String>,
+    pub unsaved: bool,
+}
+
+fn element_rgb(syn: Option<u8>) -> [f32; 3] {
+    match syn {
+        Some(1) => [1.00, 0.55, 0.15], // fire
+        Some(2) => [0.40, 0.85, 1.00], // ice
+        Some(3) => [1.00, 0.95, 0.30], // lightning
+        Some(4) => [0.70, 0.40, 1.00], // vortex
+        Some(5) => [0.45, 0.95, 0.35], // poison
+        Some(6) => [1.00, 0.35, 0.20], // explosion
+        Some(7) => [0.92, 0.94, 0.98], // kinetic
+        Some(8) => [0.70, 0.78, 0.90], // pierce
+        Some(9) => [0.85, 0.15, 0.40], // vampiric
+        _ => [0.80, 0.85, 0.95],       // raw
+    }
+}
+
+/// How many of each (type, rarity) the build carries, for moving the difference between the build and the haul on undo and redo.
+fn tile_counts(b: &Build) -> Vec<((String, u8), i32)> {
+    let mut v: Vec<((String, u8), i32)> = Vec::new();
+    for p in &b.parts {
+        for t in p.tiles.iter().filter(|t| !t.is_fixed) {
+            match v.iter_mut().find(|(k, _)| k.0 == t.tile_type && k.1 == t.rarity) {
+                Some((_, n)) => *n += 1,
+                None => v.push(((t.tile_type.clone(), t.rarity), 1)),
+            }
+        }
+    }
+    v
+}
+
+fn reconcile(haul: &mut Haul, before: &[((String, u8), i32)], after: &[((String, u8), i32)]) {
+    let get = |v: &[((String, u8), i32)], k: &(String, u8)| v.iter().find(|(x, _)| x == k).map_or(0, |(_, n)| *n);
+    let mut keys: Vec<(String, u8)> = before.iter().map(|(k, _)| k.clone()).collect();
+    for (k, _) in after {
+        if !keys.contains(k) {
+            keys.push(k.clone());
+        }
+    }
+    for k in keys {
+        let diff = get(after, &k) - get(before, &k); // positive: more on the bot, take from the haul
+        let t = LootTile::new(&k.0, k.1);
+        for _ in 0..diff.max(0) {
+            haul.take(&t);
+        }
+        for _ in 0..(-diff).max(0) {
+            haul.give(t.clone());
+        }
+    }
+}
+
+pub fn slot_by_name(s: &str) -> Option<BodySlot> {
+    Some(match s.to_ascii_lowercase().as_str() {
+        "torso" => BodySlot::Torso,
+        "larm" | "leftarm" => BodySlot::LeftArm,
+        "rarm" | "rightarm" => BodySlot::RightArm,
+        "lleg" | "leftleg" => BodySlot::LeftLeg,
+        "rleg" | "rightleg" => BodySlot::RightLeg,
+        "head" => BodySlot::Head,
+        "pack" | "backpack" => BodySlot::Backpack,
+        _ => return None,
+    })
+}
+
+/// One line of a garage script. `grant` is handled by the app (it needs the world); the rest map onto `GarageAction`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    Grant(String, u8, u32),
+    Select(String, u8),
+    Act(GarageAction, Option<Target>),
+    FlowOn(bool),
+}
+
+/// `grant Amplifier 2 3; select Amplifier 2; place torso 1 -1; rotate torso 1 -1; face torso 0 0 3; flow on; undo`
+/// Names with spaces are joined with `_`: `grant Weapon_Mount 0`.
+pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
+    let mut out = Vec::new();
+    for raw in text.split(';') {
+        let w: Vec<&str> = raw.split_whitespace().collect();
+        if w.is_empty() {
+            continue;
+        }
+        let num = |i: usize| -> Result<i32, String> { w.get(i).ok_or_else(|| format!("'{raw}': missing number {i}"))?.parse::<i32>().map_err(|_| format!("'{raw}': bad number")) };
+        let target = |i: usize| -> Result<Target, String> {
+            let slot = slot_by_name(w.get(i).ok_or_else(|| format!("'{raw}': missing part"))?).ok_or_else(|| format!("'{raw}': unknown part"))?;
+            Ok((slot, (num(i + 1)?, num(i + 2)?)))
+        };
+        let name = |i: usize| -> Result<String, String> { Ok(w.get(i).ok_or_else(|| format!("'{raw}': missing name"))?.replace('_', " ")) };
+        out.push(match w[0] {
+            "grant" => Step::Grant(name(1)?, num(2)? as u8, if w.len() > 3 { num(3)? as u32 } else { 1 }),
+            "select" => Step::Select(name(1)?, num(2)? as u8),
+            "place" => Step::Act(GarageAction::Place, Some(target(1)?)),
+            "remove" => Step::Act(GarageAction::Remove, Some(target(1)?)),
+            "rotate" => Step::Act(GarageAction::Rotate, Some(target(1)?)),
+            "element" => Step::Act(GarageAction::Element, Some(target(1)?)),
+            "face" => Step::Act(GarageAction::Face(num(4)? as u8), Some(target(1)?)),
+            "undo" => Step::Act(GarageAction::Undo, None),
+            "redo" => Step::Act(GarageAction::Redo, None),
+            "save" => Step::Act(GarageAction::Save, None),
+            "flow" => Step::FlowOn(w.get(1) != Some(&"off")),
+            other => return Err(format!("unknown garage step '{other}'")),
+        });
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pixbots_build::Part;
+
+    fn part_build() -> Build {
+        let mut core = Tile::fresh("Core Reactor", 0);
+        core.coord = HexCoord::new(0, 0);
+        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=5).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![core] };
+        Build { name: "t".into(), parts: vec![torso] }
+    }
+
+    fn stocked() -> (Session, Haul) {
+        let mut h = Haul::default();
+        h.give(LootTile::new("Amplifier", 1));
+        h.give(LootTile::new("Amplifier", 1));
+        h.give(LootTile::new("Weapon Mount", 0));
+        (Session::new(part_build()), h)
+    }
+
+    fn at(q: i32) -> Option<Target> {
+        Some((BodySlot::Torso, (q, 0)))
+    }
+
+    #[test]
+    fn placing_takes_from_the_haul_and_lifting_gives_it_back() {
+        let (mut s, mut h) = stocked();
+        assert!(s.select(&h, "Amplifier", 1));
+        s.apply(GarageAction::Place, at(2), &mut h);
+        assert_eq!(h.count(&LootTile::new("Amplifier", 1)), 1);
+        assert!(s.changed && s.unsaved);
+        s.apply(GarageAction::Remove, at(2), &mut h);
+        assert_eq!(h.count(&LootTile::new("Amplifier", 1)), 2);
+        assert_eq!(h.tile_total(), 3, "nothing is created or lost");
+    }
+
+    #[test]
+    fn a_refused_place_costs_nothing() {
+        let (mut s, mut h) = stocked();
+        s.select(&h, "Amplifier", 1);
+        s.apply(GarageAction::Place, at(0), &mut h); // the core's hex
+        assert_eq!(h.tile_total(), 3);
+        assert!(!s.changed);
+        assert!(s.message.as_ref().unwrap().0.contains("already holds"));
+    }
+
+    #[test]
+    fn undo_and_redo_move_the_tile_between_the_bot_and_the_haul() {
+        let (mut s, mut h) = stocked();
+        s.select(&h, "Weapon Mount", 0);
+        s.apply(GarageAction::Place, at(3), &mut h);
+        assert_eq!(h.count(&LootTile::new("Weapon Mount", 0)), 0);
+        s.apply(GarageAction::Undo, None, &mut h);
+        assert_eq!(h.count(&LootTile::new("Weapon Mount", 0)), 1, "undo returns it to the haul");
+        s.apply(GarageAction::Redo, None, &mut h);
+        assert_eq!(h.count(&LootTile::new("Weapon Mount", 0)), 0, "redo takes it again");
+        assert_eq!(h.tile_total(), 2);
+    }
+
+    #[test]
+    fn the_energy_view_lights_the_path_and_dims_the_rest() {
+        let (mut s, mut h) = stocked();
+        s.select(&h, "Weapon Mount", 0);
+        s.apply(GarageAction::Place, at(3), &mut h);
+        let roll = pixbots_build::build_roll(&s.editor.build, &pixbots_build::Chassis::standard());
+        assert!(s.tints(&roll).iter().all(|t| t.is_none()), "off by default");
+        s.apply(GarageAction::Flow, None, &mut h);
+        let tints = s.tints(&roll);
+        let lit = tints.iter().flatten().filter(|c| c[0] > 0.5 || c[1] > 0.5).count();
+        assert!(lit >= 2, "the reactor and the mount glow");
+        assert!(tints.iter().flatten().any(|c| c[0] < 0.35 && c[1] < 0.35), "empty plates dim");
+    }
+
+    #[test]
+    fn the_inspector_reports_faces_element_and_carried_energy() {
+        let (s, _) = stocked();
+        let (title, detail) = s.describe((BodySlot::Torso, (0, 0))).unwrap();
+        assert_eq!(title, "CORE REACTOR");
+        assert!(detail.contains("FACES E") && detail.contains("KINETIC") && detail.contains("MAKES 10"), "{detail}");
+        assert_eq!(detail.lines().count(), 2, "location line, then settings: {detail}");
+        assert!(s.describe((BodySlot::Torso, (4, 0))).is_none());
+    }
+
+    #[test]
+    fn keys_map_and_the_drive_keys_are_untouched() {
+        assert_eq!(key_action(KeyCode::KeyR), Some(GarageAction::Rotate));
+        assert_eq!(key_action(KeyCode::Digit6), Some(GarageAction::Face(5)));
+        assert_eq!(key_action(KeyCode::Tab), None, "the garage toggle is not ours");
+        assert_eq!(key_action(KeyCode::Enter), None, "confirm still starts the wave");
+        assert_eq!(key_action(KeyCode::KeyA), None, "A and D orbit the camera");
+    }
+
+    #[test]
+    fn scripts_parse_and_bad_ones_say_why() {
+        let s = parse_script("grant Weapon_Mount 0 2; select Weapon_Mount 0; place torso 3 0; face torso 0 0 3; flow on; undo").unwrap();
+        assert_eq!(s.len(), 6);
+        assert_eq!(s[0], Step::Grant("Weapon Mount".into(), 0, 2));
+        assert_eq!(s[2], Step::Act(GarageAction::Place, Some((BodySlot::Torso, (3, 0)))));
+        assert_eq!(s[3], Step::Act(GarageAction::Face(3), Some((BodySlot::Torso, (0, 0)))));
+        assert!(parse_script("place nowhere 1 1").unwrap_err().contains("unknown part"));
+        assert!(parse_script("dance").unwrap_err().contains("unknown garage step"));
+        assert!(parse_script("place torso x 1").unwrap_err().contains("bad number"));
+    }
+
+    #[test]
+    fn the_panel_summarises_the_flow_and_lists_the_haul() {
+        let (mut s, mut h) = stocked();
+        s.select(&h, "Weapon Mount", 0);
+        s.apply(GarageAction::Place, at(2), &mut h);
+        let p = s.panel(&h);
+        assert_eq!(p.rows.len(), 1, "only the amplifiers are left in the haul");
+        assert!(p.rows[0].0.contains("AMPLIFIER x2"), "{}", p.rows[0].0);
+        assert!(p.summary[0].starts_with("MADE 10"), "{:?}", p.summary);
+        assert!(p.summary.iter().any(|l| l.contains("TO WEAPONS 10")), "9.5 shows as 10: {:?}", p.summary);
+        assert!(p.summary.iter().all(|l| !l.contains("-0")), "no negative zero: {:?}", p.summary);
+        assert!(p.unsaved);
+    }
+}

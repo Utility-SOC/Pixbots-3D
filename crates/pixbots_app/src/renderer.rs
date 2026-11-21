@@ -335,6 +335,9 @@ pub struct Renderer {
     garage_cursor: Cell<Option<[f32; 2]>>,
     note: RefCell<Option<(String, f32)>>,
     loot_ui: RefCell<crate::hud::LootHud>,
+    /// The garage editor: plate tints for the energy view (one per roll cell) and the right-hand panel.
+    roll_tints: RefCell<Vec<Option<[f32; 3]>>>,
+    garage_panel: RefCell<Option<crate::garage::Panel>>,
     stage: RefCell<Option<CutStage>>,
     cut_cam: Cell<(Vec3, Vec3, f32)>,
     cut_last: Cell<f32>,
@@ -429,6 +432,8 @@ impl Renderer {
                 garage_cursor: Cell::new(None),
                 note: RefCell::new(None),
                 loot_ui: RefCell::new(Default::default()),
+                roll_tints: RefCell::new(Vec::new()),
+                garage_panel: RefCell::new(None),
                 stage: RefCell::new(None),
                 cut_cam: Cell::new((Vec3::ZERO, Vec3::ZERO, 0.0)),
                 cut_last: Cell::new(0.0),
@@ -455,6 +460,11 @@ impl Renderer {
     }
 
     /// Frank's sticky note (text, opacity), or None.
+    pub fn set_garage_editor(&self, tints: Vec<Option<[f32; 3]>>, panel: Option<crate::garage::Panel>) {
+        *self.roll_tints.borrow_mut() = tints;
+        *self.garage_panel.borrow_mut() = panel;
+    }
+
     pub fn set_loot_ui(&self, ui: crate::hud::LootHud) {
         *self.loot_ui.borrow_mut() = ui;
     }
@@ -841,8 +851,9 @@ impl Renderer {
     unsafe fn draw_roll(&self, gl: &glow::Context, roll: &RollGpu, unroll: f32, pos: [f32; 3], pick: Option<usize>) {
         let mut scratch = self.roll_scratch.borrow_mut();
         scratch.clear();
+        let tints = self.roll_tints.borrow();
         for (i, c) in roll.cells.iter().enumerate() {
-            pixbots_build::roll_vertices_hl(c, unroll, pick == Some(i), &mut scratch);
+            pixbots_build::roll_vertices_tint(c, unroll, pick == Some(i), tints.get(i).copied().flatten(), &mut scratch);
         }
         if scratch.is_empty() {
             return;
@@ -1273,6 +1284,7 @@ impl Renderer {
             theme,
             weapon: Some(m.weapon as usize),
             inspector: self.inspector.borrow().clone(),
+            garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9) { self.garage_panel.borrow().clone() } else { None },
             note: self.note.borrow().clone(),
             garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9) { self.garage_cursor.get() } else { None },
             game: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {

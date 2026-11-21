@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Serious validation. Needs a display for the GL steps. Exit status = number of failed steps.
 #   1 build, 2 unit and integration tests (incl. the per-family stuck-enemy soak), 3 perf gate (determinism hash + tick time),
-#   4 story data, 5 GL smoke per terrain family (renders, no GL error, image not blank), 6 frame time per family (12 enemies firing).
+#   4 story data, 5 GL smoke per terrain family (renders, no GL error, image not blank), 6 frame time per family (12 enemies firing),
+#   7 garage editor (a scripted edit session runs, saves and reloads; the panel draws).
 # Usage: tools/validate.sh [--quick]   (--quick skips steps 5 and 6)
 cd "$(dirname "$0")/.." || exit 1
 fail=0
@@ -33,4 +34,17 @@ for room in "shop --theme felt" "shop --theme felt --story-at 150" "shop --map l
   p95=$(echo "$j" | python3 -I -c "import sys,json;print(json.load(sys.stdin)['p95_ms'])" 2>/dev/null)
   if [ -n "$p95" ] && awk "BEGIN{exit !($p95 <= 33)}"; then ok "room $room p95 $p95 ms"; else bad "room $room p95 '$p95'"; fi
 done
+step "7 garage editor (scripted edits, energy view, panel, save)"
+export PIXBOTS3D_DATA=/tmp/validate_data; rm -rf "$PIXBOTS3D_DATA"; home_save="$PIXBOTS3D_DATA/loadouts"
+r=$(timeout 90 target/release/pixbots --garage-script "grant Weapon_Mount 0; grant Amplifier 1; select Weapon_Mount 0; place torso -1 -1; select Amplifier 1; place torso 1 1; rotate torso 1 1; undo; redo; flow on; save" --garage-u 1 --garage-cursor 0,-202 --warmup 5 --shot /tmp/validate_shots/editor.ppm 2>&1)
+echo "$r" | grep -q "placed weapon mount" && echo "$r" | grep -q "placed amplifier" && echo "$r" | grep -q "\[garage\] saved" && echo "$r" | grep -q "err=0" && ok "scripted edits ran, saved, rendered" || bad "editor script: $(echo "$r" | grep -E "garage|error" | head -3)"
+# the panel is drawn at the right: a dark box with light text, so its region must not be flat
+sd=$(convert /tmp/validate_shots/editor.ppm -crop 340x230+1002+70 -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
+awk "BEGIN{exit !($sd > 0.05)}" && ok "garage panel drawn (stddev $sd)" || bad "garage panel looks blank (stddev $sd)"
+# the saved loadout must load back through the same loader
+saved=$(ls -t "$home_save"/*.json 2>/dev/null | head -1)
+[ -n "$saved" ] && target/release/pixbots --build "$saved" --garage --garage-u 1 --shot /tmp/validate_shots/reload.ppm --warmup 5 2>&1 | grep -q "err=0" && ok "saved loadout reloads" || bad "saved loadout does not reload ($saved)"
+# and a bare --build name finds the edited copy first (the default launch is unchanged when nothing was saved)
+target/release/pixbots --build full_auto --garage --garage-u 1 --shot /tmp/validate_shots/byname.ppm --warmup 5 2>&1 | grep -q "err=0" && ok "bare name resolves with a saved copy present" || bad "bare name with a saved copy"
+unset PIXBOTS3D_DATA
 echo; echo "validate: $fail failed"; exit $fail
