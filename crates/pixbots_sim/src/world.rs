@@ -1720,6 +1720,130 @@ mod tests {
         assert_eq!(w.haul().tile_total() + w.haul().parts.len() as u32, before + left, "the next wave vacuums up what you left");
     }
 
+    fn fresh_fight() -> (World, u32) {
+        let mut w = game_world();
+        w.set_fixed_enemies(Some(1));
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        (w, seq)
+    }
+
+    fn idle(w: &mut World, seq: &mut u32, ticks: u32) {
+        for _ in 0..ticks {
+            *seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq: *seq, ..Default::default() }]);
+        }
+    }
+
+    #[test]
+    fn rough_ground_slows_a_bot_and_a_hazard_burns_it() {
+        let run = |pieces: Vec<Piece>| {
+            let (mut w, mut seq) = fresh_fight();
+            w.set_terrain(pieces);
+            w.mechs[0].pos = [-100.0, 0.0, 100.0];
+            w.mechs[1].dead = true; // quiet: no AI interference
+            for _ in 0..90 {
+                seq += 1;
+                w.tick(&[PlayerCommand { player: 0, seq, throttle: 127, ..Default::default() }]);
+            }
+            ((w.mechs[0].pos[2] - 100.0).abs(), w.snapshot().mechs[0].integrity)
+        };
+        let (free, hp_free) = run(vec![Piece::spawner(9, [3000.0, 3000.0], [1.0, 1.0, 1.0], 10.0)]); // far away: terrain active, no effect
+        let (slow, _) = run(vec![Piece::rough(1, [-100.0, 50.0], [200.0, 1.0, 200.0], 0.5)]);
+        assert!(slow < free * 0.75, "half-speed ground: {slow} vs {free}");
+        let (_, hp_hurt) = run(vec![Piece::hazard(2, [-100.0, 50.0], [200.0, 1.0, 200.0], 40.0)]);
+        assert!(hp_hurt < hp_free, "hazard burns: {hp_hurt} vs {hp_free}");
+    }
+
+    #[test]
+    fn a_nest_releases_swarm_that_does_not_block_clearing_and_breaks_into_rubble() {
+        let (mut w, mut seq) = fresh_fight();
+        w.set_terrain(vec![Piece::spawner(7, [0.0, 80.0], [6.0, 10.0, 6.0], 60.0)]);
+        w.mechs[0].pos = [200.0, 0.0, 200.0];
+        idle(&mut w, &mut seq, (crate::terrain::SPAWN_PERIOD * 60.0) as u32 + 5);
+        let swarm = w.mechs().iter().filter(|m| m.kind == SWARM_KIND && !m.dead).count();
+        assert!(swarm >= 1, "a swarm bot came out of the nest");
+        // the real enemy dies: the wave clears even with the nest standing and swarm bots alive
+        w.mechs[1].dead = true;
+        idle(&mut w, &mut seq, 3);
+        assert_eq!(w.snapshot().game.phase, Phase::Cleared);
+        assert_eq!(w.snapshot().game.kills, 1, "swarm bots do not count as kills");
+        // shoot the nest down: it becomes rubble and stops spawning
+        assert!(w.terrain.hit_at([0.0, 5.0, 80.0 - 6.0], 1000.0));
+        w.rebuild_terrain_boxes();
+        assert_eq!(w.terrain.pieces[0].art, crate::terrain::ART_RUBBLE);
+        // the next wave restores the nest
+        let mut seq2 = seq;
+        press_confirm(&mut w, &mut seq2);
+        assert_eq!(w.terrain.pieces[0].class, TerrainClass::Spawner);
+    }
+
+    #[test]
+    fn an_enemy_walks_round_a_wall_instead_of_pressing_against_it() {
+        let (mut w, mut seq) = fresh_fight();
+        let mut pieces = Vec::new();
+        for i in 0..14 {
+            pieces.push(Piece::blocker(1, [0.0, -240.0 + i as f32 * 20.0], [8.0, 20.0, 12.0]));
+        }
+        w.set_terrain(pieces);
+        w.mechs[0].pos = [-250.0, 0.0, 0.0];
+        w.mechs[1].pos = [250.0, 0.0, 0.0];
+        let start = (w.mechs[1].pos[0] - w.mechs[0].pos[0]).hypot(w.mechs[1].pos[2] - w.mechs[0].pos[2]);
+        idle(&mut w, &mut seq, 60 * 40);
+        let (a, b) = (w.mechs[0].pos, w.mechs[1].pos);
+        let d = (a[0] - b[0]).hypot(a[2] - b[2]);
+        assert!(b[0] < 0.0 || d < 220.0, "it got round the wall (enemy at x={:.0}, {:.0} m from you, started {:.0})", b[0], d, start);
+    }
+
+    #[test]
+    fn a_plain_pillar_table_does_not_run_the_terrain_step() {
+        let (w, _) = fresh_fight();
+        assert!(!w.terrain_active);
+    }
+
+    /// Soak: a full-size wave on every terrain family and both table layouts. Nobody may end up stuck (every living enemy either arrived
+    /// near the player or kept moving over the last ten seconds) and a tick must stay cheap.
+    #[test]
+    fn a_twelve_enemy_wave_never_sticks_on_any_family_or_layout() {
+        use crate::recipes::{build, Family};
+        use crate::MapLayout;
+        let mut worst_ms = 0.0f64;
+        for layout in [MapLayout::single(), MapLayout::l_shape()] {
+            for family in Family::ALL {
+                for seed in [1u64] {
+                    let mut w = World::with_layout(seed, 1, layout.clone());
+                    w.set_body(0, &block_spec());
+                    w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], boss: false }]);
+                    w.set_fixed_enemies(Some(12));
+                    w.set_terrain(build(family, &layout, seed, 1));
+                    let mut seq = 0;
+                    press_confirm(&mut w, &mut seq);
+                    assert_eq!(w.enemies_left(), 12);
+                    let t0 = std::time::Instant::now();
+                    let mut at_1200: Vec<[f32; 3]> = Vec::new();
+                    for t in 0..2100u32 {
+                        seq += 1;
+                        w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+                        if t == 1499 {
+                            at_1200 = w.mechs().iter().map(|m| m.pos).collect();
+                        }
+                    }
+                    worst_ms = worst_ms.max(t0.elapsed().as_secs_f64() * 1000.0 / 2100.0);
+                    let p = w.mechs()[0].pos;
+                    for (j, m) in w.mechs().iter().enumerate().skip(1) {
+                        if m.dead || m.kind == SWARM_KIND {
+                            continue;
+                        }
+                        let near = (m.pos[0] - p[0]).hypot(m.pos[2] - p[2]) < 200.0;
+                        let moved = (m.pos[0] - at_1200[j][0]).hypot(m.pos[2] - at_1200[j][2]);
+                        assert!(near || moved > 25.0, "{family:?} seed {seed}: enemy {j} is stuck at ({:.0}, {:.0}), {:.0} m from you, moved {moved:.1} m in the last 10 s", m.pos[0], m.pos[2], (m.pos[0] - p[0]).hypot(m.pos[2] - p[2]));
+                    }
+                }
+            }
+        }
+        assert!(worst_ms < 3.0, "a tick averaged {worst_ms:.2} ms in the worst soak");
+    }
+
     #[test]
     fn loot_rolls_replay_identically() {
         let run = || {
