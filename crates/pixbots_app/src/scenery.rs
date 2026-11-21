@@ -805,34 +805,101 @@ pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
     m
 }
 
-/// Major Tom on the table: a cream Siamese loaf of a cat about 34 m long, with dark seal-brown points (face mask, ears, paws, tail) and blue eyes, in
-/// a small space suit (helmet frame, collar, life-support pack), sitting, facing +x, base on y = 0. About 40 boxes.
-pub fn build_major_tom() -> Mesh {
+/// Major Tom's two poses. `Happy` is the bigger, rounder, taller look (the old "provoked" one); `Crouch` is the provoked pose: low to the table with the
+/// haunches up, the head down and forward, narrowed eyes, ears laid flat back. The tail is a separate mesh (`build_tom_tail`) so it can twitch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TomPose {
+    Happy,
+    Crouch,
+}
+
+/// Where the tail joins the body in each pose (cat-local metres): the renderer turns the tail about this point.
+pub fn tom_tail_base(pose: TomPose) -> [f32; 3] {
+    match pose {
+        TomPose::Happy => [-16.0, 7.0, 0.0],
+        TomPose::Crouch => [-17.0, 12.0, 0.0],
+    }
+}
+
+const TOM_CREAM: V3 = [0.93, 0.86, 0.72];
+const TOM_FAWN: V3 = [0.84, 0.74, 0.58];
+const TOM_SEAL: V3 = [0.27, 0.18, 0.14];
+const TOM_GLASS: V3 = [0.80, 0.92, 0.98];
+
+/// Major Tom on the table: a cream Siamese about 34 m long with dark seal-brown points (face mask, ears, paws, tail) and blue eyes, in a small space
+/// suit (helmet frame, collar, life-support pack), facing +x, base on y = 0. About 40 boxes. The tail is `build_tom_tail`.
+pub fn build_major_tom(pose: TomPose) -> Mesh {
     let mut m = Mesh::new();
     m.place([0.0; 3], 0.0);
-    let (cream, fawn, seal, glass) = ([0.93, 0.86, 0.72], [0.84, 0.74, 0.58], [0.27, 0.18, 0.14], [0.80, 0.92, 0.98]);
-    m.cuboid([0.0, 9.0, 0.0], [32.0, 18.0, 20.0], cream); // the loaf
-    m.cuboid([-2.0, 18.2, 0.0], [22.0, 0.8, 20.4], fawn); // a fawn saddle along the back
-    m.cuboid([20.0, 16.0, 0.0], [16.0, 16.0, 16.0], [0.92, 0.85, 0.70]); // the head
-    m.cuboid([27.9, 14.5, 0.0], [0.6, 9.0, 11.0], seal); // the dark face mask
-    m.cuboid([27.9, 20.5, 0.0], [0.6, 3.0, 7.0], scale(seal, 1.15));
-    for z in [-5.5f32, 5.5] {
-        m.frustum([21.0, 24.0, z], [2.6, 2.6], [0.0, 0.0], 6.0, 0.0, seal); // dark ears
-        m.cuboid([28.2, 17.0, z * 0.7], [0.8, 3.0, 2.6], glow([0.35, 0.65, 1.0])); // blue eyes
+    let (cream, fawn, seal, glass) = (TOM_CREAM, TOM_FAWN, TOM_SEAL, TOM_GLASS);
+    match pose {
+        TomPose::Happy => {
+            // the bigger, rounder look: every height and depth is 22 percent larger than the first version
+            let (ky, kz) = (1.22f32, 1.22f32);
+            let mut bx = |c: V3, size: V3, col: V3| m.cuboid([c[0], c[1] * ky, c[2] * kz], [size[0], size[1] * ky, size[2] * kz], col);
+            bx([0.0, 9.0, 0.0], [32.0, 18.0, 20.0], cream); // the loaf
+            bx([-2.0, 18.2, 0.0], [22.0, 0.8, 20.4], fawn); // a fawn saddle along the back
+            bx([20.0, 16.0, 0.0], [16.0, 16.0, 16.0], [0.92, 0.85, 0.70]); // the head
+            bx([27.9, 14.5, 0.0], [0.6, 9.0, 11.0], seal); // the dark face mask
+            bx([27.9, 20.5, 0.0], [0.6, 3.0, 7.0], scale(seal, 1.15));
+            for z in [-5.5f32, 5.5] {
+                bx([28.2, 17.0, z * 0.7], [0.8, 3.0, 2.6], glow([0.35, 0.65, 1.0])); // blue eyes
+            }
+            bx([28.2, 13.0, 0.0], [0.8, 1.6, 1.6], [0.50, 0.30, 0.30]); // nose
+            bx([20.0, 24.6, 0.0], [17.6, 1.0, 17.6], glass); // the suit
+            bx([20.0, 6.8, 0.0], [17.6, 2.0, 17.6], [0.9, 0.9, 0.92]);
+            for (dx, dz) in [(-8.8f32, -8.8f32), (8.8, -8.8), (8.8, 8.8), (-8.8, 8.8)] {
+                bx([20.0 + dx, 15.8, dz], [1.0, 17.0, 1.0], glass);
+            }
+            bx([-6.0, 14.0, 0.0], [10.0, 9.0, 11.0], [0.72, 0.74, 0.78]); // life-support pack
+            bx([-6.0, 19.0, 3.0], [2.0, 5.0, 2.0], [0.55, 0.57, 0.62]);
+            for z in [-7.0f32, 7.0] {
+                bx([16.0, 2.5, z], [10.0, 5.0, 5.0], seal); // dark paws
+            }
+            for z in [-5.5f32, 5.5] {
+                m.frustum([21.0, 24.0 * ky, z * kz], [2.6, 2.6], [0.0, 0.0], 6.0, 0.0, seal); // upright ears
+            }
+        }
+        TomPose::Crouch => {
+            // low to the table, haunches up, head down and forward
+            m.cuboid([6.0, 6.5, 0.0], [22.0, 10.0, 21.0], cream); // the low chest
+            m.cuboid([-9.0, 9.5, 0.0], [16.0, 15.0, 22.0], cream); // the raised haunches
+            m.cuboid([-6.0, 17.2, 0.0], [20.0, 0.8, 21.4], fawn); // the saddle
+            m.cuboid([21.0, 9.0, 0.0], [16.0, 14.0, 16.0], [0.92, 0.85, 0.70]); // the head, down and forward
+            m.cuboid([28.9, 8.0, 0.0], [0.6, 8.0, 10.0], seal); // the mask
+            m.cuboid([28.9, 13.6, 0.0], [0.6, 2.6, 6.5], scale(seal, 1.15));
+            for z in [-5.0f32, 5.0] {
+                m.cuboid([29.2, 10.6, z * 0.75], [0.8, 1.8, 3.0], glow([0.35, 0.65, 1.0])); // narrowed, glaring eyes
+                m.cuboid_yaw([29.3, 12.3, z * 0.8], [0.5, 0.7, 3.8], 0.0, scale(seal, 0.8)); // a low, angry brow
+            }
+            m.cuboid([29.2, 6.0, 0.0], [0.8, 1.4, 1.5], [0.50, 0.30, 0.30]); // nose
+            // ears laid flat back and out to the sides
+            for (z, yaw) in [(-7.2f32, 0.6f32), (7.2, -0.6)] {
+                m.cuboid_yaw([16.0, 16.4, z], [6.0, 1.3, 3.4], yaw, seal);
+            }
+            // the suit, lowered with the head
+            m.cuboid([21.0, 17.6, 0.0], [17.6, 1.0, 17.6], glass);
+            m.cuboid([21.0, 1.0, 0.0], [17.6, 2.0, 17.6], [0.9, 0.9, 0.92]);
+            for (dx, dz) in [(-8.8f32, -8.8f32), (8.8, -8.8), (8.8, 8.8), (-8.8, 8.8)] {
+                m.cuboid([21.0 + dx, 9.2, dz], [1.0, 16.4, 1.0], glass);
+            }
+            m.cuboid([-8.0, 21.5, 0.0], [10.0, 9.0, 11.0], [0.72, 0.74, 0.78]); // the pack rides the haunches
+            m.cuboid([-8.0, 26.5, 3.0], [2.0, 5.0, 2.0], [0.55, 0.57, 0.62]);
+            for z in [-9.0f32, 9.0] {
+                m.cuboid([21.0, 2.5, z], [11.0, 5.0, 5.0], seal); // front paws splayed wide, ready
+                m.cuboid([-10.0, 2.0, z], [8.0, 4.0, 5.0], seal); // hind paws set under the haunches
+            }
+        }
     }
-    m.cuboid([28.2, 13.0, 0.0], [0.8, 1.6, 1.6], [0.50, 0.30, 0.30]); // nose
-    // the suit
-    m.cuboid([20.0, 24.6, 0.0], [17.6, 1.0, 17.6], glass);
-    m.cuboid([20.0, 6.8, 0.0], [17.6, 2.0, 17.6], [0.9, 0.9, 0.92]); // collar
-    for (dx, dz) in [(-8.8f32, -8.8f32), (8.8, -8.8), (8.8, 8.8), (-8.8, 8.8)] {
-        m.cuboid([20.0 + dx, 15.8, dz], [1.0, 17.0, 1.0], glass);
-    }
-    m.cuboid([-6.0, 14.0, 0.0], [10.0, 9.0, 11.0], [0.72, 0.74, 0.78]); // life-support pack
-    m.cuboid([-6.0, 19.0, 3.0], [2.0, 5.0, 2.0], [0.55, 0.57, 0.62]);
-    m.cuboid_yaw([-22.0, 4.0, 8.0], [20.0, 4.0, 4.0], 0.6, seal); // the dark tail
-    m.cuboid_yaw([-30.0, 3.0, 14.0], [10.0, 4.0, 4.0], 1.0, scale(seal, 0.9));
-    for z in [-7.0f32, 7.0] {
-        m.cuboid([16.0, 2.5, z], [10.0, 5.0, 5.0], seal); // dark paws
+    m
+}
+
+/// Major Tom's tail, with its base at the origin and curling up toward +y while it runs back along -x: the renderer turns it about the base to twitch it.
+pub fn build_tom_tail() -> Mesh {
+    let mut m = Mesh::new();
+    m.place([0.0; 3], 0.0);
+    for (c, size) in [([-4.0f32, 0.0, 0.0], [8.0f32, 3.4, 3.4]), ([-10.0, 2.2, 0.0], [6.0, 3.4, 3.4]), ([-14.5, 5.6, 0.0], [3.4, 6.0, 3.4]), ([-15.5, 10.4, 0.0], [3.4, 5.0, 3.4])] {
+        m.cuboid(c, size, TOM_SEAL);
     }
     m
 }
@@ -1338,5 +1405,53 @@ mod tests {
             let g = cross(sub(t[1].pos, t[0].pos), sub(t[2].pos, t[0].pos));
             assert!(dot(g, t[0].normal) >= -1e-3, "wound against its normal");
         }
+    }
+
+    fn max_y(m: &Mesh, pick: impl Fn(&Vertex) -> bool) -> f32 {
+        m.v.iter().filter(|v| pick(v)).map(|v| v.pos[1]).fold(f32::MIN, f32::max)
+    }
+
+    #[test]
+    fn happy_tom_is_the_bigger_rounder_look_and_provoked_tom_crouches_with_his_ears_flat_back() {
+        let (happy, crouch) = (build_major_tom(TomPose::Happy), build_major_tom(TomPose::Crouch));
+        for m in [&happy, &crouch] {
+            assert_eq!(m.v.len() % 3, 0);
+            assert!(m.v.iter().all(|v| v.pos.iter().chain(v.normal.iter()).chain(v.color.iter()).all(|c| c.is_finite())));
+            assert!(m.v.len() < 4_000, "a cheap mesh: {}", m.v.len());
+        }
+        // the head and helmet (x beyond the shoulders): taller when happy, low when crouched
+        let head = |v: &Vertex| v.pos[0] > 12.0;
+        let (h_top, c_top) = (max_y(&happy, head), max_y(&crouch, head));
+        assert!(h_top > 28.0, "happy Tom stands tall: {h_top}");
+        assert!(c_top < h_top - 8.0, "crouched he is much lower: {c_top} vs {h_top}");
+        // the ears (seal-brown boxes above the head): upright cones when happy, laid flat when crouched
+        let seal = |v: &Vertex| (v.color[0] - 0.27).abs() < 0.04 && v.pos[0] > 10.0 && v.pos[0] < 24.0 && v.pos[1] > 14.0;
+        let (h_ear, c_ear) = (max_y(&happy, seal), max_y(&crouch, seal));
+        assert!(h_ear > 32.0, "ears up: {h_ear}");
+        assert!(c_ear < 18.5, "ears flat back: {c_ear}");
+        // the haunches are higher than the chest when crouched (a pouncing cat), the front paws splayed wide
+        let (lo, hi) = (max_y(&crouch, |v: &Vertex| v.pos[0] > 0.0 && v.pos[0] < 12.0 && v.color[0] > 0.9), max_y(&crouch, |v: &Vertex| v.pos[0] < -3.0 && v.pos[0] > -16.0 && v.color[0] > 0.9));
+        assert!(hi > lo + 4.0, "haunches up: {hi} vs the chest {lo}");
+        let paw_z = crouch.v.iter().filter(|v| (v.color[0] - 0.27).abs() < 0.04 && v.pos[1] < 5.5 && v.pos[0] > 14.0).map(|v| v.pos[2].abs()).fold(0.0f32, f32::max);
+        assert!(paw_z > 10.0, "the front paws are splayed: {paw_z}");
+        // blue eyes in both
+        for m in [&happy, &crouch] {
+            assert!(m.v.iter().any(|v| v.color[2] > 1.0 && v.color[2] > v.color[0] * 1.5), "blue glowing eyes");
+        }
+    }
+
+    #[test]
+    fn the_tail_is_its_own_mesh_hinged_at_the_origin_curling_up_and_the_bases_match_the_bodies() {
+        let t = build_tom_tail();
+        assert_eq!(t.v.len() % 3, 0);
+        assert!(t.v.iter().all(|v| v.pos.iter().all(|c| c.is_finite())));
+        let (min_x, max_y) = (t.v.iter().map(|v| v.pos[0]).fold(f32::MAX, f32::min), t.v.iter().map(|v| v.pos[1]).fold(f32::MIN, f32::max));
+        assert!(min_x < -14.0 && max_y > 10.0, "runs back and curls up: {min_x} {max_y}");
+        assert!(t.v.iter().all(|v| v.pos[0] <= 0.1), "nothing sticks forward of the hinge");
+        let (hb, cb) = (tom_tail_base(TomPose::Happy), tom_tail_base(TomPose::Crouch));
+        assert!(cb[1] > hb[1], "the crouched tail starts higher (the haunches are up)");
+        // each base sits on the rear of its body
+        let rear = |m: &Mesh| m.v.iter().map(|v| v.pos[0]).fold(f32::MAX, f32::min);
+        assert!((rear(&build_major_tom(TomPose::Happy)) - hb[0]).abs() < 2.0 && (rear(&build_major_tom(TomPose::Crouch)) - cb[0]).abs() < 3.0);
     }
 }
