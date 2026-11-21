@@ -1,0 +1,66 @@
+//! A wave as data. The sim spawns from a `WavePlan` instead of rolling squads itself, so the same plan and seed always give the same wave, a replay
+//! header can carry the plan, and a host can send a plan over LAN.
+
+/// How a squad approaches. The sim turns it into spawn geometry and arrival timing; the bots' own AI does the rest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+#[repr(u8)]
+pub enum Tactic {
+    /// One tight cluster from one bearing, all at once.
+    #[default]
+    Swarm = 0,
+    /// Two halves of the squad on opposite flanks of the player.
+    Pincer = 1,
+    /// A ring around the player, held back so every bot arrives at the same moment.
+    SyncStrike = 2,
+}
+
+pub const TACTICS: [Tactic; 3] = [Tactic::Swarm, Tactic::Pincer, Tactic::SyncStrike];
+
+impl Tactic {
+    pub fn from_index(i: u8) -> Tactic {
+        match i {
+            1 => Tactic::Pincer,
+            2 => Tactic::SyncStrike,
+            _ => Tactic::Swarm,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Tactic::Swarm => "SWARM",
+            Tactic::Pincer => "PINCER",
+            Tactic::SyncStrike => "SYNCHRONIZED STRIKE",
+        }
+    }
+    /// The pressure at which the director starts to use it (swarm is always available): complexity rises with how little the player is scratched.
+    pub fn unlock_pressure(self) -> f32 {
+        match self {
+            Tactic::Swarm => 0.0,
+            Tactic::Pincer => 0.6,
+            Tactic::SyncStrike => 1.6,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SquadPlan {
+    /// Index into the sim's enemy templates.
+    pub template: u16,
+    pub count: u8,
+    pub tactic: Tactic,
+    /// Radians from the direction the player's torso faces when the wave starts (0 ahead, pi behind, pi/2 to the side).
+    pub bearing: f32,
+    /// Metres of scatter inside the squad's cluster.
+    pub spread: f32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WavePlan {
+    pub wave: u32,
+    pub squads: Vec<SquadPlan>,
+}
+
+impl WavePlan {
+    pub fn total(&self) -> usize {
+        self.squads.iter().map(|s| s.count as usize).sum()
+    }
+}
