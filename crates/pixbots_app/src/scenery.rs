@@ -817,7 +817,8 @@ pub enum TomPose {
 pub fn tom_tail_base(pose: TomPose) -> [f32; 3] {
     match pose {
         TomPose::Happy => [-16.0, 7.0, 0.0],
-        TomPose::Crouch => [-17.0, 12.0, 0.0],
+        // low behind the haunches, just above the rear feet (which are 4 m tall)
+        TomPose::Crouch => [-17.0, 4.8, 0.0],
     }
 }
 
@@ -873,9 +874,11 @@ pub fn build_major_tom(pose: TomPose) -> Mesh {
                 m.cuboid_yaw([29.3, 12.3, z * 0.8], [0.5, 0.7, 3.8], 0.0, scale(seal, 0.8)); // a low, angry brow
             }
             m.cuboid([29.2, 6.0, 0.0], [0.8, 1.4, 1.5], [0.50, 0.30, 0.30]); // nose
-            // ears laid flat back and out to the sides
-            for (z, yaw) in [(-7.2f32, 0.6f32), (7.2, -0.6)] {
-                m.cuboid_yaw([16.0, 16.4, z], [6.0, 1.3, 3.4], yaw, seal);
+            // ears pinned flat and out to the sides: the classic angry-cat "airplane ears". Big dark wings that lie along z past the helmet plate, pointing outward
+            // and a little back, level with the top of the head
+            for (z, yaw) in [(-12.0f32, 0.35f32), (12.0, -0.35)] {
+                m.cuboid_yaw([15.4, 17.5, z], [5.0, 1.8, 10.0], yaw, seal);
+                m.cuboid_yaw([14.6, 17.5, z * 1.35], [3.2, 1.6, 4.0], yaw * 1.6, scale(seal, 0.85)); // the tip, swept back
             }
             // the suit, lowered with the head
             m.cuboid([21.0, 17.6, 0.0], [17.6, 1.0, 17.6], glass);
@@ -883,8 +886,9 @@ pub fn build_major_tom(pose: TomPose) -> Mesh {
             for (dx, dz) in [(-8.8f32, -8.8f32), (8.8, -8.8), (8.8, 8.8), (-8.8, 8.8)] {
                 m.cuboid([21.0 + dx, 9.2, dz], [1.0, 16.4, 1.0], glass);
             }
-            m.cuboid([-8.0, 21.5, 0.0], [10.0, 9.0, 11.0], [0.72, 0.74, 0.78]); // the pack rides the haunches
-            m.cuboid([-8.0, 26.5, 3.0], [2.0, 5.0, 2.0], [0.55, 0.57, 0.62]);
+            // the air tank stays the same size as when he stands (a little smaller than it was), tucked on the haunches
+            m.cuboid([-8.0, 20.6, 0.0], [8.0, 6.0, 8.0], [0.72, 0.74, 0.78]);
+            m.cuboid([-8.0, 24.2, 2.0], [1.6, 1.8, 1.6], [0.55, 0.57, 0.62]);
             for z in [-9.0f32, 9.0] {
                 m.cuboid([21.0, 2.5, z], [11.0, 5.0, 5.0], seal); // front paws splayed wide, ready
                 m.cuboid([-10.0, 2.0, z], [8.0, 4.0, 5.0], seal); // hind paws set under the haunches
@@ -894,11 +898,16 @@ pub fn build_major_tom(pose: TomPose) -> Mesh {
     m
 }
 
-/// Major Tom's tail, with its base at the origin and curling up toward +y while it runs back along -x: the renderer turns it about the base to twitch it.
-pub fn build_tom_tail() -> Mesh {
+/// Major Tom's tail, with its base at the origin, running back along -x. Happy it curls up. Crouched it is **flat**: every segment lies in one plane just above the
+/// rear feet, so that when the renderer swings it about the base it sweeps the ground like a flail.
+pub fn build_tom_tail(pose: TomPose) -> Mesh {
     let mut m = Mesh::new();
     m.place([0.0; 3], 0.0);
-    for (c, size) in [([-4.0f32, 0.0, 0.0], [8.0f32, 3.4, 3.4]), ([-10.0, 2.2, 0.0], [6.0, 3.4, 3.4]), ([-14.5, 5.6, 0.0], [3.4, 6.0, 3.4]), ([-15.5, 10.4, 0.0], [3.4, 5.0, 3.4])] {
+    let parts: &[([f32; 3], [f32; 3])] = match pose {
+        TomPose::Happy => &[([-4.0, 0.0, 0.0], [8.0, 3.4, 3.4]), ([-10.0, 2.2, 0.0], [6.0, 3.4, 3.4]), ([-14.5, 5.6, 0.0], [3.4, 6.0, 3.4]), ([-15.5, 10.4, 0.0], [3.4, 5.0, 3.4])],
+        TomPose::Crouch => &[([-5.0, 0.0, 0.0], [10.0, 3.4, 3.4]), ([-14.0, 0.0, 0.0], [8.0, 3.2, 3.2]), ([-21.0, 0.0, 0.0], [6.0, 3.0, 3.0]), ([-26.0, 0.0, 0.0], [4.0, 2.8, 2.8])],
+    };
+    for &(c, size) in parts {
         m.cuboid(c, size, TOM_SEAL);
     }
     m
@@ -1428,12 +1437,19 @@ mod tests {
         let seal = |v: &Vertex| (v.color[0] - 0.27).abs() < 0.04 && v.pos[0] > 10.0 && v.pos[0] < 24.0 && v.pos[1] > 14.0;
         let (h_ear, c_ear) = (max_y(&happy, seal), max_y(&crouch, seal));
         assert!(h_ear > 32.0, "ears up: {h_ear}");
-        assert!(c_ear < 18.5, "ears flat back: {c_ear}");
+        assert!(c_ear < 18.5, "ears flat: {c_ear}");
+        // airplane ears: the tips stick out sideways past the head (half-depth 8), and the happy ears do not
+        let ear_z = |m: &Mesh| m.v.iter().filter(|v| (v.color[0] - 0.27).abs() < 0.04 && v.pos[0] > 10.0 && v.pos[0] < 24.0 && v.pos[1] > 14.0).map(|v| v.pos[2].abs()).fold(0.0f32, f32::max);
+        assert!(ear_z(&crouch) > 12.5, "ears out to the sides: {}", ear_z(&crouch));
+        assert!(ear_z(&happy) < 11.0, "upright ears sit on top of the head: {}", ear_z(&happy));
         // the haunches are higher than the chest when crouched (a pouncing cat), the front paws splayed wide
         let (lo, hi) = (max_y(&crouch, |v: &Vertex| v.pos[0] > 0.0 && v.pos[0] < 12.0 && v.color[0] > 0.9), max_y(&crouch, |v: &Vertex| v.pos[0] < -3.0 && v.pos[0] > -16.0 && v.color[0] > 0.9));
         assert!(hi > lo + 4.0, "haunches up: {hi} vs the chest {lo}");
         let paw_z = crouch.v.iter().filter(|v| (v.color[0] - 0.27).abs() < 0.04 && v.pos[1] < 5.5 && v.pos[0] > 14.0).map(|v| v.pos[2].abs()).fold(0.0f32, f32::max);
         assert!(paw_z > 10.0, "the front paws are splayed: {paw_z}");
+        // the air tank does not balloon when he crouches: smaller than the standing one
+        let pack = |m: &Mesh| { let ys: Vec<f32> = m.v.iter().filter(|v| (v.color[0] - 0.72).abs() < 0.02 && (v.color[2] - 0.78).abs() < 0.02 && v.pos[0] < 0.0).map(|v| v.pos[1]).collect(); ys.iter().cloned().fold(f32::MIN, f32::max) - ys.iter().cloned().fold(f32::MAX, f32::min) };
+        assert!(pack(&crouch) < pack(&happy) * 0.65, "tank {} crouched vs {} standing", pack(&crouch), pack(&happy));
         // blue eyes in both
         for m in [&happy, &crouch] {
             assert!(m.v.iter().any(|v| v.color[2] > 1.0 && v.color[2] > v.color[0] * 1.5), "blue glowing eyes");
@@ -1442,14 +1458,18 @@ mod tests {
 
     #[test]
     fn the_tail_is_its_own_mesh_hinged_at_the_origin_curling_up_and_the_bases_match_the_bodies() {
-        let t = build_tom_tail();
+        let (hp, cp) = (build_tom_tail(TomPose::Happy), build_tom_tail(TomPose::Crouch));
+        // the crouched tail is one flat slab near the ground: the same height all along, so a yaw swing stays in a plane
+        let (lo, hi) = (cp.v.iter().map(|v| v.pos[1]).fold(f32::MAX, f32::min), cp.v.iter().map(|v| v.pos[1]).fold(f32::MIN, f32::max));
+        assert!(hi - lo < 4.0 && cp.v.iter().map(|v| v.pos[0]).fold(f32::MAX, f32::min) < -24.0, "flat and long: {lo}..{hi}");
+        let t = hp;
         assert_eq!(t.v.len() % 3, 0);
         assert!(t.v.iter().all(|v| v.pos.iter().all(|c| c.is_finite())));
         let (min_x, max_y) = (t.v.iter().map(|v| v.pos[0]).fold(f32::MAX, f32::min), t.v.iter().map(|v| v.pos[1]).fold(f32::MIN, f32::max));
         assert!(min_x < -14.0 && max_y > 10.0, "runs back and curls up: {min_x} {max_y}");
         assert!(t.v.iter().all(|v| v.pos[0] <= 0.1), "nothing sticks forward of the hinge");
         let (hb, cb) = (tom_tail_base(TomPose::Happy), tom_tail_base(TomPose::Crouch));
-        assert!(cb[1] > hb[1], "the crouched tail starts higher (the haunches are up)");
+        assert!(cb[1] > 4.0 && cb[1] < 7.0, "the crouched tail swings just above the rear feet (4 m tall): {}", cb[1]);
         // each base sits on the rear of its body
         let rear = |m: &Mesh| m.v.iter().map(|v| v.pos[0]).fold(f32::MAX, f32::min);
         assert!((rear(&build_major_tom(TomPose::Happy)) - hb[0]).abs() < 2.0 && (rear(&build_major_tom(TomPose::Crouch)) - cb[0]).abs() < 3.0);

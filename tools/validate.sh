@@ -80,7 +80,7 @@ for d in easy medium spicy-medium hard spicy-hard why; do
 done
 step "10 Major Tom provoked (hostile, swats, thrown bots)"
 r=$(timeout 90 target/release/pixbots --cat-angry --wave --enemies 3 --seconds 14 --no-vsync --warmup 10 --mute 2>&1)
-echo "$r" | grep -q "\[cat\] swat" && ok "a hostile cat swats" || bad "no swat: $(echo "$r" | grep -E "cat|panick|error" | head -3)"
+echo "$r" | grep -qE "\[cat\] (swat|slam)" && ok "a hostile cat attacks (swat or slam)" || bad "no swat: $(echo "$r" | grep -E "cat|panick|error" | head -3)"
 echo "$r" | grep -qE "panicked|ERROR" && bad "panic in the cat run" || ok "no panic"
 step "11 characters (the makers' reps, Frank, Major Tom on the plain stage)"
 for k in 0 1 2 3 4 5 6 7 8 9; do

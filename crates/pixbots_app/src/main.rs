@@ -1820,7 +1820,7 @@ fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSk
             .filter(|a| a.visible)
             .map(|a| {
                 let def = scene.actors.iter().find(|d| d.id == a.id);
-                renderer::CutsceneActor { pos: a.pos, flipped: a.flipped, shake: a.shake, speaking: a.speaking, colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour), scale: def.map_or(5.0, |d| d.scale), rep: def.and_then(|d| d.figure.as_deref()).and_then(|f| f.strip_prefix("rep:")).and_then(reps::parse) }
+                renderer::CutsceneActor { pos: a.pos, flipped: a.flipped, shake: a.shake, speaking: a.speaking, colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour), scale: def.map_or(5.0, |d| d.scale), rep: def.and_then(|d| d.figure.as_deref()).and_then(reps::parse_figure).map(|(b, mood)| (b, mood == reps::Mood::Cold)) }
             })
             .collect(),
         shot: p.shot.clone(),
