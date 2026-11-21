@@ -18,3 +18,6 @@ Frank's cat is named **Major Tom** and wears a small **space suit** (everyone we
 - **Determinism.** The event roll comes from a seeded `event` stream (G uses the same name), so replays agree; tail swipes and landing follow fixed timings.
 - **Story.** The suit is a hint (hint level 1). Frank's wave-5 note keeps "Mind the cat". Reps and Quiet Detail visitors react to him in a flat, careful way.
 - **Gimlet.** Telegraph everything: a cat hazard that kills unfairly turns charming into cruel. Never let him kill, only displace. Always give a safe spot. Keep the chaos readable on the HD 4000: one shadow circle, a few boxes.
+
+## Built (2026-11-21)
+`pixbots_sim::Difficulty` (G's four tiers with G's exact numbers: the wave-100 enemy hit point multipliers come out at about 47x, 300x, 1,500x and 5,200x, tested). Enemy counts follow the tier at once (Normal is today's wave sizes). Enemy hit points scale with the wave only up to a cap (`--hp-cap`, default 1 = off) because the player's own power cannot grow yet (no garage editor), and an uncapped Hard game would be unwinnable. Try: `--difficulty why --hp-cap 6`. Lives are defined (3, 2, 1, 0) but not enforced, and the HUD does not show the tier yet. The Major Tom event and near-peer scaling are still to do.

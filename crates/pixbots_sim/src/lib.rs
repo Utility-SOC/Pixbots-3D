@@ -25,7 +25,7 @@ pub mod weapons;
 pub mod world;
 
 pub use ai::AiParams;
-pub use game::{enemies_in_wave, TableRule, Director, EnemyTemplate, GameView, Phase, MAX_ENEMIES};
+pub use game::{enemies_in_wave, Difficulty, TableRule, Director, EnemyTemplate, GameView, Phase, MAX_ENEMIES};
 pub use body::{ArmRig, LegRig, Body, BodySpec, Cell, CubeSpec, Damage, Muzzle, GROUP_LEGS, GROUP_TORSO};
 pub use command::PlayerCommand;
 pub use replay::ReplayLog;

@@ -4,7 +4,7 @@
 use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
 use crate::terrain::{Class as TerrainClass, NavField, NavGrid, Piece, Terrain, SWARM_KIND};
 use crate::loot::{Drop as LootDrop, LootState, LootTile};
-use crate::game::{award_kill, award_wave, enemies_in_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
+use crate::game::{Difficulty, award_kill, award_wave, enemies_in_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
 use crate::ai::{command_for, AiParams};
 use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO, SEG_FIXED};
 use crate::weapons::{Blast, Field, WeaponKind, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAPON_COUNT};
@@ -260,6 +260,9 @@ pub struct World {
     hazard_acc: Vec<f32>,
     /// False on the plain pillar table: skips every per-tick terrain query (speed, hazards, spawners).
     terrain_active: bool,
+    difficulty: Difficulty,
+    /// Cap on the enemy hit point multiplier (1.0 = no scaling).
+    hp_cap: f32,
     ai: Vec<Option<AiParams>>,
     ai_seq: Vec<u32>,
     ai_noise: Vec<(f32, f32)>,
@@ -303,7 +306,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Normal, hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -396,7 +399,10 @@ impl World {
         if templates.is_empty() {
             return;
         }
-        let count = self.director.fixed_enemies.unwrap_or_else(|| enemies_in_wave(self.director.wave));
+        let count = self.director.fixed_enemies.unwrap_or_else(|| self.difficulty.enemies_in_wave(self.director.wave));
+        // enemy hit points grow with the wave at this tier, up to the cap (until the garage editor lets the player's own power grow, the cap
+        // keeps waves winnable; the default tier has the cap at 1, so the default game is unchanged)
+        let hp_mult = self.difficulty.wave_hp_multiplier(self.director.wave).min(self.hp_cap);
         for _ in 0..count {
             let r = self.rng.stream("spawn");
             let k = r.below(templates.len() as u32) as usize;
@@ -412,7 +418,15 @@ impl World {
             }
             let yaw = (player_pos[0] - spot[0]).atan2(spot[1] - player_pos[2]); // face the player: forward is (sin yaw, -cos yaw)
             let t = &templates[k];
-            self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
+            if hp_mult > 1.001 {
+                let mut spec = t.spec.clone();
+                for c in spec.cubes.iter_mut() {
+                    c.hp *= hp_mult;
+                }
+                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
+            } else {
+                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
+            }
         }
     }
 
@@ -452,6 +466,16 @@ impl World {
                 i += 1;
             }
         }
+    }
+
+    /// Choose a difficulty tier. Wave sizes follow the tier at once; enemy hit points scale with the wave up to `hp_cap` (1.0 disables it).
+    pub fn set_difficulty(&mut self, d: Difficulty, hp_cap: f32) {
+        self.difficulty = d;
+        self.hp_cap = hp_cap.max(1.0);
+    }
+
+    pub fn difficulty(&self) -> Difficulty {
+        self.difficulty
     }
 
     /// Replace the terrain (a recipe's pieces). The pieces become the pristine set restored at every wave start.
@@ -1301,6 +1325,10 @@ impl World {
         h.u32(self.director.phase as u32);
         h.u32(self.director.rule as u32);
         self.terrain.hash_into(&mut h);
+        if self.difficulty != Difficulty::Normal || self.hp_cap != 1.0 {
+            h.u32(self.difficulty as u32);
+            h.f32(self.hp_cap);
+        }
         h.u32(self.pickups.len() as u32);
         h.u32(self.haul.tile_total());
         h.u32(self.haul.parts.len() as u32);
@@ -1890,6 +1918,51 @@ mod tests {
             w.tick(&[PlayerCommand { player: 0, seq, throttle: 127, strafe: 127, buttons: crate::command::BTN_JUMPJET, ..Default::default() }]);
             assert!(w.layout.contains(w.mechs[0].pos[0], w.mechs[0].pos[2]), "left the table at tick {seq}");
         }
+    }
+
+    #[test]
+    fn a_harder_tier_brings_more_and_tougher_enemies_and_the_default_is_untouched() {
+        let hp_of = |d: Difficulty, cap: f32, wave_presses: u32| {
+            let mut w = game_world();
+            w.set_difficulty(d, cap);
+            let mut seq = 0;
+            for _ in 0..wave_presses {
+                press_confirm(&mut w, &mut seq);
+                for m in w.mechs.iter_mut().skip(1) {
+                    m.dead = true;
+                }
+                seq += 1;
+                w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+            }
+            press_confirm(&mut w, &mut seq);
+            let n = w.mechs().len() - 1;
+            let hp = w.body(1).map_or(0.0, |b| b.integrity() * 1.0 + b.alive_cubes() as f32);
+            (n, w.body(1).map(|b| b.alive_cubes()).unwrap_or(0), hp, w.state_hash())
+        };
+        let (n_normal, _, _, h0) = hp_of(Difficulty::Normal, 1.0, 5);
+        let (n_why, _, _, _) = hp_of(Difficulty::WhyWouldYou, 1.0, 5);
+        let (n_casual, _, _, _) = hp_of(Difficulty::Casual, 1.0, 5);
+        assert!(n_casual < n_normal && n_normal < n_why, "{n_casual} {n_normal} {n_why}");
+        assert_eq!(n_normal, enemies_in_wave(6), "Normal is today's wave");
+        // with a cap above 1 the cubes of a later wave have more hit points
+        let mut w = game_world();
+        w.set_difficulty(Difficulty::Hard, 10.0);
+        let mut seq = 0;
+        for _ in 0..6 {
+            press_confirm(&mut w, &mut seq);
+            for m in w.mechs.iter_mut().skip(1) {
+                m.dead = true;
+            }
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        }
+        press_confirm(&mut w, &mut seq);
+        let mut base = game_world();
+        let mut seq2 = 0;
+        press_confirm(&mut base, &mut seq2);
+        let total = |w: &World| (0..w.body(1).unwrap().cube_count()).map(|i| w.body(1).unwrap().cube_hp(i)).sum::<f32>();
+        assert!(total(&w) > total(&base) * 1.5, "later Hard waves have tougher cubes: {} vs {}", total(&w), total(&base));
+        let _ = h0;
     }
 
     #[test]

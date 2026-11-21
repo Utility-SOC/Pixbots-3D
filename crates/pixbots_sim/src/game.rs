@@ -102,6 +102,74 @@ impl Default for Director {
     }
 }
 
+/// G's four difficulty tiers (`SaveManager.DIFFICULTY_*`), including the top one's real name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Difficulty {
+    Casual,
+    #[default]
+    Normal,
+    Hard,
+    WhyWouldYou,
+}
+
+/// Enemy hit points stop compounding at this wave and grow linearly after it (G `WAVE_HP_KNEE`).
+pub const WAVE_HP_KNEE: u32 = 25;
+
+impl Difficulty {
+    pub const ALL: [Difficulty; 4] = [Difficulty::Casual, Difficulty::Normal, Difficulty::Hard, Difficulty::WhyWouldYou];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Difficulty::Casual => "Casual",
+            Difficulty::Normal => "Normal",
+            Difficulty::Hard => "Hard",
+            Difficulty::WhyWouldYou => "Why would you do this to yourself?",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Difficulty> {
+        Some(match s.to_ascii_lowercase().as_str() {
+            "casual" | "0" => Difficulty::Casual,
+            "normal" | "1" => Difficulty::Normal,
+            "hard" | "2" => Difficulty::Hard,
+            "why" | "whywouldyou" | "3" => Difficulty::WhyWouldYou,
+            _ => return None,
+        })
+    }
+
+    /// Per-wave enemy hit point growth base.
+    pub fn hp_growth(self) -> f32 {
+        [1.08, 1.14, 1.20, 1.25][self as usize]
+    }
+
+    /// Wave enemy-count multiplier.
+    pub fn count_mult(self) -> f32 {
+        [0.7, 1.0, 1.3, 1.6][self as usize]
+    }
+
+    /// Extra lives (not enforced in 3D yet).
+    pub fn lives(self) -> u32 {
+        [3, 2, 1, 0][self as usize]
+    }
+
+    /// Enemy hit point multiplier at a wave: compounding to the knee, then linear (G `wave_hp_multiplier`; about 47x, 300x, 1,500x and
+    /// 5,200x at wave 100).
+    pub fn wave_hp_multiplier(self, wave: u32) -> f32 {
+        let g = self.hp_growth();
+        let n = wave.saturating_sub(1);
+        let mut m = g.powi(n.min(WAVE_HP_KNEE) as i32);
+        if n > WAVE_HP_KNEE {
+            m *= 1.0 + (g - 1.0) * (n - WAVE_HP_KNEE) as f32;
+        }
+        m
+    }
+
+    /// Enemies in a wave at this tier (the base 3, 4, 5, ... scaled and rounded, within the table's cap).
+    pub fn enemies_in_wave(self, wave: u32) -> usize {
+        (((wave + 2) as f32 * self.count_mult()).round() as usize).clamp(1, MAX_ENEMIES)
+    }
+}
+
 /// Enemies in wave `n` (1-based): 3, 4, 5, ... up to the cap.
 pub fn enemies_in_wave(n: u32) -> usize {
     ((n + 2) as usize).min(MAX_ENEMIES)
@@ -129,6 +197,27 @@ pub fn award_wave(score: u32, wave: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn difficulty_matches_gs_tiers_and_the_wave_100_multipliers() {
+        assert_eq!(Difficulty::default(), Difficulty::Normal);
+        assert_eq!(Difficulty::WhyWouldYou.name(), "Why would you do this to yourself?");
+        let at100: Vec<f32> = Difficulty::ALL.iter().map(|d| d.wave_hp_multiplier(100)).collect();
+        for (got, want) in at100.iter().zip([47.0f32, 300.0, 1500.0, 5200.0]) {
+            assert!((got / want - 1.0).abs() < 0.05, "{got} vs {want}");
+        }
+        assert_eq!(Difficulty::Normal.wave_hp_multiplier(1), 1.0);
+        assert!(Difficulty::Hard.wave_hp_multiplier(30) > Difficulty::Hard.wave_hp_multiplier(25));
+        // Normal reproduces today's wave sizes; the tiers scale them and never exceed the table cap
+        for w in 1..40 {
+            assert_eq!(Difficulty::Normal.enemies_in_wave(w), enemies_in_wave(w));
+            assert!(Difficulty::WhyWouldYou.enemies_in_wave(w) <= MAX_ENEMIES && Difficulty::Casual.enemies_in_wave(w) >= 1);
+            assert!(Difficulty::Casual.enemies_in_wave(w) <= Difficulty::Normal.enemies_in_wave(w) && Difficulty::Normal.enemies_in_wave(w) <= Difficulty::WhyWouldYou.enemies_in_wave(w));
+        }
+        assert_eq!(Difficulty::parse("Why"), Some(Difficulty::WhyWouldYou));
+        assert_eq!(Difficulty::parse("nope"), None);
+        assert_eq!(Difficulty::ALL.map(|d| d.lives()), [3, 2, 1, 0]);
+    }
 
     #[test]
     fn waves_grow_then_cap() {
