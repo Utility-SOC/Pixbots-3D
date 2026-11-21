@@ -24,6 +24,8 @@ pub struct CutsceneActor {
     pub speaking: bool,
     pub colour: [f32; 3],
     pub scale: f32,
+    /// A maker's rep (`reps::build_rep`) instead of a bell: brand 0..7. Reps do not hum or hop.
+    pub rep: Option<usize>,
 }
 
 /// Everything the cutscene stage needs for one frame.
@@ -41,7 +43,7 @@ pub struct CutsceneFrame {
 struct CutStage {
     window: scenery::WindowSky,
     set: Option<StaticMesh>,
-    figures: Vec<([f32; 3], Option<StaticMesh>)>,
+    figures: Vec<(([f32; 3], Option<usize>), Option<StaticMesh>)>,
 }
 
 /// Static scenery meshes uploaded for one (map, theme, room): the restyled pillars and dressing, and the room.
@@ -341,6 +343,13 @@ pub struct Renderer {
     warroom: RefCell<Option<crate::warroom::WarRoomHud>>,
     /// Packet-driven weapons: the HUD shows the charge meter instead of the four-weapon roster.
     packet_mode: std::cell::Cell<bool>,
+    /// Debug: draw one character full-length where the player stands (0 Frank, 1 to 7 the makers' reps, 8 Major Tom), for the character sheet.
+    lineup: std::cell::Cell<Option<usize>>,
+    lineup_mesh: RefCell<Option<(usize, Option<StaticMesh>)>>,
+    lineup_floor: RefCell<Option<Option<StaticMesh>>>,
+    lineup_yaw: std::cell::Cell<f32>,
+    /// A subtitle for a sound (and Major Tom's mood), drawn near the bottom of the screen.
+    subtitle: RefCell<Option<String>>,
     stage: RefCell<Option<CutStage>>,
     cut_cam: Cell<(Vec3, Vec3, f32)>,
     cut_last: Cell<f32>,
@@ -439,6 +448,11 @@ impl Renderer {
                 garage_panel: RefCell::new(None),
                 warroom: RefCell::new(None),
                 packet_mode: std::cell::Cell::new(false),
+                lineup: std::cell::Cell::new(None),
+                lineup_mesh: RefCell::new(None),
+                lineup_floor: RefCell::new(None),
+                lineup_yaw: std::cell::Cell::new(0.0),
+                subtitle: RefCell::new(None),
                 stage: RefCell::new(None),
                 cut_cam: Cell::new((Vec3::ZERO, Vec3::ZERO, 0.0)),
                 cut_last: Cell::new(0.0),
@@ -465,6 +479,15 @@ impl Renderer {
     }
 
     /// Frank's sticky note (text, opacity), or None.
+    pub fn set_subtitle(&self, text: Option<String>) {
+        *self.subtitle.borrow_mut() = text;
+    }
+
+    pub fn set_lineup(&self, k: Option<usize>, yaw: f32) {
+        self.lineup.set(k);
+        self.lineup_yaw.set(yaw);
+    }
+
     pub fn set_packet_mode(&self, on: bool) {
         self.packet_mode.set(on);
     }
@@ -507,6 +530,60 @@ impl Renderer {
         }
     }
 
+    /// The character-sheet mode: one character on a plain floor against a plain backdrop, in front of a fixed camera turned by `yaw` (radians).
+    /// 0 is Frank, 1 to 7 the makers' reps in wall-ad order, 8 Major Tom.
+    fn draw_studio(&self, gl: &glow::Context, size: (u32, u32), k: usize, yaw: f32) {
+        let stale = self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
+        if stale {
+            let mesh = match k {
+                0 => scenery::build_figure([0.30, 0.55, 0.83]),
+                1..=7 => crate::reps::build_rep(k - 1),
+                _ => scenery::build_major_tom(), // 8 calm, 9 provoked (the same mesh, bristled and flushed below)
+            };
+            *self.lineup_mesh.borrow_mut() = Some((k, self.upload_static(gl, &mesh).ok().flatten()));
+        }
+        if self.lineup_floor.borrow().is_none() {
+            let mut f = scenery::Mesh::new();
+            f.place([0.0; 3], 0.0);
+            f.cuboid([0.0, -1.0, 0.0], [600.0, 2.0, 600.0], [0.62, 0.64, 0.68]);
+            f.cuboid([0.0, 0.05, 0.0], [70.0, 0.2, 70.0], [0.74, 0.76, 0.80]); // a plinth to stand on
+            *self.lineup_floor.borrow_mut() = Some(self.upload_static(gl, &f).ok().flatten());
+        }
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let (target, dist) = if k >= 8 { (Vec3::new(0.0, 15.0, 0.0), 230.0) } else { (Vec3::new(0.0, 33.0, 0.0), 170.0) };
+        let eye = target + Vec3::new(yaw.sin() * dist, 6.0, yaw.cos() * dist);
+        let vp = glam::camera::rh::proj::opengl::perspective(26f32.to_radians(), aspect.max(0.1), 1.0, 3000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        unsafe {
+            gl.enable(glow::DEPTH_TEST);
+            gl.enable(glow::CULL_FACE);
+            gl.clear_color(0.84, 0.86, 0.90, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.84, 0.86, 0.90);
+            gl.uniform_2_f32(self.u_fog.as_ref(), 4000.0, 0.0);
+            gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+            gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+            if let Some(Some(floor)) = self.lineup_floor.borrow().as_ref() {
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+                gl.bind_vertex_array(Some(floor.vao));
+                gl.draw_arrays(glow::TRIANGLES, 0, floor.count);
+            }
+            if let Some((_, Some(mesh))) = self.lineup_mesh.borrow().as_ref() {
+                // the cat sits facing +x; everyone else faces +z, toward the camera
+                let face = if k >= 8 { -std::f32::consts::FRAC_PI_2 } else { 0.0 };
+                let angry = k == 9;
+                let m = Mat4::from_rotation_y(face) * if angry { Mat4::from_scale(Vec3::new(1.0, 1.22, 1.22)) } else { Mat4::IDENTITY };
+                gl.uniform_3_f32(self.u_color.as_ref(), 1.0, if angry { 0.55 } else { 1.0 }, if angry { 0.5 } else { 1.0 });
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
+                gl.bind_vertex_array(Some(mesh.vao));
+                gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+            }
+            gl.bind_vertex_array(Some(self.vao));
+        }
+    }
+
     /// Major Tom's visit: the landing shadow and a warning ring while he falls, the cat himself, and the swipe arc before a swipe lands.
     fn draw_cat(&self, gl: &glow::Context, snap: &Snapshot) {
         let Some(cat) = snap.cat else { return };
@@ -523,6 +600,7 @@ impl Renderer {
         };
         let mut y = 0.0;
         let mut x_off = 0.0;
+        let (mut tint, mut bristle, mut shake) = ([1.0f32, 1.0, 1.0], 1.0f32, 0.0f32);
         match cat.phase {
             Phase::Telegraph => {
                 let k = (cat.t / TELEGRAPH_SECONDS).clamp(0.0, 1.0);
@@ -537,12 +615,28 @@ impl Renderer {
                     ring(self, SWIPE_RADIUS * (0.4 + 0.6 * w), [1.0, 0.7, 0.15], 0.2);
                 }
             }
+            // provoked: bristling, flushed, shaking; a red ring grows over the half second before each swat
+            Phase::Hostile => {
+                tint = [1.0, 0.55, 0.5];
+                bristle = 1.22;
+                shake = 0.7;
+                let w = cat.swat_windup();
+                if w > 0.0 {
+                    ring(self, pixbots_sim::cat::SWAT_RADIUS * (0.3 + 0.7 * w), [1.0, 0.2, 0.15], 0.5);
+                }
+            }
             Phase::Leaving => x_off = (cat.t / LEAVE_SECONDS) * 150.0,
         }
         if let Some(Some(mesh)) = self.cat_mesh.borrow().as_ref() {
             unsafe {
-                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &(Mat4::from_translation(Vec3::new(cat.pos[0] + x_off, y, cat.pos[1])) * Mat4::from_scale(Vec3::splat(1.0))).to_cols_array());
-                gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+                let t = snap.tick as f32 / pixbots_sim::TICK_HZ as f32;
+                let rear = if cat.phase == Phase::Hostile { cat.swat_windup() * 0.45 } else { 0.0 }; // rears back before the swat
+                let m = Mat4::from_translation(Vec3::new(cat.pos[0] + x_off + (t * 47.0).sin() * shake, y, cat.pos[1] + (t * 53.0).cos() * shake))
+                    * Mat4::from_rotation_y(-cat.facing)
+                    * Mat4::from_rotation_z(rear)
+                    * Mat4::from_scale(Vec3::new(1.0, bristle, bristle));
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
+                gl.uniform_3_f32(self.u_color.as_ref(), tint[0], tint[1], tint[2]);
                 gl.uniform_1_i32(self.u_kind.as_ref(), 4);
                 gl.bind_vertex_array(Some(mesh.vao));
                 gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
@@ -638,11 +732,15 @@ impl Renderer {
         }
         // a figure mesh per shirt colour, built on first use
         for a in &f.actors {
-            let has = self.stage.borrow().as_ref().map_or(false, |st| st.figures.iter().any(|(c, _)| *c == a.colour));
+            let key = (a.colour, a.rep);
+            let has = self.stage.borrow().as_ref().map_or(false, |st| st.figures.iter().any(|(c, _)| *c == key));
             if !has {
-                let mesh = self.upload_stage_mesh(gl, &scenery::build_figure(a.colour));
+                let mesh = self.upload_stage_mesh(gl, &match a.rep {
+                    Some(b) => crate::reps::build_rep(b),
+                    None => scenery::build_figure(a.colour),
+                });
                 if let Some(st) = self.stage.borrow_mut().as_mut() {
-                    st.figures.push((a.colour, mesh));
+                    st.figures.push((key, mesh));
                 }
             }
         }
@@ -680,14 +778,18 @@ impl Renderer {
                     gl.draw_arrays(glow::TRIANGLES, 0, set.count);
                 }
                 for a in &f.actors {
-                    let Some((_, Some(fig))) = st.figures.iter().find(|(c, _)| *c == a.colour) else { continue };
+                    let Some((_, Some(fig))) = st.figures.iter().find(|(c, _)| *c == (a.colour, a.rep)) else { continue };
                     // along the counter by the scene's x; behind it; a slight turn toward the middle, and a bob while talking
                     let t = f.elapsed;
                     // a constant fast hum (a tiny vibration), and when speaking a springy hop with squash and stretch
-                    let hum = (t * 83.0 + a.pos[0] * 9.0).sin() * 0.16;
+                    // the makers' reps are very still: no hum, no hop, no squash
+                    let still = a.rep.is_some();
+                    let hum = if still { 0.0 } else { (t * 83.0 + a.pos[0] * 9.0).sin() * 0.16 };
                     let x = (a.pos[0] - 0.5) * 150.0 + (t * 55.0).sin() * a.shake * 0.35 + hum;
-                    let yaw = if a.flipped { -0.6 } else { 0.55 } + (t * 61.0).sin() * 0.012;
-                    let (hop, squash) = if a.speaking {
+                    let yaw = if a.flipped { -0.6 } else { 0.55 } + if still { 0.0 } else { (t * 61.0).sin() * 0.012 };
+                    let (hop, squash) = if still {
+                        (0.0, 1.0)
+                    } else if a.speaking {
                         let ph = (t * 7.5).sin().abs();
                         (ph * 5.0, 1.0 + 0.10 * (ph - 0.5))
                     } else {
@@ -1159,6 +1261,10 @@ impl Renderer {
     }
 
     pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bots: &[BotDraw], view_mode: View, hud_on: bool, zoom: f32, magnification: f32, theme: HudTheme, cruise: bool, fx: &Effects, cursor: Option<[f32; 2]>) {
+        if let Some(k) = self.lineup.get() {
+            self.draw_studio(gl, size, k, self.lineup_yaw.get());
+            return;
+        }
         if let View::Cutscene = view_mode {
             if let Some(f) = self.cut.borrow().as_ref() {
                 self.draw_cutscene(gl, size, f);
@@ -1302,6 +1408,7 @@ impl Renderer {
             theme,
             weapon: if self.packet_mode.get() { None } else { Some(m.weapon as usize) },
             charge: if self.packet_mode.get() { Some(m.charge) } else { None },
+            subtitle: self.subtitle.borrow().clone(),
             inspector: self.inspector.borrow().clone(),
             garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9) { self.garage_panel.borrow().clone() } else { None },
             warroom: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9) { self.warroom.borrow().clone() } else { None },
