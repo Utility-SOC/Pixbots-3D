@@ -339,6 +339,8 @@ pub struct Renderer {
     roll_tints: RefCell<Vec<Option<[f32; 3]>>>,
     garage_panel: RefCell<Option<crate::garage::Panel>>,
     warroom: RefCell<Option<crate::warroom::WarRoomHud>>,
+    /// Packet-driven weapons: the HUD shows the charge meter instead of the four-weapon roster.
+    packet_mode: std::cell::Cell<bool>,
     stage: RefCell<Option<CutStage>>,
     cut_cam: Cell<(Vec3, Vec3, f32)>,
     cut_last: Cell<f32>,
@@ -436,6 +438,7 @@ impl Renderer {
                 roll_tints: RefCell::new(Vec::new()),
                 garage_panel: RefCell::new(None),
                 warroom: RefCell::new(None),
+                packet_mode: std::cell::Cell::new(false),
                 stage: RefCell::new(None),
                 cut_cam: Cell::new((Vec3::ZERO, Vec3::ZERO, 0.0)),
                 cut_last: Cell::new(0.0),
@@ -462,6 +465,10 @@ impl Renderer {
     }
 
     /// Frank's sticky note (text, opacity), or None.
+    pub fn set_packet_mode(&self, on: bool) {
+        self.packet_mode.set(on);
+    }
+
     pub fn set_warroom(&self, hud: Option<crate::warroom::WarRoomHud>) {
         *self.warroom.borrow_mut() = hud;
     }
@@ -1071,18 +1078,23 @@ impl Renderer {
                         let m = Mat4::from_translation(pos - dir * (len * 0.5 + 4.0)) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(3.0, 3.0, len));
                         self.draw_box(gl, m, [0.45, 0.85, 0.35], 3);
                     }
-                    // kinetic: your shots are bright unlit tracers; enemy shots are matte, lit and a little fatter, so "shiny is mine, matte is danger"
+                    // kinetic: your shots are bright unlit tracers; enemy shots are matte, lit and a little fatter, so "shiny is mine, matte is danger".
+                    // A packet shot takes its element's colour and grows with its damage.
                     _ if sh.owner != 0 => {
                         let len = 12.0;
                         let centre = pos - dir * (len * 0.5);
-                        let m = Mat4::from_translation(centre) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(0.8, 0.8, len));
-                        self.draw_box(gl, m, [0.62, 0.22, 0.18], 0);
+                        let girth = if sh.dmg > 0.0 { (sh.dmg / 30.0).sqrt().clamp(0.8, 2.4) } else { 1.0 };
+                        let col = if sh.dmg > 0.0 { crate::garage::element_rgb(Some(sh.elem)).map(|c| c * 0.62) } else { [0.62, 0.22, 0.18] };
+                        let m = Mat4::from_translation(centre) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(0.8 * girth, 0.8 * girth, len));
+                        self.draw_box(gl, m, col, 0);
                     }
                     _ => {
                         let len = 14.0;
                         let centre = pos - dir * (len * 0.5);
-                        let m = Mat4::from_translation(centre) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(0.45, 0.45, len));
-                        self.draw_box(gl, m, [1.0, 0.86, 0.45], 3);
+                        let girth = if sh.dmg > 0.0 { (sh.dmg / 30.0).sqrt().clamp(0.8, 3.0) } else { 1.0 };
+                        let col = if sh.dmg > 0.0 { crate::garage::element_rgb(Some(sh.elem)) } else { [1.0, 0.86, 0.45] };
+                        let m = Mat4::from_translation(centre) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(0.45 * girth, 0.45 * girth, len));
+                        self.draw_box(gl, m, col, 3);
                     }
                 }
             }
@@ -1288,7 +1300,8 @@ impl Renderer {
             zoom,
             inset,
             theme,
-            weapon: Some(m.weapon as usize),
+            weapon: if self.packet_mode.get() { None } else { Some(m.weapon as usize) },
+            charge: if self.packet_mode.get() { Some(m.charge) } else { None },
             inspector: self.inspector.borrow().clone(),
             garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9) { self.garage_panel.borrow().clone() } else { None },
             warroom: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9) { self.warroom.borrow().clone() } else { None },

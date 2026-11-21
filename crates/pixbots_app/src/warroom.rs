@@ -248,8 +248,8 @@ impl WarRoom {
                 let m = &self.director.model;
                 let total: f64 = m.recent_damage.iter().sum();
                 if total > 0.0 {
-                    let parts: Vec<String> = (0..4).filter(|k| m.recent_damage[*k] > 0.0).map(|k| format!("{} {:.0}", style_name(k), 100.0 * m.recent_damage[k] / total)).collect();
-                    detail.push(format!("RECENT DAMAGE BY WEAPON PERCENT: {}", parts.join("  ")));
+                    let parts: Vec<String> = (0..pixbots_director::STYLE_KEYS).filter(|k| m.recent_damage[*k] > 0.0).map(|k| format!("{} {:.0}", style_name(k), 100.0 * m.recent_damage[k] / total)).collect();
+                    detail.push(format!("RECENT DAMAGE BY ELEMENT PERCENT: {}", parts.join("  ")));
                 }
                 let tactics: Vec<String> = TACTICS.iter().map(|t| format!("{} AT PRESSURE {:.1}", t.name().split(' ').next().unwrap_or(""), t.unlock_pressure())).collect();
                 detail.push(tactics.join("   "));
@@ -276,7 +276,7 @@ mod tests {
     }
 
     fn wave(n: u32) -> WaveTelemetry {
-        WaveTelemetry { wave: n, dmg_by_weapon: [100.0, 0.0, 0.0, 0.0], kills_by_weapon: [3, 0, 0, 0], taken: 50.0, player_ehp: 1000.0, enemies: vec![EnemyRecord { template: 1, dealt: 30.0, alive_ticks: 600, hp: 100.0, ..Default::default() }], ..Default::default() }
+        WaveTelemetry { wave: n, dmg_by_weapon: { let mut a = [0.0; pixbots_director::STYLE_KEYS]; a[7] = 100.0; a }, kills_by_weapon: { let mut a = [0; pixbots_director::STYLE_KEYS]; a[7] = 3; a }, taken: 50.0, player_ehp: 1000.0, enemies: vec![EnemyRecord { template: 1, dealt: 30.0, alive_ticks: 600, hp: 100.0, ..Default::default() }], ..Default::default() }
     }
 
     #[test]

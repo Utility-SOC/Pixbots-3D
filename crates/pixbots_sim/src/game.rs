@@ -79,6 +79,8 @@ pub struct EnemyTemplate {
     pub ai: AiParams,
     /// The tiles this enemy carries: its loot table when it is destroyed.
     pub kit: Vec<crate::loot::LootTile>,
+    /// Packet-driven weapons (one per weapon mount), or empty for the classic weapon. Built by the app from the enemy's energy flow.
+    pub mounts: Vec<crate::weapons::MountSpec>,
     /// Bosses always shed a whole part and roll tiles at the boss rate.
     pub boss: bool,
 }
@@ -102,54 +104,84 @@ impl Default for Director {
     }
 }
 
-/// G's four difficulty tiers (`SaveManager.DIFFICULTY_*`), including the top one's real name.
+/// The six difficulty tiers. The four plain ones are G's (`SaveManager.DIFFICULTY_*`: Casual, Normal, Hard, and the top one); "Spicy" is 3D's
+/// addition: the same numbers as the plain tier below it, but every enemy tile is one rarity higher (capped at Mythic). With energy deciding
+/// damage, that is more power, wider reactors, and better loot from the same kinds of enemy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Difficulty {
-    Casual,
+    Easy,
     #[default]
-    Normal,
+    Medium,
+    SpicyMedium,
     Hard,
-    WhyWouldYou,
+    SpicyHard,
+    /// "Why Are You Doing This To Yourself?" There is no spicy version of it: it is already the top.
+    WhyAreYou,
 }
 
 /// Enemy hit points stop compounding at this wave and grow linearly after it (G `WAVE_HP_KNEE`).
 pub const WAVE_HP_KNEE: u32 = 25;
 
 impl Difficulty {
-    pub const ALL: [Difficulty; 4] = [Difficulty::Casual, Difficulty::Normal, Difficulty::Hard, Difficulty::WhyWouldYou];
+    pub const ALL: [Difficulty; 6] = [Difficulty::Easy, Difficulty::Medium, Difficulty::SpicyMedium, Difficulty::Hard, Difficulty::SpicyHard, Difficulty::WhyAreYou];
 
     pub fn name(self) -> &'static str {
         match self {
-            Difficulty::Casual => "Casual",
-            Difficulty::Normal => "Normal",
+            Difficulty::Easy => "Easy",
+            Difficulty::Medium => "Medium",
+            Difficulty::SpicyMedium => "Spicy Medium",
             Difficulty::Hard => "Hard",
-            Difficulty::WhyWouldYou => "Why would you do this to yourself?",
+            Difficulty::SpicyHard => "Spicy Hard",
+            Difficulty::WhyAreYou => "Why Are You Doing This To Yourself?",
         }
     }
 
+    /// Accepts the six names (spaces, dashes or underscores), G's old names (casual, normal), and 0 to 5.
     pub fn parse(s: &str) -> Option<Difficulty> {
-        Some(match s.to_ascii_lowercase().as_str() {
-            "casual" | "0" => Difficulty::Casual,
-            "normal" | "1" => Difficulty::Normal,
-            "hard" | "2" => Difficulty::Hard,
-            "why" | "whywouldyou" | "3" => Difficulty::WhyWouldYou,
+        let k: String = s.to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        Some(match k.as_str() {
+            "easy" | "casual" | "0" => Difficulty::Easy,
+            "medium" | "normal" | "1" => Difficulty::Medium,
+            "spicymedium" | "2" => Difficulty::SpicyMedium,
+            "hard" | "3" => Difficulty::Hard,
+            "spicyhard" | "4" => Difficulty::SpicyHard,
+            "why" | "whywouldyou" | "whyareyou" | "whyareyoudoingthistoyourself" | "5" => Difficulty::WhyAreYou,
             _ => return None,
         })
     }
 
+    /// Which of G's four numeric tiers this uses (0 easy, 1 medium, 2 hard, 3 the top one).
+    pub fn base(self) -> usize {
+        match self {
+            Difficulty::Easy => 0,
+            Difficulty::Medium | Difficulty::SpicyMedium => 1,
+            Difficulty::Hard | Difficulty::SpicyHard => 2,
+            Difficulty::WhyAreYou => 3,
+        }
+    }
+
+    pub fn spicy(self) -> bool {
+        matches!(self, Difficulty::SpicyMedium | Difficulty::SpicyHard)
+    }
+
+    /// Rarity steps added to every enemy tile (0, or 1 for the spicy tiers). Applied when enemies are built, then capped at Mythic.
+    pub fn rarity_bonus(self) -> u8 {
+        self.spicy() as u8
+    }
+
     /// Per-wave enemy hit point growth base.
     pub fn hp_growth(self) -> f32 {
-        [1.08, 1.14, 1.20, 1.25][self as usize]
+        [1.08, 1.14, 1.20, 1.25][self.base()]
     }
 
     /// Wave enemy-count multiplier.
     pub fn count_mult(self) -> f32 {
-        [0.7, 1.0, 1.3, 1.6][self as usize]
+        [0.7, 1.0, 1.3, 1.6][self.base()]
     }
 
     /// Extra lives (not enforced in 3D yet).
     pub fn lives(self) -> u32 {
-        [3, 2, 1, 0][self as usize]
+        [3, 2, 1, 0][self.base()]
     }
 
     /// Enemy hit point multiplier at a wave: compounding to the knee, then linear (G `wave_hp_multiplier`; about 47x, 300x, 1,500x and
@@ -200,23 +232,46 @@ mod tests {
 
     #[test]
     fn difficulty_matches_gs_tiers_and_the_wave_100_multipliers() {
-        assert_eq!(Difficulty::default(), Difficulty::Normal);
-        assert_eq!(Difficulty::WhyWouldYou.name(), "Why would you do this to yourself?");
-        let at100: Vec<f32> = Difficulty::ALL.iter().map(|d| d.wave_hp_multiplier(100)).collect();
-        for (got, want) in at100.iter().zip([47.0f32, 300.0, 1500.0, 5200.0]) {
-            assert!((got / want - 1.0).abs() < 0.05, "{got} vs {want}");
+        assert_eq!(Difficulty::default(), Difficulty::Medium);
+        assert_eq!(Difficulty::WhyAreYou.name(), "Why Are You Doing This To Yourself?");
+        // the plain tiers carry G's numbers; spicy ones share their plain tier's numbers
+        let at100 = |d: Difficulty| d.wave_hp_multiplier(100);
+        for (d, want) in [(Difficulty::Easy, 47.0f32), (Difficulty::Medium, 300.0), (Difficulty::Hard, 1500.0), (Difficulty::WhyAreYou, 5200.0)] {
+            assert!((at100(d) / want - 1.0).abs() < 0.05, "{d:?}: {} vs {want}", at100(d));
         }
-        assert_eq!(Difficulty::Normal.wave_hp_multiplier(1), 1.0);
+        assert_eq!(at100(Difficulty::SpicyMedium), at100(Difficulty::Medium));
+        assert_eq!(at100(Difficulty::SpicyHard), at100(Difficulty::Hard));
+        assert_eq!(Difficulty::Medium.wave_hp_multiplier(1), 1.0);
         assert!(Difficulty::Hard.wave_hp_multiplier(30) > Difficulty::Hard.wave_hp_multiplier(25));
-        // Normal reproduces today's wave sizes; the tiers scale them and never exceed the table cap
+        // Medium reproduces today's wave sizes; the tiers scale them and never exceed the table cap
         for w in 1..40 {
-            assert_eq!(Difficulty::Normal.enemies_in_wave(w), enemies_in_wave(w));
-            assert!(Difficulty::WhyWouldYou.enemies_in_wave(w) <= MAX_ENEMIES && Difficulty::Casual.enemies_in_wave(w) >= 1);
-            assert!(Difficulty::Casual.enemies_in_wave(w) <= Difficulty::Normal.enemies_in_wave(w) && Difficulty::Normal.enemies_in_wave(w) <= Difficulty::WhyWouldYou.enemies_in_wave(w));
+            assert_eq!(Difficulty::Medium.enemies_in_wave(w), enemies_in_wave(w));
+            assert_eq!(Difficulty::SpicyMedium.enemies_in_wave(w), Difficulty::Medium.enemies_in_wave(w));
+            assert!(Difficulty::WhyAreYou.enemies_in_wave(w) <= MAX_ENEMIES && Difficulty::Easy.enemies_in_wave(w) >= 1);
+            assert!(Difficulty::Easy.enemies_in_wave(w) <= Difficulty::Medium.enemies_in_wave(w) && Difficulty::Medium.enemies_in_wave(w) <= Difficulty::Hard.enemies_in_wave(w) && Difficulty::Hard.enemies_in_wave(w) <= Difficulty::WhyAreYou.enemies_in_wave(w));
         }
-        assert_eq!(Difficulty::parse("Why"), Some(Difficulty::WhyWouldYou));
+        assert_eq!(Difficulty::ALL.map(|d| d.lives()), [3, 2, 2, 1, 1, 0]);
+    }
+
+    #[test]
+    fn spicy_means_one_rarity_higher_enemies_and_nothing_else_changes() {
+        assert_eq!(Difficulty::ALL.map(|d| d.rarity_bonus()), [0, 0, 1, 0, 1, 0]);
+        assert_eq!(Difficulty::ALL.map(|d| d.spicy()), [false, false, true, false, true, false]);
+        assert_eq!(Difficulty::ALL.map(|d| d.name()), ["Easy", "Medium", "Spicy Medium", "Hard", "Spicy Hard", "Why Are You Doing This To Yourself?"]);
+    }
+
+    #[test]
+    fn every_name_parses_and_the_old_ones_still_do() {
+        for d in Difficulty::ALL {
+            assert_eq!(Difficulty::parse(d.name()), Some(d), "{}", d.name());
+            assert_eq!(Difficulty::parse(&(d as usize).to_string()), Some(d));
+        }
+        assert_eq!(Difficulty::parse("spicy-hard"), Some(Difficulty::SpicyHard));
+        assert_eq!(Difficulty::parse("Spicy_Medium"), Some(Difficulty::SpicyMedium));
+        assert_eq!(Difficulty::parse("why"), Some(Difficulty::WhyAreYou));
+        assert_eq!((Difficulty::parse("casual"), Difficulty::parse("normal")), (Some(Difficulty::Easy), Some(Difficulty::Medium)));
         assert_eq!(Difficulty::parse("nope"), None);
-        assert_eq!(Difficulty::ALL.map(|d| d.lives()), [3, 2, 1, 0]);
+        assert_eq!(Difficulty::parse("spicy"), None, "spicy alone is ambiguous");
     }
 
     #[test]

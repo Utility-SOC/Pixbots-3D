@@ -7,7 +7,7 @@ use crate::loot::{Drop as LootDrop, LootState, LootTile};
 use crate::game::{Difficulty, award_kill, award_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
 use crate::ai::{command_for, AiParams};
 use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO, SEG_FIXED};
-use crate::weapons::{Blast, Field, WeaponKind, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAPON_COUNT};
+use crate::weapons::{Blast, Field, MountSpec, WeaponKind, CHARGE_DRAIN_SECONDS, CHARGE_HOLD_SECONDS, CHARGE_SECONDS, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAK_SHOT, WEAPON_COUNT};
 use crate::projectile::{env_hit, ray_distance, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_SPEED, SHOT_TTL};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
@@ -18,6 +18,15 @@ pub const DT: f32 = 1.0 / TICK_HZ as f32;
 
 // Units: 1 world unit = 1 metre. A mech is ~11 m tall (a 28 mm figure at 1 table-mm = 0.4 m).
 pub const MAX_SPEED: f32 = 28.0; // m/s
+
+/// The telemetry style key (G's element number) of a classic weapon: kinetic is kinetic (7), the vortex orb is vortex (4), the shell and the warhead are explosion (6).
+fn classic_style(kind: WeaponKind) -> u8 {
+    match kind {
+        WeaponKind::Kinetic => 7,
+        WeaponKind::Vortex => 4,
+        WeaponKind::Explosive | WeaponKind::Nuclear => 6,
+    }
+}
 /// Engine-power lever: how fast W/S move it (per second), and how far back it can go (fraction of top speed).
 const LEVER_RATE: f32 = 0.7;
 const REVERSE_MAX: f32 = 0.4;
@@ -148,6 +157,8 @@ pub struct MechState {
     /// Walk / crawl cycle: phase (radians) and amplitude (0 = standing still). Hit boxes swing with it.
     pub gait_phase: f32,
     pub gait_amp: f32,
+    /// The charge meter (0..1) of a packet-driven bot a person flies: hold fire for weak shots while it fills; a full meter sends one full-strength shot.
+    pub charge: f32,
 }
 
 /// A shot that hit a bot's cube this tick (for sparks, and for destroyed cubes: debris and a mesh update).
@@ -305,6 +316,11 @@ pub struct World {
     tel_start: u32,
     /// Ticks a bot still waits before it moves (a synchronized strike's late starters), by mech index.
     hold: Vec<u32>,
+    /// Packet-driven weapons by mech index (empty = the classic weapon), and the seconds since each bot last held fire (for the charge meter).
+    mounts: Vec<Vec<MountSpec>>,
+    charge_idle: Vec<f32>,
+    /// Seconds until each mount of each bot may fire again.
+    mount_cd: Vec<Vec<f32>>,
 }
 
 /// Weighted chase of `angle` toward `aim`: velocity-limited, acceleration-limited, braking early so it settles without overshoot.
@@ -339,7 +355,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Normal, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new() }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -357,6 +373,21 @@ impl World {
         }
     }
 
+    /// Give a bot packet-driven weapons (one per weapon mount). An empty list returns it to the classic weapon.
+    pub fn set_mounts(&mut self, player: usize, mounts: Vec<MountSpec>) {
+        if let Some(slot) = self.mounts.get_mut(player) {
+            self.mount_cd[player] = vec![0.0; mounts.len()];
+            *slot = mounts;
+        }
+        if let Some(m) = self.mechs.get_mut(player) {
+            m.charge = 0.0;
+        }
+    }
+
+    pub fn mounts_of(&self, player: usize) -> &[MountSpec] {
+        self.mounts.get(player).map_or(&[], |m| m.as_slice())
+    }
+
     /// Add another bot (an enemy, say) and return its index.
     pub fn add_bot(&mut self, team: u8, pos: [f32; 3], yaw: f32, spec: &BodySpec, muzzles: Vec<Muzzle>, mobility: Mobility, ai: Option<AiParams>, kind: u16) -> usize {
         self.mechs.push(MechState { pos, leg_yaw: yaw, torso_yaw: yaw, aim_yaw: yaw, aim_range: 150.0, integrity: 1.0, fuel: 1.0, team, kind, ..Default::default() });
@@ -372,6 +403,9 @@ impl World {
         self.ai_seq.push(0);
         self.ai_noise.push((0.0, 0.0));
         self.last_seq.push(0);
+        self.mounts.push(Vec::new());
+        self.charge_idle.push(0.0);
+        self.mount_cd.push(Vec::new());
         self.mechs.len() - 1
     }
 
@@ -427,6 +461,9 @@ impl World {
         self.ai_seq.truncate(1);
         self.ai_noise.truncate(1);
         self.last_seq.truncate(1);
+        self.mounts.truncate(1);
+        self.charge_idle.truncate(1);
+        self.mount_cd.truncate(1);
         self.scored.truncate(1);
         self.shots.clear();
         self.fields.clear();
@@ -474,15 +511,16 @@ impl World {
             let yaw = (player_pos[0] - spot[0]).atan2(spot[1] - player_pos[2]); // face the player: forward is (sin yaw, -cos yaw)
             let t = &templates[k];
             let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * hp_mult.max(1.0);
-            if hp_mult > 1.001 {
+            let j = if hp_mult > 1.001 {
                 let mut spec = t.spec.clone();
                 for c in spec.cubes.iter_mut() {
                     c.hp *= hp_mult;
                 }
-                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
+                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16)
             } else {
-                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
-            }
+                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16)
+            };
+            self.set_mounts(j, t.mounts.clone());
             self.tel.enemies.push(EnemyRecord { template: k as u16, hp, ..Default::default() });
         }
     }
@@ -526,6 +564,7 @@ impl World {
                     }
                 }
                 let j = self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
+                self.set_mounts(j, t.mounts.clone());
                 self.tel.enemies.push(EnemyRecord { template: k as u16, squad: si as u8, tactic: sq.tactic as u8, hp, ..Default::default() });
                 if sq.tactic == Tactic::SyncStrike {
                     sync.push((j, (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]), (MAX_SPEED * t.mobility.speed).max(1.0)));
@@ -562,11 +601,12 @@ impl World {
 
     /// Count damage at the moment it is dealt: what the player dealt by weapon (and credit for the last hit on each bot), what the player took and
     /// from whom. Plain additions, no random draws, never hashed.
-    fn note_damage(&mut self, owner: usize, target: usize, kind: u8, amount: f32) {
+    fn note_damage(&mut self, owner: usize, target: usize, style: u8, amount: f32) {
         if owner == 0 && target >= 1 {
-            self.tel.dmg_by_weapon[(kind as usize).min(3)] += amount;
+            let style = style.min(pixbots_director::STYLE_KEYS as u8 - 1);
+            self.tel.dmg_by_weapon[style as usize] += amount;
             if let Some(r) = self.tel.enemies.get_mut(target - 1) {
-                r.last_hit = kind.min(3);
+                r.last_hit = style;
             }
         } else if target == 0 && owner >= 1 {
             self.tel.taken += amount;
@@ -1144,6 +1184,10 @@ impl World {
     fn fire_and_step_shots(&mut self) {
         for i in 0..self.mechs.len() {
             self.fire_cd[i] = (self.fire_cd[i] - DT).max(0.0);
+            if !self.mounts[i].is_empty() {
+                self.fire_packet_mounts(i);
+                continue;
+            }
             if self.fire_held[i] && !self.mechs[i].dead && self.fire_cd[i] <= 0.0 {
                 let m = self.mechs[i];
                 let kind = WeaponKind::from_index(m.weapon as usize);
@@ -1172,7 +1216,7 @@ impl World {
                     if self.shots.len() >= MAX_SHOTS {
                         self.shots.remove(0);
                     }
-                    self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: kind as u8 });
+                    self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: kind as u8, dmg: 0.0, elem: 0 });
                     self.flashes.push(pos);
                     if one {
                         break;
@@ -1212,9 +1256,9 @@ impl World {
             let kind = WeaponKind::from_index(sh.kind as usize);
             let mut consumed = true;
             match (body_hit, env_t) {
-                (Some((j, ci, t)), e) if e.map_or(true, |et| t <= et) => self.shot_lands(sh.owner as usize, kind, lerp(t), Some((j, ci))),
-                (_, Some(et)) => self.shot_lands(sh.owner as usize, kind, lerp(et), None),
-                _ if self.shots[k].ttl <= 0.0 && kind != WeaponKind::Kinetic => self.shot_lands(sh.owner as usize, kind, p1, None), // spent in the air: still goes off
+                (Some((j, ci, t)), e) if e.map_or(true, |et| t <= et) => self.shot_lands(sh.owner as usize, kind, lerp(t), Some((j, ci)), sh.dmg, sh.elem),
+                (_, Some(et)) => self.shot_lands(sh.owner as usize, kind, lerp(et), None, sh.dmg, sh.elem),
+                _ if self.shots[k].ttl <= 0.0 && kind != WeaponKind::Kinetic => self.shot_lands(sh.owner as usize, kind, p1, None, sh.dmg, sh.elem), // spent in the air: still goes off
                 _ => consumed = false,
             }
             if consumed || self.shots[k].ttl <= 0.0 {
@@ -1223,6 +1267,70 @@ impl World {
                 self.shots[k].pos = p1;
                 k += 1;
             }
+        }
+    }
+
+    /// A packet-driven bot's volley: every weapon mount throws the shot its packet makes, each on its own interval. A weak shot (`WEAK_SHOT` of
+    /// full damage) goes out while fire is held; a person's charge meter fills while fire is held and, once full, the next shot is a full-strength one that
+    /// empties it. Let go and the meter holds for a moment, then drains. Bots flown by the AI always fire weak shots (their rhythm is their burst).
+    fn fire_packet_mounts(&mut self, i: usize) {
+        let held = self.fire_held[i] && !self.mechs[i].dead;
+        let human = self.ai[i].is_none();
+        if human {
+            let c = self.mechs[i].charge;
+            self.mechs[i].charge = if held {
+                self.charge_idle[i] = 0.0;
+                (c + DT / CHARGE_SECONDS).min(1.0)
+            } else {
+                self.charge_idle[i] += DT;
+                if self.charge_idle[i] > CHARGE_HOLD_SECONDS { (c - DT / CHARGE_DRAIN_SECONDS).max(0.0) } else { c }
+            };
+        }
+        for c in self.mount_cd[i].iter_mut() {
+            *c = (*c - DT).max(0.0);
+        }
+        if !held {
+            return;
+        }
+        let ready: Vec<usize> = (0..self.mounts[i].len()).filter(|k| self.mount_cd[i][*k] <= 0.0).collect();
+        if ready.is_empty() {
+            return;
+        }
+        let full = human && self.mechs[i].charge >= 1.0;
+        if full {
+            self.mechs[i].charge = 0.0;
+        }
+        let scale = if full { 1.0 } else { WEAK_SHOT };
+        let m = self.mechs[i];
+        let (sy, cy) = m.aim_yaw.sin_cos();
+        let (sp, cp) = m.aim_pitch.sin_cos();
+        let aim = [sy * cp, sp, -cy * cp];
+        let r = m.aim_range;
+        let target = [m.eye[0] + aim[0] * r, m.eye[1] + aim[1] * r, m.eye[2] + aim[2] * r];
+        let (st_y, ct_y) = m.torso_yaw.sin_cos();
+        for k in ready {
+            let mount = self.mounts[i][k];
+            self.mount_cd[i][k] = mount.interval.max(DT);
+            if let (Some((g, c)), Some(body)) = (mount.muzzle.mount, self.bodies[i].as_ref()) {
+                if !body.is_attached(g, c) {
+                    continue; // the gun was shot off (or fell off with its arm)
+                }
+            }
+            let local = mount.muzzle.pos;
+            let pos = [m.pos[0] + local[0] * ct_y - local[2] * st_y, m.pos[1] + local[1] - m.drop, m.pos[2] + local[0] * st_y + local[2] * ct_y];
+            let mut d = [target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]];
+            if mount.angle != 0.0 {
+                // turn the shot about the vertical axis: the way the packet entered the mount bends its aim
+                let (sa, ca) = mount.angle.sin_cos();
+                d = [d[0] * ca - d[2] * sa, d[1], d[0] * sa + d[2] * ca];
+            }
+            let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
+            let st = mount.kind.stats();
+            if self.shots.len() >= MAX_SHOTS {
+                self.shots.remove(0);
+            }
+            self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: mount.kind as u8, dmg: mount.damage * scale, elem: mount.elem });
+            self.flashes.push(pos);
         }
     }
 
@@ -1273,35 +1381,43 @@ impl World {
         self.director.rule.damage_mult(self.mechs.get(owner).map_or(0, |m| m.team))
     }
 
-    /// A projectile arrives (on a bot's cube, on the environment, or spent in the air).
-    fn shot_lands(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3], on: Option<(usize, usize)>) {
+    /// A projectile arrives (on a bot's cube, on the environment, or spent in the air). `dmg` is the damage the shot carries (0 = the classic
+    /// weapon's own number) and `elem` its element (packet shots; the classic weapons count as kinetic, vortex and explosion).
+    fn shot_lands(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3], on: Option<(usize, usize)>, dmg: f32, elem: u8) {
+        let style = if dmg > 0.0 { elem } else { classic_style(kind) };
         if on.is_none() && self.terrain_active && kind == WeaponKind::Kinetic {
-            let dmg = self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage);
-            if self.terrain.hit_at(pos, dmg) {
+            let d = if dmg > 0.0 { dmg } else { self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage) };
+            if self.terrain.hit_at(pos, d) {
                 self.rebuild_terrain_boxes();
             }
         }
         match kind {
             WeaponKind::Kinetic => match on {
                 Some((j, ci)) => {
-                    let damage = self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage) * self.rule_mult(owner);
-                    self.note_damage(owner, j, 0, damage);
-                    let dmg = self.bodies[j].as_mut().map(|b| b.damage(ci, damage)).unwrap_or_default();
-                    self.after_damage(j, pos, dmg, true);
+                    let base = if dmg > 0.0 { dmg } else { self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage) };
+                    let damage = base * self.rule_mult(owner);
+                    self.note_damage(owner, j, style, damage);
+                    let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, damage)).unwrap_or_default();
+                    self.after_damage(j, pos, dm, true);
                 }
                 None => self.impacts.push(pos),
             },
             WeaponKind::Vortex => {
-                self.fields.push(Field { pos, radius: kind.stats().radius, ttl: VORTEX_LIFE, life: VORTEX_LIFE, owner: owner as u8 });
+                self.fields.push(Field { pos, radius: kind.stats().radius, ttl: VORTEX_LIFE, life: VORTEX_LIFE, owner: owner as u8, dmg });
                 self.impacts.push(pos);
             }
-            WeaponKind::Explosive | WeaponKind::Nuclear => self.explode(owner, kind, pos),
+            WeaponKind::Explosive | WeaponKind::Nuclear => self.explode(owner, kind, pos, dmg, style),
         }
     }
 
     /// A blast: every living cube of every enemy bot within the radius takes damage, strongest at the centre.
-    fn explode(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3]) {
-        let st = kind.stats();
+    fn explode(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3], dmg: f32, style: u8) {
+        let mut st = kind.stats();
+        if dmg > 0.0 {
+            // a packet shell: its energy sets the damage, and the blast grows with the cube root of it (a bigger shell, a wider burst)
+            st.radius *= (dmg / st.damage).powf(0.33).clamp(0.6, 2.5);
+            st.damage = dmg;
+        }
         self.blasts.push(Blast { pos, radius: st.radius, kind });
         if self.terrain_active && self.terrain.blast(pos, st.radius, st.damage, st.edge) {
             self.rebuild_terrain_boxes();
@@ -1326,7 +1442,7 @@ impl World {
         }
         for (j, group, idx, d) in hits {
             let dmg = st.damage * (1.0 - (1.0 - st.edge) * (d / st.radius).clamp(0.0, 1.0)) * self.rule_mult(owner);
-            self.note_damage(owner, j, kind as u8, dmg);
+            self.note_damage(owner, j, style, dmg);
             let cell = self.bodies[j].as_ref().map(|b| b.cube_cell(idx).1).unwrap_or([0, 0, 0]);
             let m = self.mechs[j];
             let (s, c) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
@@ -1365,8 +1481,9 @@ impl World {
                 if pulse {
                     if let Some((ci, t)) = self.sweep_bot(j, f.pos, centre) {
                         let at = [f.pos[0] + (centre[0] - f.pos[0]) * t, f.pos[1] + (centre[1] - f.pos[1]) * t, f.pos[2] + (centre[2] - f.pos[2]) * t];
-                        let dmg = WeaponKind::Vortex.stats().damage * (0.5 + 0.5 * fall) * self.rule_mult(f.owner as usize);
-                        self.note_damage(f.owner as usize, j, 1, dmg);
+                        let base = if f.dmg > 0.0 { f.dmg } else { WeaponKind::Vortex.stats().damage };
+                        let dmg = base * (0.5 + 0.5 * fall) * self.rule_mult(f.owner as usize);
+                        self.note_damage(f.owner as usize, j, classic_style(WeaponKind::Vortex), dmg);
                         let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, dmg)).unwrap_or_default();
                         self.after_damage(j, at, dm, true);
                     }
@@ -1566,7 +1683,7 @@ impl World {
                 h.f32(q.bearing);
             }
         }
-        if self.difficulty != Difficulty::Normal || self.hp_cap != 1.0 {
+        if self.difficulty != Difficulty::Medium || self.hp_cap != 1.0 {
             h.u32(self.difficulty as u32);
             h.f32(self.hp_cap);
         }
@@ -1578,6 +1695,15 @@ impl World {
         for sh in &self.shots {
             for c in sh.pos {
                 h.f32(c);
+            }
+            if sh.dmg > 0.0 {
+                h.f32(sh.dmg);
+            }
+        }
+        if self.mounts.iter().any(|m| !m.is_empty()) {
+            // packet mode: the charge meters are state (nothing is folded in the classic game, so its hash is unchanged)
+            for m in &self.mechs {
+                h.f32(m.charge);
             }
         }
         for s in &self.last_seq {
@@ -1981,7 +2107,7 @@ mod tests {
     fn game_world() -> World {
         let mut w = World::new(3, 1);
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], boss: false }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false }]);
         w
     }
 
@@ -2120,7 +2246,7 @@ mod tests {
                 for seed in [1u64] {
                     let mut w = World::with_layout(seed, 1, layout.clone());
                     w.set_body(0, &block_spec());
-                    w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], boss: false }]);
+                    w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false }]);
                     w.set_fixed_enemies(Some(12));
                     w.set_terrain(build(family, &layout, seed, 1));
                     let mut seq = 0;
@@ -2155,14 +2281,14 @@ mod tests {
     fn shots_stop_at_the_table_wall_and_bots_cannot_leave_even_by_jumping() {
         let mut w = World::new(1, 1);
         let edge = w.layout.half_extents()[0];
-        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, 20.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0 });
+        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, 20.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0 });
         let mut seq = 0;
         for _ in 0..30 {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
         }
         assert!(w.shots.is_empty(), "a low shot is stopped by the wall at the edge");
-        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0 });
+        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0 });
         for _ in 0..5 {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
@@ -2196,9 +2322,9 @@ mod tests {
             let hp = w.body(1).map_or(0.0, |b| b.integrity() * 1.0 + b.alive_cubes() as f32);
             (n, w.body(1).map(|b| b.alive_cubes()).unwrap_or(0), hp, w.state_hash())
         };
-        let (n_normal, _, _, h0) = hp_of(Difficulty::Normal, 1.0, 5);
-        let (n_why, _, _, _) = hp_of(Difficulty::WhyWouldYou, 1.0, 5);
-        let (n_casual, _, _, _) = hp_of(Difficulty::Casual, 1.0, 5);
+        let (n_normal, _, _, h0) = hp_of(Difficulty::Medium, 1.0, 5);
+        let (n_why, _, _, _) = hp_of(Difficulty::WhyAreYou, 1.0, 5);
+        let (n_casual, _, _, _) = hp_of(Difficulty::Easy, 1.0, 5);
         assert!(n_casual < n_normal && n_normal < n_why, "{n_casual} {n_normal} {n_why}");
         assert_eq!(n_normal, crate::game::enemies_in_wave(6), "Normal is today's wave");
         // with a cap above 1 the cubes of a later wave have more hit points
@@ -2231,7 +2357,7 @@ mod tests {
         let mut w = World::with_layout(seed, 1, layout.clone());
         w.set_body(0, &block_spec());
         let kit: Vec<LootTile> = (0..8).map(|i| LootTile::new(["Amplifier", "Splitter", "Core Reactor", "Microcore"][i % 4], (i % 3) as u8)).collect();
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit, boss: false }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit, mounts: vec![], boss: false }]);
         w.set_terrain(build(family, &layout, seed, 1));
         w.set_difficulty(Difficulty::Hard, 3.0);
         let mut seq = 0;
@@ -2297,7 +2423,7 @@ mod tests {
         assert!(w.snapshot().pickups.iter().any(|p| p.drop.rarity() >= crate::loot::UNCOMMON), "petting dropped a find");
         // visits never start while disabled, and a disabled world has no cat
         let mut off = game_world();
-        off.set_difficulty(Difficulty::WhyWouldYou, 1.0);
+        off.set_difficulty(Difficulty::WhyAreYou, 1.0);
         off.director.wave = 80;
         let mut seq = 0;
         for _ in 0..30 {
@@ -2311,7 +2437,7 @@ mod tests {
         }
         // enabled: over many late waves at the top tier he turns up now and then, and only from wave 75
         let mut on = game_world();
-        on.set_difficulty(Difficulty::WhyWouldYou, 1.0);
+        on.set_difficulty(Difficulty::WhyAreYou, 1.0);
         on.set_cat_enabled(true);
         let (mut early, mut late) = (0, 0);
         let mut seq = 0;
@@ -2554,7 +2680,7 @@ mod tests {
     fn enemies_spawn_on_the_l_and_a_fixed_count_holds_every_wave() {
         let mut w = World::with_layout(3, 1, MapLayout::l_shape());
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], boss: false }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false }]);
         w.set_fixed_enemies(Some(1));
         let mut seq = 0;
         for wave in 1..=6u32 {
@@ -2716,7 +2842,7 @@ mod tests {
     fn a_vortex_drags_the_bot_in_and_chews_at_it_then_fades() {
         let (mut w, e) = duel_world();
         let spot = [50.0, 6.0, -180.0];
-        w.fields.push(Field { pos: spot, radius: 48.0, ttl: VORTEX_LIFE, life: VORTEX_LIFE, owner: 0 });
+        w.fields.push(Field { pos: spot, radius: 48.0, ttl: VORTEX_LIFE, life: VORTEX_LIFE, owner: 0, dmg: 0.0 });
         let before = (w.mechs()[e].pos[0] - spot[0]).hypot(w.mechs()[e].pos[2] - spot[2]);
         let mut seq = 0;
         run_ticks(&mut w, 90, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
@@ -2842,7 +2968,7 @@ mod tests {
     fn plan_world(seed: u64) -> World {
         let mut w = World::new(seed, 1);
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], boss: false }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false }]);
         w
     }
 
@@ -2951,6 +3077,171 @@ mod tests {
         b.set_wave_plan(None);
         assert_eq!(a.state_hash(), b.state_hash(), "and none is as if it never existed");
         let _ = seq;
+    }
+
+    fn mount(damage: f32, kind: WeaponKind, elem: u8, angle: f32) -> MountSpec {
+        MountSpec { muzzle: [0.0f32, 10.0, -4.0].into(), damage, kind, elem, angle, interval: 0.14 }
+    }
+
+    fn fire_cmd(seq: u32, held: bool) -> PlayerCommand {
+        PlayerCommand { player: 0, seq, buttons: if held { BTN_FIRE_1 } else { 0 }, ..Default::default() }
+    }
+
+    /// The damage of every shot as it leaves the barrel, over `ticks` of holding (or not holding) fire.
+    fn fired_damages(w: &mut World, seq: &mut u32, held: bool, ticks: u32) -> Vec<f32> {
+        let mut out = Vec::new();
+        for _ in 0..ticks {
+            *seq += 1;
+            let before = w.shots.len();
+            w.tick(&[fire_cmd(*seq, held)]);
+            // a shot that left the barrel this tick has used one tick of its life
+            let ttl = WeaponKind::Kinetic.stats().ttl;
+            out.extend(w.shots.iter().filter(|s| s.ttl > ttl - 1.5 * DT).map(|s| s.dmg));
+            let _ = before;
+        }
+        out
+    }
+
+    #[test]
+    fn holding_fire_sends_weak_shots_and_a_full_meter_sends_one_full_shot() {
+        let mut w = World::new(2, 1);
+        w.set_body(0, &block_spec());
+        w.set_mounts(0, vec![mount(100.0, WeaponKind::Kinetic, 7, 0.0)]);
+        let mut seq = 0;
+        let shots = fired_damages(&mut w, &mut seq, true, 60 * 3);
+        assert!(shots.len() >= 15, "a steady stream: {}", shots.len());
+        assert!((shots[0] - 100.0 * WEAK_SHOT).abs() < 1e-3, "the first shot is weak: {}", shots[0]);
+        let full = shots.iter().filter(|d| (**d - 100.0).abs() < 1e-3).count();
+        let weak = shots.iter().filter(|d| (**d - 35.0).abs() < 1e-3).count();
+        assert_eq!(full + weak, shots.len(), "every shot is weak or full, nothing between");
+        assert!(full == 1 || full == 2, "three seconds of holding fills the 1.6 s meter once or twice: {full}");
+        assert!(weak > full * 5, "mostly weak shots");
+        assert!(w.mechs()[0].charge >= 0.0 && w.mechs()[0].charge <= 1.0);
+    }
+
+    #[test]
+    fn the_meter_fills_while_held_holds_a_moment_after_release_then_drains() {
+        let mut w = World::new(2, 1);
+        w.set_body(0, &block_spec());
+        w.set_mounts(0, vec![mount(100.0, WeaponKind::Kinetic, 7, 0.0)]);
+        let mut seq = 0;
+        fired_damages(&mut w, &mut seq, true, 60); // one second
+        let held = w.mechs()[0].charge;
+        assert!((held - 1.0 / CHARGE_SECONDS).abs() < 0.03, "a second of a {CHARGE_SECONDS} s meter: {held}");
+        fired_damages(&mut w, &mut seq, false, 30); // half a second: still holding
+        assert!((w.mechs()[0].charge - held).abs() < 1e-3, "the meter holds for a moment");
+        fired_damages(&mut w, &mut seq, false, 60 * 2);
+        assert!(w.mechs()[0].charge < held - 0.1, "then it drains: {}", w.mechs()[0].charge);
+        fired_damages(&mut w, &mut seq, false, 60 * 6);
+        assert_eq!(w.mechs()[0].charge, 0.0, "and empties");
+    }
+
+    #[test]
+    fn a_full_meter_sends_a_full_shot_on_the_next_press_and_empties() {
+        let mut w = World::new(2, 1);
+        w.set_body(0, &block_spec());
+        w.set_mounts(0, vec![mount(100.0, WeaponKind::Kinetic, 7, 0.0)]);
+        w.mechs[0].charge = 1.0;
+        let mut seq = 0;
+        let shots = fired_damages(&mut w, &mut seq, true, 2);
+        assert_eq!(shots.first().copied(), Some(100.0), "the stored charge goes out as one full shot");
+        assert!(w.mechs()[0].charge < 0.1, "and the meter is spent: {}", w.mechs()[0].charge);
+    }
+
+    #[test]
+    fn enemies_fire_weak_shots_and_have_no_meter() {
+        let mut w = World::new(2, 1);
+        w.set_body(0, &block_spec());
+        let e = w.add_bot(1, [0.0, 0.0, -150.0], 0.0, &block_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), Some(AiParams::default()), 1);
+        w.set_mounts(e, vec![mount(60.0, WeaponKind::Kinetic, 7, 0.0)]);
+        let mut seen = std::collections::BTreeSet::new();
+        for s in 1..=60 * 6 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+            for sh in w.shots.iter().filter(|sh| sh.owner as usize == e) {
+                seen.insert((sh.dmg * 100.0).round() as i32);
+            }
+        }
+        assert_eq!(seen.into_iter().collect::<Vec<_>>(), vec![2100], "only the weak 21: 60 x 0.35");
+        assert_eq!(w.mechs()[e].charge, 0.0, "the AI has no charge meter");
+    }
+
+    #[test]
+    fn a_packet_shot_deals_its_own_damage_to_the_cube_it_hits_and_is_counted_by_element() {
+        let hit_with = |full: bool| {
+            let mut w = World::new(2, 1);
+            w.set_body(0, &block_spec());
+            w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &block_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
+            w.set_mounts(0, vec![mount(100.0, WeaponKind::Kinetic, 3, 0.0)]); // a lightning bolt
+            if full {
+                w.mechs[0].charge = 1.0;
+            }
+            w.tel.enemies.push(EnemyRecord::default());
+            let mut seq = 0;
+            fired_damages(&mut w, &mut seq, true, 1);
+            for _ in 0..90 {
+                seq += 1;
+                w.tick(&[fire_cmd(seq, false)]);
+            }
+            (w.body(1).unwrap().integrity(), w.tel.dmg_by_weapon)
+        };
+        let (weak_hp, weak_tel) = hit_with(false);
+        let (full_hp, full_tel) = hit_with(true);
+        assert!(weak_hp < 1.0 && full_hp < weak_hp, "a full shot hurts more: weak {weak_hp}, full {full_hp}");
+        assert!((weak_tel[3] - 35.0).abs() < 1.0 && (full_tel[3] - 100.0).abs() < 1.0, "counted under lightning (3): {weak_tel:?} {full_tel:?}");
+    }
+
+    #[test]
+    fn the_packets_entry_face_turns_the_shot_and_shells_and_orbs_carry_their_energy() {
+        let vx = |angle: f32| {
+            let mut w = World::new(2, 1);
+            w.set_body(0, &block_spec());
+            w.set_mounts(0, vec![mount(80.0, WeaponKind::Kinetic, 7, angle)]);
+            let mut seq = 0;
+            fired_damages(&mut w, &mut seq, true, 1);
+            w.shots[0].vel[0]
+        };
+        assert!(vx(0.0).abs() < 1e-3, "straight ahead has no sideways speed");
+        assert!(vx(0.6) > 50.0 && vx(-0.6) < -50.0, "an entry face turns it to either side");
+        // a bigger shell bursts wider
+        let radius = |dmg: f32| {
+            let mut w = World::new(2, 1);
+            w.set_body(0, &block_spec());
+            w.explode(0, WeaponKind::Explosive, [200.0, 0.0, 200.0], dmg, 6);
+            w.blasts[0].radius
+        };
+        assert!(radius(400.0) > radius(55.0) && radius(55.0) > radius(8.0), "{} {} {}", radius(8.0), radius(55.0), radius(400.0));
+        assert!((radius(0.0) - WeaponKind::Explosive.stats().radius).abs() < 1e-3, "no packet, the classic burst");
+        // a vortex orb's pulses carry the packet's damage
+        let mut w = World::new(2, 1);
+        w.shot_lands(0, WeaponKind::Vortex, [50.0, 0.0, 50.0], None, 90.0, 4);
+        assert_eq!(w.fields[0].dmg, 90.0);
+    }
+
+    #[test]
+    fn the_classic_weapon_is_untouched_when_no_mounts_are_set() {
+        let mut w = World::new(2, 1);
+        w.set_body(0, &block_spec());
+        w.set_weapon(0, WeaponSpec::DEMO);
+        let mut seq = 0;
+        fired_damages(&mut w, &mut seq, true, 20);
+        assert!(w.shots.iter().all(|s| s.dmg == 0.0), "classic shots carry no damage of their own");
+        assert_eq!(w.mechs()[0].charge, 0.0, "no meter in the classic game");
+    }
+
+    #[test]
+    fn each_mount_fires_on_its_own_interval_so_a_heavy_one_is_slower() {
+        let mut w = World::new(2, 1);
+        w.set_body(0, &block_spec());
+        let (mut fast, mut slow) = (mount(40.0, WeaponKind::Kinetic, 7, 0.0), mount(400.0, WeaponKind::Kinetic, 7, 0.0));
+        fast.interval = 0.14;
+        slow.interval = 0.56;
+        w.set_mounts(0, vec![fast, slow]);
+        let mut seq = 0;
+        let weak = |d: f32| (d * WEAK_SHOT * 100.0).round();
+        let all = fired_damages(&mut w, &mut seq, true, 60 * 2);
+        let n_fast = all.iter().filter(|d| (**d * 100.0).round() == weak(40.0)).count();
+        let n_slow = all.iter().filter(|d| (**d * 100.0).round() == weak(400.0)).count();
+        assert!(n_fast >= 3 * n_slow && n_slow >= 3, "fast {n_fast}, slow {n_slow}: about four to one");
     }
 }
 

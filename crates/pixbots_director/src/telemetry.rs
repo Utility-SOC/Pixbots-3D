@@ -1,7 +1,8 @@
 //! What a wave measured, as plain integers and floats counted at damage events (never per bot per frame). The sim fills it, the director learns from it.
 
-/// Weapon kinds as the sim numbers them: 0 kinetic, 1 vortex, 2 explosive, 3 nuclear. The player model keys its style by these four for now;
-/// slots 4-9 are reserved for G's elements once packets drive the weapons.
+/// The player model's style keys are G's ten elements, in G's numbering: 0 raw, 1 fire, 2 ice, 3 lightning, 4 vortex, 5 poison, 6 explosion,
+/// 7 kinetic, 8 pierce, 9 vampiric. Packet shots carry their dominant element; the four classic weapons map to kinetic (7), vortex (4) and
+/// explosion (6, for the explosive shell and the nuclear warhead).
 pub const STYLE_KEYS: usize = 10;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -15,7 +16,7 @@ pub struct EnemyRecord {
     pub killed: bool,
     /// Its hit points at spawn, for the wave's total.
     pub hp: f32,
-    /// The weapon kind (0-3) of the last hit the player landed on it, to credit the kill.
+    /// The style key (element) of the last hit the player landed on it, to credit the kill.
     pub last_hit: u8,
 }
 
@@ -23,8 +24,8 @@ pub struct EnemyRecord {
 pub struct WaveTelemetry {
     pub wave: u32,
     /// Damage the player dealt, by weapon kind; and kills by the weapon that landed the last hit.
-    pub dmg_by_weapon: [f32; 4],
-    pub kills_by_weapon: [u32; 4],
+    pub dmg_by_weapon: [f32; STYLE_KEYS],
+    pub kills_by_weapon: [u32; STYLE_KEYS],
     /// Damage the player took, and the player's hit points when the wave began.
     pub taken: f32,
     pub player_ehp: f32,
