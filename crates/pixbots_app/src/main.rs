@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--no-editor] [--no-learn] [--packets] [--kit MAKER] [--enemy-kit MAKER] [--mute] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--cat-play SECONDS] [--shelves|--no-shelves] [--stock farsight=0.2,aegis=1] [--stock-wave N] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--no-editor] [--no-learn] [--no-packets] [--kit MAKER] [--enemy-kit MAKER] [--mute] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--cat-play SECONDS] [--shelves|--no-shelves] [--stock farsight=0.2,aegis=1] [--stock-wave N] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -101,7 +101,7 @@ struct Args {
     /// Debug: start every wave as soon as the garage is ready (for headless runs of many waves).
     auto_waves: bool,
     /// Packet-driven weapons: every weapon mount fires the shot its energy makes (damage, element), holding fire sends weak shots while a charge meter
-    /// fills, a full meter sends a full-damage shot; enemies fight the same way. OFF by default again (it replaces the four weapons and keys 1-4, and has had no balance pass); `--packets` turns it on.
+    /// fills, a full meter sends a full-damage shot; enemies fight the same way. On by default again, now with the `starter` build (two matched arms, straight shots); `--no-packets` brings back the four hand-made weapons.
     packets: bool,
     /// Debug: draw one character full-length at the player's spot (0 Frank, 1 to 7 the makers' reps in wall-ad order, 8 Major Tom, 9 Tom provoked, `all` for everyone in a row) for screenshots.
     lineup: Option<usize>,
@@ -163,7 +163,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: false, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -985,7 +985,7 @@ impl App {
     fn save_player_build(&mut self) {
         let Some(s) = self.session.as_mut() else { return };
         // saved under the name it was launched with, so `--build NAME` finds the edited copy next time
-        let launched = self.args.build.as_deref().map(|b| std::path::Path::new(b).file_stem().and_then(|x| x.to_str()).unwrap_or(b).to_string()).unwrap_or_else(|| "full_auto".to_string());
+        let launched = self.args.build.as_deref().map(|b| std::path::Path::new(b).file_stem().and_then(|x| x.to_str()).unwrap_or(b).to_string()).unwrap_or_else(|| "starter".to_string());
         let name: String = launched.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
         let name = if name.is_empty() { "build".to_string() } else { name };
         let Some(dir) = pixbots_build::save::user_dir() else {
@@ -1965,10 +1965,10 @@ fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSk
 fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
     let home = std::env::var("HOME").ok()?;
     let root = format!("{home}/.local/share/godot/app_userdata/Pixbots-G");
-    let name = arg.unwrap_or("full_auto");
-    // a bare name finds the garage editor's own saved copy first (~/.local/share/pixbots3d/loadouts), then G's loadouts and saves
+    let name = arg.unwrap_or("starter");
+    // a bare name finds the garage editor's own saved copy first (~/.local/share/pixbots3d/loadouts), then the game's own builds (config/builds: the default `starter`), then G's loadouts and saves
     let mine = pixbots_build::save::user_dir().map(|d| d.display().to_string()).unwrap_or_else(|| format!("{home}/.local/share/pixbots3d/loadouts"));
-    let candidates = if name.contains('/') { vec![name.to_string()] } else { vec![format!("{mine}/{name}.json"), format!("{root}/loadouts/{name}.json"), format!("{root}/saves/{name}.json")] };
+    let candidates = if name.contains('/') { vec![name.to_string()] } else { vec![format!("{mine}/{name}.json"), format!("config/builds/{name}.json"), format!("{root}/loadouts/{name}.json"), format!("{root}/saves/{name}.json")] };
     for c in candidates {
         if std::path::Path::new(&c).exists() {
             match pixbots_build::load_build(&c) {
