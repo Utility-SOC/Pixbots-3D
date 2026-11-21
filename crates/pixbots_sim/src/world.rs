@@ -700,6 +700,8 @@ impl World {
         let Some(mut cat) = self.cat else { return };
         let player = if self.mechs[0].dead { None } else { Some([self.mechs[0].pos[0], self.mechs[0].pos[2]]) };
         let bots: Vec<[f32; 2]> = self.mechs.iter().filter(|m| !m.dead).map(|m| [m.pos[0], m.pos[2]]).collect();
+        // where the bot he holds a grudge against is now (None once it is destroyed)
+        cat.grudge_at = if cat.grudge > 0 { self.mechs.get(cat.grudge as usize - 1).filter(|m| !m.dead).map(|m| [m.pos[0], m.pos[2]]) } else { None };
         let (events, over) = {
             let r = self.rng.stream("event");
             cat.step(DT, player, &bots, r)
@@ -724,7 +726,8 @@ impl World {
                     self.pickups.push(Pickup { pos: [at[0] + 12.0, 0.0, at[2]], drop: LootDrop::Tile(LootTile::new(kind, rarity)), age: 0.0 });
                 }
                 CatEvent::Swat { pos, radius } => self.cat_swat(pos, radius),
-                CatEvent::Meow { .. } | CatEvent::Hiss { .. } | CatEvent::Calmed { .. } => {}
+                CatEvent::Slam { pos, radius } => self.cat_slam(pos, radius),
+                CatEvent::Meow { .. } | CatEvent::Hiss { .. } | CatEvent::Calmed { .. } | CatEvent::Pounce { .. } => {}
             }
         }
         self.cat_events.extend(events);
@@ -737,10 +740,10 @@ impl World {
     }
 
     /// Something hit the cat (`weight` 1 for a shot, 3 for a blast). He takes no damage; enough of it makes him hiss and turn hostile.
-    fn cat_struck(&mut self, weight: f32, at: [f32; 3]) {
+    fn cat_struck(&mut self, weight: f32, at: [f32; 3], by: usize) {
         self.impacts.push(at);
         if let Some(c) = self.cat.as_mut() {
-            let ev = c.struck(weight);
+            let ev = c.struck_by(weight, by);
             self.cat_events.extend(ev);
         }
     }
@@ -762,6 +765,25 @@ impl World {
             self.thrown[j] = Some(Thrown { p: m.pos, v: [ux * crate::cat::THROW_H, crate::cat::THROW_V, uz * crate::cat::THROW_H] });
             // the blow lands on the flank that faced him
             self.cat_damage(j, crate::cat::SWAT_DAMAGE, 16.0, [-ux * 8.0, 8.0, -uz * 8.0]);
+        }
+    }
+
+    /// The pounce lands: every living bot within the radius is thrown away from the landing and takes a heavy blow on its middle.
+    fn cat_slam(&mut self, pos: [f32; 2], radius: f32) {
+        self.thrown.resize(self.mechs.len(), None);
+        for j in 0..self.mechs.len() {
+            if self.mechs[j].dead {
+                continue;
+            }
+            let m = self.mechs[j];
+            let (dx, dz) = (m.pos[0] - pos[0], m.pos[2] - pos[1]);
+            let d = dx.hypot(dz);
+            if d > radius {
+                continue;
+            }
+            let (ux, uz) = if d < 0.01 { (1.0, 0.0) } else { (dx / d, dz / d) };
+            self.thrown[j] = Some(Thrown { p: m.pos, v: [ux * crate::cat::THROW_H * 0.8, crate::cat::THROW_V * 1.1, uz * crate::cat::THROW_H * 0.8] });
+            self.cat_damage(j, crate::cat::SLAM_DAMAGE, 16.0, [0.0, 8.0, 0.0]);
         }
     }
 
@@ -1383,11 +1405,11 @@ impl World {
             let cat_t = self.cat.and_then(|c| c.hit_by_segment(p0, p1));
             let env_t = match (env_t, cat_t) {
                 (Some(e), Some(c)) if c < e && body_hit.map_or(true, |b| c < b.2) => {
-                    self.cat_struck(1.0, lerp(c));
+                    self.cat_struck(1.0, lerp(c), sh.owner as usize);
                     Some(c)
                 }
                 (None, Some(c)) if body_hit.map_or(true, |b| c < b.2) => {
-                    self.cat_struck(1.0, lerp(c));
+                    self.cat_struck(1.0, lerp(c), sh.owner as usize);
                     Some(c)
                 }
                 (e, _) => e,
@@ -1560,7 +1582,7 @@ impl World {
         self.blasts.push(Blast { pos, radius: st.radius, kind });
         if let Some(c) = self.cat {
             if c.solid() && (c.pos[0] - pos[0]).hypot(c.pos[1] - pos[2]) <= st.radius + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + st.radius {
-                self.cat_struck(3.0, pos);
+                self.cat_struck(3.0, pos, owner);
             }
         }
         if self.terrain_active && self.terrain.blast(pos, st.radius, st.damage, st.edge) {
@@ -1820,6 +1842,11 @@ impl World {
             if c.phase == crate::cat::Phase::Hostile {
                 h.f32(c.hostile_left);
                 h.f32(c.swat_t);
+                h.f32(c.y);
+                h.f32(c.crouch_t);
+                h.f32(c.leap_t);
+                h.f32(c.recover);
+                h.u32(c.grudge as u32);
             }
         }
         if let Some(p) = &self.plan {
@@ -3482,6 +3509,61 @@ mod tests {
         // the visit's thump and swipes never damage (existing test covers it); a sitting cat has no swat
         let cat = crate::cat::Cat { phase: crate::cat::Phase::Sitting, ..crate::cat::Cat::arriving([0.0, 0.0]) };
         assert_eq!(cat.swat_windup(), 0.0);
+    }
+
+    #[test]
+    fn a_pounce_lands_on_the_bot_that_hit_him_and_not_the_bystander_beside_him() {
+        let mut w = World::new(8, 1);
+        w.set_body(0, &tough_core_spec());
+        w.mechs[0].pos = [350.0, 0.0, 350.0]; // the player is nowhere near
+        let near = w.add_bot(1, [40.0, 0.0, 0.0], 0.0, &tough_core_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
+        let far = w.add_bot(1, [160.0, 0.0, 0.0], 0.0, &tough_core_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
+        let mut cat = crate::cat::Cat::arriving([0.0, 0.0]);
+        cat.phase = crate::cat::Phase::Hostile;
+        cat.hostile_left = crate::cat::HOSTILE_SECONDS;
+        cat.grudge = far as u8 + 1; // the far one shot him
+        w.cat = Some(cat);
+        let (mut slammed, mut near_hp_then, mut far_hp_then) = (false, 1.0f32, 1.0f32);
+        for s in 1..=60 * 4 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+            if !slammed && w.cat_events().iter().any(|e| matches!(e, crate::cat::CatEvent::Slam { .. })) {
+                slammed = true;
+                near_hp_then = w.body(near).unwrap().integrity();
+                far_hp_then = w.body(far).unwrap().integrity();
+            }
+        }
+        assert!(slammed, "he pounced");
+        assert_eq!(near_hp_then, 1.0, "the bystander was not touched by the pounce");
+        assert!(far_hp_then < 0.9, "the bot that hit him took the slam: {far_hp_then}");
+        assert!(w.mechs[far].pos[0] != 160.0 || w.mechs[far].pos[1] > 0.0, "and was thrown");
+    }
+
+    #[test]
+    fn the_landing_spot_is_fixed_when_he_crouches_so_a_bot_that_moves_away_is_not_hit() {
+        let mut w = World::new(8, 1);
+        w.set_body(0, &tough_core_spec());
+        w.mechs[0].pos = [350.0, 0.0, 350.0];
+        let far = w.add_bot(1, [160.0, 0.0, 0.0], 0.0, &tough_core_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
+        let mut cat = crate::cat::Cat::arriving([0.0, 0.0]);
+        cat.phase = crate::cat::Phase::Hostile;
+        cat.hostile_left = crate::cat::HOSTILE_SECONDS;
+        cat.grudge = far as u8 + 1;
+        w.cat = Some(cat);
+        let mut slam_pos = None;
+        for s in 1..=60 * 3 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+            if s == 12 {
+                w.mechs[far].pos[0] = 300.0; // it runs for it during the wind-up
+            }
+            for e in w.cat_events() {
+                if let crate::cat::CatEvent::Slam { pos, .. } = e {
+                    slam_pos.get_or_insert(*pos);
+                }
+            }
+        }
+        let p = slam_pos.expect("he still pounces");
+        assert!((p[0] - 160.0).abs() < 2.0, "he lands where it was when he crouched: {p:?}");
+        assert_eq!(w.body(far).unwrap().integrity(), 1.0, "and the bot that left is untouched");
     }
 }
 

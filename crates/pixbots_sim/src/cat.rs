@@ -46,6 +46,21 @@ pub const LAND_DAMAGE: f32 = 90.0;
 /// Seconds between his spontaneous meows (drawn between these).
 pub const MEOW_MIN: f32 = 3.5;
 pub const MEOW_MAX: f32 = 9.0;
+/// A pounce: from `POUNCE_MIN` to `POUNCE_MAX` metres away he crouches for `POUNCE_WINDUP` seconds, leaps for `LEAP_SECONDS` in an arc `LEAP_HEIGHT`
+/// high, and lands with a slam on whoever he was after (the bot that hit him, if it is still standing, else the nearest). Then he recovers.
+pub const POUNCE_MIN: f32 = 70.0;
+pub const POUNCE_MAX: f32 = 240.0;
+pub const POUNCE_WINDUP: f32 = 0.8;
+pub const LEAP_SECONDS: f32 = 0.75;
+pub const LEAP_HEIGHT: f32 = 30.0;
+pub const POUNCE_RECOVER: f32 = 1.0;
+pub const POUNCE_COOLDOWN: f32 = 5.5;
+pub const SLAM_RADIUS: f32 = 40.0;
+/// The slam: damage at the middle of each bot caught (halved at the edge); a stock core (150) survives a direct hit, but the landing after the throw adds
+/// `LAND_DAMAGE` on the legs. The landing spot is fixed when the crouch begins, so there is `POUNCE_WINDUP + LEAP_SECONDS` seconds to get out of the radius.
+pub const SLAM_DAMAGE: f32 = 130.0;
+/// His hit height: crouched he is lower.
+pub const HIT_HEIGHT_CROUCHED: f32 = 24.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Phase {
@@ -77,6 +92,20 @@ pub struct Cat {
     pub swat_t: f32,
     /// The way he faces (radians; 0 is +x, the way his model sits). Only a hostile cat turns, toward whoever he is hunting.
     pub facing: f32,
+    /// Height above the table (m): only while leaping.
+    pub y: f32,
+    /// The mech (index plus one) that last hit him, 0 for none: the bot he holds a grudge against, and where it is now (set by the world each tick,
+    /// None if it is gone).
+    pub grudge: u8,
+    pub grudge_at: Option<[f32; 2]>,
+    /// Pounce state: seconds of crouch left before the leap, of the leap left, where it started and where it will land (fixed when the crouch begins),
+    /// the recovery after the landing, and the cooldown.
+    pub crouch_t: f32,
+    pub leap_t: f32,
+    pub leap_from: [f32; 2],
+    pub leap_to: [f32; 2],
+    pub recover: f32,
+    pub pounce_cd: f32,
 }
 
 /// What happened this tick (events for the world to apply and clients to show).
@@ -96,6 +125,10 @@ pub enum CatEvent {
     Swat { pos: [f32; 2], radius: f32 },
     /// His temper is over; he leaves.
     Calmed { pos: [f32; 2] },
+    /// He leaps from `from` toward `to`.
+    Pounce { from: [f32; 2], to: [f32; 2] },
+    /// He landed: throw and hurt everything within the radius of `pos`, harder than a swat.
+    Slam { pos: [f32; 2], radius: f32 },
 }
 
 /// Chance per wave that he visits (numbers to tune; G's friendly cat is 2 percent).
@@ -114,7 +147,7 @@ pub fn visits(enabled: bool, wave: u32, d: Difficulty, rng: &mut Rng) -> bool {
 impl Cat {
     /// A new visit, landing at `pos`.
     pub fn arriving(pos: [f32; 2]) -> Cat {
-        Cat { pos, phase: Phase::Telegraph, t: 0.0, swipe_t: 0.0, pet_progress: 0.0, petted: false, meow_in: MEOW_MIN, strikes: 0.0, protest_cd: 0.0, hostile_left: 0.0, swat_t: 0.0, facing: 0.0 }
+        Cat { pos, phase: Phase::Telegraph, t: 0.0, swipe_t: 0.0, pet_progress: 0.0, petted: false, meow_in: MEOW_MIN, strikes: 0.0, protest_cd: 0.0, hostile_left: 0.0, swat_t: 0.0, facing: 0.0, y: 0.0, grudge: 0, grudge_at: None, crouch_t: 0.0, leap_t: 0.0, leap_from: [0.0; 2], leap_to: [0.0; 2], recover: 0.0, pounce_cd: 0.0 }
     }
 
     /// Advance by `dt`. `player` is the player's (x, z) if alive, `bots` every living bot's (x, z) (what a hostile cat hunts), `rng` the event
@@ -165,19 +198,57 @@ impl Cat {
             Phase::Hostile => {
                 self.hostile_left -= dt;
                 self.swat_t += dt;
-                let nearest = bots.iter().copied().map(|b| (b, (b[0] - self.pos[0]).hypot(b[1] - self.pos[1]))).min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
-                if let Some((b, d)) = nearest {
+                self.pounce_cd = (self.pounce_cd - dt).max(0.0);
+                let dist = |b: [f32; 2]| (b[0] - self.pos[0]).hypot(b[1] - self.pos[1]);
+                let nearest = bots.iter().copied().map(|b| (b, dist(b))).min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+                // whoever hit him, if it is still standing; otherwise the nearest bot
+                let target = self.grudge_at.map(|g| (g, dist(g))).or(nearest);
+                if self.leap_t > 0.0 {
+                    // in the air: along the arc toward where the target was when he launched
+                    self.leap_t = (self.leap_t - dt).max(0.0);
+                    let p = 1.0 - self.leap_t / LEAP_SECONDS;
+                    self.pos = [self.leap_from[0] + (self.leap_to[0] - self.leap_from[0]) * p, self.leap_from[1] + (self.leap_to[1] - self.leap_from[1]) * p];
+                    self.y = 4.0 * LEAP_HEIGHT * p * (1.0 - p);
+                    if self.leap_t <= 0.0 {
+                        self.y = 0.0;
+                        ev.push(CatEvent::Slam { pos: self.pos, radius: SLAM_RADIUS });
+                        self.recover = POUNCE_RECOVER;
+                        self.swat_t = 0.0;
+                    }
+                } else if self.recover > 0.0 {
+                    self.recover = (self.recover - dt).max(0.0);
+                } else if self.crouch_t > 0.0 {
+                    // the wind-up: low and still, eyes on the target
+                    self.crouch_t = (self.crouch_t - dt).max(0.0);
+                    if let Some((b, d)) = target {
+                        if d > 0.5 {
+                            self.facing = (b[1] - self.pos[1]).atan2(b[0] - self.pos[0]);
+                        }
+                    }
+                    if self.crouch_t <= 0.0 {
+                        let to = self.leap_to;
+                        self.leap_from = self.pos;
+                        self.leap_t = LEAP_SECONDS;
+                        ev.push(CatEvent::Pounce { from: self.pos, to });
+                    }
+                } else if let Some((b, d)) = target {
                     if d > 0.5 {
                         self.facing = (b[1] - self.pos[1]).atan2(b[0] - self.pos[0]);
                     }
-                    if d > SWAT_REACH * 0.8 {
-                        let k = (CHASE_SPEED * dt).min(d);
-                        self.pos[0] += (b[0] - self.pos[0]) / d * k;
-                        self.pos[1] += (b[1] - self.pos[1]) / d * k;
-                    }
-                    if self.swat_t >= SWAT_PERIOD && d <= SWAT_REACH + 10.0 {
-                        ev.push(CatEvent::Swat { pos: self.pos, radius: SWAT_RADIUS });
-                        self.swat_t = 0.0;
+                    if self.pounce_cd <= 0.0 && (POUNCE_MIN..=POUNCE_MAX).contains(&d) {
+                        self.crouch_t = POUNCE_WINDUP;
+                        self.pounce_cd = POUNCE_COOLDOWN;
+                        self.leap_to = b; // the landing spot is fixed now (the renderer rings it), so a bot that moves can get out
+                    } else {
+                        if d > SWAT_REACH * 0.8 {
+                            let k = (CHASE_SPEED * dt).min(d);
+                            self.pos[0] += (b[0] - self.pos[0]) / d * k;
+                            self.pos[1] += (b[1] - self.pos[1]) / d * k;
+                        }
+                        if self.swat_t >= SWAT_PERIOD && d <= SWAT_REACH + 10.0 {
+                            ev.push(CatEvent::Swat { pos: self.pos, radius: SWAT_RADIUS });
+                            self.swat_t = 0.0;
+                        }
                     }
                 } else {
                     self.swat_t = self.swat_t.min(SWAT_PERIOD); // nobody to swat: wait with the paw raised
@@ -186,6 +257,9 @@ impl Cat {
                     ev.push(CatEvent::Calmed { pos: self.pos });
                     self.phase = Phase::Leaving;
                     self.t = 0.0;
+                    self.y = 0.0;
+                    self.leap_t = 0.0;
+                    self.crouch_t = 0.0;
                 }
             }
             Phase::Leaving => {}
@@ -199,6 +273,22 @@ impl Cat {
         self.phase != Phase::Telegraph
     }
 
+    /// How tall his body is now: crouched (hostile) he is lower.
+    pub fn hit_height(&self) -> f32 {
+        if self.phase == Phase::Hostile { HIT_HEIGHT_CROUCHED } else { HIT_HEIGHT }
+    }
+
+    /// Remember who hit him (the mech index): the bot he will pounce on when he is angry.
+    pub fn struck_by(&mut self, weight: f32, by: usize) -> Vec<CatEvent> {
+        self.grudge = (by + 1).min(255) as u8;
+        self.struck(weight)
+    }
+
+    /// 0..1 through the crouch before a pounce (0 when he is not winding up).
+    pub fn pounce_windup(&self) -> f32 {
+        if self.phase == Phase::Hostile && self.crouch_t > 0.0 { 1.0 - self.crouch_t / POUNCE_WINDUP } else { 0.0 }
+    }
+
     /// Where (as a fraction of the segment) a shot from `p0` to `p1` first enters his body, if it does.
     pub fn hit_by_segment(&self, p0: [f32; 3], p1: [f32; 3]) -> Option<f32> {
         if !self.solid() {
@@ -208,9 +298,10 @@ impl Cat {
         let (dx, dz) = (p1[0] - p0[0], p1[2] - p0[2]);
         let (fx, fz) = (p0[0] - self.pos[0], p0[2] - self.pos[1]);
         let a = dx * dx + dz * dz;
+        let (y0, y1) = (self.y, self.y + self.hit_height());
         let inside = |t: f32| {
             let y = p0[1] + (p1[1] - p0[1]) * t;
-            y >= 0.0 && y <= HIT_HEIGHT
+            y >= y0 && y <= y1
         };
         if a < 1e-9 {
             return if fx.hypot(fz) <= HIT_RADIUS && inside(0.0) { Some(0.0) } else { None };
@@ -451,7 +542,7 @@ mod tests {
         cat.phase = Phase::Hostile;
         cat.hostile_left = HOSTILE_SECONDS;
         cat.swat_t = 0.0;
-        let bots = [[400.0, 0.0], [200.0, 0.0]];
+        let bots = [[400.0, 0.0], [60.0, 0.0]]; // the nearer is inside pouncing range's minimum, so he chases and swats
         let mut r = Rng::new(2);
         let (mut swats, mut t, mut saw_windup, mut calmed) = (Vec::new(), 0.0f32, false, false);
         let mut over = false;
@@ -468,7 +559,7 @@ mod tests {
             over = o;
             t += 1.0 / 60.0;
         }
-        assert!(cat.pos[0] > 100.0 && cat.pos[0] < 200.0, "he stopped near the nearer bot, not the far one: {:?}", cat.pos);
+        assert!(cat.pos[0] > 15.0 && cat.pos[0] < 45.0, "he stopped near the nearer bot, not the far one: {:?}", cat.pos);
         assert!(swats.len() >= 8 && swats.len() <= 13, "a swat every {SWAT_PERIOD} s for {HOSTILE_SECONDS} s: {}", swats.len());
         assert!(swats.windows(2).all(|w| (w[1].0 - w[0].0 - SWAT_PERIOD).abs() < 0.05), "on a beat");
         assert!(swats.iter().all(|s| s.1 == SWAT_RADIUS));
@@ -505,5 +596,93 @@ mod tests {
             let gap = w[1] - w[0];
             assert!(gap >= MEOW_MIN - 0.05 && gap <= MEOW_MAX + 0.05, "gap {gap}");
         }
+    }
+
+    fn angry() -> Cat {
+        let mut cat = seated();
+        cat.phase = Phase::Hostile;
+        cat.hostile_left = HOSTILE_SECONDS;
+        cat.swat_t = 0.0;
+        cat
+    }
+
+    #[test]
+    fn a_hostile_cat_crouches_leaps_in_an_arc_and_slams_on_the_bot_that_hit_him_not_the_nearer_one() {
+        let mut cat = angry();
+        cat.grudge = 3;
+        cat.grudge_at = Some([150.0, 0.0]);
+        let bots = [[30.0, 0.0], [150.0, 0.0]]; // a bystander close, the offender farther
+        let mut r = Rng::new(4);
+        let (mut t, mut pounce_at, mut slam_at, mut peak, mut swat_before) = (0.0f32, None, None, 0.0f32, false);
+        let start = cat.pos;
+        while t < 4.0 && slam_at.is_none() {
+            let (ev, _) = cat.step(1.0 / 60.0, None, &bots, &mut r);
+            for e in ev {
+                match e {
+                    CatEvent::Pounce { to, .. } => {
+                        pounce_at = Some(t);
+                        assert!((to[0] - 150.0).abs() < 1.0, "he leaps at the offender, not the bystander: {to:?}");
+                    }
+                    CatEvent::Slam { pos, radius } => {
+                        slam_at = Some(t);
+                        assert!((pos[0] - 150.0).abs() < 1.5 && pos[1].abs() < 1.5, "he lands on the offender: {pos:?}");
+                        assert_eq!(radius, SLAM_RADIUS);
+                    }
+                    CatEvent::Swat { .. } => swat_before = true,
+                    _ => {}
+                }
+            }
+            if pounce_at.is_none() {
+                assert_eq!(cat.pos, start, "he crouches in place while he winds up");
+                assert!(cat.pounce_windup() >= 0.0 && cat.y == 0.0);
+            }
+            peak = peak.max(cat.y);
+            t += 1.0 / 60.0;
+        }
+        let (p, l) = (pounce_at.unwrap(), slam_at.unwrap());
+        assert!((p - POUNCE_WINDUP).abs() < 0.05, "the wind-up lasts {POUNCE_WINDUP} s: {p}");
+        assert!((l - p - LEAP_SECONDS).abs() < 0.05, "the leap lasts {LEAP_SECONDS} s: {}", l - p);
+        assert!(peak > 0.9 * LEAP_HEIGHT && peak <= LEAP_HEIGHT + 0.5, "an arc {LEAP_HEIGHT} high: {peak}");
+        assert_eq!(cat.y, 0.0, "back on the table");
+        assert!(!swat_before, "no swat while he is going for a pounce");
+        assert!(cat.recover > 0.0 && cat.swat_t == 0.0, "he recovers after the landing");
+    }
+
+    #[test]
+    fn without_a_standing_grudge_he_pounces_on_the_nearest_and_the_pounce_has_a_cooldown() {
+        let mut cat = angry();
+        cat.grudge = 2; // the offender is gone: grudge_at stays None
+        let bots = [[200.0, 0.0], [100.0, 0.0]];
+        let mut r = Rng::new(5);
+        let mut pounces = Vec::new();
+        let mut t = 0.0f32;
+        while t < 12.0 {
+            let (ev, _) = cat.step(1.0 / 60.0, None, &bots, &mut r);
+            for e in ev {
+                if let CatEvent::Pounce { to, .. } = e {
+                    pounces.push((t, to));
+                }
+            }
+            t += 1.0 / 60.0;
+        }
+        assert!(!pounces.is_empty() && (pounces[0].1[0] - 100.0).abs() < 1.0, "the nearest bot: {pounces:?}");
+        for w in pounces.windows(2) {
+            assert!(w[1].0 - w[0].0 >= POUNCE_COOLDOWN - 0.1, "at most one pounce per {POUNCE_COOLDOWN} s: {pounces:?}");
+        }
+    }
+
+    #[test]
+    fn he_remembers_who_hit_him_even_while_hostile_and_his_crouched_body_is_lower_and_lifts_in_a_leap() {
+        let mut cat = seated();
+        cat.struck_by(1.0, 4);
+        assert_eq!(cat.grudge, 5, "mech index plus one");
+        cat.phase = Phase::Hostile;
+        cat.struck_by(1.0, 1);
+        assert_eq!(cat.grudge, 2, "the latest attacker");
+        assert_eq!(cat.hit_height(), HIT_HEIGHT_CROUCHED);
+        assert!(cat.hit_by_segment([0.0, HIT_HEIGHT_CROUCHED + 3.0, 0.0], [0.0 + 300.0, HIT_HEIGHT_CROUCHED + 3.0, 0.0]).is_none(), "over his crouched back");
+        cat.y = 20.0; // mid-leap
+        assert!(cat.hit_by_segment([-60.0, 8.0, 0.0], [60.0, 8.0, 0.0]).is_none(), "under him as he sails over");
+        assert!(cat.hit_by_segment([-60.0, 30.0, 0.0], [60.0, 30.0, 0.0]).is_some(), "but a shot at his body in the air hits");
     }
 }
