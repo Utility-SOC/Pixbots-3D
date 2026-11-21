@@ -87,6 +87,8 @@ pub struct MountSpec {
     pub angle: f32,
     /// Seconds between this mount's shots: heavier mounts fire more slowly, so damage per second grows more slowly than damage per shot.
     pub interval: f32,
+    /// The packet's composition (each synergy's share, 0..=255) so the shot can be drawn as what it is made of.
+    pub mix: [u8; 10],
 }
 
 /// The weak shot: what holding fire sends. A fully charged shot is 1.0.

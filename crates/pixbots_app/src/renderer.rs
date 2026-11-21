@@ -549,6 +549,9 @@ impl Renderer {
         if k == 98 {
             return self.draw_studio_cast(gl, size, yaw);
         }
+        if k == 97 {
+            return self.draw_studio_shots(gl, size, yaw);
+        }
         let stale = (k < 9 || k >= 100) && self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
         if stale {
             let mesh = match k {
@@ -595,6 +598,67 @@ impl Renderer {
                 gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
             }
             gl.bind_vertex_array(Some(self.vao));
+        }
+    }
+
+    /// Every shot model, side on: the ten synergies and the bomb in a row, then packets of mixed composition (`--lineup shots`).
+    fn draw_studio_shots(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let (target, dist) = (Vec3::new(0.0, -14.0, 0.0), 190.0);
+        let eye = target + Vec3::new(yaw.sin() * dist, 0.0, yaw.cos() * dist);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let mut rows: Vec<Vec<Vec<crate::shotmodels::Part>>> = Vec::new();
+        let none = [0u8; 10];
+        let mut singles = Vec::new();
+        for e in 0..10usize {
+            let mut mix = [0u8; 10];
+            mix[e] = 255;
+            singles.push(crate::shotmodels::compose(&mix, 0, false, 100.0, 0.7, 1.0, false));
+        }
+        singles.push(crate::shotmodels::compose(&none, 3, true, 0.0, 0.7, 1.0, false));
+        let second = singles.split_off(6);
+        rows.push(singles);
+        rows.push(second);
+        let mk = |pairs: &[(usize, u8)], nuclear: bool| {
+            let mut mix = [0u8; 10];
+            for (k, v) in pairs {
+                mix[*k] = *v;
+            }
+            crate::shotmodels::compose(&mix, if nuclear { 3 } else { 0 }, nuclear, 100.0, 0.7, 1.0, false)
+        };
+        rows.push(vec![
+            mk(&[(1, 180), (7, 75)], false),
+            mk(&[(2, 128), (9, 127)], false),
+            mk(&[(3, 150), (5, 105)], false),
+            mk(&[(1, 100), (6, 100), (7, 55)], true),
+            mk(&[(0, 140), (4, 115)], false),
+            mk(&[(6, 170), (8, 85)], false),
+        ]);
+        unsafe {
+            gl.enable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.clear_color(0.10, 0.11, 0.14, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.bind_vertex_array(Some(self.vao));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.10, 0.11, 0.14);
+            gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
+            for (r, row) in rows.iter().enumerate() {
+                let n = row.len() as f32;
+                for (i, parts) in row.iter().enumerate() {
+                    let x = (i as f32 - (n - 1.0) * 0.5) * 34.0;
+                    let y = 24.0 - r as f32 * 24.0;
+                    // the shot flies to the left of the picture: its front (local -Z) points toward -X
+                    let aim = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+                    for q in parts {
+                        let m = aim * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                        self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
+                    }
+                }
+            }
+            gl.enable(glow::CULL_FACE);
         }
     }
 
@@ -1326,32 +1390,19 @@ impl Renderer {
                 }
                 let pos = Vec3::from(sh.pos);
                 let spin = |t: f32| Mat4::from_rotation_y(time * t) * Mat4::from_rotation_x(time * t * 0.7);
+                // every shot except a plain classic bullet is drawn as what it is made of (see `shotmodels`): the classic vortex, shell and warhead as a tiny black
+                // hole, a missile and a bomb, and a packet's shot as every synergy in it, each as big as its share
+                if sh.kind != 0 || sh.mix.iter().any(|m| *m > 0) {
+                    let seed = sh.pos[0] * 0.37 + sh.pos[2] * 0.91;
+                    let parts = crate::shotmodels::compose(&sh.mix, sh.kind, sh.kind == 3, sh.dmg, time, seed, sh.owner != 0);
+                    let aim = Mat4::from_translation(pos) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir));
+                    for q in &parts {
+                        let m = aim * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                        self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
+                    }
+                    continue;
+                }
                 match sh.kind {
-                    // vortex: a dark violet core in a spinning shell, with motes orbiting it
-                    1 => {
-                        self.draw_box(gl, Mat4::from_translation(pos) * spin(6.0) * Mat4::from_scale(Vec3::splat(3.4)), [0.10, 0.04, 0.22], 3);
-                        self.draw_box(gl, Mat4::from_translation(pos) * spin(-9.0) * Mat4::from_scale(Vec3::splat(5.4)), [0.55, 0.35, 1.0], 0);
-                        for n in 0..4 {
-                            let a = time * 7.0 + n as f32 * std::f32::consts::FRAC_PI_2;
-                            self.draw_box(gl, Mat4::from_translation(pos + Vec3::new(a.cos() * 5.0, (a * 1.3).sin() * 2.0, a.sin() * 5.0)) * Mat4::from_scale(Vec3::splat(1.1)), [0.75, 0.6, 1.0], 3);
-                        }
-                    }
-                    // explosive: a fat orange shell with a short tail
-                    2 => {
-                        let len = 12.0;
-                        let m = Mat4::from_translation(pos - dir * (len * 0.5)) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(2.2, 2.2, len));
-                        self.draw_box(gl, m, [1.0, 0.50, 0.12], 3);
-                        self.draw_box(gl, Mat4::from_translation(pos) * Mat4::from_scale(Vec3::splat(3.0)), [1.0, 0.85, 0.45], 3);
-                    }
-                    // nuclear: a big pale-green warhead core with a pulsing halo
-                    3 => {
-                        let pulse = 1.0 + 0.15 * (time * 14.0).sin();
-                        self.draw_box(gl, Mat4::from_translation(pos) * spin(3.0) * Mat4::from_scale(Vec3::splat(9.0 * pulse)), [0.72, 1.0, 0.55], 3);
-                        self.draw_box(gl, Mat4::from_translation(pos) * spin(-2.0) * Mat4::from_scale(Vec3::splat(5.0)), [1.0, 1.0, 0.95], 3);
-                        let len = 30.0;
-                        let m = Mat4::from_translation(pos - dir * (len * 0.5 + 4.0)) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(3.0, 3.0, len));
-                        self.draw_box(gl, m, [0.45, 0.85, 0.35], 3);
-                    }
                     // kinetic: your shots are bright unlit tracers; enemy shots are matte, lit and a little fatter, so "shiny is mine, matte is danger".
                     // A packet shot takes its element's colour and grows with its damage.
                     _ if sh.owner != 0 => {

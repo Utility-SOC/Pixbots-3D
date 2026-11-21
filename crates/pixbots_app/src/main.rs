@@ -16,6 +16,7 @@ mod scenery;
 mod renderer;
 mod reps;
 mod shelves;
+mod shotmodels;
 mod stats;
 mod terrain_art;
 mod ticker;
@@ -185,7 +186,7 @@ fn parse_args() -> Args {
             "--mute" => a.mute = true,
             "--kit" => a.kit = it.next(),
             "--enemy-kit" => a.enemy_kit = it.next(),
-            "--lineup" => a.lineup = it.next().and_then(|v| if v == "all" { Some(99) } else if v == "cast" { Some(98) } else if let Some(id) = v.strip_prefix("kid:") { cast::Person::parse(id).and_then(|p| cast::Person::ALL.iter().position(|q| *q == p)).map(|i| 100 + i) } else { v.parse().ok() }),
+            "--lineup" => a.lineup = it.next().and_then(|v| if v == "all" { Some(99) } else if v == "cast" { Some(98) } else if v == "shots" { Some(97) } else if let Some(id) = v.strip_prefix("kid:") { cast::Person::parse(id).and_then(|p| cast::Person::ALL.iter().position(|q| *q == p)).map(|i| 100 + i) } else { v.parse().ok() }),
             "--warroom-tab" => {
                 a.warroom_tab = it.next().and_then(|v| v.parse::<usize>().ok()).map(|t| t.clamp(1, 3) - 1);
                 a.learn = true;
