@@ -4,11 +4,10 @@
 #   4 story data, 5 GL smoke per terrain family (renders, no GL error, image not blank), 6 frame time per family (12 enemies firing),
 #   7 garage editor (a scripted edit session runs, saves and reloads; the panel draws),
 #   9 packets (the packet fight renders with a charge meter; spicy enemies hit harder; all six tiers parse),
-#   10 Major Tom provoked (a hostile cat swats),
-echo "$r" | grep -q "\[cat\] pounce" && echo "$r" | grep -q "\[cat\] slam" && ok "a hostile cat pounces and slams" || bad "no pounce or slam: $(echo "$r" | grep -E "cat" | head -3)"
+#   10 Major Tom provoked (a hostile cat swats or pounces and slams),
 #   11 characters (the reps, Frank and Major Tom render on the plain stage and as cutscene actors),
-#   12 body kits (all seven render on the bot, an unknown name is harmless, a fight with kitted bots renders),
-#   13 shop shelves (the vendors' bays render at stock 0 and 1 and differ, a bad --stock spec is harmless),
+#   12 body kits (all eight render on the bot, an unknown name is harmless, a fight with kitted bots renders),
+#   13 shop shelves (the vendors' bays are the default shop room, render at stock 0 and 1 and differ, a bad --stock spec is harmless),
 #   8 War Room (a learning run plans and learns, learned.json saves and reloads, the panel draws, a broken file is kept aside).
 # Usage: tools/validate.sh [--quick]   (--quick skips steps 5 and 6)
 cd "$(dirname "$0")/.." || exit 1
@@ -83,15 +82,16 @@ step "10 Major Tom provoked (hostile, swats, thrown bots)"
 r=$(timeout 90 target/release/pixbots --cat-angry --wave --enemies 3 --seconds 14 --no-vsync --warmup 10 --mute 2>&1)
 echo "$r" | grep -qE "\[cat\] (swat|slam)" && ok "a hostile cat attacks (swat or slam)" || bad "no swat: $(echo "$r" | grep -E "cat|panick|error" | head -3)"
 echo "$r" | grep -qE "panicked|ERROR" && bad "panic in the cat run" || ok "no panic"
+echo "$r" | grep -q "\[cat\] pounce" && echo "$r" | grep -q "\[cat\] slam" && ok "a hostile cat pounces and slams" || bad "no pounce or slam: $(echo "$r" | grep -E "cat" | head -3)"
 step "11 characters (the makers' reps, Frank, Major Tom on the plain stage)"
-for k in 0 1 2 3 4 5 6 7 8 9; do
+for k in 0 1 2 3 4 5 6 7 8 9 10; do
   r=$(timeout 60 target/release/pixbots --lineup $k --orbit 0.35 --shot /tmp/validate_shots/char$k.ppm --warmup 4 --seconds 2 --mute 2>&1 | grep "\[shot\]" | tail -1)
   sd=$(convert /tmp/validate_shots/char$k.ppm -crop 520x699+423+0 -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
   if echo "$r" | grep -q "err=0" && awk "BEGIN{exit !($sd > 0.03)}"; then ok "character $k renders (stddev $sd)"; else bad "character $k ($r, stddev $sd)"; fi
 done
 timeout 60 target/release/pixbots --cutscene config/cutscenes/reps_lineup.json --cutscene-at 2 --shot /tmp/validate_shots/reps_scene.ppm --warmup 5 --mute 2>&1 | grep -q "err=0" && ok "the reps work as cutscene actors" || bad "reps lineup cutscene"
 step "12 body kits (one per maker, smooth shells over the voxel bot)"
-for k in aegis farsight velocity keeneye prime shadow gridwork; do
+for k in aegis farsight velocity keeneye prime shadow gridwork heartwood; do
   r=$(timeout 60 target/release/pixbots --kit $k --garage --garage-u 0 --orbit 3.7 --shot /tmp/validate_shots/kit_$k.ppm --warmup 6 --seconds 2 --mute 2>&1 | grep "\[shot\]" | tail -1)
   sd=$(convert /tmp/validate_shots/kit_$k.ppm -crop 420x320+473+120 -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
   if echo "$r" | grep -q "err=0" && awk "BEGIN{exit !($sd > 0.05)}"; then ok "kit $k renders (stddev $sd)"; else bad "kit $k ($r, stddev $sd)"; fi
@@ -107,5 +107,15 @@ done
 # a full bay puts visibly more on the wall than a bare one: the two images differ
 d=$(compare -metric RMSE /tmp/validate_shots/shelves_0.ppm /tmp/validate_shots/shelves_1.ppm null: 2>&1 | sed -E 's/.*\(([0-9.]+)\).*/\1/')
 awk "BEGIN{exit !(${d:-0} > 0.005)}" && ok "a full bay looks different from a bare one (diff $d)" || bad "stock level does not show (diff $d)"
+# the bays are the default in the shop room: the same view with --no-shelves (the old plain shelving) is different, and the eighth maker's bay (left wall) fills from 0 to 1
+timeout 60 target/release/pixbots --room shop --wave --free -1.5708,0.2,900 --shot /tmp/validate_shots/shop_default.ppm --warmup 8 --seconds 2 --mute 2>&1 | grep -q "err=0" || bad "default shop room"
+timeout 60 target/release/pixbots --room shop --no-shelves --wave --free -1.5708,0.2,900 --shot /tmp/validate_shots/shop_plain.ppm --warmup 8 --seconds 2 --mute 2>&1 | grep -q "err=0" || bad "plain shop room"
+d=$(compare -metric RMSE /tmp/validate_shots/shop_default.ppm /tmp/validate_shots/shop_plain.ppm null: 2>&1 | sed -E 's/.*\(([0-9.]+)\).*/\1/')
+awk "BEGIN{exit !(${d:-0} > 0.02)}" && ok "the shop room has the vendors' bays by default (diff $d from --no-shelves)" || bad "the bays are not the default (diff $d)"
+for lv in 0 1; do
+  timeout 60 target/release/pixbots --room shop --stock "heartwood=$lv,gridwork=$lv,prime=$lv,keeneye=$lv" --wave --free -1.5708,0.2,900 --shot /tmp/validate_shots/hw_$lv.ppm --warmup 8 --seconds 2 --mute 2>&1 | grep -q "err=0" || bad "heartwood bay at $lv"
+done
+d=$(compare -metric RMSE /tmp/validate_shots/hw_0.ppm /tmp/validate_shots/hw_1.ppm null: 2>&1 | sed -E 's/.*\(([0-9.]+)\).*/\1/')
+awk "BEGIN{exit !(${d:-0} > 0.005)}" && ok "the left wall's bays (Keeneye, Prime, Gridwork, Heartwood) show their stock (diff $d)" || bad "left-wall bays do not show stock (diff $d)"
 timeout 60 target/release/pixbots --room shop --shelves --stock "nobody=1" --wave --shot /tmp/validate_shots/shelves_bad.ppm --warmup 4 --seconds 2 --mute 2>&1 | grep -q "err=0" && ok "a bad --stock spec is reported, not fatal" || bad "bad stock spec"
 echo; echo "validate: $fail failed"; exit $fail

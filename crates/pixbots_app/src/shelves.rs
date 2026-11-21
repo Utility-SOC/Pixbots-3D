@@ -17,7 +17,7 @@ const CARD: V3 = [0.95, 0.94, 0.90];
 
 /// One bay for `maker` (0..7) at stock `level` (0..1), in the current placement of `m`.
 pub fn build_bay(m: &mut Mesh, maker: usize, level: f32) {
-    let maker = maker.min(6);
+    let maker = maker.min(7);
     let (_, accent, pattern, letter) = BRANDS[maker];
     // uprights and planks
     for x in [0.0, BAY_W * 0.5, BAY_W] {
@@ -138,6 +138,12 @@ fn pattern_band(m: &mut Mesh, c: V3, w: f32, h: f32, accent: V3, pattern: u8, _m
                 if k % 2 == 0 {
                     m.cuboid([x, c[1] + h * 0.22, c[2]], [h * 0.1, h * 0.45, 0.8], bright);
                 }
+            }
+            7 => {
+                // leaves in pairs along a stem
+                m.cuboid([x, c[1], c[2]], [cell, h * 0.08, 0.8], mid);
+                m.cuboid_yaw([x, c[1] + h * 0.22, c[2]], [cell * 0.7, h * 0.18, 0.8], 0.8, bright);
+                m.cuboid_yaw([x, c[1] - h * 0.22, c[2]], [cell * 0.7, h * 0.18, 0.8], -0.8, bright);
             }
             _ => {
                 m.cuboid([x, c[1], c[2]], [cell * 0.12, h, 0.8], mid);
@@ -293,7 +299,7 @@ fn mini_bot(m: &mut Mesh, maker: usize, cx: f32, base: f32) {
             b(14.0, 44.0, 50.0, 24.0, 16.0, 12.0, dark);
         }
         // Gridwork: glossy black panels with an amber grid and a glowing strip
-        _ => {
+        6 => {
             let (black, amber) = ([0.06, 0.06, 0.08], [1.0, 0.65, 0.15]);
             for s in [-1.0f32, 1.0] {
                 b(s * 9.0, 19.0, 0.0, 10.0, 38.0, 10.0, black);
@@ -309,6 +315,25 @@ fn mini_bot(m: &mut Mesh, maker: usize, cx: f32, base: f32) {
             }
             b(0.0, 86.0, 0.0, 20.0, 14.0, 14.0, black);
             b(0.0, 86.0, 7.5, 16.0, 3.0, 1.0, glow(amber));
+        }
+        // Heartwood: a treant: root feet, a bark trunk with a moss back, branch arms with leaf hands, a leaf canopy over amber eyes
+        _ => {
+            let (bark, dark, moss, leaf, amber) = ([0.36, 0.24, 0.14], [0.22, 0.14, 0.08], [0.35, 0.52, 0.22], [0.30, 0.62, 0.28], [1.0, 0.65, 0.15]);
+            for s in [-1.0f32, 1.0] {
+                b(s * 10.0, 18.0, 0.0, 12.0, 36.0, 12.0, bark);
+                b(s * 14.0, 3.0, 8.0, 10.0, 6.0, 22.0, dark); // roots splaying out at the foot
+                b(s * 26.0, 58.0, 0.0, 8.0, 36.0, 8.0, dark);
+                b(s * 28.0, 80.0, 0.0, 14.0, 6.0, 14.0, leaf); // leaf hands
+            }
+            b(0.0, 56.0, 0.0, 34.0, 40.0, 22.0, bark);
+            b(0.0, 56.0, -13.0, 30.0, 34.0, 4.0, moss); // the mossy back
+            b(0.0, 56.0, 11.5, 8.0, 14.0, 1.0, glow(amber)); // a glowing knot in the chest
+            b(0.0, 88.0, 0.0, 22.0, 20.0, 20.0, bark);
+            b(-5.0, 90.0, 10.5, 4.0, 4.0, 1.0, glow(amber));
+            b(5.0, 90.0, 10.5, 4.0, 4.0, 1.0, glow(amber));
+            for k in 0..5 {
+                b((k as f32 - 2.0) * 7.0, 106.0 + (2 - (k as i32 - 2).abs()) as f32 * 3.0, -2.0, 7.0, 14.0, 7.0, if k % 2 == 0 { leaf } else { moss }); // a leaf crest
+            }
         }
     }
 }
@@ -329,7 +354,7 @@ mod tests {
 
     #[test]
     fn a_fuller_stock_level_puts_more_on_the_shelves_and_a_full_bay_fits_the_budget() {
-        for maker in 0..7 {
+        for maker in 0..8 {
             let counts: Vec<usize> = [0.0, 0.25, 0.5, 0.75, 1.0].iter().map(|l| bay(maker, *l).v.len() / 36).collect();
             assert!(counts.windows(2).all(|w| w[0] < w[1]), "maker {maker}: boxes rise with the level: {counts:?}");
             assert!(counts[0] > 40, "even a bare bay has its sign, planks, tags and dust patches: {}", counts[0]);
@@ -339,7 +364,7 @@ mod tests {
 
     #[test]
     fn everything_stays_inside_the_bay_and_is_finite() {
-        for maker in 0..7 {
+        for maker in 0..8 {
             let m = bay(maker, 1.0);
             for v in &m.v {
                 assert!(v.pos.iter().chain(v.normal.iter()).chain(v.color.iter()).all(|c| c.is_finite()));
@@ -351,9 +376,9 @@ mod tests {
     }
 
     #[test]
-    fn each_makers_bay_is_in_its_own_colours_and_the_seven_are_different() {
+    fn each_makers_bay_is_in_its_own_colours_and_the_eight_are_different() {
         let mut sigs = std::collections::HashSet::new();
-        for maker in 0..7 {
+        for maker in 0..8 {
             let m = bay(maker, 1.0);
             let accent = BRANDS[maker].1;
             let near = |c: V3, k: f32| dist(c, scale(accent, k)) < 0.12;
@@ -361,13 +386,13 @@ mod tests {
             assert!(shares.iter().sum::<usize>() > 400, "{} carries its colour: {shares:?}", BRANDS[maker].0);
             sigs.insert(m.v.len());
         }
-        assert_eq!(sigs.len(), 7, "seven different bays");
+        assert_eq!(sigs.len(), 8, "eight different bays");
     }
 
     #[test]
-    fn the_display_bots_are_seven_different_models_each_in_its_makers_look() {
+    fn the_display_bots_are_eight_different_models_each_in_its_makers_look() {
         let mut sigs = std::collections::HashSet::new();
-        for maker in 0..7 {
+        for maker in 0..8 {
             let mut m = Mesh::new();
             m.place([0.0; 3], 0.0);
             mini_bot(&mut m, maker, 0.0, 0.0);
@@ -377,7 +402,7 @@ mod tests {
             assert!(top > 70.0 && top < 125.0 && wide < 45.0, "maker {maker}: {top} tall, {wide} wide");
             sigs.insert((n, top as i32));
         }
-        assert_eq!(sigs.len(), 7);
+        assert_eq!(sigs.len(), 8);
     }
 
     #[test]

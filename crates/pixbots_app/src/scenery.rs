@@ -652,12 +652,17 @@ fn build_outdoor(room: Room, layout: &MapLayout) -> Mesh {
     m
 }
 
+/// Where the makers' bays (and, without the bays, their wall ads) sit along the back wall (makers 0..4) and the left wall (makers 4..8): centres, wall-local x.
+const BAY_SLOTS: [f32; 4] = [-1320.0, -440.0, 440.0, 1320.0];
+/// Half the width the bays take of a wall (the outer bay's edge plus a margin): plain shelving fills the wall beyond it, and the other two walls are all plain shelving.
+const BAY_ZONE: f32 = 1320.0 + 400.0 + 30.0;
+
 pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
     build_room_stocked(room, layout, None)
 }
 
-/// `build_room`, with the vendors' stocked bays on the back and left walls when `levels` (one stock level, 0..1, per maker) is given: see `shelves`.
-pub fn build_room_stocked(room: Room, layout: &MapLayout, levels: Option<&[f32; 7]>) -> Mesh {
+/// `build_room`, with the eight vendors' stocked bays (four on the back wall, four on the left, plain shelving beyond them and on the other two walls) when `levels` (one stock level, 0..1, per maker) is given: see `shelves`.
+pub fn build_room_stocked(room: Room, layout: &MapLayout, levels: Option<&[f32; 8]>) -> Mesh {
     if matches!(room, Room::Skyline | Room::Farm | Room::Crypt) {
         return build_outdoor(room, layout);
     }
@@ -753,7 +758,7 @@ pub fn build_room_stocked(room: Room, layout: &MapLayout, levels: Option<&[f32; 
             // the vendors' bays: four on the back wall under where the ads hang, three on the left wall
             let stocked_wall = levels.is_some() && (wi == 0 || wi == 2);
             if let (Some(lv), true) = (levels, stocked_wall) {
-                let slots: &[f32] = if wi == 0 { &[-1320.0, -440.0, 440.0, 1320.0] } else { &[-1140.0, 0.0, 1140.0] };
+                let slots: &[f32] = &BAY_SLOTS;
                 let (s, c) = yaw.sin_cos();
                 for (k, sx) in slots.iter().enumerate() {
                     let id = if wi == 0 { k } else { 4 + k };
@@ -768,8 +773,11 @@ pub fn build_room_stocked(room: Room, layout: &MapLayout, levels: Option<&[f32; 
             let _ = &mut sm;
             let seed = (wi as i32 + 1) * 31;
             let units = ((shelf_zone * 2.0) / 1000.0).floor() as i32;
-            for u in 0..if stocked_wall { 0 } else { units.max(1) } {
+            for u in 0..units.max(1) {
                 let ux = -shelf_zone + u as f32 * 1000.0;
+                if stocked_wall && ux + 800.0 > -BAY_ZONE && ux < BAY_ZONE {
+                    continue; // the makers' bays take the middle of this wall; plain shelving carries on past them
+                }
                 // shelf run from local (ux .. ux+800) in front of the wall
                 let mut tmp = Mesh::new();
                 tmp.place(origin, yaw);
@@ -782,16 +790,13 @@ pub fn build_room_stocked(room: Room, layout: &MapLayout, levels: Option<&[f32; 
             m.place(origin, yaw);
             for k in 0..5 {
                 let px = -len * 0.4 + k as f32 * (len * 0.2);
-                if !stocked_wall && hash(wi as i32, k, 99) < 0.6 {
+                if !(stocked_wall && px.abs() < BAY_ZONE + 100.0) && hash(wi as i32, k, 99) < 0.6 {
                     poster(&mut m, [px, 560.0, 1.0], 150.0 + hash(wi as i32, k, 5) * 90.0, 220.0, wi as i32 * 10 + k);
                 }
             }
             // maker ads: four on the back wall, three on the left wall, between the posters
-            let slots: &[f32] = match wi {
-                0 => &[-1320.0, -440.0, 440.0, 1320.0],
-                2 => &[-1140.0, 0.0, 1140.0],
-                _ => &[],
-            };
+            // (with the bays on, the bays' own header signs stand in for the ads)
+            let slots: &[f32] = if wi == 0 || wi == 2 { &BAY_SLOTS } else { &[] };
             for (k, sx) in slots.iter().enumerate().filter(|_| !stocked_wall) {
                 let id = if wi == 0 { k } else { 4 + k };
                 brand_ad(&mut m, [*sx, 470.0, 1.6], 400.0, 240.0, id);
@@ -932,8 +937,9 @@ pub fn build_tom_tail(pose: TomPose) -> Mesh {
     m
 }
 
-/// The seven makers' ad colours and pattern ids (from Pixbots-G's BrandRegistry; the names are the working names in docs/CORPS.md).
-pub const BRANDS: [(&str, [f32; 3], u8, char); 7] = [
+/// The eight makers' ad colours and pattern ids (the first seven from Pixbots-G's BrandRegistry, the eighth is Heartwood Biologics; the names are the
+/// working names in docs/CORPS.md).
+pub const BRANDS: [(&str, [f32; 3], u8, char); 8] = [
     ("Farsight Optics", [0.25, 0.85, 0.85], 0, 'F'),
     ("Aegis Dynamics", [0.55, 0.68, 0.85], 1, 'A'),
     ("Shadow Systems", [0.50, 0.25, 0.70], 2, 'S'),
@@ -941,9 +947,10 @@ pub const BRANDS: [(&str, [f32; 3], u8, char); 7] = [
     ("Keeneye Sensing", [0.35, 0.85, 0.40], 4, 'K'),
     ("Prime Circuits", [0.90, 0.75, 0.20], 5, 'P'),
     ("Gridwork Distribution", [0.85, 0.25, 0.25], 6, 'G'),
+    ("Heartwood Biologics", [0.52, 0.70, 0.20], 7, 'H'),
 ];
 
-/// A 5 x 7 block letter (F A S V K P G): rows top to bottom, bit 4 on the left.
+/// A 5 x 7 block letter (F A S V K P G H): rows top to bottom, bit 4 on the left.
 pub(crate) fn glyph_rows(c: char) -> [u8; 7] {
     match c {
         'F' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000],
@@ -952,14 +959,15 @@ pub(crate) fn glyph_rows(c: char) -> [u8; 7] {
         'V' => [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100],
         'K' => [0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001],
         'P' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000],
+        'H' => [0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
         _ => [0b01111, 0b10000, 0b10000, 0b10011, 0b10001, 0b10001, 0b01111], // G
     }
 }
 
-/// A lit wall ad for maker `id` (0..7): a dark frame, a tinted field with the maker's pattern, a block letter and a name band.
+/// A lit wall ad for maker `id` (0..8): a dark frame, a tinted field with the maker's pattern, a block letter and a name band.
 /// About 60 to 120 boxes; placed in the current frame with its centre at `c`, facing +z.
 fn brand_ad(m: &mut Mesh, c: V3, w: f32, h: f32, id: usize) {
-    let (_, accent, pattern, letter) = BRANDS[id % 7];
+    let (_, accent, pattern, letter) = BRANDS[id % 8];
     let dark = [0.07, 0.07, 0.09];
     m.cuboid([c[0], c[1], c[2]], [w + 16.0, h + 16.0, 4.0], dark);
     m.cuboid([c[0], c[1], c[2] + 2.2], [w, h, 1.0], scale(accent, 0.28));
@@ -1004,6 +1012,15 @@ fn brand_ad(m: &mut Mesh, c: V3, w: f32, h: f32, id: usize) {
                 let y = c[1] - h * 0.32 + k as f32 * 30.0;
                 m.cuboid([c[0] + w * 0.2, y, z], [w * 0.5, 4.0, 0.4], scale(accent, 0.7));
                 m.cuboid([c[0] + w * 0.2 + (k as f32 - 2.0) * 30.0, y + 14.0, z], [4.0, 28.0, 0.4], scale(accent, 0.7));
+            }
+        }
+        7 => {
+            // a vine: a stem along the ad with pairs of leaves angled up and down
+            m.cuboid([c[0] + w * 0.12, c[1], z], [w * 0.5, 4.0, 0.4], scale(accent, 0.55));
+            for k in 0..6 {
+                let x = c[0] - w * 0.08 + k as f32 * 22.0;
+                m.cuboid_yaw([x, c[1] + 14.0, z], [24.0, 9.0, 0.4], 0.8, scale(accent, 0.75));
+                m.cuboid_yaw([x + 8.0, c[1] - 14.0, z], [24.0, 9.0, 0.4], -0.8, scale(accent, 0.75));
             }
         }
         _ => {
@@ -1122,7 +1139,7 @@ fn table_wall(m: &mut Mesh, layout: &MapLayout) {
                 let (sx, sz) = if side < 2 { (len / n as f32 + 0.2, thick) } else { (thick, len / n as f32 + 0.2) };
                 m.cuboid([local[0], h * 0.5, local[1]], [sx, h, sz], board);
                 // the printed band along the top: one maker colour per run of 6 pieces
-                let c = BRANDS[((k as usize / 6) + ri) % 7].1;
+                let c = BRANDS[((k as usize / 6) + ri) % 8].1;
                 let (bx, bz) = if side < 2 { (sx, thick + 0.6) } else { (thick + 0.6, sz) };
                 m.cuboid([local[0], h - 4.0, local[1]], [bx, 5.0, bz], scale(c, 0.9));
             }
@@ -1443,15 +1460,15 @@ mod tests {
     fn the_stocked_room_swaps_the_wall_shelving_for_seven_bays_that_fill_with_the_stock_level() {
         let layout = MapLayout::single();
         let plain = build_room(Room::Shop, &layout);
-        let bare = build_room_stocked(Room::Shop, &layout, Some(&[0.0; 7]));
-        let full = build_room_stocked(Room::Shop, &layout, Some(&[1.0; 7]));
-        let half = build_room_stocked(Room::Shop, &layout, Some(&[0.5; 7]));
+        let bare = build_room_stocked(Room::Shop, &layout, Some(&[0.0; 8]));
+        let full = build_room_stocked(Room::Shop, &layout, Some(&[1.0; 8]));
+        let half = build_room_stocked(Room::Shop, &layout, Some(&[0.5; 8]));
         assert!(bare.v.len() < half.v.len() && half.v.len() < full.v.len(), "{} {} {}", bare.v.len(), half.v.len(), full.v.len());
         assert_ne!(plain.v.len(), bare.v.len(), "the stocked room is not the plain one");
         assert!(full.v.len() < plain.v.len() + 7 * 650 * 36, "the budget");
         assert!(full.v.iter().all(|v| v.pos.iter().all(|c| c.is_finite())));
         for r in [Room::Rails, Room::Corner] {
-            assert!(!build_room_stocked(r, &layout, Some(&[1.0; 7])).v.is_empty());
+            assert!(!build_room_stocked(r, &layout, Some(&[1.0; 8])).v.is_empty());
         }
     }
 
