@@ -15,12 +15,12 @@ Terrain classes, nests, rubble, hazards and enemy navigation; 9 terrain families
 **B. Foundations that unlock most of the rest (next sessions, in this order)**
 1. **Garage tile editor and energy flow in 3D** (prerequisite for corp tiles, body shop, heat, sculpting, loot value). Uses `pixbots_core::hexgrid_sim` and the haul from `loot.rs`. Doc: `docs/LOOT.md`, `docs/WISHLIST.md`.
 2. **Data-driven wave director** (`pixbots_director`: `WavePlan`, difficulty tiers, the seeded `event` stream). Prerequisite for the War Room learning, Major Tom, dropship and carrier modes. Doc: `docs/LEARNING_WARROOM.md`, `docs/DIFFICULTY_AND_CAT.md`.
-3. **Difficulty tiers** (G's four, including "Why would you do this to yourself?"). Small once the director exists.
+3. **Difficulty tiers** (BUILT in the sim 2026-11-21 with a capped hp scaling; still to do: lives, HUD tier display, near-peer scaling with the War Room).
 
 **C. Systems on top**
 1. **War Room learning core and UI** (stages A and B of `docs/LEARNING_WARROOM.md`): lightweight, between waves, loading screens allowed. *Verdict:* port the core (about 1.5k lines of Rust), not G's 7k lines; swapping AI profiles, unit composition and enemy composition lands with stage C.
 2. **Multi-level terrain** (floors, ramps, platforms: sim ground height, shot and camera occlusion, nav layers). Needed for skyscrapers you can fight on, fort walls, the throne platform.
-3. **Major Tom's table jumps** (story from wave 75, scaled by difficulty, off in multiplayer unless enabled). Needs B2 and B3.
+3. **Major Tom's table jumps** (BUILT 2026-11-21, see `docs/DIFFICULTY_AND_CAT.md`; still to do: sound, thump camera shake, Scrap reward once Scrap exists).
 4. **Corps, body shop, paint, Forms integration, sculpting tool with Scrap** (`docs/CORPS.md`, `docs/FORMS.md`, `docs/HOBBY.md`). Needs B1. Currency rules decided: one money, one Scrap.
 5. **Hobby features** by tier in `docs/HOBBY.md` (paint layers and Quick Paint first, then sprues, booster packs, dice, trophy shelf, photo mode).
 
