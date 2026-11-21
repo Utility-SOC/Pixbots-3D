@@ -1,6 +1,6 @@
 # The shop shelves: one bay per maker, with a stock level you can see
 
-Status: designed 2026-11-21 from your idea ("shelves for each vendor in the skybox, stock level varies semi-randomly, fully stocked after a rep visit, boxes with bots and parts, guide books by vendor"). Built behind `--shelves`; the default room is unchanged until you approve it.
+Status: **built 2026-11-21** (steps 1 to 4 of the plan below; the counter-scene miniature bays are not done) from your idea ("shelves for each vendor in the skybox, stock level varies semi-randomly, fully stocked after a rep visit, boxes with bots and parts, guide books by vendor"). Built behind `--shelves`; the default room is unchanged until you approve it.
 
 "Skybox" is read as the shop room round the table (the walls and shelving you look out at from the table, and the shelves behind Frank in the counter scenes).
 
@@ -33,3 +33,15 @@ After any visit the bay is full: you watch the shelf empty, the rep arrive, and 
 6. Review sheet: one bay at 0, 0.25, 0.5, 0.75 and 1.0, then all seven at once.
 
 Budget: the room is one static mesh; a bay is about 250 boxes at full stock, seven bays under 2000 (the wall's random boxes today are of the same order), so the frame time stays inside the room gate.
+
+## What is built
+- `pixbots_build::stock` (7 tests): `Stock` (seed, visits, forced levels), `level`, `wander`, `visit`, `state`, `rep_scene`, `deliver_rep`, `force_from`, `slot_hash`, `slot_filled`, and `rep_for_beat` (wave 90 is Aegis's rep, wave 120 Prime's).
+- `pixbots_app::shelves` (5 tests): `build_bay` and the seven display bots; a full bay is about 580 boxes, a bare one about 80 (sign, planks, price tags, dust patches).
+- `scenery::build_room_stocked`: the back wall (four bays: Farsight, Aegis, Shadow, Velocity) and the left wall (three: Keeneye, Prime, Gridwork) get bays; the right and front walls keep their random shelving.
+- Flags: `--shelves` (with `--room shop`), `--stock farsight=0.2,aegis=1,3=0` (forces levels, implies `--shelves`), `--stock-wave N` (look at another wave).
+- With `--shelves` and `--story`, a rep beat (waves 90 and 120) asks the stock: a healthy bay gets the friendly sticky note, a low bay `rep_menace_not_stocked.json`, a bare one `rep_menace_sold_out.json`; either way the visit fills the bay.
+- Cost: shop-room p95 9.01 ms without the bays, 9.24 ms with every bay full (HD 4000, 12 enemies firing).
+- Review pictures: `review/shop/shelves_full.png`, `shelves_mixed.png`, `stock_levels.png`.
+
+## Not built yet
+- The miniature bays behind Frank in the counter scenes; the guide books and boxes are not clickable or collectible; the stock and the visits are not saved (they restart with each run); the left wall's bays cannot yet be seen from the default camera without leaving the table; the wall ads on the two bay walls are replaced by the bay signs.
