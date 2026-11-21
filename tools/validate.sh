@@ -14,6 +14,7 @@ echo "$out" | grep -qE "FAILED|panicked|^error" && bad "tests" || ok "tests"
 step "3 perf gate"; python3 -I tools/perf_gate.py 2>&1 | tail -2 | grep -q "PASS" && ok "perf gate" || bad "perf gate"
 step "4 story data"; python3 -I tools/validate_story.py && ok "story" || bad "story"
 [ "$1" = "--quick" ] && { echo; echo "validate (quick): $fail failed"; exit $fail; }
+if pgrep -x pixbots >/dev/null; then echo "   FAIL: another pixbots is running (it steals the GPU and wrecks frame times): close it first"; fail=$((fail+1)); exit $fail; fi
 mkdir -p /tmp/validate_shots
 step "5 GL smoke per terrain family"
 for f in mat farmland industrial gothic desert wetland forest cavern hyper; do
@@ -26,5 +27,10 @@ for f in mat gothic forest cavern hyper; do
   j=$(timeout 120 tools/room.sh 6 --wave --enemies 12 --fire --terrain "$f" --nests 1 2>&1 | grep ROOM_SUMMARY | sed 's/^ROOM_SUMMARY //')
   p95=$(echo "$j" | python3 -I -c "import sys,json;print(json.load(sys.stdin)['p95_ms'])" 2>/dev/null)
   if [ -n "$p95" ] && awk "BEGIN{exit !($p95 <= 33)}"; then ok "$f p95 $p95 ms"; else bad "$f p95 '$p95'"; fi
+done
+for room in "shop --theme felt" "shop --map l --theme felt --terrain gothic --nests 1"; do
+  j=$(timeout 120 tools/room.sh 6 --wave --enemies 12 --fire --room $room 2>&1 | grep ROOM_SUMMARY | sed 's/^ROOM_SUMMARY //')
+  p95=$(echo "$j" | python3 -I -c "import sys,json;print(json.load(sys.stdin)['p95_ms'])" 2>/dev/null)
+  if [ -n "$p95" ] && awk "BEGIN{exit !($p95 <= 33)}"; then ok "room $room p95 $p95 ms"; else bad "room $room p95 '$p95'"; fi
 done
 echo; echo "validate: $fail failed"; exit $fail

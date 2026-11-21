@@ -27,3 +27,9 @@ Sky and haze colours come from the beats file, so the art can be retuned without
 
 ## Tone guard
 Nothing grim on screen. Kids never see harm. Collapse is a smudge, a sound or a line of text. A prop or a line carries one hint and no more.
+
+## The shop room (3D, `--room shop`)
+- **Table wall:** a game-box board wall (34 m, about three bots tall, cardboard colour with the seven makers' colours printed along the top) runs round every table edge, open only across a seam where two tables join. Bots cannot leave the table by any means (the map clamp holds them, so no jump clears it) and shots below the wall's height stop at it. Above it the player sees over to the room.
+- **Camera:** below the wall's top the camera is held on the table, so it never ends up inside the wall.
+- **Floor:** industrial carpet tiles (seams every 120 m, alternating tones) with a linoleum walkway all round the walls: the shop has several game rooms with hard-wearing floors.
+- **Ads:** each of the seven makers has a lit wall ad (block letter, pattern and name band): four on the back wall, three on the left wall (`scenery::BRANDS`, colours and patterns from G's `BrandRegistry`).

@@ -671,11 +671,15 @@ pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
     let wall = [0.86, 0.84, 0.78];
     let band = [0.20, 0.34, 0.62]; // the shop's blue band, as in the 2D backdrop
     let floor_col = [0.55, 0.43, 0.30];
+    let shop_floor = matches!(room, Room::Shop | Room::Corner);
 
     // shop floor far below the table, and the table's legs and apron so it reads as a table
     let (fx0, fx1, fz0, fz1) = (wall_x[0] - 10.0, wall_x[1] + 10.0, wall_z[0] - 10.0, wall_z[1] + 10.0);
     m.place([0.0; 3], 0.0);
-    m.cuboid([(fx0 + fx1) * 0.5, floor_y - 1.0, (fz0 + fz1) * 0.5], [fx1 - fx0, 2.0, fz1 - fz0], floor_col);
+    m.cuboid([(fx0 + fx1) * 0.5, floor_y - 1.0, (fz0 + fz1) * 0.5], [fx1 - fx0, 2.0, fz1 - fz0], if shop_floor { [0.20, 0.23, 0.30] } else { floor_col });
+    if shop_floor {
+        shop_floor_detail(&mut m, [fx0, fx1, fz0, fz1], floor_y);
+    }
     for r in &layout.rects {
         let c = r.centre;
         m.place([c[0], 0.0, c[1]], -r.yaw);
@@ -764,7 +768,21 @@ pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
                     poster(&mut m, [px, 560.0, 1.0], 150.0 + hash(wi as i32, k, 5) * 90.0, 220.0, wi as i32 * 10 + k);
                 }
             }
+            // maker ads: four on the back wall, three on the left wall, between the posters
+            let slots: &[f32] = match wi {
+                0 => &[-1320.0, -440.0, 440.0, 1320.0],
+                2 => &[-1140.0, 0.0, 1140.0],
+                _ => &[],
+            };
+            for (k, sx) in slots.iter().enumerate() {
+                let id = if wi == 0 { k } else { 4 + k };
+                brand_ad(&mut m, [*sx, 470.0, 1.6], 400.0, 240.0, id);
+            }
         }
+    }
+
+    if matches!(room, Room::Shop | Room::Corner) {
+        table_wall(&mut m, layout);
     }
 
     if room == Room::Rails {
@@ -785,6 +803,176 @@ pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
         }
     }
     m
+}
+
+/// The seven makers' ad colours and pattern ids (from Pixbots-G's BrandRegistry; the names are the working names in docs/CORPS.md).
+pub const BRANDS: [(&str, [f32; 3], u8, char); 7] = [
+    ("Farsight Optics", [0.25, 0.85, 0.85], 0, 'F'),
+    ("Aegis Dynamics", [0.55, 0.68, 0.85], 1, 'A'),
+    ("Shadow Systems", [0.50, 0.25, 0.70], 2, 'S'),
+    ("Velocity Works", [0.95, 0.55, 0.15], 3, 'V'),
+    ("Keeneye Sensing", [0.35, 0.85, 0.40], 4, 'K'),
+    ("Prime Circuits", [0.90, 0.75, 0.20], 5, 'P'),
+    ("Gridwork Distribution", [0.85, 0.25, 0.25], 6, 'G'),
+];
+
+/// A 5 x 7 block letter (F A S V K P G): rows top to bottom, bit 4 on the left.
+fn glyph_rows(c: char) -> [u8; 7] {
+    match c {
+        'F' => [0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000],
+        'A' => [0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001],
+        'S' => [0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110],
+        'V' => [0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100],
+        'K' => [0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001],
+        'P' => [0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000],
+        _ => [0b01111, 0b10000, 0b10000, 0b10011, 0b10001, 0b10001, 0b01111], // G
+    }
+}
+
+/// A lit wall ad for maker `id` (0..7): a dark frame, a tinted field with the maker's pattern, a block letter and a name band.
+/// About 60 to 120 boxes; placed in the current frame with its centre at `c`, facing +z.
+fn brand_ad(m: &mut Mesh, c: V3, w: f32, h: f32, id: usize) {
+    let (_, accent, pattern, letter) = BRANDS[id % 7];
+    let dark = [0.07, 0.07, 0.09];
+    m.cuboid([c[0], c[1], c[2]], [w + 16.0, h + 16.0, 4.0], dark);
+    m.cuboid([c[0], c[1], c[2] + 2.2], [w, h, 1.0], scale(accent, 0.28));
+    let z = c[2] + 3.0;
+    let lit = glow([accent[0] * 1.15, accent[1] * 1.15, accent[2] * 1.15]);
+    match pattern {
+        0 => {
+            for (k, r) in [0.46f32, 0.34, 0.22, 0.10].iter().enumerate() {
+                let s = h * r * 2.0;
+                m.cuboid([c[0] + w * 0.22, c[1], z + k as f32 * 0.2], [s, s, 0.4], if k % 2 == 0 { scale(accent, 0.7) } else { scale(accent, 0.28) });
+            }
+        }
+        1 => {
+            for row in 0..4 {
+                for col in 0..6 {
+                    let (x, y) = (c[0] - w * 0.1 + col as f32 * 30.0 + (row % 2) as f32 * 15.0, c[1] - h * 0.3 + row as f32 * 32.0);
+                    m.cuboid([x, y, z], [26.0, 26.0, 0.4], scale(accent, 0.55));
+                }
+            }
+        }
+        2 => {
+            for k in 0..9 {
+                m.cuboid_yaw([c[0] - w * 0.5 + k as f32 * w / 8.0, c[1], z], [14.0, h * 1.2, 0.4], 0.6, scale(accent, if k % 2 == 0 { 0.62 } else { 0.4 }));
+            }
+        }
+        3 => {
+            for k in 0..5 {
+                let x = c[0] + w * 0.05 + k as f32 * 36.0;
+                m.cuboid_yaw([x, c[1] + 18.0, z], [44.0, 12.0, 0.4], 0.7, scale(accent, 0.7));
+                m.cuboid_yaw([x, c[1] - 18.0, z], [44.0, 12.0, 0.4], -0.7, scale(accent, 0.7));
+            }
+        }
+        4 => {
+            for row in 0..5 {
+                for col in 0..8 {
+                    m.cuboid([c[0] - w * 0.1 + col as f32 * 26.0, c[1] - h * 0.32 + row as f32 * 26.0, z], [9.0, 9.0, 0.4], scale(accent, 0.75));
+                }
+            }
+        }
+        5 => {
+            for k in 0..5 {
+                let y = c[1] - h * 0.32 + k as f32 * 30.0;
+                m.cuboid([c[0] + w * 0.2, y, z], [w * 0.5, 4.0, 0.4], scale(accent, 0.7));
+                m.cuboid([c[0] + w * 0.2 + (k as f32 - 2.0) * 30.0, y + 14.0, z], [4.0, 28.0, 0.4], scale(accent, 0.7));
+            }
+        }
+        _ => {
+            for k in 0..8 {
+                m.cuboid([c[0] - w * 0.1 + k as f32 * 22.0, c[1], z], [3.0, h * 0.8, 0.4], scale(accent, 0.6));
+                m.cuboid([c[0] + w * 0.2, c[1] - h * 0.3 + k as f32 * 18.0, z + 0.1], [w * 0.5, 3.0, 0.4], scale(accent, 0.6));
+            }
+        }
+    }
+    // the block letter on the left, lit
+    let px = 16.0;
+    for (r, bits) in glyph_rows(letter).iter().enumerate() {
+        for col in 0..5 {
+            if bits >> (4 - col) & 1 == 1 {
+                m.cuboid([c[0] - w * 0.38 + col as f32 * px, c[1] + h * 0.28 - r as f32 * px, z + 0.6], [px - 1.5, px - 1.5, 1.0], lit);
+            }
+        }
+    }
+    m.cuboid([c[0], c[1] - h * 0.43, z + 0.6], [w * 0.9, 12.0, 0.8], lit); // a name band
+    m.cuboid([c[0], c[1] + h * 0.45, z + 0.6], [w * 0.9, 3.0, 0.8], lit); // and a top rule
+}
+
+/// Industrial carpet tiles (seam grid) with a linoleum walkway all round the walls: the shop's game rooms have hard-wearing floors.
+fn shop_floor_detail(m: &mut Mesh, ext: [f32; 4], floor_y: f32) {
+    let (fx0, fx1, fz0, fz1) = (ext[0], ext[1], ext[2], ext[3]);
+    let seam = [0.14, 0.16, 0.22];
+    let y = floor_y + 0.1;
+    let step = 120.0;
+    let mut x = fx0 + step;
+    while x < fx1 {
+        m.cuboid([x, y, (fz0 + fz1) * 0.5], [3.0, 0.4, fz1 - fz0], seam);
+        x += step;
+    }
+    let mut z = fz0 + step;
+    while z < fz1 {
+        m.cuboid([(fx0 + fx1) * 0.5, y, z], [fx1 - fx0, 0.4, 3.0], seam);
+        z += step;
+    }
+    // a lighter checker of carpet tiles near the middle would cost thousands of boxes; instead a few big pale blocks break up the field
+    for k in 0..9 {
+        for j in 0..5 {
+            if (k + j) % 2 == 0 {
+                let (cx, cz) = (fx0 + (k as f32 + 0.5) * (fx1 - fx0) / 9.0, fz0 + (j as f32 + 0.5) * (fz1 - fz0) / 5.0);
+                m.cuboid([cx, y - 0.05, cz], [(fx1 - fx0) / 9.0 - 6.0, 0.3, (fz1 - fz0) / 5.0 - 6.0], [0.23, 0.26, 0.34]);
+            }
+        }
+    }
+    // linoleum walkway: a cream strip along each wall with a darker edge line and seams
+    let (lw, lino, edge) = (260.0, [0.86, 0.84, 0.76], [0.45, 0.45, 0.48]);
+    for (cx, cz, sx, sz) in [((fx0 + fx1) * 0.5, fz0 + lw * 0.5, fx1 - fx0, lw), ((fx0 + fx1) * 0.5, fz1 - lw * 0.5, fx1 - fx0, lw), (fx0 + lw * 0.5, (fz0 + fz1) * 0.5, lw, fz1 - fz0), (fx1 - lw * 0.5, (fz0 + fz1) * 0.5, lw, fz1 - fz0)] {
+        m.cuboid([cx, y + 0.2, cz], [sx, 0.4, sz], lino);
+    }
+    m.cuboid([(fx0 + fx1) * 0.5, y + 0.5, fz0 + lw], [fx1 - fx0, 0.3, 6.0], edge);
+    m.cuboid([(fx0 + fx1) * 0.5, y + 0.5, fz1 - lw], [fx1 - fx0, 0.3, 6.0], edge);
+    m.cuboid([fx0 + lw, y + 0.5, (fz0 + fz1) * 0.5], [6.0, 0.3, fz1 - fz0], edge);
+    m.cuboid([fx1 - lw, y + 0.5, (fz0 + fz1) * 0.5], [6.0, 0.3, fz1 - fz0], edge);
+}
+
+/// The wall round the table edge (`pixbots_sim::map::TABLE_WALL_HEIGHT` tall; bots cannot leave the table and shots stop at it): a game-box
+/// board wall in cardboard with the seven makers' colours printed along its top. Where two tables join there is no wall across the seam.
+fn table_wall(m: &mut Mesh, layout: &MapLayout) {
+    let h = pixbots_sim::map::TABLE_WALL_HEIGHT;
+    let thick = 14.0;
+    let board = [0.74, 0.60, 0.42];
+    for (ri, r) in layout.rects.iter().enumerate() {
+        m.place([r.centre[0], 0.0, r.centre[1]], -r.yaw);
+        let (hx, hz) = (r.half[0], r.half[1]);
+        // each side is cut into 10 m pieces so a seam shared with another table can be left open
+        for side in 0..4 {
+            let (len, n) = if side < 2 { (hx * 2.0, (hx * 2.0 / 25.0) as i32) } else { (hz * 2.0, (hz * 2.0 / 25.0) as i32) };
+            for k in 0..n {
+                let t = -len * 0.5 + (k as f32 + 0.5) * len / n as f32;
+                let local = match side {
+                    0 => [t, -hz - thick * 0.5],
+                    1 => [t, hz + thick * 0.5],
+                    2 => [-hx - thick * 0.5, t],
+                    _ => [hx + thick * 0.5, t],
+                };
+                let w = r.to_world(match side { 0 => t, 1 => t, 2 => -hx - 2.0, _ => hx + 2.0 }, match side { 0 => -hz - 2.0, 1 => hz + 2.0, 2 => t, _ => t });
+                // a point just outside this edge: if it is on another table, the edge is a shared seam
+                let outside = r.to_world(match side { 0 | 1 => t, 2 => -hx - 20.0, _ => hx + 20.0 }, match side { 0 => -hz - 20.0, 1 => hz + 20.0, _ => t });
+                let _ = w;
+                if layout.rects.iter().enumerate().any(|(j, o)| j != ri && o.contains(outside[0], outside[1], 0.0)) {
+                    continue;
+                }
+                let (sx, sz) = if side < 2 { (len / n as f32 + 0.2, thick) } else { (thick, len / n as f32 + 0.2) };
+                m.cuboid([local[0], h * 0.5, local[1]], [sx, h, sz], board);
+                // the printed band along the top: one maker colour per run of 6 pieces
+                let c = BRANDS[((k as usize / 6) + ri) % 7].1;
+                let (bx, bz) = if side < 2 { (sx, thick + 0.6) } else { (thick + 0.6, sz) };
+                m.cuboid([local[0], h - 4.0, local[1]], [bx, 5.0, bz], scale(c, 0.9));
+            }
+        }
+        // a thicker cap along the top
+    }
+    m.place([0.0; 3], 0.0);
 }
 
 /// `shelving` placed at the mesh's current placement, pushed `inset` m off the wall.
