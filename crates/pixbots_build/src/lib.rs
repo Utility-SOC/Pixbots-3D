@@ -4,6 +4,7 @@
 pub mod chassis;
 pub mod convert;
 pub mod cutscene;
+pub mod form;
 pub mod frank;
 pub mod load;
 pub mod mesh;
