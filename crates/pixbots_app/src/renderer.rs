@@ -24,8 +24,8 @@ pub struct CutsceneActor {
     pub speaking: bool,
     pub colour: [f32; 3],
     pub scale: f32,
-    /// A maker's rep (`reps::build_rep`) instead of a bell: brand 0..7. Reps do not hum or hop.
-    pub rep: Option<usize>,
+    /// A maker's rep (`reps::build_rep_mood`) instead of a bell: brand 0..7 and whether he has turned cold. Reps do not hum or hop.
+    pub rep: Option<(usize, bool)>,
 }
 
 /// Everything the cutscene stage needs for one frame.
@@ -43,7 +43,7 @@ pub struct CutsceneFrame {
 struct CutStage {
     window: scenery::WindowSky,
     set: Option<StaticMesh>,
-    figures: Vec<(([f32; 3], Option<usize>), Option<StaticMesh>)>,
+    figures: Vec<(([f32; 3], Option<(usize, bool)>), Option<StaticMesh>)>,
 }
 
 /// Static scenery meshes uploaded for one (map, theme, room): the restyled pillars and dressing, and the room.
@@ -331,7 +331,7 @@ pub struct Renderer {
     ticker: RefCell<Option<(String, Option<StaticMesh>, f32)>>,
     ticker_text: RefCell<Option<String>>,
     /// Major Tom: the happy body, the crouched body and the tail (each uploaded once).
-    tom: RefCell<Option<[Option<StaticMesh>; 3]>>,
+    tom: RefCell<Option<[Option<StaticMesh>; 4]>>,
     cut: RefCell<Option<CutsceneFrame>>,
     /// The garage inspector: what the crosshair is over (title, detail), or None.
     inspector: RefCell<Option<(String, String)>>,
@@ -638,7 +638,7 @@ impl Renderer {
     unsafe fn draw_tom(&self, gl: &glow::Context, base: Mat4, crouch: bool, t: f32, windup: f32, airborne: bool, flush: bool) {
         if self.tom.borrow().is_none() {
             let up = |m: scenery::Mesh| self.upload_static(gl, &m).ok().flatten();
-            *self.tom.borrow_mut() = Some([up(scenery::build_major_tom(scenery::TomPose::Happy)), up(scenery::build_major_tom(scenery::TomPose::Crouch)), up(scenery::build_tom_tail())]);
+            *self.tom.borrow_mut() = Some([up(scenery::build_major_tom(scenery::TomPose::Happy)), up(scenery::build_major_tom(scenery::TomPose::Crouch)), up(scenery::build_tom_tail(scenery::TomPose::Happy)), up(scenery::build_tom_tail(scenery::TomPose::Crouch))]);
         }
         let guard = self.tom.borrow();
         let Some(meshes) = guard.as_ref() else { return };
@@ -653,16 +653,12 @@ impl Renderer {
             gl.bind_vertex_array(Some(mesh.vao));
             gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
         }
-        // the tail: a slow sway when happy; when provoked a lifted tail with a fast small twitch and now and then a hard flick
-        let (sway, lift) = if crouch {
-            let flick = (t * 2.9).sin().max(0.0).powi(8);
-            (0.12 * (t * 19.0).sin() + 0.25 * (t * 2.1).sin() + 0.9 * flick * (t * 31.0).sin(), 0.45 + 0.5 * flick)
-        } else {
-            (0.30 * (t * 1.5).sin(), 0.25 + 0.08 * (t * 0.9).sin())
-        };
+        // the tail: a slow lazy sway when happy. Crouched it is flat and just above the rear feet, and it flips from side to side across the ground in a wide
+        // fast sweep (a flail), faster and wider through the windup
+        let (sway, lift) = if crouch { ((1.0 + 0.5 * windup) * (0.95 * (t * 9.0).sin() + 0.18 * (t * 23.0).sin()), 0.0) } else { (0.30 * (t * 1.5).sin(), 0.25 + 0.08 * (t * 0.9).sin()) };
         let tb = scenery::tom_tail_base(pose);
         let tail = body * Mat4::from_translation(Vec3::new(tb[0], tb[1], tb[2])) * Mat4::from_rotation_y(sway) * Mat4::from_rotation_z(-lift);
-        if let Some(mesh) = &meshes[2] {
+        if let Some(mesh) = &meshes[2 + crouch as usize] {
             gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &tail.to_cols_array());
             gl.bind_vertex_array(Some(mesh.vao));
             gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
@@ -815,7 +811,7 @@ impl Renderer {
             let has = self.stage.borrow().as_ref().map_or(false, |st| st.figures.iter().any(|(c, _)| *c == key));
             if !has {
                 let mesh = self.upload_stage_mesh(gl, &match a.rep {
-                    Some(b) => crate::reps::build_rep(b),
+                    Some((b, cold)) => crate::reps::build_rep_mood(b, if cold { crate::reps::Mood::Cold } else { crate::reps::Mood::Friendly }),
                     None => scenery::build_figure(a.colour),
                 });
                 if let Some(st) = self.stage.borrow_mut().as_mut() {
