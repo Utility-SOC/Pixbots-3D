@@ -7,10 +7,10 @@ The seven are G's existing sponsor brands (`Pixbots-G/scripts/core/BrandRegistry
 | Aegis Dynamics | defensive | tactical military contractor: bolt-on armour, stencilled serials, flat panels | olive, grey, hazard stencils; hexagon grid | "A Meridian Holdings company" |
 | Velocity Works | mobility | western mecha: angular, big shoulder launchers, long strides | hazard orange and steel; chevrons | Lowell and Vance Logistics owns 30% |
 | Farsight Optics | sniper | real-robot mecha: white, blue and red, a visor and a head fin, slim | white and blue with red accent; concentric rings | sells lenses to the Concordat |
-| Shadow Systems | cloak | organic kaiju-tech: plated, ribbed, insect-like, quiet | violet and bone; diagonal stripes | a "foundation" for youth sport |
+| Shadow Systems | cloak | **high fantasy**: robes, staffs, hats and pauldrons of bark and bone; wizards and treants (see below) | violet, moss green and bone; diagonal stripes | a "foundation" for youth sport |
 | Keeneye Sensing | sensors | retro-futurist deco: round, brass trim, scanner dishes | green and brass; dot arrays | "a division of" something that has none |
 | Prime Circuits | efficiency | industrial and civil engineering: rivets, boxy, safety yellow | gold and charcoal; circuit lines | Frank's old employer (telemetry division) |
-| Gridwork Distribution | power | super robot: heroic, chest emblem, flared shoulders, more magic than machine | red and white with a gold crest; cross-hatch | a utility on paper |
+| Gridwork Distribution | power | **magitech** (with a super-robot heroic stance): rune-etched plates, floating shards, ley-line conduits, glowing crest | red, white and gold with cyan rune glow; cross-hatch | a utility on paper |
 
 ## Rules
 - A look is a bundle of fairings and a body kit on the same hex-driven mech (the garage rules, shapes and hit boxes do not change).
@@ -22,10 +22,10 @@ The seven are G's existing sponsor brands (`Pixbots-G/scripts/core/BrandRegistry
 - **Aegis Dynamics (tactical military contractor):** shield and plating bots, escorts and wall-of-armour builds.
 - **Velocity Works (western mecha):** fast skirmishers and brawlers with shoulder launchers.
 - **Farsight Optics (real-robot mecha):** snipers, long barrels, aim assists.
-- **Shadow Systems (organic kaiju-tech):** cloaked ambushers, stealth swarms.
+- **Shadow Systems (fantasy):** cloaked ambushers and spell-casters: robes that act as cloaks, staff mounts, summoned subunits.
 - **Keeneye Sensing (retro-futurist deco):** AWACS-style command bots and subunits: spotting, target painting, drones that expire, the leader of a squad that sees for everyone.
 - **Prime Circuits (industrial):** efficiency and logistics bots: reactors, capacitors, repair rigs.
-- **Gridwork Distribution (super robot):** power bots: huge single shots, a signature finisher, "more magic than technology".
+- **Gridwork Distribution (magitech):** power bots: huge single shots, a signature finisher, rune-glow conduits, more magic than technology.
 Names stay as G has them (vibes); change freely. Chassis kits for each are a later block (needs the garage editor).
 
 ## Hints from reps
@@ -34,3 +34,11 @@ Makers send sales reps to the shop at waves 90 and 120. A rep is friendly and po
 ## Currencies (decided)
 - **Money** (prize money): one currency for paint, body kits and fairings, the component shop, the black market and marketplace.
 - **Scrap:** a second currency for component and tile upgrades (and G's salvage loop). Trash auto-converts to Scrap; Scrap is never spent in shops.
+
+## Fantasy builds you can make (Shadow Systems kit, any maker's hex content underneath)
+- **Wizard:** a tall, narrow bot. Pointed-hat head fairing, a long robe that hangs over the legs (a fairing skirt; the legs still articulate underneath), a staff as the main weapon mount with a crystal at the tip, a book on the hip, a cloak tile as the "invisibility" spell.
+- **Treant (Middle-earth vibe, not a copy):** ancient and slow. Bark-plated torso, root-like legs that splay at the feet, branch arms with leaf-cluster hands, a moss and lichen back, a mossy canopy for a head with two warm glowing eyes, heavy and deliberate in its gait. Repair tiles read as "regrowth"; fire is its enemy (a Table Rule hook).
+- Fantasy is a bundle of fairings and a body kit like every other maker's. Nothing about the hex rules changes.
+
+## Vehicles carry spaceship vibes
+Tanks, APCs, helicopters and fighters wear hull kits with ship cues: plated hull ribs, engine nacelles and glow strips, canopy domes, antenna masts, hull numbers in a ship-registry font, panel lines. A tank reads like a landing craft; a helicopter like a dropship; a fighter like a starfighter. See `docs/VEHICLES.md`.
