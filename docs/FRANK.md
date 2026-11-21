@@ -52,6 +52,8 @@ Today: one line, always. Proposed: the market is Silas's glass case, and the ban
 - **F-A, the mentor.** Warm, deadpan, small-business tired. Tips are craft advice. Calm.
 - **F-B, the league-night host.** Harried, affectionate, running the Friday league. Tips are rulings and house rules. Faster, funnier, more chaotic, a little anxious about the Trainer.
 
+Frank (and every other figure) is a rectangular protective suit, a diving bell with a window and two eyes behind the glass, that hums with a tiny vibration and hops while talking (story: everyone wears one; the reveal comes later).
+
 Samples of each (14 lines and three scenes) are in `review/frank/F-A.md` and `review/frank/F-B.md`. The first garage scene exists in both voices as playable cutscene files: `config/cutscenes/frank_garage_a.json` and `frank_garage_b.json` (run with `--cutscene PATH`).
 
 ## 3D translation of the cinematic style
