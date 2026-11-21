@@ -653,6 +653,11 @@ fn build_outdoor(room: Room, layout: &MapLayout) -> Mesh {
 }
 
 pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
+    build_room_stocked(room, layout, None)
+}
+
+/// `build_room`, with the vendors' stocked bays on the back and left walls when `levels` (one stock level, 0..1, per maker) is given: see `shelves`.
+pub fn build_room_stocked(room: Room, layout: &MapLayout, levels: Option<&[f32; 7]>) -> Mesh {
     if matches!(room, Room::Skyline | Room::Farm | Room::Crypt) {
         return build_outdoor(room, layout);
     }
@@ -745,12 +750,25 @@ pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
         } else {
             // shelving along the wall (lower units) with posters between
             let shelf_zone = if close { len * 0.5 - 100.0 } else { len * 0.5 - 500.0 };
+            // the vendors' bays: four on the back wall under where the ads hang, three on the left wall
+            let stocked_wall = levels.is_some() && (wi == 0 || wi == 2);
+            if let (Some(lv), true) = (levels, stocked_wall) {
+                let slots: &[f32] = if wi == 0 { &[-1320.0, -440.0, 440.0, 1320.0] } else { &[-1140.0, 0.0, 1140.0] };
+                let (s, c) = yaw.sin_cos();
+                for (k, sx) in slots.iter().enumerate() {
+                    let id = if wi == 0 { k } else { 4 + k };
+                    let ux = sx - crate::shelves::BAY_W * 0.5;
+                    let inset = 60.0;
+                    m.place([origin[0] + ux * c + inset * s, origin[1], origin[2] - ux * s + inset * c], yaw);
+                    crate::shelves::build_bay(&mut m, id, lv[id]);
+                }
+            }
             m.place(origin, yaw);
             let mut sm = Mesh::new();
             let _ = &mut sm;
             let seed = (wi as i32 + 1) * 31;
             let units = ((shelf_zone * 2.0) / 1000.0).floor() as i32;
-            for u in 0..units.max(1) {
+            for u in 0..if stocked_wall { 0 } else { units.max(1) } {
                 let ux = -shelf_zone + u as f32 * 1000.0;
                 // shelf run from local (ux .. ux+800) in front of the wall
                 let mut tmp = Mesh::new();
@@ -764,7 +782,7 @@ pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
             m.place(origin, yaw);
             for k in 0..5 {
                 let px = -len * 0.4 + k as f32 * (len * 0.2);
-                if hash(wi as i32, k, 99) < 0.6 {
+                if !stocked_wall && hash(wi as i32, k, 99) < 0.6 {
                     poster(&mut m, [px, 560.0, 1.0], 150.0 + hash(wi as i32, k, 5) * 90.0, 220.0, wi as i32 * 10 + k);
                 }
             }
@@ -774,7 +792,7 @@ pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
                 2 => &[-1140.0, 0.0, 1140.0],
                 _ => &[],
             };
-            for (k, sx) in slots.iter().enumerate() {
+            for (k, sx) in slots.iter().enumerate().filter(|_| !stocked_wall) {
                 let id = if wi == 0 { k } else { 4 + k };
                 brand_ad(&mut m, [*sx, 470.0, 1.6], 400.0, 240.0, id);
             }
@@ -1419,6 +1437,22 @@ mod tests {
 
     fn max_y(m: &Mesh, pick: impl Fn(&Vertex) -> bool) -> f32 {
         m.v.iter().filter(|v| pick(v)).map(|v| v.pos[1]).fold(f32::MIN, f32::max)
+    }
+
+    #[test]
+    fn the_stocked_room_swaps_the_wall_shelving_for_seven_bays_that_fill_with_the_stock_level() {
+        let layout = MapLayout::single();
+        let plain = build_room(Room::Shop, &layout);
+        let bare = build_room_stocked(Room::Shop, &layout, Some(&[0.0; 7]));
+        let full = build_room_stocked(Room::Shop, &layout, Some(&[1.0; 7]));
+        let half = build_room_stocked(Room::Shop, &layout, Some(&[0.5; 7]));
+        assert!(bare.v.len() < half.v.len() && half.v.len() < full.v.len(), "{} {} {}", bare.v.len(), half.v.len(), full.v.len());
+        assert_ne!(plain.v.len(), bare.v.len(), "the stocked room is not the plain one");
+        assert!(full.v.len() < plain.v.len() + 7 * 650 * 36, "the budget");
+        assert!(full.v.iter().all(|v| v.pos.iter().all(|c| c.is_finite())));
+        for r in [Room::Rails, Room::Corner] {
+            assert!(!build_room_stocked(r, &layout, Some(&[1.0; 7])).v.is_empty());
+        }
     }
 
     #[test]

@@ -8,6 +8,7 @@
 echo "$r" | grep -q "\[cat\] pounce" && echo "$r" | grep -q "\[cat\] slam" && ok "a hostile cat pounces and slams" || bad "no pounce or slam: $(echo "$r" | grep -E "cat" | head -3)"
 #   11 characters (the reps, Frank and Major Tom render on the plain stage and as cutscene actors),
 #   12 body kits (all seven render on the bot, an unknown name is harmless, a fight with kitted bots renders),
+#   13 shop shelves (the vendors' bays render at stock 0 and 1 and differ, a bad --stock spec is harmless),
 #   8 War Room (a learning run plans and learns, learned.json saves and reloads, the panel draws, a broken file is kept aside).
 # Usage: tools/validate.sh [--quick]   (--quick skips steps 5 and 6)
 cd "$(dirname "$0")/.." || exit 1
@@ -98,4 +99,13 @@ done
 timeout 60 target/release/pixbots --kit nosuchkit --garage --garage-u 0 --shot /tmp/validate_shots/kit_none.ppm --warmup 4 --seconds 2 --mute 2>&1 | grep -q "err=0" && ok "an unknown kit name leaves the bot bare, no crash" || bad "unknown kit name"
 r=$(timeout 90 target/release/pixbots --kit prime --enemy-kit aegis --wave --fire --enemies 6 --shot /tmp/validate_shots/kit_fight.ppm --seconds 5 --warmup 200 --mute 2>&1 | grep "\[shot\]" | tail -1)
 echo "$r" | grep -q "err=0" && ok "a kitted fight renders" || bad "kitted fight ($r)"
+step "13 shop shelves (one bay per maker, stock level you can see, the rep scene follows the bay)"
+for lv in 0 1; do
+  r=$(timeout 60 target/release/pixbots --room shop --shelves --stock "aegis=$lv,farsight=$lv,shadow=$lv,velocity=$lv" --wave --free 0.0,0.22,800 --shot /tmp/validate_shots/shelves_$lv.ppm --warmup 8 --seconds 2 --mute 2>&1 | grep "\[shot\]" | tail -1)
+  echo "$r" | grep -q "err=0" && ok "shelves at stock $lv render" || bad "shelves at stock $lv ($r)"
+done
+# a full bay puts visibly more on the wall than a bare one: the two images differ
+d=$(compare -metric RMSE /tmp/validate_shots/shelves_0.ppm /tmp/validate_shots/shelves_1.ppm null: 2>&1 | sed -E 's/.*\(([0-9.]+)\).*/\1/')
+awk "BEGIN{exit !(${d:-0} > 0.005)}" && ok "a full bay looks different from a bare one (diff $d)" || bad "stock level does not show (diff $d)"
+timeout 60 target/release/pixbots --room shop --shelves --stock "nobody=1" --wave --shot /tmp/validate_shots/shelves_bad.ppm --warmup 4 --seconds 2 --mute 2>&1 | grep -q "err=0" && ok "a bad --stock spec is reported, not fatal" || bad "bad stock spec"
 echo; echo "validate: $fail failed"; exit $fail
