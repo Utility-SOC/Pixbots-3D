@@ -10,11 +10,13 @@
   },
   "zane": {
    "scale": 4.4,
-   "placeholder_color": "#f0d020"
+   "placeholder_color": "#f0d020",
+   "figure": "kid:zane"
   },
   "chloe": {
    "scale": 4.6,
-   "placeholder_color": "#5fb85f"
+   "placeholder_color": "#5fb85f",
+   "figure": "kid:chloe"
   }
  },
  "steps": [
@@ -28,7 +30,7 @@
   },
   {
    "cmd": "shot",
-   "name": "two"
+   "name": "wide"
   },
   {
    "cmd": "enter",
@@ -48,11 +50,11 @@
    "actor": "zane",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.62,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -61,11 +63,11 @@
    "actor": "chloe",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.86,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -123,7 +125,7 @@
    "actor": "zane",
    "to": [
     1.1,
-    0.62
+    0.8
    ],
    "duration": 0.9
   },
@@ -132,7 +134,7 @@
    "actor": "chloe",
    "to": [
     1.1,
-    0.62
+    0.8
    ],
    "duration": 0.9
   }

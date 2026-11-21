@@ -10,7 +10,8 @@
   },
   "dan": {
    "scale": 5.4,
-   "placeholder_color": "#8a8a8a"
+   "placeholder_color": "#8a8a8a",
+   "figure": "kid:dan"
   },
   "tom": {
    "scale": 3.6,
@@ -48,11 +49,11 @@
    "actor": "dan",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.62,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -129,7 +130,7 @@
    "actor": "dan",
    "to": [
     1.1,
-    0.62
+    0.8
    ],
    "duration": 0.9
   }

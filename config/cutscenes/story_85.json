@@ -6,15 +6,18 @@
  "actors": {
   "rex": {
    "scale": 4.8,
-   "placeholder_color": "#e8883a"
+   "placeholder_color": "#e8883a",
+   "figure": "kid:rex"
   },
   "declan": {
    "scale": 4.8,
-   "placeholder_color": "#3050a0"
+   "placeholder_color": "#3050a0",
+   "figure": "kid:declan"
   },
   "jin": {
    "scale": 4.6,
-   "placeholder_color": "#c02020"
+   "placeholder_color": "#c02020",
+   "figure": "kid:jin"
   },
   "frank": {
    "scale": 5,
@@ -24,18 +27,18 @@
  "steps": [
   {
    "cmd": "shot",
-   "name": "two"
+   "name": "wide"
   },
   {
    "cmd": "enter",
    "actor": "rex",
    "from": [
     -0.1,
-    0.62
+    0.8
    ],
    "to": [
     0.2,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -44,11 +47,11 @@
    "actor": "declan",
    "from": [
     -0.1,
-    0.62
+    0.8
    ],
    "to": [
     0.45,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -57,11 +60,11 @@
    "actor": "jin",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.7,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -132,7 +135,7 @@
    "actor": "jin",
    "to": [
     1.1,
-    0.62
+    0.8
    ],
    "duration": 0.9
   }

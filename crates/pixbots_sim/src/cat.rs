@@ -78,6 +78,24 @@ pub const KICK_SPEED: f32 = 120.0;
 pub const KICK_LOFT: f32 = 60.0;
 pub const KICK_AFTER: f32 = 0.7;
 
+// The tail whip: provoked, his tail flails flat across the table behind him in a wide fast sweep, and it hurts. Anything it sweeps takes a blow and is thrown
+// sideways along the sweep (and a little away from him). The shape is the one the renderer draws (`tail_sway`).
+/// Where the tail starts, behind his middle along his own axis (m), and how long it is.
+pub const TAIL_BASE: f32 = 17.0;
+pub const TAIL_LEN: f32 = 28.0;
+/// A bot is hit when its middle is this close to the tail (the tail's own thickness plus a bot's body).
+pub const TAIL_HIT_RADIUS: f32 = 9.0;
+pub const TAIL_DAMAGE: f32 = 45.0;
+pub const TAIL_KNOCK_H: f32 = 150.0;
+pub const TAIL_KNOCK_V: f32 = 40.0;
+/// A bot the tail has just hit cannot be hit by it again for this long (it is thrown clear, and a flail would otherwise hit it every tick).
+pub const TAIL_COOLDOWN: f32 = 0.9;
+
+/// The tail's sweep angle (radians about the vertical, 0 straight back) at clock `t` seconds, wider and faster as a pounce winds up (`windup` 0..1).
+pub fn tail_sway(t: f32, windup: f32) -> f32 {
+    (1.0 + 0.5 * windup) * (0.95 * (t * 9.0).sin() + 0.18 * (t * 23.0).sin())
+}
+
 
 /// What he does with the wreck.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,6 +187,8 @@ pub enum CatEvent {
     Pounce { from: [f32; 2], to: [f32; 2] },
     /// He landed: throw and hurt everything within the radius of `pos`, harder than a swat.
     Slam { pos: [f32; 2], radius: f32 },
+    /// His tail swept a bot at `pos` (hurt and thrown).
+    TailHit { pos: [f32; 2] },
     /// He did something to the wreck: a blow, a grab, a flip onto his back, a kick.
     Play { act: PlayMove, pos: [f32; 2] },
 }
@@ -498,6 +518,25 @@ impl Cat {
     }
 
     /// 0..1 through the crouch before a pounce (0 when he is not winding up).
+    /// The tail at clock `t`: five points along it (world x, z, from near the root to the tip) and the unit direction it is sweeping in at the tip.
+    pub fn tail_points(&self, t: f32) -> ([[f32; 2]; 5], [f32; 2]) {
+        let w = self.pounce_windup();
+        let th = tail_sway(t, w);
+        let dth = tail_sway(t + 0.01, w) - th;
+        let (sf, cf) = self.facing.sin_cos();
+        // cat-local (x forward, z to the side) to world: turned by his facing
+        let to_world = |lx: f32, lz: f32| [self.pos[0] + lx * cf - lz * sf, self.pos[1] + lx * sf + lz * cf];
+        let mut pts = [[0.0; 2]; 5];
+        for (i, p) in pts.iter_mut().enumerate() {
+            let d = TAIL_LEN * (i as f32 + 1.0) / 5.0;
+            *p = to_world(-TAIL_BASE - d * th.cos(), d * th.sin());
+        }
+        // the tip's velocity direction in local space is d/d(theta) of (-cos, sin) * L = (sin, cos) * dtheta
+        let (vx, vz) = (th.sin() * dth.signum(), th.cos() * dth.signum());
+        let v = [vx * cf - vz * sf, vx * sf + vz * cf];
+        (pts, v)
+    }
+
     pub fn pounce_windup(&self) -> f32 {
         if self.phase == Phase::Hostile && self.toy > 0 && self.play_stage == 1 && self.act() == PlayAct::Bat {
             (self.play_t / BAT_WINDUP).clamp(0.0, 1.0) // winding up to bat the wreck

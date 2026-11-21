@@ -7,6 +7,7 @@
 
 mod actions;
 mod audio;
+mod cast;
 mod effects;
 mod garage;
 mod warroom;
@@ -181,7 +182,7 @@ fn parse_args() -> Args {
             "--mute" => a.mute = true,
             "--kit" => a.kit = it.next(),
             "--enemy-kit" => a.enemy_kit = it.next(),
-            "--lineup" => a.lineup = it.next().and_then(|v| if v == "all" { Some(99) } else { v.parse().ok() }),
+            "--lineup" => a.lineup = it.next().and_then(|v| if v == "all" { Some(99) } else if v == "cast" { Some(98) } else if let Some(id) = v.strip_prefix("kid:") { cast::Person::parse(id).and_then(|p| cast::Person::ALL.iter().position(|q| *q == p)).map(|i| 100 + i) } else { v.parse().ok() }),
             "--warroom-tab" => {
                 a.warroom_tab = it.next().and_then(|v| v.parse::<usize>().ok()).map(|t| t.clamp(1, 3) - 1);
                 a.learn = true;
@@ -773,6 +774,7 @@ impl App {
             CatEvent::Calmed { .. } => "calmed",
             CatEvent::Pounce { .. } => "pounce: he leaps",
             CatEvent::Slam { .. } => "slam: he lands on a bot",
+            CatEvent::TailHit { .. } => "tail whip: a bot is swept and thrown",
             CatEvent::Thump { .. } => "thump",
             CatEvent::Swipe { .. } => "swipe",
             CatEvent::Petted => "petted",
@@ -811,6 +813,8 @@ impl App {
         if let Some(s) = sound {
             self.audio.play(s);
             self.subtitle = Some((s.subtitle().to_string(), 0.0));
+        } else if matches!(e, CatEvent::TailHit { .. }) {
+            self.subtitle = Some(("[MAJOR TOM'S TAIL WHIPS IT AWAY]".to_string(), 0.0));
         } else if matches!(e, CatEvent::Calmed { .. }) {
             self.subtitle = Some(("[MAJOR TOM HAS HAD ENOUGH AND LEAVES]".to_string(), 0.0));
         }
@@ -1915,7 +1919,7 @@ fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSk
             .filter(|a| a.visible)
             .map(|a| {
                 let def = scene.actors.iter().find(|d| d.id == a.id);
-                renderer::CutsceneActor { pos: a.pos, flipped: a.flipped, shake: a.shake, speaking: a.speaking, colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour), scale: def.map_or(5.0, |d| d.scale), rep: def.and_then(|d| d.figure.as_deref()).and_then(reps::parse_figure).map(|(b, mood)| (b, mood == reps::Mood::Cold)) }
+                renderer::CutsceneActor { pos: a.pos, flipped: a.flipped, shake: a.shake, speaking: a.speaking, colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour), scale: def.map_or(5.0, |d| d.scale), rep: def.and_then(|d| d.figure.as_deref()).and_then(reps::parse_figure).map(|(b, mood)| (b, mood == reps::Mood::Cold)), person: def.and_then(|d| d.figure.as_deref()).and_then(cast::parse_figure) }
             })
             .collect(),
         shot: p.shot.clone(),

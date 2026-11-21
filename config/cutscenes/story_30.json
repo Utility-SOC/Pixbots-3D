@@ -10,11 +10,13 @@
   },
   "silas": {
    "scale": 4.6,
-   "placeholder_color": "#4a4a52"
+   "placeholder_color": "#4a4a52",
+   "figure": "kid:silas"
   },
   "radio": {
    "scale": 2.8,
-   "placeholder_color": "#8a8a90"
+   "placeholder_color": "#8a8a90",
+   "figure": "kid:radio"
   }
  },
  "steps": [
@@ -48,11 +50,11 @@
    "actor": "silas",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.62,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },

@@ -10,11 +10,13 @@
   },
   "inspector_a": {
    "scale": 6.6,
-   "placeholder_color": "#15151c"
+   "placeholder_color": "#15151c",
+   "figure": "kid:inspector_a"
   },
   "inspector_b": {
    "scale": 6.6,
-   "placeholder_color": "#1c1c26"
+   "placeholder_color": "#1c1c26",
+   "figure": "kid:inspector_b"
   }
  },
  "steps": [
@@ -28,7 +30,7 @@
   },
   {
    "cmd": "shot",
-   "name": "two"
+   "name": "wide"
   },
   {
    "cmd": "enter",
@@ -48,11 +50,11 @@
    "actor": "inspector_a",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.62,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -61,11 +63,11 @@
    "actor": "inspector_b",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.86,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -144,7 +146,7 @@
    "actor": "inspector_a",
    "to": [
     1.1,
-    0.62
+    0.8
    ],
    "duration": 0.9
   },
@@ -153,7 +155,7 @@
    "actor": "inspector_b",
    "to": [
     1.1,
-    0.62
+    0.8
    ],
    "duration": 0.9
   },

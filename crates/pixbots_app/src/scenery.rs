@@ -235,6 +235,22 @@ impl Mesh {
         self.frustum([c[0], c[1] - size[1] * 0.5, c[2]], [size[0] * 0.5, size[2] * 0.5], [size[0] * 0.5, size[2] * 0.5], size[1], yaw, col);
     }
 
+    /// A box turned about the Z axis (in the plane of a front face) by `roll` radians about its own centre: lapels, spiky logo bars, slanted brows.
+    pub fn cuboid_roll(&mut self, c: V3, size: V3, roll: f32, col: V3) {
+        let (h, (s, co)) = ([size[0] * 0.5, size[1] * 0.5, size[2] * 0.5], roll.sin_cos());
+        let r = |x: f32, y: f32, z: f32| [c[0] + x * co - y * s, c[1] + x * s + y * co, c[2] + z];
+        let v = |sx: f32, sy: f32, sz: f32| r(sx * h[0], sy * h[1], sz * h[2]);
+        let face = |m: &mut Mesh, q: [V3; 4], n: V3| m.quad(q, n, col);
+        let nx = [co, s, 0.0];
+        let ny = [-s, co, 0.0];
+        face(self, [v(1.0, -1.0, -1.0), v(1.0, 1.0, -1.0), v(1.0, 1.0, 1.0), v(1.0, -1.0, 1.0)], nx);
+        face(self, [v(-1.0, -1.0, -1.0), v(-1.0, 1.0, -1.0), v(-1.0, 1.0, 1.0), v(-1.0, -1.0, 1.0)], [-nx[0], -nx[1], 0.0]);
+        face(self, [v(-1.0, 1.0, -1.0), v(1.0, 1.0, -1.0), v(1.0, 1.0, 1.0), v(-1.0, 1.0, 1.0)], ny);
+        face(self, [v(-1.0, -1.0, -1.0), v(1.0, -1.0, -1.0), v(1.0, -1.0, 1.0), v(-1.0, -1.0, 1.0)], [-ny[0], -ny[1], 0.0]);
+        face(self, [v(-1.0, -1.0, 1.0), v(1.0, -1.0, 1.0), v(1.0, 1.0, 1.0), v(-1.0, 1.0, 1.0)], [0.0, 0.0, 1.0]);
+        face(self, [v(-1.0, -1.0, -1.0), v(1.0, -1.0, -1.0), v(1.0, 1.0, -1.0), v(-1.0, 1.0, -1.0)], [0.0, 0.0, -1.0]);
+    }
+
     /// A tapered box standing on `base` (bottom centre): half sizes (x, z) at the bottom and at the top, height `h`, turned by `yaw`.
     /// Spires, roofs, tree canopies and chimneys are all frustums; a top of (0, 0) is a pyramid.
     pub fn frustum(&mut self, base: V3, bottom: [f32; 2], top: [f32; 2], h: f32, yaw: f32, col: V3) {
