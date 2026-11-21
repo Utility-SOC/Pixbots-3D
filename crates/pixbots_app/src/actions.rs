@@ -38,9 +38,16 @@ pub enum Action {
     Weapon4,
     TipJar,
     Stamp,
+    DebugLoot,
+    DebugUp,
+    DebugDown,
+    DebugLeft,
+    DebugRight,
+    DebugGrantTile,
+    DebugGrantPart,
 }
 
-pub const ALL_ACTIONS: [Action; 33] = [
+pub const ALL_ACTIONS: [Action; 40] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -74,6 +81,13 @@ pub const ALL_ACTIONS: [Action; 33] = [
     Action::Weapon4,
     Action::TipJar,
     Action::Stamp,
+    Action::DebugLoot,
+    Action::DebugUp,
+    Action::DebugDown,
+    Action::DebugLeft,
+    Action::DebugRight,
+    Action::DebugGrantTile,
+    Action::DebugGrantPart,
 ];
 
 impl Action {
@@ -111,7 +125,14 @@ impl Action {
             Action::Weapon3 => "Weapon 3: explosive",
             Action::Weapon4 => "Weapon 4: nuclear",
             Action::TipJar => "Tip jar: ask Frank for a tip",
-            Action::Stamp => "\"I know this\" stamp: silence the last tip's topic"
+            Action::Stamp => "\"I know this\" stamp: silence the last tip's topic",
+            Action::DebugLoot => "Debug loot panel (grant tiles and parts)",
+            Action::DebugUp => "Debug panel: previous tile type",
+            Action::DebugDown => "Debug panel: next tile type",
+            Action::DebugLeft => "Debug panel: lower rarity",
+            Action::DebugRight => "Debug panel: higher rarity",
+            Action::DebugGrantTile => "Debug panel: grant the selected tile",
+            Action::DebugGrantPart => "Debug panel: grant a part of the selected rarity",
         }
     }
 }
@@ -159,6 +180,13 @@ impl Default for Bindings {
                 (Action::Weapon4, KeyCode::Digit4),
                 (Action::TipJar, KeyCode::KeyY),
                 (Action::Stamp, KeyCode::KeyU),
+                (Action::DebugLoot, KeyCode::F4),
+                (Action::DebugUp, KeyCode::ArrowUp),
+                (Action::DebugDown, KeyCode::ArrowDown),
+                (Action::DebugLeft, KeyCode::ArrowLeft),
+                (Action::DebugRight, KeyCode::ArrowRight),
+                (Action::DebugGrantTile, KeyCode::Insert),
+                (Action::DebugGrantPart, KeyCode::Backspace),
             ],
         }
     }

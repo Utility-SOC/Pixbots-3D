@@ -1,0 +1,399 @@
+//! Loot: what a destroyed enemy sheds, ported from Pixbots-G's `LootManager.gd` (read-only reference).
+//!
+//! Pure rules: every roll takes the caller's seeded `loot` stream, so replays agree. Tiles are described by name and rarity only
+//! (the sim never needs a tile's behaviour); the app maps a drop back to a catalogue entry for display.
+//!
+//! Ported as G has them: per-rarity base rates, the structural-plumbing and microcore discounts (Mythic exempt), the Mythic rate that
+//! climbs with the wave, the streak bonus, the discovery bonus, anti-flood decay, drought pity, the boss tile chance, the 25th-wave
+//! boss guarantee, the post-roll rarity boost, and 3% procedural component salvage.
+//! Not ported yet: Mod Chips, brand/sponsor tiles, the Remediation Matrix, ghost loot and meta-progress multipliers (they have no 3D
+//! counterpart yet; see docs/LOOT.md).
+
+use crate::rng::Rng;
+
+pub const COMMON: u8 = 0;
+pub const UNCOMMON: u8 = 1;
+pub const RARE: u8 = 2;
+pub const LEGENDARY: u8 = 3;
+pub const MYTHIC: u8 = 4;
+pub const RARITY_NAMES: [&str; 5] = ["Common", "Uncommon", "Rare", "Legendary", "Mythic"];
+
+/// Base chance per equipped tile, by rarity (G `DROP_RATES`).
+pub const DROP_RATES: [f32; 5] = [0.30, 0.18, 0.12, 0.03, 0.005];
+pub const MYTHIC_PER_WAVE: f32 = 0.002;
+pub const MYTHIC_MAX: f32 = 0.08;
+pub const STRUCTURAL_TILE_TYPES: [&str; 11] = [
+    "Core Reactor", "Accessory Return", "Torso Return", "Energy Intake", "Actuator", "Left Arm Link", "Right Arm Link", "Left Leg Link", "Right Leg Link", "Head Link", "Backpack Link",
+];
+pub const STRUCTURAL_DROP_MULTIPLIER: f32 = 0.12;
+pub const MICROCORE_DROP_MULTIPLIER: f32 = 0.3;
+pub const COMPONENT_DROP_CHANCE: f32 = 0.03;
+pub const FLOOD_FACTOR: f32 = 0.8;
+pub const FLOOD_MIN: f32 = 0.35;
+pub const DISCOVERY_BONUS: f32 = 1.5;
+pub const PITY_PER_KILL: f32 = 0.004;
+pub const PITY_MAX_BONUS: f32 = 0.12;
+/// Kills without a tile drop before pity starts (G's `MetaProgress.pity_threshold()` default).
+pub const PITY_THRESHOLD: u32 = 6;
+pub const BOSS_TILE_DROP_CHANCE: f32 = 0.50;
+pub const STREAK_DROP_RATE: f32 = 0.03;
+pub const BOOST_BASE: f32 = 0.08;
+pub const BOOST_PER_WAVE: f32 = 0.0015;
+pub const BOOST_MAX: f32 = 0.28;
+
+/// Every tile type G knows, for the debug grant list (and a place to hang display names). Structural plumbing last.
+pub const TILE_TYPES: [&str; 37] = [
+    "Accumulator", "Actuator", "Amplifier", "Anchor", "Buffer Cell", "Catalyst", "Chopper", "Component Link", "Directional Conduit", "Drone Bay", "Filter",
+    "Freeze Guard", "Jumpjet", "Lance Mount", "Magnet", "Maneuvering Thruster", "Microcore", "Missile Rack", "Orbiting Array", "Passive Tap", "Phase Shifter",
+    "Reactive Plating", "Reflector", "Remediation Matrix", "Resonator", "Shield Generator", "Shock Guard", "Splitter", "Structural Strut", "Stun Guard",
+    "Weak Mirror", "Weapon Mount", "Core Reactor", "Accessory Return", "Torso Return", "Energy Intake", "Head Link",
+];
+
+/// One tile an enemy carries (its loot table entry).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LootTile {
+    pub tile_type: String,
+    pub rarity: u8,
+}
+
+impl LootTile {
+    pub fn new(tile_type: &str, rarity: u8) -> Self {
+        Self { tile_type: tile_type.to_string(), rarity }
+    }
+}
+
+/// A salvaged whole component: a body slot (G's `BodySlot` number) and a rarity. Its hex shape is generated when it is equipped.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ComponentDrop {
+    pub slot: u8,
+    pub rarity: u8,
+    /// Seed for the shape generator, so the same drop always becomes the same part.
+    pub seed: u32,
+    pub prefix: &'static str,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Drop {
+    Tile(LootTile),
+    Component(ComponentDrop),
+}
+
+impl Drop {
+    pub fn rarity(&self) -> u8 {
+        match self {
+            Drop::Tile(t) => t.rarity,
+            Drop::Component(c) => c.rarity,
+        }
+    }
+    pub fn label(&self) -> String {
+        match self {
+            Drop::Tile(t) => format!("{} {}", RARITY_NAMES[t.rarity.min(4) as usize], t.tile_type),
+            Drop::Component(c) => format!("{} {} part", RARITY_NAMES[c.rarity.min(4) as usize], slot_name(c.slot)),
+        }
+    }
+}
+
+pub fn slot_name(slot: u8) -> &'static str {
+    match slot {
+        0 => "torso",
+        1 => "left arm",
+        2 => "right arm",
+        3 => "left leg",
+        4 => "right leg",
+        5 => "head",
+        7 => "backpack",
+        8 => "drone",
+        _ => "part",
+    }
+}
+
+pub fn is_structural(tile_type: &str) -> bool {
+    STRUCTURAL_TILE_TYPES.contains(&tile_type) || tile_type == "Microcore"
+}
+
+fn type_multiplier(tile_type: &str, rarity: u8) -> f32 {
+    if rarity >= MYTHIC {
+        1.0
+    } else if STRUCTURAL_TILE_TYPES.contains(&tile_type) {
+        STRUCTURAL_DROP_MULTIPLIER
+    } else if tile_type == "Microcore" {
+        MICROCORE_DROP_MULTIPLIER
+    } else {
+        1.0
+    }
+}
+
+/// The Mythic rate that climbs with the wave (first Mythic around wave 30).
+pub fn mythic_rate(wave: u32) -> f32 {
+    (MYTHIC_PER_WAVE * wave as f32).clamp(DROP_RATES[4], MYTHIC_MAX)
+}
+
+/// Chance of a rarity roll improving a dropped tile (G `boosted_rarity`): a tier, rarely two. Pure.
+pub fn boosted_rarity(rarity: u8, wave: u32, r1: f32, r2: f32) -> u8 {
+    if rarity >= MYTHIC {
+        return rarity;
+    }
+    let chance = (BOOST_BASE + BOOST_PER_WAVE * wave as f32).clamp(BOOST_BASE, BOOST_MAX);
+    if r1 >= chance {
+        return rarity;
+    }
+    let mut out = rarity + 1;
+    if out < MYTHIC && r2 < chance * 0.35 {
+        out += 1;
+    }
+    out
+}
+
+/// The loot manager's running state (anti-flood, drought) plus what the player has found (for the discovery bonus).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LootState {
+    /// tile type -> decayed recent drop count (a Vec, not a map, so iteration order is stable).
+    pub recent: Vec<(String, f32)>,
+    pub drought: u32,
+    pub last_wave: u32,
+    /// Wave of the player's last garage visit (the streak bonus counts waves since).
+    pub garage_wave: u32,
+    /// Tile types the player has owned (the discovery bonus favours the others).
+    pub discovered: Vec<String>,
+}
+
+impl LootState {
+    fn recent_of(&self, t: &str) -> f32 {
+        self.recent.iter().find(|(n, _)| n == t).map_or(0.0, |(_, c)| *c)
+    }
+
+    /// Halve the anti-flood counts at every new wave.
+    pub fn note_wave(&mut self, wave: u32) {
+        if wave != self.last_wave {
+            self.last_wave = wave;
+            for (_, c) in self.recent.iter_mut() {
+                *c *= 0.5;
+            }
+            self.recent.retain(|(_, c)| *c >= 0.05);
+        }
+    }
+
+    fn note_dropped(&mut self, t: &str) {
+        match self.recent.iter_mut().find(|(n, _)| n == t) {
+            Some((_, c)) => *c += 1.0,
+            None => self.recent.push((t.to_string(), 1.0)),
+        }
+    }
+
+    pub fn note_discovered(&mut self, t: &str) {
+        if !self.discovered.iter().any(|d| d == t) {
+            self.discovered.push(t.to_string());
+        }
+    }
+
+    pub fn streak_multiplier(&self, wave: u32) -> f32 {
+        1.0 + STREAK_DROP_RATE * wave.saturating_sub(self.garage_wave) as f32
+    }
+
+    /// Final per-tile drop chance for a kill (G `drop_chance`).
+    pub fn drop_chance(&self, t: &LootTile, boss: bool, wave: u32) -> f32 {
+        let structural = is_structural(&t.tile_type);
+        let mythic = t.rarity >= MYTHIC;
+        let base = if boss {
+            BOSS_TILE_DROP_CHANCE
+        } else if mythic {
+            mythic_rate(wave)
+        } else {
+            DROP_RATES[t.rarity.min(4) as usize]
+        };
+        let mut c = base * type_multiplier(&t.tile_type, t.rarity);
+        if !structural || mythic {
+            c *= self.streak_multiplier(wave);
+        }
+        if !structural && !self.discovered.iter().any(|d| *d == t.tile_type) {
+            c *= DISCOVERY_BONUS;
+        }
+        c *= FLOOD_MIN.max(FLOOD_FACTOR.powf(self.recent_of(&t.tile_type)));
+        if !boss && !structural && self.drought > PITY_THRESHOLD {
+            c += PITY_MAX_BONUS.min(PITY_PER_KILL * (self.drought - PITY_THRESHOLD) as f32);
+        }
+        c.clamp(0.0, 1.0)
+    }
+
+    /// Roll the loot for one destroyed enemy carrying `kit`. `boss_slot_seed` varies procedural parts.
+    pub fn roll_kill(&mut self, rng: &mut Rng, kit: &[LootTile], boss: bool, wave: u32) -> Vec<Drop> {
+        self.note_wave(wave);
+        let mut out = Vec::new();
+        let boss25 = boss && wave % 25 == 0;
+        let mut dropped_tile = false;
+        if boss {
+            let rarity = if boss25 || rng.next_f32() < 0.3 { LEGENDARY } else { RARE };
+            out.push(Drop::Component(procedural_component(rng, rarity, "Boss")));
+        } else if rng.next_f32() <= COMPONENT_DROP_CHANCE {
+            let rarity = if rng.next_f32() < 0.25 { UNCOMMON } else { COMMON };
+            out.push(Drop::Component(procedural_component(rng, rarity, "Salvaged")));
+        }
+        for tile in kit {
+            if boss25 {
+                // the 25th-wave boss always sheds one rare-or-better tile, never plumbing
+                if is_structural(&tile.tile_type) {
+                    continue;
+                }
+                let rarity = if rng.next_f32() <= 0.10 { LEGENDARY } else { RARE };
+                self.push_tile(&mut out, rng, LootTile { tile_type: tile.tile_type.clone(), rarity }, wave);
+                break;
+            }
+            if rng.next_f32() <= self.drop_chance(tile, boss, wave) {
+                self.push_tile(&mut out, rng, tile.clone(), wave);
+                dropped_tile = true;
+            }
+        }
+        if !boss {
+            self.drought = if dropped_tile { 0 } else { self.drought + 1 };
+        }
+        out
+    }
+
+    fn push_tile(&mut self, out: &mut Vec<Drop>, rng: &mut Rng, mut tile: LootTile, wave: u32) {
+        if !is_structural(&tile.tile_type) {
+            let (r1, r2) = (rng.next_f32(), rng.next_f32());
+            tile.rarity = boosted_rarity(tile.rarity, wave, r1, r2);
+        }
+        self.note_dropped(&tile.tile_type);
+        out.push(Drop::Tile(tile));
+    }
+}
+
+/// A procedural component of a random slot (G `_create_procedural_component`, minus the shape, which the garage builds on equip).
+pub fn procedural_component(rng: &mut Rng, rarity: u8, prefix: &'static str) -> ComponentDrop {
+    const SLOTS: [u8; 6] = [1, 2, 3, 4, 5, 0]; // arms, legs, head, torso
+    let slot = SLOTS[rng.below(SLOTS.len() as u32) as usize];
+    ComponentDrop { slot, rarity, seed: rng.next_u32(), prefix }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kit() -> Vec<LootTile> {
+        vec![LootTile::new("Amplifier", RARE), LootTile::new("Core Reactor", COMMON), LootTile::new("Microcore", COMMON), LootTile::new("Splitter", COMMON)]
+    }
+
+    #[test]
+    fn structural_tiles_drop_far_less_but_mythic_is_exempt() {
+        let s = LootState { garage_wave: 1, ..Default::default() };
+        let plain = s.drop_chance(&LootTile::new("Splitter", COMMON), false, 1);
+        let core = s.drop_chance(&LootTile::new("Core Reactor", COMMON), false, 1);
+        let micro = s.drop_chance(&LootTile::new("Microcore", COMMON), false, 1);
+        assert!(core < micro && micro < plain, "{core} {micro} {plain}");
+        assert!((core - 0.30 * 0.12).abs() < 1e-5);
+        let mythic_core = s.drop_chance(&LootTile::new("Core Reactor", MYTHIC), false, 1);
+        let mythic_plain = s.drop_chance(&LootTile::new("Splitter", MYTHIC), false, 1);
+        assert!(mythic_core > 0.0 && (mythic_core - DROP_RATES[4] * 1.0).abs() < 1e-5, "mythic plumbing keeps full odds: {mythic_core}");
+        assert!(mythic_plain > mythic_core, "an undiscovered plain mythic also gets the discovery bonus");
+    }
+
+    #[test]
+    fn mythic_rate_climbs_to_a_cap() {
+        assert_eq!(mythic_rate(1), DROP_RATES[4]);
+        assert!(mythic_rate(30) > mythic_rate(10));
+        assert_eq!(mythic_rate(10_000), MYTHIC_MAX);
+    }
+
+    #[test]
+    fn streak_discovery_and_flood_move_the_odds_as_documented() {
+        let mut s = LootState { garage_wave: 1, ..Default::default() };
+        let t = LootTile::new("Splitter", COMMON);
+        let fresh = s.drop_chance(&t, false, 1);
+        s.note_discovered("Splitter");
+        assert!(s.drop_chance(&t, false, 1) < fresh, "a known type loses the discovery bonus");
+        let known = s.drop_chance(&t, false, 1);
+        assert!(s.drop_chance(&t, false, 11) > known, "ten waves out raises the odds");
+        s.note_dropped("Splitter");
+        s.note_dropped("Splitter");
+        assert!(s.drop_chance(&t, false, 1) < known, "recent drops of the same type are damped");
+        for _ in 0..50 {
+            s.note_dropped("Splitter");
+        }
+        assert!((s.drop_chance(&t, false, 1) - known * FLOOD_MIN).abs() < 1e-5, "damping is floored");
+    }
+
+    #[test]
+    fn a_long_drought_adds_pity_and_the_wave_halves_the_flood_count() {
+        let mut s = LootState { garage_wave: 1, discovered: vec!["Amplifier".into()], drought: PITY_THRESHOLD, ..Default::default() };
+        let t = LootTile::new("Amplifier", COMMON);
+        let base = s.drop_chance(&t, false, 1);
+        s.drought = PITY_THRESHOLD + 10;
+        assert!((s.drop_chance(&t, false, 1) - base - 0.04).abs() < 1e-5);
+        s.drought = 10_000;
+        assert!((s.drop_chance(&t, false, 1) - base - PITY_MAX_BONUS).abs() < 1e-5, "pity is capped");
+        s.note_dropped("Amplifier");
+        s.note_wave(2);
+        assert!((s.recent_of("Amplifier") - 0.5).abs() < 1e-6);
+        s.note_wave(3);
+        s.note_wave(4);
+        s.note_wave(5);
+        s.note_wave(6);
+        assert!(s.recent.is_empty(), "tiny counts are forgotten");
+    }
+
+    #[test]
+    fn boost_never_lowers_and_stops_at_mythic() {
+        assert_eq!(boosted_rarity(MYTHIC, 1, 0.0, 0.0), MYTHIC);
+        assert_eq!(boosted_rarity(COMMON, 1, 0.99, 0.0), COMMON);
+        assert_eq!(boosted_rarity(COMMON, 1, 0.0, 0.99), UNCOMMON);
+        assert_eq!(boosted_rarity(COMMON, 1, 0.0, 0.0), RARE);
+        assert_eq!(boosted_rarity(LEGENDARY, 1, 0.0, 0.0), MYTHIC);
+        assert!(boosted_rarity(COMMON, 1, 0.1, 0.99) == COMMON, "wave 1 boost chance is 8.15%");
+    }
+
+    #[test]
+    fn rolls_are_deterministic_and_drops_come_from_the_kit() {
+        let run = |seed| {
+            let mut s = LootState { garage_wave: 1, ..Default::default() };
+            let mut r = Rng::new(seed);
+            let mut all = Vec::new();
+            for _ in 0..400 {
+                all.extend(s.roll_kill(&mut r, &kit(), false, 3));
+            }
+            (all, s)
+        };
+        let (a, sa) = run(7);
+        let (b, sb) = run(7);
+        assert_eq!(a, b);
+        assert_eq!(sa, sb);
+        assert!(!a.is_empty(), "400 kills drop something");
+        for d in &a {
+            if let Drop::Tile(t) = d {
+                assert!(["Amplifier", "Core Reactor", "Microcore", "Splitter"].contains(&t.tile_type.as_str()));
+            }
+        }
+        let comps = a.iter().filter(|d| matches!(d, Drop::Component(_))).count();
+        assert!((2..=30).contains(&comps), "about 3% of 400 kills: {comps}");
+        assert_ne!(run(8).0, a);
+    }
+
+    #[test]
+    fn the_25th_wave_boss_sheds_one_rare_plus_non_plumbing_tile_and_a_part() {
+        let mut s = LootState { garage_wave: 25, ..Default::default() };
+        for seed in 0..50 {
+            let mut r = Rng::new(seed);
+            let d = s.roll_kill(&mut r, &kit(), true, 25);
+            let tiles: Vec<_> = d.iter().filter_map(|x| if let Drop::Tile(t) = x { Some(t) } else { None }).collect();
+            assert_eq!(tiles.len(), 1);
+            assert!(tiles[0].rarity >= RARE && !is_structural(&tiles[0].tile_type));
+            assert!(d.iter().any(|x| matches!(x, Drop::Component(c) if c.rarity == LEGENDARY)));
+        }
+    }
+
+    #[test]
+    fn procedural_components_cover_real_slots_and_never_the_pack() {
+        let mut r = Rng::new(1);
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..200 {
+            seen.insert(procedural_component(&mut r, COMMON, "Salvaged").slot);
+        }
+        assert_eq!(seen.len(), 6);
+    }
+
+    #[test]
+    fn labels_read_naturally() {
+        assert_eq!(Drop::Tile(LootTile::new("Amplifier", LEGENDARY)).label(), "Legendary Amplifier");
+        assert_eq!(Drop::Component(ComponentDrop { slot: 5, rarity: RARE, seed: 0, prefix: "Boss" }).label(), "Rare head part");
+    }
+}

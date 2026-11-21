@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -73,6 +73,7 @@ struct Args {
     fire: bool,
     jet: bool,
     topple: bool,
+    loot_demo: bool,
     look_enemy: bool,
     optics: pixbots3d_core::OpticsTier,
     wave: bool,
@@ -108,7 +109,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -128,6 +129,7 @@ fn parse_args() -> Args {
             "--wave" => a.wave = true,
             "--jet" => a.jet = true,
             "--topple" => a.topple = true,
+            "--loot-demo" => a.loot_demo = true,
             "--look-enemy" => a.look_enemy = true,
             "--optics" => a.optics = it.next().as_deref().and_then(pixbots3d_core::OpticsTier::parse).unwrap_or_default(),
             "--garage-cursor" => {
@@ -243,6 +245,8 @@ fn load_enemies() -> (Vec<pixbots_build::Build>, Vec<pixbots_sim::EnemyTemplate>
             muzzles,
             mobility: pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn },
             ai: ai_for(name),
+            kit: b.parts.iter().flat_map(|p| p.tiles.iter()).map(|t| pixbots_sim::LootTile::new(&t.tile_type, t.rarity)).collect(),
+            boss: false,
         });
         builds.push(b);
     }
@@ -332,6 +336,11 @@ struct App {
     frank_toppled: bool,
     frank_nuke_seen: bool,
     run_time: f32,
+    /// Loot: recent pickup toasts (text, rarity, age), the debug grant panel (open, selected tile type, rarity) and queued grants.
+    toasts: Vec<(String, u8, f32)>,
+    debug_open: bool,
+    debug_sel: (usize, u8),
+    debug_grants: Vec<pixbots_sim::LootDrop>,
     shot_fbo: Option<glow::Framebuffer>,
     shot_fbo_size: (u32, u32),
     last_title: Instant,
@@ -482,6 +491,10 @@ impl App {
             frank_phase: None,
             frank_toppled: false,
             frank_nuke_seen: false,
+            toasts: Vec::new(),
+            debug_open: false,
+            debug_sel: (0, 2),
+            debug_grants: Vec::new(),
             run_time: 0.0,
             shot_fbo: None,
             shot_fbo_size: (0, 0),
@@ -782,7 +795,25 @@ impl App {
                 }
             }
         }
+        for t in self.toasts.iter_mut() {
+            t.2 += dt.as_secs_f32();
+        }
+        self.toasts.retain(|t| t.2 < 4.5);
         if let Some(g) = self.gl.as_ref() {
+            let (tiles, parts) = self.last_snap.as_ref().map_or((0, 0), |s| s.haul);
+            let mut debug = Vec::new();
+            if self.debug_open {
+                use pixbots_sim::loot::{RARITY_NAMES, TILE_TYPES};
+                debug.push((format!("DEBUG LOOT   RARITY: {}", RARITY_NAMES[self.debug_sel.1 as usize].to_uppercase()), false));
+                debug.push(("UP DOWN TILE   LEFT RIGHT RARITY".to_string(), false));
+                debug.push(("INSERT GRANT TILE   BACKSPACE GRANT PART".to_string(), false));
+                let n = TILE_TYPES.len();
+                for k in 0..9usize {
+                    let i = (self.debug_sel.0 + n + k - 4) % n;
+                    debug.push((TILE_TYPES[i].to_string(), k == 4));
+                }
+            }
+            g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug });
             let alpha = self.frank_note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));
             g.scene.set_note(alpha.map(|(a, t)| (t, a)));
         }
@@ -803,6 +834,9 @@ impl App {
         self.acc += dt.as_secs_f64().min(0.25);
         let step = 1.0 / TICK_HZ as f64;
         while self.acc >= step {
+            for d in std::mem::take(&mut self.debug_grants) {
+                self.world.debug_grant(d);
+            }
             let c = self.make_command();
             self.client.send_command(c);
             self.cmd_buf.clear();
@@ -810,6 +844,15 @@ impl App {
             let t0 = Instant::now();
             self.world.tick(&self.cmd_buf);
             self.stats.push_tick(t0.elapsed().as_secs_f32() * 1000.0);
+            if self.args.loot_demo && !self.topple_done && self.world.mechs().len() > 3 {
+                // debug: destroy the wave at once to show the drops, and open the grant panel with a few items already granted
+                self.world.debug_kill_enemies();
+                self.debug_open = true;
+                for (t, r) in [("Amplifier", 3u8), ("Splitter", 1), ("Shield Generator", 4)] {
+                    self.world.debug_grant(pixbots_sim::LootDrop::Tile(pixbots_sim::LootTile::new(t, r)));
+                }
+                self.topple_done = true;
+            }
             if self.args.topple && !self.topple_done && self.world.mechs().len() > 3 {
                 // debug: cut the spine of every enemy once the wave has spawned
                 for j in 1..self.world.mechs().len() {
@@ -818,6 +861,13 @@ impl App {
                 self.topple_done = true;
             }
             let snap = self.world.snapshot();
+            for d in &snap.picked {
+                self.toasts.push((d.label(), d.rarity(), 0.0));
+            }
+            if self.toasts.len() > 6 {
+                let n = self.toasts.len() - 6;
+                self.toasts.drain(..n);
+            }
             self.effects.ingest(&snap);
             for h in &snap.hits {
                 if let (Some((_, cell)), Some(v)) = (h.destroyed, self.views.get_mut(h.mech as usize)) {
@@ -1061,7 +1111,25 @@ impl ApplicationHandler for App {
                                     Action::Weapon2 => self.weapon_req = 2,
                                     Action::Weapon3 => self.weapon_req = 3,
                                     Action::Weapon4 => self.weapon_req = 4,
-                                    Action::ToggleGarage => self.garage = !self.garage,
+                                    Action::ToggleGarage => {
+                                        self.garage = !self.garage;
+                                        if self.garage {
+                                            self.world.note_garage_visit();
+                                        }
+                                    }
+                                    Action::DebugLoot => self.debug_open = !self.debug_open,
+                                    Action::DebugUp if self.debug_open => self.debug_sel.0 = (self.debug_sel.0 + pixbots_sim::loot::TILE_TYPES.len() - 1) % pixbots_sim::loot::TILE_TYPES.len(),
+                                    Action::DebugDown if self.debug_open => self.debug_sel.0 = (self.debug_sel.0 + 1) % pixbots_sim::loot::TILE_TYPES.len(),
+                                    Action::DebugLeft if self.debug_open => self.debug_sel.1 = self.debug_sel.1.saturating_sub(1),
+                                    Action::DebugRight if self.debug_open => self.debug_sel.1 = (self.debug_sel.1 + 1).min(4),
+                                    Action::DebugGrantTile if self.debug_open => {
+                                        let t = pixbots_sim::loot::TILE_TYPES[self.debug_sel.0];
+                                        self.debug_grants.push(pixbots_sim::LootDrop::Tile(pixbots_sim::LootTile::new(t, self.debug_sel.1)));
+                                    }
+                                    Action::DebugGrantPart if self.debug_open => {
+                                        let seed = self.world.tick_count().wrapping_mul(2654435761);
+                                        self.debug_grants.push(pixbots_sim::LootDrop::Component(pixbots_sim::ComponentDrop { slot: [1, 2, 3, 4, 5, 0][(seed >> 8) as usize % 6], rarity: self.debug_sel.1, seed, prefix: "Debug" }));
+                                    }
                                     Action::SensUp | Action::SensDown => {
                                         let f = if action == Action::SensUp { 1.25 } else { 0.8 };
                                         self.sens = (self.sens * f).clamp(0.5, 60.0);

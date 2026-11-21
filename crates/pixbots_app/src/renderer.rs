@@ -320,6 +320,7 @@ pub struct Renderer {
     inspector: RefCell<Option<(String, String)>>,
     garage_cursor: Cell<Option<[f32; 2]>>,
     note: RefCell<Option<(String, f32)>>,
+    loot_ui: RefCell<crate::hud::LootHud>,
     stage: RefCell<Option<CutStage>>,
     cut_cam: Cell<(Vec3, Vec3, f32)>,
     cut_last: Cell<f32>,
@@ -407,6 +408,7 @@ impl Renderer {
                 inspector: RefCell::new(None),
                 garage_cursor: Cell::new(None),
                 note: RefCell::new(None),
+                loot_ui: RefCell::new(Default::default()),
                 stage: RefCell::new(None),
                 cut_cam: Cell::new((Vec3::ZERO, Vec3::ZERO, 0.0)),
                 cut_last: Cell::new(0.0),
@@ -433,6 +435,10 @@ impl Renderer {
     }
 
     /// Frank's sticky note (text, opacity), or None.
+    pub fn set_loot_ui(&self, ui: crate::hud::LootHud) {
+        *self.loot_ui.borrow_mut() = ui;
+    }
+
     pub fn set_note(&self, note: Option<(String, f32)>) {
         *self.note.borrow_mut() = note;
     }
@@ -902,6 +908,22 @@ impl Renderer {
                     self.draw_box(gl, Mat4::from_translation(c + Vec3::new(a.cos() * r, y * 1.6, a.sin() * r)) * spin(5.0) * Mat4::from_scale(Vec3::splat(1.8 * fade)), [0.65, 0.45, 1.0], 3);
                 }
             }
+            // Loot on the table: a spinning, bobbing cube in its rarity colour (parts are bigger); Rare and up get a light beam.
+            for pk in snap.pickups.iter().filter(|p| near(p.pos)) {
+                let rar = pk.drop.rarity();
+                let col = crate::hud::rarity_rgb(rar);
+                let part = matches!(pk.drop, pixbots_sim::LootDrop::Component(_));
+                let size = if part { 4.2 } else { 2.8 };
+                let pop = (pk.age / 0.35).min(1.0);
+                let hop = (1.0 - pop) * (1.0 - pop) * 9.0; // a little toss when it drops
+                let y = 3.2 + hop + (time * 2.2 + pk.pos[0] * 0.3).sin() * 0.5;
+                let c = Vec3::new(pk.pos[0], y, pk.pos[2]);
+                self.draw_box(gl, Mat4::from_translation(c) * Mat4::from_rotation_y(time * 1.6) * Mat4::from_rotation_x(0.5) * Mat4::from_scale(Vec3::splat(size * (0.4 + 0.6 * pop))), col, if rar >= 2 { 3 } else { 0 });
+                if rar >= 2 {
+                    let beam = 10.0 + 6.0 * (rar - 2) as f32;
+                    self.draw_box(gl, Mat4::from_translation(Vec3::new(pk.pos[0], beam * 0.5, pk.pos[2])) * Mat4::from_scale(Vec3::new(0.5, beam, 0.5)), [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8], 3);
+                }
+            }
             // Blasts: an expanding shell (three crossed cubes read as a sphere) fading from white through orange to dark.
             for b in fx.blasts.iter().filter(|b| near(b.pos)) {
                 let t = (b.age / b.life).clamp(0.0, 1.0);
@@ -1051,6 +1073,7 @@ impl Renderer {
         }
 
         let frame = HudFrame {
+            loot: self.loot_ui.borrow().clone(),
             aim_px,
             torso_px: project(ahead(m.torso_yaw, m.torso_pitch)),
             lead: if cursor.is_some() { 0.0 } else { (m.aim_yaw - m.torso_yaw).hypot(m.aim_pitch - m.torso_pitch) },
