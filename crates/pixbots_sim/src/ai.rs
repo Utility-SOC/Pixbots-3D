@@ -73,6 +73,10 @@ pub fn command_for(mechs: &[MechState], me: usize, params: &AiParams, tick: u32,
     } else {
         0
     };
+    // no line of sight (the world gave us a route round a piece): advance along it instead of holding range behind cover
+    if nav.is_some() && dist > 40.0 {
+        cmd.throttle = 127;
+    }
     let phase = (tick / (70 + (me as u32 * 37) % 60)) % 2;
     let side = if phase == 0 { 1.0 } else { -1.0 };
     if cmd.throttle == 0 && (dist - params.preferred_range).abs() < 60.0 {
@@ -125,6 +129,15 @@ mod tests {
         let near = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -30.0, 0)], 0, &p, 0, (0.0, 0.0), 1, None);
         let mid = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -120.0, 0)], 0, &p, 0, (0.0, 0.0), 1, None);
         assert!(far.throttle > 0 && near.throttle < 0 && mid.throttle == 0);
+    }
+
+    #[test]
+    fn with_no_line_of_sight_it_advances_even_inside_its_holding_range() {
+        let p = AiParams::default();
+        let hold = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -120.0, 0)], 0, &p, 0, (0.0, 0.0), 1, None);
+        assert_eq!(hold.throttle, 0, "with a clear view it holds range");
+        let blocked = command_for(&[mech(0.0, 0.0, 1), mech(0.0, -120.0, 0)], 0, &p, 0, (0.0, 0.0), 1, Some([1.0, 0.0]));
+        assert!(blocked.throttle > 0, "behind cover it moves round it");
     }
 
     #[test]
