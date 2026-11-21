@@ -54,7 +54,7 @@ struct StaticMesh {
 }
 
 struct Scenery {
-    key: (MapLayout, Theme, Room),
+    key: (MapLayout, Theme, Room, Option<[u8; 7]>),
     dressing: Option<StaticMesh>,
     room: Option<StaticMesh>,
 }
@@ -324,6 +324,8 @@ pub struct Renderer {
     u_clip_b: Option<glow::UniformLocation>,
     /// The look: terrain theme and room (variants, chosen with --theme / --room), and their static meshes, rebuilt when the map changes.
     look: Cell<(Theme, Room)>,
+    /// The shop's stock level per maker (0..1) when the vendors' bays are shown (`--shelves`); quantised to sixteenths so the room is rebuilt only when a bay changes.
+    shelves: Cell<Option<[f32; 7]>>,
     scenery: RefCell<Option<Scenery>>,
     /// The terrain pieces' static mesh, with the (generation, piece count) it was built for.
     terrain_mesh: RefCell<Option<((u32, usize), Option<StaticMesh>)>>,
@@ -436,6 +438,7 @@ impl Renderer {
                 u_clip_a: gl.get_uniform_location(prog, "uClipA"),
                 u_clip_b: gl.get_uniform_location(prog, "uClipB"),
                 look: Cell::new((Theme::Mat, Room::None)),
+                shelves: Cell::new(None),
                 scenery: RefCell::new(None),
                 terrain_mesh: RefCell::new(None),
                 ticker: RefCell::new(None),
@@ -917,6 +920,10 @@ impl Renderer {
         self.look.set((theme, room));
     }
 
+    pub fn set_shelves(&self, levels: Option<[f32; 7]>) {
+        self.shelves.set(levels);
+    }
+
     fn upload_static(&self, gl: &glow::Context, mesh: &scenery::Mesh) -> Result<Option<StaticMesh>, String> {
         if mesh.v.is_empty() {
             return Ok(None);
@@ -954,13 +961,15 @@ impl Renderer {
 
     fn sync_scenery(&self, gl: &glow::Context, map: &MapLayout) {
         let (theme, room) = self.look.get();
-        let key = (map.clone(), theme, room);
+        let q = self.shelves.get().map(|l| l.map(|x| (x.clamp(0.0, 1.0) * 16.0).round() as u8));
+        let key = (map.clone(), theme, room, q);
         if self.scenery.borrow().as_ref().map_or(false, |s| s.key == key) {
             return;
         }
         let pillars = map.pillars();
         let dressing = scenery::build_dressing(theme, map, &pillars);
-        let room_mesh = scenery::build_room(room, map);
+        let levels = q.map(|l| l.map(|k| k as f32 / 16.0));
+        let room_mesh = scenery::build_room_stocked(room, map, levels.as_ref());
         let sc = Scenery {
             dressing: self.upload_static(gl, &dressing).ok().flatten().filter(|_| theme != Theme::Mat || !dressing.v.is_empty()),
             room: self.upload_static(gl, &room_mesh).ok().flatten(),
