@@ -1,0 +1,88 @@
+# Terrain: classes, catalogue, families and recipes
+
+Generated tables come from `crates/pixbots_sim/src/recipes.rs` (`ART`); the rules are in `crates/pixbots_sim/src/terrain.rs`. The renderer's models are `crates/pixbots_app/src/terrain_art.rs`. Try one: `target/release/pixbots --wave --terrain gothic --nests 1` (families: mat farmland industrial gothic desert wetland forest cavern hyper).
+
+## Classes (what a piece does)
+
+| Class | Bots | Shots | Notes | Base mark |
+|---|---|---|---|---|
+| blocker | solid | stopped | the pillar and every large piece; the AI paths round it | none |
+| cover | step over it | stopped at its height | low walls, hedges, sandbags | yellow |
+| rough | slowed (speed multiplier) | pass | rubble, mud, sand, shallow water; broken pieces leave rubble | tan |
+| hazard | slowed to 75 percent and burned (damage per second) | pass | oil, lava, thorns, geysers | glowing orange |
+| spawner | solid | stopped; destructible | a nest: releases up to 3 swarm bots (12 on the table) every 7 s while a wave is on; they bite, never count as kills, do not block clearing; the nest returns each wave | glowing violet |
+| destructible | solid | stopped; has hit points | haystacks, fuel tanks, columns, crystals; shots and blasts break it into rubble | teal |
+
+Colossus pieces (the coiled dragon: body, neck, head, tail curl) are several pieces sharing a theme. Multi-level floors and platforms are the next block.
+
+## Families (grouping of G's 19 map types)
+
+| Family | G maps | Pieces |
+|---|---|---|
+| mat | the plain tabletop (pillar lattice) | the original pillars |
+| farmland | Poppy Fields, Hilly, Lakelands | barn, barricade, crate stack, fuel tank, haystack, mud patch, rubble field, scarab pillar, thorn hedge, windmill |
+| industrial | Urban, Military Base, Munitions Range | barricade, container stack, cooling tower, crate stack, fuel tank, jersey barrier, oil pool, rubble field, sandbag wall, scarab pillar |
+| gothic | Keep, Crypt, Colosseum, Sports Arena | barricade, broken column, cathedral spire, graveyard, rubble field, ruined hall, sandbag wall, scarab pillar, throne on a great plinth |
+| desert | Desert Arches, Beach | barricade, boulder, broken column, crate stack, obelisk, rubble field, sand drift, sandbag wall, sandstone block, scarab pillar |
+| wetland | Swamp, Islands | barricade, boulder, crate stack, fuel tank, mangrove knot, mud patch, reed bed, scarab pillar, shallow water |
+| forest | Dense Forest, Mountains, Hydrothermal Park | barricade, boulder, crate stack, geyser vent, great tree, haystack, mud patch, reed bed, scarab pillar, thorn hedge, thorn thicket |
+| cavern | Caves, Crypt | barricade, boulder, crystal cluster, lava pool, rubble field, sandbag wall, scarab pillar, stalagmite |
+| hyper | Dreamscape and the Hyper twins | barricade, crystal cluster, data monolith, energy pylon, floating arch, fuel tank, jersey barrier, oil pool, rubble field, scarab pillar |
+
+## Catalogue
+
+| Id | Piece | Class | Size (half x, y, z m) | Parameter |
+|---|---|---|---|---|
+| 10 | crate stack | blocker | 8.0, 7.0, 8.0 | - |
+| 11 | barricade | cover | 14.0, 3.0, 3.0 | - |
+| 12 | rubble field | rough | 22.0, 1.0, 22.0 | speed x0.7 |
+| 13 | oil pool | hazard | 18.0, 0.5, 18.0 | 8.0 damage/s |
+| 14 | dice tower | blocker | 6.0, 16.0, 6.0 | - |
+| 15 | sandbag wall | cover | 16.0, 3.0, 3.5 | - |
+| 20 | haystack | destructible | 9.0, 8.0, 9.0 | 120.0 hit points |
+| 21 | barn | blocker | 24.0, 14.0, 14.0 | - |
+| 22 | thorn hedge | cover | 20.0, 3.0, 3.0 | - |
+| 23 | windmill | blocker | 10.0, 28.0, 10.0 | - |
+| 24 | mud patch | rough | 24.0, 0.5, 24.0 | speed x0.6 |
+| 30 | container stack | blocker | 14.0, 10.0, 6.0 | - |
+| 31 | cooling tower | blocker | 14.0, 34.0, 14.0 | - |
+| 32 | fuel tank | destructible | 8.0, 10.0, 8.0 | 80.0 hit points |
+| 33 | jersey barrier | cover | 14.0, 3.0, 2.5 | - |
+| 40 | broken column | destructible | 4.0, 20.0, 4.0 | 150.0 hit points |
+| 41 | ruined hall | blocker | 26.0, 22.0, 18.0 | - |
+| 42 | cathedral spire | blocker | 8.0, 40.0, 8.0 | - |
+| 43 | graveyard | rough | 22.0, 1.0, 18.0 | speed x0.75 |
+| 44 | throne on a great plinth | blocker | 28.0, 22.0, 22.0 | - |
+| 50 | obelisk | blocker | 5.0, 30.0, 5.0 | - |
+| 51 | sandstone block | blocker | 14.0, 12.0, 14.0 | - |
+| 52 | sand drift | rough | 26.0, 1.0, 20.0 | speed x0.65 |
+| 60 | mangrove knot | blocker | 10.0, 18.0, 10.0 | - |
+| 61 | shallow water | rough | 30.0, 0.5, 30.0 | speed x0.5 |
+| 62 | reed bed | cover | 18.0, 3.0, 4.0 | - |
+| 70 | great tree | blocker | 8.0, 36.0, 8.0 | - |
+| 71 | boulder | blocker | 14.0, 12.0, 12.0 | - |
+| 72 | thorn thicket | hazard | 14.0, 1.0, 14.0 | 5.0 damage/s |
+| 73 | geyser vent | hazard | 9.0, 1.0, 9.0 | 12.0 damage/s |
+| 80 | stalagmite | blocker | 6.0, 22.0, 6.0 | - |
+| 81 | crystal cluster | destructible | 8.0, 12.0, 8.0 | 100.0 hit points |
+| 82 | scarab pillar | spawner | 5.0, 14.0, 5.0 | 90.0 hit points |
+| 83 | lava pool | hazard | 16.0, 0.5, 16.0 | 14.0 damage/s |
+| 90 | energy pylon | blocker | 5.0, 30.0, 5.0 | - |
+| 91 | data monolith | blocker | 7.0, 26.0, 4.0 | - |
+| 92 | floating arch | blocker | 14.0, 24.0, 5.0 | - |
+| 100 | dragon body | blocker | 30.0, 12.0, 10.0 | - |
+| 101 | dragon neck | blocker | 7.0, 26.0, 7.0 | - |
+| 102 | dragon head | blocker | 10.0, 10.0, 12.0 | - |
+| 103 | dragon tail | cover | 20.0, 4.0, 5.0 | - |
+
+## How a table is made
+
+A recipe (`recipes::build(family, layout, seed, nests)`) is deterministic: per table rectangle it places one line-of-sight centrepiece (a coiled dragon on some gothic, forest and desert tables), two flanking blockers, a ring of cover near the centre, then scattered area terrain, destructibles, generic cover and blockers up to 56 pieces (about the old pillar density). Nothing solid sits within 90 m of the player's spawn, everything stays on the table, and the whole table is checked: at least 95 percent of open ground must stay reachable from the spawn, or the last solid pieces are dropped until it is.
+
+## Validation (run `tools/validate.sh`)
+
+- Unit tests per class (collision, slow, burn, nests, rubble, blasts), the art table and palettes, determinism per seed, spawn clearance, on-table placement, connectivity for every family on single and L tables.
+- A soak per family and layout: a 12-enemy wave for 35 simulated seconds; every living enemy must either arrive near the player or keep moving. A negative control (navigation switched off) was run to prove the test fails when enemies stick.
+- Models: every art id builds a finite mesh inside a sane bound, under 3,600 vertices each; a full table stays under 40,000 triangles.
+- Perf gate unchanged on the default table (same sim hash). Real GPU: p95 frame time per family with 12 enemies firing, see the validate script (about 11 ms on the HD 4000; the gate is 33 ms).
+- GL smoke: every family renders offscreen with no GL error and a non-blank image.
