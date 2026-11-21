@@ -1,5 +1,7 @@
 # Packet to shot, and the charge meter (built 2026-11-21, behind `--packets`)
 
+**Status: off by default.** It was briefly the default; the player found that when the charge bar showed up the weapons felt broken (the four weapons and keys 1-4 are replaced, there has been no balance pass, and the held-fire harness cleared no waves). It stays behind `--packets` until it is reworked.
+
 Until now the four weapons (kinetic, vortex, explosive, nuclear) were hand-made numbers, and the energy flow (`GARAGE_EDITOR.md`) was only feedback. With `--packets` every weapon mount fires the shot its energy makes, so the garage edits change the fight.
 
 ## What a mount fires (`pixbots_build::shots`, ported from G's `_fire_combined_projectile`, scaled to this game)
