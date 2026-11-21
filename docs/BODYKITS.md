@@ -16,11 +16,14 @@
 | Gridwork Distribution | the wall of a TNG holodeck, very sleek lines | glossy black panels with a glowing amber grid (the holodeck wall), smooth round shoulders with amber rings, long red accent lines on every limb, long swept blades on the back |
 | Heartwood Biologics (**approved 2026-11-21**) | elves and ents: bark, moss and leaf | ridged bark plates with dark grooves, a living amber knot in the chest, bark pauldrons with a fan of leaves, a moss back with ferns and pale blossoms, bark bracers with leaf cuffs, moss at the knee, root-splayed feet, a brow-ridged head with two warm amber eyes under a leaf crest |
 
+## The picker (2026-11-21)
+In the garage press **K** to cycle your bot's kit: none, then Aegis, Farsight, Velocity, Keeneye, Prime, Shadow, Gridwork, Heartwood, then none again. The garage panel shows "BODY KIT: <maker>", the choice is saved to `<data>/kit.txt` (`~/.local/share/pixbots3d/kit.txt`) and worn on the next run; `--kit NAME` overrides it. This unlocks the wave-45 "Dress Code" tutorial scene. Still a first picker: a keyboard cycle, no preview list, one kit at a time, no earning or buying yet.
+
 ## How it works (so the next kit is quick)
 `crates/pixbots_build/src/kit.rs`: smooth primitives (`Rb` rounded, optionally tapered and turned box with a painted-cell callback for camouflage and grid lines; `cyl`; `ell` ellipsoid or dome), the camouflage generator `marpat`, and one function per maker. A kit is fitted to the bot by its measured parts (`KitCtx`: bounds of torso, head, arms, legs and the leg joint heights) so it works on any build. Pieces are appended to each slot's mesh, so they ride the torso, swing with an arm in a crawl and hinge with the leg segments; **a leg piece must sit wholly inside one segment** (a test enforces it, and it already caught a boot that touched the ankle). Kits keep clear of the back plane's middle so the module grid stays readable from the chase camera. Tests (9): all seven kits exist; finite meshes with unit normals and a sane size; triangles wind outward; pieces stay near the bot and on the right slot; no leg triangle straddles a joint; each kit carries its maker's colours; deterministic and adapts to a bot with missing parts; the camouflage is four colours and stable.
 
 ## Not done yet
-- Kits are not worn by the shop's stock bots, are not chosen in the garage (a flag only), and are not earned or bought (the body shop and paint shop are roadmap items); only one kit at a time, no per-piece mixing.
+- Kits are not worn by the shop's stock bots, and are not earned or bought (the body shop and paint shop are roadmap items); only one kit at a time, no per-piece mixing.
 - Destroyed cubes do not take their kit pieces with them (the shell stays until the bot is gone).
 - The kit is not drawn during the garage roll-up animation (the plates and cubes roll; the kit is on the assembled bot only).
 - Proportions are a first pass tuned on the stock `full_auto` bot, a stubby one; tall shapes (Knight, Titan) will want the pieces re-proportioned.

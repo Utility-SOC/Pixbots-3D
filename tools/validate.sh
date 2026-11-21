@@ -110,6 +110,18 @@ for k in aegis farsight velocity keeneye prime shadow gridwork heartwood; do
   sd=$(convert /tmp/validate_shots/kit_$k.ppm -crop 420x320+473+120 -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
   if echo "$r" | grep -q "err=0" && awk "BEGIN{exit !($sd > 0.05)}"; then ok "kit $k renders (stddev $sd)"; else bad "kit $k ($r, stddev $sd)"; fi
 done
+# the garage picker (K) saves the choice to <data>/kit.txt and the next run wears it: a saved kit changes the bot, a bogus one is ignored
+mkdir -p /tmp/validate_kit; echo heartwood > /tmp/validate_kit/kit.txt
+PIXBOTS3D_DATA=/tmp/validate_kit timeout 60 target/release/pixbots --garage --garage-u 0 --orbit 3.7 --shot /tmp/validate_shots/kit_saved.ppm --warmup 6 --seconds 2 --mute 2>&1 | grep -q "err=0" || bad "saved kit run"
+echo bogus > /tmp/validate_kit/kit.txt
+PIXBOTS3D_DATA=/tmp/validate_kit timeout 60 target/release/pixbots --garage --garage-u 0 --orbit 3.7 --shot /tmp/validate_shots/kit_bogus.ppm --warmup 6 --seconds 2 --mute 2>&1 | grep -q "err=0" || bad "bogus saved kit run"
+d=$(compare -metric RMSE /tmp/validate_shots/kit_saved.ppm /tmp/validate_shots/kit_bogus.ppm null: 2>&1 | sed -E 's/.*\(([0-9.]+)\).*/\1/')
+awk "BEGIN{exit !(${d:-0} > 0.003)}" && ok "a saved body kit is worn on the next run, a bogus one ignored (diff $d)" || bad "saved kit not applied (diff $d)"
+# the K key itself, by script: three presses land on the third kit in the cycle (Velocity) and it is saved
+rm -f /tmp/validate_kit/kit.txt
+r=$(PIXBOTS3D_DATA=/tmp/validate_kit timeout 60 target/release/pixbots --garage-script "kit; kit; kit" --garage-u 0 --shot /tmp/validate_shots/kit_keys.ppm --warmup 6 --seconds 2 --mute 2>&1)
+[ "$(cat /tmp/validate_kit/kit.txt 2>/dev/null)" = "velocity" ] && echo "$r" | grep -q "\[kit\]" && ok "K cycles the kit three times to Velocity and saves it" || bad "K key: saved '$(cat /tmp/validate_kit/kit.txt 2>/dev/null)'"
+rm -rf /tmp/validate_kit
 timeout 60 target/release/pixbots --kit nosuchkit --garage --garage-u 0 --shot /tmp/validate_shots/kit_none.ppm --warmup 4 --seconds 2 --mute 2>&1 | grep -q "err=0" && ok "an unknown kit name leaves the bot bare, no crash" || bad "unknown kit name"
 r=$(timeout 90 target/release/pixbots --kit prime --enemy-kit aegis --wave --fire --enemies 6 --shot /tmp/validate_shots/kit_fight.ppm --seconds 5 --warmup 200 --mute 2>&1 | grep "\[shot\]" | tail -1)
 echo "$r" | grep -q "err=0" && ok "a kitted fight renders" || bad "kitted fight ($r)"

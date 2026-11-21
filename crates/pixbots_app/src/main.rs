@@ -444,6 +444,8 @@ struct App {
     mode_dirty: bool,
     /// Intact enemy meshes by (kind, mesh mode): every enemy of a kind shares one build, so a wave spawning twelve of them does not mesh twelve times.
     mesh_cache: std::collections::HashMap<(u16, u8), Vec<pixbots_build::PartMesh>>,
+    /// The body kit worn by the player's bot: `--kit`, else what the garage picker (K) saved last time.
+    kit_pick: Option<String>,
     show_stats: bool,
     // sim + transport (single-player = local host)
     server: LocalServer,
@@ -519,6 +521,7 @@ impl App {
             st
         };
         let start_garage = args.start_garage;
+        let start_kit = args.kit.clone().or_else(load_kit);
         let packets = args.packets;
         let script = match &args.garage_script {
             Some(t) => garage::parse_script(t).unwrap_or_else(|e| {
@@ -708,6 +711,7 @@ impl App {
             mode: pixbots_build::MeshMode::Fold,
             mode_dirty: false,
             mesh_cache: warm_cache,
+            kit_pick: start_kit,
             show_stats: true,
             server,
             client,
@@ -869,11 +873,31 @@ impl App {
         Some((info.slot, info.hex))
     }
 
+    /// The garage's K key: the next body kit for the player's bot (none, then each maker's), saved for next time, the bot's meshes rebuilt.
+    fn next_kit(&mut self) {
+        self.kit_pick = pixbots_build::kit::next_kit(self.kit_pick.as_deref()).map(str::to_string);
+        save_kit(self.kit_pick.as_deref());
+        for v in self.views.iter_mut().filter(|v| v.kind == 0) {
+            v.dirty = true;
+        }
+        let name = self.kit_pick.as_deref().and_then(pixbots_build::kit::by_id).map_or("NO KIT".to_string(), |k| k.maker.to_string());
+        println!("[kit] {name}");
+        if let Some(s) = self.session.as_mut() {
+            s.message = Some((format!("body kit: {name}"), 0.0));
+        } else {
+            self.frank_note = Some((format!("Body kit: {name}"), 0.0, None));
+        }
+    }
+
     fn garage_do(&mut self, a: garage::GarageAction) {
         if self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting) && !matches!(a, garage::GarageAction::Flow | garage::GarageAction::InvNext | garage::GarageAction::InvPrev) {
             if let Some(s) = self.session.as_mut() {
                 s.message = Some(("the bot cannot be rebuilt mid-wave".to_string(), 0.0));
             }
+            return;
+        }
+        if a == garage::GarageAction::Kit {
+            self.next_kit();
             return;
         }
         let target = self.garage_target();
@@ -901,6 +925,7 @@ impl App {
                             eprintln!("[garage] script: no {name} (rarity {rarity}) in the haul");
                         }
                     }
+                    garage::Step::Act(garage::GarageAction::Kit, _) => self.next_kit(),
                     garage::Step::Act(a, t) => {
                         if let Some(s) = self.session.as_mut() {
                             s.apply(a, t, self.world.haul_mut());
@@ -1081,7 +1106,7 @@ impl App {
                 v.dirty = true;
             }
         }
-        let player_chassis = kitted(pixbots_build::Chassis::shaped(&self.args.shape, self.args.look), &self.args.kit);
+        let player_chassis = kitted(pixbots_build::Chassis::shaped(&self.args.shape, self.args.look), &self.kit_pick);
         let enemy_chassis = kitted(pixbots_build::Chassis::standard(), &self.args.enemy_kit);
         let Some(g) = self.gl.as_ref() else { return };
         for v in self.views.iter_mut().filter(|v| v.dirty) {
@@ -1964,6 +1989,28 @@ mod tests {
     }
 }
 
+/// The body kit the player picked last time (`<data>/kit.txt`), if it is still a known kit.
+fn load_kit() -> Option<String> {
+    let dir = warroom::data_dir()?;
+    let t = std::fs::read_to_string(dir.join("kit.txt")).ok()?;
+    pixbots_build::kit::by_id(t.trim()).map(|k| k.id.to_string())
+}
+
+/// Remember the picked body kit (none removes the file). Failures are ignored: it is only a preference.
+fn save_kit(kit: Option<&str>) {
+    let Some(dir) = warroom::data_dir() else { return };
+    let path = dir.join("kit.txt");
+    match kit {
+        Some(k) => {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(path, k);
+        }
+        None => {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
 /// Which game features the story may teach right now. A tutorial scene for a feature the game does not have yet (the paint shop, the black market, the
 /// body-kit picker, the contract choice) is held back and its beat shows the note instead; `--story-features all` lifts that (review and dev).
 pub struct StoryFeatures {
@@ -1975,9 +2022,9 @@ impl StoryFeatures {
     pub fn all() -> StoryFeatures {
         StoryFeatures { all: true, on: Vec::new() }
     }
-    /// What exists today: the garage tile editor when it is switched on. The rest come with their features.
+    /// What exists today: the body-kit picker (the garage's K key) and the garage tile editor when it is on. The rest come with their features.
     pub fn from_args(editor: bool, spec: Option<&str>) -> StoryFeatures {
-        let mut f = StoryFeatures { all: false, on: Vec::new() };
+        let mut f = StoryFeatures { all: false, on: vec!["bodykit_picker".to_string()] };
         if editor {
             f.on.push("editor".to_string());
         }
