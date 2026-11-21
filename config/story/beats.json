@@ -511,5 +511,27 @@
    "I used to read these numbers for a living. Please don't ask which ones.",
    "If a rep asks who told you, say the cat did."
   ]
+ },
+ "wall_ads": {
+  "note": "The outer table wall carries scrolling LED ad boards, like a pro football pitch. Static maker ads from the start; scrolling from the first wave listed; the text rotates through maker slogans, then league notices and fine print.",
+  "scrolling_from_wave": 100,
+  "text_channels": [
+   {
+    "from_wave": 100,
+    "lines": [
+     "STAY INSIDE. STAY CHEERFUL.",
+     "PLACEMENT THROUGH CONCORDAT YOUTH SERVICES",
+     "A MERIDIAN HOLDINGS COMPANY"
+    ]
+   },
+   {
+    "from_wave": 126,
+    "lines": [
+     "YOUR BUILDS ARE YOUR OWN. LICENSED TO US.",
+     "WE ARE ALWAYS LISTENING",
+     "FAIR PLAY: DATA SHARED ACROSS SPONSOR NETWORKS"
+    ]
+   }
+  ]
  }
 }
