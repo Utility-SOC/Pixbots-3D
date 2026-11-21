@@ -9,6 +9,7 @@ pub mod load;
 pub mod mesh;
 pub mod roll;
 pub mod shapes;
+pub mod story;
 pub mod model;
 
 pub use chassis::{Chassis, HeadKind, Look, Palette, SlotPlacement, Style};
