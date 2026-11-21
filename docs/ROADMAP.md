@@ -13,7 +13,7 @@ Terrain classes, nests, rubble, hazards and enemy navigation; 9 terrain families
    *Original note:* *Verdict:* worth doing, but it is a story channel, so it needs the beat trigger (wave 100 and up, data already in `beats.json` `wall_ads`). Build it as a small dynamic strip (about 40 boxes re-uploaded per frame, under 0.1 ms), not a shader time uniform; text from a 5x7 block font (letters needed beyond the seven brand glyphs).
 
 **B. Foundations that unlock most of the rest (next sessions, in this order)**
-1. **Garage tile editor and energy flow in 3D** (BUILT 2026-11-21 behind `--editor`; see `docs/GARAGE_EDITOR.md`). Still to do: packet-to-shot (flow drives the weapons), whole-component placement, tile levels and chips (need Scrap), clicking hex edges for faces, making `--editor` the default.
+1. **Garage tile editor and energy flow in 3D** (BUILT 2026-11-21 behind `--editor`; see `docs/GARAGE_EDITOR.md`). Packet-to-shot BUILT 2026-11-21 behind `--packets` (`docs/PACKETS.md`). Still to do: balance, G's crits and Mythic patterns, whole-component placement, tile levels and chips (need Scrap), clicking hex edges for faces, making `--editor` the default.
 2. **Data-driven wave director** (`pixbots_director`: `WavePlan`, difficulty tiers, the seeded `event` stream). Prerequisite for the War Room learning, Major Tom, dropship and carrier modes. Doc: `docs/LEARNING_WARROOM.md`, `docs/DIFFICULTY_AND_CAT.md`.
 3. **Difficulty tiers** (BUILT in the sim 2026-11-21 with a capped hp scaling; still to do: lives, HUD tier display, near-peer scaling with the War Room).
 
