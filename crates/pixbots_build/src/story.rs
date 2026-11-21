@@ -44,6 +44,9 @@ pub struct StoryData {
     pub acts: Vec<Act>,
     pub beats: Vec<Beat>,
     pub slips: Vec<String>,
+    /// Scrolling ad boards on the table wall: from this wave, plus the text channels that open at later waves.
+    pub scrolling_from: Option<u32>,
+    pub ad_channels: Vec<(u32, Vec<String>)>,
 }
 
 fn f3(v: &Value) -> [f32; 3] {
@@ -88,12 +91,34 @@ pub fn parse(json: &str) -> Result<StoryData, String> {
     }
     beats.sort_by_key(|b| b.wave);
     let slips = v.pointer("/frank_slips/lines").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default();
-    Ok(StoryData { acts, beats, slips })
+    let scrolling_from = v.pointer("/wall_ads/scrolling_from_wave").and_then(|x| x.as_u64()).map(|n| n as u32);
+    let ad_channels = v
+        .pointer("/wall_ads/text_channels")
+        .and_then(|a| a.as_array())
+        .map(|a| a.iter().filter_map(|c| Some((c.get("from_wave")?.as_u64()? as u32, c.get("lines")?.as_array()?.iter().filter_map(|l| l.as_str().map(str::to_string)).collect()))).collect())
+        .unwrap_or_default();
+    Ok(StoryData { acts, beats, slips, scrolling_from, ad_channels })
 }
 
 impl StoryData {
     pub fn beat(&self, wave: u32) -> Option<&Beat> {
         self.beats.iter().find(|b| b.wave == wave)
+    }
+
+    /// The text that scrolls on the table wall's ad boards at a wave: the seven makers' names (always in the mix), then the league notices of
+    /// every channel opened so far. None before the boards start scrolling.
+    pub fn ticker_lines(&self, wave: u32) -> Option<Vec<String>> {
+        let from = self.scrolling_from?;
+        if wave < from {
+            return None;
+        }
+        let mut out: Vec<String> = ["FARSIGHT OPTICS", "AEGIS DYNAMICS", "SHADOW SYSTEMS", "VELOCITY WORKS", "KEENEYE SENSING", "PRIME CIRCUITS", "GRIDWORK DISTRIBUTION"].iter().map(|s| s.to_string()).collect();
+        for (w, lines) in &self.ad_channels {
+            if *w <= wave {
+                out.extend(lines.iter().cloned());
+            }
+        }
+        Some(out)
     }
 
     pub fn act_for(&self, wave: u32) -> Option<&Act> {
@@ -417,6 +442,19 @@ mod tests {
             }
         }
         assert_eq!(seen, (1..=30).map(|k| k * 5).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_wall_ads_start_scrolling_at_wave_100_and_pick_up_league_notices_later() {
+        let d = real();
+        assert!(d.ticker_lines(99).is_none());
+        let a = d.ticker_lines(100).unwrap();
+        assert!(a.len() >= 10 && a.iter().any(|l| l.contains("STAY INSIDE")));
+        let b = d.ticker_lines(126).unwrap();
+        assert!(b.len() > a.len() && b.iter().any(|l| l.contains("ALWAYS LISTENING")));
+        for l in &b {
+            assert!(l.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || " .,!-:'".contains(c)), "the board font has no glyph for {l:?}");
+        }
     }
 
     #[test]
