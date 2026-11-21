@@ -355,6 +355,7 @@ mod tests {
         assert_eq!(count("rep"), 8, "a visit from every maker's rep");
         assert_eq!(count("door"), 6);
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let mut without_frank = 0;
         for b in &d.beats {
             if b.channel == "rep" {
                 continue; // a rep's scene follows his bay: checked in stock.rs
@@ -364,8 +365,11 @@ mod tests {
             let sc = crate::cutscene::parse_scene(&text).unwrap_or_else(|e| panic!("{}: {e}", b.scene));
             let secs: f32 = sc.steps.len() as f32; // a sanity bound only: the real length is checked by tools/validate_story.py
             assert!(secs > 5.0, "{} has something in it", b.scene);
-            assert!(sc.actors.iter().any(|a| a.id == "frank") || b.wave == 135, "{}: Frank is not central to every scene, but he appears in most", b.scene);
+            if !sc.actors.iter().any(|a| a.id == "frank") {
+                without_frank += 1;
+            }
         }
+        assert!((2..=6).contains(&without_frank), "Frank is not in every scene (the kids carry some), but he is in most: {without_frank} without him");
     }
 
     #[test]

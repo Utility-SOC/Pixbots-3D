@@ -37,4 +37,4 @@ A tutorial scene needs its feature in the game, so the beat carries `requires` (
 Edit **`config/story/scenes.json`** (the 22 non-rep scenes: cast, steps) or **`config/story/reps.json`** (the reps), then run `tools/story_scenes.py` / `tools/rep_scenes.py`; the generated `config/cutscenes/story_<wave>.json` and `rep_<maker>_<scene>.json` are checked for staleness by `tools/validate_story.py`. The beat table (`config/story/beats.json`, mirrored in `STORY_BEATS.md`) carries each scene's title, hint level and summary.
 
 ## Not done
-Cast figures are coloured bells (Frank, kids, parents, inspectors, the Trainer) except the reps, who have their own figures; the kids have no signature look yet. The act-door scenes are first drafts. Scenes do not yet react to the player's build or choices.
+Every named kid, the parents, inspectors, Silas, the Trainer and the radio have a signature figure (`docs/CAST.md`); Frank is the plain bell and Major Tom a bell stand-in. The act-door scenes are first drafts. Scenes do not yet react to the player's build or choices.

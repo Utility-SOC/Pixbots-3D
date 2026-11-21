@@ -6,40 +6,76 @@
  "actors": {
   "zane": {
    "scale": 4.4,
-   "placeholder_color": "#f0d020"
+   "placeholder_color": "#f0d020",
+   "figure": "kid:zane"
+  },
+  "leo": {
+   "scale": 4.8,
+   "placeholder_color": "#6b4fa0",
+   "figure": "kid:leo"
+  },
+  "luna": {
+   "scale": 4.8,
+   "placeholder_color": "#9b6fd0",
+   "figure": "kid:luna"
   },
   "maya": {
    "scale": 4.6,
-   "placeholder_color": "#c04060"
+   "placeholder_color": "#c04060",
+   "figure": "kid:maya"
   },
   "chloe": {
    "scale": 4.6,
-   "placeholder_color": "#5fb85f"
+   "placeholder_color": "#5fb85f",
+   "figure": "kid:chloe"
   },
   "radio": {
    "scale": 2.8,
-   "placeholder_color": "#8a8a90"
-  },
-  "frank": {
-   "scale": 5,
-   "placeholder_color": "#4d8bd4"
+   "placeholder_color": "#8a8a90",
+   "figure": "kid:radio"
   }
  },
  "steps": [
   {
    "cmd": "shot",
-   "name": "two"
+   "name": "wide"
   },
   {
    "cmd": "enter",
    "actor": "zane",
    "from": [
     -0.1,
-    0.62
+    0.8
    ],
    "to": [
-    0.18,
-    0.62
+    0.12,
+    0.8
+   ],
+   "duration": 1.0
+  },
+  {
+   "cmd": "enter",
+   "actor": "leo",
+   "from": [
+    -0.1,
+    0.8
+   ],
+   "to": [
+    0.3,
+    0.8
+   ],
+   "duration": 1.0
+  },
+  {
+   "cmd": "enter",
+   "actor": "luna",
+   "from": [
+    -0.1,
+    0.8
+   ],
+   "to": [
+    0.42,
+    0.8
    ],
    "duration": 1.0
   },
@@ -47,12 +83,12 @@
    "cmd": "enter",
    "actor": "maya",
    "from": [
-    -0.1,
-    0.62
+    1.1,
+    0.8
    ],
    "to": [
-    0.42,
-    0.62
+    0.6,
+    0.8
    ],
    "duration": 1.0
   },
@@ -61,11 +97,11 @@
    "actor": "chloe",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
-    0.66,
-    0.62
+    0.78,
+    0.8
    ],
    "duration": 1.0
   },
@@ -77,20 +113,7 @@
     0.62
    ],
    "to": [
-    0.92,
-    0.62
-   ],
-   "duration": 1.0
-  },
-  {
-   "cmd": "enter",
-   "actor": "frank",
-   "from": [
-    -0.1,
-    0.62
-   ],
-   "to": [
-    0.1,
+    0.95,
     0.62
    ],
    "duration": 1.0
@@ -118,6 +141,20 @@
   },
   {
    "cmd": "say",
+   "actor": "leo",
+   "name": "Leo",
+   "text": "We are in the same half of the bracket.",
+   "auto": 2.3
+  },
+  {
+   "cmd": "say",
+   "actor": "luna",
+   "name": "Luna",
+   "text": "We always are.",
+   "auto": 2.3
+  },
+  {
+   "cmd": "say",
    "actor": "chloe",
    "name": "Chloe",
    "text": "I'll draw the bracket in swarms. Twelve drones a side.",
@@ -139,17 +176,17 @@
   },
   {
    "cmd": "say",
-   "actor": "chloe",
-   "name": "Chloe",
-   "text": "The long side, I'd say.",
+   "actor": "luna",
+   "name": "Luna",
+   "text": "The side with the long shadow.",
    "auto": 2.3
   },
   {
    "cmd": "say",
-   "actor": "frank",
-   "name": "Frank",
-   "text": "Fix the sheet to a wall, not a rumour. Standings change by the hour.",
-   "auto": 3.7
+   "actor": "leo",
+   "name": "Leo",
+   "text": "They won't even see us coming.",
+   "auto": 2.3
   },
   {
    "cmd": "exit",

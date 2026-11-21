@@ -10,7 +10,8 @@
   },
   "arthur": {
    "scale": 5,
-   "placeholder_color": "#d4af37"
+   "placeholder_color": "#d4af37",
+   "figure": "kid:arthur"
   }
  },
  "steps": [
@@ -51,11 +52,11 @@
    "actor": "arthur",
    "from": [
     1.1,
-    0.62
+    0.8
    ],
    "to": [
     0.7,
-    0.62
+    0.8
    ],
    "duration": 1.0
   },
@@ -99,7 +100,7 @@
    "actor": "arthur",
    "to": [
     1.1,
-    0.62
+    0.8
    ],
    "duration": 0.9
   }

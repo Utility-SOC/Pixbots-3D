@@ -96,6 +96,13 @@ for f in config/cutscenes/story_*.json config/cutscenes/rep_*_*.json; do
   timeout 60 target/release/pixbots --cutscene "$f" --cutscene-at 6 --shot /tmp/validate_shots/scene.ppm --warmup 3 --mute 2>&1 | grep -q "err=0" || { badscene=$((badscene+1)); echo "   scene failed: $f"; }
 done
 [ "$badscene" = 0 ] && ok "all $nscene story scenes render" || bad "$badscene of $nscene story scenes failed"
+# every figure of the story's cast (the kids, parents, inspectors, Silas, the Trainer, the radio) renders on the plain stage
+ncast=0; badcast=0
+for id in silas arthur beatrice grog leo luna rudy professor zane chloe vance maya declan jin sammy rex hrothgar dan evan parent_a parent_b inspector_a inspector_b trainer radio; do
+  ncast=$((ncast+1))
+  timeout 60 target/release/pixbots --lineup kid:$id --orbit 0.3 --shot /tmp/validate_shots/cast_$id.ppm --warmup 3 --seconds 1 --mute 2>&1 | grep -q "err=0" || { badcast=$((badcast+1)); echo "   cast figure failed: $id"; }
+done
+[ "$badcast" = 0 ] && ok "all $ncast cast figures render" || bad "$badcast of $ncast cast figures failed"
 timeout 60 target/release/pixbots --cutscene config/cutscenes/reps_lineup.json --cutscene-at 2 --shot /tmp/validate_shots/reps_scene.ppm --warmup 5 --mute 2>&1 | grep -q "err=0" && ok "the reps work as cutscene actors" || bad "reps lineup cutscene"
 step "12 body kits (one per maker, smooth shells over the voxel bot)"
 for k in aegis farsight velocity keeneye prime shadow gridwork heartwood; do
