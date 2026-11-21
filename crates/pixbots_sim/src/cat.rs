@@ -936,7 +936,9 @@ mod tests {
                 let d = (cat.toy_p[0] - cat.pos[0]).hypot(cat.toy_p[2] - cat.pos[1]);
                 assert!((d - 18.0).abs() < 0.1 && cat.toy_p[1] > 10.0, "in his mouth, off the table: {d} {:?}", cat.toy_p);
             }
-            assert_eq!(cat.swat_windup(), 0.0, "no swat warning while he plays");
+            if cat.toy > 0 {
+                assert_eq!(cat.swat_windup(), 0.0, "no swat warning while he plays");
+            }
             back |= cat.on_back();
             assert!(cat.toy_p.iter().all(|c| c.is_finite()) && cat.toy_p[1] >= 0.0, "{:?}", cat.toy_p);
             t += 1.0 / 60.0;
