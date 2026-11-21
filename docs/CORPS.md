@@ -29,6 +29,7 @@ The seven are G's existing sponsor brands (`Pixbots-G/scripts/core/BrandRegistry
 Names stay as G has them (vibes); change freely. Chassis kits for each are a later block (needs the garage editor).
 
 ## Hints from reps
+(Each maker's rep is built: see `WORLD_STYLE.md`, "The makers' reps".)
 Makers send sales reps to the shop at waves 90 and 120. A rep is friendly and polished and lets slip a little too much (or says it on purpose). Reps never explain. Frank handles them with extreme politeness.
 
 ## Currencies (decided)

@@ -3,6 +3,9 @@
 #   1 build, 2 unit and integration tests (incl. the per-family stuck-enemy soak), 3 perf gate (determinism hash + tick time),
 #   4 story data, 5 GL smoke per terrain family (renders, no GL error, image not blank), 6 frame time per family (12 enemies firing),
 #   7 garage editor (a scripted edit session runs, saves and reloads; the panel draws),
+#   9 packets (the packet fight renders with a charge meter; spicy enemies hit harder; all six tiers parse),
+#   10 Major Tom provoked (a hostile cat swats),
+#   11 characters (the reps, Frank and Major Tom render on the plain stage and as cutscene actors),
 #   8 War Room (a learning run plans and learns, learned.json saves and reloads, the panel draws, a broken file is kept aside).
 # Usage: tools/validate.sh [--quick]   (--quick skips steps 5 and 6)
 cd "$(dirname "$0")/.." || exit 1
@@ -52,7 +55,7 @@ step "8 War Room (learn, plan, save, reload, panel)"
 export PIXBOTS3D_DATA=/tmp/validate_learn; rm -rf "$PIXBOTS3D_DATA"
 r=$(timeout 100 target/release/pixbots --learn --auto-waves --fire --enemies 0 --seconds 40 --no-vsync --warmup 10 2>&1)
 echo "$r" | grep -q "learned: dominance" && echo "$r" | grep -qE "\[warroom\] wave [0-9]+: [0-9]+x type" && ok "waves planned and learned from" || bad "learning run: $(echo "$r" | grep -E "warroom|error|panick" | head -3)"
-waves=$(python3 -I -c "import json;d=json.load(open('$PIXBOTS3D_DATA/learned.json'));assert d['version']==1 and d['waves_seen']>=1 and 0<=d['model']['pressure']<=4;print(d['waves_seen'])" 2>/dev/null)
+waves=$(python3 -I -c "import json;d=json.load(open('$PIXBOTS3D_DATA/learned.json'));assert d['version']==2 and d['waves_seen']>=1 and 0<=d['model']['pressure']<=4;print(d['waves_seen'])" 2>/dev/null)
 [ -n "$waves" ] && ok "learned.json saved ($waves waves, valid)" || bad "learned.json missing or invalid"
 r=$(timeout 60 target/release/pixbots --warroom-tab 1 --garage-u 1 --warmup 5 --shot /tmp/validate_shots/warroom.ppm 2>&1)
 echo "$r" | grep -q "waves seen" && ok "a second launch reads it back" || bad "reload: $(echo "$r" | grep warroom | head -2)"
@@ -62,4 +65,26 @@ awk "BEGIN{exit !($sd > 0.05)}" && ok "War Room panel drawn (stddev $sd)" || bad
 echo "not json" > "$PIXBOTS3D_DATA/learned.json"
 timeout 60 target/release/pixbots --learn --garage --garage-u 1 --warmup 5 --shot /tmp/validate_shots/warroom_bad.ppm 2>&1 | grep -q "could not be read" && [ -f "$PIXBOTS3D_DATA/learned.json.bad" ] && ok "a broken learned.json is kept aside" || bad "broken learned.json handling"
 unset PIXBOTS3D_DATA
+step "9 packets, charge meter, difficulty tiers"
+r=$(timeout 90 target/release/pixbots --packets --wave --fire --enemies 3 --shot /tmp/validate_shots/packets.ppm --seconds 5 --warmup 300 --mute 2>&1)
+echo "$r" | grep -q "\[packets\] [1-9][0-9]* weapon mount" && echo "$r" | grep -q "err=0" && ok "packet-driven fight renders" || bad "packets run: $(echo "$r" | grep -E "packets|error|panick" | head -3)"
+sd=$(convert /tmp/validate_shots/packets.ppm -crop 290x40+538+575 -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
+awk "BEGIN{exit !($sd > 0.05)}" && ok "charge meter drawn (stddev $sd)" || bad "charge meter blank (stddev $sd)"
+tot() { timeout 30 target/release/pixbots --packets --difficulty "$1" --seconds 1 --warmup 2 --mute 2>&1 | grep "full damage" | sed -E 's/.*full damage ([0-9]+) per volley/\1/' | paste -sd+ | bc; }
+m=$(tot medium); sp=$(tot spicy-medium)
+[ -n "$m" ] && [ -n "$sp" ] && [ "$sp" -gt "$m" ] && ok "spicy enemies hit harder (volley damage $m -> $sp)" || bad "spicy is not stronger ($m vs $sp)"
+for d in easy medium spicy-medium hard spicy-hard why; do
+  timeout 30 target/release/pixbots --difficulty $d --seconds 1 --warmup 2 --mute >/dev/null 2>&1 && ok "difficulty $d accepted" || bad "difficulty $d rejected"
+done
+step "10 Major Tom provoked (hostile, swats, thrown bots)"
+r=$(timeout 90 target/release/pixbots --cat-angry --wave --enemies 3 --seconds 14 --no-vsync --warmup 10 --mute 2>&1)
+echo "$r" | grep -q "\[cat\] swat" && ok "a hostile cat swats" || bad "no swat: $(echo "$r" | grep -E "cat|panick|error" | head -3)"
+echo "$r" | grep -qE "panicked|ERROR" && bad "panic in the cat run" || ok "no panic"
+step "11 characters (the makers' reps, Frank, Major Tom on the plain stage)"
+for k in 0 1 2 3 4 5 6 7 8 9; do
+  r=$(timeout 60 target/release/pixbots --lineup $k --orbit 0.35 --shot /tmp/validate_shots/char$k.ppm --warmup 4 --seconds 2 --mute 2>&1 | grep "\[shot\]" | tail -1)
+  sd=$(convert /tmp/validate_shots/char$k.ppm -crop 520x699+423+0 -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
+  if echo "$r" | grep -q "err=0" && awk "BEGIN{exit !($sd > 0.03)}"; then ok "character $k renders (stddev $sd)"; else bad "character $k ($r, stddev $sd)"; fi
+done
+timeout 60 target/release/pixbots --cutscene config/cutscenes/reps_lineup.json --cutscene-at 2 --shot /tmp/validate_shots/reps_scene.ppm --warmup 5 --mute 2>&1 | grep -q "err=0" && ok "the reps work as cutscene actors" || bad "reps lineup cutscene"
 echo; echo "validate: $fail failed"; exit $fail

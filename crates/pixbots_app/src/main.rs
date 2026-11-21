@@ -1,17 +1,19 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--editor] [--learn] [--packets] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--editor] [--learn] [--packets] [--mute] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
 mod actions;
+mod audio;
 mod effects;
 mod garage;
 mod warroom;
 mod hud;
 mod scenery;
 mod renderer;
+mod reps;
 mod stats;
 mod terrain_art;
 mod ticker;
@@ -86,6 +88,8 @@ struct Args {
     /// Major Tom's table visits: on with --story or --cat; --cat-now has him land at the first wave (for a look).
     cat: bool,
     cat_now: bool,
+    /// Debug: Major Tom arrives already hostile (implies --cat-now).
+    cat_angry: bool,
     /// The garage editor: place, lift, turn and configure tiles from the haul, with the energy view (garage.rs).
     editor: bool,
     /// The War Room: waves are planned by the director from what it has learned about you (learned.json), and V opens it in the garage.
@@ -95,6 +99,10 @@ struct Args {
     /// Packet-driven weapons: every weapon mount fires the shot its energy makes (damage, element), holding fire sends weak shots while a charge meter
     /// fills, a full meter sends a full-damage shot; enemies fight the same way. Without it the four hand-made weapons are used.
     packets: bool,
+    /// Debug: draw one character full-length at the player's spot (0 Frank, 1 to 7 the makers' reps in wall-ad order, 8 Major Tom) for screenshots.
+    lineup: Option<usize>,
+    /// No sound (a screenshot or a benchmark run is always silent).
+    mute: bool,
     /// Open the War Room on this tab (1-3) at start, for screenshots.
     warroom_tab: Option<usize>,
     /// A garage script (see garage.rs) run once at start, for screenshots and tests. Implies --editor.
@@ -141,7 +149,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, editor: false, learn: false, auto_waves: false, packets: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, cat_angry: false, editor: false, learn: false, auto_waves: false, packets: false, lineup: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -157,6 +165,8 @@ fn parse_args() -> Args {
             "--learn" => a.learn = true,
             "--auto-waves" => a.auto_waves = true,
             "--packets" => a.packets = true,
+            "--mute" => a.mute = true,
+            "--lineup" => a.lineup = it.next().and_then(|v| v.parse().ok()),
             "--warroom-tab" => {
                 a.warroom_tab = it.next().and_then(|v| v.parse::<usize>().ok()).map(|t| t.clamp(1, 3) - 1);
                 a.learn = true;
@@ -189,6 +199,11 @@ fn parse_args() -> Args {
             "--cat-now" => {
                 a.cat = true;
                 a.cat_now = true;
+            }
+            "--cat-angry" => {
+                a.cat = true;
+                a.cat_now = true;
+                a.cat_angry = true;
             }
             "--cat-skip" => a.cat_skip = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--story-beat" => {
@@ -318,7 +333,11 @@ fn load_enemies(rarity_bonus: u8, packets: bool) -> (Vec<pixbots_build::Build>, 
         if muzzles.is_empty() {
             muzzles = vec![[0.0f32, 12.0, -4.0].into()];
         }
-        println!("[enemy] {name}: {} cubes, {} muzzle(s), load {:.2}", mass, muzzles.len(), mass / cap);
+        println!("[enemy] {name}: {} cubes, {} muzzle(s), load {:.2}{}", mass, muzzles.len(), mass / cap, if rarity_bonus > 0 { format!(", every tile +{rarity_bonus} rarity (spicy)") } else { String::new() });
+        if packets {
+            let ms = pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b));
+            println!("[enemy] {name}: {} packet mount(s), full damage {:.0} per volley", ms.len(), ms.iter().map(|m| m.damage).sum::<f32>());
+        }
         templates.push(pixbots_sim::EnemyTemplate {
             spec: pixbots_build::body_spec(&b, &chassis),
             muzzles,
@@ -431,6 +450,9 @@ struct App {
     session: Option<garage::Session>,
     /// The War Room (None unless --learn) and whether the next wave already has its plan.
     warroom: Option<warroom::WarRoom>,
+    /// Sound (Major Tom's meows, hisses and yowls) and the subtitle that goes with each: (text, seconds since it started).
+    audio: audio::Audio,
+    subtitle: Option<(String, f32)>,
     plan_armed: bool,
     script: Vec<garage::Step>,
     shot_fbo: Option<glow::Framebuffer>,
@@ -454,6 +476,7 @@ impl App {
             }),
             None => Vec::new(),
         };
+        let audio = audio::Audio::new(args.mute || args.shot.is_some() || args.report.is_some() || args.seconds.is_some());
         let warroom = if args.learn {
             let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
             let w = warroom::WarRoom::new(pixbots_director::Director::default_path(), seed);
@@ -662,6 +685,8 @@ impl App {
             debug_grants: Vec::new(),
             session,
             warroom,
+            audio,
+            subtitle: None,
             plan_armed: false,
             script,
             run_time: 0.0,
@@ -680,6 +705,34 @@ impl App {
             pixbots_sim::command::BTN_CONFIRM
         } else {
             0
+        }
+    }
+
+    /// Major Tom did something audible: play it and show the subtitle.
+    fn on_cat_event(&mut self, e: pixbots_sim::cat::CatEvent) {
+        use pixbots_sim::cat::CatEvent;
+        println!("[cat] {}", match e {
+            CatEvent::Meow { protest: false, .. } => "meow",
+            CatEvent::Meow { protest: true, .. } => "protest meow (hit)",
+            CatEvent::Hiss { .. } => "hiss: too many hits, he turns hostile",
+            CatEvent::Swat { .. } => "swat: bots thrown",
+            CatEvent::Calmed { .. } => "calmed",
+            CatEvent::Thump { .. } => "thump",
+            CatEvent::Swipe { .. } => "swipe",
+            CatEvent::Petted => "petted",
+        });
+        let sound = match e {
+            CatEvent::Meow { protest: false, .. } => Some(audio::Sound::Meow),
+            CatEvent::Meow { protest: true, .. } => Some(audio::Sound::Protest),
+            CatEvent::Hiss { .. } => Some(audio::Sound::Hiss),
+            CatEvent::Swat { .. } => Some(audio::Sound::Yowl),
+            _ => None,
+        };
+        if let Some(s) = sound {
+            self.audio.play(s);
+            self.subtitle = Some((s.subtitle().to_string(), 0.0));
+        } else if matches!(e, CatEvent::Calmed { .. }) {
+            self.subtitle = Some(("[MAJOR TOM HAS HAD ENOUGH AND LEAVES]".to_string(), 0.0));
         }
     }
 
@@ -1223,11 +1276,17 @@ impl App {
             self.server.drain_commands(&mut self.cmd_buf);
             let t0 = Instant::now();
             self.world.tick(&self.cmd_buf);
+            for e in self.world.cat_events().to_vec() {
+                self.on_cat_event(e);
+            }
             self.stats.push_tick(t0.elapsed().as_secs_f32() * 1000.0);
             if self.args.cat_now && !self.cat_shown && self.world.mechs().len() > 1 {
                 self.cat_shown = true;
                 let p = self.world.mechs()[0].pos;
                 self.world.debug_cat_visit([p[0] + 60.0, p[2] - 80.0], self.args.cat_skip);
+                if self.args.cat_angry {
+                    self.world.debug_cat_hostile();
+                }
             }
             if self.args.loot_demo && !self.topple_done && self.world.mechs().len() > 3 {
                 // debug: destroy the wave at once to show the drops, and open the grant panel with a few items already granted
@@ -1289,8 +1348,21 @@ impl App {
         let snap = self.last_snap.clone();
 
         self.learn_frame(dt.as_secs_f32());
+        if let Some((_, age)) = self.subtitle.as_mut() {
+            *age += dt.as_secs_f32();
+        }
+        if self.subtitle.as_ref().is_some_and(|(_, a)| *a > 2.0) {
+            self.subtitle = None;
+        }
         if let Some(g) = &self.gl {
             g.scene.set_packet_mode(self.args.packets);
+            g.scene.set_lineup(self.args.lineup, self.args.orbit);
+            let hostile = self.last_snap.as_ref().and_then(|s| s.cat).is_some_and(|c| c.phase == pixbots_sim::cat::Phase::Hostile);
+            g.scene.set_subtitle(match (&self.subtitle, hostile) {
+                (Some((t, _)), _) => Some(t.clone()),
+                (None, true) => Some("MAJOR TOM IS NOT HAPPY".to_string()),
+                _ => None,
+            });
         }
         self.sync_views();
         self.garage_editor_frame(dt.as_secs_f32());
@@ -1354,7 +1426,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 { self.garage_u } else { 0.0 }, roll_pick: if i == 0 { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled }))).collect();
+                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 { self.garage_u } else { 0.0 }, roll_pick: if i == 0 { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled }))).collect();
                     g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on, self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
@@ -1731,7 +1803,7 @@ fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSk
             .filter(|a| a.visible)
             .map(|a| {
                 let def = scene.actors.iter().find(|d| d.id == a.id);
-                renderer::CutsceneActor { pos: a.pos, flipped: a.flipped, shake: a.shake, speaking: a.speaking, colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour), scale: def.map_or(5.0, |d| d.scale) }
+                renderer::CutsceneActor { pos: a.pos, flipped: a.flipped, shake: a.shake, speaking: a.speaking, colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour), scale: def.map_or(5.0, |d| d.scale), rep: def.and_then(|d| d.figure.as_deref()).and_then(|f| f.strip_prefix("rep:")).and_then(reps::parse) }
             })
             .collect(),
         shot: p.shot.clone(),

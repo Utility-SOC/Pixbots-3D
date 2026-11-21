@@ -15,6 +15,8 @@ pub struct ActorDef {
     pub id: String,
     pub scale: f32,
     pub colour: [f32; 3],
+    /// Which figure to draw instead of the plain suited bell, e.g. `rep:aegis` (a maker's rep, see the app's `reps`); None = a bell in `colour`.
+    pub figure: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -65,6 +67,7 @@ pub fn parse_scene(json: &str) -> Result<Scene, String> {
                 id: id.clone(),
                 scale: a.get("scale").and_then(|s| s.as_f64()).unwrap_or(5.0) as f32,
                 colour: colour(a.get("placeholder_color").and_then(|c| c.as_str()).unwrap_or("#4d8bd4")),
+                figure: a.get("figure").and_then(|f| f.as_str()).map(|f| f.to_string()),
             });
         }
     }
