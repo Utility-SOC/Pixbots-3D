@@ -45,3 +45,6 @@ The seven corporations are G's seven brands. You pick one at the start for your 
 
 ## Left open (not blocking)
 Whether there are arms inside the bells (never shown; keep it open); what arc two is about.
+
+## The reps' leverage (2026-11-21)
+The makers' reps are salespeople with no off switch. Friendly while their tiles sit on Frank's shelves in numbers; the moment a shelf is empty (he is not buying) or sold out (he "didn't buy enough") they get quietly menacing, because to them an empty gap is a rival's tile. It is not quite a protection racket: nothing is demanded outright, no threat is spoken, and Frank is never hurt on screen; the pressure is the politeness and what is implied about a shop that is "unsupported". It is one of the darkest elements that plainly show in the cinematics, and it tells the player who the makers really are without a single plot sentence. Frank's response is to order more and not talk about it. Not built yet: the shelf stock itself (a per-maker count on the shop shelves that the beats at 90 and 120, and later visits, read to choose the scene).
