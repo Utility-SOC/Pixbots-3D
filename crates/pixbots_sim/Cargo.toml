@@ -7,3 +7,5 @@ description = "Authoritative fixed-tick Pixbots simulation. Pure library: no win
 [dependencies]
 # Shared rules core (also used by Pixbots-G through its gdext bridge). Path dependency on the G checkout.
 pixbots_core = { path = "../../../Pixbots-G/rust_ext/pixbots_core" }
+# The wave plan and the per-wave telemetry are plain data defined by the director crate (which never depends on the sim).
+pixbots_director = { path = "../pixbots_director" }
