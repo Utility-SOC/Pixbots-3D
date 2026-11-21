@@ -77,7 +77,9 @@ pub fn apply_defaults(t: &mut Tile) {
     };
     t.faces.truncate(n.max(1).min(t.faces.len()));
     t.syn = match t.tile_type.as_str() {
-        "Core Reactor" | "Microcore" => Some(SYN_KINETIC),
+        // G: a Core Reactor starts kinetic, a Microcore's faces start RAW (`MicrocoreTile.get_face_output` falls back to RAW)
+        "Core Reactor" => Some(SYN_KINETIC),
+        "Microcore" => Some(0),
         "Elemental Infuser" | "Prime Circuit" | "Catalyst" => Some(1),
         "Filter" => Some(1),
         _ => None,
@@ -261,6 +263,10 @@ pub struct Output {
     pub kind: OutputKind,
     pub magnitude: f64,
     pub syn: [f64; SYN_COUNT],
+    /// The way the biggest packet was travelling when it reached the tile (G's direction numbers), and its size: for a weapon mount, the face
+    /// the energy came in by, which turns the shot.
+    pub entry_dir: i64,
+    pub lead: f64,
 }
 
 impl Output {
@@ -373,7 +379,8 @@ fn generated_packets(part: &Part) -> Vec<Packet> {
         let power = reactor_power(&t.tile_type, t.rarity);
         let faces: Vec<u8> = if t.faces.is_empty() { vec![0] } else { t.faces.clone() };
         for f in faces {
-            out.push(packet(t.coord.q, t.coord.r, (f % 6) as i64, power, t.syn.unwrap_or(SYN_KINETIC) as usize));
+            let default_syn = if t.tile_type == "Microcore" { 0 } else { SYN_KINETIC };
+            out.push(packet(t.coord.q, t.coord.r, (f % 6) as i64, power, t.syn.unwrap_or(default_syn) as usize));
         }
     }
     out
@@ -443,22 +450,22 @@ fn run_part(part: &Part, start: Vec<Packet>, made: f64) -> Run {
         let slot_target = t.target_slot.and_then(|s| BodySlot::from_index(s as i64));
         if descs[*i].kind == 9 {
             if let Some(target) = slot_target {
-                outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Link(target), magnitude: p.magnitude, syn: p.syn });
+                outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Link(target), magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude });
                 transfers.push((target, p.clone()));
             }
         } else {
-            outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Weapon, magnitude: p.magnitude, syn: p.syn });
+            outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Weapon, magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude });
         }
     }
     for (i, amount) in &res.outs.stores {
         let t = &part.tiles[*i];
         let mut syn = [0.0; SYN_COUNT];
         syn[0] = *amount;
-        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Store, magnitude: *amount, syn });
+        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Store, magnitude: *amount, syn, entry_dir: 0, lead: *amount });
     }
     for (i, p) in &res.outs.mech_merges {
         let t = &part.tiles[*i];
-        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Mobility, magnitude: p.magnitude, syn: p.syn });
+        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Mobility, magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude });
     }
     Run { flow, outputs, transfers }
 }
@@ -602,6 +609,10 @@ fn merge_outputs(all: Vec<Output>) -> Vec<Output> {
                 for k in 0..SYN_COUNT {
                     m.syn[k] += o.syn[k];
                 }
+                if o.lead > m.lead {
+                    m.lead = o.lead;
+                    m.entry_dir = o.entry_dir;
+                }
             }
             None => merged.push(o),
         }
@@ -680,6 +691,23 @@ mod tests {
         assert_eq!(mounts.len(), 2, "both mounts fed: {mounts:?}");
         assert!((mounts[0] - mounts[1]).abs() < 0.01, "an even split: {mounts:?}");
         assert!((mounts[0] + mounts[1] - 10.0).abs() < 0.05, "nothing lost between touching tiles: {mounts:?}");
+    }
+
+    #[test]
+    fn a_microcore_with_no_element_set_makes_raw_energy_and_a_core_reactor_kinetic() {
+        let mut m = Tile::fresh("Microcore", 0);
+        m.syn = None; // as a saved file that never set it loads
+        m.coord = HexCoord::new(0, 0);
+        let mut c = Tile::fresh("Core Reactor", 0);
+        c.syn = None;
+        c.coord = HexCoord::new(0, 0);
+        let run = |t: Tile| {
+            let part = line_part(BodySlot::Torso, 2, vec![t, tile("Weapon Mount", 2, 0)]);
+            simulate_build(&Build { name: "m".into(), parts: vec![part] }).outputs.into_iter().find(|o| o.kind == OutputKind::Weapon).unwrap()
+        };
+        assert_eq!(run(m).dominant(), Some(0), "G's MicrocoreTile.get_face_output falls back to RAW");
+        assert_eq!(run(c).dominant(), Some(7), "a Core Reactor starts kinetic");
+        assert_eq!(Tile::fresh("Microcore", 0).syn, Some(0));
     }
 
     #[test]

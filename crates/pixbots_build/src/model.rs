@@ -78,10 +78,43 @@ pub struct Build {
 }
 
 impl Build {
+    /// Every tile and part one rarity (or `bonus` rarities) higher, capped at Mythic: what the spicy difficulty tiers give enemies.
+    pub fn with_rarity_bonus(&self, bonus: u8) -> Build {
+        let mut b = self.clone();
+        if bonus == 0 {
+            return b;
+        }
+        for p in b.parts.iter_mut() {
+            p.rarity = (p.rarity + bonus).min(4);
+            for t in p.tiles.iter_mut() {
+                t.rarity = (t.rarity + bonus).min(4);
+            }
+        }
+        b
+    }
+
     pub fn part(&self, slot: BodySlot) -> Option<&Part> {
         self.parts.iter().find(|p| p.slot == slot)
     }
     pub fn tile_count(&self) -> usize {
         self.parts.iter().map(|p| p.tiles.len()).sum()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rarity_bonus_raises_every_tile_and_part_and_stops_at_mythic() {
+        let mut t = Tile::fresh("Amplifier", 3);
+        t.coord = HexCoord::new(0, 0);
+        let mut m = Tile::fresh("Weapon Mount", 4);
+        m.coord = HexCoord::new(1, 0);
+        let b = Build { name: "x".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 1, name: "t".into(), hexes: vec![], fixed_sinks: vec![], tiles: vec![t, m] }] };
+        let s = b.with_rarity_bonus(1);
+        assert_eq!((s.parts[0].rarity, s.parts[0].tiles[0].rarity, s.parts[0].tiles[1].rarity), (2, 4, 4), "capped at Mythic");
+        assert_eq!(b.with_rarity_bonus(0), b, "no bonus, no change");
+        assert_eq!(b.parts[0].tiles[0].rarity, 3, "the original is untouched");
     }
 }

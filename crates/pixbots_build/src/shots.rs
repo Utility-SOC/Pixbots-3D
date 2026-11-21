@@ -1,0 +1,251 @@
+//! Packet to shot: what each weapon mount fires, from the energy that reaches it. This replaces the four hand-made weapons for a bot whose mounts
+//! are fed by the energy flow (`flow.rs`); the sim only fires the `MountSpec`s made here.
+//!
+//! Ported from G (`HexTile._fire_combined_projectile`, `Mech._shoot_impl`) and scaled to this game:
+//! - **Damage** = the packet's energy x the tile's power multiplier (rarity and level; `flow::power_multiplier`) x `DAMAGE_PER_ENERGY`, capped.
+//! - **Projectile** by the packet's dominant element: fire and explosion throw an explosive shell (a nuclear warhead past `NUKE_DAMAGE`), vortex an
+//!   orb that drags and chews, everything else a kinetic bolt carrying its element's colour. Elemental status effects (burn, chill, shock, poison,
+//!   leech) are not ported: ice, lightning, poison, pierce and vampiric bolts deal their damage like kinetic ones.
+//! - **Aim** is turned by the face the packet entered the mount by (G: 15 or 35 degrees to either side, or right round for a head-on entry).
+//! - **Rate**: heavier mounts fire more slowly (`mount_interval`), so damage per second grows with the square root of damage per shot.
+//!
+//! Not ported yet: G's critical hits (random), the Mythic patterns (shotgun, radial burst, beam, mortar), chopper splits, saturation consolidation,
+//! accumulator banking, the jamming and ambush multipliers.
+
+use crate::flow::{self, BuildFlow, Output, OutputKind};
+use crate::mesh::weapon_muzzles;
+use crate::model::{BodySlot, Build};
+use crate::Chassis;
+use pixbots_sim::{MountSpec, WeaponKind};
+
+/// Damage per unit of energy: a common 21-energy torso mount makes a 64-damage full shot, and a weak shot of 22, the old enemy shot.
+pub const DAMAGE_PER_ENERGY: f64 = 3.0;
+pub const MAX_SHOT_DAMAGE: f64 = 1500.0;
+/// A fire or explosion shot at least this big goes out as the nuclear warhead.
+pub const NUKE_DAMAGE: f64 = 900.0;
+/// Seconds between shots of a mount whose full shot is `REFERENCE_DAMAGE`, and how the interval grows with damage.
+pub const BASE_INTERVAL: f64 = 0.14;
+pub const REFERENCE_DAMAGE: f64 = 64.0;
+pub const MAX_INTERVAL: f64 = 1.2;
+
+/// One mount's shot as the garage shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShotPreview {
+    pub slot: BodySlot,
+    pub coord: (i32, i32),
+    pub tile: String,
+    /// Energy that reaches the mount in a volley.
+    pub energy: f64,
+    pub damage: f32,
+    pub kind: WeaponKind,
+    pub elem: u8,
+    /// Shots per second at full strength.
+    pub rate: f32,
+}
+
+/// Which projectile an element throws at this damage.
+pub fn kind_for(elem: u8, damage: f64) -> WeaponKind {
+    match elem {
+        1 | 6 => {
+            if damage >= NUKE_DAMAGE {
+                WeaponKind::Nuclear
+            } else {
+                WeaponKind::Explosive
+            }
+        }
+        4 => WeaponKind::Vortex,
+        _ => WeaponKind::Kinetic,
+    }
+}
+
+pub fn mount_interval(damage: f64) -> f64 {
+    (BASE_INTERVAL * (damage / REFERENCE_DAMAGE).sqrt().max(1.0)).min(MAX_INTERVAL)
+}
+
+/// G's yaw offset for the face a packet entered a mount by, in radians. `forward` is the mount's own forward face (arms point east or west,
+/// the head north-east, everything else south-west in G's hex numbering).
+pub fn entry_angle(slot: BodySlot, entry_dir: i64) -> f32 {
+    let forward = match slot {
+        BodySlot::LeftArm => 3,
+        BodySlot::RightArm => 0,
+        BodySlot::Head => 1,
+        _ => 4,
+    };
+    let diff = (entry_dir - forward).rem_euclid(6);
+    let deg: f32 = match diff {
+        1 => 15.0,
+        5 => -15.0,
+        2 => 35.0,
+        4 => -35.0,
+        3 => 180.0,
+        _ => 0.0,
+    };
+    deg.to_radians()
+}
+
+fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
+    if o.kind != OutputKind::Weapon || o.magnitude <= 0.0 {
+        return None;
+    }
+    let tile = build.part(o.part)?.tiles.iter().find(|t| (t.coord.q, t.coord.r) == o.coord)?;
+    if !matches!(tile.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
+        return None;
+    }
+    let elem = o.dominant().unwrap_or(flow::SYN_KINETIC);
+    let damage = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * DAMAGE_PER_ENERGY).min(MAX_SHOT_DAMAGE);
+    let interval = mount_interval(damage);
+    Some((
+        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: kind_for(elem, damage), elem, rate: (1.0 / interval) as f32 },
+        entry_angle(o.part, o.entry_dir),
+    ))
+}
+
+/// What every mount that gets energy would fire, for the garage panel and the inspector.
+pub fn previews(build: &Build, flow: &BuildFlow) -> Vec<ShotPreview> {
+    flow.outputs.iter().filter_map(|o| preview_for(build, o).map(|p| p.0)).collect()
+}
+
+/// The packet-driven weapons of a bot: one `MountSpec` per weapon mount that receives energy, with its barrel tip. A mount with no energy, and a
+/// Lance Mount (whose rules are not ported), does not fire.
+pub fn mount_specs(build: &Build, chassis: &Chassis, flow: &BuildFlow) -> Vec<MountSpec> {
+    let mut out = Vec::new();
+    for mm in weapon_muzzles(build, chassis) {
+        let Some(o) = flow.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == mm.slot && o.coord == mm.coord) else { continue };
+        let Some((p, angle)) = preview_for(build, o) else { continue };
+        out.push(MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32 });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::editor::Editor;
+    use crate::model::{Part, Tile};
+    use crate::HexCoord;
+
+    fn torso(tiles: Vec<Tile>, n: i32) -> Build {
+        Build { name: "t".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=n).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles }] }
+    }
+
+    fn at(kind: &str, rarity: u8, q: i32) -> Tile {
+        let mut t = Tile::fresh(kind, rarity);
+        t.coord = HexCoord::new(q, 0);
+        t
+    }
+
+    fn specs(b: &Build) -> Vec<MountSpec> {
+        mount_specs(b, &Chassis::standard(), &flow::simulate_build(b))
+    }
+
+    #[test]
+    fn a_fed_mount_fires_its_energy_times_power_and_an_unfed_one_does_not() {
+        let b = torso(vec![at("Core Reactor", 0, 0), at("Weapon Mount", 0, 1)], 3);
+        let s = specs(&b);
+        assert_eq!(s.len(), 1);
+        assert!((s[0].damage - 10.0 * 3.0).abs() < 0.01, "10 energy x 3: {}", s[0].damage);
+        assert_eq!((s[0].kind, s[0].elem), (WeaponKind::Kinetic, 7));
+        let unfed = torso(vec![at("Weapon Mount", 0, 3)], 5);
+        assert!(specs(&unfed).is_empty(), "no reactor, no energy, no shot");
+    }
+
+    #[test]
+    fn rarity_and_amplifiers_make_the_shot_bigger_and_the_mount_slower() {
+        let plain = specs(&torso(vec![at("Core Reactor", 0, 0), at("Weapon Mount", 0, 1)], 3))[0];
+        let amped = specs(&torso(vec![at("Core Reactor", 0, 0), at("Amplifier", 2, 1), at("Weapon Mount", 0, 2)], 3))[0];
+        let rare_mount = specs(&torso(vec![at("Core Reactor", 0, 0), at("Weapon Mount", 2, 1)], 3))[0];
+        assert!(amped.damage > plain.damage * 1.3, "{} vs {}", amped.damage, plain.damage);
+        assert!((rare_mount.damage / plain.damage - 1.5).abs() < 0.01, "a rare mount carries G's x1.5 power multiplier");
+        let huge = specs(&torso(vec![at("Core Reactor", 4, 0), at("Weapon Mount", 4, 1)], 3))[0];
+        assert!(huge.damage > 20.0 * plain.damage, "a Mythic reactor and mount: {}", huge.damage);
+        assert!(plain.interval <= amped.interval && amped.interval < huge.interval, "heavier mounts fire more slowly (light ones share the floor): {} {} {}", plain.interval, amped.interval, huge.interval);
+        // damage per second still rises, but more slowly than damage per shot
+        let (dps_plain, dps_huge) = (plain.damage / plain.interval, huge.damage / huge.interval);
+        assert!(dps_huge > dps_plain && dps_huge / dps_plain < huge.damage / plain.damage);
+        assert!(huge.damage <= MAX_SHOT_DAMAGE as f32 && huge.interval <= MAX_INTERVAL as f32);
+    }
+
+    #[test]
+    fn the_dominant_element_picks_the_projectile() {
+        let with = |syn: u8| {
+            let mut c = at("Core Reactor", 0, 0);
+            c.syn = Some(syn);
+            specs(&torso(vec![c, at("Weapon Mount", 0, 1)], 3))[0]
+        };
+        assert_eq!(with(1).kind, WeaponKind::Explosive, "fire throws a shell");
+        assert_eq!(with(6).kind, WeaponKind::Explosive);
+        assert_eq!(with(4).kind, WeaponKind::Vortex);
+        for e in [0u8, 2, 3, 5, 7, 8, 9] {
+            assert_eq!(with(e).kind, WeaponKind::Kinetic, "element {e}");
+            assert_eq!(with(e).elem, e, "and keeps its colour");
+        }
+        assert_eq!(kind_for(1, NUKE_DAMAGE), WeaponKind::Nuclear);
+        assert_eq!(kind_for(6, NUKE_DAMAGE - 1.0), WeaponKind::Explosive);
+        assert_eq!(kind_for(4, 5000.0), WeaponKind::Vortex, "a vortex stays a vortex however big");
+    }
+
+    #[test]
+    fn the_entry_face_bends_the_aim_like_g() {
+        assert_eq!(entry_angle(BodySlot::Torso, 4), 0.0, "in line with the forward face");
+        assert!((entry_angle(BodySlot::Torso, 5) - 15f32.to_radians()).abs() < 1e-6);
+        assert!((entry_angle(BodySlot::Torso, 3) + 15f32.to_radians()).abs() < 1e-6);
+        assert!((entry_angle(BodySlot::Torso, 0) - 35f32.to_radians()).abs() < 1e-6 || (entry_angle(BodySlot::Torso, 0) + 35f32.to_radians()).abs() < 1e-6);
+        assert!((entry_angle(BodySlot::Torso, 1).abs() - std::f32::consts::PI).abs() < 1e-6, "head-on fires backwards");
+        assert_eq!(entry_angle(BodySlot::RightArm, 0), 0.0, "an arm's forward face is east");
+        assert_eq!(entry_angle(BodySlot::LeftArm, 3), 0.0, "or west");
+    }
+
+    #[test]
+    fn editing_the_build_changes_the_shot_end_to_end() {
+        let mut e = Editor::new(torso(vec![at("Core Reactor", 0, 0)], 5));
+        let ch = Chassis::standard();
+        assert!(mount_specs(&e.build, &ch, &e.flow()).is_empty(), "no mount, no weapon");
+        e.place(BodySlot::Torso, HexCoord::new(2, 0), Tile::fresh("Weapon Mount", 0)).unwrap();
+        let before = mount_specs(&e.build, &ch, &e.flow())[0].damage;
+        e.place(BodySlot::Torso, HexCoord::new(1, 0), Tile::fresh("Amplifier", 1)).unwrap();
+        let after = mount_specs(&e.build, &ch, &e.flow())[0].damage;
+        assert!(after > before * 1.2, "an amplifier in the path raises the shot: {before} -> {after}");
+        let mut inf = Tile::fresh("Elemental Infuser", 1);
+        inf.syn = Some(1);
+        e.remove(BodySlot::Torso, HexCoord::new(1, 0)).unwrap();
+        e.place(BodySlot::Torso, HexCoord::new(1, 0), inf).unwrap();
+        let mut core = e.build.part(BodySlot::Torso).unwrap().tiles[0].clone();
+        assert_eq!(core.tile_type, "Core Reactor");
+        core.syn = Some(0); // a raw reactor so the infuser has something to convert
+        e.build.parts[0].tiles[0] = core;
+        let fire = mount_specs(&e.build, &ch, &e.flow())[0];
+        assert_eq!(fire.elem, 1, "raw energy through a fire infuser arrives as fire");
+        assert_eq!(fire.kind, WeaponKind::Explosive, "and fire throws a shell");
+        e.undo();
+        assert_ne!(mount_specs(&e.build, &ch, &e.flow())[0].kind, WeaponKind::Vortex);
+    }
+
+    #[test]
+    fn every_g_demo_build_makes_a_working_loadout_when_present() {
+        let Some(home) = std::env::var_os("HOME") else { return };
+        let dir = std::path::Path::new(&home).join("pixbots/Pixbots-G/config/demo_builds");
+        let Ok(rd) = std::fs::read_dir(&dir) else { return };
+        let mut n = 0;
+        for e in rd.flatten() {
+            if e.path().extension().and_then(|x| x.to_str()) != Some("json") {
+                continue;
+            }
+            let b = crate::load::load_build(e.path().to_str().unwrap()).unwrap();
+            let ch = Chassis::standard();
+            let s = mount_specs(&b, &ch, &flow::simulate_build(&b));
+            assert!(!s.is_empty(), "{:?} has no firing mount", e.path());
+            let dps: f32 = s.iter().map(|m| WEAK_DPS * m.damage / m.interval).sum();
+            // an enemy's weak-shot damage per second must stay in the neighbourhood of the classic enemy (three muzzles of 22 per 0.16 s is about 410)
+            assert!(dps > 20.0 && dps < 4000.0, "{:?}: {dps} damage per second", e.path());
+            // spicy: every tile one rarity higher gives at least as much
+            let spicy = mount_specs(&b.with_rarity_bonus(1), &ch, &flow::simulate_build(&b.with_rarity_bonus(1)));
+            let (a, c): (f32, f32) = (s.iter().map(|m| m.damage).sum(), spicy.iter().map(|m| m.damage).sum());
+            assert!(c >= a, "{:?}: spicy {c} < plain {a}", e.path());
+            println!("{:?}: {} mounts, weak dps {dps:.0}, spicy x{:.2}", e.path().file_stem().unwrap(), s.len(), c / a.max(1.0));
+            n += 1;
+        }
+        assert!(n >= 1);
+    }
+
+    const WEAK_DPS: f32 = pixbots_sim::WEAK_SHOT;
+}
