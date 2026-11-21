@@ -336,6 +336,7 @@ pub fn kits() -> Vec<KitDef> {
         KitDef { id: "prime", maker: "Prime Circuits", blurb: "Construction equipment: yellow shell plates, hazard stripes, safety rails, a roll cage and amber beacon, hydraulic rams, a bucket, tracked feet.", build: prime },
         KitDef { id: "shadow", maker: "Shadow Systems", blurb: "Art deco: stepped ziggurat shoulders, a sunburst fan behind the head, fluted sleeves with gold rings, a tiered crown. Black, violet, gold.", build: shadow },
         KitDef { id: "gridwork", maker: "Gridwork Distribution", blurb: "The wall of a holodeck: glossy black panels with a glowing amber grid, long sleek lines, smooth round shoulders.", build: gridwork },
+        KitDef { id: "heartwood", maker: "Heartwood Biologics", blurb: "Elves and ents: ridged bark plates, a mossy back, root-splayed feet, branch bracers with leaf cuffs, a leaf crest over two warm amber eyes. Bark, moss, leaf green.", build: heartwood },
     ]
 }
 
@@ -745,6 +746,87 @@ fn gridwork(c: &KitCtx, o: &mut Pieces) {
     }
 }
 
+/// Heartwood: elves and ents. Ridged bark plates, a moss and lichen back, branch bracers with leaf cuffs, root-splayed feet, a leaf crest.
+fn heartwood(c: &KitCtx, o: &mut Pieces) {
+    let t = c.torso;
+    let (tc, th) = (t.c(), t.h());
+    let (bark, dark_bark, moss, leaf, blossom) = ([0.36, 0.24, 0.14], [0.22, 0.14, 0.08], [0.35, 0.52, 0.22], [0.30, 0.62, 0.28], [0.95, 0.90, 0.75]);
+    let amber = [1.0, 0.65, 0.15];
+    // ridged bark: vertical grooves in a darker tone
+    let ridged = move |_: usize, i: usize, _j: usize| if i % 3 == 0 { dark_bark } else { bark };
+    {
+        let v = o.slot(BodySlot::Torso);
+        Rb::new([tc[0], tc[1] + th[1] * 0.1, t.lo[2] - 0.1], [th[0] * 1.0, th[1] * 0.8, 1.4]).r(0.8).n(9).paint(v, &ridged);
+        // a living knot in the chest, ringed in moss, glowing softly
+        ell(v, [tc[0], tc[1] + th[1] * 0.1, t.lo[2] - 1.4], [1.1, 1.3, 0.6], [0.0; 3], false, dark_bark);
+        ell(v, [tc[0], tc[1] + th[1] * 0.1, t.lo[2] - 1.85], [0.55, 0.7, 0.25], [0.0; 3], false, glow(amber));
+        mirror(|s| {
+            // shoulders: bark pauldrons with a leaf fan sprouting upward
+            Rb::new([tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.9, tc[2]], [2.2, 1.1, 2.8]).r(0.7).n(5).paint(v, &ridged);
+            for k in 0..3 {
+                let a = (k as f32 - 1.0) * 0.55;
+                ell(v, [tc[0] + s * (th[0] + 1.3 + a * 1.2), t.hi[1] + 0.9, tc[2] + (k as f32 - 1.0) * 1.1], [0.55, 1.5, 0.3], [0.0, 0.0, -a * s], false, leaf);
+            }
+        });
+        // the back: a bed of moss with ferns, and a few pale blossoms
+        Rb::new([tc[0], tc[1] + th[1] * 0.05, t.hi[2] + 0.7], [th[0] * 0.92, th[1] * 0.85, 1.2]).r(0.9).n(6).col(v, moss);
+        for k in -2..=2 {
+            ell(v, [tc[0] + k as f32 * th[0] * 0.38, t.hi[1] + 0.3, t.hi[2] + 1.0], [0.6, 1.6, 0.3], [0.0, 0.0, k as f32 * 0.25], false, leaf);
+        }
+        for (k, (dx, dy)) in [(-0.5f32, 0.2f32), (0.3, -0.3), (0.6, 0.4)].iter().enumerate() {
+            let _ = k;
+            ell(v, [tc[0] + dx * th[0], tc[1] + dy * th[1], t.hi[2] + 2.0], [0.35, 0.35, 0.3], [0.0; 3], false, blossom);
+        }
+    }
+    mirror(|s| {
+        if let Some(a) = c.arm(s) {
+            let (ac, ah) = (a.c(), a.h());
+            let v = o.slot(if s < 0.0 { BodySlot::LeftArm } else { BodySlot::RightArm });
+            // a branch bracer: a bark sleeve, a twig crossing it, and a leaf cuff at the wrist
+            Rb::new([ac[0], ac[1] + ah[1] * 0.1, ac[2]], [ah[0] + 0.4, ah[1] * 0.8, ah[2] + 0.4]).r(0.7).n(5).paint(v, &ridged);
+            Rb::new([ac[0] + s * (ah[0] + 0.5), ac[1] + ah[1] * 0.2, ac[2]], [0.18, ah[1] * 0.7, 0.18]).r(0.1).rot(0.0, 0.0, s * 0.12).col(v, dark_bark);
+            for k in 0..3 {
+                ell(v, [ac[0] + (k as f32 - 1.0) * 0.55, a.lo[1] + 0.4, ac[2] - ah[2] * 0.6], [0.35, 0.9, 0.25], [0.0, 0.0, (k as f32 - 1.0) * 0.5], false, leaf);
+            }
+        }
+        if let Some(l) = c.leg(s) {
+            let (lc, lh) = (l.c(), l.h());
+            let v = o.slot(if s < 0.0 { BodySlot::LeftLeg } else { BodySlot::RightLeg });
+            for seg in [2usize, 1] {
+                let (y0, y1) = seg_range(c, seg);
+                Rb::new([lc[0], (y0 + y1) * 0.5, lc[2]], [lh[0] + 0.4, (y1 - y0) * 0.5 - 0.3, lh[2] + 0.4]).r(0.7).n(5).taper(0.9, 0.9).paint(v, &ridged);
+            }
+            // moss at the knee, inside the shin segment
+            let (k0, k1) = seg_range(c, 1);
+            Rb::new([lc[0], k0 + (k1 - k0) * 0.85, lc[2] - 0.3], [lh[0] + 0.5, 0.35, lh[2] + 0.6]).r(0.3).col(v, moss);
+            // the foot: roots splaying out in front and to the sides, all inside the foot segment
+            let (f0, f1) = seg_range(c, 0);
+            let fy = (f0 + f1) * 0.5;
+            Rb::new([lc[0], fy, lc[2] - 0.3], [lh[0] + 0.5, (f1 - f0) * 0.5 - 0.05, lh[2] + 0.8]).r(0.6).col(v, dark_bark);
+            for (k, yaw) in [-0.7f32, 0.0, 0.7].iter().enumerate() {
+                let _ = k;
+                Rb::new([lc[0] + yaw.sin() * (lh[0] + 1.2), f0 + 0.3, l.lo[2] - 1.4 - yaw.cos() * 0.4], [0.35, 0.25, 1.3]).r(0.2).rot(*yaw, 0.0, 0.0).taper(0.6, 0.5).col(v, bark);
+            }
+        }
+    });
+    if let Some(h) = c.head {
+        let (hc, hh) = (h.c(), h.h());
+        let v = o.slot(BodySlot::Head);
+        Rb::new([hc[0], hc[1], hc[2]], [hh[0] + 0.4, hh[1] + 0.3, hh[2] + 0.4]).r(0.9).n(5).paint(v, &ridged);
+        // two warm amber eyes under a brow ridge
+        mirror(|s| {
+            ell(v, [hc[0] + s * hh[0] * 0.45, hc[1] + 0.2, h.lo[2] - 0.5], [0.4, 0.28, 0.2], [0.0; 3], false, glow(amber));
+            Rb::new([hc[0] + s * hh[0] * 0.45, hc[1] + 0.8, h.lo[2] - 0.5], [0.55, 0.12, 0.2]).r(0.05).col(v, dark_bark);
+        });
+        // a leaf crest: a fan of leaves swept back over the head, with a sprig at the front
+        for k in -2..=2 {
+            let a = k as f32 * 0.38;
+            ell(v, [hc[0] + k as f32 * 0.7, hc[1] + hh[1] + 1.0, hc[2] + 0.4], [0.5, 1.5, 0.3], [0.0, 0.5, -a], false, if k % 2 == 0 { leaf } else { moss });
+        }
+        ell(v, [hc[0], hc[1] + hh[1] + 0.6, h.lo[2] - 0.2], [0.3, 0.6, 0.25], [0.0, -0.5, 0.0], false, blossom);
+    }
+}
+
 /// Fit a kit to a laid-out bot and return the pieces. `parts` is each part's cell list in bot-local metres is NOT needed here: the caller passes the
 /// bounds it already measured.
 pub fn build_pieces(kit: &KitDef, ctx: &KitCtx) -> Pieces {
@@ -800,12 +882,12 @@ mod tests {
     }
 
     #[test]
-    fn there_is_a_kit_for_each_of_the_seven_makers_and_lookup_works() {
+    fn there_is_a_kit_for_each_of_the_eight_makers_and_lookup_works() {
         let ids: Vec<&str> = kits().iter().map(|k| k.id).collect();
-        assert_eq!(ids, vec!["aegis", "farsight", "velocity", "keeneye", "prime", "shadow", "gridwork"]);
+        assert_eq!(ids, vec!["aegis", "farsight", "velocity", "keeneye", "prime", "shadow", "gridwork", "heartwood"]);
         assert!(by_id("PRIME").is_some() && by_id(" shadow ").is_some() && by_id("nope").is_none());
         let makers: std::collections::HashSet<_> = kits().iter().map(|k| k.maker).collect();
-        assert_eq!(makers.len(), 7);
+        assert_eq!(makers.len(), 8);
     }
 
     #[test]
@@ -891,6 +973,7 @@ mod tests {
                 "prime" => has(&p, &|c| near(c, [0.95, 0.78, 0.10])) && has(&p, &|c| near(c, [0.08, 0.08, 0.09])) && has(&p, &glows), // yellow and black hazard, an amber beacon
                 "shadow" => has(&p, &|c| near(c, [0.50, 0.25, 0.70])) && has(&p, &|c| near(c, [0.88, 0.72, 0.30])) && has(&p, &|c| near(c, [0.06, 0.06, 0.09])),
                 "gridwork" => has(&p, &|c| near(c, [0.03, 0.03, 0.04])) && has(&p, &glows),
+                "heartwood" => has(&p, &|c| near(c, [0.36, 0.24, 0.14])) && has(&p, &|c| near(c, [0.30, 0.62, 0.28])) && has(&p, &glows), // bark, leaf green, amber eyes
                 _ => false,
             };
             assert!(ok, "{} is missing its colours", k.id);

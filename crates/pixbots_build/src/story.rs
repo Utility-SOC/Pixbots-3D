@@ -105,14 +105,14 @@ impl StoryData {
         self.beats.iter().find(|b| b.wave == wave)
     }
 
-    /// The text that scrolls on the table wall's ad boards at a wave: the seven makers' names (always in the mix), then the league notices of
+    /// The text that scrolls on the table wall's ad boards at a wave: the eight makers' names (always in the mix), then the league notices of
     /// every channel opened so far. None before the boards start scrolling.
     pub fn ticker_lines(&self, wave: u32) -> Option<Vec<String>> {
         let from = self.scrolling_from?;
         if wave < from {
             return None;
         }
-        let mut out: Vec<String> = ["FARSIGHT OPTICS", "AEGIS DYNAMICS", "SHADOW SYSTEMS", "VELOCITY WORKS", "KEENEYE SENSING", "PRIME CIRCUITS", "GRIDWORK DISTRIBUTION"].iter().map(|s| s.to_string()).collect();
+        let mut out: Vec<String> = ["FARSIGHT OPTICS", "AEGIS DYNAMICS", "SHADOW SYSTEMS", "VELOCITY WORKS", "KEENEYE SENSING", "PRIME CIRCUITS", "GRIDWORK DISTRIBUTION", "HEARTWOOD BIOLOGICS"].iter().map(|s| s.to_string()).collect();
         for (w, lines) in &self.ad_channels {
             if *w <= wave {
                 out.extend(lines.iter().cloned());

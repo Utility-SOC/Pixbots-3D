@@ -24,7 +24,7 @@ pub struct CutsceneActor {
     pub speaking: bool,
     pub colour: [f32; 3],
     pub scale: f32,
-    /// A maker's rep (`reps::build_rep_mood`) instead of a bell: brand 0..7 and whether he has turned cold. Reps do not hum or hop.
+    /// A maker's rep (`reps::build_rep_mood`) instead of a bell: brand 0..8 and whether he has turned cold. Reps do not hum or hop.
     pub rep: Option<(usize, bool)>,
 }
 
@@ -54,7 +54,7 @@ struct StaticMesh {
 }
 
 struct Scenery {
-    key: (MapLayout, Theme, Room, Option<[u8; 7]>),
+    key: (MapLayout, Theme, Room, Option<[u8; 8]>),
     dressing: Option<StaticMesh>,
     room: Option<StaticMesh>,
 }
@@ -325,7 +325,7 @@ pub struct Renderer {
     /// The look: terrain theme and room (variants, chosen with --theme / --room), and their static meshes, rebuilt when the map changes.
     look: Cell<(Theme, Room)>,
     /// The shop's stock level per maker (0..1) when the vendors' bays are shown (`--shelves`); quantised to sixteenths so the room is rebuilt only when a bay changes.
-    shelves: Cell<Option<[f32; 7]>>,
+    shelves: Cell<Option<[f32; 8]>>,
     scenery: RefCell<Option<Scenery>>,
     /// The terrain pieces' static mesh, with the (generation, piece count) it was built for.
     terrain_mesh: RefCell<Option<((u32, usize), Option<StaticMesh>)>>,
@@ -537,12 +537,12 @@ impl Renderer {
     }
 
     /// The character-sheet mode: one character on a plain floor against a plain backdrop, in front of a fixed camera turned by `yaw` (radians).
-    /// 0 is Frank, 1 to 7 the makers' reps in wall-ad order, 8 Major Tom.
+    /// 0 is Frank, 1 to 8 the makers' reps in wall-ad order, 9 Major Tom happy, 10 Major Tom crouched, 99 everyone.
     fn draw_studio(&self, gl: &glow::Context, size: (u32, u32), k: usize, yaw: f32) {
         if k == 99 {
             return self.draw_studio_all(gl, size, yaw);
         }
-        let stale = k < 8 && self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
+        let stale = k < 9 && self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
         if stale {
             let mesh = match k {
                 0 => scenery::build_figure([0.30, 0.55, 0.83]),
@@ -558,7 +558,7 @@ impl Renderer {
             *self.lineup_floor.borrow_mut() = Some(self.upload_static(gl, &f).ok().flatten());
         }
         let aspect = size.0 as f32 / size.1.max(1) as f32;
-        let (target, dist) = if k >= 8 { (Vec3::new(0.0, 15.0, 0.0), 230.0) } else { (Vec3::new(0.0, 33.0, 0.0), 170.0) };
+        let (target, dist) = if k >= 9 { (Vec3::new(0.0, 15.0, 0.0), 230.0) } else { (Vec3::new(0.0, 33.0, 0.0), 170.0) };
         let eye = target + Vec3::new(yaw.sin() * dist, 6.0, yaw.cos() * dist);
         let vp = glam::camera::rh::proj::opengl::perspective(26f32.to_radians(), aspect.max(0.1), 1.0, 3000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         unsafe {
@@ -578,9 +578,9 @@ impl Renderer {
                 gl.bind_vertex_array(Some(floor.vao));
                 gl.draw_arrays(glow::TRIANGLES, 0, floor.count);
             }
-            if k >= 8 {
-                // the cat sits facing +x: turn him to face the camera. 8 is the happy pose, 9 the provoked crouch (the tail caught mid-twitch)
-                self.draw_tom(gl, Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2), k == 9, 0.55, 0.0, false, k == 9);
+            if k >= 9 {
+                // the cat sits facing +x: turn him to face the camera. 9 is the happy pose, 10 the provoked crouch (the tail caught mid-twitch)
+                self.draw_tom(gl, Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2), k == 10, 0.55, 0.0, false, k == 10);
             } else if let Some((_, Some(mesh))) = self.lineup_mesh.borrow().as_ref() {
                 gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
                 gl.bind_vertex_array(Some(mesh.vao));
@@ -590,10 +590,10 @@ impl Renderer {
         }
     }
 
-    /// Everyone in a row on the plain stage: Frank, the seven reps in wall-ad order, Major Tom.
+    /// Everyone in a row on the plain stage: Frank, the eight reps in wall-ad order, Major Tom.
     fn draw_studio_all(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
         if self.lineup_all.borrow().is_empty() {
-            let meshes: Vec<scenery::Mesh> = std::iter::once(scenery::build_figure([0.30, 0.55, 0.83])).chain((0..7).map(crate::reps::build_rep)).collect();
+            let meshes: Vec<scenery::Mesh> = std::iter::once(scenery::build_figure([0.30, 0.55, 0.83])).chain((0..8).map(crate::reps::build_rep)).collect();
             *self.lineup_all.borrow_mut() = meshes.iter().map(|m| self.upload_static(gl, m).ok().flatten()).collect();
         }
         if self.lineup_floor.borrow().is_none() {
@@ -625,13 +625,13 @@ impl Renderer {
             }
             for (i, mesh) in self.lineup_all.borrow().iter().enumerate() {
                 let Some(mesh) = mesh else { continue };
-                let x = (i as f32 - 4.0) * 42.0;
+                let x = (i as f32 - 4.5) * 42.0;
                 gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::from_translation(Vec3::new(x, 0.0, 0.0)).to_cols_array());
                 gl.bind_vertex_array(Some(mesh.vao));
                 gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
             }
             // the cat, turned to face the camera
-            self.draw_tom(gl, Mat4::from_translation(Vec3::new(4.0 * 42.0, 0.0, 0.0)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2), false, 0.55, 0.0, false, false);
+            self.draw_tom(gl, Mat4::from_translation(Vec3::new(4.5 * 42.0, 0.0, 0.0)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2), false, 0.55, 0.0, false, false);
             gl.bind_vertex_array(Some(self.vao));
         }
     }
@@ -920,7 +920,7 @@ impl Renderer {
         self.look.set((theme, room));
     }
 
-    pub fn set_shelves(&self, levels: Option<[f32; 7]>) {
+    pub fn set_shelves(&self, levels: Option<[f32; 8]>) {
         self.shelves.set(levels);
     }
 
