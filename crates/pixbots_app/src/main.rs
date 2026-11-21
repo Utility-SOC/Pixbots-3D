@@ -99,7 +99,7 @@ struct Args {
     /// Packet-driven weapons: every weapon mount fires the shot its energy makes (damage, element), holding fire sends weak shots while a charge meter
     /// fills, a full meter sends a full-damage shot; enemies fight the same way. Without it the four hand-made weapons are used.
     packets: bool,
-    /// Debug: draw one character full-length at the player's spot (0 Frank, 1 to 7 the makers' reps in wall-ad order, 8 Major Tom) for screenshots.
+    /// Debug: draw one character full-length at the player's spot (0 Frank, 1 to 7 the makers' reps in wall-ad order, 8 Major Tom, 9 Tom provoked, `all` for everyone in a row) for screenshots.
     lineup: Option<usize>,
     /// No sound (a screenshot or a benchmark run is always silent).
     mute: bool,
@@ -166,7 +166,7 @@ fn parse_args() -> Args {
             "--auto-waves" => a.auto_waves = true,
             "--packets" => a.packets = true,
             "--mute" => a.mute = true,
-            "--lineup" => a.lineup = it.next().and_then(|v| v.parse().ok()),
+            "--lineup" => a.lineup = it.next().and_then(|v| if v == "all" { Some(99) } else { v.parse().ok() }),
             "--warroom-tab" => {
                 a.warroom_tab = it.next().and_then(|v| v.parse::<usize>().ok()).map(|t| t.clamp(1, 3) - 1);
                 a.learn = true;

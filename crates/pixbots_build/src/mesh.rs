@@ -688,6 +688,28 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
                     add(&mut placed, &mut occupied, ACCENT, [c[0] + out, c[1] + 1, c[2]]);
                 }
             }
+            if style.pauldron >= 3 {
+                // knightly: a second tier over the flange, and a rim cube beyond it
+                for c in &top {
+                    add(&mut placed, &mut occupied, ACCENT, [c[0] + out, c[1] + 2, c[2]]);
+                    add(&mut placed, &mut occupied, ACCENT, [c[0] + out * 2, c[1] + 1, c[2]]);
+                }
+            }
+        }
+        if part.slot == BodySlot::LeftArm && style.shield {
+            // a heater shield outboard of the upper arm: free armour inside, an accent rim and boss. Face-connected to the arm's outer column.
+            let (xlo, ylo, yhi) = (placed[i].iter().map(|(_, c)| c[0]).min().unwrap_or(0), placed[i].iter().map(|(_, c)| c[1]).min().unwrap_or(0), placed[i].iter().map(|(_, c)| c[1]).max().unwrap_or(0));
+            let (zlo, zhi) = (placed[i].iter().map(|(_, c)| c[2]).min().unwrap_or(0), placed[i].iter().map(|(_, c)| c[2]).max().unwrap_or(0));
+            let (y0, y1, z0, z1) = ((yhi - 3).max(ylo), yhi, zlo - 1, zhi + 1);
+            let x = xlo - 1;
+            for y in y0..=y1 {
+                for z in z0..=z1 {
+                    let rim = y == y0 || y == y1 || z == z0 || z == z1;
+                    let boss = y == (y0 + y1) / 2 && z == (z0 + z1) / 2;
+                    let tag = if rim || boss { ACCENT } else { HexCoord::new(i32::MAX, i32::MAX) };
+                    add(&mut placed, &mut occupied, tag, [x, y, z]);
+                }
+            }
         }
         if part.slot == BodySlot::Head && style.head != crate::chassis::HeadKind::Plain {
             use crate::chassis::HeadKind;
@@ -726,6 +748,18 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
                                 add(&mut placed, &mut occupied, HexCoord::new(i32::MAX, i32::MAX), [xhi + 1, c[1], c[2]]);
                             }
                         }
+                    }
+                    HeadKind::Helm => {
+                        let (zlo, zhi) = (real.iter().map(|c| c[2]).min().unwrap_or(0), real.iter().map(|c| c[2]).max().unwrap_or(0));
+                        for c in &top {
+                            add(&mut placed, &mut occupied, HexCoord::new(i32::MAX, i32::MAX), [c[0], ytop + 1, c[2]]); // the cap over the head
+                        }
+                        for z in zlo..=zhi {
+                            add(&mut placed, &mut occupied, ACCENT, [t0[0], ytop + 2, z]); // the crest, brow to nape
+                        }
+                        add(&mut placed, &mut occupied, ACCENT, [t0[0], ytop + 3, zhi]); // the plume rises at the back and curls over
+                        add(&mut placed, &mut occupied, ACCENT, [t0[0], ytop + 4, zhi]);
+                        add(&mut placed, &mut occupied, ACCENT, [t0[0], ytop + 4, zhi + 1]);
                     }
                     HeadKind::Plain => {}
                 }
