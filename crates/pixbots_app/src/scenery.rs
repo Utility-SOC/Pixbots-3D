@@ -903,33 +903,32 @@ fn shelving_small(out: &mut Mesh, len: f32, seed: i32) {
     }
 }
 
-/// A toy-brick person: legs and feet, a torso in `shirt` with a pale apron, arms, a plain blocky head with eyes, and a mug in one hand.
-/// 44 units tall, standing on y = 0, facing +Z.
-pub fn build_figure(shirt: V3) -> Mesh {
+/// A figure in a protective suit: a rectangular diving bell in `suit` colour with a big front window, two glowing eyes behind the glass,
+/// stubby feet, side clamps, a roof lamp and a hose. Few boxes, no person details; the charm is in how it hops and hums (renderer).
+/// About 42 units tall, standing on y = 0, facing +Z.
+pub fn build_figure(suit: V3) -> Mesh {
     let mut m = Mesh::new();
     m.place([0.0; 3], 0.0);
-    let dark = [0.20, 0.22, 0.30];
-    let skin = [0.95, 0.80, 0.30];
+    let dark = [0.17, 0.19, 0.25];
+    let trim = scale(suit, 0.72);
     for sx in [-1.0f32, 1.0] {
-        m.cuboid([sx * 4.2, 7.0, 0.0], [6.0, 14.0, 6.5], dark); // legs
-        m.cuboid([sx * 4.2, 1.5, 1.6], [7.0, 3.0, 9.5], scale(dark, 0.7)); // feet
-        m.cuboid([sx * 11.0, 23.0, 0.0], [4.6, 15.0, 4.6], shirt); // arms
-        m.cuboid([sx * 11.0, 14.2, 0.6], [5.0, 3.6, 5.0], skin); // hands
+        m.cuboid([sx * 5.5, 2.0, 1.5], [7.0, 4.0, 11.0], dark); // stubby feet
+        m.cuboid([sx * 11.8, 20.0, 0.0], [3.0, 9.0, 9.0], trim); // side clamps
     }
-    m.cuboid([0.0, 24.0, 0.0], [17.0, 17.0, 10.0], shirt); // torso
-    m.cuboid([0.0, 21.0, 5.2], [13.0, 14.0, 0.6], [0.93, 0.92, 0.88]); // apron
-    m.cuboid([0.0, 28.0, 5.4], [5.0, 3.0, 0.5], [0.85, 0.2, 0.2]); // a name patch
-    m.cuboid([0.0, 33.8, 0.0], [5.0, 2.4, 5.0], skin); // neck
-    m.cuboid([0.0, 39.8, 0.0], [12.0, 11.0, 11.0], skin); // head
+    m.cuboid([0.0, 21.0, 0.0], [21.0, 34.0, 15.0], suit); // the bell
+    m.cuboid([0.0, 5.5, 0.0], [22.4, 3.0, 16.4], trim); // base band
+    m.cuboid([0.0, 36.0, 0.0], [22.4, 2.6, 16.4], trim); // shoulder band
+    m.cuboid([0.0, 28.0, 7.6], [15.0, 11.0, 1.0], dark); // window frame
+    m.cuboid([0.0, 28.0, 8.2], [13.0, 9.0, 0.6], [0.52, 0.72, 0.84]); // glass
     for sx in [-1.0f32, 1.0] {
-        m.cuboid([sx * 2.8, 41.0, 5.6], [1.9, 2.4, 0.5], [0.08, 0.08, 0.10]); // eyes
-        m.cuboid([sx * 4.4, 42.8, 5.6], [3.4, 0.7, 0.5], [0.35, 0.22, 0.10]); // brows
+        m.cuboid([sx * 2.6, 28.4, 8.7], [2.0, 3.2, 0.5], [0.08, 0.10, 0.16]); // eyes behind the glass
     }
-    m.cuboid([0.0, 36.8, 5.6], [5.0, 1.0, 0.5], [0.45, 0.14, 0.12]); // mouth
-    m.cuboid([0.0, 36.4, 5.5], [8.0, 1.2, 0.6], [0.30, 0.20, 0.12]); // moustache
-    // a mug in the right hand
-    m.cuboid([11.6, 17.4, 4.6], [4.4, 5.0, 4.4], [0.95, 0.95, 0.92]);
-    m.cuboid([11.6, 19.9, 4.6], [3.4, 0.6, 3.4], [0.30, 0.18, 0.10]);
+    m.cuboid([-4.6, 31.6, 8.7], [3.0, 0.8, 0.5], [0.85, 0.92, 0.97]); // a glint on the glass
+    m.cuboid([0.0, 15.0, 7.8], [9.0, 5.0, 0.5], [0.93, 0.92, 0.88]); // name plate
+    m.cuboid([0.0, 15.0, 8.1], [6.0, 0.8, 0.4], [0.85, 0.2, 0.2]);
+    m.cuboid([0.0, 39.6, 0.0], [3.0, 4.0, 3.0], dark); // lamp stem
+    m.cuboid([0.0, 42.4, 0.0], [5.0, 2.4, 5.0], [1.0, 0.85, 0.40]); // lamp
+    m.cuboid([6.5, 26.0, -9.0], [3.0, 20.0, 3.0], dark); // hose down the back
     m
 }
 
