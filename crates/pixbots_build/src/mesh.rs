@@ -985,7 +985,30 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
         let joints = if part.slot.is_leg() { shared.map(|(j, _)| j) } else { None };
         out.push(PartMesh { slot: part.slot, verts, joints });
     }
+    // A maker's body kit: smooth decorative pieces fitted to the intact bot and appended to each slot's mesh (so they ride its animation).
+    if let Some(kit) = style.kit.and_then(crate::kit::by_id) {
+        if let Some(ctx) = kit_ctx(build, &intact, ymin, shared.map(|(j, _)| j)) {
+            crate::kit::apply(&mut out, &kit, &ctx);
+        }
+    }
     out
+}
+
+/// Measure the bot for a body kit: the bounds of each part and the leg joints.
+fn kit_ctx(build: &Build, placed: &[Vec<(HexCoord, Cell)>], ymin: i32, joints: Option<LegJoints>) -> Option<crate::kit::KitCtx> {
+    let of = |slot: BodySlot| -> Option<crate::kit::Bounds> {
+        let i = build.parts.iter().position(|p| p.slot == slot)?;
+        let cells: Vec<Cell> = placed[i].iter().map(|(_, c)| *c).collect();
+        crate::kit::bounds_of(&cells, ymin)
+    };
+    let torso = of(BodySlot::Torso)?;
+    let (lleg, rleg) = (of(BodySlot::LeftLeg), of(BodySlot::RightLeg));
+    let leg_top = lleg.or(rleg).map_or(torso.lo[1], |l| l.hi[1]);
+    let (ankle, knee, hip) = match joints {
+        Some(j) => (j.ankle, j.knee, j.hip),
+        None => (leg_top / 6.0, leg_top / 2.0, leg_top),
+    };
+    Some(crate::kit::KitCtx { torso, head: of(BodySlot::Head), larm: of(BodySlot::LeftArm), rarm: of(BodySlot::RightArm), lleg, rleg, pack: of(BodySlot::Backpack), ankle, knee, hip })
 }
 
 /// The face on the front of the head, reflecting the cockpit inside: a dark glass visor with two glowing eyes. Every bot's head gets one.
