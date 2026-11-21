@@ -937,7 +937,10 @@ impl World {
             let p0 = sh.pos;
             let p1 = [p0[0] + sh.vel[0] * DT, p0[1] + sh.vel[1] * DT, p0[2] + sh.vel[2] * DT];
             self.shots[k].ttl -= DT;
-            let env_t = env_hit(p0, p1, &self.pillars);
+            let env_t = match (env_hit(p0, p1, &self.pillars), self.table_wall_hit(p0, p1)) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            };
             // earliest hit on a living enemy bot's cubes
             let mut body_hit: Option<(usize, usize, f32)> = None; // (mech, cube, t)
             let team = self.mechs.get(sh.owner as usize).map(|m| m.team).unwrap_or(0);
@@ -1239,6 +1242,23 @@ impl World {
 
     pub fn snapshot(&self) -> Snapshot {
         Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32) }
+    }
+
+    /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
+    fn table_wall_hit(&self, p0: [f32; 3], p1: [f32; 3]) -> Option<f32> {
+        if self.layout.contains(p1[0], p1[2]) || p0[1].min(p1[1]) > crate::map::TABLE_WALL_HEIGHT {
+            return None;
+        }
+        let (mut lo, mut hi) = (0.0f32, 1.0f32);
+        for _ in 0..8 {
+            let mid = (lo + hi) * 0.5;
+            if self.layout.contains(p0[0] + (p1[0] - p0[0]) * mid, p0[2] + (p1[2] - p0[2]) * mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        Some(hi)
     }
 
     /// Hash of every piece of sim state (stable order).
@@ -1842,6 +1862,32 @@ mod tests {
             }
         }
         assert!(worst_ms < 3.0, "a tick averaged {worst_ms:.2} ms in the worst soak");
+    }
+
+    #[test]
+    fn shots_stop_at_the_table_wall_and_bots_cannot_leave_even_by_jumping() {
+        let mut w = World::new(1, 1);
+        let edge = w.layout.half_extents()[0];
+        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, 20.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0 });
+        let mut seq = 0;
+        for _ in 0..30 {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        }
+        assert!(w.shots.is_empty(), "a low shot is stopped by the wall at the edge");
+        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0 });
+        for _ in 0..5 {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        }
+        assert!(!w.shots.is_empty() || w.impacts.is_empty(), "a shot above the wall is not stopped by it");
+        // run at the edge with full jumpjets: the bot stays on the table
+        w.mechs[0].pos = [edge - 20.0, 0.0, 0.0];
+        for _ in 0..300 {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, throttle: 127, strafe: 127, buttons: crate::command::BTN_JUMPJET, ..Default::default() }]);
+            assert!(w.layout.contains(w.mechs[0].pos[0], w.mechs[0].pos[2]), "left the table at tick {seq}");
+        }
     }
 
     #[test]

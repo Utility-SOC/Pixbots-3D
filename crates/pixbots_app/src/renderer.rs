@@ -1058,6 +1058,14 @@ impl Renderer {
                 )
             }
         };
+        // The shop rooms put a wall round the table: a camera below the wall's top that would end up outside the table is held at the edge.
+        let eye = if matches!(self.look.get().1, Room::Shop | Room::Corner) && !matches!(view_mode, View::Cutscene | View::Garage { .. }) && eye.y < pixbots_sim::map::TABLE_WALL_HEIGHT + 2.0 && !snap.map.contains(eye.x, eye.z) {
+            let c = snap.map.clamp(eye.x, eye.z);
+            let inward = Vec3::new(pos.x - c[0], 0.0, pos.z - c[1]).normalize_or_zero() * 4.0;
+            Vec3::new(c[0] + inward.x, eye.y, c[1] + inward.z)
+        } else {
+            eye
+        };
         let view = glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         let proj = glam::camera::rh::proj::opengl::perspective(MAIN_FOV.to_radians(), aspect.max(0.1), 1.0, far);
         let vp = proj * view;
