@@ -27,7 +27,14 @@ Colossus pieces (the coiled dragon: body, neck, head, tail curl) are several pie
 | wetland | Swamp, Islands | barricade, boulder, crate stack, fuel tank, mangrove knot, mud patch, reed bed, scarab pillar, shallow water |
 | forest | Dense Forest, Mountains, Hydrothermal Park | barricade, boulder, crate stack, geyser vent, great tree, haystack, mud patch, reed bed, scarab pillar, thorn hedge, thorn thicket |
 | cavern | Caves, Crypt | barricade, boulder, crystal cluster, lava pool, rubble field, sandbag wall, scarab pillar, stalagmite |
-| hyper | Dreamscape and the Hyper twins | barricade, crystal cluster, data monolith, energy pylon, floating arch, fuel tank, jersey barrier, oil pool, rubble field, scarab pillar |
+| hyper | Dreamscape and the Hyper twins of every map | barricade, crystal cluster, data monolith, energy pylon, floating arch, fuel tank, jersey barrier, oil pool, rubble field, scarab pillar |
+| city | Urban grown up: skyscrapers, bombed blocks | barricade, billboard tower, bombed-out block, container stack, fuel tank, jersey barrier, oil pool, rubble field, sandbag wall, scarab pillar, skyscraper, twin tower |
+| fort | fortifications from mission walls and star forts to a modern base | bunker, crate stack, fuel tank, hangar, jersey barrier, mission wall, radar dome, ringed earthwork, rubble field, sandbag wall, scarab pillar, star bastion, trench |
+| canyon | Zion-style mesas, hoodoos and arches | barricade, boulder, broken column, crate stack, hoodoo, mesa, rock arch, rubble field, sand drift, sandbag wall, scarab pillar |
+| wizard | fantasy: wizard towers and standing stones | barricade, cathedral spire, crystal cluster, graveyard, magic circle, scarab pillar, standing stones, thorn hedge, wizard's tower |
+| megacity | Blade Runner style: a giant lit pyramid and ad towers | ad tower, barricade, crystal cluster, cyberpunk pyramid, data monolith, energy pylon, fuel tank, jersey barrier, oil pool, rubble field, scarab pillar, skyscraper |
+| crash | crashed spaceships and naval hulls | barricade, boulder, crashed spaceship, crate stack, crater, fuel tank, rubble field, scorched scar, vehicle wreck, wrecked naval hull |
+| aftermath | a battlefield just after the fight: wrecks, craters, burning hulks | boulder, burning wreck, container stack, crashed spaceship, crate stack, crater, fuel tank, rubble field, sandbag wall, vehicle wreck, wrecked naval hull |
 
 ## Catalogue
 
@@ -70,6 +77,31 @@ Colossus pieces (the coiled dragon: body, neck, head, tail curl) are several pie
 | 90 | energy pylon | blocker | 5.0, 30.0, 5.0 | - |
 | 91 | data monolith | blocker | 7.0, 26.0, 4.0 | - |
 | 92 | floating arch | blocker | 14.0, 24.0, 5.0 | - |
+| 110 | skyscraper | blocker | 14.0, 70.0, 14.0 | - |
+| 111 | twin tower | blocker | 22.0, 90.0, 12.0 | - |
+| 112 | bombed-out block | destructible | 22.0, 26.0, 16.0 | 200.0 hit points |
+| 113 | billboard tower | blocker | 10.0, 40.0, 4.0 | - |
+| 120 | mission wall | blocker | 34.0, 9.0, 4.0 | - |
+| 121 | star bastion | blocker | 22.0, 12.0, 22.0 | - |
+| 122 | trench | cover | 30.0, 2.0, 5.0 | - |
+| 123 | bunker | blocker | 16.0, 8.0, 12.0 | - |
+| 124 | radar dome | blocker | 10.0, 20.0, 10.0 | - |
+| 125 | hangar | blocker | 32.0, 14.0, 22.0 | - |
+| 126 | ringed earthwork | rough | 40.0, 3.0, 40.0 | speed x0.8 |
+| 130 | mesa | blocker | 44.0, 42.0, 32.0 | - |
+| 131 | hoodoo | blocker | 6.0, 32.0, 6.0 | - |
+| 132 | rock arch | blocker | 22.0, 26.0, 6.0 | - |
+| 140 | wizard's tower | blocker | 10.0, 50.0, 10.0 | - |
+| 141 | magic circle | hazard | 16.0, 0.5, 16.0 | 3.0 damage/s |
+| 142 | standing stones | blocker | 10.0, 10.0, 10.0 | - |
+| 150 | cyberpunk pyramid | blocker | 80.0, 100.0, 80.0 | - |
+| 151 | ad tower | blocker | 9.0, 48.0, 9.0 | - |
+| 160 | crashed spaceship | blocker | 52.0, 18.0, 20.0 | - |
+| 161 | scorched scar | rough | 70.0, 0.5, 10.0 | speed x0.75 |
+| 162 | wrecked naval hull | blocker | 60.0, 20.0, 14.0 | - |
+| 163 | crater | rough | 16.0, 0.5, 16.0 | speed x0.7 |
+| 164 | burning wreck | hazard | 8.0, 4.0, 5.0 | 6.0 damage/s |
+| 165 | vehicle wreck | cover | 8.0, 4.0, 5.0 | - |
 | 100 | dragon body | blocker | 30.0, 12.0, 10.0 | - |
 | 101 | dragon neck | blocker | 7.0, 26.0, 7.0 | - |
 | 102 | dragon head | blocker | 10.0, 10.0, 12.0 | - |
