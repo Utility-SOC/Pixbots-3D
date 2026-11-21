@@ -1,0 +1,784 @@
+//! Energy flow for the garage: describes every tile of a build to G's packet simulation (`pixbots_core::hexgrid_sim`, the same engine G uses),
+//! runs it part by part in G's order (torso, then head and backpack and their returns, then the limbs), and reports what each hex carried and
+//! where the energy ended up (weapon mounts, banks, mobility, links). Pure: no GL, no clock, deterministic.
+//!
+//! This is the port of `RustGridSim._describe_tile` and `MechGridSim._simulate_energy_flow` with the stat defaults from G's `tiles/*/stats.json`.
+//! Tiles G simulates with state across waves (remnants, magnetic power, banked shield energy) start from empty state each run, which is exactly what
+//! the garage shows: one volley of energy through a fresh grid.
+//!
+//! The flow does not drive the 3D game's weapons yet (they are still the four hand-made ones); it is the editor's feedback, and the data the
+//! packet-to-shot step will read.
+
+use crate::model::{BodySlot, Build, Part, Tile};
+use pixbots_core::hexgrid_sim::{self as hs, Packet, TileDesc, TileState, LOOP_ENTRY_STEPS, SYN_COUNT};
+use std::collections::HashMap;
+
+/// G's synergy (element) names, in its numbering.
+pub const SYN_NAMES: [&str; SYN_COUNT] = ["raw", "fire", "ice", "lightning", "vortex", "poison", "explosion", "kinetic", "pierce", "vampiric"];
+pub const SYN_KINETIC: u8 = 7;
+
+/// G's `HexTile.TileCategory`: 0 conduit, 1 processor, 2 storage, 3 router, 4 converter, 5 output, 6 special.
+pub fn category_of(tile_type: &str) -> u8 {
+    match tile_type {
+        "Directional Conduit" | "Reflector" | "Structural Strut" => 0,
+        "Amplifier" | "Elemental Infuser" | "Catalyst" | "Resonator" | "Filter" | "Prime Circuit" | "Accumulator" | "Magnet" => 1,
+        "Shield Generator" | "Anchor" | "Buffer Cell" | "Heal Beacon" | "Drone Bay" | "Cloak Generator" | "Jammer Module" => 2,
+        "Splitter" | "Energy Intake" | "Accessory Return" | "Torso Return" | "Component Link" => 3,
+        "Core Reactor" | "Microcore" => 4,
+        "Weapon Mount" | "Missile Rack" | "Lance Mount" | "Orbiting Array" | "Chopper" => 5,
+        t if t.ends_with("Link") => 3,
+        _ => 6,
+    }
+}
+
+pub fn is_link(tile_type: &str) -> bool {
+    tile_type.ends_with("Link") || matches!(tile_type, "Accessory Return" | "Torso Return" | "Energy Intake")
+}
+
+pub fn is_reactor(tile_type: &str) -> bool {
+    matches!(tile_type, "Core Reactor" | "Microcore")
+}
+
+/// How many output faces a tile may have at a rarity (0 for tiles without a face choice).
+pub fn max_faces(tile_type: &str, rarity: u8) -> usize {
+    let r = rarity.min(4) as usize;
+    match tile_type {
+        "Core Reactor" => [1, 1, 2, 6, 6][r],
+        "Microcore" => [2, 2, 3, 4, 6][r],
+        "Splitter" => [2, 2, 3, 5, 6][r],
+        "Accessory Return" | "Energy Intake" => 3,
+        _ => 0,
+    }
+}
+
+/// Does the tile take a rotation (G's `rotation_steps`)?
+pub fn takes_rotation(tile_type: &str) -> bool {
+    matches!(tile_type, "Reflector" | "Directional Conduit")
+}
+
+/// Does the tile have an element setting, and what is it called?
+pub fn element_label(tile_type: &str) -> Option<&'static str> {
+    match tile_type {
+        "Core Reactor" | "Microcore" => Some("output element"),
+        "Elemental Infuser" | "Prime Circuit" => Some("infuses"),
+        "Catalyst" => Some("converts to"),
+        "Filter" => Some("lets through"),
+        _ => None,
+    }
+}
+
+/// Give a freshly made tile G's defaults for its type (faces, element).
+pub fn apply_defaults(t: &mut Tile) {
+    let n = max_faces(&t.tile_type, t.rarity);
+    t.faces = match t.tile_type.as_str() {
+        "Core Reactor" | "Microcore" | "Accessory Return" | "Energy Intake" => vec![0],
+        "Splitter" => vec![1, 5],
+        _ => Vec::new(),
+    };
+    t.faces.truncate(n.max(1).min(t.faces.len()));
+    t.syn = match t.tile_type.as_str() {
+        "Core Reactor" | "Microcore" => Some(SYN_KINETIC),
+        "Elemental Infuser" | "Prime Circuit" | "Catalyst" => Some(1),
+        "Filter" => Some(1),
+        _ => None,
+    };
+}
+
+/// Power a reactor makes per face at a rarity (G's `power_output_by_rarity`).
+pub fn reactor_power(tile_type: &str, rarity: u8) -> f64 {
+    let r = rarity.min(4) as usize;
+    if tile_type == "Microcore" {
+        [50.0, 75.0, 120.0, 200.0, 320.0][r]
+    } else {
+        [10.0, 14.0, 20.0, 35.0, 55.0][r]
+    }
+}
+
+/// G's `HexTile._get_power_multiplier`: rarity and level scaling.
+pub fn power_multiplier(rarity: u8, level: u8) -> f64 {
+    let base = [1.0, 1.2, 1.5, 3.0, 5.0][rarity.min(4) as usize];
+    base * (1.0 + (level.max(1) as f64 - 1.0) * 0.1)
+}
+
+/// How a tile ends up in the simulation: exactly described, or an approximation (a pass-through stand-in) with the reason.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Fidelity {
+    Exact,
+    /// G has this tile but its energy rules are not ported yet (or it carries none); it passes energy through here.
+    PassThrough,
+}
+
+/// A tile description with the defaults G's gdext bridge (`rust_ext/src/hexgrid_sim.rs`, `get_f_or`) applies to every field a tile does not set.
+/// `TileDesc::default()` is all zeros, which is not the same: a zero `pre_amp` or `amp_mult` multiplies a packet to nothing.
+fn blank_desc(rarity: i64) -> TileDesc {
+    TileDesc {
+        rarity,
+        amp_mult: 1.0,
+        pre_amp: 1.0,
+        post_amp: 1.0,
+        store_coef: 1.0,
+        magnet_lightning_mult: 1.5,
+        actuator_kin_mult: 1.5,
+        actuator_ltg_mult: 2.0,
+        shield_mult: 1.0,
+        acc_charge_div: 1.0,
+        acc_damage: 1.0,
+        acc_quality: 1.0,
+        res_baseline_mult: 1.0,
+        range_mult_stamp: 1.0,
+        sync_dropoff: [3; 3],
+        ..TileDesc::default()
+    }
+}
+
+pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
+    let rarity = t.rarity.min(4) as i64;
+    let mult = power_multiplier(t.rarity, t.level);
+    let mut d = blank_desc(rarity);
+    let faces: Vec<i64> = t.faces.iter().map(|f| (*f % 6) as i64).collect();
+    let syn = t.syn.unwrap_or(1).min(9) as usize;
+    let mythic = t.rarity >= 4;
+    let mut fid = Fidelity::Exact;
+    match t.tile_type.as_str() {
+        "Amplifier" => {
+            d.kind = 1;
+            d.amp_mult = 1.2 * mult;
+        }
+        "Splitter" => {
+            d.kind = 2;
+            d.weights = vec![1.0; faces.len()];
+            d.faces = faces;
+        }
+        "Reflector" => {
+            d.kind = 3;
+            d.rotation = t.rotation as i64;
+        }
+        "Directional Conduit" => {
+            d.kind = 4;
+            d.rotation = t.rotation as i64;
+        }
+        "Elemental Infuser" => {
+            d.kind = 5;
+            d.infuse_syn = syn;
+            d.conv_rate = (0.4 + t.rarity as f64 * 0.15 + (t.level.max(1) as f64 - 1.0) * 0.05).min(1.0);
+            d.infuse_amount = 2.0 * (1.0 + t.rarity as f64 * 0.5) * (1.0 + (t.level.max(1) as f64 - 1.0) * 0.1);
+        }
+        "Catalyst" => {
+            d.kind = 6;
+            d.catalyst_target = syn;
+            d.catalyst_mult = 1.5 * mult;
+        }
+        "Core Reactor" | "Microcore" => {
+            d.kind = 7;
+            d.faces = faces;
+        }
+        "Weapon Mount" | "Missile Rack" => d.kind = 8,
+        "Accessory Return" | "Energy Intake" => {
+            d.kind = 10;
+            d.faces = faces;
+        }
+        "Heal Beacon" | "Stun Guard" | "Shock Guard" | "Freeze Guard" | "Remediation Matrix" | "Jammer Module" | "Cloak Generator" => {
+            d.kind = 11;
+            d.store_coef = 1.0 + t.rarity as f64 * 0.5;
+        }
+        "Drone Bay" => {
+            d.kind = 11;
+            d.store_coef = 1.0;
+        }
+        "Filter" => {
+            d.kind = 12;
+            d.filter_allowed = syn;
+            d.filter_raw_return = 0.5;
+        }
+        "Magnet" => {
+            d.kind = 13;
+            d.magnet_lightning_mult = 1.5;
+        }
+        "Shield Generator" => {
+            d.kind = 16;
+            d.shield_mult = [1.1, 1.5, 2.5, 5.0, 10.0][t.rarity.min(4) as usize];
+        }
+        "Anchor" => {
+            d.kind = 16;
+            d.shield_mult = 1.0;
+        }
+        "Resonator" if !mythic => {
+            d.kind = 18;
+            d.res_baseline_mult = 1.0 + 0.15 * mult;
+            d.res_remnant_boost = 1.3 * mult;
+        }
+        "Prime Circuit" => {
+            d.kind = 20;
+            d.amp_mult = 1.2 * mult;
+            d.infuse_syn = syn;
+            d.conv_rate = (0.4 + t.rarity as f64 * 0.15 + (t.level.max(1) as f64 - 1.0) * 0.05).min(1.0);
+            d.infuse_amount = 2.0 * (1.0 + t.rarity as f64 * 0.5) * (1.0 + (t.level.max(1) as f64 - 1.0) * 0.1);
+            d.res_baseline_mult = 1.0 + 0.15 * mult;
+            d.res_remnant_boost = 1.3 * mult;
+        }
+        "Maneuvering Thruster" => d.kind = 22,
+        "Jumpjet" => d.kind = 14,
+        "Actuator" => {
+            d.kind = 15;
+            d.actuator_base_mult = 0.5;
+            d.actuator_kin_mult = 1.5;
+            d.actuator_ltg_mult = 2.0;
+        }
+        "Structural Strut" | "Sensor Array" | "Mobility Core" => d.kind = 0,
+        name if is_link(name) => {
+            if t.target_slot.is_some() {
+                d.kind = 9;
+            } else {
+                d.kind = 10;
+                d.faces = if faces.is_empty() { vec![0] } else { faces };
+            }
+        }
+        _ => {
+            // Resonator at Mythic, Accumulator, Lance Mount, Orbiting Array and the armour and special tiles: their energy rules are not ported
+            // (G falls back to its slow path for them too). They pass energy through so the rest of the grid still reads sensibly.
+            d.kind = 0;
+            fid = Fidelity::PassThrough;
+        }
+    }
+    (d, fid)
+}
+
+/// Where a captured packet ended up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputKind {
+    Weapon,
+    Store,
+    Mobility,
+    /// Handed to another body part through a link.
+    Link(BodySlot),
+}
+
+#[derive(Clone, Debug)]
+pub struct Output {
+    pub part: BodySlot,
+    pub tile: String,
+    pub coord: (i32, i32),
+    pub kind: OutputKind,
+    pub magnitude: f64,
+    pub syn: [f64; SYN_COUNT],
+}
+
+impl Output {
+    /// The element that carries the most of this output (`None` if the packet is plain RAW).
+    pub fn dominant(&self) -> Option<u8> {
+        let (mut best, mut at) = (0.0, None);
+        for (i, v) in self.syn.iter().enumerate() {
+            if *v > best + 1e-9 {
+                best = *v;
+                at = Some(i as u8);
+            }
+        }
+        at
+    }
+}
+
+/// What one hex carried during the run (a hex is a tile's anchor cell; empty plates carry nothing).
+#[derive(Clone, Debug, Default)]
+pub struct CellFlow {
+    pub coord: (i32, i32),
+    pub visits: f64,
+    pub energy: f64,
+    pub syn: [f64; SYN_COUNT],
+    /// Entered through one face on at least `LOOP_ENTRY_STEPS` different steps: energy is recirculating here.
+    pub looping: bool,
+    /// More energy tried to enter than a non-Mythic tile can carry (the excess bounced back).
+    pub overload: bool,
+    /// Rules not ported for this tile; it passed energy through.
+    pub stand_in: bool,
+}
+
+impl CellFlow {
+    pub fn dominant(&self) -> Option<u8> {
+        let (mut best, mut at) = (0.0, None);
+        for (i, v) in self.syn.iter().enumerate() {
+            if *v > best + 1e-9 {
+                best = *v;
+                at = Some(i as u8);
+            }
+        }
+        at
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PartFlow {
+    pub slot: Option<BodySlot>,
+    pub cells: Vec<CellFlow>,
+    /// Energy the reactors made in this part.
+    pub generated: f64,
+    pub steps: i64,
+    /// The run hit G's step cap with packets still moving (a loop that never settles).
+    pub saturated: bool,
+}
+
+impl PartFlow {
+    pub fn cell(&self, coord: (i32, i32)) -> Option<&CellFlow> {
+        self.cells.iter().find(|c| c.coord == coord)
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct BuildFlow {
+    pub parts: Vec<PartFlow>,
+    pub outputs: Vec<Output>,
+    pub generated: f64,
+}
+
+impl BuildFlow {
+    pub fn part(&self, slot: BodySlot) -> Option<&PartFlow> {
+        self.parts.iter().find(|p| p.slot == Some(slot))
+    }
+    pub fn delivered(&self, kind: OutputKind) -> f64 {
+        self.outputs.iter().filter(|o| std::mem::discriminant(&o.kind) == std::mem::discriminant(&kind)).map(|o| o.magnitude).sum()
+    }
+    /// Energy that was made but never reached a weapon, bank or mobility tile (decay in empty hexes, culled loops, tiles with no way out).
+    pub fn lost(&self) -> f64 {
+        let landed: f64 = self.outputs.iter().filter(|o| !matches!(o.kind, OutputKind::Link(_))).map(|o| o.magnitude).sum();
+        (self.generated - landed).max(0.0)
+    }
+    pub fn warnings(&self) -> Vec<String> {
+        let mut w = Vec::new();
+        for p in &self.parts {
+            let name = p.slot.map_or("part".to_string(), |s| format!("{s:?}"));
+            if p.saturated {
+                w.push(format!("{name}: energy never settles (a loop)"));
+            }
+            for c in &p.cells {
+                if c.looping {
+                    w.push(format!("{name} ({}, {}): energy recirculates here", c.coord.0, c.coord.1));
+                }
+                if c.overload {
+                    w.push(format!("{name} ({}, {}): more than this tile can carry", c.coord.0, c.coord.1));
+                }
+            }
+        }
+        w
+    }
+}
+
+fn packet(q: i32, r: i32, dir: i64, magnitude: f64, syn: usize) -> Packet {
+    let mut p = Packet { dir, q: q as i64, r: r as i64, active: true, accumulator_quality: 1.0, acc_charge_mult: 1.0, acc_damage_mult: 1.0, range_mult: 1.0, ..Packet::default() };
+    p.add_synergy(syn.min(SYN_COUNT - 1), magnitude);
+    p
+}
+
+fn generated_packets(part: &Part) -> Vec<Packet> {
+    let mut out = Vec::new();
+    for t in part.tiles.iter().filter(|t| is_reactor(&t.tile_type)) {
+        let power = reactor_power(&t.tile_type, t.rarity);
+        let faces: Vec<u8> = if t.faces.is_empty() { vec![0] } else { t.faces.clone() };
+        for f in faces {
+            out.push(packet(t.coord.q, t.coord.r, (f % 6) as i64, power, t.syn.unwrap_or(SYN_KINETIC) as usize));
+        }
+    }
+    out
+}
+
+/// What the reactors of a part make in one volley.
+fn made_energy(part: &Part) -> f64 {
+    generated_packets(part).iter().fold(0.0, |a, p| a + p.magnitude)
+}
+
+/// A packet handed to a peripheral part arrives from the side it left: `RoutePeripheral` in G.
+fn enter_peripheral(mut p: Packet) -> Packet {
+    // G's bridge decodes a captured packet without its direction (it resets to east), and the stock builds are tuned against that: with the
+    // true direction ranger's arms and head get nothing, with east all five demo builds deliver to a weapon.
+    p.dir = 0;
+    let (q, r) = hs::neighbor(0, 0, (p.dir + 3).rem_euclid(6));
+    p.q = q;
+    p.r = r;
+    p.active = true;
+    p.steps = 0;
+    p
+}
+
+struct Run {
+    flow: PartFlow,
+    outputs: Vec<Output>,
+    transfers: Vec<(BodySlot, Packet)>,
+}
+
+fn run_part(part: &Part, start: Vec<Packet>, made: f64) -> Run {
+    let descs_fid: Vec<(TileDesc, Fidelity)> = part.tiles.iter().map(desc_for).collect();
+    let descs: Vec<TileDesc> = descs_fid.iter().map(|(d, _)| d.clone()).collect();
+    let anchors: Vec<(i64, i64)> = part.tiles.iter().map(|t| (t.coord.q as i64, t.coord.r as i64)).collect();
+    let mut grid: HashMap<(i64, i64), usize> = HashMap::new();
+    for (i, a) in anchors.iter().enumerate() {
+        grid.insert(*a, i);
+    }
+    let mut valid: HashMap<(i64, i64), bool> = HashMap::new();
+    for h in &part.hexes {
+        let k = (h.q as i64, h.r as i64);
+        if !grid.contains_key(&k) {
+            valid.insert(k, true);
+        }
+    }
+    let generated = made;
+    let mut states = vec![TileState::default(); descs.len()];
+    let res = hs::simulate(&descs, &mut states, &anchors, &grid, &valid, start);
+    let mut flow = PartFlow { slot: Some(part.slot), generated, steps: res.steps, saturated: res.hit_step_cap, cells: Vec::new() };
+    for (i, t) in part.tiles.iter().enumerate() {
+        if res.flow_visits[i] <= 0.0 && res.overload_peak[i] <= 0.0 {
+            continue;
+        }
+        flow.cells.push(CellFlow {
+            coord: (t.coord.q, t.coord.r),
+            visits: res.flow_visits[i],
+            energy: res.flow_energy[i],
+            syn: res.flow_syn[i],
+            looping: res.entry_steps[i].iter().any(|n| *n >= LOOP_ENTRY_STEPS),
+            overload: res.overload_peak[i] > 0.0,
+            stand_in: descs_fid[i].1 == Fidelity::PassThrough,
+        });
+    }
+    let mut outputs = Vec::new();
+    let mut transfers = Vec::new();
+    for (i, p, _step) in &res.outs.captures {
+        let t = &part.tiles[*i];
+        let slot_target = t.target_slot.and_then(|s| BodySlot::from_index(s as i64));
+        if descs[*i].kind == 9 {
+            if let Some(target) = slot_target {
+                outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Link(target), magnitude: p.magnitude, syn: p.syn });
+                transfers.push((target, p.clone()));
+            }
+        } else {
+            outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Weapon, magnitude: p.magnitude, syn: p.syn });
+        }
+    }
+    for (i, amount) in &res.outs.stores {
+        let t = &part.tiles[*i];
+        let mut syn = [0.0; SYN_COUNT];
+        syn[0] = *amount;
+        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Store, magnitude: *amount, syn });
+    }
+    for (i, p) in &res.outs.mech_merges {
+        let t = &part.tiles[*i];
+        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Mobility, magnitude: p.magnitude, syn: p.syn });
+    }
+    Run { flow, outputs, transfers }
+}
+
+fn add_flow(into: &mut PartFlow, other: PartFlow) {
+    into.generated += other.generated;
+    into.steps += other.steps;
+    into.saturated |= other.saturated;
+    for c in other.cells {
+        match into.cells.iter_mut().find(|x| x.coord == c.coord) {
+            Some(x) => {
+                x.visits += c.visits;
+                x.energy += c.energy;
+                for k in 0..SYN_COUNT {
+                    x.syn[k] += c.syn[k];
+                }
+                x.looping |= c.looping;
+                x.overload |= c.overload;
+            }
+            None => into.cells.push(c),
+        }
+    }
+}
+
+/// Run one part on its own with `incoming` packets arriving from other parts (G's `_route_to_peripheral` is applied here).
+pub fn simulate_part(part: &Part, incoming: Vec<Packet>) -> (PartFlow, Vec<Output>) {
+    let mut start: Vec<Packet> = incoming.into_iter().map(enter_peripheral).collect();
+    let made = made_energy(part);
+    start.extend(generated_packets(part));
+    let run = run_part(part, start, made);
+    (run.flow, run.outputs)
+}
+
+/// The whole mech, in G's order: the torso's reactors first, then the head and backpack (and their returns into the torso), then everything else.
+pub fn simulate_build(build: &Build) -> BuildFlow {
+    let mut out = BuildFlow::default();
+    let mut pending: HashMap<BodySlot, Vec<Packet>> = HashMap::new();
+    let mut push_transfers = |pending: &mut HashMap<BodySlot, Vec<Packet>>, ts: Vec<(BodySlot, Packet)>| {
+        for (slot, p) in ts {
+            pending.entry(slot).or_default().push(p);
+        }
+    };
+    let mut flows: Vec<PartFlow> = Vec::new();
+    let mut take_flow = |flows: &mut Vec<PartFlow>, f: PartFlow| match flows.iter_mut().find(|x| x.slot == f.slot) {
+        Some(x) => add_flow(x, f),
+        None => flows.push(f),
+    };
+
+    let torso = build.part(BodySlot::Torso);
+    if let Some(torso) = torso {
+        let run = run_part(torso, generated_packets(torso), made_energy(torso));
+        out.generated += run.flow.generated;
+        take_flow(&mut flows, run.flow);
+        out.outputs.extend(run.outputs);
+        push_transfers(&mut pending, run.transfers);
+        // head and backpack: energy goes out, they may make their own, and what returns comes back to the torso
+        let mut returned: Vec<Packet> = Vec::new();
+        for slot in [BodySlot::Head, BodySlot::Backpack] {
+            let Some(part) = build.part(slot) else { continue };
+            let incoming = pending.remove(&slot).unwrap_or_default();
+            let (f, o, ts) = {
+                let mut start: Vec<Packet> = incoming.into_iter().map(enter_peripheral).collect();
+                start.extend(generated_packets(part));
+                let r = run_part(part, start, made_energy(part));
+                (r.flow, r.outputs, r.transfers)
+            };
+            out.generated += f.generated;
+            take_flow(&mut flows, f);
+            out.outputs.extend(o);
+            for (target, p) in ts {
+                if target == BodySlot::Torso {
+                    returned.push(p);
+                } else {
+                    pending.entry(target).or_default().push(p);
+                }
+            }
+        }
+        if !returned.is_empty() {
+            // the Accessory Return tile hands the energy back out of its faces; without one it enters at the origin
+            let ret = torso.tiles.iter().find(|t| t.tile_type == "Accessory Return");
+            let mut start = Vec::new();
+            for p in returned {
+                match ret {
+                    Some(t) => {
+                        let faces: Vec<u8> = if t.faces.is_empty() { vec![0] } else { t.faces.clone() };
+                        let n = faces.len() as f64;
+                        for f in faces {
+                            let mut q = p.clone();
+                            q.magnitude /= n;
+                            for v in q.syn.iter_mut() {
+                                *v /= n;
+                            }
+                            q.dir = (f % 6) as i64;
+                            q.q = t.coord.q as i64;
+                            q.r = t.coord.r as i64;
+                            q.active = true;
+                            q.steps = 0;
+                            start.push(q);
+                        }
+                    }
+                    None => {
+                        let mut q = p;
+                        q.q = 0;
+                        q.r = 0;
+                        q.active = true;
+                        start.push(q);
+                    }
+                }
+            }
+            // returned energy was already counted as generated where it was made
+            let run = run_part(torso, start, 0.0);
+            take_flow(&mut flows, run.flow);
+            out.outputs.extend(run.outputs);
+            push_transfers(&mut pending, run.transfers);
+        }
+    }
+    for part in &build.parts {
+        if matches!(part.slot, BodySlot::Torso | BodySlot::Head | BodySlot::Backpack) {
+            continue;
+        }
+        let incoming = pending.remove(&part.slot).unwrap_or_default();
+        let mut start: Vec<Packet> = incoming.into_iter().map(enter_peripheral).collect();
+        start.extend(generated_packets(part));
+        let r = run_part(part, start, made_energy(part));
+        out.generated += r.flow.generated;
+        take_flow(&mut flows, r.flow);
+        out.outputs.extend(r.outputs);
+    }
+    out.parts = flows;
+    out.outputs = merge_outputs(std::mem::take(&mut out.outputs));
+    out
+}
+
+/// A tile that captures energy on many steps (or in a second pass) is one output: G sums its pending packets.
+fn merge_outputs(all: Vec<Output>) -> Vec<Output> {
+    let mut merged: Vec<Output> = Vec::new();
+    for o in all {
+        match merged.iter_mut().find(|m| m.part == o.part && m.coord == o.coord && m.kind == o.kind) {
+            Some(m) => {
+                m.magnitude += o.magnitude;
+                for k in 0..SYN_COUNT {
+                    m.syn[k] += o.syn[k];
+                }
+            }
+            None => merged.push(o),
+        }
+    }
+    merged
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pixbots_core::hex::HexCoord;
+
+    fn tile(kind: &str, q: i32, r: i32) -> Tile {
+        let mut t = Tile::fresh(kind, 0);
+        t.coord = HexCoord::new(q, r);
+        t
+    }
+
+    fn line_part(slot: BodySlot, len: i32, tiles: Vec<Tile>) -> Part {
+        Part { slot, rarity: 0, name: "test".into(), hexes: (0..=len).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles }
+    }
+
+    fn weapons(f: &BuildFlow) -> f64 {
+        f.delivered(OutputKind::Weapon)
+    }
+
+    #[test]
+    fn a_reactor_feeds_a_mount_through_empty_hexes_with_five_percent_loss_each() {
+        let part = line_part(BodySlot::Torso, 4, vec![tile("Core Reactor", 0, 0), tile("Weapon Mount", 4, 0)]);
+        let f = simulate_build(&Build { name: "t".into(), parts: vec![part] });
+        // three empty hexes between them
+        let want = 10.0 * 0.95f64.powi(3);
+        assert!((weapons(&f) - want).abs() < 0.01, "got {} want {}", weapons(&f), want);
+        assert!((f.generated - 10.0).abs() < 1e-9);
+        assert!(f.lost() < 3.0);
+    }
+
+    #[test]
+    fn an_amplifier_in_the_path_raises_the_delivered_energy() {
+        let plain = line_part(BodySlot::Torso, 2, vec![tile("Core Reactor", 0, 0), tile("Weapon Mount", 2, 0)]);
+        let amped = line_part(BodySlot::Torso, 2, vec![tile("Core Reactor", 0, 0), tile("Amplifier", 1, 0), tile("Weapon Mount", 2, 0)]);
+        let a = weapons(&simulate_build(&Build { name: "a".into(), parts: vec![plain] }));
+        let b = weapons(&simulate_build(&Build { name: "b".into(), parts: vec![amped] }));
+        assert!(b > a * 1.15, "plain {a}, amplified {b}");
+    }
+
+    #[test]
+    fn an_infuser_changes_the_element_that_arrives() {
+        // an infuser converts RAW energy: a raw reactor into a fire infuser arrives mostly fire
+        let mut core = tile("Core Reactor", 0, 0);
+        core.syn = Some(0);
+        let mut inf = tile("Elemental Infuser", 1, 0);
+        inf.syn = Some(1); // fire
+        let part = line_part(BodySlot::Torso, 2, vec![core, inf, tile("Weapon Mount", 2, 0)]);
+        let f = simulate_build(&Build { name: "i".into(), parts: vec![part] });
+        let o = f.outputs.iter().find(|o| o.kind == OutputKind::Weapon).unwrap();
+        assert!(o.syn[1] >= 5.9 && o.syn[1] >= o.syn[0] - 1e-9, "fire should now match the raw left: {:?}", o.syn);
+        assert_eq!(o.syn[7], 0.0, "no kinetic was made");
+    }
+
+    #[test]
+    fn a_splitter_divides_the_energy_between_its_faces() {
+        // reactor east -> splitter at (1,0) sending faces 0 (east) and 3 (west, back at the reactor side is a tile) ... use faces E and SE
+        let mut sp = tile("Splitter", 1, 0);
+        sp.faces = vec![0, 1];
+        let part = Part {
+            slot: BodySlot::Torso,
+            rarity: 0,
+            name: "t".into(),
+            hexes: vec![HexCoord::new(0, 0), HexCoord::new(1, 0), HexCoord::new(2, 0), HexCoord::new(1, 1)],
+            fixed_sinks: vec![],
+            tiles: vec![tile("Core Reactor", 0, 0), sp, tile("Weapon Mount", 2, 0), tile("Weapon Mount", 1, 1)],
+        };
+        let f = simulate_build(&Build { name: "s".into(), parts: vec![part] });
+        let mounts: Vec<f64> = f.outputs.iter().filter(|o| o.kind == OutputKind::Weapon).map(|o| o.magnitude).collect();
+        assert_eq!(mounts.len(), 2, "both mounts fed: {mounts:?}");
+        assert!((mounts[0] - mounts[1]).abs() < 0.01, "an even split: {mounts:?}");
+        assert!((mounts[0] + mounts[1] - 10.0).abs() < 0.05, "nothing lost between touching tiles: {mounts:?}");
+    }
+
+    #[test]
+    fn a_blank_description_uses_g_bridge_defaults_not_zeros() {
+        // a zero pre_amp or amp_mult would multiply every packet to nothing (found when a splitter delivered 0 to both mounts)
+        let d = blank_desc(0);
+        assert_eq!((d.amp_mult, d.pre_amp, d.post_amp, d.range_mult_stamp, d.store_coef, d.shield_mult), (1.0, 1.0, 1.0, 1.0, 1.0, 1.0));
+        for kind in ["Amplifier", "Splitter", "Reflector", "Directional Conduit", "Weapon Mount", "Structural Strut", "Heal Beacon"] {
+            let mut t = Tile::fresh(kind, 0);
+            t.faces = vec![0, 1];
+            let (d, _) = desc_for(&t);
+            assert!(d.pre_amp == 1.0 && d.amp_mult >= 1.0, "{kind}");
+        }
+    }
+
+    #[test]
+    fn a_reflector_turns_the_packet() {
+        // reactor east into a reflector at (1,0); with rotation r the exit is (entry + 3 + rotation) % 6: pick the one that goes SE (dir 1)
+        let mut best = None;
+        for rot in 0..6u8 {
+            let mut rf = tile("Reflector", 1, 0);
+            rf.rotation = rot;
+            let part = Part {
+                slot: BodySlot::Torso,
+                rarity: 0,
+                name: "t".into(),
+                hexes: vec![HexCoord::new(0, 0), HexCoord::new(1, 0), HexCoord::new(1, 1)],
+                fixed_sinks: vec![],
+                tiles: vec![tile("Core Reactor", 0, 0), rf, tile("Weapon Mount", 1, 1)],
+            };
+            let f = simulate_build(&Build { name: "r".into(), parts: vec![part] });
+            if weapons(&f) > 5.0 {
+                best = Some(rot);
+            }
+        }
+        assert!(best.is_some(), "some rotation must steer the packet to the mount");
+    }
+
+    #[test]
+    fn energy_crosses_a_link_into_the_arm_and_reaches_its_mount() {
+        let mut link = tile("Left Arm Link", 1, 0);
+        link.is_fixed = true;
+        link.target_slot = Some(BodySlot::LeftArm as u8);
+        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: vec![HexCoord::new(0, 0), HexCoord::new(1, 0)], fixed_sinks: vec![], tiles: vec![tile("Core Reactor", 0, 0), link] };
+        // the arm: energy enters from the west of the origin heading east
+        let arm = Part { slot: BodySlot::LeftArm, rarity: 0, name: "arm".into(), hexes: (-1..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![tile("Weapon Mount", 2, 0)] };
+        let f = simulate_build(&Build { name: "a".into(), parts: vec![torso, arm] });
+        assert!(f.delivered(OutputKind::Link(BodySlot::LeftArm)) > 9.0, "the link took the packet");
+        let w = f.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == BodySlot::LeftArm);
+        assert!(w.is_some(), "the arm's mount must receive energy: {:?}", f.outputs.iter().map(|o| (o.part, &o.tile, o.magnitude)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_tile_that_carries_too_much_is_flagged() {
+        let mut core = tile("Microcore", 0, 0);
+        core.rarity = 4;
+        core.faces = vec![0];
+        let mut amps: Vec<Tile> = (1..=6).map(|q| { let mut a = tile("Amplifier", q, 0); a.rarity = 4; a.level = 5; a }).collect();
+        let mut tiles = vec![core];
+        tiles.append(&mut amps);
+        tiles.push({ let mut m = tile("Weapon Mount", 7, 0); m.rarity = 0; m });
+        let part = line_part(BodySlot::Torso, 7, tiles);
+        let f = simulate_build(&Build { name: "o".into(), parts: vec![part] });
+        assert!(f.warnings().iter().any(|w| w.contains("more than this tile can carry")), "{:?}", f.warnings());
+    }
+
+    #[test]
+    fn the_same_build_always_gives_the_same_flow() {
+        let part = line_part(BodySlot::Torso, 3, vec![tile("Core Reactor", 0, 0), tile("Amplifier", 1, 0), tile("Weapon Mount", 3, 0)]);
+        let b = Build { name: "d".into(), parts: vec![part] };
+        let (a, c) = (simulate_build(&b), simulate_build(&b));
+        assert_eq!(weapons(&a), weapons(&c));
+        assert_eq!(a.parts[0].steps, c.parts[0].steps);
+    }
+
+    #[test]
+    fn unported_tiles_pass_energy_through_and_say_so() {
+        let part = line_part(BodySlot::Torso, 2, vec![tile("Core Reactor", 0, 0), tile("Accumulator", 1, 0), tile("Weapon Mount", 2, 0)]);
+        let f = simulate_build(&Build { name: "u".into(), parts: vec![part] });
+        assert!(weapons(&f) > 9.0);
+        assert!(f.parts[0].cell((1, 0)).unwrap().stand_in);
+    }
+
+    #[test]
+    fn every_g_demo_build_makes_and_delivers_energy_when_present() {
+        let Some(home) = std::env::var_os("HOME") else { return };
+        let dir = std::path::Path::new(&home).join("pixbots/Pixbots-G/config/demo_builds");
+        let Ok(rd) = std::fs::read_dir(&dir) else { return };
+        let mut n = 0;
+        for e in rd.flatten() {
+            if e.path().extension().and_then(|x| x.to_str()) != Some("json") {
+                continue;
+            }
+            let b = crate::load::load_build(e.path().to_str().unwrap()).unwrap();
+            let f = simulate_build(&b);
+            assert!(f.generated > 0.0, "{:?} makes no energy", e.path());
+            assert!(f.outputs.iter().any(|o| o.kind == OutputKind::Weapon), "{:?} delivers nothing to a weapon: {:?}", e.path(), f.warnings());
+            n += 1;
+        }
+        assert!(n >= 1);
+    }
+}
