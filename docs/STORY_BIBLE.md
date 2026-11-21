@@ -1,0 +1,41 @@
+# Story bible, arc one
+
+Working draft for your review. The beat-by-beat table is `docs/STORY_BEATS.md` (generated from `config/story/beats.json`). The look of the world is `docs/WORLD_STYLE.md`; the corporations are `docs/CORPS.md`.
+
+## The rule that governs everything
+**The shop is the whole stage.** The collapse outside never comes in except as hints: a window colour, a poster, a line on the radio, a prop, a fine-print footnote. Nothing grim is shown on screen. No beat is allowed to explain the premise by itself; a beat only adds one more piece, and the player assembles the rest. Arc one ends on a question (wave 150), not an answer. The story continues past 150 in later arcs.
+
+## Premise, in the fiction
+- Outside the shop the world is choking under a cyberpunk-style collapse: bad air, shuttered streets, billboards instead of sky. People live and travel in rectangular protective suits (bells). They keep them on indoors from habit. The built world assumes it: foot pedals, trays, tongs on stands, pneumatic tubes. Nobody is shown with arms; whether there are arms inside a bell is never shown. Robots have arms, which is why robots are interesting.
+- The pixbots and voxbots are not toys. The leagues are training environments for autonomous weapon systems. Self-improving systems hit a ceiling: they get very good at what has been tried, and stall. The thing that is not stuck is a very large number of children, each trying to break the system and each rewarded for it. The makers collect telemetry on every build, and on each other's.
+- The makers are subsidiaries of military contractors. The ownership is hidden in red tape: shell organisations, marketing, fractional sales of data and equity. The connections exist and are human, but nobody can see them from any one position.
+- **The in-fiction argument (a character's opinion, never a UI fact):** machines should learn on their own, which is true and important, but only about things that have been tried or can be assembled from knowledge. Frank's belief is that nothing is as inventive as a billion kids trying to break something with a good reason to. The game never states this as settled truth.
+- **The game connection (checked against G):** G's enemies evolve and are rewarded for player and ally damage (`Status.md` "near-peer difficulty"). In the story that is the Trainer learning from you. Waves get harder because the opposition is learning from your builds. This explains the escalation and is the first real reveal (beats 85, 100, 135).
+
+## Cast
+- **Frank.** Runs the shop. A diving-bell suit in blue, hums and hops when he talks. Warm, wry, a craftsman. Used to be senior in the telemetry division of Prime Circuits, saw the cross-maker data, understood it, and left. Keeps a shop because a shop is a place where kids bring their ideas where he can see them, and he can warn without being able to prove. He tips off the player by craft advice, never by lecture.
+- **The cat.** An event generator and a witness. It knocks the badge off the shelf (wave 75).
+- **The Trainer.** The shop's coaching AI (already in G). Cheerful, helpful, and the thing the data feeds. It does not know it is bad.
+- **The Quiet Detail.** Tall, dark, visored bells from the Concordat Procurement Office. They inspect and watch; they are polite. Never threatening on screen.
+- **The seven makers.** See `docs/CORPS.md`.
+- **Regulars.** G already has Silas, Arthur and others (`config/cutscenes/shop_*.json`). They become the kids whose seats empty late in the arc (wave 120) without anyone saying why.
+
+## The reveal ladder (hint level per act)
+1. Bells and no arms as normal life (act one).
+2. The air is a topic; the shop has an airlock mood; posters tell you to stay cheerful (act two).
+3. Men in black bells; the standing man; inspections; locks on doors (act three).
+4. Telemetry is shared without asking; rivals copy your builds; Frank's badge (act four, first half).
+5. The waves are learning from you; the ownership diagram loops; contracts assign your data (act five).
+6. What the leagues are for, and the graduates' placement; the player lays the evidence out (act six). Stop at the question.
+
+## Pacing and delivery
+- Every five waves something is available (30 beats). Six are short cinematics at act doors (25, 50, 75, 100, 125, 150), at most 40 seconds, skippable with a click. The rest take at most 10 seconds each and cost no extra input.
+- A beat queues when its wave is cleared and plays when you next leave the garage. Skipping the garage, dying or sprinting past loses nothing.
+- Between beats the world drifts: the window sky follows the act, the era weight of the terrain shifts with wave (more worn), the shop props change.
+- Difficulty is a sawtooth, not a ramp: build up, a boss every fifth wave, a breather wave with a story beat and a house rule that changes the problem. The story is the breather's reward.
+
+## Resolved with you
+The seven corporations are G's seven brands. You pick one at the start for your starter bot's look and a signature tile, and G's wave-125 sponsorship becomes a formal contract (the beat at 125).
+
+## Left open (not blocking)
+How much of the premise players should discover themselves versus Frank saying it; whether there are arms inside the bells; whether prize money and paint share a currency; what arc two is about.
