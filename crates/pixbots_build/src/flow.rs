@@ -334,11 +334,11 @@ impl BuildFlow {
         self.parts.iter().find(|p| p.slot == Some(slot))
     }
     pub fn delivered(&self, kind: OutputKind) -> f64 {
-        self.outputs.iter().filter(|o| std::mem::discriminant(&o.kind) == std::mem::discriminant(&kind)).map(|o| o.magnitude).sum()
+        self.outputs.iter().filter(|o| std::mem::discriminant(&o.kind) == std::mem::discriminant(&kind)).fold(0.0, |a, o| a + o.magnitude)
     }
     /// Energy that was made but never reached a weapon, bank or mobility tile (decay in empty hexes, culled loops, tiles with no way out).
     pub fn lost(&self) -> f64 {
-        let landed: f64 = self.outputs.iter().filter(|o| !matches!(o.kind, OutputKind::Link(_))).map(|o| o.magnitude).sum();
+        let landed: f64 = self.outputs.iter().filter(|o| !matches!(o.kind, OutputKind::Link(_))).fold(0.0, |a, o| a + o.magnitude);
         (self.generated - landed).max(0.0)
     }
     pub fn warnings(&self) -> Vec<String> {
@@ -774,7 +774,10 @@ mod tests {
                 continue;
             }
             let b = crate::load::load_build(e.path().to_str().unwrap()).unwrap();
+            let t0 = std::time::Instant::now();
             let f = simulate_build(&b);
+            // every garage edit reruns this; G's own stock builds must stay far below a frame budget even in an unoptimised test build
+            assert!(t0.elapsed().as_millis() < 100, "{:?} took {:?}", e.path(), t0.elapsed());
             assert!(f.generated > 0.0, "{:?} makes no energy", e.path());
             assert!(f.outputs.iter().any(|o| o.kind == OutputKind::Weapon), "{:?} delivers nothing to a weapon: {:?}", e.path(), f.warnings());
             n += 1;

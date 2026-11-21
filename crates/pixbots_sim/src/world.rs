@@ -228,6 +228,23 @@ impl Haul {
     pub fn tile_total(&self) -> u32 {
         self.tiles.iter().map(|(_, n)| *n).sum()
     }
+    /// Take one of `t` out of the haul (the garage placing it on a bot). False if there is none.
+    pub fn take(&mut self, t: &LootTile) -> bool {
+        let Some(i) = self.tiles.iter().position(|(x, _)| x == t) else { return false };
+        self.tiles[i].1 -= 1;
+        if self.tiles[i].1 == 0 {
+            self.tiles.remove(i);
+        }
+        true
+    }
+    /// Put one tile back (the garage lifting it off a bot).
+    pub fn give(&mut self, t: LootTile) {
+        self.add(LootDrop::Tile(t));
+    }
+    /// How many of `t` are in the haul.
+    pub fn count(&self, t: &LootTile) -> u32 {
+        self.tiles.iter().find(|(x, _)| x == t).map_or(0, |(_, n)| *n)
+    }
 }
 
 pub struct World {
@@ -660,6 +677,12 @@ impl World {
             let pos = self.mechs[j].pos;
             self.after_damage(j, pos, dmg, false);
         }
+    }
+
+    /// The haul, for the garage to take tiles out of (placing them on the bot) and put them back. Like `debug_grant` these edits are not in the
+    /// replayable command stream (the garage is between waves), so a replay of a session with garage edits is not expected to match.
+    pub fn haul_mut(&mut self) -> &mut Haul {
+        &mut self.haul
     }
 
     /// Debug aid: put a drop straight into the haul (not part of the replayable command stream).
@@ -1450,6 +1473,22 @@ mod tests {
 
     fn cmd(seq: u32, throttle: i8, turn: i8) -> PlayerCommand {
         PlayerCommand { player: 0, seq, throttle, leg_turn: turn, ..Default::default() }
+    }
+
+    #[test]
+    fn the_garage_can_take_a_tile_from_the_haul_and_give_it_back() {
+        let mut w = World::new(1, 1);
+        let t = LootTile::new("Amplifier", 2);
+        w.debug_grant(LootDrop::Tile(t.clone()));
+        w.debug_grant(LootDrop::Tile(t.clone()));
+        assert_eq!(w.haul().count(&t), 2);
+        assert!(w.haul_mut().take(&t));
+        assert!(w.haul_mut().take(&t));
+        assert!(!w.haul_mut().take(&t), "none left to take");
+        assert_eq!(w.haul().tile_total(), 0);
+        w.haul_mut().give(t.clone());
+        assert_eq!(w.haul().count(&t), 1);
+        assert!(!w.haul_mut().take(&LootTile::new("Amplifier", 3)), "a different rarity is a different tile");
     }
 
     #[test]

@@ -259,6 +259,11 @@ pub fn roll_vertices(cell: &RollCell, u: f32, out: &mut Vec<Vertex>) {
 
 /// The same, with the plate picked in the garage drawn raised and brightened.
 pub fn roll_vertices_hl(cell: &RollCell, u: f32, highlight: bool, out: &mut Vec<Vertex>) {
+    roll_vertices_tint(cell, u, highlight, None, out)
+}
+
+/// The same, with the flat plate washed toward `tint` once the plates lie flat (the garage's energy view). The cube is never tinted.
+pub fn roll_vertices_tint(cell: &RollCell, u: f32, highlight: bool, tint: Option<[f32; 3]>, out: &mut Vec<Vertex>) {
     let (p, centre, r) = cell_pose(cell, u);
     let lift = if highlight && u > 0.98 { 0.9 } else { 0.0 };
     let centre = [centre[0], centre[1] + lift, centre[2]];
@@ -266,15 +271,20 @@ pub fn roll_vertices_hl(cell: &RollCell, u: f32, highlight: bool, out: &mut Vec<
     let morph = smoothstep(0.3, 0.7, p);
     let cube_scale = if cell.plate.is_empty() { 1.0 - smoothstep(0.3, 0.5, p) } else { 1.0 - morph };
     let plate_scale = if cell.plate.is_empty() { 0.0 } else { morph };
-    for (verts, scale) in [(&cell.cube, cube_scale), (&cell.plate, plate_scale)] {
+    for (which, (verts, scale)) in [(&cell.cube, cube_scale), (&cell.plate, plate_scale)].into_iter().enumerate() {
         if scale < 0.002 {
             continue;
         }
+        let wash = if which == 1 && u > 0.98 { tint } else { None };
         for v in verts.iter() {
             let q = [v.pos[0] * scale, v.pos[1] * scale, v.pos[2] * scale];
             let rot = |m: [f32; 3]| [r[0][0] * m[0] + r[0][1] * m[1] + r[0][2] * m[2], r[1][0] * m[0] + r[1][1] * m[1] + r[1][2] * m[2], r[2][0] * m[0] + r[2][1] * m[1] + r[2][2] * m[2]];
             let w = rot(q);
-            let c = if highlight && u > 0.98 { [(v.color[0] * 0.6 + 0.5).min(1.0), (v.color[1] * 0.6 + 0.5).min(1.0), (v.color[2] * 0.6 + 0.5).min(1.0)] } else { v.color };
+            let base = match wash {
+                Some(t) => [v.color[0] * 0.25 + t[0] * 0.75, v.color[1] * 0.25 + t[1] * 0.75, v.color[2] * 0.25 + t[2] * 0.75],
+                None => v.color,
+            };
+            let c = if highlight && u > 0.98 { [(base[0] * 0.6 + 0.5).min(1.0), (base[1] * 0.6 + 0.5).min(1.0), (base[2] * 0.6 + 0.5).min(1.0)] } else { base };
             out.push(Vertex { pos: [centre[0] + w[0], centre[1] + w[1], centre[2] + w[2]], normal: rot(v.normal), color: c });
         }
     }
