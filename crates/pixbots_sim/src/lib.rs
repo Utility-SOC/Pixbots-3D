@@ -18,6 +18,7 @@ pub mod map;
 pub mod projectile;
 pub mod replay;
 pub mod terrain;
+pub mod recipes;
 pub mod rng;
 pub mod transport;
 pub mod weapons;

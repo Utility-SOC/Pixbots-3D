@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--terrain FAMILY] [--nests N] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -11,6 +11,7 @@ mod hud;
 mod scenery;
 mod renderer;
 mod stats;
+mod terrain_art;
 use effects::Effects;
 use hud::HudTheme;
 
@@ -74,6 +75,9 @@ struct Args {
     jet: bool,
     topple: bool,
     loot_demo: bool,
+    /// Terrain family (see pixbots_sim::recipes) and nests per table.
+    terrain: pixbots_sim::recipes::Family,
+    nests: usize,
     look_enemy: bool,
     optics: pixbots3d_core::OpticsTier,
     wave: bool,
@@ -109,7 +113,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -130,6 +134,14 @@ fn parse_args() -> Args {
             "--jet" => a.jet = true,
             "--topple" => a.topple = true,
             "--loot-demo" => a.loot_demo = true,
+            "--terrain" => {
+                let v = it.next().unwrap_or_default();
+                a.terrain = pixbots_sim::recipes::Family::parse(&v).unwrap_or_else(|| {
+                    eprintln!("unknown terrain family {v:?}; use one of: mat farmland industrial gothic desert wetland forest cavern hyper");
+                    std::process::exit(2)
+                });
+            }
+            "--nests" => a.nests = it.next().and_then(|v| v.parse().ok()).unwrap_or(1),
             "--look-enemy" => a.look_enemy = true,
             "--optics" => a.optics = it.next().as_deref().and_then(pixbots3d_core::OpticsTier::parse).unwrap_or_default(),
             "--garage-cursor" => {
@@ -168,7 +180,7 @@ fn parse_args() -> Args {
             "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
             "--ticks" => a.ticks = it.next().and_then(|v| v.parse().ok()).unwrap_or(20_000),
             "--help" | "-h" => {
-                println!("pixbots [--seconds N] [--no-vsync] [--warmup N] [--report PATH] | --sim-bench [--players N] [--ticks N] | --calibrate\n       looks: [--theme T] [--room R] [--shape S] [--look L] [--map l] [--tables NxM] [--enemies N]\n       garage: [--garage] [--garage-u 0..1] [--garage-cursor X,Y] [--build NAME|PATH]\n       story: [--frank a|b] [--intro] [--cutscene PATH] [--cutscene-at S]\n       shots: [--shot OUT.ppm] [--free yaw,pitch,dist] [--orbit R] [--wave] [--fire]\nsee README.md");
+                println!("pixbots [--seconds N] [--no-vsync] [--warmup N] [--report PATH] | --sim-bench [--players N] [--ticks N] | --calibrate\n       looks: [--theme T] [--room R] [--shape S] [--look L] [--map l] [--tables NxM] [--enemies N]\n       terrain: [--terrain mat|farmland|industrial|gothic|desert|wetland|forest|cavern|hyper] [--nests N]\n       garage: [--garage] [--garage-u 0..1] [--garage-cursor X,Y] [--build NAME|PATH]\n       story: [--frank a|b] [--intro] [--cutscene PATH] [--cutscene-at S]\n       shots: [--shot OUT.ppm] [--free yaw,pitch,dist] [--orbit R] [--wave] [--fire]\nsee README.md");
                 std::process::exit(0);
             }
             other => eprintln!("ignoring unknown argument: {}", other),
@@ -363,6 +375,7 @@ impl App {
         let start_optics = args.optics;
         let (start_tables, map_l, enemies) = (args.tables, args.map_l, args.enemies);
         let (start_shape, start_look) = (args.shape.clone(), args.look);
+        let (start_terrain, start_nests) = (args.terrain, args.nests);
         let start_cursor = args.garage_cursor.unwrap_or([0.0, 0.0]);
         let start_frank = args.frank.as_ref().and_then(|v| {
             let path = format!("config/frank_lines_{}.json", v.to_lowercase());
@@ -400,7 +413,11 @@ impl App {
         }
         let game_enabled = !templates.is_empty();
         let world = {
-            let mut w = World::with_layout(1, 1, if map_l { pixbots_sim::MapLayout::l_shape() } else { pixbots_sim::MapLayout::grid(start_tables.0, start_tables.1) });
+            let layout = if map_l { pixbots_sim::MapLayout::l_shape() } else { pixbots_sim::MapLayout::grid(start_tables.0, start_tables.1)};
+            let mut w = World::with_layout(1, 1, layout.clone());
+            if start_terrain != pixbots_sim::recipes::Family::Mat {
+                w.set_terrain(pixbots_sim::recipes::build(start_terrain, &layout, 1, start_nests));
+            }
             w.set_weapon(0, pixbots_sim::WeaponSpec::DEMO);
             w.set_fixed_enemies(if enemies == 0 { None } else { Some(enemies) });
             if let Some(b) = &build {
