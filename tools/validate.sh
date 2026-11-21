@@ -121,6 +121,12 @@ awk "BEGIN{exit !(${d:-0} > 0.003)}" && ok "a saved body kit is worn on the next
 rm -f /tmp/validate_kit/kit.txt
 r=$(PIXBOTS3D_DATA=/tmp/validate_kit timeout 60 target/release/pixbots --garage-script "kit; kit; kit" --garage-u 0 --shot /tmp/validate_shots/kit_keys.ppm --warmup 6 --seconds 2 --mute 2>&1)
 [ "$(cat /tmp/validate_kit/kit.txt 2>/dev/null)" = "velocity" ] && echo "$r" | grep -q "\[kit\]" && ok "K cycles the kit three times to Velocity and saves it" || bad "K key: saved '$(cat /tmp/validate_kit/kit.txt 2>/dev/null)'"
+# pieces mix and match: a torso from one maker and a head from another are saved per slot and worn
+rm -f /tmp/validate_kit/kit.txt
+PIXBOTS3D_DATA=/tmp/validate_kit timeout 60 target/release/pixbots --garage-script "kit torso; kit torso; kit head; kit head; kit head" --garage-u 0 --orbit 3.7 --shot /tmp/validate_shots/kit_mixed.ppm --warmup 6 --seconds 2 --mute >/dev/null 2>&1
+[ "$(cat /tmp/validate_kit/kit.txt 2>/dev/null)" = "torso=farsight,head=velocity" ] && ok "kit pieces mix and match per slot and are saved (torso Farsight, head Velocity)" || bad "mixed kits: saved '$(cat /tmp/validate_kit/kit.txt 2>/dev/null)'"
+echo "torso=aegis,head=heartwood" > /tmp/validate_kit/kit.txt
+PIXBOTS3D_DATA=/tmp/validate_kit timeout 60 target/release/pixbots --garage --garage-u 0 --orbit 3.7 --shot /tmp/validate_shots/kit_mixed2.ppm --warmup 6 --seconds 2 --mute 2>&1 | grep -q "err=0" && ok "a saved mixed kit set renders" || bad "mixed set render"
 rm -rf /tmp/validate_kit
 timeout 60 target/release/pixbots --kit nosuchkit --garage --garage-u 0 --shot /tmp/validate_shots/kit_none.ppm --warmup 4 --seconds 2 --mute 2>&1 | grep -q "err=0" && ok "an unknown kit name leaves the bot bare, no crash" || bad "unknown kit name"
 r=$(timeout 90 target/release/pixbots --kit prime --enemy-kit aegis --wave --fire --enemies 6 --shot /tmp/validate_shots/kit_fight.ppm --seconds 5 --warmup 200 --mute 2>&1 | grep "\[shot\]" | tail -1)
