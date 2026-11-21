@@ -9,6 +9,7 @@
 
 pub mod ai;
 pub mod body;
+pub mod cat;
 pub mod command;
 pub mod game;
 pub mod gait;
