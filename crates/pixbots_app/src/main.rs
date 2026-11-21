@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--terrain FAMILY] [--nests N] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -75,6 +75,9 @@ struct Args {
     jet: bool,
     topple: bool,
     loot_demo: bool,
+    /// The arc-one story: beats queue as waves clear and play when you leave the garage. --story-at N shows the world as it is at wave N.
+    story: bool,
+    story_at: u32,
     /// Terrain family (see pixbots_sim::recipes) and nests per table.
     terrain: pixbots_sim::recipes::Family,
     nests: usize,
@@ -113,7 +116,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -134,6 +137,11 @@ fn parse_args() -> Args {
             "--jet" => a.jet = true,
             "--topple" => a.topple = true,
             "--loot-demo" => a.loot_demo = true,
+            "--story" => a.story = true,
+            "--story-at" => {
+                a.story = true;
+                a.story_at = it.next().and_then(|v| v.parse().ok()).unwrap_or(1);
+            }
             "--terrain" => {
                 let v = it.next().unwrap_or_default();
                 a.terrain = pixbots_sim::recipes::Family::parse(&v).unwrap_or_else(|| {
@@ -180,7 +188,7 @@ fn parse_args() -> Args {
             "--players" => a.players = it.next().and_then(|v| v.parse().ok()).unwrap_or(64),
             "--ticks" => a.ticks = it.next().and_then(|v| v.parse().ok()).unwrap_or(20_000),
             "--help" | "-h" => {
-                println!("pixbots [--seconds N] [--no-vsync] [--warmup N] [--report PATH] | --sim-bench [--players N] [--ticks N] | --calibrate\n       looks: [--theme T] [--room R] [--shape S] [--look L] [--map l] [--tables NxM] [--enemies N]\n       terrain: [--terrain mat|farmland|industrial|gothic|desert|wetland|forest|cavern|hyper] [--nests N]\n       garage: [--garage] [--garage-u 0..1] [--garage-cursor X,Y] [--build NAME|PATH]\n       story: [--frank a|b] [--intro] [--cutscene PATH] [--cutscene-at S]\n       shots: [--shot OUT.ppm] [--free yaw,pitch,dist] [--orbit R] [--wave] [--fire]\nsee README.md");
+                println!("pixbots [--seconds N] [--no-vsync] [--warmup N] [--report PATH] | --sim-bench [--players N] [--ticks N] | --calibrate\n       looks: [--theme T] [--room R] [--shape S] [--look L] [--map l] [--tables NxM] [--enemies N]\n       terrain: [--terrain mat|farmland|industrial|gothic|desert|wetland|forest|cavern|hyper] [--nests N]\n       garage: [--garage] [--garage-u 0..1] [--garage-cursor X,Y] [--build NAME|PATH]\n       story: [--story] [--story-at WAVE] [--frank a|b] [--intro] [--cutscene PATH] [--cutscene-at S]\n       shots: [--shot OUT.ppm] [--free yaw,pitch,dist] [--orbit R] [--wave] [--fire]\nsee README.md");
                 std::process::exit(0);
             }
             other => eprintln!("ignoring unknown argument: {}", other),
@@ -345,6 +353,9 @@ struct App {
     frank: Option<pixbots_build::frank::Frank>,
     frank_note: Option<(String, f32, Option<String>)>,
     frank_phase: Option<pixbots_sim::Phase>,
+    story: Option<(pixbots_build::story::StoryData, pixbots_build::story::StoryState)>,
+    /// The wave the world looks like (window sky, shutters): the last cleared wave, or --story-at.
+    story_wave: u32,
     frank_toppled: bool,
     frank_nuke_seen: bool,
     run_time: f32,
@@ -364,6 +375,7 @@ impl App {
         let (server, client) = local_pair();
         let warmup = args.warmup;
         let build = resolve_build(args.build.as_deref());
+        let (story_enabled, story_at) = (args.story, args.story_at);
         let start_garage = args.start_garage;
         let start_orbit = args.orbit;
         let start_sens = args.sens;
@@ -506,6 +518,8 @@ impl App {
             frank: start_frank,
             frank_note: None,
             frank_phase: None,
+            story: load_story(story_enabled),
+            story_wave: story_at,
             frank_toppled: false,
             frank_nuke_seen: false,
             toasts: Vec::new(),
@@ -537,6 +551,56 @@ impl App {
 
     /// Keep one GPU mesh per bot in the snapshot: add new bots, reset when a bot is rebuilt or repaired, and rebuild any mesh whose cubes
     /// were destroyed since the last frame (destroyed cubes vanish and expose the ones behind).
+    /// The shop window's look for the current story wave (act one's pale day when the story is off).
+    fn window_sky(&self) -> scenery::WindowSky {
+        match &self.story {
+            Some((d, _)) => {
+                let l = d.window_at(self.story_wave.max(1));
+                scenery::WindowSky { sky: l.sky, haze: l.haze, shutter: l.shutter, figure: l.figure, banner: l.banner }
+            }
+            None => scenery::WindowSky::DAY,
+        }
+    }
+
+    /// The player pressed Confirm to leave the garage (start the next wave). If a story beat waits, deliver it: a mini beat becomes a sticky
+    /// note and the wave starts as normal; a full beat plays as a short cinematic and swallows the press (press again to start the wave).
+    /// Returns whether the press was swallowed.
+    fn story_gate(&mut self) -> bool {
+        let phase = self.last_snap.as_ref().map(|s| s.game.phase);
+        if !matches!(phase, Some(pixbots_sim::Phase::Cleared) | Some(pixbots_sim::Phase::Ready)) {
+            return false;
+        }
+        let Some((data, state)) = self.story.as_mut() else { return false };
+        let Some(mut beat) = state.on_leave_garage(data) else { return false };
+        println!("[story] wave {}: {} ({:?}, {})", beat.wave, beat.title, beat.tier, beat.channel);
+        if beat.slip && !data.slips.is_empty() {
+            let act = data.act_for(beat.wave).map_or(1, |a| a.id) as usize;
+            beat.lines.push(data.slips[(act - 1) % data.slips.len()].clone());
+        }
+        match beat.tier {
+            pixbots_build::story::Tier::Full => {
+                match pixbots_build::cutscene::parse_scene(&pixbots_build::story::scene_json(&beat)) {
+                    Ok(scene) => {
+                        self.cutscene = Some(pixbots_build::cutscene::Player::new(scene));
+                        true
+                    }
+                    Err(e) => {
+                        eprintln!("[story] beat {}: {e}", beat.wave);
+                        false
+                    }
+                }
+            }
+            pixbots_build::story::Tier::Mini => {
+                let text = match beat.lines.first() {
+                    Some(l) => format!("{}: {}", beat.title, l),
+                    None => beat.summary.chars().take(150).collect(),
+                };
+                self.frank_note = Some((text, 0.0, None));
+                false
+            }
+        }
+    }
+
     fn sync_views(&mut self) {
         let Some(snap) = self.last_snap.clone() else { return };
         while self.views.len() < snap.mechs.len() {
@@ -795,6 +859,12 @@ impl App {
                     pixbots_sim::Phase::GameOver => Some("after_death_core"),
                     pixbots_sim::Phase::Fighting => None,
                 };
+                if phase == pixbots_sim::Phase::Cleared {
+                    if let Some((data, state)) = self.story.as_mut() {
+                        state.on_wave_cleared(data, sn.game.wave);
+                        self.story_wave = self.story_wave.max(sn.game.wave);
+                    }
+                }
                 self.frank_phase = Some(phase);
             }
             let m = &sn.mechs[0];
@@ -928,7 +998,7 @@ impl App {
             let (x, z) = match &snap {
                 Some(sn) => {
                     if let Some(cs) = &self.cutscene {
-                        g.scene.set_cutscene(Some(cutscene_frame(cs)));
+                        g.scene.set_cutscene(Some(cutscene_frame(cs, self.window_sky())));
                     }
                     let view = if self.cutscene.is_some() {
                         View::Cutscene
@@ -1102,6 +1172,9 @@ impl ApplicationHandler for App {
                                         if let Some(cs) = self.cutscene.as_mut() {
                                             cs.skip(); // Esc skips the scene instead of quitting
                                         }
+                                    }
+                                    Action::Confirm if self.cutscene.is_none() && self.story_gate() => {
+                                        self.held.set(action, false); // the press started a cinematic instead of the wave
                                     }
                                     Action::Confirm | Action::Fire1 if self.cutscene.is_some() => {
                                         self.cutscene_click = true;
@@ -1280,7 +1353,20 @@ fn plate_text(info: &pixbots_build::PlateInfo) -> (String, String) {
 }
 
 /// What the renderer needs to draw a cutscene frame from the player's state.
-fn cutscene_frame(p: &pixbots_build::cutscene::Player) -> renderer::CutsceneFrame {
+fn load_story(enabled: bool) -> Option<(pixbots_build::story::StoryData, pixbots_build::story::StoryState)> {
+    if !enabled {
+        return None;
+    }
+    match std::fs::read_to_string("config/story/beats.json").map_err(|e| e.to_string()).and_then(|t| pixbots_build::story::parse(&t)) {
+        Ok(d) => Some((d, pixbots_build::story::StoryState::new())),
+        Err(e) => {
+            eprintln!("[story] config/story/beats.json: {e}");
+            None
+        }
+    }
+}
+
+fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSky) -> renderer::CutsceneFrame {
     let scene = p.scene();
     renderer::CutsceneFrame {
         actors: p
@@ -1293,6 +1379,7 @@ fn cutscene_frame(p: &pixbots_build::cutscene::Player) -> renderer::CutsceneFram
             })
             .collect(),
         shot: p.shot.clone(),
+        window,
         elapsed: p.elapsed,
         line: p.line.as_ref().map(|l| (l.name.clone(), l.text.clone(), l.shown, l.shown >= l.text.chars().count())),
     }
