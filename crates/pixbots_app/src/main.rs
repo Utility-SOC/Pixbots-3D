@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--editor] [--learn] [--packets] [--kit MAKER] [--enemy-kit MAKER] [--mute] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--cat-play SECONDS] [--shelves|--no-shelves] [--stock farsight=0.2,aegis=1] [--stock-wave N] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--no-editor] [--no-learn] [--no-packets] [--kit MAKER] [--enemy-kit MAKER] [--mute] [--garage-script STEPS] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty easy|medium|spicy-medium|hard|spicy-hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--cat-play SECONDS] [--shelves|--no-shelves] [--stock farsight=0.2,aegis=1] [--stock-wave N] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -94,14 +94,14 @@ struct Args {
     cat_now: bool,
     /// Debug: Major Tom arrives already hostile (implies --cat-now).
     cat_angry: bool,
-    /// The garage editor: place, lift, turn and configure tiles from the haul, with the energy view (garage.rs).
+    /// The garage editor: place, lift, turn and configure tiles from the haul, with the energy view (garage.rs). On by default (approved 2026-11-21); `--no-editor` turns it off.
     editor: bool,
-    /// The War Room: waves are planned by the director from what it has learned about you (learned.json), and V opens it in the garage.
+    /// The War Room: waves are planned by the director from what it has learned about you (learned.json), and V opens it in the garage. On by default; `--no-learn` turns it off.
     learn: bool,
     /// Debug: start every wave as soon as the garage is ready (for headless runs of many waves).
     auto_waves: bool,
     /// Packet-driven weapons: every weapon mount fires the shot its energy makes (damage, element), holding fire sends weak shots while a charge meter
-    /// fills, a full meter sends a full-damage shot; enemies fight the same way. Without it the four hand-made weapons are used.
+    /// fills, a full meter sends a full-damage shot; enemies fight the same way. On by default; `--no-packets` brings back the four hand-made weapons.
     packets: bool,
     /// Debug: draw one character full-length at the player's spot (0 Frank, 1 to 7 the makers' reps in wall-ad order, 8 Major Tom, 9 Tom provoked, `all` for everyone in a row) for screenshots.
     lineup: Option<usize>,
@@ -163,7 +163,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: false, learn: false, auto_waves: false, packets: false, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -176,7 +176,10 @@ fn parse_args() -> Args {
             "--build" => a.build = it.next(),
             "--garage" => a.start_garage = true,
             "--editor" => a.editor = true,
+            "--no-editor" => a.editor = false,
             "--learn" => a.learn = true,
+            "--no-learn" => a.learn = false,
+            "--no-packets" => a.packets = false,
             "--auto-waves" => a.auto_waves = true,
             "--packets" => a.packets = true,
             "--mute" => a.mute = true,
