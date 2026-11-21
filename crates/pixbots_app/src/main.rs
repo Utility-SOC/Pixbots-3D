@@ -1,7 +1,7 @@
 //! Pixbots-3D app shell (P0): GL 4.2 core window, fixed-tick sim behind the local transport, action map,
 //! frame/tick stats and the DebugRoom-style report.
 //!
-//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty casual|normal|hard|why] [--hp-cap X] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
+//! Usage: pixbots [--build NAME|PATH] [--garage] [--hud amber|green] [--tables NxM] [--map l] [--enemies N] [--optics 1.5|2.5|4|8] [--jet] [--topple] [--loot-demo] [--terrain FAMILY] [--nests N] [--story] [--story-at WAVE] [--story-beat WAVE] [--difficulty casual|normal|hard|why] [--hp-cap X] [--cat] [--cat-now] [--cat-skip SECONDS] [--shot OUT.ppm] [--seconds N] [--no-vsync] [--warmup N] [--report PATH]
 //!        pixbots --sim-bench [--players N] [--ticks N]     (no window, no GPU)
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
@@ -81,6 +81,10 @@ struct Args {
     story_at: u32,
     /// Play one story beat's cinematic at start (for review shots): --story-beat WAVE.
     story_beat: u32,
+    /// Major Tom's table visits: on with --story or --cat; --cat-now has him land at the first wave (for a look).
+    cat: bool,
+    cat_now: bool,
+    cat_skip: f32,
     /// Difficulty tier (casual|normal|hard|why) and the cap on enemy hit point growth (1 = off; the default game is unchanged).
     difficulty: pixbots_sim::Difficulty,
     hp_cap: f32,
@@ -122,7 +126,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, difficulty: pixbots_sim::Difficulty::Normal, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, cat: false, cat_now: false, cat_skip: 0.0, difficulty: pixbots_sim::Difficulty::Normal, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -152,6 +156,12 @@ fn parse_args() -> Args {
                 });
             }
             "--hp-cap" => a.hp_cap = it.next().and_then(|v| v.parse().ok()).unwrap_or(1.0),
+            "--cat" => a.cat = true,
+            "--cat-now" => {
+                a.cat = true;
+                a.cat_now = true;
+            }
+            "--cat-skip" => a.cat_skip = it.next().and_then(|v| v.parse().ok()).unwrap_or(0.0),
             "--story-beat" => {
                 a.story = true;
                 a.story_beat = it.next().and_then(|v| v.parse().ok()).unwrap_or(25);
@@ -376,6 +386,8 @@ struct App {
     /// The wave the world looks like (window sky, shutters): the last cleared wave, or --story-at.
     story_wave: u32,
     ticker_wave: u32,
+    cat_shown: bool,
+    cat_seen: bool,
     frank_toppled: bool,
     frank_nuke_seen: bool,
     run_time: f32,
@@ -409,6 +421,7 @@ impl App {
         let (start_shape, start_look) = (args.shape.clone(), args.look);
         let (start_terrain, start_nests) = (args.terrain, args.nests);
         let (start_diff, start_hp_cap) = (args.difficulty, args.hp_cap);
+        let (cat_enabled, cat_now) = (args.cat || args.story, args.cat_now);
         let start_cursor = args.garage_cursor.unwrap_or([0.0, 0.0]);
         let start_frank = args.frank.as_ref().and_then(|v| {
             let path = format!("config/frank_lines_{}.json", v.to_lowercase());
@@ -469,6 +482,7 @@ impl App {
             let layout = if map_l { pixbots_sim::MapLayout::l_shape() } else { pixbots_sim::MapLayout::grid(start_tables.0, start_tables.1)};
             let mut w = World::with_layout(1, 1, layout.clone());
             w.set_difficulty(start_diff, start_hp_cap);
+            w.set_cat_enabled(cat_enabled);
             if start_terrain != pixbots_sim::recipes::Family::Mat {
                 w.set_terrain(pixbots_sim::recipes::build(start_terrain, &layout, 1, start_nests));
             }
@@ -563,6 +577,8 @@ impl App {
             story: load_story(story_enabled),
             story_wave: story_at,
             ticker_wave: u32::MAX,
+            cat_shown: false,
+            cat_seen: false,
             frank_toppled: false,
             frank_nuke_seen: false,
             toasts: Vec::new(),
@@ -975,6 +991,11 @@ impl App {
             let t0 = Instant::now();
             self.world.tick(&self.cmd_buf);
             self.stats.push_tick(t0.elapsed().as_secs_f32() * 1000.0);
+            if self.args.cat_now && !self.cat_shown && self.world.mechs().len() > 1 {
+                self.cat_shown = true;
+                let p = self.world.mechs()[0].pos;
+                self.world.debug_cat_visit([p[0] + 60.0, p[2] - 80.0], self.args.cat_skip);
+            }
             if self.args.loot_demo && !self.topple_done && self.world.mechs().len() > 3 {
                 // debug: destroy the wave at once to show the drops, and open the grant panel with a few items already granted
                 self.world.debug_kill_enemies();
@@ -998,6 +1019,18 @@ impl App {
             if self.toasts.len() > 6 {
                 let n = self.toasts.len() - 6;
                 self.toasts.drain(..n);
+            }
+            if snap.cat.is_some() && !self.cat_seen {
+                self.toasts.push(("MAJOR TOM IS ON THE TABLE".to_string(), 3, 0.0));
+            }
+            if let Some(c) = &snap.cat {
+                if std::env::var("CATDBG").is_ok() && snap.tick % 30 == 0 {
+                    println!("[cat] tick {} phase {:?} t {:.2}", snap.tick, c.phase, c.t);
+                }
+            }
+            self.cat_seen = snap.cat.is_some();
+            if snap.cat_events.iter().any(|e| matches!(e, pixbots_sim::cat::CatEvent::Petted)) {
+                self.toasts.push(("MAJOR TOM APPROVES. LUCKY FIND.".to_string(), 3, 0.0));
             }
             self.effects.ingest(&snap);
             for h in &snap.hits {
