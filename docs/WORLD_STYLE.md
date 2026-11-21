@@ -8,7 +8,7 @@ Short version: everyone is in a rectangular protective suit (a diving bell), the
 - **The Quiet Detail:** taller, dark charcoal, narrow visor slit instead of a window, a tie plate on the chest (the only decoration), no lamp, no hum. They do not hop. They are very still.
 - **Silhouette rules:** a bell is a box; the window shape is the character. Round window: friendly. Wide visor: official. Cracked glass: old. No arms visible, ever. No hands, no pointing, no waving.
 
-- **Major Tom (cat):** a cream **Siamese** (dark seal-brown face mask, ears, paws and tail; blue eyes) in a tiny spacesuit with a round fishbowl helmet. Not a bell: the suit is a deliberate oddity. See `docs/DIFFICULTY_AND_CAT.md`.
+- **Major Tom (cat):** a cream **Siamese** (dark seal-brown face mask, ears, paws and tail; blue eyes) in a tiny spacesuit with a round fishbowl helmet. Happy he is round and tall with a swaying tail; provoked he crouches with his ears back and his tail twitching, and he can pounce (`DIFFICULTY_AND_CAT.md`). Not a bell: the suit is a deliberate oddity. See `docs/DIFFICULTY_AND_CAT.md`.
 
 ## The shop (arms-free affordances)
 Door foot pedal; trays and a conveyor ledge instead of handing things; tongs on stands; paint pots with long lids on a rack; a pneumatic tube for orders; stools with a back rest, not arm rests; a jar of "Fresh Air Mints" (cartridges); a poster: STAY INSIDE, STAY CHEERFUL.

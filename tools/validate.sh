@@ -5,6 +5,7 @@
 #   7 garage editor (a scripted edit session runs, saves and reloads; the panel draws),
 #   9 packets (the packet fight renders with a charge meter; spicy enemies hit harder; all six tiers parse),
 #   10 Major Tom provoked (a hostile cat swats),
+echo "$r" | grep -q "\[cat\] pounce" && echo "$r" | grep -q "\[cat\] slam" && ok "a hostile cat pounces and slams" || bad "no pounce or slam: $(echo "$r" | grep -E "cat" | head -3)"
 #   11 characters (the reps, Frank and Major Tom render on the plain stage and as cutscene actors),
 #   12 body kits (all seven render on the bot, an unknown name is harmless, a fight with kitted bots renders),
 #   8 War Room (a learning run plans and learns, learned.json saves and reloads, the panel draws, a broken file is kept aside).
