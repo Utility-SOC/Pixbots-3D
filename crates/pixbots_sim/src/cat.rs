@@ -39,8 +39,8 @@ pub const SWAT_WINDUP: f32 = 0.5;
 pub const SWAT_RADIUS: f32 = 62.0;
 /// A swatted bot's launch: horizontal and vertical speed (m/s), the damage of the swat (on the flank that faced him, so the core is hurt less than the
 /// cubes around it), and of the landing (on the legs).
-pub const THROW_H: f32 = 90.0;
-pub const THROW_V: f32 = 45.0;
+pub const THROW_H: f32 = 220.0;
+pub const THROW_V: f32 = 65.0;
 pub const SWAT_DAMAGE: f32 = 140.0;
 pub const LAND_DAMAGE: f32 = 90.0;
 /// Seconds between his spontaneous meows (drawn between these).
@@ -56,11 +56,39 @@ pub const LEAP_HEIGHT: f32 = 30.0;
 pub const POUNCE_RECOVER: f32 = 1.0;
 pub const POUNCE_COOLDOWN: f32 = 5.5;
 pub const SLAM_RADIUS: f32 = 40.0;
-/// The slam: damage at the middle of each bot caught (halved at the edge); a stock core (150) survives a direct hit, but the landing after the throw adds
-/// `LAND_DAMAGE` on the legs. The landing spot is fixed when the crouch begins, so there is `POUNCE_WINDUP + LEAP_SECONDS` seconds to get out of the radius.
-pub const SLAM_DAMAGE: f32 = 130.0;
+/// The slam kills every bot within this radius of the landing outright. The landing spot is fixed when the crouch begins, so there are
+/// `POUNCE_WINDUP + LEAP_SECONDS` seconds to get out of the radius.
 /// His hit height: crouched he is lower.
 pub const HIT_HEIGHT_CROUCHED: f32 = 24.0;
+
+/// Playing with the dead: after a slam kills something he plays with the wreck like a cat with a dead mouse, through the six acts of `PLAY_ACTS` in order
+/// (his temper clock waits while he plays), then he is bored and leaves it.
+pub const PLAY_ACTS: [PlayAct; 6] = [PlayAct::Bat, PlayAct::Shake, PlayAct::Bat, PlayAct::Kick, PlayAct::Bat, PlayAct::Shake];
+pub const PLAY_WALK: f32 = 75.0;
+pub const PLAY_REACH: f32 = 16.0;
+pub const BAT_WINDUP: f32 = 0.35;
+pub const BAT_SPEED: f32 = 55.0;
+pub const BAT_LOFT: f32 = 26.0;
+pub const BAT_SWING: f32 = 0.25;
+pub const SHAKE_SECONDS: f32 = 1.8;
+pub const TOSS_SPEED: f32 = 55.0;
+pub const TOSS_LOFT: f32 = 36.0;
+pub const KICK_HOLD: f32 = 0.9;
+pub const KICK_SPEED: f32 = 120.0;
+pub const KICK_LOFT: f32 = 60.0;
+pub const KICK_AFTER: f32 = 0.7;
+
+
+/// What he does with the wreck.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayAct {
+    /// Walk up, wind up and bat it across the table with a paw.
+    Bat,
+    /// Grab it in his mouth, shake it hard and toss it.
+    Shake,
+    /// Flop on his back, hold it over his hind feet and kick it very hard.
+    Kick,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Phase {
@@ -106,6 +134,18 @@ pub struct Cat {
     pub leap_to: [f32; 2],
     pub recover: f32,
     pub pounce_cd: f32,
+    /// The wreck he is playing with: the mech index plus one (0 for none), where it is, how it moves, and how it is turned.
+    pub toy: u8,
+    pub toy_p: [f32; 3],
+    pub toy_v: [f32; 3],
+    pub toy_spin: f32,
+    /// Which act of `PLAY_ACTS` he is on, the stage inside it (0 walk up, 1 wind up or hold, 2 the blow, 3 watch where it lands), seconds in the stage, the
+    /// direction he settled on, and whether the wreck is held (in his mouth or over his feet).
+    pub play_n: u8,
+    pub play_stage: u8,
+    pub play_t: f32,
+    pub play_face: f32,
+    pub held: bool,
 }
 
 /// What happened this tick (events for the world to apply and clients to show).
@@ -129,6 +169,17 @@ pub enum CatEvent {
     Pounce { from: [f32; 2], to: [f32; 2] },
     /// He landed: throw and hurt everything within the radius of `pos`, harder than a swat.
     Slam { pos: [f32; 2], radius: f32 },
+    /// He did something to the wreck: a blow, a grab, a flip onto his back, a kick.
+    Play { act: PlayMove, pos: [f32; 2] },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayMove {
+    Bat,
+    Grab,
+    Toss,
+    Flip,
+    Kick,
 }
 
 /// Chance per wave that he visits (numbers to tune; G's friendly cat is 2 percent).
@@ -147,7 +198,7 @@ pub fn visits(enabled: bool, wave: u32, d: Difficulty, rng: &mut Rng) -> bool {
 impl Cat {
     /// A new visit, landing at `pos`.
     pub fn arriving(pos: [f32; 2]) -> Cat {
-        Cat { pos, phase: Phase::Telegraph, t: 0.0, swipe_t: 0.0, pet_progress: 0.0, petted: false, meow_in: MEOW_MIN, strikes: 0.0, protest_cd: 0.0, hostile_left: 0.0, swat_t: 0.0, facing: 0.0, y: 0.0, grudge: 0, grudge_at: None, crouch_t: 0.0, leap_t: 0.0, leap_from: [0.0; 2], leap_to: [0.0; 2], recover: 0.0, pounce_cd: 0.0 }
+        Cat { pos, phase: Phase::Telegraph, t: 0.0, swipe_t: 0.0, pet_progress: 0.0, petted: false, meow_in: MEOW_MIN, strikes: 0.0, protest_cd: 0.0, hostile_left: 0.0, swat_t: 0.0, facing: 0.0, y: 0.0, grudge: 0, grudge_at: None, crouch_t: 0.0, leap_t: 0.0, leap_from: [0.0; 2], leap_to: [0.0; 2], recover: 0.0, pounce_cd: 0.0, toy: 0, toy_p: [0.0; 3], toy_v: [0.0; 3], toy_spin: 0.0, play_n: 0, play_stage: 0, play_t: 0.0, play_face: 0.0, held: false }
     }
 
     /// Advance by `dt`. `player` is the player's (x, z) if alive, `bots` every living bot's (x, z) (what a hostile cat hunts), `rng` the event
@@ -196,14 +247,18 @@ impl Cat {
                 }
             }
             Phase::Hostile => {
-                self.hostile_left -= dt;
+                if self.toy == 0 {
+                    self.hostile_left -= dt; // his temper clock waits while he plays with the dead
+                }
                 self.swat_t += dt;
                 self.pounce_cd = (self.pounce_cd - dt).max(0.0);
                 let dist = |b: [f32; 2]| (b[0] - self.pos[0]).hypot(b[1] - self.pos[1]);
                 let nearest = bots.iter().copied().map(|b| (b, dist(b))).min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
                 // whoever hit him, if it is still standing; otherwise the nearest bot
                 let target = self.grudge_at.map(|g| (g, dist(g))).or(nearest);
-                if self.leap_t > 0.0 {
+                if self.toy > 0 {
+                    self.play(dt, bots, &mut ev);
+                } else if self.leap_t > 0.0 {
                     // in the air: along the arc toward where the target was when he launched
                     self.leap_t = (self.leap_t - dt).max(0.0);
                     let p = 1.0 - self.leap_t / LEAP_SECONDS;
@@ -255,6 +310,8 @@ impl Cat {
                 }
                 if self.hostile_left <= 0.0 {
                     ev.push(CatEvent::Calmed { pos: self.pos });
+                    self.toy = 0;
+                    self.held = false;
                     self.phase = Phase::Leaving;
                     self.t = 0.0;
                     self.y = 0.0;
@@ -266,6 +323,162 @@ impl Cat {
         }
         let over = self.phase == Phase::Leaving && self.t >= LEAVE_SECONDS;
         (ev, over)
+    }
+
+    /// A slam killed something: he takes the wreck (mech `mech`, at `p`, turned `yaw`, flung with `v`) as his toy.
+    pub fn begin_play(&mut self, mech: usize, p: [f32; 3], v: [f32; 3], yaw: f32) {
+        self.toy = (mech + 1).min(255) as u8;
+        self.toy_p = p;
+        self.toy_v = v;
+        self.toy_spin = yaw;
+        self.play_n = 0;
+        self.play_stage = 0;
+        self.play_t = 0.0;
+        self.held = false;
+    }
+
+    /// The act he is on.
+    pub fn act(&self) -> PlayAct {
+        PLAY_ACTS[self.play_n as usize % PLAY_ACTS.len()]
+    }
+
+    /// Is he flat on his back (kicking)?
+    pub fn on_back(&self) -> bool {
+        self.toy > 0 && self.act() == PlayAct::Kick && (self.play_stage == 1 || self.play_stage == 2 || (self.play_stage == 3 && self.play_t < KICK_AFTER))
+    }
+
+    /// 0..1 how far through a blow with the paw (a lunge, then back), 0 when he is not batting.
+    pub fn swing(&self) -> f32 {
+        if self.toy > 0 && self.act() == PlayAct::Bat && self.play_stage == 3 && self.play_t < BAT_SWING { 1.0 - self.play_t / BAT_SWING } else { 0.0 }
+    }
+
+    /// 0..1 through a kick: the hind legs draw back while he holds it, snap forward on the blow.
+    pub fn kick_phase(&self) -> f32 {
+        if !self.on_back() {
+            0.0
+        } else if self.play_stage == 1 {
+            (self.play_t / KICK_HOLD).clamp(0.0, 1.0)
+        } else {
+            -1.0
+        }
+    }
+
+    /// One tick of playing with the wreck.
+    fn play(&mut self, dt: f32, bots: &[[f32; 2]], ev: &mut Vec<CatEvent>) {
+        // a live bot within reach: he drops the dead one for a new toy
+        if bots.iter().any(|b| (b[0] - self.pos[0]).hypot(b[1] - self.pos[1]) <= SWAT_REACH) {
+            self.toy = 0;
+            self.held = false;
+            self.swat_t = SWAT_PERIOD;
+            return;
+        }
+        self.play_t += dt;
+        let to_toy = |s: &Cat| (s.toy_p[0] - s.pos[0], s.toy_p[2] - s.pos[1]);
+        let (dx, dz) = to_toy(self);
+        let d = dx.hypot(dz);
+        let dir_to = if d > 0.01 { dz.atan2(dx) } else { self.facing };
+        let speed = (self.toy_v[0] * self.toy_v[0] + self.toy_v[2] * self.toy_v[2]).sqrt();
+        let landed = self.toy_p[1] <= 0.5 && self.toy_v[1].abs() < 8.0 && speed < 8.0;
+        let next_act = |s: &mut Cat| {
+            s.play_n = s.play_n.saturating_add(1);
+            s.play_stage = 0;
+            s.play_t = 0.0;
+        };
+        if self.play_n as usize >= PLAY_ACTS.len() && self.play_stage == 0 {
+            self.toy = 0; // bored of it
+            self.held = false;
+            return;
+        }
+        match self.play_stage {
+            0 => {
+                // walk to the wreck once it has stopped
+                self.facing = dir_to;
+                if d > PLAY_REACH * 0.8 {
+                    let k = (PLAY_WALK * dt).min(d);
+                    self.pos[0] += dx / d * k;
+                    self.pos[1] += dz / d * k;
+                }
+                if d <= PLAY_REACH && landed {
+                    self.play_stage = 1;
+                    self.play_t = 0.0;
+                    self.play_face = dir_to;
+                    match self.act() {
+                        PlayAct::Bat => {}
+                        PlayAct::Shake => {
+                            self.held = true;
+                            ev.push(CatEvent::Play { act: PlayMove::Grab, pos: self.pos });
+                        }
+                        PlayAct::Kick => {
+                            self.held = true;
+                            ev.push(CatEvent::Play { act: PlayMove::Flip, pos: self.pos });
+                        }
+                    }
+                }
+            }
+            1 => match self.act() {
+                PlayAct::Bat => {
+                    self.facing = self.play_face;
+                    if self.play_t >= BAT_WINDUP {
+                        // a blow in a direction that wanders from one bat to the next
+                        let a = self.play_face + ((self.play_n as f32) * 2.39).sin() * 1.1;
+                        self.toy_v = [a.cos() * BAT_SPEED, BAT_LOFT, a.sin() * BAT_SPEED];
+                        ev.push(CatEvent::Play { act: PlayMove::Bat, pos: [self.toy_p[0], self.toy_p[2]] });
+                        self.play_stage = 3;
+                        self.play_t = 0.0;
+                    }
+                }
+                PlayAct::Shake => {
+                    // in his mouth, his head whipping from side to side
+                    self.facing = self.play_face + 0.55 * (self.play_t * 38.0).sin();
+                    self.toy_p = [self.pos[0] + self.facing.cos() * 18.0, 11.0 + 1.5 * (self.play_t * 50.0).sin().abs(), self.pos[1] + self.facing.sin() * 18.0];
+                    self.toy_v = [0.0; 3];
+                    self.toy_spin = self.facing;
+                    if self.play_t >= SHAKE_SECONDS {
+                        let f = self.facing;
+                        self.held = false;
+                        self.toy_v = [f.cos() * TOSS_SPEED, TOSS_LOFT, f.sin() * TOSS_SPEED];
+                        ev.push(CatEvent::Play { act: PlayMove::Toss, pos: self.pos });
+                        self.play_stage = 3;
+                        self.play_t = 0.0;
+                    }
+                }
+                PlayAct::Kick => {
+                    // on his back, head away, the wreck held over his hind feet
+                    self.facing = self.play_face + std::f32::consts::PI;
+                    self.toy_p = [self.pos[0] + self.play_face.cos() * 14.0, 12.0, self.pos[1] + self.play_face.sin() * 14.0];
+                    self.toy_v = [0.0; 3];
+                    if self.play_t >= KICK_HOLD {
+                        self.held = false;
+                        let a = self.play_face;
+                        self.toy_v = [a.cos() * KICK_SPEED, KICK_LOFT, a.sin() * KICK_SPEED];
+                        ev.push(CatEvent::Play { act: PlayMove::Kick, pos: [self.toy_p[0], self.toy_p[2]] });
+                        self.play_stage = 3;
+                        self.play_t = 0.0;
+                    }
+                }
+            },
+            _ => {
+                // watch it fly; on to the next act when it lands (or after a while)
+                if (landed && self.play_t > 0.4) || self.play_t > 4.0 {
+                    next_act(self);
+                }
+            }
+        }
+        // the wreck's own motion: a ballistic arc, a skid on the table
+        if !self.held {
+            self.toy_v[1] -= 30.0 * dt;
+            for k in 0..3 {
+                self.toy_p[k] += self.toy_v[k] * dt;
+            }
+            if self.toy_p[1] <= 0.0 {
+                self.toy_p[1] = 0.0;
+                self.toy_v[1] = if self.toy_v[1] < -12.0 { -self.toy_v[1] * 0.3 } else { 0.0 };
+                let f = (1.0 - 5.0 * dt).max(0.0);
+                self.toy_v[0] *= f;
+                self.toy_v[2] *= f;
+            }
+            self.toy_spin += (speed * 0.04).min(9.0) * dt;
+        }
     }
 
     /// Can shots hit him? Not while he is still falling, and nothing he does while leaving changes that.
@@ -286,7 +499,13 @@ impl Cat {
 
     /// 0..1 through the crouch before a pounce (0 when he is not winding up).
     pub fn pounce_windup(&self) -> f32 {
-        if self.phase == Phase::Hostile && self.crouch_t > 0.0 { 1.0 - self.crouch_t / POUNCE_WINDUP } else { 0.0 }
+        if self.phase == Phase::Hostile && self.toy > 0 && self.play_stage == 1 && self.act() == PlayAct::Bat {
+            (self.play_t / BAT_WINDUP).clamp(0.0, 1.0) // winding up to bat the wreck
+        } else if self.phase == Phase::Hostile && self.crouch_t > 0.0 {
+            1.0 - self.crouch_t / POUNCE_WINDUP
+        } else {
+            0.0
+        }
     }
 
     /// Where (as a fraction of the segment) a shot from `p0` to `p1` first enters his body, if it does.
@@ -348,7 +567,7 @@ impl Cat {
 
     /// 0..1 while a hostile swat is winding up (the last half second before it lands); 0 otherwise.
     pub fn swat_windup(&self) -> f32 {
-        if self.phase != Phase::Hostile {
+        if self.phase != Phase::Hostile || self.toy > 0 {
             return 0.0;
         }
         ((self.swat_t - (SWAT_PERIOD - SWAT_WINDUP)) / SWAT_WINDUP).clamp(0.0, 1.0)
@@ -684,5 +903,76 @@ mod tests {
         cat.y = 20.0; // mid-leap
         assert!(cat.hit_by_segment([-60.0, 8.0, 0.0], [60.0, 8.0, 0.0]).is_none(), "under him as he sails over");
         assert!(cat.hit_by_segment([-60.0, 30.0, 0.0], [60.0, 30.0, 0.0]).is_some(), "but a shot at his body in the air hits");
+    }
+
+    fn playing(toy: [f32; 3]) -> Cat {
+        let mut cat = angry();
+        cat.begin_play(1, toy, [0.0; 3], 0.0);
+        cat
+    }
+
+    #[test]
+    fn after_a_kill_he_bats_grabs_and_shakes_flips_and_kicks_the_wreck_in_turn_then_gets_bored() {
+        let mut cat = playing([40.0, 0.0, 0.0]);
+        let mut r = Rng::new(7);
+        let (mut moves, mut t, mut max_kick, mut max_bat, mut shaken, mut back) = (Vec::new(), 0.0f32, 0.0f32, 0.0f32, false, false);
+        while t < 90.0 && cat.toy > 0 {
+            let before = cat.toy_v;
+            let (ev, _) = cat.step(1.0 / 60.0, None, &[], &mut r);
+            for e in ev {
+                if let CatEvent::Play { act, .. } = e {
+                    moves.push(act);
+                    let sp = (cat.toy_v[0].powi(2) + cat.toy_v[2].powi(2)).sqrt();
+                    match act {
+                        PlayMove::Kick => max_kick = max_kick.max(sp),
+                        PlayMove::Bat => max_bat = max_bat.max(sp),
+                        _ => {}
+                    }
+                    let _ = before;
+                }
+            }
+            if cat.held && cat.act() == PlayAct::Shake && cat.play_stage == 1 && cat.play_t > 0.0 {
+                shaken = true;
+                let d = (cat.toy_p[0] - cat.pos[0]).hypot(cat.toy_p[2] - cat.pos[1]);
+                assert!((d - 18.0).abs() < 0.1 && cat.toy_p[1] > 10.0, "in his mouth, off the table: {d} {:?}", cat.toy_p);
+            }
+            assert_eq!(cat.swat_windup(), 0.0, "no swat warning while he plays");
+            back |= cat.on_back();
+            assert!(cat.toy_p.iter().all(|c| c.is_finite()) && cat.toy_p[1] >= 0.0, "{:?}", cat.toy_p);
+            t += 1.0 / 60.0;
+        }
+        assert_eq!(cat.toy, 0, "bored after the last act");
+        use PlayMove::*;
+        let expect = [Bat, Grab, Toss, Bat, Flip, Kick, Bat, Grab, Toss];
+        assert!(moves == expect, "the acts in order: {moves:?}");
+        assert!(shaken && back, "he shook it and lay on his back");
+        assert!(max_kick > 1.3 * max_bat, "the kick is the hardest blow: {max_kick} vs {max_bat}");
+        assert!((max_kick - KICK_SPEED).abs() < 25.0, "{max_kick}");
+    }
+
+    #[test]
+    fn a_live_bot_in_reach_makes_him_drop_the_wreck_and_go_for_it() {
+        let mut cat = playing([60.0, 0.0, 0.0]);
+        cat.pos = [30.0, 0.0];
+        let mut r = Rng::new(8);
+        let (ev, _) = cat.step(1.0 / 60.0, None, &[[40.0, 0.0]], &mut r);
+        assert_eq!(cat.toy, 0, "the toy is dropped for a live one");
+        assert!(ev.iter().all(|e| !matches!(e, CatEvent::Play { .. })));
+    }
+
+    #[test]
+    fn his_temper_clock_waits_while_he_plays_and_runs_again_once_he_is_bored() {
+        let mut cat = playing([40.0, 0.0, 0.0]);
+        cat.hostile_left = 0.5;
+        let mut r = Rng::new(9);
+        for _ in 0..60 * 5 {
+            cat.step(1.0 / 60.0, None, &[], &mut r);
+        }
+        assert!(cat.toy > 0 && cat.phase == Phase::Hostile && cat.hostile_left == 0.5, "still playing, temper clock frozen");
+        for _ in 0..60 * 80 {
+            cat.step(1.0 / 60.0, None, &[], &mut r);
+        }
+        assert_eq!(cat.toy, 0, "bored");
+        assert_eq!(cat.phase, Phase::Leaving, "and then the clock ran out");
     }
 }

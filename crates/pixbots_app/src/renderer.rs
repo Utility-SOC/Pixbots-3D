@@ -636,6 +636,12 @@ impl Renderer {
     /// Draw Major Tom at `base` (his foot on the table, facing +x turned by `base`): the body in a pose, and the tail twitching about its base. `t` is seconds,
     /// `windup` 0..1 the crouch before a pounce, `airborne` is leaping (nose up), `flush` is the provoked colour.
     unsafe fn draw_tom(&self, gl: &glow::Context, base: Mat4, crouch: bool, t: f32, windup: f32, airborne: bool, flush: bool) {
+        self.draw_tom_posed(gl, base, crouch, t, windup, airborne, flush, Mat4::IDENTITY)
+    }
+
+    /// `draw_tom` with an extra turn of the body (a lunge, or lying on his back) applied inside `base`.
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn draw_tom_posed(&self, gl: &glow::Context, base: Mat4, crouch: bool, t: f32, windup: f32, airborne: bool, flush: bool, turn: Mat4) {
         if self.tom.borrow().is_none() {
             let up = |m: scenery::Mesh| self.upload_static(gl, &m).ok().flatten();
             *self.tom.borrow_mut() = Some([up(scenery::build_major_tom(scenery::TomPose::Happy)), up(scenery::build_major_tom(scenery::TomPose::Crouch)), up(scenery::build_tom_tail(scenery::TomPose::Happy)), up(scenery::build_tom_tail(scenery::TomPose::Crouch))]);
@@ -644,7 +650,7 @@ impl Renderer {
         let Some(meshes) = guard.as_ref() else { return };
         let pose = if crouch { scenery::TomPose::Crouch } else { scenery::TomPose::Happy };
         // the body: a wiggle of the haunches while he winds up to pounce, the nose up in the air
-        let body = base * Mat4::from_rotation_y(0.05 * windup * (t * 32.0).sin()) * Mat4::from_rotation_z(if airborne { 0.35 } else { 0.0 });
+        let body = base * turn * Mat4::from_rotation_y(0.05 * windup * (t * 32.0).sin()) * Mat4::from_rotation_z(if airborne { 0.35 } else { 0.0 });
         let tint = if flush { [1.0, 0.78, 0.72] } else { [1.0, 1.0, 1.0] };
         gl.uniform_3_f32(self.u_color.as_ref(), tint[0], tint[1], tint[2]);
         gl.uniform_1_i32(self.u_kind.as_ref(), 4);
@@ -655,7 +661,7 @@ impl Renderer {
         }
         // the tail: a slow lazy sway when happy. Crouched it is flat and just above the rear feet, and it flips from side to side across the ground in a wide
         // fast sweep (a flail), faster and wider through the windup
-        let (sway, lift) = if crouch { ((1.0 + 0.5 * windup) * (0.95 * (t * 9.0).sin() + 0.18 * (t * 23.0).sin()), 0.0) } else { (0.30 * (t * 1.5).sin(), 0.25 + 0.08 * (t * 0.9).sin()) };
+        let (sway, lift) = if crouch { ((1.0 + 0.5 * windup) * (0.95 * (t * 9.0).sin() + 0.18 * (t * 23.0).sin()), 0.0) } else { (0.22 * (t * 1.5).sin(), 0.0) };
         let tb = scenery::tom_tail_base(pose);
         let tail = body * Mat4::from_translation(Vec3::new(tb[0], tb[1], tb[2])) * Mat4::from_rotation_y(sway) * Mat4::from_rotation_z(-lift);
         if let Some(mesh) = &meshes[2 + crouch as usize] {
@@ -717,7 +723,31 @@ impl Renderer {
         }
         let t = snap.tick as f32 / pixbots_sim::TICK_HZ as f32;
         let base = Mat4::from_translation(Vec3::new(cat.pos[0] + x_off + (t * 47.0).sin() * shake, y, cat.pos[1] + (t * 53.0).cos() * shake)) * Mat4::from_rotation_y(-cat.facing);
-        unsafe { self.draw_tom(gl, base, crouch, t, cat.pounce_windup(), cat.leap_t > 0.0, cat.phase == Phase::Hostile) };
+        // playing with the wreck: a lunge when he bats it; on his back with the hind legs wound up and then snapping when he kicks it
+        let smooth = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
+        let mut pose = Mat4::IDENTITY;
+        if cat.toy > 0 {
+            use pixbots_sim::cat::{PlayAct, KICK_AFTER};
+            let sw = cat.swing();
+            if sw > 0.0 {
+                pose = Mat4::from_translation(Vec3::new(6.0 * sw, 0.0, 0.0)) * Mat4::from_rotation_z(-0.3 * sw);
+            }
+            if cat.act() == PlayAct::Kick {
+                let roll = match cat.play_stage {
+                    1 => smooth(cat.play_t / 0.3),
+                    2 => 1.0,
+                    3 => 1.0 - smooth((cat.play_t - (KICK_AFTER - 0.3)) / 0.3),
+                    _ => 0.0,
+                };
+                if roll > 0.0 {
+                    // the back to the table (the air tank is the tallest thing on it), the hind legs wriggling then kicking out
+                    let pitch = if cat.play_stage == 1 { 0.3 * cat.kick_phase() * (t * 24.0).sin() } else if cat.play_stage == 3 { 0.9 * (-cat.play_t * 7.0).exp() } else { 0.0 };
+                    let hip = Vec3::new(-12.0, 12.0, 0.0);
+                    pose = Mat4::from_translation(Vec3::new(0.0, 26.0 * roll, 0.0)) * Mat4::from_rotation_x(std::f32::consts::PI * roll) * Mat4::from_translation(hip) * Mat4::from_rotation_z(pitch) * Mat4::from_translation(-hip);
+                }
+            }
+        }
+        unsafe { self.draw_tom_posed(gl, base, crouch, t, cat.pounce_windup(), cat.leap_t > 0.0, cat.phase == Phase::Hostile, pose) };
     }
 
     /// Draw the scrolling boards: each free side of each table gets copies of the tape sliding along its inner face, clipped to the side's length.
