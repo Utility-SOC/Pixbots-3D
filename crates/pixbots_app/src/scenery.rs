@@ -805,6 +805,38 @@ pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
     m
 }
 
+/// Major Tom on the table: an orange loaf of a cat about 34 m long in a small space suit (helmet frame, collar, life-support pack), sitting,
+/// facing +x, base on y = 0. About 40 boxes.
+pub fn build_major_tom() -> Mesh {
+    let mut m = Mesh::new();
+    m.place([0.0; 3], 0.0);
+    let (orange, stripe, glass) = ([0.90, 0.52, 0.16], [0.55, 0.28, 0.08], [0.80, 0.92, 0.98]);
+    m.cuboid([0.0, 9.0, 0.0], [32.0, 18.0, 20.0], orange); // the loaf
+    for k in 0..5 {
+        m.cuboid([-10.0 + k as f32 * 5.0, 18.2, 0.0], [2.0, 0.8, 20.4], stripe);
+    }
+    m.cuboid([20.0, 16.0, 0.0], [16.0, 16.0, 16.0], [0.92, 0.55, 0.18]); // the head
+    for z in [-5.5f32, 5.5] {
+        m.frustum([21.0, 24.0, z], [2.6, 2.6], [0.0, 0.0], 6.0, 0.0, orange); // ears
+        m.cuboid([28.1, 17.0, z * 0.7], [0.8, 3.0, 2.6], glow([0.5, 1.0, 0.4])); // eyes
+    }
+    m.cuboid([28.1, 13.0, 0.0], [0.8, 1.6, 1.6], [0.95, 0.5, 0.5]); // nose
+    // the suit
+    m.cuboid([20.0, 24.6, 0.0], [17.6, 1.0, 17.6], glass);
+    m.cuboid([20.0, 6.8, 0.0], [17.6, 2.0, 17.6], [0.9, 0.9, 0.92]); // collar
+    for (dx, dz) in [(-8.8f32, -8.8f32), (8.8, -8.8), (8.8, 8.8), (-8.8, 8.8)] {
+        m.cuboid([20.0 + dx, 15.8, dz], [1.0, 17.0, 1.0], glass);
+    }
+    m.cuboid([-6.0, 14.0, 0.0], [10.0, 9.0, 11.0], [0.72, 0.74, 0.78]); // life-support pack
+    m.cuboid([-6.0, 19.0, 3.0], [2.0, 5.0, 2.0], [0.55, 0.57, 0.62]);
+    m.cuboid_yaw([-22.0, 4.0, 8.0], [20.0, 4.0, 4.0], 0.6, [0.88, 0.50, 0.14]); // the tail
+    m.cuboid_yaw([-30.0, 3.0, 14.0], [10.0, 4.0, 4.0], 1.0, [0.86, 0.48, 0.12]);
+    for z in [-7.0f32, 7.0] {
+        m.cuboid([16.0, 2.5, z], [10.0, 5.0, 5.0], [0.86, 0.50, 0.16]); // paws
+    }
+    m
+}
+
 /// The seven makers' ad colours and pattern ids (from Pixbots-G's BrandRegistry; the names are the working names in docs/CORPS.md).
 pub const BRANDS: [(&str, [f32; 3], u8, char); 7] = [
     ("Farsight Optics", [0.25, 0.85, 0.85], 0, 'F'),
