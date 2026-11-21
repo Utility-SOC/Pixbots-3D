@@ -1,0 +1,837 @@
+{
+ "_comment": "The eight makers' reps: one visit each (the 'rep' beats in beats.json name the maker and carry the wave), three scenes each (friendly when the bay is healthy, not_stocked when it is barely stocked, sold_out when it is bare). Mood, approach and squeeze are the writing brief; the generator tools/rep_scenes.py turns this file into config/cutscenes/rep_<maker>_<scene>.json. Edit this file, not the generated scenes. Tone guard: polite, quiet, nothing violent, nothing grim shown.",
+ "makers": {
+  "farsight": {
+   "visit_wave": 40,
+   "mood": "Breathless and delighted, always looking past you at the shelf; the friendliest face in the building.",
+   "approach": "Compliments built from things he has watched: counts, angles, the view from the street.",
+   "squeeze": "Observation. Every gap on the shelf is a photograph; he keeps a lot of photographs. The menace is being watched, never touched.",
+   "stage": {
+    "enter": 1.2,
+    "shake": 1.0,
+    "pace": 1.0
+   },
+   "friendly": [
+    {
+     "who": "rep",
+     "text": "Frank! Gorgeous shop. I counted your shelf from the street: forty-one boxes of ours. Forty-one!"
+    },
+    {
+     "who": "frank",
+     "text": "Er. Thank you. You counted from the street?"
+    },
+    {
+     "who": "rep",
+     "text": "Eyes are what we sell. Look at the fine print on that box: Distributed by Meridian Holdings. Isn't that restful?"
+    },
+    {
+     "who": "frank",
+     "text": "I've never read that part."
+    },
+    {
+     "who": "rep",
+     "text": "Nobody does. Keep the lenses facing out, Frank."
+    },
+    {
+     "who": "frank",
+     "text": "...Why would a box have a facing?"
+    }
+   ],
+   "not_stocked": [
+    {
+     "who": "rep",
+     "text": "Frank! Lovely shop. I counted your shelf from the street. Zero of ours. Zero is a very specific number."
+    },
+    {
+     "who": "frank",
+     "text": "Nobody's asked for the long sights lately."
+    },
+    {
+     "who": "rep",
+     "text": "Nobody asked, or nobody was watched asking? Either way, we saw the gap.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "A gap is a photograph, Frank. We have a lot of photographs of your shelf.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I'll order a case."
+    },
+    {
+     "who": "rep",
+     "text": "Two. Friday. We'll be looking forward to the picture.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "sold_out": [
+    {
+     "who": "rep",
+     "text": "You sold out of Farsight. I watched it go, box by box, from across the street. Wonderful."
+    },
+    {
+     "who": "frank",
+     "text": "Went in a week. The kids loved the reach."
+    },
+    {
+     "who": "rep",
+     "text": "They loved it and you didn't buy enough. An empty shelf looks back at us, Frank.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "Every gap is a rival's lens in the window. We know the angle.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I can reorder tomorrow."
+    },
+    {
+     "who": "rep",
+     "text": "Tomorrow we'll be watching the door. Order double. We'd hate to miss the delivery.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "class": "Spotter"
+  },
+  "aegis": {
+   "visit_wave": 90,
+   "mood": "Formal, grave and courtly, a bodyguard who is sincerely sorry about what he is about to protect you from.",
+   "approach": "Chivalry and duty; he speaks of promises, frames and cover, and corrects himself when he says too much.",
+   "squeeze": "Protection, the oldest one: the shelf is a promise, a stocked shelf is under his cover, and lots of things fall over without a good frame. He never threatens; he worries aloud.",
+   "stage": {
+    "enter": 1.5,
+    "shake": 1.0,
+    "pace": 1.0
+   },
+   "friendly": [
+    {
+     "who": "rep",
+     "text": "Frank. Good day. I come to see that your shop stands well. A fine, sturdy shelf."
+    },
+    {
+     "who": "frank",
+     "text": "Thank you. It's held up."
+    },
+    {
+     "who": "rep",
+     "text": "A shelf is a promise, Frank. Ours holds yours up. Love what you're doing with the hex layouts."
+    },
+    {
+     "who": "frank",
+     "text": "You've been looking at my hex layouts?"
+    },
+    {
+     "who": "rep",
+     "text": "We already know which builds you... we're always listening. Plates in good order. Do keep them so."
+    },
+    {
+     "who": "frank",
+     "text": "...Why did he correct himself?"
+    }
+   ],
+   "not_stocked": [
+    {
+     "who": "rep",
+     "text": "Frank! Lovely shop. Lovely shelves. Where's Aegis?"
+    },
+    {
+     "who": "frank",
+     "text": "Nobody's been asking for the heavy plate. I stock what moves."
+    },
+    {
+     "who": "rep",
+     "text": "Mm. A shelf is a promise, Frank. Ours is empty, so someone is breaking one.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "We'd hate for the shop to feel... unsupported. Lots of things fall over without a good frame.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I'll order a case."
+    },
+    {
+     "who": "rep",
+     "text": "Two. Friday. We'll be listening for the box.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "sold_out": [
+    {
+     "who": "rep",
+     "text": "Frank. You sold out of Aegis. A stout shelf, cleared. I confess I'm moved."
+    },
+    {
+     "who": "frank",
+     "text": "It went in a week. Sturdy."
+    },
+    {
+     "who": "rep",
+     "text": "You did not buy enough. A cleared shelf is an unguarded one. We cannot protect what is not stocked.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "We would hate for something to fall on it. Lots of things do, without a good frame.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I can reorder tomorrow."
+    },
+    {
+     "who": "rep",
+     "text": "Order double. We will keep an eye on the door until it arrives.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "class": "Knight-errant"
+  },
+  "shadow": {
+   "visit_wave": 130,
+   "mood": "Theatrical, silken and glamorous, a gala host who adores everyone and keeps a very lovely guest list.",
+   "approach": "Reputation and patronage: names, galas, introductions; everything is a compliment that could be withdrawn.",
+   "squeeze": "The name. The Foundation places young pilots and makes careers; a good name opens every door and a bad one closes the street. The menace is being quietly left off the list.",
+   "stage": {
+    "enter": 1.7,
+    "shake": 0.9,
+    "pace": 1.1
+   },
+   "friendly": [
+    {
+     "who": "rep",
+     "text": "Frank, darling! The radio says it's graduation season. The Foundation is so proud of our youngest pilots."
+    },
+    {
+     "who": "frank",
+     "text": "The placement announcement. Yes, I heard."
+    },
+    {
+     "who": "rep",
+     "text": "Concordat Youth Services places them beautifully. Wherever they're needed. We make such careful introductions."
+    },
+    {
+     "who": "frank",
+     "text": "And the kids? Do they get a say?"
+    },
+    {
+     "who": "rep",
+     "text": "Everyone gets a name, Frank. We simply decide where it's printed. Keep our shelf lovely."
+    },
+    {
+     "who": "frank",
+     "text": "...Where it's printed. Right."
+    }
+   ],
+   "not_stocked": [
+    {
+     "who": "rep",
+     "text": "Frank, darling. Your shelf is so... undressed. Where's all the black and gold? A shop without it is just a room."
+    },
+    {
+     "who": "frank",
+     "text": "Nobody's asked for the cloaks."
+    },
+    {
+     "who": "rep",
+     "text": "Then nobody has a name yet. We can arrange that. We can arrange the opposite just as beautifully.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "The Foundation has such wide reach. A good name opens every door. A bad one closes the street.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I'll order a case."
+    },
+    {
+     "who": "rep",
+     "text": "Two, darling. Friday. Dress the shelf. People so rarely forgive an undressed shelf.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "sold_out": [
+    {
+     "who": "rep",
+     "text": "You sold out of Shadow. Applause, darling. And yet: you didn't buy enough."
+    },
+    {
+     "who": "frank",
+     "text": "It went in a week."
+    },
+    {
+     "who": "rep",
+     "text": "A sold-out shelf is a stage with no performers. People notice the empty chair at the gala. They write it down.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "We keep a very lovely guest list. Mind that your name stays on it.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I can reorder tomorrow."
+    },
+    {
+     "who": "rep",
+     "text": "Tomorrow the curtain rises without you. Order double. We'd so hate to cut the scene.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "class": "Warlock"
+  },
+  "velocity": {
+   "visit_wave": 80,
+   "mood": "Loud, quick and sunny, a coach who calls everyone champ and has never once waited for an answer.",
+   "approach": "Pace and momentum; every sentence is a race, and the league's new fair-play rule is a stopwatch he is happy to hold.",
+   "squeeze": "The timetable. Trucks stop where people are fast. A slow shelf is a stop that gets rerouted, and he is cheerful about physics. The menace is the delivery that quietly does not come.",
+   "stage": {
+    "enter": 0.6,
+    "shake": 1.5,
+    "pace": 0.85
+   },
+   "friendly": [
+    {
+     "who": "rep",
+     "text": "Frank! Champ! Love the turnover. Quick and clean. Quick is clean, you know that?"
+    },
+    {
+     "who": "frank",
+     "text": "Thank you. Did you hear the league's fair play notice? Sharing match data?"
+    },
+    {
+     "who": "rep",
+     "text": "Love it! Everyone races faster when everyone sees the same stopwatch. Fair play!"
+    },
+    {
+     "who": "frank",
+     "text": "Whose stopwatch?"
+    },
+    {
+     "who": "rep",
+     "text": "Ours! Keep the shelf full and the trucks keep coming. Fast. Always on time."
+    },
+    {
+     "who": "frank",
+     "text": "...Always on time. Wonderful."
+    }
+   ],
+   "not_stocked": [
+    {
+     "who": "rep",
+     "text": "Frank! Champ! Where's my orange? Your shelf's a bit slow today. I love you, but it's slow."
+    },
+    {
+     "who": "frank",
+     "text": "Nobody's asked for the thrusters."
+    },
+    {
+     "who": "rep",
+     "text": "Slow is a decision, champ. Trucks only stop where the shelf is fast.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "Our drivers have a timetable. Stops that don't move product get rerouted. Nobody's fault! Just physics.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I'll order a case."
+    },
+    {
+     "who": "rep",
+     "text": "Two! Friday! Before Friday! Beat the clock, Frank, beat the clock!",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "sold_out": [
+    {
+     "who": "rep",
+     "text": "Frank! Champ! Sold out of Velocity! That's what I like to see! Also what I don't like to see!"
+    },
+    {
+     "who": "frank",
+     "text": "It went in a week."
+    },
+    {
+     "who": "rep",
+     "text": "And you didn't buy enough! A sold-out shelf is a bottleneck, and bottlenecks get routed around.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "Trucks are fast. Trucks can also not come. Wouldn't that be quiet?",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I can reorder tomorrow."
+    },
+    {
+     "who": "rep",
+     "text": "Tomorrow's slow! Today! Order double, and I'll personally hurry them.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "class": "Marshal"
+  },
+  "keeneye": {
+   "visit_wave": 65,
+   "mood": "Silky, amused and teasing, a dealer who has already seen your cards and thinks that is funny.",
+   "approach": "Bets, odds and tells; everything is a friendly wager.",
+   "squeeze": "The house keeps the books. He knows what you sold, who held, who sat out a hand; the menace is a ledger that is always slightly ahead of you.",
+   "stage": {
+    "enter": 1.6,
+    "shake": 0.8,
+    "pace": 1.1
+   },
+   "friendly": [
+    {
+     "who": "rep",
+     "text": "Frank, darling. A friendly little wager: I bet you can't guess who's been reading your sales."
+    },
+    {
+     "who": "frank",
+     "text": "I... didn't know anyone was."
+    },
+    {
+     "who": "rep",
+     "text": "Everyone is. It's on a rival's dashboard this morning, nicely laid out. Did you sign for that?"
+    },
+    {
+     "who": "frank",
+     "text": "I don't recall signing anything."
+    },
+    {
+     "who": "rep",
+     "text": "Neither does anyone. The house always has the paperwork. Keep our shelf full and I'll lose the printout."
+    },
+    {
+     "who": "frank",
+     "text": "...I'll keep it full."
+    }
+   ],
+   "not_stocked": [
+    {
+     "who": "rep",
+     "text": "Frank, sweetheart. Your shelf is a little light on our colours. A gambler would call that a tell."
+    },
+    {
+     "who": "frank",
+     "text": "Nobody's been playing the sensor line."
+    },
+    {
+     "who": "rep",
+     "text": "That's what the dashboard says you say. The dashboard is also very interested in who's holding.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "The house likes a full table, Frank. Empty seats make the other players nervous.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I'll order a case."
+    },
+    {
+     "who": "rep",
+     "text": "Two. And I'll call it an even bet that you remember Friday.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "sold_out": [
+    {
+     "who": "rep",
+     "text": "You sold out of Keeneye. Every last box. Lucky you. Luck is the most expensive thing on the table."
+    },
+    {
+     "who": "frank",
+     "text": "It sold well, that's all."
+    },
+    {
+     "who": "rep",
+     "text": "It sold well and you didn't buy enough. The house calls that a missed bet, Frank.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "We keep very good books on who sat out a hand. And who sat down at somebody else's table.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I can reorder tomorrow."
+    },
+    {
+     "who": "rep",
+     "text": "Tomorrow the odds shift. Order double and I'll call it a push.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "class": "Croupier"
+  },
+  "prime": {
+   "visit_wave": 120,
+   "mood": "Blunt, gruff and tired, a site foreman who respects work and has no patience for anything else; talks to Frank like a subcontractor.",
+   "approach": "Quotas, schedules and job sites; no flattery at all, which is its own kind of menace.",
+   "squeeze": "The quota. Volume is the job: an unfilled shelf is a hole in the schedule, and holes get filled by whoever turns up with a shovel and a contract. He is also the one who knows where the pilots went.",
+   "stage": {
+    "enter": 1.1,
+    "shake": 1.2,
+    "pace": 0.95
+   },
+   "friendly": [
+    {
+     "who": "rep",
+     "text": "Frank. Foreman's here. Don't get up. Place looks right. Shelf looks right."
+    },
+    {
+     "who": "frank",
+     "text": "Hello. You've caught us stacking the stools."
+    },
+    {
+     "who": "rep",
+     "text": "Fewer chairs this season. Programme's going great. Some of the kids moved up."
+    },
+    {
+     "who": "frank",
+     "text": "Moved up where?"
+    },
+    {
+     "who": "rep",
+     "text": "Up. Hard hats, good pay, early starts. Keep the shelf stocked and the job site stays open."
+    },
+    {
+     "who": "frank",
+     "text": "...Silas always liked an early start."
+    }
+   ],
+   "not_stocked": [
+    {
+     "who": "rep",
+     "text": "Frank. Foreman's here. Where's my yellow? Shelf's got a hole in it."
+    },
+    {
+     "who": "frank",
+     "text": "Nobody's been asking for the heavy rigs."
+    },
+    {
+     "who": "rep",
+     "text": "Doesn't matter who asks. A job site needs its machines. You've got a hole in the schedule.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "Holes get filled. Quick. Usually by whoever shows up with a shovel and a contract.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I'll order a case."
+    },
+    {
+     "who": "rep",
+     "text": "Two. Friday. Don't make me walk the site twice.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "sold_out": [
+    {
+     "who": "rep",
+     "text": "You sold out of Prime. That's wonderful. Sit with that."
+    },
+    {
+     "who": "frank",
+     "text": "Went in a week. Kids loved how sturdy it was."
+    },
+    {
+     "who": "rep",
+     "text": "They loved them, and you didn't buy enough. A sold-out shelf is a shelf we didn't fill, Frank.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "Every empty gap is a rival's tile sitting in it. We keep a list of who sits where.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I can reorder tomorrow."
+    },
+    {
+     "who": "rep",
+     "text": "Tomorrow is a long time for a shelf. Order double. Quarterly pace is not a suggestion.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "class": "Foreman"
+  },
+  "gridwork": {
+   "visit_wave": 70,
+   "mood": "Flat, procedural and courteous in the manner of a recorded announcement; never raises his voice because nothing is ever personal.",
+   "approach": "Policy language: draw, load, fault, connection. He apologises in advance for what the system will do.",
+   "squeeze": "The utility. A shelf is a circuit; an unloaded circuit is isolated, and the shop across the street already was. The menace is the lights, reported as routine.",
+   "stage": {
+    "enter": 2.0,
+    "shake": 0.0,
+    "pace": 1.2
+   },
+   "friendly": [
+    {
+     "who": "rep",
+     "text": "Good afternoon, Frank. Routine visit. Your shelf is drawing at the expected rate. Thank you."
+    },
+    {
+     "who": "frank",
+     "text": "Thank you. Is the shop across the street all right? It went dark."
+    },
+    {
+     "who": "rep",
+     "text": "It was disconnected. Non-payment of load. It happens to the unconnected."
+    },
+    {
+     "who": "frank",
+     "text": "I see."
+    },
+    {
+     "who": "rep",
+     "text": "You are connected. Please continue to draw. A banner will go up in that window shortly."
+    },
+    {
+     "who": "frank",
+     "text": "...A banner. Right. Lovely."
+    }
+   ],
+   "not_stocked": [
+    {
+     "who": "rep",
+     "text": "Good afternoon, Frank. Routine inspection. Your Gridwork shelf is drawing nothing."
+    },
+    {
+     "who": "frank",
+     "text": "Nobody's asked for the power line."
+    },
+    {
+     "who": "rep",
+     "text": "An undrawn shelf is a circuit with no load. We isolate those.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "The shop across the street was isolated last month. It is very quiet over there now.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I'll order a case."
+    },
+    {
+     "who": "rep",
+     "text": "Two. Friday. Please confirm receipt. We will know whether you do.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "sold_out": [
+    {
+     "who": "rep",
+     "text": "Good afternoon, Frank. Gridwork is fully drawn. Congratulations. This is a fault condition."
+    },
+    {
+     "who": "frank",
+     "text": "A fault? It sold out."
+    },
+    {
+     "who": "rep",
+     "text": "Demand exceeded supply. Supply is your responsibility. You did not buy enough.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "We will apply a brief load-shed to this street until the shelf is restored.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I can reorder tomorrow."
+    },
+    {
+     "who": "rep",
+     "text": "Tomorrow the lights may or may not be on. Order double. Please do not make us check.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "class": "Conductor"
+  },
+  "heartwood": {
+   "visit_wave": 110,
+   "mood": "Gentle, patient and pastoral; speaks slowly, as if to something that is growing, and is never in a hurry because the ground is on his side.",
+   "approach": "Gardener's words: roots, seasons, beds, tending; a conservation trust that is only ever looking after things.",
+   "squeeze": "Tenure. The trust owns the land under the street, and the shuttered shops across the road are what a bare bed looks like. The menace is that nothing is ever taken: things are simply reclaimed.",
+   "stage": {
+    "enter": 1.8,
+    "shake": 0.6,
+    "pace": 1.15
+   },
+   "friendly": [
+    {
+     "who": "rep",
+     "text": "Frank, what a good-hearted shop. I brought you a sprig for the counter. It needs very little."
+    },
+    {
+     "who": "frank",
+     "text": "That's kind. Thank you."
+    },
+    {
+     "who": "rep",
+     "text": "We take care of what we own, Frank. We own a good deal of this street. In trust, of course."
+    },
+    {
+     "who": "frank",
+     "text": "Of course. All of it?"
+    },
+    {
+     "who": "rep",
+     "text": "Everything under the shuttered shops, mostly. Roots are patient. Keep the bay green and nobody's roots need disturbing."
+    },
+    {
+     "who": "frank",
+     "text": "...I'll water the sprig."
+    }
+   ],
+   "not_stocked": [
+    {
+     "who": "rep",
+     "text": "Frank! Lovely shop. Lovely light. Where's Heartwood?"
+    },
+    {
+     "who": "frank",
+     "text": "Nobody's been asking for the bark plating. I stock what moves."
+    },
+    {
+     "who": "rep",
+     "text": "Mm. A shelf is a seed bed, Frank. Ours is bare, so something else is growing in it.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "We'd hate for the shop to feel... overgrown. The ground gets reclaimed very quickly around here.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I'll order a case."
+    },
+    {
+     "who": "rep",
+     "text": "Two. Friday. We keep a close eye on what takes root.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "sold_out": [
+    {
+     "who": "rep",
+     "text": "You sold out of Heartwood. That's wonderful. Sit with that."
+    },
+    {
+     "who": "frank",
+     "text": "Went in a week. The kids loved how sturdy it was."
+    },
+    {
+     "who": "rep",
+     "text": "They loved them, and you didn't buy enough. A bare bed is a bed someone else gets to plant, Frank.",
+     "shake": true
+    },
+    {
+     "who": "rep",
+     "text": "Every gap is a rival rooted in it. We keep a map of who grows where.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "I can reorder tomorrow."
+    },
+    {
+     "who": "rep",
+     "text": "Tomorrow is a long season for a shelf. Order double. Planting dates are not a suggestion.",
+     "shake": true
+    },
+    {
+     "who": "frank",
+     "text": "...Put a little extra on the shelf this month. No reason."
+    }
+   ],
+   "class": "Warden"
+  }
+ }
+}

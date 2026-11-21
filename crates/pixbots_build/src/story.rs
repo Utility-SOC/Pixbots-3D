@@ -7,9 +7,11 @@ use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
-    /// A short skippable cinematic at an act door.
+    /// The cinematic at an act door (25, 50, ... 150): up to 40 seconds, skippable.
     Full,
-    /// One sticky note, radio line, prop or window change.
+    /// A hand-written scene on any other fifth wave (15 to 40 seconds): a rep visit, a tutorial, a drop-off, a bracket discussion, Silas.
+    Scene,
+    /// One sticky note, radio line, prop or window change (no beat uses this tier since every fifth wave got a scene; the delivery path stays for notes).
     Mini,
 }
 
@@ -18,6 +20,14 @@ pub struct Beat {
     pub wave: u32,
     pub tier: Tier,
     pub channel: String,
+    /// For a `rep` beat: the maker whose rep visits (a name from `stock::NAMES`).
+    pub maker: String,
+    /// What the scene is for: `tutorial`, `parents`, `silas`, `bracket`, `door` or `rep` (free text, used by the docs and the checks).
+    pub kind: String,
+    /// The cutscene file of a hand-written scene (empty for a rep beat, whose file follows his bay, and for a generated one).
+    pub scene: String,
+    /// A game feature the scene teaches or needs (`paint_shop`, `black_market`, `bodykit_picker`, `editor`, `sponsorship`); empty when none.
+    pub requires: String,
     pub title: String,
     pub summary: String,
     pub hint_level: u8,
@@ -73,6 +83,7 @@ pub fn parse(json: &str) -> Result<StoryData, String> {
     for b in v.get("beats").and_then(|b| b.as_array()).ok_or("story: no beats")? {
         let tier = match b.get("tier").and_then(|t| t.as_str()) {
             Some("full") => Tier::Full,
+            Some("scene") => Tier::Scene,
             Some("mini") => Tier::Mini,
             other => return Err(format!("story: bad tier {other:?}")),
         };
@@ -80,6 +91,10 @@ pub fn parse(json: &str) -> Result<StoryData, String> {
             wave: b.get("wave").and_then(|x| x.as_u64()).ok_or("story: beat wave")? as u32,
             tier,
             channel: b.get("channel").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            maker: b.get("maker").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            kind: b.get("kind").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            scene: b.get("scene").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            requires: b.get("requires").and_then(|x| x.as_str()).unwrap_or("").to_string(),
             title: b.get("title").and_then(|x| x.as_str()).unwrap_or("").to_string(),
             summary: b.get("summary").and_then(|x| x.as_str()).unwrap_or("").to_string(),
             hint_level: b.get("hint_level").and_then(|x| x.as_u64()).unwrap_or(1) as u8,
@@ -192,7 +207,7 @@ impl StoryState {
                 self.queued.push(b.wave);
             }
         }
-        let mut minis: Vec<u32> = self.queued.iter().copied().filter(|w| data.beat(*w).map_or(false, |b| b.tier == Tier::Mini)).collect();
+        let mut minis: Vec<u32> = self.queued.iter().copied().filter(|w| data.beat(*w).map_or(false, |b| b.tier != Tier::Full)).collect();
         while minis.len() > MAX_QUEUED_MINI {
             let drop = minis.remove(0);
             self.queued.retain(|w| *w != drop);
@@ -241,6 +256,8 @@ pub enum Delivery {
     Cinematic(Beat, String),
     /// A sticky note: the beat and the text.
     Note(Beat, String),
+    /// A hand-written scene (tier scene, or an act door with a scene file): the beat; the app loads `beat.scene`, or for a `rep` beat the file that follows the maker's bay.
+    Scene(Beat),
 }
 
 /// The player is leaving the garage: take the next queued beat and decide how to show it. A slip beat gets one of Frank's slips appended
@@ -252,6 +269,8 @@ pub fn deliver(state: &mut StoryState, data: &StoryData) -> Option<Delivery> {
         beat.lines.push(data.slips[(act - 1) % data.slips.len()].clone());
     }
     Some(match beat.tier {
+        Tier::Scene => Delivery::Scene(beat),
+        Tier::Full if !beat.scene.is_empty() => Delivery::Scene(beat),
         Tier::Full => {
             let json = scene_json(&beat);
             Delivery::Cinematic(beat, json)
@@ -309,8 +328,9 @@ mod tests {
         assert_eq!(d.beats.iter().map(|b| b.wave).collect::<Vec<_>>(), (1..=30).map(|k| k * 5).collect::<Vec<_>>());
         assert_eq!(d.acts.len(), 6);
         assert_eq!(d.beats.iter().filter(|b| b.tier == Tier::Full).map(|b| b.wave).collect::<Vec<_>>(), vec![25, 50, 75, 100, 125, 150]);
-        assert!(d.beats.iter().all(|b| b.tier == Tier::Full || b.max_seconds <= 10.0));
-        assert!(d.beats.iter().all(|b| b.tier == Tier::Mini || b.max_seconds <= 40.0));
+        // every fifth wave is a cinematic: a full one at an act door, a scene on the rest
+        assert!(d.beats.iter().all(|b| b.tier == Tier::Full || b.tier == Tier::Scene), "every fifth wave has a cinematic");
+        assert!(d.beats.iter().all(|b| b.max_seconds <= 40.0 && b.max_seconds >= 25.0));
         assert_eq!(d.beats.iter().filter(|b| b.arc_end).map(|b| b.wave).collect::<Vec<_>>(), vec![150]);
         assert!(d.slips.len() >= 8);
         // acts tile 1..=150 with no gap or overlap
@@ -320,6 +340,32 @@ mod tests {
             next = a.last + 1;
         }
         assert_eq!(next, 151);
+    }
+
+    /// The writing brief: parents who are grateful, several bracket set-ups, a shady kid who opens the black market, tutorials, and a visit from every maker's rep;
+    /// every scene file exists, parses, and only uses actors it declares.
+    #[test]
+    fn every_scene_exists_parses_and_the_cast_of_kinds_is_all_there() {
+        let d = real();
+        let count = |k: &str| d.beats.iter().filter(|b| b.kind == k).count();
+        assert!(count("parents") >= 3, "parents' scenes");
+        assert!(count("bracket") >= 4, "bracket set-ups");
+        assert!(count("silas") >= 3, "Silas: intro, the black market, leaving");
+        assert!(count("tutorial") >= 3, "tutorials: paint, body kit, tiles");
+        assert_eq!(count("rep"), 8, "a visit from every maker's rep");
+        assert_eq!(count("door"), 6);
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        for b in &d.beats {
+            if b.channel == "rep" {
+                continue; // a rep's scene follows his bay: checked in stock.rs
+            }
+            assert!(!b.scene.is_empty(), "beat {} names a scene file", b.wave);
+            let text = std::fs::read_to_string(format!("{root}/{}", b.scene)).unwrap_or_else(|e| panic!("{}: {e}", b.scene));
+            let sc = crate::cutscene::parse_scene(&text).unwrap_or_else(|e| panic!("{}: {e}", b.scene));
+            let secs: f32 = sc.steps.len() as f32; // a sanity bound only: the real length is checked by tools/validate_story.py
+            assert!(secs > 5.0, "{} has something in it", b.scene);
+            assert!(sc.actors.iter().any(|a| a.id == "frank") || b.wave == 135, "{}: Frank is not central to every scene, but he appears in most", b.scene);
+        }
     }
 
     #[test]
@@ -407,38 +453,46 @@ mod tests {
     }
 
     #[test]
-    fn delivery_picks_the_right_form_adds_slips_and_keeps_notes_short() {
+    fn delivery_hands_over_a_scene_for_every_fifth_wave_adds_slips_and_generates_a_cinematic_only_for_a_door_without_a_scene_file() {
         let d = real();
         let mut s = StoryState::new();
         s.on_wave_cleared(&d, 25);
-        // wave 25 is a full cinematic with a slip: it plays first and carries Frank's slip as an extra line
+        // wave 25 is an act door with a scene file and a slip: the scene plays first, the slip is kept for the note fallback
         match deliver(&mut s, &d) {
-            Some(Delivery::Cinematic(b, json)) => {
+            Some(Delivery::Scene(b)) => {
                 assert_eq!(b.wave, 25);
                 assert!(b.lines.len() > d.beat(25).unwrap().lines.len(), "the slip was appended");
+            }
+            other => panic!("expected a scene, got {other:?}"),
+        }
+        assert!(deliver(&mut s, &d).is_some(), "the earlier waves' beats were queued behind it");
+        // a door with no scene file still plays a generated cinematic from its lines
+        let mut bare = d.clone();
+        for b in bare.beats.iter_mut().filter(|b| b.wave == 50) {
+            b.scene.clear();
+        }
+        let mut s = StoryState::new();
+        let mut got = None;
+        for w in (5..=50).step_by(5) {
+            s.on_wave_cleared(&bare, w);
+        }
+        while let Some(x) = deliver(&mut s, &bare) {
+            if let Delivery::Cinematic(b, json) = x {
+                assert_eq!(b.wave, 50);
                 assert!(crate::cutscene::parse_scene(&json).is_ok());
-            }
-            other => panic!("expected a cinematic, got {other:?}"),
-        }
-        // the queued minis arrive as short notes
-        let mut notes = 0;
-        while let Some(x) = deliver(&mut s, &d) {
-            match x {
-                Delivery::Note(_, t) => {
-                    assert!(!t.is_empty() && t.chars().count() <= 150, "{t}");
-                    notes += 1;
-                }
-                Delivery::Cinematic(..) => panic!("no more cinematics were due"),
+                got = Some(b.wave);
             }
         }
-        assert!(notes >= 1);
-        // every beat of the whole arc delivers without panicking, in order, exactly once
+        assert_eq!(got, Some(50));
+        // every beat of the whole arc delivers, in order, exactly once
         let mut s = StoryState::new();
         let mut seen = Vec::new();
         for w in (5..=150).step_by(5) {
             s.on_wave_cleared(&d, w);
             while let Some(x) = deliver(&mut s, &d) {
-                seen.push(match x { Delivery::Cinematic(b, _) | Delivery::Note(b, _) => b.wave });
+                seen.push(match x {
+                    Delivery::Scene(b) | Delivery::Cinematic(b, _) | Delivery::Note(b, _) => b.wave,
+                });
             }
         }
         assert_eq!(seen, (1..=30).map(|k| k * 5).collect::<Vec<_>>());
