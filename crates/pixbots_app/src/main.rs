@@ -12,6 +12,7 @@ mod scenery;
 mod renderer;
 mod stats;
 mod terrain_art;
+mod ticker;
 use effects::Effects;
 use hud::HudTheme;
 
@@ -363,6 +364,7 @@ struct App {
     story: Option<(pixbots_build::story::StoryData, pixbots_build::story::StoryState)>,
     /// The wave the world looks like (window sky, shutters): the last cleared wave, or --story-at.
     story_wave: u32,
+    ticker_wave: u32,
     frank_toppled: bool,
     frank_nuke_seen: bool,
     run_time: f32,
@@ -547,6 +549,7 @@ impl App {
             frank_phase: None,
             story: load_story(story_enabled),
             story_wave: story_at,
+            ticker_wave: u32::MAX,
             frank_toppled: false,
             frank_nuke_seen: false,
             toasts: Vec::new(),
@@ -906,6 +909,14 @@ impl App {
             t.2 += dt.as_secs_f32();
         }
         self.toasts.retain(|t| t.2 < 4.5);
+        // the table wall's scrolling ad boards come on in the later waves of the story
+        if self.story_wave != self.ticker_wave || self.ticker_wave == u32::MAX {
+            self.ticker_wave = self.story_wave;
+            let text = self.story.as_ref().and_then(|(d, _)| d.ticker_lines(self.story_wave)).map(|l| l.join("\n"));
+            if let Some(g) = self.gl.as_ref() {
+                g.scene.set_ticker(text);
+            }
+        }
         if let Some(g) = self.gl.as_ref() {
             let (tiles, parts) = self.last_snap.as_ref().map_or((0, 0), |s| s.haul);
             let mut debug = Vec::new();

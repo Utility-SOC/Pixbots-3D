@@ -86,6 +86,8 @@ uniform vec3 uCol2;
 uniform vec3 uAccent;
 uniform vec3 uFogCol;
 uniform vec2 uFog;      // x = distance over which fog ramps in, y = strongest mix
+uniform vec4 uClipA;    // two world-space half-spaces; fragments with a negative distance to either are dropped (the scrolling ad boards)
+uniform vec4 uClipB;
 out vec4 oColor;
 float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){
@@ -157,6 +159,7 @@ vec3 floorColour(vec2 p, vec3 base){
 }
 void main(){
     if (uKind == 4) {               // static scenery: lit vertex colours; a channel above 1.0 marks an emissive surface
+        if (dot(uClipA.xyz, vW) + uClipA.w < 0.0 || dot(uClipB.xyz, vW) + uClipB.w < 0.0) discard;
         float m = max(vC.r, max(vC.g, vC.b));
         vec3 nn = normalize(vN);
         float k = max(dot(nn, normalize(vec3(0.15, 1.0, 0.25))), 0.0);
@@ -315,11 +318,16 @@ pub struct Renderer {
     u_accent: Option<glow::UniformLocation>,
     u_fog_col: Option<glow::UniformLocation>,
     u_fog: Option<glow::UniformLocation>,
+    u_clip_a: Option<glow::UniformLocation>,
+    u_clip_b: Option<glow::UniformLocation>,
     /// The look: terrain theme and room (variants, chosen with --theme / --room), and their static meshes, rebuilt when the map changes.
     look: Cell<(Theme, Room)>,
     scenery: RefCell<Option<Scenery>>,
     /// The terrain pieces' static mesh, with the (generation, piece count) it was built for.
     terrain_mesh: RefCell<Option<((u32, usize), Option<StaticMesh>)>>,
+    /// The scrolling ad tape: its text, mesh and length (None until the story turns the boards on).
+    ticker: RefCell<Option<(String, Option<StaticMesh>, f32)>>,
+    ticker_text: RefCell<Option<String>>,
     cut: RefCell<Option<CutsceneFrame>>,
     /// The garage inspector: what the crosshair is over (title, detail), or None.
     inspector: RefCell<Option<(String, String)>>,
@@ -407,9 +415,13 @@ impl Renderer {
                 u_accent: gl.get_uniform_location(prog, "uAccent"),
                 u_fog_col: gl.get_uniform_location(prog, "uFogCol"),
                 u_fog: gl.get_uniform_location(prog, "uFog"),
+                u_clip_a: gl.get_uniform_location(prog, "uClipA"),
+                u_clip_b: gl.get_uniform_location(prog, "uClipB"),
                 look: Cell::new((Theme::Mat, Room::None)),
                 scenery: RefCell::new(None),
                 terrain_mesh: RefCell::new(None),
+                ticker: RefCell::new(None),
+                ticker_text: RefCell::new(None),
                 cut: RefCell::new(None),
                 inspector: RefCell::new(None),
                 garage_cursor: Cell::new(None),
@@ -443,6 +455,81 @@ impl Renderer {
     /// Frank's sticky note (text, opacity), or None.
     pub fn set_loot_ui(&self, ui: crate::hud::LootHud) {
         *self.loot_ui.borrow_mut() = ui;
+    }
+
+    /// Turn the table wall's scrolling ad boards on with this text (one line per notice, separated by newlines), or off with None.
+    pub fn set_ticker(&self, text: Option<String>) {
+        *self.ticker_text.borrow_mut() = text;
+    }
+
+    fn sync_ticker(&self, gl: &glow::Context) {
+        let want = self.ticker_text.borrow().clone();
+        if self.ticker.borrow().as_ref().map(|t| &t.0) == want.as_ref() {
+            return;
+        }
+        let new = want.map(|text| {
+            let lines: Vec<String> = text.lines().map(str::to_string).collect();
+            let (verts, len) = crate::ticker::build_tape(&crate::ticker::segments_for(&lines), 1.0);
+            let mut m = scenery::Mesh::new();
+            m.v = verts;
+            (text, self.upload_static(gl, &m).ok().flatten(), len)
+        });
+        if let Some((_, Some(old), _)) = std::mem::replace(&mut *self.ticker.borrow_mut(), new) {
+            unsafe {
+                gl.delete_vertex_array(old.vao);
+                gl.delete_buffer(old._vbo);
+            }
+        }
+    }
+
+    /// Draw the scrolling boards: each free side of each table gets copies of the tape sliding along its inner face, clipped to the side's length.
+    fn draw_ticker(&self, gl: &glow::Context, snap: &Snapshot, eye: Vec3, time: f32) {
+        let t = self.ticker.borrow();
+        let Some((_, Some(mesh), len)) = t.as_ref() else { return };
+        let wall_h = pixbots_sim::map::TABLE_WALL_HEIGHT;
+        unsafe {
+            gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+            gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+            gl.bind_vertex_array(Some(mesh.vao));
+        }
+        for s in scenery::wall_sides(&snap.map) {
+            let r = TableRect { centre: s.centre, half: s.half, yaw: s.yaw };
+            let (hx, hz) = (s.half[0], s.half[1]);
+            let (off, rot) = match s.side {
+                0 => (Vec3::new(0.0, 0.0, -hz + 0.3), 0.0),
+                1 => (Vec3::new(0.0, 0.0, hz - 0.3), std::f32::consts::PI),
+                2 => (Vec3::new(-hx + 0.3, 0.0, 0.0), std::f32::consts::FRAC_PI_2),
+                _ => (Vec3::new(hx - 0.3, 0.0, 0.0), -std::f32::consts::FRAC_PI_2),
+            };
+            let base = Mat4::from_translation(Vec3::new(r.centre[0], 0.0, r.centre[1])) * Mat4::from_rotation_y(-r.yaw) * Mat4::from_translation(off) * Mat4::from_rotation_y(rot);
+            // skip sides far from the camera
+            let mid = base.transform_point3(Vec3::ZERO);
+            if (mid.x - eye.x).hypot(mid.z - eye.z) > s.len * 0.5 + VIEW_DISTANCE {
+                continue;
+            }
+            let along = base.transform_vector3(Vec3::X); // the tape runs from board start to end along local x (a half-length either side of the origin)
+            let start = base.transform_point3(Vec3::new(-s.len * 0.5, 0.0, 0.0));
+            let end = base.transform_point3(Vec3::new(s.len * 0.5, 0.0, 0.0));
+            unsafe {
+                gl.uniform_4_f32(self.u_clip_a.as_ref(), along.x, along.y, along.z, -along.dot(start));
+                gl.uniform_4_f32(self.u_clip_b.as_ref(), -along.x, -along.y, -along.z, along.dot(end));
+            }
+            let scroll = (time * 22.0) % len;
+            let copies = (s.len / len).ceil() as i32 + 1;
+            for k in 0..=copies {
+                let x0 = -s.len * 0.5 - scroll + k as f32 * len;
+                let m = base * Mat4::from_translation(Vec3::new(x0, wall_h * 0.5 - 3.5, 0.0));
+                unsafe {
+                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
+                    gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+                }
+            }
+        }
+        unsafe {
+            gl.uniform_4_f32(self.u_clip_a.as_ref(), 0.0, 0.0, 0.0, 1.0);
+            gl.uniform_4_f32(self.u_clip_b.as_ref(), 0.0, 0.0, 0.0, 1.0);
+            gl.bind_vertex_array(Some(self.vao));
+        }
     }
 
     pub fn set_note(&self, note: Option<(String, f32)>) {
@@ -834,6 +921,7 @@ impl Renderer {
                 gl.bind_vertex_array(Some(self.vao));
             }
             let _ = room;
+            self.draw_ticker(gl, snap, eye, snap.tick as f32 / pixbots_sim::TICK_HZ as f32);
 
             // The bots: the real hex-block meshes, each at its own pose (legs with the leg yaw, everything else with the torso yaw); wrecks dark.
             let bot_cull2 = (VIEW_DISTANCE + 40.0) * (VIEW_DISTANCE + 40.0);
@@ -1011,6 +1099,7 @@ impl Renderer {
         self.extents.set(snap.extents);
         self.sync_scenery(gl, &snap.map);
         self.sync_terrain(gl, snap);
+        self.sync_ticker(gl);
         let far = match self.look.get().1 {
             Room::None => Self::far_plane(snap.extents),
             _ => Self::far_plane(snap.extents).max(2.0 * ((snap.extents[0] + 4200.0).hypot(snap.extents[1] + 4200.0))), // see the walls, the ceiling and the far skyline
