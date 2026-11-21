@@ -1,0 +1,16 @@
+//! The wave director and the War Room's learning (see `docs/LEARNING_WARROOM.md`). Pure data and arithmetic: no GL, no clock, nothing from the sim
+//! except plain numbers handed in. The sim depends on this crate (for `WavePlan` and `WaveTelemetry`), never the other way round.
+
+pub mod director;
+pub mod doctrine;
+pub mod model;
+pub mod plan;
+pub mod pool;
+pub mod telemetry;
+
+pub use director::{style_name, Director, TemplateInfo, WaveContext, WaveReview};
+pub use doctrine::Doctrine;
+pub use model::PlayerModel;
+pub use plan::{SquadPlan, Tactic, WavePlan, TACTICS};
+pub use pool::{Entry, Evidence, Pool};
+pub use telemetry::{EnemyRecord, WaveTelemetry, STYLE_KEYS};

@@ -1,0 +1,9 @@
+[package]
+name = "pixbots_director"
+edition.workspace = true
+version.workspace = true
+description = "The wave director and the War Room's learning: wave plans as data, per-wave telemetry, G's player model and pressure, a fitness pool of squad choices, swappable doctrines. Pure: no GL, no clock, no sim dependency (the sim depends on this)."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
