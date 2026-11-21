@@ -1,0 +1,383 @@
+//! The story spine for arc one (design in `docs/STORY_BIBLE.md`, data in `config/story/beats.json`). Thirty beats, one for every fifth
+//! wave up to 150. A beat is queued when its wave is cleared and delivered when the player next leaves the garage, so skipping, dying or
+//! sprinting never loses one. Pure: callers pass the wave in; nothing here touches the clock or a window.
+
+use serde_json::Value;
+use std::collections::BTreeSet;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tier {
+    /// A short skippable cinematic at an act door.
+    Full,
+    /// One sticky note, radio line, prop or window change.
+    Mini,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Beat {
+    pub wave: u32,
+    pub tier: Tier,
+    pub channel: String,
+    pub title: String,
+    pub summary: String,
+    pub hint_level: u8,
+    pub lines: Vec<String>,
+    pub max_seconds: f32,
+    pub slip: bool,
+    pub arc_end: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Act {
+    pub id: u8,
+    pub name: String,
+    pub first: u32,
+    pub last: u32,
+    pub hint_level: u8,
+    /// Window sky colour and how much haze hangs over it.
+    pub sky: [f32; 3],
+    pub haze: f32,
+}
+
+#[derive(Clone, Debug)]
+pub struct StoryData {
+    pub acts: Vec<Act>,
+    pub beats: Vec<Beat>,
+    pub slips: Vec<String>,
+}
+
+fn f3(v: &Value) -> [f32; 3] {
+    let g = |i: usize| v.get(i).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
+    [g(0), g(1), g(2)]
+}
+
+pub fn parse(json: &str) -> Result<StoryData, String> {
+    let v: Value = serde_json::from_str(json).map_err(|e| format!("story: {e}"))?;
+    let mut acts = Vec::new();
+    for a in v.get("acts").and_then(|a| a.as_array()).ok_or("story: no acts")? {
+        let w = a.get("waves").and_then(|w| w.as_array()).ok_or("story: act without waves")?;
+        acts.push(Act {
+            id: a.get("id").and_then(|x| x.as_u64()).ok_or("story: act id")? as u8,
+            name: a.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            first: w.first().and_then(|x| x.as_u64()).ok_or("story: act first wave")? as u32,
+            last: w.get(1).and_then(|x| x.as_u64()).ok_or("story: act last wave")? as u32,
+            hint_level: a.get("hint_level").and_then(|x| x.as_u64()).unwrap_or(1) as u8,
+            sky: f3(&a["sky"]),
+            haze: a.get("haze").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32,
+        });
+    }
+    let mut beats = Vec::new();
+    for b in v.get("beats").and_then(|b| b.as_array()).ok_or("story: no beats")? {
+        let tier = match b.get("tier").and_then(|t| t.as_str()) {
+            Some("full") => Tier::Full,
+            Some("mini") => Tier::Mini,
+            other => return Err(format!("story: bad tier {other:?}")),
+        };
+        beats.push(Beat {
+            wave: b.get("wave").and_then(|x| x.as_u64()).ok_or("story: beat wave")? as u32,
+            tier,
+            channel: b.get("channel").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            title: b.get("title").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            summary: b.get("summary").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            hint_level: b.get("hint_level").and_then(|x| x.as_u64()).unwrap_or(1) as u8,
+            lines: b.get("lines").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+            max_seconds: b.get("max_seconds").and_then(|x| x.as_f64()).unwrap_or(10.0) as f32,
+            slip: b.get("slip").and_then(|x| x.as_bool()).unwrap_or(false),
+            arc_end: b.get("arc_end").and_then(|x| x.as_bool()).unwrap_or(false),
+        });
+    }
+    beats.sort_by_key(|b| b.wave);
+    let slips = v.pointer("/frank_slips/lines").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    Ok(StoryData { acts, beats, slips })
+}
+
+impl StoryData {
+    pub fn beat(&self, wave: u32) -> Option<&Beat> {
+        self.beats.iter().find(|b| b.wave == wave)
+    }
+
+    pub fn act_for(&self, wave: u32) -> Option<&Act> {
+        let w = wave.max(1);
+        self.acts.iter().find(|a| (a.first..=a.last).contains(&w)).or_else(|| self.acts.last())
+    }
+
+    /// The window sky colour and haze at a wave: each act's colour sits at the middle of the act and the colours blend between those
+    /// anchors, so the sky drifts rather than jumping at the act door.
+    pub fn sky_at(&self, wave: u32) -> ([f32; 3], f32) {
+        if self.acts.is_empty() {
+            return ([0.8, 0.86, 0.93], 0.0);
+        }
+        let mid = |a: &Act| (a.first + a.last) as f32 * 0.5;
+        let w = wave as f32;
+        if w <= mid(&self.acts[0]) {
+            return (self.acts[0].sky, self.acts[0].haze);
+        }
+        for pair in self.acts.windows(2) {
+            let (a, b) = (&pair[0], &pair[1]);
+            if w <= mid(b) {
+                let t = (w - mid(a)) / (mid(b) - mid(a)).max(1.0);
+                let l = |x: f32, y: f32| x + (y - x) * t;
+                return ([l(a.sky[0], b.sky[0]), l(a.sky[1], b.sky[1]), l(a.sky[2], b.sky[2])], l(a.haze, b.haze));
+            }
+        }
+        let last = self.acts.last().unwrap();
+        (last.sky, last.haze)
+    }
+}
+
+/// What the shop window shows at a wave (the quiet channel of the story): sky and haze from the act, shutters coming down late, a tall dark
+/// figure standing across the street for a stretch (the standing man, beats 45 to 70), and the league banner once the street is shuttered.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowLook {
+    pub sky: [f32; 3],
+    pub haze: f32,
+    /// 0 open .. 1 fully shuttered.
+    pub shutter: f32,
+    pub figure: bool,
+    pub banner: bool,
+}
+
+impl StoryData {
+    pub fn window_at(&self, wave: u32) -> WindowLook {
+        let (sky, haze) = self.sky_at(wave);
+        WindowLook { sky, haze, shutter: ((wave as f32 - 100.0) / 40.0).clamp(0.0, 1.0), figure: (45..=70).contains(&wave), banner: wave >= 110 }
+    }
+}
+
+/// What has been delivered and what waits. Small and serialisable (a list of wave numbers).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StoryState {
+    delivered: BTreeSet<u32>,
+    queued: Vec<u32>,
+}
+
+/// More than this many waiting mini beats and the oldest are dropped (a full cinematic is never dropped).
+pub const MAX_QUEUED_MINI: usize = 3;
+
+impl StoryState {
+    pub fn new() -> StoryState {
+        StoryState::default()
+    }
+
+    /// `wave` was just cleared. Every beat up to it that is neither delivered nor queued joins the queue (so a jumped save, or a beat missed
+    /// before the story was enabled, still arrives), oldest first.
+    pub fn on_wave_cleared(&mut self, data: &StoryData, wave: u32) {
+        for b in data.beats.iter().filter(|b| b.wave <= wave) {
+            if !self.delivered.contains(&b.wave) && !self.queued.contains(&b.wave) {
+                self.queued.push(b.wave);
+            }
+        }
+        let mut minis: Vec<u32> = self.queued.iter().copied().filter(|w| data.beat(*w).map_or(false, |b| b.tier == Tier::Mini)).collect();
+        while minis.len() > MAX_QUEUED_MINI {
+            let drop = minis.remove(0);
+            self.queued.retain(|w| *w != drop);
+            self.delivered.insert(drop); // too old to matter: counted as delivered so it does not come back
+        }
+    }
+
+    pub fn pending(&self) -> usize {
+        self.queued.len()
+    }
+
+    /// The player is leaving the garage: the next beat to deliver. A full cinematic goes before minis; otherwise oldest first.
+    pub fn on_leave_garage(&mut self, data: &StoryData) -> Option<Beat> {
+        let pick = self.queued.iter().copied().find(|w| data.beat(*w).map_or(false, |b| b.tier == Tier::Full)).or_else(|| self.queued.first().copied())?;
+        self.queued.retain(|w| *w != pick);
+        self.delivered.insert(pick);
+        data.beat(pick).cloned()
+    }
+
+    pub fn delivered_count(&self) -> usize {
+        self.delivered.len()
+    }
+
+    pub fn to_json(&self) -> String {
+        format!("{{\"version\":1,\"delivered\":{:?},\"queued\":{:?}}}", self.delivered.iter().collect::<Vec<_>>(), self.queued)
+    }
+
+    pub fn from_json(s: &str) -> Result<StoryState, String> {
+        let v: Value = serde_json::from_str(s).map_err(|e| format!("story state: {e}"))?;
+        let nums = |k: &str| -> Vec<u32> { v.get(k).and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as u32)).collect()).unwrap_or_default() };
+        let delivered: BTreeSet<u32> = nums("delivered").into_iter().collect();
+        let mut queued = Vec::new();
+        for w in nums("queued") {
+            if !delivered.contains(&w) && !queued.contains(&w) {
+                queued.push(w);
+            }
+        }
+        Ok(StoryState { delivered, queued })
+    }
+}
+
+/// Seconds a generated scene looks at the window before cutting to the counter.
+pub const WINDOW_SECONDS: f32 = 2.5;
+
+/// A short cutscene (the same JSON the cutscene player reads) generated from a beat's lines: Frank's suit enters, says them, and leaves.
+/// Used for any full beat that has no hand-authored scene file.
+pub fn scene_json(beat: &Beat) -> String {
+    let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let mut lines = beat.lines.clone();
+    if lines.is_empty() {
+        lines.push(beat.title.clone());
+    }
+    let per = ((beat.max_seconds - WINDOW_SECONDS - 3.0).max(3.0) / lines.len() as f32).clamp(2.0, 5.0);
+    // open on the shop window (the quiet channel: where the world shows), then cut to the counter
+    let mut steps = vec!["{ \"cmd\": \"shot\", \"name\": \"window\" }".to_string(), format!("{{ \"cmd\": \"wait\", \"duration\": {WINDOW_SECONDS:.1} }}"), "{ \"cmd\": \"shot\", \"name\": \"two\" }".to_string(), "{ \"cmd\": \"enter\", \"actor\": \"frank\", \"from\": [-0.08, 0.62], \"to\": [0.30, 0.62], \"duration\": 1.0 }".to_string()];
+    for l in &lines {
+        steps.push(format!("{{ \"cmd\": \"say\", \"actor\": \"frank\", \"name\": \"Frank\", \"text\": \"{}\", \"auto\": {:.1} }}", esc(l), per));
+    }
+    steps.push("{ \"cmd\": \"exit\", \"actor\": \"frank\", \"to\": [1.1, 0.62], \"duration\": 0.8 }".to_string());
+    format!("{{ \"background\": {{ \"scene\": \"shop\" }}, \"actors\": {{ \"frank\": {{ \"scale\": 5, \"placeholder_color\": \"#4d8bd4\" }} }}, \"steps\": [{}] }}", steps.join(", "))
+}
+
+/// The most a scene can run: a delivered cutscene must fit the beat's budget (enter, lines at their pace, exit).
+pub fn scene_seconds(beat: &Beat) -> f32 {
+    let n = beat.lines.len().max(1) as f32;
+    let per = ((beat.max_seconds - WINDOW_SECONDS - 3.0).max(3.0) / n).clamp(2.0, 5.0);
+    WINDOW_SECONDS + 1.0 + n * per + 0.8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn real() -> StoryData {
+        let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/story/beats.json");
+        parse(&std::fs::read_to_string(p).expect("config/story/beats.json")).expect("parses")
+    }
+
+    #[test]
+    fn the_real_file_has_thirty_beats_on_every_fifth_wave_and_six_acts() {
+        let d = real();
+        assert_eq!(d.beats.iter().map(|b| b.wave).collect::<Vec<_>>(), (1..=30).map(|k| k * 5).collect::<Vec<_>>());
+        assert_eq!(d.acts.len(), 6);
+        assert_eq!(d.beats.iter().filter(|b| b.tier == Tier::Full).map(|b| b.wave).collect::<Vec<_>>(), vec![25, 50, 75, 100, 125, 150]);
+        assert!(d.beats.iter().all(|b| b.tier == Tier::Full || b.max_seconds <= 10.0));
+        assert!(d.beats.iter().all(|b| b.tier == Tier::Mini || b.max_seconds <= 40.0));
+        assert_eq!(d.beats.iter().filter(|b| b.arc_end).map(|b| b.wave).collect::<Vec<_>>(), vec![150]);
+        assert!(d.slips.len() >= 8);
+        // acts tile 1..=150 with no gap or overlap
+        let mut next = 1;
+        for a in &d.acts {
+            assert_eq!(a.first, next);
+            next = a.last + 1;
+        }
+        assert_eq!(next, 151);
+    }
+
+    #[test]
+    fn a_beat_waits_in_the_queue_until_you_leave_the_garage() {
+        let d = real();
+        let mut s = StoryState::new();
+        s.on_wave_cleared(&d, 4);
+        assert_eq!(s.pending(), 0, "nothing before wave 5");
+        s.on_wave_cleared(&d, 5);
+        assert_eq!(s.pending(), 1);
+        s.on_wave_cleared(&d, 5);
+        assert_eq!(s.pending(), 1, "clearing again does not queue twice");
+        let b = s.on_leave_garage(&d).expect("a beat");
+        assert_eq!(b.wave, 5);
+        assert_eq!(s.pending(), 0);
+        assert!(s.on_leave_garage(&d).is_none());
+        s.on_wave_cleared(&d, 6);
+        assert!(s.on_leave_garage(&d).is_none(), "wave 5's beat never repeats");
+    }
+
+    #[test]
+    fn a_skipped_or_died_before_leaving_wave_loses_nothing() {
+        let d = real();
+        let mut s = StoryState::new();
+        // clear 5 and 10 and never visit the garage; the beats wait
+        s.on_wave_cleared(&d, 5);
+        s.on_wave_cleared(&d, 10);
+        assert_eq!(s.pending(), 2);
+        assert_eq!(s.on_leave_garage(&d).unwrap().wave, 5, "oldest first");
+        assert_eq!(s.on_leave_garage(&d).unwrap().wave, 10);
+        // dying in wave 14 (never cleared) queues nothing new
+        s.on_wave_cleared(&d, 10);
+        assert_eq!(s.pending(), 0);
+    }
+
+    #[test]
+    fn a_jumped_save_catches_up_but_never_floods() {
+        let d = real();
+        let mut s = StoryState::new();
+        s.on_wave_cleared(&d, 60); // twelve beats due at once
+        assert!(s.pending() <= MAX_QUEUED_MINI + 2, "queue stays bounded: {}", s.pending());
+        // both full cinematics (25, 50) survive the cap, and are delivered first
+        assert_eq!(s.on_leave_garage(&d).unwrap().wave, 25);
+        assert_eq!(s.on_leave_garage(&d).unwrap().wave, 50);
+        // the rest are the three newest minis
+        let rest: Vec<u32> = std::iter::from_fn(|| s.on_leave_garage(&d)).map(|b| b.wave).collect();
+        assert_eq!(rest, vec![45, 55, 60]);
+    }
+
+    #[test]
+    fn state_round_trips_through_json_and_rejects_nothing_harmful() {
+        let d = real();
+        let mut s = StoryState::new();
+        s.on_wave_cleared(&d, 25);
+        let b = s.on_leave_garage(&d).unwrap();
+        assert_eq!(b.wave, 25);
+        let back = StoryState::from_json(&s.to_json()).unwrap();
+        assert_eq!(back, s);
+        assert!(StoryState::from_json("not json").is_err());
+        let odd = StoryState::from_json("{\"delivered\":[5,5],\"queued\":[5,10,10,\"x\"]}").unwrap();
+        assert_eq!(odd.pending(), 1, "a queued beat that is also delivered, and duplicates, are dropped");
+    }
+
+    #[test]
+    fn the_window_sky_drifts_smoothly_across_acts_and_stays_in_range() {
+        let d = real();
+        let mut prev = d.sky_at(1).0;
+        let mut biggest_step = 0.0f32;
+        for w in 2..=200u32 {
+            let (c, h) = d.sky_at(w);
+            assert!(c.iter().all(|x| (0.0..=1.0).contains(x)) && (0.0..=1.0).contains(&h), "wave {w}");
+            for k in 0..3 {
+                biggest_step = biggest_step.max((c[k] - prev[k]).abs());
+            }
+            prev = c;
+        }
+        assert!(biggest_step < 0.08, "no jump at an act door: {biggest_step}");
+        // the sky darkens over the arc
+        let lum = |c: [f32; 3]| c[0] + c[1] + c[2];
+        assert!(lum(d.sky_at(1).0) > lum(d.sky_at(75).0) && lum(d.sky_at(75).0) > lum(d.sky_at(150).0));
+        assert!(d.sky_at(150).1 > d.sky_at(1).1, "haze grows");
+        assert_eq!(d.act_for(150).unwrap().id, 6);
+        assert_eq!(d.act_for(1).unwrap().id, 1);
+        assert_eq!(d.act_for(999).unwrap().id, 6, "past 150 stays in the last act until arc two");
+    }
+
+    #[test]
+    fn the_window_closes_over_the_arc_and_never_reopens() {
+        let d = real();
+        assert_eq!(d.window_at(1).shutter, 0.0);
+        assert_eq!(d.window_at(150).shutter, 1.0);
+        let mut prev = 0.0;
+        for w in 1..=160 {
+            let l = d.window_at(w);
+            assert!(l.shutter >= prev, "shutters never rise (wave {w})");
+            prev = l.shutter;
+            assert!((0.0..=1.0).contains(&l.shutter));
+        }
+        assert!(!d.window_at(44).figure && d.window_at(45).figure && d.window_at(70).figure && !d.window_at(71).figure);
+        assert!(!d.window_at(109).banner && d.window_at(110).banner && d.window_at(150).banner);
+    }
+
+    #[test]
+    fn every_full_beat_makes_a_valid_short_scene() {
+        let d = real();
+        for b in d.beats.iter().filter(|b| b.tier == Tier::Full) {
+            let json = scene_json(b);
+            let scene = crate::cutscene::parse_scene(&json).unwrap_or_else(|e| panic!("beat {}: {e}", b.wave));
+            assert!(!scene.steps.is_empty());
+            assert!(scene_seconds(b) <= b.max_seconds + 0.01, "beat {} scene runs {:.1} s of {:.0}", b.wave, scene_seconds(b), b.max_seconds);
+            assert!(!b.lines.is_empty(), "full beat {} needs spoken lines", b.wave);
+        }
+        // a line with quotes cannot break the JSON
+        let mut b = d.beats[4].clone();
+        b.lines = vec!["He said \"hi\" and left.".to_string()];
+        assert!(crate::cutscene::parse_scene(&scene_json(&b)).is_ok());
+    }
+}

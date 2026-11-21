@@ -86,3 +86,19 @@ A recipe (`recipes::build(family, layout, seed, nests)`) is deterministic: per t
 - Models: every art id builds a finite mesh inside a sane bound, under 3,600 vertices each; a full table stays under 40,000 triangles.
 - Perf gate unchanged on the default table (same sim hash). Real GPU: p95 frame time per family with 12 enemies firing, see the validate script (about 11 ms on the HD 4000; the gate is 33 ms).
 - GL smoke: every family renders offscreen with no GL error and a non-blank image.
+
+## Requested next (from you, 2026-11-21; not built yet)
+Families and pieces to add, beyond the nine above. Existing families map onto some of these (city is the industrial/urban family grown up, castle is gothic).
+- **City:** skyscrapers (tall, narrow blockers of mixed heights), plazas, overpasses, bombed-out buildings (half-collapsed shells).
+- **Castle** and **fort**, a ladder by era: Alamo-style mission walls, star forts, WWI trenches and bunkers, up to a modern base in the style of Fort Detrick (hangars, gate houses, radar domes). Hill forts (ringed earthworks on mounds).
+- **Forest with giant trees:** trunks wide enough to be buildings, root arches, canopies as overhead cover.
+- **Mountains and canyons:** Zion-style sandstone walls, hoodoos, arches, mesas, switchback ledges.
+- **Wizard's towers** (a fantasy-maker landmark), **giant cyberpunk pyramids** (Blade Runner style, lit faces, ad panels).
+- **Crashed vehicles:** a crashed spaceship (hull sections, a long scar), crashed naval vessels (a listing hull on a dry table).
+- **Battlefield aftermaths:** just after a battle, before the cleanup: Pearl Harbor after the attack (smoking hulls, wrecked aircraft, oil fires), a convoy wiped out by one cluster bomb (scattered burning vehicle wrecks and craters). Vehicle wrecks and craters only; no people (the tone guard in `docs/STORY_BIBLE.md`).
+- **Unique landmarks:** the giant dragon (about 20 bots tall, so about 220 m) and a throne are one-offs: at most one of each, never repeated. See the open questions below.
+
+## Notes before building
+- The current dragon is about 60 m wide and 26 m tall: far smaller than the 220 m wish. A true colossus needs a bigger footprint, camera occlusion fade, a longer draw distance and a triangle budget of its own.
+- Crashed ships and aftermath fields are mostly cover, rough and hazard pieces (wrecks, craters, burning hulks) and fit the existing classes.
+- Multi-level pieces (floors you can stand on, ramps) are the next engine block; skyscrapers, fortress walls and the throne platform want them.
