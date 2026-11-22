@@ -226,7 +226,7 @@ impl Editor {
             if flow::element_label(&t.tile_type).is_none() {
                 return Err(EditError::NoElement);
             }
-            let next = (t.syn.unwrap_or(0) + 1) % 10;
+            let next = (t.syn.unwrap_or(0) + 1) % flow::SYN_NAMES.len() as u8;
             t.syn = Some(next);
             Ok(next)
         })
@@ -342,16 +342,16 @@ mod tests {
     }
 
     #[test]
-    fn the_element_cycles_through_ten_and_only_where_it_means_something() {
+    fn the_element_cycles_through_eleven_and_only_where_it_means_something() {
         let mut e = base();
         e.place(BodySlot::Torso, h(2), Tile::fresh("Elemental Infuser", 0)).unwrap();
         let start = e.cycle_element(BodySlot::Torso, h(2)).unwrap();
         assert_eq!(start, 2, "fresh infusers start on fire (1), one step is ice");
-        for _ in 0..9 {
+        for _ in 0..10 {
             e.cycle_element(BodySlot::Torso, h(2)).unwrap();
         }
         let t = e.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord == h(2)).unwrap();
-        assert_eq!(t.syn, Some(1), "ten steps in all is a full turn back to fire");
+        assert_eq!(t.syn, Some(1), "eleven steps in all (G's ten and nuclear) is a full turn back to fire");
         e.place(BodySlot::Torso, h(3), Tile::fresh("Weapon Mount", 0)).unwrap();
         assert_eq!(e.cycle_element(BodySlot::Torso, h(3)), Err(EditError::NoElement));
     }
