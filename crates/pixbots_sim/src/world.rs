@@ -1496,7 +1496,7 @@ impl World {
                     if self.shots.len() >= MAX_SHOTS {
                         self.shots.remove(0);
                     }
-                    self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: kind as u8, dmg: 0.0, elem: 0, mix: [0; 10] });
+                    self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: kind as u8, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES] });
                     self.flashes.push(pos);
                     if one {
                         break;
@@ -2636,14 +2636,14 @@ mod tests {
     fn shots_stop_at_the_table_wall_and_bots_cannot_leave_even_by_jumping() {
         let mut w = World::new(1, 1);
         let edge = w.layout.half_extents()[0];
-        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, 20.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; 10] });
+        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, 20.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES] });
         let mut seq = 0;
         for _ in 0..30 {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
         }
         assert!(w.shots.is_empty(), "a low shot is stopped by the wall at the edge");
-        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; 10] });
+        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES] });
         for _ in 0..5 {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
@@ -3435,7 +3435,7 @@ mod tests {
     }
 
     fn mount(damage: f32, kind: WeaponKind, elem: u8, angle: f32) -> MountSpec {
-        MountSpec { muzzle: [0.0f32, 10.0, -4.0].into(), damage, kind, elem, angle, interval: 0.14, mix: [0; 10] }
+        MountSpec { muzzle: [0.0f32, 10.0, -4.0].into(), damage, kind, elem, angle, interval: 0.14, mix: [0; crate::projectile::SYNERGIES] }
     }
 
     fn fire_cmd(seq: u32, held: bool) -> PlayerCommand {

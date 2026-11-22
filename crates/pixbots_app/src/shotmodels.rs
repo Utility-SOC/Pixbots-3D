@@ -19,6 +19,8 @@
 //! A part is a box (centre, size, a roll about the shot's axis, a yaw) with a colour; glowing parts are drawn unlit. Enemy shots use the same models matte
 //! and darker ("shiny is mine, matte is danger").
 
+use pixbots_sim::SYNERGIES;
+
 type V3 = [f32; 3];
 
 /// One box of a shot model, in the shot's own frame (front toward -Z, the shot's position at the origin).
@@ -211,16 +213,17 @@ pub fn element_parts(elem: u8, t: f32, seed: f32) -> Vec<Part> {
 }
 
 /// The parts of a whole shot: every synergy in its share, the biggest at the front and the rest trailing behind it, each scaled by the square root of its share
-/// (so its area follows the share), the nuclear bomb standing for fire plus explosion when the shot is nuclear. `classic` is the weapon kind of a shot that has
+/// (so its area follows the share); the nuclear synergy is the bomb, and an old-rule warhead (fire or explosion hit hard enough) draws the bomb for those two. `classic` is the weapon kind of a shot that has
 /// no packet (1 vortex, 2 explosive, 3 nuclear), `dmg` sizes the whole shot, `enemy` draws it matte and darker.
-pub fn compose(mix: &[u8; 10], classic: u8, nuclear: bool, dmg: f32, t: f32, seed: f32, enemy: bool) -> Vec<Part> {
+pub fn compose(mix: &[u8; SYNERGIES], classic: u8, nuclear: bool, dmg: f32, t: f32, seed: f32, enemy: bool) -> Vec<Part> {
     let total: f32 = mix.iter().map(|m| *m as f32).sum();
     let mut shares: Vec<(u8, f32)> = Vec::new();
     if total <= 0.0 {
         shares.push((match classic { 1 => 4, 2 => 6, 3 => BOMB, _ => 7 }, 1.0));
     } else {
         let mut s: Vec<f32> = mix.iter().map(|m| *m as f32 / total).collect();
-        if nuclear {
+        if nuclear && s[BOMB as usize] <= 0.0 {
+            // a warhead from the old rule (a very hard fire or explosion shot): the bomb stands for those two
             let n = s[1] + s[6];
             s[1] = 0.0;
             s[6] = 0.0;
@@ -321,7 +324,7 @@ mod tests {
 
     #[test]
     fn a_shot_is_built_from_every_synergy_in_proportion_to_its_share() {
-        let mut mix = [0u8; 10];
+        let mut mix = [0u8; SYNERGIES];
         mix[1] = 180; // fire 70 percent
         mix[7] = 75; // kinetic 30 percent
         let parts = compose(&mix, 0, false, 100.0, 0.0, 0.0, false);
@@ -336,7 +339,7 @@ mod tests {
         let front = parts.iter().map(|q| q.c[2]).fold(f32::MAX, f32::min);
         assert!(parts.iter().filter(|q| q.glow && q.col[0] > 0.9 && q.col[2] < 0.3).any(|q| q.c[2] <= front + 3.0), "the biggest share leads");
         // an even split makes two models of the same scale
-        let mut even = [0u8; 10];
+        let mut even = [0u8; SYNERGIES];
         even[2] = 128;
         even[9] = 127;
         let both = compose(&even, 0, false, 100.0, 0.0, 0.0, false);
@@ -344,25 +347,30 @@ mod tests {
         let drop_w = both.iter().filter(|q| q.col[0] > 0.6 && q.col[1] < 0.1).map(|q| q.size[0]).fold(0.0f32, f32::max);
         assert!(ice_w > 1.4 && drop_w > 1.4, "{ice_w} {drop_w}");
         // a trace (under 8 percent) is not drawn
-        let mut trace = [0u8; 10];
+        let mut trace = [0u8; SYNERGIES];
         trace[7] = 240;
         trace[3] = 10;
         assert_eq!(compose(&trace, 0, false, 100.0, 0.0, 0.0, false).len(), bullet.len());
     }
 
     #[test]
-    fn a_nuclear_shot_is_a_bomb_scaled_by_its_fire_and_explosion_with_the_rest_trailing_and_classic_kinds_have_their_own_models() {
-        let mut mix = [0u8; 10];
-        mix[1] = 100;
-        mix[6] = 100;
+    fn a_nuclear_shot_is_a_bomb_scaled_by_its_nuclear_share_with_the_rest_trailing_and_classic_kinds_have_their_own_models() {
+        let mut mix = [0u8; SYNERGIES];
+        mix[10] = 200;
+        mix[6] = 0;
         mix[7] = 55;
         let parts = compose(&mix, 3, true, 400.0, 0.0, 0.0, false);
         let bomb = element_parts(BOMB, 0.0, 0.0);
         assert!(parts.len() > bomb.len(), "a bomb and a bullet behind it");
         assert!(parts.iter().any(|q| q.col == [0.16 * 1.0 * 1.0, 0.16, 0.12] || (q.col[0] - 0.16).abs() < 1e-3), "the bomb's dark fins");
-        assert!(!parts.iter().any(|q| q.glow && q.col[0] > 0.9 && q.col[2] < 0.3), "the fire and explosion are inside the bomb, not drawn again");
+        assert!(!parts.iter().any(|q| q.glow && q.col[0] > 0.9 && q.col[2] < 0.3), "nothing but the bomb and the bullet");
+        // an old-rule warhead (a very hard fire shot) folds fire and explosion into the bomb
+        let mut hot = [0u8; SYNERGIES];
+        hot[1] = 150;
+        hot[6] = 105;
+        assert_eq!(compose(&hot, 3, true, 900.0, 0.0, 0.0, false).len(), bomb.len());
         // classic shots, no packet
-        let zero = [0u8; 10];
+        let zero = [0u8; SYNERGIES];
         assert!(compose(&zero, 1, false, 0.0, 0.0, 0.0, false).iter().any(|q| q.col[0] < 0.05 && q.size[0] >= 2.0), "the classic vortex is a black hole");
         assert_eq!(compose(&zero, 2, false, 0.0, 0.0, 0.0, false).len(), element_parts(6, 0.0, 0.0).len(), "the classic explosive is the missile");
         assert_eq!(compose(&zero, 3, true, 0.0, 0.0, 0.0, false).len(), bomb.len(), "the classic nuke is the bomb");
