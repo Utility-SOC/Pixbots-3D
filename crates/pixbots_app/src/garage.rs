@@ -27,6 +27,10 @@ pub enum GarageAction {
     Kit,
     /// Cycle one body kit for every part at once.
     KitAll,
+    /// Step one paint zone (0 main, 1 limbs, 2 trim) to its next pot, buying it if needed (handled by the app: it owns the wallet).
+    Paint(usize),
+    /// Quick Paint: the next whole livery.
+    QuickPaint,
 }
 
 /// The garage's own key layer (checked before the drive bindings while the plates are flat).
@@ -48,6 +52,10 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
         KeyCode::KeyS => GarageAction::Save,
         KeyCode::KeyK => GarageAction::Kit,
         KeyCode::KeyL => GarageAction::KitAll,
+        KeyCode::KeyP => GarageAction::Paint(0),
+        KeyCode::KeyO => GarageAction::Paint(1),
+        KeyCode::KeyI => GarageAction::Paint(2),
+        KeyCode::KeyY => GarageAction::QuickPaint,
         _ => return None,
     })
 }
@@ -171,7 +179,7 @@ impl Session {
                 }
             }
             GarageAction::Save => self.save_requested = true,
-            GarageAction::Kit | GarageAction::KitAll => {} // the app handles these (it owns the kit choice)
+            GarageAction::Kit | GarageAction::KitAll | GarageAction::Paint(_) | GarageAction::QuickPaint => {} // the app handles these (it owns the kit choice and the wallet)
             GarageAction::Place => {
                 let Some(t) = target else { return self.say("point at a hex") };
                 let Some(item) = self.selected(haul) else { return self.say("the haul is empty (F4 grants tiles while testing)") };
@@ -312,6 +320,7 @@ impl Session {
                 "WHEEL OR BRACKET KEYS CHOOSE".into(),
                 "F ENERGY  Z UNDO  X REDO  S SAVE".into(),
                 "K KIT FOR THIS PART  L KIT FOR ALL".into(),
+                "P O I PAINT MAIN LIMBS TRIM  Y QUICK PAINT".into(),
             ],
             message: self.message.as_ref().map(|(m, _)| m.to_uppercase()),
             unsaved: self.unsaved,
@@ -471,6 +480,11 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
                 None => Step::Act(GarageAction::Kit, None),
             },
             "kitall" => Step::Act(GarageAction::KitAll, None),
+            "paint" => match w.get(1).and_then(|k| pixbots_build::paint::ZONE_KEYS.iter().position(|z| z == k)) {
+                Some(z) => Step::Act(GarageAction::Paint(z), None),
+                None => return Err(format!("'{raw}': paint main, limbs or trim")),
+            },
+            "quickpaint" => Step::Act(GarageAction::QuickPaint, None),
             "flow" => Step::FlowOn(w.get(1) != Some(&"off")),
             other => return Err(format!("unknown garage step '{other}'")),
         });

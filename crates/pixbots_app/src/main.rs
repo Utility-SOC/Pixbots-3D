@@ -108,6 +108,10 @@ struct Args {
     lineup: Option<usize>,
     /// A maker's decorative body kit on your bot / on every enemy: aegis, farsight, velocity, keeneye, prime, shadow, gridwork, heartwood (smooth shells, no effect on play).
     kit: Option<String>,
+    /// `--paint main,limbs,trim` (pot ids) wears a scheme free; `--money N` sets the wallet; `--paint-shop` opens the shop before wave 20.
+    paint: Option<String>,
+    money: Option<u32>,
+    paint_shop: bool,
     enemy_kit: Option<String>,
     /// No sound (a screenshot or a benchmark run is always silent).
     mute: bool,
@@ -164,7 +168,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -185,6 +189,9 @@ fn parse_args() -> Args {
             "--packets" => a.packets = true,
             "--mute" => a.mute = true,
             "--kit" => a.kit = it.next(),
+            "--paint" => a.paint = it.next(),
+            "--money" => a.money = it.next().and_then(|v| v.parse().ok()),
+            "--paint-shop" => a.paint_shop = true,
             "--enemy-kit" => a.enemy_kit = it.next(),
             "--lineup" => a.lineup = it.next().and_then(|v| if v == "all" { Some(99) } else if v == "cast" { Some(98) } else if v == "shots" { Some(97) } else if let Some(id) = v.strip_prefix("kid:") { cast::Person::parse(id).and_then(|p| cast::Person::ALL.iter().position(|q| *q == p)).map(|i| 100 + i) } else { v.parse().ok() }),
             "--warroom-tab" => {
@@ -444,6 +451,8 @@ struct App {
     mesh_cache: std::collections::HashMap<(u16, u8), Vec<pixbots_build::PartMesh>>,
     /// The body kit worn by the player's bot: `--kit`, else what the garage picker (K) saved last time.
     kit_pick: pixbots_build::kit::KitSet,
+    /// Money, paint pots and the paint scheme (`<data>/paint.txt`).
+    paint: pixbots_build::paint::Shop,
     show_stats: bool,
     // sim + transport (single-player = local host)
     server: LocalServer,
@@ -519,6 +528,16 @@ impl App {
             st
         };
         let start_garage = args.start_garage;
+        let mut start_paint = load_paint();
+        if let Some(n) = args.money {
+            start_paint.money = n;
+        }
+        if args.paint_shop {
+            start_paint.open = true;
+        }
+        if let Some(spec) = args.paint.as_deref() {
+            start_paint.force(spec);
+        }
         let start_kit = args.kit.as_deref().map(pixbots_build::kit::KitSet::parse).unwrap_or_else(load_kit);
         let packets = args.packets;
         let script = match &args.garage_script {
@@ -710,6 +729,7 @@ impl App {
             mode_dirty: false,
             mesh_cache: warm_cache,
             kit_pick: start_kit,
+            paint: start_paint,
             show_stats: true,
             server,
             client,
@@ -878,6 +898,29 @@ impl App {
         self.step_kit(slot);
     }
 
+    /// The paint shop's keys: P, O and I step the main, limbs and trim pots (buying a new pot on the way), Y wears the next whole livery.
+    fn paint_do(&mut self, a: garage::GarageAction) {
+        let r = match a {
+            garage::GarageAction::Paint(z) => self.paint.cycle_zone(z),
+            _ => self.paint.quick_paint(),
+        };
+        let text = match &r {
+            Ok(m) | Err(m) => m.clone(),
+        };
+        if r.is_ok() {
+            save_paint(&self.paint);
+            for v in self.views.iter_mut().filter(|v| v.kind == 0) {
+                v.dirty = true;
+            }
+        }
+        println!("[paint] {text}  (money {})", self.paint.money);
+        if let Some(s) = self.session.as_mut() {
+            s.message = Some((text, 0.0));
+        } else {
+            self.frank_note = Some((text, 0.0, None));
+        }
+    }
+
     fn step_kit(&mut self, slot: Option<usize>) {
         self.kit_pick.cycle(slot);
         save_kit(&self.kit_pick);
@@ -902,6 +945,10 @@ impl App {
         }
         if matches!(a, garage::GarageAction::Kit | garage::GarageAction::KitAll) {
             self.next_kit(a == garage::GarageAction::KitAll);
+            return;
+        }
+        if matches!(a, garage::GarageAction::Paint(_) | garage::GarageAction::QuickPaint) {
+            self.paint_do(a);
             return;
         }
         let target = self.garage_target();
@@ -932,6 +979,7 @@ impl App {
                     garage::Step::KitSlot(i) => self.step_kit(Some(i)),
                     garage::Step::Act(garage::GarageAction::Kit, _) => self.next_kit(true),
                     garage::Step::Act(garage::GarageAction::KitAll, _) => self.next_kit(true),
+                    garage::Step::Act(a @ (garage::GarageAction::Paint(_) | garage::GarageAction::QuickPaint), _) => self.paint_do(a),
                     garage::Step::Act(a, t) => {
                         if let Some(s) = self.session.as_mut() {
                             s.apply(a, t, self.world.haul_mut());
@@ -1060,7 +1108,10 @@ impl App {
             }
             pixbots_build::story::Delivery::Scene(beat) => {
                 println!("[story] wave {}: {} ({})", beat.wave, beat.title, beat.kind);
-                let features = StoryFeatures::from_args(self.args.editor, self.args.story_features.as_deref());
+                let mut features = StoryFeatures::from_args(self.args.editor, self.args.story_features.as_deref());
+                if self.paint.open {
+                    features.on.push("paint_shop".to_string());
+                }
                 match resolve_scene(&beat, &mut self.stock, &features).and_then(|t| t.map(|t| pixbots_build::cutscene::parse_scene(&t)).transpose()) {
                     Ok(Some(sc)) => {
                         self.cutscene = Some(pixbots_build::cutscene::Player::new(sc));
@@ -1112,7 +1163,7 @@ impl App {
                 v.dirty = true;
             }
         }
-        let player_chassis = kitted(pixbots_build::Chassis::shaped(&self.args.shape, self.args.look), &self.kit_pick);
+        let player_chassis = kitted(pixbots_build::Chassis::shaped(&self.args.shape, self.args.look), &self.kit_pick).with_palette(self.paint.palette());
         let enemy_chassis = kitted(pixbots_build::Chassis::standard(), &pixbots_build::kit::KitSet::parse(self.args.enemy_kit.as_deref().unwrap_or("")));
         let Some(g) = self.gl.as_ref() else { return };
         for v in self.views.iter_mut().filter(|v| v.dirty) {
@@ -1344,6 +1395,9 @@ impl App {
                         state.on_wave_cleared(data, sn.game.wave);
                         self.story_wave = self.story_wave.max(sn.game.wave);
                     }
+                    let (was_open, earned) = (self.paint.open, self.paint.on_wave_cleared(sn.game.wave));
+                    save_paint(&self.paint);
+                    println!("[paint] wave {} cleared: +{earned} money ({} in the wallet){}", sn.game.wave, self.paint.money, if self.paint.open && !was_open { ", the paint shop is open" } else { "" });
                 }
                 self.frank_phase = Some(phase);
             }
@@ -1993,6 +2047,18 @@ mod tests {
         assert_eq!(mouse_to_torso(-100.0, 5.0), -500);
         assert_eq!(mouse_to_torso(1e9, 5.0), 30_000);
     }
+}
+
+/// The paint shop's saved state (`<data>/paint.txt`, `paint::Shop::encode`): money, owned pots, the scheme worn.
+fn load_paint() -> pixbots_build::paint::Shop {
+    let Some(dir) = warroom::data_dir() else { return Default::default() };
+    std::fs::read_to_string(dir.join("paint.txt")).map(|t| pixbots_build::paint::Shop::parse(&t)).unwrap_or_default()
+}
+
+fn save_paint(shop: &pixbots_build::paint::Shop) {
+    let Some(dir) = warroom::data_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("paint.txt"), shop.encode());
 }
 
 /// The body kits the player picked last time (`<data>/kit.txt`, in `KitSet::encode` form).
