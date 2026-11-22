@@ -207,7 +207,7 @@ impl Session {
                 let (slot, h) = hex(t);
                 let r = match a {
                     GarageAction::Rotate => self.editor.rotate(slot, h).map(|_| "turned".to_string()),
-                    GarageAction::Element => self.editor.cycle_element(slot, h).map(|s| format!("now {}", SYN_NAMES[s as usize % 10])),
+                    GarageAction::Element => self.editor.cycle_element(slot, h).map(|s| format!("now {}", SYN_NAMES[s as usize % SYN_NAMES.len()])),
                     GarageAction::Face(d) => self.editor.toggle_face(slot, h, d).map(|_| format!("face {} toggled", DIR_NAMES[d as usize % 6])),
                     _ => unreachable!(),
                 };
@@ -292,7 +292,7 @@ impl Session {
         if self.show_shots {
             let previews = pixbots_build::shots::previews(&self.editor.build, &self.flow);
             for p in &previews {
-                shots.push(format!("{} {:.0} DMG {:.1} PER S {}", slot_short(p.slot), p.damage, p.rate, SYN_NAMES[p.elem as usize % 10].to_uppercase()));
+                shots.push(format!("{} {:.0} DMG {:.1} PER S {}", slot_short(p.slot), p.damage, p.rate, SYN_NAMES[p.elem as usize % SYN_NAMES.len()].to_uppercase()));
             }
             if previews.is_empty() {
                 shots.push("NO MOUNT IS FED, NOTHING FIRES".to_string());
@@ -331,14 +331,14 @@ impl Session {
             cfg.push(format!("TURN {}", tile.rotation));
         }
         if let (Some(label), Some(s)) = (pixbots_build::flow::element_label(&tile.tile_type), tile.syn) {
-            cfg.push(format!("{} {}", label.to_uppercase(), SYN_NAMES[s as usize % 10].to_uppercase()));
+            cfg.push(format!("{} {}", label.to_uppercase(), SYN_NAMES[s as usize % SYN_NAMES.len()].to_uppercase()));
         }
         if pixbots_build::flow::is_reactor(&tile.tile_type) {
             cfg.push(format!("MAKES {:.0} PER FACE", pixbots_build::flow::reactor_power(&tile.tile_type, tile.rarity)));
         }
         if self.show_shots {
             if let Some(p) = pixbots_build::shots::previews(&self.editor.build, &self.flow).into_iter().find(|p| p.slot == t.0 && p.coord == t.1) {
-                cfg.push(format!("FIRES {:.0} DAMAGE {} {:.1} PER SECOND", p.damage, SYN_NAMES[p.elem as usize % 10].to_uppercase(), p.rate));
+                cfg.push(format!("FIRES {:.0} DAMAGE {} {:.1} PER SECOND", p.damage, SYN_NAMES[p.elem as usize % SYN_NAMES.len()].to_uppercase(), p.rate));
             }
         }
         if let Some(cf) = self.flow.part(t.0).and_then(|p| p.cell(t.1)) {

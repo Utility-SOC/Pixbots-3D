@@ -16,7 +16,7 @@ use crate::flow::{self, BuildFlow, Output, OutputKind};
 use crate::mesh::weapon_muzzles;
 use crate::model::{BodySlot, Build};
 use crate::Chassis;
-use pixbots_sim::{MountSpec, WeaponKind};
+use pixbots_sim::{MountSpec, WeaponKind, SYNERGIES};
 
 /// Damage per unit of energy: a common 21-energy torso mount makes a 64-damage full shot, and a weak shot of 22, the old enemy shot.
 pub const DAMAGE_PER_ENERGY: f64 = 3.0;
@@ -42,25 +42,26 @@ pub struct ShotPreview {
     /// Shots per second at full strength.
     pub rate: f32,
     /// The packet's composition (each synergy's share of its energy, 0..=255), for drawing the shot.
-    pub mix: [u8; 10],
+    pub mix: [u8; SYNERGIES],
 }
 
-/// The nuclear synergy: fire and explosion in one packet, each at least this share of its energy. (G's ten synergies are fixed in its shared core, which this
-/// game does not change, so nuclear is the combination of two of them.) A nuclear packet throws the nuclear warhead whatever its damage; its blast is
-/// three shells (see `pixbots_sim::NUKE_INNER` and friends): a bit more splash than an explosion, half of the damage going twice as far, through cover.
+/// The nuclear synergy (element 10, added to G's core for this game): a packet at least this share nuclear throws the nuclear warhead whatever its damage.
+/// Its blast is three shells (see `pixbots_sim::NUKE_INNER` and friends): a bit more splash than an explosion, half of the damage going twice as far,
+/// through cover and through bots.
+pub const NUCLEAR: usize = 10;
 pub const NUCLEAR_SHARE: f64 = 0.3;
 
 pub fn is_nuclear(syn: &[f64]) -> bool {
     let total: f64 = syn.iter().sum();
-    total > 0.0 && syn.get(1).copied().unwrap_or(0.0) >= total * NUCLEAR_SHARE && syn.get(6).copied().unwrap_or(0.0) >= total * NUCLEAR_SHARE
+    total > 0.0 && syn.get(NUCLEAR).copied().unwrap_or(0.0) >= total * NUCLEAR_SHARE
 }
 
 /// Each synergy's share of a packet's energy as 0..=255 (all zero for an empty packet).
-pub fn mix_of(syn: &[f64]) -> [u8; 10] {
-    let total: f64 = syn.iter().take(10).sum();
-    let mut out = [0u8; 10];
+pub fn mix_of(syn: &[f64]) -> [u8; SYNERGIES] {
+    let total: f64 = syn.iter().take(SYNERGIES).sum();
+    let mut out = [0u8; SYNERGIES];
     if total > 0.0 {
-        for (k, v) in syn.iter().take(10).enumerate() {
+        for (k, v) in syn.iter().take(SYNERGIES).enumerate() {
             out[k] = ((v / total) * 255.0).round().clamp(0.0, 255.0) as u8;
         }
     }
@@ -78,6 +79,7 @@ pub fn kind_for(elem: u8, damage: f64) -> WeaponKind {
             }
         }
         4 => WeaponKind::Vortex,
+        10 => WeaponKind::Nuclear,
         _ => WeaponKind::Kinetic,
     }
 }
@@ -162,16 +164,20 @@ mod tests {
     /// ending straight in a weapon mount (no reflector: a packet that enters a mount head-on fires straight at the reticle, a side entry veers 15 or 35
     /// degrees). Two matched mounts, nothing recirculating, nothing lost.
     #[test]
-    fn fire_and_explosion_together_make_the_nuclear_synergy() {
-        let mut syn = [0.0f64; 10];
+    fn nuclear_is_its_own_synergy_and_a_packet_with_enough_of_it_throws_the_warhead() {
+        let mut syn = [0.0f64; SYNERGIES];
         assert!(!is_nuclear(&syn));
         syn[1] = 50.0;
-        assert!(!is_nuclear(&syn), "fire alone is fire");
         syn[6] = 50.0;
-        assert!(is_nuclear(&syn));
-        syn[6] = 5.0;
+        assert!(!is_nuclear(&syn), "fire plus explosion is just both of them");
+        syn[NUCLEAR] = 100.0;
+        assert!(is_nuclear(&syn), "half the packet is nuclear");
+        let mix = mix_of(&syn);
+        assert_eq!(mix[NUCLEAR], 128);
+        syn[NUCLEAR] = 5.0;
         syn[7] = 90.0;
-        assert!(!is_nuclear(&syn), "a trace of explosion in a kinetic packet is not nuclear");
+        assert!(!is_nuclear(&syn), "a trace of nuclear in a kinetic packet is not a warhead");
+        assert_eq!(kind_for(10, 1.0), WeaponKind::Nuclear);
     }
 
     #[test]

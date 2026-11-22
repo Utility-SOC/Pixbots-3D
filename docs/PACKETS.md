@@ -38,7 +38,7 @@ G's critical hits (random), the Mythic patterns (shotgun, radial, beam, mortar),
 - **Order of loading** for `--build NAME`: your saved copy (`~/.local/share/pixbots3d/loadouts`), the game's `config/builds`, then G's loadouts. The garage `S` key saves over your own copy of `starter`.
 
 ## The nuclear synergy (2026-11-21)
-G's ten synergies are fixed in its shared core (read-only to this game), so **nuclear is fire plus explosion in one packet** (each at least 30 percent of its energy, `shots::is_nuclear`), or the old rule (fire or explosion above 900 damage). A nuclear packet throws the nuclear warhead and its blast (`World::explode_nuclear`) is three shells of the range `R` an explosion of the same damage would have:
+**Nuclear is the eleventh synergy** (element 10, added to G's core `pixbots_core::hexgrid_sim::SYN_COUNT` = 11 and to G's `EnergyPacket.SynergyType`; G's own tiles and per-synergy arrays stay on the classic ten via `EnergyPacket.CLASSIC_COUNT`). Pick it on any Microcore or Infuser by cycling the element (it is after vampiric). A packet at least 30 percent nuclear (`shots::is_nuclear`) throws the warhead; the old rule (fire or explosion above 900 damage) still does too. A nuclear packet throws the nuclear warhead and its blast (`World::explode_nuclear`) is three shells of the range `R` an explosion of the same damage would have:
 - **25 percent** of the damage to everything within **R / 4**,
 - **25 percent** within **3R / 4**,
 - **50 percent** within **2R**, which **passes through structures** (cover does not stop it) and **through enemies** (every cube in the shell is hit).
