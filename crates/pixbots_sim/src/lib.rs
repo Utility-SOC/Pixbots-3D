@@ -10,6 +10,7 @@
 pub mod ai;
 pub mod body;
 pub mod cat;
+pub mod drone;
 pub mod command;
 pub mod game;
 pub mod gait;
@@ -31,6 +32,7 @@ pub use body::{ArmRig, LegRig, Body, BodySpec, Cell, CubeSpec, Damage, Muzzle, G
 pub use command::PlayerCommand;
 pub use replay::ReplayLog;
 pub use rng::SimRng;
+pub use drone::{Drone, DroneKind};
 pub use projectile::{ray_distance, Pillar, Shot, MAX_WEAPON_RANGE, SYNERGIES};
 pub use loot::{ComponentDrop, Drop as LootDrop, LootState, LootTile};
 pub use world::{Haul, Pickup, BodyHit, DetachedCube, JumpjetSpec};
