@@ -144,6 +144,12 @@ impl Chassis {
         self
     }
 
+    /// This chassis painted in a scheme's colours (see `paint::Shop::palette`).
+    pub fn with_palette(mut self, palette: crate::chassis::Palette) -> Chassis {
+        self.style.palette = palette;
+        self
+    }
+
     /// A chassis for a shape (by id) dressed in a look. Unknown shapes fall back to `standard`.
     pub fn shaped(shape: &str, look: Look) -> Chassis {
         let sh = by_id(shape).unwrap_or_else(|| by_id("standard").expect("standard shape"));
