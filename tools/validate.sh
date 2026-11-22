@@ -6,7 +6,7 @@
 #   9 packets (the packet fight renders with a charge meter; spicy enemies hit harder; all six tiers parse),
 #   10 Major Tom provoked (a hostile cat swats or pounces and slams),
 #   11 characters (the reps, Frank and Major Tom render on the plain stage and as cutscene actors; every story scene plays),
-#   12 body kits (all eight render on the bot, an unknown name is harmless, a fight with kitted bots renders) and the paint shop (shut until wave 20, buys, saves, recolours),
+#   12 body kits (all eight render on the bot, an unknown name is harmless, a fight with kitted bots renders) the paint shop (shut until wave 20, buys, saves, recolours) and the six companion drones,
 #   13 shop shelves (the vendors' bays are the default shop room, render at stock 0 and 1 and differ, a bad --stock spec is harmless),
 #   8 War Room (a learning run plans and learns, learned.json saves and reloads, the panel draws, a broken file is kept aside).
 # Usage: tools/validate.sh [--quick]   (--quick skips steps 5 and 6)
@@ -142,6 +142,12 @@ grep -q "^money 320" /tmp/validate_paint/paint.txt && grep -q "^scheme olive,san
 d=$(compare -metric RMSE /tmp/validate_shots/paint_closed.ppm /tmp/validate_shots/paint_open.ppm null: 2>&1 | sed -E 's/.*\(([0-9.]+)\).*/\1/')
 awk "BEGIN{exit !(${d:-0} > 0.01)}" && ok "a painted bot looks different from grey primer (diff $d)" || bad "paint changed nothing (diff $d)"
 rm -rf /tmp/validate_paint
+# companion drones: the six models render (the lineup), and a fight with all six flying renders and logs them; no drones = no drone layer
+r=$(timeout 60 target/release/pixbots --lineup drones --shot /tmp/validate_shots/drones_lineup.ppm --warmup 4 --seconds 1 --mute 2>&1 | grep "\[shot\]" | tail -1)
+sd=$(convert /tmp/validate_shots/drones_lineup.ppm -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
+echo "$r" | grep -q "err=0" && awk "BEGIN{exit !(${sd:-0} > 0.01)}" && ok "the six drone models render (stddev $sd)" || bad "drone lineup ($r, stddev $sd)"
+r=$(timeout 90 target/release/pixbots --drones all --wave --enemies 4 --fire --shot /tmp/validate_shots/drones_fight.ppm --seconds 6 --warmup 300 --mute 2>&1)
+echo "$r" | grep -q "\[drones\] QUAD-ROTOR, HOVER ORB, SPIDER, FLYER, RECON PLANE, CHINOOK" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "a fight with all six drones renders" || bad "drone fight"
 step "13 shop shelves (one bay per maker, stock level you can see, the rep scene follows the bay)"
 for lv in 0 1; do
   r=$(timeout 60 target/release/pixbots --room shop --shelves --stock "aegis=$lv,farsight=$lv,shadow=$lv,velocity=$lv" --wave --free 0.0,0.22,800 --shot /tmp/validate_shots/shelves_$lv.ppm --warmup 8 --seconds 2 --mute 2>&1 | grep "\[shot\]" | tail -1)
