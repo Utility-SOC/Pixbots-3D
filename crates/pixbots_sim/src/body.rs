@@ -211,6 +211,22 @@ impl Body {
         }
     }
 
+    /// Mend up to `amount` hit points on the living cubes, the most hurt first (a Chinook drone's pulse). Broken cubes stay broken. Returns what was mended.
+    pub fn heal(&mut self, amount: f32) -> f32 {
+        let mut left = amount.max(0.0);
+        let mut done = 0.0;
+        while left > 0.01 {
+            let Some((i, _)) = self.cubes.iter().enumerate().filter(|(_, c)| c.alive && c.hp < c.max_hp).max_by(|a, b| (a.1.max_hp - a.1.hp).partial_cmp(&(b.1.max_hp - b.1.hp)).unwrap_or(std::cmp::Ordering::Equal)) else { break };
+            let c = &mut self.cubes[i];
+            let step = left.min(c.max_hp - c.hp);
+            c.hp += step;
+            self.hp_left += step;
+            left -= step;
+            done += step;
+        }
+        done
+    }
+
     /// Restore every cube to full health (the garage repair between waves).
     pub fn repair(&mut self) {
         for c in &mut self.cubes {

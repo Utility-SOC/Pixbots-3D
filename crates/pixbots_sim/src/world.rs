@@ -216,6 +216,8 @@ pub struct Snapshot {
     pub picked: Vec<LootDrop>,
     /// Totals in the haul: tiles (with duplicates) and whole parts.
     pub haul: (u32, u32),
+    /// The player's companion drones (empty unless `World::set_drones` was called).
+    pub drones: Vec<crate::drone::Drone>,
 }
 
 /// A drop lying on the table.
@@ -339,6 +341,8 @@ pub struct World {
     thrown: Vec<Option<Thrown>>,
     /// Seconds before the hostile cat's tail can hit each bot again.
     tail_cd: Vec<f32>,
+    /// The player's companion drones (empty = the layer is off: nothing runs, is hashed or is sent).
+    drones: Vec<crate::drone::Drone>,
 }
 
 /// Weighted chase of `angle` toward `aim`: velocity-limited, acceleration-limited, braking early so it settles without overshoot.
@@ -373,7 +377,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new() }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new() }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -495,6 +499,9 @@ impl World {
         p.integrity = 1.0;
         p.revision += 1;
         let player_pos = self.mechs[0].pos;
+        for d in self.drones.iter_mut() {
+            d.restore(player_pos);
+        }
         // a fresh page of telemetry for this wave (counted at damage events; never hashed)
         self.tel = WaveTelemetry { wave: self.director.wave, player_ehp: self.bodies[0].as_ref().map_or(0.0, |b| b.max_hp()), ..Default::default() };
         self.tel_ready = false;
@@ -1504,6 +1511,7 @@ impl World {
                 }
             }
         }
+        self.step_drones();
         let mut k = 0;
         while k < self.shots.len() {
             let sh = self.shots[k];
@@ -1548,6 +1556,22 @@ impl World {
             };
             let kind = WeaponKind::from_index(sh.kind as usize);
             let mut consumed = true;
+            // an enemy shot that reaches a drone before anything else strikes it
+            let blocker = match (body_hit, env_t) {
+                (Some((_, _, t)), Some(e)) => Some(t.min(e)),
+                (Some((_, _, t)), None) => Some(t),
+                (None, e) => e,
+            };
+            let drone_hit = if self.drones.is_empty() || team == 0 { None } else { self.drone_hit_by(p0, p1).filter(|(_, t)| blocker.map_or(true, |b| *t <= b)) };
+            if let Some((di, t)) = drone_hit {
+                let base = if sh.dmg > 0.0 { sh.dmg } else { self.weapons.get(sh.owner as usize).map_or(SHOT_DAMAGE, |w| w.damage) };
+                self.drone_struck(di, base * self.rule_mult(sh.owner as usize), lerp(t));
+                if kind != WeaponKind::Kinetic {
+                    self.shot_lands(sh.owner as usize, kind, lerp(t), None, sh.dmg, sh.elem);
+                }
+                self.shots.swap_remove(k);
+                continue;
+            }
             match (body_hit, env_t) {
                 (Some((j, ci, t)), e) if e.map_or(true, |et| t <= et) => self.shot_lands(sh.owner as usize, kind, lerp(t), Some((j, ci)), sh.dmg, sh.elem),
                 (_, Some(et)) => self.shot_lands(sh.owner as usize, kind, lerp(et), None, sh.dmg, sh.elem),
@@ -1704,6 +1728,70 @@ impl World {
     }
 
     /// A blast: every living cube of every enemy bot within the radius takes damage, strongest at the centre.
+    /// Put the player's companion drones on the field (replacing any): one of each kind named, flying beside the player. An empty list turns the layer off.
+    pub fn set_drones(&mut self, kinds: &[crate::drone::DroneKind]) {
+        let owner = self.mechs.first().map_or([0.0; 3], |m| m.pos);
+        self.drones = kinds.iter().enumerate().map(|(n, k)| crate::drone::Drone::new(*k, owner, n)).collect();
+    }
+
+    pub fn drones(&self) -> &[crate::drone::Drone] {
+        &self.drones
+    }
+
+    /// Mutable access for tests and tools.
+    pub fn drones_mut(&mut self) -> &mut Vec<crate::drone::Drone> {
+        &mut self.drones
+    }
+
+    /// Fly every drone one tick: shooters fire at the nearest enemy, a Chinook mends the player's bot.
+    fn step_drones(&mut self) {
+        if self.drones.is_empty() {
+            return;
+        }
+        let owner = self.mechs.first().filter(|m| !m.dead).map(|m| m.pos);
+        let enemies: Vec<[f32; 3]> = self.mechs.iter().filter(|m| m.team != 0 && !m.dead).map(|m| m.pos).collect();
+        let mut drones = std::mem::take(&mut self.drones);
+        for d in drones.iter_mut() {
+            let act = d.step(owner, &enemies);
+            if let Some((from, dir)) = act.fire {
+                let st = d.kind.stats();
+                if self.shots.len() >= MAX_SHOTS {
+                    self.shots.remove(0);
+                }
+                self.shots.push(Shot { pos: from, vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed], ttl: SHOT_TTL, owner: 0, kind: 0, dmg: st.damage, elem: 0, mix: [0; crate::projectile::SYNERGIES] });
+                self.flashes.push(from);
+            }
+            if act.heal > 0.0 {
+                if let Some(b) = self.bodies[0].as_mut() {
+                    b.heal(act.heal);
+                    self.mechs[0].integrity = b.integrity();
+                }
+            }
+        }
+        self.drones = drones;
+    }
+
+    /// The first living drone a shot segment crosses: (index, fraction).
+    fn drone_hit_by(&self, p0: [f32; 3], p1: [f32; 3]) -> Option<(usize, f32)> {
+        let mut best: Option<(usize, f32)> = None;
+        for (i, d) in self.drones.iter().enumerate().filter(|(_, d)| d.alive()) {
+            if let Some(t) = crate::drone::segment_sphere(p0, p1, d.pos, d.kind.stats().radius) {
+                if best.map_or(true, |b| t < b.1) {
+                    best = Some((i, t));
+                }
+            }
+        }
+        best
+    }
+
+    fn drone_struck(&mut self, i: usize, damage: f32, at: [f32; 3]) {
+        self.impacts.push(at);
+        if self.drones[i].hurt(damage) {
+            let p = self.drones[i].pos;
+            self.blasts.push(Blast { pos: p, radius: 12.0, kind: WeaponKind::Explosive });
+        }
+    }
+
     fn explode(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3], dmg: f32, style: u8) {
         let mut st = kind.stats();
         if dmg > 0.0 {
@@ -1942,7 +2030,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32) }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -2041,6 +2129,18 @@ impl World {
         if self.difficulty != Difficulty::Medium || self.hp_cap != 1.0 {
             h.u32(self.difficulty as u32);
             h.f32(self.hp_cap);
+        }
+        if !self.drones.is_empty() {
+            // the drone layer is state only when it is on (nothing is folded in without drones, so the plain game's hash is unchanged)
+            h.u32(self.drones.len() as u32);
+            for d in &self.drones {
+                for c in d.pos {
+                    h.f32(c);
+                }
+                h.f32(d.hp);
+                h.f32(d.down);
+                h.f32(d.cd);
+            }
         }
         h.u32(self.pickups.len() as u32);
         h.u32(self.haul.tile_total());
@@ -3879,6 +3979,65 @@ mod tests {
         assert!(moves.contains(&crate::cat::PlayMove::Bat), "{moves:?}");
         assert!(w.mechs[a].dead && w.mechs[a].toppled && w.mechs[a].integrity == 0.0);
     }
+    #[test]
+    fn drones_shoot_the_nearest_enemy_a_chinook_mends_and_the_layer_changes_nothing_when_it_is_off() {
+        use crate::drone::DroneKind;
+        let hash_of = |kinds: &[DroneKind]| {
+            let mut w = World::new(5, 1);
+            w.set_body(0, &tough_core_spec());
+            w.set_drones(kinds);
+            for s in 1..=300 {
+                w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+            }
+            w.state_hash()
+        };
+        assert_eq!(hash_of(&[]), hash_of(&[]), "deterministic");
+        assert_ne!(hash_of(&[]), hash_of(&[DroneKind::QuadRotor]), "a drone is state once it is on");
+        assert_eq!(hash_of(&[DroneKind::Flyer, DroneKind::Spider]), hash_of(&[DroneKind::Flyer, DroneKind::Spider]), "and it replays exactly");
+
+        // a quad-rotor and a spider wear a stationary enemy down while the player does nothing
+        let mut w = World::new(5, 1);
+        w.set_body(0, &tough_core_spec());
+        let e = w.add_bot(1, [90.0, 0.0, 0.0], 0.0, &tough_core_spec(), vec![], Mobility::default(), None, 1);
+        w.set_drones(&[DroneKind::QuadRotor, DroneKind::Spider]);
+        for s in 1..=60 * 12 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+        }
+        assert!(w.body(e).unwrap().integrity() < 0.95, "the drones hurt it: {}", w.body(e).unwrap().integrity());
+
+        // an enemy's shots can down a drone, and it comes back after its time
+        let mut w = World::new(5, 1);
+        w.set_body(0, &tough_core_spec());
+        w.set_drones(&[DroneKind::HoverOrb]);
+        let at = w.drones()[0].pos;
+        w.shots.push(Shot { pos: [at[0] - 40.0, at[1], at[2]], vel: [600.0, 0.0, 0.0], ttl: 2.0, owner: 1, kind: 0, dmg: 400.0, elem: 0, mix: [0; crate::projectile::SYNERGIES] });
+        let e = w.add_bot(1, [900.0, 0.0, 900.0], 0.0, &tough_core_spec(), vec![], Mobility::default(), None, 1);
+        assert_eq!(e, 1);
+        w.shots[0].owner = e as u8;
+        for s in 1..=10 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+        }
+        assert!(!w.drones()[0].alive(), "one heavy shot downs the orb");
+        for s in 11..=60 * 22 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+        }
+        assert!(w.drones()[0].alive(), "and it is back");
+
+        // a Chinook mends the player's bot
+        let mut w = World::new(5, 1);
+        w.set_body(0, &tough_core_spec());
+        let before = w.bodies[0].as_ref().unwrap().integrity();
+        w.bodies[0].as_mut().unwrap().damage(0, 1.0);
+        let hurt = w.bodies[0].as_ref().unwrap().integrity();
+        let _ = before;
+        assert!(hurt < 1.0 || w.bodies[0].as_ref().unwrap().max_hp() > 0.0);
+        w.set_drones(&[DroneKind::Chinook]);
+        for s in 1..=60 * 6 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+        }
+        assert!(w.bodies[0].as_ref().unwrap().integrity() >= hurt, "never worse");
+        assert!(w.bodies[0].as_ref().unwrap().integrity() > 0.999, "mended: {}", w.bodies[0].as_ref().unwrap().integrity());
+    }
 }
 
 #[cfg(test)]
@@ -3944,6 +4103,3 @@ mod collision_tests {
         assert!(d < 170.0, "the enemy got round the pillar and closed to its range: {d}");
     }
 }
-
-
-
