@@ -9,6 +9,7 @@ use glow::HasContext;
 use pixbots_sim::world::{TABLE_HALF_X, TABLE_HALF_Z};
 use pixbots_sim::{MapLayout, TableRect};
 use pixbots_sim::MAX_WEAPON_RANGE;
+use pixbots_sim::SYNERGIES;
 use crate::hud::{GameHud, Hud, HudFrame, HudTheme};
 use pixbots_build::PartMesh;
 use pixbots_build::BodySlot;
@@ -608,19 +609,17 @@ impl Renderer {
         let eye = target + Vec3::new(yaw.sin() * dist, 0.0, yaw.cos() * dist);
         let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         let mut rows: Vec<Vec<Vec<crate::shotmodels::Part>>> = Vec::new();
-        let none = [0u8; 10];
         let mut singles = Vec::new();
-        for e in 0..10usize {
-            let mut mix = [0u8; 10];
+        for e in 0..=10usize {
+            let mut mix = [0u8; SYNERGIES];
             mix[e] = 255;
             singles.push(crate::shotmodels::compose(&mix, 0, false, 100.0, 0.7, 1.0, false));
         }
-        singles.push(crate::shotmodels::compose(&none, 3, true, 0.0, 0.7, 1.0, false));
         let second = singles.split_off(6);
         rows.push(singles);
         rows.push(second);
         let mk = |pairs: &[(usize, u8)], nuclear: bool| {
-            let mut mix = [0u8; 10];
+            let mut mix = [0u8; SYNERGIES];
             for (k, v) in pairs {
                 mix[*k] = *v;
             }
@@ -630,7 +629,7 @@ impl Renderer {
             mk(&[(1, 180), (7, 75)], false),
             mk(&[(2, 128), (9, 127)], false),
             mk(&[(3, 150), (5, 105)], false),
-            mk(&[(1, 100), (6, 100), (7, 55)], true),
+            mk(&[(10, 140), (1, 60), (7, 55)], false),
             mk(&[(0, 140), (4, 115)], false),
             mk(&[(6, 170), (8, 85)], false),
         ]);

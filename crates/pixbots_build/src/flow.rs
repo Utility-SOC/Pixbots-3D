@@ -14,7 +14,7 @@ use pixbots_core::hexgrid_sim::{self as hs, Packet, TileDesc, TileState, LOOP_EN
 use std::collections::HashMap;
 
 /// G's synergy (element) names, in its numbering.
-pub const SYN_NAMES: [&str; SYN_COUNT] = ["raw", "fire", "ice", "lightning", "vortex", "poison", "explosion", "kinetic", "pierce", "vampiric"];
+pub const SYN_NAMES: [&str; SYN_COUNT] = ["raw", "fire", "ice", "lightning", "vortex", "poison", "explosion", "kinetic", "pierce", "vampiric", "nuclear"];
 pub const SYN_KINETIC: u8 = 7;
 
 /// G's `HexTile.TileCategory`: 0 conduit, 1 processor, 2 storage, 3 router, 4 converter, 5 output, 6 special.
@@ -138,7 +138,7 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
     let mult = power_multiplier(t.rarity, t.level);
     let mut d = blank_desc(rarity);
     let faces: Vec<i64> = t.faces.iter().map(|f| (*f % 6) as i64).collect();
-    let syn = t.syn.unwrap_or(1).min(9) as usize;
+    let syn = t.syn.unwrap_or(1).min(SYN_COUNT as u8 - 1) as usize;
     let mythic = t.rarity >= 4;
     let mut fid = Fidelity::Exact;
     match t.tile_type.as_str() {
