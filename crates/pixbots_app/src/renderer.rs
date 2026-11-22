@@ -553,6 +553,9 @@ impl Renderer {
         if k == 97 {
             return self.draw_studio_shots(gl, size, yaw);
         }
+        if k == 96 {
+            return self.draw_studio_drones(gl, size, yaw);
+        }
         let stale = (k < 9 || k >= 100) && self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
         if stale {
             let mesh = match k {
@@ -599,6 +602,37 @@ impl Renderer {
                 gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
             }
             gl.bind_vertex_array(Some(self.vao));
+        }
+    }
+
+    /// The six companion drones in a row, each in three-quarter view and turning slowly (`--lineup drones`).
+    fn draw_studio_drones(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let (target, dist) = (Vec3::new(0.0, 0.0, 0.0), 78.0);
+        let eye = target + Vec3::new(yaw.sin() * dist, 36.0, yaw.cos() * dist);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        unsafe {
+            gl.enable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.clear_color(0.10, 0.11, 0.14, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.bind_vertex_array(Some(self.vao));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.10, 0.11, 0.14);
+            gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
+            for (i, kind) in pixbots_sim::DroneKind::ALL.iter().enumerate() {
+                let (col, row) = (i % 3, i / 3);
+                let x = (col as f32 - 1.0) * 34.0;
+                let y = 12.0 - row as f32 * 26.0;
+                let base = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_y(-0.6);
+                for q in &crate::dronemodels::parts(*kind, 0.35) {
+                    let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                    self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
+                }
+            }
+            gl.enable(glow::CULL_FACE);
         }
     }
 
@@ -1420,6 +1454,17 @@ impl Renderer {
                         let m = Mat4::from_translation(centre) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(0.45 * girth, 0.45 * girth, len));
                         self.draw_box(gl, m, col, 3);
                     }
+                }
+            }
+            // Companion drones (none unless `--drones`): little box models that bank toward where they are going
+            for d in &snap.drones {
+                if !d.alive() || !near(d.pos) {
+                    continue;
+                }
+                let base = Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(-d.yaw);
+                for q in &crate::dronemodels::parts(d.kind, time + d.phase) {
+                    let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                    self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                 }
             }
             // Standing vortices: a dark core, and motes spiralling in and round.
