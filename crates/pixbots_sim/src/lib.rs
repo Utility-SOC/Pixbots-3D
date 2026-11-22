@@ -31,7 +31,7 @@ pub use body::{ArmRig, LegRig, Body, BodySpec, Cell, CubeSpec, Damage, Muzzle, G
 pub use command::PlayerCommand;
 pub use replay::ReplayLog;
 pub use rng::SimRng;
-pub use projectile::{ray_distance, Pillar, Shot, MAX_WEAPON_RANGE};
+pub use projectile::{ray_distance, Pillar, Shot, MAX_WEAPON_RANGE, SYNERGIES};
 pub use loot::{ComponentDrop, Drop as LootDrop, LootState, LootTile};
 pub use world::{Haul, Pickup, BodyHit, DetachedCube, JumpjetSpec};
 pub use map::{MapLayout, TableRect};
