@@ -14,14 +14,15 @@ Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (
 - [ ] **Garage step/scrub timeline** for the energy view, with per-hex crossing counts.
 - [ ] **Share codes** for builds (short text, re-simulated on load; the same spirit as swappable mob AI).
 - [ ] **Delta tooltips** in the garage (what a tile or swap changes) plus a test dummy.
-- [ ] **Opt-in difficulty modifiers** (Hades-Pact style: toggles, clear level N to unlock N+1, progress per chassis, cosmetic-only prestige). **Do not call it "heat"** (that word belongs to the heat layer); pick another name `[you]`.
-- [ ] **Destruction budget**: body ids, connected-piece split on cube death, debris cap (oldest first), support rule. Audit what the cube bodies already do first.
+- [ ] **Opt-in difficulty modifiers** (Hades-Pact style: toggles, clear level N to unlock N+1, progress per chassis, cosmetic-only prestige). Named **"Masochism"** (not heat: that word belongs to the heat layer).
+- [x] **Destruction budget** audit done 2026-11-23 (`docs/DESTRUCTION.md`): support rule, split and debris cap already existed; kill cost fixed (647 ms to 6 ms on a 3072-cube body). Open: a budget for terrain destructibles/spawners and a full-world nuke stress test.
 - [ ] **Telegraphed special waves** (a visible tell before each).
 - [ ] **Co-op built on a once-per-second state hash** (with LAN).
 - [ ] **Cosmetics outside the stats and the hash** (decals, trophy shelf, photo mode on top of paint and kits).
 - [ ] **Three-state drone orders** (follow, guard, attack).
 - [ ] **The kid chooses their first bot** (the start-of-game pick; ties to the corp chassis looks).
-- [x] **Real enemy grids** (first version, 2026-11-23): the five demo grids rebuilt by the auto-fill with a stock by wave band (`enemygen`). Still to do: generated grids (not only G's five), per-role stock, shields/armour, `[you]` tune the curve by playing.
+- [ ] **Varied part grids as bot aesthetics** (your note 2026-11-23): a part's hex shape and size vary by rarity and by individual part (a Mythic head is bigger than a basic one and can be bizarre, long and spidery like some dropped components): a variety layer above fairings and body kits. Needs a catalogue or generator of grid shapes per slot and rarity (loot parts and enemies); the chassis placement and mesh must follow any shape (auto-fill already handles any hex set). Enemies use it too.
+- [x] **Real enemy grids** (first version, 2026-11-23): the five demo grids rebuilt by the auto-fill with a stock by wave band (`enemygen`). Still to do: generated, varied grids (not only G's five; see the varied-grids item above), per-role stock, shields/armour, `[you]` tune the curve by playing.
 
 ## 1. Garage and energy (the soul of the game)
 - [x] Rebuild-from-scratch mode (G/H, `autofill::rebuild`) done 2026-11-22.
