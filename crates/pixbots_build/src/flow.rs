@@ -391,6 +391,11 @@ fn packet(q: i32, r: i32, dir: i64, magnitude: f64, syn: usize) -> Packet {
     p
 }
 
+/// A plain packet of `magnitude` and element `syn`, at the origin heading east: what tests and the auto-fill hand a peripheral part to stand for the torso's feed.
+pub fn probe_packet(magnitude: f64, syn: usize) -> Packet {
+    packet(0, 0, 0, magnitude, syn)
+}
+
 fn generated_packets(part: &Part) -> Vec<Packet> {
     let mut out = Vec::new();
     for t in part.tiles.iter().filter(|t| is_reactor(&t.tile_type)) {
@@ -514,7 +519,7 @@ pub fn simulate_part(part: &Part, incoming: Vec<Packet>) -> (PartFlow, Vec<Outpu
     let made = made_energy(part);
     start.extend(generated_packets(part));
     let run = run_part(part, start, made);
-    (run.flow, run.outputs)
+    (run.flow, merge_outputs(run.outputs))
 }
 
 /// The whole mech, in G's order: the torso's reactors first, then the head and backpack (and their returns into the torso), then everything else.
