@@ -279,6 +279,7 @@ impl Haul {
 }
 
 pub struct World {
+    terrain_budget: crate::terrain::Budget,
     tick: u32,
     rng: SimRng,
     mechs: Vec<MechState>,
@@ -382,7 +383,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new() }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new() }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1004,6 +1005,15 @@ impl World {
     }
 
     /// Replace the terrain (a recipe's pieces). The pieces become the pristine set restored at every wave start.
+    /// The terrain budget the swarm caps follow (build the pieces with `recipes::build_with` and the same budget). Set before the map is played.
+    pub fn set_terrain_budget(&mut self, b: crate::terrain::Budget) {
+        self.terrain_budget = b;
+    }
+
+    pub fn terrain_budget(&self) -> crate::terrain::Budget {
+        self.terrain_budget
+    }
+
     pub fn set_terrain(&mut self, pieces: Vec<Piece>) {
         self.terrain = Terrain { pieces: pieces.clone(), generation: self.terrain.generation + 1 };
         self.terrain_pristine = pieces;
@@ -1085,7 +1095,7 @@ impl World {
         let swarm_alive = self.mechs.iter().filter(|m| m.kind == SWARM_KIND && !m.dead).count();
         let mechs = &self.mechs;
         let near = |c: [f32; 2]| mechs.iter().filter(|m| m.kind == SWARM_KIND && !m.dead && (m.pos[0] - c[0]).hypot(m.pos[2] - c[1]) < 60.0).count();
-        let spawns = self.terrain.step_spawners(DT, swarm_alive, &near, self.rng.stream("nest"));
+        let spawns = self.terrain.step_spawners_with(DT, swarm_alive, &near, self.rng.stream("nest"), &self.terrain_budget);
         for at in spawns {
             let spec = swarm_spec();
             let p = self.mechs[0].pos;
@@ -2171,6 +2181,9 @@ impl World {
         h.u32(self.director.phase as u32);
         h.u32(self.director.rule as u32);
         self.terrain.hash_into(&mut h);
+        if self.terrain_budget != crate::terrain::Budget::default() {
+            h.f32(self.terrain_budget.scale); // only when set: the default hash is unchanged
+        }
         if let Some(c) = &self.cat {
             h.f32(c.pos[0]);
             h.f32(c.pos[1]);
