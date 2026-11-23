@@ -117,6 +117,8 @@ pub struct Session {
     pub show_shots: bool,
     /// While a Drone Bay's own field is open, the bot's editor waits here (and `editor` holds the drone's field as a one-part build).
     parent: Option<(Editor, Target)>,
+    /// The last tooltip delta worked out (key, text): the hover shows it every frame, the simulator runs only when something changed.
+    delta_cache: std::cell::RefCell<Option<((Target, usize, u64, u64, usize), Option<String>)>>,
 }
 
 /// The inventory as a sorted list: by tile type, then rarity.
@@ -130,7 +132,7 @@ impl Session {
     pub fn new(build: Build) -> Self {
         let editor = Editor::new(build);
         let flow = editor.flow();
-        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None }
+        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None, delta_cache: std::cell::RefCell::new(None) }
     }
 
     /// Auto-fill one part (`slot`) or every part (`None`) from the haul: the tiles that were needed leave the haul, the edit is one undo step per part.
@@ -478,9 +480,43 @@ impl Session {
         }
     }
 
+    /// What the energy to the weapons would become if the hovered tile were lifted off (a tile), or the selected haul tile placed there (an empty hex).
+    /// Worked out with the real simulator on a copy, and remembered while the hover, the build and the selection stay the same.
+    fn delta_text(&self, t: Target, haul: &Haul) -> Option<String> {
+        let now = self.flow.delivered(OutputKind::Weapon);
+        let key = (t, self.inv_sel, now.to_bits(), self.flow.generated.to_bits(), self.editor.build.parts.iter().map(|p| p.tiles.len()).sum::<usize>());
+        if let Some((k, text)) = self.delta_cache.borrow().as_ref() {
+            if *k == key {
+                return text.clone();
+            }
+        }
+        let (slot, h) = (t.0, HexCoord::new((t.1).0, (t.1).1));
+        let mut ed = Editor::new(self.editor.build.clone());
+        let label = if self.tile_at(t).is_some() {
+            if self.tile_at(t).is_some_and(|x| x.is_fixed) {
+                None
+            } else {
+                ed.remove(slot, h).ok().map(|x| format!("LIFTING IT OFF: {}", x.tile_type.to_uppercase()))
+            }
+        } else {
+            self.selected(haul).filter(|i| haul.count(i) > 0).and_then(|item| ed.place(slot, h, Tile::fresh(&item.tile_type, item.rarity)).ok().map(|_| format!("PLACING {} HERE", item.tile_type.to_uppercase())))
+        };
+        let text = label.map(|l| {
+            let after = pixbots_build::simulate_build(&ed.build).delivered(OutputKind::Weapon);
+            let d = after - now;
+            format!("{l}: WEAPONS {:.0} TO {:.0} ({}{:.0})", now, after, if d >= 0.0 { "+" } else { "-" }, d.abs())
+        });
+        *self.delta_cache.borrow_mut() = Some((key, text.clone()));
+        text
+    }
+
     /// The inspector for a hovered hex: the tile's settings and what the energy did there.
-    pub fn describe(&self, t: Target) -> Option<(String, String)> {
-        let tile = self.tile_at(t)?;
+    pub fn describe(&self, t: Target, haul: &Haul) -> Option<(String, String)> {
+        let Some(tile) = self.tile_at(t) else {
+            // an empty hex: say what the selected tile would do there
+            let d = self.delta_text(t, haul)?;
+            return Some(("EMPTY HEX".to_string(), d));
+        };
         let mut parts: Vec<String> = Vec::new();
         parts.push(format!("{:?}  HEX {},{}  {}", t.0, (t.1).0, (t.1).1, RARITY[tile.rarity.min(4) as usize]).to_uppercase());
         let mut cfg = Vec::new();
@@ -518,6 +554,9 @@ impl Session {
         }
         if !cfg.is_empty() {
             parts.push(cfg.join("  "));
+        }
+        if let Some(d) = self.delta_text(t, haul) {
+            parts.push(d);
         }
         Some((tile.tile_type.to_uppercase(), parts.join("\n")))
     }
@@ -739,11 +778,11 @@ mod tests {
     #[test]
     fn the_inspector_reports_faces_element_and_carried_energy() {
         let (s, _) = stocked();
-        let (title, detail) = s.describe((BodySlot::Torso, (0, 0))).unwrap();
+        let (title, detail) = s.describe((BodySlot::Torso, (0, 0)), &Haul::default()).unwrap();
         assert_eq!(title, "CORE REACTOR");
         assert!(detail.contains("FACES E") && detail.contains("KINETIC") && detail.contains("MAKES 10"), "{detail}");
-        assert_eq!(detail.lines().count(), 2, "location line, then settings: {detail}");
-        assert!(s.describe((BodySlot::Torso, (4, 0))).is_none());
+        assert_eq!(detail.lines().count(), 3, "location line, settings, then what lifting it would do: {detail}");
+        assert!(s.describe((BodySlot::Torso, (4, 0)), &Haul::default()).is_none());
     }
 
     #[test]
@@ -873,5 +912,31 @@ mod tests {
         assert!(s.undo_with_haul(&mut haul), "one undo step");
         assert_eq!(s.editor.build.parts[0].tiles, before_tiles);
         assert_eq!(haul.count(&LootTile::new("Reflector", 0)), 3, "the haul is whole again");
+    }
+
+    #[test]
+    fn the_tooltip_says_what_placing_or_lifting_does_to_the_weapons() {
+        let mut core = Tile::fresh("Core Reactor", 2);
+        core.coord = HexCoord::new(-3, 0);
+        core.faces = vec![0];
+        core.is_fixed = true;
+        let mut mount = Tile::fresh("Weapon Mount", 1);
+        mount.coord = HexCoord::new(3, 0);
+        let hexes: Vec<HexCoord> = (-3..=3).flat_map(|q| (-3..=3).map(move |r| HexCoord::new(q, r))).filter(|h| (h.q + h.r).abs() <= 3).collect();
+        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount] };
+        let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
+        let mut haul = Haul::default();
+        haul.give(LootTile::new("Amplifier", 1));
+        let (title, text) = s.describe((BodySlot::Torso, (0, 0)), &haul).expect("an empty hex with a tile selected says what it would do");
+        assert_eq!(title, "EMPTY HEX");
+        assert!(text.contains("PLACING AMPLIFIER HERE") && text.contains('+'), "{text}");
+        // an off-line hex does nothing for the weapons
+        let (_, off) = s.describe((BodySlot::Torso, (0, -2)), &haul).unwrap();
+        assert!(off.contains("(+0)"), "{off}");
+        s.apply(GarageAction::Place, Some((BodySlot::Torso, (0, 0))), &mut haul);
+        let (_, lift) = s.describe((BodySlot::Torso, (0, 0)), &haul).unwrap();
+        assert!(lift.contains("LIFTING IT OFF: AMPLIFIER") && lift.contains('-'), "{lift}");
+        assert!(!s.describe((BodySlot::Torso, (-3, 0)), &haul).unwrap().1.contains("LIFTING"), "a fixed tile cannot be lifted");
+        assert!(s.describe((BodySlot::Torso, (0, 1)), &Haul::default()).is_none(), "nothing selected, nothing to say");
     }
 }
