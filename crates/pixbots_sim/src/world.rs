@@ -226,6 +226,8 @@ pub struct Snapshot {
     /// Capture rings on the table and the buffs running (empty unless `World::set_zones_enabled(true)`).
     pub zones: Vec<crate::zones::Zone>,
     pub buffs: Vec<crate::zones::ActiveBuff>,
+    /// The extraction countdown and marker on an extraction wave.
+    pub extraction: Option<crate::extraction::Extraction>,
 }
 
 /// A drop lying on the table.
@@ -358,6 +360,10 @@ pub struct World {
     zones_enabled: bool,
     /// Lives: off in the sim benches and tests (a dead core ends the run), on in the game.
     lives_enabled: bool,
+    /// Extraction waves: off in benches and tests, on in the game.
+    extraction_enabled: bool,
+    extraction_countdown: Option<f32>,
+    extraction: Option<crate::extraction::Extraction>,
     lives_left: u32,
     /// Ticks until the core reboots (0 = not rebooting), and where the bot respawns.
     reboot: u32,
@@ -396,7 +402,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -482,6 +488,7 @@ impl World {
             self.lives_left = if self.lives_enabled { self.difficulty.lives() + 1 } else { 0 };
         }
         self.reboot = 0;
+        self.extraction = if self.extraction_enabled && crate::extraction::is_extraction_wave(self.director.wave) { Some(crate::extraction::Extraction::new().with_countdown(self.extraction_countdown)) } else { None };
         if self.director.wave <= 1 {
             self.zone_state.buffs.clear(); // a new run starts without the last one's buffs
         }
@@ -1038,6 +1045,19 @@ impl World {
         self.lives_left = if on { self.difficulty.lives() + 1 } else { 0 };
     }
 
+    /// Shorten the next extraction countdown (screenshots and tests).
+    pub fn set_extraction_countdown(&mut self, secs: f32) {
+        self.extraction_countdown = Some(secs);
+    }
+
+    /// Turn extraction waves on (the game does).
+    pub fn set_extraction_enabled(&mut self, on: bool) {
+        self.extraction_enabled = on;
+        if !on {
+            self.extraction = None;
+        }
+    }
+
     pub fn set_zones_enabled(&mut self, on: bool) {
         self.zones_enabled = on;
         if !on {
@@ -1404,6 +1424,7 @@ impl World {
             self.step_terrain();
         }
         self.step_zones();
+        self.step_extraction();
         self.step_cat();
         self.tick += 1;
     }
@@ -1871,6 +1892,26 @@ impl World {
     }
 
     /// Capture rings and their buffs, one tick: progress, grants, expiry, and the regeneration buff mending the player's body.
+    fn step_extraction(&mut self) {
+        if self.director.phase != Phase::Fighting {
+            return;
+        }
+        let Some(mut e) = self.extraction else { return };
+        let p = &self.mechs[0];
+        let at = [p.pos[0], p.pos[2]];
+        e.step(DT, &self.layout, self.rng.stream("extract"), at);
+        let done = !p.dead && e.reached(at);
+        self.extraction = Some(e);
+        if done {
+            // the wave ends with the enemies still standing: the way out was the objective
+            self.director.score = award_wave(self.director.score, self.director.wave);
+            self.director.phase = Phase::Cleared;
+            self.extraction = None;
+            self.tel.ticks = self.tick - self.tel_start;
+            self.tel_ready = true;
+        }
+    }
+
     fn step_zones(&mut self) {
         if self.zone_state.is_empty() {
             return;
@@ -2241,7 +2282,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, lives: self.lives_left, reboot: self.reboot }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, lives: self.lives_left, reboot: self.reboot }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), extraction: self.extraction }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -2300,6 +2341,9 @@ impl World {
         h.u32(self.director.rule as u32);
         self.terrain.hash_into(&mut h);
         self.zone_state.hash_into(&mut h);
+        if let Some(e) = &self.extraction {
+            e.hash_into(&mut h);
+        }
         if self.terrain_budget != crate::terrain::Budget::default() {
             h.f32(self.terrain_budget.scale); // only when set: the default hash is unchanged
         }
@@ -3195,6 +3239,28 @@ mod tests {
         w.mechs[0].dead = true;
         idle(&mut w, 1);
         assert_eq!(w.snapshot().game.phase, Phase::GameOver, "the last life ends the run");
+    }
+
+    #[test]
+    fn an_extraction_wave_ends_when_the_bot_reaches_the_marker() {
+        let mut w = game_world();
+        w.set_extraction_enabled(true);
+        w.set_start_wave(3); // the next wave started is wave 3
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        assert_eq!(w.snapshot().game.wave, 3);
+        assert!(w.snapshot().extraction.map_or(false, |e| e.marker.is_none()), "counting down");
+        for _ in 0..(crate::extraction::COUNTDOWN_SECONDS * 60.0) as u32 + 2 {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        }
+        let marker = w.snapshot().extraction.and_then(|e| e.marker).expect("the marker is up");
+        assert_eq!(w.snapshot().game.phase, Phase::Fighting, "enemies alone do not end it");
+        w.mechs[0].pos = [marker[0], 0.0, marker[1]];
+        seq += 1;
+        w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        assert_eq!(w.snapshot().game.phase, Phase::Cleared, "reaching the marker clears the wave");
+        assert!(w.snapshot().extraction.is_none());
     }
 
     #[test]

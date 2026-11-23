@@ -303,6 +303,15 @@ pub struct GameHud {
     pub rule: Option<(&'static str, &'static str)>,
 }
 
+/// The extraction objective: the countdown, then a compass arrow (or an on-screen marker) and the distance.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ExtractHud {
+    /// Seconds until the marker appears (0 once it is up).
+    pub left: f32,
+    /// Once up: where to draw the arrow (px), the direction it points (radians, 0 = right), the distance (m), and whether the marker is on screen.
+    pub arrow: Option<([f32; 2], f32, f32, bool)>,
+}
+
 /// The minimap: the table seen from above, north up.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Minimap {
@@ -314,6 +323,8 @@ pub struct Minimap {
     pub enemies: Vec<[f32; 2]>,
     /// Capture rings: centre x, z, radius, colour, progress.
     pub zones: Vec<([f32; 2], f32, [f32; 3], f32)>,
+    /// The extraction marker, once it is up.
+    pub marker: Option<[f32; 2]>,
 }
 
 /// Colour of a paper-doll box for what is left of its region.
@@ -385,6 +396,7 @@ pub struct HudFrame {
     pub chips: Vec<(String, [f32; 3], f32)>,
     /// The minimap, while fighting.
     pub minimap: Option<Minimap>,
+    pub extract: Option<ExtractHud>,
     /// The player is standing in a capture ring: (label, colour, progress 0..1).
     pub capture: Option<(String, [f32; 3], f32)>,
     /// The War Room, drawn over everything else in the garage.
@@ -688,6 +700,13 @@ impl Hud {
                 ring.ring(zx, zy, (r * sx).max(3.0), 1.5, 20);
                 self.flush(gl, &ring, [col[0], col[1], col[2], 0.55 + 0.4 * p]);
             }
+            if let Some(c) = m.marker {
+                let (kx, ky) = at(c[0], c[1]);
+                let (kx, ky) = (kx.clamp(mx + 4.0, mx + sz - 4.0), ky.clamp(my + 4.0, my + sz - 4.0));
+                let mut mk = Batch::new(w, h);
+                mk.ring(kx, ky, 5.0, 2.0, 12);
+                self.flush(gl, &mk, [0.2, 1.0, 0.4, 1.0]);
+            }
             let mut dots = Batch::new(w, h);
             for e in &m.enemies {
                 let (ex, ey) = at(e[0], e[1]);
@@ -702,6 +721,31 @@ impl Hud {
             me.rect(px - 2.5, py - 2.5, 5.0, 5.0);
             me.line(px, py, px + sn * 9.0, py - cs * 9.0, 1.5);
             self.flush(gl, &me, [0.95, 0.95, 1.0, 0.95]);
+        }
+        if let (true, Some(x)) = (f.show_reticle, f.extract) {
+            let green = [0.2, 1.0, 0.4, 0.95];
+            let text = match x.arrow {
+                None => format!("EXTRACTION IN {:.0}S", x.left.ceil()),
+                Some((_, _, d, _)) => format!("EXTRACT: {:.0} M", d),
+            };
+            let mut t = Batch::new(w, h);
+            t.text(w * 0.5 - Batch::text_width(&text, 13.0) * 0.5, 128.0, 13.0, &text, 1.0);
+            self.flush(gl, &t, if x.arrow.is_some() { green } else { with(acc, 0.85) });
+            if let Some(([ax, ay], ang, _, onscreen)) = x.arrow {
+                let mut a = Batch::new(w, h);
+                if onscreen {
+                    // a green chevron over the marker
+                    a.line(ax - 14.0, ay - 30.0, ax, ay - 12.0, 3.0);
+                    a.line(ax + 14.0, ay - 30.0, ax, ay - 12.0, 3.0);
+                } else {
+                    let (c, s) = (ang.cos(), ang.sin());
+                    let (tx, ty) = (ax + c * 16.0, ay + s * 16.0);
+                    a.line(ax - c * 16.0, ay - s * 16.0, tx, ty, 3.0);
+                    a.line(tx, ty, tx - (c * 0.8 - s * 0.6) * 14.0, ty - (s * 0.8 + c * 0.6) * 14.0, 3.0);
+                    a.line(tx, ty, tx - (c * 0.8 + s * 0.6) * 14.0, ty - (s * 0.8 - c * 0.6) * 14.0, 3.0);
+                }
+                self.flush(gl, &a, green);
+            }
         }
         if let (true, Some(fuel)) = (f.show_reticle, f.fuel) {
             // Jumpjet fuel: a hairline vertical bar beside the throttle gauge, turning red when nearly empty.
