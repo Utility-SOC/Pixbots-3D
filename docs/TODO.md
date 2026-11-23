@@ -11,11 +11,11 @@ Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (
 - [ ] **Design question `[you]`**: a shot's damage was capped at 1500 (now 50,000, decided 2026-11-22) and heavier shots fire slower, so amplifier chains past about 500 energy at a mount are worth nothing. Raise or reshape the cap if long routes should keep paying.
 
 ## 0b. Decided from the research report (2026-11-23, in the order you approved)
-- [ ] **Garage step/scrub timeline** for the energy view, with per-hex crossing counts. **Blocked on a small edit to Pixbots-G's `hexgrid_sim::simulate`** (it exposes only totals, not a per-step trace; the 3D game cannot step it from outside). Needs your approval of one more G edit `[you]`: an optional step trace, no behaviour change.
+- [x] **Garage step/scrub timeline** done 2026-11-23: `.` steps forward (the first press starts it on the part under the cursor, else the torso), `,` back, `/` off; packets' hexes light in their element, crossed hexes dim, the inspector counts crossings so far; any edit ends it. Needed one small additive edit to Pixbots-G (`hexgrid_sim::simulate_traced`; `simulate` unchanged), committed locally in G, not pushed.
 - [x] **Share codes** for builds, first version 2026-11-23 (`docs/SHARE.md`). Open: copy/paste inside the garage, AI profile codes.
 - [~] **Delta tooltips**: done 2026-11-23 (hover a tile: what lifting it does to the weapons' energy; hover an empty hex: what placing the selected tile does; real simulator, cached). Still to do: a swap delta (replace with the selected tile), damage per second not just energy, and the test dummy.
 - [ ] **Opt-in difficulty modifiers** (Hades-Pact style: toggles, clear level N to unlock N+1, progress per chassis, cosmetic-only prestige). Named **"Masochism"** (not heat: that word belongs to the heat layer).
-- [x] **Destruction budget** audit done 2026-11-23 (`docs/DESTRUCTION.md`): support rule, split and debris cap already existed; kill cost fixed (647 ms to 6 ms on a 3072-cube body). Open: a budget for terrain destructibles/spawners and a full-world nuke stress test.
+- [x] **Destruction budget** audit done 2026-11-23 (`docs/DESTRUCTION.md`): support rule, split and debris cap already existed; kill cost fixed (647 ms to 6 ms on a 3072-cube body). Terrain budget (scalable, `--terrain-budget`) added the same day. Open: pick the budget from the calibration run, per-collapse limits, a full-world nuke stress test.
 - [ ] **Telegraphed special waves** (a visible tell before each).
 - [ ] **Co-op built on a once-per-second state hash** (with LAN).
 - [ ] **Cosmetics outside the stats and the hash** (decals, trophy shelf, photo mode on top of paint and kits).
