@@ -8,7 +8,7 @@ Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (
 - [ ] Mortar ring drawn but not yet seen in a screenshot; the beam and shotgun have no tracer look of their own.
 - [ ] `--lineup shots` image not re-viewed after the nuclear model was added.
 - [ ] `[you]` Playtest feel: starter build in packet mode, weapon range 704 m (changes a sim constant and the perf hash), drone damage and reach, `DRONE_DAMAGE_SCALE` 0.5, the new keys (B drone field, U/J auto-fill, N pattern, M aim).
-- [ ] **Design question `[you]`**: a shot's damage is capped at 1500 and heavier shots fire slower, so amplifier chains past about 500 energy at a mount are worth nothing. Raise or reshape the cap if long routes should keep paying.
+- [ ] **Design question `[you]`**: a shot's damage was capped at 1500 (now 50,000, decided 2026-11-22) and heavier shots fire slower, so amplifier chains past about 500 energy at a mount are worth nothing. Raise or reshape the cap if long routes should keep paying.
 
 ## 1. Garage and energy (the soul of the game)
 - [ ] Auto-fill next: a "rebuild this part from scratch" mode (lifts path tiles first; for messy parts and for enemies), splitters (one packet to several mounts), catalysts and filters, an element picker so infusers join routes, use it for enemy builds and the starter.
