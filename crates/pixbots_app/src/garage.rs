@@ -39,6 +39,10 @@ pub enum GarageAction {
     AutoFill,
     /// The same for every part of the bot at once.
     AutoFillAll,
+    /// Lift the routing pieces off the part under the cursor and lay them again from scratch with the haul's stock (never worse than before).
+    Rebuild,
+    /// The same for every part of the bot at once.
+    RebuildAll,
     /// Open the Drone Bay under the cursor's own hex field for editing, or close it again and write it back to the bay.
     Drone,
 }
@@ -71,6 +75,8 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
         KeyCode::KeyM => GarageAction::Aim,
         KeyCode::KeyU => GarageAction::AutoFill,
         KeyCode::KeyJ => GarageAction::AutoFillAll,
+        KeyCode::KeyG => GarageAction::Rebuild,
+        KeyCode::KeyH => GarageAction::RebuildAll,
         _ => return None,
     })
 }
@@ -166,6 +172,29 @@ impl Session {
         self.inv_sel = self.inv_sel.min(inventory(haul).len().saturating_sub(1));
         self.edited();
         self.say(format!("auto-filled: {n} tiles, {:.0} to {:.0}", before, after));
+    }
+
+    /// Rebuild the routes of one part (or the whole bot) from scratch: the routing pieces are lifted and laid again; one undo step, and the haul follows.
+    fn rebuild(&mut self, slot: Option<BodySlot>, haul: &mut Haul) {
+        use pixbots_build::autofill::{rebuild, StockItem};
+        let mut stock: Vec<StockItem> = inventory(haul).into_iter().filter(|(t, _)| matches!(t.tile_type.as_str(), "Amplifier" | "Reflector" | "Elemental Infuser" | "Weapon Mount")).map(|(t, n)| StockItem::new(&t.tile_type, t.rarity, n)).collect();
+        stock.retain(|s| s.count > 0);
+        let r = rebuild(&self.editor.build, slot, &stock, None);
+        if r.changed.is_empty() {
+            return self.say("no better routing than what is there");
+        }
+        let before = tile_counts(&self.editor.build);
+        for s in &r.changed {
+            if let Some(tiles) = r.build.part(*s).map(|p| p.tiles.clone()) {
+                if self.editor.set_tiles(*s, tiles).is_err() {
+                    return self.say("could not rebuild that part");
+                }
+            }
+        }
+        reconcile(haul, &before, &tile_counts(&self.editor.build));
+        self.inv_sel = self.inv_sel.min(inventory(haul).len().saturating_sub(1));
+        self.edited();
+        self.say(format!("rebuilt {} part{}: {:.0} to {:.0}", r.changed.len(), if r.changed.len() == 1 { "" } else { "s" }, r.before, r.after));
     }
 
     /// Is a Drone Bay's own field open (the plates shown are the drone's, not the bot's)?
@@ -292,6 +321,8 @@ impl Session {
             }
             GarageAction::AutoFill => self.auto_fill(target.map(|t| t.0), haul),
             GarageAction::AutoFillAll => self.auto_fill(None, haul),
+            GarageAction::Rebuild => self.rebuild(target.map(|t| t.0), haul),
+            GarageAction::RebuildAll => self.rebuild(None, haul),
             GarageAction::Kit | GarageAction::KitAll | GarageAction::Paint(_) | GarageAction::QuickPaint => {} // the app handles these (it owns the kit choice and the wallet)
             GarageAction::Place => {
                 let Some(t) = target else { return self.say("point at a hex") };
@@ -440,6 +471,7 @@ impl Session {
                 "B OPEN OR CLOSE A DRONE BAY FIELD".into(),
                 "U AUTO-FILL THIS PART  J AUTO-FILL ALL".into(),
                 "N MOUNT PATTERN (MYTHIC)  M AIM OFFSET".into(),
+                "G REBUILD ROUTES  H REBUILD ALL".into(),
             ],
             message: self.message.as_ref().map(|(m, _)| m.to_uppercase()),
             unsaved: self.unsaved,
@@ -621,6 +653,8 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
             "aim" => Step::Act(GarageAction::Aim, Some(target(1)?)),
             "autofill" => Step::Act(GarageAction::AutoFill, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
             "autofillall" => Step::Act(GarageAction::AutoFillAll, None),
+            "rebuild" => Step::Act(GarageAction::Rebuild, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
+            "rebuildall" => Step::Act(GarageAction::RebuildAll, None),
             "drone" => Step::Act(GarageAction::Drone, if w.len() > 1 { Some(target(1)?) } else { None }),
             "flow" => Step::FlowOn(w.get(1) != Some(&"off")),
             other => return Err(format!("unknown garage step '{other}'")),
@@ -803,5 +837,41 @@ mod tests {
         assert!(s.undo_with_haul(&mut haul), "one undo step");
         assert_eq!(s.editor.build.parts[0].tiles.len(), before_tiles);
         assert_eq!(haul.count(&LootTile::new("Amplifier", 1)) + haul.count(&LootTile::new("Reflector", 0)), 34, "the haul is whole again");
+    }
+
+    #[test]
+    fn g_rebuilds_a_badly_routed_part_from_its_own_pieces_and_undo_restores_the_haul() {
+        let mut core = Tile::fresh("Core Reactor", 2);
+        core.coord = HexCoord::new(-3, 0);
+        core.faces = vec![0];
+        core.is_fixed = true;
+        let mut mount = Tile::fresh("Weapon Mount", 1);
+        mount.coord = HexCoord::new(0, -3);
+        let mut tiles = vec![core, mount];
+        for (q, r) in [(0, 2), (1, 2), (2, 1)] {
+            let mut a = Tile::fresh("Amplifier", 1);
+            a.coord = HexCoord::new(q, r);
+            tiles.push(a);
+        }
+        let mut r = Tile::fresh("Reflector", 0);
+        r.coord = HexCoord::new(2, 0);
+        tiles.push(r);
+        let hexes: Vec<HexCoord> = (-3..=3).flat_map(|q| (-3..=3).map(move |r| HexCoord::new(q, r))).filter(|h| (h.q + h.r).abs() <= 3).collect();
+        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles };
+        let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
+        let mut haul = Haul::default();
+        for _ in 0..3 {
+            haul.give(LootTile::new("Reflector", 0));
+        }
+        let before_tiles = s.editor.build.parts[0].tiles.clone();
+        let total = |s: &Session, h: &Haul| s.editor.build.parts[0].tiles.iter().filter(|t| !t.is_fixed).count() as u32 + h.tile_total();
+        let sum_before = total(&s, &haul);
+        s.apply(GarageAction::Rebuild, Some((BodySlot::Torso, (0, 0))), &mut haul);
+        assert_ne!(s.editor.build.parts[0].tiles, before_tiles, "the routing changed");
+        assert!(s.flow.delivered(OutputKind::Weapon) > 0.0, "the mount fires now");
+        assert_eq!(total(&s, &haul), sum_before, "no tile appeared or vanished: the lifted ones went back into the layout or the haul");
+        assert!(s.undo_with_haul(&mut haul), "one undo step");
+        assert_eq!(s.editor.build.parts[0].tiles, before_tiles);
+        assert_eq!(haul.count(&LootTile::new("Reflector", 0)), 3, "the haul is whole again");
     }
 }

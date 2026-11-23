@@ -712,6 +712,72 @@ pub fn fill_build(build: &Build, stock: &[StockItem], want_elem: Option<u8>) -> 
     }
 }
 
+/// What a rebuild did.
+#[derive(Clone, Debug)]
+pub struct Rebuild {
+    /// The bot after: the rebuilt layout, or the original if no rebuild beat it.
+    pub build: Build,
+    /// Energy into weapons (damage per second, as the fill scores it) before and after.
+    pub before: f64,
+    pub after: f64,
+    /// Parts whose tiles changed.
+    pub changed: Vec<BodySlot>,
+}
+
+/// Tiles a rebuild takes off the bot and lays again: the routing pieces. Reactors, mounts, links, intakes, infusers (they carry a set element) and
+/// everything else stay where they are, so a rebuild reroutes the bot, it never redesigns it.
+fn is_route_piece(t: &Tile) -> bool {
+    !t.is_fixed && matches!(t.tile_type.as_str(), "Reflector" | "Amplifier")
+}
+
+/// Lift the routing pieces off `slots` (all parts if empty) and add them to a copy of the stock.
+fn lift(build: &Build, slots: &[BodySlot], stock: &[StockItem]) -> (Build, Vec<StockItem>) {
+    let mut b = build.clone();
+    let mut pool: Vec<StockItem> = stock.to_vec();
+    for part in b.parts.iter_mut().filter(|p| slots.is_empty() || slots.contains(&p.slot)) {
+        let (lifted, kept): (Vec<Tile>, Vec<Tile>) = part.tiles.drain(..).partition(is_route_piece);
+        part.tiles = kept;
+        for t in lifted {
+            match pool.iter_mut().find(|x| x.tile_type == t.tile_type && x.rarity == t.rarity) {
+                Some(x) => x.count += 1,
+                None => pool.push(StockItem::new(&t.tile_type, t.rarity, 1)),
+            }
+        }
+    }
+    (b, pool)
+}
+
+/// Rebuild the routes of one part (`Some(slot)`) or of the whole bot (`None`) from scratch: the routing pieces are lifted off, put back with the haul's
+/// stock and laid again by the same search. Because the old pieces no longer stand in the way and are available again, this reaches layouts a
+/// fill cannot (a long winding route, a part whose old tiles blocked the better path). The rebuild is judged against the original with the real
+/// simulator, and the original is kept if it was as good, so this is never worse than doing nothing. The caller reconciles the haul from the
+/// tile counts before and after.
+pub fn rebuild(build: &Build, slot: Option<BodySlot>, stock: &[StockItem], want_elem: Option<u8>) -> Rebuild {
+    let before = build_score(build);
+    let slots: Vec<BodySlot> = slot.into_iter().collect();
+    let (lifted, pool) = lift(build, &slots, stock);
+    let candidate = match slot {
+        Some(s) => match fill_slot(&lifted, s, &pool, want_elem) {
+            Some(plan) => {
+                let mut b = lifted.clone();
+                if let Some(p) = b.parts.iter_mut().find(|p| p.slot == s) {
+                    *p = plan.part;
+                }
+                b
+            }
+            None => lifted,
+        },
+        None => fill_build(&lifted, &pool, want_elem).build,
+    };
+    let after = build_score(&candidate);
+    if after > before * (1.0 + 1e-9) {
+        let changed = build.parts.iter().filter(|p| candidate.part(p.slot).is_some_and(|c| c.tiles != p.tiles)).map(|p| p.slot).collect();
+        Rebuild { build: candidate, before, after, changed }
+    } else {
+        Rebuild { build: build.clone(), before, after: before, changed: Vec::new() }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -948,5 +1014,42 @@ mod tests {
         let plan = fill_build(&b, &stock(20, 4), None);
         eprintln!("[starter] full {before_full:.0}, stripped {stripped:.0}, refilled {:.0}; {:?}", plan.after, plan.parts.iter().map(|(s, p)| (*s, p.placed.len())).collect::<Vec<_>>());
         assert!(plan.after > stripped, "amplifiers go back on the routes: {stripped} -> {}", plan.after);
+    }
+
+    fn placed(name: &str, rarity: u8, q: i32, r: i32, rot: u8) -> Tile {
+        let mut t = Tile::fresh(name, rarity);
+        t.coord = HexCoord::new(q, r);
+        t.rotation = rot;
+        t
+    }
+
+    #[test]
+    fn a_rebuild_reuses_the_tiles_it_lifts_and_beats_a_badly_routed_part() {
+        // the old layout wastes its pieces off the line: the core fires east along the middle row, the mount is in the top corner
+        let bad = torso(4, vec![core_at(-4, 0, 0), mount_at(0, -4), placed("Amplifier", 1, 0, 3, 0), placed("Amplifier", 1, 1, 3, 0), placed("Reflector", 0, 3, 1, 0), placed("Amplifier", 1, 2, 2, 0)]);
+        let build = Build { name: "t".into(), parts: vec![bad.clone()] };
+        let r = rebuild(&build, Some(BodySlot::Torso), &[], None);
+        assert!(r.after > r.before, "the same pieces, laid again, make more: {} -> {}", r.before, r.after);
+        assert_eq!(r.changed, vec![BodySlot::Torso]);
+        let count = |b: &Build, n: &str| b.parts[0].tiles.iter().filter(|t| t.tile_type == n).count();
+        assert!(count(&r.build, "Amplifier") <= 3 && count(&r.build, "Reflector") <= 1, "no more than it lifted: it had no stock");
+        assert!(r.build.parts[0].tiles.iter().any(|t| t.tile_type == "Core Reactor") && r.build.parts[0].tiles.iter().any(|t| t.tile_type == "Weapon Mount"), "reactor and mount stay");
+        // more stock reaches further than the lifted pieces alone
+        let more = rebuild(&build, Some(BodySlot::Torso), &stock(30, 4), None);
+        assert!(more.after >= r.after);
+    }
+
+    #[test]
+    fn a_rebuild_never_makes_a_good_layout_worse_and_is_deterministic() {
+        let p = torso(4, vec![core_at(-4, 0, 0), mount_at(4, 0)]);
+        let filled = autofill(&p, &stock(20, 0), &Options::new(Goal::Weapons)).part;
+        let build = Build { name: "t".into(), parts: vec![filled] };
+        let a = rebuild(&build, None, &[], None);
+        assert!(a.after >= a.before);
+        if a.changed.is_empty() {
+            assert_eq!(a.build.parts[0].tiles, build.parts[0].tiles, "unchanged means untouched");
+        }
+        let b = rebuild(&build, None, &[], None);
+        assert_eq!(a.build.parts[0].tiles, b.build.parts[0].tiles);
     }
 }
