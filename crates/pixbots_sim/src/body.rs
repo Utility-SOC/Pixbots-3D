@@ -353,13 +353,38 @@ impl Body {
             self.dead = true; // the reactor went: the whole bot dies
             return out;
         }
-        self.settle(&mut out);
+        self.settle(&mut out, Some(cell));
         out
     }
 
+    /// Are the living face-neighbours of `c` (just removed) all still connected to each other by living cubes within the 26 cells around `c`?
+    fn neighbours_still_joined(&self, c: Cell) -> bool {
+        let alive_at = |p: Cell| self.by_cell.get(&p).is_some_and(|&j| self.cubes[j].alive);
+        let faces: Vec<Cell> = NEIGHBOURS.iter().map(|d| [c[0] + d[0], c[1] + d[1], c[2] + d[2]]).filter(|&p| alive_at(p)).collect();
+        if faces.len() <= 1 {
+            return true; // a leaf (or an island) cannot cut anything
+        }
+        let near = |p: Cell| (p[0] - c[0]).abs() <= 1 && (p[1] - c[1]).abs() <= 1 && (p[2] - c[2]).abs() <= 1 && p != c;
+        let mut seen: Vec<Cell> = vec![faces[0]];
+        let mut stack = vec![faces[0]];
+        while let Some(p) = stack.pop() {
+            for d in NEIGHBOURS {
+                let q = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
+                if near(q) && alive_at(q) && !seen.contains(&q) {
+                    seen.push(q);
+                    stack.push(q);
+                }
+            }
+        }
+        faces.iter().all(|f| seen.contains(f))
+    }
+
     /// After a cube broke: detach everything no longer face-connected to the core, then check the head and the legs.
-    fn settle(&mut self, out: &mut Damage) {
-        if let Some(root) = self.core_idx {
+    fn settle(&mut self, out: &mut Damage, removed: Option<Cell>) {
+        // A cube whose living face-neighbours are still connected to each other through the 3x3x3 block around it cannot have cut anything off,
+        // so the whole-body flood is skipped (the common case: peeling a surface, a blast eating a solid block). Exact, not a heuristic.
+        let local_ok = removed.is_some_and(|c| self.neighbours_still_joined(c));
+        if let (Some(root), false) = (self.core_idx, local_ok) {
             let mut reach = vec![false; self.cubes.len()];
             let mut stack = vec![root];
             reach[root] = true;
@@ -542,5 +567,62 @@ mod tests {
         let b = column();
         // 5.3 m per tick along z through the column
         assert!(b.sweep(GROUP_TORSO, [0.0, 1.0, -3.0], [0.0, 1.0, 2.3]).is_some());
+    }
+
+    /// Audit: kill every cube of a big solid bot one by one (a nuke's worst case) and time it. It must finish well inside a frame budget.
+    #[test]
+    fn destruction_budget_audit_killing_a_big_body_cube_by_cube_stays_cheap() {
+        let mut cubes = vec![];
+        let (nx, ny, nz) = (16, 12, 16);
+        for x in 0..nx { for y in 0..ny { for z in 0..nz {
+            cubes.push(CubeSpec { cell: [x, y, z], group: GROUP_TORSO, hp: 10.0, core: x == 0 && y == 0 && z == 0, head: false });
+        } } }
+        let n = cubes.len();
+        let mut b = Body::from_spec(&BodySpec { cubes, rig: None, arms: None });
+        let t = std::time::Instant::now();
+        let mut detached = 0;
+        // outside in: the far corner first, the core last, the way a blast eats a body
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by_key(|&i| std::cmp::Reverse(b.cubes[i].cell[0] + b.cubes[i].cell[1] + b.cubes[i].cell[2]));
+        for i in order {
+            if b.cubes[i].alive {
+                detached += b.damage(i, 100.0).detached.len();
+            }
+        }
+        let ms = t.elapsed().as_millis();
+        println!("{n} cubes killed one by one in {ms} ms ({detached} reported detached)");
+        assert!(b.is_dead());
+        assert!(ms < 2000, "{ms} ms for {n} cubes");
+    }
+
+    /// The skip in `settle` is exact: on random sparse shapes, a body that only ever floods when the local test says so ends up with exactly the
+    /// cubes of one that is flooded in full after every single kill.
+    #[test]
+    fn the_local_connectivity_skip_never_misses_a_detachment() {
+        let mut seed = 12345u64;
+        let mut rnd = |m: u64| { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (seed >> 33) % m };
+        for _case in 0..60 {
+            let mut cubes = vec![CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 10.0, core: true, head: false }];
+            for x in 0..6 { for y in 0..5 { for z in 0..6 {
+                if (x, y, z) != (0, 0, 0) && rnd(100) < 55 {
+                    cubes.push(CubeSpec { cell: [x, y, z], group: GROUP_TORSO, hp: 10.0, core: false, head: false });
+                }
+            } } }
+            let spec = BodySpec { cubes, rig: None, arms: None };
+            let (mut a, mut b) = (Body::from_spec(&spec), Body::from_spec(&spec));
+            // the random shape starts with loose cubes: settle both once, in full, so the bodies begin connected
+            a.settle(&mut Damage::default(), None);
+            b.settle(&mut Damage::default(), None);
+            for _ in 0..40 {
+                let i = rnd(a.cubes.len() as u64) as usize;
+                if i == a.core_idx.unwrap_or(usize::MAX) || !a.cubes[i].alive { continue; }
+                a.damage(i, 100.0);
+                b.damage(i, 100.0);
+                let mut extra = Damage::default();
+                b.settle(&mut extra, None);
+                assert!(extra.detached.is_empty(), "the full flood found cubes the skip missed: {:?}", extra.detached);
+            }
+            assert_eq!(a.cubes.iter().map(|c| c.alive).collect::<Vec<_>>(), b.cubes.iter().map(|c| c.alive).collect::<Vec<_>>());
+        }
     }
 }
