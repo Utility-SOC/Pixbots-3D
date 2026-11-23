@@ -1735,9 +1735,9 @@ impl World {
     }
 
     /// Like `set_drones`, but each drone comes with its bay's power (see `Drone::with_power`).
-    pub fn set_drone_bays(&mut self, bays: &[(crate::drone::DroneKind, f32)]) {
+    pub fn set_drone_bays(&mut self, bays: &[(crate::drone::DroneKind, f32, Option<crate::drone::DroneShot>)]) {
         let owner = self.mechs.first().map_or([0.0; 3], |m| m.pos);
-        self.drones = bays.iter().enumerate().map(|(n, (k, p))| crate::drone::Drone::new(*k, owner, n).with_power(*p)).collect();
+        self.drones = bays.iter().enumerate().map(|(n, (k, p, sh))| crate::drone::Drone::new(*k, owner, n).with_power(*p).with_shot(*sh)).collect();
     }
 
     pub fn drones(&self) -> &[crate::drone::Drone] {
@@ -1764,7 +1764,11 @@ impl World {
                 if self.shots.len() >= MAX_SHOTS {
                     self.shots.remove(0);
                 }
-                self.shots.push(Shot { pos: from, vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed], ttl: SHOT_TTL, owner: 0, kind: 0, dmg: st.damage * d.power, elem: 0, mix: [0; crate::projectile::SYNERGIES] });
+                let (kind, dmg, elem, mix) = match d.shot {
+                    Some(s) => (s.kind as u8, s.damage, s.elem, s.mix),
+                    None => (0, st.damage * d.power, 0, [0; crate::projectile::SYNERGIES]),
+                };
+                self.shots.push(Shot { pos: from, vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed], ttl: SHOT_TTL, owner: 0, kind, dmg, elem, mix });
                 self.flashes.push(from);
             }
             if act.heal > 0.0 {
@@ -2148,6 +2152,12 @@ impl World {
                 h.f32(d.cd);
                 if d.power != 1.0 {
                     h.f32(d.power);
+                }
+                if let Some(s) = d.shot {
+                    h.f32(s.damage);
+                    h.f32(s.interval);
+                    h.u32(s.kind as u32);
+                    h.u32(s.elem as u32);
                 }
             }
         }
@@ -4046,6 +4056,28 @@ mod tests {
         }
         assert!(w.bodies[0].as_ref().unwrap().integrity() >= hurt, "never worse");
         assert!(w.bodies[0].as_ref().unwrap().integrity() > 0.999, "mended: {}", w.bodies[0].as_ref().unwrap().integrity());
+    }
+
+    #[test]
+    fn a_drone_armed_from_its_field_fires_that_shot_and_an_unarmed_one_holds_fire() {
+        use crate::drone::{DroneKind, DroneShot};
+        let shot = |damage: f32| DroneShot { damage, interval: 0.25, kind: WeaponKind::Explosive, elem: 1, mix: [0; crate::projectile::SYNERGIES] };
+        let run = |damage: f32| {
+            let mut w = World::new(5, 1);
+            w.set_body(0, &tough_core_spec());
+            w.add_bot(1, [90.0, 0.0, 0.0], 0.0, &tough_core_spec(), vec![], Mobility::default(), None, 1);
+            w.set_drone_bays(&[(DroneKind::QuadRotor, 1.0, Some(shot(damage)))]);
+            let mut seen = None;
+            for s in 1..=60 * 6 {
+                w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+                if let Some(sh) = w.shots.iter().find(|x| x.owner == 0 && x.dmg == damage) {
+                    seen = Some((sh.kind, sh.elem));
+                }
+            }
+            seen
+        };
+        assert_eq!(run(77.0), Some((WeaponKind::Explosive as u8, 1)), "the drone fires its field's shot: damage, projectile and element");
+        assert_eq!(run(0.0), None, "an unarmed drone holds fire");
     }
 }
 
