@@ -3,7 +3,7 @@
 Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (the long list) and `HANDOFF.md` (state). This page is the live list, newest thinking first. `[you]` = needs a decision or a playtest from you.
 
 ## 0. Housekeeping and unverified things (do first)
-- [ ] **Full `tools/validate.sh` has not been run since nuclear, paint, drones, drone fields, auto-fill and mount patterns** (only targeted checks, workspace tests and the perf gate). Run it with other windows closed.
+- [x] Full `tools/validate.sh` run 2026-11-23 (0 failed) after the zones work.
 - [ ] **Pixbots-G nuclear edits are uncommitted** in the G repo `[you]` (commit locally? never pushed).
 - [ ] Mortar ring drawn but not yet seen in a screenshot; the beam and shotgun have no tracer look of their own.
 - [ ] `--lineup shots` image not re-viewed after the nuclear model was added.
@@ -31,7 +31,8 @@ Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (
 ## 0d. Porting G's missing features (plan approved 2026-11-23; capture points first)
 - [x] **Capture rings and buffs (phase 3, first)**: `zones.rs` (rings from wave 2: 1, two from wave 10, three from wave 25; hold 8 s; buff by table quadrant: weapons +12%, damage taken -10%, speed +12%, regen 1%/s; 45 s, at most 3, same kind renews), ring and beam drawn in the world, buff chips and a capture bar on the HUD, `--no-zones`, `--start-wave N`. Player only: enemies do not capture yet (needs squads).
 - [x] **Wave perf scenario** (`--sim-bench --bench-wave`, its own baseline in `perf/baseline.json`): the old bench never starts a wave, so it could not see the cost of anything the director runs.
-- [ ] Next: the rest of the HUD pack (paper doll: `Body::regions` and `MechState.regions` are in; minimap; wave/lives header), then lives and extraction, status effects, tiles, hazards, enemy AI, garage tools, menus. See the plan.
+- [x] **HUD pack, first part** (2026-11-23): damage paper doll (left, one box per region, green/amber/red/grey) and minimap (top right: enemies, you, capture rings). Still to do: tile-kind dots on the doll, terrain on the minimap, the lives readout (with phase 2).
+- [ ] Next: lives and extraction, status effects, tiles, hazards, enemy AI, garage tools, menus. See the plan.
 
 ## 0c. Flat garage screen and the testbed (2026-11-23)
 - [x] **Flat garage screen (default)**, modelled on G's: part tabs, the part's hex grid large over the turning 3D bot, an action bar, the haul column on the right, a hover tooltip. Click a tab, a haul row, a button or a hex; Q/E change tab; ` (backquote) swaps to the plates in the world (`--garage-3d` starts there). Scenery is also left out of the 3D plates view. `flat.rs` (layout and hit tests, tested).
