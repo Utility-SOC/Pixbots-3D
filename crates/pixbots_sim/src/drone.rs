@@ -107,6 +107,8 @@ pub struct Drone {
     pub phase: f32,
     /// Seconds a downed drone has left before it respawns (0 = flying).
     pub down: f32,
+    /// How strong its bay makes it: scales hit points, shot damage and healing (1 = the plain stats).
+    pub power: f32,
 }
 
 /// What a drone did this tick.
@@ -128,7 +130,18 @@ impl Drone {
         let phase = n as f32 * 2.4;
         let st = kind.stats();
         let (s, c) = phase.sin_cos();
-        Drone { kind, pos: [owner[0] + s * 18.0, st.altitude, owner[2] + c * 18.0], yaw: 0.0, hp: st.hp, cd: 0.5 + 0.1 * n as f32, phase, down: 0.0 }
+        Drone { kind, pos: [owner[0] + s * 18.0, st.altitude, owner[2] + c * 18.0], yaw: 0.0, hp: st.hp, cd: 0.5 + 0.1 * n as f32, phase, down: 0.0, power: 1.0 }
+    }
+
+    /// The same drone with its bay's strength (clamped to 0.5..4).
+    pub fn with_power(mut self, power: f32) -> Drone {
+        self.power = power.clamp(0.5, 4.0);
+        self.hp = self.max_hp();
+        self
+    }
+
+    pub fn max_hp(&self) -> f32 {
+        self.kind.stats().hp * self.power
     }
 
     pub fn alive(&self) -> bool {
@@ -140,7 +153,7 @@ impl Drone {
         let st = self.kind.stats();
         let (s, c) = self.phase.sin_cos();
         self.pos = [owner[0] + s * 18.0, st.altitude, owner[2] + c * 18.0];
-        self.hp = st.hp;
+        self.hp = st.hp * self.power;
         self.down = 0.0;
     }
 
@@ -239,7 +252,7 @@ impl Drone {
             }
         }
         if st.heal > 0.0 && self.cd <= 0.0 && dist_xz(self.pos, owner) < 90.0 {
-            act.heal = st.heal;
+            act.heal = st.heal * self.power;
             self.cd = st.heal_every;
         }
         act
@@ -404,5 +417,21 @@ mod tests {
         assert!(segment_sphere([0.0, 5.0, 0.0], [20.0, 5.0, 0.0], c, 2.0).is_none());
         assert!(segment_sphere([0.0, 0.0, 0.0], [5.0, 0.0, 0.0], c, 2.0).is_none(), "stops short");
         assert_eq!(segment_sphere([10.5, 0.0, 0.0], [20.0, 0.0, 0.0], c, 2.0), Some(0.0), "starts inside");
+    }
+
+    #[test]
+    fn power_scales_hit_points_damage_and_healing_and_a_respawn_keeps_it() {
+        let owner = [0.0, 0.0, 0.0];
+        let mut d = Drone::new(DroneKind::HoverOrb, owner, 0).with_power(2.0);
+        assert_eq!(d.hp, DroneKind::HoverOrb.stats().hp * 2.0);
+        assert!(!d.hurt(DroneKind::HoverOrb.stats().hp * 1.5), "twice the hit points");
+        d.hurt(1000.0);
+        d.down = 0.01;
+        d.step(Some(owner), &[]);
+        assert_eq!(d.hp, DroneKind::HoverOrb.stats().hp * 2.0, "back at its strong full health");
+        let mut c = Drone::new(DroneKind::Chinook, owner, 0).with_power(2.0);
+        c.cd = 0.0;
+        assert_eq!(c.step(Some(owner), &[]).heal, DroneKind::Chinook.stats().heal * 2.0);
+        assert_eq!(Drone::new(DroneKind::Spider, owner, 0).with_power(99.0).power, 4.0, "clamped");
     }
 }

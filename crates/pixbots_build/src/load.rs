@@ -45,6 +45,9 @@ struct RawTile {
     target_synergy: Option<u8>,
     #[serde(default)]
     allowed_synergy: Option<u8>,
+    /// A Drone Bay's chosen class (G stores -1 until one is assigned).
+    #[serde(default)]
+    visual_class: Option<i64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -88,6 +91,7 @@ pub fn parse_build(json: &str) -> Result<Build, String> {
                 .map(|t| {
                     let first_face = t.active_faces.first().copied().unwrap_or(0);
                     let syn = t.secondary_synergy.or(t.target_synergy).or(t.allowed_synergy).or_else(|| t.face_outputs.get(&first_face.to_string()).copied());
+                    let syn = if t.tile_type == "Drone Bay" { Some(t.visual_class.filter(|c| (0..6).contains(c)).unwrap_or(0) as u8) } else { syn };
                     Tile {
                     tile_type: t.tile_type,
                     category: t.category,

@@ -686,6 +686,12 @@ impl App {
                 let kinds = pixbots_sim::DroneKind::parse_list(list);
                 println!("[drones] {}", kinds.iter().map(|k| k.name()).collect::<Vec<_>>().join(", "));
                 w.set_drones(&kinds);
+            } else if let Some(b) = build.as_ref() {
+                let bays = pixbots_build::bay::bays(b, &pixbots_build::simulate_build(b));
+                if !bays.is_empty() {
+                    println!("[drones] {} from the build's Drone Bay tiles: {}", bays.len(), bays.iter().map(|y| format!("{} x{:.2}", y.kind.name(), y.power)).collect::<Vec<_>>().join(", "));
+                    w.set_drone_bays(&bays.iter().map(|y| (y.kind, y.power)).collect::<Vec<_>>());
+                }
             }
             w.set_templates(templates);
             w
@@ -1032,6 +1038,9 @@ impl App {
         self.world.set_body(0, &pixbots_build::body_spec(&b, &chassis));
         if self.args.packets {
             self.world.set_mounts(0, pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)));
+        }
+        if self.args.drones.is_none() {
+            self.world.set_drone_bays(&pixbots_build::bay::drone_specs(&b, &pixbots_build::simulate_build(&b)));
         }
         self.build = Some(b);
         if let Some(v) = self.views.first_mut() {

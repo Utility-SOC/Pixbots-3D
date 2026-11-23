@@ -226,7 +226,7 @@ impl Editor {
             if flow::element_label(&t.tile_type).is_none() {
                 return Err(EditError::NoElement);
             }
-            let next = (t.syn.unwrap_or(0) + 1) % flow::SYN_NAMES.len() as u8;
+            let next = (t.syn.unwrap_or(0) + 1) % flow::element_count(&t.tile_type);
             t.syn = Some(next);
             Ok(next)
         })
