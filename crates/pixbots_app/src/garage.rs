@@ -51,6 +51,11 @@ pub enum GarageAction {
     ScrubOff,
     /// Open the Drone Bay under the cursor's own hex field for editing, or close it again and write it back to the bay.
     Drone,
+    /// The flat garage screen: the next / previous part tab.
+    TabNext,
+    TabPrev,
+    /// Switch between the flat 2D garage screen (the default) and the plates laid out in the world.
+    ToggleFlat,
 }
 
 /// The garage's own key layer (checked before the drive bindings while the plates are flat).
@@ -86,6 +91,9 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
         KeyCode::Period => GarageAction::ScrubNext,
         KeyCode::Comma => GarageAction::ScrubPrev,
         KeyCode::Slash => GarageAction::ScrubOff,
+        KeyCode::KeyE => GarageAction::TabNext,
+        KeyCode::KeyQ => GarageAction::TabPrev,
+        KeyCode::Backquote => GarageAction::ToggleFlat,
         _ => return None,
     })
 }
@@ -137,6 +145,8 @@ pub struct Session {
     scrub: Option<Scrub>,
     /// The last tooltip delta worked out (key, text): the hover shows it every frame, the simulator runs only when something changed.
     delta_cache: std::cell::RefCell<Option<((Target, usize, u64, u64, usize), Option<String>)>>,
+    /// The part tab shown on the flat garage screen.
+    pub tab: BodySlot,
 }
 
 /// The inventory as a sorted list: by tile type, then rarity.
@@ -150,7 +160,7 @@ impl Session {
     pub fn new(build: Build) -> Self {
         let editor = Editor::new(build);
         let flow = editor.flow();
-        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None, scrub: None, delta_cache: std::cell::RefCell::new(None) }
+        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None, scrub: None, delta_cache: std::cell::RefCell::new(None), tab: BodySlot::Torso }
     }
 
     /// Auto-fill one part (`slot`) or every part (`None`) from the haul: the tiles that were needed leave the haul, the edit is one undo step per part.
@@ -305,7 +315,7 @@ impl Session {
         }
     }
 
-    fn tile_at(&self, (slot, (q, r)): Target) -> Option<&Tile> {
+    pub(crate) fn tile_at(&self, (slot, (q, r)): Target) -> Option<&Tile> {
         self.editor.build.part(slot)?.tiles.iter().find(|t| t.coord == HexCoord::new(q, r))
     }
 
@@ -319,6 +329,14 @@ impl Session {
                     self.inv_sel = if a == GarageAction::InvNext { (self.inv_sel + 1) % n } else { (self.inv_sel + n - 1) % n };
                 }
             }
+            GarageAction::TabNext | GarageAction::TabPrev => {
+                let slots: Vec<BodySlot> = self.editor.build.parts.iter().map(|p| p.slot).collect();
+                if let Some(i) = slots.iter().position(|s| *s == self.tab).or(Some(0)).filter(|_| !slots.is_empty()) {
+                    let n = slots.len();
+                    self.tab = slots[if a == GarageAction::TabNext { (i + 1) % n } else { (i + n - 1) % n }];
+                }
+            }
+            GarageAction::ToggleFlat => {} // the app owns the view
             GarageAction::Flow => {
                 self.show_flow = !self.show_flow;
                 self.say(if self.show_flow { "energy view on" } else { "energy view off" });
@@ -445,42 +463,42 @@ impl Session {
 
     /// Plate tints for the energy view: dim where nothing flows, the element's colour where it does (brighter for more energy), red where it loops.
     pub fn tints(&self, roll: &RollMesh) -> Vec<Option<[f32; 3]>> {
-        roll.cells
-            .iter()
-            .map(|c| {
-                if !self.show_flow {
-                    return None;
-                }
-                let info = c.info.as_ref()?;
-                if let Some(sc) = &self.scrub {
-                    if info.slot != sc.slot {
-                        return Some([0.18, 0.19, 0.23]);
-                    }
-                    // now: bright in the packet's element; already crossed: dim in it; not yet reached: dark
-                    if let Some(p) = sc.trace[sc.step].iter().find(|p| p.coord == info.hex) {
-                        let e = element_rgb(p.dominant);
-                        return Some([e[0].max(0.5), e[1].max(0.5), e[2].max(0.5)]);
-                    }
-                    let crossed = sc.trace[..sc.step].iter().any(|st| st.iter().any(|p| p.coord == info.hex));
-                    return Some(if crossed { [0.38, 0.40, 0.46] } else { [0.20, 0.21, 0.26] });
-                }
-                let max = self.flow.part(info.slot).map_or(0.0, |p| p.cells.iter().map(|x| x.energy).fold(0.0, f64::max)).max(1.0);
-                let cell = self.flow.part(info.slot).and_then(|p| p.cell(info.hex));
-                // a reactor is where the energy starts: it is not "entered" by packets, so light it as the source
-                if let Some(t) = self.tile_at((info.slot, info.hex)).filter(|t| pixbots_build::flow::is_reactor(&t.tile_type)) {
-                    return Some(element_rgb(t.syn));
-                }
-                Some(match cell {
-                    None => [0.30, 0.32, 0.38],
-                    Some(cf) if cf.looping || cf.overload => [1.0, 0.18, 0.18],
-                    Some(cf) => {
-                        let k = (0.35 + 0.65 * (cf.energy / max).sqrt()) as f32;
-                        let e = element_rgb(cf.dominant());
-                        [e[0] * k, e[1] * k, e[2] * k]
-                    }
-                })
-            })
-            .collect()
+        roll.cells.iter().map(|c| c.info.as_ref().and_then(|info| self.tint_for(info.slot, info.hex))).collect()
+    }
+
+    /// The energy view's colour of one hex (None when the view is off).
+    pub fn tint_for(&self, slot: BodySlot, hex: (i32, i32)) -> Option<[f32; 3]> {
+        if !self.show_flow {
+            return None;
+        }
+        let info = (slot, hex);
+        if let Some(sc) = &self.scrub {
+            if slot != sc.slot {
+                return Some([0.18, 0.19, 0.23]);
+            }
+            // now: bright in the packet's element; already crossed: dim in it; not yet reached: dark
+            if let Some(p) = sc.trace[sc.step].iter().find(|p| p.coord == hex) {
+                let e = element_rgb(p.dominant);
+                return Some([e[0].max(0.5), e[1].max(0.5), e[2].max(0.5)]);
+            }
+            let crossed = sc.trace[..sc.step].iter().any(|st| st.iter().any(|p| p.coord == hex));
+            return Some(if crossed { [0.38, 0.40, 0.46] } else { [0.20, 0.21, 0.26] });
+        }
+        let max = self.flow.part(slot).map_or(0.0, |p| p.cells.iter().map(|x| x.energy).fold(0.0, f64::max)).max(1.0);
+        let cell = self.flow.part(slot).and_then(|p| p.cell(hex));
+        // a reactor is where the energy starts: it is not "entered" by packets, so light it as the source
+        if let Some(t) = self.tile_at(info).filter(|t| pixbots_build::flow::is_reactor(&t.tile_type)) {
+            return Some(element_rgb(t.syn));
+        }
+        Some(match cell {
+            None => [0.30, 0.32, 0.38],
+            Some(cf) if cf.looping || cf.overload => [1.0, 0.18, 0.18],
+            Some(cf) => {
+                let k = (0.35 + 0.65 * (cf.energy / max).sqrt()) as f32;
+                let e = element_rgb(cf.dominant());
+                [e[0] * k, e[1] * k, e[2] * k]
+            }
+        })
     }
 
     /// The right-hand panel: haul list, summary, hints.
