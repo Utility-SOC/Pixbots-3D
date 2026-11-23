@@ -690,7 +690,7 @@ impl App {
                 let bays = pixbots_build::bay::bays(b, &pixbots_build::simulate_build(b));
                 if !bays.is_empty() {
                     println!("[drones] {} from the build's Drone Bay tiles: {}", bays.len(), bays.iter().map(|y| format!("{} x{:.2}", y.kind.name(), y.power)).collect::<Vec<_>>().join(", "));
-                    w.set_drone_bays(&bays.iter().map(|y| (y.kind, y.power)).collect::<Vec<_>>());
+                    w.set_drone_bays(&bays.iter().map(|y| (y.kind, y.power, y.shot)).collect::<Vec<_>>());
                 }
             }
             w.set_templates(templates);
@@ -1011,14 +1011,35 @@ impl App {
                 }
             }
         }
+        if !self.in_garage() && self.session.as_ref().is_some_and(|s| s.in_drone()) {
+            // the garage closed with a drone's field open: put it back in its bay first
+            let t = self.garage_target();
+            if let Some(s) = self.session.as_mut() {
+                s.apply(garage::GarageAction::Drone, t, self.world.haul_mut());
+            }
+        }
         let Some(s) = self.session.as_mut() else { return };
         s.tick(dt);
         let (changed, save) = (std::mem::take(&mut s.changed), std::mem::take(&mut s.save_requested));
         if changed {
-            self.refresh_player_build();
+            if self.session.as_ref().is_some_and(|s| s.in_drone()) {
+                self.refresh_drone_view();
+            } else {
+                self.refresh_player_build();
+            }
         }
         if save {
             self.save_player_build();
+        }
+    }
+
+    /// A drone's field is open: show its plates in place of the bot's (the bot itself, and the sim, are untouched until it is closed).
+    fn refresh_drone_view(&mut self) {
+        let Some(b) = self.session.as_ref().map(|s| s.editor.build.clone()) else { return };
+        self.build = Some(b);
+        if let Some(v) = self.views.first_mut() {
+            v.dead.clear();
+            v.dirty = true;
         }
     }
 
