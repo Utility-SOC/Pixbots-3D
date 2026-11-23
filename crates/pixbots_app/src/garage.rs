@@ -31,6 +31,10 @@ pub enum GarageAction {
     Paint(usize),
     /// Quick Paint: the next whole livery.
     QuickPaint,
+    /// Lay the connecting tiles of the part under the cursor from the haul (reflectors, amplifiers, a mount if there is none), one undo step.
+    AutoFill,
+    /// The same for every part of the bot at once.
+    AutoFillAll,
     /// Open the Drone Bay under the cursor's own hex field for editing, or close it again and write it back to the bay.
     Drone,
 }
@@ -59,6 +63,8 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
         KeyCode::KeyI => GarageAction::Paint(2),
         KeyCode::KeyY => GarageAction::QuickPaint,
         KeyCode::KeyB => GarageAction::Drone,
+        KeyCode::KeyU => GarageAction::AutoFill,
+        KeyCode::KeyJ => GarageAction::AutoFillAll,
         _ => return None,
     })
 }
@@ -113,6 +119,47 @@ impl Session {
         let editor = Editor::new(build);
         let flow = editor.flow();
         Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None }
+    }
+
+    /// Auto-fill one part (`slot`) or every part (`None`) from the haul: the tiles that were needed leave the haul, the edit is one undo step per part.
+    fn auto_fill(&mut self, slot: Option<BodySlot>, haul: &mut Haul) {
+        use pixbots_build::autofill::{fill_build, fill_slot, StockItem};
+        let stock: Vec<StockItem> = inventory(haul).into_iter().filter(|(t, _)| matches!(t.tile_type.as_str(), "Amplifier" | "Reflector" | "Elemental Infuser" | "Weapon Mount")).map(|(t, n)| StockItem::new(&t.tile_type, t.rarity, n)).collect();
+        if stock.is_empty() {
+            return self.say("the haul has no reflectors, amplifiers or mounts to lay");
+        }
+        let (plans, before, after): (Vec<(BodySlot, Vec<Tile>, Vec<(String, u8, (i32, i32))>)>, f64, f64) = match slot {
+            Some(s) => match fill_slot(&self.editor.build, s, &stock, None) {
+                Some(p) => {
+                    let tiles = p.part.tiles.clone();
+                    let (b, a) = (p.before, p.after);
+                    (vec![(s, tiles, p.placed)], b, a)
+                }
+                None => return self.say("nothing reaches that part"),
+            },
+            None => {
+                let p = fill_build(&self.editor.build, &stock, None);
+                (p.parts.iter().map(|(s, pl)| (*s, pl.part.tiles.clone(), pl.placed.clone())).collect(), p.before, p.after)
+            }
+        };
+        let mut n = 0;
+        for (s, tiles, placed) in plans {
+            if placed.is_empty() {
+                continue;
+            }
+            if self.editor.set_tiles(s, tiles).is_ok() {
+                for (name, rarity, _) in &placed {
+                    haul.take(&LootTile::new(name, *rarity));
+                }
+                n += placed.len();
+            }
+        }
+        if n == 0 {
+            return self.say("no better layout than what is there");
+        }
+        self.inv_sel = self.inv_sel.min(inventory(haul).len().saturating_sub(1));
+        self.edited();
+        self.say(format!("auto-filled: {n} tiles, {:.0} to {:.0}", before, after));
     }
 
     /// Is a Drone Bay's own field open (the plates shown are the drone's, not the bot's)?
@@ -221,6 +268,8 @@ impl Session {
                 }
             }
             GarageAction::Drone => self.toggle_drone(target),
+            GarageAction::AutoFill => self.auto_fill(target.map(|t| t.0), haul),
+            GarageAction::AutoFillAll => self.auto_fill(None, haul),
             GarageAction::Kit | GarageAction::KitAll | GarageAction::Paint(_) | GarageAction::QuickPaint => {} // the app handles these (it owns the kit choice and the wallet)
             GarageAction::Place => {
                 let Some(t) = target else { return self.say("point at a hex") };
@@ -367,6 +416,7 @@ impl Session {
                 "K KIT FOR THIS PART  L KIT FOR ALL".into(),
                 "P O I PAINT MAIN LIMBS TRIM  Y QUICK PAINT".into(),
                 "B OPEN OR CLOSE A DRONE BAY FIELD".into(),
+                "U AUTO-FILL THIS PART  J AUTO-FILL ALL".into(),
             ],
             message: self.message.as_ref().map(|(m, _)| m.to_uppercase()),
             unsaved: self.unsaved,
@@ -497,6 +547,10 @@ pub enum Step {
     KitSlot(usize),
 }
 
+fn target_slot_only(name: &str) -> Result<Target, String> {
+    slot_by_name(name).map(|s| (s, (0, 0))).ok_or_else(|| format!("unknown part '{name}'"))
+}
+
 /// `grant Amplifier 2 3; select Amplifier 2; place torso 1 -1; rotate torso 1 -1; face torso 0 0 3; flow on; undo`
 /// Names with spaces are joined with `_`: `grant Weapon_Mount 0`.
 pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
@@ -534,6 +588,8 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
                 None => return Err(format!("'{raw}': paint main, limbs or trim")),
             },
             "quickpaint" => Step::Act(GarageAction::QuickPaint, None),
+            "autofill" => Step::Act(GarageAction::AutoFill, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
+            "autofillall" => Step::Act(GarageAction::AutoFillAll, None),
             "drone" => Step::Act(GarageAction::Drone, if w.len() > 1 { Some(target(1)?) } else { None }),
             "flow" => Step::FlowOn(w.get(1) != Some(&"off")),
             other => return Err(format!("unknown garage step '{other}'")),
@@ -683,5 +739,38 @@ mod tests {
         assert!(field.tiles.iter().all(|t| t.tile_type != "Weapon Mount"), "the edit was written into the bay");
         assert!(s.editor.undo(), "closing is one undo step");
         assert!(s.editor.build.parts[0].tiles[0].loadout.as_ref().unwrap().tiles.iter().any(|t| t.tile_type == "Weapon Mount"));
+    }
+
+    #[test]
+    fn u_lays_the_route_from_the_haul_spends_only_what_it_used_and_undo_gives_it_back() {
+        let mut core = Tile::fresh("Core Reactor", 2);
+        core.coord = HexCoord::new(-3, 0);
+        core.faces = vec![0];
+        core.is_fixed = true;
+        let mut mount = Tile::fresh("Weapon Mount", 1);
+        mount.coord = HexCoord::new(0, -3);
+        let hexes: Vec<HexCoord> = (-3..=3).flat_map(|q| (-3..=3).map(move |r| HexCoord::new(q, r))).filter(|h| (h.q + h.r).abs() <= 3).collect();
+        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount] };
+        let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
+        let mut haul = Haul::default();
+        for _ in 0..30 {
+            haul.give(LootTile::new("Amplifier", 1));
+        }
+        for _ in 0..4 {
+            haul.give(LootTile::new("Reflector", 0));
+        }
+        haul.give(LootTile::new("Anchor", 0));
+        let before_tiles = s.editor.build.parts[0].tiles.len();
+        s.apply(GarageAction::AutoFill, Some((BodySlot::Torso, (0, 0))), &mut haul);
+        let after_tiles = s.editor.build.parts[0].tiles.len();
+        assert!(after_tiles > before_tiles + 3, "a route was laid: {before_tiles} -> {after_tiles}");
+        let used = after_tiles - before_tiles;
+        let left = haul.count(&LootTile::new("Amplifier", 1)) + haul.count(&LootTile::new("Reflector", 0));
+        assert_eq!(left as usize, 34 - used, "exactly what was laid left the haul");
+        assert_eq!(haul.count(&LootTile::new("Anchor", 0)), 1, "other tiles are never touched");
+        assert!(s.flow.delivered(OutputKind::Weapon) > 0.0, "and the mount now fires");
+        assert!(s.undo_with_haul(&mut haul), "one undo step");
+        assert_eq!(s.editor.build.parts[0].tiles.len(), before_tiles);
+        assert_eq!(haul.count(&LootTile::new("Amplifier", 1)) + haul.count(&LootTile::new("Reflector", 0)), 34, "the haul is whole again");
     }
 }

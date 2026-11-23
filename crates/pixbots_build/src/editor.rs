@@ -232,6 +232,21 @@ impl Editor {
         })
     }
 
+    /// Replace a part's tiles wholesale (the auto-fill's result) as one undo step. Fixed tiles must all still be there.
+    pub fn set_tiles(&mut self, slot: BodySlot, tiles: Vec<Tile>) -> Result<(), EditError> {
+        self.edit(&[slot], |b| {
+            let part = b.parts.iter_mut().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+            if part.tiles.iter().filter(|t| t.is_fixed).any(|f| !tiles.iter().any(|t| t.coord == f.coord && t.tile_type == f.tile_type)) {
+                return Err(EditError::Fixed);
+            }
+            if tiles.iter().any(|t| !part.hexes.contains(&t.coord)) {
+                return Err(EditError::OffPart);
+            }
+            part.tiles = tiles;
+            Ok(())
+        })
+    }
+
     /// Write an edited drone field back into the Drone Bay on `hex` (one undo step: undoing it brings the old field back).
     pub fn set_loadout(&mut self, slot: BodySlot, hex: HexCoord, field: crate::model::Part) -> Result<(), EditError> {
         self.edit(&[slot], |b| {
