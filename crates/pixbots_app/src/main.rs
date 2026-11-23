@@ -87,6 +87,8 @@ struct Args {
     /// The arc-one story: beats queue as waves clear and play when you leave the garage. --story-at N shows the world as it is at wave N.
     story: bool,
     story_at: u32,
+    /// `--enemy-wave N`: build the enemy roster as it is in wave N (packet mode), to look at late enemies without playing there.
+    enemy_wave: u32,
     /// Play one story beat's cinematic at start (for review shots): --story-beat WAVE.
     story_beat: u32,
     /// Game features the story may teach (`--story-features all|paint_shop,black_market,...`); a scene that needs one that is not on shows its note instead.
@@ -171,7 +173,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -214,6 +216,7 @@ fn parse_args() -> Args {
             "--zoomed" => a.zoomed = true,
             "--fire" => a.fire = true,
             "--wave" => a.wave = true,
+            "--enemy-wave" => a.enemy_wave = it.next().and_then(|v| v.parse().ok()).unwrap_or(1),
             "--jet" => a.jet = true,
             "--topple" => a.topple = true,
             "--loot-demo" => a.loot_demo = true,
@@ -366,7 +369,7 @@ fn kitted(c: pixbots_build::Chassis, kit: &pixbots_build::kit::KitSet) -> pixbot
     c.with_kits(*kit)
 }
 
-fn load_enemies(rarity_bonus: u8, packets: bool) -> (Vec<pixbots_build::Build>, Vec<pixbots_sim::EnemyTemplate>) {
+fn load_enemies(rarity_bonus: u8, packets: bool, wave: u32) -> (Vec<pixbots_build::Build>, Vec<pixbots_sim::EnemyTemplate>) {
     let (mut builds, mut templates) = (Vec::new(), Vec::new());
     let Ok(home) = std::env::var("HOME") else { return (builds, templates) };
     let chassis = pixbots_build::Chassis::standard();
@@ -374,6 +377,8 @@ fn load_enemies(rarity_bonus: u8, packets: bool) -> (Vec<pixbots_build::Build>, 
         let path = format!("{home}/pixbots/Pixbots-G/config/demo_builds/{name}.json");
         let Ok(b) = pixbots_build::load_build(&path) else { continue };
         let b = b.with_rarity_bonus(rarity_bonus); // spicy tiers: every enemy tile one rarity higher
+        // from wave 10 (packet mode) the same design is routed again from scratch with a growing stock of amplifiers and reflectors
+        let b = if packets { pixbots_build::enemygen::enemy_for_wave(&b, wave) } else { b };
         let mass = pixbots_build::bot_mass(&b, &chassis) as f32;
         let torso = b.part(pixbots_build::BodySlot::Torso);
         let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
@@ -509,6 +514,8 @@ struct App {
     audio: audio::Audio,
     subtitle: Option<(String, f32)>,
     plan_armed: bool,
+    /// The enemy stock band the current enemy templates were built for (`enemygen::band_of`).
+    enemy_band: u32,
     script: Vec<garage::Step>,
     shot_fbo: Option<glow::Framebuffer>,
     shot_fbo_size: (u32, u32),
@@ -645,7 +652,8 @@ impl App {
         }));
         let start_aim_pitch = args.aim_pitch;
         let start_free = args.free;
-        let (enemy_builds, templates) = load_enemies(args.difficulty.rarity_bonus(), args.packets);
+        let start_enemy_wave = args.enemy_wave;
+        let (enemy_builds, templates) = load_enemies(args.difficulty.rarity_bonus(), args.packets, args.enemy_wave);
         // Mesh every enemy kind now, while the garage is open, so the first wave never stalls on it.
         let mut warm_cache = std::collections::HashMap::new();
         for (i, b) in enemy_builds.iter().enumerate() {
@@ -783,6 +791,7 @@ impl App {
             audio,
             subtitle: None,
             plan_armed: false,
+            enemy_band: pixbots_build::enemygen::band_of(start_enemy_wave),
             script,
             run_time: 0.0,
             shot_fbo: None,
@@ -891,6 +900,22 @@ impl App {
             self.plan_armed = false;
         } else if !self.plan_armed {
             let next = if phase == pixbots_sim::Phase::GameOver { 1 } else { wave + 1 };
+            let band = pixbots_build::enemygen::band_of(next.max(self.args.enemy_wave)); // --enemy-wave is a floor, for looking at late enemies
+            if self.args.packets && band != self.enemy_band {
+                // a new band: the roster is routed again with this band's stock (between waves; it takes well under a second a bot)
+                let t0 = std::time::Instant::now();
+                let (builds, templates) = load_enemies(self.args.difficulty.rarity_bonus(), true, next.max(self.args.enemy_wave));
+                if !templates.is_empty() {
+                    println!("[enemy] wave {next}: roster rebuilt for stock band {band} in {} ms", t0.elapsed().as_millis());
+                    self.enemy_builds = builds;
+                    self.mesh_cache.clear();
+                    for v in self.views.iter_mut().filter(|v| v.kind != 0) {
+                        v.dirty = true;
+                    }
+                    self.world.set_templates(templates);
+                }
+                self.enemy_band = band;
+            }
             let base = if self.args.enemies > 0 { self.args.enemies } else { self.args.difficulty.enemies_in_wave(next) };
             let plan = wr.plan_for(next, base, pixbots_sim::MAX_ENEMIES, &self.world.director().templates);
             println!("[warroom] wave {next}: {}", plan.squads.iter().map(|s| format!("{}x type {} {}", s.count, s.template + 1, s.tactic.name().to_lowercase())).collect::<Vec<_>>().join(", "));
