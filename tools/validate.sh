@@ -168,6 +168,10 @@ g=$(echo "$r" | grep "gunner: .* packet" | head -1 | sed -E 's/.*full damage ([0
 c=$(timeout 30 target/release/pixbots --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] PXB1" | head -1 | sed 's/\[share\] //')
 r=$(timeout 30 target/release/pixbots --build "$c" --seconds 1 --warmup 1 --mute 2>&1)
 echo "$r" | grep -q "code read: 7 part" && ok "a share code (${#c} characters) loads back" || bad "share code ($(echo "$r" | grep share | head -1))"
+# capture rings: wave 2 has one, the run renders with it, and --no-zones removes it
+r=$(timeout 60 target/release/pixbots --wave --start-wave 2 --free 0.0,1.1,420 --seconds 3 --warmup 40 --mute --shot /tmp/validate_shots/zone_on.ppm 2>&1)
+r2=$(timeout 60 target/release/pixbots --wave --start-wave 2 --no-zones --free 0.0,1.1,420 --seconds 3 --warmup 40 --mute --shot /tmp/validate_shots/zone_off.ppm 2>&1)
+if echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ! cmp -s /tmp/validate_shots/zone_on.ppm /tmp/validate_shots/zone_off.ppm; then ok "a capture ring is drawn at wave 2 (and --no-zones removes it)"; else bad "capture ring render"; fi
 # part codes: one part of a bot grafted into another
 pc=$(timeout 30 target/release/pixbots --build mythic --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] part Head" | awk '{print $4}')
 r=$(timeout 30 target/release/pixbots --graft "$pc" --seconds 1 --warmup 1 --mute 2>&1)

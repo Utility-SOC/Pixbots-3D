@@ -28,6 +28,11 @@ Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (
 - [~] **Mix and match across bots** (the original Pixbots goal, revived; from your 2026-11-23 note): single-part share codes (`PXP1-`) DONE 2026-11-23 (`--graft`, `.parts.txt`); still to do: a parts library that drops a saved part into any bot's slot, whole-part loot, varied shapes. See `docs/INFLUENCES_AND_AAA.md`.
 - [ ] **From Miner Gun Builder** (guide read 2026-11-23): splitters; count-based tile bonuses (a perk per number of one tile type); a risk/reward tile; a money tile on the route; projectile-count and area shapes as placed pieces; a steep price ladder.
 
+## 0d. Porting G's missing features (plan approved 2026-11-23; capture points first)
+- [x] **Capture rings and buffs (phase 3, first)**: `zones.rs` (rings from wave 2: 1, two from wave 10, three from wave 25; hold 8 s; buff by table quadrant: weapons +12%, damage taken -10%, speed +12%, regen 1%/s; 45 s, at most 3, same kind renews), ring and beam drawn in the world, buff chips and a capture bar on the HUD, `--no-zones`, `--start-wave N`. Player only: enemies do not capture yet (needs squads).
+- [x] **Wave perf scenario** (`--sim-bench --bench-wave`, its own baseline in `perf/baseline.json`): the old bench never starts a wave, so it could not see the cost of anything the director runs.
+- [ ] Next: the rest of the HUD pack (paper doll: `Body::regions` and `MechState.regions` are in; minimap; wave/lives header), then lives and extraction, status effects, tiles, hazards, enemy AI, garage tools, menus. See the plan.
+
 ## 0c. Flat garage screen and the testbed (2026-11-23)
 - [x] **Flat garage screen (default)**, modelled on G's: part tabs, the part's hex grid large over the turning 3D bot, an action bar, the haul column on the right, a hover tooltip. Click a tab, a haul row, a button or a hex; Q/E change tab; ` (backquote) swaps to the plates in the world (`--garage-3d` starts there). Scenery is also left out of the 3D plates view. `flat.rs` (layout and hit tests, tested).
 - [ ] Next for it `[you]`: a bigger 3D bot behind the grid, scroll/zoom and pan, a search/sort/filter on the haul list, Sell buttons, Auto-Upgrade, Clear Grid, a Test Range button, a timeline slider, Builds/Parts browser (the part codes), drag a tile from the list onto the grid.

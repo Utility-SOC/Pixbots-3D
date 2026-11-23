@@ -375,6 +375,17 @@ pub struct Renderer {
     pub eye_local: [f32; 3],
 }
 
+/// The colour of a capture ring and its buff chip.
+pub fn zone_rgb(k: pixbots_sim::zones::BuffKind) -> [f32; 3] {
+    use pixbots_sim::zones::BuffKind::*;
+    match k {
+        Weapons => [1.0, 0.50, 0.20],
+        Armor => [0.30, 0.60, 1.00],
+        Speed => [1.0, 0.90, 0.30],
+        Regen => [0.30, 1.00, 0.50],
+    }
+}
+
 fn cube_vertices() -> Vec<f32> {
     // 6 faces x 2 triangles x (pos, normal); unit cube centred on the origin.
     let faces: [([f32; 3], [[f32; 3]; 4]); 6] = [
@@ -1508,6 +1519,19 @@ impl Renderer {
                 // the shell itself, on its way down
                 self.draw_box(gl, Mat4::from_translation(Vec3::new(at[0], 90.0 * (1.0 - progress) * (1.0 - progress) + 2.0, at[2])) * Mat4::from_scale(Vec3::splat(2.2)), [0.9, 0.6, 0.2], 3);
             }
+            // Capture rings: a ring of posts on the ground in the buff's colour, brighter round the part already held, and a light beam above.
+            for z in snap.zones.iter().filter(|z| near([z.centre[0], 0.0, z.centre[1]])) {
+                let col = zone_rgb(z.buff);
+                let n = 40u32;
+                for k in 0..n {
+                    let f = k as f32 / n as f32;
+                    let a = f * std::f32::consts::TAU;
+                    let lit = if f < z.progress { 1.0 } else { 0.62 };
+                    self.draw_box(gl, Mat4::from_translation(Vec3::new(z.centre[0] + a.cos() * z.radius, 0.8, z.centre[1] + a.sin() * z.radius)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(2.4, 1.0 + 3.0 * lit, 6.0)), [col[0] * lit, col[1] * lit, col[2] * lit], 3);
+                }
+                let beam = 0.8 + 0.2 * (time * 2.0).sin();
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(z.centre[0], 60.0, z.centre[1])) * Mat4::from_scale(Vec3::new(2.0, 120.0, 2.0)), [col[0] * beam, col[1] * beam, col[2] * beam], 3);
+            }
             // Loot on the table: a spinning, bobbing cube in its rarity colour (parts are bigger); Rare and up get a light beam.
             for pk in snap.pickups.iter().filter(|p| near(p.pos)) {
                 let rar = pk.drop.rarity();
@@ -1702,6 +1726,8 @@ impl Renderer {
             inspector: self.inspector.borrow().clone(),
             garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_panel.borrow().clone() } else { None },
             flat: if matches!(view_mode, View::Garage { .. }) { self.flat.borrow().clone() } else { None },
+            chips: snap.buffs.iter().map(|b| (b.kind.label().to_string(), zone_rgb(b.kind), b.left)).collect(),
+            capture: snap.zones.iter().find(|z| (m.pos[0] - z.centre[0]).hypot(m.pos[2] - z.centre[1]) <= z.radius).map(|z| (format!("CAPTURING {}", z.buff.label()), zone_rgb(z.buff), z.progress)),
             warroom: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.warroom.borrow().clone() } else { None },
             note: self.note.borrow().clone(),
             garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_cursor.get() } else { None },
