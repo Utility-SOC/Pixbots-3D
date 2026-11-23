@@ -172,6 +172,10 @@ echo "$r" | grep -q "code read: 7 part" && ok "a share code (${#c} characters) l
 r=$(timeout 60 target/release/pixbots --wave --start-wave 2 --free 0.0,1.1,420 --seconds 3 --warmup 40 --mute --shot /tmp/validate_shots/zone_on.ppm 2>&1)
 r2=$(timeout 60 target/release/pixbots --wave --start-wave 2 --no-zones --free 0.0,1.1,420 --seconds 3 --warmup 40 --mute --shot /tmp/validate_shots/zone_off.ppm 2>&1)
 if echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ! cmp -s /tmp/validate_shots/zone_on.ppm /tmp/validate_shots/zone_off.ppm; then ok "a capture ring is drawn at wave 2 (and --no-zones removes it)"; else bad "capture ring render"; fi
+# extraction: wave 7 is an extraction wave; with the countdown cut short the marker appears (the shot differs from wave 6, which has none)
+r=$(timeout 60 target/release/pixbots --wave --start-wave 7 --extract-in 0.2 --free 0.0,1.1,420 --seconds 5 --warmup 400 --mute --shot /tmp/validate_shots/ext_on.ppm 2>&1)
+r2=$(timeout 60 target/release/pixbots --wave --start-wave 6 --extract-in 0.2 --free 0.0,1.1,420 --seconds 5 --warmup 400 --mute --shot /tmp/validate_shots/ext_off.ppm 2>&1)
+if echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ! cmp -s /tmp/validate_shots/ext_on.ppm /tmp/validate_shots/ext_off.ppm; then ok "an extraction marker is drawn on wave 7 and not on wave 6"; else bad "extraction render"; fi
 # part codes: one part of a bot grafted into another
 pc=$(timeout 30 target/release/pixbots --build mythic --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] part Head" | awk '{print $4}')
 r=$(timeout 30 target/release/pixbots --graft "$pc" --seconds 1 --warmup 1 --mute 2>&1)
