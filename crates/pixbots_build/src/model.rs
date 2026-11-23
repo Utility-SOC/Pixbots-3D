@@ -51,12 +51,16 @@ pub struct Tile {
     pub syn: Option<u8>,
     /// A Drone Bay's own hex field (G's `drone_loadout`): the grid its drone's core, weapons and jets are built on. `None` for every other tile.
     pub loadout: Option<Box<Part>>,
+    /// A weapon mount's firing pattern (G's `mythic_pattern`: 0 normal, 1 shotgun, 2 radial burst, 3 beam, 4 mortar); only a Mythic mount may leave 0.
+    pub pattern: u8,
+    /// A weapon mount's aim offset from the aim line in 60 degree steps (G's `mythic_aim_direction`; here every mount has it, not only Mythic ones).
+    pub aim: u8,
 }
 
 impl Tile {
     /// A freshly placed tile of `tile_type` with G's defaults for that type.
     pub fn fresh(tile_type: &str, rarity: u8) -> Tile {
-        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None };
+        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None, pattern: 0, aim: 0 };
         crate::flow::apply_defaults(&mut t);
         t
     }

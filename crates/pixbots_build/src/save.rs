@@ -59,6 +59,14 @@ fn component(p: &Part) -> Value {
                         _ => {}
                     }
                 }
+                if matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
+                    if t.pattern > 0 {
+                        o.insert("mythic_pattern".into(), json!(t.pattern));
+                    }
+                    if t.aim > 0 {
+                        o.insert("mythic_aim_direction".into(), json!(t.aim));
+                    }
+                }
                 if let Some(l) = &t.loadout {
                     o.insert("drone_loadout".into(), component(l));
                 }
