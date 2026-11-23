@@ -19,6 +19,62 @@ pub const SWARM_KIND: u16 = 200;
 /// Per spawner and in total: how many swarm bots can be alive at once.
 pub const SPAWNER_CAP: usize = 3;
 pub const SWARM_CAP: usize = 12;
+
+/// How much terrain a map carries and how much a swarm may grow: one number that scales with the machine. 1.0 is the shipped default (56 pieces
+/// a table, a swarm of 12); a weak machine drops it, a strong one raises it. It is chosen for a map before the map is built (never mid-wave:
+/// the pieces are part of the world), is quantised to quarters so a budget is a small set of values, and is folded into the sim hash only when it
+/// is not 1.0.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Budget {
+    pub scale: f32,
+}
+
+impl Default for Budget {
+    fn default() -> Self {
+        Budget { scale: 1.0 }
+    }
+}
+
+impl Budget {
+    pub const MIN: f32 = 0.25;
+    pub const MAX: f32 = 4.0;
+    /// A scale, quantised to quarters and clamped.
+    pub fn new(scale: f32) -> Self {
+        Budget { scale: ((scale.clamp(Self::MIN, Self::MAX)) * 4.0).round() / 4.0 }
+    }
+    /// `low` (0.5), `medium` (1), `high` (1.5), `ultra` (2.5), or a number.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "low" => Some(Self::new(0.5)),
+            "medium" => Some(Self::new(1.0)),
+            "high" => Some(Self::new(1.5)),
+            "ultra" => Some(Self::new(2.5)),
+            _ => s.parse::<f32>().ok().filter(|v| v.is_finite()).map(Self::new),
+        }
+    }
+    /// Pieces per table (the default 56, never fewer than 14 or more than 224).
+    pub fn pieces_per_table(&self) -> usize {
+        ((56.0 * self.scale).round() as usize).clamp(14, 224)
+    }
+    /// Hard ceiling on a whole map's pieces, however many tables it has.
+    pub fn max_pieces(&self) -> usize {
+        ((560.0 * self.scale).round() as usize).clamp(140, 1400)
+    }
+    /// Swarm bots alive at once (the default 12, never fewer than 4).
+    pub fn swarm_cap(&self) -> usize {
+        ((SWARM_CAP as f32 * self.scale).round() as usize).max(4)
+    }
+    /// Swarm bots a single nest keeps near itself (the default 3, never fewer than 2).
+    pub fn nest_cap(&self) -> usize {
+        ((SPAWNER_CAP as f32 * self.scale.sqrt()).round() as usize).max(2)
+    }
+    /// The next budget for a machine whose frame time at the 95th percentile is `p95_ms` against a `target_ms`: scaled by the headroom (damped, so a
+    /// noisy reading does not swing it), never moved by more than a step of one half in either direction.
+    pub fn fit(&self, p95_ms: f32, target_ms: f32) -> Budget {
+        let want = self.scale * (target_ms / p95_ms.max(0.1)).sqrt();
+        Budget::new(want.clamp(self.scale * 0.5, self.scale * 1.5))
+    }
+}
 /// Seconds between spawns from one spawner.
 pub const SPAWN_PERIOD: f32 = 7.0;
 const HAZARD_SLOW: f32 = 0.75;
@@ -200,6 +256,12 @@ impl Terrain {
 
     /// Advance spawner timers by `dt`; returns where to release a swarm bot (beside the piece). `alive` is the current swarm count.
     pub fn step_spawners(&mut self, dt: f32, alive: usize, near_alive: &dyn Fn([f32; 2]) -> usize, rng: &mut Rng) -> Vec<[f32; 3]> {
+        self.step_spawners_with(dt, alive, near_alive, rng, &Budget::default())
+    }
+
+    /// `step_spawners` with the swarm and per-nest caps of a budget.
+    pub fn step_spawners_with(&mut self, dt: f32, alive: usize, near_alive: &dyn Fn([f32; 2]) -> usize, rng: &mut Rng, budget: &Budget) -> Vec<[f32; 3]> {
+        let (swarm_cap, nest_cap) = (budget.swarm_cap(), budget.nest_cap());
         let mut out = Vec::new();
         let mut total = alive;
         for p in self.pieces.iter_mut().filter(|p| p.class == Class::Spawner) {
@@ -207,7 +269,7 @@ impl Terrain {
             if p.timer > 0.0 {
                 continue;
             }
-            if total >= SWARM_CAP || near_alive([p.centre[0], p.centre[2]]) >= SPAWNER_CAP {
+            if total >= swarm_cap || near_alive([p.centre[0], p.centre[2]]) >= nest_cap {
                 p.timer = 1.0; // full: look again soon
                 continue;
             }
@@ -528,5 +590,24 @@ mod tests {
             let spawn = nav.cell_of(0.0, 40.0);
             assert!(nav.reachable_from(spawn) as f32 >= nav.open_cells() as f32 * 0.98, "{} of {}", nav.reachable_from(spawn), nav.open_cells());
         }
+    }
+
+    #[test]
+    fn budgets_parse_quantise_clamp_and_fit_the_machine() {
+        assert_eq!(Budget::parse("medium"), Some(Budget::default()));
+        assert_eq!(Budget::parse("low").unwrap().scale, 0.5);
+        assert_eq!(Budget::parse("1.3").unwrap().scale, 1.25, "quarters");
+        assert_eq!(Budget::parse("99").unwrap().scale, Budget::MAX);
+        assert_eq!(Budget::parse("0").unwrap().scale, Budget::MIN);
+        assert!(Budget::parse("nonsense").is_none() && Budget::parse("NaN").is_none());
+        let d = Budget::default();
+        assert_eq!((d.pieces_per_table(), d.swarm_cap(), d.nest_cap()), (56, SWARM_CAP, SPAWNER_CAP), "the default is today's numbers");
+        let (lo, hi) = (Budget::new(0.25), Budget::new(4.0));
+        assert!(lo.pieces_per_table() >= 14 && lo.swarm_cap() >= 4 && lo.nest_cap() >= 2, "floors hold");
+        assert!(hi.pieces_per_table() <= 224 && hi.max_pieces() <= 1400, "ceilings hold");
+        // slow machine: scale down (at most by half a step); fast machine: scale up (at most by half again); on target: unchanged
+        assert!(d.fit(60.0, 33.0).scale < 1.0 && d.fit(60.0, 33.0).scale >= 0.5);
+        assert!(d.fit(8.0, 33.0).scale > 1.0 && d.fit(8.0, 33.0).scale <= 1.5);
+        assert_eq!(d.fit(33.0, 33.0), d);
     }
 }
