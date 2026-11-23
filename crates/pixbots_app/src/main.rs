@@ -1652,7 +1652,7 @@ impl App {
                 let p = sn.mechs[0].pos;
                 self.roll_pick = pixbots_build::pick_plate(roll, [eye.x - p[0], eye.y, eye.z - p[2]], [dir.x, dir.y, dir.z]);
                 if let Some(info) = self.roll_pick.and_then(|i| roll.cells[i].info.as_ref()) {
-                    text = self.session.as_ref().and_then(|s| s.describe((info.slot, info.hex))).or_else(|| Some(plate_text(info)));
+                    text = self.session.as_ref().and_then(|s| s.describe((info.slot, info.hex), self.world.haul())).or_else(|| Some(plate_text(info)));
                 }
             }
             let flat = self.garage_u >= 0.98 && self.cutscene.is_none();
