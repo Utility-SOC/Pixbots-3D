@@ -1734,6 +1734,12 @@ impl World {
         self.drones = kinds.iter().enumerate().map(|(n, k)| crate::drone::Drone::new(*k, owner, n)).collect();
     }
 
+    /// Like `set_drones`, but each drone comes with its bay's power (see `Drone::with_power`).
+    pub fn set_drone_bays(&mut self, bays: &[(crate::drone::DroneKind, f32)]) {
+        let owner = self.mechs.first().map_or([0.0; 3], |m| m.pos);
+        self.drones = bays.iter().enumerate().map(|(n, (k, p))| crate::drone::Drone::new(*k, owner, n).with_power(*p)).collect();
+    }
+
     pub fn drones(&self) -> &[crate::drone::Drone] {
         &self.drones
     }
@@ -1758,7 +1764,7 @@ impl World {
                 if self.shots.len() >= MAX_SHOTS {
                     self.shots.remove(0);
                 }
-                self.shots.push(Shot { pos: from, vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed], ttl: SHOT_TTL, owner: 0, kind: 0, dmg: st.damage, elem: 0, mix: [0; crate::projectile::SYNERGIES] });
+                self.shots.push(Shot { pos: from, vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed], ttl: SHOT_TTL, owner: 0, kind: 0, dmg: st.damage * d.power, elem: 0, mix: [0; crate::projectile::SYNERGIES] });
                 self.flashes.push(from);
             }
             if act.heal > 0.0 {
@@ -2140,6 +2146,9 @@ impl World {
                 h.f32(d.hp);
                 h.f32(d.down);
                 h.f32(d.cd);
+                if d.power != 1.0 {
+                    h.f32(d.power);
+                }
             }
         }
         h.u32(self.pickups.len() as u32);

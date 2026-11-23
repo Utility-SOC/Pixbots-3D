@@ -340,7 +340,7 @@ impl Session {
             cfg.push(format!("TURN {}", tile.rotation));
         }
         if let (Some(label), Some(s)) = (pixbots_build::flow::element_label(&tile.tile_type), tile.syn) {
-            cfg.push(format!("{} {}", label.to_uppercase(), SYN_NAMES[s as usize % SYN_NAMES.len()].to_uppercase()));
+            cfg.push(format!("{} {}", label.to_uppercase(), pixbots_build::flow::element_name(&tile.tile_type, s).to_uppercase()));
         }
         if pixbots_build::flow::is_reactor(&tile.tile_type) {
             cfg.push(format!("MAKES {:.0} PER FACE", pixbots_build::flow::reactor_power(&tile.tile_type, tile.rarity)));
