@@ -89,6 +89,8 @@ struct Args {
     story_at: u32,
     /// `--share`: print the share code of the loaded build at startup.
     share: bool,
+    /// `--graft CODE` (repeatable): part codes (PXP1-...) swapped into the loaded build, each into its own slot.
+    graft: Vec<String>,
     /// `--terrain-budget low|medium|high|ultra|N`: how much terrain a map carries and how big a nest swarm may grow (default 1).
     terrain_budget: pixbots_sim::TerrainBudget,
     /// `--enemy-wave N`: build the enemy roster as it is in wave N (packet mode), to look at late enemies without playing there.
@@ -177,7 +179,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -189,6 +191,7 @@ fn parse_args() -> Args {
             "--calibrate" => a.calibrate = true,
             "--build" => a.build = it.next(),
             "--share" => a.share = true,
+            "--graft" => a.graft.extend(it.next()),
             "--terrain-budget" => a.terrain_budget = it.next().and_then(|v| pixbots_sim::TerrainBudget::parse(&v)).unwrap_or_default(),
             "--garage" => a.start_garage = true,
             "--editor" => a.editor = true,
@@ -533,10 +536,28 @@ impl App {
     fn new(args: Args) -> Self {
         let (server, client) = local_pair();
         let warmup = args.warmup;
-        let build = resolve_build(args.build.as_deref());
+        let mut build = resolve_build(args.build.as_deref());
+        // each --graft is a part code or a .parts.txt file holding several (the garage's save writes one)
+        let codes: Vec<String> = args.graft.iter().flat_map(|g| {
+            let text = if g.ends_with(".txt") { std::fs::read_to_string(g).unwrap_or_default() } else { g.clone() };
+            text.split_whitespace().filter(|w| w.starts_with(pixbots_build::share::PART_PREFIX)).map(str::to_string).collect::<Vec<_>>()
+        }).collect();
+        for code in &codes {
+            match (pixbots_build::share::decode_part(code), build.as_ref()) {
+                (Ok(part), Some(b)) => {
+                    println!("[share] grafted {:?} \"{}\" ({} hexes, {} tiles)", part.slot, part.name, part.hexes.len(), part.tiles.len());
+                    build = Some(pixbots_build::share::graft(b, &part));
+                }
+                (Err(e), _) => eprintln!("[share] {e}"),
+                (_, None) => eprintln!("[share] nothing to graft onto"),
+            }
+        }
         if args.share {
             if let Some(b) = &build {
                 println!("[share] {}", pixbots_build::share::encode(b));
+                for p in &b.parts {
+                    println!("[share] part {:?} {}", p.slot, pixbots_build::share::encode_part(p));
+                }
             }
         }
         let (story_enabled, story_at) = (args.story, args.story_at);
@@ -1125,6 +1146,9 @@ impl App {
                 // the share code beside it: paste it to a friend, start with --build PXB1-... (or --build name.code.txt)
                 let code = pixbots_build::share::encode(&s.editor.build);
                 let _ = std::fs::write(dir.join(format!("{name}.code.txt")), &code);
+                // one code per part, a line each ("slot name code"): any of them can be grafted into another bot with --graft
+                let parts: String = s.editor.build.parts.iter().map(|p| format!("{:?}\t{}\t{}\n", p.slot, p.name, pixbots_build::share::encode_part(p))).collect();
+                let _ = std::fs::write(dir.join(format!("{name}.parts.txt")), parts);
                 println!("[share] {code}");
                 s.message = Some((format!("saved {name}"), 0.0));
             }

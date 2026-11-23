@@ -5,9 +5,11 @@
 //! `Shared` whose `flow` is the **re-simulated** energy (a code carries no claimed numbers, so none can be faked).
 
 use crate::flow::{simulate_build, BuildFlow, OutputKind};
-use crate::model::Build;
+use crate::model::{Build, Part};
 
 pub const PREFIX: &str = "PXB1-";
+/// A single part (one head, one limb) as its own code, so parts can be mixed between bots.
+pub const PART_PREFIX: &str = "PXP1-";
 /// A build bigger than this unpacked is refused (a code is never a way to make the game allocate without limit).
 const MAX_UNPACKED: usize = 4 * 1024 * 1024;
 
@@ -27,18 +29,58 @@ impl Shared {
 
 /// The share code of a build.
 pub fn encode(b: &Build) -> String {
+    pack_with(PREFIX, b)
+}
+
+fn pack_with(prefix: &str, b: &Build) -> String {
     let json = crate::save::to_json(b);
     let min = serde_json::from_str::<serde_json::Value>(&json).map(|v| v.to_string()).unwrap_or(json);
     let packed = lz_pack(min.as_bytes());
     let mut bytes = packed.clone();
     bytes.extend_from_slice(&crc32(&packed).to_be_bytes());
-    format!("{PREFIX}{}", b64(&bytes))
+    format!("{prefix}{}", b64(&bytes))
+}
+
+/// The share code of one part. The part is wrapped in a one-part build so the file format stays the single source of truth.
+pub fn encode_part(p: &Part) -> String {
+    pack_with(PART_PREFIX, &Build { name: p.name.clone(), parts: vec![p.clone()] })
+}
+
+/// Read a part code. Energy is not claimed: nothing in the code is trusted beyond the build format's own checks.
+pub fn decode_part(code: &str) -> Result<Part, String> {
+    let b = decode_with(PART_PREFIX, code)?;
+    let mut parts = b.parts;
+    if parts.len() != 1 {
+        return Err("a part code holds exactly one part".into());
+    }
+    Ok(parts.remove(0))
+}
+
+/// Is `s` a part code?
+pub fn looks_like_part_code(s: &str) -> bool {
+    s.trim_start().starts_with(PART_PREFIX)
+}
+
+/// `build` with `part` taking the place of the part in the same slot (added if the slot is empty). Part and build stay valid by construction.
+pub fn graft(build: &Build, part: &Part) -> Build {
+    let mut b = build.clone();
+    match b.parts.iter().position(|p| p.slot == part.slot) {
+        Some(i) => b.parts[i] = part.clone(),
+        None => b.parts.push(part.clone()),
+    }
+    b
 }
 
 /// Read a code (whitespace and line breaks inside it are ignored, so a wrapped paste still works).
 pub fn decode(code: &str) -> Result<Shared, String> {
+    let build = decode_with(PREFIX, code)?;
+    let flow = simulate_build(&build);
+    Ok(Shared { build, flow })
+}
+
+fn decode_with(prefix: &str, code: &str) -> Result<Build, String> {
     let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-    let body = code.strip_prefix(PREFIX).ok_or("not a Pixbots share code (it should start with PXB1-)")?;
+    let body = code.strip_prefix(prefix).ok_or_else(|| format!("not the right kind of Pixbots code (it should start with {prefix})"))?;
     let bytes = unb64(body).ok_or("the code has characters that cannot be part of one")?;
     if bytes.len() < 5 {
         return Err("the code is too short".into());
@@ -53,8 +95,7 @@ pub fn decode(code: &str) -> Result<Shared, String> {
     if build.parts.is_empty() {
         return Err("the code holds a bot with no parts".into());
     }
-    let flow = simulate_build(&build);
-    Ok(Shared { build, flow })
+    Ok(build)
 }
 
 /// Is `s` a share code (rather than a file name)?
@@ -246,6 +287,26 @@ mod tests {
         let mut bytes = junk.clone();
         bytes.extend_from_slice(&crc32(&junk).to_be_bytes());
         assert!(decode(&format!("{PREFIX}{}", b64(&bytes))).is_err());
+    }
+
+    #[test]
+    fn a_part_travels_alone_and_grafts_into_another_bot() {
+        let a = starter();
+        let m = crate::load_build(&format!("{}/../../config/builds/mythic.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        for part in &m.parts {
+            let code = encode_part(part);
+            assert!(code.starts_with(PART_PREFIX) && looks_like_part_code(&code) && !looks_like_code(&code));
+            let back = decode_part(&code).unwrap();
+            assert_eq!(back, *part, "{:?} comes back whole", part.slot);
+            let g = graft(&a, &back);
+            assert_eq!(g.parts.iter().filter(|p| p.slot == part.slot).count(), 1, "one part per slot after a graft");
+            assert!(g.parts.iter().any(|p| p == part));
+            assert!(simulate_build(&g).delivered(OutputKind::Weapon) >= 0.0);
+        }
+        // the two code kinds are not interchangeable, and a build code is not a part code
+        assert!(decode_part(&encode(&a)).is_err() || a.parts.len() == 1);
+        assert!(decode(&encode_part(&a.parts[0])).is_err());
+        assert!(decode_part("PXP1-!!").is_err());
     }
 
     #[test]
