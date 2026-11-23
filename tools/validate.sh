@@ -70,7 +70,7 @@ unset PIXBOTS3D_DATA
 step "9 packets, charge meter, difficulty tiers"
 r=$(timeout 90 target/release/pixbots --packets --wave --fire --enemies 3 --shot /tmp/validate_shots/packets.ppm --seconds 5 --warmup 300 --mute 2>&1)
 echo "$r" | grep -q "\[packets\] [1-9][0-9]* weapon mount" && echo "$r" | grep -q "err=0" && ok "packet-driven fight renders" || bad "packets run: $(echo "$r" | grep -E "packets|error|panick" | head -3)"
-sd=$(convert /tmp/validate_shots/packets.ppm -crop 290x40+538+575 -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
+sd=$(convert /tmp/validate_shots/packets.ppm -crop 280x45+500+603 -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
 awk "BEGIN{exit !($sd > 0.05)}" && ok "charge meter drawn (stddev $sd)" || bad "charge meter blank (stddev $sd)"
 tot() { timeout 30 target/release/pixbots --packets --difficulty "$1" --seconds 1 --warmup 2 --mute 2>&1 | grep "full damage" | sed -E 's/.*full damage ([0-9]+) per volley/\1/' | paste -sd+ | bc; }
 m=$(tot medium); sp=$(tot spicy-medium)

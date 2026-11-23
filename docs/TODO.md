@@ -1,0 +1,50 @@
+# Pending work (composed 2026-11-22, after Mythic mount patterns)
+
+Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (the long list) and `HANDOFF.md` (state). This page is the live list, newest thinking first. `[you]` = needs a decision or a playtest from you.
+
+## 0. Housekeeping and unverified things (do first)
+- [ ] **Full `tools/validate.sh` has not been run since nuclear, paint, drones, drone fields, auto-fill and mount patterns** (only targeted checks, workspace tests and the perf gate). Run it with other windows closed.
+- [ ] **Pixbots-G nuclear edits are uncommitted** in the G repo `[you]` (commit locally? never pushed).
+- [ ] Mortar ring drawn but not yet seen in a screenshot; the beam and shotgun have no tracer look of their own.
+- [ ] `--lineup shots` image not re-viewed after the nuclear model was added.
+- [ ] `[you]` Playtest feel: starter build in packet mode, weapon range 704 m (changes a sim constant and the perf hash), drone damage and reach, `DRONE_DAMAGE_SCALE` 0.5, the new keys (B drone field, U/J auto-fill, N pattern, M aim).
+- [ ] **Design question `[you]`**: a shot's damage is capped at 1500 and heavier shots fire slower, so amplifier chains past about 500 energy at a mount are worth nothing. Raise or reshape the cap if long routes should keep paying.
+
+## 1. Garage and energy (the soul of the game)
+- [ ] Auto-fill next: a "rebuild this part from scratch" mode (lifts path tiles first; for messy parts and for enemies), splitters (one packet to several mounts), catalysts and filters, an element picker so infusers join routes, use it for enemy builds and the starter.
+- [ ] Mythic options still to port: **firing quanta** (frames batched into a burst, with Accumulators), **Missile Rack** Mythic modes (hunter or AOE, target preference, extra stored packets for more AoE or damage or seeking), Mythic Drone Bay (class is already pickable at every rarity), patterns on a drone's own mounts (ignored now).
+- [ ] G's critical hits, chopper splits, saturation consolidation, accumulator banking, jamming and ambush multipliers (`shots.rs` "not ported").
+- [ ] Tile levels, chips, expansion hexes, overclock (need Scrap); clicking hex edges for faces; whole-component placement and loot parts; multi-hex module footprints.
+- [ ] Garage UI polish: an on-screen tile palette and paint rack instead of keys, a config popup, packet inspector, hover help (the key list is getting long: B U J N M P O I Y K L).
+- [ ] Armour and guards, Lance/Orbiting Array, Magnet, Phase Shifter, cloak/smoke/jammer, heal beacon (CP22-24).
+- [ ] Heat layer and armour grid: design pass with you first (G's heat is on hold).
+
+## 2. Drones and vehicles
+- [ ] Drones: megaswarm clones, drone kits and paint, enemy drones, hit effects and sound, drone behaviour tuning, the Mythic bay.
+- [ ] Vehicles in `VEHICLES.md` order: tank (tracks), APC with expiring subunits, hover/drone craft, fixed-wing (AI only), naval and water maps. A player-flown helicopter needs its own flight model.
+- [ ] Dice bots, sprues and booster packs, trophy shelf, photo mode (`HOBBY.md`).
+
+## 3. Story, shop, economy
+- [ ] **Black market** (waves 30 and 115 scenes), **sponsorship contract** (wave 125), the wave-150 Remediation Matrix beat, the six act cinematics (only two authored), the 24 mini-beats.
+- [ ] Paint: wash and drybrush layers, decals, an on-screen rack. Body kits: choosing and earning them in the shop (still a flag), the eighth maker's full kit.
+- [ ] Scrap, auto-scrap, marketplace, codex, sponsor popup (CP19); Frank's tip engine voice question `[you]`.
+- [ ] Open story questions `[you]`: how much of the premise players find alone vs Frank telling; the three new corp names; whether prize money and paint share a currency.
+
+## 4. World and enemies
+- [ ] **Multi-level terrain** (floors, ramps, platforms; sim ground height, shot and camera occlusion, nav layers) for fort walls, skyscrapers, the throne platform.
+- [ ] Terrain: pieces still to add from the plan (cyberpunk pyramid, crash-site and aftermath sets), per-map era and wear by wave, `Hyper` twins, weather and biome FX, water/ice/lava.
+- [ ] Enemies from real grids with the solver (the auto-fill gives the engine), all roles, SquadDirector and bosses with abilities, rivals and the Elite Four, gene pool and style cards.
+- [ ] Navigation fields point at player 0 only; AI aims at one point (known findings in `HANDOFF.md`); lives defined but not enforced; the HUD does not show the difficulty tier.
+- [ ] War Room learning stages C and D.
+
+## 5. Presentation
+- [ ] **Sound**: shot sounds per element and pattern, hit feedback, music (G has SfxSynth and ProceduralMusic to port).
+- [ ] Per-synergy hit effects and projectile looks (flame, crystal, bolt, droplet, needle), vortex lensing, bloom, shield bubbles, rust and weathering.
+- [ ] Menus (main, pause, settings, keys rebinding), tutorial, minimap, damage paper doll, real lowercase UI text, zoom-lens range readout.
+- [ ] Major Tom: sound, camera shake, Scrap reward.
+
+## 6. Modes and platform
+- [ ] LAN multiplayer first (host-authoritative; needs the wave plan as data), then co-op, dropship and carrier modes; gamepad/HOTAS.
+- [ ] Daily run, Boss Rush, tournament, Frank's Challenges, wager waves; difficulty lives and near-peer scaling.
+- [ ] Performance pass (enemy cap, LOD, 30-minute soak), release packaging.
+- [ ] Not doing (decided): internet multiplayer, accounts, real-money features, player-data uploads, playable flyers for now.
