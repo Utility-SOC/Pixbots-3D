@@ -7,6 +7,7 @@ pub mod chassis;
 pub mod convert;
 pub mod cutscene;
 pub mod editor;
+pub mod enemygen;
 pub mod flow;
 pub mod form;
 pub mod kit;

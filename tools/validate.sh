@@ -160,6 +160,10 @@ echo "$r" | grep -q "auto-filled: [0-9]* tiles" && echo "$r" | grep "\[shot\]" |
 # rebuild (H): lifts the routing pieces and lays them again from scratch with the haul; never worse
 r=$(PIXBOTS3D_DATA=/tmp/validate_rb timeout 100 target/release/pixbots --garage-script "grant Amplifier 1 40; grant Reflector 0 8; rebuildall; flow on" --garage-u 1 --garage-cursor 0,-202 --warmup 20 --shot /tmp/validate_shots/rebuild.ppm --seconds 2 --mute 2>&1)
 echo "$r" | grep -q "rebuilt [0-9]* part" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "rebuild routes the bot from scratch ($(echo "$r" | grep -o 'rebuilt [^,]*: [0-9]* to [0-9]*'))" || bad "rebuild ($(echo "$r" | grep -i "garage\]" | tail -2))"
+# enemies from real grids: at wave 60 the same designs are routed again with stock, so their volleys are bigger
+r=$(timeout 90 target/release/pixbots --enemy-wave 60 --enemies 3 --seconds 2 --warmup 20 --mute 2>&1)
+g=$(echo "$r" | grep "gunner: .* packet" | head -1 | sed -E 's/.*full damage ([0-9]+).*/\1/')
+[ "${g:-0}" -gt 400 ] && ok "late enemies are routed with stock (gunner volley $g at wave 60, 130 as authored)" || bad "enemy wave scaling (gunner volley ${g:-none})"
 r=$(timeout 60 target/release/pixbots --seconds 2 --warmup 10 --mute 2>&1)
 echo "$r" | grep -q "Drone Bay tiles" && bad "the starter build should fly no drones" || ok "no bay, no drone"
 step "13 shop shelves (one bay per maker, stock level you can see, the rep scene follows the bay)"
