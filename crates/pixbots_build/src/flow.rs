@@ -63,8 +63,22 @@ pub fn element_label(tile_type: &str) -> Option<&'static str> {
         "Elemental Infuser" | "Prime Circuit" => Some("infuses"),
         "Catalyst" => Some("converts to"),
         "Filter" => Some("lets through"),
+        "Drone Bay" => Some("drone"),
         _ => None,
     }
+}
+
+/// The drone classes a Drone Bay can be set to (G's `DroneRenderer` classes, in `visual_class` order).
+pub const DRONE_CLASSES: [&str; 6] = ["quad rotor", "hover orb", "spider", "flyer", "recon plane", "chinook"];
+
+/// How many settings a tile's element choice cycles through (the ten-plus synergies, or six drone classes for a bay).
+pub fn element_count(tile_type: &str) -> u8 {
+    if tile_type == "Drone Bay" { DRONE_CLASSES.len() as u8 } else { SYN_NAMES.len() as u8 }
+}
+
+/// The name of a tile's element setting `s` (a synergy, or a drone class for a bay).
+pub fn element_name(tile_type: &str, s: u8) -> &'static str {
+    if tile_type == "Drone Bay" { DRONE_CLASSES[s as usize % DRONE_CLASSES.len()] } else { SYN_NAMES[s as usize % SYN_NAMES.len()] }
 }
 
 /// Give a freshly made tile G's defaults for its type (faces, element).
@@ -82,6 +96,7 @@ pub fn apply_defaults(t: &mut Tile) {
         "Microcore" => Some(0),
         "Elemental Infuser" | "Prime Circuit" | "Catalyst" => Some(1),
         "Filter" => Some(1),
+        "Drone Bay" => Some(0),
         _ => None,
     };
 }
