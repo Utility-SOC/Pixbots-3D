@@ -43,6 +43,9 @@ pub struct ShotPreview {
     pub rate: f32,
     /// The packet's composition (each synergy's share of its energy, 0..=255), for drawing the shot.
     pub mix: [u8; SYNERGIES],
+    /// The mount's firing pattern and aim offset (60 degree steps).
+    pub pattern: u8,
+    pub aim: u8,
 }
 
 /// The nuclear synergy (element 10, added to G's core for this game): a packet at least this share nuclear throws the nuclear warhead whatever its damage.
@@ -121,8 +124,8 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     let damage = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * DAMAGE_PER_ENERGY).min(MAX_SHOT_DAMAGE);
     let interval = mount_interval(damage);
     Some((
-        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) }, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn) },
-        entry_angle(o.part, o.entry_dir),
+        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) }, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim },
+        entry_angle(o.part, o.entry_dir) + tile.aim as f32 * std::f32::consts::FRAC_PI_3,
     ))
 }
 
@@ -138,7 +141,7 @@ pub fn mount_specs(build: &Build, chassis: &Chassis, flow: &BuildFlow) -> Vec<Mo
     for mm in weapon_muzzles(build, chassis) {
         let Some(o) = flow.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == mm.slot && o.coord == mm.coord) else { continue };
         let Some((p, angle)) = preview_for(build, o) else { continue };
-        out.push(MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix });
+        out.push(MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize) });
     }
     out
 }
@@ -263,6 +266,42 @@ mod tests {
         assert_eq!(kind_for(1, NUKE_DAMAGE), WeaponKind::Nuclear);
         assert_eq!(kind_for(6, NUKE_DAMAGE - 1.0), WeaponKind::Explosive);
         assert_eq!(kind_for(4, 5000.0), WeaponKind::Vortex, "a vortex stays a vortex however big");
+    }
+
+    #[test]
+    fn every_mount_has_an_aim_offset_and_only_a_mythic_one_can_change_its_pattern() {
+        use crate::editor::{EditError, Editor};
+        let mut e = Editor::new(torso(vec![at("Core Reactor", 0, 0), at("Weapon Mount", 0, 1)], 3));
+        let h1 = HexCoord::new(1, 0);
+        let straight = specs(&e.build)[0].angle;
+        assert_eq!(e.cycle_aim(BodySlot::Torso, h1), Ok(1));
+        let turned = specs(&e.build)[0].angle;
+        assert!((turned - straight - std::f32::consts::FRAC_PI_3).abs() < 1e-5, "one step is 60 degrees: {straight} -> {turned}");
+        for _ in 0..5 {
+            e.cycle_aim(BodySlot::Torso, h1).unwrap();
+        }
+        assert_eq!(e.build.parts[0].tiles.iter().find(|t| t.coord == h1).unwrap().aim, 0, "six steps come round");
+        assert_eq!(e.cycle_pattern(BodySlot::Torso, h1), Err(EditError::NotMythic), "a common mount fires normally only");
+        assert_eq!(e.cycle_aim(BodySlot::Torso, HexCoord::new(0, 0)), Err(EditError::NoPattern), "a reactor has no aim");
+        // a Mythic mount steps through the five patterns, and the spec carries it
+        let mut m = Editor::new(torso(vec![at("Core Reactor", 0, 0), at("Weapon Mount", 4, 1)], 3));
+        let mut seen = Vec::new();
+        for _ in 0..5 {
+            seen.push(m.cycle_pattern(BodySlot::Torso, h1).unwrap());
+        }
+        assert_eq!(seen, vec![1, 2, 3, 4, 0]);
+        m.cycle_pattern(BodySlot::Torso, h1).unwrap();
+        m.cycle_pattern(BodySlot::Torso, h1).unwrap();
+        m.cycle_aim(BodySlot::Torso, h1).unwrap();
+        assert_eq!(specs(&m.build)[0].pattern, pixbots_sim::FirePattern::Radial);
+        // both settings survive a save and load; a pattern on a non-Mythic mount does not
+        let back = crate::load::parse_build(&crate::save::to_json(&m.build)).unwrap();
+        let t = back.parts[0].tiles.iter().find(|t| t.tile_type == "Weapon Mount").unwrap();
+        assert_eq!((t.pattern, t.aim), (2, 1));
+        let mut weak = m.build.clone();
+        weak.parts[0].tiles.iter_mut().find(|t| t.tile_type == "Weapon Mount").unwrap().rarity = 3;
+        let back = crate::load::parse_build(&crate::save::to_json(&weak)).unwrap();
+        assert_eq!(back.parts[0].tiles.iter().find(|t| t.tile_type == "Weapon Mount").unwrap().pattern, 0, "only Mythic keeps a pattern");
     }
 
     #[test]

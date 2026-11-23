@@ -26,6 +26,10 @@ pub enum EditError {
     NothingToTurn,
     NoElement,
     NoFaces,
+    /// The tile is not a weapon mount.
+    NoPattern,
+    /// Only a Mythic tile has this setting.
+    NotMythic,
 }
 
 impl EditError {
@@ -41,6 +45,8 @@ impl EditError {
             EditError::NothingToTurn => "this tile has nothing to turn",
             EditError::NoElement => "this tile has no element setting",
             EditError::NoFaces => "this tile has no faces to set",
+            EditError::NoPattern => "this tile is not a weapon mount",
+            EditError::NotMythic => "only a Mythic mount can change its firing pattern",
         }
     }
 }
@@ -229,6 +235,33 @@ impl Editor {
             let next = (t.syn.unwrap_or(0) + 1) % flow::element_count(&t.tile_type);
             t.syn = Some(next);
             Ok(next)
+        })
+    }
+
+    /// Step a weapon mount's firing pattern (normal, shotgun, radial burst, beam, mortar). Only a Mythic mount may leave normal.
+    pub fn cycle_pattern(&mut self, slot: BodySlot, hex: HexCoord) -> Result<u8, EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if t.tile_type != "Weapon Mount" {
+                return Err(EditError::NoPattern);
+            }
+            if t.rarity < 4 {
+                return Err(EditError::NotMythic);
+            }
+            t.pattern = (t.pattern + 1) % pixbots_sim::PATTERN_COUNT as u8;
+            Ok(t.pattern)
+        })
+    }
+
+    /// Step a weapon mount's aim offset round the six 60 degree steps (every mount has it).
+    pub fn cycle_aim(&mut self, slot: BodySlot, hex: HexCoord) -> Result<u8, EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if !matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
+                return Err(EditError::NoPattern);
+            }
+            t.aim = (t.aim + 1) % 6;
+            Ok(t.aim)
         })
     }
 

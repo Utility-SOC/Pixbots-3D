@@ -7,7 +7,8 @@ use crate::loot::{Drop as LootDrop, LootState, LootTile};
 use crate::game::{Difficulty, award_kill, award_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
 use crate::ai::{command_for, AiParams};
 use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO, SEG_FIXED};
-use crate::weapons::{Blast, Field, MountSpec, WeaponKind, CHARGE_DRAIN_SECONDS, CHARGE_HOLD_SECONDS, CHARGE_SECONDS, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAK_SHOT, WEAPON_COUNT};
+const MORTAR_SPEED: f32 = 90.0;
+use crate::weapons::{Blast, Field, FirePattern, MountSpec, Mortar, WeaponKind, CHARGE_DRAIN_SECONDS, CHARGE_HOLD_SECONDS, CHARGE_SECONDS, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAK_SHOT, WEAPON_COUNT};
 use crate::projectile::{env_hit, ray_distance, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_SPEED, SHOT_TTL};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
@@ -218,6 +219,8 @@ pub struct Snapshot {
     pub haul: (u32, u32),
     /// The player's companion drones (empty unless `World::set_drones` was called).
     pub drones: Vec<crate::drone::Drone>,
+    /// Mortar shells in flight: where each lands and how far through its flight it is (0..1), for the ring that marks the spot.
+    pub mortars: Vec<([f32; 3], f32)>,
 }
 
 /// A drop lying on the table.
@@ -343,6 +346,8 @@ pub struct World {
     tail_cd: Vec<f32>,
     /// The player's companion drones (empty = the layer is off: nothing runs, is hashed or is sent).
     drones: Vec<crate::drone::Drone>,
+    /// Mortar shells in the air (empty unless a Mythic mount fires them).
+    mortars: Vec<crate::weapons::Mortar>,
 }
 
 /// Weighted chase of `angle` toward `aim`: velocity-limited, acceleration-limited, braking early so it settles without overshoot.
@@ -377,7 +382,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new() }
+        Self { tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new() }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1503,7 +1508,7 @@ impl World {
                     if self.shots.len() >= MAX_SHOTS {
                         self.shots.remove(0);
                     }
-                    self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: kind as u8, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES] });
+                    self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: kind as u8, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0 });
                     self.flashes.push(pos);
                     if one {
                         break;
@@ -1512,6 +1517,7 @@ impl World {
             }
         }
         self.step_drones();
+        self.step_mortars();
         let mut k = 0;
         while k < self.shots.len() {
             let sh = self.shots[k];
@@ -1572,13 +1578,26 @@ impl World {
                 self.shots.swap_remove(k);
                 continue;
             }
+            let hit_a_body = matches!((body_hit, env_t), (Some((_, _, t)), e) if e.map_or(true, |et| t <= et));
             match (body_hit, env_t) {
                 (Some((j, ci, t)), e) if e.map_or(true, |et| t <= et) => self.shot_lands(sh.owner as usize, kind, lerp(t), Some((j, ci)), sh.dmg, sh.elem),
                 (_, Some(et)) => self.shot_lands(sh.owner as usize, kind, lerp(et), None, sh.dmg, sh.elem),
                 _ if self.shots[k].ttl <= 0.0 && kind != WeaponKind::Kinetic => self.shot_lands(sh.owner as usize, kind, p1, None, sh.dmg, sh.elem), // spent in the air: still goes off
                 _ => consumed = false,
             }
-            if consumed || self.shots[k].ttl <= 0.0 {
+            if consumed && hit_a_body && sh.pierce > 0 && self.shots[k].ttl > 0.0 {
+                // a beam goes on through the bot it hit, a little weaker
+                // (it is carried clear of the bot's body at once, so passing through one bot costs one of its passes, not one per cube)
+                self.shots[k].pierce -= 1;
+                self.shots[k].dmg *= 0.7;
+                let v = sh.vel;
+                let speed = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-3);
+                let at = lerp(body_hit.map_or(1.0, |b| b.2));
+                let ahead = [at[0] + v[0] / speed * 24.0, at[1] + v[1] / speed * 24.0, at[2] + v[2] / speed * 24.0];
+                let far = |a: [f32; 3], b: [f32; 3]| (a[0] - p0[0]).powi(2) + (a[2] - p0[2]).powi(2) > (b[0] - p0[0]).powi(2) + (b[2] - p0[2]).powi(2);
+                self.shots[k].pos = if far(ahead, p1) { ahead } else { p1 };
+                k += 1;
+            } else if consumed || self.shots[k].ttl <= 0.0 {
                 self.shots.swap_remove(k);
             } else {
                 self.shots[k].pos = p1;
@@ -1641,13 +1660,67 @@ impl World {
                 let (sa, ca) = mount.angle.sin_cos();
                 d = [d[0] * ca - d[2] * sa, d[1], d[0] * sa + d[2] * ca];
             }
-            let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
             let st = mount.kind.stats();
-            if self.shots.len() >= MAX_SHOTS {
-                self.shots.remove(0);
-            }
-            self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: mount.kind as u8, dmg: mount.damage * scale, elem: mount.elem, mix: mount.mix });
+            let dmg = mount.damage * scale;
+            let rot_y = |v: [f32; 3], a: f32| {
+                let (sa, ca) = a.sin_cos();
+                [v[0] * ca - v[2] * sa, v[1], v[0] * sa + v[2] * ca]
+            };
             self.flashes.push(pos);
+            if mount.pattern == FirePattern::Mortar {
+                // a lobbed shell: it comes down on the ground where the aim ray meets it, after a flight time that grows with the range
+                let mut t = target;
+                if aim[1] < -0.02 && m.eye[1] > 0.0 {
+                    let s = -m.eye[1] / aim[1];
+                    t = [m.eye[0] + aim[0] * s, 0.0, m.eye[2] + aim[2] * s];
+                } else {
+                    t[1] = 0.0;
+                }
+                if mount.angle != 0.0 {
+                    let off = rot_y([t[0] - pos[0], 0.0, t[2] - pos[2]], mount.angle);
+                    t = [pos[0] + off[0], 0.0, pos[2] + off[2]];
+                }
+                let dist = ((t[0] - pos[0]).powi(2) + (t[2] - pos[2]).powi(2)).sqrt();
+                let flight = (dist / MORTAR_SPEED).clamp(0.8, 3.0);
+                self.mortars.push(Mortar { target: t, left: flight, total: flight, owner: i as u8, dmg, elem: mount.elem });
+                continue;
+            }
+            let (count, share) = mount.pattern.shots();
+            for n in 0..count {
+                let a = match mount.pattern {
+                    FirePattern::Shotgun => (n as f32 - 2.0) * 0.1,
+                    FirePattern::Radial => n as f32 * std::f32::consts::TAU / 8.0,
+                    _ => 0.0,
+                };
+                let dd = if a != 0.0 { rot_y(d, a) } else { d };
+                let len = (dd[0] * dd[0] + dd[1] * dd[1] + dd[2] * dd[2]).sqrt().max(1e-3);
+                let beam = mount.pattern == FirePattern::Beam;
+                let speed = if beam { st.speed * 3.0 } else { st.speed };
+                if self.shots.len() >= MAX_SHOTS {
+                    self.shots.remove(0);
+                }
+                // a beam is a fast kinetic bolt that passes through
+                let kind = if beam { WeaponKind::Kinetic as u8 } else { mount.kind as u8 };
+                self.shots.push(Shot { pos, vel: [dd[0] / len * speed, dd[1] / len * speed, dd[2] / len * speed], ttl: st.ttl, owner: i as u8, kind, dmg: dmg * share, elem: mount.elem, mix: mount.mix, pierce: if beam { 2 } else { 0 } });
+            }
+        }
+    }
+
+    /// Mortar shells fly to the ground: the one whose time is up goes off where it lands.
+    fn step_mortars(&mut self) {
+        if self.mortars.is_empty() {
+            return;
+        }
+        let mut landed = Vec::new();
+        for m in self.mortars.iter_mut() {
+            m.left -= DT;
+            if m.left <= 0.0 {
+                landed.push(*m);
+            }
+        }
+        self.mortars.retain(|m| m.left > 0.0);
+        for m in landed {
+            self.explode(m.owner as usize, WeaponKind::Explosive, m.target, m.dmg, m.elem);
         }
     }
 
@@ -1768,7 +1841,7 @@ impl World {
                     Some(s) => (s.kind as u8, s.damage, s.elem, s.mix),
                     None => (0, st.damage * d.power, 0, [0; crate::projectile::SYNERGIES]),
                 };
-                self.shots.push(Shot { pos: from, vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed], ttl: SHOT_TTL, owner: 0, kind, dmg, elem, mix });
+                self.shots.push(Shot { pos: from, vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed], ttl: SHOT_TTL, owner: 0, kind, dmg, elem, mix, pierce: 0 });
                 self.flashes.push(from);
             }
             if act.heal > 0.0 {
@@ -2040,7 +2113,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -2172,6 +2245,19 @@ impl World {
             }
             if sh.dmg > 0.0 {
                 h.f32(sh.dmg);
+            }
+            if sh.pierce > 0 {
+                h.u32(sh.pierce as u32);
+            }
+        }
+        if !self.mortars.is_empty() {
+            // shells in the air are state (nothing is folded in without a mortar, so the plain game's hash is unchanged)
+            for m in &self.mortars {
+                for c in m.target {
+                    h.f32(c);
+                }
+                h.f32(m.left);
+                h.f32(m.dmg);
             }
         }
         if self.mounts.iter().any(|m| !m.is_empty()) {
@@ -2755,14 +2841,14 @@ mod tests {
     fn shots_stop_at_the_table_wall_and_bots_cannot_leave_even_by_jumping() {
         let mut w = World::new(1, 1);
         let edge = w.layout.half_extents()[0];
-        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, 20.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES] });
+        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, 20.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0 });
         let mut seq = 0;
         for _ in 0..30 {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
         }
         assert!(w.shots.is_empty(), "a low shot is stopped by the wall at the edge");
-        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES] });
+        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0 });
         for _ in 0..5 {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
@@ -3554,7 +3640,7 @@ mod tests {
     }
 
     fn mount(damage: f32, kind: WeaponKind, elem: u8, angle: f32) -> MountSpec {
-        MountSpec { muzzle: [0.0f32, 10.0, -4.0].into(), damage, kind, elem, angle, interval: 0.14, mix: [0; crate::projectile::SYNERGIES] }
+        MountSpec { muzzle: [0.0f32, 10.0, -4.0].into(), damage, kind, elem, angle, interval: 0.14, mix: [0; crate::projectile::SYNERGIES], pattern: crate::weapons::FirePattern::Normal }
     }
 
     fn fire_cmd(seq: u32, held: bool) -> PlayerCommand {
@@ -3574,6 +3660,81 @@ mod tests {
             let _ = before;
         }
         out
+    }
+
+    #[test]
+    fn mythic_patterns_shotgun_radial_burst_beam_and_mortar_each_fire_their_own_way() {
+        use crate::weapons::FirePattern;
+        let world_with = |pattern: FirePattern| {
+            let mut w = World::new(2, 1);
+            w.set_body(0, &block_spec());
+            let mut m = mount(100.0, WeaponKind::Kinetic, 7, 0.0);
+            m.pattern = pattern;
+            w.set_mounts(0, vec![m]);
+            w
+        };
+        let weak = 100.0 * WEAK_SHOT;
+        // normal: one shot
+        let mut w = world_with(FirePattern::Normal);
+        w.tick(&[fire_cmd(1, true)]);
+        let normal_speed = {
+            let v = w.shots[0].vel;
+            (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
+        };
+        assert_eq!(w.shots.len(), 1);
+        // shotgun: five pellets across a fan, 40 % of the damage each
+        let mut w = world_with(FirePattern::Shotgun);
+        w.tick(&[fire_cmd(1, true)]);
+        assert_eq!(w.shots.len(), 5);
+        assert!(w.shots.iter().all(|s| (s.dmg - weak * 0.4).abs() < 1e-3));
+        let mut xs: Vec<i32> = w.shots.iter().map(|s| (s.vel[0] * 10.0) as i32).collect();
+        xs.dedup();
+        assert_eq!(xs.len(), 5, "five different directions: {xs:?}");
+        // radial burst: eight shots all the way round, 50 % each
+        let mut w = world_with(FirePattern::Radial);
+        w.tick(&[fire_cmd(1, true)]);
+        assert_eq!(w.shots.len(), 8);
+        assert!(w.shots.iter().all(|s| (s.dmg - weak * 0.5).abs() < 1e-3));
+        let sum: [f32; 3] = w.shots.iter().fold([0.0; 3], |a, s| [a[0] + s.vel[0], a[1] + s.vel[1], a[2] + s.vel[2]]);
+        assert!(sum[0].abs() < 1.0 && sum[2].abs() < 1.0, "all the way round: {sum:?}");
+        // beam: one fast shot that can go through two bots
+        let mut w = world_with(FirePattern::Beam);
+        w.tick(&[fire_cmd(1, true)]);
+        assert_eq!(w.shots.len(), 1);
+        let v = w.shots[0].vel;
+        assert!(((v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt() / normal_speed - 3.0).abs() < 0.01, "three times as fast");
+        assert_eq!(w.shots[0].pierce, 2);
+        // mortar: no bolt; a shell is in the air with a ring, and it goes off where it lands
+        let mut w = world_with(FirePattern::Mortar);
+        w.tick(&[fire_cmd(1, true)]);
+        assert!(w.shots.is_empty());
+        assert_eq!(w.snapshot().mortars.len(), 1);
+        let mut boom = false;
+        for s in 2..=60 * 4 {
+            w.tick(&[fire_cmd(s, false)]);
+            boom |= !w.snapshot().blasts.is_empty();
+        }
+        assert!(boom, "it exploded");
+        assert!(w.snapshot().mortars.is_empty(), "and the ring is gone");
+    }
+
+    #[test]
+    fn a_beam_goes_through_the_first_bot_and_hurts_the_one_behind_it_less() {
+        use crate::weapons::FirePattern;
+        let mut w = World::new(2, 1);
+        w.set_body(0, &tough_core_spec());
+        w.set_terrain(Vec::new()); // a bare table: no pillar between the bots
+        let front = w.add_bot(1, [0.0, 0.0, -80.0], 0.0, &tough_core_spec(), vec![], Mobility::default(), None, 1);
+        let back = w.add_bot(1, [0.0, 0.0, -130.0], 0.0, &tough_core_spec(), vec![], Mobility::default(), None, 1);
+        let mut m = mount(400.0, WeaponKind::Kinetic, 7, 0.0);
+        m.pattern = FirePattern::Beam;
+        w.set_mounts(0, vec![m]);
+        let (f0, b0) = (w.body(front).unwrap().integrity(), w.body(back).unwrap().integrity());
+        for s in 1..=60 {
+            w.tick(&[fire_cmd(s, s < 5)]);
+        }
+        assert!(w.body(front).unwrap().integrity() < f0, "the front bot is hit");
+        assert!(w.body(back).unwrap().integrity() < b0, "and the beam went on to the one behind");
     }
 
     #[test]
@@ -4029,7 +4190,7 @@ mod tests {
         w.set_body(0, &tough_core_spec());
         w.set_drones(&[DroneKind::HoverOrb]);
         let at = w.drones()[0].pos;
-        w.shots.push(Shot { pos: [at[0] - 40.0, at[1], at[2]], vel: [600.0, 0.0, 0.0], ttl: 2.0, owner: 1, kind: 0, dmg: 400.0, elem: 0, mix: [0; crate::projectile::SYNERGIES] });
+        w.shots.push(Shot { pos: [at[0] - 40.0, at[1], at[2]], vel: [600.0, 0.0, 0.0], ttl: 2.0, owner: 1, kind: 0, dmg: 400.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0 });
         let e = w.add_bot(1, [900.0, 0.0, 900.0], 0.0, &tough_core_spec(), vec![], Mobility::default(), None, 1);
         assert_eq!(e, 1);
         w.shots[0].owner = e as u8;
