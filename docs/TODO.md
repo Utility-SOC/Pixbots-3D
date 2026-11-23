@@ -11,7 +11,8 @@ Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (
 - [ ] **Design question `[you]`**: a shot's damage was capped at 1500 (now 50,000, decided 2026-11-22) and heavier shots fire slower, so amplifier chains past about 500 energy at a mount are worth nothing. Raise or reshape the cap if long routes should keep paying.
 
 ## 1. Garage and energy (the soul of the game)
-- [ ] Auto-fill next: a "rebuild this part from scratch" mode (lifts path tiles first; for messy parts and for enemies), splitters (one packet to several mounts), catalysts and filters, an element picker so infusers join routes, use it for enemy builds and the starter.
+- [x] Rebuild-from-scratch mode (G/H, `autofill::rebuild`) done 2026-11-22.
+- [ ] Auto-fill next: use rebuild for enemy builds (stock set by wave), splitters (one packet to several mounts), catalysts and filters, an element picker so infusers join routes, use it for enemy builds and the starter.
 - [ ] Mythic options still to port: **firing quanta** (frames batched into a burst, with Accumulators), **Missile Rack** Mythic modes (hunter or AOE, target preference, extra stored packets for more AoE or damage or seeking), Mythic Drone Bay (class is already pickable at every rarity), patterns on a drone's own mounts (ignored now).
 - [ ] G's critical hits, chopper splits, saturation consolidation, accumulator banking, jamming and ambush multipliers (`shots.rs` "not ported").
 - [ ] Tile levels, chips, expansion hexes, overclock (need Scrap); clicking hex edges for faces; whole-component placement and loot parts; multi-hex module footprints.

@@ -21,3 +21,8 @@ It only adds tiles, on free hexes of the part, never more than the stock holds; 
 
 ## Not yet
 Infusers are only placed when an element is wanted (no garage control for that yet: say which element and it joins the route); splitters (one packet to several mounts) and catalysts, filters and accumulators are not laid; the Mythic tile options (fixed aim, patterns, quanta) are not yet part of the score; it never removes or rearranges what the player built (a "rebuild from scratch" option for enemies and for a messy part is the next step); enemy builds do not use it yet.
+
+## Rebuild (G this part, H all) - added 2026-11-22
+`autofill::rebuild` lifts every Reflector and Amplifier off the part (or all parts), adds them to the haul's stock and lays the routes again with the same search. The old pieces no longer stand in the way and are available again, so it reaches layouts a plain fill cannot (long winding routes; a part whose old tiles blocked a better path). Reactors, mounts, links, intakes and infusers stay put (infusers carry a set element). It is judged by the whole-bot score and the original is kept unless the rebuild is strictly better, so it is never worse than doing nothing. One undo step; the haul follows from the tile counts. Starter bot with 40 amplifiers and 8 reflectors in the haul: 1836 to 26528 in a few seconds. Script steps: `rebuild <part>`, `rebuildall`.
+
+Next for enemies: the engine is the same function, run on an enemy's grid with a stock set by wave; enemy builds from real grids are still to do (see TODO section 4).
