@@ -434,6 +434,10 @@ struct Run {
 }
 
 fn run_part(part: &Part, start: Vec<Packet>, made: f64) -> Run {
+    run_part_traced(part, start, made, None)
+}
+
+fn run_part_traced(part: &Part, start: Vec<Packet>, made: f64, trace: Option<&mut Vec<Vec<hs::TracePacket>>>) -> Run {
     let descs_fid: Vec<(TileDesc, Fidelity)> = part.tiles.iter().map(desc_for).collect();
     let descs: Vec<TileDesc> = descs_fid.iter().map(|(d, _)| d.clone()).collect();
     let anchors: Vec<(i64, i64)> = part.tiles.iter().map(|t| (t.coord.q as i64, t.coord.r as i64)).collect();
@@ -450,7 +454,7 @@ fn run_part(part: &Part, start: Vec<Packet>, made: f64) -> Run {
     }
     let generated = made;
     let mut states = vec![TileState::default(); descs.len()];
-    let res = hs::simulate(&descs, &mut states, &anchors, &grid, &valid, start);
+    let res = hs::simulate_traced(&descs, &mut states, &anchors, &grid, &valid, start, trace);
     let mut flow = PartFlow { slot: Some(part.slot), generated, steps: res.steps, saturated: res.hit_step_cap, cells: Vec::new() };
     for (i, t) in part.tiles.iter().enumerate() {
         if res.flow_visits[i] <= 0.0 && res.overload_peak[i] <= 0.0 {
@@ -520,6 +524,26 @@ pub fn simulate_part(part: &Part, incoming: Vec<Packet>) -> (PartFlow, Vec<Outpu
     start.extend(generated_packets(part));
     let run = run_part(part, start, made);
     (run.flow, merge_outputs(run.outputs))
+}
+
+/// A packet on the move at the start of one step of the run (for the garage's step and scrub view).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TracePoint {
+    pub coord: (i32, i32),
+    /// The face it is heading out of (0 = east, in G's order).
+    pub dir: u8,
+    pub magnitude: f64,
+    pub dominant: Option<u8>,
+}
+
+/// Run one part again and record where every live packet is at the start of each step. `incoming` is what the torso hands a peripheral part (empty for
+/// the torso and for a part with a reactor of its own). The recording never changes the run: it ends with exactly the flow `simulate_part` gives.
+pub fn trace_part(part: &Part, incoming: Vec<Packet>) -> Vec<Vec<TracePoint>> {
+    let mut start: Vec<Packet> = incoming.into_iter().map(enter_peripheral).collect();
+    start.extend(generated_packets(part));
+    let mut raw: Vec<Vec<hs::TracePacket>> = Vec::new();
+    let _ = run_part_traced(part, start, made_energy(part), Some(&mut raw));
+    raw.into_iter().map(|step| step.into_iter().map(|p| TracePoint { coord: (p.q as i32, p.r as i32), dir: p.dir.rem_euclid(6) as u8, magnitude: p.magnitude, dominant: if p.dominant >= 0 { Some(p.dominant as u8) } else { None } }).collect()).collect()
 }
 
 /// The whole mech, in G's order: the torso's reactors first, then the head and backpack (and their returns into the torso), then everything else.
@@ -834,5 +858,23 @@ mod tests {
             n += 1;
         }
         assert!(n >= 1);
+    }
+
+    #[test]
+    fn a_trace_follows_the_packet_hex_by_hex_and_changes_nothing() {
+        let mut core = Tile::fresh("Core Reactor", 2);
+        core.coord = pixbots_core::hex::HexCoord::new(-2, 0);
+        core.faces = vec![0];
+        let mut mount = Tile::fresh("Weapon Mount", 1);
+        mount.coord = pixbots_core::hex::HexCoord::new(2, 0);
+        let hexes: Vec<_> = (-2..=2).map(|q| pixbots_core::hex::HexCoord::new(q, 0)).collect();
+        let part = Part { slot: BodySlot::Torso, rarity: 2, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount] };
+        let steps = trace_part(&part, Vec::new());
+        assert!(steps.len() >= 4, "{} steps", steps.len());
+        let at: Vec<(i32, i32)> = steps.iter().take(4).map(|s| s[0].coord).collect();
+        assert_eq!(at, vec![(-2, 0), (-1, 0), (0, 0), (1, 0)], "the packet walks east one hex a step");
+        assert!(steps[0][0].magnitude > steps[3][0].magnitude, "empty hexes cost energy");
+        let (f, o) = simulate_part(&part, Vec::new());
+        assert!(f.steps as usize >= steps.len() - 1 && !o.is_empty());
     }
 }
