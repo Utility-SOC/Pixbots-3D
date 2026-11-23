@@ -16,6 +16,7 @@ Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (
 - [~] **Delta tooltips**: done 2026-11-23 (hover a tile: what lifting it does to the weapons' energy; hover an empty hex: what placing the selected tile does; real simulator, cached). Still to do: a swap delta (replace with the selected tile), damage per second not just energy, and the test dummy.
 - [ ] **Opt-in difficulty modifiers** (Hades-Pact style: toggles, clear level N to unlock N+1, progress per chassis, cosmetic-only prestige). Named **"Masochism"** (not heat: that word belongs to the heat layer).
 - [x] **Destruction budget** audit done 2026-11-23 (`docs/DESTRUCTION.md`): support rule, split and debris cap already existed; kill cost fixed (647 ms to 6 ms on a 3072-cube body). Terrain budget (scalable, `--terrain-budget`) added the same day. Open: pick the budget from the calibration run, per-collapse limits, a full-world nuke stress test.
+- [x] Mythic cores and microcores divide their power across 1-5 faces with a x2 throughput bonus (2026-11-23; lower rarities unchanged).
 - [ ] **Telegraphed special waves** (a visible tell before each).
 - [ ] **Co-op built on a once-per-second state hash** (with LAN).
 - [ ] **Cosmetics outside the stats and the hash** (decals, trophy shelf, photo mode on top of paint and kits).

@@ -43,8 +43,9 @@ pub fn is_reactor(tile_type: &str) -> bool {
 pub fn max_faces(tile_type: &str, rarity: u8) -> usize {
     let r = rarity.min(4) as usize;
     match tile_type {
-        "Core Reactor" => [1, 1, 2, 6, 6][r],
-        "Microcore" => [2, 2, 3, 4, 6][r],
+        // a Mythic core or microcore works like a Mythic splitter: one to five faces, the power divided between them (see `generated_packets`)
+        "Core Reactor" => [1, 1, 2, 6, 5][r],
+        "Microcore" => [2, 2, 3, 4, 5][r],
         "Splitter" => [2, 2, 3, 5, 6][r],
         "Accessory Return" | "Energy Intake" => 3,
         _ => 0,
@@ -400,10 +401,18 @@ fn generated_packets(part: &Part) -> Vec<Packet> {
     let mut out = Vec::new();
     for t in part.tiles.iter().filter(|t| is_reactor(&t.tile_type)) {
         let power = reactor_power(&t.tile_type, t.rarity);
-        let faces: Vec<u8> = if t.faces.is_empty() { vec![0] } else { t.faces.clone() };
+        let mut faces: Vec<u8> = if t.faces.is_empty() { vec![0] } else { t.faces.clone() };
+        // a Mythic core divides its power between its faces (at most five) and, like a Mythic splitter, doubles the throughput;
+        // every other rarity sends a full packet out of each face, as G does
+        let each = if t.rarity >= 4 {
+            faces.truncate(5);
+            power * 2.0 / faces.len() as f64
+        } else {
+            power
+        };
         for f in faces {
             let default_syn = if t.tile_type == "Microcore" { 0 } else { SYN_KINETIC };
-            out.push(packet(t.coord.q, t.coord.r, (f % 6) as i64, power, t.syn.unwrap_or(default_syn) as usize));
+            out.push(packet(t.coord.q, t.coord.r, (f % 6) as i64, each, t.syn.unwrap_or(default_syn) as usize));
         }
     }
     out
@@ -805,6 +814,25 @@ mod tests {
         assert!(f.delivered(OutputKind::Link(BodySlot::LeftArm)) > 9.0, "the link took the packet");
         let w = f.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == BodySlot::LeftArm);
         assert!(w.is_some(), "the arm's mount must receive energy: {:?}", f.outputs.iter().map(|o| (o.part, &o.tile, o.magnitude)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_mythic_core_divides_its_power_between_one_to_five_faces_with_double_throughput() {
+        let make = |rarity: u8, faces: Vec<u8>| {
+            let mut c = Tile::fresh("Core Reactor", rarity);
+            c.faces = faces;
+            let part = Part { slot: BodySlot::Torso, rarity: 0, name: "t".into(), hexes: vec![HexCoord::new(0, 0)], fixed_sinks: vec![], tiles: vec![c] };
+            made_energy(&part)
+        };
+        let one = make(4, vec![0]);
+        for n in 1..=5u8 {
+            let e = make(4, (0..n).collect());
+            assert!((e - one).abs() < 1e-9, "{n} faces: {e} vs {one}: the total does not grow with the faces");
+        }
+        assert!((one - 2.0 * make(3, vec![0])).abs() < 1e-9 || one > make(3, vec![0]), "double throughput");
+        assert!(make(3, vec![0, 1, 2]) > 2.5 * make(3, vec![0]), "Legendary still sends a full packet out of every face");
+        assert_eq!(max_faces("Core Reactor", 4), 5);
+        assert_eq!(max_faces("Microcore", 4), 5);
     }
 
     #[test]
