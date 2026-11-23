@@ -148,6 +148,11 @@ sd=$(convert /tmp/validate_shots/drones_lineup.ppm -colorspace Gray -format "%[f
 echo "$r" | grep -q "err=0" && awk "BEGIN{exit !(${sd:-0} > 0.01)}" && ok "the six drone models render (stddev $sd)" || bad "drone lineup ($r, stddev $sd)"
 r=$(timeout 90 target/release/pixbots --drones all --wave --enemies 4 --fire --shot /tmp/validate_shots/drones_fight.ppm --seconds 6 --warmup 300 --mute 2>&1)
 echo "$r" | grep -q "\[drones\] QUAD-ROTOR, HOVER ORB, SPIDER, FLYER, RECON PLANE, CHINOOK" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "a fight with all six drones renders" || bad "drone fight"
+# a build with two Drone Bay tiles flies two drones (the bay's class, rarity sets strength); the starter has none
+r=$(timeout 60 target/release/pixbots --build config/builds/baytest.json --seconds 2 --warmup 10 --mute 2>&1)
+echo "$r" | grep -q "2 from the build's Drone Bay tiles: CHINOOK x2.00, QUAD-ROTOR x1.25" && ok "Drone Bay tiles fly their drones" || bad "drone bays ($(echo "$r" | grep drones))"
+r=$(timeout 60 target/release/pixbots --seconds 2 --warmup 10 --mute 2>&1)
+echo "$r" | grep -q "Drone Bay tiles" && bad "the starter build should fly no drones" || ok "no bay, no drone"
 step "13 shop shelves (one bay per maker, stock level you can see, the rep scene follows the bay)"
 for lv in 0 1; do
   r=$(timeout 60 target/release/pixbots --room shop --shelves --stock "aegis=$lv,farsight=$lv,shadow=$lv,velocity=$lv" --wave --free 0.0,0.22,800 --shot /tmp/validate_shots/shelves_$lv.ppm --warmup 8 --seconds 2 --mute 2>&1 | grep "\[shot\]" | tail -1)
