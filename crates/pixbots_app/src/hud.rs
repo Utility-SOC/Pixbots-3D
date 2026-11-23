@@ -296,6 +296,9 @@ pub struct GameHud {
     pub integrity: f32,
     /// What is left of each region (torso, head, left arm, right arm, left leg, right leg): the paper doll.
     pub regions: [f32; 6],
+    /// Lives left including the one in play (0 = lives are off) and seconds until the core reboots (0 = running).
+    pub lives: u32,
+    pub reboot: f32,
     /// This wave's house rule (name, blurb), None for a plain wave.
     pub rule: Option<(&'static str, &'static str)>,
 }
@@ -609,6 +612,19 @@ impl Hud {
                 let mut t = Batch::new(w, h);
                 t.text(bx + 12.0, by + 6.0, 12.0, label, 1.0);
                 self.flush(gl, &t, [col[0], col[1], col[2], 0.98]);
+            }
+            // Lives (top centre, left of the wave number) and the reboot countdown while the core is down.
+            if g.lives > 0 {
+                let mut lv = Batch::new(w, h);
+                let t = format!("LIVES {}", g.lives);
+                lv.text(w * 0.5 - 130.0 - Batch::text_width(&t, 12.0) * 0.5, 22.0, 12.0, &t, 1.0);
+                self.flush(gl, &lv, if g.lives == 1 { [1.0, 0.30, 0.25, 0.9] } else { with(sec, 0.9) });
+            }
+            if g.reboot > 0.0 {
+                let t = format!("CORE REBOOTING  {:.1}", g.reboot);
+                let mut rb = Batch::new(w, h);
+                rb.text(w * 0.5 - Batch::text_width(&t, 18.0) * 0.5, h * 0.4, 18.0, &t, 1.5);
+                self.flush(gl, &rb, [1.0, 0.72, 0.20, 0.95]);
             }
             // Damage paper doll (left, middle): one box per region, green to red as it is shot away, grey when lost.
             let (dx, dy, k) = (24.0, h * 0.5 - 40.0, 0.9);
