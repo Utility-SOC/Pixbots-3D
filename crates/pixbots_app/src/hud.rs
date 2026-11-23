@@ -477,7 +477,7 @@ impl Hud {
             // Controls cheat sheet along the bottom.
             // the garage editor shows its own keys in its panel; the drive cheat sheet would contradict them (left click places, it does not fire)
             let drive_hints = ["W S ENGINE POWER   A D STRAFE   Q E TURN LEGS   SHIFT JUMPJETS   MOUSE AIM   LEFT CLICK FIRE   RIGHT CLICK ZOOM   1 2 3 4 WEAPONS", "X STOP   K CAMERA   TAB GARAGE VIEW   F1 FREE CAM   F2 MOUSE   ESC QUIT"];
-            let editor_hints = ["A D SWING THE VIEW   ENTER START THE WAVE   TAB DRIVE VIEW   ESC QUIT"];
+            let editor_hints = ["A D SWING THE VIEW   ENTER START THE WAVE (BETWEEN WAVES)   TAB LEAVE THE GARAGE VIEW   ESC QUIT"];
             let hints: &[&str] = if f.garage_panel.is_some() { &editor_hints } else { &drive_hints };
             for (i, hint) in hints.iter().enumerate() {
                 let hw = Batch::text_width(hint, 11.0);
