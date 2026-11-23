@@ -164,6 +164,10 @@ echo "$r" | grep -q "rebuilt [0-9]* part" && echo "$r" | grep "\[shot\]" | tail 
 r=$(timeout 90 target/release/pixbots --enemy-wave 60 --enemies 3 --seconds 2 --warmup 20 --mute 2>&1)
 g=$(echo "$r" | grep "gunner: .* packet" | head -1 | sed -E 's/.*full damage ([0-9]+).*/\1/')
 [ "${g:-0}" -gt 400 ] && ok "late enemies are routed with stock (gunner volley $g at wave 60, 130 as authored)" || bad "enemy wave scaling (gunner volley ${g:-none})"
+# share codes: a build's code loads back in a fresh run, with its energy worked out again
+c=$(timeout 30 target/release/pixbots --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] PXB1" | head -1 | sed 's/\[share\] //')
+r=$(timeout 30 target/release/pixbots --build "$c" --seconds 1 --warmup 1 --mute 2>&1)
+echo "$r" | grep -q "code read: 7 part" && ok "a share code (${#c} characters) loads back" || bad "share code ($(echo "$r" | grep share | head -1))"
 r=$(timeout 60 target/release/pixbots --seconds 2 --warmup 10 --mute 2>&1)
 echo "$r" | grep -q "Drone Bay tiles" && bad "the starter build should fly no drones" || ok "no bay, no drone"
 step "13 shop shelves (one bay per maker, stock level you can see, the rep scene follows the bay)"
