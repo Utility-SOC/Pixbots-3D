@@ -87,6 +87,8 @@ struct Args {
     /// The arc-one story: beats queue as waves clear and play when you leave the garage. --story-at N shows the world as it is at wave N.
     story: bool,
     story_at: u32,
+    /// `--share`: print the share code of the loaded build at startup.
+    share: bool,
     /// `--enemy-wave N`: build the enemy roster as it is in wave N (packet mode), to look at late enemies without playing there.
     enemy_wave: u32,
     /// Play one story beat's cinematic at start (for review shots): --story-beat WAVE.
@@ -173,7 +175,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -184,6 +186,7 @@ fn parse_args() -> Args {
             "--sim-bench" => a.sim_bench = true,
             "--calibrate" => a.calibrate = true,
             "--build" => a.build = it.next(),
+            "--share" => a.share = true,
             "--garage" => a.start_garage = true,
             "--editor" => a.editor = true,
             "--no-editor" => a.editor = false,
@@ -528,6 +531,11 @@ impl App {
         let (server, client) = local_pair();
         let warmup = args.warmup;
         let build = resolve_build(args.build.as_deref());
+        if args.share {
+            if let Some(b) = &build {
+                println!("[share] {}", pixbots_build::share::encode(b));
+            }
+        }
         let (story_enabled, story_at) = (args.story, args.story_at);
         let stock = {
             let mut st = pixbots_build::stock::Stock::new(1);
@@ -1098,7 +1106,7 @@ impl App {
     fn save_player_build(&mut self) {
         let Some(s) = self.session.as_mut() else { return };
         // saved under the name it was launched with, so `--build NAME` finds the edited copy next time
-        let launched = self.args.build.as_deref().map(|b| std::path::Path::new(b).file_stem().and_then(|x| x.to_str()).unwrap_or(b).to_string()).unwrap_or_else(|| "starter".to_string());
+        let launched = self.args.build.as_deref().filter(|b| !pixbots_build::share::looks_like_code(b)).map(|b| std::path::Path::new(b).file_stem().and_then(|x| x.to_str()).unwrap_or(b).to_string()).unwrap_or_else(|| "starter".to_string());
         let name: String = launched.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
         let name = if name.is_empty() { "build".to_string() } else { name };
         let Some(dir) = pixbots_build::save::user_dir() else {
@@ -1110,6 +1118,10 @@ impl App {
             Ok(()) => {
                 s.unsaved = false;
                 println!("[garage] saved {}", path.display());
+                // the share code beside it: paste it to a friend, start with --build PXB1-... (or --build name.code.txt)
+                let code = pixbots_build::share::encode(&s.editor.build);
+                let _ = std::fs::write(dir.join(format!("{name}.code.txt")), &code);
+                println!("[share] {code}");
                 s.message = Some((format!("saved {name}"), 0.0));
             }
             Err(e) => {
@@ -2085,6 +2097,20 @@ fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
     let home = std::env::var("HOME").ok()?;
     let root = format!("{home}/.local/share/godot/app_userdata/Pixbots-G");
     let name = arg.unwrap_or("starter");
+    // a share code (PXB1-...), or a text file holding one: decoded, and its energy worked out again here
+    let code_text = if pixbots_build::share::looks_like_code(name) { Some(name.to_string()) } else if name.ends_with(".txt") { std::fs::read_to_string(name).ok().filter(|t| pixbots_build::share::looks_like_code(t)) } else { None };
+    if let Some(text) = code_text {
+        return match pixbots_build::share::decode(&text) {
+            Ok(s) => {
+                println!("[share] code read: {} part(s), {:.0} energy to weapons (worked out here)", s.build.parts.len(), s.weapon_energy());
+                Some(s.build)
+            }
+            Err(e) => {
+                eprintln!("[share] {e}");
+                None
+            }
+        };
+    }
     // a bare name finds the garage editor's own saved copy first (~/.local/share/pixbots3d/loadouts), then the game's own builds (config/builds: the default `starter`), then G's loadouts and saves
     let mine = pixbots_build::save::user_dir().map(|d| d.display().to_string()).unwrap_or_else(|| format!("{home}/.local/share/pixbots3d/loadouts"));
     let candidates = if name.contains('/') { vec![name.to_string()] } else { vec![format!("{mine}/{name}.json"), format!("config/builds/{name}.json"), format!("{root}/loadouts/{name}.json"), format!("{root}/saves/{name}.json")] };
