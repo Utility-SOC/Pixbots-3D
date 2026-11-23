@@ -294,9 +294,40 @@ pub struct GameHud {
     pub enemies: u32,
     pub score: u32,
     pub integrity: f32,
+    /// What is left of each region (torso, head, left arm, right arm, left leg, right leg): the paper doll.
+    pub regions: [f32; 6],
     /// This wave's house rule (name, blurb), None for a plain wave.
     pub rule: Option<(&'static str, &'static str)>,
 }
+
+/// The minimap: the table seen from above, north up.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Minimap {
+    /// Half the table size (x, z) in metres.
+    pub half: [f32; 2],
+    /// The player: x, z, torso yaw.
+    pub player: [f32; 3],
+    /// Live enemies (x, z).
+    pub enemies: Vec<[f32; 2]>,
+    /// Capture rings: centre x, z, radius, colour, progress.
+    pub zones: Vec<([f32; 2], f32, [f32; 3], f32)>,
+}
+
+/// Colour of a paper-doll box for what is left of its region.
+pub fn doll_rgb(left: f32) -> [f32; 3] {
+    if left <= 0.0 {
+        [0.30, 0.30, 0.34]
+    } else if left < 0.34 {
+        [1.0, 0.30, 0.25]
+    } else if left < 0.67 {
+        [1.0, 0.72, 0.20]
+    } else {
+        [0.35, 0.85, 0.50]
+    }
+}
+
+/// The paper doll's boxes as (region index, x, y, w, h) in a 60 x 96 cell, the same cell for any size.
+pub const DOLL_BOXES: [(usize, f32, f32, f32, f32); 6] = [(1, 22.0, 0.0, 16.0, 14.0), (0, 18.0, 17.0, 24.0, 32.0), (2, 4.0, 17.0, 11.0, 32.0), (3, 45.0, 17.0, 11.0, 32.0), (4, 16.0, 52.0, 12.0, 40.0), (5, 32.0, 52.0, 12.0, 40.0)];
 
 /// What the HUD needs each frame (screen-space points are `None` when behind the camera).
 /// Loot read-out: haul totals, pickup toasts (text, rarity, age in seconds) and the debug grant panel.
@@ -349,6 +380,8 @@ pub struct HudFrame {
     pub flat: Option<crate::flat::Flat>,
     /// Timed buffs running: (label, colour, seconds left).
     pub chips: Vec<(String, [f32; 3], f32)>,
+    /// The minimap, while fighting.
+    pub minimap: Option<Minimap>,
     /// The player is standing in a capture ring: (label, colour, progress 0..1).
     pub capture: Option<(String, [f32; 3], f32)>,
     /// The War Room, drawn over everything else in the garage.
@@ -577,6 +610,21 @@ impl Hud {
                 t.text(bx + 12.0, by + 6.0, 12.0, label, 1.0);
                 self.flush(gl, &t, [col[0], col[1], col[2], 0.98]);
             }
+            // Damage paper doll (left, middle): one box per region, green to red as it is shot away, grey when lost.
+            let (dx, dy, k) = (24.0, h * 0.5 - 40.0, 0.9);
+            for (i, bx, by, bw, bh) in DOLL_BOXES {
+                let c = doll_rgb(g.regions[i]);
+                let mut frame = Batch::new(w, h);
+                let (x0, y0, x1, y1) = (dx + bx * k, dy + by * k, dx + (bx + bw) * k, dy + (by + bh) * k);
+                for (a, b, c2, d) in [(x0, y0, x1, y0), (x0, y1, x1, y1), (x0, y0, x0, y1), (x1, y0, x1, y1)] {
+                    frame.line(a, b, c2, d, 1.0);
+                }
+                self.flush(gl, &frame, [c[0], c[1], c[2], 0.9]);
+                let mut fill = Batch::new(w, h);
+                let fh = (y1 - y0 - 3.0) * g.regions[i].clamp(0.0, 1.0);
+                fill.rect(x0 + 1.5, y1 - 1.5 - fh, x1 - x0 - 3.0, fh);
+                self.flush(gl, &fill, [c[0], c[1], c[2], 0.55]);
+            }
             // Wave number (top centre, large), enemies left under it with a small marker, score (top right).
             let digit_w = |h: f32, n: u32| -> f32 { n.to_string().len() as f32 * (h * 0.85) - h * 0.35 };
             let mut wave = Batch::new(w, h);
@@ -604,6 +652,40 @@ impl Hud {
             let sh = 16.0;
             sc.number(w - 24.0 - digit_w(sh, g.score), 20.0, sh, g.score as i32, 1.0);
             self.flush(gl, &sc, with(acc, 0.75));
+        }
+        if let (true, Some(m)) = (f.show_reticle, &f.minimap) {
+            // Minimap (top right, under the score): the table from above, north up.
+            let (sz, mx, my) = (150.0f32, w - 24.0 - 150.0, 48.0f32);
+            let (sx, sy) = (sz / (m.half[0] * 2.0).max(1.0), sz / (m.half[1] * 2.0).max(1.0));
+            let at = |x: f32, z: f32| (mx + sz * 0.5 + x * sx, my + sz * 0.5 + z * sy);
+            let mut back = Batch::new(w, h);
+            back.rect(mx, my, sz, sz);
+            self.flush(gl, &back, [0.04, 0.06, 0.12, 0.6]);
+            let mut frame = Batch::new(w, h);
+            for (a, b, c, d) in [(mx, my, mx + sz, my), (mx, my + sz, mx + sz, my + sz), (mx, my, mx, my + sz), (mx + sz, my, mx + sz, my + sz)] {
+                frame.line(a, b, c, d, 1.0);
+            }
+            self.flush(gl, &frame, with(acc, 0.7));
+            for (c, r, col, p) in &m.zones {
+                let (zx, zy) = at(c[0], c[1]);
+                let mut ring = Batch::new(w, h);
+                ring.ring(zx, zy, (r * sx).max(3.0), 1.5, 20);
+                self.flush(gl, &ring, [col[0], col[1], col[2], 0.55 + 0.4 * p]);
+            }
+            let mut dots = Batch::new(w, h);
+            for e in &m.enemies {
+                let (ex, ey) = at(e[0], e[1]);
+                if ex > mx && ex < mx + sz && ey > my && ey < my + sz {
+                    dots.rect(ex - 1.5, ey - 1.5, 3.0, 3.0);
+                }
+            }
+            self.flush(gl, &dots, [1.0, 0.35, 0.30, 0.9]);
+            let (px, py) = at(m.player[0], m.player[1]);
+            let (sn, cs) = m.player[2].sin_cos();
+            let mut me = Batch::new(w, h);
+            me.rect(px - 2.5, py - 2.5, 5.0, 5.0);
+            me.line(px, py, px + sn * 9.0, py - cs * 9.0, 1.5);
+            self.flush(gl, &me, [0.95, 0.95, 1.0, 0.95]);
         }
         if let (true, Some(fuel)) = (f.show_reticle, f.fuel) {
             // Jumpjet fuel: a hairline vertical bar beside the throttle gauge, turning red when nearly empty.
@@ -1052,6 +1134,18 @@ impl Hud {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_paper_doll_covers_every_region_once_and_colours_by_damage() {
+        let mut seen = [0; 6];
+        for (i, ..) in DOLL_BOXES {
+            seen[i] += 1;
+        }
+        assert_eq!(seen, [1; 6]);
+        assert!(doll_rgb(1.0)[1] > doll_rgb(1.0)[0], "whole is green");
+        assert!(doll_rgb(0.2)[0] > doll_rgb(0.2)[1], "nearly gone is red");
+        assert_eq!(doll_rgb(0.0), [0.30, 0.30, 0.34], "lost is grey");
+    }
 
     #[test]
     fn text_draws_every_letter_the_prompts_use_and_has_a_width() {

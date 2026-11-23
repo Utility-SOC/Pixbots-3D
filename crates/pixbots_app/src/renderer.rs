@@ -1727,12 +1727,22 @@ impl Renderer {
             garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_panel.borrow().clone() } else { None },
             flat: if matches!(view_mode, View::Garage { .. }) { self.flat.borrow().clone() } else { None },
             chips: snap.buffs.iter().map(|b| (b.kind.label().to_string(), zone_rgb(b.kind), b.left)).collect(),
+            minimap: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {
+                Some(crate::hud::Minimap {
+                    half: snap.extents,
+                    player: [m.pos[0], m.pos[2], m.torso_yaw],
+                    enemies: snap.mechs.iter().filter(|e| e.team != m.team && !e.dead).map(|e| [e.pos[0], e.pos[2]]).collect(),
+                    zones: snap.zones.iter().map(|z| (z.centre, z.radius, zone_rgb(z.buff), z.progress)).collect(),
+                })
+            } else {
+                None
+            },
             capture: snap.zones.iter().find(|z| (m.pos[0] - z.centre[0]).hypot(m.pos[2] - z.centre[1]) <= z.radius).map(|z| (format!("CAPTURING {}", z.buff.label()), zone_rgb(z.buff), z.progress)),
             warroom: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.warroom.borrow().clone() } else { None },
             note: self.note.borrow().clone(),
             garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_cursor.get() } else { None },
             game: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {
-                Some(GameHud { wave: snap.game.wave, enemies: snap.game.enemies_left, score: snap.game.score, integrity: m.integrity, rule: if snap.game.rule == pixbots_sim::TableRule::Plain { None } else { Some((snap.game.rule.name(), snap.game.rule.blurb())) } })
+                Some(GameHud { wave: snap.game.wave, enemies: snap.game.enemies_left, score: snap.game.score, integrity: m.integrity, regions: m.regions, rule: if snap.game.rule == pixbots_sim::TableRule::Plain { None } else { Some((snap.game.rule.name(), snap.game.rule.blurb())) } })
             } else {
                 None
             },
