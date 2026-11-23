@@ -202,6 +202,36 @@ impl Body {
         self.hp_max
     }
 
+    /// How much of each region is left (hit points as a fraction of the whole): torso (and pack), head, left arm, right arm, left leg, right leg.
+    /// A region the body does not have reads 1. For the damage paper doll.
+    pub fn regions(&self) -> [f32; 6] {
+        let (mut left, mut max) = ([0f32; 6], [0f32; 6]);
+        for c in &self.cubes {
+            let r = if c.head {
+                1
+            } else if c.arm == 1 {
+                2
+            } else if c.arm == 2 {
+                3
+            } else if c.group == GROUP_LEGS {
+                4 + (c.side.min(1) as usize)
+            } else {
+                0
+            };
+            max[r] += c.max_hp;
+            if c.alive {
+                left[r] += c.hp.max(0.0);
+            }
+        }
+        let mut out = [1.0f32; 6];
+        for i in 0..6 {
+            if max[i] > 0.0 {
+                out[i] = (left[i] / max[i]).clamp(0.0, 1.0);
+            }
+        }
+        out
+    }
+
     /// Remaining hit points as a fraction of the original total (the player's "core integrity" gauge).
     pub fn integrity(&self) -> f32 {
         if self.hp_max > 0.0 {

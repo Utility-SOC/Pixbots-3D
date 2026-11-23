@@ -145,6 +145,8 @@ pub struct MechState {
     pub dead: bool,
     /// Remaining hit points of the body as a fraction (1 = untouched).
     pub integrity: f32,
+    /// What is left of each region (torso, head, left arm, right arm, left leg, right leg), 0..1: the damage paper doll.
+    pub regions: [f32; 6],
     /// The legs were cut away: the body has dropped to the ground and crawls, but still aims and fires.
     pub toppled: bool,
     /// Jumpjets: vertical speed, fuel (0..1), thrusting this tick, and whether this bot has jumpjets at all.
@@ -221,6 +223,9 @@ pub struct Snapshot {
     pub drones: Vec<crate::drone::Drone>,
     /// Mortar shells in flight: where each lands and how far through its flight it is (0..1), for the ring that marks the spot.
     pub mortars: Vec<([f32; 3], f32)>,
+    /// Capture rings on the table and the buffs running (empty unless `World::set_zones_enabled(true)`).
+    pub zones: Vec<crate::zones::Zone>,
+    pub buffs: Vec<crate::zones::ActiveBuff>,
 }
 
 /// A drop lying on the table.
@@ -349,6 +354,8 @@ pub struct World {
     drones: Vec<crate::drone::Drone>,
     /// Mortar shells in the air (empty unless a Mythic mount fires them).
     mortars: Vec<crate::weapons::Mortar>,
+    zone_state: crate::zones::Zones,
+    zones_enabled: bool,
 }
 
 /// Weighted chase of `angle` toward `aim`: velocity-limited, acceleration-limited, braking early so it settles without overshoot.
@@ -380,10 +387,10 @@ impl World {
     pub fn with_layout(seed: u64, players: usize, layout: MapLayout) -> Self {
         let mut mechs = Vec::with_capacity(players);
         for i in 0..players {
-            mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, fuel: 1.0, jump_capable: true, ..Default::default() });
+            mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new() }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -418,7 +425,7 @@ impl World {
 
     /// Add another bot (an enemy, say) and return its index.
     pub fn add_bot(&mut self, team: u8, pos: [f32; 3], yaw: f32, spec: &BodySpec, muzzles: Vec<Muzzle>, mobility: Mobility, ai: Option<AiParams>, kind: u16) -> usize {
-        self.mechs.push(MechState { pos, leg_yaw: yaw, torso_yaw: yaw, aim_yaw: yaw, aim_range: 150.0, integrity: 1.0, fuel: 1.0, team, kind, ..Default::default() });
+        self.mechs.push(MechState { pos, leg_yaw: yaw, torso_yaw: yaw, aim_yaw: yaw, aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, team, kind, ..Default::default() });
         self.scored.push(false);
         self.mobility.push(mobility);
         self.fire_cd.push(0.0);
@@ -464,6 +471,13 @@ impl World {
         self.director.wave += 1;
         self.director.phase = Phase::Fighting;
         self.cat = None;
+        if self.director.wave <= 1 {
+            self.zone_state.buffs.clear(); // a new run starts without the last one's buffs
+        }
+        if self.zones_enabled {
+            let w = self.director.wave;
+            self.zone_state.place(&self.layout, self.rng.stream("zone"), w);
+        }
         if crate::cat::visits(self.cat_enabled, self.director.wave, self.difficulty, self.rng.stream("event")) {
             let r = self.rng.stream("event");
             let mut at = self.layout.random_spot(r);
@@ -1006,6 +1020,23 @@ impl World {
 
     /// Replace the terrain (a recipe's pieces). The pieces become the pristine set restored at every wave start.
     /// The terrain budget the swarm caps follow (build the pieces with `recipes::build_with` and the same budget). Set before the map is played.
+    /// Turn the capture rings on (the game does; the sim benchmarks and tests leave them off).
+    pub fn set_zones_enabled(&mut self, on: bool) {
+        self.zones_enabled = on;
+        if !on {
+            self.zone_state = crate::zones::Zones::default();
+        }
+    }
+
+    /// Begin the run at `wave` (the next wave started is `wave`): for tests and screenshots.
+    pub fn set_start_wave(&mut self, wave: u32) {
+        self.director.wave = wave.saturating_sub(1);
+    }
+
+    pub fn zones(&self) -> &crate::zones::Zones {
+        &self.zone_state
+    }
+
     pub fn set_terrain_budget(&mut self, b: crate::terrain::Budget) {
         self.terrain_budget = b;
     }
@@ -1322,6 +1353,7 @@ impl World {
         if self.terrain_active {
             self.step_terrain();
         }
+        self.step_zones();
         self.step_cat();
         self.tick += 1;
     }
@@ -1425,6 +1457,7 @@ impl World {
         if let Some(b) = &self.bodies[j] {
             let m = &mut self.mechs[j];
             m.integrity = b.integrity();
+            m.regions = b.regions();
             m.toppled = b.is_toppled();
             m.drop = b.drop_height();
             if b.is_dead() {
@@ -1778,7 +1811,33 @@ impl World {
 
     /// The wave's house rule as a damage multiplier for a shooter (by bot index).
     fn rule_mult(&self, owner: usize) -> f32 {
-        self.director.rule.damage_mult(self.mechs.get(owner).map_or(0, |m| m.team))
+        let buff = if owner == 0 { self.zone_state.weapons_mult() } else { 1.0 };
+        self.director.rule.damage_mult(self.mechs.get(owner).map_or(0, |m| m.team)) * buff
+    }
+
+    /// What a bot takes of the damage that reaches it: the player with an armour buff takes less.
+    fn armor_for(&self, j: usize) -> f32 {
+        if j == 0 { self.zone_state.damage_taken_mult() } else { 1.0 }
+    }
+
+    /// Capture rings and their buffs, one tick: progress, grants, expiry, and the regeneration buff mending the player's body.
+    fn step_zones(&mut self) {
+        if self.zone_state.is_empty() {
+            return;
+        }
+        if self.director.phase != Phase::Fighting {
+            self.zone_state.zones.clear(); // the rings go when the wave does; the buffs keep running out
+        }
+        let alive = !self.mechs[0].dead;
+        let at = alive.then_some(self.mechs[0].pos);
+        self.zone_state.step(at, DT);
+        let regen = self.zone_state.regen_per_second();
+        if regen > 0.0 && alive {
+            if let Some(b) = self.bodies[0].as_mut() {
+                let amount = b.max_hp() * regen * DT;
+                b.heal(amount);
+            }
+        }
     }
 
     /// A projectile arrives (on a bot's cube, on the environment, or spent in the air). `dmg` is the damage the shot carries (0 = the classic
@@ -1797,7 +1856,8 @@ impl World {
                     let base = if dmg > 0.0 { dmg } else { self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage) };
                     let damage = base * self.rule_mult(owner);
                     self.note_damage(owner, j, style, damage);
-                    let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, damage)).unwrap_or_default();
+                    let armor = self.armor_for(j);
+                    let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, damage * armor)).unwrap_or_default();
                     self.after_damage(j, pos, dm, true);
                 }
                 None => self.impacts.push(pos),
@@ -1858,6 +1918,7 @@ impl World {
                 if let Some(b) = self.bodies[0].as_mut() {
                     b.heal(act.heal);
                     self.mechs[0].integrity = b.integrity();
+                    self.mechs[0].regions = b.regions();
                 }
             }
         }
@@ -1961,7 +2022,8 @@ impl World {
                 continue;
             }
             self.note_damage(owner, j, style, dmg);
-            let dm = self.bodies[j].as_mut().map(|b| b.damage(idx, dmg)).unwrap_or_default();
+            let armor = self.armor_for(j);
+            let dm = self.bodies[j].as_mut().map(|b| b.damage(idx, dmg * armor)).unwrap_or_default();
             self.after_damage(j, at, dm, false);
         }
     }
@@ -1997,7 +2059,8 @@ impl World {
                         let base = if f.dmg > 0.0 { f.dmg } else { WeaponKind::Vortex.stats().damage };
                         let dmg = base * (0.5 + 0.5 * fall) * self.rule_mult(f.owner as usize);
                         self.note_damage(f.owner as usize, j, classic_style(WeaponKind::Vortex), dmg);
-                        let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, dmg)).unwrap_or_default();
+                        let armor = self.armor_for(j);
+                        let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, dmg * armor)).unwrap_or_default();
                         self.after_damage(j, at, dm, true);
                     }
                 }
@@ -2019,6 +2082,11 @@ impl World {
             mob.speed *= TOPPLED_SPEED;
             mob.accel *= TOPPLED_ACCEL;
             mob.turn *= TOPPLED_TURN;
+        }
+        if i == 0 {
+            let k = self.zone_state.speed_mult();
+            mob.speed *= k;
+            mob.accel *= k;
         }
         self.fire_held[i] = c.buttons & BTN_FIRE_1 != 0;
         let m = &mut self.mechs[i];
@@ -2123,7 +2191,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -2181,6 +2249,7 @@ impl World {
         h.u32(self.director.phase as u32);
         h.u32(self.director.rule as u32);
         self.terrain.hash_into(&mut h);
+        self.zone_state.hash_into(&mut h);
         if self.terrain_budget != crate::terrain::Budget::default() {
             h.f32(self.terrain_budget.scale); // only when set: the default hash is unchanged
         }
@@ -4300,6 +4369,40 @@ mod collision_tests {
         }
         let d = (w.mechs()[0].pos[0] - w.mechs()[e].pos[0]).hypot(w.mechs()[0].pos[2] - w.mechs()[e].pos[2]);
         assert!(d >= 2.0 * MECH_RADIUS - 0.05, "kept apart: {d}");
+    }
+
+    #[test]
+    fn capture_rings_come_with_wave_two_grant_buffs_that_act_and_leave_the_default_hash_alone() {
+        use crate::zones::{ActiveBuff, BuffKind};
+        let mut off = World::new(1, 7);
+        let mut on = World::new(1, 7);
+        on.set_zones_enabled(true);
+        for _ in 0..30 {
+            off.tick(&[]);
+            on.tick(&[]);
+        }
+        assert_eq!(off.state_hash(), on.state_hash(), "enabled but empty: the hash is the same");
+        // wave 1 has no ring, wave 2 has one
+        let confirm = [PlayerCommand { player: 0, seq: 1, buttons: BTN_CONFIRM, ..Default::default() }];
+        on.tick(&confirm);
+        assert!(on.zones().zones.is_empty());
+        on.director.phase = Phase::Cleared;
+        on.tick(&[]);
+        on.tick(&confirm);
+        assert_eq!(on.director.wave, 2);
+        assert_eq!(on.zones().zones.len(), 1, "one ring at wave 2");
+        assert!(on.snapshot().zones.len() == 1);
+        assert_ne!(off.state_hash(), on.state_hash());
+        // the buffs act
+        on.zone_state.zones.clear();
+        on.zone_state.buffs = vec![ActiveBuff { kind: BuffKind::Armor, left: 30.0 }, ActiveBuff { kind: BuffKind::Weapons, left: 30.0 }];
+        assert!((on.armor_for(0) - 0.9).abs() < 1e-6 && on.armor_for(1) == 1.0);
+        assert!(on.rule_mult(0) > on.rule_mult(1) * 1.1);
+        // a ring does not outlive its wave; a buff does, until it runs out
+        on.director.phase = Phase::Cleared;
+        on.zone_state.zones.push(crate::zones::Zone { centre: [0.0, 0.0], radius: 10.0, buff: BuffKind::Speed, progress: 0.0 });
+        on.tick(&[]);
+        assert!(on.zones().zones.is_empty() && !on.zones().buffs.is_empty());
     }
 
     #[test]
