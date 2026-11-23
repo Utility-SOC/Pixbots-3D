@@ -43,6 +43,12 @@ pub enum GarageAction {
     Rebuild,
     /// The same for every part of the bot at once.
     RebuildAll,
+    /// Step the energy view forward one move of the packets (the part under the cursor, or the torso): the first press starts the replay.
+    ScrubNext,
+    /// Step it back one move.
+    ScrubPrev,
+    /// Leave the replay and go back to the whole-run view.
+    ScrubOff,
     /// Open the Drone Bay under the cursor's own hex field for editing, or close it again and write it back to the bay.
     Drone,
 }
@@ -77,6 +83,9 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
         KeyCode::KeyJ => GarageAction::AutoFillAll,
         KeyCode::KeyG => GarageAction::Rebuild,
         KeyCode::KeyH => GarageAction::RebuildAll,
+        KeyCode::Period => GarageAction::ScrubNext,
+        KeyCode::Comma => GarageAction::ScrubPrev,
+        KeyCode::Slash => GarageAction::ScrubOff,
         _ => return None,
     })
 }
@@ -101,6 +110,13 @@ const RARITY: [&str; 5] = ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"];
 /// A hex of a part: where a click or a script line points.
 pub type Target = (BodySlot, (i32, i32));
 
+/// A replay of one part's run: where every packet was at the start of each step.
+struct Scrub {
+    slot: BodySlot,
+    step: usize,
+    trace: Vec<Vec<pixbots_build::flow::TracePoint>>,
+}
+
 pub struct Session {
     pub editor: Editor,
     pub inv_sel: usize,
@@ -117,6 +133,8 @@ pub struct Session {
     pub show_shots: bool,
     /// While a Drone Bay's own field is open, the bot's editor waits here (and `editor` holds the drone's field as a one-part build).
     parent: Option<(Editor, Target)>,
+    /// The energy replay: one part's packets, step by step.
+    scrub: Option<Scrub>,
     /// The last tooltip delta worked out (key, text): the hover shows it every frame, the simulator runs only when something changed.
     delta_cache: std::cell::RefCell<Option<((Target, usize, u64, u64, usize), Option<String>)>>,
 }
@@ -132,7 +150,7 @@ impl Session {
     pub fn new(build: Build) -> Self {
         let editor = Editor::new(build);
         let flow = editor.flow();
-        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None, delta_cache: std::cell::RefCell::new(None) }
+        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None, scrub: None, delta_cache: std::cell::RefCell::new(None) }
     }
 
     /// Auto-fill one part (`slot`) or every part (`None`) from the haul: the tiles that were needed leave the haul, the edit is one undo step per part.
@@ -174,6 +192,29 @@ impl Session {
         self.inv_sel = self.inv_sel.min(inventory(haul).len().saturating_sub(1));
         self.edited();
         self.say(format!("auto-filled: {n} tiles, {:.0} to {:.0}", before, after));
+    }
+
+    /// Move the replay one step (`dir` 1 or -1), starting it on the part `slot` (default: the torso) if it is not running.
+    fn scrub(&mut self, slot: Option<BodySlot>, dir: i32) {
+        if self.scrub.is_none() {
+            let slot = slot.unwrap_or(BodySlot::Torso);
+            let Some(part) = self.editor.build.part(slot) else { return self.say("no such part") };
+            let incoming = if slot == BodySlot::Torso { Vec::new() } else { pixbots_build::autofill::incoming_for(&self.flow, slot) };
+            let trace = pixbots_build::flow::trace_part(part, incoming);
+            if trace.is_empty() {
+                return self.say("nothing moves in that part");
+            }
+            self.scrub = Some(Scrub { slot, step: 0, trace });
+            self.show_flow = true;
+        } else if let Some(sc) = self.scrub.as_mut() {
+            let last = sc.trace.len() - 1;
+            sc.step = (sc.step as i32 + dir).clamp(0, last as i32) as usize;
+        }
+        if let Some(sc) = &self.scrub {
+            let n = sc.trace[sc.step].len();
+            let e: f64 = sc.trace[sc.step].iter().map(|p| p.magnitude).sum();
+            self.message = Some((format!("{:?} step {}/{}: {} packet{} {:.0}", sc.slot, sc.step + 1, sc.trace.len(), n, if n == 1 { "" } else { "s" }, e).to_lowercase(), 0.0));
+        }
     }
 
     /// Rebuild the routes of one part (or the whole bot) from scratch: the routing pieces are lifted and laid again; one undo step, and the haul follows.
@@ -234,6 +275,7 @@ impl Session {
     }
 
     fn edited(&mut self) {
+        self.scrub = None; // a replay of the old layout would lie
         self.changed = true;
         self.unsaved = true;
         self.flow = self.editor.flow();
@@ -325,6 +367,9 @@ impl Session {
             GarageAction::AutoFillAll => self.auto_fill(None, haul),
             GarageAction::Rebuild => self.rebuild(target.map(|t| t.0), haul),
             GarageAction::RebuildAll => self.rebuild(None, haul),
+            GarageAction::ScrubNext => self.scrub(target.map(|t| t.0), 1),
+            GarageAction::ScrubPrev => self.scrub(target.map(|t| t.0), -1),
+            GarageAction::ScrubOff => self.scrub = None,
             GarageAction::Kit | GarageAction::KitAll | GarageAction::Paint(_) | GarageAction::QuickPaint => {} // the app handles these (it owns the kit choice and the wallet)
             GarageAction::Place => {
                 let Some(t) = target else { return self.say("point at a hex") };
@@ -407,6 +452,18 @@ impl Session {
                     return None;
                 }
                 let info = c.info.as_ref()?;
+                if let Some(sc) = &self.scrub {
+                    if info.slot != sc.slot {
+                        return Some([0.18, 0.19, 0.23]);
+                    }
+                    // now: bright in the packet's element; already crossed: dim in it; not yet reached: dark
+                    if let Some(p) = sc.trace[sc.step].iter().find(|p| p.coord == info.hex) {
+                        let e = element_rgb(p.dominant);
+                        return Some([e[0].max(0.5), e[1].max(0.5), e[2].max(0.5)]);
+                    }
+                    let crossed = sc.trace[..sc.step].iter().any(|st| st.iter().any(|p| p.coord == info.hex));
+                    return Some(if crossed { [0.38, 0.40, 0.46] } else { [0.20, 0.21, 0.26] });
+                }
                 let max = self.flow.part(info.slot).map_or(0.0, |p| p.cells.iter().map(|x| x.energy).fold(0.0, f64::max)).max(1.0);
                 let cell = self.flow.part(info.slot).and_then(|p| p.cell(info.hex));
                 // a reactor is where the energy starts: it is not "entered" by packets, so light it as the source
@@ -474,6 +531,7 @@ impl Session {
                 "U AUTO-FILL THIS PART  J AUTO-FILL ALL".into(),
                 "N MOUNT PATTERN (MYTHIC)  M AIM OFFSET".into(),
                 "G REBUILD ROUTES  H REBUILD ALL".into(),
+                ", . STEP THE ENERGY  / BACK TO ALL".into(),
             ],
             message: self.message.as_ref().map(|(m, _)| m.to_uppercase()),
             unsaved: self.unsaved,
@@ -554,6 +612,10 @@ impl Session {
         }
         if !cfg.is_empty() {
             parts.push(cfg.join("  "));
+        }
+        if let Some(sc) = self.scrub.as_ref().filter(|sc| sc.slot == t.0) {
+            let n = sc.trace[..=sc.step].iter().flat_map(|st| st.iter()).filter(|p| p.coord == t.1).count();
+            parts.push(format!("REPLAY STEP {} OF {}: ENTERED OR LEFT {} TIME{} SO FAR", sc.step + 1, sc.trace.len(), n, if n == 1 { "" } else { "S" }));
         }
         if let Some(d) = self.delta_text(t, haul) {
             parts.push(d);
@@ -694,6 +756,14 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
             "autofillall" => Step::Act(GarageAction::AutoFillAll, None),
             "rebuild" => Step::Act(GarageAction::Rebuild, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
             "rebuildall" => Step::Act(GarageAction::RebuildAll, None),
+            "scrub" => {
+                let act = match w.get(1) {
+                    Some(&"back") => GarageAction::ScrubPrev,
+                    Some(&"off") => GarageAction::ScrubOff,
+                    _ => GarageAction::ScrubNext,
+                };
+                Step::Act(act, w.get(2).map(|n| target_slot_only(n)).transpose()?)
+            }
             "drone" => Step::Act(GarageAction::Drone, if w.len() > 1 { Some(target(1)?) } else { None }),
             "flow" => Step::FlowOn(w.get(1) != Some(&"off")),
             other => return Err(format!("unknown garage step '{other}'")),
@@ -938,5 +1008,46 @@ mod tests {
         assert!(lift.contains("LIFTING IT OFF: AMPLIFIER") && lift.contains('-'), "{lift}");
         assert!(!s.describe((BodySlot::Torso, (-3, 0)), &haul).unwrap().1.contains("LIFTING"), "a fixed tile cannot be lifted");
         assert!(s.describe((BodySlot::Torso, (0, 1)), &Haul::default()).is_none(), "nothing selected, nothing to say");
+    }
+
+    #[test]
+    fn the_replay_steps_the_packets_forward_and_back_lights_where_they_are_and_ends_on_an_edit() {
+        let mut core = Tile::fresh("Core Reactor", 2);
+        core.coord = HexCoord::new(-3, 0);
+        core.faces = vec![0];
+        core.is_fixed = true;
+        let mut mount = Tile::fresh("Weapon Mount", 1);
+        mount.coord = HexCoord::new(3, 0);
+        let hexes: Vec<HexCoord> = (-3..=3).flat_map(|q| (-3..=3).map(move |r| HexCoord::new(q, r))).filter(|h| (h.q + h.r).abs() <= 3).collect();
+        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount] };
+        let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
+        let mut haul = Haul::default();
+        let roll = pixbots_build::build_roll(&s.editor.build, &pixbots_build::Chassis::standard());
+        let lit = |s: &Session, hex: (i32, i32)| {
+            let i = roll.cells.iter().position(|c| c.info.as_ref().is_some_and(|x| x.slot == BodySlot::Torso && x.hex == hex)).unwrap();
+            s.tints(&roll)[i].unwrap()
+        };
+        s.apply(GarageAction::ScrubNext, None, &mut haul);
+        assert!(s.scrub.is_some() && s.scrub.as_ref().unwrap().step == 0);
+        s.apply(GarageAction::ScrubNext, None, &mut haul);
+        s.apply(GarageAction::ScrubNext, None, &mut haul);
+        assert_eq!(s.scrub.as_ref().unwrap().step, 2);
+        let (here, behind, ahead) = (lit(&s, (-1, 0)), lit(&s, (-3, 0)), lit(&s, (3, 0)));
+        assert!(here[0] >= 0.5 && behind[0] < here[0] && ahead[0] < behind[0].max(0.3), "now {here:?}, crossed {behind:?}, ahead {ahead:?}");
+        s.apply(GarageAction::ScrubPrev, None, &mut haul);
+        assert_eq!(s.scrub.as_ref().unwrap().step, 1);
+        let (_, d) = s.describe((BodySlot::Torso, (3, 0)), &haul).unwrap_or_default();
+        assert!(d.contains("REPLAY STEP 2"), "{d}");
+        for _ in 0..200 {
+            s.apply(GarageAction::ScrubPrev, None, &mut haul);
+        }
+        assert_eq!(s.scrub.as_ref().unwrap().step, 0, "clamped at the start");
+        s.apply(GarageAction::ScrubOff, None, &mut haul);
+        assert!(s.scrub.is_none());
+        s.apply(GarageAction::ScrubNext, None, &mut haul);
+        haul.give(LootTile::new("Amplifier", 1));
+        s.select(&haul, "Amplifier", 1);
+        s.apply(GarageAction::Place, Some((BodySlot::Torso, (0, 0))), &mut haul);
+        assert!(s.scrub.is_none(), "an edit ends the replay");
     }
 }
