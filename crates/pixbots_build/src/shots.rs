@@ -20,7 +20,8 @@ use pixbots_sim::{MountSpec, WeaponKind, SYNERGIES};
 
 /// Damage per unit of energy: a common 21-energy torso mount makes a 64-damage full shot, and a weak shot of 22, the old enemy shot.
 pub const DAMAGE_PER_ENERGY: f64 = 3.0;
-pub const MAX_SHOT_DAMAGE: f64 = 1500.0;
+/// Raised from 1500: shields and powered armour will soak shots, so long amplifier routes must keep paying. Past `MAX_INTERVAL` damage per second grows linearly.
+pub const MAX_SHOT_DAMAGE: f64 = 50_000.0;
 /// A fire or explosion shot at least this big goes out as the nuclear warhead.
 pub const NUKE_DAMAGE: f64 = 900.0;
 /// Seconds between shots of a mount whose full shot is `REFERENCE_DAMAGE`, and how the interval grows with damage.
@@ -202,14 +203,14 @@ mod tests {
     /// `--build mythic`: every tile Mythic (rarity 4), a mythic weapon mount in the left arm, a missile rack in the right, a backpack Microcore feeding three more
     /// missile racks. Every shot is at the damage cap, nothing loops, and the backpack racks throw the nuclear warhead (fire above the nuke threshold).
     #[test]
-    fn the_mythic_test_build_fires_five_capped_shots_and_three_nuclear_missiles() {
+    fn the_mythic_test_build_fires_five_huge_shots_and_three_nuclear_missiles() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/mythic.json");
         let b = crate::load_build(path).expect("the mythic build loads");
         let f = flow::simulate_build(&b);
         assert!(f.warnings().is_empty(), "{:?}", f.warnings());
         let m = mount_specs(&b, &Chassis::standard(), &f);
         assert_eq!(m.len(), 5, "a mount, a rack in the arm, three racks on the back");
-        assert!(m.iter().all(|s| (s.damage - MAX_SHOT_DAMAGE as f32).abs() < 1e-3), "all at the cap");
+        assert!(m.iter().all(|s| s.damage > 1500.0 && s.damage <= MAX_SHOT_DAMAGE as f32), "all well past the old 1500 cap: {:?}", m.iter().map(|s| s.damage).collect::<Vec<_>>());
         assert_eq!(m.iter().filter(|s| s.kind == WeaponKind::Nuclear).count(), 3);
         assert!(b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| !is_link_tile(t)).all(|t| t.rarity == 4), "every tile is Mythic");
     }
