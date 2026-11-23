@@ -4,7 +4,7 @@
 use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
 use crate::terrain::{Class as TerrainClass, NavField, NavGrid, Piece, Terrain, SWARM_KIND};
 use crate::loot::{Drop as LootDrop, LootState, LootTile};
-use crate::game::{Difficulty, award_kill, award_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
+use crate::game::{REBOOT_TICKS, Difficulty, award_kill, award_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
 use crate::ai::{command_for, AiParams};
 use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO, SEG_FIXED};
 const MORTAR_SPEED: f32 = 90.0;
@@ -356,6 +356,12 @@ pub struct World {
     mortars: Vec<crate::weapons::Mortar>,
     zone_state: crate::zones::Zones,
     zones_enabled: bool,
+    /// Lives: off in the sim benches and tests (a dead core ends the run), on in the game.
+    lives_enabled: bool,
+    lives_left: u32,
+    /// Ticks until the core reboots (0 = not rebooting), and where the bot respawns.
+    reboot: u32,
+    spawn: [f32; 3],
 }
 
 /// Weighted chase of `angle` toward `aim`: velocity-limited, acceleration-limited, braking early so it settles without overshoot.
@@ -390,7 +396,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -471,6 +477,11 @@ impl World {
         self.director.wave += 1;
         self.director.phase = Phase::Fighting;
         self.cat = None;
+        if self.director.wave <= 1 {
+            self.spawn = self.mechs[0].pos;
+            self.lives_left = if self.lives_enabled { self.difficulty.lives() + 1 } else { 0 };
+        }
+        self.reboot = 0;
         if self.director.wave <= 1 {
             self.zone_state.buffs.clear(); // a new run starts without the last one's buffs
         }
@@ -1021,6 +1032,12 @@ impl World {
     /// Replace the terrain (a recipe's pieces). The pieces become the pristine set restored at every wave start.
     /// The terrain budget the swarm caps follow (build the pieces with `recipes::build_with` and the same budget). Set before the map is played.
     /// Turn the capture rings on (the game does; the sim benchmarks and tests leave them off).
+    /// Turn lives on (the game does): the difficulty's extra lives plus one, then the core reboots at the spawn point.
+    pub fn set_lives_enabled(&mut self, on: bool) {
+        self.lives_enabled = on;
+        self.lives_left = if on { self.difficulty.lives() + 1 } else { 0 };
+    }
+
     pub fn set_zones_enabled(&mut self, on: bool) {
         self.zones_enabled = on;
         if !on {
@@ -1195,6 +1212,29 @@ impl World {
         self.loot.garage_wave = self.director.wave;
     }
 
+    /// The core comes back at the spawn point with the body repaired; the wave carries on.
+    fn reboot_player(&mut self) {
+        if let Some(b) = self.bodies[0].as_mut() {
+            b.repair();
+        }
+        let spawn = self.spawn;
+        self.shots.retain(|s| s.owner == 0); // enemy shots already in the air do not greet the new core
+        let p = &mut self.mechs[0];
+        p.pos = spawn;
+        p.vel = [0.0, 0.0];
+        p.vel_y = 0.0;
+        p.dead = false;
+        p.toppled = false;
+        p.drop = 0.0;
+        p.integrity = 1.0;
+        p.fuel = 1.0;
+        p.revision += 1;
+        let at = p.pos;
+        for d in self.drones.iter_mut() {
+            d.restore(at);
+        }
+    }
+
     fn update_director(&mut self, confirm_pressed: bool) {
         match self.director.phase {
             Phase::Ready | Phase::Cleared => {
@@ -1231,7 +1271,17 @@ impl World {
                         }
                     }
                 }
-                if self.mechs[0].dead {
+                if self.reboot > 0 {
+                    self.reboot -= 1;
+                    if self.reboot == 0 {
+                        self.reboot_player();
+                    }
+                } else if self.mechs[0].dead && self.lives_enabled && self.lives_left > 1 {
+                    self.lives_left -= 1;
+                    self.reboot = REBOOT_TICKS;
+                    self.tel.died = true;
+                } else if self.mechs[0].dead {
+                    self.lives_left = 0;
                     self.director.phase = Phase::GameOver;
                     self.tel.died = true;
                     self.tel.ticks = self.tick - self.tel_start;
@@ -2191,7 +2241,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, lives: self.lives_left, reboot: self.reboot }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -3116,6 +3166,35 @@ mod tests {
             (w.pickups.clone(), w.state_hash())
         };
         assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn a_destroyed_core_reboots_at_the_spawn_until_the_lives_run_out() {
+        let mut w = game_world();
+        w.set_lives_enabled(true);
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        assert_eq!(w.snapshot().game.lives, 3, "Medium: three lives");
+        let spawn = w.mechs[0].pos;
+        let mut idle = |w: &mut World, n: u32| {
+            for _ in 0..n {
+                seq += 1;
+                w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+            }
+        };
+        for life in (1..=2u32).rev() {
+            w.mechs[0].pos = [50.0, 0.0, 50.0];
+            w.mechs[0].dead = true;
+            idle(&mut w, 1);
+            let g = w.snapshot().game;
+            assert_eq!((g.phase, g.lives, g.reboot > 0), (Phase::Fighting, life, true), "a life is spent and the core reboots");
+            idle(&mut w, REBOOT_TICKS);
+            assert!(!w.mechs[0].dead, "the core is back");
+            assert!((w.mechs[0].pos[0] - spawn[0]).abs() < 5.0 && (w.mechs[0].pos[2] - spawn[2]).abs() < 5.0, "at the spawn point");
+        }
+        w.mechs[0].dead = true;
+        idle(&mut w, 1);
+        assert_eq!(w.snapshot().game.phase, Phase::GameOver, "the last life ends the run");
     }
 
     #[test]

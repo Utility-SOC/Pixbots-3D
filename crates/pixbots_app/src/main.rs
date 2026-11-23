@@ -352,6 +352,7 @@ fn sim_bench(players: usize, ticks: u32, wave: bool) {
     let mut world = World::new(7, players);
     if wave {
         world.set_zones_enabled(true);
+        world.set_lives_enabled(true);
         world.set_start_wave(10);
     }
     let mut cmds: Vec<PlayerCommand> = Vec::with_capacity(players);
@@ -740,6 +741,7 @@ impl App {
             w.set_difficulty(start_diff, start_hp_cap);
             w.set_cat_enabled(cat_enabled);
             w.set_zones_enabled(!no_zones);
+            w.set_lives_enabled(true);
             if start_wave > 1 {
                 w.set_start_wave(start_wave);
             }

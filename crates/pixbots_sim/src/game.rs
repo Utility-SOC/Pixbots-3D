@@ -216,7 +216,13 @@ pub struct GameView {
     pub enemies_left: u32,
     pub kills: u32,
     pub rule: TableRule,
+    /// Lives left including the one in play (0 when lives are off), and ticks until the core reboots (0 = running).
+    pub lives: u32,
+    pub reboot: u32,
 }
+
+/// Ticks a destroyed core takes to reboot (3 s).
+pub const REBOOT_TICKS: u32 = 180;
 
 pub fn award_kill(score: u32, wave: u32) -> u32 {
     score + SCORE_PER_KILL * wave.max(1)
