@@ -25,6 +25,7 @@ pub mod rng;
 pub mod transport;
 pub mod weapons;
 pub mod world;
+pub mod zones;
 
 pub use ai::AiParams;
 pub use game::{enemies_in_wave, Difficulty, TableRule, Director, EnemyTemplate, GameView, Phase, MAX_ENEMIES};

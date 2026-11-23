@@ -3,5 +3,9 @@
   "sim_bench_64": {
     "tick_mean_ms": 0.04112,
     "state_hash": "9d0b1a6bfe5fcda5"
+  },
+  "sim_bench_wave": {
+    "tick_mean_ms": 0.0315,
+    "state_hash": "69d775e3123886a7"
   }
 }

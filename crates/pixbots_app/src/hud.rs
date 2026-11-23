@@ -347,6 +347,10 @@ pub struct HudFrame {
     pub garage_panel: Option<crate::garage::Panel>,
     /// The flat garage screen: tabs, the part's hex grid, the action bar.
     pub flat: Option<crate::flat::Flat>,
+    /// Timed buffs running: (label, colour, seconds left).
+    pub chips: Vec<(String, [f32; 3], f32)>,
+    /// The player is standing in a capture ring: (label, colour, progress 0..1).
+    pub capture: Option<(String, [f32; 3], f32)>,
     /// The War Room, drawn over everything else in the garage.
     pub warroom: Option<crate::warroom::WarRoomHud>,
     pub garage_cross: Option<[f32; 2]>,
@@ -545,6 +549,34 @@ impl Hud {
             let mut fill = Batch::new(w, h);
             fill.rect(bx + 2.0, by + 2.0, (bw - 4.0) * g.integrity.clamp(0.0, 1.0), bh - 4.0);
             self.flush(gl, &fill, if g.integrity < 0.35 { [1.0, 0.30, 0.25, 0.85] } else { with(acc, 0.5) });
+            // buff chips (top left, under the integrity bar) and the capture readout while standing in a ring
+            let mut cy = 46.0;
+            for (label, col, left) in &f.chips {
+                let text = format!("{label}  {:.0}S", left.ceil());
+                let tw = Batch::text_width(&text, 11.0) + 20.0;
+                let mut back = Batch::new(w, h);
+                back.rect(24.0, cy, tw, 22.0);
+                self.flush(gl, &back, [0.05, 0.07, 0.14, 0.82]);
+                let mut bar = Batch::new(w, h);
+                bar.rect(24.0, cy + 19.0, tw * (left / pixbots_sim::zones::BUFF_SECONDS).clamp(0.0, 1.0), 3.0);
+                self.flush(gl, &bar, [col[0], col[1], col[2], 0.95]);
+                let mut t = Batch::new(w, h);
+                t.text(34.0, cy + 5.0, 11.0, &text, 1.0);
+                self.flush(gl, &t, [col[0], col[1], col[2], 0.98]);
+                cy += 28.0;
+            }
+            if let Some((label, col, p)) = &f.capture {
+                let (bw, bx, by) = (320.0, w * 0.5 - 160.0, h - 120.0);
+                let mut back = Batch::new(w, h);
+                back.rect(bx, by, bw, 34.0);
+                self.flush(gl, &back, [0.05, 0.07, 0.14, 0.85]);
+                let mut fill = Batch::new(w, h);
+                fill.rect(bx + 3.0, by + 24.0, (bw - 6.0) * p.clamp(0.0, 1.0), 7.0);
+                self.flush(gl, &fill, [col[0], col[1], col[2], 0.95]);
+                let mut t = Batch::new(w, h);
+                t.text(bx + 12.0, by + 6.0, 12.0, label, 1.0);
+                self.flush(gl, &t, [col[0], col[1], col[2], 0.98]);
+            }
             // Wave number (top centre, large), enemies left under it with a small marker, score (top right).
             let digit_w = |h: f32, n: u32| -> f32 { n.to_string().len() as f32 * (h * 0.85) - h * 0.35 };
             let mut wave = Batch::new(w, h);
