@@ -157,6 +157,9 @@ echo "$r" | grep -q "drone field open" && echo "$r" | grep "\[shot\]" | tail -1 
 # auto-fill: with the starter's amplifiers lifted, U/J lays reflectors and amplifiers from the haul and the weapons make more
 r=$(PIXBOTS3D_DATA=/tmp/validate_af timeout 100 target/release/pixbots --garage-script "remove torso 1 0; remove torso -1 0; remove larm -1 0; remove larm -2 0; remove larm -3 0; grant Amplifier 1 40; grant Reflector 0 8; autofillall; flow on" --garage-u 1 --garage-cursor 0,-202 --warmup 20 --shot /tmp/validate_shots/autofill.ppm --seconds 2 --mute 2>&1)
 echo "$r" | grep -q "auto-filled: [0-9]* tiles" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "auto-fill lays routes from the haul ($(echo "$r" | grep -o 'auto-filled: [^,]*, [0-9]* to [0-9]*'))" || bad "auto-fill ($(echo "$r" | grep -i "garage\]" | tail -2))"
+# rebuild (H): lifts the routing pieces and lays them again from scratch with the haul; never worse
+r=$(PIXBOTS3D_DATA=/tmp/validate_rb timeout 100 target/release/pixbots --garage-script "grant Amplifier 1 40; grant Reflector 0 8; rebuildall; flow on" --garage-u 1 --garage-cursor 0,-202 --warmup 20 --shot /tmp/validate_shots/rebuild.ppm --seconds 2 --mute 2>&1)
+echo "$r" | grep -q "rebuilt [0-9]* part" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "rebuild routes the bot from scratch ($(echo "$r" | grep -o 'rebuilt [^,]*: [0-9]* to [0-9]*'))" || bad "rebuild ($(echo "$r" | grep -i "garage\]" | tail -2))"
 r=$(timeout 60 target/release/pixbots --seconds 2 --warmup 10 --mute 2>&1)
 echo "$r" | grep -q "Drone Bay tiles" && bad "the starter build should fly no drones" || ok "no bay, no drone"
 step "13 shop shelves (one bay per maker, stock level you can see, the rep scene follows the bay)"
