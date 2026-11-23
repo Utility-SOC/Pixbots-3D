@@ -45,6 +45,9 @@ pub fn to_json(b: &Build) -> String {
                         "Filter" => {
                             o.insert("allowed_synergy".into(), json!(s));
                         }
+                        "Drone Bay" => {
+                            o.insert("visual_class".into(), json!(s));
+                        }
                         _ => {}
                     }
                 }
