@@ -1331,7 +1331,9 @@ impl Renderer {
             // Pillars: scale references and the shot-blocking obstacles (layout shared with the sim); distance-culled.
             let cull2 = (VIEW_DISTANCE + 20.0) * (VIEW_DISTANCE + 20.0);
             let terrain_mode = snap.terrain.iter().any(|p| p.art != 0);
-            if terrain_mode {
+            // With the garage laid out the scenery is left out: a bot dead against a building still shows every plate (the camera is above the bot, so a wall or a tower would hide the parts).
+            let bare = garage && bots.iter().any(|b| b.is_player && b.roll > 0.6);
+            if terrain_mode && !bare {
                 if let Some((_, Some(mesh))) = self.terrain_mesh.borrow().as_ref() {
                     gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
                     gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
@@ -1341,7 +1343,7 @@ impl Renderer {
                     gl.bind_vertex_array(Some(self.vao));
                 }
             }
-            for p in self.pillars.borrow().iter().filter(|_| !theme.restyles_pillars() && !terrain_mode) {
+            for p in self.pillars.borrow().iter().filter(|_| !theme.restyles_pillars() && !terrain_mode && !bare) {
                 let (dx, dz) = (p.center[0] - eye.x, p.center[2] - eye.z);
                 if dx * dx + dz * dz > cull2 {
                     continue;
@@ -1351,7 +1353,7 @@ impl Renderer {
             }
 
             // Themed pillars and set dressing, and the room: static vertex-colour meshes, one draw call each.
-            if let Some(sc) = self.scenery.borrow().as_ref() {
+            if let Some(sc) = self.scenery.borrow().as_ref().filter(|_| !bare) {
                 for mesh in [sc.dressing.as_ref(), sc.room.as_ref()].into_iter().flatten() {
                     gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
                     gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
