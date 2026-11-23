@@ -24,7 +24,7 @@ Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (
 - [ ] **Varied part grids as bot aesthetics** (your note 2026-11-23): a part's hex shape and size vary by rarity and by individual part (a Mythic head is bigger than a basic one and can be bizarre, long and spidery like some dropped components): a variety layer above fairings and body kits. Needs a catalogue or generator of grid shapes per slot and rarity (loot parts and enemies); the chassis placement and mesh must follow any shape (auto-fill already handles any hex set). Enemies use it too.
 - [x] **Real enemy grids** (first version, 2026-11-23): the five demo grids rebuilt by the auto-fill with a stock by wave band (`enemygen`). Still to do: generated, varied grids (not only G's five; see the varied-grids item above), per-role stock, shields/armour, `[you]` tune the curve by playing.
 
-- [ ] **Mix and match across bots** (the original Pixbots goal, revived; from your 2026-11-23 note): single-part share codes (`PXP1-`), a parts library that drops a saved part into any bot's slot, whole-part loot, varied shapes. See `docs/INFLUENCES_AND_AAA.md`.
+- [~] **Mix and match across bots** (the original Pixbots goal, revived; from your 2026-11-23 note): single-part share codes (`PXP1-`) DONE 2026-11-23 (`--graft`, `.parts.txt`); still to do: a parts library that drops a saved part into any bot's slot, whole-part loot, varied shapes. See `docs/INFLUENCES_AND_AAA.md`.
 - [ ] **From Miner Gun Builder** (guide read 2026-11-23): splitters; count-based tile bonuses (a perk per number of one tile type); a risk/reward tile; a money tile on the route; projectile-count and area shapes as placed pieces; a steep price ladder.
 
 ## 1. Garage and energy (the soul of the game)
