@@ -168,6 +168,10 @@ g=$(echo "$r" | grep "gunner: .* packet" | head -1 | sed -E 's/.*full damage ([0
 c=$(timeout 30 target/release/pixbots --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] PXB1" | head -1 | sed 's/\[share\] //')
 r=$(timeout 30 target/release/pixbots --build "$c" --seconds 1 --warmup 1 --mute 2>&1)
 echo "$r" | grep -q "code read: 7 part" && ok "a share code (${#c} characters) loads back" || bad "share code ($(echo "$r" | grep share | head -1))"
+# part codes: one part of a bot grafted into another
+pc=$(timeout 30 target/release/pixbots --build mythic --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] part Head" | awk '{print $4}')
+r=$(timeout 30 target/release/pixbots --graft "$pc" --seconds 1 --warmup 1 --mute 2>&1)
+echo "$r" | grep -q "grafted Head" && ok "a part code (${#pc} characters) grafts into another bot" || bad "part code graft ($(echo "$r" | grep share | head -1))"
 r=$(timeout 60 target/release/pixbots --seconds 2 --warmup 10 --mute 2>&1)
 echo "$r" | grep -q "Drone Bay tiles" && bad "the starter build should fly no drones" || ok "no bay, no drone"
 step "13 shop shelves (one bay per maker, stock level you can see, the rep scene follows the bay)"
