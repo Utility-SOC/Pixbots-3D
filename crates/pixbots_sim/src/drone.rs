@@ -94,6 +94,17 @@ impl DroneKind {
     }
 }
 
+/// What a drone's own hex field makes of its gun (see `pixbots_build::bay`): damage and rate of its shot, the projectile and the packet's element.
+/// A damage of 0 is an unarmed drone (the weapon mount was taken out or gets no energy).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DroneShot {
+    pub damage: f32,
+    pub interval: f32,
+    pub kind: crate::weapons::WeaponKind,
+    pub elem: u8,
+    pub mix: [u8; crate::projectile::SYNERGIES],
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drone {
     pub kind: DroneKind,
@@ -109,6 +120,8 @@ pub struct Drone {
     pub down: f32,
     /// How strong its bay makes it: scales hit points, shot damage and healing (1 = the plain stats).
     pub power: f32,
+    /// Its gun from its own hex field; `None` = the kind's plain stats (the `--drones` flag).
+    pub shot: Option<DroneShot>,
 }
 
 /// What a drone did this tick.
@@ -130,13 +143,19 @@ impl Drone {
         let phase = n as f32 * 2.4;
         let st = kind.stats();
         let (s, c) = phase.sin_cos();
-        Drone { kind, pos: [owner[0] + s * 18.0, st.altitude, owner[2] + c * 18.0], yaw: 0.0, hp: st.hp, cd: 0.5 + 0.1 * n as f32, phase, down: 0.0, power: 1.0 }
+        Drone { kind, pos: [owner[0] + s * 18.0, st.altitude, owner[2] + c * 18.0], yaw: 0.0, hp: st.hp, cd: 0.5 + 0.1 * n as f32, phase, down: 0.0, power: 1.0, shot: None }
     }
 
     /// The same drone with its bay's strength (clamped to 0.5..4).
     pub fn with_power(mut self, power: f32) -> Drone {
         self.power = power.clamp(0.5, 4.0);
         self.hp = self.max_hp();
+        self
+    }
+
+    /// The same drone armed with the gun its hex field makes.
+    pub fn with_shot(mut self, shot: Option<DroneShot>) -> Drone {
+        self.shot = shot;
         self
     }
 
@@ -194,7 +213,9 @@ impl Drone {
         // the nearest enemy within the search range of the owner
         let mut target: Option<[f32; 3]> = None;
         let mut best = st.search;
-        if st.interval > 0.0 {
+        let interval = if st.interval > 0.0 { self.shot.map_or(st.interval, |s| s.interval) } else { 0.0 };
+        let armed = self.shot.map_or(true, |s| s.damage > 0.0);
+        if interval > 0.0 && armed {
             for e in enemies {
                 let d = dist_xz(owner, *e);
                 if d < best {
@@ -247,7 +268,7 @@ impl Drone {
                 let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
                 if len > 1.0 && len <= st.search + 40.0 {
                     act.fire = Some((self.pos, [d[0] / len, d[1] / len, d[2] / len]));
-                    self.cd = st.interval;
+                    self.cd = interval;
                 }
             }
         }

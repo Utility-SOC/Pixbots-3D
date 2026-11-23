@@ -48,6 +48,9 @@ struct RawTile {
     /// A Drone Bay's chosen class (G stores -1 until one is assigned).
     #[serde(default)]
     visual_class: Option<i64>,
+    /// A Drone Bay's own hex field (a full component; one level deep only).
+    #[serde(default)]
+    drone_loadout: Option<Box<RawComp>>,
 }
 
 #[derive(Deserialize, Default)]
@@ -78,24 +81,44 @@ pub fn parse_build(json: &str) -> Result<Build, String> {
     let raw: RawFile = serde_json::from_str(json).map_err(|e| format!("bad build json: {e}"))?;
     let mut parts = Vec::new();
     for (_, c) in raw.components {
-        let Some(slot) = BodySlot::from_index(c.slot_type) else { continue };
-        parts.push(Part {
-            slot,
-            rarity: c.rarity.min(4),
-            name: c.component_name,
-            hexes: c.valid_hexes.iter().map(|h| HexCoord::new(h.q, h.r)).collect(),
-            fixed_sinks: c.fixed_sinks.iter().map(|h| HexCoord::new(h.q, h.r)).collect(),
-            tiles: c
-                .tiles
-                .into_iter()
-                .map(|t| {
-                    let first_face = t.active_faces.first().copied().unwrap_or(0);
-                    let syn = t.secondary_synergy.or(t.target_synergy).or(t.allowed_synergy).or_else(|| t.face_outputs.get(&first_face.to_string()).copied());
-                    let syn = if t.tile_type == "Drone Bay" { Some(t.visual_class.filter(|c| (0..6).contains(c)).unwrap_or(0) as u8) } else { syn };
-                    Tile {
+        if let Some(p) = part_of(c, 0) {
+            parts.push(p);
+        }
+    }
+    parts.sort_by_key(|p| p.slot);
+    if parts.is_empty() {
+        return Err("build has no components".into());
+    }
+    Ok(Build { name: raw.display_name, parts })
+}
+
+/// One component into a part. A Drone Bay's `drone_loadout` is read one level deep (a bay inside a drone is plain), and a bay without one gets the starter.
+fn part_of(c: RawComp, depth: u8) -> Option<Part> {
+    let slot = BodySlot::from_index(c.slot_type)?;
+    Some(Part {
+        slot,
+        rarity: c.rarity.min(4),
+        name: c.component_name,
+        hexes: c.valid_hexes.iter().map(|h| HexCoord::new(h.q, h.r)).collect(),
+        fixed_sinks: c.fixed_sinks.iter().map(|h| HexCoord::new(h.q, h.r)).collect(),
+        tiles: c
+            .tiles
+            .into_iter()
+            .map(|t| {
+                let first_face = t.active_faces.first().copied().unwrap_or(0);
+                let syn = t.secondary_synergy.or(t.target_synergy).or(t.allowed_synergy).or_else(|| t.face_outputs.get(&first_face.to_string()).copied());
+                let is_bay = t.tile_type == "Drone Bay";
+                let syn = if is_bay { Some(t.visual_class.filter(|c| (0..6).contains(c)).unwrap_or(0) as u8) } else { syn };
+                let rarity = t.rarity.min(4);
+                let loadout = if is_bay && depth == 0 {
+                    Some(Box::new(t.drone_loadout.and_then(|l| part_of(*l, 1)).unwrap_or_else(|| crate::bay::starter_loadout(rarity))))
+                } else {
+                    None
+                };
+                Tile {
                     tile_type: t.tile_type,
                     category: t.category,
-                    rarity: t.rarity.min(4),
+                    rarity,
                     level: t.level,
                     coord: HexCoord::new(t.q, t.r),
                     is_fixed: t.is_fixed,
@@ -103,16 +126,11 @@ pub fn parse_build(json: &str) -> Result<Build, String> {
                     rotation: t.rotation_steps.unwrap_or(1),
                     faces: t.active_faces,
                     syn,
-                    }
-                })
-                .collect(),
-        });
-    }
-    parts.sort_by_key(|p| p.slot);
-    if parts.is_empty() {
-        return Err("build has no components".into());
-    }
-    Ok(Build { name: raw.display_name, parts })
+                    loadout,
+                }
+            })
+            .collect(),
+    })
 }
 
 pub fn load_build(path: &str) -> Result<Build, String> {

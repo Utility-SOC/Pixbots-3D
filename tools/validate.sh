@@ -151,6 +151,9 @@ echo "$r" | grep -q "\[drones\] QUAD-ROTOR, HOVER ORB, SPIDER, FLYER, RECON PLAN
 # a build with two Drone Bay tiles flies two drones (the bay's class, rarity sets strength); the starter has none
 r=$(timeout 60 target/release/pixbots --build config/builds/baytest.json --seconds 2 --warmup 10 --mute 2>&1)
 echo "$r" | grep -q "2 from the build's Drone Bay tiles: CHINOOK x2.00, QUAD-ROTOR x1.25" && ok "Drone Bay tiles fly their drones" || bad "drone bays ($(echo "$r" | grep drones))"
+# B opens a bay's own hex field in the garage (its plates replace the bot's) and renders
+r=$(PIXBOTS3D_DATA=/tmp/validate_bay timeout 90 target/release/pixbots --build config/builds/baytest.json --garage-script "drone pack 0 0; flow on" --garage-u 1 --warmup 20 --shot /tmp/validate_shots/drone_field.ppm --seconds 2 --mute 2>&1)
+echo "$r" | grep -q "drone field open" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "a drone bay's own hex field opens in the garage" || bad "drone field ($(echo "$r" | grep -i "garage\|error" | head -2))"
 r=$(timeout 60 target/release/pixbots --seconds 2 --warmup 10 --mute 2>&1)
 echo "$r" | grep -q "Drone Bay tiles" && bad "the starter build should fly no drones" || ok "no bay, no drone"
 step "13 shop shelves (one bay per maker, stock level you can see, the rep scene follows the bay)"

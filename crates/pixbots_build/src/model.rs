@@ -49,12 +49,14 @@ pub struct Tile {
     /// The element a tile is set to: a Core's face output, an Infuser's or Prime Circuit's secondary, a Catalyst's target, a Filter's allowed one.
     /// G's synergy numbers: 0 raw, 1 fire, 2 ice, 3 lightning, 4 vortex, 5 poison, 6 explosion, 7 kinetic, 8 pierce, 9 vampiric.
     pub syn: Option<u8>,
+    /// A Drone Bay's own hex field (G's `drone_loadout`): the grid its drone's core, weapons and jets are built on. `None` for every other tile.
+    pub loadout: Option<Box<Part>>,
 }
 
 impl Tile {
     /// A freshly placed tile of `tile_type` with G's defaults for that type.
     pub fn fresh(tile_type: &str, rarity: u8) -> Tile {
-        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None };
+        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None };
         crate::flow::apply_defaults(&mut t);
         t
     }
