@@ -346,6 +346,8 @@ pub struct Renderer {
     /// The garage editor: plate tints for the energy view (one per roll cell) and the right-hand panel.
     roll_tints: RefCell<Vec<Option<[f32; 3]>>>,
     garage_panel: RefCell<Option<crate::garage::Panel>>,
+    /// The flat garage screen (when it is the garage view in use).
+    flat: RefCell<Option<crate::flat::Flat>>,
     warroom: RefCell<Option<crate::warroom::WarRoomHud>>,
     /// Packet-driven weapons: the HUD shows the charge meter instead of the four-weapon roster.
     packet_mode: std::cell::Cell<bool>,
@@ -455,6 +457,7 @@ impl Renderer {
                 loot_ui: RefCell::new(Default::default()),
                 roll_tints: RefCell::new(Vec::new()),
                 garage_panel: RefCell::new(None),
+                flat: RefCell::new(None),
                 warroom: RefCell::new(None),
                 packet_mode: std::cell::Cell::new(false),
                 lineup: std::cell::Cell::new(None),
@@ -505,6 +508,10 @@ impl Renderer {
 
     pub fn set_warroom(&self, hud: Option<crate::warroom::WarRoomHud>) {
         *self.warroom.borrow_mut() = hud;
+    }
+
+    pub fn set_flat(&self, flat: Option<crate::flat::Flat>) {
+        *self.flat.borrow_mut() = flat;
     }
 
     pub fn set_garage_editor(&self, tints: Vec<Option<[f32; 3]>>, panel: Option<crate::garage::Panel>) {
@@ -1693,18 +1700,19 @@ impl Renderer {
             charge: if self.packet_mode.get() { Some(m.charge) } else { None },
             subtitle: self.subtitle.borrow().clone(),
             inspector: self.inspector.borrow().clone(),
-            garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9) { self.garage_panel.borrow().clone() } else { None },
-            warroom: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9) { self.warroom.borrow().clone() } else { None },
+            garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_panel.borrow().clone() } else { None },
+            flat: if matches!(view_mode, View::Garage { .. }) { self.flat.borrow().clone() } else { None },
+            warroom: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.warroom.borrow().clone() } else { None },
             note: self.note.borrow().clone(),
-            garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9) { self.garage_cursor.get() } else { None },
+            garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_cursor.get() } else { None },
             game: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {
                 Some(GameHud { wave: snap.game.wave, enemies: snap.game.enemies_left, score: snap.game.score, integrity: m.integrity, rule: if snap.game.rule == pixbots_sim::TableRule::Plain { None } else { Some((snap.game.rule.name(), snap.game.rule.blurb())) } })
             } else {
                 None
             },
             banner: match snap.game.phase {
-                pixbots_sim::Phase::Ready if hud_on => Some(("GARAGE".to_string(), "PRESS ENTER TO START WAVE 1".to_string())),
-                pixbots_sim::Phase::Cleared if hud_on => Some((format!("WAVE {} CLEARED", snap.game.wave), format!("PRESS ENTER FOR WAVE {}", snap.game.wave + 1))),
+                pixbots_sim::Phase::Ready if hud_on && self.flat.borrow().is_none() => Some(("GARAGE".to_string(), "PRESS ENTER TO START WAVE 1".to_string())),
+                pixbots_sim::Phase::Cleared if hud_on && self.flat.borrow().is_none() => Some((format!("WAVE {} CLEARED", snap.game.wave), format!("PRESS ENTER FOR WAVE {}", snap.game.wave + 1))),
                 pixbots_sim::Phase::GameOver if hud_on => Some(("CORE DESTROYED".to_string(), format!("WAVE {}  SCORE {}   PRESS ENTER TO RESTART", snap.game.wave, snap.game.score))),
                 _ => None,
             },
