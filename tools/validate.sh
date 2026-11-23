@@ -154,6 +154,9 @@ echo "$r" | grep -q "2 from the build's Drone Bay tiles: CHINOOK x2.00, QUAD-ROT
 # B opens a bay's own hex field in the garage (its plates replace the bot's) and renders
 r=$(PIXBOTS3D_DATA=/tmp/validate_bay timeout 90 target/release/pixbots --build config/builds/baytest.json --garage-script "drone pack 0 0; flow on" --garage-u 1 --warmup 20 --shot /tmp/validate_shots/drone_field.ppm --seconds 2 --mute 2>&1)
 echo "$r" | grep -q "drone field open" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "a drone bay's own hex field opens in the garage" || bad "drone field ($(echo "$r" | grep -i "garage\|error" | head -2))"
+# auto-fill: with the starter's amplifiers lifted, U/J lays reflectors and amplifiers from the haul and the weapons make more
+r=$(PIXBOTS3D_DATA=/tmp/validate_af timeout 100 target/release/pixbots --garage-script "remove torso 1 0; remove torso -1 0; remove larm -1 0; remove larm -2 0; remove larm -3 0; grant Amplifier 1 40; grant Reflector 0 8; autofillall; flow on" --garage-u 1 --garage-cursor 0,-202 --warmup 20 --shot /tmp/validate_shots/autofill.ppm --seconds 2 --mute 2>&1)
+echo "$r" | grep -q "auto-filled: [0-9]* tiles" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "auto-fill lays routes from the haul ($(echo "$r" | grep -o 'auto-filled: [^,]*, [0-9]* to [0-9]*'))" || bad "auto-fill ($(echo "$r" | grep -i "garage\]" | tail -2))"
 r=$(timeout 60 target/release/pixbots --seconds 2 --warmup 10 --mute 2>&1)
 echo "$r" | grep -q "Drone Bay tiles" && bad "the starter build should fly no drones" || ok "no bay, no drone"
 step "13 shop shelves (one bay per maker, stock level you can see, the rep scene follows the bay)"
