@@ -22,6 +22,19 @@ Sourcing is thin: two of the pages that would explain the mechanics were blocked
 
 Leads to retry: PixelShips official site, the Allegro depot reviews page (connection reset, may work later), the Miner Gun Builder Steam community hub and the developer's site.
 
+### Miner Gun Builder, from the progression guide you sent (EZ's "New Save to First Faction", Nov 2023)
+Now I can read how it works. Each ship is a **flat grid of cells**. A red source cell sits at the bottom and red **X sinks** along the edges are the muzzles. The player lays **conveyor pieces** between them: straight runs, **Turn Left/Right**, **2-way and 3-way Split**, **Redirect**, and **modifier pieces** that act on the shot as it passes: **Add Dmg**, **+1 Projectile**, **Circle AOE / Rectangle AOE**, **Pierce**, **2x**, **Risky 4x**, **Charger**, **Arc Left/Right**, **Damage Cross**, **Money Cross**. The guide's pictures show routes snaking through the grid to pass as many modifiers as possible, which is exactly the garage you built (source, reflectors, amplifiers, infusers, mounts), on a square grid in 2D.
+Things the guide shows that Pixbots does not yet have, ranked by how well they fit:
+1. **Splitters** (one packet to several mounts): already on the auto-fill list; MGB shows how central they are (2-way and 3-way split are bought at each ship stage).
+2. **Count-based skill bonuses**: "the 2nd Add Dmg skill gives +20 damage for each Add Dmg item in the ship", so a build that packs one tile type is rewarded. This is a cheap, deep build-archetype lever (a Mythic-tile perk, a corp tile bonus, or a tree node).
+3. **Risk/reward pieces** (Risky 4x), and an **economy tile on the route** (Money Cross): a tile that trades safety or damage for money is a new decision inside the routing puzzle.
+4. **Projectile count and area shapes** as routed modifiers (+1 Projectile, circle versus rectangle AOE): these map onto our Mythic patterns (shotgun, radial, mortar) but as pieces you place, not a setting on the mount.
+5. **A long, steep price ladder** (a ship every 10x the last, prices in K, M, G): a clear sense of scale for 150 waves of loot.
+6. **Factions as late goals** (Hyperion temple, joined by donating resources) fit your corporations and the wave-125 sponsorship.
+What yours has that it does not (your note, and visible in the guide): 3D cubes, crossover parts that interact in more ways, a body that can be shot apart, hex rather than square cells, elements, and the drone and vehicle layers.
+
+**Mix and match across bots.** The guide's whole progression is "same layout, bigger ship", so mixing is only at the item level. Pixbots can do it better, and it can come back in four cheap steps: (a) a **single-part share code** (`PXP1-`, the same packer) so a head or a limb travels between bots and players; (b) **whole-part loot** (enemy parts drop; G has this and it is on the TODO); (c) the garage already lets **kits mix per part**, so a bot library where a saved part drops into any bot's slot is a small extension; (d) varied part shapes (your spidery drops) make the parts actually different, which is what gives mixing a reason to exist. I would do (a) next: it is a day of work on the share code and revives the original goal.
+
 ## 2. What it would take to make this AAA, in some distant future
 
 This is my judgment, not researched; costs are order-of-magnitude. "AAA" here means a console and PC release with a large team and a marketing budget, not just good.
