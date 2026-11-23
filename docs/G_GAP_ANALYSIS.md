@@ -28,3 +28,21 @@ Destructible cube bodies, the energy replay and delta tooltips, share and part c
 2. HUD: paper doll, minimap, wave and lives line, buff chips.
 3. Capture points with buffs, then extraction and the compass arrow (gives waves a goal besides killing).
 4. Jammer and cloak behaviour, then weather.
+
+## Scrape of G's `scripts/` for what has not come over (2026-11-23)
+Listed from the file names and `Status.md`; "needs" is the dependency.
+
+**Tiles in G with no 3D tile yet:** Cloak Generator, Jammer Module, Smoke Grenade, Status Resist, Reverse Accumulator, Resonator (listed, no effect), Phase Shifter, Lance Mount, Orbiting Array, Magnet, Heal Beacon, Shield Generator and Reactive Plating effects, Shock/Stun/Freeze Guards (exist as loot, nothing reacts to status effects).
+
+**Enemy brains and AI (`ai/`):** SquadDirector, Squad, SquadTactics, SquadTemplate and its mutator and evolution, CoverBrain and CoverSense, HazardSense, SightAndSearch, MovementHabits, PlayerModel, ProfileEvolution, BossBrain with BossEvolution and BossProfile, RivalProfile, GenePool, StockBuildEvolution, TacticGenome, OrdersLog and WarRoomSnapshot. 3D has the War Room learning and one flow-field mover; no squads, cover, search, bosses with abilities or rivals.
+
+**Entities:** Support, Jammer and AntiMissileJammer mechs, EnvironmentalRemediationMech, Drone (3D has drones), CorpseHusk, ExtractionMarker, LootDrop/LootPickup (3D has loot), PartHitbox (per-part hit boxes), StatusEffectRunner (burn, freeze, shock, poison ticking on a bot).
+
+**Hazards and attacks:** Geyser, LavaVent, OilSlick, UnexplodedOrdnance, ZoneObjective (capture points), MineEmitter, MortarShell, LanceBeam, ElementalPuddle, JumpjetResidue, PulseRing. 3D has terrain classes (Rough, Hazard, Spawner) but none of these effects.
+
+**Meta and menus:** BotLeague (screen and simulation), RunCard/ChampionCard (shareable run cards), BossRush, Tournament, Challenges, Daily (seeded run), Credits, Settings, Pause and Main menus, TutorialManager and MazeTutorial, Synergy Codex, Meta panel (permanent upgrades), Orders panel (give drones/allies orders), BrandEmblem, GarageMarket and GarageShop, GarageSponsorPopup, GaragePaintRack.
+
+**Garage tools:** Test Range, Auto-Equip and Auto-Upgrade, Blueprints (saved layouts), PacketInspector, MountPreviewPopup, ComponentDiagramView, TileActionMenu, TileConfigPopup (face ratios for a Mythic splitter, element picker), MechStatusGraph (the paper doll), MinimapOverlay, CaptureBuffHud.
+
+### Done from the tour in 3D (2026-11-23)
+Icons on dark hexes with rarity borders, static path arrows (PATHS), the six-direction popup (click a tile; E SE SW W NW NE, plus Turn, Element, Lift), a haul search box (click it and type), sort (name, rarity, count) and type filter, and drag and drop (haul row onto a hex, tile onto another hex; a click without moving opens the popup). Not done: Sell buttons (no scrap currency yet), Test Range, Blueprints, Builds and Parts browsers, the Mythic splitter's per-face ratios.

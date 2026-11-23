@@ -54,6 +54,10 @@ pub enum GarageAction {
     /// The flat garage screen: the next / previous part tab.
     TabNext,
     TabPrev,
+    /// The haul list: next sort order (name, rarity, count) / next type filter / the static path arrows on or off.
+    SortNext,
+    FilterNext,
+    TogglePaths,
     /// Switch between the flat 2D garage screen (the default) and the plates laid out in the world.
     ToggleFlat,
 }
@@ -147,6 +151,54 @@ pub struct Session {
     delta_cache: std::cell::RefCell<Option<((Target, usize, u64, u64, usize), Option<String>)>>,
     /// The part tab shown on the flat garage screen.
     pub tab: BodySlot,
+    /// The haul list's search text, sort order and type filter, and whether keys go to the search box.
+    pub search: String,
+    pub sort: SortMode,
+    pub kind: Option<u8>,
+    pub typing: bool,
+    /// The static path arrows on the flat screen (G's "Show Static Paths").
+    pub show_paths: bool,
+    paths_cache: std::cell::RefCell<Option<((BodySlot, u64, usize, u64), Vec<((i32, i32), u8)>)>>,
+}
+
+/// How the haul list is ordered on the flat screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SortMode {
+    #[default]
+    Name,
+    Rarity,
+    Count,
+}
+
+impl SortMode {
+    pub fn next(self) -> Self {
+        match self {
+            SortMode::Name => SortMode::Rarity,
+            SortMode::Rarity => SortMode::Count,
+            SortMode::Count => SortMode::Name,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            SortMode::Name => "NAME",
+            SortMode::Rarity => "RARITY",
+            SortMode::Count => "COUNT",
+        }
+    }
+}
+
+/// G's tile categories, for the haul filter.
+pub fn kind_label(k: Option<u8>) -> &'static str {
+    match k {
+        None => "ALL",
+        Some(0) => "CONDUIT",
+        Some(1) => "PROCESSOR",
+        Some(2) => "STORAGE",
+        Some(3) => "ROUTER",
+        Some(4) => "CONVERTER",
+        Some(5) => "OUTPUT",
+        _ => "SPECIAL",
+    }
 }
 
 /// The inventory as a sorted list: by tile type, then rarity.
@@ -160,7 +212,7 @@ impl Session {
     pub fn new(build: Build) -> Self {
         let editor = Editor::new(build);
         let flow = editor.flow();
-        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None, scrub: None, delta_cache: std::cell::RefCell::new(None), tab: BodySlot::Torso }
+        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None, scrub: None, delta_cache: std::cell::RefCell::new(None), tab: BodySlot::Torso, search: String::new(), sort: SortMode::Name, kind: None, typing: false, show_paths: true, paths_cache: std::cell::RefCell::new(None) }
     }
 
     /// Auto-fill one part (`slot`) or every part (`None`) from the haul: the tiles that were needed leave the haul, the edit is one undo step per part.
@@ -199,7 +251,7 @@ impl Session {
         if n == 0 {
             return self.say("no better layout than what is there");
         }
-        self.inv_sel = self.inv_sel.min(inventory(haul).len().saturating_sub(1));
+        self.inv_sel = self.inv_sel.min(self.view(haul).len().saturating_sub(1));
         self.edited();
         self.say(format!("auto-filled: {n} tiles, {:.0} to {:.0}", before, after));
     }
@@ -245,7 +297,7 @@ impl Session {
             }
         }
         reconcile(haul, &before, &tile_counts(&self.editor.build));
-        self.inv_sel = self.inv_sel.min(inventory(haul).len().saturating_sub(1));
+        self.inv_sel = self.inv_sel.min(self.view(haul).len().saturating_sub(1));
         self.edited();
         self.say(format!("rebuilt {} part{}: {:.0} to {:.0}", r.changed.len(), if r.changed.len() == 1 { "" } else { "s" }, r.before, r.after));
     }
@@ -300,13 +352,74 @@ impl Session {
         }
     }
 
+    /// The haul as the player sees it: filtered by the search text and the type, in the chosen order. `inv_sel` indexes this list.
+    pub fn view(&self, haul: &Haul) -> Vec<(LootTile, u32)> {
+        let q = self.search.trim().to_lowercase();
+        let mut v: Vec<(LootTile, u32)> = inventory(haul).into_iter().filter(|(t, _)| (q.is_empty() || t.tile_type.to_lowercase().contains(&q)) && self.kind.map_or(true, |k| pixbots_build::flow::category_of(&t.tile_type) == k)).collect();
+        match self.sort {
+            SortMode::Name => {}
+            SortMode::Rarity => v.sort_by(|a, b| b.0.rarity.cmp(&a.0.rarity).then(a.0.tile_type.cmp(&b.0.tile_type))),
+            SortMode::Count => v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.tile_type.cmp(&b.0.tile_type))),
+        }
+        v
+    }
+
+    /// The directions a tile's packets leave by, over a whole run of the part (for the static path arrows): (hex, face), each once.
+    pub fn paths(&self, slot: BodySlot) -> Vec<((i32, i32), u8)> {
+        let Some(part) = self.editor.build.part(slot) else { return Vec::new() };
+        let key = (slot, self.flow.generated.to_bits(), self.editor.build.parts.iter().map(|p| p.tiles.len()).sum::<usize>(), self.flow.delivered(OutputKind::Weapon).to_bits());
+        if let Some((k, v)) = self.paths_cache.borrow().as_ref() {
+            if *k == key {
+                return v.clone();
+            }
+        }
+        let incoming = if part.tiles.iter().any(|t| pixbots_build::flow::is_reactor(&t.tile_type)) { Vec::new() } else { pixbots_build::autofill::incoming_for(&self.flow, slot) };
+        let mut out: Vec<((i32, i32), u8)> = Vec::new();
+        for step in pixbots_build::flow::trace_part(part, incoming) {
+            for p in step {
+                if !out.contains(&(p.coord, p.dir)) {
+                    out.push((p.coord, p.dir));
+                }
+            }
+        }
+        *self.paths_cache.borrow_mut() = Some((key, out.clone()));
+        out
+    }
+
+    /// Drag a tile from one hex to another (lift it, place it; if the new hex refuses it the move is undone).
+    pub fn move_tile(&mut self, src: Target, dst: Target, haul: &mut Haul) {
+        let Some(tile) = self.tile_at(src).cloned() else { return };
+        let keep = self.inv_sel;
+        self.apply(GarageAction::Remove, Some(src), haul);
+        if !self.select(haul, &tile.tile_type, tile.rarity) {
+            self.apply(GarageAction::Undo, None, haul);
+            self.inv_sel = keep;
+            return;
+        }
+        self.apply(GarageAction::Place, Some(dst), haul);
+        if self.tile_at(dst).map(|t| (&t.tile_type, t.rarity)) != Some((&tile.tile_type, tile.rarity)) {
+            self.apply(GarageAction::Undo, None, haul);
+            self.say("it does not fit there");
+        } else {
+            self.say(format!("moved {}", tile.tile_type.to_lowercase()));
+        }
+        self.inv_sel = keep.min(self.view(haul).len().saturating_sub(1));
+    }
+
+    /// Change the search text: the list changes, so the pick goes back to the top and the tooltip is worked out again.
+    pub fn set_search(&mut self, text: String) {
+        self.search = text;
+        self.inv_sel = 0;
+        *self.delta_cache.borrow_mut() = None;
+    }
+
     pub fn selected(&self, haul: &Haul) -> Option<LootTile> {
-        inventory(haul).get(self.inv_sel).map(|(t, _)| t.clone())
+        self.view(haul).get(self.inv_sel).map(|(t, _)| t.clone())
     }
 
     /// Select a specific haul entry by name and rarity (scripts and tests).
     pub fn select(&mut self, haul: &Haul, name: &str, rarity: u8) -> bool {
-        match inventory(haul).iter().position(|(t, _)| t.tile_type.eq_ignore_ascii_case(name) && t.rarity == rarity) {
+        match self.view(haul).iter().position(|(t, _)| t.tile_type.eq_ignore_ascii_case(name) && t.rarity == rarity) {
             Some(i) => {
                 self.inv_sel = i;
                 true
@@ -324,7 +437,7 @@ impl Session {
         let hex = |t: Target| (t.0, HexCoord::new((t.1).0, (t.1).1));
         match a {
             GarageAction::InvPrev | GarageAction::InvNext => {
-                let n = inventory(haul).len();
+                let n = self.view(haul).len();
                 if n > 0 {
                     self.inv_sel = if a == GarageAction::InvNext { (self.inv_sel + 1) % n } else { (self.inv_sel + n - 1) % n };
                 }
@@ -335,6 +448,24 @@ impl Session {
                     let n = slots.len();
                     self.tab = slots[if a == GarageAction::TabNext { (i + 1) % n } else { (i + n - 1) % n }];
                 }
+            }
+            GarageAction::SortNext => {
+                self.sort = self.sort.next();
+                self.inv_sel = 0;
+                self.say(format!("sorted by {}", self.sort.label().to_lowercase()));
+            }
+            GarageAction::FilterNext => {
+                self.kind = match self.kind {
+                    None => Some(0),
+                    Some(k) if k >= 6 => None,
+                    Some(k) => Some(k + 1),
+                };
+                self.inv_sel = 0;
+                self.say(format!("showing {}", kind_label(self.kind).to_lowercase()));
+            }
+            GarageAction::TogglePaths => {
+                self.show_paths = !self.show_paths;
+                self.say(if self.show_paths { "path arrows on" } else { "path arrows off" });
             }
             GarageAction::ToggleFlat => {} // the app owns the view
             GarageAction::Flow => {
@@ -402,7 +533,7 @@ impl Session {
                 match self.editor.place(slot, h, Tile::fresh(&item.tile_type, item.rarity)) {
                     Ok(()) => {
                         haul.take(&item);
-                        let n = inventory(haul).len();
+                        let n = self.view(haul).len();
                         self.inv_sel = self.inv_sel.min(n.saturating_sub(1));
                         self.edited();
                         self.say(format!("placed {}", item.tile_type.to_lowercase()));
@@ -503,7 +634,7 @@ impl Session {
 
     /// The right-hand panel: haul list, summary, hints.
     pub fn panel(&self, haul: &Haul) -> Panel {
-        let inv = inventory(haul);
+        let inv = self.view(haul);
         let rows = inv.iter().enumerate().map(|(i, (t, n))| (format!("{} x{}", t.tile_type.to_uppercase(), n), t.rarity, i == self.inv_sel)).collect();
         let mut summary = Vec::new();
         summary.push(format!("MADE {:.0}   TO WEAPONS {:.0}", self.flow.generated, self.flow.delivered(OutputKind::Weapon)));
@@ -1026,6 +1157,34 @@ mod tests {
         assert!(lift.contains("LIFTING IT OFF: AMPLIFIER") && lift.contains('-'), "{lift}");
         assert!(!s.describe((BodySlot::Torso, (-3, 0)), &haul).unwrap().1.contains("LIFTING"), "a fixed tile cannot be lifted");
         assert!(s.describe((BodySlot::Torso, (0, 1)), &Haul::default()).is_none(), "nothing selected, nothing to say");
+    }
+
+    #[test]
+    fn the_haul_list_filters_sorts_and_a_tile_can_be_moved_between_hexes() {
+        let (mut s, mut haul) = stocked();
+        haul.give(LootTile::new("Splitter", 0));
+        haul.give(LootTile::new("Splitter", 2));
+        haul.give(LootTile::new("Splitter", 2));
+        let all = s.view(&haul).len();
+        assert!(all >= 3);
+        s.set_search("spl".into());
+        assert!(s.view(&haul).iter().all(|(t, _)| t.tile_type == "Splitter") && s.view(&haul).len() == 2);
+        s.sort = SortMode::Rarity;
+        assert_eq!(s.view(&haul)[0].0.rarity, 2, "rarity sort puts the best first");
+        s.sort = SortMode::Count;
+        assert_eq!(s.view(&haul)[0].1, 2, "count sort puts the biggest stack first");
+        s.set_search(String::new());
+        s.kind = Some(pixbots_build::flow::category_of("Splitter"));
+        assert!(s.view(&haul).iter().all(|(t, _)| pixbots_build::flow::category_of(&t.tile_type) == s.kind.unwrap()));
+        s.kind = None;
+        assert_eq!(s.view(&haul).len(), all);
+        // moving: lift from one hex, set down on another; a refused move changes nothing
+        assert!(s.select(&haul, "Splitter", 2));
+        s.apply(GarageAction::Place, at(1), &mut haul);
+        let before = haul.count(&LootTile::new("Splitter", 2));
+        s.move_tile(at(1).unwrap(), at(2).unwrap(), &mut haul);
+        assert!(s.tile_at(at(1).unwrap()).is_none() && s.tile_at(at(2).unwrap()).is_some(), "the tile moved");
+        assert_eq!(haul.count(&LootTile::new("Splitter", 2)), before, "nothing was lost or made");
     }
 
     #[test]

@@ -55,6 +55,29 @@ impl HudTheme {
     }
 }
 
+/// An icon for a tile type as polylines in a -1..1 square (y down): the flat garage draws them in yellow on a dark hex. None: the type has no icon yet.
+pub fn tile_icon(tile_type: &str) -> Option<&'static [&'static [(f32, f32)]]> {
+    Some(match tile_type {
+        "Core Reactor" => &[&[(-0.7, 0.0), (-0.35, -0.6), (0.35, -0.6), (0.7, 0.0), (0.35, 0.6), (-0.35, 0.6), (-0.7, 0.0)], &[(-0.2, 0.0), (0.2, 0.0)], &[(0.0, -0.2), (0.0, 0.2)]],
+        "Microcore" => &[&[(-0.4, 0.0), (-0.2, -0.35), (0.2, -0.35), (0.4, 0.0), (0.2, 0.35), (-0.2, 0.35), (-0.4, 0.0)]],
+        "Amplifier" => &[&[(-0.6, 0.5), (0.0, -0.6), (0.6, 0.5)], &[(-0.6, 0.0), (0.0, -1.0), (0.6, 0.0)]],
+        "Reflector" => &[&[(-0.7, 0.6), (0.0, -0.6), (0.7, 0.6)]],
+        "Directional Conduit" => &[&[(-0.8, 0.0), (0.8, 0.0)], &[(0.3, -0.4), (0.8, 0.0), (0.3, 0.4)]],
+        "Weapon Mount" => &[&[(-0.7, 0.0), (-0.2, 0.0)], &[(0.2, 0.0), (0.7, 0.0)], &[(0.0, -0.7), (0.0, -0.2)], &[(0.0, 0.2), (0.0, 0.7)], &[(-0.3, -0.3), (0.3, -0.3), (0.3, 0.3), (-0.3, 0.3), (-0.3, -0.3)]],
+        "Splitter" => &[&[(-0.8, 0.0), (-0.1, 0.0)], &[(-0.1, 0.0), (0.7, -0.6)], &[(-0.1, 0.0), (0.7, 0.6)], &[(-0.1, 0.0), (0.8, 0.0)]],
+        "Structural Strut" => &[&[(-0.6, -0.6), (0.6, 0.6)], &[(0.6, -0.6), (-0.6, 0.6)]],
+        "Energy Intake" => &[&[(-0.8, 0.0), (0.2, 0.0)], &[(-0.2, -0.4), (0.3, 0.0), (-0.2, 0.4)], &[(0.5, -0.6), (0.5, 0.6)]],
+        "Torso Return" | "Accessory Return" => &[&[(-0.5, -0.6), (-0.5, 0.6)], &[(-0.3, 0.0), (0.8, 0.0)], &[(0.4, -0.4), (0.8, 0.0), (0.4, 0.4)]],
+        "Elemental Infuser" | "Catalyst" | "Filter" => &[&[(0.0, -0.8), (0.55, 0.0), (0.0, 0.8), (-0.55, 0.0), (0.0, -0.8)]],
+        "Drone Bay" => &[&[(-0.7, 0.3), (-0.2, -0.5), (0.2, -0.5), (0.7, 0.3), (-0.7, 0.3)], &[(-0.4, 0.6), (0.4, 0.6)]],
+        "Missile Rack" => &[&[(-0.5, 0.7), (-0.5, -0.2), (-0.3, -0.7), (-0.1, -0.2), (-0.1, 0.7)], &[(0.1, 0.7), (0.1, -0.2), (0.3, -0.7), (0.5, -0.2), (0.5, 0.7)]],
+        "Shield Generator" | "Reactive Plating" => &[&[(-0.6, -0.5), (0.0, -0.8), (0.6, -0.5), (0.5, 0.3), (0.0, 0.8), (-0.5, 0.3), (-0.6, -0.5)]],
+        "Heal Beacon" => &[&[(0.0, -0.7), (0.0, 0.7)], &[(-0.7, 0.0), (0.7, 0.0)]],
+        "Accumulator" | "Buffer Cell" => &[&[(-0.5, -0.7), (0.5, -0.7), (0.5, 0.7), (-0.5, 0.7), (-0.5, -0.7)], &[(-0.5, 0.0), (0.5, 0.0)]],
+        _ => return None,
+    })
+}
+
 pub struct Hud {
     prog: glow::Program,
     vao: glow::VertexArray,
@@ -700,6 +723,29 @@ impl Hud {
                     tick.line(cx + a.cos() * hx.r * 0.45, cy + a.sin() * hx.r * 0.45, cx + a.cos() * hx.r * 0.9, cy + a.sin() * hx.r * 0.9, 3.0);
                     self.flush(gl, &tick, [1.0, 0.95, 0.6, 0.95]);
                 }
+                if hx.picked {
+                    let mut pk = Batch::new(w, h);
+                    pk.hex_outline(cx, cy, hx.r + 3.0, 3.0);
+                    self.flush(gl, &pk, [0.35, 1.0, 0.45, 1.0]);
+                }
+                if let Some(icon) = hx.glyph.as_deref().and_then(tile_icon) {
+                    let k = hx.r * 0.55;
+                    let mut ic = Batch::new(w, h);
+                    for line in icon {
+                        for seg in line.windows(2) {
+                            ic.line(cx + seg[0].0 * k, cy + seg[0].1 * k, cx + seg[1].0 * k, cy + seg[1].1 * k, (hx.r * 0.08).max(2.0));
+                        }
+                    }
+                    self.flush(gl, &ic, [1.0, 0.78, 0.15, 0.98]);
+                } else if let Some(name) = hx.glyph.as_deref() {
+                    let label = crate::flat::short_name(name);
+                    let size = (hx.r * 0.34).clamp(8.0, 15.0);
+                    let tw = Batch::text_width(&label, size);
+                    let size = if tw > hx.r * 1.5 { size * hx.r * 1.5 / tw } else { size };
+                    let mut t = Batch::new(w, h);
+                    t.text(cx - Batch::text_width(&label, size) * 0.5, cy - size * 0.5, size, &label, 1.0);
+                    self.flush(gl, &t, [1.0, 0.78, 0.15, 0.98]);
+                }
                 if !hx.label.is_empty() {
                     let size = (hx.r * 0.34).clamp(8.0, 15.0);
                     let tw = Batch::text_width(&hx.label, size);
@@ -709,8 +755,52 @@ impl Hud {
                     self.flush(gl, &t, if hx.empty { [0.45, 0.85, 0.95, 0.9] } else { [0.05, 0.06, 0.10, 0.98] });
                 }
             }
+            // static path arrows: yellow, with a head, over the tiles
+            if !fl.arrows.is_empty() {
+                let mut ar = Batch::new(w, h);
+                for (a, b) in &fl.arrows {
+                    ar.line(a[0], a[1], b[0], b[1], 2.5);
+                    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                    let len = (dx * dx + dy * dy).sqrt().max(1e-3);
+                    let (ux, uy) = (dx / len, dy / len);
+                    for sgn in [-1.0f32, 1.0] {
+                        ar.line(b[0], b[1], b[0] - ux * 9.0 + -uy * sgn * 5.0, b[1] - uy * 9.0 + ux * sgn * 5.0, 2.5);
+                    }
+                }
+                self.flush(gl, &ar, [1.0, 0.80, 0.12, 0.85]);
+            }
             for b in &fl.buttons {
                 button(self, b, 11.0);
+            }
+            for b in &fl.controls {
+                button(self, b, 11.0);
+            }
+            if let Some(po) = &fl.popup {
+                for (c, r, label, on) in &po.faces {
+                    let mut back = Batch::new(w, h);
+                    back.hex(c[0], c[1], *r);
+                    self.flush(gl, &back, if *on { [0.85, 0.62, 0.10, 0.97] } else { [0.08, 0.10, 0.18, 0.96] });
+                    let mut rim = Batch::new(w, h);
+                    rim.hex_outline(c[0], c[1], *r, 2.0);
+                    self.flush(gl, &rim, [1.0, 0.85, 0.3, 0.95]);
+                    let mut t = Batch::new(w, h);
+                    let size = (*r * 0.6).clamp(9.0, 16.0);
+                    t.text(c[0] - Batch::text_width(label, size) * 0.5, c[1] - size * 0.5, size, label, 1.0);
+                    self.flush(gl, &t, if *on { [0.05, 0.05, 0.08, 1.0] } else { [0.9, 0.93, 1.0, 0.95] });
+                }
+                for b in &po.buttons {
+                    button(self, b, 11.0);
+                }
+            }
+            if let Some(name) = &fl.drag {
+                let tw = Batch::text_width(name, 12.0);
+                let [cx, cy] = f.garage_cross.unwrap_or([0.0, 0.0]);
+                let mut back = Batch::new(w, h);
+                back.rect(cx + 14.0, cy + 14.0, tw + 20.0, 26.0);
+                self.flush(gl, &back, [0.85, 0.62, 0.10, 0.9]);
+                let mut t = Batch::new(w, h);
+                t.text(cx + 24.0, cy + 20.0, 12.0, name, 1.0);
+                self.flush(gl, &t, [0.05, 0.05, 0.08, 1.0]);
             }
             if let Some(d) = &fl.deploy {
                 button(self, d, 14.0);
