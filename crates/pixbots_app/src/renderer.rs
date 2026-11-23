@@ -1485,6 +1485,20 @@ impl Renderer {
                     self.draw_box(gl, Mat4::from_translation(c + Vec3::new(a.cos() * r, y * 1.6, a.sin() * r)) * spin(5.0) * Mat4::from_scale(Vec3::splat(1.8 * fade)), [0.65, 0.45, 1.0], 3);
                 }
             }
+            // Mortar shells: a ring on the ground marking where each will land (it tightens and brightens as the shell comes down).
+            for (at, progress) in &snap.mortars {
+                if !near(*at) {
+                    continue;
+                }
+                let r = pixbots_sim::WeaponKind::Explosive.stats().radius * 0.55 * (1.2 - 0.3 * progress);
+                let glow = 0.4 + 0.6 * progress;
+                for n in 0..20u32 {
+                    let a = n as f32 / 20.0 * std::f32::consts::TAU + time * 0.5;
+                    self.draw_box(gl, Mat4::from_translation(Vec3::new(at[0] + a.cos() * r, 0.6, at[2] + a.sin() * r)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.2, 0.5, 4.0)), [1.0 * glow, 0.35 * glow, 0.1 * glow], 3);
+                }
+                // the shell itself, on its way down
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(at[0], 90.0 * (1.0 - progress) * (1.0 - progress) + 2.0, at[2])) * Mat4::from_scale(Vec3::splat(2.2)), [0.9, 0.6, 0.2], 3);
+            }
             // Loot on the table: a spinning, bobbing cube in its rarity colour (parts are bigger); Rare and up get a light beam.
             for pk in snap.pickups.iter().filter(|p| near(p.pos)) {
                 let rar = pk.drop.rarity();
