@@ -355,6 +355,12 @@ fn dragon(pieces: &[Piece], layout: &MapLayout, x: f32, z: f32) -> Vec<Piece> {
 /// Build the pieces for a family. `Mat` returns the original pillar lattice. `nests` adds up to that many nest pieces per table
 /// (the app passes 0 for a calm table and more as the story advances).
 pub fn build(family: Family, layout: &MapLayout, seed: u64, nests: usize) -> Vec<Piece> {
+    build_with(family, layout, seed, nests, &crate::terrain::Budget::default())
+}
+
+/// `build` with a terrain budget: the number of pieces a table gets (and a ceiling for the whole map) scales with it. At the default budget the
+/// result is exactly what `build` always made.
+pub fn build_with(family: Family, layout: &MapLayout, seed: u64, nests: usize, budget: &crate::terrain::Budget) -> Vec<Piece> {
     if family == Family::Mat {
         return Terrain::from_pillars(&layout.pillars()).pieces;
     }
@@ -362,7 +368,7 @@ pub fn build(family: Family, layout: &MapLayout, seed: u64, nests: usize) -> Vec
     let mut r = Rng::new(seed ^ 0x7e44_a11e_0000_0000 ^ (family as u64) << 32);
     let mut pieces: Vec<Piece> = Vec::new();
     for (ti, rect) in layout.rects.iter().enumerate() {
-        let target = pieces.len() + PIECES_PER_TABLE;
+        let target = (pieces.len() + budget.pieces_per_table()).min(budget.max_pieces());
         let try_place = |pieces: &mut Vec<Piece>, r: &mut Rng, id: u16, near: Option<[f32; 2]>, spread: f32| -> bool {
             for _ in 0..40 {
                 let (lx, lz) = match near {
@@ -575,5 +581,26 @@ mod tests {
         let l = MapLayout::single();
         let p = build(Family::Aftermath, &l, 3, 0);
         assert!(p.iter().any(|x| x.art == art::WRECK) && p.iter().any(|x| x.art == art::CRATER));
+    }
+
+    #[test]
+    fn the_terrain_budget_scales_the_map_and_every_budget_is_playable() {
+        use crate::terrain::Budget;
+        let l = MapLayout::l_shape();
+        let default = Budget::default();
+        for f in Family::ALL.into_iter().filter(|f| *f != Family::Mat) {
+            assert_eq!(build(f, &l, 3, 1), build_with(f, &l, 3, 1, &default), "{f:?}: the default budget changes nothing");
+            let mut last = 0usize;
+            for (name, b) in [("low", "low"), ("medium", "medium"), ("high", "high"), ("ultra", "ultra")].map(|(n, s)| (n, Budget::parse(s).unwrap())) {
+                let pieces = build_with(f, &l, 3, 1, &b);
+                assert!(pieces.len() <= b.max_pieces(), "{f:?} {name}: {} pieces over the ceiling {}", pieces.len(), b.max_pieces());
+                assert!(pieces.len() + 8 >= last, "{f:?} {name}: a bigger budget gave fewer pieces ({} after {last})", pieces.len());
+                last = pieces.len();
+                assert_eq!(pieces, build_with(f, &l, 3, 1, &b), "{f:?} {name}: deterministic");
+                let t = Terrain { pieces, generation: 0 };
+                let nav = NavGrid::build(&l, &t);
+                assert!(nav.reachable_from(nav.cell_of(0.0, 40.0)) as f32 / nav.open_cells() as f32 >= 0.95, "{f:?} {name}: the table must stay connected");
+            }
+        }
     }
 }
