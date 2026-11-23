@@ -2,12 +2,20 @@
 //! own folder (`~/.local/share/pixbots3d/loadouts/`), never into G's data.
 
 use crate::flow::is_reactor;
-use crate::model::Build;
+use crate::model::{Build, Part};
 use serde_json::{json, Value};
 
 pub fn to_json(b: &Build) -> String {
     let mut comps = serde_json::Map::new();
     for p in &b.parts {
+        comps.insert((p.slot as u8).to_string(), component(p));
+    }
+    serde_json::to_string_pretty(&json!({"display_name": b.name, "version": 6, "components": comps})).unwrap_or_default()
+}
+
+/// One component in G's layout (a Drone Bay's tile carries its drone's component as `drone_loadout`).
+fn component(p: &Part) -> Value {
+    {
         let tiles: Vec<Value> = p
             .tiles
             .iter()
@@ -51,17 +59,16 @@ pub fn to_json(b: &Build) -> String {
                         _ => {}
                     }
                 }
+                if let Some(l) = &t.loadout {
+                    o.insert("drone_loadout".into(), component(l));
+                }
                 Value::Object(o)
             })
             .collect();
         let hexes: Vec<Value> = p.hexes.iter().map(|h| json!({"q": h.q, "r": h.r})).collect();
         let sinks: Vec<Value> = p.fixed_sinks.iter().map(|h| json!({"q": h.q, "r": h.r})).collect();
-        comps.insert(
-            (p.slot as u8).to_string(),
-            json!({"slot_type": p.slot as u8, "rarity": p.rarity, "component_name": p.name, "valid_hexes": hexes, "fixed_sinks": sinks, "tiles": tiles}),
-        );
+        json!({"slot_type": p.slot as u8, "rarity": p.rarity, "component_name": p.name, "valid_hexes": hexes, "fixed_sinks": sinks, "tiles": tiles})
     }
-    serde_json::to_string_pretty(&json!({"display_name": b.name, "version": 6, "components": comps})).unwrap_or_default()
 }
 
 /// `~/.local/share/pixbots3d/loadouts` (created on demand by `save_build`), or `$PIXBOTS3D_DATA/loadouts` when that is set (validation and
