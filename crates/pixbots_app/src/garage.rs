@@ -31,6 +31,8 @@ pub enum GarageAction {
     Paint(usize),
     /// Quick Paint: the next whole livery.
     QuickPaint,
+    /// Open the Drone Bay under the cursor's own hex field for editing, or close it again and write it back to the bay.
+    Drone,
 }
 
 /// The garage's own key layer (checked before the drive bindings while the plates are flat).
@@ -56,6 +58,7 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
         KeyCode::KeyO => GarageAction::Paint(1),
         KeyCode::KeyI => GarageAction::Paint(2),
         KeyCode::KeyY => GarageAction::QuickPaint,
+        KeyCode::KeyB => GarageAction::Drone,
         _ => return None,
     })
 }
@@ -94,6 +97,8 @@ pub struct Session {
     pub save_requested: bool,
     /// Packet-driven weapons are on (--packets): the panel and the inspector say what each mount would fire.
     pub show_shots: bool,
+    /// While a Drone Bay's own field is open, the bot's editor waits here (and `editor` holds the drone's field as a one-part build).
+    parent: Option<(Editor, Target)>,
 }
 
 /// The inventory as a sorted list: by tile type, then rarity.
@@ -107,7 +112,37 @@ impl Session {
     pub fn new(build: Build) -> Self {
         let editor = Editor::new(build);
         let flow = editor.flow();
-        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false }
+        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None }
+    }
+
+    /// Is a Drone Bay's own field open (the plates shown are the drone's, not the bot's)?
+    pub fn in_drone(&self) -> bool {
+        self.parent.is_some()
+    }
+
+    /// Open the bay at `t`, or close the open field and write it back.
+    fn toggle_drone(&mut self, t: Option<Target>) {
+        if let Some((main, (slot, hex))) = self.parent.take() {
+            let sub = std::mem::replace(&mut self.editor, main);
+            let field = sub.build.parts.into_iter().next();
+            if let Some(field) = field {
+                if let Err(e) = self.editor.set_loadout(slot, HexCoord::new(hex.0, hex.1), field) {
+                    self.say(e.say());
+                }
+            }
+            self.edited();
+            self.say("drone field saved into its bay");
+            return;
+        }
+        let Some(t) = t else { return self.say("point at a drone bay") };
+        let Some(tile) = self.tile_at(t) else { return self.say("point at a drone bay") };
+        let Some(field) = tile.loadout.as_deref().filter(|_| tile.tile_type == "Drone Bay") else { return self.say("that is not a drone bay") };
+        let sub = Build { name: "Drone".into(), parts: vec![field.clone()] };
+        let main = std::mem::replace(&mut self.editor, Editor::new(sub));
+        self.parent = Some((main, t));
+        self.changed = true;
+        self.flow = self.editor.flow();
+        self.say("drone field open: B to close");
     }
 
     fn say(&mut self, s: impl Into<String>) {
@@ -178,13 +213,23 @@ impl Session {
                     self.say("nothing to redo");
                 }
             }
-            GarageAction::Save => self.save_requested = true,
+            GarageAction::Save => {
+                if self.in_drone() {
+                    self.say("close the drone field first (B)");
+                } else {
+                    self.save_requested = true
+                }
+            }
+            GarageAction::Drone => self.toggle_drone(target),
             GarageAction::Kit | GarageAction::KitAll | GarageAction::Paint(_) | GarageAction::QuickPaint => {} // the app handles these (it owns the kit choice and the wallet)
             GarageAction::Place => {
                 let Some(t) = target else { return self.say("point at a hex") };
                 let Some(item) = self.selected(haul) else { return self.say("the haul is empty (F4 grants tiles while testing)") };
                 if haul.count(&item) == 0 {
                     return self.say("none of that left");
+                }
+                if self.in_drone() && item.tile_type == "Drone Bay" {
+                    return self.say("no drone bay inside a drone");
                 }
                 let (slot, h) = hex(t);
                 match self.editor.place(slot, h, Tile::fresh(&item.tile_type, item.rarity)) {
@@ -321,6 +366,7 @@ impl Session {
                 "F ENERGY  Z UNDO  X REDO  S SAVE".into(),
                 "K KIT FOR THIS PART  L KIT FOR ALL".into(),
                 "P O I PAINT MAIN LIMBS TRIM  Y QUICK PAINT".into(),
+                "B OPEN OR CLOSE A DRONE BAY FIELD".into(),
             ],
             message: self.message.as_ref().map(|(m, _)| m.to_uppercase()),
             unsaved: self.unsaved,
@@ -338,6 +384,9 @@ impl Session {
         }
         if pixbots_build::flow::takes_rotation(&tile.tile_type) {
             cfg.push(format!("TURN {}", tile.rotation));
+        }
+        if let Some(l) = tile.loadout.as_deref().filter(|_| tile.tile_type == "Drone Bay") {
+            cfg.push(format!("FIELD {} OF {} HEXES  B EDITS", l.tiles.len(), l.hexes.len()));
         }
         if let (Some(label), Some(s)) = (pixbots_build::flow::element_label(&tile.tile_type), tile.syn) {
             cfg.push(format!("{} {}", label.to_uppercase(), pixbots_build::flow::element_name(&tile.tile_type, s).to_uppercase()));
@@ -485,6 +534,7 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
                 None => return Err(format!("'{raw}': paint main, limbs or trim")),
             },
             "quickpaint" => Step::Act(GarageAction::QuickPaint, None),
+            "drone" => Step::Act(GarageAction::Drone, if w.len() > 1 { Some(target(1)?) } else { None }),
             "flow" => Step::FlowOn(w.get(1) != Some(&"off")),
             other => return Err(format!("unknown garage step '{other}'")),
         });
@@ -608,5 +658,30 @@ mod tests {
         assert!(p.summary.iter().any(|l| l.contains("TO WEAPONS 10")), "9.5 shows as 10: {:?}", p.summary);
         assert!(p.summary.iter().all(|l| !l.contains("-0")), "no negative zero: {:?}", p.summary);
         assert!(p.unsaved);
+    }
+
+    #[test]
+    fn b_opens_a_bays_own_field_and_closing_writes_the_edit_back_and_saving_is_refused_meanwhile() {
+        let mut bay = Tile::fresh("Drone Bay", 1);
+        bay.coord = HexCoord::new(2, 0);
+        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=5).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![bay] };
+        let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
+        let mut haul = Haul::default();
+        let t = Some((BodySlot::Torso, (2, 0)));
+        s.apply(GarageAction::Drone, Some((BodySlot::Torso, (4, 0))), &mut haul);
+        assert!(!s.in_drone(), "an empty hex opens nothing");
+        s.apply(GarageAction::Drone, t, &mut haul);
+        assert!(s.in_drone() && s.editor.build.parts[0].name == "Drone", "the drone's field is the editor's build now");
+        s.apply(GarageAction::Save, None, &mut haul);
+        assert!(!s.save_requested, "the bot's file is never overwritten with a drone's field");
+        // remove the mount from the field, close: the bay's field has lost its gun
+        let mount = s.editor.build.parts[0].tiles.iter().find(|t| t.tile_type == "Weapon Mount").unwrap().coord;
+        s.editor.remove(BodySlot::Torso, mount).unwrap();
+        s.apply(GarageAction::Drone, None, &mut haul);
+        assert!(!s.in_drone() && s.editor.build.parts[0].name == "torso", "back to the bot");
+        let field = s.editor.build.parts[0].tiles[0].loadout.as_ref().unwrap();
+        assert!(field.tiles.iter().all(|t| t.tile_type != "Weapon Mount"), "the edit was written into the bay");
+        assert!(s.editor.undo(), "closing is one undo step");
+        assert!(s.editor.build.parts[0].tiles[0].loadout.as_ref().unwrap().tiles.iter().any(|t| t.tile_type == "Weapon Mount"));
     }
 }

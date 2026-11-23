@@ -99,6 +99,9 @@ pub fn apply_defaults(t: &mut Tile) {
         "Drone Bay" => Some(0),
         _ => None,
     };
+    if t.tile_type == "Drone Bay" && t.loadout.is_none() {
+        t.loadout = Some(Box::new(crate::bay::starter_loadout(t.rarity)));
+    }
 }
 
 /// Power a reactor makes per face at a rarity (G's `power_output_by_rarity`).

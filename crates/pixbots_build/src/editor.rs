@@ -232,6 +232,18 @@ impl Editor {
         })
     }
 
+    /// Write an edited drone field back into the Drone Bay on `hex` (one undo step: undoing it brings the old field back).
+    pub fn set_loadout(&mut self, slot: BodySlot, hex: HexCoord, field: crate::model::Part) -> Result<(), EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if t.tile_type != "Drone Bay" {
+                return Err(EditError::NoSuchPart);
+            }
+            t.loadout = Some(Box::new(field));
+            Ok(())
+        })
+    }
+
     /// The energy flow of the build as it stands.
     pub fn flow(&self) -> BuildFlow {
         flow::simulate_build(&self.build)
