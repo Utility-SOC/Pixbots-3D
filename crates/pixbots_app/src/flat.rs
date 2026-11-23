@@ -23,6 +23,10 @@ pub struct FlatHex {
     pub empty: bool,
     /// Directions (0..5, E SE SW W NW NE) to mark: a splitter's or core's active faces, a reflector's turn.
     pub ticks: Vec<u8>,
+    /// The tile type, for the HUD to draw its icon (empty hexes have none).
+    pub glyph: Option<String>,
+    /// This hex has its settings popup open.
+    pub picked: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -43,6 +47,29 @@ pub struct Flat {
     pub title: String,
     /// The start-the-wave button.
     pub deploy: Option<FlatBtn>,
+    /// The haul controls: search box, type filter, sort order.
+    pub controls: Vec<FlatBtn>,
+    /// Static path arrows (from, to) in pixels.
+    pub arrows: Vec<([f32; 2], [f32; 2])>,
+    /// The settings popup of a tile: a ring of six direction buttons round it, and a few buttons below.
+    pub popup: Option<Popup>,
+    /// A tile being dragged from the haul or from a hex: its name, drawn at the cursor.
+    pub drag: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Popup {
+    pub title: String,
+    /// (centre, radius, label, on) for E, SE, SW, W, NW, NE.
+    pub faces: Vec<([f32; 2], f32, String, bool)>,
+    pub buttons: Vec<FlatBtn>,
+}
+
+/// What the flat screen needs to know beyond the session: the open popup, a drag in progress.
+#[derive(Clone, Debug, Default)]
+pub struct Ui {
+    pub popup: Option<Target>,
+    pub drag: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,6 +79,12 @@ pub enum Hit {
     Button(GarageAction),
     Deploy,
     Hex(Target),
+    Search,
+    Face(u8),
+    PopTurn,
+    PopElement,
+    PopLift,
+    PopClose,
 }
 
 #[derive(Clone, Debug)]
@@ -144,7 +177,7 @@ fn unit_xy(q: i32, r: i32) -> (f32, f32) {
 }
 
 /// The screen as the flat garage lays it out, for a window of `size` pixels with the cursor at `cursor` (pixels from the top left).
-pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start_label: &str) -> Layout {
+pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start_label: &str, ui: &Ui) -> Layout {
     let (w, h) = size;
     let left = (w - COLUMN_W).max(300.0);
     let mut flat = Flat { region: [0.0, 0.0, left, h], ..Default::default() };
@@ -189,21 +222,72 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                     if ticks.is_empty() && matches!(t.tile_type.as_str(), "Reflector" | "Directional Conduit") {
                         ticks.push(t.rotation % 6);
                     }
-                    (category_rgb(t.category), crate::hud::rarity_rgb(t.rarity), short_name(&t.tile_type), false, ticks)
+                    ([0.07, 0.08, 0.11], crate::hud::rarity_rgb(t.rarity), String::new(), false, ticks)
                 }
                 None => ([0.10, 0.12, 0.18], if sink { [0.30, 0.85, 0.95] } else { [0.34, 0.38, 0.48] }, if sink { "SINK".to_string() } else { String::new() }, true, Vec::new()),
             };
             if let Some(t) = tint {
-                fill = if tile.is_some() { t } else { [t[0] * 0.5, t[1] * 0.5, t[2] * 0.5] };
+                fill = if tile.is_some() { [t[0] * 0.55 + 0.05, t[1] * 0.55 + 0.05, t[2] * 0.55 + 0.05] } else { [t[0] * 0.5, t[1] * 0.5, t[2] * 0.5] };
             }
             ticks.dedup();
-            flat.hexes.push(FlatHex { c: [px, py], r: r * 0.93, fill, rim, label, hover, empty, ticks });
+            let _ = category_rgb;
+            let picked = ui.popup == Some(target);
+            flat.hexes.push(FlatHex { c: [px, py], r: r * 0.93, fill, rim, label, hover, empty, ticks, glyph: tile.map(|t| t.tile_type.clone()), picked });
             hits.push(Area { rect: [px - r * 0.866, py - r * 0.866, r * 1.732, r * 1.732], hit: Hit::Hex(target), round: true });
         }
     }
 
+    // the static path arrows and the settings popup of the picked tile
+    if let Some(part) = s.editor.build.part(s.tab) {
+        if s.show_paths {
+            let by_hex: std::collections::HashMap<(i32, i32), [f32; 2]> = part.hexes.iter().zip(flat.hexes.iter()).map(|(c, h)| ((c.q, c.r), h.c)).collect();
+            let unit = flat.hexes.first().map_or(0.0, |h| h.r / 0.93);
+            for (coord, dir) in s.paths(part.slot) {
+                let Some(c) = by_hex.get(&coord) else { continue };
+                let a = (60.0 * dir as f32).to_radians();
+                let reach = unit * 3f32.sqrt();
+                flat.arrows.push(([c[0] + a.cos() * unit * 0.3, c[1] + a.sin() * unit * 0.3], [c[0] + a.cos() * reach * 0.82, c[1] + a.sin() * reach * 0.82]));
+            }
+        }
+        if let Some(t) = ui.popup.filter(|t| t.0 == part.slot) {
+            if let Some(fh) = flat.hexes.iter().zip(part.hexes.iter()).find(|(_, c)| (c.q, c.r) == t.1).map(|(h, _)| h.clone()) {
+                let tile = part.tiles.iter().find(|x| (x.coord.q, x.coord.r) == t.1);
+                let unit = fh.r / 0.93;
+                let mut faces = Vec::new();
+                let can_face = tile.is_some_and(|x| pixbots_build::flow::max_faces(&x.tile_type, x.rarity) > 0 || pixbots_build::flow::is_link(&x.tile_type));
+                for (d, name) in crate::garage::DIR_NAMES.iter().enumerate() {
+                    let a = (60.0 * d as f32).to_radians();
+                    let c = [fh.c[0] + a.cos() * unit * 2.1, fh.c[1] + a.sin() * unit * 2.1];
+                    let on = tile.is_some_and(|x| x.faces.contains(&(d as u8)) || (x.faces.is_empty() && d == 0 && can_face));
+                    if can_face {
+                        faces.push((c, unit * 0.55, name.to_string(), on));
+                        hits.push(Area { rect: [c[0] - unit * 0.55, c[1] - unit * 0.55, unit * 1.1, unit * 1.1], hit: Hit::Face(d as u8), round: true });
+                    }
+                }
+                let mut buttons = Vec::new();
+                let (mut bx, by) = (fh.c[0] - 150.0, fh.c[1] + unit * 2.9);
+                let by = by.min(h - bar_h - 44.0);
+                let mut add = |label: &str, hit: Hit, on: bool, buttons: &mut Vec<FlatBtn>, hits: &mut Vec<Area>| {
+                    let bw = crate::hud::Batch::text_width(label, 11.0) + 22.0;
+                    let rect = [bx.max(8.0).min(left - bw - 8.0), by, bw, 30.0];
+                    buttons.push(FlatBtn { label: label.to_string(), rect, on, hover: inside(rect, cursor) });
+                    hits.push(Area { rect, hit, round: false });
+                    bx += bw + 6.0;
+                };
+                if tile.is_some_and(|x| pixbots_build::flow::takes_rotation(&x.tile_type) || x.tile_type == "Weapon Mount") {
+                    add("TURN", Hit::PopTurn, false, &mut buttons, &mut hits);
+                }
+                add("ELEMENT", Hit::PopElement, false, &mut buttons, &mut hits);
+                add("LIFT", Hit::PopLift, false, &mut buttons, &mut hits);
+                add("CLOSE", Hit::PopClose, false, &mut buttons, &mut hits);
+                flat.popup = Some(Popup { title: tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase()), faces, buttons });
+            }
+        }
+    }
+    flat.drag = ui.drag.clone();
+
     // the action bar
-    let acts: [(&str, GarageAction, bool); 12] = [
+    let acts: [(&str, GarageAction, bool); 13] = [
         ("ENERGY FLOW", GarageAction::Flow, s.show_flow),
         ("AUTO-FILL", GarageAction::AutoFill, false),
         ("FILL ALL", GarageAction::AutoFillAll, false),
@@ -216,6 +300,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         ("SAVE", GarageAction::Save, s.unsaved),
         ("3D VIEW", GarageAction::ToggleFlat, false),
         ("PATTERN", GarageAction::Pattern, false),
+        ("PATHS", GarageAction::TogglePaths, s.show_paths),
     ];
     let (mut bx, mut by) = (14.0, h - bar_h);
     for (label, a, on) in acts {
@@ -236,8 +321,26 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     flat.deploy = Some(FlatBtn { label: start_label.to_string(), rect: drect, on: true, hover: inside(drect, cursor) });
     hits.push(Area { rect: drect, hit: Hit::Deploy, round: false });
 
+    // the haul controls above the right column's list: search, type filter, sort
+    {
+        let mut x = left - 14.0;
+        let items: [(String, Hit, bool); 3] = [
+            (format!("SORT {}", s.sort.label()), Hit::Button(GarageAction::SortNext), false),
+            (format!("SHOW {}", crate::garage::kind_label(s.kind)), Hit::Button(GarageAction::FilterNext), s.kind.is_some()),
+            (format!("SEARCH {}{}", s.search.to_uppercase(), if s.typing { "_" } else { "" }), Hit::Search, s.typing || !s.search.is_empty()),
+        ];
+        let y = if drect[1] > 40.0 { 86.0 } else { 50.0 };
+        for (label, hit, on) in items {
+            let bw = (crate::hud::Batch::text_width(&label, 11.0) + 22.0).max(if matches!(hit, Hit::Search) { 190.0 } else { 0.0 });
+            x -= bw;
+            let rect = [x, y, bw, 28.0];
+            flat.controls.push(FlatBtn { label, rect, on, hover: inside(rect, cursor) });
+            hits.push(Area { rect, hit, round: false });
+            x -= 6.0;
+        }
+    }
     // the haul rows in the column on the right (the HUD draws the same twelve rows from the selected one on)
-    let inv = crate::garage::inventory(haul);
+    let inv = s.view(haul);
     let sel = s.inv_sel.min(inv.len().saturating_sub(1));
     let first = sel.saturating_sub(ROWS_SHOWN - 1).min(inv.len().saturating_sub(ROWS_SHOWN));
     for (k, i) in (first..inv.len().min(first + ROWS_SHOWN)).enumerate() {
@@ -262,7 +365,7 @@ mod tests {
     #[test]
     fn the_layout_has_a_tab_per_part_and_a_hex_per_hex_inside_the_window() {
         let (s, h) = session();
-        let l = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1");
+        let l = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui::default());
         assert_eq!(l.flat.tabs.len(), 7);
         assert_eq!(l.flat.hexes.len(), s.editor.build.part(BodySlot::Torso).unwrap().hexes.len());
         for hx in &l.flat.hexes {
@@ -273,7 +376,7 @@ mod tests {
     #[test]
     fn a_click_on_a_hex_a_tab_a_button_or_a_row_finds_what_was_drawn_there() {
         let (mut s, h) = session();
-        let l = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1");
+        let l = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui::default());
         let hx = &l.flat.hexes[3];
         assert!(matches!(l.at(hx.c), Some(Hit::Hex(_))));
         let t = &l.flat.tabs[2];
@@ -284,7 +387,7 @@ mod tests {
         assert_eq!(l.at([2.0, 300.0]), None);
         // tabbing changes the grid shown
         s.tab = BodySlot::Head;
-        let l2 = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1");
+        let l2 = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui::default());
         assert_eq!(l2.flat.hexes.len(), 3);
         assert!(l2.flat.hexes.iter().all(|x| x.r >= 14.0));
     }
@@ -294,7 +397,7 @@ mod tests {
         let (mut s, h) = session();
         for slot in s.editor.build.parts.iter().map(|p| p.slot).collect::<Vec<_>>() {
             s.tab = slot;
-            let l = build(&s, &h, (1100.0, 640.0), [0.0, 0.0], "GO");
+            let l = build(&s, &h, (1100.0, 640.0), [0.0, 0.0], "GO", &Ui::default());
             for (i, a) in l.flat.hexes.iter().enumerate() {
                 assert!(matches!(l.at(a.c), Some(Hit::Hex(_))), "{slot:?} hex {i}");
                 for b in l.flat.hexes.iter().skip(i + 1) {

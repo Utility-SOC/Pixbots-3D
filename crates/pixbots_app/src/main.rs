@@ -94,6 +94,9 @@ struct Args {
     graft: Vec<String>,
     /// `--garage-3d`: start with the plates laid out in the world instead of the flat garage screen (the ` key switches).
     garage_3d: bool,
+    /// `--popup Q,R`: open the settings popup of that torso hex on the flat garage screen at start (for screenshots); `--search TEXT` fills the haul search box.
+    popup: Option<(i32, i32)>,
+    search: Option<String>,
     /// `--terrain-budget low|medium|high|ultra|N`: how much terrain a map carries and how big a nest swarm may grow (default 1).
     terrain_budget: pixbots_sim::TerrainBudget,
     /// `--enemy-wave N`: build the enemy roster as it is in wave N (packet mode), to look at late enemies without playing there.
@@ -182,7 +185,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, popup: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -195,6 +198,8 @@ fn parse_args() -> Args {
             "--build" => a.build = it.next(),
             "--share" => a.share = true,
             "--garage-3d" => a.garage_3d = true,
+            "--popup" => a.popup = it.next().and_then(|v| v.split_once(',').and_then(|(q, r)| Some((q.parse().ok()?, r.parse().ok()?)))),
+            "--search" => a.search = it.next(),
             "--graft" => a.graft.extend(it.next()),
             "--terrain-budget" => a.terrain_budget = it.next().and_then(|v| pixbots_sim::TerrainBudget::parse(&v)).unwrap_or_default(),
             "--garage" => a.start_garage = true,
@@ -503,6 +508,9 @@ struct App {
     flat2d: bool,
     /// The flat screen's last layout: what the cursor is over, and what a click does.
     flat_layout: Option<flat::Layout>,
+    /// The settings popup of a tile on the flat screen, and a drag in progress (a haul row or a tile).
+    flat_popup: Option<garage::Target>,
+    flat_drag: Option<FlatDrag>,
     /// Frames left of a pressed Start button (it stands in for Enter).
     confirm_pulse: std::cell::Cell<u8>,
     /// Frank's tip engine, the note on screen (text, seconds since it appeared, topic), the last sim phase and weapon, and a run clock.
@@ -621,6 +629,9 @@ impl App {
             build.clone().map(|b| {
                 let mut s = garage::Session::new(b);
                 s.show_shots = args.packets;
+                if let Some(t) = &args.search {
+                    s.search = t.clone();
+                }
                 s
             })
         } else {
@@ -641,6 +652,7 @@ impl App {
         let (cat_enabled, cat_now) = (args.cat || args.story, args.cat_now);
         let start_cursor = args.garage_cursor.unwrap_or([0.0, 0.0]);
         let args_garage_3d = args.garage_3d;
+        let args_popup = args.popup;
         let start_frank = args.frank.as_ref().and_then(|v| {
             let path = format!("config/frank_lines_{}.json", v.to_lowercase());
             match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::frank::parse_lines(&t)) {
@@ -817,6 +829,8 @@ impl App {
             garage_cursor: start_cursor,
             flat2d: !args_garage_3d,
             flat_layout: None,
+            flat_popup: args_popup.map(|h| (pixbots_build::BodySlot::Torso, h)),
+            flat_drag: None,
             confirm_pulse: std::cell::Cell::new(0),
             frank: start_frank,
             frank_note: None,
@@ -1039,8 +1053,20 @@ impl App {
         }
         let Some(g) = self.gl.as_ref() else { return };
         let at = [g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]];
-        match self.flat_layout.as_ref().and_then(|l| l.at(at)) {
+        let hit = self.flat_layout.as_ref().and_then(|l| l.at(at));
+        if let Some(s) = self.session.as_mut() {
+            s.typing = matches!(hit, Some(flat::Hit::Search));
+        }
+        // the popup's own buttons act on the tile it is open for
+        let pop = self.flat_popup;
+        let act = |this: &mut Self, a: garage::GarageAction| {
+            if let (Some(t), Some(s)) = (pop, this.session.as_mut()) {
+                s.apply(a, Some(t), this.world.haul_mut());
+            }
+        };
+        match hit {
             Some(flat::Hit::Tab(slot)) => {
+                self.flat_popup = None;
                 if let Some(s) = self.session.as_mut() {
                     s.tab = slot;
                 }
@@ -1049,8 +1075,18 @@ impl App {
                 if let Some(s) = self.session.as_mut() {
                     s.inv_sel = i;
                 }
+                self.flat_drag = Some(FlatDrag::Row(i));
             }
+            Some(flat::Hit::Search) => {}
             Some(flat::Hit::Button(a)) => self.garage_do(a),
+            Some(flat::Hit::Face(d)) => act(self, garage::GarageAction::Face(d)),
+            Some(flat::Hit::PopTurn) => act(self, garage::GarageAction::Rotate),
+            Some(flat::Hit::PopElement) => act(self, garage::GarageAction::Element),
+            Some(flat::Hit::PopLift) => {
+                act(self, garage::GarageAction::Remove);
+                self.flat_popup = None;
+            }
+            Some(flat::Hit::PopClose) => self.flat_popup = None,
             Some(flat::Hit::Deploy) => {
                 if self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting) {
                     self.garage = false;
@@ -1058,8 +1094,43 @@ impl App {
                     self.confirm_pulse.set(4);
                 }
             }
-            Some(flat::Hit::Hex(_)) => self.garage_do(garage::GarageAction::Place),
-            None => {}
+            Some(flat::Hit::Hex(t)) => {
+                let occupied = self.session.as_ref().is_some_and(|s| s.tile_at(t).is_some());
+                if occupied {
+                    // a press on a tile may start a drag; the release decides: on the same hex it opens the settings, on another it moves the tile
+                    self.flat_drag = Some(FlatDrag::Hex(t));
+                } else {
+                    self.flat_popup = None;
+                    self.garage_do(garage::GarageAction::Place);
+                }
+            }
+            None => self.flat_popup = None,
+        }
+    }
+
+    /// The left button went up: finish a drag. A haul row dropped on a hex places it; a tile dropped on another hex moves it; on its own hex it opens its settings.
+    fn flat_release(&mut self) {
+        let Some(drag) = self.flat_drag.take() else { return };
+        let Some(g) = self.gl.as_ref() else { return };
+        let at = [g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]];
+        let over = match self.flat_layout.as_ref().and_then(|l| l.at(at)) {
+            Some(flat::Hit::Hex(t)) => Some(t),
+            _ => None,
+        };
+        match (drag, over) {
+            (FlatDrag::Row(_), Some(t)) => {
+                if let Some(s) = self.session.as_mut() {
+                    s.apply(garage::GarageAction::Place, Some(t), self.world.haul_mut());
+                }
+            }
+            (FlatDrag::Hex(src), Some(dst)) if src == dst => self.flat_popup = Some(src),
+            (FlatDrag::Hex(src), Some(dst)) => {
+                self.flat_popup = None;
+                if let Some(s) = self.session.as_mut() {
+                    s.move_tile(src, dst, self.world.haul_mut());
+                }
+            }
+            _ => {}
         }
     }
 
@@ -1752,7 +1823,13 @@ impl App {
                 Some((pixbots_sim::Phase::GameOver, _)) => "RESTART".to_string(),
                 _ => "START WAVE 1".to_string(),
             };
-            self.flat_layout = Some(flat::build(s, self.world.haul(), size, cursor, &start));
+            let drag = match self.flat_drag {
+                Some(FlatDrag::Row(_)) => s.selected(self.world.haul()).map(|t| t.tile_type.to_uppercase()),
+                Some(FlatDrag::Hex(t)) => s.tile_at(t).map(|t| t.tile_type.to_uppercase()),
+                None => None,
+            };
+            let ui = flat::Ui { popup: self.flat_popup, drag };
+            self.flat_layout = Some(flat::build(s, self.world.haul(), size, cursor, &start, &ui));
         }
         // Garage inspector: with the plates laid flat, whatever the crosshair is over is raised and described.
         self.roll_pick = None;
@@ -1967,6 +2044,29 @@ impl ApplicationHandler for App {
                             return;
                         }
                     }
+                    if event.state == ElementState::Pressed && self.editing() && self.session.as_ref().is_some_and(|s| s.typing) {
+                        // the haul search box has the keyboard: letters and digits go in, Backspace takes one out, Enter or Esc leaves it
+                        if let Some(s) = self.session.as_mut() {
+                            match code {
+                                winit::keyboard::KeyCode::Escape | winit::keyboard::KeyCode::Enter => s.typing = false,
+                                winit::keyboard::KeyCode::Backspace => {
+                                    let mut t = s.search.clone();
+                                    t.pop();
+                                    s.set_search(t);
+                                }
+                                _ => {
+                                    if let Some(txt) = event.text.as_ref() {
+                                        let add: String = txt.chars().filter(|c| c.is_alphanumeric() || *c == ' ').collect();
+                                        if !add.is_empty() && s.search.len() < 24 {
+                                            let t = format!("{}{}", s.search, add);
+                                            s.set_search(t);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        return;
+                    }
                     if event.state == ElementState::Pressed && self.editing() {
                         if let Some(ga) = garage::key_action(code) {
                             if !event.repeat {
@@ -2118,6 +2218,8 @@ impl ApplicationHandler for App {
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Left, .. } => {
                 if state == ElementState::Pressed && self.editing() {
                     self.flat_click();
+                } else if state == ElementState::Released && self.flat_drag.is_some() {
+                    self.flat_release();
                 } else {
                     self.held.set(Action::Fire1, state == ElementState::Pressed);
                 }
@@ -2208,6 +2310,13 @@ fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSk
         elapsed: p.elapsed,
         line: p.line.as_ref().map(|l| (l.name.clone(), l.text.clone(), l.shown, l.shown >= l.text.chars().count())),
     }
+}
+
+/// A drag on the flat garage screen: a row of the haul, or a tile lifted from a hex.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum FlatDrag {
+    Row(usize),
+    Hex(garage::Target),
 }
 
 fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
