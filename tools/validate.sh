@@ -42,7 +42,7 @@ for room in "shop --theme felt" "shop --theme felt --story-at 150" "shop --map l
 done
 step "7 garage editor (scripted edits, energy view, panel, save)"
 export PIXBOTS3D_DATA=/tmp/validate_data; rm -rf "$PIXBOTS3D_DATA"; home_save="$PIXBOTS3D_DATA/loadouts"
-r=$(timeout 90 target/release/pixbots --garage-script "grant Weapon_Mount 0; grant Amplifier 1; select Weapon_Mount 0; place torso -1 -1; select Amplifier 1; place torso 1 1; rotate torso 1 1; undo; redo; flow on; save" --garage-u 1 --garage-cursor 0,-202 --warmup 5 --shot /tmp/validate_shots/editor.ppm 2>&1)
+r=$(timeout 90 target/release/pixbots --build starter --garage-script "grant Weapon_Mount 0; grant Amplifier 1; select Weapon_Mount 0; place torso -1 -1; select Amplifier 1; place torso 1 1; rotate torso 1 1; undo; redo; flow on; save" --garage-u 1 --garage-cursor 0,-202 --warmup 5 --shot /tmp/validate_shots/editor.ppm 2>&1)
 echo "$r" | grep -q "placed weapon mount" && echo "$r" | grep -q "placed amplifier" && echo "$r" | grep -q "\[garage\] saved" && echo "$r" | grep -q "err=0" && ok "scripted edits ran, saved, rendered" || bad "editor script: $(echo "$r" | grep -E "garage|error" | head -3)"
 # the panel is drawn at the right: a dark box with light text, so its region must not be flat
 sd=$(convert /tmp/validate_shots/editor.ppm -crop 340x230+1002+70 -colorspace Gray -format "%[fx:standard_deviation]" info: 2>/dev/null)
@@ -155,10 +155,10 @@ echo "$r" | grep -q "2 from the build's Drone Bay tiles: CHINOOK x2.00, QUAD-ROT
 r=$(PIXBOTS3D_DATA=/tmp/validate_bay timeout 90 target/release/pixbots --build config/builds/baytest.json --garage-script "drone pack 0 0; flow on" --garage-u 1 --warmup 20 --shot /tmp/validate_shots/drone_field.ppm --seconds 2 --mute 2>&1)
 echo "$r" | grep -q "drone field open" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "a drone bay's own hex field opens in the garage" || bad "drone field ($(echo "$r" | grep -i "garage\|error" | head -2))"
 # auto-fill: with the starter's amplifiers lifted, U/J lays reflectors and amplifiers from the haul and the weapons make more
-r=$(PIXBOTS3D_DATA=/tmp/validate_af timeout 100 target/release/pixbots --garage-script "remove torso 1 0; remove torso -1 0; remove larm -1 0; remove larm -2 0; remove larm -3 0; grant Amplifier 1 40; grant Reflector 0 8; autofillall; flow on" --garage-u 1 --garage-cursor 0,-202 --warmup 20 --shot /tmp/validate_shots/autofill.ppm --seconds 2 --mute 2>&1)
+r=$(PIXBOTS3D_DATA=/tmp/validate_af timeout 100 target/release/pixbots --build starter --garage-script "remove torso 1 0; remove torso -1 0; remove larm -1 0; remove larm -2 0; remove larm -3 0; grant Amplifier 1 40; grant Reflector 0 8; autofillall; flow on" --garage-u 1 --garage-cursor 0,-202 --warmup 20 --shot /tmp/validate_shots/autofill.ppm --seconds 2 --mute 2>&1)
 echo "$r" | grep -q "auto-filled: [0-9]* tiles" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "auto-fill lays routes from the haul ($(echo "$r" | grep -o 'auto-filled: [^,]*, [0-9]* to [0-9]*'))" || bad "auto-fill ($(echo "$r" | grep -i "garage\]" | tail -2))"
 # rebuild (H): lifts the routing pieces and lays them again from scratch with the haul; never worse
-r=$(PIXBOTS3D_DATA=/tmp/validate_rb timeout 100 target/release/pixbots --garage-script "grant Amplifier 1 40; grant Reflector 0 8; rebuildall; flow on" --garage-u 1 --garage-cursor 0,-202 --warmup 20 --shot /tmp/validate_shots/rebuild.ppm --seconds 2 --mute 2>&1)
+r=$(PIXBOTS3D_DATA=/tmp/validate_rb timeout 100 target/release/pixbots --build starter --garage-script "grant Amplifier 1 40; grant Reflector 0 8; rebuildall; flow on" --garage-u 1 --garage-cursor 0,-202 --warmup 20 --shot /tmp/validate_shots/rebuild.ppm --seconds 2 --mute 2>&1)
 echo "$r" | grep -q "rebuilt [0-9]* part" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "rebuild routes the bot from scratch ($(echo "$r" | grep -o 'rebuilt [^,]*: [0-9]* to [0-9]*'))" || bad "rebuild ($(echo "$r" | grep -i "garage\]" | tail -2))"
 # enemies from real grids: at wave 60 the same designs are routed again with stock, so their volleys are bigger
 r=$(timeout 90 target/release/pixbots --enemy-wave 60 --enemies 3 --seconds 2 --warmup 20 --mute 2>&1)
