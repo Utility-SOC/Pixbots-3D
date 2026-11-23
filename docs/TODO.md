@@ -10,6 +10,19 @@ Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (
 - [ ] `[you]` Playtest feel: starter build in packet mode, weapon range 704 m (changes a sim constant and the perf hash), drone damage and reach, `DRONE_DAMAGE_SCALE` 0.5, the new keys (B drone field, U/J auto-fill, N pattern, M aim).
 - [ ] **Design question `[you]`**: a shot's damage was capped at 1500 (now 50,000, decided 2026-11-22) and heavier shots fire slower, so amplifier chains past about 500 energy at a mount are worth nothing. Raise or reshape the cap if long routes should keep paying.
 
+## 0b. Decided from the research report (2026-11-23, in the order you approved)
+- [ ] **Garage step/scrub timeline** for the energy view, with per-hex crossing counts.
+- [ ] **Share codes** for builds (short text, re-simulated on load; the same spirit as swappable mob AI).
+- [ ] **Delta tooltips** in the garage (what a tile or swap changes) plus a test dummy.
+- [ ] **Opt-in difficulty modifiers** (Hades-Pact style: toggles, clear level N to unlock N+1, progress per chassis, cosmetic-only prestige). **Do not call it "heat"** (that word belongs to the heat layer); pick another name `[you]`.
+- [ ] **Destruction budget**: body ids, connected-piece split on cube death, debris cap (oldest first), support rule. Audit what the cube bodies already do first.
+- [ ] **Telegraphed special waves** (a visible tell before each).
+- [ ] **Co-op built on a once-per-second state hash** (with LAN).
+- [ ] **Cosmetics outside the stats and the hash** (decals, trophy shelf, photo mode on top of paint and kits).
+- [ ] **Three-state drone orders** (follow, guard, attack).
+- [ ] **The kid chooses their first bot** (the start-of-game pick; ties to the corp chassis looks).
+- [x] **Real enemy grids** (first version, 2026-11-23): the five demo grids rebuilt by the auto-fill with a stock by wave band (`enemygen`). Still to do: generated grids (not only G's five), per-role stock, shields/armour, `[you]` tune the curve by playing.
+
 ## 1. Garage and energy (the soul of the game)
 - [x] Rebuild-from-scratch mode (G/H, `autofill::rebuild`) done 2026-11-22.
 - [ ] Auto-fill next: use rebuild for enemy builds (stock set by wave), splitters (one packet to several mounts), catalysts and filters, an element picker so infusers join routes, use it for enemy builds and the starter.
