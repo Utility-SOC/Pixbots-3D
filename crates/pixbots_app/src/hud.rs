@@ -95,6 +95,28 @@ impl Batch {
         }
     }
 
+    /// A filled pointy-top hexagon of circumradius `r`.
+    pub fn hex(&mut self, cx: f32, cy: f32, r: f32) {
+        let pt = |i: u32| {
+            let a = (60.0 * i as f32 - 30.0).to_radians();
+            (cx + r * a.cos(), cy + r * a.sin())
+        };
+        for i in 0..6 {
+            let (a, b) = (pt(i), pt(i + 1));
+            for (x, y) in [(cx, cy), a, b] {
+                self.push(x, y);
+            }
+        }
+    }
+
+    pub fn hex_outline(&mut self, cx: f32, cy: f32, r: f32, thick: f32) {
+        for i in 0..6u32 {
+            let a0 = (60.0 * i as f32 - 30.0).to_radians();
+            let a1 = (60.0 * (i + 1) as f32 - 30.0).to_radians();
+            self.line(cx + r * a0.cos(), cy + r * a0.sin(), cx + r * a1.cos(), cy + r * a1.sin(), thick);
+        }
+    }
+
     pub fn ring(&mut self, cx: f32, cy: f32, r: f32, thick: f32, segs: u32) {
         for i in 0..segs {
             let a0 = i as f32 / segs as f32 * std::f32::consts::TAU;
@@ -300,6 +322,8 @@ pub struct HudFrame {
     pub inspector: Option<(String, String)>,
     /// The garage editor's panel (the haul, the energy summary, the keys).
     pub garage_panel: Option<crate::garage::Panel>,
+    /// The flat garage screen: tabs, the part's hex grid, the action bar.
+    pub flat: Option<crate::flat::Flat>,
     /// The War Room, drawn over everything else in the garage.
     pub warroom: Option<crate::warroom::WarRoomHud>,
     pub garage_cross: Option<[f32; 2]>,
@@ -636,6 +660,62 @@ impl Hud {
                 self.flush(gl, &b, if *sel { with(acc, 0.98) } else { [0.80, 0.86, 0.94, 0.85] });
             }
         }
+        if let Some(fl) = &f.flat {
+            // the flat garage: a dim veil over the 3D bot, then the tabs, the grid, the action bar
+            let mut veil = Batch::new(w, h);
+            veil.rect(fl.region[0], fl.region[1], fl.region[2], fl.region[3]);
+            self.flush(gl, &veil, [0.03, 0.04, 0.08, 0.62]);
+            let button = |this: &Self, b: &crate::flat::FlatBtn, size: f32| {
+                let [x, y, bw, bh] = b.rect;
+                let mut back = Batch::new(w, h);
+                back.rect(x, y, bw, bh);
+                this.flush(gl, &back, if b.on { with(acc, 0.30) } else if b.hover { [0.22, 0.28, 0.42, 0.95] } else { [0.10, 0.13, 0.22, 0.92] });
+                let mut edge = Batch::new(w, h);
+                edge.line(x, y, x + bw, y, 1.5);
+                edge.line(x, y + bh, x + bw, y + bh, 1.5);
+                edge.line(x, y, x, y + bh, 1.5);
+                edge.line(x + bw, y, x + bw, y + bh, 1.5);
+                this.flush(gl, &edge, if b.on || b.hover { with(acc, 0.9) } else { [0.35, 0.42, 0.58, 0.8] });
+                let mut t = Batch::new(w, h);
+                t.text(x + (bw - Batch::text_width(&b.label, size)) * 0.5, y + (bh - size) * 0.5, size, &b.label, 1.0);
+                this.flush(gl, &t, if b.on || b.hover { with(acc, 0.98) } else { [0.82, 0.88, 0.96, 0.92] });
+            };
+            for t in &fl.tabs {
+                button(self, t, 12.0);
+            }
+            let mut title = Batch::new(w, h);
+            title.text(18.0, 56.0, 13.0, &fl.title, 1.0);
+            self.flush(gl, &title, with(sec, 0.85));
+            for hx in &fl.hexes {
+                let (cx, cy) = (hx.c[0], hx.c[1]);
+                let mut fill = Batch::new(w, h);
+                fill.hex(cx, cy, hx.r);
+                self.flush(gl, &fill, [hx.fill[0], hx.fill[1], hx.fill[2], if hx.empty { 0.78 } else { 0.96 }]);
+                let mut rim = Batch::new(w, h);
+                rim.hex_outline(cx, cy, hx.r, if hx.hover { 4.0 } else if hx.empty { 1.5 } else { 3.0 });
+                self.flush(gl, &rim, if hx.hover { [1.0, 1.0, 1.0, 1.0] } else { [hx.rim[0], hx.rim[1], hx.rim[2], 0.95] });
+                for &d in &hx.ticks {
+                    let a = (60.0 * d as f32).to_radians();
+                    let mut tick = Batch::new(w, h);
+                    tick.line(cx + a.cos() * hx.r * 0.45, cy + a.sin() * hx.r * 0.45, cx + a.cos() * hx.r * 0.9, cy + a.sin() * hx.r * 0.9, 3.0);
+                    self.flush(gl, &tick, [1.0, 0.95, 0.6, 0.95]);
+                }
+                if !hx.label.is_empty() {
+                    let size = (hx.r * 0.34).clamp(8.0, 15.0);
+                    let tw = Batch::text_width(&hx.label, size);
+                    let size = if tw > hx.r * 1.5 { size * hx.r * 1.5 / tw } else { size };
+                    let mut t = Batch::new(w, h);
+                    t.text(cx - Batch::text_width(&hx.label, size) * 0.5, cy - size * 0.5, size, &hx.label, 1.0);
+                    self.flush(gl, &t, if hx.empty { [0.45, 0.85, 0.95, 0.9] } else { [0.05, 0.06, 0.10, 0.98] });
+                }
+            }
+            for b in &fl.buttons {
+                button(self, b, 11.0);
+            }
+            if let Some(d) = &fl.deploy {
+                button(self, d, 14.0);
+            }
+        }
         if let Some(p) = &f.garage_panel {
             let (pw, px, py) = (340.0, w - 24.0 - 340.0, 70.0);
             let shown = 12usize;
@@ -763,7 +843,10 @@ impl Hud {
             // the detail may carry several lines (location and rarity, then the tile's settings and what it carried)
             let lines: Vec<&str> = detail.split('\n').collect();
             let (pw, ph) = (440.0, 44.0 + lines.len() as f32 * 17.0);
-            let (px, py) = (24.0, h - 48.0 - ph);
+            let (px, py) = match (&f.flat, f.garage_cross) {
+                (Some(fl), Some(c)) => ((c[0] + 22.0).min(fl.region[2] - pw - 8.0).max(8.0), (c[1] + 22.0).min(h - ph - 8.0).max(8.0)),
+                _ => (24.0, h - 48.0 - ph),
+            };
             let mut panel = Batch::new(w, h);
             panel.rect(px, py, pw, ph);
             self.flush(gl, &panel, [0.05, 0.07, 0.14, 0.85]);

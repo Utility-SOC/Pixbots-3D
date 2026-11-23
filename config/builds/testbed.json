@@ -1,0 +1,1092 @@
+{
+  "components": {
+    "1": {
+      "component_name": "Torso",
+      "fixed_sinks": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 2,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": 2
+        },
+        {
+          "q": -2,
+          "r": 2
+        },
+        {
+          "q": -2,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": -2
+        },
+        {
+          "q": 2,
+          "r": -2
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 1,
+      "tiles": [
+        {
+          "active_faces": [
+            0,
+            3
+          ],
+          "body_slot": 1,
+          "category": 4,
+          "face_outputs": {
+            "0": 7,
+            "1": 7,
+            "2": 7,
+            "3": 7,
+            "4": 7,
+            "5": 7
+          },
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Core Reactor"
+        },
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 2,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 3,
+          "tile_type": "Right Arm Link"
+        },
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": 2,
+          "rarity": 4,
+          "target_slot": 5,
+          "tile_type": "Right Leg Link"
+        },
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": -2,
+          "r": 2,
+          "rarity": 4,
+          "target_slot": 4,
+          "tile_type": "Left Leg Link"
+        },
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": -2,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 2,
+          "tile_type": "Left Arm Link"
+        },
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": -2,
+          "rarity": 4,
+          "target_slot": 6,
+          "tile_type": "Head Link"
+        },
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 2,
+          "r": -2,
+          "rarity": 4,
+          "target_slot": 7,
+          "tile_type": "Backpack Link"
+        },
+        {
+          "body_slot": 1,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 1,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 1,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 1,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 1,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 1,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 1,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -2,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 1,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 1,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 1,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 2,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 1,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 2,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": -1,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": 0
+        },
+        {
+          "q": -1,
+          "r": 1
+        },
+        {
+          "q": 0,
+          "r": 1
+        },
+        {
+          "q": 0,
+          "r": -1
+        },
+        {
+          "q": 1,
+          "r": -1
+        },
+        {
+          "q": -2,
+          "r": 0
+        },
+        {
+          "q": 2,
+          "r": 0
+        },
+        {
+          "q": -2,
+          "r": 1
+        },
+        {
+          "q": 1,
+          "r": 1
+        },
+        {
+          "q": -2,
+          "r": 2
+        },
+        {
+          "q": 0,
+          "r": 2
+        },
+        {
+          "q": -1,
+          "r": -1
+        },
+        {
+          "q": 2,
+          "r": -1
+        },
+        {
+          "q": -1,
+          "r": 2
+        },
+        {
+          "q": 0,
+          "r": -2
+        },
+        {
+          "q": 2,
+          "r": -2
+        }
+      ]
+    },
+    "2": {
+      "component_name": "L. Arm",
+      "fixed_sinks": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": -4,
+          "r": -1
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 2,
+      "tiles": [
+        {
+          "body_slot": 2,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 0,
+          "tile_type": "Energy Intake"
+        },
+        {
+          "body_slot": 2,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 2,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -2,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 2,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -3,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 2,
+          "category": 5,
+          "is_fixed": false,
+          "level": 1,
+          "q": -4,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Weapon Mount"
+        },
+        {
+          "body_slot": 2,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 2,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 2,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -2,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 2,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -3,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": 0,
+          "r": -1
+        },
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": -1,
+          "r": -1
+        },
+        {
+          "q": -1,
+          "r": 0
+        },
+        {
+          "q": -2,
+          "r": -1
+        },
+        {
+          "q": -2,
+          "r": 0
+        },
+        {
+          "q": -3,
+          "r": -1
+        },
+        {
+          "q": -3,
+          "r": 0
+        },
+        {
+          "q": -4,
+          "r": -1
+        },
+        {
+          "q": -4,
+          "r": 0
+        }
+      ]
+    },
+    "3": {
+      "component_name": "R. Arm",
+      "fixed_sinks": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 4,
+          "r": -1
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 3,
+      "tiles": [
+        {
+          "body_slot": 3,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 0,
+          "tile_type": "Energy Intake"
+        },
+        {
+          "body_slot": 3,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 3,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 2,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 3,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 3,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 3,
+          "category": 5,
+          "is_fixed": false,
+          "level": 1,
+          "q": 4,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Weapon Mount"
+        },
+        {
+          "body_slot": 3,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 3,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 3,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 2,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 3,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 3,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": 0,
+          "r": -1
+        },
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": -1
+        },
+        {
+          "q": 1,
+          "r": 0
+        },
+        {
+          "q": 2,
+          "r": -1
+        },
+        {
+          "q": 2,
+          "r": 0
+        },
+        {
+          "q": 3,
+          "r": -1
+        },
+        {
+          "q": 3,
+          "r": 0
+        },
+        {
+          "q": 4,
+          "r": -1
+        },
+        {
+          "q": 4,
+          "r": 0
+        }
+      ]
+    },
+    "4": {
+      "component_name": "L. Leg",
+      "fixed_sinks": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": -2,
+          "r": 2
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 4,
+      "tiles": [
+        {
+          "body_slot": 4,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 0,
+          "tile_type": "Energy Intake"
+        },
+        {
+          "body_slot": 4,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 4,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 4,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 4,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 4,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 4,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 2,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 4,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 2,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": -1,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": 0
+        },
+        {
+          "q": -1,
+          "r": 1
+        },
+        {
+          "q": 0,
+          "r": 1
+        },
+        {
+          "q": 1,
+          "r": 1
+        },
+        {
+          "q": -2,
+          "r": 2
+        },
+        {
+          "q": -1,
+          "r": 2
+        },
+        {
+          "q": 0,
+          "r": 2
+        }
+      ]
+    },
+    "5": {
+      "component_name": "R. Leg",
+      "fixed_sinks": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": -2,
+          "r": 2
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 5,
+      "tiles": [
+        {
+          "body_slot": 5,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 0,
+          "tile_type": "Energy Intake"
+        },
+        {
+          "body_slot": 5,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 5,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 5,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 5,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 5,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 5,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 2,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 5,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 2,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": -1,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": 0
+        },
+        {
+          "q": -1,
+          "r": 1
+        },
+        {
+          "q": 0,
+          "r": 1
+        },
+        {
+          "q": 1,
+          "r": 1
+        },
+        {
+          "q": -2,
+          "r": 2
+        },
+        {
+          "q": -1,
+          "r": 2
+        },
+        {
+          "q": 0,
+          "r": 2
+        }
+      ]
+    },
+    "6": {
+      "component_name": "Head",
+      "fixed_sinks": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": -2
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 6,
+      "tiles": [
+        {
+          "body_slot": 6,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 0,
+          "tile_type": "Energy Intake"
+        },
+        {
+          "body_slot": 6,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 1,
+          "r": -2,
+          "rarity": 4,
+          "target_slot": 1,
+          "tile_type": "Torso Return"
+        },
+        {
+          "body_slot": 6,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": -1
+        },
+        {
+          "q": 1,
+          "r": -2
+        }
+      ]
+    },
+    "7": {
+      "component_name": "Backpack",
+      "fixed_sinks": [
+        {
+          "q": -1,
+          "r": 1
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 7,
+      "tiles": [
+        {
+          "body_slot": 7,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": -1,
+          "r": 1,
+          "rarity": 4,
+          "target_slot": 1,
+          "tile_type": "Torso Return"
+        },
+        {
+          "body_slot": 7,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 7,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 7,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 7,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 7,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 7,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 7,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        },
+        {
+          "body_slot": 7,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Structural Strut"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": -1,
+          "r": -1
+        },
+        {
+          "q": -1,
+          "r": 0
+        },
+        {
+          "q": -1,
+          "r": 1
+        },
+        {
+          "q": 0,
+          "r": -1
+        },
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": 1
+        },
+        {
+          "q": 1,
+          "r": -1
+        },
+        {
+          "q": 1,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": 1
+        }
+      ]
+    }
+  },
+  "display_name": "Testbed",
+  "version": 6
+}
