@@ -51,6 +51,10 @@ struct RawTile {
     /// A Drone Bay's own hex field (a full component; one level deep only).
     #[serde(default)]
     drone_loadout: Option<Box<RawComp>>,
+    #[serde(default)]
+    mythic_pattern: Option<i64>,
+    #[serde(default)]
+    mythic_aim_direction: Option<i64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -127,6 +131,8 @@ fn part_of(c: RawComp, depth: u8) -> Option<Part> {
                     faces: t.active_faces,
                     syn,
                     loadout,
+                    pattern: if rarity >= 4 { t.mythic_pattern.unwrap_or(0).clamp(0, 4) as u8 } else { 0 },
+                    aim: t.mythic_aim_direction.unwrap_or(0).rem_euclid(6) as u8,
                 }
             })
             .collect(),

@@ -31,6 +31,10 @@ pub enum GarageAction {
     Paint(usize),
     /// Quick Paint: the next whole livery.
     QuickPaint,
+    /// Step the weapon mount under the cursor's firing pattern (Mythic mounts only: shotgun, radial burst, beam, mortar).
+    Pattern,
+    /// Step its aim offset (every weapon mount: six 60 degree steps from the aim line).
+    Aim,
     /// Lay the connecting tiles of the part under the cursor from the haul (reflectors, amplifiers, a mount if there is none), one undo step.
     AutoFill,
     /// The same for every part of the bot at once.
@@ -63,6 +67,8 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
         KeyCode::KeyI => GarageAction::Paint(2),
         KeyCode::KeyY => GarageAction::QuickPaint,
         KeyCode::KeyB => GarageAction::Drone,
+        KeyCode::KeyN => GarageAction::Pattern,
+        KeyCode::KeyM => GarageAction::Aim,
         KeyCode::KeyU => GarageAction::AutoFill,
         KeyCode::KeyJ => GarageAction::AutoFillAll,
         _ => return None,
@@ -268,6 +274,22 @@ impl Session {
                 }
             }
             GarageAction::Drone => self.toggle_drone(target),
+            GarageAction::Pattern | GarageAction::Aim => {
+                let Some(t) = target else { return self.say("point at a weapon mount") };
+                let (slot, h) = hex(t);
+                let r = if a == GarageAction::Pattern {
+                    self.editor.cycle_pattern(slot, h).map(|p| format!("firing pattern: {}", pixbots_sim::FirePattern::from_index(p as usize).name().to_lowercase()))
+                } else {
+                    self.editor.cycle_aim(slot, h).map(|d| format!("aim offset {} degrees", d as u32 * 60))
+                };
+                match r {
+                    Ok(msg) => {
+                        self.edited();
+                        self.say(msg);
+                    }
+                    Err(e) => self.say(e.say()),
+                }
+            }
             GarageAction::AutoFill => self.auto_fill(target.map(|t| t.0), haul),
             GarageAction::AutoFillAll => self.auto_fill(None, haul),
             GarageAction::Kit | GarageAction::KitAll | GarageAction::Paint(_) | GarageAction::QuickPaint => {} // the app handles these (it owns the kit choice and the wallet)
@@ -417,6 +439,7 @@ impl Session {
                 "P O I PAINT MAIN LIMBS TRIM  Y QUICK PAINT".into(),
                 "B OPEN OR CLOSE A DRONE BAY FIELD".into(),
                 "U AUTO-FILL THIS PART  J AUTO-FILL ALL".into(),
+                "N MOUNT PATTERN (MYTHIC)  M AIM OFFSET".into(),
             ],
             message: self.message.as_ref().map(|(m, _)| m.to_uppercase()),
             unsaved: self.unsaved,
@@ -434,6 +457,12 @@ impl Session {
         }
         if pixbots_build::flow::takes_rotation(&tile.tile_type) {
             cfg.push(format!("TURN {}", tile.rotation));
+        }
+        if matches!(tile.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
+            if tile.rarity >= 4 || tile.pattern > 0 {
+                cfg.push(format!("PATTERN {}", pixbots_sim::FirePattern::from_index(tile.pattern as usize).name()));
+            }
+            cfg.push(format!("AIM +{} DEG", tile.aim as u32 * 60));
         }
         if let Some(l) = tile.loadout.as_deref().filter(|_| tile.tile_type == "Drone Bay") {
             cfg.push(format!("FIELD {} OF {} HEXES  B EDITS", l.tiles.len(), l.hexes.len()));
@@ -588,6 +617,8 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
                 None => return Err(format!("'{raw}': paint main, limbs or trim")),
             },
             "quickpaint" => Step::Act(GarageAction::QuickPaint, None),
+            "pattern" => Step::Act(GarageAction::Pattern, Some(target(1)?)),
+            "aim" => Step::Act(GarageAction::Aim, Some(target(1)?)),
             "autofill" => Step::Act(GarageAction::AutoFill, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
             "autofillall" => Step::Act(GarageAction::AutoFillAll, None),
             "drone" => Step::Act(GarageAction::Drone, if w.len() > 1 { Some(target(1)?) } else { None }),

@@ -37,5 +37,5 @@ pub use projectile::{ray_distance, Pillar, Shot, MAX_WEAPON_RANGE, SYNERGIES};
 pub use loot::{ComponentDrop, Drop as LootDrop, LootState, LootTile};
 pub use world::{Haul, Pickup, BodyHit, DetachedCube, JumpjetSpec};
 pub use map::{MapLayout, TableRect};
-pub use weapons::{Blast, Field, MountSpec, WeaponKind, CHARGE_SECONDS, WEAK_SHOT, WEAPON_COUNT};
+pub use weapons::{Blast, Field, FirePattern, MountSpec, Mortar, WeaponKind, PATTERN_COUNT, CHARGE_SECONDS, WEAK_SHOT, WEAPON_COUNT};
 pub use world::{WeaponSpec, MechState, Mobility, Snapshot, World, MAX_SPEED, TICK_HZ};

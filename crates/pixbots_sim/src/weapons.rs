@@ -72,6 +72,63 @@ pub struct Field {
     pub dmg: f32,
 }
 
+/// How a mount throws its shot. A Mythic Weapon Mount can be set to any of these (G's `mythic_pattern`); every other mount fires Normal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum FirePattern {
+    #[default]
+    Normal = 0,
+    /// Five pellets across a narrow fan, 40 % of the damage each.
+    Shotgun = 1,
+    /// Eight shots all the way round the bot, 50 % each.
+    Radial = 2,
+    /// One fast shot that passes through (up to two bots), losing a little each time.
+    Beam = 3,
+    /// A lobbed shell: it lands on the ground at the aim point after a flight time, with a ring marking the spot, and goes off as an explosion.
+    Mortar = 4,
+}
+
+pub const PATTERN_COUNT: usize = 5;
+
+impl FirePattern {
+    pub fn from_index(i: usize) -> FirePattern {
+        match i {
+            1 => FirePattern::Shotgun,
+            2 => FirePattern::Radial,
+            3 => FirePattern::Beam,
+            4 => FirePattern::Mortar,
+            _ => FirePattern::Normal,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            FirePattern::Normal => "NORMAL",
+            FirePattern::Shotgun => "SHOTGUN",
+            FirePattern::Radial => "RADIAL BURST",
+            FirePattern::Beam => "BEAM",
+            FirePattern::Mortar => "MORTAR",
+        }
+    }
+    /// How many shots one trigger pull makes, and the share of the mount's damage each carries.
+    pub fn shots(self) -> (usize, f32) {
+        match self {
+            FirePattern::Shotgun => (5, 0.4),
+            FirePattern::Radial => (8, 0.5),
+            _ => (1, 1.0),
+        }
+    }
+}
+
+/// A mortar shell in the air: where it will land, how long is left, and what it carries.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mortar {
+    pub target: [f32; 3],
+    pub left: f32,
+    pub total: f32,
+    pub owner: u8,
+    pub dmg: f32,
+    pub elem: u8,
+}
+
 /// One weapon mount of a packet-driven bot: where its barrel is, what its packet makes of a shot, and which way the packet's entry face turns it.
 /// Built from the bot's energy flow (`pixbots_build::shots`); the sim only fires it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,6 +146,8 @@ pub struct MountSpec {
     pub interval: f32,
     /// The packet's composition (each synergy's share, 0..=255) so the shot can be drawn as what it is made of.
     pub mix: [u8; crate::projectile::SYNERGIES],
+    /// How the mount throws its shot (Mythic mounts can change it).
+    pub pattern: FirePattern,
 }
 
 /// The weak shot: what holding fire sends. A fully charged shot is 1.0.
