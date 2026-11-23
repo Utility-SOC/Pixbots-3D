@@ -27,6 +27,11 @@ Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (
 - [~] **Mix and match across bots** (the original Pixbots goal, revived; from your 2026-11-23 note): single-part share codes (`PXP1-`) DONE 2026-11-23 (`--graft`, `.parts.txt`); still to do: a parts library that drops a saved part into any bot's slot, whole-part loot, varied shapes. See `docs/INFLUENCES_AND_AAA.md`.
 - [ ] **From Miner Gun Builder** (guide read 2026-11-23): splitters; count-based tile bonuses (a perk per number of one tile type); a risk/reward tile; a money tile on the route; projectile-count and area shapes as placed pieces; a steep price ladder.
 
+## 0c. Flat garage screen and the testbed (2026-11-23)
+- [x] **Flat garage screen (default)**, modelled on G's: part tabs, the part's hex grid large over the turning 3D bot, an action bar, the haul column on the right, a hover tooltip. Click a tab, a haul row, a button or a hex; Q/E change tab; ` (backquote) swaps to the plates in the world (`--garage-3d` starts there). Scenery is also left out of the 3D plates view. `flat.rs` (layout and hit tests, tested).
+- [ ] Next for it `[you]`: a bigger 3D bot behind the grid, scroll/zoom and pan, a search/sort/filter on the haul list, Sell buttons, Auto-Upgrade, Clear Grid, a Test Range button, a timeline slider, Builds/Parts browser (the part codes), drag a tile from the list onto the grid.
+- [x] **New default build `testbed`** (`config/builds/testbed.json`, made by `crates/pixbots_build/examples/gen_testbed.rs`): every part and tile Mythic, routes by the auto-fill, every spare hex a Mythic strut (142,560 energy to weapons, shots at the 50,000 cap). `--build starter` is the old plain one.
+
 ## 1. Garage and energy (the soul of the game)
 - [x] Rebuild-from-scratch mode (G/H, `autofill::rebuild`) done 2026-11-22.
 - [ ] Auto-fill next: use rebuild for enemy builds (stock set by wave), splitters (one packet to several mounts), catalysts and filters, an element picker so infusers join routes, use it for enemy builds and the starter.
