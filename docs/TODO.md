@@ -12,7 +12,7 @@ Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (
 
 ## 0b. Decided from the research report (2026-11-23, in the order you approved)
 - [ ] **Garage step/scrub timeline** for the energy view, with per-hex crossing counts.
-- [ ] **Share codes** for builds (short text, re-simulated on load; the same spirit as swappable mob AI).
+- [x] **Share codes** for builds, first version 2026-11-23 (`docs/SHARE.md`). Open: copy/paste inside the garage, AI profile codes.
 - [ ] **Delta tooltips** in the garage (what a tile or swap changes) plus a test dummy.
 - [ ] **Opt-in difficulty modifiers** (Hades-Pact style: toggles, clear level N to unlock N+1, progress per chassis, cosmetic-only prestige). Named **"Masochism"** (not heat: that word belongs to the heat layer).
 - [x] **Destruction budget** audit done 2026-11-23 (`docs/DESTRUCTION.md`): support rule, split and debris cap already existed; kill cost fixed (647 ms to 6 ms on a 3072-cube body). Open: a budget for terrain destructibles/spawners and a full-world nuke stress test.
