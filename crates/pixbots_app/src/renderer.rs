@@ -1532,6 +1532,15 @@ impl Renderer {
                 let beam = 0.8 + 0.2 * (time * 2.0).sin();
                 self.draw_box(gl, Mat4::from_translation(Vec3::new(z.centre[0], 60.0, z.centre[1])) * Mat4::from_scale(Vec3::new(2.0, 120.0, 2.0)), [col[0] * beam, col[1] * beam, col[2] * beam], 3);
             }
+            // The extraction marker: a green ring of posts and a tall beam.
+            if let Some(mk) = snap.extraction.and_then(|e| e.marker) {
+                for k in 0..40u32 {
+                    let a = k as f32 / 40.0 * std::f32::consts::TAU;
+                    self.draw_box(gl, Mat4::from_translation(Vec3::new(mk[0] + a.cos() * pixbots_sim::extraction::MARKER_RADIUS, 0.8, mk[1] + a.sin() * pixbots_sim::extraction::MARKER_RADIUS)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.6, 4.0, 4.0)), [0.2, 1.0, 0.4], 3);
+                }
+                let beam = 0.8 + 0.2 * (time * 3.0).sin();
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(mk[0], 80.0, mk[1])) * Mat4::from_scale(Vec3::new(2.5, 160.0, 2.5)), [0.2 * beam, 1.0 * beam, 0.4 * beam], 3);
+            }
             // Loot on the table: a spinning, bobbing cube in its rarity colour (parts are bigger); Rare and up get a light beam.
             for pk in snap.pickups.iter().filter(|p| near(p.pos)) {
                 let rar = pk.drop.rarity();
@@ -1733,9 +1742,33 @@ impl Renderer {
                     player: [m.pos[0], m.pos[2], m.torso_yaw],
                     enemies: snap.mechs.iter().filter(|e| e.team != m.team && !e.dead).map(|e| [e.pos[0], e.pos[2]]).collect(),
                     zones: snap.zones.iter().map(|z| (z.centre, z.radius, zone_rgb(z.buff), z.progress)).collect(),
+                    marker: snap.extraction.and_then(|e| e.marker),
                 })
             } else {
                 None
+            },
+            extract: match (snap.game.phase, snap.extraction) {
+                (pixbots_sim::Phase::Fighting, Some(e)) => Some(crate::hud::ExtractHud {
+                    left: e.left,
+                    arrow: e.marker.map(|mk| {
+                        let c = vp * glam::Vec4::new(mk[0], 0.0, mk[1], 1.0);
+                        let (mut dx, mut dy) = (c.x, c.y);
+                        if c.w < 0.0 {
+                            dx = -dx;
+                            dy = -dy;
+                        }
+                        let on = c.w > 0.01 && dx.abs() < c.w * 0.92 && dy.abs() < c.w * 0.85;
+                        let len = dx.hypot(dy).max(1e-4);
+                        let (ux, uy) = (dx / len, dy / len);
+                        let pos_px = if on {
+                            [(dx / c.w * 0.5 + 0.5) * w, (1.0 - (dy / c.w * 0.5 + 0.5)) * h]
+                        } else {
+                            [w * 0.5 + ux * (w * 0.5 - 60.0), h * 0.5 - uy * (h * 0.5 - 60.0)]
+                        };
+                        (pos_px, (-uy).atan2(ux), (m.pos[0] - mk[0]).hypot(m.pos[2] - mk[1]), on)
+                    }),
+                }),
+                _ => None,
             },
             capture: snap.zones.iter().find(|z| (m.pos[0] - z.centre[0]).hypot(m.pos[2] - z.centre[1]) <= z.radius).map(|z| (format!("CAPTURING {}", z.buff.label()), zone_rgb(z.buff), z.progress)),
             warroom: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.warroom.borrow().clone() } else { None },
