@@ -15,6 +15,7 @@ pub mod extraction;
 pub mod command;
 pub mod game;
 pub mod gait;
+pub mod ground;
 pub mod hash;
 pub mod loot;
 pub mod map;

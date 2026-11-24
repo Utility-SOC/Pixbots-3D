@@ -180,6 +180,10 @@ if echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ! cmp -s /tmp/vali
 r=$(timeout 60 target/release/pixbots --wave --start-wave 5 --enemies 0 --vent-in 0.1 --free 0.0,1.1,420 --seconds 2 --warmup 60 --mute --shot /tmp/validate_shots/vent_on.ppm 2>&1)
 r2=$(timeout 60 target/release/pixbots --wave --start-wave 4 --enemies 0 --vent-in 0.1 --free 0.0,1.1,420 --seconds 2 --warmup 60 --mute --shot /tmp/validate_shots/vent_off.ppm 2>&1)
 if echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ! cmp -s /tmp/validate_shots/vent_on.ppm /tmp/validate_shots/vent_off.ppm; then ok "a ground vent is drawn on wave 5 and not on wave 4"; else bad "vent render"; fi
+# oil slicks and unexploded shells: wave 8 has both, wave 5 neither
+r=$(timeout 60 target/release/pixbots --wave --start-wave 8 --enemies 0 --vent-in 500 --free 0.0,1.1,420 --seconds 2 --warmup 60 --mute --shot /tmp/validate_shots/gnd_on.ppm 2>&1)
+r2=$(timeout 60 target/release/pixbots --wave --start-wave 5 --enemies 0 --vent-in 500 --no-zones --free 0.0,1.1,420 --seconds 2 --warmup 60 --mute --shot /tmp/validate_shots/gnd_off.ppm 2>&1)
+if echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ! cmp -s /tmp/validate_shots/gnd_on.ppm /tmp/validate_shots/gnd_off.ppm; then ok "oil slicks and shells are drawn at wave 8 (and --no-zones removes them)"; else bad "ground hazard render"; fi
 # part codes: one part of a bot grafted into another
 pc=$(timeout 30 target/release/pixbots --build mythic --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] part Head" | awk '{print $4}')
 r=$(timeout 30 target/release/pixbots --graft "$pc" --seconds 1 --warmup 1 --mute 2>&1)
