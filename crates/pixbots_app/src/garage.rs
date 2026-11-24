@@ -62,6 +62,8 @@ pub enum GarageAction {
     SellUpTo(u8),
     /// Spend scrap to raise the tile under the cursor one level.
     Upgrade,
+    /// Open or close the Synergy Codex (handled by the app: it owns the overlay).
+    Codex,
     /// Run the Test Range: fire the build at a dummy and report the damage per second (handled by the app: it knows the chassis).
     TestRange,
     /// Lift every loose tile off the part into the haul (the chassis' own plumbing stays), one undo step.
@@ -537,7 +539,7 @@ impl Session {
                     self.say(format!("sold {n} tile{} for {gained} scrap ({} in all)", if n == 1 { "" } else { "s" }, haul.scrap));
                 }
             }
-            GarageAction::TestRange => {} // the app runs it
+            GarageAction::TestRange | GarageAction::Codex => {} // the app handles these
             GarageAction::ClearGrid => {
                 let slot = target.map(|t| t.0).unwrap_or(self.tab);
                 let Some(part) = self.editor.build.part(slot) else { return self.say("no such part") };

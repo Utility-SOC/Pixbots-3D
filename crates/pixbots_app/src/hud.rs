@@ -982,6 +982,53 @@ impl Hud {
                     button(self, b, 11.0);
                 }
             }
+            if fl.codex {
+                // the Synergy Codex: every element, its colour, and what it does in this game today
+                let [rx, ry, rw, rh] = fl.region;
+                let mut veil = Batch::new(w, h);
+                veil.rect(rx, ry, rw, rh);
+                self.flush(gl, &veil, [0.03, 0.04, 0.09, 0.93]);
+                let mut head = Batch::new(w, h);
+                head.text(rx + 30.0, ry + 22.0, 16.0, "SYNERGY CODEX", 1.5);
+                head.text(rx + 30.0, ry + 46.0, 10.0, "CLICK ANYWHERE TO CLOSE", 1.0);
+                self.flush(gl, &head, [1.0, 0.85, 0.3, 0.98]);
+                let (tx, width) = (rx + 170.0, rw - 170.0 - 30.0);
+                let mut y = ry + 78.0;
+                for (i, name, text) in crate::codex::ENTRIES {
+                    let col = crate::garage::element_rgb(Some(i as u8));
+                    let mut sw = Batch::new(w, h);
+                    sw.rect(rx + 30.0, y, 6.0, 28.0);
+                    self.flush(gl, &sw, [col[0], col[1], col[2], 1.0]);
+                    let mut nm = Batch::new(w, h);
+                    nm.text(rx + 46.0, y + 2.0, 13.0, name, 1.0);
+                    self.flush(gl, &nm, [col[0].max(0.5), col[1].max(0.5), col[2].max(0.5), 1.0]);
+                    // greedy word wrap into the column
+                    let (mut line, mut n) = (String::new(), 0);
+                    for word in text.split_whitespace() {
+                        let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+                        if Batch::text_width(&cand, 11.0) > width && !line.is_empty() {
+                            let mut tb = Batch::new(w, h);
+                            tb.text(tx, y + 2.0 + n as f32 * 14.0, 11.0, &line, 1.0);
+                            self.flush(gl, &tb, [0.88, 0.92, 1.0, 0.95]);
+                            line = word.to_string();
+                            n += 1;
+                        } else {
+                            line = cand;
+                        }
+                    }
+                    let mut tb = Batch::new(w, h);
+                    tb.text(tx, y + 2.0 + n as f32 * 14.0, 11.0, &line, 1.0);
+                    self.flush(gl, &tb, [0.88, 0.92, 1.0, 0.95]);
+                    y += (n as f32 + 1.0) * 14.0 + 12.0;
+                }
+                y += 4.0;
+                for note in crate::codex::NOTES {
+                    let mut nb = Batch::new(w, h);
+                    nb.text(rx + 30.0, y, 10.0, note, 1.0);
+                    self.flush(gl, &nb, [0.6, 0.66, 0.8, 0.95]);
+                    y += 16.0;
+                }
+            }
             if let Some(name) = &fl.drag {
                 let tw = Batch::text_width(name, 12.0);
                 let [cx, cy] = f.garage_cross.unwrap_or([0.0, 0.0]);
@@ -992,7 +1039,7 @@ impl Hud {
                 t.text(cx + 24.0, cy + 20.0, 12.0, name, 1.0);
                 self.flush(gl, &t, [0.05, 0.05, 0.08, 1.0]);
             }
-            if let Some(d) = &fl.deploy {
+            if let (Some(d), false) = (&fl.deploy, fl.codex) {
                 button(self, d, 14.0);
             }
         }
