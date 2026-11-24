@@ -53,10 +53,11 @@ use winit::raw_window_handle::HasWindowHandle;
 use winit::window::{CursorGrabMode, Window, WindowId};
 
 /// Torso mouse sensitivity in milliradians per pixel of mouse movement (5 = 0.29 degrees per pixel). `[` and `]` adjust it live.
-/// Milliradians of turn per mouse count. 5 was about four times what a shooter's usual setting turns, so the bot spun at a flick; the old default is
-/// treated as "never chosen" when a saved file holds it (see `load_sens`).
-const DEFAULT_SENS: f32 = 1.5;
-const OLD_DEFAULT_SENS: f32 = 5.0;
+/// Milliradians of turn per mouse count (set it in Esc, Settings). 5 was about four times what a shooter's usual setting turns, and 1.5 was still a bit
+/// fast, so the default is 0.8.
+const DEFAULT_SENS: f32 = 0.8;
+/// Earlier defaults: a saved file holding one of them was never a choice, so it is ignored.
+const OLD_DEFAULT_SENS: [f32; 2] = [5.0, 1.5];
 /// Right mouse button = hold for the zoom window (an inset magnified view along the aim). Mouse sensitivity drops a little while it is up.
 const ZOOM_SENS_DROP: f32 = 0.4;
 
@@ -612,6 +613,9 @@ struct App {
     done: bool,
 }
 
+/// The slots the debug panel can grant, in the loot numbering (the backpack is 7; random salvage never makes one).
+const DEBUG_SLOTS: [u8; 7] = [0, 1, 2, 3, 4, 5, 7];
+
 /// Step through "any", then 0..n, round again.
 fn step_choice(cur: Option<usize>, n: usize, forward: bool) -> Option<usize> {
     match (cur, forward) {
@@ -625,7 +629,7 @@ fn step_choice(cur: Option<usize>, n: usize, forward: bool) -> Option<usize> {
 
 /// The component the debug panel grants: a chosen maker and slot, or whichever the seed gives. (Slots use the loot numbering: 0 torso, 1 and 2 arms, 3 and 4 legs, 5 head.)
 fn debug_component(seed: u32, rarity: u8, pick: (Option<usize>, Option<usize>)) -> pixbots_sim::ComponentDrop {
-    let slot = pick.1.map_or([1, 2, 3, 4, 5, 0][(seed >> 8) as usize % 6], |s| s as u8);
+    let slot = pick.1.map_or([1, 2, 3, 4, 5, 0][(seed >> 8) as usize % 6], |s| DEBUG_SLOTS[s % DEBUG_SLOTS.len()]);
     let seed = pick.0.map_or(seed, |m| (seed & !0x0007_0000) | ((m as u32) << 16));
     pixbots_sim::ComponentDrop { slot, rarity, seed, prefix: "Debug" }
 }
@@ -1906,7 +1910,7 @@ impl App {
                 debug.push(("UP DOWN TILE   LEFT RIGHT RARITY".to_string(), false));
                 debug.push(("INSERT GRANT TILE   BACKSPACE GRANT PART".to_string(), false));
                 let maker = self.debug_part.0.map_or("ANY", |m| pixbots_build::partgen::MAKER_NAMES[m]).to_uppercase();
-                let slot = self.debug_part.1.map_or("ANY", |s| pixbots_sim::loot::slot_name(s as u8)).to_uppercase();
+                let slot = self.debug_part.1.map_or("ANY", |s| pixbots_sim::loot::slot_name(DEBUG_SLOTS[s % DEBUG_SLOTS.len()])).to_uppercase();
                 debug.push((format!("PAGE UP DOWN MAKER: {maker}   HOME END SLOT: {slot}"), false));
                 let n = TILE_TYPES.len();
                 for k in 0..9usize {
@@ -2404,7 +2408,7 @@ impl ApplicationHandler for App {
                                     }
                                     Action::DebugMakerPrev | Action::DebugMakerNext | Action::DebugSlotPrev | Action::DebugSlotNext if self.debug_open => {
                                         let forward = matches!(action, Action::DebugMakerNext | Action::DebugSlotNext);
-                                        let (cur, n) = if matches!(action, Action::DebugMakerPrev | Action::DebugMakerNext) { (&mut self.debug_part.0, pixbots_build::partgen::MAKER_NAMES.len()) } else { (&mut self.debug_part.1, 6) };
+                                        let (cur, n) = if matches!(action, Action::DebugMakerPrev | Action::DebugMakerNext) { (&mut self.debug_part.0, pixbots_build::partgen::MAKER_NAMES.len()) } else { (&mut self.debug_part.1, DEBUG_SLOTS.len()) };
                                         *cur = step_choice(*cur, n, forward);
                                     }
                                     Action::DebugGrantPart if self.debug_open => {
@@ -2658,7 +2662,7 @@ fn load_keys() -> Bindings {
 fn load_sens() -> Option<f32> {
     let dir = warroom::data_dir()?;
     let t = std::fs::read_to_string(dir.join("keys.txt")).ok()?;
-    t.lines().find_map(|l| l.strip_prefix("sens=")).and_then(|v| v.trim().parse::<f32>().ok()).filter(|v| (*v - OLD_DEFAULT_SENS).abs() > 1e-3).map(|v| v.clamp(menu::SENS_MIN, menu::SENS_MAX))
+    t.lines().find_map(|l| l.strip_prefix("sens=")).and_then(|v| v.trim().parse::<f32>().ok()).filter(|v| OLD_DEFAULT_SENS.iter().all(|o| (*v - o).abs() > 1e-3)).map(|v| v.clamp(menu::SENS_MIN, menu::SENS_MAX))
 }
 
 fn save_keys(b: &Bindings, sens: f32) {
@@ -2785,14 +2789,28 @@ mod debug_part_tests {
     #[test]
     fn a_chosen_maker_and_slot_make_exactly_that_component_and_any_leaves_it_to_the_seed() {
         for maker in 0..8 {
-            for slot in 0..6 {
+            for slot in 0..DEBUG_SLOTS.len() {
                 let d = debug_component(0xDEAD_BEEF, 3, (Some(maker), Some(slot)));
-                assert_eq!((d.maker(), d.slot, d.rarity), (maker, slot as u8, 3));
+                assert_eq!((d.maker(), d.slot, d.rarity), (maker, DEBUG_SLOTS[slot], 3));
                 let part = pixbots_build::partgen::generate(pixbots_build::partgen::slot_of_drop(d.slot).unwrap(), d.rarity, d.maker(), d.seed).unwrap();
                 assert!(part.name.starts_with(pixbots_build::partgen::MAKER_NAMES[maker]), "{}", part.name);
             }
         }
         let any = debug_component(0x0003_0A00, 1, (None, None));
         assert_eq!((any.maker(), any.seed), (3, 0x0003_0A00));
+    }
+
+    #[test]
+    fn every_found_component_slot_turns_up_in_the_parts_list_on_its_own_tab() {
+        let mut haul = pixbots_sim::Haul::default();
+        for slot in DEBUG_SLOTS {
+            haul.parts.push(pixbots_sim::ComponentDrop { slot, rarity: 2, seed: 0x0001_0000 * slot as u32, prefix: "Debug" });
+        }
+        let list = App::read_library(&haul);
+        let found: Vec<_> = list.iter().filter(|c| c.found.is_some()).collect();
+        assert_eq!(found.len(), 7, "all seven came through");
+        let slots: Vec<_> = found.iter().map(|c| c.part.slot).collect();
+        use pixbots_build::model::BodySlot::*;
+        assert_eq!(slots, vec![Torso, LeftArm, RightArm, LeftLeg, RightLeg, Head, Backpack]);
     }
 }
