@@ -182,7 +182,14 @@ pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<P
         set.push(h);
     }
     set.sort_by_key(|h| (h.r, h.q));
-    let tiles = base.tiles.into_iter().filter(|t| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake").collect();
+    let mut tiles: Vec<crate::model::Tile> = base.tiles.into_iter().filter(|t| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake").collect();
+    if slot == BodySlot::Torso {
+        // a main chassis comes with its own Core Reactor at the chassis' rarity, on the centre hex, feeding the two arm links (as many faces as that rarity allows)
+        let mut core = crate::model::Tile::fresh("Core Reactor", rarity.min(4));
+        core.coord = HexCoord::new(0, 0);
+        core.faces = vec![0, 3].into_iter().take(crate::flow::max_faces("Core Reactor", core.rarity).max(1)).collect();
+        tiles.push(core);
+    }
     Some(Part { slot, rarity: rarity.min(4), name: format!("{} {}", MAKER_NAMES[maker], slot_word(slot)), hexes: set, fixed_sinks: sinks, tiles })
 }
 
@@ -236,7 +243,8 @@ mod tests {
                     assert_eq!(p.fixed_sinks, stock.fixed_sinks, "same plumbing hexes as the stock part");
                     let plumbing = |x: &Part| x.tiles.iter().filter(|t| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake").map(|t| (t.tile_type.clone(), t.coord)).collect::<Vec<_>>();
                     assert_eq!(plumbing(&p), plumbing(&stock), "the links and intakes are where they were");
-                    assert!(p.tiles.iter().all(|t| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake"), "no loose tiles come with a generated part");
+                    let loose: Vec<&str> = p.tiles.iter().filter(|t| !(t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake")).map(|t| t.tile_type.as_str()).collect();
+                    assert_eq!(loose, if slot == BodySlot::Torso { vec!["Core Reactor"] } else { vec![] }, "only a chassis brings a reactor, and nothing else loose");
                     let dup: HashSet<_> = p.hexes.iter().collect();
                     assert_eq!(dup.len(), p.hexes.len(), "no hex twice");
                     assert!(p.hexes.len() >= last, "bigger with rarity");
@@ -305,5 +313,23 @@ mod tests {
         assert_ne!(brick, tree);
         let width = |c: &Vec<[i32; 3]>, k: usize| c.iter().map(|x| x[k]).max().unwrap() - c.iter().map(|x| x[k]).min().unwrap();
         println!("needle {} cubes, brick {} cubes, tree {} cubes; x-extent {} / {} / {}", needle.len(), brick.len(), tree.len(), width(&needle, 0), width(&brick, 0), width(&tree, 0));
+    }
+
+    #[test]
+    fn a_generated_chassis_brings_a_core_reactor_of_its_own_rarity_that_makes_energy() {
+        for rarity in 0..5u8 {
+            for maker in 0..MAKERS {
+                let torso = generate(BodySlot::Torso, rarity, maker, 3).unwrap();
+                let core = torso.tiles.iter().find(|t| t.tile_type == "Core Reactor").expect("a reactor comes with the chassis");
+                assert_eq!((core.rarity, core.coord), (rarity, HexCoord::new(0, 0)));
+                assert!(torso.hexes.contains(&core.coord));
+                assert!(!core.faces.is_empty() && core.faces.len() <= crate::flow::max_faces("Core Reactor", rarity).max(1));
+                // swapped into a bot, the new chassis powers it by itself
+                let mine = crate::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+                let b = crate::share::graft(&mine, &torso);
+                assert!(crate::flow::simulate_build(&b).generated > 0.0, "r{rarity} maker {maker}");
+            }
+        }
+        assert!(generate(BodySlot::LeftArm, 4, 0, 3).unwrap().tiles.iter().all(|t| t.tile_type != "Core Reactor"), "arms take their energy from the torso");
     }
 }
