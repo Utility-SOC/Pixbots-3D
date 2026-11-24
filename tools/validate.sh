@@ -201,6 +201,8 @@ ngdata=$(mktemp -d)  # a throwaway data folder: the flow saves its pick, kit and
 r=$(PIXBOTS3D_DATA=$ngdata timeout 90 target/release/pixbots --new-game-keys "enter,skip,down,enter,down,enter" --warmup 20 --shot /tmp/validate_shots/newgame.ppm 2>&1)
 if echo "$r" | grep -q "\[newgame\] SHADOW SYSTEMS / THE SIEGE" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0"; then ok "new game flow: title, intro, pick a maker and a first bot, start"; else bad "new game flow"; fi
 for st in "" maker build; do PIXBOTS3D_DATA=$ngdata timeout 60 target/release/pixbots --new-game-at "${st:-title}" --warmup 20 --shot /tmp/validate_shots/ng_${st:-title}.ppm 2>&1 | grep "\[shot\]" | tail -1 | grep -q "err=0" || { bad "new game screen ${st:-title}"; }; done
+# the Heartwood testbed: all Mythic, looped arms (lightning left, nuclear right), four missile racks, big shields; it loads and draws
+if cargo test --release -q -p pixbots_build -- testbed:: 2>&1 | grep -q "test result: ok. 4 passed" && timeout 90 target/release/pixbots --build heartwood_testbed --kit heartwood --wave --warmup 30 --shot /tmp/validate_shots/testbed.ppm 2>&1 | grep "\[shot\]" | tail -1 | grep -q "err=0"; then ok "the Heartwood testbed (all Mythic, looped arms, missiles, shields) builds, behaves and draws"; else bad "heartwood testbed"; fi
 # part codes: one part of a bot grafted into another
 pc=$(timeout 30 target/release/pixbots --build mythic --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] part Head" | awk '{print $4}')
 r=$(timeout 30 target/release/pixbots --graft "$pc" --seconds 1 --warmup 1 --mute 2>&1)
