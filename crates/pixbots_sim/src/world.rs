@@ -1133,6 +1133,7 @@ impl World {
             m.vel_y = 0.0;
             if landed {
                 self.thrown[j] = None;
+                Self::settle(&self.solid, &self.layout, &mut self.mechs[j]); // never land inside a pillar or pinned against the edge
                 self.cat_damage(j, crate::cat::LAND_DAMAGE, 14.0, [0.0, 3.0, 0.0]);
                 self.impacts.push([t.p[0], 0.5, t.p[2]]);
             } else {
@@ -1838,6 +1839,44 @@ impl World {
             } else {
                 m.pos[2] += pz * dz.signum();
                 m.vel[1] = 0.0;
+            }
+        }
+    }
+
+    /// Is the bot inside a pillar's footprint (grown by its radius) and below its top?
+    fn inside_pillar(pillars: &[Pillar], m: &MechState) -> bool {
+        pillars.iter().any(|p| m.pos[1] < p.center[1] + p.half[1] && (m.pos[0] - p.center[0]).abs() < p.half[0] + MECH_RADIUS - 0.01 && (m.pos[2] - p.center[2]).abs() < p.half[2] + MECH_RADIUS - 0.01)
+    }
+
+    /// Put a bot where it can stand: pushed out of pillars, kept on the table, and, if the table edge and a pillar leave it no room (a gap narrower than the
+    /// bot, a corner pocket: Major Tom's throw can land a bot in one), moved to the nearest free spot so it is never pinned. The search is a fixed spiral,
+    /// so it is deterministic.
+    fn settle(pillars: &[Pillar], layout: &MapLayout, m: &mut MechState) {
+        Self::collide_pillars(pillars, m);
+        let c = layout.clamp(m.pos[0], m.pos[2]);
+        m.pos[0] = c[0];
+        m.pos[2] = c[1];
+        if !Self::inside_pillar(pillars, m) {
+            return;
+        }
+        let (x0, z0) = (m.pos[0], m.pos[2]);
+        for ring in 1..=60 {
+            let r = ring as f32 * 2.0;
+            for k in 0..16 {
+                let a = k as f32 * std::f32::consts::TAU / 16.0;
+                let (x, z) = (x0 + a.cos() * r, z0 + a.sin() * r);
+                if !layout.contains(x, z) {
+                    continue;
+                }
+                let mut t = *m;
+                t.pos[0] = x;
+                t.pos[2] = z;
+                if !Self::inside_pillar(pillars, &t) {
+                    m.pos[0] = x;
+                    m.pos[2] = z;
+                    m.vel = [0.0, 0.0];
+                    return;
+                }
             }
         }
     }
@@ -2804,7 +2843,7 @@ impl World {
         m.pos[2] = on_map[1];
         m.eye = if c.eye == [0; 3] { [m.pos[0], m.pos[1] + 12.0, m.pos[2]] } else { [m.pos[0] + c.eye[0] as f32 * 0.01, m.pos[1] + c.eye[1] as f32 * 0.01, m.pos[2] + c.eye[2] as f32 * 0.01] };
         crate::gait::step(m, DT);
-        Self::collide_pillars(&self.solid, m);
+        Self::settle(&self.solid, &self.layout, m);
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -5373,6 +5412,34 @@ mod collision_tests {
         w.mechs[0].pos = [-3.0, 0.0, 0.0];
         drive(&mut w, 20, PlayerCommand { player: 0, throttle: 127, strafe: 60, ..Default::default() });
         assert!(w.mechs()[0].pos[0] > 10.0, "slid off the side: {:?}", w.mechs()[0].pos);
+    }
+
+    /// A pillar whose footprint (grown by a bot's radius) reaches past the table edge, and a bot put down inside it at the edge, as a throw can: pushed out
+    /// of the pillar it would be off the table, and put back on the table it would be inside the pillar again.
+    fn pocket_world() -> World {
+        let mut w = World::new(1, 1);
+        w.set_terrain(vec![crate::terrain::Piece::blocker(0, [0.0, TABLE_HALF_Z - 14.0], [40.0, 20.0, 12.0])]);
+        w.mechs[0].pos = [0.0, 0.0, TABLE_HALF_Z - 0.5];
+        w.mechs[0].vel = [0.0, 0.0];
+        w
+    }
+
+    #[test]
+    fn a_bot_put_down_in_a_pocket_between_a_pillar_and_the_table_edge_is_never_left_pinned() {
+        let mut w = pocket_world();
+        for s in 1..=120 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }]);
+        }
+        let m = w.mechs()[0];
+        assert!(!World::inside_pillar(&w.solid, &m), "not stuck in the pillar: {:?}", m.pos);
+        assert!(w.layout.contains(m.pos[0], m.pos[2]), "and still on the table: {:?}", m.pos);
+        // and it is not held in place: it can be driven away
+        let at = m.pos;
+        for s in 121..=300 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, strafe: 127, ..Default::default() }]);
+        }
+        let m = w.mechs()[0];
+        assert!((m.pos[0] - at[0]).hypot(m.pos[2] - at[2]) > 20.0, "free to go: {:?} -> {:?}", at, m.pos);
     }
 
     #[test]
