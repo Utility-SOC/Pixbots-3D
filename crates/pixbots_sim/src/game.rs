@@ -223,6 +223,10 @@ pub struct GameView {
 
 /// Ticks a destroyed core takes to reboot (3 s).
 pub const REBOOT_TICKS: u32 = 180;
+/// Ticks of protection after a core reboot (2 s).
+pub const GRACE_TICKS: u32 = 120;
+/// Ticks a destroyed arm or leg takes to reboot by itself (20 s).
+pub const LIMB_REBOOT_TICKS: u32 = 1200;
 
 pub fn award_kill(score: u32, wave: u32) -> u32 {
     score + SCORE_PER_KILL * wave.max(1)
