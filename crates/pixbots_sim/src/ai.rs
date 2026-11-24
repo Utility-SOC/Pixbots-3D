@@ -57,12 +57,43 @@ pub fn nearest_enemy(mechs: &[MechState], me: usize) -> Option<usize> {
     best.map(|b| b.1)
 }
 
+/// Index of the nearest living bot on another team, however well hidden (a fresh wave's briefing).
+pub fn nearest_enemy_any(mechs: &[MechState], me: usize) -> Option<usize> {
+    let m = mechs[me];
+    mechs.iter().enumerate().filter(|(j, o)| *j != me && !o.dead && o.team != m.team).min_by(|a, b| {
+        let d = |o: &MechState| (o.pos[0] - m.pos[0]).powi(2) + (o.pos[2] - m.pos[2]).powi(2);
+        d(a.1).partial_cmp(&d(b.1)).unwrap_or(std::cmp::Ordering::Equal)
+    }).map(|(j, _)| j)
+}
+
 /// One tick of the enemy controller for bot `me`. `noise` is the current aim error (yaw, pitch) in radians, refreshed by the caller.
 /// `nav` is a unit world direction (x, z) from the flow field when the straight line to the target is blocked: the legs then turn toward
 /// it instead of the target (the torso still aims at the target).
 pub fn command_for(mechs: &[MechState], me: usize, params: &AiParams, tick: u32, noise: (f32, f32), seq: u32, nav: Option<[f32; 2]>) -> PlayerCommand {
+    let Some(ti) = nearest_enemy(mechs, me) else { return PlayerCommand { player: me as u8, seq, ..Default::default() } };
+    command_vs(mechs, me, ti, params, tick, noise, seq, nav)
+}
+
+/// Walk to a point without fighting (chasing a last-known position, searching, patrolling): legs toward the goal (or the flow field's step when the way is
+/// blocked), the torso swings with them, no shooting. `hurry` is the throttle (0..127).
+pub fn command_walk(mechs: &[MechState], me: usize, goal: [f32; 2], hurry: i8, seq: u32, nav: Option<[f32; 2]>) -> PlayerCommand {
     let mut cmd = PlayerCommand { player: me as u8, seq, ..Default::default() };
-    let Some(ti) = nearest_enemy(mechs, me) else { return cmd };
+    let m = mechs[me];
+    let (dx, dz) = (goal[0] - m.pos[0], goal[1] - m.pos[2]);
+    let bearing = dx.atan2(-dz);
+    let walk = nav.map_or(bearing, |d| d[0].atan2(-d[1]));
+    cmd.leg_turn = (wrap(walk - m.leg_yaw) * 3.0).clamp(-1.0, 1.0).mul_add(127.0, 0.0) as i8;
+    // only press on once the legs roughly point the way
+    cmd.throttle = if wrap(walk - m.leg_yaw).abs() < 0.9 { hurry } else { 0 };
+    // the torso looks where it is going
+    cmd.torso_turn = (wrap(walk - m.aim_yaw) * 1000.0).clamp(-50.0, 50.0) as i16;
+    cmd.torso_pitch = ((0.0 - m.aim_pitch) * 1000.0).clamp(-40.0, 40.0) as i16;
+    cmd
+}
+
+/// The fight against bot `ti` (see `command_for`).
+pub fn command_vs(mechs: &[MechState], me: usize, ti: usize, params: &AiParams, tick: u32, noise: (f32, f32), seq: u32, nav: Option<[f32; 2]>) -> PlayerCommand {
+    let mut cmd = PlayerCommand { player: me as u8, seq, ..Default::default() };
     let (m, t) = (mechs[me], mechs[ti]);
     let (dx, dz) = (t.pos[0] - m.pos[0], t.pos[2] - m.pos[2]);
     let dist = (dx * dx + dz * dz).sqrt().max(0.01);
