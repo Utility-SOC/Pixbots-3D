@@ -185,7 +185,7 @@ mod tests {
     }
 
     #[test]
-    fn the_starter_build_has_two_matched_straight_mounts_and_no_loops() {
+    fn the_starter_build_has_two_straight_mounts_and_no_loops() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json");
         let b = crate::load_build(path).expect("the starter build loads");
         let f = flow::simulate_build(&b);
@@ -194,8 +194,7 @@ mod tests {
         let m = mount_specs(&b, &Chassis::standard(), &f);
         assert_eq!(m.len(), 2, "both arms fire");
         assert!(m.iter().all(|s| s.angle == 0.0), "straight shots: {:?}", m.iter().map(|s| s.angle).collect::<Vec<_>>());
-        assert!((m[0].damage - m[1].damage).abs() < m[0].damage * 0.02, "matched arms: {} vs {}", m[0].damage, m[1].damage);
-        assert!(m[0].damage > 150.0 && m[0].damage < 400.0, "a sane damage per shot: {}", m[0].damage);
+        assert!(m.iter().all(|s| s.damage > 50.0 && s.damage < 400.0), "a sane damage per shot: {:?}", m.iter().map(|s| s.damage).collect::<Vec<_>>());
         let dps: f32 = m.iter().map(|s| pixbots_sim::WEAK_SHOT * s.damage / s.interval).sum();
         assert!(dps > 300.0 && dps < 1200.0, "held-fire damage per second is in the old weapon's range: {dps}");
     }
@@ -369,4 +368,23 @@ mod tests {
     }
 
     const WEAK_DPS: f32 = pixbots_sim::WEAK_SHOT;
+}
+
+#[cfg(test)]
+mod starter_tests {
+    use super::*;
+
+    #[test]
+    fn the_default_build_has_a_giant_vampiric_left_arm_and_a_piercing_machine_gun_on_the_right() {
+        let b = crate::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let p = previews(&b, &flow::simulate_build(&b));
+        let get = |s: BodySlot| p.iter().find(|x| x.slot == s).unwrap().clone();
+        let (l, r) = (get(BodySlot::LeftArm), get(BodySlot::RightArm));
+        assert_eq!(l.elem, 9, "left arm is vampiric (it seeks)");
+        assert_eq!(r.elem, 8, "right arm is pierce");
+        assert!(l.damage > 250.0 && l.damage > 2.5 * r.damage, "left hits much harder: {} vs {}", l.damage, r.damage);
+        assert!(r.rate > 5.0 && r.rate > 1.5 * l.rate, "right is the machine gun: {} vs {} per second", r.rate, l.rate);
+        let share = |x: &ShotPreview, k: usize| x.mix[k] as f32 / 255.0;
+        assert!(share(&l, 9) > 0.6 && share(&r, 8) > 0.6, "mostly their element");
+    }
 }

@@ -23,6 +23,8 @@ pub const NUKE_INNER_SHARE: f32 = 0.25;
 pub const NUKE_MID_SHARE: f32 = 0.25;
 pub const NUKE_OUTER_SHARE: f32 = 0.5;
 pub const DT: f32 = 1.0 / TICK_HZ as f32;
+/// How far above a bot's ground position a homing shot aims (metres): about the middle of its body.
+const HOMING_HEIGHT: f32 = 10.0;
 
 // Units: 1 world unit = 1 metre. A mech is ~11 m tall (a 28 mm figure at 1 table-mm = 0.4 m).
 pub const MAX_SPEED: f32 = 28.0; // m/s
@@ -2022,9 +2024,22 @@ impl World {
         self.step_mortars();
         let mut k = 0;
         while k < self.shots.len() {
-            let sh = self.shots[k];
+            let mut sh = self.shots[k];
             let p0 = sh.pos;
-            let p1 = [p0[0] + sh.vel[0] * DT, p0[1] + sh.vel[1] * DT, p0[2] + sh.vel[2] * DT];
+            // elements bend the flight (vampiric homes, fire drags, poison lobs, vortex swirls): only a packet shot with such a share pays for it
+            let mut push = [0.0f32; 3];
+            if sh.mix != [0; crate::projectile::SYNERGIES] {
+                let fs = crate::flight::shares(&sh.mix);
+                if fs.any() {
+                    let kind_speed = WeaponKind::from_index(sh.kind as usize).stats().speed;
+                    let to_target = if fs.homes() { self.homing_vector(&sh, &fs) } else { None };
+                    sh.vel = crate::flight::steer(sh.vel, to_target, &fs, kind_speed, DT);
+                    self.shots[k].vel = sh.vel;
+                    let flown = (WeaponKind::from_index(sh.kind as usize).stats().ttl / (1.0 + crate::flight::PIERCE_SPEED * fs.pierce) - sh.ttl).max(0.0);
+                    push = crate::flight::push(sh.vel, &fs, flown);
+                }
+            }
+            let p1 = [p0[0] + (sh.vel[0] + push[0]) * DT, p0[1] + (sh.vel[1] + push[1]) * DT, p0[2] + (sh.vel[2] + push[2]) * DT];
             self.shots[k].ttl -= DT;
             let env_t = match (env_hit(p0, p1, &self.pillars), self.table_wall_hit(p0, p1)) {
                 (Some(a), Some(b)) => Some(a.min(b)),
@@ -2106,6 +2121,28 @@ impl World {
                 k += 1;
             }
         }
+    }
+
+    /// Where a homing shot is steering: the vector from it to the nearest living enemy bot within reach (the furthest, for a kinetic and vampiric mix).
+    fn homing_vector(&self, sh: &Shot, fs: &crate::flight::Shares) -> Option<[f32; 3]> {
+        let team = self.mechs.get(sh.owner as usize)?.team;
+        let reach = crate::flight::homing_range(fs);
+        let far = fs.hunts_far();
+        let mut best: Option<(f32, [f32; 3])> = None;
+        for m in &self.mechs {
+            if m.dead || m.team == team {
+                continue;
+            }
+            let d = [m.pos[0] - sh.pos[0], m.pos[1] + HOMING_HEIGHT - sh.pos[1], m.pos[2] - sh.pos[2]];
+            let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            if dist > reach {
+                continue;
+            }
+            if best.map_or(true, |(b, _)| if far { dist > b } else { dist < b }) {
+                best = Some((dist, d));
+            }
+        }
+        best.map(|b| b.1)
     }
 
     /// A packet-driven bot's volley: every weapon mount throws the shot its packet makes, each on its own interval. A weak shot (`WEAK_SHOT` of
@@ -2197,13 +2234,21 @@ impl World {
                 let dd = if a != 0.0 { rot_y(d, a) } else { d };
                 let len = (dd[0] * dd[0] + dd[1] * dd[1] + dd[2] * dd[2]).sqrt().max(1e-3);
                 let beam = mount.pattern == FirePattern::Beam;
-                let speed = if beam { st.speed * 3.0 } else { st.speed };
+                let mut speed = if beam { st.speed * 3.0 } else { st.speed };
                 if self.shots.len() >= MAX_SHOTS {
                     self.shots.remove(0);
                 }
                 // a beam is a fast kinetic bolt that passes through
                 let kind = if beam { WeaponKind::Kinetic as u8 } else { mount.kind as u8 };
-                self.shots.push(Shot { pos, vel: [dd[0] / len * speed, dd[1] / len * speed, dd[2] / len * speed], ttl: st.ttl, owner: i as u8, kind, dmg: dmg * share, elem: mount.elem, mix: mount.mix, pierce: if beam { 2 } else { 0 } });
+                // the packet's elements set the launch: pierce is fast and passes through bots, ice is slow
+                let fs = crate::flight::shares(&mount.mix);
+                let (mut ttl, mut pierce) = (st.ttl, if beam { 2 } else { 0 });
+                if fs.any() {
+                    speed *= crate::flight::launch_speed(&fs);
+                    ttl = crate::flight::launch_ttl(st.ttl, &fs);
+                    pierce = pierce.max(crate::flight::pierce_passes(&fs));
+                }
+                self.shots.push(Shot { pos, vel: [dd[0] / len * speed, dd[1] / len * speed, dd[2] / len * speed], ttl, owner: i as u8, kind, dmg: dmg * share, elem: mount.elem, mix: mount.mix, pierce });
             }
         }
     }
@@ -2935,6 +2980,12 @@ impl World {
             }
             if sh.pierce > 0 {
                 h.u32(sh.pierce as u32);
+            }
+            if crate::flight::shares(&sh.mix).any() {
+                // the mix steers the shot now, so it is state (a classic or plain shot folds in nothing extra)
+                for k in [1, 2, 4, 5, 7, 8, 9] {
+                    h.u32(sh.mix[k] as u32);
+                }
             }
         }
         if !self.mortars.is_empty() {
@@ -4748,6 +4799,51 @@ mod tests {
         }
         assert!(w.body(front).unwrap().integrity() < f0, "the front bot is hit");
         assert!(w.body(back).unwrap().integrity() < b0, "and the beam went on to the one behind");
+    }
+
+    /// A bare table, the player's block bot with one mount made of `mix`, and enemy bots at `at`.
+    fn flight_world(mix_at: (usize, u8), angle: f32, at: &[[f32; 3]]) -> (World, Vec<usize>) {
+        let mut w = World::new(2, 1);
+        w.set_body(0, &block_spec());
+        w.set_terrain(Vec::new());
+        let ids = at.iter().map(|p| w.add_bot(1, *p, 0.0, &tough_core_spec(), vec![], Mobility::default(), None, 1)).collect();
+        let mut m = mount(400.0, WeaponKind::Kinetic, mix_at.0 as u8, angle);
+        m.mix[mix_at.0] = mix_at.1;
+        w.set_mounts(0, vec![m]);
+        (w, ids)
+    }
+
+    fn volley(w: &mut World, ticks: u32) {
+        for s in 1..=ticks {
+            w.tick(&[fire_cmd(s, s < 4)]);
+        }
+    }
+
+    #[test]
+    fn a_vampiric_shot_curves_onto_a_bot_that_a_plain_shot_of_the_same_aim_misses() {
+        // the mount's aim is turned 20 degrees off the bot, 100 m away
+        let off = 20.0f32.to_radians();
+        let (mut plain, p) = flight_world((7, 255), off, &[[0.0, 0.0, -100.0]]);
+        volley(&mut plain, 90);
+        assert_eq!(plain.body(p[0]).unwrap().integrity(), 1.0, "a plain shot goes wide");
+        let (mut seek, s) = flight_world((9, 255), off, &[[0.0, 0.0, -100.0]]);
+        volley(&mut seek, 90);
+        assert!(seek.body(s[0]).unwrap().integrity() < 1.0, "the vampiric shot found it");
+        // and it is repeatable
+        let (mut again, _) = flight_world((9, 255), off, &[[0.0, 0.0, -100.0]]);
+        volley(&mut again, 90);
+        assert_eq!(seek.state_hash(), again.state_hash());
+    }
+
+    #[test]
+    fn a_pierce_shot_flies_faster_and_goes_through_several_bots() {
+        let line = [[0.0, 0.0, -80.0], [0.0, 0.0, -130.0], [0.0, 0.0, -180.0]];
+        let (mut w, ids) = flight_world((8, 255), 0.0, &line);
+        volley(&mut w, 60);
+        assert!(ids.iter().all(|i| w.body(*i).unwrap().integrity() < 1.0), "all three were hit by the shots fired");
+        let (mut plain, ids) = flight_world((7, 255), 0.0, &line);
+        volley(&mut plain, 60);
+        assert_eq!(plain.body(ids[2]).unwrap().integrity(), 1.0, "a plain shot stops at the first");
     }
 
     #[test]
