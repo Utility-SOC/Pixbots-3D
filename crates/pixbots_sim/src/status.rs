@@ -16,6 +16,10 @@ pub const FIRE: u8 = 1;
 pub const ICE: u8 = 2;
 pub const LIGHTNING: u8 = 3;
 pub const POISON: u8 = 5;
+/// Not a shot element: a geyser's scalding (damage over time and a light slow, 4 s).
+pub const SCALD: u8 = 100;
+pub const SCALD_SECONDS: f32 = 4.0;
+const SCALD_DPS: f32 = 5.0;
 
 pub const BURN_SECONDS: f32 = 3.0;
 pub const POISON_SECONDS: f32 = 7.0;
@@ -47,6 +51,7 @@ pub struct Status {
     pub poisoned: f32,
     pub poison_dps: f32,
     pub frozen: f32,
+    pub scalded: f32,
     pub paralysed: f32,
     /// Counts down after a paralysis so it cannot be chained.
     pub paralyse_immune: f32,
@@ -54,7 +59,7 @@ pub struct Status {
 
 impl Status {
     pub fn any(&self) -> bool {
-        self.burning > 0.0 || self.poisoned > 0.0 || self.frozen > 0.0 || self.paralysed > 0.0 || self.paralyse_immune > 0.0
+        self.burning > 0.0 || self.poisoned > 0.0 || self.frozen > 0.0 || self.scalded > 0.0 || self.paralysed > 0.0 || self.paralyse_immune > 0.0
     }
 
     /// A shot of `damage` and dominant element `elem` lands: start or refresh that element's status. A burn or poison already running keeps
@@ -71,6 +76,7 @@ impl Status {
                 self.poison_dps = if self.poisoned > 0.0 { self.poison_dps.max(dps) } else { dps };
                 self.poisoned = self.poisoned.max(POISON_SECONDS * (1.0 - r.poison));
             }
+            SCALD => self.scalded = SCALD_SECONDS,
             ICE => self.frozen = self.frozen.max(FREEZE_SECONDS * (1.0 - r.freeze)),
             LIGHTNING => {
                 if self.paralysed <= 0.0 && self.paralyse_immune <= 0.0 {
@@ -83,7 +89,7 @@ impl Status {
 
     /// Damage per second the running statuses deal right now.
     pub fn dps(&self) -> f32 {
-        (if self.burning > 0.0 { self.burn_dps } else { 0.0 }) + (if self.poisoned > 0.0 { self.poison_dps } else { 0.0 })
+        (if self.burning > 0.0 { self.burn_dps } else { 0.0 }) + (if self.poisoned > 0.0 { self.poison_dps } else { 0.0 }) + (if self.scalded > 0.0 { SCALD_DPS } else { 0.0 })
     }
 
     /// Multiplier on the bot's speed.
@@ -98,12 +104,15 @@ impl Status {
         if self.poisoned > 0.0 {
             m *= 0.8;
         }
+        if self.scalded > 0.0 {
+            m *= 0.9;
+        }
         m
     }
 
     /// Advance `dt` seconds.
     pub fn step(&mut self, dt: f32) {
-        for t in [&mut self.burning, &mut self.poisoned, &mut self.frozen] {
+        for t in [&mut self.burning, &mut self.poisoned, &mut self.frozen, &mut self.scalded] {
             *t = (*t - dt).max(0.0);
         }
         if self.paralysed > 0.0 {
@@ -118,7 +127,7 @@ impl Status {
     }
 
     pub fn hash_into(&self, h: &mut StateHasher) {
-        for v in [self.burning, self.burn_dps, self.poisoned, self.poison_dps, self.frozen, self.paralysed, self.paralyse_immune] {
+        for v in [self.burning, self.burn_dps, self.poisoned, self.poison_dps, self.frozen, self.scalded, self.paralysed, self.paralyse_immune] {
             h.f32(v);
         }
     }
