@@ -84,6 +84,7 @@ pub enum Hit {
     PopTurn,
     PopElement,
     PopLift,
+    PopUpgrade,
     PopClose,
 }
 
@@ -278,6 +279,11 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                     add("TURN", Hit::PopTurn, false, &mut buttons, &mut hits);
                 }
                 add("ELEMENT", Hit::PopElement, false, &mut buttons, &mut hits);
+                if let Some(t) = tile {
+                    let cost = pixbots_sim::upgrade_cost(t.rarity, t.level);
+                    let label = if t.level.max(1) >= pixbots_sim::MAX_TILE_LEVEL { format!("LEVEL {} TOP", t.level) } else { format!("UPGRADE {cost}") };
+                    add(&label, Hit::PopUpgrade, haul.scrap >= cost, &mut buttons, &mut hits);
+                }
                 add("LIFT", Hit::PopLift, false, &mut buttons, &mut hits);
                 add("CLOSE", Hit::PopClose, false, &mut buttons, &mut hits);
                 flat.popup = Some(Popup { title: tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase()), faces, buttons });
@@ -287,7 +293,8 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     flat.drag = ui.drag.clone();
 
     // the action bar
-    let acts: [(&str, GarageAction, bool); 13] = [
+    let (sell0, sell1, sell2, scrap) = ("SELL <=COMMON".to_string(), "SELL <=UNCOMMON".to_string(), "SELL <=RARE".to_string(), format!("SCRAP {}", haul.scrap));
+    let acts: [(&str, GarageAction, bool); 17] = [
         ("ENERGY FLOW", GarageAction::Flow, s.show_flow),
         ("AUTO-FILL", GarageAction::AutoFill, false),
         ("FILL ALL", GarageAction::AutoFillAll, false),
@@ -301,6 +308,10 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         ("3D VIEW", GarageAction::ToggleFlat, false),
         ("PATTERN", GarageAction::Pattern, false),
         ("PATHS", GarageAction::TogglePaths, s.show_paths),
+        (&sell0, GarageAction::SellUpTo(0), false),
+        (&sell1, GarageAction::SellUpTo(1), false),
+        (&sell2, GarageAction::SellUpTo(2), false),
+        (&scrap, GarageAction::ShowScrap, haul.scrap > 0),
     ];
     let (mut bx, mut by) = (14.0, h - bar_h);
     for (label, a, on) in acts {
