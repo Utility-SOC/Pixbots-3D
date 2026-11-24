@@ -1955,7 +1955,16 @@ impl App {
             let size = (g.size.0 as f32, g.size.1 as f32);
             let cursor = [size.0 * 0.5 + self.garage_cursor[0], size.1 * 0.5 + self.garage_cursor[1]];
             // the next wave's house rule is told here too (the banner is hidden on this screen)
-            let told = snap.as_ref().map(|sn| sn.game.next_rule).filter(|r| *r != pixbots_sim::TableRule::Plain).map(|r| format!("  ({})", r.name()));
+            let told = snap.as_ref().map(|sn| {
+                let mut parts: Vec<String> = Vec::new();
+                if sn.game.next_rule != pixbots_sim::TableRule::Plain {
+                    parts.push(sn.game.next_rule.name().to_string());
+                }
+                if sn.game.next_extraction {
+                    parts.push("EXTRACTION".to_string());
+                }
+                parts
+            }).filter(|p| !p.is_empty()).map(|p| format!("  ({})", p.join(", ")));
             let start = match snap.as_ref().map(|sn| (sn.game.phase, sn.game.wave)) {
                 Some((pixbots_sim::Phase::Fighting, _)) => "BACK TO THE FIGHT".to_string(),
                 Some((pixbots_sim::Phase::Cleared, wv)) => format!("START WAVE {}{}", wv + 1, told.unwrap_or_default()),
