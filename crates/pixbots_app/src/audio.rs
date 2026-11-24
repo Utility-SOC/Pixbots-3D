@@ -1,12 +1,19 @@
-//! Sound, with no audio library: the few sounds the game makes are synthesised here (sine harmonics for the meows, filtered noise for the hiss),
-//! written as small WAV files into a temp folder, and played by whichever command-line player the machine has (`paplay`, `pw-play` or `aplay`).
-//! If none is installed, or `--mute` is given, or the run is a screenshot or a benchmark, nothing is played and nothing else changes.
+//! Sound. The game's sound effects and music are Pixbots-G's, ported to Rust in the `pixbots_audio` crate (procedural: no audio files); this file
+//! opens the audio device (cpal: ALSA, WASAPI or CoreAudio), runs the mixer in the device's callback, and decides which music plays. Major Tom's
+//! voice is synthesised here (sine harmonics for the meows, filtered noise for the hiss) and plays through the same mixer.
 //!
-//! The synthesis is deterministic and tested for shape (length, level, no clicks, a hiss that is noisy and a meow that is not); how it *sounds* is
-//! not something a test can judge. Every sound also gets an on-screen subtitle, so the game stays legible without sound.
+//! With `--mute`, in a screenshot or a benchmark, or with no audio device, nothing is opened and every call is a quiet no-op. Every cat sound also
+//! gets an on-screen subtitle, so the game stays legible without sound. How it *sounds* is not something a test can judge; the shapes are tested.
 
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use pixbots_audio::genome::Genome;
+use pixbots_audio::mixer::{Clip, Cmd, Mixer};
+use pixbots_audio::music::{Ctx, Voice};
+use pixbots_audio::sfx::Sfx;
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Arc;
 
 pub const RATE: u32 = 22_050;
 
@@ -156,75 +163,237 @@ pub fn wav_bytes(samples: &[i16]) -> Vec<u8> {
 }
 
 /// The first of `names` that is an executable file in one of `dirs`, with the arguments that make it quiet and non-interactive.
-pub fn find_player(dirs: &[PathBuf], names: &[(&str, &[&str])]) -> Option<(PathBuf, Vec<String>)> {
-    for (name, args) in names {
-        for d in dirs {
-            let p = d.join(name);
-            if is_executable(&p) {
-                return Some((p, args.iter().map(|a| a.to_string()).collect()));
-            }
-        }
-    }
-    None
+/// Mixer slot of a cat sound (after the twenty sound effects).
+fn cat_slot(s: Sound) -> usize {
+    pixbots_audio::sfx::ALL.len() + ALL_SOUNDS.iter().position(|x| *x == s).unwrap_or(0)
 }
 
-fn is_executable(p: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(p).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+/// Which music to play: the mood, the dominant element (key), the wave tier, the table's voice and the genome's generation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct MusicKey {
+    pub ctx: Ctx,
+    pub synergy: u8,
+    pub tier: u32,
+    pub voice: Option<Voice>,
+    pub gen: u32,
+}
+
+/// Picks the loop for the moment, renders it on a background thread when it is not cached (the loop that is playing keeps playing meanwhile, so
+/// a mood change never leaves a silent gap: G's `AudioManager`), and keeps the last few loops in memory.
+struct MusicDirector {
+    genome: Genome,
+    path: Option<PathBuf>,
+    cache: HashMap<MusicKey, Arc<Vec<f32>>>,
+    order: VecDeque<MusicKey>,
+    current: Option<MusicKey>,
+    pending: Option<(MusicKey, Receiver<Option<Vec<f32>>>, Arc<AtomicBool>)>,
+}
+
+const MUSIC_CACHE: usize = 12;
+
+impl MusicDirector {
+    fn load() -> MusicDirector {
+        let path = crate::warroom::data_dir().map(|d| d.join("music_genome.txt"));
+        let genome = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| Genome::from_line(&t)).unwrap_or_else(|| {
+            let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7);
+            Genome::create(seed)
+        });
+        let d = MusicDirector { genome, path, cache: HashMap::new(), order: VecDeque::new(), current: None, pending: None };
+        d.save();
+        d
+    }
+
+    fn save(&self) {
+        if let Some(p) = &self.path {
+            if let Some(dir) = p.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::write(p, self.genome.to_line());
+        }
+    }
+
+    /// Note the furthest wave reached: every eight waves the music gains a layer (and the cached loops are stale).
+    fn note_wave(&mut self, wave: u32) {
+        if self.genome.note_wave(wave) {
+            self.cache.clear();
+            self.order.clear();
+            self.save();
+        }
+    }
+
+    /// Ask for the music for this moment; returns a track to crossfade to when one is ready and is not already playing.
+    fn want(&mut self, ctx: Ctx, synergy: u8, wave: u32, voice: Option<Voice>) -> Option<Arc<Vec<f32>>> {
+        let key = MusicKey { ctx, synergy, tier: pixbots_audio::music::wave_tier(wave), voice: if ctx == Ctx::Combat { voice } else { None }, gen: self.genome.generation };
+        // a finished render goes into the cache
+        if let Some((k, rx, _)) = &self.pending {
+            match rx.try_recv() {
+                Ok(Some(samples)) => {
+                    let k = *k;
+                    self.cache.insert(k, Arc::new(samples));
+                    self.order.push_back(k);
+                    while self.order.len() > MUSIC_CACHE {
+                        if let Some(old) = self.order.pop_front() {
+                            self.cache.remove(&old);
+                        }
+                    }
+                    self.pending = None;
+                }
+                Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => self.pending = None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if self.current == Some(key) {
+            return None;
+        }
+        if let Some(t) = self.cache.get(&key) {
+            self.current = Some(key);
+            return Some(t.clone());
+        }
+        if self.pending.as_ref().map(|p| p.0) != Some(key) {
+            if let Some((_, _, stop)) = self.pending.take() {
+                stop.store(true, Ordering::Relaxed); // the mood moved on: drop that render
+            }
+            let (tx, rx) = channel();
+            let stop = Arc::new(AtomicBool::new(false));
+            let (genome, flag) = (self.genome, stop.clone());
+            let spawned = std::thread::Builder::new().name("music".into()).spawn(move || {
+                let _ = tx.send(pixbots_audio::music::render(key.ctx, key.synergy, key.tier, key.voice, &genome, Some(&flag)));
+            });
+            if spawned.is_ok() {
+                self.pending = Some((key, rx, stop));
+            }
+        }
+        None
+    }
+}
+
+impl Drop for MusicDirector {
+    fn drop(&mut self) {
+        if let Some((_, _, stop)) = &self.pending {
+            stop.store(true, Ordering::Relaxed);
+        }
+    }
 }
 
 pub struct Audio {
-    dir: PathBuf,
-    player: Option<(PathBuf, Vec<String>)>,
-    children: Vec<Child>,
-    written: [bool; 4],
+    tx: Option<Sender<Cmd>>,
+    _stream: Option<cpal::Stream>,
+    music: Option<MusicDirector>,
+}
+
+fn open_stream(rx: Receiver<Cmd>) -> Result<cpal::Stream, String> {
+    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+    let host = cpal::default_host();
+    let device = host.default_output_device().ok_or("no audio output device")?;
+    let config = device.default_output_config().map_err(|e| e.to_string())?;
+    let rate = config.sample_rate().0;
+    let channels = config.channels() as usize;
+    let mixer = Mixer::new(rate);
+    let err = |e| eprintln!("[audio] stream error: {e}");
+    fn run<T: cpal::SizedSample + cpal::FromSample<f32>>(device: &cpal::Device, cfg: &cpal::StreamConfig, mut mixer: Mixer, rx: Receiver<Cmd>, channels: usize, err: impl FnMut(cpal::StreamError) + Send + 'static) -> Result<cpal::Stream, cpal::BuildStreamError> {
+        let mut mono: Vec<f32> = Vec::with_capacity(4096);
+        device.build_output_stream(
+            cfg,
+            move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+                while let Ok(c) = rx.try_recv() {
+                    mixer.handle(c);
+                }
+                let frames = data.len() / channels.max(1);
+                mono.resize(frames, 0.0);
+                mixer.render(&mut mono);
+                for (f, v) in data.chunks_mut(channels.max(1)).zip(mono.iter()) {
+                    for s in f.iter_mut() {
+                        *s = T::from_sample(*v);
+                    }
+                }
+            },
+            err,
+            None,
+        )
+    }
+    let cfg: cpal::StreamConfig = config.clone().into();
+    let stream = match config.sample_format() {
+        cpal::SampleFormat::F32 => run::<f32>(&device, &cfg, mixer, rx, channels, err),
+        cpal::SampleFormat::I16 => run::<i16>(&device, &cfg, mixer, rx, channels, err),
+        cpal::SampleFormat::U16 => run::<u16>(&device, &cfg, mixer, rx, channels, err),
+        f => return Err(format!("unsupported sample format {f:?}")),
+    }
+    .map_err(|e| e.to_string())?;
+    stream.play().map_err(|e| e.to_string())?;
+    println!("[audio] {} Hz, {} channel(s), {:?}", rate, channels, config.sample_format());
+    Ok(stream)
 }
 
 impl Audio {
-    /// `muted` (or no player on this machine) makes every `play` a no-op.
+    /// Open the audio device (unless `muted`). The sound effects render on a background thread and arrive in the mixer when ready.
     pub fn new(muted: bool) -> Self {
-        let player = if muted {
-            None
-        } else {
-            let dirs: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
-            find_player(&dirs, &[("paplay", &[]), ("pw-play", &[]), ("aplay", &["-q"])])
+        if muted {
+            return Self { tx: None, _stream: None, music: None };
+        }
+        let (tx, rx) = channel();
+        let stream = match open_stream(rx) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("[audio] off: {e}");
+                return Self { tx: None, _stream: None, music: None };
+            }
         };
-        Self { dir: std::env::temp_dir().join(format!("pixbots3d_audio_{}", std::process::id())), player, children: Vec::new(), written: [false; 4] }
+        for s in ALL_SOUNDS {
+            let samples: Vec<f32> = synth(s).iter().map(|v| *v as f32 / i16::MAX as f32).collect();
+            let _ = tx.send(Cmd::Register(cat_slot(s), Clip { samples: Arc::new(samples), min_interval: 0.2, base_db: -2.0, heavy: false }));
+        }
+        let bank = tx.clone();
+        let _ = std::thread::Builder::new().name("sfx".into()).spawn(move || {
+            for id in pixbots_audio::sfx::ALL {
+                if bank.send(Cmd::Register(id.index(), Clip::sfx(id))).is_err() {
+                    return;
+                }
+            }
+        });
+        // master volume from PIXBOTS3D_VOLUME (0 to 1) until the settings page has sliders
+        if let Some(v) = std::env::var("PIXBOTS3D_VOLUME").ok().and_then(|v| v.parse::<f32>().ok()) {
+            let _ = tx.send(Cmd::Volumes { master: v.clamp(0.0, 1.0), music: 0.6, sfx: 0.9 });
+        }
+        Self { tx: Some(tx), _stream: Some(stream), music: Some(MusicDirector::load()) }
     }
 
     pub fn available(&self) -> bool {
-        self.player.is_some()
+        self.tx.is_some()
     }
 
+    fn send(&self, c: Cmd) {
+        if let Some(tx) = &self.tx {
+            let _ = tx.send(c);
+        }
+    }
+
+    /// One of Major Tom's sounds.
     pub fn play(&mut self, s: Sound) {
-        let Some((cmd, args)) = self.player.clone() else { return };
-        self.children.retain_mut(|c| matches!(c.try_wait(), Ok(None))); // reap finished players
-        if self.children.len() >= 4 {
-            return; // never pile up
-        }
-        let idx = ALL_SOUNDS.iter().position(|x| *x == s).unwrap_or(0);
-        let path = self.dir.join(format!("{}.wav", s.name()));
-        if !self.written[idx] {
-            if std::fs::create_dir_all(&self.dir).and_then(|_| std::fs::write(&path, wav_bytes(&synth(s)))).is_err() {
-                self.player = None; // cannot write: give up quietly
-                return;
-            }
-            self.written[idx] = true;
-        }
-        match Command::new(cmd).args(args).arg(&path).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
-            Ok(c) => self.children.push(c),
-            Err(_) => self.player = None,
-        }
+        self.send(Cmd::Play { clip: cat_slot(s), gain_db: 0.0, distance: None });
     }
-}
 
-impl Drop for Audio {
-    fn drop(&mut self) {
-        for c in self.children.iter_mut() {
-            let _ = c.kill();
-            let _ = c.wait();
+    /// A sound effect `distance` metres from the listener (None: not spatial), `gain_db` above its base level.
+    pub fn sfx(&self, id: Sfx, gain_db: f32, distance: Option<f32>) {
+        self.send(Cmd::Play { clip: id.index(), gain_db, distance });
+    }
+
+    /// Linear volumes, 0 to 1.
+    pub fn set_volumes(&self, master: f32, music: f32, sfx: f32) {
+        self.send(Cmd::Volumes { master, music, sfx });
+    }
+
+    pub fn set_hearing_range(&self, metres: f32) {
+        self.send(Cmd::HearingRange(metres));
+    }
+
+    /// Call every frame with the moment's mood: the music follows (crossfading, rendering new loops in the background).
+    pub fn music(&mut self, ctx: Ctx, synergy: u8, wave: u32, voice: Option<Voice>) {
+        let Some(d) = self.music.as_mut() else { return };
+        d.note_wave(wave);
+        if let Some(track) = d.want(ctx, synergy, wave, voice) {
+            println!("[music] {:?} loop, element {synergy}, wave tier {}, voice {}, generation {} ({:.1} s)", ctx, pixbots_audio::music::wave_tier(wave), voice.map_or("synthwave", |v| v.name()), d.genome.generation, track.len() as f32 / pixbots_audio::RATE as f32);
+            self.send(Cmd::Music(Some(track)));
         }
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
@@ -288,24 +457,33 @@ mod tests {
     }
 
     #[test]
-    fn a_player_is_found_in_path_order_and_a_muted_audio_never_spawns_anything() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("pixbots3d_audio_find_{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let aplay = dir.join("aplay");
-        std::fs::write(&aplay, "#!/bin/sh\n").unwrap();
-        std::fs::set_permissions(&aplay, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let not_exec = dir.join("paplay");
-        std::fs::write(&not_exec, "x").unwrap();
-        std::fs::set_permissions(&not_exec, std::fs::Permissions::from_mode(0o644)).unwrap();
-        let found = find_player(&[dir.clone()], &[("paplay", &[]), ("pw-play", &[]), ("aplay", &["-q"])]).unwrap();
-        assert_eq!(found.0, aplay, "a file that is not executable is skipped");
-        assert_eq!(found.1, vec!["-q".to_string()]);
-        assert!(find_player(&[dir.clone()], &[("nothing-here", &[])]).is_none());
-        let _ = std::fs::remove_dir_all(&dir);
+    fn a_muted_audio_opens_nothing_and_every_call_is_a_quiet_no_op() {
         let mut a = Audio::new(true);
         assert!(!a.available());
-        a.play(Sound::Hiss); // must be a quiet no-op
-        assert!(a.children.is_empty());
+        a.play(Sound::Hiss);
+        a.sfx(Sfx::Boom, 0.0, Some(10.0));
+        a.music(Ctx::Combat, 1, 5, None);
+        assert!(a.music.is_none());
+    }
+
+    #[test]
+    fn the_music_director_renders_in_the_background_then_plays_and_does_not_restart_the_same_loop() {
+        let mut d = MusicDirector { genome: Genome::create(3), path: None, cache: HashMap::new(), order: VecDeque::new(), current: None, pending: None };
+        assert!(d.want(Ctx::Garage, 2, 1, None).is_none(), "nothing ready yet: the render starts");
+        let mut got = None;
+        for _ in 0..400 {
+            if let Some(t) = d.want(Ctx::Garage, 2, 1, None) {
+                got = Some(t);
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let t = got.expect("rendered within 4 s");
+        assert!(t.len() > 22_050 * 10, "a loop of many seconds");
+        assert!(d.want(Ctx::Garage, 2, 1, None).is_none(), "already playing: no restart");
+        assert!(d.want(Ctx::Garage, 2, 3, None).is_none(), "waves 1 to 3 share a tier: the same loop");
+        d.note_wave(8);
+        assert_eq!(d.genome.generation, 1, "wave 8 grows the music");
+        assert!(d.cache.is_empty(), "and the old loops are stale");
     }
 }

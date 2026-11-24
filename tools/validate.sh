@@ -194,6 +194,10 @@ if [ -n "$da" ] && [ "$da" -gt 0 ] && [ "$dt" -gt "$da" ] && [ "$a" = "$a2" ]; t
 if cargo test --release -q -p pixbots_sim -- vampiric_shot pierce_shot flight:: 2>&1 | grep -q "test result: ok" && cargo test --release -q -p pixbots_build -- default_build_has_a_giant 2>&1 | grep -q "test result: ok. 1 passed"; then ok "element flight (seek, pierce, drag, lob, swirl) and the default build's two arms"; else bad "element flight"; fi
 # accumulators: a mount beside one can charge 2x to 64x, which banks volleys into one bigger blast
 if cargo test --release -q -p pixbots_build -- charge_tests 2>&1 | grep -q "test result: ok. 4 passed"; then ok "accumulator charge (2x to 64x by rarity), blast size and rate, save and load"; else bad "accumulator charge"; fi
+# sound from G: twenty procedural effects, the procedural composer (garage, combat, boss, seven table voices, symphonic layers), the mixer rules, the music director
+if cargo test --release -q -p pixbots_audio 2>&1 | grep -q "test result: ok. 13 passed" && cargo test --release -q -p pixbots_app -- audio:: 2>&1 | grep -q "test result: ok"; then ok "sound (G's effects and music ported, mixer rules, background music renders)"; else bad "sound"; fi
+# nothing reads the Pixbots-G folder: the tests and the enemy roster work with an empty HOME
+if HOME=/tmp/validate_emptyhome CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" cargo test --release -q -p pixbots_build 2>&1 | grep -q "test result: ok"; then ok "self-contained: builds and enemies load without the G folder"; else bad "self-contained (something still reads the G folder)"; fi
 # smart enemy AI phase 1: sight lines, hearing, memory, chase, search, patrol
 if cargo test --release -q -p pixbots_sim -- brain:: smart_enemy 2>&1 | grep -q "test result: ok. 6 passed"; then ok "enemy sight, memory, search (a wall hides you, they chase the last place, search, then patrol)"; else bad "enemy sight / memory / search"; fi
 # MechWarrior-style fire groups: six groups per weapon, the group keys and single / chain / all fire in the sim, the garage panel
