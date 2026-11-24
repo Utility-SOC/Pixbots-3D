@@ -576,6 +576,8 @@ struct App {
     flat_codex: bool,
     /// The parts browser is open over the flat garage, with the library it lists (read from disk when it opens).
     flat_parts: Option<Vec<PartChoice>>,
+    /// The shop items bought (kept in `<data>/shop.txt`): refitting one is free.
+    owned_shop: std::collections::HashSet<String>,
     flat_drag: Option<FlatDrag>,
     /// Frames left of a pressed Start button (it stands in for Enter).
     confirm_pulse: std::cell::Cell<u8>,
@@ -645,6 +647,16 @@ struct PartChoice {
     part: pixbots_build::model::Part,
     label: String,
     found: Option<pixbots_sim::ComponentDrop>,
+    /// A shop item: what it is, what it costs in prize money, every part it fits (an arm pack fits both arms), and whether it is already yours.
+    shop: Option<ShopBuy>,
+}
+
+#[derive(Clone, Debug)]
+struct ShopBuy {
+    id: &'static str,
+    cost: u32,
+    parts: Vec<pixbots_build::model::Part>,
+    owned: bool,
 }
 
 impl App {
@@ -979,7 +991,8 @@ impl App {
             flat2d: !args_garage_3d,
             flat_layout: None,
             flat_codex: args_codex,
-            flat_parts: if args_parts { Some(Self::read_library(&pixbots_sim::Haul::default())) } else { None },
+            owned_shop: load_owned(),
+            flat_parts: if args_parts { Some(Self::read_library(&pixbots_sim::Haul::default(), &Default::default())) } else { None },
             flat_popup: args_popup.map(|h| (pixbots_build::BodySlot::Torso, h)),
             flat_drag: None,
             confirm_pulse: std::cell::Cell::new(0),
@@ -1246,6 +1259,28 @@ impl App {
                     _ => None,
                 };
                 if let (Some(choice), Some(s)) = (choice, self.session.as_mut()) {
+                    if let Some(buy) = choice.shop.clone() {
+                        // the game shop: pay once (prize money), then it is yours to refit; an arm pack fits both arms
+                        if !buy.owned && !self.owned_shop.contains(buy.id) {
+                            if self.paint.money < buy.cost {
+                                s.message = Some((format!("not enough money: {} costs {} and you have {}", choice.part.name, buy.cost, self.paint.money), 0.0));
+                                self.flat_parts = None;
+                                self.flat_layout = None;
+                                return;
+                            }
+                            self.paint.money -= buy.cost;
+                            save_paint(&self.paint);
+                            self.owned_shop.insert(buy.id.to_string());
+                            save_owned(&self.owned_shop);
+                        }
+                        for part in buy.parts {
+                            s.use_part(part, self.world.haul_mut());
+                        }
+                        self.refresh_player_build();
+                        self.flat_parts = None;
+                        self.flat_layout = None;
+                        return;
+                    }
                     if let Some(found) = &choice.found {
                         // a found component is used up when it is fitted
                         let h = self.world.haul_mut();
@@ -1330,7 +1365,7 @@ impl App {
             return;
         }
         if a == garage::GarageAction::Parts {
-            self.flat_parts = if self.flat_parts.is_some() { None } else { Some(Self::read_library(self.world.haul())) };
+            self.flat_parts = if self.flat_parts.is_some() { None } else { Some(Self::read_library(self.world.haul(), &self.owned_shop)) };
             self.flat_layout = None;
             return;
         }
@@ -1388,6 +1423,11 @@ impl App {
                         }
                     }
                     garage::Step::KitSlot(i) => self.step_kit(Some(i)),
+                    garage::Step::Tab(slot) => {
+                        if let Some(s) = self.session.as_mut() {
+                            s.tab = slot;
+                        }
+                    }
                     garage::Step::Act(garage::GarageAction::Kit, _) => self.next_kit(true),
                     garage::Step::Act(garage::GarageAction::KitAll, _) => self.next_kit(true),
                     garage::Step::Act(a @ (garage::GarageAction::Paint(_) | garage::GarageAction::QuickPaint), _) => self.paint_do(a),
@@ -1473,7 +1513,7 @@ impl App {
     }
 
     /// Every part of the player's saved builds and the game's stock builds, for the parts browser.
-    fn read_library(haul: &pixbots_sim::Haul) -> Vec<PartChoice> {
+    fn read_library(haul: &pixbots_sim::Haul, owned: &std::collections::HashSet<String>) -> Vec<PartChoice> {
         // components found in the field come first: each is generated now, its hex pattern shaped by the maker that built it
         let mut out: Vec<PartChoice> = haul
             .parts
@@ -1482,9 +1522,23 @@ impl App {
                 let slot = pixbots_build::partgen::slot_of_drop(d.slot)?;
                 let part = pixbots_build::partgen::generate(slot, d.rarity, d.maker(), d.seed)?;
                 let label = format!("FOUND  {} {}   {} HEXES  {}", ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][d.rarity.min(4) as usize], part.name.to_uppercase(), part.hexes.len(), d.prefix.to_uppercase());
-                Some(PartChoice { part, label, found: Some(d.clone()) })
+                Some(PartChoice { part, label, found: Some(d.clone()), shop: None })
             })
             .collect();
+        // the game shop's components: one row for each slot an item fits (an arm pack shows on both arms and fits both when bought)
+        for item in pixbots_build::catalog::all() {
+            let have = owned.contains(item.id);
+            let tag = match item.kind {
+                pixbots_build::catalog::Kind::Backpack => "BACKPACK",
+                pixbots_build::catalog::Kind::ArmPack => "ARM PACK",
+                pixbots_build::catalog::Kind::Arm => "ARM",
+            };
+            let price = if have { "OWNED".to_string() } else { format!("{}  {} MONEY", item.price().trim_start_matches('$'), item.cost()) };
+            for part in &item.parts {
+                let label = format!("SHOP {tag}  {}  {}  {}", item.name.to_uppercase(), price, pixbots_build::catalog::tagline(item.id));
+                out.push(PartChoice { part: part.clone(), label, found: None, shop: Some(ShopBuy { id: item.id, cost: item.cost(), parts: item.parts.clone(), owned: have }) });
+            }
+        }
         let mine = pixbots_build::save::user_dir();
         let stock = std::path::Path::new("config/builds");
         let mut dirs: Vec<&std::path::Path> = Vec::new();
@@ -1492,7 +1546,7 @@ impl App {
             dirs.push(m);
         }
         dirs.push(stock);
-        out.extend(pixbots_build::library::scan(&dirs).into_iter().map(|e| PartChoice { label: e.label(), part: e.part, found: None }));
+        out.extend(pixbots_build::library::scan(&dirs).into_iter().map(|e| PartChoice { label: e.label(), part: e.part, found: None, shop: None }));
         out
     }
 
@@ -2087,7 +2141,7 @@ impl App {
             };
             let parts = self.flat_parts.as_ref().map(|lib| {
                 let fits: Vec<&PartChoice> = lib.iter().filter(|c| c.part.slot == s.tab).collect();
-                let title = format!("PARTS FOR {}", flat::slot_label(s.tab));
+                let title = format!("PARTS FOR {}   WALLET {} MONEY", flat::slot_label(s.tab), self.paint.money);
                 let rows: Vec<String> = fits.iter().take(11).map(|c| c.label.clone()).collect();
                 let note = if fits.len() > 11 { format!("{} MORE NOT SHOWN", fits.len() - 11) } else if fits.is_empty() { "NO SAVED OR STOCK PART FITS THIS SLOT YET: SAVE A BUILD (S) TO ADD ITS PARTS".to_string() } else { "THE OLD PART'S LOOSE TILES GO BACK TO THE HAUL".to_string() };
                 (title, rows, note)
@@ -2682,6 +2736,19 @@ fn save_keys(b: &Bindings, sens: f32) {
     let _ = std::fs::write(dir.join("keys.txt"), format!("{}sens={sens}\n", b.encode()));
 }
 
+fn load_owned() -> std::collections::HashSet<String> {
+    let Some(dir) = warroom::data_dir() else { return Default::default() };
+    std::fs::read_to_string(dir.join("shop.txt")).map(|t| t.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()).unwrap_or_default()
+}
+
+fn save_owned(owned: &std::collections::HashSet<String>) {
+    let Some(dir) = warroom::data_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let mut ids: Vec<&String> = owned.iter().collect();
+    ids.sort();
+    let _ = std::fs::write(dir.join("shop.txt"), ids.iter().map(|i| format!("{i}\n")).collect::<String>());
+}
+
 fn load_paint() -> pixbots_build::paint::Shop {
     let Some(dir) = warroom::data_dir() else { return Default::default() };
     std::fs::read_to_string(dir.join("paint.txt")).map(|t| pixbots_build::paint::Shop::parse(&t)).unwrap_or_default()
@@ -2832,11 +2899,29 @@ mod debug_part_tests {
         for slot in DEBUG_SLOTS {
             haul.parts.push(pixbots_sim::ComponentDrop { slot, rarity: 2, seed: 0x0001_0000 * slot as u32, prefix: "Debug" });
         }
-        let list = App::read_library(&haul);
+        let list = App::read_library(&haul, &Default::default());
         let found: Vec<_> = list.iter().filter(|c| c.found.is_some()).collect();
         assert_eq!(found.len(), 7, "all seven came through");
         let slots: Vec<_> = found.iter().map(|c| c.part.slot).collect();
         use pixbots_build::model::BodySlot::*;
         assert_eq!(slots, vec![Torso, LeftArm, RightArm, LeftLeg, RightLeg, Head, Backpack]);
+    }
+
+    #[test]
+    fn the_shop_lists_its_components_on_the_right_tabs_marks_what_you_own_and_prices_follow_value() {
+        use pixbots_build::model::BodySlot::*;
+        let none = std::collections::HashSet::new();
+        let list = App::read_library(&pixbots_sim::Haul::default(), &none);
+        let shop = |slot| list.iter().filter(|c| c.shop.is_some() && c.part.slot == slot).count();
+        assert_eq!(shop(Backpack), 4, "four backpacks");
+        assert_eq!(shop(LeftArm), 3 + 2, "three arm packs and two single left arms");
+        assert_eq!(shop(RightArm), 3 + 1);
+        assert_eq!(shop(Torso), 0);
+        let cost = |id: &str| list.iter().find_map(|c| c.shop.as_ref().filter(|b| b.id == id)).unwrap().cost;
+        assert!(cost("bulwark_pack") > cost("medic_pack") && cost("medic_pack") > cost("siege_arms") && cost("siege_arms") > cost("rapid_arm"));
+        let owned: std::collections::HashSet<String> = ["medic_pack".to_string()].into();
+        let list = App::read_library(&pixbots_sim::Haul::default(), &owned);
+        let medic = list.iter().find(|c| c.shop.as_ref().is_some_and(|b| b.id == "medic_pack")).unwrap();
+        assert!(medic.shop.as_ref().unwrap().owned && medic.label.contains("OWNED"));
     }
 }

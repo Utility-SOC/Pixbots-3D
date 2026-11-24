@@ -173,10 +173,145 @@ pub fn enlarge(part: &Part, extra: usize, maker: usize, seed: u32) -> Part {
     p
 }
 
+/// Which of the field's hexes are on its edge (fewer than six neighbours in the field).
+fn is_edge(field: &HashSet<HexCoord>, h: HexCoord) -> bool {
+    (0..6).any(|d| !field.contains(&h.neighbor(d)))
+}
+
+/// Can energy walk from `from` to `to` through the field, never stepping on one of the `blocked` hexes (the other links)?
+fn reachable(field: &HashSet<HexCoord>, from: HexCoord, to: HexCoord, blocked: &HashSet<HexCoord>) -> bool {
+    let mut seen: HashSet<HexCoord> = HashSet::new();
+    let mut todo = vec![from];
+    while let Some(h) = todo.pop() {
+        if h == to {
+            return true;
+        }
+        if !seen.insert(h) {
+            continue;
+        }
+        todo.extend((0..6).map(|d| h.neighbor(d)).filter(|n| field.contains(n) && (*n == to || !blocked.contains(n))));
+    }
+    false
+}
+
+/// Put each link on the remote edge of the field in its own direction (`dirs`, one unit-ish vector from the centre per link), each on a hex of its own.
+fn place_links(field: &HashSet<HexCoord>, dirs: &[(f32, f32)]) -> Vec<HexCoord> {
+    let mut used: Vec<HexCoord> = Vec::new();
+    let mut hexes: Vec<HexCoord> = field.iter().copied().collect();
+    hexes.sort_by_key(|h| (h.q, h.r));
+    for (dx, dy) in dirs {
+        let best = hexes
+            .iter()
+            .copied()
+            .filter(|h| *h != HexCoord::new(0, 0) && !used.contains(h))
+            .map(|h| {
+                let (x, y) = xy(h);
+                (x * dx + y * dy + if is_edge(field, h) { 0.8 } else { 0.0 }, h)
+            })
+            .fold(None, |b: Option<(f32, HexCoord)>, c| if b.map_or(true, |b| c.0 > b.0) { Some(c) } else { b });
+        if let Some((_, h)) = best {
+            used.push(h);
+        }
+    }
+    used
+}
+
+/// A main chassis: the field grows from the centre in the maker's pattern, and the links go on its remote edges, one toward each limb. Every link has a legal
+/// path from the reactor that does not run over another link; a shape too narrow for that (a needle, with every link in a row) is widened a ring at a time.
+fn chassis(base: &Part, n: usize, maker: usize, seed: u32) -> (Vec<HexCoord>, Vec<HexCoord>) {
+    let core = HexCoord::new(0, 0);
+    let links: Vec<&crate::model::Tile> = base.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).collect();
+    let dirs: Vec<(f32, f32)> = links
+        .iter()
+        .map(|t| {
+            let (x, y) = xy(t.coord);
+            let l = (x * x + y * y).sqrt().max(1e-3);
+            (x / l, y / l)
+        })
+        .collect();
+    let mut field: Vec<HexCoord> = grow(vec![core], &base.fixed_sinks, n, maker, seed);
+    let mut set: HashSet<HexCoord> = field.iter().copied().collect();
+    let mut at = place_links(&set, &dirs);
+    // a link whose way from the reactor runs over another link gets a short detour of its own (a needle, with every link in a row, needs a few)
+    for _ in 0..8 {
+        let blocked: HashSet<HexCoord> = at.iter().copied().collect();
+        let Some(bad) = at.iter().copied().find(|l| !reachable(&set, core, *l, &blocked)) else { break };
+        for h in detour(&set, core, bad, &blocked) {
+            if set.insert(h) {
+                field.push(h);
+            }
+        }
+    }
+    (field, at)
+}
+
+/// The cheapest way from `from` to `to` over the hex grid that never steps on a blocked hex: hexes already in the field are nearly free, new ones cost, so it
+/// follows the field where it can. Returns every hex on the way.
+fn detour(field: &HashSet<HexCoord>, from: HexCoord, to: HexCoord, blocked: &HashSet<HexCoord>) -> Vec<HexCoord> {
+    use std::cmp::Reverse;
+    use std::collections::{BinaryHeap, HashMap};
+    let mut dist: HashMap<HexCoord, u32> = HashMap::new();
+    let mut prev: HashMap<HexCoord, HexCoord> = HashMap::new();
+    let mut heap = BinaryHeap::new();
+    dist.insert(from, 0);
+    heap.push(Reverse((0u32, from.q, from.r)));
+    while let Some(Reverse((d, q, r))) = heap.pop() {
+        let h = HexCoord::new(q, r);
+        if h == to {
+            break;
+        }
+        if d > *dist.get(&h).unwrap_or(&u32::MAX) {
+            continue;
+        }
+        for k in 0..6 {
+            let n = h.neighbor(k);
+            if (blocked.contains(&n) && n != to) || (n.q - from.q).abs() > 30 || (n.r - from.r).abs() > 30 {
+                continue;
+            }
+            let nd = d + if field.contains(&n) { 1 } else { 20 };
+            if nd < *dist.get(&n).unwrap_or(&u32::MAX) {
+                dist.insert(n, nd);
+                prev.insert(n, h);
+                heap.push(Reverse((nd, n.q, n.r)));
+            }
+        }
+    }
+    let mut path = Vec::new();
+    let mut cur = to;
+    while let Some(p) = prev.get(&cur) {
+        path.push(cur);
+        cur = *p;
+    }
+    path
+}
+
 /// A part for `slot` made by `maker` (an index into `MAKER_NAMES`) at `rarity` from `seed`. `None` for a slot without a template.
 pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<Part> {
     let base = template(slot)?;
     let maker = maker % MAKERS;
+    let rarity = rarity.min(4);
+    let bonus = if slot == BodySlot::Backpack && rarity >= 4 { MYTHIC_BACKPACK_BONUS } else { 0 };
+    let want = base.hexes.len() + rarity as usize * HEXES_PER_RARITY + bonus;
+    let plumbing = |t: &&crate::model::Tile| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake";
+    if slot == BodySlot::Torso {
+        // links on the remote edges of this chassis' own shape (a roomier chassis leaves room between the reactor and a limb for amplifiers)
+        let (mut field, at) = chassis(&base, want.clamp(7, MAX_HEXES), maker, seed);
+        field.sort_by_key(|h| (h.r, h.q));
+        let mut tiles: Vec<crate::model::Tile> = Vec::new();
+        let mut sinks = vec![HexCoord::new(0, 0)];
+        for (t, h) in base.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).zip(&at) {
+            let mut t = t.clone();
+            t.coord = *h;
+            tiles.push(t);
+            sinks.push(*h);
+        }
+        // a main chassis comes with its own Core Reactor at the chassis' rarity, on the centre hex (as many faces as that rarity allows, east and west first)
+        let mut core = crate::model::Tile::fresh("Core Reactor", rarity);
+        core.coord = HexCoord::new(0, 0);
+        core.faces = vec![0, 3, 1, 4, 2, 5].into_iter().take(crate::flow::max_faces("Core Reactor", core.rarity).max(1)).collect();
+        tiles.push(core);
+        return Some(Part { slot, rarity, name: format!("{} {}", MAKER_NAMES[maker], slot_word(slot)), hexes: field, fixed_sinks: sinks, tiles });
+    }
     let sinks = base.fixed_sinks.clone();
     // the plumbing hexes and a skeleton that joins them
     let mut set: Vec<HexCoord> = Vec::new();
@@ -188,7 +323,7 @@ pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<P
     for s in &sinks {
         push(&mut set, *s);
     }
-    for t in base.tiles.iter().filter(|t| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake") {
+    for t in base.tiles.iter().filter(plumbing) {
         push(&mut set, t.coord);
     }
     for w in sinks.windows(2) {
@@ -196,20 +331,34 @@ pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<P
             push(&mut set, h);
         }
     }
+    // an arm's energy runs in a straight line out from its intake (east for the right arm, west for the left): that ray is part of the field, with room on it for
+    // amplifiers, and its far end is where the arm's weapon mount goes
+    let arm_sign = match slot {
+        BodySlot::RightArm => Some(1),
+        BodySlot::LeftArm => Some(-1),
+        _ => None,
+    };
+    let ray_len = 4 + rarity as i32 / 2;
+    if let Some(sign) = arm_sign {
+        for i in 0..=ray_len {
+            push(&mut set, HexCoord::new(sign * i, 0));
+        }
+    }
     let skeleton = set.clone();
-    let bonus = if slot == BodySlot::Backpack && rarity >= 4 { MYTHIC_BACKPACK_BONUS } else { 0 };
-    let n = (base.hexes.len() + rarity.min(4) as usize * HEXES_PER_RARITY + bonus).clamp(skeleton.len(), MAX_HEXES.max(skeleton.len()));
+    let n = want.clamp(skeleton.len(), MAX_HEXES.max(skeleton.len()));
     let mut set = grow(set, &sinks, n, maker, seed);
     set.sort_by_key(|h| (h.r, h.q));
-    let mut tiles: Vec<crate::model::Tile> = base.tiles.into_iter().filter(|t| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake").collect();
-    if slot == BodySlot::Torso {
-        // a main chassis comes with its own Core Reactor at the chassis' rarity, on the centre hex, feeding the two arm links (as many faces as that rarity allows)
-        let mut core = crate::model::Tile::fresh("Core Reactor", rarity.min(4));
-        core.coord = HexCoord::new(0, 0);
-        core.faces = vec![0, 3].into_iter().take(crate::flow::max_faces("Core Reactor", core.rarity).max(1)).collect();
-        tiles.push(core);
+    let mut tiles: Vec<crate::model::Tile> = base.tiles.into_iter().filter(|t| plumbing(&t)).collect();
+    if let Some(sign) = arm_sign {
+        // the intake sends its energy out along the ray, and every arm comes with a weapon mount of its own rarity at the far end of it
+        for t in tiles.iter_mut().filter(|t| t.tile_type == "Energy Intake") {
+            t.faces = vec![if sign > 0 { 0 } else { 3 }];
+        }
+        let mut m = crate::model::Tile::fresh("Weapon Mount", rarity);
+        m.coord = HexCoord::new(sign * ray_len, 0);
+        tiles.push(m);
     }
-    Some(Part { slot, rarity: rarity.min(4), name: format!("{} {}", MAKER_NAMES[maker], slot_word(slot)), hexes: set, fixed_sinks: sinks, tiles })
+    Some(Part { slot, rarity, name: format!("{} {}", MAKER_NAMES[maker], slot_word(slot)), hexes: set, fixed_sinks: sinks, tiles })
 }
 
 fn slot_word(s: BodySlot) -> &'static str {
@@ -259,11 +408,44 @@ mod tests {
                     let p = generate(slot, rarity, maker, 12345).unwrap();
                     assert!(connected(&p.hexes), "{slot:?} {maker} r{rarity} is one piece");
                     assert!(p.fixed_sinks.iter().all(|s| p.hexes.contains(s)), "sinks are on the field");
-                    assert_eq!(p.fixed_sinks, stock.fixed_sinks, "same plumbing hexes as the stock part");
+                    if slot == BodySlot::Torso {
+                        // the chassis sets its own link hexes on its own shape: the same links, each on the field, each with a legal way from the reactor
+                        let field: HashSet<HexCoord> = p.hexes.iter().copied().collect();
+                        let links: Vec<&crate::model::Tile> = p.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).collect();
+                        let blocked: HashSet<HexCoord> = links.iter().map(|t| t.coord).collect();
+                        assert_eq!(links.len(), 6);
+                        assert!(links.iter().all(|t| field.contains(&t.coord) && reachable(&field, HexCoord::new(0, 0), t.coord, &blocked)), "{maker} r{rarity}: every link has a legal path");
+                        let distinct: HashSet<HexCoord> = blocked.clone();
+                        assert_eq!(distinct.len(), 6, "a hex each");
+                        assert!(links.iter().filter(|t| is_edge(&field, t.coord)).count() >= 4, "{maker} r{rarity}: the links are on the remote edges");
+                        assert!(p.hexes.len() <= MAX_HEXES + 12, "no runaway fields: {}", p.hexes.len());
+                        let mut want: Vec<&str> = stock.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).map(|t| t.tile_type.as_str()).collect();
+                        let mut got: Vec<&str> = links.iter().map(|t| t.tile_type.as_str()).collect();
+                        want.sort();
+                        got.sort();
+                        assert_eq!(got, want);
+                    } else {
+                        assert_eq!(p.fixed_sinks, stock.fixed_sinks, "same plumbing hexes as the stock part");
+                    }
                     let plumbing = |x: &Part| x.tiles.iter().filter(|t| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake").map(|t| (t.tile_type.clone(), t.coord)).collect::<Vec<_>>();
-                    assert_eq!(plumbing(&p), plumbing(&stock), "the links and intakes are where they were");
+                    if slot != BodySlot::Torso {
+                        assert_eq!(plumbing(&p), plumbing(&stock), "the links and intakes are where they were");
+                    }
                     let loose: Vec<&str> = p.tiles.iter().filter(|t| !(t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake")).map(|t| t.tile_type.as_str()).collect();
-                    assert_eq!(loose, if slot == BodySlot::Torso { vec!["Core Reactor"] } else { vec![] }, "only a chassis brings a reactor, and nothing else loose");
+                    let arm = matches!(slot, BodySlot::LeftArm | BodySlot::RightArm);
+                    assert_eq!(loose, if slot == BodySlot::Torso { vec!["Core Reactor"] } else if arm { vec!["Weapon Mount"] } else { vec![] }, "a chassis brings a reactor, an arm a mount, nothing else loose");
+                    if arm {
+                        let m = p.tiles.iter().find(|t| t.tile_type == "Weapon Mount").unwrap();
+                        assert_eq!(m.rarity, rarity, "the arm's mount is its own rarity");
+                        assert!(p.hexes.contains(&m.coord) && !p.fixed_sinks.contains(&m.coord));
+                        let field: HashSet<HexCoord> = p.hexes.iter().copied().collect();
+                        assert!(reachable(&field, HexCoord::new(0, 0), m.coord, &p.fixed_sinks.iter().copied().collect()), "the intake has a legal way to the mount");
+                        let sign = if slot == BodySlot::RightArm { 1 } else { -1 };
+                        assert_eq!(m.coord.r, 0);
+                        assert!(m.coord.q * sign >= 4, "the mount is at the far end of the intake's ray");
+                        let intake = p.tiles.iter().find(|t| t.tile_type == "Energy Intake").unwrap();
+                        assert_eq!(intake.faces, vec![if sign > 0 { 0 } else { 3 }], "the intake points down the ray");
+                    }
                     let dup: HashSet<_> = p.hexes.iter().collect();
                     assert_eq!(dup.len(), p.hexes.len(), "no hex twice");
                     assert!(p.hexes.len() >= last, "bigger with rarity");
@@ -360,6 +542,24 @@ mod tests {
             assert!(size(BodySlot::Backpack, 4) >= size(BodySlot::Backpack, 3) + MYTHIC_BACKPACK_BONUS, "maker {maker}: {} vs {}", size(BodySlot::Backpack, 4), size(BodySlot::Backpack, 3));
             assert!(size(BodySlot::Backpack, 4) > 2 * template(BodySlot::Backpack).unwrap().hexes.len() - 4);
             assert!(size(BodySlot::LeftArm, 4) <= size(BodySlot::LeftArm, 3) + HEXES_PER_RARITY, "arms grow as before");
+        }
+    }
+
+    #[test]
+    fn a_generated_arm_fires_the_moment_it_is_fitted() {
+        let mine = crate::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        for rarity in 0..5u8 {
+            for maker in 0..MAKERS {
+                let mut b = mine.clone();
+                for slot in [BodySlot::LeftArm, BodySlot::RightArm] {
+                    b = crate::share::graft(&b, &generate(slot, rarity, maker, 5).unwrap());
+                }
+                let f = crate::flow::simulate_build(&b);
+                for slot in [BodySlot::LeftArm, BodySlot::RightArm] {
+                    let got: f64 = f.outputs.iter().filter(|o| o.part == slot && o.kind == crate::flow::OutputKind::Weapon).map(|o| o.magnitude).sum();
+                    assert!(got > 0.0, "{slot:?} r{rarity} maker {maker}: the mount gets energy");
+                }
+            }
         }
     }
 }
