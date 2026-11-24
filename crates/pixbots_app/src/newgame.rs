@@ -1,0 +1,279 @@
+//! The new-game flow: a title screen, Frank's welcome at the counter, then you pick your first bot (a maker, then one of two starting builds) and land in the
+//! garage. Keyboard driven like the pause menu (Up and Down choose, Enter picks, Esc goes back) and drawn with the same overlay, so it works whether or not the
+//! mouse is captured. This file is the logic and the rows; `main.rs` feeds it keys, plays Frank's cutscene when it asks, and applies the pick.
+
+use crate::menu::MenuView;
+use pixbots_build::model::Build;
+use winit::keyboard::KeyCode;
+
+/// The eight makers in the shop's bay order (`pixbots_build::stock::NAMES`): the name on the sign, what they build, and the signature tile you start with.
+pub struct Maker {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub line: &'static str,
+    pub tile: &'static str,
+}
+
+pub const MAKERS: [Maker; 8] = [
+    Maker { id: "farsight", name: "FARSIGHT OPTICS", line: "LONG BARRELS AND SHARP EYES. YOUR BOT WEARS CAMO AND BIG LENSES.", tile: "Weapon Mount" },
+    Maker { id: "aegis", name: "AEGIS DYNAMICS", line: "PLATES, SHIELDS AND PAULDRONS: THE WALL YOU BUILD YOUR BOT BEHIND.", tile: "Shield Generator" },
+    Maker { id: "shadow", name: "SHADOW SYSTEMS", line: "ART DECO AND ALWAYS A STEP OUT OF SIGHT. A CLOAK TO START WITH.", tile: "Cloak Generator" },
+    Maker { id: "velocity", name: "VELOCITY WORKS", line: "SLEEK, FAST AND ALL WING PAULDRONS. BUILT TO NEVER STAND STILL.", tile: "Actuator" },
+    Maker { id: "keeneye", name: "KEENEYE SENSING", line: "RADAR DOMES AND DRONES: A BOT THAT SEES FOR EVERYONE.", tile: "Drone Bay" },
+    Maker { id: "prime", name: "PRIME CIRCUITS", line: "YELLOW, PRACTICAL AND EFFICIENT: BANK THE ENERGY, SPEND IT ALL AT ONCE.", tile: "Accumulator" },
+    Maker { id: "gridwork", name: "GRIDWORK DISTRIBUTION", line: "GLOWING AMBER CONDUITS: A LOT OF POWER AND A LOT OF STYLE.", tile: "Microcore" },
+    Maker { id: "heartwood", name: "HEARTWOOD BIOLOGICS", line: "BARK PLATE AND LEAF CREST. IT HEALS AS IT GOES.", tile: "Heal Beacon" },
+];
+
+/// The two starting builds. Both are the same chassis; they differ in the arms.
+pub struct StartBuild {
+    pub name: &'static str,
+    pub line: &'static str,
+    /// The shop item whose arms the bot gets (None = the starter's own arms, which are the Hunter's).
+    pub arms: Option<&'static str>,
+}
+
+pub const BUILDS: [StartBuild; 2] = [
+    StartBuild { name: "THE HUNTER", line: "A SEEKING GIANT ON THE LEFT AND A PIERCING MACHINE GUN ON THE RIGHT. IT FINDS THEM AND PUNCHES THROUGH.", arms: None },
+    StartBuild { name: "THE SIEGE", line: "TWO HEAVY ARMS, EACH WITH AN ACCUMULATOR: HOLD THE LINE, BANK FOUR VOLLEYS, FIRE ONE HUGE BLAST.", arms: Some("siege_arms") },
+];
+
+/// The starting build for a pick: the starter chassis, with the Siege's arms swapped in for choice 1.
+pub fn starting_build(base: &Build, build: usize) -> Build {
+    let Some(id) = BUILDS.get(build).and_then(|b| b.arms) else { return base.clone() };
+    let mut b = base.clone();
+    if let Some(item) = pixbots_build::catalog::all().into_iter().find(|i| i.id == id) {
+        for p in &item.parts {
+            b = pixbots_build::share::graft(&b, p);
+        }
+    }
+    b
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Title,
+    /// Frank is talking (a cutscene runs; the flow waits for it).
+    Intro,
+    Maker,
+    Build,
+}
+
+/// What a key press did that the game has to act on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Nothing,
+    /// New game chosen: play Frank's welcome.
+    PlayIntro,
+    /// The last pick again, no intro: (maker, build).
+    QuickStart,
+    /// A pick was made: (maker, build).
+    Start(usize, usize),
+    Quit,
+}
+
+#[derive(Clone, Debug)]
+pub struct NewGame {
+    pub stage: Stage,
+    pub sel: usize,
+    maker: usize,
+    /// The last pick, if there was one (it makes QUICK START appear).
+    pub last: Option<(usize, usize)>,
+}
+
+impl NewGame {
+    pub fn new(last: Option<(usize, usize)>) -> NewGame {
+        NewGame { stage: Stage::Title, sel: 0, maker: 0, last }
+    }
+
+    /// Start at a later screen (screenshots: `--new-game-at maker` or `build`).
+    pub fn at(last: Option<(usize, usize)>, stage: &str) -> NewGame {
+        let mut g = NewGame::new(last);
+        match stage {
+            "maker" => {
+                g.stage = Stage::Maker;
+                g.sel = 1;
+            }
+            "build" => {
+                g.stage = Stage::Build;
+                g.maker = 1;
+            }
+            _ => {}
+        }
+        g
+    }
+
+    fn title_rows(&self) -> Vec<&'static str> {
+        let mut r = vec!["NEW GAME"];
+        if self.last.is_some() {
+            r.push("QUICK START");
+        }
+        r.push("QUIT GAME");
+        r
+    }
+
+    fn rows(&self) -> usize {
+        match self.stage {
+            Stage::Title => self.title_rows().len(),
+            Stage::Intro => 0,
+            Stage::Maker => MAKERS.len(),
+            Stage::Build => BUILDS.len(),
+        }
+    }
+
+    /// Frank has finished: on to the pick.
+    pub fn intro_done(&mut self) {
+        if self.stage == Stage::Intro {
+            self.stage = Stage::Maker;
+            self.sel = self.last.map_or(1, |l| l.0);
+        }
+    }
+
+    /// What to draw now.
+    pub fn view(&self) -> Option<MenuView> {
+        let mut v = MenuView::default();
+        match self.stage {
+            Stage::Title => {
+                v.title = "PIXBOTS".into();
+                for (i, l) in self.title_rows().iter().enumerate() {
+                    v.rows.push((l.to_string(), String::new(), i == self.sel));
+                }
+                v.note = "A TOY-TABLE WAR IN THE BACK OF A GAME SHOP".into();
+                v.hint = "UP DOWN CHOOSE   ENTER PICK".into();
+            }
+            Stage::Intro => return None,
+            Stage::Maker => {
+                v.title = "PICK YOUR MAKER".into();
+                for (i, m) in MAKERS.iter().enumerate() {
+                    v.rows.push((m.name.into(), m.tile.to_uppercase(), i == self.sel));
+                }
+                v.note = MAKERS[self.sel.min(MAKERS.len() - 1)].line.into();
+                v.hint = "UP DOWN CHOOSE   ENTER PICK   ESC BACK   (THE TILE IS YOURS TO START WITH)".into();
+            }
+            Stage::Build => {
+                v.title = format!("{}: PICK YOUR FIRST BOT", MAKERS[self.maker].name);
+                for (i, b) in BUILDS.iter().enumerate() {
+                    v.rows.push((b.name.into(), String::new(), i == self.sel));
+                }
+                v.note = BUILDS[self.sel.min(BUILDS.len() - 1)].line.into();
+                v.hint = "UP DOWN CHOOSE   ENTER PICK   ESC BACK".into();
+            }
+        }
+        Some(v)
+    }
+
+    pub fn key(&mut self, code: KeyCode) -> Outcome {
+        use KeyCode::*;
+        let n = self.rows();
+        if n == 0 {
+            return Outcome::Nothing;
+        }
+        match code {
+            ArrowUp => self.sel = (self.sel + n - 1) % n,
+            ArrowDown => self.sel = (self.sel + 1) % n,
+            Escape => match self.stage {
+                Stage::Build => {
+                    self.stage = Stage::Maker;
+                    self.sel = self.maker;
+                }
+                Stage::Maker => {
+                    self.stage = Stage::Title;
+                    self.sel = 0;
+                }
+                _ => {}
+            },
+            Enter | Space => match self.stage {
+                Stage::Title => match self.title_rows()[self.sel] {
+                    "NEW GAME" => {
+                        self.stage = Stage::Intro;
+                        return Outcome::PlayIntro;
+                    }
+                    "QUICK START" => return Outcome::QuickStart,
+                    _ => return Outcome::Quit,
+                },
+                Stage::Maker => {
+                    self.maker = self.sel;
+                    self.stage = Stage::Build;
+                    self.sel = self.last.filter(|l| l.0 == self.maker).map_or(0, |l| l.1);
+                }
+                Stage::Build => return Outcome::Start(self.maker, self.sel),
+                Stage::Intro => {}
+            },
+            _ => {}
+        }
+        Outcome::Nothing
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use KeyCode::*;
+
+    fn press(g: &mut NewGame, keys: &[KeyCode]) -> Outcome {
+        let mut last = Outcome::Nothing;
+        for k in keys {
+            last = g.key(*k);
+        }
+        last
+    }
+
+    #[test]
+    fn the_flow_runs_title_intro_maker_build_and_esc_steps_back() {
+        let mut g = NewGame::new(None);
+        assert_eq!(g.title_rows(), vec!["NEW GAME", "QUIT GAME"]);
+        assert_eq!(press(&mut g, &[Enter]), Outcome::PlayIntro);
+        assert_eq!(g.stage, Stage::Intro);
+        assert_eq!(press(&mut g, &[ArrowDown, Enter, Escape]), Outcome::Nothing, "keys do nothing while Frank talks");
+        assert!(g.view().is_none());
+        g.intro_done();
+        assert_eq!(g.stage, Stage::Maker);
+        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, Enter]), Outcome::Nothing);
+        assert_eq!(g.stage, Stage::Build);
+        assert_eq!(press(&mut g, &[Escape]), Outcome::Nothing);
+        assert_eq!(g.stage, Stage::Maker);
+        assert_eq!(g.sel, 3, "back on the maker it had chosen");
+        assert_eq!(press(&mut g, &[Enter, ArrowDown, Enter]), Outcome::Start(3, 1));
+    }
+
+    #[test]
+    fn quit_wraps_and_quick_start_only_appears_after_a_first_pick() {
+        let mut g = NewGame::new(None);
+        assert_eq!(press(&mut g, &[ArrowUp, Enter]), Outcome::Quit, "up from the top wraps to quit");
+        let mut g = NewGame::new(Some((4, 1)));
+        assert_eq!(g.title_rows(), vec!["NEW GAME", "QUICK START", "QUIT GAME"]);
+        assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::QuickStart);
+        // a new game remembers the last pick and starts the cursor there
+        let mut g = NewGame::new(Some((4, 1)));
+        press(&mut g, &[Enter]);
+        g.intro_done();
+        assert_eq!(g.sel, 4);
+        assert_eq!(press(&mut g, &[Enter]), Outcome::Nothing);
+        assert_eq!(g.sel, 1, "and the last build");
+    }
+
+    #[test]
+    fn every_maker_has_a_signature_tile_the_game_knows_and_the_builds_are_real() {
+        for m in &MAKERS {
+            // a tile the game has: one that drops, or one of the function tiles the garage builds that loot does not drop
+            let known = pixbots_sim::loot::TILE_TYPES.contains(&m.tile) || ["Cloak Generator", "Heal Beacon", "Jammer Module"].contains(&m.tile);
+            assert!(known, "{} starts with {}, which is not a tile", m.name, m.tile);
+            assert!(pixbots_build::kit::by_id(m.id).is_some(), "{} has a body kit", m.id);
+        }
+        let ids: Vec<&str> = MAKERS.iter().map(|m| m.id).collect();
+        assert_eq!(ids, pixbots_build::stock::NAMES.to_vec(), "same order as the shop's bays");
+        let base = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let hunter = starting_build(&base, 0);
+        let siege = starting_build(&base, 1);
+        assert_eq!(hunter, base);
+        assert_ne!(siege, base);
+        for b in [&hunter, &siege] {
+            let f = pixbots_build::simulate_build(b);
+            for slot in [pixbots_build::BodySlot::LeftArm, pixbots_build::BodySlot::RightArm] {
+                let got: f64 = f.outputs.iter().filter(|o| o.part == slot && o.kind == pixbots_build::flow::OutputKind::Weapon).map(|o| o.magnitude).sum();
+                assert!(got > 0.0, "{slot:?} is fed");
+            }
+        }
+        assert!(siege.parts.iter().any(|p| p.tiles.iter().any(|t| t.charge > 1)), "the Siege's mounts are charged");
+    }
+}

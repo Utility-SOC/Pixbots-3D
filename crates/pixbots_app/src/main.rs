@@ -17,6 +17,7 @@ mod garage;
 mod warroom;
 mod hud;
 mod menu;
+mod newgame;
 mod range;
 mod scenery;
 mod renderer;
@@ -204,6 +205,10 @@ struct Args {
     /// `--theme` and `--room` override the stage's look; left alone they come from the stage of the terrain family (`stage.rs`).
     theme: Option<scenery::Theme>,
     room: Option<scenery::Room>,
+    /// A bare launch (no switches) or `--new-game` starts at the title screen: Frank's welcome, then you pick your maker and first bot.
+    new_game: bool,
+    /// `--new-game-at maker|build`: open the flow on a later screen (screenshots).
+    new_game_at: Option<String>,
     /// `--tournament`: play the stage in its specialist tournament room (farm, crypt, skyline) instead of the shop.
     tournament: bool,
     /// Enemies in every wave (demo default 1); 0 restores the growing waves.
@@ -218,7 +223,8 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -349,6 +355,11 @@ fn parse_args() -> Args {
             }
             "--stock-wave" => a.stock_wave = it.next().and_then(|v| v.parse().ok()),
             "--tournament" => a.tournament = true,
+            "--new-game" => a.new_game = true,
+            "--new-game-at" => {
+                a.new_game = true;
+                a.new_game_at = it.next();
+            }
             "--room" => a.room = it.next().as_deref().and_then(scenery::Room::parse),
             "--map" => a.map_l = it.next().is_some_and(|m| m.eq_ignore_ascii_case("l")),
             "--enemies" => a.enemies = it.next().and_then(|x| x.parse().ok()).unwrap_or(1),
@@ -578,6 +589,8 @@ struct App {
     flat_parts: Option<Vec<PartChoice>>,
     /// The shop items bought (kept in `<data>/shop.txt`): refitting one is free.
     owned_shop: std::collections::HashSet<String>,
+    /// The title and first-bot pick (None once a game is under way, or when a switch skips it).
+    newgame: Option<newgame::NewGame>,
     flat_drag: Option<FlatDrag>,
     /// Frames left of a pressed Start button (it stands in for Enter).
     confirm_pulse: std::cell::Cell<u8>,
@@ -772,6 +785,8 @@ impl App {
         let args_popup = args.popup;
         let args_codex = args.codex;
         let args_parts = args.parts;
+        let args_new_game = args.new_game;
+        let args_new_game_at = args.new_game_at.clone();
         let day = daily::today();
         let run_seed = if args.daily { daily::seed_for(day) } else { args.seed.unwrap_or(1) };
         let run_label = if args.daily { Some(format!("DAILY {}", daily::date_label(day))) } else { args.seed.filter(|s| *s != 1).map(|s| format!("SEED {s}")) };
@@ -992,6 +1007,7 @@ impl App {
             flat_layout: None,
             flat_codex: args_codex,
             owned_shop: load_owned(),
+            newgame: if args_new_game { Some(newgame::NewGame::at(load_pick(), args_new_game_at.as_deref().unwrap_or("title"))) } else { None },
             flat_parts: if args_parts { Some(Self::read_library(&pixbots_sim::Haul::default(), &Default::default())) } else { None },
             flat_popup: args_popup.map(|h| (pixbots_build::BodySlot::Torso, h)),
             flat_drag: None,
@@ -1512,6 +1528,76 @@ impl App {
         }
     }
 
+    /// Is the title or the first-bot pick on screen (not Frank's welcome, which is a cutscene)?
+    fn newgame_open(&self) -> bool {
+        self.newgame.as_ref().is_some_and(|n| n.stage != newgame::Stage::Intro)
+    }
+
+    fn newgame_outcome(&mut self, el: &ActiveEventLoop, o: newgame::Outcome) {
+        match o {
+            newgame::Outcome::Nothing => {}
+            newgame::Outcome::Quit => self.finish(el),
+            newgame::Outcome::PlayIntro => {
+                // Frank's welcome: one of his two garage scenes, by the run's seed
+                let v = if self.args.seed.unwrap_or(1) % 2 == 0 { "a" } else { "b" };
+                let path = format!("config/cutscenes/frank_garage_{v}.json");
+                match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
+                    Ok(scene) => self.cutscene = Some(pixbots_build::cutscene::Player::new(scene)),
+                    Err(e) => {
+                        eprintln!("[newgame] {path}: {e}");
+                        if let Some(n) = self.newgame.as_mut() {
+                            n.intro_done();
+                        }
+                    }
+                }
+            }
+            newgame::Outcome::QuickStart => {
+                if let Some((m, b)) = self.newgame.as_ref().and_then(|n| n.last) {
+                    self.apply_pick(m, b);
+                }
+            }
+            newgame::Outcome::Start(m, b) => {
+                save_pick(m, b);
+                self.apply_pick(m, b);
+            }
+        }
+    }
+
+    /// Start the run with the pick: the maker's body kit and house livery on the chosen first build, and the maker's signature tile in the haul.
+    fn apply_pick(&mut self, maker: usize, build: usize) {
+        let Some(base) = resolve_build(Some("starter")) else { return };
+        let b = newgame::starting_build(&base, build);
+        let m = &newgame::MAKERS[maker.min(newgame::MAKERS.len() - 1)];
+        if self.args.editor {
+            let mut s = garage::Session::new(b);
+            s.show_shots = self.args.packets;
+            s.message = Some((format!("{}: your first bot is {}. Your signature tile is in the haul.", m.name.to_lowercase(), newgame::BUILDS[build.min(1)].name.to_lowercase()), 0.0));
+            self.session = Some(s);
+        }
+        self.refresh_player_build();
+        // the maker's body kit and house colours (the shop's first twelve liveries are the makers', in the same order)
+        self.kit_pick = pixbots_build::kit::KitSet::all(m.id);
+        save_kit(&self.kit_pick);
+        if let Some(l) = pixbots_build::paint::LIVERIES.get(maker) {
+            for (z, id) in l.pots.iter().enumerate() {
+                let pot = pixbots_build::paint::pot_index(id).filter(|i| *i != 0);
+                self.paint.scheme[z] = pot;
+                if let Some(p) = pot {
+                    if !self.paint.owned.contains(&p) {
+                        self.paint.owned.push(p);
+                    }
+                }
+            }
+            save_paint(&self.paint);
+        }
+        self.world.haul_mut().give(pixbots_sim::LootTile::new(m.tile, 3));
+        for v in self.views.iter_mut().filter(|v| v.kind == 0) {
+            v.dirty = true;
+        }
+        self.newgame = None;
+        println!("[newgame] {} / {}: kit, livery and a {} in the haul", m.name, newgame::BUILDS[build.min(1)].name, m.tile);
+    }
+
     /// Every part of the player's saved builds and the game's stock builds, for the parts browser.
     fn read_library(haul: &pixbots_sim::Haul, owned: &std::collections::HashSet<String>) -> Vec<PartChoice> {
         // components found in the field come first: each is generated now, its hex pattern shaped by the maker that built it
@@ -1583,7 +1669,8 @@ impl App {
 
     /// The garage view is shown in the pauses between waves (and by Tab).
     fn in_garage(&self) -> bool {
-        self.garage || (self.game_enabled && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting).unwrap_or(true))
+        // (while the title or the first-bot pick is up the table is just the stage behind it: no garage, no HUD)
+        !self.newgame_open() && (self.garage || (self.game_enabled && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting).unwrap_or(true)))
     }
 
     /// Keep one GPU mesh per bot in the snapshot: add new bots, reset when a bot is rebuilt or repaired, and rebuild any mesh whose cubes
@@ -1988,6 +2075,9 @@ impl App {
             cs.update(dt.as_secs_f32().min(0.1), click);
             if cs.done {
                 self.cutscene = None;
+                if let Some(n) = self.newgame.as_mut() {
+                    n.intro_done(); // Frank has had his say: on to the pick
+                }
             }
         }
         // Smooth zoom toward the target (about 0.1 s).
@@ -1996,7 +2086,7 @@ impl App {
         self.stats.maybe_canary();
 
         // Fixed-step sim, driven through the local transport (same path a network host would use).
-        if self.menu.is_none() || self.last_snap.is_none() {
+        if (self.menu.is_none() && !self.newgame_open()) || self.last_snap.is_none() {
             self.acc += dt.as_secs_f64().min(0.25);
         } else {
             self.acc = 0.0; // the pause menu: the game stands still
@@ -2169,7 +2259,7 @@ impl App {
             }
             g.scene.set_flat(self.flat_layout.as_ref().map(|l| l.flat.clone()));
             g.scene.set_run_label(self.run_label.clone());
-            g.scene.set_menu(self.menu.as_ref().map(|m| m.view(&self.bindings, self.sens)));
+            g.scene.set_menu(self.menu.as_ref().map(|m| m.view(&self.bindings, self.sens)).or_else(|| self.newgame.as_ref().and_then(|n| n.view())));
             let names = self.enemy_names();
             g.scene.set_warroom(self.warroom.as_ref().filter(|w| w.open && flat).map(|w| w.hud(&names)));
             match self.session.as_ref() {
@@ -2221,7 +2311,7 @@ impl App {
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
                     let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled }))).collect();
-                    g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on, self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
+                    g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on && !self.newgame_open(), self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
                 None => (0.0, 0.0),
@@ -2351,6 +2441,13 @@ impl ApplicationHandler for App {
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
+                    if self.newgame_open() {
+                        if event.state == ElementState::Pressed && !event.repeat {
+                            let o = self.newgame.as_mut().map(|n| n.key(code)).unwrap_or(newgame::Outcome::Nothing);
+                            self.newgame_outcome(el, o);
+                        }
+                        return; // the title and the pick own the keyboard while they are open
+                    }
                     if self.menu.is_some() {
                         if event.state == ElementState::Pressed {
                             let outcome = self.menu.as_mut().map(|m| m.key(code, &mut self.bindings, &mut self.sens)).unwrap_or(menu::Outcome::Nothing);
@@ -2734,6 +2831,21 @@ fn save_keys(b: &Bindings, sens: f32) {
     let Some(dir) = warroom::data_dir() else { return };
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join("keys.txt"), format!("{}sens={sens}\n", b.encode()));
+}
+
+/// The last first-bot pick (`<data>/newgame.txt`: "maker build"), for QUICK START.
+fn load_pick() -> Option<(usize, usize)> {
+    let dir = warroom::data_dir()?;
+    let t = std::fs::read_to_string(dir.join("newgame.txt")).ok()?;
+    let mut w = t.split_whitespace().filter_map(|x| x.parse::<usize>().ok());
+    let (m, b) = (w.next()?, w.next()?);
+    (m < newgame::MAKERS.len() && b < newgame::BUILDS.len()).then_some((m, b))
+}
+
+fn save_pick(maker: usize, build: usize) {
+    let Some(dir) = warroom::data_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("newgame.txt"), format!("{maker} {build}\n"));
 }
 
 fn load_owned() -> std::collections::HashSet<String> {
