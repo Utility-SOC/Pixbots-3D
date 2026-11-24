@@ -20,7 +20,7 @@ Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (
 - [ ] **Telegraphed special waves** (a visible tell before each).
 - [ ] **Co-op built on a once-per-second state hash** (with LAN).
 - [ ] **Cosmetics outside the stats and the hash** (decals, trophy shelf, photo mode on top of paint and kits).
-- [ ] **Three-state drone orders** (follow, guard, attack).
+- [x] **Three-state drone orders** done 2026-11-23: key N cycles the whole flock Follow -> Guard here (holds the spot where it was pressed and fights what comes near it) -> Attack (looks and strays 2.5x farther, from where it is); HUD chip. One order for the flock, not per drone (a per-drone panel is open); no guard-point marker drawn yet.
 - [ ] **The kid chooses their first bot** (the start-of-game pick; ties to the corp chassis looks).
 - [ ] **Varied part grids as bot aesthetics** (your note 2026-11-23): a part's hex shape and size vary by rarity and by individual part (a Mythic head is bigger than a basic one and can be bizarre, long and spidery like some dropped components): a variety layer above fairings and body kits. Needs a catalogue or generator of grid shapes per slot and rarity (loot parts and enemies); the chassis placement and mesh must follow any shape (auto-fill already handles any hex set). Enemies use it too.
 - [x] **Real enemy grids** (first version, 2026-11-23): the five demo grids rebuilt by the auto-fill with a stock by wave band (`enemygen`). Still to do: generated, varied grids (not only G's five; see the varied-grids item above), per-role stock, shields/armour, `[you]` tune the curve by playing.

@@ -31,6 +31,7 @@ pub enum Action {
     Confirm,
     HealPulse,
     Cloak,
+    DroneOrders,
     CycleOptics,
     ToggleStats,
     Quit,
@@ -49,7 +50,7 @@ pub enum Action {
     DebugGrantPart,
 }
 
-pub const ALL_ACTIONS: [Action; 42] = [
+pub const ALL_ACTIONS: [Action; 43] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -76,6 +77,7 @@ pub const ALL_ACTIONS: [Action; 42] = [
     Action::Confirm,
     Action::HealPulse,
     Action::Cloak,
+    Action::DroneOrders,
     Action::CycleOptics,
     Action::ToggleStats,
     Action::Quit,
@@ -123,6 +125,7 @@ impl Action {
             Action::Confirm => "Confirm (start the next wave / restart)",
             Action::HealPulse => "Heal pulse (needs a Heal Beacon)",
             Action::Cloak => "Cloak on / off (needs a Cloak Generator)",
+            Action::DroneOrders => "Drone orders: follow, guard here, attack",
             Action::CycleOptics => "Cycle optics tier (debug until optics are a garage module)",
             Action::ToggleStats => "Toggle stats overlay",
             Action::Quit => "Quit",
@@ -179,6 +182,7 @@ impl Default for Bindings {
                 (Action::Confirm, KeyCode::Enter),
                 (Action::HealPulse, KeyCode::KeyZ),
                 (Action::Cloak, KeyCode::KeyB),
+                (Action::DroneOrders, KeyCode::KeyN),
                 (Action::CycleOptics, KeyCode::KeyO),
                 (Action::ToggleStats, KeyCode::F3),
                 (Action::Quit, KeyCode::Escape),

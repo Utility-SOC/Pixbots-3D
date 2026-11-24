@@ -1606,6 +1606,7 @@ impl App {
         if h.held(Action::Brake) { buttons |= BTN_BRAKE; }
         if h.held(Action::HealPulse) { buttons |= pixbots_sim::command::BTN_HEAL; }
         if h.held(Action::Cloak) { buttons |= pixbots_sim::command::BTN_CLOAK; }
+        if h.held(Action::DroneOrders) { buttons |= pixbots_sim::command::BTN_ORDERS; }
         if self.cruise {
             buttons |= pixbots_sim::command::BTN_CRUISE;
         }

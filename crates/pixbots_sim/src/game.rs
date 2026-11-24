@@ -225,6 +225,8 @@ pub struct GameView {
     pub shield: Option<(u32, u32)>,
     /// The cloak, if any: (on, charge in milliseconds, full charge in milliseconds).
     pub cloak: Option<(bool, u32, u32)>,
+    /// The drones' standing order (0 follow, 1 guard, 2 attack), when there are drones.
+    pub orders: Option<u8>,
 }
 
 /// Ticks a destroyed core takes to reboot (3 s).
