@@ -872,6 +872,7 @@ impl App {
             let layout = if map_l { pixbots_sim::MapLayout::l_shape() } else { pixbots_sim::MapLayout::grid(start_tables.0, start_tables.1)};
             let mut w = World::with_layout(run_seed, 1, layout.clone());
             w.set_bot_scale(pixbots_sim::STANDARD_BOT_SCALE); // bots are 28 mm miniatures on the big table
+            w.set_ai_smart(true); // enemies see along clear lines, remember, search
             w.set_difficulty(start_diff, start_hp_cap);
             w.set_cat_enabled(cat_enabled);
             w.set_zones_enabled(!no_zones);
