@@ -376,6 +376,11 @@ pub struct Renderer {
 }
 
 /// The colour of a capture ring and its buff chip.
+/// A vent's resting crack: dim but visible.
+fn hot_dim(hot: [f32; 3], cool: [f32; 3]) -> [f32; 3] {
+    [cool[0] * 0.5 + hot[0] * 0.3, cool[1] * 0.5 + hot[1] * 0.3, cool[2] * 0.5 + hot[2] * 0.3]
+}
+
 pub fn zone_rgb(k: pixbots_sim::zones::BuffKind) -> [f32; 3] {
     use pixbots_sim::zones::BuffKind::*;
     match k {
@@ -1532,6 +1537,31 @@ impl Renderer {
                 let beam = 0.8 + 0.2 * (time * 2.0).sin();
                 self.draw_box(gl, Mat4::from_translation(Vec3::new(z.centre[0], 60.0, z.centre[1])) * Mat4::from_scale(Vec3::new(2.0, 120.0, 2.0)), [col[0] * beam, col[1] * beam, col[2] * beam], 3);
             }
+            // Ground vents: a dark crack always; a ring closing in while it warns; a bright column while it bursts.
+            for v in snap.vents.iter().filter(|v| near([v.pos[0], 0.0, v.pos[1]])) {
+                use pixbots_sim::vents::{Phase, VentKind};
+                let (hot, cool) = match v.kind {
+                    VentKind::Lava => ([1.0, 0.45, 0.1], [0.25, 0.08, 0.04]),
+                    VentKind::Geyser => ([0.85, 0.93, 1.0], [0.12, 0.16, 0.2]),
+                };
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(v.pos[0], 0.3, v.pos[1])) * Mat4::from_scale(Vec3::new(14.0, 0.8, 14.0)), hot_dim(hot, cool), 0);
+                let r = v.kind.radius();
+                match v.phase {
+                    Phase::Idle => {}
+                    Phase::Telegraph => {
+                        let t = 1.0 - (v.timer / v.kind.telegraph()).clamp(0.0, 1.0);
+                        for k in 0..24u32 {
+                            let a = k as f32 / 24.0 * std::f32::consts::TAU;
+                            let rr = r * (1.0 - 0.3 * t);
+                            self.draw_box(gl, Mat4::from_translation(Vec3::new(v.pos[0] + a.cos() * rr, 0.6, v.pos[1] + a.sin() * rr)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.2, 0.8 + 1.5 * t, 4.0)), [hot[0] * (0.4 + 0.6 * t), hot[1] * (0.4 + 0.6 * t), hot[2] * (0.4 + 0.6 * t)], 3);
+                        }
+                    }
+                    Phase::Burst => {
+                        let f = (v.timer / v.kind.burst()).clamp(0.0, 1.0);
+                        self.draw_box(gl, Mat4::from_translation(Vec3::new(v.pos[0], 30.0 * f + 4.0, v.pos[1])) * Mat4::from_scale(Vec3::new(r * 1.4, 60.0 * f + 8.0, r * 1.4)), [hot[0] * (0.5 + 0.5 * f), hot[1] * (0.5 + 0.5 * f), hot[2] * (0.5 + 0.5 * f)], 3);
+                    }
+                }
+            }
             // The extraction marker: a green ring of posts and a tall beam.
             if let Some(mk) = snap.extraction.and_then(|e| e.marker) {
                 for k in 0..40u32 {
@@ -1777,6 +1807,7 @@ impl Renderer {
                     enemies: snap.mechs.iter().filter(|e| e.team != m.team && !e.dead).map(|e| [e.pos[0], e.pos[2]]).collect(),
                     zones: snap.zones.iter().map(|z| (z.centre, z.radius, zone_rgb(z.buff), z.progress)).collect(),
                     marker: snap.extraction.and_then(|e| e.marker),
+                    vents: snap.vents.iter().map(|v| (v.pos, v.kind == pixbots_sim::vents::VentKind::Lava, v.phase != pixbots_sim::vents::Phase::Idle)).collect(),
                 })
             } else {
                 None
