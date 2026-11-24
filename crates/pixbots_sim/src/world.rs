@@ -3401,7 +3401,7 @@ impl World {
             }
             if self.ai_smart {
                 // what the enemies know is state while the smart AI is on
-                for (i, mind) in self.minds.iter().enumerate().filter(|(i, _)| self.ai[*i].is_some()) {
+                for (_, mind) in self.minds.iter().enumerate().filter(|(i, _)| self.ai[*i].is_some()) {
                     h.u32(mind.mode as u32);
                     h.u32(mind.age);
                     h.u32(mind.searched);

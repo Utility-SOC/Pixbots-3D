@@ -1,0 +1,7524 @@
+{
+	"components": {
+		"1": {
+			"chip_capacity_upgrades": 0,
+			"component_name": "Torso",
+			"equipped_chips": [],
+			"fixed_sinks": [
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": 6,
+					"r": 0
+				},
+				{
+					"q": 0,
+					"r": 5
+				},
+				{
+					"q": -5,
+					"r": 5
+				},
+				{
+					"q": -6,
+					"r": 0
+				},
+				{
+					"q": 0,
+					"r": -5
+				},
+				{
+					"q": 5,
+					"r": -5
+				},
+				{
+					"q": -2,
+					"r": 1
+				},
+				{
+					"q": -1,
+					"r": -1
+				}
+			],
+			"forbidden_tile_types": [],
+			"infusion_level": 0,
+			"infusion_stat_modifiers": {
+
+			},
+			"infusion_xp": 0,
+			"is_broken": false,
+			"legacy_stat_modifiers": {
+
+			},
+			"mass_reduction": 0.0,
+			"overclock_count": 0,
+			"rarity": 4,
+			"slot_type": 1,
+			"tiles": [
+				{
+					"active_faces": [
+						0,
+						1,
+						2,
+						3,
+						4,
+						5
+					],
+					"body_slot": 1,
+					"category": 4,
+					"face_outputs": {
+						"0": 7,
+						"1": 7,
+						"2": 7,
+						"3": 7,
+						"4": 7,
+						"5": 7
+					},
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/CoreTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Core Reactor"
+				},
+				{
+					"body_slot": 1,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": 6,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 3,
+					"tile_type": "Right Arm Link"
+				},
+				{
+					"body_slot": 1,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": 5,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 5,
+					"tile_type": "Right Leg Link"
+				},
+				{
+					"body_slot": 1,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": -5,
+					"r": 5,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 4,
+					"tile_type": "Left Leg Link"
+				},
+				{
+					"body_slot": 1,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": -6,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 2,
+					"tile_type": "Left Arm Link"
+				},
+				{
+					"body_slot": 1,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": -5,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 6,
+					"tile_type": "Head Link"
+				},
+				{
+					"body_slot": 1,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": 5,
+					"r": -5,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 7,
+					"tile_type": "Backpack Link"
+				},
+				{
+					"active_faces": [
+						0
+					],
+					"body_slot": 1,
+					"category": 4,
+					"face_outputs": {
+						"0": 7,
+						"1": 7,
+						"2": 7,
+						"3": 7,
+						"4": 7,
+						"5": 7
+					},
+					"level": 1,
+					"power_lost": false,
+					"q": -2,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Microcore"
+				},
+				{
+					"active_faces": [
+						2,
+						4,
+						3
+					],
+					"body_slot": 1,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": 1,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Accessory Return"
+				},
+				{
+					"body_slot": 1,
+					"category": 5,
+					"level": 1,
+					"mythic_aim_direction": 0,
+					"mythic_frame_multiplier": 1,
+					"mythic_pattern": 3,
+					"power_lost": false,
+					"q": -1,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Weapon Mount"
+				},
+				{
+					"active_faces": [
+						3,
+						4
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -1,
+					"r": 0,
+					"rarity": 0,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						2,
+						3
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -1,
+					"r": 1,
+					"rarity": 0,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 0,
+					"r": -4,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 0,
+					"r": -3,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 0,
+					"r": -2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"active_faces": [
+						3,
+						5
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 0,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						3,
+						2
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -4,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -5,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -4,
+					"r": 4,
+					"rarity": 0,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -3,
+					"r": 0,
+					"rarity": 0,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -3,
+					"r": 3,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -2,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -2,
+					"r": 2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 0,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 0,
+					"r": 2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 0,
+					"r": 3,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 0,
+					"r": 4,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 1,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 1,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 2,
+					"r": -2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 2,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 3,
+					"r": -3,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 4,
+					"gate_every_n": 1,
+					"gate_min_magnitude": 0.0,
+					"inverted": false,
+					"level": 1,
+					"power_lost": false,
+					"q": 4,
+					"r": -4,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/CatalystTile.gd",
+					"sync_adjustment": 0,
+					"target_synergy": 0,
+					"tile_type": "Catalyst"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -5,
+					"r": 0,
+					"rarity": 1,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 4,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 4,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 3,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"active_faces": [
+						0,
+						3,
+						4,
+						2
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 5,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -1,
+					"r": 3,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -2,
+					"r": 4,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -3,
+					"r": 5,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"power_lost": false,
+					"q": 5,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/JammerModuleTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Jammer Module"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 3,
+					"r": 2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 2,
+					"r": 3,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"power_lost": false,
+					"q": 1,
+					"r": 4,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/HealBeaconTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Heal Beacon"
+				},
+				{
+					"active_faces": [
+						1,
+						3
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 1,
+					"r": -5,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"min_attract_rarity": -1,
+					"power_lost": false,
+					"q": -6,
+					"r": 1,
+					"rarity": 4,
+					"repel_mode": false,
+					"script_path": "res://scripts/tiles/MagnetTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Magnet"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"min_attract_rarity": -1,
+					"power_lost": false,
+					"q": -6,
+					"r": 2,
+					"rarity": 4,
+					"repel_mode": true,
+					"script_path": "res://scripts/tiles/MagnetTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Magnet"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 1,
+					"r": -2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 1,
+					"r": -3,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 1,
+					"r": -4,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 4,
+					"r": -5,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 3,
+					"r": -4,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 2,
+					"r": -3,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				}
+			],
+			"valid_hexes": [
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": -1,
+					"r": 0
+				},
+				{
+					"q": 1,
+					"r": 0
+				},
+				{
+					"q": -1,
+					"r": 1
+				},
+				{
+					"q": 0,
+					"r": 1
+				},
+				{
+					"q": 0,
+					"r": -1
+				},
+				{
+					"q": 1,
+					"r": -1
+				},
+				{
+					"q": -2,
+					"r": 0
+				},
+				{
+					"q": 2,
+					"r": 0
+				},
+				{
+					"q": -2,
+					"r": 1
+				},
+				{
+					"q": 1,
+					"r": 1
+				},
+				{
+					"q": -2,
+					"r": 2
+				},
+				{
+					"q": 0,
+					"r": 2
+				},
+				{
+					"q": -1,
+					"r": -1
+				},
+				{
+					"q": 2,
+					"r": -1
+				},
+				{
+					"q": -1,
+					"r": 2
+				},
+				{
+					"q": 0,
+					"r": -2
+				},
+				{
+					"q": 2,
+					"r": -2
+				},
+				{
+					"q": 1,
+					"r": -2
+				},
+				{
+					"q": -3,
+					"r": 0
+				},
+				{
+					"q": 3,
+					"r": 0
+				},
+				{
+					"q": -3,
+					"r": 1
+				},
+				{
+					"q": 2,
+					"r": 1
+				},
+				{
+					"q": -3,
+					"r": 2
+				},
+				{
+					"q": 1,
+					"r": 2
+				},
+				{
+					"q": -3,
+					"r": 3
+				},
+				{
+					"q": 0,
+					"r": 3
+				},
+				{
+					"q": -2,
+					"r": -1
+				},
+				{
+					"q": 3,
+					"r": -1
+				},
+				{
+					"q": -2,
+					"r": 3
+				},
+				{
+					"q": -1,
+					"r": 3
+				},
+				{
+					"q": -1,
+					"r": -2
+				},
+				{
+					"q": 3,
+					"r": -2
+				},
+				{
+					"q": 0,
+					"r": -3
+				},
+				{
+					"q": 3,
+					"r": -3
+				},
+				{
+					"q": 1,
+					"r": -3
+				},
+				{
+					"q": 2,
+					"r": -3
+				},
+				{
+					"q": -4,
+					"r": 0
+				},
+				{
+					"q": 4,
+					"r": 0
+				},
+				{
+					"q": -4,
+					"r": 1
+				},
+				{
+					"q": 3,
+					"r": 1
+				},
+				{
+					"q": -4,
+					"r": 2
+				},
+				{
+					"q": 2,
+					"r": 2
+				},
+				{
+					"q": -4,
+					"r": 3
+				},
+				{
+					"q": 1,
+					"r": 3
+				},
+				{
+					"q": -4,
+					"r": 4
+				},
+				{
+					"q": 0,
+					"r": 4
+				},
+				{
+					"q": -3,
+					"r": -1
+				},
+				{
+					"q": 4,
+					"r": -1
+				},
+				{
+					"q": -3,
+					"r": 4
+				},
+				{
+					"q": -1,
+					"r": 4
+				},
+				{
+					"q": -2,
+					"r": -2
+				},
+				{
+					"q": 4,
+					"r": -2
+				},
+				{
+					"q": -2,
+					"r": 4
+				},
+				{
+					"q": -1,
+					"r": -3
+				},
+				{
+					"q": 4,
+					"r": -3
+				},
+				{
+					"q": 0,
+					"r": -4
+				},
+				{
+					"q": 4,
+					"r": -4
+				},
+				{
+					"q": 1,
+					"r": -4
+				},
+				{
+					"q": 3,
+					"r": -4
+				},
+				{
+					"q": 2,
+					"r": -4
+				},
+				{
+					"q": -5,
+					"r": 0
+				},
+				{
+					"q": 5,
+					"r": 0
+				},
+				{
+					"q": -5,
+					"r": 1
+				},
+				{
+					"q": 4,
+					"r": 1
+				},
+				{
+					"q": -5,
+					"r": 2
+				},
+				{
+					"q": 3,
+					"r": 2
+				},
+				{
+					"q": -5,
+					"r": 3
+				},
+				{
+					"q": 2,
+					"r": 3
+				},
+				{
+					"q": -5,
+					"r": 4
+				},
+				{
+					"q": 1,
+					"r": 4
+				},
+				{
+					"q": -5,
+					"r": 5
+				},
+				{
+					"q": 0,
+					"r": 5
+				},
+				{
+					"q": -4,
+					"r": -1
+				},
+				{
+					"q": 5,
+					"r": -1
+				},
+				{
+					"q": -4,
+					"r": 5
+				},
+				{
+					"q": -1,
+					"r": 5
+				},
+				{
+					"q": -3,
+					"r": -2
+				},
+				{
+					"q": 5,
+					"r": -2
+				},
+				{
+					"q": -3,
+					"r": 5
+				},
+				{
+					"q": -2,
+					"r": 5
+				},
+				{
+					"q": -2,
+					"r": -3
+				},
+				{
+					"q": 5,
+					"r": -3
+				},
+				{
+					"q": -1,
+					"r": -4
+				},
+				{
+					"q": 5,
+					"r": -4
+				},
+				{
+					"q": 0,
+					"r": -5
+				},
+				{
+					"q": 5,
+					"r": -5
+				},
+				{
+					"q": 1,
+					"r": -5
+				},
+				{
+					"q": 4,
+					"r": -5
+				},
+				{
+					"q": 2,
+					"r": -5
+				},
+				{
+					"q": 3,
+					"r": -5
+				},
+				{
+					"q": -6,
+					"r": 0
+				},
+				{
+					"q": 6,
+					"r": 0
+				},
+				{
+					"q": -6,
+					"r": 1
+				},
+				{
+					"q": 5,
+					"r": 1
+				},
+				{
+					"q": -6,
+					"r": 2
+				},
+				{
+					"q": 4,
+					"r": 2
+				},
+				{
+					"q": -6,
+					"r": 3
+				},
+				{
+					"q": 3,
+					"r": 3
+				},
+				{
+					"q": -6,
+					"r": 4
+				}
+			]
+		},
+		"2": {
+			"chip_capacity_upgrades": 0,
+			"component_name": "L. Arm",
+			"equipped_chips": [],
+			"fixed_sinks": [
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": -23,
+					"r": -1
+				}
+			],
+			"forbidden_tile_types": [],
+			"infusion_level": 0,
+			"infusion_stat_modifiers": {
+
+			},
+			"infusion_xp": 0,
+			"is_broken": false,
+			"legacy_stat_modifiers": {
+
+			},
+			"mass_reduction": 0.0,
+			"overclock_count": 0,
+			"rarity": 4,
+			"slot_type": 2,
+			"tiles": [
+				{
+					"body_slot": 2,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 0,
+					"tile_type": "Energy Intake"
+				},
+				{
+					"body_slot": 2,
+					"category": 5,
+					"level": 1,
+					"mythic_aim_direction": 0,
+					"mythic_frame_multiplier": 32,
+					"mythic_pattern": 3,
+					"power_lost": false,
+					"q": -23,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Weapon Mount"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -21,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -20,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -19,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -18,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -17,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -16,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -15,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -14,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -13,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -12,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -11,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -10,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -9,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -8,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -7,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -6,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -5,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -4,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -3,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -2,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 4,
+					"gate_every_n": 1,
+					"gate_min_magnitude": 0.0,
+					"inverted": false,
+					"level": 1,
+					"power_lost": false,
+					"q": -22,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/CatalystTile.gd",
+					"sync_adjustment": 0,
+					"target_synergy": 9,
+					"tile_type": "Catalyst"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						0,
+						4
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -23,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						0,
+						4,
+						5
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -23,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						0,
+						2,
+						3
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -22,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						2,
+						3
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 0,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						3,
+						4
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 0,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						3,
+						4,
+						5,
+						2,
+						0
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -1,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"min_attract_rarity": -1,
+					"power_lost": false,
+					"q": -1,
+					"r": -1,
+					"rarity": 4,
+					"repel_mode": false,
+					"script_path": "res://scripts/tiles/MagnetTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Magnet"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"mythic_mode": 0,
+					"power_lost": false,
+					"q": -1,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/JumpjetTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Jumpjet"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"power_lost": false,
+					"q": -2,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ManeuveringThrusterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Maneuvering Thruster"
+				},
+				{
+					"body_slot": 0,
+					"category": 6,
+					"level": 1,
+					"power_lost": false,
+					"q": -22,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AnchorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Anchor"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -10,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -9,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -8,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -7,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -6,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -11,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -12,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -13,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -14,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -15,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -16,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -17,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -18,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -19,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -20,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -21,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 6,
+					"level": 1,
+					"power_lost": false,
+					"q": -5,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AnchorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Anchor"
+				}
+			],
+			"valid_hexes": [
+				{
+					"q": 0,
+					"r": -1
+				},
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": 0,
+					"r": 1
+				},
+				{
+					"q": -1,
+					"r": -1
+				},
+				{
+					"q": -1,
+					"r": 0
+				},
+				{
+					"q": -1,
+					"r": 1
+				},
+				{
+					"q": -2,
+					"r": -1
+				},
+				{
+					"q": -2,
+					"r": 0
+				},
+				{
+					"q": -2,
+					"r": 1
+				},
+				{
+					"q": -3,
+					"r": -1
+				},
+				{
+					"q": -3,
+					"r": 0
+				},
+				{
+					"q": -3,
+					"r": 1
+				},
+				{
+					"q": -4,
+					"r": -1
+				},
+				{
+					"q": -4,
+					"r": 0
+				},
+				{
+					"q": -4,
+					"r": 1
+				},
+				{
+					"q": -5,
+					"r": -1
+				},
+				{
+					"q": -5,
+					"r": 0
+				},
+				{
+					"q": -5,
+					"r": 1
+				},
+				{
+					"q": -6,
+					"r": -1
+				},
+				{
+					"q": -6,
+					"r": 0
+				},
+				{
+					"q": -6,
+					"r": 1
+				},
+				{
+					"q": -7,
+					"r": -1
+				},
+				{
+					"q": -7,
+					"r": 0
+				},
+				{
+					"q": -7,
+					"r": 1
+				},
+				{
+					"q": -8,
+					"r": -1
+				},
+				{
+					"q": -8,
+					"r": 0
+				},
+				{
+					"q": -8,
+					"r": 1
+				},
+				{
+					"q": -9,
+					"r": -1
+				},
+				{
+					"q": -9,
+					"r": 0
+				},
+				{
+					"q": -9,
+					"r": 1
+				},
+				{
+					"q": -10,
+					"r": -1
+				},
+				{
+					"q": -10,
+					"r": 0
+				},
+				{
+					"q": -10,
+					"r": 1
+				},
+				{
+					"q": -11,
+					"r": -1
+				},
+				{
+					"q": -11,
+					"r": 0
+				},
+				{
+					"q": -11,
+					"r": 1
+				},
+				{
+					"q": -12,
+					"r": -1
+				},
+				{
+					"q": -12,
+					"r": 0
+				},
+				{
+					"q": -12,
+					"r": 1
+				},
+				{
+					"q": -13,
+					"r": -1
+				},
+				{
+					"q": -13,
+					"r": 0
+				},
+				{
+					"q": -13,
+					"r": 1
+				},
+				{
+					"q": -14,
+					"r": -1
+				},
+				{
+					"q": -14,
+					"r": 0
+				},
+				{
+					"q": -14,
+					"r": 1
+				},
+				{
+					"q": -15,
+					"r": -1
+				},
+				{
+					"q": -15,
+					"r": 0
+				},
+				{
+					"q": -15,
+					"r": 1
+				},
+				{
+					"q": -16,
+					"r": -1
+				},
+				{
+					"q": -16,
+					"r": 0
+				},
+				{
+					"q": -16,
+					"r": 1
+				},
+				{
+					"q": -17,
+					"r": -1
+				},
+				{
+					"q": -17,
+					"r": 0
+				},
+				{
+					"q": -17,
+					"r": 1
+				},
+				{
+					"q": -18,
+					"r": -1
+				},
+				{
+					"q": -18,
+					"r": 0
+				},
+				{
+					"q": -18,
+					"r": 1
+				},
+				{
+					"q": -19,
+					"r": -1
+				},
+				{
+					"q": -19,
+					"r": 0
+				},
+				{
+					"q": -19,
+					"r": 1
+				},
+				{
+					"q": -20,
+					"r": -1
+				},
+				{
+					"q": -20,
+					"r": 0
+				},
+				{
+					"q": -20,
+					"r": 1
+				},
+				{
+					"q": -21,
+					"r": -1
+				},
+				{
+					"q": -21,
+					"r": 0
+				},
+				{
+					"q": -21,
+					"r": 1
+				},
+				{
+					"q": -22,
+					"r": -1
+				},
+				{
+					"q": -22,
+					"r": 0
+				},
+				{
+					"q": -22,
+					"r": 1
+				},
+				{
+					"q": -23,
+					"r": -1
+				},
+				{
+					"q": -23,
+					"r": 0
+				},
+				{
+					"q": -23,
+					"r": 1
+				}
+			]
+		},
+		"3": {
+			"chip_capacity_upgrades": 0,
+			"component_name": "R. Arm",
+			"equipped_chips": [],
+			"fixed_sinks": [
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": 23,
+					"r": -1
+				}
+			],
+			"forbidden_tile_types": [],
+			"infusion_level": 0,
+			"infusion_stat_modifiers": {
+
+			},
+			"infusion_xp": 0,
+			"is_broken": false,
+			"legacy_stat_modifiers": {
+
+			},
+			"mass_reduction": 0.0,
+			"overclock_count": 0,
+			"rarity": 4,
+			"slot_type": 3,
+			"tiles": [
+				{
+					"body_slot": 3,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 0,
+					"tile_type": "Energy Intake"
+				},
+				{
+					"body_slot": 3,
+					"category": 5,
+					"level": 1,
+					"mythic_aim_direction": 0,
+					"mythic_frame_multiplier": 1,
+					"mythic_pattern": 3,
+					"power_lost": false,
+					"q": 23,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Weapon Mount"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": 22,
+					"r": 0,
+					"rarity": 4,
+					"rotation_steps": 5,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 2,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 3,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 4,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 5,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 6,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 7,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 8,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 9,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 10,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 11,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 12,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 13,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 14,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 15,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 16,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 17,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 18,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 19,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 20,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 21,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 4,
+					"gate_every_n": 1,
+					"gate_min_magnitude": 0.0,
+					"inverted": false,
+					"level": 1,
+					"power_lost": false,
+					"q": 1,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/CatalystTile.gd",
+					"sync_adjustment": 0,
+					"target_synergy": 3,
+					"tile_type": "Catalyst"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						0
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 0,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						0
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 0,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 1,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 2,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 3,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 4,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 5,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 2,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 3,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 4,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 5,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 6,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 1,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 6,
+					"level": 1,
+					"power_lost": false,
+					"q": 6,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AnchorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Anchor"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"mythic_aim_direction": 0,
+					"mythic_frame_multiplier": 2,
+					"mythic_pattern": 4,
+					"power_lost": false,
+					"q": 7,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Weapon Mount"
+				}
+			],
+			"valid_hexes": [
+				{
+					"q": 0,
+					"r": -1
+				},
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": 0,
+					"r": 1
+				},
+				{
+					"q": 1,
+					"r": -1
+				},
+				{
+					"q": 1,
+					"r": 0
+				},
+				{
+					"q": 1,
+					"r": 1
+				},
+				{
+					"q": 2,
+					"r": -1
+				},
+				{
+					"q": 2,
+					"r": 0
+				},
+				{
+					"q": 2,
+					"r": 1
+				},
+				{
+					"q": 3,
+					"r": -1
+				},
+				{
+					"q": 3,
+					"r": 0
+				},
+				{
+					"q": 3,
+					"r": 1
+				},
+				{
+					"q": 4,
+					"r": -1
+				},
+				{
+					"q": 4,
+					"r": 0
+				},
+				{
+					"q": 4,
+					"r": 1
+				},
+				{
+					"q": 5,
+					"r": -1
+				},
+				{
+					"q": 5,
+					"r": 0
+				},
+				{
+					"q": 5,
+					"r": 1
+				},
+				{
+					"q": 6,
+					"r": -1
+				},
+				{
+					"q": 6,
+					"r": 0
+				},
+				{
+					"q": 6,
+					"r": 1
+				},
+				{
+					"q": 7,
+					"r": -1
+				},
+				{
+					"q": 7,
+					"r": 0
+				},
+				{
+					"q": 7,
+					"r": 1
+				},
+				{
+					"q": 8,
+					"r": -1
+				},
+				{
+					"q": 8,
+					"r": 0
+				},
+				{
+					"q": 8,
+					"r": 1
+				},
+				{
+					"q": 9,
+					"r": -1
+				},
+				{
+					"q": 9,
+					"r": 0
+				},
+				{
+					"q": 9,
+					"r": 1
+				},
+				{
+					"q": 10,
+					"r": -1
+				},
+				{
+					"q": 10,
+					"r": 0
+				},
+				{
+					"q": 10,
+					"r": 1
+				},
+				{
+					"q": 11,
+					"r": -1
+				},
+				{
+					"q": 11,
+					"r": 0
+				},
+				{
+					"q": 11,
+					"r": 1
+				},
+				{
+					"q": 12,
+					"r": -1
+				},
+				{
+					"q": 12,
+					"r": 0
+				},
+				{
+					"q": 12,
+					"r": 1
+				},
+				{
+					"q": 13,
+					"r": -1
+				},
+				{
+					"q": 13,
+					"r": 0
+				},
+				{
+					"q": 13,
+					"r": 1
+				},
+				{
+					"q": 14,
+					"r": -1
+				},
+				{
+					"q": 14,
+					"r": 0
+				},
+				{
+					"q": 14,
+					"r": 1
+				},
+				{
+					"q": 15,
+					"r": -1
+				},
+				{
+					"q": 15,
+					"r": 0
+				},
+				{
+					"q": 15,
+					"r": 1
+				},
+				{
+					"q": 16,
+					"r": -1
+				},
+				{
+					"q": 16,
+					"r": 0
+				},
+				{
+					"q": 16,
+					"r": 1
+				},
+				{
+					"q": 17,
+					"r": -1
+				},
+				{
+					"q": 17,
+					"r": 0
+				},
+				{
+					"q": 17,
+					"r": 1
+				},
+				{
+					"q": 18,
+					"r": -1
+				},
+				{
+					"q": 18,
+					"r": 0
+				},
+				{
+					"q": 18,
+					"r": 1
+				},
+				{
+					"q": 19,
+					"r": -1
+				},
+				{
+					"q": 19,
+					"r": 0
+				},
+				{
+					"q": 19,
+					"r": 1
+				},
+				{
+					"q": 20,
+					"r": -1
+				},
+				{
+					"q": 20,
+					"r": 0
+				},
+				{
+					"q": 20,
+					"r": 1
+				},
+				{
+					"q": 21,
+					"r": -1
+				},
+				{
+					"q": 21,
+					"r": 0
+				},
+				{
+					"q": 21,
+					"r": 1
+				},
+				{
+					"q": 22,
+					"r": -1
+				},
+				{
+					"q": 22,
+					"r": 0
+				},
+				{
+					"q": 22,
+					"r": 1
+				},
+				{
+					"q": 23,
+					"r": -1
+				},
+				{
+					"q": 23,
+					"r": 0
+				},
+				{
+					"q": 23,
+					"r": 1
+				}
+			]
+		},
+		"4": {
+			"chip_capacity_upgrades": 0,
+			"component_name": "L. Leg",
+			"equipped_chips": [],
+			"fixed_sinks": [
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": -10,
+					"r": 17
+				},
+				{
+					"q": -2,
+					"r": 0
+				}
+			],
+			"forbidden_tile_types": [],
+			"infusion_level": 0,
+			"infusion_stat_modifiers": {
+
+			},
+			"infusion_xp": 0,
+			"is_broken": false,
+			"legacy_stat_modifiers": {
+
+			},
+			"mass_reduction": 0.0,
+			"overclock_count": 0,
+			"rarity": 4,
+			"slot_type": 4,
+			"tiles": [
+				{
+					"body_slot": 4,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 0,
+					"tile_type": "Energy Intake"
+				},
+				{
+					"body_slot": 4,
+					"category": 5,
+					"level": 1,
+					"mythic_mode": 0,
+					"power_lost": false,
+					"q": -10,
+					"r": 17,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ActuatorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Actuator"
+				},
+				{
+					"active_faces": [
+						0
+					],
+					"body_slot": 4,
+					"category": 4,
+					"face_outputs": {
+						"0": 7,
+						"1": 7,
+						"2": 7,
+						"3": 7,
+						"4": 7,
+						"5": 7
+					},
+					"level": 1,
+					"power_lost": false,
+					"q": -2,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Microcore"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": -4,
+					"r": 10,
+					"rarity": 4,
+					"rotation_steps": 5,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": -4,
+					"r": 11,
+					"rarity": 4,
+					"rotation_steps": 1,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": -3,
+					"r": 9,
+					"rarity": 4,
+					"rotation_steps": 1,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -8,
+					"r": 15,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -7,
+					"r": 14,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -6,
+					"r": 13,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -5,
+					"r": 12,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -1,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 0,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 0,
+					"r": 2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -9,
+					"r": 16,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"active_faces": [
+						4,
+						2,
+						3
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 0,
+					"r": 3,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"min_attract_rarity": 2,
+					"power_lost": false,
+					"q": -3,
+					"r": 3,
+					"rarity": 4,
+					"repel_mode": false,
+					"script_path": "res://scripts/tiles/MagnetTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Magnet"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -1,
+					"r": 3,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -2,
+					"r": 3,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -4,
+					"r": 7,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -1,
+					"r": 4,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -2,
+					"r": 5,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -3,
+					"r": 6,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -5,
+					"r": 8,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -6,
+					"r": 9,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						0
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -7,
+					"r": 10,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -7,
+					"r": 11,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -7,
+					"r": 12,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -7,
+					"r": 13,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -7,
+					"r": 15,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -7,
+					"r": 16,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"active_faces": [
+						3
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -7,
+					"r": 17,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -8,
+					"r": 17,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -9,
+					"r": 17,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"mythic_mode": 0,
+					"power_lost": false,
+					"q": -6,
+					"r": 8,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ShieldTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Shield Generator"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"mythic_mode": 0,
+					"power_lost": false,
+					"q": -5,
+					"r": 7,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ShieldTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Shield Generator"
+				},
+				{
+					"body_slot": 0,
+					"category": 0,
+					"level": 1,
+					"power_lost": false,
+					"q": -5,
+					"r": 6,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/StructuralStrutTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Structural Strut"
+				},
+				{
+					"body_slot": 0,
+					"category": 6,
+					"level": 1,
+					"power_lost": false,
+					"q": -4,
+					"r": 9,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ReactivePlatingTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reactive Plating"
+				},
+				{
+					"body_slot": 0,
+					"category": 6,
+					"level": 1,
+					"power_lost": false,
+					"q": -5,
+					"r": 9,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ReactivePlatingTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reactive Plating"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						2
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -1,
+					"r": 5,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						3,
+						2
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -2,
+					"r": 6,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						2,
+						4,
+						3
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -2,
+					"r": 7,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						3
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -3,
+					"r": 8,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -3,
+					"r": 7,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -4,
+					"r": 8,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -4,
+					"r": 6,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -1,
+					"r": 2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -1,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -6,
+					"r": 10,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"power_lost": false,
+					"q": -8,
+					"r": 12,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/RemediationMatrixTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Remediation Matrix"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						0,
+						2,
+						3,
+						4
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -5,
+					"r": 10,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -6,
+					"r": 11,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -5,
+					"r": 11,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -8,
+					"r": 13,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"power_lost": false,
+					"q": -5,
+					"r": 13,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ManeuveringThrusterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Maneuvering Thruster"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"mythic_mode": 0,
+					"power_lost": false,
+					"q": -9,
+					"r": 14,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/JumpjetTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Jumpjet"
+				}
+			],
+			"valid_hexes": [
+				{
+					"q": -2,
+					"r": 0
+				},
+				{
+					"q": -1,
+					"r": 0
+				},
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": 1,
+					"r": 0
+				},
+				{
+					"q": -2,
+					"r": 1
+				},
+				{
+					"q": -1,
+					"r": 1
+				},
+				{
+					"q": 0,
+					"r": 1
+				},
+				{
+					"q": 1,
+					"r": 1
+				},
+				{
+					"q": -3,
+					"r": 2
+				},
+				{
+					"q": -2,
+					"r": 2
+				},
+				{
+					"q": -1,
+					"r": 2
+				},
+				{
+					"q": 0,
+					"r": 2
+				},
+				{
+					"q": -3,
+					"r": 3
+				},
+				{
+					"q": -2,
+					"r": 3
+				},
+				{
+					"q": -1,
+					"r": 3
+				},
+				{
+					"q": 0,
+					"r": 3
+				},
+				{
+					"q": -4,
+					"r": 4
+				},
+				{
+					"q": -3,
+					"r": 4
+				},
+				{
+					"q": -2,
+					"r": 4
+				},
+				{
+					"q": -1,
+					"r": 4
+				},
+				{
+					"q": -4,
+					"r": 5
+				},
+				{
+					"q": -3,
+					"r": 5
+				},
+				{
+					"q": -2,
+					"r": 5
+				},
+				{
+					"q": -1,
+					"r": 5
+				},
+				{
+					"q": -5,
+					"r": 6
+				},
+				{
+					"q": -4,
+					"r": 6
+				},
+				{
+					"q": -3,
+					"r": 6
+				},
+				{
+					"q": -2,
+					"r": 6
+				},
+				{
+					"q": -5,
+					"r": 7
+				},
+				{
+					"q": -4,
+					"r": 7
+				},
+				{
+					"q": -3,
+					"r": 7
+				},
+				{
+					"q": -2,
+					"r": 7
+				},
+				{
+					"q": -6,
+					"r": 8
+				},
+				{
+					"q": -5,
+					"r": 8
+				},
+				{
+					"q": -4,
+					"r": 8
+				},
+				{
+					"q": -3,
+					"r": 8
+				},
+				{
+					"q": -6,
+					"r": 9
+				},
+				{
+					"q": -5,
+					"r": 9
+				},
+				{
+					"q": -4,
+					"r": 9
+				},
+				{
+					"q": -3,
+					"r": 9
+				},
+				{
+					"q": -7,
+					"r": 10
+				},
+				{
+					"q": -6,
+					"r": 10
+				},
+				{
+					"q": -5,
+					"r": 10
+				},
+				{
+					"q": -4,
+					"r": 10
+				},
+				{
+					"q": -7,
+					"r": 11
+				},
+				{
+					"q": -6,
+					"r": 11
+				},
+				{
+					"q": -5,
+					"r": 11
+				},
+				{
+					"q": -4,
+					"r": 11
+				},
+				{
+					"q": -8,
+					"r": 12
+				},
+				{
+					"q": -7,
+					"r": 12
+				},
+				{
+					"q": -6,
+					"r": 12
+				},
+				{
+					"q": -5,
+					"r": 12
+				},
+				{
+					"q": -8,
+					"r": 13
+				},
+				{
+					"q": -7,
+					"r": 13
+				},
+				{
+					"q": -6,
+					"r": 13
+				},
+				{
+					"q": -5,
+					"r": 13
+				},
+				{
+					"q": -9,
+					"r": 14
+				},
+				{
+					"q": -8,
+					"r": 14
+				},
+				{
+					"q": -7,
+					"r": 14
+				},
+				{
+					"q": -6,
+					"r": 14
+				},
+				{
+					"q": -9,
+					"r": 15
+				},
+				{
+					"q": -8,
+					"r": 15
+				},
+				{
+					"q": -7,
+					"r": 15
+				},
+				{
+					"q": -6,
+					"r": 15
+				},
+				{
+					"q": -10,
+					"r": 16
+				},
+				{
+					"q": -9,
+					"r": 16
+				},
+				{
+					"q": -8,
+					"r": 16
+				},
+				{
+					"q": -7,
+					"r": 16
+				},
+				{
+					"q": -10,
+					"r": 17
+				},
+				{
+					"q": -9,
+					"r": 17
+				},
+				{
+					"q": -8,
+					"r": 17
+				},
+				{
+					"q": -7,
+					"r": 17
+				}
+			]
+		},
+		"5": {
+			"chip_capacity_upgrades": 0,
+			"component_name": "R. Leg",
+			"equipped_chips": [],
+			"fixed_sinks": [
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": -10,
+					"r": 17
+				},
+				{
+					"q": -2,
+					"r": 0
+				}
+			],
+			"forbidden_tile_types": [],
+			"infusion_level": 0,
+			"infusion_stat_modifiers": {
+
+			},
+			"infusion_xp": 0,
+			"is_broken": false,
+			"legacy_stat_modifiers": {
+
+			},
+			"mass_reduction": 0.0,
+			"overclock_count": 0,
+			"rarity": 4,
+			"slot_type": 5,
+			"tiles": [
+				{
+					"body_slot": 5,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 0,
+					"tile_type": "Energy Intake"
+				},
+				{
+					"body_slot": 5,
+					"category": 5,
+					"level": 1,
+					"mythic_mode": 0,
+					"power_lost": false,
+					"q": -10,
+					"r": 17,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ActuatorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Actuator"
+				},
+				{
+					"active_faces": [
+						0
+					],
+					"body_slot": 5,
+					"category": 4,
+					"face_outputs": {
+						"0": 7,
+						"1": 7,
+						"2": 7,
+						"3": 7,
+						"4": 7,
+						"5": 7
+					},
+					"level": 1,
+					"power_lost": false,
+					"q": -2,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Microcore"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": -4,
+					"r": 10,
+					"rarity": 4,
+					"rotation_steps": 5,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": -4,
+					"r": 11,
+					"rarity": 4,
+					"rotation_steps": 1,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": -3,
+					"r": 8,
+					"rarity": 4,
+					"rotation_steps": 5,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": -3,
+					"r": 9,
+					"rarity": 4,
+					"rotation_steps": 1,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": -2,
+					"r": 6,
+					"rarity": 4,
+					"rotation_steps": 5,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": -2,
+					"r": 7,
+					"rarity": 4,
+					"rotation_steps": 1,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": -1,
+					"r": 4,
+					"rarity": 4,
+					"rotation_steps": 5,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": -1,
+					"r": 5,
+					"rarity": 4,
+					"rotation_steps": 1,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": 3,
+					"rarity": 4,
+					"rotation_steps": 1,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -8,
+					"r": 15,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -7,
+					"r": 14,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -6,
+					"r": 13,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -5,
+					"r": 12,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -1,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 0,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": 0,
+					"r": 2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"mythic_focus": 0,
+					"power_lost": false,
+					"q": -9,
+					"r": 16,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/AmplifierTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Amplifier"
+				}
+			],
+			"valid_hexes": [
+				{
+					"q": -2,
+					"r": 0
+				},
+				{
+					"q": -1,
+					"r": 0
+				},
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": 1,
+					"r": 0
+				},
+				{
+					"q": -2,
+					"r": 1
+				},
+				{
+					"q": -1,
+					"r": 1
+				},
+				{
+					"q": 0,
+					"r": 1
+				},
+				{
+					"q": 1,
+					"r": 1
+				},
+				{
+					"q": -3,
+					"r": 2
+				},
+				{
+					"q": -2,
+					"r": 2
+				},
+				{
+					"q": -1,
+					"r": 2
+				},
+				{
+					"q": 0,
+					"r": 2
+				},
+				{
+					"q": -3,
+					"r": 3
+				},
+				{
+					"q": -2,
+					"r": 3
+				},
+				{
+					"q": -1,
+					"r": 3
+				},
+				{
+					"q": 0,
+					"r": 3
+				},
+				{
+					"q": -4,
+					"r": 4
+				},
+				{
+					"q": -3,
+					"r": 4
+				},
+				{
+					"q": -2,
+					"r": 4
+				},
+				{
+					"q": -1,
+					"r": 4
+				},
+				{
+					"q": -4,
+					"r": 5
+				},
+				{
+					"q": -3,
+					"r": 5
+				},
+				{
+					"q": -2,
+					"r": 5
+				},
+				{
+					"q": -1,
+					"r": 5
+				},
+				{
+					"q": -5,
+					"r": 6
+				},
+				{
+					"q": -4,
+					"r": 6
+				},
+				{
+					"q": -3,
+					"r": 6
+				},
+				{
+					"q": -2,
+					"r": 6
+				},
+				{
+					"q": -5,
+					"r": 7
+				},
+				{
+					"q": -4,
+					"r": 7
+				},
+				{
+					"q": -3,
+					"r": 7
+				},
+				{
+					"q": -2,
+					"r": 7
+				},
+				{
+					"q": -6,
+					"r": 8
+				},
+				{
+					"q": -5,
+					"r": 8
+				},
+				{
+					"q": -4,
+					"r": 8
+				},
+				{
+					"q": -3,
+					"r": 8
+				},
+				{
+					"q": -6,
+					"r": 9
+				},
+				{
+					"q": -5,
+					"r": 9
+				},
+				{
+					"q": -4,
+					"r": 9
+				},
+				{
+					"q": -3,
+					"r": 9
+				},
+				{
+					"q": -7,
+					"r": 10
+				},
+				{
+					"q": -6,
+					"r": 10
+				},
+				{
+					"q": -5,
+					"r": 10
+				},
+				{
+					"q": -4,
+					"r": 10
+				},
+				{
+					"q": -7,
+					"r": 11
+				},
+				{
+					"q": -6,
+					"r": 11
+				},
+				{
+					"q": -5,
+					"r": 11
+				},
+				{
+					"q": -4,
+					"r": 11
+				},
+				{
+					"q": -8,
+					"r": 12
+				},
+				{
+					"q": -7,
+					"r": 12
+				},
+				{
+					"q": -6,
+					"r": 12
+				},
+				{
+					"q": -5,
+					"r": 12
+				},
+				{
+					"q": -8,
+					"r": 13
+				},
+				{
+					"q": -7,
+					"r": 13
+				},
+				{
+					"q": -6,
+					"r": 13
+				},
+				{
+					"q": -5,
+					"r": 13
+				},
+				{
+					"q": -9,
+					"r": 14
+				},
+				{
+					"q": -8,
+					"r": 14
+				},
+				{
+					"q": -7,
+					"r": 14
+				},
+				{
+					"q": -6,
+					"r": 14
+				},
+				{
+					"q": -9,
+					"r": 15
+				},
+				{
+					"q": -8,
+					"r": 15
+				},
+				{
+					"q": -7,
+					"r": 15
+				},
+				{
+					"q": -6,
+					"r": 15
+				},
+				{
+					"q": -10,
+					"r": 16
+				},
+				{
+					"q": -9,
+					"r": 16
+				},
+				{
+					"q": -8,
+					"r": 16
+				},
+				{
+					"q": -7,
+					"r": 16
+				},
+				{
+					"q": -10,
+					"r": 17
+				},
+				{
+					"q": -9,
+					"r": 17
+				},
+				{
+					"q": -8,
+					"r": 17
+				},
+				{
+					"q": -7,
+					"r": 17
+				}
+			]
+		},
+		"6": {
+			"chip_capacity_upgrades": 0,
+			"component_name": "Head",
+			"equipped_chips": [],
+			"fixed_sinks": [
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": 2,
+					"r": -5
+				}
+			],
+			"forbidden_tile_types": [],
+			"infusion_level": 0,
+			"infusion_stat_modifiers": {
+
+			},
+			"infusion_xp": 0,
+			"is_broken": false,
+			"legacy_stat_modifiers": {
+
+			},
+			"mass_reduction": 0.0,
+			"overclock_count": 0,
+			"rarity": 4,
+			"slot_type": 6,
+			"tiles": [
+				{
+					"body_slot": 6,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 0,
+					"tile_type": "Energy Intake"
+				},
+				{
+					"body_slot": 6,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": 2,
+					"r": -5,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 1,
+					"tile_type": "Torso Return"
+				},
+				{
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": -3,
+					"rarity": 4,
+					"rotation_steps": 1,
+					"script_path": "res://scripts/tiles/ReflectorTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Reflector"
+				},
+				{
+					"body_slot": 0,
+					"category": 4,
+					"gate_every_n": 1,
+					"gate_min_magnitude": 0.0,
+					"inverted": false,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/CatalystTile.gd",
+					"sync_adjustment": 0,
+					"target_synergy": 0,
+					"tile_type": "Catalyst"
+				},
+				{
+					"body_slot": 0,
+					"category": 4,
+					"gate_every_n": 1,
+					"gate_min_magnitude": 0.0,
+					"inverted": false,
+					"level": 1,
+					"power_lost": false,
+					"q": 1,
+					"r": -4,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/CatalystTile.gd",
+					"sync_adjustment": 0,
+					"target_synergy": 0,
+					"tile_type": "Catalyst"
+				},
+				{
+					"body_slot": 0,
+					"category": 4,
+					"gate_every_n": 1,
+					"gate_min_magnitude": 0.0,
+					"inverted": false,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": -2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/CatalystTile.gd",
+					"sync_adjustment": 0,
+					"target_synergy": 0,
+					"tile_type": "Catalyst"
+				}
+			],
+			"valid_hexes": [
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": 0,
+					"r": -1
+				},
+				{
+					"q": 1,
+					"r": -2
+				},
+				{
+					"q": 1,
+					"r": -3
+				},
+				{
+					"q": 2,
+					"r": -4
+				},
+				{
+					"q": 2,
+					"r": -5
+				},
+				{
+					"q": -1,
+					"r": -1
+				},
+				{
+					"q": 1,
+					"r": -1
+				},
+				{
+					"q": 0,
+					"r": -2
+				},
+				{
+					"q": 2,
+					"r": -2
+				},
+				{
+					"q": 0,
+					"r": -3
+				},
+				{
+					"q": 2,
+					"r": -3
+				},
+				{
+					"q": 1,
+					"r": -4
+				},
+				{
+					"q": 3,
+					"r": -4
+				},
+				{
+					"q": 1,
+					"r": -5
+				},
+				{
+					"q": 3,
+					"r": -5
+				},
+				{
+					"q": -2,
+					"r": -1
+				},
+				{
+					"q": 2,
+					"r": -1
+				},
+				{
+					"q": -1,
+					"r": -2
+				},
+				{
+					"q": 3,
+					"r": -2
+				},
+				{
+					"q": -1,
+					"r": -3
+				},
+				{
+					"q": 3,
+					"r": -3
+				},
+				{
+					"q": 0,
+					"r": -4
+				},
+				{
+					"q": 4,
+					"r": -4
+				}
+			]
+		},
+		"7": {
+			"chip_capacity_upgrades": 0,
+			"component_name": "Missile Pod",
+			"equipped_chips": [],
+			"fixed_sinks": [
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": 0,
+					"r": 2
+				}
+			],
+			"forbidden_tile_types": [],
+			"infusion_level": 0,
+			"infusion_stat_modifiers": {
+
+			},
+			"infusion_xp": 0,
+			"is_broken": false,
+			"legacy_stat_modifiers": {
+
+			},
+			"mass_reduction": 0.0,
+			"overclock_count": 0,
+			"rarity": 3,
+			"slot_type": 7,
+			"tiles": [
+				{
+					"body_slot": 7,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": 0,
+					"rarity": 0,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 0,
+					"tile_type": "Energy Intake"
+				},
+				{
+					"body_slot": 7,
+					"category": 3,
+					"is_fixed": true,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": 2,
+					"rarity": 0,
+					"script_path": "res://scripts/tiles/ComponentLinkTile.gd",
+					"sync_adjustment": 0,
+					"target_slot": 1,
+					"tile_type": "Torso Return"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						0
+					],
+					"body_slot": 0,
+					"category": 4,
+					"face_outputs": {
+						"0": 7,
+						"1": 1,
+						"2": 7,
+						"3": 7,
+						"4": 7,
+						"5": 1
+					},
+					"level": 1,
+					"power_lost": false,
+					"q": -3,
+					"r": 0,
+					"rarity": 3,
+					"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+					"sync_adjustment": -1,
+					"tile_type": "Microcore"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						0,
+						4
+					],
+					"body_slot": 0,
+					"category": 4,
+					"face_outputs": {
+						"0": 9,
+						"1": 2,
+						"2": 7,
+						"3": 7,
+						"4": 6,
+						"5": 2
+					},
+					"level": 1,
+					"power_lost": false,
+					"q": -3,
+					"r": 1,
+					"rarity": 3,
+					"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Microcore"
+				},
+				{
+					"active_faces": [
+						5,
+						0,
+						4
+					],
+					"body_slot": 0,
+					"category": 4,
+					"face_outputs": {
+						"0": 7,
+						"1": 3,
+						"2": 7,
+						"3": 7,
+						"4": 7,
+						"5": 3
+					},
+					"level": 1,
+					"power_lost": false,
+					"q": -3,
+					"r": 2,
+					"rarity": 3,
+					"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+					"sync_adjustment": 2,
+					"tile_type": "Microcore"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"mythic_frame_multiplier": 1,
+					"mythic_mode": 0,
+					"power_lost": false,
+					"q": -2,
+					"r": 0,
+					"rarity": 3,
+					"script_path": "res://scripts/tiles/MissileRackTile.gd",
+					"sync_adjustment": -1,
+					"targeting_mode": 0,
+					"tile_type": "Missile Rack"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"mythic_frame_multiplier": 1,
+					"mythic_mode": 0,
+					"power_lost": false,
+					"q": -2,
+					"r": 1,
+					"rarity": 3,
+					"script_path": "res://scripts/tiles/MissileRackTile.gd",
+					"sync_adjustment": -2,
+					"targeting_mode": 0,
+					"tile_type": "Missile Rack"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"mythic_frame_multiplier": 1,
+					"mythic_mode": 0,
+					"power_lost": false,
+					"q": -2,
+					"r": 2,
+					"rarity": 3,
+					"script_path": "res://scripts/tiles/MissileRackTile.gd",
+					"sync_adjustment": 1,
+					"targeting_mode": 0,
+					"tile_type": "Missile Rack"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						2,
+						0,
+						3,
+						4
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -1,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						0,
+						2,
+						3,
+						4
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 1,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						0,
+						2,
+						3,
+						4
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 1,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						0,
+						2,
+						3,
+						4
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 0,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						0,
+						2,
+						3,
+						4
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -1,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						5,
+						0,
+						2,
+						3,
+						4
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 0,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"power_lost": false,
+					"q": 2,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/InfuserTile.gd",
+					"secondary_synergy": 3,
+					"sync_adjustment": 0,
+					"tile_type": "Elemental Infuser"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"power_lost": false,
+					"q": 2,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/InfuserTile.gd",
+					"secondary_synergy": 0,
+					"sync_adjustment": 0,
+					"tile_type": "Elemental Infuser"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"power_lost": false,
+					"q": 3,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/InfuserTile.gd",
+					"secondary_synergy": 8,
+					"sync_adjustment": 0,
+					"tile_type": "Elemental Infuser"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"power_lost": false,
+					"q": 3,
+					"r": -2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/InfuserTile.gd",
+					"secondary_synergy": 6,
+					"sync_adjustment": 0,
+					"tile_type": "Elemental Infuser"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"power_lost": false,
+					"q": 3,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/InfuserTile.gd",
+					"secondary_synergy": 4,
+					"sync_adjustment": 0,
+					"tile_type": "Elemental Infuser"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"power_lost": false,
+					"q": 1,
+					"r": 2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/InfuserTile.gd",
+					"secondary_synergy": 2,
+					"sync_adjustment": 0,
+					"tile_type": "Elemental Infuser"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"power_lost": false,
+					"q": 1,
+					"r": 1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/InfuserTile.gd",
+					"secondary_synergy": 3,
+					"sync_adjustment": 0,
+					"tile_type": "Elemental Infuser"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"power_lost": false,
+					"q": -1,
+					"r": 2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/InfuserTile.gd",
+					"secondary_synergy": 1,
+					"sync_adjustment": 0,
+					"tile_type": "Elemental Infuser"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"power_lost": false,
+					"q": 2,
+					"r": -2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/InfuserTile.gd",
+					"secondary_synergy": 7,
+					"sync_adjustment": 0,
+					"tile_type": "Elemental Infuser"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"power_lost": false,
+					"q": 1,
+					"r": -2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/InfuserTile.gd",
+					"secondary_synergy": 8,
+					"sync_adjustment": 0,
+					"tile_type": "Elemental Infuser"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"power_lost": false,
+					"q": 0,
+					"r": -2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/InfuserTile.gd",
+					"secondary_synergy": 6,
+					"sync_adjustment": 0,
+					"tile_type": "Elemental Infuser"
+				},
+				{
+					"body_slot": 0,
+					"category": 1,
+					"level": 1,
+					"power_lost": false,
+					"q": -1,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/InfuserTile.gd",
+					"secondary_synergy": 3,
+					"sync_adjustment": 0,
+					"tile_type": "Elemental Infuser"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"mythic_frame_multiplier": 1,
+					"mythic_mode": 0,
+					"power_lost": false,
+					"q": 2,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/MissileRackTile.gd",
+					"sync_adjustment": 0,
+					"targeting_mode": 0,
+					"tile_type": "Missile Rack"
+				},
+				{
+					"active_faces": [
+						1,
+						4,
+						3,
+						2
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": 3,
+					"r": 0,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"mythic_aim_direction": 0,
+					"mythic_frame_multiplier": 1,
+					"mythic_pattern": 3,
+					"power_lost": false,
+					"q": 3,
+					"r": 2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Weapon Mount"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"drone_loadout": {
+						"chip_capacity_upgrades": 0,
+						"component_name": "Drone",
+						"equipped_chips": [],
+						"fixed_sinks": [
+							{
+								"q": 0,
+								"r": 0
+							},
+							{
+								"q": -1,
+								"r": 0
+							}
+						],
+						"forbidden_tile_types": [],
+						"infusion_level": 0,
+						"infusion_stat_modifiers": {
+
+						},
+						"infusion_xp": 0,
+						"is_broken": false,
+						"legacy_stat_modifiers": {
+
+						},
+						"mass_reduction": 0.0,
+						"overclock_count": 0,
+						"rarity": 4,
+						"slot_type": 1,
+						"tiles": [
+							{
+								"body_slot": 1,
+								"category": 5,
+								"level": 1,
+								"mythic_aim_direction": 0,
+								"mythic_frame_multiplier": 1,
+								"mythic_pattern": 1,
+								"power_lost": false,
+								"q": 1,
+								"r": 0,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Weapon Mount"
+							},
+							{
+								"active_faces": [
+									0
+								],
+								"body_slot": 1,
+								"category": 4,
+								"face_outputs": {
+									"0": 7,
+									"1": 7,
+									"2": 7,
+									"3": 7,
+									"4": 7,
+									"5": 7
+								},
+								"level": 1,
+								"power_lost": false,
+								"q": 0,
+								"r": 0,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/CoreTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Core Reactor"
+							},
+							{
+								"body_slot": 1,
+								"category": 5,
+								"level": 1,
+								"mythic_mode": 0,
+								"power_lost": false,
+								"q": -1,
+								"r": 0,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/JumpjetTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Jumpjet"
+							},
+							{
+								"active_faces": [
+									3,
+									2
+								],
+								"body_slot": 0,
+								"category": 4,
+								"face_outputs": {
+									"0": 7,
+									"1": 7,
+									"2": 4,
+									"3": 5,
+									"4": 7,
+									"5": 7
+								},
+								"level": 1,
+								"power_lost": false,
+								"q": 6,
+								"r": 0,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Microcore"
+							},
+							{
+								"active_faces": [
+									0,
+									1
+								],
+								"body_slot": 0,
+								"category": 4,
+								"face_outputs": {
+									"0": 5,
+									"1": 4,
+									"2": 7,
+									"3": 7,
+									"4": 7,
+									"5": 7
+								},
+								"level": 1,
+								"power_lost": false,
+								"q": -6,
+								"r": 0,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Microcore"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_frame_multiplier": 2,
+								"mythic_mode": 0,
+								"power_lost": false,
+								"q": -4,
+								"r": 2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MissileRackTile.gd",
+								"sync_adjustment": 0,
+								"targeting_mode": 0,
+								"tile_type": "Missile Rack"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_frame_multiplier": 256,
+								"mythic_mode": 0,
+								"power_lost": false,
+								"q": -4,
+								"r": 3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MissileRackTile.gd",
+								"sync_adjustment": 0,
+								"targeting_mode": 1,
+								"tile_type": "Missile Rack"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_frame_multiplier": 1,
+								"mythic_mode": 0,
+								"power_lost": false,
+								"q": -4,
+								"r": 4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MissileRackTile.gd",
+								"sync_adjustment": 0,
+								"targeting_mode": 0,
+								"tile_type": "Missile Rack"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_frame_multiplier": 8,
+								"mythic_mode": 1,
+								"power_lost": false,
+								"q": -4,
+								"r": 1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MissileRackTile.gd",
+								"sync_adjustment": 0,
+								"targeting_mode": 0,
+								"tile_type": "Missile Rack"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_frame_multiplier": 1,
+								"mythic_mode": 0,
+								"power_lost": false,
+								"q": -4,
+								"r": 0,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MissileRackTile.gd",
+								"sync_adjustment": 0,
+								"targeting_mode": 0,
+								"tile_type": "Missile Rack"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_frame_multiplier": 4,
+								"mythic_mode": 1,
+								"power_lost": false,
+								"q": -4,
+								"r": -1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MissileRackTile.gd",
+								"sync_adjustment": 0,
+								"targeting_mode": 0,
+								"tile_type": "Missile Rack"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_aim_direction": 0,
+								"mythic_frame_multiplier": 1,
+								"mythic_pattern": 0,
+								"power_lost": false,
+								"q": 5,
+								"r": -1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Weapon Mount"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_aim_direction": 0,
+								"mythic_frame_multiplier": 1,
+								"mythic_pattern": 0,
+								"power_lost": false,
+								"q": 4,
+								"r": 0,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Weapon Mount"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_aim_direction": 0,
+								"mythic_frame_multiplier": 1,
+								"mythic_pattern": 2,
+								"power_lost": false,
+								"q": 3,
+								"r": 1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Weapon Mount"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_aim_direction": 0,
+								"mythic_frame_multiplier": 1,
+								"mythic_pattern": 0,
+								"power_lost": false,
+								"q": 2,
+								"r": 2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Weapon Mount"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_aim_direction": 0,
+								"mythic_frame_multiplier": 1,
+								"mythic_pattern": 0,
+								"power_lost": false,
+								"q": 1,
+								"r": 3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Weapon Mount"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_aim_direction": 0,
+								"mythic_frame_multiplier": 1,
+								"mythic_pattern": 0,
+								"power_lost": false,
+								"q": 0,
+								"r": 4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Weapon Mount"
+							},
+							{
+								"active_faces": [
+									0,
+									1,
+									2
+								],
+								"body_slot": 0,
+								"category": 4,
+								"face_outputs": {
+									"0": 6,
+									"1": 6,
+									"2": 6,
+									"3": 7,
+									"4": 7,
+									"5": 7
+								},
+								"level": 1,
+								"power_lost": false,
+								"q": 0,
+								"r": -5,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Microcore"
+							},
+							{
+								"active_faces": [
+									0,
+									1,
+									2,
+									3
+								],
+								"body_slot": 0,
+								"category": 4,
+								"face_outputs": {
+									"0": 6,
+									"1": 6,
+									"2": 6,
+									"3": 6,
+									"4": 7,
+									"5": 7
+								},
+								"level": 1,
+								"power_lost": false,
+								"q": 1,
+								"r": -5,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Microcore"
+							},
+							{
+								"active_faces": [
+									0,
+									1,
+									2,
+									3
+								],
+								"body_slot": 0,
+								"category": 4,
+								"face_outputs": {
+									"0": 6,
+									"1": 6,
+									"2": 6,
+									"3": 6,
+									"4": 7,
+									"5": 7
+								},
+								"level": 1,
+								"power_lost": false,
+								"q": 2,
+								"r": -5,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Microcore"
+							},
+							{
+								"active_faces": [
+									0,
+									1,
+									2,
+									3
+								],
+								"body_slot": 0,
+								"category": 4,
+								"face_outputs": {
+									"0": 6,
+									"1": 6,
+									"2": 6,
+									"3": 6,
+									"4": 7,
+									"5": 7
+								},
+								"level": 1,
+								"power_lost": false,
+								"q": 3,
+								"r": -5,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Microcore"
+							},
+							{
+								"active_faces": [
+									0,
+									1,
+									2,
+									3
+								],
+								"body_slot": 0,
+								"category": 4,
+								"face_outputs": {
+									"0": 6,
+									"1": 6,
+									"2": 6,
+									"3": 6,
+									"4": 7,
+									"5": 7
+								},
+								"level": 1,
+								"power_lost": false,
+								"q": 4,
+								"r": -5,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Microcore"
+							},
+							{
+								"active_faces": [
+									1,
+									2,
+									3
+								],
+								"body_slot": 0,
+								"category": 4,
+								"face_outputs": {
+									"0": 6,
+									"1": 6,
+									"2": 6,
+									"3": 6,
+									"4": 7,
+									"5": 7
+								},
+								"level": 1,
+								"power_lost": false,
+								"q": 5,
+								"r": -5,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/MicrocoreTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Microcore"
+							},
+							{
+								"active_faces": [
+									5,
+									3,
+									4
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": false,
+								"q": 3,
+								"r": 3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"active_faces": [
+									5,
+									0,
+									4
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": false,
+								"q": -6,
+								"r": 4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -6,
+								"r": 3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -6,
+								"r": 2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -6,
+								"r": 1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 4,
+								"r": 2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 5,
+								"r": 1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"active_faces": [
+									1,
+									0,
+									3,
+									2,
+									4
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": false,
+								"q": 5,
+								"r": 0,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"active_faces": [
+									1,
+									5,
+									0,
+									2,
+									3
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": true,
+								"q": -5,
+								"r": 0,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"active_faces": [
+									5,
+									3,
+									4
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": true,
+								"q": 0,
+								"r": 5,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"active_faces": [
+									5,
+									0,
+									4
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": false,
+								"q": -5,
+								"r": 5,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 4,
+								"r": 1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 3,
+								"r": 2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 2,
+								"r": 3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 1,
+								"r": 4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -5,
+								"r": 2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -5,
+								"r": 1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -5,
+								"r": 4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -5,
+								"r": 3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"power_lost": false,
+								"q": 3,
+								"r": -2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/HealBeaconTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Heal Beacon"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"power_lost": false,
+								"q": 2,
+								"r": -2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/HealBeaconTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Heal Beacon"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"power_lost": false,
+								"q": 1,
+								"r": -2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/HealBeaconTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Heal Beacon"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"power_lost": false,
+								"q": 0,
+								"r": -2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/HealBeaconTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Heal Beacon"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"power_lost": false,
+								"q": -1,
+								"r": -2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/HealBeaconTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Heal Beacon"
+							},
+							{
+								"active_faces": [
+									1,
+									2,
+									3,
+									4
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": false,
+								"q": 5,
+								"r": -2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"active_faces": [
+									1,
+									5,
+									0,
+									2,
+									3,
+									4
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": false,
+								"q": -3,
+								"r": -1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"active_faces": [
+									1,
+									5,
+									0,
+									2
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": false,
+								"q": -3,
+								"r": -2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"active_faces": [
+									1,
+									5,
+									3,
+									2,
+									4,
+									0
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": false,
+								"q": 4,
+								"r": -1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_aim_direction": 0,
+								"mythic_frame_multiplier": 32,
+								"mythic_pattern": 3,
+								"power_lost": false,
+								"q": -3,
+								"r": 5,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Weapon Mount"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_aim_direction": 0,
+								"mythic_frame_multiplier": 32,
+								"mythic_pattern": 3,
+								"power_lost": false,
+								"q": -2,
+								"r": 5,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/WeaponMountTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Weapon Mount"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 3,
+								"r": 0,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -3,
+								"r": 0,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 1,
+								"r": 2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -3,
+								"r": 2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -1,
+								"r": 4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -3,
+								"r": 4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -1,
+								"r": 5,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -4,
+								"r": 5,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"active_faces": [
+									1,
+									5,
+									0,
+									2
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": false,
+								"q": 2,
+								"r": 1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"active_faces": [
+									5,
+									2,
+									0,
+									1
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": false,
+								"q": 0,
+								"r": 3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"active_faces": [
+									1,
+									2,
+									3,
+									4
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": true,
+								"q": -3,
+								"r": 1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"active_faces": [
+									2,
+									3,
+									4,
+									1
+								],
+								"body_slot": 0,
+								"category": 3,
+								"level": 1,
+								"output_ratios": [],
+								"power_lost": true,
+								"q": -3,
+								"r": 3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/SplitterTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Splitter"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_mode": 0,
+								"power_lost": false,
+								"q": 0,
+								"r": -1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/ShieldTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Shield Generator"
+							},
+							{
+								"body_slot": 0,
+								"category": 5,
+								"level": 1,
+								"mythic_mode": 0,
+								"power_lost": false,
+								"q": 1,
+								"r": -1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/ShieldTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Shield Generator"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 3,
+								"r": -1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 2,
+								"r": -1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -1,
+								"r": -1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -2,
+								"r": -1,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -1,
+								"r": -4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 0,
+								"r": -4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 1,
+								"r": -4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 2,
+								"r": -4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 3,
+								"r": -4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 4,
+								"r": -4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 5,
+								"r": -4,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 5,
+								"r": -3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 4,
+								"r": -3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 3,
+								"r": -3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 2,
+								"r": -3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 1,
+								"r": -3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 0,
+								"r": -3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -1,
+								"r": -3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -2,
+								"r": -3,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": 4,
+								"r": -2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							},
+							{
+								"body_slot": 0,
+								"category": 1,
+								"level": 1,
+								"mythic_focus": 0,
+								"power_lost": false,
+								"q": -2,
+								"r": -2,
+								"rarity": 4,
+								"script_path": "res://scripts/tiles/AmplifierTile.gd",
+								"sync_adjustment": 0,
+								"tile_type": "Amplifier"
+							}
+						],
+						"valid_hexes": [
+							{
+								"q": 0,
+								"r": 0
+							},
+							{
+								"q": -1,
+								"r": 0
+							},
+							{
+								"q": 1,
+								"r": 0
+							},
+							{
+								"q": -1,
+								"r": 1
+							},
+							{
+								"q": 0,
+								"r": 1
+							},
+							{
+								"q": 0,
+								"r": -1
+							},
+							{
+								"q": 1,
+								"r": -1
+							},
+							{
+								"q": -2,
+								"r": 0
+							},
+							{
+								"q": 2,
+								"r": 0
+							},
+							{
+								"q": -2,
+								"r": 1
+							},
+							{
+								"q": 1,
+								"r": 1
+							},
+							{
+								"q": -2,
+								"r": 2
+							},
+							{
+								"q": 0,
+								"r": 2
+							},
+							{
+								"q": -1,
+								"r": -1
+							},
+							{
+								"q": 2,
+								"r": -1
+							},
+							{
+								"q": -1,
+								"r": 2
+							},
+							{
+								"q": 0,
+								"r": -2
+							},
+							{
+								"q": 2,
+								"r": -2
+							},
+							{
+								"q": 1,
+								"r": -2
+							},
+							{
+								"q": -3,
+								"r": 0
+							},
+							{
+								"q": 3,
+								"r": 0
+							},
+							{
+								"q": -3,
+								"r": 1
+							},
+							{
+								"q": 2,
+								"r": 1
+							},
+							{
+								"q": -3,
+								"r": 2
+							},
+							{
+								"q": 1,
+								"r": 2
+							},
+							{
+								"q": -3,
+								"r": 3
+							},
+							{
+								"q": 0,
+								"r": 3
+							},
+							{
+								"q": -2,
+								"r": -1
+							},
+							{
+								"q": 3,
+								"r": -1
+							},
+							{
+								"q": -2,
+								"r": 3
+							},
+							{
+								"q": -1,
+								"r": 3
+							},
+							{
+								"q": -1,
+								"r": -2
+							},
+							{
+								"q": 3,
+								"r": -2
+							},
+							{
+								"q": 0,
+								"r": -3
+							},
+							{
+								"q": 3,
+								"r": -3
+							},
+							{
+								"q": 1,
+								"r": -3
+							},
+							{
+								"q": 2,
+								"r": -3
+							},
+							{
+								"q": -4,
+								"r": 0
+							},
+							{
+								"q": 4,
+								"r": 0
+							},
+							{
+								"q": -4,
+								"r": 1
+							},
+							{
+								"q": 3,
+								"r": 1
+							},
+							{
+								"q": -4,
+								"r": 2
+							},
+							{
+								"q": 2,
+								"r": 2
+							},
+							{
+								"q": -4,
+								"r": 3
+							},
+							{
+								"q": 1,
+								"r": 3
+							},
+							{
+								"q": -4,
+								"r": 4
+							},
+							{
+								"q": 0,
+								"r": 4
+							},
+							{
+								"q": -3,
+								"r": -1
+							},
+							{
+								"q": 4,
+								"r": -1
+							},
+							{
+								"q": -3,
+								"r": 4
+							},
+							{
+								"q": -1,
+								"r": 4
+							},
+							{
+								"q": -2,
+								"r": -2
+							},
+							{
+								"q": 4,
+								"r": -2
+							},
+							{
+								"q": -2,
+								"r": 4
+							},
+							{
+								"q": -1,
+								"r": -3
+							},
+							{
+								"q": 4,
+								"r": -3
+							},
+							{
+								"q": 0,
+								"r": -4
+							},
+							{
+								"q": 4,
+								"r": -4
+							},
+							{
+								"q": 1,
+								"r": -4
+							},
+							{
+								"q": 3,
+								"r": -4
+							},
+							{
+								"q": 2,
+								"r": -4
+							},
+							{
+								"q": -5,
+								"r": 0
+							},
+							{
+								"q": 5,
+								"r": 0
+							},
+							{
+								"q": -5,
+								"r": 1
+							},
+							{
+								"q": 4,
+								"r": 1
+							},
+							{
+								"q": -5,
+								"r": 2
+							},
+							{
+								"q": 3,
+								"r": 2
+							},
+							{
+								"q": -5,
+								"r": 3
+							},
+							{
+								"q": 2,
+								"r": 3
+							},
+							{
+								"q": -5,
+								"r": 4
+							},
+							{
+								"q": 1,
+								"r": 4
+							},
+							{
+								"q": -5,
+								"r": 5
+							},
+							{
+								"q": 0,
+								"r": 5
+							},
+							{
+								"q": -4,
+								"r": -1
+							},
+							{
+								"q": 5,
+								"r": -1
+							},
+							{
+								"q": -4,
+								"r": 5
+							},
+							{
+								"q": -1,
+								"r": 5
+							},
+							{
+								"q": -3,
+								"r": -2
+							},
+							{
+								"q": 5,
+								"r": -2
+							},
+							{
+								"q": -3,
+								"r": 5
+							},
+							{
+								"q": -2,
+								"r": 5
+							},
+							{
+								"q": -2,
+								"r": -3
+							},
+							{
+								"q": 5,
+								"r": -3
+							},
+							{
+								"q": -1,
+								"r": -4
+							},
+							{
+								"q": 5,
+								"r": -4
+							},
+							{
+								"q": 0,
+								"r": -5
+							},
+							{
+								"q": 5,
+								"r": -5
+							},
+							{
+								"q": 1,
+								"r": -5
+							},
+							{
+								"q": 4,
+								"r": -5
+							},
+							{
+								"q": 2,
+								"r": -5
+							},
+							{
+								"q": 3,
+								"r": -5
+							},
+							{
+								"q": -6,
+								"r": 0
+							},
+							{
+								"q": 6,
+								"r": 0
+							},
+							{
+								"q": -6,
+								"r": 1
+							},
+							{
+								"q": 5,
+								"r": 1
+							},
+							{
+								"q": -6,
+								"r": 2
+							},
+							{
+								"q": 4,
+								"r": 2
+							},
+							{
+								"q": -6,
+								"r": 3
+							},
+							{
+								"q": 3,
+								"r": 3
+							},
+							{
+								"q": -6,
+								"r": 4
+							}
+						]
+					},
+					"level": 1,
+					"power_lost": false,
+					"q": -3,
+					"r": -2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/DroneBayTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Drone Bay",
+					"visual_class": 2
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"mythic_frame_multiplier": 1,
+					"mythic_mode": 1,
+					"power_lost": false,
+					"q": -2,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/MissileRackTile.gd",
+					"sync_adjustment": 0,
+					"targeting_mode": 1,
+					"tile_type": "Missile Rack"
+				},
+				{
+					"body_slot": 0,
+					"category": 5,
+					"level": 1,
+					"mythic_frame_multiplier": 64,
+					"mythic_mode": 1,
+					"power_lost": false,
+					"q": -3,
+					"r": -1,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/MissileRackTile.gd",
+					"sync_adjustment": 0,
+					"targeting_mode": 1,
+					"tile_type": "Missile Rack"
+				},
+				{
+					"active_faces": [
+						1,
+						2,
+						3,
+						0
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -2,
+					"r": -2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				},
+				{
+					"active_faces": [
+						1,
+						3,
+						2,
+						0
+					],
+					"body_slot": 0,
+					"category": 3,
+					"level": 1,
+					"output_ratios": [],
+					"power_lost": false,
+					"q": -1,
+					"r": -2,
+					"rarity": 4,
+					"script_path": "res://scripts/tiles/SplitterTile.gd",
+					"sync_adjustment": 0,
+					"tile_type": "Splitter"
+				}
+			],
+			"valid_hexes": [
+				{
+					"q": -3,
+					"r": -2
+				},
+				{
+					"q": -3,
+					"r": -1
+				},
+				{
+					"q": -3,
+					"r": 0
+				},
+				{
+					"q": -3,
+					"r": 1
+				},
+				{
+					"q": -3,
+					"r": 2
+				},
+				{
+					"q": -2,
+					"r": -2
+				},
+				{
+					"q": -2,
+					"r": -1
+				},
+				{
+					"q": -2,
+					"r": 0
+				},
+				{
+					"q": -2,
+					"r": 1
+				},
+				{
+					"q": -2,
+					"r": 2
+				},
+				{
+					"q": -1,
+					"r": -2
+				},
+				{
+					"q": -1,
+					"r": -1
+				},
+				{
+					"q": -1,
+					"r": 0
+				},
+				{
+					"q": -1,
+					"r": 1
+				},
+				{
+					"q": -1,
+					"r": 2
+				},
+				{
+					"q": 0,
+					"r": -2
+				},
+				{
+					"q": 0,
+					"r": -1
+				},
+				{
+					"q": 0,
+					"r": 0
+				},
+				{
+					"q": 0,
+					"r": 1
+				},
+				{
+					"q": 0,
+					"r": 2
+				},
+				{
+					"q": 1,
+					"r": -2
+				},
+				{
+					"q": 1,
+					"r": -1
+				},
+				{
+					"q": 1,
+					"r": 0
+				},
+				{
+					"q": 1,
+					"r": 1
+				},
+				{
+					"q": 1,
+					"r": 2
+				},
+				{
+					"q": 2,
+					"r": -2
+				},
+				{
+					"q": 2,
+					"r": -1
+				},
+				{
+					"q": 2,
+					"r": 0
+				},
+				{
+					"q": 2,
+					"r": 1
+				},
+				{
+					"q": 2,
+					"r": 2
+				},
+				{
+					"q": 3,
+					"r": -2
+				},
+				{
+					"q": 3,
+					"r": -1
+				},
+				{
+					"q": 3,
+					"r": 0
+				},
+				{
+					"q": 3,
+					"r": 1
+				},
+				{
+					"q": 3,
+					"r": 2
+				}
+			]
+		}
+	},
+	"display_name": "myth80",
+	"version": 6
+}

@@ -467,11 +467,17 @@ fn kitted(c: pixbots_build::Chassis, kit: &pixbots_build::kit::KitSet) -> pixbot
 
 fn load_enemies(rarity_bonus: u8, packets: bool, wave: u32) -> (Vec<pixbots_build::Build>, Vec<pixbots_sim::EnemyTemplate>) {
     let (mut builds, mut templates) = (Vec::new(), Vec::new());
-    let Ok(home) = std::env::var("HOME") else { return (builds, templates) };
     let chassis = pixbots_build::Chassis::standard();
     for name in ["assassin", "gunner", "pyro", "ranger", "warden"] {
-        let path = format!("{home}/pixbots/Pixbots-G/config/demo_builds/{name}.json");
-        let Ok(b) = pixbots_build::load_build(&path) else { continue };
+        // the roster ships with the game (copied from Pixbots-G's demo builds): a missing file is a broken install, said out loud
+        let path = format!("config/enemies/{name}.json");
+        let b = match pixbots_build::load_build(&path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("[enemy] {path}: {e} (run the game from the Pixbots-3D folder)");
+                continue;
+            }
+        };
         let b = b.with_rarity_bonus(rarity_bonus); // spicy tiers: every enemy tile one rarity higher
         // from wave 10 (packet mode) the same design is routed again from scratch with a growing stock of amplifiers and reflectors
         let b = if packets { pixbots_build::enemygen::enemy_for_wave(&b, wave) } else { b };
