@@ -218,6 +218,8 @@ pub struct GameView {
     pub rule: TableRule,
     /// The house rule the next wave will have (known between waves: the telegraph).
     pub next_rule: TableRule,
+    /// The next wave is an extraction wave (a countdown, then a marker to reach).
+    pub next_extraction: bool,
     /// Lives left including the one in play (0 when lives are off), and ticks until the core reboots (0 = running).
     pub lives: u32,
     pub reboot: u32,
