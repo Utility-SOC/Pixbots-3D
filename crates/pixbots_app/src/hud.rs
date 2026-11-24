@@ -818,10 +818,22 @@ impl Hud {
             self.flush(gl, &sp, with(sec, 0.9));
         }
         if let Some([cx, cy]) = f.garage_cross {
+            // A dark outline under a bright core so it reads on any plate colour: a ring, a cross with a gap in the middle, and a dot.
+            let (arm, gap) = (16.0, 5.0);
+            let mut shade = Batch::new(w, h);
+            shade.ring(cx, cy, 11.0, 5.0, 28);
+            for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                shade.line(cx + dx * gap, cy + dy * gap, cx + dx * arm, cy + dy * arm, 5.0);
+            }
+            shade.ring(cx, cy, 1.5, 4.0, 10);
+            self.flush(gl, &shade, [0.0, 0.0, 0.0, 0.85]);
             let mut c = Batch::new(w, h);
-            c.line(cx - 9.0, cy, cx + 9.0, cy, 1.0);
-            c.line(cx, cy - 9.0, cx, cy + 9.0, 1.0);
-            self.flush(gl, &c, with(acc, 0.9));
+            c.ring(cx, cy, 11.0, 2.0, 28);
+            for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                c.line(cx + dx * gap, cy + dy * gap, cx + dx * arm, cy + dy * arm, 2.0);
+            }
+            c.ring(cx, cy, 1.5, 2.0, 10);
+            self.flush(gl, &c, [1.0, 0.96, 0.55, 1.0]);
         }
         if let Some((text, alpha)) = &f.note {
             let (px, py, pw) = (24.0, 74.0, (w * 0.30).clamp(280.0, 420.0));
