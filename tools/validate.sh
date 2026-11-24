@@ -190,6 +190,8 @@ a2=$(timeout 60 target/release/pixbots --build starter --range --seconds 1 --war
 t=$(timeout 60 target/release/pixbots --build testbed --range --seconds 1 --warmup 1 --mute 2>&1 | grep "\[range\]")
 da=$(echo "$a" | sed 's/.*: \([0-9,]*\) damage per second.*/\1/' | tr -d ,); dt=$(echo "$t" | sed 's/.*: \([0-9,]*\) damage per second.*/\1/' | tr -d ,)
 if [ -n "$da" ] && [ "$da" -gt 0 ] && [ "$dt" -gt "$da" ] && [ "$a" = "$a2" ]; then ok "test range: starter $da/s, testbed $dt/s, repeatable"; else bad "test range ('$a' / '$t')"; fi
+# element flight: vampiric seeks, pierce passes through bots, the default build has the seeking giant and the piercing machine gun
+if cargo test --release -q -p pixbots_sim -- vampiric_shot pierce_shot flight:: 2>&1 | grep -q "test result: ok" && cargo test --release -q -p pixbots_build -- default_build_has_a_giant 2>&1 | grep -q "test result: ok. 1 passed"; then ok "element flight (seek, pierce, drag, lob, swirl) and the default build's two arms"; else bad "element flight"; fi
 # part codes: one part of a bot grafted into another
 pc=$(timeout 30 target/release/pixbots --build mythic --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] part Head" | awk '{print $4}')
 r=$(timeout 30 target/release/pixbots --graft "$pc" --seconds 1 --warmup 1 --mute 2>&1)
