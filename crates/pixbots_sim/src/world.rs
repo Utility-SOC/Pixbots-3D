@@ -458,6 +458,29 @@ pub struct World {
     /// Ticks until the core reboots (0 = not rebooting), and where the bot respawns.
     reboot: u32,
     spawn: [f32; 3],
+    /// The safety net for a pinned player (the game turns it on): ticks the player has held a move or jump input without going anywhere, where the last
+    /// real movement was, and the rescue the app has not yet been told about.
+    unstick_enabled: bool,
+    stuck_ticks: u32,
+    stuck_from: [f32; 2],
+    rescue: Option<Rescue>,
+}
+
+/// Seconds of trying to move without getting anywhere before the player is lifted out.
+pub const STUCK_SECONDS: f32 = 3.0;
+/// How far the player has to get to count as moving (metres).
+pub const STUCK_DISTANCE: f32 = 6.0;
+
+/// What the safety net did: where the player was and where it was put, with what the bot looked like, so the cause can be found.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rescue {
+    pub from: [f32; 3],
+    pub to: [f32; 3],
+    pub toppled: bool,
+    pub regions: [f32; 6],
+    pub frozen: bool,
+    pub enemies_within_20: usize,
+    pub pillar_within_12: bool,
 }
 
 /// Weighted chase of `angle` toward `aim`: velocity-limited, acceleration-limited, braking early so it settles without overshoot.
@@ -492,7 +515,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1011,7 +1034,7 @@ impl World {
             self.thrown[j] = Some(Thrown { p: m.pos, v: [ux / l * TAIL_KNOCK_H, TAIL_KNOCK_V, uz / l * TAIL_KNOCK_H] });
             self.tail_cd[j] = TAIL_COOLDOWN;
             self.cat_events.push(CatEvent::TailHit { pos: [m.pos[0], m.pos[2]] });
-            self.cat_damage(j, TAIL_DAMAGE, 14.0, [-sweep[0] * 8.0, 6.0, -sweep[1] * 8.0]);
+            self.cat_damage(j, TAIL_DAMAGE, 14.0, [-sweep[0] * 8.0, 6.0, -sweep[1] * 8.0], true);
         }
     }
 
@@ -1045,7 +1068,7 @@ impl World {
             let (ux, uz) = if d < 0.01 { (1.0, 0.0) } else { (dx / d, dz / d) };
             self.thrown[j] = Some(Thrown { p: m.pos, v: [ux * crate::cat::THROW_H, crate::cat::THROW_V, uz * crate::cat::THROW_H] });
             // the blow lands on the flank that faced him
-            self.cat_damage(j, crate::cat::SWAT_DAMAGE, 16.0, [-ux * 8.0, 8.0, -uz * 8.0]);
+            self.cat_damage(j, crate::cat::SWAT_DAMAGE, 16.0, [-ux * 8.0, 8.0, -uz * 8.0], false);
         }
     }
 
@@ -1079,12 +1102,15 @@ impl World {
     }
 
     /// Heavy damage to the cubes of bot `j` around a point `at` (metres from its base): the strongest in the middle, half at the radius.
-    fn cat_damage(&mut self, j: usize, damage: f32, radius: f32, at: [f32; 3]) {
+    fn cat_damage(&mut self, j: usize, damage: f32, radius: f32, at: [f32; 3], legs: bool) {
         let m = self.mechs[j];
         let Some(body) = &self.bodies[j] else { return };
         let centre = [m.pos[0] + at[0], m.pos[1] + at[1] - m.drop, m.pos[2] + at[2]];
         let mut hits: Vec<(u8, usize, f32)> = Vec::new();
         for (group, yaw) in [(GROUP_TORSO, m.torso_yaw), (GROUP_LEGS, m.leg_yaw)] {
+            if group == GROUP_LEGS && !legs {
+                continue; // a throw hurts, but never leaves the bot legless in a corner
+            }
             for (idx, d) in body.cubes_within(group, Self::world_to_local(&m, yaw, centre), radius) {
                 hits.push((group, idx, d));
             }
@@ -1134,7 +1160,7 @@ impl World {
             if landed {
                 self.thrown[j] = None;
                 Self::settle(&self.solid, &self.layout, &mut self.mechs[j]); // never land inside a pillar or pinned against the edge
-                self.cat_damage(j, crate::cat::LAND_DAMAGE, 14.0, [0.0, 3.0, 0.0]);
+                self.cat_damage(j, crate::cat::LAND_DAMAGE, 14.0, [0.0, 3.0, 0.0], false);
                 self.impacts.push([t.p[0], 0.5, t.p[2]]);
             } else {
                 self.thrown[j] = Some(t);
@@ -1760,6 +1786,7 @@ impl World {
             }
         }
         let mut used = [false; 64];
+        let mut intent0 = false;
         for c in ai_cmds.iter().chain(commands.iter()) {
             let i = c.player as usize;
             if i >= n || i >= 64 {
@@ -1770,6 +1797,9 @@ impl World {
             }
             self.last_seq[i] = c.seq;
             used[i] = true;
+            if i == 0 {
+                intent0 = c.throttle.unsigned_abs() > 40 || c.strafe.unsigned_abs() > 40 || c.buttons & BTN_JUMPJET != 0;
+            }
             self.step_mech(i, *c);
         }
         for i in 0..n.min(64) {
@@ -1817,12 +1847,16 @@ impl World {
         self.step_status();
         self.step_shield();
         self.step_cat();
+        if self.unstick_enabled {
+            self.watch_stuck(intent0);
+        }
         self.tick += 1;
     }
 
     /// Push a bot out of any pillar it is inside (the pillar's footprint grown by the bot's radius), along the shallower axis so it slides
     /// along a face; the velocity into the face is lost. A bot above a pillar's top (a jump) is not blocked.
-    fn collide_pillars(pillars: &[Pillar], m: &mut MechState) {
+    fn collide_pillars(pillars: &[Pillar], m: &mut MechState) -> bool {
+        let mut touched = false;
         for p in pillars {
             if m.pos[1] >= p.center[1] + p.half[1] {
                 continue;
@@ -1832,6 +1866,7 @@ impl World {
             if dx.abs() >= hx || dz.abs() >= hz {
                 continue;
             }
+            touched = true;
             let (px, pz) = (hx - dx.abs(), hz - dz.abs());
             if px < pz {
                 m.pos[0] += px * dx.signum();
@@ -1841,6 +1876,86 @@ impl World {
                 m.vel[1] = 0.0;
             }
         }
+        touched
+    }
+
+    /// Turn the pinned-player safety net on (the game does; the benches and tests leave it off, so it cannot touch a hash).
+    pub fn set_unstick_enabled(&mut self, on: bool) {
+        self.unstick_enabled = on;
+        self.stuck_ticks = 0;
+    }
+
+    /// The rescue the safety net made since the last call, if any.
+    pub fn take_rescue(&mut self) -> Option<Rescue> {
+        self.rescue.take()
+    }
+
+    /// Watch the player: holding a move or jump input for `STUCK_SECONDS` without getting `STUCK_DISTANCE` away from where it was means something has it
+    /// pinned (whatever it is), so it is lifted to the nearest open spot toward the middle of the table. Not while dead, thrown or paralysed.
+    fn watch_stuck(&mut self, intent: bool) {
+        let m = self.mechs[0];
+        let paralysed = self.status.first().map_or(false, |s| s.paralysed > 0.0);
+        let thrown = self.thrown.first().map_or(false, |t| t.is_some());
+        if !intent || m.dead || paralysed || thrown {
+            self.stuck_ticks = 0;
+            self.stuck_from = [m.pos[0], m.pos[2]];
+            return;
+        }
+        if (m.pos[0] - self.stuck_from[0]).hypot(m.pos[2] - self.stuck_from[1]) > STUCK_DISTANCE {
+            self.stuck_ticks = 0;
+            self.stuck_from = [m.pos[0], m.pos[2]];
+            return;
+        }
+        self.stuck_ticks += 1;
+        if (self.stuck_ticks as f32) < STUCK_SECONDS * TICK_HZ as f32 {
+            return;
+        }
+        // lift it out: the first ring (from 20 m out) with an open spot, the open spot closest to the middle of the table
+        let free = |x: f32, z: f32, me: &MechState, mechs: &[MechState], solid: &[Pillar], layout: &MapLayout| {
+            if !layout.contains(x, z) {
+                return false;
+            }
+            let t = MechState { pos: [x, 0.0, z], ..*me };
+            !Self::inside_pillar(solid, &t) && mechs.iter().enumerate().all(|(j, o)| j == 0 || o.dead || (o.pos[0] - x).hypot(o.pos[2] - z) > 2.0 * MECH_RADIUS + 2.0)
+        };
+        let mut target = None;
+        'rings: for ring in 0..40 {
+            let r = 20.0 + ring as f32 * 6.0;
+            let mut best: Option<(f32, [f32; 2])> = None;
+            for k in 0..24 {
+                let a = k as f32 * std::f32::consts::TAU / 24.0;
+                let (x, z) = (m.pos[0] + a.cos() * r, m.pos[2] + a.sin() * r);
+                if free(x, z, &m, &self.mechs, &self.solid, &self.layout) {
+                    let d = x * x + z * z;
+                    if best.map_or(true, |(b, _)| d < b) {
+                        best = Some((d, [x, z]));
+                    }
+                }
+            }
+            if let Some((_, p)) = best {
+                target = Some(p);
+                break 'rings;
+            }
+        }
+        self.stuck_ticks = 0;
+        let Some(to) = target else { return };
+        let near = |p: [f32; 3]| self.mechs.iter().enumerate().filter(|(j, o)| *j != 0 && !o.dead && (o.pos[0] - p[0]).hypot(o.pos[2] - p[2]) < 20.0).count();
+        let probe = MechState { pos: m.pos, ..m };
+        self.rescue = Some(Rescue {
+            from: m.pos,
+            to: [to[0], 0.0, to[1]],
+            toppled: m.toppled,
+            regions: m.regions,
+            frozen: self.status.first().map_or(false, |s| s.frozen > 0.0),
+            enemies_within_20: near(m.pos),
+            pillar_within_12: self.solid.iter().any(|p| (probe.pos[0] - p.center[0]).abs() < p.half[0] + 12.0 && (probe.pos[2] - p.center[2]).abs() < p.half[2] + 12.0),
+        });
+        self.impacts.push([m.pos[0], 6.0, m.pos[2]]);
+        let me = &mut self.mechs[0];
+        me.pos = [to[0], 0.0, to[1]];
+        me.vel = [0.0, 0.0];
+        me.vel_y = 0.0;
+        self.stuck_from = to;
     }
 
     /// Is the bot inside a pillar's footprint (grown by its radius) and below its top?
@@ -1852,7 +1967,9 @@ impl World {
     /// bot, a corner pocket: Major Tom's throw can land a bot in one), moved to the nearest free spot so it is never pinned. The search is a fixed spiral,
     /// so it is deterministic.
     fn settle(pillars: &[Pillar], layout: &MapLayout, m: &mut MechState) {
-        Self::collide_pillars(pillars, m);
+        if !Self::collide_pillars(pillars, m) {
+            return; // touched nothing: nothing to put right (the bulk of every tick)
+        }
         let c = layout.clamp(m.pos[0], m.pos[2]);
         m.pos[0] = c[0];
         m.pos[2] = c[1];
@@ -3009,6 +3126,9 @@ impl World {
             h.u32(self.haul.scrap);
         }
         h.u32(self.loot.drought);
+        if self.unstick_enabled && self.stuck_ticks > 0 {
+            h.u32(self.stuck_ticks); // the net's count is state while it is running (nothing is folded in when it is off or idle)
+        }
         h.u32(self.shots.len() as u32);
         for sh in &self.shots {
             for c in sh.pos {
@@ -5117,6 +5237,35 @@ mod tests {
         s
     }
 
+    /// A tough torso on fragile legs, so a heavy blow to the feet would cut them away.
+    fn legged_spec() -> BodySpec {
+        let mut s = tough_core_spec();
+        for y in 0..2 {
+            s.cubes.retain(|c| !(c.cell[1] == y));
+            for (x, z) in [(-1, -1), (1, -1), (-1, 1), (1, 1), (0, 0)] {
+                s.cubes.push(crate::body::CubeSpec { cell: [x, y, z], group: GROUP_LEGS, hp: 20.0, core: false, head: false });
+            }
+        }
+        s
+    }
+
+    #[test]
+    fn a_swat_and_the_landing_after_it_never_cut_the_players_legs_away() {
+        let mut w = World::new(6, 1);
+        w.set_body(0, &legged_spec());
+        w.mechs[0].pos = [200.0, 0.0, 0.0];
+        let start = w.mechs[0].pos;
+        hostile_cat_at(&mut w, [start[0] - 30.0, start[2]]);
+        let mut saw_swat = false;
+        for s in 1..=60 * 5 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+            saw_swat |= w.cat_events().iter().any(|e| matches!(e, crate::cat::CatEvent::Swat { .. }));
+        }
+        assert!(saw_swat);
+        assert!(w.body(0).unwrap().integrity() < 0.95, "it still hurts: {}", w.body(0).unwrap().integrity());
+        assert!(!w.mechs[0].toppled && !w.body(0).unwrap().is_toppled(), "but the bot can still walk and jump");
+    }
+
     #[test]
     fn a_hostile_swat_throws_a_bot_across_the_field_and_hurts_it_badly_and_the_player_gets_no_exemption() {
         for target_is_player in [false, true] {
@@ -5440,6 +5589,60 @@ mod collision_tests {
         }
         let m = w.mechs()[0];
         assert!((m.pos[0] - at[0]).hypot(m.pos[2] - at[2]) > 20.0, "free to go: {:?} -> {:?}", at, m.pos);
+    }
+
+    #[test]
+    fn a_player_held_in_place_while_trying_to_move_is_lifted_out_after_three_seconds_and_only_then() {
+        // something pins the bot (here: the test pins it every tick, as a bug would)
+        let mut w = World::new(1, 1);
+        w.set_unstick_enabled(true);
+        let pin = w.mechs[0].pos;
+        let mut rescued = None;
+        for s in 1..=60 * 6 {
+            w.mechs[0].pos = pin;
+            w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }]);
+            if let Some(r) = w.take_rescue() {
+                rescued = Some((s, r));
+                break;
+            }
+        }
+        let (at, r) = rescued.expect("it was lifted out");
+        assert!(at >= 60 * 3 - 2 && at <= 60 * 3 + 2, "after three seconds, not before: tick {at}");
+        assert!((r.to[0] - r.from[0]).hypot(r.to[2] - r.from[2]) >= 20.0, "to somewhere else: {:?}", r);
+        assert!(w.layout.contains(w.mechs()[0].pos[0], w.mechs()[0].pos[2]) && !World::inside_pillar(&w.solid, &w.mechs()[0]));
+    }
+
+    #[test]
+    fn the_safety_net_stays_quiet_for_a_bot_that_is_moving_idle_or_has_it_switched_off() {
+        // driving normally across the table: never rescued
+        let mut w = World::new(1, 1);
+        w.set_unstick_enabled(true);
+        w.mechs[0].pos = [0.0, 0.0, 200.0];
+        for s in 1..=60 * 6 {
+            w.tick(&[PlayerCommand { player: 0, seq: s, strafe: 127, ..Default::default() }]);
+            assert!(w.take_rescue().is_none());
+        }
+        // standing still with no input is not "stuck"
+        let mut idle = World::new(1, 1);
+        idle.set_unstick_enabled(true);
+        for s in 1..=60 * 6 {
+            idle.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+            assert!(idle.take_rescue().is_none());
+        }
+        // and with the net off (the default) a pinned bot is left alone and the hash has nothing extra in it
+        let mut off = World::new(1, 1);
+        let pin = off.mechs[0].pos;
+        for s in 1..=60 * 6 {
+            off.mechs[0].pos = pin;
+            off.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }]);
+            assert!(off.take_rescue().is_none());
+        }
+        let mut twin = World::new(1, 1);
+        for s in 1..=60 * 6 {
+            twin.mechs[0].pos = pin;
+            twin.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }]);
+        }
+        assert_eq!(off.state_hash(), twin.state_hash());
     }
 
     #[test]
