@@ -5,7 +5,7 @@ version.workspace = true
 description = "Authoritative fixed-tick Pixbots simulation. Pure library: no windowing, no GL, no wall clock, no HashMap iteration."
 
 [dependencies]
-# Shared rules core (also used by Pixbots-G through its gdext bridge). Path dependency on the G checkout.
-pixbots_core = { path = "../../../Pixbots-G/rust_ext/pixbots_core" }
+# Shared rules core, copied from Pixbots-G (rust_ext/pixbots_core) on 2026-11-24 so 3D builds on its own; G keeps its own copy.
+pixbots_core = { path = "../pixbots_core" }
 # The wave plan and the per-wave telemetry are plain data defined by the director crate (which never depends on the sim).
 pixbots_director = { path = "../pixbots_director" }
