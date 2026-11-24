@@ -55,6 +55,8 @@ pub struct Flat {
     pub popup: Option<Popup>,
     /// A tile being dragged from the haul or from a hex: its name, drawn at the cursor.
     pub drag: Option<String>,
+    /// The Synergy Codex overlay is open.
+    pub codex: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -70,6 +72,8 @@ pub struct Popup {
 pub struct Ui {
     pub popup: Option<Target>,
     pub drag: Option<String>,
+    /// The Synergy Codex is open over the grid.
+    pub codex: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,6 +90,8 @@ pub enum Hit {
     PopLift,
     PopUpgrade,
     PopClose,
+    /// Any click while the Codex is open closes it.
+    CodexClose,
 }
 
 #[derive(Clone, Debug)]
@@ -197,7 +203,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
 
     // the grid of the selected part, scaled to fill the room between the tabs and the action bar
     let tab = s.editor.build.part(s.tab).or_else(|| s.editor.build.parts.first());
-    let bar_h = 96.0;
+    let bar_h = 134.0; // three rows of buttons (the action bar has grown to 21)
     if let Some(part) = tab {
         flat.title = format!("{}   {} TILES  {} HEXES", slot_label(part.slot), part.tiles.len(), part.hexes.len());
         let pts: Vec<(HexCoord, f32, f32)> = part.hexes.iter().map(|c| {
@@ -294,7 +300,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
 
     // the action bar
     let (sell0, sell1, sell2, scrap) = ("SELL <=COMMON".to_string(), "SELL <=UNCOMMON".to_string(), "SELL <=RARE".to_string(), format!("SCRAP {}", haul.scrap));
-    let acts: [(&str, GarageAction, bool); 20] = [
+    let acts: [(&str, GarageAction, bool); 21] = [
         ("ENERGY FLOW", GarageAction::Flow, s.show_flow),
         ("AUTO-FILL", GarageAction::AutoFill, false),
         ("FILL ALL", GarageAction::AutoFillAll, false),
@@ -308,6 +314,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         ("3D VIEW", GarageAction::ToggleFlat, false),
         ("PATTERN", GarageAction::Pattern, false),
         ("PATHS", GarageAction::TogglePaths, s.show_paths),
+        ("CODEX", GarageAction::Codex, ui.codex),
         ("TEST RANGE", GarageAction::TestRange, false),
         ("CLEAR GRID", GarageAction::ClearGrid, false),
         ("AUTO-UPGRADE", GarageAction::AutoUpgrade, false),
@@ -360,6 +367,10 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     for (k, i) in (first..inv.len().min(first + ROWS_SHOWN)).enumerate() {
         hits.push(Area { rect: [w - COLUMN_W + 12.0, ROWS_TOP + k as f32 * ROW_H - 2.0, COLUMN_W - 36.0, ROW_H], hit: Hit::Row(i), round: false });
     }
+    if ui.codex {
+        flat.codex = true;
+        hits.push(Area { rect: [0.0, 0.0, w, h], hit: Hit::CodexClose, round: false });
+    }
     Layout { flat, hits }
 }
 
@@ -374,6 +385,18 @@ mod tests {
         h.give(LootTile::new("Amplifier", 1));
         h.give(LootTile::new("Reflector", 0));
         (Session::new(b), h)
+    }
+
+    #[test]
+    fn while_the_codex_is_open_every_click_closes_it() {
+        let (s, h) = session();
+        let open = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { codex: true, ..Default::default() });
+        assert!(open.flat.codex);
+        for p in [[20.0, 20.0], [500.0, 300.0], [1300.0, 600.0]] {
+            assert_eq!(open.at(p), Some(Hit::CodexClose), "{p:?}");
+        }
+        let shut = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui::default());
+        assert!(!shut.flat.codex && shut.at([20.0, 20.0]) != Some(Hit::CodexClose));
     }
 
     #[test]
