@@ -37,6 +37,8 @@ pub enum GarageAction {
     Aim,
     /// Step a mount's charge (2x, 4x ... 64x) as far as its Accumulators allow.
     Charge,
+    /// Open or close the parts browser (the app handles it).
+    Parts,
     /// Lay the connecting tiles of the part under the cursor from the haul (reflectors, amplifiers, a mount if there is none), one undo step.
     AutoFill,
     /// The same for every part of the bot at once.
@@ -353,6 +355,22 @@ impl Session {
         self.message = Some((s.into(), 0.0));
     }
 
+    /// Put a part from the library into its slot: the old part's loose tiles go back to the haul so nothing is lost. One undo step.
+    pub fn use_part(&mut self, part: pixbots_build::model::Part, haul: &mut Haul) {
+        let name = part.name.clone();
+        match self.editor.replace_part(part) {
+            Ok(tiles) => {
+                let n = tiles.len();
+                for t in tiles {
+                    haul.give(LootTile::new(&t.tile_type, t.rarity));
+                }
+                self.edited();
+                self.say(format!("fitted {name}: {n} loose tile{} went back to the haul (Z undoes)", if n == 1 { "" } else { "s" }));
+            }
+            Err(e) => self.say(e.say()),
+        }
+    }
+
     fn edited(&mut self) {
         self.scrub = None; // a replay of the old layout would lie
         self.changed = true;
@@ -544,7 +562,7 @@ impl Session {
                     self.say(format!("sold {n} tile{} for {gained} scrap ({} in all)", if n == 1 { "" } else { "s" }, haul.scrap));
                 }
             }
-            GarageAction::TestRange | GarageAction::Codex => {} // the app handles these
+            GarageAction::TestRange | GarageAction::Codex | GarageAction::Parts => {} // the app handles these
             GarageAction::ClearGrid => {
                 let slot = target.map(|t| t.0).unwrap_or(self.tab);
                 let Some(part) = self.editor.build.part(slot) else { return self.say("no such part") };
@@ -1391,5 +1409,21 @@ mod tests {
         s.select(&haul, "Amplifier", 1);
         s.apply(GarageAction::Place, Some((BodySlot::Torso, (0, 0))), &mut haul);
         assert!(s.scrub.is_none(), "an edit ends the replay");
+    }
+
+    #[test]
+    fn fitting_a_part_swaps_it_returns_the_old_loose_tiles_and_undoes() {
+        let mine = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let other = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/mythic.json")).unwrap();
+        let arm = other.part(BodySlot::LeftArm).unwrap().clone();
+        let mut s = Session::new(mine);
+        let mut haul = Haul::default();
+        let before = haul.tile_total();
+        s.use_part(arm.clone(), &mut haul);
+        assert_eq!(s.editor.build.part(BodySlot::LeftArm).unwrap(), &arm);
+        assert!(haul.tile_total() > before, "the old arm's amplifiers and mount came back");
+        assert!(s.unsaved && s.message.as_ref().is_some_and(|m| m.0.starts_with("fitted")));
+        s.apply(GarageAction::Undo, None, &mut haul);
+        assert_ne!(s.editor.build.part(BodySlot::LeftArm).unwrap(), &arm, "undo puts the old arm back");
     }
 }

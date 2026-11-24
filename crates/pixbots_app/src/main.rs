@@ -114,6 +114,8 @@ struct Args {
     popup: Option<(i32, i32)>,
     /// `--codex`: open the Synergy Codex on the flat garage screen at start (screenshots).
     codex: bool,
+    /// `--parts`: open the parts browser on the flat garage screen at start (screenshots).
+    parts: bool,
     /// `--seed N` plays the table of that seed; `--daily` plays today's (the date picks the seed).
     seed: Option<u64>,
     daily: bool,
@@ -208,7 +210,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -224,6 +226,7 @@ fn parse_args() -> Args {
             "--no-zones" => a.no_zones = true,
             "--vent-in" => a.vent_in = it.next().and_then(|v| v.parse().ok()),
             "--codex" => a.codex = true,
+            "--parts" => a.parts = true,
             "--seed" => a.seed = it.next().and_then(|v| v.parse().ok()),
             "--daily" => a.daily = true,
             "--menu" => a.menu = it.next(),
@@ -562,6 +565,8 @@ struct App {
     flat_popup: Option<garage::Target>,
     /// The Synergy Codex overlay is open on the flat garage screen.
     flat_codex: bool,
+    /// The parts browser is open over the flat garage, with the library it lists (read from disk when it opens).
+    flat_parts: Option<Vec<PartChoice>>,
     flat_drag: Option<FlatDrag>,
     /// Frames left of a pressed Start button (it stands in for Enter).
     confirm_pulse: std::cell::Cell<u8>,
@@ -600,6 +605,14 @@ struct App {
     shot_fbo_size: (u32, u32),
     last_title: Instant,
     done: bool,
+}
+
+/// One row of the parts browser: a part, its line, and the found component it was generated from (None for a saved or stock part).
+#[derive(Clone, Debug)]
+struct PartChoice {
+    part: pixbots_build::model::Part,
+    label: String,
+    found: Option<pixbots_sim::ComponentDrop>,
 }
 
 impl App {
@@ -714,6 +727,7 @@ impl App {
         let args_garage_3d = args.garage_3d;
         let args_popup = args.popup;
         let args_codex = args.codex;
+        let args_parts = args.parts;
         let day = daily::today();
         let run_seed = if args.daily { daily::seed_for(day) } else { args.seed.unwrap_or(1) };
         let run_label = if args.daily { Some(format!("DAILY {}", daily::date_label(day))) } else { args.seed.filter(|s| *s != 1).map(|s| format!("SEED {s}")) };
@@ -932,6 +946,7 @@ impl App {
             flat2d: !args_garage_3d,
             flat_layout: None,
             flat_codex: args_codex,
+            flat_parts: if args_parts { Some(Self::read_library(&pixbots_sim::Haul::default())) } else { None },
             flat_popup: args_popup.map(|h| (pixbots_build::BodySlot::Torso, h)),
             flat_drag: None,
             confirm_pulse: std::cell::Cell::new(0),
@@ -1191,6 +1206,29 @@ impl App {
             }
             Some(flat::Hit::PopUpgrade) => act(self, garage::GarageAction::Upgrade),
             Some(flat::Hit::PopClose) => self.flat_popup = None,
+            Some(flat::Hit::PartRow(i)) => {
+                let choice = match (self.flat_parts.as_ref(), self.session.as_ref()) {
+                    (Some(lib), Some(s)) => lib.iter().filter(|c| c.part.slot == s.tab).nth(i).cloned(),
+                    _ => None,
+                };
+                if let (Some(choice), Some(s)) = (choice, self.session.as_mut()) {
+                    if let Some(found) = &choice.found {
+                        // a found component is used up when it is fitted
+                        let h = self.world.haul_mut();
+                        if let Some(at) = h.parts.iter().position(|p| p == found) {
+                            h.parts.remove(at);
+                        }
+                    }
+                    s.use_part(choice.part, self.world.haul_mut());
+                    self.refresh_player_build();
+                }
+                self.flat_parts = None;
+                self.flat_layout = None;
+            }
+            Some(flat::Hit::PartsClose) => {
+                self.flat_parts = None;
+                self.flat_layout = None;
+            }
             Some(flat::Hit::CodexClose) => {
                 self.flat_codex = false;
                 self.flat_layout = None;
@@ -1255,6 +1293,11 @@ impl App {
         }
         if matches!(a, garage::GarageAction::Paint(_) | garage::GarageAction::QuickPaint) {
             self.paint_do(a);
+            return;
+        }
+        if a == garage::GarageAction::Parts {
+            self.flat_parts = if self.flat_parts.is_some() { None } else { Some(Self::read_library(self.world.haul())) };
+            self.flat_layout = None;
             return;
         }
         if a == garage::GarageAction::Codex {
@@ -1393,6 +1436,30 @@ impl App {
             v.dead.clear();
             v.dirty = true;
         }
+    }
+
+    /// Every part of the player's saved builds and the game's stock builds, for the parts browser.
+    fn read_library(haul: &pixbots_sim::Haul) -> Vec<PartChoice> {
+        // components found in the field come first: each is generated now, its hex pattern shaped by the maker that built it
+        let mut out: Vec<PartChoice> = haul
+            .parts
+            .iter()
+            .filter_map(|d| {
+                let slot = pixbots_build::partgen::slot_of_drop(d.slot)?;
+                let part = pixbots_build::partgen::generate(slot, d.rarity, d.maker(), d.seed)?;
+                let label = format!("FOUND  {} {}   {} HEXES  {}", ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][d.rarity.min(4) as usize], part.name.to_uppercase(), part.hexes.len(), d.prefix.to_uppercase());
+                Some(PartChoice { part, label, found: Some(d.clone()) })
+            })
+            .collect();
+        let mine = pixbots_build::save::user_dir();
+        let stock = std::path::Path::new("config/builds");
+        let mut dirs: Vec<&std::path::Path> = Vec::new();
+        if let Some(m) = mine.as_deref() {
+            dirs.push(m);
+        }
+        dirs.push(stock);
+        out.extend(pixbots_build::library::scan(&dirs).into_iter().map(|e| PartChoice { label: e.label(), part: e.part, found: None }));
+        out
     }
 
     fn save_player_build(&mut self) {
@@ -1976,7 +2043,14 @@ impl App {
                 Some(FlatDrag::Hex(t)) => s.tile_at(t).map(|t| t.tile_type.to_uppercase()),
                 None => None,
             };
-            let ui = flat::Ui { popup: self.flat_popup, drag, codex: self.flat_codex };
+            let parts = self.flat_parts.as_ref().map(|lib| {
+                let fits: Vec<&PartChoice> = lib.iter().filter(|c| c.part.slot == s.tab).collect();
+                let title = format!("PARTS FOR {}", flat::slot_label(s.tab));
+                let rows: Vec<String> = fits.iter().take(11).map(|c| c.label.clone()).collect();
+                let note = if fits.len() > 11 { format!("{} MORE NOT SHOWN", fits.len() - 11) } else if fits.is_empty() { "NO SAVED OR STOCK PART FITS THIS SLOT YET: SAVE A BUILD (S) TO ADD ITS PARTS".to_string() } else { "THE OLD PART'S LOOSE TILES GO BACK TO THE HAUL".to_string() };
+                (title, rows, note)
+            });
+            let ui = flat::Ui { popup: self.flat_popup, drag, codex: self.flat_codex, parts };
             self.flat_layout = Some(flat::build(s, self.world.haul(), size, cursor, &start, &ui));
         }
         // Garage inspector: with the plates laid flat, whatever the crosshair is over is raised and described.

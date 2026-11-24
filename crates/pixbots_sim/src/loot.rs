@@ -72,6 +72,14 @@ pub struct ComponentDrop {
     pub prefix: &'static str,
 }
 
+impl ComponentDrop {
+    /// The maker that built it, 0..8 in the shop's bay order (Farsight, Aegis, Shadow, Velocity, Keeneye, Prime, Gridwork, Heartwood). Taken from the seed, so the
+    /// same drop always has the same maker and no extra random number is drawn. The maker decides the shape of its hex field (`pixbots_build::partgen`).
+    pub fn maker(&self) -> usize {
+        ((self.seed >> 16) % 8) as usize
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Drop {
     Tile(LootTile),
@@ -395,5 +403,15 @@ mod tests {
     fn labels_read_naturally() {
         assert_eq!(Drop::Tile(LootTile::new("Amplifier", LEGENDARY)).label(), "Legendary Amplifier");
         assert_eq!(Drop::Component(ComponentDrop { slot: 5, rarity: RARE, seed: 0, prefix: "Boss" }).label(), "Rare head part");
+    }
+
+    #[test]
+    fn a_components_maker_comes_from_its_seed_and_all_eight_turn_up() {
+        let d = |seed| ComponentDrop { slot: 1, rarity: 0, seed, prefix: "Debug" };
+        assert_eq!(d(0x0003_0000).maker(), 3);
+        assert_eq!(d(0x0003_0000).maker(), d(0x0003_0000).maker());
+        let mut r = Rng::new(5);
+        let seen: std::collections::HashSet<usize> = (0..200).map(|_| procedural_component(&mut r, COMMON, "Salvaged").maker()).collect();
+        assert_eq!(seen.len(), 8);
     }
 }
