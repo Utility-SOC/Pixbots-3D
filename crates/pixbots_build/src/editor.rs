@@ -219,6 +219,25 @@ impl Editor {
         Ok(now)
     }
 
+    /// Raise several tiles of one part a level each, as one undo step. Tiles already at `max_level` are skipped; returns how many were raised.
+    pub fn upgrade_batch(&mut self, slot: BodySlot, hexes: &[HexCoord], max_level: u8) -> Result<usize, EditError> {
+        let mut n = 0;
+        self.edit(&[slot], |b| {
+            for h in hexes {
+                let t = tile_mut(b, slot, *h)?;
+                if t.level.max(1) < max_level {
+                    t.level = t.level.max(1) + 1;
+                    n += 1;
+                }
+            }
+            if n == 0 {
+                return Err(EditError::MaxLevel);
+            }
+            Ok(())
+        })?;
+        Ok(n)
+    }
+
     /// Switch an output face on or off. Past the tile's face limit the oldest face drops (G's rule); the last face cannot be switched off.
     pub fn toggle_face(&mut self, slot: BodySlot, hex: HexCoord, dir: u8) -> Result<(), EditError> {
         self.edit(&[slot], |b| {
