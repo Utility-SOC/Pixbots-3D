@@ -299,6 +299,8 @@ pub struct GameHud {
     /// Lives left including the one in play (0 = lives are off) and seconds until the core reboots (0 = running).
     pub lives: u32,
     pub reboot: f32,
+    /// The shield pool as a fraction left (0..1), when the bot has one.
+    pub shield: Option<f32>,
     /// This wave's house rule (name, blurb), None for a plain wave.
     pub rule: Option<(&'static str, &'static str)>,
 }
@@ -597,6 +599,11 @@ impl Hud {
             let mut fill = Batch::new(w, h);
             fill.rect(bx + 2.0, by + 2.0, (bw - 4.0) * g.integrity.clamp(0.0, 1.0), bh - 4.0);
             self.flush(gl, &fill, if g.integrity < 0.35 { [1.0, 0.30, 0.25, 0.85] } else { with(acc, 0.5) });
+            if let Some(sh) = g.shield {
+                let mut bar = Batch::new(w, h);
+                bar.rect(bx, by + 12.0, bw * sh.clamp(0.0, 1.0), 4.0);
+                self.flush(gl, &bar, [0.35, 0.65, 1.0, 0.85]);
+            }
             // buff chips (top left, under the integrity bar) and the capture readout while standing in a ring
             let mut cy = 46.0;
             for (label, col, left, full) in &f.chips {

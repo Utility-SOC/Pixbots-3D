@@ -374,6 +374,11 @@ pub struct World {
     resists: Vec<crate::status::Resists>,
     /// The player's Heal Beacon: (share of the body one pulse mends, seconds between pulses), the ticks until the next pulse, and the last tick's key.
     beacon: Option<(f32, f32)>,
+    /// The player's shield: the pool as a share of the body's hit points, its size and what is left (hit points), and ticks since a hit.
+    shield_share: f32,
+    shield_max: f32,
+    shield: f32,
+    shield_idle: u32,
     heal_cd: u32,
     heal_prev: bool,
     dot: Vec<f32>,
@@ -418,7 +423,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -504,6 +509,7 @@ impl World {
             self.lives_left = if self.lives_enabled { self.difficulty.lives() + 1 } else { 0 };
         }
         self.reboot = 0;
+        self.refill_shield();
         self.status.clear();
         self.dot.clear();
         self.extraction = if self.extraction_enabled && crate::extraction::is_extraction_wave(self.director.wave) { Some(crate::extraction::Extraction::new().with_countdown(self.extraction_countdown)) } else { None };
@@ -1068,6 +1074,42 @@ impl World {
         self.extraction_countdown = Some(secs);
     }
 
+    /// The player's shield pool as a share of the body's hit points (0 = no shield); it fills whole at the next wave start or reboot.
+    pub fn set_shield(&mut self, share: f32) {
+        self.shield_share = share.max(0.0);
+        self.refill_shield();
+    }
+
+    fn refill_shield(&mut self) {
+        let hp = self.bodies.first().and_then(|b| b.as_ref()).map_or(0.0, |b| b.max_hp());
+        self.shield_max = hp * self.shield_share;
+        self.shield = self.shield_max;
+        self.shield_idle = 0;
+    }
+
+    /// Damage that gets through: armour first, then the player's shield soaks what it can (and a hit holds its recharge off).
+    fn soak(&mut self, j: usize, amount: f32) -> f32 {
+        let mut hit = amount * self.armor_for(j);
+        if j == 0 && self.shield_max > 0.0 {
+            self.shield_idle = 0;
+            let taken = hit.min(self.shield);
+            self.shield -= taken;
+            hit -= taken;
+        }
+        hit
+    }
+
+    /// The shield refills after a few quiet seconds.
+    fn step_shield(&mut self) {
+        if self.shield_max <= 0.0 {
+            return;
+        }
+        self.shield_idle = self.shield_idle.saturating_add(1);
+        if self.shield_idle as f32 / TICK_HZ as f32 >= 3.0 && self.shield < self.shield_max {
+            self.shield = (self.shield + self.shield_max / (8.0 * TICK_HZ as f32)).min(self.shield_max);
+        }
+    }
+
     /// The player's Heal Beacon (None = no beacon): the share of the body one pulse mends and the seconds between pulses.
     pub fn set_heal_beacon(&mut self, b: Option<(f32, f32)>) {
         self.beacon = b;
@@ -1296,6 +1338,7 @@ impl World {
         }
         self.limb_gone = [0; 4];
         let at = p.pos;
+        self.refill_shield();
         for d in self.drones.iter_mut() {
             d.restore(at);
         }
@@ -1477,6 +1520,7 @@ impl World {
         self.step_extraction();
         self.step_reboots();
         self.step_status();
+        self.step_shield();
         self.step_cat();
         self.tick += 1;
     }
@@ -2083,8 +2127,8 @@ impl World {
                         self.status[j].apply(elem, damage, &r);
                     }
                     self.note_damage(owner, j, style, damage);
-                    let armor = self.armor_for(j);
-                    let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, damage * armor)).unwrap_or_default();
+                    let through = self.soak(j, damage);
+                    let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, through)).unwrap_or_default();
                     self.after_damage(j, pos, dm, true);
                 }
                 None => self.impacts.push(pos),
@@ -2249,8 +2293,8 @@ impl World {
                 continue;
             }
             self.note_damage(owner, j, style, dmg);
-            let armor = self.armor_for(j);
-            let dm = self.bodies[j].as_mut().map(|b| b.damage(idx, dmg * armor)).unwrap_or_default();
+            let through = self.soak(j, dmg);
+            let dm = self.bodies[j].as_mut().map(|b| b.damage(idx, through)).unwrap_or_default();
             self.after_damage(j, at, dm, false);
         }
     }
@@ -2286,8 +2330,8 @@ impl World {
                         let base = if f.dmg > 0.0 { f.dmg } else { WeaponKind::Vortex.stats().damage };
                         let dmg = base * (0.5 + 0.5 * fall) * self.rule_mult(f.owner as usize);
                         self.note_damage(f.owner as usize, j, classic_style(WeaponKind::Vortex), dmg);
-                        let armor = self.armor_for(j);
-                        let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, dmg * armor)).unwrap_or_default();
+                        let through = self.soak(j, dmg);
+                        let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, through)).unwrap_or_default();
                         self.after_damage(j, at, dm, true);
                     }
                 }
@@ -2423,7 +2467,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, lives: self.lives_left, reboot: self.reboot, heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), extraction: self.extraction, statuses: self.status.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, lives: self.lives_left, reboot: self.reboot, shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), extraction: self.extraction, statuses: self.status.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -2484,6 +2528,9 @@ impl World {
         self.zone_state.hash_into(&mut h);
         if self.heal_cd > 0 {
             h.u32(self.heal_cd);
+        }
+        if self.shield_max > 0.0 {
+            h.f32(self.shield);
         }
         for (j, s) in self.status.iter().enumerate() {
             if s.any() {
@@ -3480,6 +3527,30 @@ mod tests {
         }
         tick(&mut w, BTN_HEAL);
         assert!(integrity(&w) > hurt2, "charged again");
+    }
+
+    #[test]
+    fn a_shield_soaks_hits_first_then_refills_after_a_quiet_spell() {
+        let mut w = game_world();
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        w.set_shield(0.5);
+        let full = w.shield;
+        assert!(full > 0.0, "a pool the size of half the body");
+        let hp = |w: &World| w.bodies[0].as_ref().unwrap().integrity();
+        w.shot_lands(1, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((0, 0)), full * 0.5, 0);
+        assert_eq!(hp(&w), 1.0, "the shield took the hit");
+        assert!((w.shield - full * 0.5).abs() < 1e-3);
+        w.shot_lands(1, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((0, 0)), full, 0);
+        assert!(w.shield == 0.0 && hp(&w) < 1.0, "what the shield could not hold got through");
+        for m in w.mechs.iter_mut().skip(1) {
+            m.dead = true; // a quiet spell: nobody is shooting
+        }
+        for _ in 0..(60 * 12) {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        }
+        assert!(w.shield > full * 0.99, "refilled after a few quiet seconds: {} of {}", w.shield, full);
     }
 
     #[test]
