@@ -384,6 +384,8 @@ pub struct World {
     /// The player's shield: the pool as a share of the body's hit points, its size and what is left (hit points), and ticks since a hit.
     /// Extra pickup reach (metres) from the player's magnets.
     magnet: f32,
+    /// The player's jammer field: radius and strength. Enemies inside it aim worse.
+    jam: Option<(f32, f32)>,
     /// The player's Cloak Generator: seconds a full charge lasts (None = none), the charge left (seconds), whether it is on, ticks since it last
     /// went off (it recharges after a pause), the ambush window left, and the last tick's key.
     cloak: Option<f32>,
@@ -440,7 +442,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1101,6 +1103,23 @@ impl World {
         self.extraction_countdown = Some(secs);
     }
 
+    /// The player's Jammer Module field: (radius in metres, strength 0..1). Enemy bots inside it have their aim error multiplied by up to 7.
+    pub fn set_jammer(&mut self, field: Option<(f32, f32)>) {
+        self.jam = field;
+    }
+
+    /// How much worse bot `i` aims: 1 outside the player's jammer field, up to 1 + 6 x strength at the player.
+    fn jam_blur(&self, i: usize) -> f32 {
+        let Some((radius, strength)) = self.jam else { return 1.0 };
+        let (p, m) = (self.mechs[0].pos, self.mechs[i].pos);
+        let d = (p[0] - m[0]).hypot(p[2] - m[2]);
+        if i == 0 || d > radius {
+            1.0
+        } else {
+            1.0 + 6.0 * strength * (1.0 - 0.5 * d / radius)
+        }
+    }
+
     /// The player's Cloak Generator: seconds of cloak in a full charge (None = no generator). The charge starts full.
     pub fn set_cloak(&mut self, seconds: Option<f32>) {
         self.cloak = seconds;
@@ -1559,7 +1578,10 @@ impl World {
                 }
                 self.ai_seq[i] += 1;
                 let nav = self.nav_dir_for(i);
-                ai_cmds.push(command_for(&self.mechs, i, &p, self.tick, self.ai_noise[i], self.ai_seq[i], nav));
+                ai_cmds.push({
+                    let k = self.jam_blur(i);
+                    command_for(&self.mechs, i, &p, self.tick, (self.ai_noise[i].0 * k, self.ai_noise[i].1 * k), self.ai_seq[i], nav)
+                });
             }
         }
         let mut used = [false; 64];
@@ -3698,6 +3720,24 @@ mod tests {
             tick(&mut w, 0);
         }
         assert!(w.cloak_charge > low, "it recharges after a pause");
+    }
+
+    #[test]
+    fn enemies_inside_a_jammer_field_aim_worse_and_outside_it_nothing_changes() {
+        let mut w = game_world();
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        assert_eq!(w.jam_blur(1), 1.0, "no jammer, no blur");
+        w.set_jammer(Some((100.0, 1.0)));
+        let p = w.mechs[0].pos;
+        w.mechs[1].pos = [p[0] + 10.0, 0.0, p[2]];
+        let near = w.jam_blur(1);
+        w.mechs[1].pos = [p[0] + 90.0, 0.0, p[2]];
+        let edge = w.jam_blur(1);
+        w.mechs[1].pos = [p[0] + 150.0, 0.0, p[2]];
+        assert!(near > edge && edge > 1.0 && near <= 7.0, "{near} {edge}");
+        assert_eq!(w.jam_blur(1), 1.0, "outside the field");
+        assert_eq!(w.jam_blur(0), 1.0, "the jammer's owner is never blurred");
     }
 
     #[test]
