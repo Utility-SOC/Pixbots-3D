@@ -32,7 +32,8 @@ pub const MAX_HEXES: usize = 40;
 /// The stock builds' parts are the templates: the same slot always plumbs the same way.
 const TEMPLATE: &str = include_str!("../../../config/builds/starter.json");
 
-/// A loot drop's slot number (0 torso, 1 left arm, 2 right arm, 3 left leg, 4 right leg, 5 head) as a body slot.
+/// A loot drop's slot number (0 torso, 1 left arm, 2 right arm, 3 left leg, 4 right leg, 5 head, 7 backpack) as a body slot. Random salvage never makes a backpack
+/// (G's rule); the debug panel can.
 pub fn slot_of_drop(slot: u8) -> Option<BodySlot> {
     Some(match slot {
         0 => BodySlot::Torso,
@@ -41,6 +42,7 @@ pub fn slot_of_drop(slot: u8) -> Option<BodySlot> {
         3 => BodySlot::LeftLeg,
         4 => BodySlot::RightLeg,
         5 => BodySlot::Head,
+        7 => BodySlot::Backpack,
         _ => return None,
     })
 }
