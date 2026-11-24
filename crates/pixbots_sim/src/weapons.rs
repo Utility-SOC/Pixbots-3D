@@ -89,6 +89,40 @@ pub enum FirePattern {
 
 pub const PATTERN_COUNT: usize = 5;
 
+/// How many fire groups a bot has.
+pub const GROUP_COUNT: usize = 6;
+/// Seconds between one weapon and the next in chain fire.
+pub const CHAIN_INTERVAL: f32 = 0.16;
+
+/// How the trigger fires the active group (MechWarrior's three).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum FireMode {
+    /// Every weapon in the group that is ready fires together, as long as the trigger is held.
+    #[default]
+    All,
+    /// While the trigger is held, one weapon after another fires, a moment apart, round and round the group.
+    Chain,
+    /// Each press of the trigger fires one weapon, the next in the group.
+    Single,
+}
+
+impl FireMode {
+    pub fn next(self) -> FireMode {
+        match self {
+            FireMode::All => FireMode::Chain,
+            FireMode::Chain => FireMode::Single,
+            FireMode::Single => FireMode::All,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            FireMode::All => "FIRE ALL",
+            FireMode::Chain => "CHAIN FIRE",
+            FireMode::Single => "SINGLE FIRE",
+        }
+    }
+}
+
 impl FirePattern {
     pub fn from_index(i: usize) -> FirePattern {
         match i {
@@ -148,8 +182,9 @@ pub struct MountSpec {
     pub mix: [u8; crate::projectile::SYNERGIES],
     /// How the mount throws its shot (Mythic mounts can change it).
     pub pattern: FirePattern,
-    /// Its fire group, 0 to 3 (fire buttons 1 to 4): the mount fires only while its group's button is held. Every mount starts in group 0, so one button fires them all.
-    pub group: u8,
+    /// The fire groups it is in, a bit each (bit 0 is group 1, up to `GROUP_COUNT`): it fires when its group is the active one and the trigger is held. A mount may
+    /// be in several groups. Every mount starts in group 1 alone, so one trigger fires them all.
+    pub groups: u8,
 }
 
 /// The weak shot: what holding fire sends. A fully charged shot is 1.0.
