@@ -120,34 +120,12 @@ fn cost(maker: usize, h: HexCoord, c: &Ctx) -> f32 {
     }
 }
 
-/// A part for `slot` made by `maker` (an index into `MAKER_NAMES`) at `rarity` from `seed`. `None` for a slot without a template.
-pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<Part> {
-    let base = template(slot)?;
-    let maker = maker % MAKERS;
-    let sinks = base.fixed_sinks.clone();
-    // the plumbing hexes and a skeleton that joins them
-    let mut set: Vec<HexCoord> = Vec::new();
-    let push = |set: &mut Vec<HexCoord>, h: HexCoord| {
-        if !set.contains(&h) {
-            set.push(h);
-        }
-    };
-    for s in &sinks {
-        push(&mut set, *s);
-    }
-    for t in base.tiles.iter().filter(|t| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake") {
-        push(&mut set, t.coord);
-    }
-    for w in sinks.windows(2) {
-        for h in line(w[0], w[1]) {
-            push(&mut set, h);
-        }
-    }
-    let skeleton = set.clone();
+/// Grow `set` (a connected field) to `n` hexes the way `maker` builds: one neighbour at a time. `sinks` give the long axis.
+fn grow(mut set: Vec<HexCoord>, sinks: &[HexCoord], n: usize, maker: usize, seed: u32) -> Vec<HexCoord> {
     // the long axis: between the two sinks furthest apart (a part with one sink points along its own spread)
     let (mut best, mut axis) = (0.0f32, (1.0f32, 0.0f32));
-    for a in &sinks {
-        for b in &sinks {
+    for a in sinks {
+        for b in sinks {
             let (ax, ay) = xy(*a);
             let (bx, by) = xy(*b);
             let d = ((bx - ax).powi(2) + (by - ay).powi(2)).sqrt();
@@ -157,8 +135,6 @@ pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<P
             }
         }
     }
-    let bonus = if slot == BodySlot::Backpack && rarity >= 4 { MYTHIC_BACKPACK_BONUS } else { 0 };
-    let n = (base.hexes.len() + rarity.min(4) as usize * HEXES_PER_RARITY + bonus).clamp(skeleton.len(), MAX_HEXES.max(skeleton.len()));
     let mut taken: HashSet<HexCoord> = set.iter().copied().collect();
     while set.len() < n {
         let (mut sx, mut sy) = (0.0, 0.0);
@@ -185,6 +161,45 @@ pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<P
         taken.insert(h);
         set.push(h);
     }
+    set
+}
+
+/// `part` with its field grown by `extra` hexes in `maker`'s pattern. Every tile and sink stays exactly where it is (the new hexes only add room).
+pub fn enlarge(part: &Part, extra: usize, maker: usize, seed: u32) -> Part {
+    let mut p = part.clone();
+    let n = (p.hexes.len() + extra).min(MAX_HEXES.max(p.hexes.len()));
+    p.hexes = grow(p.hexes.clone(), &p.fixed_sinks, n, maker % MAKERS, seed);
+    p.hexes.sort_by_key(|h| (h.r, h.q));
+    p
+}
+
+/// A part for `slot` made by `maker` (an index into `MAKER_NAMES`) at `rarity` from `seed`. `None` for a slot without a template.
+pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<Part> {
+    let base = template(slot)?;
+    let maker = maker % MAKERS;
+    let sinks = base.fixed_sinks.clone();
+    // the plumbing hexes and a skeleton that joins them
+    let mut set: Vec<HexCoord> = Vec::new();
+    let push = |set: &mut Vec<HexCoord>, h: HexCoord| {
+        if !set.contains(&h) {
+            set.push(h);
+        }
+    };
+    for s in &sinks {
+        push(&mut set, *s);
+    }
+    for t in base.tiles.iter().filter(|t| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake") {
+        push(&mut set, t.coord);
+    }
+    for w in sinks.windows(2) {
+        for h in line(w[0], w[1]) {
+            push(&mut set, h);
+        }
+    }
+    let skeleton = set.clone();
+    let bonus = if slot == BodySlot::Backpack && rarity >= 4 { MYTHIC_BACKPACK_BONUS } else { 0 };
+    let n = (base.hexes.len() + rarity.min(4) as usize * HEXES_PER_RARITY + bonus).clamp(skeleton.len(), MAX_HEXES.max(skeleton.len()));
+    let mut set = grow(set, &sinks, n, maker, seed);
     set.sort_by_key(|h| (h.r, h.q));
     let mut tiles: Vec<crate::model::Tile> = base.tiles.into_iter().filter(|t| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake").collect();
     if slot == BodySlot::Torso {
