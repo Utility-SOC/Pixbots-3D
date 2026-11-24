@@ -370,6 +370,8 @@ pub fn rarity_rgb(r: u8) -> [f32; 3] {
 
 pub struct HudFrame {
     pub loot: LootHud,
+    /// The fire groups in use (only when there are two or more): a line each, lit while that group's button is held.
+    pub fire_groups: Vec<(String, bool)>,
     pub aim_px: Option<[f32; 2]>,
     pub torso_px: Option<[f32; 2]>,
     /// Radians the aim leads the torso; drives the reticle zoom (wide while the torso is still catching up).
@@ -1249,6 +1251,15 @@ impl Hud {
             let mut t = Batch::new(w, h);
             t.text(w * 0.5 - Batch::text_width(label, 10.0) * 0.5, by - 18.0, 10.0, label, 1.0);
             self.flush(gl, &t, if ready { [1.0, 0.95, 0.55, 1.0] } else { with(sec, 0.8) });
+        }
+        if f.show_reticle && !f.fire_groups.is_empty() {
+            // the fire groups: which button fires which mounts, lit while held
+            for (k, (line, held)) in f.fire_groups.iter().enumerate() {
+                let th = if *held { 15.0 } else { 11.0 };
+                let mut b = Batch::new(w, h);
+                b.text(w - 24.0 - Batch::text_width(line, th), h - 112.0 + k as f32 * 20.0, th, line, 1.0);
+                self.flush(gl, &b, if *held { with(acc, 0.95) } else { with(sec, 0.6) });
+            }
         }
         if let (true, Some(sel)) = (f.show_reticle, f.weapon) {
             for k in 0..pixbots_sim::WEAPON_COUNT {
