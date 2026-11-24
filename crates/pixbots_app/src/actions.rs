@@ -240,6 +240,44 @@ impl Bindings {
     }
 }
 
+/// Every key a player can bind, for reading a saved table back (winit's key codes have no list or parser of their own).
+const BINDABLE: &[KeyCode] = &[
+    KeyCode::KeyA, KeyCode::KeyB, KeyCode::KeyC, KeyCode::KeyD, KeyCode::KeyE, KeyCode::KeyF, KeyCode::KeyG, KeyCode::KeyH, KeyCode::KeyI, KeyCode::KeyJ,
+    KeyCode::KeyK, KeyCode::KeyL, KeyCode::KeyM, KeyCode::KeyN, KeyCode::KeyO, KeyCode::KeyP, KeyCode::KeyQ, KeyCode::KeyR, KeyCode::KeyS, KeyCode::KeyT,
+    KeyCode::KeyU, KeyCode::KeyV, KeyCode::KeyW, KeyCode::KeyX, KeyCode::KeyY, KeyCode::KeyZ,
+    KeyCode::Digit0, KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5, KeyCode::Digit6, KeyCode::Digit7, KeyCode::Digit8, KeyCode::Digit9,
+    KeyCode::F1, KeyCode::F2, KeyCode::F3, KeyCode::F4, KeyCode::F5, KeyCode::F6, KeyCode::F7, KeyCode::F8, KeyCode::F9, KeyCode::F10, KeyCode::F11, KeyCode::F12,
+    KeyCode::ArrowUp, KeyCode::ArrowDown, KeyCode::ArrowLeft, KeyCode::ArrowRight,
+    KeyCode::Space, KeyCode::Enter, KeyCode::Tab, KeyCode::Escape, KeyCode::Backspace, KeyCode::CapsLock,
+    KeyCode::ShiftLeft, KeyCode::ShiftRight, KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::AltLeft, KeyCode::AltRight,
+    KeyCode::Backquote, KeyCode::Minus, KeyCode::Equal, KeyCode::BracketLeft, KeyCode::BracketRight, KeyCode::Semicolon, KeyCode::Quote, KeyCode::Comma,
+    KeyCode::Period, KeyCode::Slash, KeyCode::Backslash, KeyCode::Insert, KeyCode::Delete, KeyCode::Home, KeyCode::End, KeyCode::PageUp, KeyCode::PageDown,
+    KeyCode::Numpad0, KeyCode::Numpad1, KeyCode::Numpad2, KeyCode::Numpad3, KeyCode::Numpad4, KeyCode::Numpad5, KeyCode::Numpad6, KeyCode::Numpad7, KeyCode::Numpad8,
+    KeyCode::Numpad9, KeyCode::NumpadAdd, KeyCode::NumpadSubtract, KeyCode::NumpadMultiply, KeyCode::NumpadDivide, KeyCode::NumpadEnter, KeyCode::NumpadDecimal,
+];
+
+/// A key from the name it is saved under (its `Debug` name: `KeyW`, `ShiftLeft`).
+pub fn key_from_name(name: &str) -> Option<KeyCode> {
+    BINDABLE.iter().copied().find(|k| format!("{k:?}") == name)
+}
+
+impl Bindings {
+    /// The table as text, one `Action=Key` line each, for `<data>/keys.txt`.
+    pub fn encode(&self) -> String {
+        self.keys.iter().map(|(a, k)| format!("{a:?}={k:?}\n")).collect()
+    }
+
+    /// Read a saved table over this one: unknown actions, unknown keys and keys already taken by another action are skipped, so a damaged file
+    /// cannot leave the game without its controls.
+    pub fn apply_text(&mut self, text: &str) {
+        for line in text.lines() {
+            let Some((a, k)) = line.split_once('=') else { continue };
+            let (Some(action), Some(key)) = (ALL_ACTIONS.iter().copied().find(|x| format!("{x:?}") == a.trim()), key_from_name(k.trim())) else { continue };
+            let _ = self.bind(action, key);
+        }
+    }
+}
+
 /// Which actions are held right now.
 #[derive(Default, Clone, Copy)]
 pub struct HeldActions(u64);
@@ -303,5 +341,21 @@ mod tests {
         assert_eq!(h.axis(Action::Back, Action::Forward), 127);
         h.set(Action::Back, true);
         assert_eq!(h.axis(Action::Back, Action::Forward), 0);
+    }
+
+    #[test]
+    fn a_saved_table_reads_back_and_a_damaged_one_changes_nothing_it_should_not() {
+        let mut b = Bindings::default();
+        b.bind(Action::Forward, KeyCode::KeyP).unwrap();
+        let text = b.encode();
+        let mut c = Bindings::default();
+        c.apply_text(&text);
+        assert_eq!(c.key_for(Action::Forward), Some(KeyCode::KeyP));
+        assert_eq!(c.key_for(Action::Back), Some(KeyCode::KeyS), "untouched actions keep their keys");
+        let mut d = Bindings::default();
+        d.apply_text("Nonsense=KeyA\nForward=NoSuchKey\nno equals sign\nBack=KeyW\n");
+        assert_eq!(d.key_for(Action::Forward), Some(KeyCode::KeyW), "a conflicting line is skipped");
+        assert_eq!(d.key_for(Action::Back), Some(KeyCode::KeyS));
+        assert!(BINDABLE.iter().all(|k| key_from_name(&format!("{k:?}")) == Some(*k)), "every bindable key round-trips");
     }
 }
