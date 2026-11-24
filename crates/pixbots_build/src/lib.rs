@@ -31,6 +31,7 @@ pub mod share;
 pub mod shield;
 pub mod shapes;
 pub mod story;
+pub mod testbed;
 pub mod model;
 
 pub use chassis::{Chassis, HeadKind, Look, Palette, SlotPlacement, Style};
