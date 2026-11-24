@@ -58,14 +58,15 @@ pub struct Tile {
     /// A weapon mount's charge multiplier (G's `mythic_frame_multiplier`): it banks this many volleys of energy and fires them as one blast. 1 is off.
     /// What it may be set to depends on the Accumulators beside the mount (`shots::charge_options`).
     pub charge: u16,
-    /// A weapon mount's fire group, 0 to 3 (fire buttons 1 to 4): it fires only while its group's button is held. 0 for every mount until the player sets it.
-    pub group: u8,
+    /// The fire groups a weapon mount is in, a bit each (bit 0 is group 1, up to 6): it fires when its group is the active one and the trigger is held. A mount can be in
+    /// several groups. 1 (group 1 alone) until the player sets it.
+    pub groups: u8,
 }
 
 impl Tile {
     /// A freshly placed tile of `tile_type` with G's defaults for that type.
     pub fn fresh(tile_type: &str, rarity: u8) -> Tile {
-        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None, pattern: 0, aim: 0, charge: 1, group: 0 };
+        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None, pattern: 0, aim: 0, charge: 1, groups: 1 };
         crate::flow::apply_defaults(&mut t);
         t
     }
