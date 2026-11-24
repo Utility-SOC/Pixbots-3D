@@ -1735,7 +1735,23 @@ impl Renderer {
             inspector: self.inspector.borrow().clone(),
             garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_panel.borrow().clone() } else { None },
             flat: if matches!(view_mode, View::Garage { .. }) { self.flat.borrow().clone() } else { None },
-            chips: snap.buffs.iter().map(|b| (b.kind.label().to_string(), zone_rgb(b.kind), b.left)).collect(),
+            chips: {
+                let mut c: Vec<(String, [f32; 3], f32, f32)> = snap.buffs.iter().map(|b| (b.kind.label().to_string(), zone_rgb(b.kind), b.left, pixbots_sim::zones::BUFF_SECONDS)).collect();
+                if let Some(st) = snap.statuses.first() {
+                    use pixbots_sim::status as s;
+                    for (on, label, col, full, left) in [
+                        (st.burning > 0.0, "BURNING", [1.0, 0.45, 0.15], s::BURN_SECONDS, st.burning),
+                        (st.poisoned > 0.0, "POISONED", [0.55, 0.9, 0.2], s::POISON_SECONDS, st.poisoned),
+                        (st.frozen > 0.0, "FROZEN", [0.5, 0.85, 1.0], s::FREEZE_SECONDS, st.frozen),
+                        (st.paralysed > 0.0, "PARALYSED", [1.0, 0.95, 0.3], s::PARALYSE_SECONDS, st.paralysed),
+                    ] {
+                        if on {
+                            c.push((label.to_string(), col, left, full));
+                        }
+                    }
+                }
+                c
+            },
             minimap: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {
                 Some(crate::hud::Minimap {
                     half: snap.extents,
