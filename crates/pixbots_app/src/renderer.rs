@@ -349,6 +349,7 @@ pub struct Renderer {
     /// The flat garage screen (when it is the garage view in use).
     flat: RefCell<Option<crate::flat::Flat>>,
     menu: RefCell<Option<crate::menu::MenuView>>,
+    run_label: RefCell<Option<String>>,
     warroom: RefCell<Option<crate::warroom::WarRoomHud>>,
     /// Packet-driven weapons: the HUD shows the charge meter instead of the four-weapon roster.
     packet_mode: std::cell::Cell<bool>,
@@ -476,6 +477,7 @@ impl Renderer {
                 garage_panel: RefCell::new(None),
                 flat: RefCell::new(None),
                 menu: RefCell::new(None),
+                run_label: RefCell::new(None),
                 warroom: RefCell::new(None),
                 packet_mode: std::cell::Cell::new(false),
                 lineup: std::cell::Cell::new(None),
@@ -526,6 +528,10 @@ impl Renderer {
 
     pub fn set_warroom(&self, hud: Option<crate::warroom::WarRoomHud>) {
         *self.warroom.borrow_mut() = hud;
+    }
+
+    pub fn set_run_label(&self, l: Option<String>) {
+        *self.run_label.borrow_mut() = l;
     }
 
     pub fn set_menu(&self, menu: Option<crate::menu::MenuView>) {
@@ -1864,6 +1870,7 @@ impl Renderer {
             },
             capture: snap.zones.iter().find(|z| (m.pos[0] - z.centre[0]).hypot(m.pos[2] - z.centre[1]) <= z.radius).map(|z| (format!("CAPTURING {}", z.buff.label()), zone_rgb(z.buff), z.progress)),
             menu: self.menu.borrow().clone(),
+            run_label: self.run_label.borrow().clone(),
             warroom: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.warroom.borrow().clone() } else { None },
             note: self.note.borrow().clone(),
             garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_cursor.get() } else { None },
