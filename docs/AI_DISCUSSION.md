@@ -31,6 +31,8 @@ Everything below is fact from the code, then questions, then my recommendation. 
 1. **Hazard sense.** Should some bots avoid vents, slicks and shells? G ties the share of wary bots to difficulty. Keep that (e.g. Easy 0%, Medium 25%, Hard 60%, Why 90%) or make it a per-role trait (scouts careful, brutes careless)?
 
 Per role makes good sense
+
+Follow-up (2026-11-24): scouts and snipers are better at noticing hazards; brutes and support are a little less attentive.
 2. **Searching.** When you vanish (cloak), should an enemy go to your last known position, search for some seconds, then give up and idle, or patrol? Does a shot you fire while cloaked reveal you (it already breaks the cloak) and do enemies hear it?
 Yes, barring the use of some silencing technology - not sure what that looks like
 3. **Always knowing where you are.** Is that acceptable as the default, or do you want line of sight and a short memory (they chase the last place they saw you)? Line of sight is cheap on the table; it changes how pillars and terrain feel a lot.
