@@ -48,9 +48,13 @@ pub enum Action {
     DebugRight,
     DebugGrantTile,
     DebugGrantPart,
+    DebugMakerPrev,
+    DebugMakerNext,
+    DebugSlotPrev,
+    DebugSlotNext,
 }
 
-pub const ALL_ACTIONS: [Action; 43] = [
+pub const ALL_ACTIONS: [Action; 47] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -94,6 +98,10 @@ pub const ALL_ACTIONS: [Action; 43] = [
     Action::DebugRight,
     Action::DebugGrantTile,
     Action::DebugGrantPart,
+    Action::DebugMakerPrev,
+    Action::DebugMakerNext,
+    Action::DebugSlotPrev,
+    Action::DebugSlotNext,
 ];
 
 impl Action {
@@ -141,7 +149,11 @@ impl Action {
             Action::DebugLeft => "Debug panel: lower rarity",
             Action::DebugRight => "Debug panel: higher rarity",
             Action::DebugGrantTile => "Debug panel: grant the selected tile",
-            Action::DebugGrantPart => "Debug panel: grant a part of the selected rarity",
+            Action::DebugGrantPart => "Debug panel: grant a part of the selected rarity, maker and slot",
+            Action::DebugMakerPrev => "Debug panel: previous maker for parts (any, or one of the eight)",
+            Action::DebugMakerNext => "Debug panel: next maker for parts",
+            Action::DebugSlotPrev => "Debug panel: previous slot for parts (any, or one)",
+            Action::DebugSlotNext => "Debug panel: next slot for parts",
         }
     }
 }
@@ -199,6 +211,10 @@ impl Default for Bindings {
                 (Action::DebugRight, KeyCode::ArrowRight),
                 (Action::DebugGrantTile, KeyCode::Insert),
                 (Action::DebugGrantPart, KeyCode::Backspace),
+                (Action::DebugMakerPrev, KeyCode::PageUp),
+                (Action::DebugMakerNext, KeyCode::PageDown),
+                (Action::DebugSlotPrev, KeyCode::Home),
+                (Action::DebugSlotNext, KeyCode::End),
             ],
         }
     }
