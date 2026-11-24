@@ -838,6 +838,7 @@ impl App {
             w.set_lives_enabled(true);
             w.set_extraction_enabled(true);
             w.set_status_enabled(true);
+            w.set_unstick_enabled(true);
             w.set_vents_enabled(!no_zones);
             w.set_ground_enabled(!no_zones);
             if let Some(s) = args.vent_in {
@@ -1959,6 +1960,11 @@ impl App {
             self.world.tick(&self.cmd_buf);
             for e in self.world.cat_events().to_vec() {
                 self.on_cat_event(e);
+            }
+            if let Some(r) = self.world.take_rescue() {
+                // the safety net lifted a pinned player out: say so, and log what the bot and its surroundings were (so the cause can be found)
+                println!("[stuck] held {:.0} s trying to move at ({:.0}, {:.0}); lifted to ({:.0}, {:.0}). toppled={} frozen={} legs={:.2}/{:.2} enemies within 20 m={} pillar within 12 m={}", pixbots_sim::world::STUCK_SECONDS, r.from[0], r.from[2], r.to[0], r.to[2], r.toppled, r.frozen, r.regions[4], r.regions[5], r.enemies_within_20, r.pillar_within_12);
+                self.toasts.push(("STUCK: LIFTED OUT".to_string(), 2, 0.0));
             }
             self.stats.push_tick(t0.elapsed().as_secs_f32() * 1000.0);
             if self.args.cat_now && !self.cat_shown && self.world.mechs().len() > 1 {
