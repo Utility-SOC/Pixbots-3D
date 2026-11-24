@@ -264,6 +264,22 @@ struct Thrown {
 pub struct Haul {
     pub tiles: Vec<(LootTile, u32)>,
     pub parts: Vec<crate::loot::ComponentDrop>,
+    /// Scrap: what salvaged tiles are worth, spent on upgrading tiles in the garage.
+    pub scrap: u32,
+}
+
+/// G's scrap ladder: what a tile of this rarity (common .. mythic) is worth.
+pub const SCRAP_VALUE: [u32; 5] = [10, 25, 75, 250, 1000];
+/// Upgrading a tile costs twice its scrap value per current level (G's rule), up to this level.
+pub const MAX_TILE_LEVEL: u8 = 10;
+
+pub fn scrap_value(rarity: u8) -> u32 {
+    SCRAP_VALUE[rarity.min(4) as usize]
+}
+
+/// What raising a tile of `rarity` from `level` to the next costs.
+pub fn upgrade_cost(rarity: u8, level: u8) -> u32 {
+    scrap_value(rarity) * 2 * level.max(1) as u32
 }
 
 impl Haul {
@@ -288,6 +304,22 @@ impl Haul {
         }
         true
     }
+    /// Sell every tile of rarity up to `max_rarity` for scrap (G's "Sell Common / <= Uncommon / <= Rare"); returns (tiles sold, scrap gained).
+    pub fn sell_up_to(&mut self, max_rarity: u8) -> (u32, u32) {
+        let (mut n, mut gained) = (0, 0);
+        self.tiles.retain(|(t, c)| {
+            if t.rarity <= max_rarity {
+                n += *c;
+                gained += scrap_value(t.rarity) * *c;
+                false
+            } else {
+                true
+            }
+        });
+        self.scrap += gained;
+        (n, gained)
+    }
+
     /// Put one tile back (the garage lifting it off a bot).
     pub fn give(&mut self, t: LootTile) {
         self.add(LootDrop::Tile(t));
@@ -2869,6 +2901,9 @@ impl World {
         h.u32(self.pickups.len() as u32);
         h.u32(self.haul.tile_total());
         h.u32(self.haul.parts.len() as u32);
+        if self.haul.scrap > 0 {
+            h.u32(self.haul.scrap);
+        }
         h.u32(self.loot.drought);
         h.u32(self.shots.len() as u32);
         for sh in &self.shots {

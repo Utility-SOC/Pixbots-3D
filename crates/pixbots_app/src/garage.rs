@@ -58,6 +58,12 @@ pub enum GarageAction {
     SortNext,
     FilterNext,
     TogglePaths,
+    /// Sell every tile of rarity up to this (0 common, 1 uncommon, 2 rare) for scrap.
+    SellUpTo(u8),
+    /// Spend scrap to raise the tile under the cursor one level.
+    Upgrade,
+    /// The scrap readout button: says how much scrap there is and what it buys.
+    ShowScrap,
     /// Switch between the flat 2D garage screen (the default) and the plates laid out in the world.
     ToggleFlat,
 }
@@ -516,6 +522,33 @@ impl Session {
             GarageAction::AutoFillAll => self.auto_fill(None, haul),
             GarageAction::Rebuild => self.rebuild(target.map(|t| t.0), haul),
             GarageAction::RebuildAll => self.rebuild(None, haul),
+            GarageAction::SellUpTo(max) => {
+                let (n, gained) = haul.sell_up_to(max);
+                self.inv_sel = self.inv_sel.min(self.view(haul).len().saturating_sub(1));
+                if n == 0 {
+                    self.say("nothing of that rarity to sell");
+                } else {
+                    self.say(format!("sold {n} tile{} for {gained} scrap ({} in all)", if n == 1 { "" } else { "s" }, haul.scrap));
+                }
+            }
+            GarageAction::ShowScrap => self.say(format!("{} scrap: sell tiles for it (common 10, uncommon 25, rare 75, legendary 250, mythic 1000), spend it on tile upgrades (twice a tile's value per level)", haul.scrap)),
+            GarageAction::Upgrade => {
+                let Some(t) = target else { return self.say("point at a tile") };
+                let (slot, h) = hex(t);
+                let Some(tile) = self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|x| x.coord == h)).cloned() else { return self.say("nothing there") };
+                let cost = pixbots_sim::upgrade_cost(tile.rarity, tile.level);
+                if haul.scrap < cost {
+                    return self.say(format!("an upgrade costs {cost} scrap and you have {}", haul.scrap));
+                }
+                match self.editor.upgrade(slot, h, pixbots_sim::MAX_TILE_LEVEL) {
+                    Ok(level) => {
+                        haul.scrap -= cost;
+                        self.edited();
+                        self.say(format!("{} is now level {level} (-{cost} scrap, {} left)", tile.tile_type.to_lowercase(), haul.scrap));
+                    }
+                    Err(e) => self.say(e.say()),
+                }
+            }
             GarageAction::ScrubNext => self.scrub(target.map(|t| t.0), 1),
             GarageAction::ScrubPrev => self.scrub(target.map(|t| t.0), -1),
             GarageAction::ScrubOff => self.scrub = None,
@@ -851,6 +884,8 @@ pub fn slot_by_name(s: &str) -> Option<BodySlot> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     Grant(String, u8, u32),
+    /// Add scrap to the haul (`scrap 500`).
+    Scrap(u32),
     Select(String, u8),
     Act(GarageAction, Option<Target>),
     FlowOn(bool),
@@ -879,6 +914,9 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
         let name = |i: usize| -> Result<String, String> { Ok(w.get(i).ok_or_else(|| format!("'{raw}': missing name"))?.replace('_', " ")) };
         out.push(match w[0] {
             "grant" => Step::Grant(name(1)?, num(2)? as u8, if w.len() > 3 { num(3)? as u32 } else { 1 }),
+            "scrap" => Step::Scrap(num(1)? as u32),
+            "sell" => Step::Act(GarageAction::SellUpTo(num(1)? as u8), None),
+            "upgrade" => Step::Act(GarageAction::Upgrade, Some(target(1)?)),
             "select" => Step::Select(name(1)?, num(2)? as u8),
             "place" => Step::Act(GarageAction::Place, Some(target(1)?)),
             "remove" => Step::Act(GarageAction::Remove, Some(target(1)?)),
@@ -955,6 +993,30 @@ mod tests {
         s.apply(GarageAction::Remove, at(2), &mut h);
         assert_eq!(h.count(&LootTile::new("Amplifier", 1)), 2);
         assert_eq!(h.tile_total(), 3, "nothing is created or lost");
+    }
+
+    #[test]
+    fn selling_pays_g_scrap_and_upgrading_spends_it_and_raises_the_level() {
+        let (mut s, mut h) = stocked(); // two uncommon amplifiers and a common mount
+        s.apply(GarageAction::SellUpTo(0), None, &mut h);
+        assert_eq!((h.scrap, h.tile_total()), (10, 2), "the common mount went for 10");
+        s.apply(GarageAction::SellUpTo(0), None, &mut h);
+        assert_eq!(h.scrap, 10, "nothing more at that rarity");
+        s.apply(GarageAction::SellUpTo(1), None, &mut h);
+        assert_eq!((h.scrap, h.tile_total()), (10 + 50, 0), "two uncommon at 25 each");
+        // the core at the part's origin is a Core Reactor: a rare-ish tile; find its rarity and level
+        let (rarity, level) = {
+            let t = s.editor.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord.q == 0 && t.coord.r == 0).unwrap();
+            (t.rarity, t.level)
+        };
+        let cost = pixbots_sim::upgrade_cost(rarity, level);
+        h.scrap = cost - 1;
+        s.apply(GarageAction::Upgrade, at(0), &mut h);
+        assert_eq!(h.scrap, cost - 1, "too poor: nothing spent");
+        h.scrap = cost + 5;
+        s.apply(GarageAction::Upgrade, at(0), &mut h);
+        let now = s.editor.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord.q == 0 && t.coord.r == 0).unwrap().level;
+        assert_eq!((h.scrap, now), (5, level.max(1) + 1), "scrap spent and the level went up");
     }
 
     #[test]
