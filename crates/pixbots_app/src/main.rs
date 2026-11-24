@@ -1140,6 +1140,7 @@ impl App {
                 act(self, garage::GarageAction::Remove);
                 self.flat_popup = None;
             }
+            Some(flat::Hit::PopUpgrade) => act(self, garage::GarageAction::Upgrade),
             Some(flat::Hit::PopClose) => self.flat_popup = None,
             Some(flat::Hit::Deploy) => {
                 if self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting) {
@@ -1234,6 +1235,7 @@ impl App {
                             self.world.debug_grant(pixbots_sim::LootDrop::Tile(pixbots_sim::LootTile::new(&name, rarity)));
                         }
                     }
+                    garage::Step::Scrap(n) => self.world.haul_mut().scrap += n,
                     garage::Step::Select(name, rarity) => {
                         let ok = self.session.as_mut().map_or(false, |s| s.select(self.world.haul(), &name, rarity));
                         if !ok {

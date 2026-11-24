@@ -30,6 +30,8 @@ pub enum EditError {
     NoPattern,
     /// Only a Mythic tile has this setting.
     NotMythic,
+    /// The tile is already at the top level.
+    MaxLevel,
 }
 
 impl EditError {
@@ -47,6 +49,7 @@ impl EditError {
             EditError::NoFaces => "this tile has no faces to set",
             EditError::NoPattern => "this tile is not a weapon mount",
             EditError::NotMythic => "only a Mythic mount can change its firing pattern",
+            EditError::MaxLevel => "that tile is at its top level",
         }
     }
 }
@@ -199,6 +202,21 @@ impl Editor {
                 Err(EditError::NothingToTurn)
             }
         })
+    }
+
+    /// Raise a tile one level (its power grows 10% of base per level; the caller charges the scrap). Returns the new level.
+    pub fn upgrade(&mut self, slot: BodySlot, hex: HexCoord, max_level: u8) -> Result<u8, EditError> {
+        let mut now = 0;
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if t.level.max(1) >= max_level {
+                return Err(EditError::MaxLevel);
+            }
+            t.level = t.level.max(1) + 1;
+            now = t.level;
+            Ok(())
+        })?;
+        Ok(now)
     }
 
     /// Switch an output face on or off. Past the tile's face limit the oldest face drops (G's rule); the last face cannot be switched off.
