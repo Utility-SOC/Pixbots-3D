@@ -262,6 +262,15 @@ impl Body {
         self.drop = 0.0;
     }
 
+    /// Damage over time: `amount` to one living cube, chosen by `pick` (so a seeded or tick-based pick stays deterministic).
+    pub fn damage_spread(&mut self, amount: f32, pick: u32) -> Damage {
+        let alive: Vec<usize> = (0..self.cubes.len()).filter(|&i| self.cubes[i].alive).collect();
+        if alive.is_empty() {
+            return Damage::default();
+        }
+        self.damage(alive[pick as usize % alive.len()], amount)
+    }
+
     /// Which of `regions()`' six a cube belongs to.
     fn region_of(c: &Cube) -> usize {
         if c.head {

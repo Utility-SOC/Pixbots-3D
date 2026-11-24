@@ -23,6 +23,7 @@ pub mod replay;
 pub mod terrain;
 pub mod recipes;
 pub mod rng;
+pub mod status;
 pub mod transport;
 pub mod weapons;
 pub mod world;

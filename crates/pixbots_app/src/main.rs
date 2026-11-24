@@ -746,6 +746,7 @@ impl App {
             w.set_zones_enabled(!no_zones);
             w.set_lives_enabled(true);
             w.set_extraction_enabled(true);
+            w.set_status_enabled(true);
             if let Some(s) = args.extract_in {
                 w.set_extraction_countdown(s);
             }

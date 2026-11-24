@@ -228,6 +228,8 @@ pub struct Snapshot {
     pub buffs: Vec<crate::zones::ActiveBuff>,
     /// The extraction countdown and marker on an extraction wave.
     pub extraction: Option<crate::extraction::Extraction>,
+    /// Elemental statuses per bot (empty unless statuses are on).
+    pub statuses: Vec<crate::status::Status>,
 }
 
 /// A drop lying on the table.
@@ -365,6 +367,10 @@ pub struct World {
     extraction_countdown: Option<f32>,
     /// Ticks the player's arms and legs have been gone (index 0..4 = regions 2..6); a region comes back at LIMB_REBOOT_TICKS.
     limb_gone: [u32; 4],
+    /// Elemental statuses per bot (empty and unused unless `set_status_enabled`), and damage over time waiting for the next 10 Hz pulse.
+    status_enabled: bool,
+    status: Vec<crate::status::Status>,
+    dot: Vec<f32>,
     /// Ticks of protection left after a core reboot.
     grace: u32,
     extraction: Option<crate::extraction::Extraction>,
@@ -406,7 +412,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, limb_gone: [0; 4], grace: 0, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), dot: Vec::new(), extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -492,6 +498,8 @@ impl World {
             self.lives_left = if self.lives_enabled { self.difficulty.lives() + 1 } else { 0 };
         }
         self.reboot = 0;
+        self.status.clear();
+        self.dot.clear();
         self.extraction = if self.extraction_enabled && crate::extraction::is_extraction_wave(self.director.wave) { Some(crate::extraction::Extraction::new().with_countdown(self.extraction_countdown)) } else { None };
         if self.director.wave <= 1 {
             self.zone_state.buffs.clear(); // a new run starts without the last one's buffs
@@ -1054,6 +1062,15 @@ impl World {
         self.extraction_countdown = Some(secs);
     }
 
+    /// Turn elemental statuses on (the game does): fire burns, poison poisons, ice slows, lightning stuns, on a packet shot that lands.
+    pub fn set_status_enabled(&mut self, on: bool) {
+        self.status_enabled = on;
+        if !on {
+            self.status.clear();
+            self.dot.clear();
+        }
+    }
+
     /// Turn extraction waves on (the game does).
     pub fn set_extraction_enabled(&mut self, on: bool) {
         self.extraction_enabled = on;
@@ -1254,6 +1271,9 @@ impl World {
         p.fuel = 1.0;
         p.revision += 1;
         self.grace = GRACE_TICKS;
+        if let Some(s) = self.status.get_mut(0) {
+            *s = crate::status::Status::default();
+        }
         self.limb_gone = [0; 4];
         let at = p.pos;
         for d in self.drones.iter_mut() {
@@ -1432,6 +1452,7 @@ impl World {
         self.step_zones();
         self.step_extraction();
         self.step_reboots();
+        self.step_status();
         self.step_cat();
         self.tick += 1;
     }
@@ -1904,6 +1925,34 @@ impl World {
         }
     }
 
+    /// Statuses, one tick: they run down, and every sixth tick (10 Hz) their damage over time lands on a living cube of the burning bot.
+    fn step_status(&mut self) {
+        if self.status.is_empty() {
+            return;
+        }
+        let pulse = self.tick % 6 == 0;
+        for j in 0..self.status.len().min(self.mechs.len()) {
+            if !self.status[j].any() {
+                self.dot[j] = 0.0;
+                continue;
+            }
+            if self.mechs[j].dead {
+                self.status[j] = crate::status::Status::default();
+                continue;
+            }
+            self.dot[j] += self.status[j].dps() * DT;
+            self.status[j].step(DT);
+            if pulse && self.dot[j] > 0.0 {
+                let amount = std::mem::take(&mut self.dot[j]) * self.armor_for(j);
+                let pick = self.tick.wrapping_mul(2654435761) >> 8;
+                let m = self.mechs[j];
+                if let Some(dm) = self.bodies[j].as_mut().map(|b| b.damage_spread(amount, pick.wrapping_add(j as u32))) {
+                    self.after_damage(j, [m.pos[0], m.pos[1] + 8.0, m.pos[2]], dm, false);
+                }
+            }
+        }
+    }
+
     /// Grace after a reboot, and the arms and legs that come back by themselves a while after being lost.
     fn step_reboots(&mut self) {
         self.grace = self.grace.saturating_sub(1);
@@ -1984,6 +2033,13 @@ impl World {
                 Some((j, ci)) => {
                     let base = if dmg > 0.0 { dmg } else { self.weapons.get(owner).map_or(SHOT_DAMAGE, |w| w.damage) };
                     let damage = base * self.rule_mult(owner);
+                    if self.status_enabled && dmg > 0.0 {
+                        if self.status.len() <= j {
+                            self.status.resize(j + 1, crate::status::Status::default());
+                            self.dot.resize(j + 1, 0.0);
+                        }
+                        self.status[j].apply(elem, damage);
+                    }
                     self.note_damage(owner, j, style, damage);
                     let armor = self.armor_for(j);
                     let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, damage * armor)).unwrap_or_default();
@@ -2217,6 +2273,11 @@ impl World {
             mob.speed *= k;
             mob.accel *= k;
         }
+        if let Some(s) = self.status.get(i) {
+            let k = s.speed_mult();
+            mob.speed *= k;
+            mob.accel *= k;
+        }
         self.fire_held[i] = c.buttons & BTN_FIRE_1 != 0;
         let m = &mut self.mechs[i];
         if c.weapon >= 1 && (c.weapon as usize) <= WEAPON_COUNT {
@@ -2320,7 +2381,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, lives: self.lives_left, reboot: self.reboot }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), extraction: self.extraction }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, lives: self.lives_left, reboot: self.reboot }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), extraction: self.extraction, statuses: self.status.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -2379,6 +2440,12 @@ impl World {
         h.u32(self.director.rule as u32);
         self.terrain.hash_into(&mut h);
         self.zone_state.hash_into(&mut h);
+        for (j, s) in self.status.iter().enumerate() {
+            if s.any() {
+                h.u32(j as u32);
+                s.hash_into(&mut h);
+            }
+        }
         if self.grace > 0 || self.limb_gone != [0; 4] {
             h.u32(self.grace);
             for t in self.limb_gone {
@@ -3308,6 +3375,35 @@ mod tests {
         w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
         assert_eq!(w.snapshot().game.phase, Phase::Cleared, "reaching the marker clears the wave");
         assert!(w.snapshot().extraction.is_none());
+    }
+
+    #[test]
+    fn a_fire_shot_leaves_a_burn_that_keeps_hurting_and_a_bolt_stops_the_bot() {
+        let run = |on: bool| {
+            let mut w = game_world();
+            w.set_status_enabled(on);
+            let mut seq = 0;
+            press_confirm(&mut w, &mut seq);
+            let at = [w.mechs[1].pos[0], 8.0, w.mechs[1].pos[2]];
+            w.shot_lands(0, WeaponKind::Kinetic, at, Some((1, 0)), 120.0, crate::status::FIRE);
+            let first = w.mechs[1].integrity;
+            for _ in 0..120 {
+                seq += 1;
+                w.mechs[1].pos = [at[0], 0.0, at[2]]; // hold still so both runs see the same thing
+                w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+            }
+            (first, w.mechs[1].integrity, ())
+        };
+        let (a0, a1, _) = run(false);
+        let (b0, b1, _) = run(true);
+        assert_eq!(a0, b0, "the first hit is the same");
+        assert!(b1 < a1, "the burn kept hurting: {b1} < {a1}");
+        let mut w = game_world();
+        w.set_status_enabled(true);
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        w.shot_lands(0, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((1, 0)), 50.0, crate::status::LIGHTNING);
+        assert_eq!(w.status[1].speed_mult(), 0.0, "a bolt locks the bot for an instant");
     }
 
     #[test]

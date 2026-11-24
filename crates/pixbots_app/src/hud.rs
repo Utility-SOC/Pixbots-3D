@@ -392,8 +392,8 @@ pub struct HudFrame {
     pub garage_panel: Option<crate::garage::Panel>,
     /// The flat garage screen: tabs, the part's hex grid, the action bar.
     pub flat: Option<crate::flat::Flat>,
-    /// Timed buffs running: (label, colour, seconds left).
-    pub chips: Vec<(String, [f32; 3], f32)>,
+    /// Timed buffs and statuses running: (label, colour, seconds left, seconds in full).
+    pub chips: Vec<(String, [f32; 3], f32, f32)>,
     /// The minimap, while fighting.
     pub minimap: Option<Minimap>,
     pub extract: Option<ExtractHud>,
@@ -599,14 +599,14 @@ impl Hud {
             self.flush(gl, &fill, if g.integrity < 0.35 { [1.0, 0.30, 0.25, 0.85] } else { with(acc, 0.5) });
             // buff chips (top left, under the integrity bar) and the capture readout while standing in a ring
             let mut cy = 46.0;
-            for (label, col, left) in &f.chips {
+            for (label, col, left, full) in &f.chips {
                 let text = format!("{label}  {:.0}S", left.ceil());
                 let tw = Batch::text_width(&text, 11.0) + 20.0;
                 let mut back = Batch::new(w, h);
                 back.rect(24.0, cy, tw, 22.0);
                 self.flush(gl, &back, [0.05, 0.07, 0.14, 0.82]);
                 let mut bar = Batch::new(w, h);
-                bar.rect(24.0, cy + 19.0, tw * (left / pixbots_sim::zones::BUFF_SECONDS).clamp(0.0, 1.0), 3.0);
+                bar.rect(24.0, cy + 19.0, tw * (left / full).clamp(0.0, 1.0), 3.0);
                 self.flush(gl, &bar, [col[0], col[1], col[2], 0.95]);
                 let mut t = Batch::new(w, h);
                 t.text(34.0, cy + 5.0, 11.0, &text, 1.0);
