@@ -774,6 +774,10 @@ impl App {
                 }
                 w.set_body(0, &pixbots_build::body_spec(b, &chassis));
                 w.set_resists(0, pixbots_build::guards::resists(b, &pixbots_build::simulate_build(b)));
+                {
+                    let f = pixbots_build::simulate_build(b);
+                    w.set_heal_beacon(pixbots_build::heal::beacon(b, &f).map(|p| (p.share, p.interval)));
+                }
                 if packets {
                     let mounts = pixbots_build::shots::mount_specs(b, &chassis, &pixbots_build::simulate_build(b));
                     println!("[packets] {} weapon mount(s) fire from the energy flow: {}", mounts.len(), mounts.iter().map(|m| format!("{:.0} damage {:?} (element {})", m.damage, m.kind, m.elem)).collect::<Vec<_>>().join(", "));
@@ -1287,6 +1291,7 @@ impl App {
         }
         self.world.set_body(0, &pixbots_build::body_spec(&b, &chassis));
         self.world.set_resists(0, pixbots_build::guards::resists(&b, &pixbots_build::simulate_build(&b)));
+        self.world.set_heal_beacon(pixbots_build::heal::beacon(&b, &pixbots_build::simulate_build(&b)).map(|p| (p.share, p.interval)));
         if self.args.packets {
             self.world.set_mounts(0, pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)));
         }
@@ -1524,6 +1529,7 @@ impl App {
         if h.held(Action::Fire3) { buttons |= BTN_FIRE_3; }
         if h.held(Action::Jumpjet) { buttons |= BTN_JUMPJET; }
         if h.held(Action::Brake) { buttons |= BTN_BRAKE; }
+        if h.held(Action::HealPulse) { buttons |= pixbots_sim::command::BTN_HEAL; }
         if self.cruise {
             buttons |= pixbots_sim::command::BTN_CRUISE;
         }
