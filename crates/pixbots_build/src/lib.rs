@@ -4,6 +4,7 @@
 pub mod autofill;
 pub mod bay;
 pub mod chassis;
+pub mod cloak;
 pub mod convert;
 pub mod cutscene;
 pub mod editor;

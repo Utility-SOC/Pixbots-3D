@@ -16,6 +16,8 @@ pub const BTN_CURSOR: u32 = 1 << 7;
 pub const BTN_CONFIRM: u32 = 1 << 8;
 /// Heal pulse: a Heal Beacon fires its pulse on the press (when charged).
 pub const BTN_HEAL: u32 = 1 << 9;
+/// Cloak: toggles the Cloak Generator on the press.
+pub const BTN_CLOAK: u32 = 1 << 10;
 
 /// `throttle`, `strafe`, `leg_turn` are -127..=127 (full deflection). `torso_turn` is the aim yaw change this tick in
 /// 1/1000 radian units (so a mouse delta is quantised before it ever reaches the sim).

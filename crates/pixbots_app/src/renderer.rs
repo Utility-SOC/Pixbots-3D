@@ -1737,6 +1737,16 @@ impl Renderer {
             flat: if matches!(view_mode, View::Garage { .. }) { self.flat.borrow().clone() } else { None },
             chips: {
                 let mut c: Vec<(String, [f32; 3], f32, f32)> = snap.buffs.iter().map(|b| (b.kind.label().to_string(), zone_rgb(b.kind), b.left, pixbots_sim::zones::BUFF_SECONDS)).collect();
+                if let Some((on, ms, full)) = snap.game.cloak {
+                    let (left, full) = (ms as f32 / 1000.0, (full as f32 / 1000.0).max(0.1));
+                    if on {
+                        c.push(("CLOAKED".to_string(), [0.6, 0.55, 1.0], left, full));
+                    } else if left >= 1.0 {
+                        c.push(("CLOAK READY  B".to_string(), [0.5, 0.45, 0.9], left, full));
+                    } else {
+                        c.push(("CLOAK CHARGING".to_string(), [0.35, 0.32, 0.6], left, full));
+                    }
+                }
                 if let Some((left, total)) = snap.game.heal {
                     let total = total.max(1) as f32 / 60.0;
                     if left == 0 {
