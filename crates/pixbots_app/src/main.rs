@@ -773,6 +773,7 @@ impl App {
                     w.set_muzzles(0, mz);
                 }
                 w.set_body(0, &pixbots_build::body_spec(b, &chassis));
+                w.set_resists(0, pixbots_build::guards::resists(b, &pixbots_build::simulate_build(b)));
                 if packets {
                     let mounts = pixbots_build::shots::mount_specs(b, &chassis, &pixbots_build::simulate_build(b));
                     println!("[packets] {} weapon mount(s) fire from the energy flow: {}", mounts.len(), mounts.iter().map(|m| format!("{:.0} damage {:?} (element {})", m.damage, m.kind, m.elem)).collect::<Vec<_>>().join(", "));
@@ -1285,6 +1286,7 @@ impl App {
             self.world.set_muzzles(0, mz);
         }
         self.world.set_body(0, &pixbots_build::body_spec(&b, &chassis));
+        self.world.set_resists(0, pixbots_build::guards::resists(&b, &pixbots_build::simulate_build(&b)));
         if self.args.packets {
             self.world.set_mounts(0, pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)));
         }
