@@ -1562,6 +1562,23 @@ impl Renderer {
                     }
                 }
             }
+            // Oil slicks (dark pools, flaming while lit) and unexploded shells (half buried; red and pulsing once the fuse is lit).
+            for sl in snap.ground.slicks.iter().filter(|s| near([s.pos[0], 0.0, s.pos[1]])) {
+                let r = pixbots_sim::ground::SLICK_RADIUS;
+                if sl.burning > 0.0 {
+                    for k in 0..16u32 {
+                        let a = k as f32 / 16.0 * std::f32::consts::TAU + time;
+                        let flick = 0.6 + 0.4 * (time * 9.0 + k as f32 * 1.7).sin();
+                        self.draw_box(gl, Mat4::from_translation(Vec3::new(sl.pos[0] + a.cos() * r * 0.8, 2.0 + 3.0 * flick, sl.pos[1] + a.sin() * r * 0.8)) * Mat4::from_scale(Vec3::new(3.0, 5.0 * flick + 2.0, 3.0)), [1.0 * flick, 0.45 * flick, 0.1], 3);
+                    }
+                }
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(sl.pos[0], 0.25, sl.pos[1])) * Mat4::from_scale(Vec3::new(r * 2.0, 0.5, r * 2.0)), if sl.burning > 0.0 { [0.35, 0.12, 0.05] } else { [0.05, 0.05, 0.07] }, 0);
+            }
+            for o in snap.ground.ordnance.iter().filter(|o| !o.exploded && near([o.pos[0], 0.0, o.pos[1]])) {
+                let lit = o.fuse >= 0.0;
+                let pulse = if lit { 0.5 + 0.5 * (time * 30.0).sin() } else { 0.0 };
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(o.pos[0], 2.0, o.pos[1])) * Mat4::from_rotation_z(0.5) * Mat4::from_scale(Vec3::new(5.0, 4.0, 12.0)), [0.3 + 0.7 * pulse, 0.32 * (1.0 - pulse), 0.2 * (1.0 - pulse)], 0);
+            }
             // The extraction marker: a green ring of posts and a tall beam.
             if let Some(mk) = snap.extraction.and_then(|e| e.marker) {
                 for k in 0..40u32 {
