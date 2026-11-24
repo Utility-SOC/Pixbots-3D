@@ -1051,6 +1051,32 @@ impl Hud {
                 note.text(rx + 30.0, ry + 96.0 + pv.rows.len() as f32 * 40.0, 10.0, &pv.note, 1.0);
                 self.flush(gl, &note, [0.6, 0.66, 0.8, 0.95]);
             }
+            if let Some(gv) = &fl.groups {
+                // the fire groups panel (MechWarrior style): drag a weapon onto a group; click a listed weapon to take it out
+                let [rx, ry, rw, rh] = fl.region;
+                let mut veil = Batch::new(w, h);
+                veil.rect(rx, ry, rw, rh);
+                self.flush(gl, &veil, [0.03, 0.04, 0.09, 0.95]);
+                let mut head = Batch::new(w, h);
+                head.text(rx + 30.0, ry + 22.0, 16.0, "FIRE GROUPS", 1.5);
+                head.text(rx + 30.0, ry + 46.0, 10.0, "DRAG A WEAPON ONTO A GROUP   CLICK ONE LISTED IN A GROUP TO TAKE IT OUT   A WEAPON CAN BE IN SEVERAL", 1.0);
+                head.text(rx + 30.0, ry + rh - 150.0, 10.0, "IN THE FIGHT: [ ] CHANGE GROUP   BACKSLASH CYCLES SINGLE, CHAIN, FIRE ALL   LEFT CLICK FIRES THE GROUP   MIDDLE CLICK ALPHA STRIKE", 1.0);
+                self.flush(gl, &head, [1.0, 0.85, 0.3, 0.98]);
+                for b in &gv.weapons {
+                    button(self, b, 11.0);
+                }
+                for bx in &gv.boxes {
+                    let mut back = Batch::new(w, h);
+                    back.rect(bx.rect[0], bx.rect[1], bx.rect[2], bx.rect[3]);
+                    self.flush(gl, &back, if bx.hover { [0.16, 0.2, 0.34, 0.95] } else { [0.09, 0.11, 0.2, 0.95] });
+                    let mut t = Batch::new(w, h);
+                    t.text(bx.rect[0] + 8.0, bx.rect[1] + 8.0, 12.0, &bx.title, 1.0);
+                    self.flush(gl, &t, [0.5, 0.8, 1.0, 0.98]);
+                    for m in &bx.members {
+                        button(self, m, 10.0);
+                    }
+                }
+            }
             if let Some(name) = &fl.drag {
                 let tw = Batch::text_width(name, 12.0);
                 let [cx, cy] = f.garage_cross.unwrap_or([0.0, 0.0]);
@@ -1061,7 +1087,7 @@ impl Hud {
                 t.text(cx + 24.0, cy + 20.0, 12.0, name, 1.0);
                 self.flush(gl, &t, [0.05, 0.05, 0.08, 1.0]);
             }
-            if let (Some(d), false) = (&fl.deploy, fl.codex || fl.parts.is_some()) {
+            if let (Some(d), false) = (&fl.deploy, fl.codex || fl.parts.is_some() || fl.groups.is_some()) {
                 button(self, d, 14.0);
             }
         }
