@@ -12,6 +12,7 @@ pub mod body;
 pub mod cat;
 pub mod drone;
 pub mod extraction;
+pub mod flight;
 pub mod command;
 pub mod game;
 pub mod gait;
