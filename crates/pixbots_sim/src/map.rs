@@ -10,7 +10,7 @@ pub const TABLE_HALF_X: f32 = 487.5;
 pub const TABLE_HALF_Z: f32 = 243.8;
 /// Height of the wall round the table edge (the shop room draws it). Bots are held on the table by the map clamp, so no jump clears it;
 /// shots below this height stop at the edge.
-pub const TABLE_WALL_HEIGHT: f32 = 34.0;
+pub const TABLE_WALL_HEIGHT: f32 = 90.0;
 
 /// Pillar lattice spacing and the margin kept between a pillar and a table edge.
 const PILLAR_STEP: [f32; 2] = [100.0, 80.0];
