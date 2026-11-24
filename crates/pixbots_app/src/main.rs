@@ -779,6 +779,7 @@ impl App {
                     w.set_heal_beacon(pixbots_build::heal::beacon(b, &f).map(|p| (p.share, p.interval)));
                     w.set_shield(pixbots_build::shield::pool_share(b, &f));
                     w.set_magnet(pixbots_build::magnet::extra_reach(b, &f));
+                    w.set_cloak(pixbots_build::cloak::cloak(b, &f).map(|c| c.seconds));
                 }
                 if packets {
                     let mounts = pixbots_build::shots::mount_specs(b, &chassis, &pixbots_build::simulate_build(b));
@@ -1296,6 +1297,7 @@ impl App {
         self.world.set_heal_beacon(pixbots_build::heal::beacon(&b, &pixbots_build::simulate_build(&b)).map(|p| (p.share, p.interval)));
         self.world.set_shield(pixbots_build::shield::pool_share(&b, &pixbots_build::simulate_build(&b)));
         self.world.set_magnet(pixbots_build::magnet::extra_reach(&b, &pixbots_build::simulate_build(&b)));
+        self.world.set_cloak(pixbots_build::cloak::cloak(&b, &pixbots_build::simulate_build(&b)).map(|c| c.seconds));
         if self.args.packets {
             self.world.set_mounts(0, pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)));
         }
@@ -1534,6 +1536,7 @@ impl App {
         if h.held(Action::Jumpjet) { buttons |= BTN_JUMPJET; }
         if h.held(Action::Brake) { buttons |= BTN_BRAKE; }
         if h.held(Action::HealPulse) { buttons |= pixbots_sim::command::BTN_HEAL; }
+        if h.held(Action::Cloak) { buttons |= pixbots_sim::command::BTN_CLOAK; }
         if self.cruise {
             buttons |= pixbots_sim::command::BTN_CRUISE;
         }

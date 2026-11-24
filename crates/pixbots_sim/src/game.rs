@@ -223,6 +223,8 @@ pub struct GameView {
     pub heal: Option<(u32, u32)>,
     /// The shield pool, if any: (hit points left, hit points when full).
     pub shield: Option<(u32, u32)>,
+    /// The cloak, if any: (on, charge in milliseconds, full charge in milliseconds).
+    pub cloak: Option<(bool, u32, u32)>,
 }
 
 /// Ticks a destroyed core takes to reboot (3 s).
