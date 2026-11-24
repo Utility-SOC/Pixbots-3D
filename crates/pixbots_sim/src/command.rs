@@ -18,6 +18,8 @@ pub const BTN_CONFIRM: u32 = 1 << 8;
 pub const BTN_HEAL: u32 = 1 << 9;
 /// Cloak: toggles the Cloak Generator on the press.
 pub const BTN_CLOAK: u32 = 1 << 10;
+/// Drone orders: each press moves the flock on to its next order (follow, guard here, attack).
+pub const BTN_ORDERS: u32 = 1 << 11;
 
 /// `throttle`, `strafe`, `leg_turn` are -127..=127 (full deflection). `torso_turn` is the aim yaw change this tick in
 /// 1/1000 radian units (so a mouse delta is quantised before it ever reaches the sim).
