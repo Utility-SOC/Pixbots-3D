@@ -179,7 +179,7 @@ mod tests {
     use pixbots_sim::{GameView, Phase, Snapshot};
 
     fn snap(flashes: Vec<[f32; 3]>, impacts: Vec<[f32; 3]>) -> Snapshot {
-        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, impacts, hits: vec![], detached: vec![], game: GameView { wave: 0, phase: Phase::Ready, score: 0, enemies_left: 0, kills: 0, rule: pixbots_sim::TableRule::Plain, lives: 0, reboot: 0 }, extents: [1.0, 1.0], map: pixbots_sim::MapLayout::single(), fields: vec![], blasts: vec![], cat: None, cat_events: vec![], terrain: vec![], terrain_gen: 0, pickups: vec![], picked: vec![], haul: (0, 0), drones: vec![], mortars: vec![], zones: vec![], buffs: vec![], extraction: None }
+        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, impacts, hits: vec![], detached: vec![], game: GameView { wave: 0, phase: Phase::Ready, score: 0, enemies_left: 0, kills: 0, rule: pixbots_sim::TableRule::Plain, lives: 0, reboot: 0 }, extents: [1.0, 1.0], map: pixbots_sim::MapLayout::single(), fields: vec![], blasts: vec![], cat: None, cat_events: vec![], terrain: vec![], terrain_gen: 0, pickups: vec![], picked: vec![], haul: (0, 0), drones: vec![], mortars: vec![], zones: vec![], buffs: vec![], extraction: None, statuses: vec![] }
     }
 
     #[test]
