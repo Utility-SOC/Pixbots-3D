@@ -269,7 +269,7 @@ impl LootState {
 
 /// A procedural component of a random slot (G `_create_procedural_component`, minus the shape, which the garage builds on equip).
 pub fn procedural_component(rng: &mut Rng, rarity: u8, prefix: &'static str) -> ComponentDrop {
-    const SLOTS: [u8; 6] = [1, 2, 3, 4, 5, 0]; // arms, legs, head, torso
+    const SLOTS: [u8; 7] = [1, 2, 3, 4, 5, 0, 7]; // arms, legs, head, torso, backpack (the draw is one number whatever the count, so the rest of the stream is unchanged)
     let slot = SLOTS[rng.below(SLOTS.len() as u32) as usize];
     ComponentDrop { slot, rarity, seed: rng.next_u32(), prefix }
 }
@@ -390,13 +390,14 @@ mod tests {
     }
 
     #[test]
-    fn procedural_components_cover_real_slots_and_never_the_pack() {
+    fn procedural_components_cover_every_slot_including_the_backpack() {
         let mut r = Rng::new(1);
         let mut seen = std::collections::HashSet::new();
         for _ in 0..200 {
             seen.insert(procedural_component(&mut r, COMMON, "Salvaged").slot);
         }
-        assert_eq!(seen.len(), 6);
+        assert_eq!(seen.len(), 7);
+        assert!(seen.contains(&7), "backpacks drop");
     }
 
     #[test]
