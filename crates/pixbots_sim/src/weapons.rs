@@ -148,6 +148,8 @@ pub struct MountSpec {
     pub mix: [u8; crate::projectile::SYNERGIES],
     /// How the mount throws its shot (Mythic mounts can change it).
     pub pattern: FirePattern,
+    /// Its fire group, 0 to 3 (fire buttons 1 to 4): the mount fires only while its group's button is held. Every mount starts in group 0, so one button fires them all.
+    pub group: u8,
 }
 
 /// The weak shot: what holding fire sends. A fully charged shot is 1.0.

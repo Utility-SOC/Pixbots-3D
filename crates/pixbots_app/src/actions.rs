@@ -14,6 +14,7 @@ pub enum Action {
     Fire1,
     Fire2,
     Fire3,
+    Fire4,
     Jumpjet,
     Brake,
     CameraNext,
@@ -54,7 +55,7 @@ pub enum Action {
     DebugSlotNext,
 }
 
-pub const ALL_ACTIONS: [Action; 47] = [
+pub const ALL_ACTIONS: [Action; 48] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -64,6 +65,7 @@ pub const ALL_ACTIONS: [Action; 47] = [
     Action::Fire1,
     Action::Fire2,
     Action::Fire3,
+    Action::Fire4,
     Action::Jumpjet,
     Action::Brake,
     Action::CameraNext,
@@ -116,6 +118,7 @@ impl Action {
             Action::Fire1 => "Fire group 1",
             Action::Fire2 => "Fire group 2",
             Action::Fire3 => "Fire group 3",
+            Action::Fire4 => "Fire group 4",
             Action::Jumpjet => "Jumpjet",
             Action::Brake => "Brake",
             Action::CameraNext => "Next camera",
@@ -177,6 +180,7 @@ impl Default for Bindings {
                 (Action::Fire1, KeyCode::Space),
                 (Action::Fire2, KeyCode::KeyF),
                 (Action::Fire3, KeyCode::KeyG),
+                (Action::Fire4, KeyCode::KeyJ),
                 (Action::Jumpjet, KeyCode::ShiftLeft),
                 (Action::Brake, KeyCode::KeyX),
                 (Action::CameraNext, KeyCode::KeyK),
@@ -347,8 +351,8 @@ mod tests {
     #[test]
     fn rebinding_works_and_swap_exchanges_keys() {
         let mut b = Bindings::default();
-        assert_eq!(b.bind(Action::Jumpjet, KeyCode::KeyJ), Ok(()));
-        assert_eq!(b.action_for(KeyCode::KeyJ), Some(Action::Jumpjet));
+        assert_eq!(b.bind(Action::Jumpjet, KeyCode::KeyL), Ok(()));
+        assert_eq!(b.action_for(KeyCode::KeyL), Some(Action::Jumpjet));
         b.swap(Action::Forward, Action::Back);
         assert_eq!(b.key_for(Action::Forward), Some(KeyCode::KeyS));
         assert_eq!(b.key_for(Action::Back), Some(KeyCode::KeyW));

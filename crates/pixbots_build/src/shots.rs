@@ -49,6 +49,8 @@ pub struct ShotPreview {
     pub aim: u8,
     /// The charge multiplier in force (1 = fires every volley): damage and seconds between shots are already multiplied by it.
     pub charge: u16,
+    /// Its fire group, 0 to 3.
+    pub group: u8,
 }
 
 /// What a mount may be set to charge to: it banks that many volleys of energy and fires them as one blast.
@@ -162,7 +164,7 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     let charge = effective_charge(part, tile);
     let (damage, interval) = if charge > 1 { ((single * charge as f64 * BANKED_BONUS).min(MAX_SHOT_DAMAGE), mount_interval(single) * charge as f64) } else { (single, mount_interval(single)) };
     Some((
-        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) }, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, charge },
+        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) }, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, charge, group: tile.group.min(3) },
         entry_angle(o.part, o.entry_dir) + tile.aim as f32 * std::f32::consts::FRAC_PI_3,
     ))
 }
@@ -179,7 +181,7 @@ pub fn mount_specs(build: &Build, chassis: &Chassis, flow: &BuildFlow) -> Vec<Mo
     for mm in weapon_muzzles(build, chassis) {
         let Some(o) = flow.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == mm.slot && o.coord == mm.coord) else { continue };
         let Some((p, angle)) = preview_for(build, o) else { continue };
-        out.push(MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize) });
+        out.push(MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), group: p.group });
     }
     out
 }
@@ -519,5 +521,42 @@ mod charge_tests {
         let back = crate::load_build(path.to_str().unwrap()).unwrap();
         assert_eq!(back.parts[0].tiles.iter().find(|t| t.tile_type == "Weapon Mount").unwrap().charge, 16);
         assert_eq!(the_mount(&back).charge, 16);
+    }
+
+    #[test]
+    fn a_mounts_fire_group_steps_one_to_four_saves_loads_and_reaches_the_sim() {
+        use crate::editor::Editor;
+        let mut tiles = vec![at("Core Reactor", 0, 0)];
+        let mut m1 = at("Weapon Mount", 2, 1);
+        m1.coord = HexCoord::new(1, 0);
+        let mut m2 = at("Weapon Mount", 2, 2);
+        m2.coord = HexCoord::new(2, 0);
+        tiles.push(m1);
+        tiles.push(m2);
+        let mut e = Editor::new(Build { name: "g".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles }] });
+        let (a, b) = (HexCoord::new(1, 0), HexCoord::new(2, 0));
+        assert_eq!(e.cycle_group(BodySlot::Torso, a), Ok(1));
+        assert_eq!(e.cycle_group(BodySlot::Torso, a), Ok(2));
+        assert_eq!(e.cycle_group(BodySlot::Torso, a), Ok(3));
+        assert_eq!(e.cycle_group(BodySlot::Torso, a), Ok(0), "four groups, then round");
+        assert_eq!(e.cycle_group(BodySlot::Torso, HexCoord::new(0, 0)), Err(crate::editor::EditError::NoPattern), "a reactor has no fire group");
+        e.cycle_group(BodySlot::Torso, a).unwrap();
+        e.cycle_group(BodySlot::Torso, a).unwrap();
+        assert_eq!(e.group_part_like(BodySlot::Torso, a), Ok(1), "the other mount joins group 3");
+        assert!(e.build.parts[0].tiles.iter().filter(|t| t.tile_type == "Weapon Mount").all(|t| t.group == 2));
+        e.cycle_group(BodySlot::Torso, b).unwrap();
+        let f = flow::simulate_build(&e.build);
+        // (the first mount takes the whole packet, so only it has a shot)
+        let groups: Vec<u8> = previews(&e.build, &f).iter().map(|p| p.group).collect();
+        assert_eq!(groups, vec![2], "the preview carries the group");
+        let specs = mount_specs(&e.build, &Chassis::standard(), &f);
+        assert_eq!(specs.iter().map(|m| m.group).collect::<Vec<_>>(), vec![2], "and so does the sim's mount");
+        let path = std::env::temp_dir().join("pixbots_fire_group_roundtrip.json");
+        crate::save::save_build(&e.build, &path).unwrap();
+        let back = crate::load_build(path.to_str().unwrap()).unwrap();
+        let mut got: Vec<u8> = back.parts[0].tiles.iter().filter(|t| t.tile_type == "Weapon Mount").map(|t| t.group).collect();
+        got.sort();
+        assert_eq!(got, vec![2, 3], "saved and loaded");
+        assert!(e.undo(), "and it undoes");
     }
 }

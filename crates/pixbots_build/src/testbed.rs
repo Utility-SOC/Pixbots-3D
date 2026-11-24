@@ -6,6 +6,7 @@
 //! after lap until the simulator's step limit stops it (the build shows as looping; that is the point).
 //!
 //! - **Left arm**: lightning. **Right arm**: nuclear. Two Weapon Mounts per arm.
+//! - **Fire groups**: left arm group 1, right arm group 2, the fire missiles group 3, the ice missiles group 4 (so four buttons, four kinds of fire).
 //! - **Backpack**: a Microcore and four Missile Racks, two fire and two ice, each behind an Infuser and an Amplifier.
 //! - **Torso**: a Mythic Core Reactor (all six faces) with amplifiers on the lines to the links.
 //! - **Legs and head**: Shield Generators (nine in all) on their intakes' faces: a very large shield.
@@ -85,8 +86,10 @@ fn arm(slot: BodySlot, element: u8) -> Part {
     put(&mut p, "Amplifier", m(h(3, 2)), |_| {});
     put(&mut p, "Elemental Infuser", m(h(2, 1)), |t| t.syn = Some(element));
     // two weapon mounts: one inside the ring beside the splitter, one just outside it
-    put(&mut p, "Weapon Mount", m(h(3, 0)), |_| {});
-    put(&mut p, "Weapon Mount", m(h(2, -1)), |_| {});
+    // fire groups: the left arm (lightning) is group 1, the right arm (nuclear) group 2
+    let group = if left { 0 } else { 1 };
+    put(&mut p, "Weapon Mount", m(h(3, 0)), |t| t.group = group);
+    put(&mut p, "Weapon Mount", m(h(2, -1)), |t| t.group = group);
     all_mythic(&mut p);
     p
 }
@@ -113,7 +116,8 @@ fn pack() -> Part {
         let c = b.neighbor(d as usize);
         put(&mut p, "Elemental Infuser", a, |t| t.syn = Some(element));
         put(&mut p, "Amplifier", b, |_| {});
-        put(&mut p, "Missile Rack", c, |_| {});
+        // the fire missiles are group 3, the ice missiles group 4
+        put(&mut p, "Missile Rack", c, |t| t.group = if element == 1 { 2 } else { 3 });
     }
     all_mythic(&mut p);
     p
@@ -215,6 +219,22 @@ mod tests {
         assert_eq!(pack.len(), 4);
         assert_eq!(pack.iter().filter(|s| s.elem == 1).count(), 2, "two fire missiles");
         assert_eq!(pack.iter().filter(|s| s.elem == 2).count(), 2, "two ice missiles");
+    }
+
+    #[test]
+    fn the_testbed_has_four_fire_groups_of_two_mounts_each() {
+        let b = heartwood_testbed();
+        let mut n = [0usize; 4];
+        for t in b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")) {
+            n[t.group as usize] += 1;
+        }
+        assert_eq!(n, [2, 2, 2, 2]);
+        let shots = previews(&b, &simulate_build(&b));
+        let of = |g: u8| shots.iter().filter(|s| s.group == g).map(|s| (s.slot, s.elem)).collect::<Vec<_>>();
+        assert!(of(0).iter().all(|s| s.0 == BodySlot::LeftArm && s.1 == 3), "group 1: the lightning arm");
+        assert!(of(1).iter().all(|s| s.0 == BodySlot::RightArm && s.1 == 10), "group 2: the nuclear arm");
+        assert!(of(2).iter().all(|s| s.0 == BodySlot::Backpack && s.1 == 1), "group 3: the fire missiles");
+        assert!(of(3).iter().all(|s| s.0 == BodySlot::Backpack && s.1 == 2), "group 4: the ice missiles");
     }
 
     #[test]

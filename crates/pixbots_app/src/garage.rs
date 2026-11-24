@@ -39,6 +39,10 @@ pub enum GarageAction {
     Charge,
     /// Open or close the parts browser (the app handles it).
     Parts,
+    /// Step a weapon mount's fire group (1 to 4).
+    Group,
+    /// Put every weapon mount of this mount's part in the same fire group as it.
+    GroupPart,
     /// Lay the connecting tiles of the part under the cursor from the haul (reflectors, amplifiers, a mount if there is none), one undo step.
     AutoFill,
     /// The same for every part of the bot at once.
@@ -107,6 +111,8 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
         KeyCode::KeyN => GarageAction::Pattern,
         KeyCode::KeyM => GarageAction::Aim,
         KeyCode::KeyC => GarageAction::Charge,
+        KeyCode::Digit0 => GarageAction::Group,
+        KeyCode::Digit9 => GarageAction::GroupPart,
         KeyCode::KeyU => GarageAction::AutoFill,
         KeyCode::KeyJ => GarageAction::AutoFillAll,
         KeyCode::KeyG => GarageAction::Rebuild,
@@ -531,10 +537,14 @@ impl Session {
                 }
             }
             GarageAction::Drone => self.toggle_drone(target),
-            GarageAction::Pattern | GarageAction::Aim | GarageAction::Charge => {
+            GarageAction::Pattern | GarageAction::Aim | GarageAction::Charge | GarageAction::Group | GarageAction::GroupPart => {
                 let Some(t) = target else { return self.say("point at a weapon mount") };
                 let (slot, h) = hex(t);
-                let r = if a == GarageAction::Charge {
+                let r = if a == GarageAction::Group {
+                    self.editor.cycle_group(slot, h).map(|g| format!("fire group {} (fire button {})", g + 1, g + 1))
+                } else if a == GarageAction::GroupPart {
+                    self.editor.group_part_like(slot, h).map(|n| format!("{} other mount{} moved into this fire group", n, if n == 1 { "" } else { "s" }))
+                } else if a == GarageAction::Charge {
                     self.editor.cycle_charge(slot, h).map(|c| if c == 1 { "charge off: it fires every volley".to_string() } else { format!("charge {c}x: it banks {c} volleys and fires one blast") })
                 } else if a == GarageAction::Pattern {
                     self.editor.cycle_pattern(slot, h).map(|p| format!("firing pattern: {}", pixbots_sim::FirePattern::from_index(p as usize).name().to_lowercase()))
@@ -798,6 +808,7 @@ impl Session {
                 "B OPEN OR CLOSE A DRONE BAY FIELD".into(),
                 "U AUTO-FILL THIS PART  J AUTO-FILL ALL".into(),
                 "N MOUNT PATTERN (MYTHIC)  M AIM OFFSET  C CHARGE".into(),
+                "0 FIRE GROUP FOR A MOUNT  9 WHOLE PART LIKE IT".into(),
                 "G REBUILD ROUTES  H REBUILD ALL".into(),
                 ", . STEP THE ENERGY  / BACK TO ALL".into(),
             ],
@@ -857,6 +868,7 @@ impl Session {
                 cfg.push(format!("PATTERN {}", pixbots_sim::FirePattern::from_index(tile.pattern as usize).name()));
             }
             cfg.push(format!("AIM +{} DEG", tile.aim as u32 * 60));
+            cfg.push(format!("FIRE GROUP {}  0 STEPS IT  9 SETS THE PART", tile.group as u32 + 1));
             cfg.push(match self.editor.build.part(t.0).map(|p| pixbots_build::shots::effective_charge(p, tile)) {
                 Some(c) if c > 1 => format!("CHARGE {c}X"),
                 _ => "CHARGE OFF  C NEEDS AN ACCUMULATOR".to_string(),
@@ -1036,6 +1048,8 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
             "pattern" => Step::Act(GarageAction::Pattern, Some(target(1)?)),
             "aim" => Step::Act(GarageAction::Aim, Some(target(1)?)),
             "charge" => Step::Act(GarageAction::Charge, Some(target(1)?)),
+            "group" => Step::Act(GarageAction::Group, Some(target(1)?)),
+            "grouppart" => Step::Act(GarageAction::GroupPart, Some(target(1)?)),
             "autofill" => Step::Act(GarageAction::AutoFill, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
             "autofillall" => Step::Act(GarageAction::AutoFillAll, None),
             "rebuild" => Step::Act(GarageAction::Rebuild, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
