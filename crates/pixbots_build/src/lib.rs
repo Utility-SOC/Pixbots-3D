@@ -16,6 +16,7 @@ pub mod paint;
 pub mod frank;
 pub mod guards;
 pub mod heal;
+pub mod jammer;
 pub mod load;
 pub mod magnet;
 pub mod mesh;
