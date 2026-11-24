@@ -62,6 +62,10 @@ pub enum GarageAction {
     SellUpTo(u8),
     /// Spend scrap to raise the tile under the cursor one level.
     Upgrade,
+    /// Lift every loose tile off the part into the haul (the chassis' own plumbing stays), one undo step.
+    ClearGrid,
+    /// Spend scrap on the part's tiles that carry the most energy, a level each round, until the scrap or the levels run out.
+    AutoUpgrade,
     /// The scrap readout button: says how much scrap there is and what it buys.
     ShowScrap,
     /// Switch between the flat 2D garage screen (the default) and the plates laid out in the world.
@@ -531,6 +535,60 @@ impl Session {
                     self.say(format!("sold {n} tile{} for {gained} scrap ({} in all)", if n == 1 { "" } else { "s" }, haul.scrap));
                 }
             }
+            GarageAction::ClearGrid => {
+                let slot = target.map(|t| t.0).unwrap_or(self.tab);
+                let Some(part) = self.editor.build.part(slot) else { return self.say("no such part") };
+                let (kept, lifted): (Vec<_>, Vec<_>) = part.tiles.iter().cloned().partition(|t| t.is_fixed);
+                if lifted.is_empty() {
+                    return self.say("nothing loose to lift");
+                }
+                match self.editor.set_tiles(slot, kept) {
+                    Ok(()) => {
+                        let n = lifted.len();
+                        for t in lifted {
+                            haul.give(LootTile::new(&t.tile_type, t.rarity));
+                        }
+                        self.edited();
+                        self.say(format!("{n} tile{} back in the haul", if n == 1 { "" } else { "s" }));
+                    }
+                    Err(e) => self.say(e.say()),
+                }
+            }
+            GarageAction::AutoUpgrade => {
+                let slot = target.map(|t| t.0).unwrap_or(self.tab);
+                let flow = self.editor.flow();
+                let Some(part) = self.editor.build.part(slot) else { return self.say("no such part") };
+                let mut cands: Vec<(HexCoord, u8, u8, f64)> = part.tiles.iter().filter_map(|t| flow.part(slot).and_then(|pf| pf.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r))).filter(|c| c.energy > 0.0).map(|c| (t.coord, t.rarity, t.level.max(1), c.energy))).collect();
+                cands.sort_by(|a, b| b.3.partial_cmp(&a.3).unwrap_or(std::cmp::Ordering::Equal));
+                let (mut left, mut plan) = (haul.scrap, Vec::new());
+                loop {
+                    let mut any = false;
+                    for c in cands.iter_mut() {
+                        let cost = pixbots_sim::upgrade_cost(c.1, c.2);
+                        if c.2 < pixbots_sim::MAX_TILE_LEVEL && left >= cost && plan.len() < 200 {
+                            left -= cost;
+                            c.2 += 1;
+                            plan.push(c.0);
+                            any = true;
+                        }
+                    }
+                    if !any {
+                        break;
+                    }
+                }
+                if plan.is_empty() {
+                    return self.say(if cands.is_empty() { "no tile on this part carries energy".to_string() } else { format!("not enough scrap ({} in the haul)", haul.scrap) });
+                }
+                match self.editor.upgrade_batch(slot, &plan, pixbots_sim::MAX_TILE_LEVEL) {
+                    Ok(n) => {
+                        let spent = haul.scrap - left;
+                        haul.scrap = left;
+                        self.edited();
+                        self.say(format!("{n} upgrade{} for {spent} scrap ({left} left)", if n == 1 { "" } else { "s" }));
+                    }
+                    Err(e) => self.say(e.say()),
+                }
+            }
             GarageAction::ShowScrap => self.say(format!("{} scrap: sell tiles for it (common 10, uncommon 25, rare 75, legendary 250, mythic 1000), spend it on tile upgrades (twice a tile's value per level)", haul.scrap)),
             GarageAction::Upgrade => {
                 let Some(t) = target else { return self.say("point at a tile") };
@@ -915,6 +973,8 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
         out.push(match w[0] {
             "grant" => Step::Grant(name(1)?, num(2)? as u8, if w.len() > 3 { num(3)? as u32 } else { 1 }),
             "scrap" => Step::Scrap(num(1)? as u32),
+            "cleargrid" => Step::Act(GarageAction::ClearGrid, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
+            "autoupgrade" => Step::Act(GarageAction::AutoUpgrade, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
             "sell" => Step::Act(GarageAction::SellUpTo(num(1)? as u8), None),
             "upgrade" => Step::Act(GarageAction::Upgrade, Some(target(1)?)),
             "select" => Step::Select(name(1)?, num(2)? as u8),
@@ -1017,6 +1077,33 @@ mod tests {
         s.apply(GarageAction::Upgrade, at(0), &mut h);
         let now = s.editor.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord.q == 0 && t.coord.r == 0).unwrap().level;
         assert_eq!((h.scrap, now), (5, level.max(1) + 1), "scrap spent and the level went up");
+    }
+
+    #[test]
+    fn clear_grid_lifts_loose_tiles_in_one_undo_step_and_auto_upgrade_spends_scrap_on_the_busiest_tiles() {
+        let (mut s, mut h) = stocked();
+        s.select(&h, "Amplifier", 1);
+        s.apply(GarageAction::Place, at(2), &mut h);
+        s.select(&h, "Weapon Mount", 0);
+        s.apply(GarageAction::Place, at(3), &mut h);
+        let placed = h.tile_total();
+        let loose = s.editor.build.part(BodySlot::Torso).unwrap().tiles.iter().filter(|t| !t.is_fixed).count() as u32;
+        assert!(loose >= 2);
+        s.apply(GarageAction::ClearGrid, None, &mut h);
+        assert_eq!(h.tile_total(), placed + loose, "every loose tile is back in the haul");
+        assert!(s.editor.build.part(BodySlot::Torso).unwrap().tiles.iter().all(|t| t.is_fixed), "only the chassis' own tiles are left");
+        s.apply(GarageAction::Undo, None, &mut h);
+        assert_eq!(h.tile_total(), placed, "one undo puts them all back");
+        h.scrap = 100_000;
+        let before: u32 = s.editor.build.part(BodySlot::Torso).unwrap().tiles.iter().map(|t| t.level.max(1) as u32).sum();
+        s.apply(GarageAction::AutoUpgrade, None, &mut h);
+        let after: u32 = s.editor.build.part(BodySlot::Torso).unwrap().tiles.iter().map(|t| t.level.max(1) as u32).sum();
+        assert!(after > before && h.scrap < 100_000, "levels went up ({before} -> {after}) and scrap was spent ({})", h.scrap);
+        h.scrap = 0;
+        let lv = after;
+        s.apply(GarageAction::AutoUpgrade, None, &mut h);
+        let again: u32 = s.editor.build.part(BodySlot::Torso).unwrap().tiles.iter().map(|t| t.level.max(1) as u32).sum();
+        assert_eq!(again, lv, "no scrap, no upgrades");
     }
 
     #[test]
