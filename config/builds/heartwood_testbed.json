@@ -470,6 +470,7 @@
         {
           "body_slot": 2,
           "category": 5,
+          "fire_groups": 17,
           "is_fixed": false,
           "level": 1,
           "q": -3,
@@ -480,6 +481,7 @@
         {
           "body_slot": 2,
           "category": 5,
+          "fire_groups": 17,
           "is_fixed": false,
           "level": 1,
           "q": -1,
@@ -770,7 +772,7 @@
         {
           "body_slot": 3,
           "category": 5,
-          "fire_group": 1,
+          "fire_groups": 18,
           "is_fixed": false,
           "level": 1,
           "q": 3,
@@ -781,7 +783,7 @@
         {
           "body_slot": 3,
           "category": 5,
-          "fire_group": 1,
+          "fire_groups": 18,
           "is_fixed": false,
           "level": 1,
           "q": 2,
@@ -1365,7 +1367,7 @@
         {
           "body_slot": 7,
           "category": 5,
-          "fire_group": 2,
+          "fire_groups": 20,
           "is_fixed": false,
           "level": 1,
           "q": 3,
@@ -1397,7 +1399,7 @@
         {
           "body_slot": 7,
           "category": 5,
-          "fire_group": 2,
+          "fire_groups": 20,
           "is_fixed": false,
           "level": 1,
           "q": -3,
@@ -1429,7 +1431,7 @@
         {
           "body_slot": 7,
           "category": 5,
-          "fire_group": 3,
+          "fire_groups": 24,
           "is_fixed": false,
           "level": 1,
           "q": 0,
@@ -1461,7 +1463,7 @@
         {
           "body_slot": 7,
           "category": 5,
-          "fire_group": 3,
+          "fire_groups": 24,
           "is_fixed": false,
           "level": 1,
           "q": 0,
