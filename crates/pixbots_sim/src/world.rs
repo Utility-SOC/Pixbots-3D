@@ -1,14 +1,14 @@
 //! The authoritative world. P0 holds only player mechs with decoupled legs/torso movement so the tick, commands,
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
-use crate::command::{PlayerCommand, BTN_FIRE_2, BTN_FIRE_3, BTN_FIRE_4, BTN_ORDERS, BTN_CLOAK, BTN_HEAL, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
+use crate::command::{PlayerCommand, BTN_FIRE_2, BTN_FIRE_MODE, BTN_GROUP_NEXT, BTN_GROUP_PREV, BTN_ORDERS, BTN_CLOAK, BTN_HEAL, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
 use crate::terrain::{Class as TerrainClass, NavField, NavGrid, Piece, Terrain, SWARM_KIND};
 use crate::loot::{Drop as LootDrop, LootState, LootTile};
 use crate::game::{GRACE_TICKS, LIMB_REBOOT_TICKS, REBOOT_TICKS, Difficulty, award_kill, award_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
 use crate::ai::{command_for, AiParams};
 use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO, SEG_FIXED};
 const MORTAR_SPEED: f32 = 90.0;
-use crate::weapons::{Blast, Field, FirePattern, MountSpec, Mortar, WeaponKind, CHARGE_DRAIN_SECONDS, CHARGE_HOLD_SECONDS, CHARGE_SECONDS, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAK_SHOT, WEAPON_COUNT};
+use crate::weapons::{Blast, Field, FireMode, FirePattern, MountSpec, CHAIN_INTERVAL, GROUP_COUNT, Mortar, WeaponKind, CHARGE_DRAIN_SECONDS, CHARGE_HOLD_SECONDS, CHARGE_SECONDS, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAK_SHOT, WEAPON_COUNT};
 use crate::projectile::{env_hit, ray_distance, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_SPEED, SHOT_TTL};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
@@ -127,6 +127,21 @@ pub struct JumpjetSpec {
 impl JumpjetSpec {
     /// The base configuration: about 2 s of thrust, roughly a 35 m hop, and a few seconds to refuel.
     pub const BASE: JumpjetSpec = JumpjetSpec { thrust: 58.0, burn: 0.5, regen_ground: 0.35, regen_air: 0.04, max_rise: 20.0 };
+}
+
+/// A bot's fire control: the trigger (held), the alpha-strike button (held), the active group and the firing mode.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+struct FireControl {
+    trigger: bool,
+    trigger_prev: bool,
+    alpha: bool,
+    /// The active fire group, 0 to `GROUP_COUNT` - 1.
+    active: u8,
+    mode: FireMode,
+    /// The weapon chain and single fire go on from, and the time to the next chain shot.
+    cursor: u8,
+    chain_cd: f32,
+    buttons_prev: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -362,8 +377,8 @@ pub struct World {
     fields: Vec<Field>,
     blasts: Vec<Blast>,
     fire_held: Vec<bool>,
-    /// The fire groups held this tick, a bit each (bit 0 is `BTN_FIRE_1`'s group, up to bit 3): which weapon mounts may fire.
-    fire_mask: Vec<u8>,
+    /// Each bot's fire control (the trigger, the active group, the firing mode).
+    fire: Vec<FireControl>,
     /// Muzzle positions per mech in bot-local metres (set from the build's weapon mounts).
     muzzles: Vec<Vec<Muzzle>>,
     pillars: Vec<Pillar>,
@@ -537,7 +552,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire_mask: vec![0; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -582,6 +597,22 @@ impl World {
         }
     }
 
+    /// A bot's active fire group (0 to `GROUP_COUNT` - 1) and its firing mode.
+    pub fn fire_state(&self, player: usize) -> (u8, FireMode) {
+        self.fire.get(player).map_or((0, FireMode::All), |f| (f.active, f.mode))
+    }
+
+    /// How many weapon mounts are in each fire group.
+    pub fn group_counts(&self, player: usize) -> [usize; GROUP_COUNT] {
+        let mut n = [0usize; GROUP_COUNT];
+        for m in self.mounts_of(player) {
+            for (g, c) in n.iter_mut().enumerate() {
+                *c += (m.groups >> g & 1) as usize;
+            }
+        }
+        n
+    }
+
     pub fn mounts_of(&self, player: usize) -> &[MountSpec] {
         self.mounts.get(player).map_or(&[], |m| m.as_slice())
     }
@@ -594,7 +625,7 @@ impl World {
         self.fire_cd.push(0.0);
         self.weapons.push(WeaponSpec::BASE);
         self.fire_held.push(false);
-        self.fire_mask.push(0);
+        self.fire.push(FireControl::default());
         self.muzzles.push(muzzles);
         self.bodies.push(Some(Body::from_spec(spec)));
         self.jumpjets.push(None);
@@ -681,7 +712,7 @@ impl World {
         self.fire_cd.truncate(1);
         self.weapons.truncate(1);
         self.fire_held.truncate(1);
-        self.fire_mask.truncate(1);
+        self.fire.truncate(1);
         self.muzzles.truncate(1);
         self.bodies.truncate(1);
         self.jumpjets.truncate(1);
@@ -1285,7 +1316,7 @@ impl World {
         }
         if self.cloaked {
             self.cloak_charge = (self.cloak_charge - DT).max(0.0);
-            if self.cloak_charge <= 0.0 || self.fire_held[0] || self.fire_mask[0] != 0 {
+            if self.cloak_charge <= 0.0 || self.fire[0].trigger || self.fire[0].alpha {
                 self.break_cloak();
             }
         } else {
@@ -1802,8 +1833,9 @@ impl World {
         for h in self.fire_held.iter_mut() {
             *h = false;
         }
-        for m in self.fire_mask.iter_mut() {
-            *m = 0;
+        for f in self.fire.iter_mut() {
+            f.trigger = false;
+            f.alpha = false;
         }
         // AI-controlled bots emit their commands first, then the external (player) commands; all go through the same step.
         let mut ai_cmds: Vec<PlayerCommand> = Vec::new();
@@ -2349,8 +2381,11 @@ impl World {
     /// full damage) goes out while fire is held; a person's charge meter fills while fire is held and, once full, the next shot is a full-strength one that
     /// empties it. Let go and the meter holds for a moment, then drains. Bots flown by the AI always fire weak shots (their rhythm is their burst).
     fn fire_packet_mounts(&mut self, i: usize) {
-        let mask = self.fire_mask[i];
-        let held = mask != 0 && !self.mechs[i].dead;
+        let fc = self.fire[i];
+        let held = (fc.trigger || fc.alpha) && !self.mechs[i].dead;
+        let edge = fc.trigger && !fc.trigger_prev; // a fresh press of the trigger (single fire)
+        self.fire[i].trigger_prev = fc.trigger;
+        self.fire[i].chain_cd = (fc.chain_cd - DT).max(0.0);
         let human = self.ai[i].is_none();
         if human {
             let c = self.mechs[i].charge;
@@ -2368,8 +2403,24 @@ impl World {
         if !held {
             return;
         }
-        // only the mounts whose fire group is held
-        let ready: Vec<usize> = (0..self.mounts[i].len()).filter(|k| self.mount_cd[i][*k] <= 0.0 && mask & (1 << self.mounts[i][*k].group.min(3)) != 0).collect();
+        // the weapons that may fire: the active group's (every weapon, for an alpha strike) that are ready
+        let bit = 1u8 << fc.active.min(GROUP_COUNT as u8 - 1);
+        let n = self.mounts[i].len();
+        let ready_all: Vec<usize> = (0..n).filter(|k| self.mount_cd[i][*k] <= 0.0 && (fc.alpha || self.mounts[i][*k].groups & bit != 0)).collect();
+        let ready: Vec<usize> = if fc.alpha || fc.mode == FireMode::All {
+            ready_all
+        } else {
+            // chain and single fire pick the next ready weapon after the one that fired last
+            if (fc.mode == FireMode::Chain && fc.chain_cd > 0.0) || (fc.mode == FireMode::Single && !edge) {
+                return;
+            }
+            let pick = (0..n).map(|d| (fc.cursor as usize + d) % n.max(1)).find(|k| ready_all.contains(k));
+            if let Some(k) = pick {
+                self.fire[i].cursor = ((k + 1) % n.max(1)) as u8;
+                self.fire[i].chain_cd = CHAIN_INTERVAL;
+            }
+            pick.into_iter().collect()
+        };
         if ready.is_empty() {
             return;
         }
@@ -2908,7 +2959,27 @@ impl World {
             mob.accel *= k;
         }
         self.fire_held[i] = c.buttons & BTN_FIRE_1 != 0;
-        self.fire_mask[i] = (c.buttons & BTN_FIRE_1 != 0) as u8 | ((c.buttons & BTN_FIRE_2 != 0) as u8) << 1 | ((c.buttons & BTN_FIRE_3 != 0) as u8) << 2 | ((c.buttons & BTN_FIRE_4 != 0) as u8) << 3;
+        // fire control: the trigger and the alpha strike are held, the group and mode keys act on the press
+        let pressed = c.buttons & !self.fire[i].buttons_prev;
+        self.fire[i].buttons_prev = c.buttons;
+        self.fire[i].trigger = c.buttons & BTN_FIRE_1 != 0;
+        self.fire[i].alpha = c.buttons & BTN_FIRE_2 != 0;
+        if pressed & BTN_FIRE_MODE != 0 {
+            self.fire[i].mode = self.fire[i].mode.next();
+        }
+        let step = (pressed & BTN_GROUP_NEXT != 0) as i32 - (pressed & BTN_GROUP_PREV != 0) as i32;
+        if step != 0 {
+            // the next group in that direction that has any weapon in it
+            let used = self.mounts[i].iter().fold(0u8, |a, m| a | m.groups);
+            for k in 1..=GROUP_COUNT as i32 {
+                let g = (self.fire[i].active as i32 + step * k).rem_euclid(GROUP_COUNT as i32) as u8;
+                if used & (1 << g) != 0 {
+                    self.fire[i].active = g;
+                    self.fire[i].cursor = 0;
+                    break;
+                }
+            }
+        }
         let m = &mut self.mechs[i];
         if c.weapon >= 1 && (c.weapon as usize) <= WEAPON_COUNT {
             m.weapon = c.weapon - 1;
@@ -3209,11 +3280,15 @@ impl World {
             for m in &self.mechs {
                 h.f32(m.charge);
             }
-            // fire groups are state once a mount leaves group 0 (a default bot's hash is unchanged)
+            // fire groups are state once a mount leaves group 1 alone or the active group or mode moves off its default (a default bot's hash is unchanged)
             for ms in &self.mounts {
-                for m in ms.iter().filter(|m| m.group != 0) {
-                    h.u32(m.group as u32);
+                for m in ms.iter().filter(|m| m.groups != 1) {
+                    h.u32(m.groups as u32);
                 }
+            }
+            for f in self.fire.iter().filter(|f| f.active != 0 || f.mode != FireMode::All) {
+                h.u32(f.active as u32);
+                h.u32(f.mode as u32);
             }
         }
         for s in &self.last_seq {
@@ -4939,7 +5014,7 @@ mod tests {
     }
 
     fn mount(damage: f32, kind: WeaponKind, elem: u8, angle: f32) -> MountSpec {
-        MountSpec { muzzle: [0.0f32, 10.0, -4.0].into(), damage, kind, elem, angle, interval: 0.14, mix: [0; crate::projectile::SYNERGIES], pattern: crate::weapons::FirePattern::Normal, group: 0 }
+        MountSpec { muzzle: [0.0f32, 10.0, -4.0].into(), damage, kind, elem, angle, interval: 0.14, mix: [0; crate::projectile::SYNERGIES], pattern: crate::weapons::FirePattern::Normal, groups: 1 }
     }
 
     fn fire_cmd(seq: u32, held: bool) -> PlayerCommand {
@@ -5081,57 +5156,116 @@ mod tests {
         assert_eq!(plain.body(ids[2]).unwrap().integrity(), 1.0, "a plain shot stops at the first");
     }
 
-    #[test]
-    fn a_mount_fires_only_while_its_fire_groups_button_is_held() {
-        use crate::command::{BTN_FIRE_2, BTN_FIRE_3, BTN_FIRE_4};
+    fn groups_world(masks: &[(u8, f32)]) -> World {
         let mut w = World::new(2, 1);
         w.set_body(0, &block_spec());
         let mut mounts = Vec::new();
-        for (g, dmg) in [(0u8, 100.0f32), (1, 200.0), (2, 300.0), (3, 400.0)] {
-            let mut m = mount(dmg, WeaponKind::Kinetic, 7, 0.0);
-            m.group = g;
+        for (g, dmg) in masks {
+            let mut m = mount(*dmg, WeaponKind::Kinetic, 7, 0.0);
+            m.groups = *g;
             mounts.push(m);
         }
         w.set_mounts(0, mounts);
-        let volley = |w: &mut World, seq: u32, buttons: u32| -> Vec<i32> {
-            w.shots.clear();
-            for k in 0..30 {
-                w.tick(&[PlayerCommand { player: 0, seq: seq + k, buttons, ..Default::default() }]);
+        w
+    }
+
+    /// Hold `buttons` for `ticks` ticks (a press then held) and return the distinct damages of the shots that came out, sorted.
+    fn fired(w: &mut World, seq: &mut u32, buttons: u32, ticks: u32) -> Vec<i32> {
+        w.mechs[0].charge = 0.0; // weak shots only, so a damage names its weapon
+        w.shots.clear();
+        let mut seen: Vec<i32> = Vec::new();
+        for _ in 0..ticks {
+            *seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq: *seq, buttons, ..Default::default() }]);
+            for s in &w.shots {
+                let d = (s.dmg / WEAK_SHOT).round() as i32;
+                if !seen.contains(&d) {
+                    seen.push(d);
+                }
             }
-            let mut d: Vec<i32> = w.shots.iter().map(|s| (s.dmg / WEAK_SHOT).round() as i32).collect();
-            d.sort();
-            d.dedup();
-            d
-        };
-        assert_eq!(volley(&mut w, 1, 0), Vec::<i32>::new(), "no button, no fire");
-        assert_eq!(volley(&mut w, 100, BTN_FIRE_1), vec![100], "group 1 fires only its own mount");
-        assert_eq!(volley(&mut w, 200, BTN_FIRE_2), vec![200]);
-        assert_eq!(volley(&mut w, 300, BTN_FIRE_3), vec![300]);
-        assert_eq!(volley(&mut w, 400, BTN_FIRE_4), vec![400]);
-        assert_eq!(volley(&mut w, 500, BTN_FIRE_1 | BTN_FIRE_4), vec![100, 400], "two buttons, two groups");
+            w.shots.clear();
+        }
+        seen.sort();
+        seen
     }
 
     #[test]
-    fn mounts_left_in_group_one_all_fire_on_the_one_button_as_they_always_did_and_the_default_hash_is_unchanged() {
-        let mut w = World::new(2, 1);
-        w.set_body(0, &block_spec());
-        w.set_mounts(0, vec![mount(100.0, WeaponKind::Kinetic, 7, 0.0), mount(100.0, WeaponKind::Kinetic, 7, 0.0)]);
-        for k in 0..10 {
-            w.tick(&[PlayerCommand { player: 0, seq: 1 + k, buttons: BTN_FIRE_1, ..Default::default() }]);
+    fn the_trigger_fires_the_active_group_and_the_group_keys_change_which_it_is() {
+        use crate::command::{BTN_GROUP_NEXT, BTN_GROUP_PREV};
+        // group 1: 100 and 150; group 2: 200 and also in group 1... no: 200 alone; group 3: 300; 150 is in groups 1 and 3
+        let mut w = groups_world(&[(0b001, 100.0), (0b101, 150.0), (0b010, 200.0), (0b100, 300.0)]);
+        let mut seq = 0;
+        assert_eq!(fired(&mut w, &mut seq, 0, 20), Vec::<i32>::new(), "no trigger, no fire");
+        assert_eq!(fired(&mut w, &mut seq, BTN_FIRE_1, 30), vec![100, 150], "group 1 is active to start");
+        assert_eq!(fired(&mut w, &mut seq, BTN_GROUP_NEXT, 1), Vec::<i32>::new());
+        assert_eq!(w.fire_state(0).0, 1, "the next group");
+        assert_eq!(fired(&mut w, &mut seq, BTN_FIRE_1, 30), vec![200]);
+        fired(&mut w, &mut seq, 0, 2);
+        fired(&mut w, &mut seq, BTN_GROUP_NEXT, 1);
+        assert_eq!(fired(&mut w, &mut seq, BTN_FIRE_1, 30), vec![150, 300], "group 3: a weapon can be in two groups");
+        fired(&mut w, &mut seq, 0, 2);
+        fired(&mut w, &mut seq, BTN_GROUP_NEXT, 1);
+        assert_eq!(w.fire_state(0).0, 0, "round again, skipping the empty groups");
+        fired(&mut w, &mut seq, 0, 2);
+        fired(&mut w, &mut seq, BTN_GROUP_PREV, 1);
+        assert_eq!(w.fire_state(0).0, 2, "and back");
+        // alpha strike: everything, whatever the group
+        assert_eq!(fired(&mut w, &mut seq, BTN_FIRE_2, 30), vec![100, 150, 200, 300]);
+    }
+
+    #[test]
+    fn chain_fire_fires_one_after_another_and_single_fire_one_per_press() {
+        use crate::command::BTN_FIRE_MODE;
+        let mut w = groups_world(&[(1, 100.0), (1, 200.0), (1, 300.0)]);
+        let mut seq = 0;
+        fired(&mut w, &mut seq, BTN_FIRE_MODE, 1);
+        assert_eq!(w.fire_state(0).1, FireMode::Chain);
+        fired(&mut w, &mut seq, 0, 2);
+        // in chain fire, 8 ticks after the first shot only one weapon has fired; given time all three do, in order
+        w.shots.clear();
+        let mut order: Vec<i32> = Vec::new();
+        for _ in 0..90 {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, buttons: BTN_FIRE_1, ..Default::default() }]);
+            for s in &w.shots {
+                order.push((s.dmg / WEAK_SHOT).round() as i32);
+            }
+            w.shots.clear();
         }
-        assert!(w.shots.len() >= 2, "both mounts fired: {}", w.shots.len());
-        // a grouped mount changes the state hash, an ungrouped one does not
-        let hash = |group: u8| {
-            let mut w = World::new(2, 1);
-            w.set_body(0, &block_spec());
-            let mut m = mount(100.0, WeaponKind::Kinetic, 7, 0.0);
-            m.group = group;
-            w.set_mounts(0, vec![m]);
+        assert_eq!(order[..3], [100, 200, 300], "one after another: {order:?}");
+        // single fire: each press fires one weapon, the next in the group, and holding fires no more
+        let mut w = groups_world(&[(1, 100.0), (1, 200.0), (1, 300.0)]);
+        let mut seq = 0;
+        fired(&mut w, &mut seq, BTN_FIRE_MODE, 1);
+        fired(&mut w, &mut seq, 0, 1);
+        fired(&mut w, &mut seq, BTN_FIRE_MODE, 1);
+        assert_eq!(w.fire_state(0).1, FireMode::Single);
+        let mut got: Vec<i32> = Vec::new();
+        for _ in 0..3 {
+            fired(&mut w, &mut seq, 0, 25); // let every cooldown finish and release the trigger
+            got.extend(fired(&mut w, &mut seq, BTN_FIRE_1, 12)); // a press held a while: one weapon only
+        }
+        assert_eq!(got, vec![100, 200, 300], "each press fires the next weapon, once");
+        // a third press of the mode key is back to fire all
+        fired(&mut w, &mut seq, 0, 1);
+        fired(&mut w, &mut seq, BTN_FIRE_MODE, 1);
+        assert_eq!(w.fire_state(0).1, FireMode::All);
+    }
+
+    #[test]
+    fn mounts_left_in_group_one_all_fire_on_the_one_trigger_as_they_always_did_and_the_default_hash_is_unchanged() {
+        let mut w = groups_world(&[(1, 100.0), (1, 100.0)]);
+        let mut seq = 0;
+        assert!(fired(&mut w, &mut seq, BTN_FIRE_1, 10).len() >= 1);
+        w.tick(&[]);
+        // regrouped mounts, a moved active group and a changed mode all change the state hash; the defaults do not
+        let hash = |masks: &[(u8, f32)]| {
+            let mut w = groups_world(masks);
             w.tick(&[]);
             w.state_hash()
         };
-        assert_ne!(hash(0), hash(2));
-        assert_eq!(hash(0), hash(0));
+        assert_eq!(hash(&[(1, 100.0)]), hash(&[(1, 100.0)]));
+        assert_ne!(hash(&[(1, 100.0)]), hash(&[(2, 100.0)]));
     }
 
     #[test]

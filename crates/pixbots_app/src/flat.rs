@@ -59,6 +59,23 @@ pub struct Flat {
     pub codex: bool,
     /// The parts browser is open: a title, a hint, and a row for each part that fits the slot.
     pub parts: Option<PartsView>,
+    /// The fire groups panel is open.
+    pub groups: Option<GroupsView>,
+}
+
+/// The fire groups panel: the weapons to drag from, and a box per group to drop them in.
+#[derive(Clone, Debug, Default)]
+pub struct GroupsView {
+    pub weapons: Vec<FlatBtn>,
+    pub boxes: Vec<GroupBox>,
+}
+
+#[derive(Clone, Debug)]
+pub struct GroupBox {
+    pub rect: [f32; 4],
+    pub title: String,
+    pub hover: bool,
+    pub members: Vec<FlatBtn>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -85,6 +102,8 @@ pub struct Ui {
     pub codex: bool,
     /// The parts browser: (title, row labels, note) for the selected slot.
     pub parts: Option<(String, Vec<String>, String)>,
+    /// The fire groups panel: each weapon's label and its groups, when open.
+    pub groups: Option<Vec<(String, u8)>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -107,6 +126,13 @@ pub enum Hit {
     PartRow(usize),
     /// Any click outside the rows closes the browser.
     PartsClose,
+    /// A weapon in the fire groups panel's list (drag it to a group).
+    GroupWeapon(usize),
+    /// A group box (drop a weapon on it).
+    GroupBox(u8),
+    /// A weapon listed in a group (click to take it out): (group, weapon).
+    GroupMember(u8, usize),
+    GroupsClose,
 }
 
 #[derive(Clone, Debug)]
@@ -315,7 +341,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
 
     // the action bar
     let (sell0, sell1, sell2, scrap) = ("SELL <=COMMON".to_string(), "SELL <=UNCOMMON".to_string(), "SELL <=RARE".to_string(), format!("SCRAP {}", haul.scrap));
-    let acts: [(&str, GarageAction, bool); 22] = [
+    let acts: [(&str, GarageAction, bool); 23] = [
         ("ENERGY FLOW", GarageAction::Flow, s.show_flow),
         ("AUTO-FILL", GarageAction::AutoFill, false),
         ("FILL ALL", GarageAction::AutoFillAll, false),
@@ -331,6 +357,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         ("PATHS", GarageAction::TogglePaths, s.show_paths),
         ("CODEX", GarageAction::Codex, ui.codex),
         ("PARTS", GarageAction::Parts, ui.parts.is_some()),
+        ("FIRE GROUPS", GarageAction::Groups, ui.groups.is_some()),
         ("TEST RANGE", GarageAction::TestRange, false),
         ("CLEAR GRID", GarageAction::ClearGrid, false),
         ("AUTO-UPGRADE", GarageAction::AutoUpgrade, false),
@@ -397,6 +424,38 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
             hits.push(Area { rect, hit: Hit::PartRow(k), round: false });
         }
         flat.parts = Some(view);
+    }
+    if let Some(list) = &ui.groups {
+        let [rx, ry, rw, rh] = flat.region;
+        hits.push(Area { rect: [0.0, 0.0, w, h], hit: Hit::GroupsClose, round: false });
+        let mut view = GroupsView::default();
+        // the weapons down the left, one row each
+        let lw = (rw * 0.28).clamp(150.0, 260.0);
+        for (k, (label, _)) in list.iter().enumerate() {
+            let rect = [rx + 20.0, ry + 80.0 + k as f32 * 28.0, lw, 24.0];
+            view.weapons.push(FlatBtn { label: label.clone(), rect, on: false, hover: inside(rect, cursor) });
+            hits.push(Area { rect, hit: Hit::GroupWeapon(k), round: false });
+        }
+        // six group boxes in two rows of three on the right
+        let (bx0, bw) = (rx + lw + 44.0, ((rw - lw - 44.0 - 20.0) / 3.0 - 10.0).max(90.0));
+        let bh = ((rh - 80.0 - 150.0) / 2.0 - 10.0).clamp(90.0, 240.0);
+        for g in 0..6u8 {
+            let (col, row) = ((g % 3) as f32, (g / 3) as f32);
+            let rect = [bx0 + col * (bw + 10.0), ry + 80.0 + row * (bh + 10.0), bw, bh];
+            hits.push(Area { rect, hit: Hit::GroupBox(g), round: false });
+            let mut members = Vec::new();
+            for (k, (label, mask)) in list.iter().enumerate().filter(|(_, (_, m))| m >> g & 1 != 0) {
+                let _ = mask;
+                let r = [rect[0] + 6.0, rect[1] + 28.0 + members.len() as f32 * 24.0, bw - 12.0, 21.0];
+                if r[1] + r[3] > rect[1] + rect[3] {
+                    break;
+                }
+                members.push(FlatBtn { label: label.clone(), rect: r, on: false, hover: inside(r, cursor) });
+                hits.push(Area { rect: r, hit: Hit::GroupMember(g, k), round: false });
+            }
+            view.boxes.push(GroupBox { rect, title: format!("GROUP {}", g + 1), hover: inside(rect, cursor), members });
+        }
+        flat.groups = Some(view);
     }
     Layout { flat, hits }
 }
@@ -470,6 +529,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_fire_groups_panel_has_a_row_per_weapon_and_six_boxes_to_drop_them_on() {
+        let (s, h) = session();
+        let list = vec![("LEFT ARM MOUNT 1".to_string(), 0b1u8), ("RIGHT ARM MOUNT 1".to_string(), 0b11u8)];
+        let l = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { groups: Some(list), ..Default::default() });
+        let g = l.flat.groups.as_ref().expect("open");
+        assert_eq!(g.weapons.len(), 2);
+        assert_eq!(g.boxes.len(), 6);
+        let mid = |r: [f32; 4]| [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5];
+        assert_eq!(l.at(mid(g.weapons[1].rect)), Some(Hit::GroupWeapon(1)));
+        assert_eq!(g.boxes[0].members.len(), 2, "both weapons are in group 1");
+        assert_eq!(g.boxes[1].members.len(), 1, "one is in group 2");
+        assert_eq!(l.at(mid(g.boxes[0].members[1].rect)), Some(Hit::GroupMember(0, 1)));
+        assert_eq!(l.at([g.boxes[4].rect[0] + g.boxes[4].rect[2] - 4.0, g.boxes[4].rect[1] + g.boxes[4].rect[3] - 4.0]), Some(Hit::GroupBox(4)));
+        assert_eq!(l.at([20.0, 690.0]), Some(Hit::GroupsClose), "any other click closes it");
     }
 
     #[test]

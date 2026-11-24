@@ -39,6 +39,8 @@ pub enum GarageAction {
     Charge,
     /// Open or close the parts browser (the app handles it).
     Parts,
+    /// Open or close the fire groups panel (the app handles it).
+    Groups,
     /// Step a weapon mount's fire group (1 to 4).
     Group,
     /// Put every weapon mount of this mount's part in the same fire group as it.
@@ -541,9 +543,9 @@ impl Session {
                 let Some(t) = target else { return self.say("point at a weapon mount") };
                 let (slot, h) = hex(t);
                 let r = if a == GarageAction::Group {
-                    self.editor.cycle_group(slot, h).map(|g| format!("fire group {} (fire button {})", g + 1, g + 1))
+                    self.editor.cycle_group(slot, h).map(|g| format!("this weapon is now in fire group {} alone (the FIRE GROUPS button sets several)", g + 1))
                 } else if a == GarageAction::GroupPart {
-                    self.editor.group_part_like(slot, h).map(|n| format!("{} other mount{} moved into this fire group", n, if n == 1 { "" } else { "s" }))
+                    self.editor.group_part_like(slot, h).map(|n| format!("{} other mount{} moved into the same fire groups", n, if n == 1 { "" } else { "s" }))
                 } else if a == GarageAction::Charge {
                     self.editor.cycle_charge(slot, h).map(|c| if c == 1 { "charge off: it fires every volley".to_string() } else { format!("charge {c}x: it banks {c} volleys and fires one blast") })
                 } else if a == GarageAction::Pattern {
@@ -572,7 +574,7 @@ impl Session {
                     self.say(format!("sold {n} tile{} for {gained} scrap ({} in all)", if n == 1 { "" } else { "s" }, haul.scrap));
                 }
             }
-            GarageAction::TestRange | GarageAction::Codex | GarageAction::Parts => {} // the app handles these
+            GarageAction::TestRange | GarageAction::Codex | GarageAction::Parts | GarageAction::Groups => {} // the app handles these
             GarageAction::ClearGrid => {
                 let slot = target.map(|t| t.0).unwrap_or(self.tab);
                 let Some(part) = self.editor.build.part(slot) else { return self.say("no such part") };
@@ -868,7 +870,8 @@ impl Session {
                 cfg.push(format!("PATTERN {}", pixbots_sim::FirePattern::from_index(tile.pattern as usize).name()));
             }
             cfg.push(format!("AIM +{} DEG", tile.aim as u32 * 60));
-            cfg.push(format!("FIRE GROUP {}  0 STEPS IT  9 SETS THE PART", tile.group as u32 + 1));
+            let names: Vec<String> = (0..6).filter(|g| tile.groups >> g & 1 != 0).map(|g| (g + 1).to_string()).collect();
+            cfg.push(format!("FIRE GROUPS {}  0 MOVES IT ON  9 SETS THE PART", names.join(" ")));
             cfg.push(match self.editor.build.part(t.0).map(|p| pixbots_build::shots::effective_charge(p, tile)) {
                 Some(c) if c > 1 => format!("CHARGE {c}X"),
                 _ => "CHARGE OFF  C NEEDS AN ACCUMULATOR".to_string(),
