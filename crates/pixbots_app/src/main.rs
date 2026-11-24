@@ -780,6 +780,7 @@ impl App {
                     w.set_shield(pixbots_build::shield::pool_share(b, &f));
                     w.set_magnet(pixbots_build::magnet::extra_reach(b, &f));
                     w.set_cloak(pixbots_build::cloak::cloak(b, &f).map(|c| c.seconds));
+                    w.set_jammer(pixbots_build::jammer::jammer(b, &f).map(|j| (j.radius, j.strength)));
                 }
                 if packets {
                     let mounts = pixbots_build::shots::mount_specs(b, &chassis, &pixbots_build::simulate_build(b));
@@ -1298,6 +1299,7 @@ impl App {
         self.world.set_shield(pixbots_build::shield::pool_share(&b, &pixbots_build::simulate_build(&b)));
         self.world.set_magnet(pixbots_build::magnet::extra_reach(&b, &pixbots_build::simulate_build(&b)));
         self.world.set_cloak(pixbots_build::cloak::cloak(&b, &pixbots_build::simulate_build(&b)).map(|c| c.seconds));
+        self.world.set_jammer(pixbots_build::jammer::jammer(&b, &pixbots_build::simulate_build(&b)).map(|j| (j.radius, j.strength)));
         if self.args.packets {
             self.world.set_mounts(0, pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)));
         }
