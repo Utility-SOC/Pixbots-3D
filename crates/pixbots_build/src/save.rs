@@ -66,6 +66,9 @@ fn component(p: &Part) -> Value {
                     if t.aim > 0 {
                         o.insert("mythic_aim_direction".into(), json!(t.aim));
                     }
+                    if t.charge > 1 {
+                        o.insert("mythic_frame_multiplier".into(), json!(t.charge));
+                    }
                 }
                 if let Some(l) = &t.loadout {
                     o.insert("drone_loadout".into(), component(l));
