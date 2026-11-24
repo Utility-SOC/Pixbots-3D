@@ -361,6 +361,7 @@ fn sim_bench(players: usize, ticks: u32, wave: bool) {
         world.set_lives_enabled(true);
         world.set_status_enabled(true);
         world.set_vents_enabled(true);
+        world.set_ground_enabled(true);
         world.set_extraction_enabled(true);
         world.set_start_wave(10);
     }
@@ -754,6 +755,7 @@ impl App {
             w.set_extraction_enabled(true);
             w.set_status_enabled(true);
             w.set_vents_enabled(!no_zones);
+            w.set_ground_enabled(!no_zones);
             if let Some(s) = args.vent_in {
                 w.set_vent_delay(s);
             }
