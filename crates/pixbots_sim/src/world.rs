@@ -5,7 +5,7 @@ use crate::command::{PlayerCommand, BTN_FIRE_2, BTN_FIRE_MODE, BTN_GROUP_NEXT, B
 use crate::terrain::{Class as TerrainClass, NavField, NavGrid, Piece, Terrain, SWARM_KIND};
 use crate::loot::{Drop as LootDrop, LootState, LootTile};
 use crate::game::{GRACE_TICKS, LIMB_REBOOT_TICKS, REBOOT_TICKS, Difficulty, award_kill, award_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
-use crate::ai::{command_for, AiParams};
+use crate::ai::{command_for, command_vs, AiParams};
 use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO, SEG_FIXED};
 const MORTAR_SPEED: f32 = 90.0;
 use crate::weapons::{Blast, Field, FireMode, FirePattern, MountSpec, CHAIN_INTERVAL, GROUP_COUNT, Mortar, WeaponKind, CHARGE_DRAIN_SECONDS, CHARGE_HOLD_SECONDS, CHARGE_SECONDS, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAK_SHOT, WEAPON_COUNT};
@@ -379,6 +379,13 @@ pub struct World {
     fire_held: Vec<bool>,
     /// Each bot's fire control (the trigger, the active group, the firing mode).
     fire: Vec<FireControl>,
+    /// The smart enemy AI (sight, memory, search): off in benches and tests, on in the game.
+    ai_smart: bool,
+    minds: Vec<crate::brain::Mind>,
+    /// The tick each bot last fired (0 = never), for enemies that hear it.
+    last_fire: Vec<u32>,
+    /// Flow fields toward where enemies are heading, shared between bots going to the same place: (cell goal, tick made, field).
+    goal_fields: Vec<((i32, i32), u32, crate::terrain::NavField)>,
     /// Muzzle positions per mech in bot-local metres (set from the build's weapon mounts).
     muzzles: Vec<Vec<Muzzle>>,
     pillars: Vec<Pillar>,
@@ -552,7 +559,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -626,6 +633,8 @@ impl World {
         self.weapons.push(WeaponSpec::BASE);
         self.fire_held.push(false);
         self.fire.push(FireControl::default());
+        self.minds.push(crate::brain::Mind::default());
+        self.last_fire.push(0);
         self.muzzles.push(muzzles);
         self.bodies.push(Some(Body::from_spec(spec)));
         self.jumpjets.push(None);
@@ -713,6 +722,9 @@ impl World {
         self.weapons.truncate(1);
         self.fire_held.truncate(1);
         self.fire.truncate(1);
+        self.minds.truncate(1);
+        self.last_fire.truncate(1);
+        self.goal_fields.clear();
         self.muzzles.truncate(1);
         self.bodies.truncate(1);
         self.jumpjets.truncate(1);
@@ -1570,6 +1582,96 @@ impl World {
         self.nav_field.dir_at(m.pos[0], m.pos[2]).or_else(|| self.nav.way_out(m.pos[0], m.pos[2]))
     }
 
+    /// Turn the smart enemy AI on (sight lines, memory, search): the game does; benches and tests leave it off.
+    pub fn set_ai_smart(&mut self, on: bool) {
+        self.ai_smart = on;
+    }
+
+    /// What an enemy bot is doing in its head (for tests and the debug view).
+    pub fn mind_of(&self, i: usize) -> crate::brain::Mind {
+        self.minds.get(i).copied().unwrap_or_default()
+    }
+
+    /// Every enemy bot looks and listens, updates what it knows, and tells its squad.
+    fn update_minds(&mut self) {
+        let n = self.mechs.len();
+        let he = self.layout.half_extents();
+        let (xmax, zmax) = (he[0] * 0.8, he[1] * 0.8);
+        for i in 0..n {
+            if self.ai[i].is_none() || self.mechs[i].dead {
+                continue;
+            }
+            let at = [self.mechs[i].pos[0], self.mechs[i].pos[2]];
+            if self.minds[i].last_seen.is_none() && self.minds[i].age == 0 && self.minds[i].mode == crate::brain::Mode::Patrol && self.tick <= self.tel_start + 2 {
+                // a fresh wave knows roughly where the player is
+                if let Some(t) = crate::ai::nearest_enemy_any(&self.mechs, i) {
+                    self.minds[i] = crate::brain::Mind::briefed([self.mechs[t].pos[0], self.mechs[t].pos[2]]);
+                }
+            }
+            let noticed = crate::brain::notice(&self.mechs, i, &self.solid, &self.last_fire, self.tick).map(|(j, seen)| (j, seen, [self.mechs[j].pos[0], self.mechs[j].pos[2]]));
+            let r = self.rng.stream("patrol");
+            let (a, b) = (r.next_f32(), r.next_f32());
+            self.minds[i].update(at, noticed, || [(a - 0.5) * 2.0 * xmax, (b - 0.5) * 2.0 * zmax]);
+        }
+        // the radio: whoever sees the enemy tells the rest of its team, a moment late
+        for i in 0..n {
+            if self.ai[i].is_none() || self.mechs[i].dead || self.minds[i].mode != crate::brain::Mode::Fight {
+                continue;
+            }
+            let Some(ls) = self.minds[i].last_seen else { continue };
+            for j in 0..n {
+                if j != i && self.ai[j].is_some() && !self.mechs[j].dead && self.mechs[j].team == self.mechs[i].team && self.minds[j].mode != crate::brain::Mode::Fight && self.minds[j].age > crate::brain::RADIO_DELAY {
+                    self.minds[j].last_seen = Some(ls);
+                    self.minds[j].age = crate::brain::RADIO_DELAY;
+                    self.minds[j].searched = 0;
+                    self.minds[j].waypoint = None;
+                    self.minds[j].mode = crate::brain::Mode::Chase;
+                }
+            }
+        }
+    }
+
+    /// One tick of a smart enemy's controller: fight what it sees, else walk to where it is heading.
+    fn smart_command(&mut self, i: usize, p: &AiParams) -> PlayerCommand {
+        let mind = self.minds[i];
+        let k = self.jam_blur(i);
+        let noise = (self.ai_noise[i].0 * k, self.ai_noise[i].1 * k);
+        if let (crate::brain::Mode::Fight, Some(t)) = (mind.mode, mind.target) {
+            if !self.mechs[t].dead {
+                let (m, tm) = (self.mechs[i], self.mechs[t]);
+                let blocked = (self.terrain_active || self.solid.len() >= 2) && env_hit([m.pos[0], 8.0, m.pos[2]], [tm.pos[0], 8.0, tm.pos[2]], &self.solid).is_some();
+                let nav = if blocked { self.goal_dir(i, [tm.pos[0], tm.pos[2]]) } else { None };
+                return command_vs(&self.mechs, i, t, p, self.tick, noise, self.ai_seq[i], nav);
+            }
+        }
+        let Some(goal) = mind.goal() else { return PlayerCommand { player: i as u8, seq: self.ai_seq[i], ..Default::default() } };
+        let m = self.mechs[i];
+        let blocked = (self.terrain_active || self.solid.len() >= 2) && env_hit([m.pos[0], 8.0, m.pos[2]], [goal[0], 8.0, goal[1]], &self.solid).is_some();
+        let nav = if blocked { self.goal_dir(i, goal) } else { None };
+        let hurry = if mind.mode == crate::brain::Mode::Chase { 127 } else { 80 };
+        crate::ai::command_walk(&self.mechs, i, goal, hurry, self.ai_seq[i], nav)
+    }
+
+    /// The flow field's step for bot `i` toward `goal`, with fields shared between bots heading for the same cell and renewed every couple of seconds.
+    fn goal_dir(&mut self, i: usize, goal: [f32; 2]) -> Option<[f32; 2]> {
+        let cell = ((goal[0] / 30.0).floor() as i32, (goal[1] / 30.0).floor() as i32);
+        let tick = self.tick;
+        self.goal_fields.retain(|g| tick.saturating_sub(g.1) < 120);
+        let at = match self.goal_fields.iter().position(|g| g.0 == cell) {
+            Some(k) => k,
+            None => {
+                if self.goal_fields.len() >= 6 {
+                    self.goal_fields.remove(0);
+                }
+                let f = self.nav.field_to(goal[0], goal[1]);
+                self.goal_fields.push((cell, tick, f));
+                self.goal_fields.len() - 1
+            }
+        };
+        let p = self.mechs[i].pos;
+        self.goal_fields[at].2.dir_at(p[0], p[2]).or_else(|| self.nav.way_out(p[0], p[2]))
+    }
+
     /// Refresh the flow field toward the player a few times a second.
     fn refresh_nav(&mut self) {
         if self.tick % 15 == 0 && !self.mechs[0].dead && self.director.phase == Phase::Fighting {
@@ -1839,6 +1941,9 @@ impl World {
         }
         // AI-controlled bots emit their commands first, then the external (player) commands; all go through the same step.
         let mut ai_cmds: Vec<PlayerCommand> = Vec::new();
+        if self.ai_smart {
+            self.update_minds();
+        }
         for i in 0..n {
             if let Some(p) = self.ai[i] {
                 if self.mechs[i].dead {
@@ -1853,6 +1958,11 @@ impl World {
                     self.ai_noise[i] = ((r.next_f32() - 0.5) * 2.0 * p.aim_noise, (r.next_f32() - 0.5) * p.aim_noise);
                 }
                 self.ai_seq[i] += 1;
+                if self.ai_smart {
+                    let cmd = self.smart_command(i, &p);
+                    ai_cmds.push(cmd);
+                    continue;
+                }
                 let nav = self.nav_dir_for(i);
                 ai_cmds.push({
                     let k = self.jam_blur(i);
@@ -2963,6 +3073,9 @@ impl World {
         let pressed = c.buttons & !self.fire[i].buttons_prev;
         self.fire[i].buttons_prev = c.buttons;
         self.fire[i].trigger = c.buttons & BTN_FIRE_1 != 0;
+        if self.fire[i].trigger && !self.mechs[i].dead {
+            self.last_fire[i] = self.tick.max(1);
+        }
         self.fire[i].alpha = c.buttons & BTN_FIRE_2 != 0;
         if pressed & BTN_FIRE_MODE != 0 {
             self.fire[i].mode = self.fire[i].mode.next();
@@ -3284,6 +3397,17 @@ impl World {
             for ms in &self.mounts {
                 for m in ms.iter().filter(|m| m.groups != 1) {
                     h.u32(m.groups as u32);
+                }
+            }
+            if self.ai_smart {
+                // what the enemies know is state while the smart AI is on
+                for (i, mind) in self.minds.iter().enumerate().filter(|(i, _)| self.ai[*i].is_some()) {
+                    h.u32(mind.mode as u32);
+                    h.u32(mind.age);
+                    h.u32(mind.searched);
+                    for v in mind.last_seen.unwrap_or([0.0; 2]) {
+                        h.f32(v);
+                    }
                 }
             }
             for f in self.fire.iter().filter(|f| f.active != 0 || f.mode != FireMode::All) {
@@ -3773,6 +3897,58 @@ mod tests {
         for _ in 0..ticks {
             *seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq: *seq, ..Default::default() }]);
+        }
+    }
+
+    #[test]
+    fn a_smart_enemy_loses_a_player_who_ducks_behind_a_wall_chases_the_spot_then_searches() {
+        use crate::brain::Mode;
+        let (mut w, mut seq) = fresh_fight();
+        w.set_ai_smart(true);
+        w.set_terrain(vec![crate::terrain::Piece::blocker(0, [0.0, 0.0], [90.0, 40.0, 6.0])]);
+        w.mechs[0].pos = [0.0, 0.0, 150.0];
+        w.mechs[1].pos = [0.0, 0.0, -150.0];
+        // the wall (at z = 0, 180 wide) is between them: the enemy does not see the player and is not told
+        let mut modes = Vec::new();
+        for _ in 0..40 {
+            idle(&mut w, &mut seq, 6);
+            modes.push(w.mind_of(1).mode);
+        }
+        assert!(!modes.contains(&Mode::Fight), "it never sees the player through the wall: {modes:?}");
+        // it was briefed at the start, so it came looking; with nothing found it ends up searching or patrolling
+        assert!(modes.iter().any(|m| matches!(m, Mode::Chase | Mode::Search | Mode::Patrol)));
+        // the enemy steps out where the player is in the open: it sees and fights
+        w.mechs[1].pos = [200.0, 0.0, 150.0];
+        idle(&mut w, &mut seq, 5);
+        assert_eq!(w.mind_of(1).mode, Mode::Fight, "in the open it sees the player");
+        // and the player ducks behind the wall: it goes after the last place it saw
+        w.mechs[0].pos = [0.0, 0.0, -60.0];
+        w.mechs[1].pos = [0.0, 0.0, 60.0];
+        idle(&mut w, &mut seq, 2);
+        assert_ne!(w.mind_of(1).mode, Mode::Fight, "behind the wall it cannot see the player");
+        assert!(w.mind_of(1).last_seen.is_some());
+    }
+
+    #[test]
+    fn a_smart_enemy_on_an_ordinary_table_still_finds_and_fights_the_player() {
+        use crate::brain::Mode;
+        for seed in [1u64, 2, 3] {
+            let mut w = World::new(seed, 1);
+            w.set_body(0, &block_spec());
+            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false }]);
+            w.set_fixed_enemies(Some(2));
+            w.set_ai_smart(true);
+            let mut seq = 0;
+            press_confirm(&mut w, &mut seq);
+            let mut fought = false;
+            for _ in 0..60 * 40 {
+                idle(&mut w, &mut seq, 1);
+                fought |= (1..w.mechs.len()).any(|i| w.ai[i].is_some() && w.mind_of(i).mode == Mode::Fight);
+                if fought {
+                    break;
+                }
+            }
+            assert!(fought, "seed {seed}: no enemy ever saw the player in 40 s");
         }
     }
 

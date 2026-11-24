@@ -8,6 +8,7 @@
 //!   across machines the authoritative snapshots correct drift.
 
 pub mod ai;
+pub mod brain;
 pub mod body;
 pub mod cat;
 pub mod drone;
