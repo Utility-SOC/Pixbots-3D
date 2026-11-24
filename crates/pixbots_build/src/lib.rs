@@ -13,6 +13,7 @@ pub mod form;
 pub mod kit;
 pub mod paint;
 pub mod frank;
+pub mod guards;
 pub mod load;
 pub mod mesh;
 pub mod roll;

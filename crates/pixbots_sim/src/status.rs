@@ -29,6 +29,16 @@ const BURN_PER_DAMAGE: f32 = 5.0 / 120.0;
 const POISON_BASE_DPS: f32 = 4.0;
 const POISON_PER_DAMAGE: f32 = 4.0 / 120.0;
 
+/// How much of each status a bot's guard tiles cut, 0 (nothing) to below 1 (never total immunity). Cuts both duration and, for burn and poison,
+/// damage per second.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Resists {
+    pub burn: f32,
+    pub poison: f32,
+    pub freeze: f32,
+    pub paralyse: f32,
+}
+
 /// The statuses running on one bot.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Status {
@@ -49,22 +59,22 @@ impl Status {
 
     /// A shot of `damage` and dominant element `elem` lands: start or refresh that element's status. A burn or poison already running keeps
     /// the stronger of the two intensities.
-    pub fn apply(&mut self, elem: u8, damage: f32) {
+    pub fn apply(&mut self, elem: u8, damage: f32, r: &Resists) {
         match elem {
             FIRE => {
-                let dps = BURN_BASE_DPS.max(damage * BURN_PER_DAMAGE);
+                let dps = BURN_BASE_DPS.max(damage * BURN_PER_DAMAGE) * (1.0 - r.burn);
                 self.burn_dps = if self.burning > 0.0 { self.burn_dps.max(dps) } else { dps };
-                self.burning = BURN_SECONDS;
+                self.burning = self.burning.max(BURN_SECONDS * (1.0 - r.burn));
             }
             POISON => {
-                let dps = POISON_BASE_DPS.max(damage * POISON_PER_DAMAGE);
+                let dps = POISON_BASE_DPS.max(damage * POISON_PER_DAMAGE) * (1.0 - r.poison);
                 self.poison_dps = if self.poisoned > 0.0 { self.poison_dps.max(dps) } else { dps };
-                self.poisoned = POISON_SECONDS;
+                self.poisoned = self.poisoned.max(POISON_SECONDS * (1.0 - r.poison));
             }
-            ICE => self.frozen = FREEZE_SECONDS,
+            ICE => self.frozen = self.frozen.max(FREEZE_SECONDS * (1.0 - r.freeze)),
             LIGHTNING => {
                 if self.paralysed <= 0.0 && self.paralyse_immune <= 0.0 {
-                    self.paralysed = PARALYSE_SECONDS;
+                    self.paralysed = PARALYSE_SECONDS * (1.0 - r.paralyse);
                 }
             }
             _ => {}
@@ -118,14 +128,16 @@ impl Status {
 mod tests {
     use super::*;
 
+    const N: Resists = Resists { burn: 0.0, poison: 0.0, freeze: 0.0, paralyse: 0.0 };
+
     #[test]
     fn fire_burns_for_three_seconds_and_a_bigger_shot_burns_harder() {
         let mut s = Status::default();
-        s.apply(FIRE, 120.0);
+        s.apply(FIRE, 120.0, &N);
         assert!((s.dps() - 5.0).abs() < 1e-4, "a 120 shot burns for 5/s");
-        s.apply(FIRE, 600.0);
+        s.apply(FIRE, 600.0, &N);
         assert!((s.dps() - 25.0).abs() < 1e-4, "a 600 shot burns for 25/s");
-        s.apply(FIRE, 120.0);
+        s.apply(FIRE, 120.0, &N);
         assert!((s.dps() - 25.0).abs() < 1e-4, "a weaker shot does not weaken a running burn");
         for _ in 0..182 {
             s.step(1.0 / 60.0);
@@ -136,24 +148,36 @@ mod tests {
     #[test]
     fn poison_and_ice_slow_and_paralysis_cannot_be_chained() {
         let mut s = Status::default();
-        s.apply(ICE, 100.0);
+        s.apply(ICE, 100.0, &N);
         assert!((s.speed_mult() - 0.4).abs() < 1e-6);
-        s.apply(POISON, 100.0);
+        s.apply(POISON, 100.0, &N);
         assert!((s.speed_mult() - 0.32).abs() < 1e-5, "frozen and poisoned slows multiply");
         let mut p = Status::default();
-        p.apply(LIGHTNING, 100.0);
+        p.apply(LIGHTNING, 100.0, &N);
         assert_eq!(p.speed_mult(), 0.0, "paralysed bots cannot move");
         for _ in 0..30 {
             p.step(1.0 / 60.0);
         }
         assert!(p.speed_mult() > 0.0, "0.4 s later it moves again");
-        p.apply(LIGHTNING, 100.0);
+        p.apply(LIGHTNING, 100.0, &N);
         assert!(p.speed_mult() > 0.0, "and shrugs off the next bolt");
         for _ in 0..200 {
             p.step(1.0 / 60.0);
         }
-        p.apply(LIGHTNING, 100.0);
+        p.apply(LIGHTNING, 100.0, &N);
         assert_eq!(p.speed_mult(), 0.0, "immunity wears off");
+    }
+
+    #[test]
+    fn resists_cut_duration_and_damage_but_never_to_nothing() {
+        let r = Resists { burn: 0.5, poison: 0.0, freeze: 0.75, paralyse: 0.5 };
+        let mut s = Status::default();
+        s.apply(FIRE, 120.0, &r);
+        assert!((s.burning - 1.5).abs() < 1e-6 && (s.dps() - 2.5).abs() < 1e-6, "half the time and half the damage");
+        s.apply(ICE, 100.0, &r);
+        assert!((s.frozen - 0.625).abs() < 1e-6);
+        s.apply(LIGHTNING, 100.0, &r);
+        assert!((s.paralysed - 0.2).abs() < 1e-6);
     }
 
     #[test]
