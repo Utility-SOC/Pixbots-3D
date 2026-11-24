@@ -40,7 +40,7 @@ pub use rng::SimRng;
 pub use drone::{Drone, DroneKind, DroneShot};
 pub use projectile::{ray_distance, Pillar, Shot, MAX_WEAPON_RANGE, SYNERGIES};
 pub use loot::{ComponentDrop, Drop as LootDrop, LootState, LootTile};
-pub use world::{Haul, Pickup, BodyHit, DetachedCube, JumpjetSpec};
+pub use world::{Haul, Pickup, BodyHit, DetachedCube, JumpjetSpec, scrap_value, upgrade_cost, MAX_TILE_LEVEL};
 pub use map::{MapLayout, TableRect};
 pub use terrain::Budget as TerrainBudget;
 pub use weapons::{Blast, Field, FirePattern, MountSpec, Mortar, WeaponKind, PATTERN_COUNT, CHARGE_SECONDS, WEAK_SHOT, WEAPON_COUNT};
