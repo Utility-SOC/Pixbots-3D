@@ -188,8 +188,7 @@ mod tests {
     /// If the user's real G loadout exists on this machine, it must load with all seven parts.
     #[test]
     fn loads_real_g_loadout_when_present() {
-        let Some(home) = std::env::var_os("HOME") else { return };
-        let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json");
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/g/loadouts/full_auto.json");
         if !p.exists() {
             return;
         }

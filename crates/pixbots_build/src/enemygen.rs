@@ -44,10 +44,9 @@ mod tests {
     use crate::{flow, shots, Chassis};
 
     fn roster() -> Vec<(String, Build)> {
-        let Ok(home) = std::env::var("HOME") else { return Vec::new() };
         ["assassin", "gunner", "pyro", "ranger", "warden"]
             .iter()
-            .filter_map(|n| crate::load_build(&format!("{home}/pixbots/Pixbots-G/config/demo_builds/{n}.json")).ok().map(|b| (n.to_string(), b)))
+            .filter_map(|n| crate::load_build(&format!("{}/../../config/enemies/{n}.json", env!("CARGO_MANIFEST_DIR"))).ok().map(|b| (n.to_string(), b)))
             .collect()
     }
 
