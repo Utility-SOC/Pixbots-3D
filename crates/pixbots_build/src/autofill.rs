@@ -623,8 +623,18 @@ fn build_dps(b: &Build, want_elem: Option<u8>) -> f64 {
     if f.parts.iter().any(|p| p.cells.iter().any(|c| c.overload)) {
         s *= 0.7;
     }
+    // coverage comes first: every weapon mount should be fed. A bot that pours everything into one arm and leaves the other dead is not the better build,
+    // however big the one arm's number, so the number of fed mounts decides and the damage only breaks ties between builds that feed as many.
+    let mounts = b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).count();
+    if mounts > 0 {
+        let fed = f.outputs.iter().filter(|o| o.kind == OutputKind::Weapon && o.magnitude > 0.0).count().min(mounts);
+        s += fed as f64 * COVERAGE_WORTH;
+    }
     s
 }
+
+/// What one fed weapon mount is worth in the fill's score: far more than any damage figure (a shot is capped, so a mount makes at most a few hundred thousand a second), so coverage always wins, and small enough that the damage still shows in the sum.
+const COVERAGE_WORTH: f64 = 1.0e9;
 
 fn build_score(b: &Build) -> f64 {
     build_dps(b, None)
