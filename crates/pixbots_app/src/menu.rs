@@ -1,0 +1,276 @@
+//! The pause menu: resume, settings (mouse sensitivity) and the Keys page where every action's key can be rebound.
+//!
+//! Keyboard driven (Up and Down choose, Enter picks, Left and Right adjust, Esc goes back), so it needs no cursor and works whether or not the mouse is
+//! captured. The game stops ticking while it is open. This file is the logic and the rows; `hud.rs` draws them and `main.rs` feeds it keys and saves the
+//! bindings when it says they changed.
+
+use crate::actions::{Action, Bindings, ALL_ACTIONS};
+use winit::keyboard::KeyCode;
+
+/// How many rows the Keys page shows at once.
+pub const WINDOW: usize = 13;
+/// Mouse sensitivity limits and the step a press moves it by.
+pub const SENS_MIN: f32 = 1.0;
+pub const SENS_MAX: f32 = 20.0;
+pub const SENS_STEP: f32 = 0.5;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Pause,
+    Settings,
+    Keys,
+}
+
+/// What a key press did that the game has to act on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Nothing,
+    Resume,
+    Quit,
+    /// The key table changed: save it.
+    KeysChanged,
+}
+
+#[derive(Clone, Debug)]
+pub struct Menu {
+    pub page: Page,
+    pub sel: usize,
+    /// Waiting for the next key to bind to this action.
+    pub rebinding: Option<Action>,
+    pub note: String,
+}
+
+/// What the HUD draws.
+#[derive(Clone, Debug, Default)]
+pub struct MenuView {
+    pub title: String,
+    /// (label, value, selected)
+    pub rows: Vec<(String, String, bool)>,
+    pub hint: String,
+    pub note: String,
+}
+
+/// A key as a short readable name: `KeyW` -> "W", `ShiftLeft` -> "SHIFT L".
+pub fn key_name(k: KeyCode) -> String {
+    let d = format!("{k:?}");
+    let s = if let Some(l) = d.strip_prefix("Key") {
+        l.to_string()
+    } else if let Some(n) = d.strip_prefix("Digit") {
+        n.to_string()
+    } else if let Some(n) = d.strip_prefix("Numpad") {
+        format!("PAD {n}")
+    } else if let Some(side) = d.strip_suffix("Left") {
+        if side.is_empty() { "LEFT".to_string() } else { format!("{side} L") }
+    } else if let Some(side) = d.strip_suffix("Right") {
+        if side.is_empty() { "RIGHT".to_string() } else { format!("{side} R") }
+    } else {
+        d
+    };
+    s.to_uppercase()
+}
+
+/// The actions shown on the Keys page (the debug keys stay off it).
+pub fn rebindable() -> Vec<Action> {
+    ALL_ACTIONS.iter().copied().filter(|a| !format!("{a:?}").starts_with("Debug")).collect()
+}
+
+impl Menu {
+    pub fn new() -> Menu {
+        Menu { page: Page::Pause, sel: 0, rebinding: None, note: String::new() }
+    }
+
+    fn rows(&self) -> usize {
+        match self.page {
+            Page::Pause => 4,
+            Page::Settings => 2,
+            Page::Keys => rebindable().len() + 2, // + reset, back
+        }
+    }
+
+    /// What to draw now.
+    pub fn view(&self, b: &Bindings, sens: f32) -> MenuView {
+        let mut v = MenuView { note: self.note.clone(), ..Default::default() };
+        match self.page {
+            Page::Pause => {
+                v.title = "PAUSED".into();
+                for (i, l) in ["RESUME", "SETTINGS", "KEYS", "QUIT GAME"].iter().enumerate() {
+                    v.rows.push((l.to_string(), String::new(), i == self.sel));
+                }
+                v.hint = "UP DOWN CHOOSE   ENTER PICK   ESC RESUME".into();
+            }
+            Page::Settings => {
+                v.title = "SETTINGS".into();
+                v.rows.push(("MOUSE SENSITIVITY".into(), format!("{sens:.1}"), self.sel == 0));
+                v.rows.push(("BACK".into(), String::new(), self.sel == 1));
+                v.hint = "LEFT RIGHT CHANGE   ESC BACK".into();
+            }
+            Page::Keys => {
+                v.title = "KEYS".into();
+                let acts = rebindable();
+                let first = self.sel.saturating_sub(WINDOW - 1).min((acts.len() + 2).saturating_sub(WINDOW));
+                for i in first..(acts.len() + 2).min(first + WINDOW) {
+                    let row = if i < acts.len() {
+                        let a = acts[i];
+                        let key = if self.rebinding == Some(a) { "PRESS A KEY".to_string() } else { b.key_for(a).map_or("-".to_string(), key_name) };
+                        (a.label().to_uppercase(), key, i == self.sel)
+                    } else if i == acts.len() {
+                        ("RESET ALL TO DEFAULT".to_string(), String::new(), i == self.sel)
+                    } else {
+                        ("BACK".to_string(), String::new(), i == self.sel)
+                    };
+                    v.rows.push(row);
+                }
+                v.hint = if self.rebinding.is_some() { "PRESS THE NEW KEY   ESC CANCEL".into() } else { "ENTER REBIND   ESC BACK".into() };
+            }
+        }
+        v
+    }
+
+    fn go(&mut self, page: Page) {
+        self.page = page;
+        self.sel = 0;
+        self.note.clear();
+    }
+
+    /// A key went down while the menu is open.
+    pub fn key(&mut self, code: KeyCode, b: &mut Bindings, sens: &mut f32) -> Outcome {
+        use KeyCode::*;
+        if let Some(a) = self.rebinding {
+            self.rebinding = None;
+            if code == Escape {
+                self.note = "cancelled".into();
+                return Outcome::Nothing;
+            }
+            return match b.bind(a, code) {
+                Ok(()) => {
+                    self.note = format!("{} is now {}", a.label().to_lowercase(), key_name(code));
+                    Outcome::KeysChanged
+                }
+                Err(other) => {
+                    b.swap(a, other);
+                    self.note = format!("{} was {}'s: they swapped", key_name(code), other.label().to_lowercase());
+                    Outcome::KeysChanged
+                }
+            };
+        }
+        let n = self.rows();
+        match code {
+            ArrowUp => self.sel = (self.sel + n - 1) % n,
+            ArrowDown => self.sel = (self.sel + 1) % n,
+            ArrowLeft | ArrowRight if self.page == Page::Settings && self.sel == 0 => {
+                let d = if code == ArrowLeft { -SENS_STEP } else { SENS_STEP };
+                *sens = (*sens + d).clamp(SENS_MIN, SENS_MAX);
+            }
+            Escape => match self.page {
+                Page::Pause => return Outcome::Resume,
+                _ => self.go(Page::Pause),
+            },
+            Enter | Space => match (self.page, self.sel) {
+                (Page::Pause, 0) => return Outcome::Resume,
+                (Page::Pause, 1) => self.go(Page::Settings),
+                (Page::Pause, 2) => self.go(Page::Keys),
+                (Page::Pause, _) => return Outcome::Quit,
+                (Page::Settings, 1) => self.go(Page::Pause),
+                (Page::Settings, _) => {}
+                (Page::Keys, i) => {
+                    let acts = rebindable();
+                    if i < acts.len() {
+                        self.rebinding = Some(acts[i]);
+                        self.note.clear();
+                    } else if i == acts.len() {
+                        *b = Bindings::default();
+                        self.note = "every key is back to its default".into();
+                        return Outcome::KeysChanged;
+                    } else {
+                        self.go(Page::Pause);
+                    }
+                }
+            },
+            _ => {}
+        }
+        Outcome::Nothing
+    }
+}
+
+impl Default for Menu {
+    fn default() -> Self {
+        Menu::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use KeyCode::*;
+
+    fn press(m: &mut Menu, b: &mut Bindings, s: &mut f32, keys: &[KeyCode]) -> Outcome {
+        let mut last = Outcome::Nothing;
+        for k in keys {
+            last = m.key(*k, b, s);
+        }
+        last
+    }
+
+    #[test]
+    fn the_pause_page_resumes_quits_and_opens_the_others_and_esc_steps_back() {
+        let (mut m, mut b, mut s) = (Menu::new(), Bindings::default(), 5.0);
+        assert_eq!(press(&mut m, &mut b, &mut s, &[Enter]), Outcome::Resume, "the first row is resume");
+        assert_eq!(press(&mut m, &mut b, &mut s, &[Escape]), Outcome::Resume);
+        assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, Enter]), Outcome::Nothing);
+        assert_eq!(m.page, Page::Settings);
+        assert_eq!(press(&mut m, &mut b, &mut s, &[Escape]), Outcome::Nothing);
+        assert_eq!(m.page, Page::Pause);
+        assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowUp, Enter]), Outcome::Quit, "up from the top wraps to quit");
+    }
+
+    #[test]
+    fn sensitivity_steps_and_stops_at_its_limits() {
+        let (mut m, mut b, mut s) = (Menu::new(), Bindings::default(), 5.0);
+        press(&mut m, &mut b, &mut s, &[ArrowDown, Enter, ArrowRight]);
+        assert_eq!(s, 5.5);
+        for _ in 0..100 {
+            press(&mut m, &mut b, &mut s, &[ArrowRight]);
+        }
+        assert_eq!(s, SENS_MAX);
+        for _ in 0..100 {
+            press(&mut m, &mut b, &mut s, &[ArrowLeft]);
+        }
+        assert_eq!(s, SENS_MIN);
+    }
+
+    #[test]
+    fn rebinding_takes_the_next_key_swaps_on_a_conflict_cancels_on_escape_and_resets() {
+        let (mut m, mut b, mut s) = (Menu::new(), Bindings::default(), 5.0);
+        press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowDown, Enter]);
+        assert_eq!(m.page, Page::Keys);
+        let first = rebindable()[0];
+        assert_eq!(first, Action::Forward);
+        assert_eq!(press(&mut m, &mut b, &mut s, &[Enter, KeyP]), Outcome::KeysChanged);
+        assert_eq!(b.key_for(Action::Forward), Some(KeyP));
+        // the second action (Back) takes Forward's new key: they swap
+        let second = rebindable()[1];
+        let before = b.key_for(second);
+        assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, Enter, KeyP]), Outcome::KeysChanged);
+        assert_eq!(b.key_for(second), Some(KeyP));
+        assert_eq!(b.key_for(Action::Forward), before, "Forward got Back's old key");
+        assert_eq!(press(&mut m, &mut b, &mut s, &[Enter, Escape]), Outcome::Nothing);
+        assert_eq!(b.key_for(second), Some(KeyP), "escape leaves it alone");
+        // jump to RESET (second last) and press it
+        let n = rebindable().len();
+        m.sel = n;
+        assert_eq!(press(&mut m, &mut b, &mut s, &[Enter]), Outcome::KeysChanged);
+        assert_eq!(b.key_for(Action::Forward), Some(KeyW));
+    }
+
+    #[test]
+    fn keys_read_as_short_names_and_the_page_scrolls_to_the_selection() {
+        assert_eq!([KeyW, ShiftLeft, Digit3, F1, Space].map(key_name), ["W", "SHIFT L", "3", "F1", "SPACE"]);
+        let (mut m, b) = (Menu::new(), Bindings::default());
+        m.page = Page::Keys;
+        m.sel = rebindable().len() + 1;
+        let v = m.view(&b, 5.0);
+        assert_eq!(v.rows.len(), WINDOW);
+        assert!(v.rows.last().unwrap().2 && v.rows.last().unwrap().0 == "BACK", "the window follows the selection to the end");
+        assert!(rebindable().iter().all(|a| !format!("{a:?}").starts_with("Debug")));
+    }
+}

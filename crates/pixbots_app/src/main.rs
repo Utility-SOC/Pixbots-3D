@@ -15,6 +15,7 @@ mod flat;
 mod garage;
 mod warroom;
 mod hud;
+mod menu;
 mod range;
 mod scenery;
 mod renderer;
@@ -112,6 +113,8 @@ struct Args {
     popup: Option<(i32, i32)>,
     /// `--codex`: open the Synergy Codex on the flat garage screen at start (screenshots).
     codex: bool,
+    /// `--menu pause|settings|keys`: open the pause menu on that page at start (screenshots).
+    menu: Option<String>,
     search: Option<String>,
     /// `--terrain-budget low|medium|high|ultra|N`: how much terrain a map carries and how big a nest swarm may grow (default 1).
     terrain_budget: pixbots_sim::TerrainBudget,
@@ -201,7 +204,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -217,6 +220,7 @@ fn parse_args() -> Args {
             "--no-zones" => a.no_zones = true,
             "--vent-in" => a.vent_in = it.next().and_then(|v| v.parse().ok()),
             "--codex" => a.codex = true,
+            "--menu" => a.menu = it.next(),
             "--range" => a.range = true,
             "--extract-in" => a.extract_in = it.next().and_then(|v| v.parse().ok()),
             "--bench-wave" => a.bench_wave = true,
@@ -474,6 +478,8 @@ struct App {
     args: Args,
     gl: Option<GlState>,
     bindings: Bindings,
+    /// The pause menu, when it is open (the sim stands still meanwhile).
+    menu: Option<menu::Menu>,
     held: HeldActions,
     mouse_dx: f32,
     mouse_dy: f32,
@@ -700,6 +706,7 @@ impl App {
         let args_garage_3d = args.garage_3d;
         let args_popup = args.popup;
         let args_codex = args.codex;
+        let args_menu = args.menu.clone();
         let start_frank = args.frank.as_ref().and_then(|v| {
             let path = format!("config/frank_lines_{}.json", v.to_lowercase());
             match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::frank::parse_lines(&t)) {
@@ -834,7 +841,16 @@ impl App {
         Self {
             args,
             gl: None,
-            bindings: Bindings::default(),
+            bindings: load_keys(),
+            menu: args_menu.map(|p| {
+                let mut m = menu::Menu::new();
+                m.page = match p.as_str() {
+                    "settings" => menu::Page::Settings,
+                    "keys" => menu::Page::Keys,
+                    _ => menu::Page::Pause,
+                };
+                m
+            }),
             held: {
                 let mut h = HeldActions::default();
                 if start_fire {
@@ -847,7 +863,7 @@ impl App {
             },
             mouse_dx: 0.0,
             mouse_dy: 0.0,
-            sens: start_sens,
+            sens: if start_sens == DEFAULT_SENS { load_sens().unwrap_or(DEFAULT_SENS) } else { start_sens },
             cam: (0..start_cam).fold(CamMode::CenterBehind, |c, _| c.next()),
             zoom_held: start_zoomed,
             zoom: if start_zoomed { 1.0 } else { 0.0 },
@@ -1806,7 +1822,11 @@ impl App {
         self.stats.maybe_canary();
 
         // Fixed-step sim, driven through the local transport (same path a network host would use).
-        self.acc += dt.as_secs_f64().min(0.25);
+        if self.menu.is_none() || self.last_snap.is_none() {
+            self.acc += dt.as_secs_f64().min(0.25);
+        } else {
+            self.acc = 0.0; // the pause menu: the game stands still
+        }
         let step = 1.0 / TICK_HZ as f64;
         while self.acc >= step {
             for d in std::mem::take(&mut self.debug_grants) {
@@ -1951,6 +1971,7 @@ impl App {
                 }
             }
             g.scene.set_flat(self.flat_layout.as_ref().map(|l| l.flat.clone()));
+            g.scene.set_menu(self.menu.as_ref().map(|m| m.view(&self.bindings, self.sens)));
             let names = self.enemy_names();
             g.scene.set_warroom(self.warroom.as_ref().filter(|w| w.open && flat).map(|w| w.hud(&names)));
             match self.session.as_ref() {
@@ -2132,6 +2153,24 @@ impl ApplicationHandler for App {
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
+                    if self.menu.is_some() {
+                        if event.state == ElementState::Pressed {
+                            let outcome = self.menu.as_mut().map(|m| m.key(code, &mut self.bindings, &mut self.sens)).unwrap_or(menu::Outcome::Nothing);
+                            match outcome {
+                                menu::Outcome::Resume => {
+                                    self.menu = None;
+                                    save_keys(&self.bindings, self.sens);
+                                }
+                                menu::Outcome::Quit => {
+                                    save_keys(&self.bindings, self.sens);
+                                    self.finish(el);
+                                }
+                                menu::Outcome::KeysChanged => save_keys(&self.bindings, self.sens),
+                                menu::Outcome::Nothing => {}
+                            }
+                        }
+                        return; // the menu owns the keyboard while it is open
+                    }
                     if event.state == ElementState::Pressed && !event.repeat && code == winit::keyboard::KeyCode::KeyV && self.warroom.is_some() && self.garage_u >= 0.98 && self.in_garage() && self.cutscene.is_none() && !self.warroom_open() {
                         if let Some(w) = self.warroom.as_mut() {
                             w.open = true;
@@ -2194,7 +2233,11 @@ impl ApplicationHandler for App {
                                         self.cutscene_click = true;
                                         self.held.set(action, false); // the click belongs to the scene, not the game
                                     }
-                                    Action::Quit => self.finish(el),
+                                    Action::Quit => {
+                                        // Esc opens the pause menu; quitting is a row in it
+                                        self.menu = Some(menu::Menu::new());
+                                        self.held = Default::default();
+                                    }
                                     Action::ToggleStats => self.show_stats = !self.show_stats,
                                     Action::TipJar => {
                                         if let Some(frank) = self.frank.as_mut() {
@@ -2467,6 +2510,29 @@ mod tests {
 }
 
 /// The paint shop's saved state (`<data>/paint.txt`, `paint::Shop::encode`): money, owned pots, the scheme worn.
+/// The key table saved last time (`<data>/keys.txt`: `Action=Key` lines and a `sens=` line), over the defaults.
+fn load_keys() -> Bindings {
+    let mut b = Bindings::default();
+    if let Some(dir) = warroom::data_dir() {
+        if let Ok(t) = std::fs::read_to_string(dir.join("keys.txt")) {
+            b.apply_text(&t);
+        }
+    }
+    b
+}
+
+fn load_sens() -> Option<f32> {
+    let dir = warroom::data_dir()?;
+    let t = std::fs::read_to_string(dir.join("keys.txt")).ok()?;
+    t.lines().find_map(|l| l.strip_prefix("sens=")).and_then(|v| v.trim().parse::<f32>().ok()).map(|v| v.clamp(menu::SENS_MIN, menu::SENS_MAX))
+}
+
+fn save_keys(b: &Bindings, sens: f32) {
+    let Some(dir) = warroom::data_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("keys.txt"), format!("{}sens={sens}\n", b.encode()));
+}
+
 fn load_paint() -> pixbots_build::paint::Shop {
     let Some(dir) = warroom::data_dir() else { return Default::default() };
     std::fs::read_to_string(dir.join("paint.txt")).map(|t| pixbots_build::paint::Shop::parse(&t)).unwrap_or_default()
