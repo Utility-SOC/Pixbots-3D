@@ -10,9 +10,9 @@ use winit::keyboard::KeyCode;
 /// How many rows the Keys page shows at once.
 pub const WINDOW: usize = 13;
 /// Mouse sensitivity limits and the step a press moves it by.
-pub const SENS_MIN: f32 = 1.0;
-pub const SENS_MAX: f32 = 20.0;
-pub const SENS_STEP: f32 = 0.5;
+pub const SENS_MIN: f32 = 0.1;
+pub const SENS_MAX: f32 = 10.0;
+pub const SENS_STEP: f32 = 0.1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -100,7 +100,7 @@ impl Menu {
             }
             Page::Settings => {
                 v.title = "SETTINGS".into();
-                v.rows.push(("MOUSE SENSITIVITY".into(), format!("{sens:.1}"), self.sel == 0));
+                v.rows.push(("MOUSE SENSITIVITY".into(), format!("{sens:.2}"), self.sel == 0));
                 v.rows.push(("BACK".into(), String::new(), self.sel == 1));
                 v.hint = "LEFT RIGHT CHANGE   ESC BACK".into();
             }
@@ -225,9 +225,9 @@ mod tests {
 
     #[test]
     fn sensitivity_steps_and_stops_at_its_limits() {
-        let (mut m, mut b, mut s) = (Menu::new(), Bindings::default(), 5.0);
+        let (mut m, mut b, mut s) = (Menu::new(), Bindings::default(), 1.5);
         press(&mut m, &mut b, &mut s, &[ArrowDown, Enter, ArrowRight]);
-        assert_eq!(s, 5.5);
+        assert!((s - 1.6).abs() < 1e-5, "{s}");
         for _ in 0..100 {
             press(&mut m, &mut b, &mut s, &[ArrowRight]);
         }
