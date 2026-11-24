@@ -34,6 +34,12 @@ pub const MAX_HEXES: usize = 40;
 /// The stock builds' parts are the templates: the same slot always plumbs the same way.
 const TEMPLATE: &str = include_str!("../../../config/builds/starter.json");
 
+/// Was this part made by `generate` (its name is a maker's name and a slot)? The body follows a generated part's layout row by row; an authored stock part
+/// keeps its box-filled look.
+pub fn is_generated(p: &Part) -> bool {
+    MAKER_NAMES.iter().any(|m| p.name.strip_prefix(m).is_some_and(|rest| rest.starts_with(' ')))
+}
+
 /// A loot drop's slot number (0 torso, 1 left arm, 2 right arm, 3 left leg, 4 right leg, 5 head, 7 backpack) as a body slot.
 pub fn slot_of_drop(slot: u8) -> Option<BodySlot> {
     Some(match slot {
@@ -576,5 +582,21 @@ mod autofill_tests {
                 assert!(after.0 + after.1 >= before.0 + before.1, "and no weaker: {before:?} -> {after:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_generated_part_makes_the_body_follow_its_layout_and_a_stock_part_keeps_its_box() {
+        assert!(is_generated(&generate(BodySlot::Torso, 3, 0, 1).unwrap()));
+        let mine = crate::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        assert!(!mine.parts.iter().any(is_generated), "the stock starter is authored");
+        // the same needle-shaped chassis, generated and then renamed as if authored: the generated one fills row by row, so it has fewer cubes than the box fill
+        let needle = generate(BodySlot::Torso, 4, 0, 5).unwrap();
+        let mut boxed = needle.clone();
+        boxed.name = "authored torso".into();
+        let cubes = |p: &Part| {
+            let b = crate::share::graft(&mine, p);
+            crate::mesh::fold_layout(&b, &crate::chassis::Style::standard()).1.len()
+        };
+        assert!(cubes(&needle) < cubes(&boxed), "{} vs {}", cubes(&needle), cubes(&boxed));
     }
 }
