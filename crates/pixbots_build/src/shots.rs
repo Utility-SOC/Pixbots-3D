@@ -249,6 +249,9 @@ mod tests {
         assert!(m.iter().all(|s| s.damage > 1500.0 && s.damage <= MAX_SHOT_DAMAGE as f32), "all well past the old 1500 cap: {:?}", m.iter().map(|s| s.damage).collect::<Vec<_>>());
         assert_eq!(m.iter().filter(|s| s.kind == WeaponKind::Nuclear).count(), 3);
         assert!(b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| !is_link_tile(t)).all(|t| t.rarity == 4), "every tile is Mythic");
+        let pack = b.part(BodySlot::Backpack).unwrap();
+        assert!(pack.hexes.len() >= 25, "the Mythic build's backpack is as big as a generated Mythic one: {}", pack.hexes.len());
+        assert!(pack.tiles.iter().all(|t| pack.hexes.contains(&t.coord)), "its tiles are all still on its field");
     }
 
     fn is_link_tile(t: &crate::model::Tile) -> bool {
