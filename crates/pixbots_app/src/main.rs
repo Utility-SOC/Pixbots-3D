@@ -592,6 +592,8 @@ struct App {
     toasts: Vec<(String, u8, f32)>,
     debug_open: bool,
     debug_sel: (usize, u8),
+    /// The maker and the slot the debug panel's part grant will use (None = any, picked from the seed).
+    debug_part: (Option<usize>, Option<usize>),
     debug_grants: Vec<pixbots_sim::LootDrop>,
     /// The garage editor session (None unless --editor), the script still to run, and the screen position of the haul wheel.
     session: Option<garage::Session>,
@@ -608,6 +610,24 @@ struct App {
     shot_fbo_size: (u32, u32),
     last_title: Instant,
     done: bool,
+}
+
+/// Step through "any", then 0..n, round again.
+fn step_choice(cur: Option<usize>, n: usize, forward: bool) -> Option<usize> {
+    match (cur, forward) {
+        (None, true) => Some(0),
+        (None, false) => Some(n - 1),
+        (Some(i), true) => if i + 1 >= n { None } else { Some(i + 1) },
+        (Some(0), false) => None,
+        (Some(i), false) => Some(i - 1),
+    }
+}
+
+/// The component the debug panel grants: a chosen maker and slot, or whichever the seed gives. (Slots use the loot numbering: 0 torso, 1 and 2 arms, 3 and 4 legs, 5 head.)
+fn debug_component(seed: u32, rarity: u8, pick: (Option<usize>, Option<usize>)) -> pixbots_sim::ComponentDrop {
+    let slot = pick.1.map_or([1, 2, 3, 4, 5, 0][(seed >> 8) as usize % 6], |s| s as u8);
+    let seed = pick.0.map_or(seed, |m| (seed & !0x0007_0000) | ((m as u32) << 16));
+    pixbots_sim::ComponentDrop { slot, rarity, seed, prefix: "Debug" }
 }
 
 /// One row of the parts browser: a part, its line, and the found component it was generated from (None for a saved or stock part).
@@ -967,6 +987,7 @@ impl App {
             toasts: Vec::new(),
             debug_open: false,
             debug_sel: (0, 2),
+            debug_part: (None, None),
             debug_grants: Vec::new(),
             session,
             warroom,
@@ -1884,6 +1905,9 @@ impl App {
                 debug.push((format!("DEBUG LOOT   RARITY: {}", RARITY_NAMES[self.debug_sel.1 as usize].to_uppercase()), false));
                 debug.push(("UP DOWN TILE   LEFT RIGHT RARITY".to_string(), false));
                 debug.push(("INSERT GRANT TILE   BACKSPACE GRANT PART".to_string(), false));
+                let maker = self.debug_part.0.map_or("ANY", |m| pixbots_build::partgen::MAKER_NAMES[m]).to_uppercase();
+                let slot = self.debug_part.1.map_or("ANY", |s| pixbots_sim::loot::slot_name(s as u8)).to_uppercase();
+                debug.push((format!("PAGE UP DOWN MAKER: {maker}   HOME END SLOT: {slot}"), false));
                 let n = TILE_TYPES.len();
                 for k in 0..9usize {
                     let i = (self.debug_sel.0 + n + k - 4) % n;
@@ -2378,9 +2402,14 @@ impl ApplicationHandler for App {
                                         let t = pixbots_sim::loot::TILE_TYPES[self.debug_sel.0];
                                         self.debug_grants.push(pixbots_sim::LootDrop::Tile(pixbots_sim::LootTile::new(t, self.debug_sel.1)));
                                     }
+                                    Action::DebugMakerPrev | Action::DebugMakerNext | Action::DebugSlotPrev | Action::DebugSlotNext if self.debug_open => {
+                                        let forward = matches!(action, Action::DebugMakerNext | Action::DebugSlotNext);
+                                        let (cur, n) = if matches!(action, Action::DebugMakerPrev | Action::DebugMakerNext) { (&mut self.debug_part.0, pixbots_build::partgen::MAKER_NAMES.len()) } else { (&mut self.debug_part.1, 6) };
+                                        *cur = step_choice(*cur, n, forward);
+                                    }
                                     Action::DebugGrantPart if self.debug_open => {
                                         let seed = self.world.tick_count().wrapping_mul(2654435761);
-                                        self.debug_grants.push(pixbots_sim::LootDrop::Component(pixbots_sim::ComponentDrop { slot: [1, 2, 3, 4, 5, 0][(seed >> 8) as usize % 6], rarity: self.debug_sel.1, seed, prefix: "Debug" }));
+                                        self.debug_grants.push(pixbots_sim::LootDrop::Component(debug_component(seed, self.debug_sel.1, self.debug_part)));
                                     }
                                     Action::SensUp | Action::SensDown => {
                                         let f = if action == Action::SensUp { 1.25 } else { 0.8 };
@@ -2733,4 +2762,37 @@ fn main() {
     el.set_control_flow(ControlFlow::Poll);
     let mut app = App::new(args);
     el.run_app(&mut app).expect("run");
+}
+
+#[cfg(test)]
+mod debug_part_tests {
+    use super::*;
+
+    #[test]
+    fn the_chooser_steps_through_any_then_each_then_round() {
+        let mut c = None;
+        let mut seen = Vec::new();
+        for _ in 0..9 {
+            c = step_choice(c, 8, true);
+            seen.push(c);
+        }
+        assert_eq!(seen, vec![Some(0), Some(1), Some(2), Some(3), Some(4), Some(5), Some(6), Some(7), None]);
+        assert_eq!(step_choice(None, 8, false), Some(7));
+        assert_eq!(step_choice(Some(0), 8, false), None);
+        assert_eq!(step_choice(Some(5), 8, false), Some(4));
+    }
+
+    #[test]
+    fn a_chosen_maker_and_slot_make_exactly_that_component_and_any_leaves_it_to_the_seed() {
+        for maker in 0..8 {
+            for slot in 0..6 {
+                let d = debug_component(0xDEAD_BEEF, 3, (Some(maker), Some(slot)));
+                assert_eq!((d.maker(), d.slot, d.rarity), (maker, slot as u8, 3));
+                let part = pixbots_build::partgen::generate(pixbots_build::partgen::slot_of_drop(d.slot).unwrap(), d.rarity, d.maker(), d.seed).unwrap();
+                assert!(part.name.starts_with(pixbots_build::partgen::MAKER_NAMES[maker]), "{}", part.name);
+            }
+        }
+        let any = debug_component(0x0003_0A00, 1, (None, None));
+        assert_eq!((any.maker(), any.seed), (3, 0x0003_0A00));
+    }
 }
