@@ -962,6 +962,57 @@ pub fn apply(parts: &mut Vec<PartMesh>, kit: &KitDef, ctx: &KitCtx) {
     }
 }
 
+/// Shrink-wrap a kit onto the part's real cubes. A kit is fitted to a part's bounding box, which would make every shape a block; so each kit vertex (from
+/// `start` on) that stands further than `reach` metres from the nearest cube centre is pulled toward that cube until it is `reach` away. The shell stays one
+/// whole, smooth surface (nothing is cut), and its outline becomes the cubes' own: a star's tips stay tips, a ring stays a ring, and the kit conforms to the
+/// layout to the extent `reach` allows (a bit over one cube: the kit stands a little proud of the voxels). `cells` are the part's cubes in the bot's lattice,
+/// `ymin` the lattice row of the lowest cube.
+pub fn conform_to_cells(verts: &mut [Vertex], start: usize, cells: &std::collections::HashSet<[i32; 3]>, ymin: i32, reach: f32) {
+    if start >= verts.len() || cells.is_empty() {
+        return;
+    }
+    let centre = |c: &[i32; 3]| -> V3 { [c[0] as f32 * HEX_FLAT, (c[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5, c[2] as f32 * HEX_FLAT] };
+    let all: Vec<V3> = cells.iter().map(centre).collect();
+    for v in verts[start..].iter_mut() {
+        let p = v.pos;
+        let lc = [(p[0] / HEX_FLAT).round() as i32, ((p[1] - HEX_FLAT * 0.5) / HEX_FLAT).round() as i32 + ymin, (p[2] / HEX_FLAT).round() as i32];
+        // the nearest cube: look in the neighbourhood first (nearly always enough), then everywhere
+        let mut best: Option<(f32, V3)> = None;
+        'search: for r in [1i32, 3] {
+            for dx in -r..=r {
+                for dy in -r..=r {
+                    for dz in -r..=r {
+                        let c = [lc[0] + dx, lc[1] + dy, lc[2] + dz];
+                        if cells.contains(&c) {
+                            let q = centre(&c);
+                            let d = len(sub(p, q));
+                            if best.map_or(true, |(b, _)| d < b) {
+                                best = Some((d, q));
+                            }
+                        }
+                    }
+                }
+            }
+            if best.is_some() {
+                break 'search;
+            }
+        }
+        if best.is_none() {
+            for q in &all {
+                let d = len(sub(p, *q));
+                if best.map_or(true, |(b, _)| d < b) {
+                    best = Some((d, *q));
+                }
+            }
+        }
+        if let Some((d, q)) = best {
+            if d > reach {
+                v.pos = add(q, mul(sub(p, q), reach / d));
+            }
+        }
+    }
+}
+
 /// Bounds of a set of cube cells in bot-local metres (a cell's cube spans its centre plus or minus half a cell).
 pub fn bounds_of(cells: &[[i32; 3]], ymin: i32) -> Option<Bounds> {
     let first = cells.first()?;
@@ -1191,5 +1242,24 @@ mod tests {
         assert_eq!(b.lo, [-1.0, 0.0, -3.0]);
         assert_eq!(b.hi, [5.0, 8.0, 1.0]);
         assert!(bounds_of(&[], 0).is_none());
+    }
+
+    #[test]
+    fn a_kit_is_shrink_wrapped_onto_the_cubes_it_is_fitted_to() {
+        use std::collections::HashSet;
+        // one cube at the lattice origin; a shell vertex 10 m away is pulled in to the reach, one already close is left alone
+        let cells: HashSet<[i32; 3]> = [[0, 0, 0]].into_iter().collect();
+        let mut v = vec![
+            Vertex { pos: [10.0, 1.0, 0.0], normal: [1.0, 0.0, 0.0], color: [1.0; 3] },
+            Vertex { pos: [1.5, 1.0, 0.0], normal: [1.0, 0.0, 0.0], color: [1.0; 3] },
+        ];
+        conform_to_cells(&mut v, 0, &cells, 0, 2.1);
+        let centre = [0.0, HEX_FLAT * 0.5, 0.0];
+        assert!((len(sub(v[0].pos, centre)) - 2.1).abs() < 1e-3, "pulled in: {:?}", v[0].pos);
+        assert_eq!(v[1].pos, [1.5, 1.0, 0.0], "near enough: untouched");
+        // an empty cube set leaves everything as it is
+        let mut w = vec![Vertex { pos: [9.0, 9.0, 9.0], normal: [0.0; 3], color: [1.0; 3] }];
+        conform_to_cells(&mut w, 0, &HashSet::new(), 0, 2.1);
+        assert_eq!(w[0].pos, [9.0, 9.0, 9.0]);
     }
 }
