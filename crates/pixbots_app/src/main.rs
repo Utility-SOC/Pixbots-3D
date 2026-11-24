@@ -14,6 +14,7 @@ mod flat;
 mod garage;
 mod warroom;
 mod hud;
+mod range;
 mod scenery;
 mod renderer;
 mod reps;
@@ -98,6 +99,8 @@ struct Args {
     no_zones: bool,
     /// `--extract-in SECONDS`: shorten the extraction countdown (screenshots).
     extract_in: Option<f32>,
+    /// `--range`: run the Test Range on the build at start and print the damage per second.
+    range: bool,
     /// `--vent-in SECONDS`: the ground vents warn after this long (screenshots).
     vent_in: Option<f32>,
     /// `--bench-wave` with `--sim-bench`: the one-player scenario that runs waves with capture rings (its own perf baseline).
@@ -195,7 +198,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, vent_in: None, bench_wave: false, start_wave: 1, popup: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -210,6 +213,7 @@ fn parse_args() -> Args {
             "--garage-3d" => a.garage_3d = true,
             "--no-zones" => a.no_zones = true,
             "--vent-in" => a.vent_in = it.next().and_then(|v| v.parse().ok()),
+            "--range" => a.range = true,
             "--extract-in" => a.extract_in = it.next().and_then(|v| v.parse().ok()),
             "--bench-wave" => a.bench_wave = true,
             "--start-wave" => a.start_wave = it.next().and_then(|v| v.parse().ok()).unwrap_or(1),
@@ -596,6 +600,12 @@ impl App {
                 }
                 (Err(e), _) => eprintln!("[share] {e}"),
                 (_, None) => eprintln!("[share] nothing to graft onto"),
+            }
+        }
+        if args.range {
+            if let Some(b) = &build {
+                let chassis = pixbots_build::Chassis::shaped(&args.shape, args.look);
+                println!("[range] {}", range::run(b, &chassis, args.packets, 10.0).say());
             }
         }
         if args.share {
@@ -1202,6 +1212,16 @@ impl App {
         }
         if matches!(a, garage::GarageAction::Paint(_) | garage::GarageAction::QuickPaint) {
             self.paint_do(a);
+            return;
+        }
+        if a == garage::GarageAction::TestRange {
+            if let Some(b) = self.session.as_ref().map(|s| s.editor.build.clone()) {
+                let chassis = pixbots_build::Chassis::shaped(&self.args.shape, self.args.look);
+                let r = range::run(&b, &chassis, self.args.packets, 10.0);
+                if let Some(s) = self.session.as_mut() {
+                    s.message = Some((r.say(), 0.0));
+                }
+            }
             return;
         }
         if a == garage::GarageAction::ToggleFlat {
