@@ -44,6 +44,8 @@ const STRAFE_MAX: f32 = 0.5;
 pub const MECH_RADIUS: f32 = 5.0;
 /// How close the player must be to take a drop (a little more than the mech's own radius).
 pub const PICKUP_RADIUS: f32 = 11.0;
+/// How fast (m/s) a magnet reels loot in.
+pub const MAGNET_SPEED: f32 = 70.0;
 const ACCEL: f32 = 40.0; // m/s^2, deliberately snappier than MechWarrior
 const LEG_TURN_RATE: f32 = 1.6; // rad/s at full stick
 /// Torso pivot: the mouse moves an aim point; the torso chases it with a top turn rate and limited angular acceleration
@@ -375,6 +377,8 @@ pub struct World {
     /// The player's Heal Beacon: (share of the body one pulse mends, seconds between pulses), the ticks until the next pulse, and the last tick's key.
     beacon: Option<(f32, f32)>,
     /// The player's shield: the pool as a share of the body's hit points, its size and what is left (hit points), and ticks since a hit.
+    /// Extra pickup reach (metres) from the player's magnets.
+    magnet: f32,
     shield_share: f32,
     shield_max: f32,
     shield: f32,
@@ -423,7 +427,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -732,6 +736,16 @@ impl World {
         let (mut i, alive) = (0, !self.mechs[0].dead);
         while i < self.pickups.len() {
             self.pickups[i].age += 1.0 / TICK_HZ as f32;
+            if alive && self.magnet > 0.0 {
+                let pk = &mut self.pickups[i];
+                let (dx, dz) = (p[0] - pk.pos[0], p[2] - pk.pos[2]);
+                let d = dx.hypot(dz);
+                if d > PICKUP_RADIUS * 0.5 && d <= PICKUP_RADIUS + self.magnet {
+                    let step = (MAGNET_SPEED * DT).min(d);
+                    pk.pos[0] += dx / d * step;
+                    pk.pos[2] += dz / d * step;
+                }
+            }
             let pk = &self.pickups[i];
             if alive && (pk.pos[0] - p[0]).hypot(pk.pos[2] - p[2]) <= PICKUP_RADIUS {
                 let pk = self.pickups.remove(i);
@@ -1072,6 +1086,11 @@ impl World {
     /// Shorten the next extraction countdown (screenshots and tests).
     pub fn set_extraction_countdown(&mut self, secs: f32) {
         self.extraction_countdown = Some(secs);
+    }
+
+    /// Loot within the PICKUP_RADIUS plus this many metres drifts toward the player (the Magnet tile).
+    pub fn set_magnet(&mut self, extra_reach: f32) {
+        self.magnet = extra_reach.max(0.0);
     }
 
     /// The player's shield pool as a share of the body's hit points (0 = no shield); it fills whole at the next wave start or reboot.
@@ -3551,6 +3570,28 @@ mod tests {
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
         }
         assert!(w.shield > full * 0.99, "refilled after a few quiet seconds: {} of {}", w.shield, full);
+    }
+
+    #[test]
+    fn a_magnet_reels_loot_in_from_beyond_the_pickup_radius() {
+        let run = |reach: f32| {
+            let mut w = game_world();
+            let mut seq = 0;
+            press_confirm(&mut w, &mut seq);
+            w.set_magnet(reach);
+            let at = w.mechs[0].pos;
+            w.pickups.push(Pickup { pos: [at[0] + 60.0, 0.0, at[2]], drop: LootDrop::Tile(LootTile::new("Amplifier", 0)), age: 1.0 });
+            for m in w.mechs.iter_mut().skip(1) {
+                m.dead = true;
+            }
+            for _ in 0..120 {
+                seq += 1;
+                w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+            }
+            w.pickups.len()
+        };
+        assert_eq!(run(0.0), 1, "out of reach without a magnet");
+        assert_eq!(run(100.0), 0, "a magnet pulled it in and it was collected");
     }
 
     #[test]
