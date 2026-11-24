@@ -43,9 +43,9 @@ pub fn is_reactor(tile_type: &str) -> bool {
 pub fn max_faces(tile_type: &str, rarity: u8) -> usize {
     let r = rarity.min(4) as usize;
     match tile_type {
-        // a Mythic core or microcore works like a Mythic splitter: one to five faces, the power divided between them (see `generated_packets`)
-        "Core Reactor" => [1, 1, 2, 6, 5][r],
-        "Microcore" => [2, 2, 3, 4, 5][r],
+        // a Mythic core or microcore works like a Mythic splitter: one to six faces (all sides), the power divided between them (see `generated_packets`)
+        "Core Reactor" => [1, 1, 2, 6, 6][r],
+        "Microcore" => [2, 2, 3, 4, 6][r],
         "Splitter" => [2, 2, 3, 5, 6][r],
         "Accessory Return" | "Energy Intake" => 3,
         _ => 0,
@@ -405,7 +405,7 @@ fn generated_packets(part: &Part) -> Vec<Packet> {
         // a Mythic core divides its power between its faces (at most five) and, like a Mythic splitter, doubles the throughput;
         // every other rarity sends a full packet out of each face, as G does
         let each = if t.rarity >= 4 {
-            faces.truncate(5);
+            faces.truncate(6);
             power * 2.0 / faces.len() as f64
         } else {
             power
@@ -825,14 +825,14 @@ mod tests {
             made_energy(&part)
         };
         let one = make(4, vec![0]);
-        for n in 1..=5u8 {
+        for n in 1..=6u8 {
             let e = make(4, (0..n).collect());
             assert!((e - one).abs() < 1e-9, "{n} faces: {e} vs {one}: the total does not grow with the faces");
         }
         assert!((one - 2.0 * make(3, vec![0])).abs() < 1e-9 || one > make(3, vec![0]), "double throughput");
         assert!(make(3, vec![0, 1, 2]) > 2.5 * make(3, vec![0]), "Legendary still sends a full packet out of every face");
-        assert_eq!(max_faces("Core Reactor", 4), 5);
-        assert_eq!(max_faces("Microcore", 4), 5);
+        assert_eq!(max_faces("Core Reactor", 4), 6, "a Mythic reactor outputs on all six sides");
+        assert_eq!(max_faces("Microcore", 4), 6);
     }
 
     #[test]

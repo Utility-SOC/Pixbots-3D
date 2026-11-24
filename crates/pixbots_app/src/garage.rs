@@ -981,6 +981,8 @@ pub enum Step {
     FlowOn(bool),
     /// Step the body kit of one slot (the slot index; `kit torso`, `kit head`...).
     KitSlot(usize),
+    /// Show another part's tab (`tab pack`, `tab larm`).
+    Tab(BodySlot),
 }
 
 fn target_slot_only(name: &str) -> Result<Target, String> {
@@ -1005,6 +1007,7 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
         out.push(match w[0] {
             "grant" => Step::Grant(name(1)?, num(2)? as u8, if w.len() > 3 { num(3)? as u32 } else { 1 }),
             "scrap" => Step::Scrap(num(1)? as u32),
+            "tab" => Step::Tab(slot_by_name(w.get(1).copied().ok_or_else(|| format!("'{raw}': missing part"))?).ok_or_else(|| format!("'{raw}': unknown part"))?),
             "range" => Step::Act(GarageAction::TestRange, None),
             "cleargrid" => Step::Act(GarageAction::ClearGrid, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
             "autoupgrade" => Step::Act(GarageAction::AutoUpgrade, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
