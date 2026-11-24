@@ -9,7 +9,7 @@
 //! - rotation applies to Reflectors and Directional Conduits (one step = 60 degrees), and turns the face set of cores, splitters and routers
 
 use crate::flow::{self, BuildFlow};
-use crate::model::{BodySlot, Build, Tile};
+use crate::model::{BodySlot, Build, Part, Tile};
 use pixbots_core::hex::HexCoord;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,8 +74,8 @@ pub fn link_target(tile_type: &str) -> Option<BodySlot> {
 #[derive(Clone, Debug)]
 pub struct Editor {
     pub build: Build,
-    undo: Vec<Vec<(BodySlot, Vec<Tile>)>>,
-    redo: Vec<Vec<(BodySlot, Vec<Tile>)>>,
+    undo: Vec<Vec<(BodySlot, Part)>>,
+    redo: Vec<Vec<(BodySlot, Part)>>,
 }
 
 impl Editor {
@@ -90,15 +90,16 @@ impl Editor {
         !self.redo.is_empty()
     }
 
-    fn snapshot(&self, slots: &[BodySlot]) -> Vec<(BodySlot, Vec<Tile>)> {
-        slots.iter().filter_map(|s| self.build.part(*s).map(|p| (*s, p.tiles.clone()))).collect()
+    /// The whole part (its shape too, so swapping a part can be undone), not just its tiles.
+    fn snapshot(&self, slots: &[BodySlot]) -> Vec<(BodySlot, Part)> {
+        slots.iter().filter_map(|s| self.build.part(*s).map(|p| (*s, p.clone()))).collect()
     }
 
-    fn restore(&mut self, snap: Vec<(BodySlot, Vec<Tile>)>) -> Vec<(BodySlot, Vec<Tile>)> {
+    fn restore(&mut self, snap: Vec<(BodySlot, Part)>) -> Vec<(BodySlot, Part)> {
         let before = self.snapshot(&snap.iter().map(|(s, _)| *s).collect::<Vec<_>>());
-        for (slot, tiles) in snap {
+        for (slot, part) in snap {
             if let Some(p) = self.build.parts.iter_mut().find(|p| p.slot == slot) {
-                p.tiles = tiles;
+                *p = part;
             }
         }
         before
@@ -302,6 +303,17 @@ impl Editor {
             }
             t.aim = (t.aim + 1) % 6;
             Ok(t.aim)
+        })
+    }
+
+    /// Put `part` in the place of the part in its own slot (one undo step). Returns the tiles that were on the old part, except the chassis' own plumbing,
+    /// so the caller can give them back to the haul and nothing is lost.
+    pub fn replace_part(&mut self, part: Part) -> Result<Vec<Tile>, EditError> {
+        let slot = part.slot;
+        self.edit(&[slot], |b| {
+            let i = b.parts.iter().position(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+            let old = std::mem::replace(&mut b.parts[i], part);
+            Ok(old.tiles.into_iter().filter(|t| !t.is_fixed && !flow::is_link(&t.tile_type) && t.tile_type != "Energy Intake").collect())
         })
     }
 
