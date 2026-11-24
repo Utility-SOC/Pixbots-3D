@@ -1,0 +1,87 @@
+//! Stages: every map the player plays on is a composed one, never the bare void, and everything is in the game shop.
+//!
+//! A stage is a terrain family together with how the shop dresses it: the table's **surface** (the mat, felt, dust, dungeon, gothic, sci-fi or city board)
+//! and the **shop room** round it (the open table with its walls and shelving, the same with a cardboard game-board rail, or the table pushed into a corner).
+//! The sim only knows the terrain family; the surface and the room are the look the app draws. Anything not asked for on the command line comes from the stage,
+//! so a bare launch is the shop table, and `--terrain city` is the city board *in the shop*.
+//!
+//! The farm, crypt and skyline rooms are **specialist tournament tables**: kept, not part of ordinary play. `--tournament` (or a tournament mode later) puts a
+//! stage in its specialist room, if it has one; `--room` picks any room outright.
+
+use crate::scenery::{Room, Theme};
+use pixbots_sim::recipes::Family;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stage {
+    pub name: &'static str,
+    pub family: Family,
+    /// The table's surface.
+    pub theme: Theme,
+    /// The shop room round it (always one of the shop's: open, railed, or corner).
+    pub room: Room,
+    /// The specialist room it is played in at a tournament (the same as `room` when it has none).
+    pub tournament: Room,
+}
+
+/// The stage of a terrain family.
+pub fn of(family: Family) -> Stage {
+    let (name, theme, room, tournament) = match family {
+        Family::Mat => ("The Shop Table", Theme::Mat, Room::Shop, Room::Shop),
+        Family::Industrial => ("The Workbench", Theme::Mat, Room::Rails, Room::Rails),
+        Family::Hyper => ("The Hobby Case", Theme::Scifi, Room::Shop, Room::Shop),
+        Family::Farmland => ("The Farm Board", Theme::Felt, Room::Rails, Room::Farm),
+        Family::Wetland => ("The Fen Board", Theme::Felt, Room::Rails, Room::Farm),
+        Family::Forest => ("The Greenwood Board", Theme::Felt, Room::Rails, Room::Farm),
+        Family::Desert => ("The Sand Tray", Theme::Dust, Room::Corner, Room::Corner),
+        Family::Canyon => ("The Canyon Tray", Theme::Dust, Room::Corner, Room::Corner),
+        Family::Fort => ("The Fort Table", Theme::Dust, Room::Rails, Room::Rails),
+        Family::Aftermath => ("The Aftermath Tray", Theme::Dust, Room::Corner, Room::Corner),
+        Family::Gothic => ("The Gothic Board", Theme::Gothic, Room::Rails, Room::Crypt),
+        Family::Wizard => ("The Wizard's Table", Theme::Gothic, Room::Rails, Room::Crypt),
+        Family::Cavern => ("The Dungeon Board", Theme::Dungeon, Room::Corner, Room::Crypt),
+        Family::City => ("The City Board", Theme::City, Room::Rails, Room::Skyline),
+        Family::Megacity => ("The Megacity Board", Theme::City, Room::Rails, Room::Skyline),
+        Family::Crash => ("The Crash Site", Theme::Dust, Room::Corner, Room::Skyline),
+    };
+    Stage { name, family, theme, room, tournament }
+}
+
+/// Every stage, one per family, in the order of `Family::ALL`.
+pub fn all() -> Vec<Stage> {
+    Family::ALL.into_iter().map(of).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shop(r: Room) -> bool {
+        matches!(r, Room::Shop | Room::Rails | Room::Corner)
+    }
+
+    #[test]
+    fn every_family_has_a_stage_and_ordinary_play_is_always_in_the_shop() {
+        let all = all();
+        assert_eq!(all.len(), Family::ALL.len());
+        assert!(all.iter().all(|s| shop(s.room)), "every ordinary stage is a shop room, never the void or a specialist room");
+        let mut names: Vec<&str> = all.iter().map(|s| s.name).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), all.len(), "each stage has its own name");
+    }
+
+    #[test]
+    fn the_specialist_rooms_are_kept_as_tournament_tables() {
+        let all = all();
+        for room in [Room::Farm, Room::Crypt, Room::Skyline] {
+            assert!(all.iter().any(|s| s.tournament == room), "{room:?} is somebody's tournament table");
+        }
+        assert!(all.iter().all(|s| s.tournament != Room::None));
+    }
+
+    #[test]
+    fn the_default_stage_is_the_shop_table_with_its_walls() {
+        let s = of(Family::Mat);
+        assert_eq!((s.theme, s.room), (Theme::Mat, Room::Shop));
+    }
+}

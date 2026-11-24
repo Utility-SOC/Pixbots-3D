@@ -23,6 +23,7 @@ mod renderer;
 mod reps;
 mod shelves;
 mod shotmodels;
+mod stage;
 mod stats;
 mod terrain_art;
 mod ticker;
@@ -200,8 +201,11 @@ struct Args {
     /// Hold the garage roll at this unrolled amount (0 = mech, 1 = flat plates) instead of animating; for screenshots.
     garage_u: Option<f32>,
     /// Terrain theme and room variants (see scenery.rs): --theme mat|felt|dungeon|gothic|scifi|city|dust, --room none|shop|rails|corner.
-    theme: scenery::Theme,
-    room: scenery::Room,
+    /// `--theme` and `--room` override the stage's look; left alone they come from the stage of the terrain family (`stage.rs`).
+    theme: Option<scenery::Theme>,
+    room: Option<scenery::Room>,
+    /// `--tournament`: play the stage in its specialist tournament room (farm, crypt, skyline) instead of the shop.
+    tournament: bool,
     /// Enemies in every wave (demo default 1); 0 restores the growing waves.
     enemies: usize,
     burst: u32,
@@ -214,7 +218,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -336,7 +340,7 @@ fn parse_args() -> Args {
             "--shape" => a.shape = it.next().unwrap_or_default(),
             "--look" => a.look = it.next().as_deref().and_then(pixbots_build::shapes::parse_look).unwrap_or(pixbots_build::Look::Plain),
             "--garage-u" => a.garage_u = it.next().and_then(|v| v.parse().ok()),
-            "--theme" => a.theme = it.next().as_deref().and_then(scenery::Theme::parse).unwrap_or_default(),
+            "--theme" => a.theme = it.next().as_deref().and_then(scenery::Theme::parse),
             "--shelves" => a.shelves = true,
             "--no-shelves" => a.shelves = false,
             "--stock" => {
@@ -344,7 +348,8 @@ fn parse_args() -> Args {
                 a.stock = it.next();
             }
             "--stock-wave" => a.stock_wave = it.next().and_then(|v| v.parse().ok()),
-            "--room" => a.room = it.next().as_deref().and_then(scenery::Room::parse).unwrap_or_default(),
+            "--tournament" => a.tournament = true,
+            "--room" => a.room = it.next().as_deref().and_then(scenery::Room::parse),
             "--map" => a.map_l = it.next().is_some_and(|m| m.eq_ignore_ascii_case("l")),
             "--enemies" => a.enemies = it.next().and_then(|x| x.parse().ok()).unwrap_or(1),
             "--tables" => {
@@ -1531,7 +1536,7 @@ impl App {
     /// The shop window's look for the current story wave (act one's pale day when the story is off).
     /// The stock level of each maker's bay of shelves at the current wave, or None when the bays are off (`--no-shelves`, or a room that is not the shop).
     fn shop_levels(&self) -> Option<[f32; 8]> {
-        if !self.args.shelves || !matches!(self.args.room, scenery::Room::Shop | scenery::Room::Rails | scenery::Room::Corner) {
+        if !self.args.shelves || !matches!(self.args.look_room(), scenery::Room::Shop | scenery::Room::Rails | scenery::Room::Corner) {
             return None;
         }
         let wave = self.args.stock_wave.or_else(|| self.last_snap.as_ref().map(|s| s.game.wave)).unwrap_or(1).max(1);
@@ -1805,7 +1810,7 @@ impl App {
             .collect();
         println!("[GL] renderer: {renderer} | version: {version} | extensions: {}", exts.join(","));
         let mut scene = Renderer::new(&gl)?;
-        scene.set_look(self.args.theme, self.args.room);
+        scene.set_look(self.args.look_theme(), self.args.look_room());
         if let Some(b) = &self.build {
             scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::shaped(&self.args.shape, self.args.look));
         }
@@ -2748,6 +2753,21 @@ pub fn resolve_scene(beat: &pixbots_build::story::Beat, stock: &mut pixbots_buil
         return Ok(None);
     };
     std::fs::read_to_string(&file).map_err(|e| format!("{file}: {e}")).map(Some)
+}
+
+impl Args {
+    /// The stage this run is played on: the terrain family's composed look.
+    fn stage(&self) -> stage::Stage {
+        stage::of(self.terrain)
+    }
+    /// The table surface: `--theme`, else the stage's.
+    fn look_theme(&self) -> scenery::Theme {
+        self.theme.unwrap_or(self.stage().theme)
+    }
+    /// The room round the table: `--room` (`--room none` is the void), else the stage's.
+    fn look_room(&self) -> scenery::Room {
+        self.room.unwrap_or(if self.tournament { self.stage().tournament } else { self.stage().room })
+    }
 }
 
 fn main() {
