@@ -57,6 +57,15 @@ pub struct Flat {
     pub drag: Option<String>,
     /// The Synergy Codex overlay is open.
     pub codex: bool,
+    /// The parts browser is open: a title, a hint, and a row for each part that fits the slot.
+    pub parts: Option<PartsView>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PartsView {
+    pub title: String,
+    pub rows: Vec<FlatBtn>,
+    pub note: String,
 }
 
 #[derive(Clone, Debug)]
@@ -74,6 +83,8 @@ pub struct Ui {
     pub drag: Option<String>,
     /// The Synergy Codex is open over the grid.
     pub codex: bool,
+    /// The parts browser: (title, row labels, note) for the selected slot.
+    pub parts: Option<(String, Vec<String>, String)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -92,6 +103,10 @@ pub enum Hit {
     PopClose,
     /// Any click while the Codex is open closes it.
     CodexClose,
+    /// A row of the parts browser (an index into the rows shown).
+    PartRow(usize),
+    /// Any click outside the rows closes the browser.
+    PartsClose,
 }
 
 #[derive(Clone, Debug)]
@@ -300,7 +315,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
 
     // the action bar
     let (sell0, sell1, sell2, scrap) = ("SELL <=COMMON".to_string(), "SELL <=UNCOMMON".to_string(), "SELL <=RARE".to_string(), format!("SCRAP {}", haul.scrap));
-    let acts: [(&str, GarageAction, bool); 21] = [
+    let acts: [(&str, GarageAction, bool); 22] = [
         ("ENERGY FLOW", GarageAction::Flow, s.show_flow),
         ("AUTO-FILL", GarageAction::AutoFill, false),
         ("FILL ALL", GarageAction::AutoFillAll, false),
@@ -315,6 +330,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         ("PATTERN", GarageAction::Pattern, false),
         ("PATHS", GarageAction::TogglePaths, s.show_paths),
         ("CODEX", GarageAction::Codex, ui.codex),
+        ("PARTS", GarageAction::Parts, ui.parts.is_some()),
         ("TEST RANGE", GarageAction::TestRange, false),
         ("CLEAR GRID", GarageAction::ClearGrid, false),
         ("AUTO-UPGRADE", GarageAction::AutoUpgrade, false),
@@ -370,6 +386,17 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     if ui.codex {
         flat.codex = true;
         hits.push(Area { rect: [0.0, 0.0, w, h], hit: Hit::CodexClose, round: false });
+    }
+    if let Some((title, rows, note)) = &ui.parts {
+        let [rx, ry, rw, _] = flat.region;
+        hits.push(Area { rect: [0.0, 0.0, w, h], hit: Hit::PartsClose, round: false });
+        let mut view = PartsView { title: title.clone(), note: note.clone(), rows: Vec::new() };
+        for (k, label) in rows.iter().enumerate() {
+            let rect = [rx + 30.0, ry + 86.0 + k as f32 * 40.0, rw - 60.0, 34.0];
+            view.rows.push(FlatBtn { label: label.clone(), rect, on: false, hover: inside(rect, cursor) });
+            hits.push(Area { rect, hit: Hit::PartRow(k), round: false });
+        }
+        flat.parts = Some(view);
     }
     Layout { flat, hits }
 }
@@ -443,5 +470,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_parts_browser_lists_rows_and_any_other_click_closes_it() {
+        let (s, h) = session();
+        let ui = Ui { parts: Some(("PARTS FOR MAIN CHASSIS".into(), vec!["A".into(), "B".into()], String::new())), ..Default::default() };
+        let l = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &ui);
+        let parts = l.flat.parts.as_ref().expect("open");
+        assert_eq!(parts.rows.len(), 2);
+        let mid = |r: [f32; 4]| [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5];
+        assert_eq!(l.at(mid(parts.rows[1].rect)), Some(Hit::PartRow(1)));
+        assert_eq!(l.at([20.0, 690.0]), Some(Hit::PartsClose), "even over the action bar");
+        let shut = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui::default());
+        assert!(shut.flat.parts.is_none());
     }
 }

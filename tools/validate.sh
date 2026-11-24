@@ -194,6 +194,8 @@ if [ -n "$da" ] && [ "$da" -gt 0 ] && [ "$dt" -gt "$da" ] && [ "$a" = "$a2" ]; t
 if cargo test --release -q -p pixbots_sim -- vampiric_shot pierce_shot flight:: 2>&1 | grep -q "test result: ok" && cargo test --release -q -p pixbots_build -- default_build_has_a_giant 2>&1 | grep -q "test result: ok. 1 passed"; then ok "element flight (seek, pierce, drag, lob, swirl) and the default build's two arms"; else bad "element flight"; fi
 # accumulators: a mount beside one can charge 2x to 64x, which banks volleys into one bigger blast
 if cargo test --release -q -p pixbots_build -- charge_tests 2>&1 | grep -q "test result: ok. 4 passed"; then ok "accumulator charge (2x to 64x by rarity), blast size and rate, save and load"; else bad "accumulator charge"; fi
+# generated components and the parts browser: each maker shapes its hex field, the plumbing stays, a part can be fitted and undone
+if cargo test --release -q -p pixbots_build -- partgen:: library:: 2>&1 | grep -q "test result: ok. 7 passed" && timeout 60 target/release/pixbots --build starter --garage --garage-u 1 --parts --warmup 5 --shot /tmp/validate_shots/parts.ppm 2>&1 | grep "\[shot\]" | tail -1 | grep -q "err=0"; then ok "generated parts (eight maker patterns, plumbing kept) and the parts browser"; else bad "generated parts / parts browser"; fi
 # part codes: one part of a bot grafted into another
 pc=$(timeout 30 target/release/pixbots --build mythic --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] part Head" | awk '{print $4}')
 r=$(timeout 30 target/release/pixbots --graft "$pc" --seconds 1 --warmup 1 --mute 2>&1)
