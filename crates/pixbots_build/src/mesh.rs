@@ -49,6 +49,8 @@ const ACCENT: HexCoord = HexCoord { q: i32::MAX, r: i32::MAX - 2 };
 
 /// Hex tile size: flat-to-flat 2 m, so circumradius = 1 / cos(30 deg).
 pub const HEX_FLAT: f32 = 2.0;
+/// How far (metres, from a cube's centre) a body kit may stand off the part's cubes: a cube is 2 m, so a kit stands about a metre proud of the voxel surface.
+const KIT_REACH: f32 = 2.1;
 const GAP: f32 = 0.07;
 
 fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
@@ -341,6 +343,24 @@ fn leave_dir(slot: BodySlot) -> Cell {
     }
 }
 
+/// How to fill a part's volume: across the whole bounding box, as the authored stock designs always have been, or (`follow`: a generated part, whose shape is
+/// the point) per row (a height) across that row's own extent, so a star's tips stay tips, a ring stays a ring. Returns (y, x0, x1, z0, z1) for each row.
+fn fill_rows(cells: &[Cell], follow: bool) -> Vec<(i32, i32, i32, i32, i32)> {
+    let (Some(ylo), Some(yhi)) = (cells.iter().map(|c| c[1]).min(), cells.iter().map(|c| c[1]).max()) else { return Vec::new() };
+    let (Some(xlo), Some(xhi), Some(zlo), Some(zhi)) = (cells.iter().map(|c| c[0]).min(), cells.iter().map(|c| c[0]).max(), cells.iter().map(|c| c[2]).min(), cells.iter().map(|c| c[2]).max()) else { return Vec::new() };
+    let mut rows = Vec::new();
+    for y in ylo..=yhi {
+        let row: Vec<&Cell> = cells.iter().filter(|c| c[1] == y).collect();
+        if let (Some(x0), Some(x1), Some(z0), Some(z1)) = (row.iter().map(|c| c[0]).min(), row.iter().map(|c| c[0]).max(), row.iter().map(|c| c[2]).min(), row.iter().map(|c| c[2]).max()) {
+            rows.push((y, x0, x1, z0, z1));
+        }
+    }
+    if !follow {
+        return (ylo..=yhi).map(|y| (y, xlo, xhi, zlo, zhi)).collect();
+    }
+    rows
+}
+
 fn h3(c: Cell, k: u32) -> u32 {
     let mut h = (c[0] as u32).wrapping_mul(0x9E37_79B1) ^ (c[1] as u32).wrapping_mul(0x85EB_CA77) ^ (c[2] as u32).wrapping_mul(0xC2B2_AE3D) ^ k.wrapping_mul(0x27D4_EB2F);
     h ^= h >> 15;
@@ -481,9 +501,15 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
             let top_rows_from = (tmin + tmax) / 2; // upper half
             let (xlo, xhi) = (frames[ti].cells.iter().map(|(_, c)| c[0]).min().unwrap_or(0), frames[ti].cells.iter().map(|(_, c)| c[0]).max().unwrap_or(0));
             let (zlo, zhi) = (frames[ti].cells.iter().map(|(_, c)| c[2]).min().unwrap_or(0), frames[ti].cells.iter().map(|(_, c)| c[2]).max().unwrap_or(0));
-            for y in top_rows_from..=tmax {
-                for x in xlo..=xhi {
-                    for z in zlo..=zhi {
+            let _ = (xlo, xhi, zlo, zhi);
+            let torso_cells: Vec<Cell> = frames[ti].cells.iter().map(|(_, c)| *c).collect();
+            for (y, rx0, rx1, rz0, rz1) in fill_rows(&torso_cells, crate::partgen::is_generated(&build.parts[ti])) {
+                // a torso that is not a box fills row by row (the chest follows the layout: a star's tips stay tips), a boxy one as it always has
+                if y < top_rows_from || y > tmax {
+                    continue;
+                }
+                for x in rx0..=rx1 {
+                    for z in rz0..=rz1 {
                         let c = [x, y, z];
                         if !occupied.contains(&c) && !would_bury_tile(c, &tile_cells, &occupied) {
                             occupied.insert(c);
@@ -652,13 +678,11 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
         if style.fill_limbs && !shaped_leg && (is_limb(part.slot) || part.slot == BodySlot::Head) {
             let real: Vec<Cell> = placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| *c).collect();
             let tile_cells_here: HashSet<Cell> = placed[i].iter().filter(|(h, _)| part.tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
-            if let (Some(lo), Some(hi)) = (
-                (0..3).map(|k| real.iter().map(|c| c[k]).min()).collect::<Option<Vec<i32>>>(),
-                (0..3).map(|k| real.iter().map(|c| c[k]).max()).collect::<Option<Vec<i32>>>(),
-            ) {
-                for x in lo[0]..=hi[0] {
-                    for y in lo[1]..=hi[1] {
-                        for z in lo[2]..=hi[2] {
+            // each row (a height) fills across its own extent, so the limb's outline is the layout's, row by row, not one block
+            {
+                for (y, rx0, rx1, rz0, rz1) in fill_rows(&real, crate::partgen::is_generated(part)) {
+                    for x in rx0..=rx1 {
+                        for z in rz0..=rz1 {
                             let c = [x, y, z];
                             if !occupied.contains(&c) && !leg_neighbourhood.contains(&c) && !would_bury_tile(c, &tile_cells_here, &occupied) {
                                 occupied.insert(c);
@@ -988,7 +1012,16 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
     // A maker's body kit: smooth decorative pieces fitted to the intact bot and appended to each slot's mesh (so they ride its animation).
     if !style.kits.is_bare() {
         if let Some(ctx) = kit_ctx(build, &intact, ymin, shared.map(|(j, _)| j)) {
+            let before: Vec<usize> = out.iter().map(|m| m.verts.len()).collect();
             crate::kit::apply_set(&mut out, &style.kits, &ctx);
+            // the kit is fitted to each part's bounds; it is shrink-wrapped onto the part's real cubes, so the bot's outline is its hex layout (the kit
+            // conforms to the extent `KIT_REACH` allows)
+            for (m, start) in out.iter_mut().zip(before) {
+                if let Some(i) = build.parts.iter().position(|p| p.slot == m.slot) {
+                    let cells: std::collections::HashSet<Cell> = intact[i].iter().map(|(_, c)| *c).collect();
+                    crate::kit::conform_to_cells(&mut m.verts, start, &cells, ymin, KIT_REACH);
+                }
+            }
         }
     }
     out
