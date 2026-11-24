@@ -16,6 +16,7 @@ pub mod frank;
 pub mod guards;
 pub mod heal;
 pub mod load;
+pub mod magnet;
 pub mod mesh;
 pub mod roll;
 pub mod shots;
