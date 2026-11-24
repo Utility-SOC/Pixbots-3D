@@ -341,8 +341,8 @@ mod tests {
     #[test]
     fn the_shipped_scenes_parse_and_finish() {
         let mut files = vec![std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/cutscenes/frank_garage_a.json"), std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/cutscenes/frank_garage_b.json")];
-        if let Some(home) = std::env::var_os("HOME") {
-            let g = std::path::PathBuf::from(home).join("pixbots/Pixbots-G/config/cutscenes");
+        {
+            let g = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/g/cutscenes");
             if let Ok(rd) = std::fs::read_dir(&g) {
                 files.extend(rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "json") && p.file_name().map_or(false, |n| n != "manifest.json")));
             }

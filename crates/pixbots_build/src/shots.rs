@@ -384,8 +384,7 @@ mod tests {
 
     #[test]
     fn every_g_demo_build_makes_a_working_loadout_when_present() {
-        let Some(home) = std::env::var_os("HOME") else { return };
-        let dir = std::path::Path::new(&home).join("pixbots/Pixbots-G/config/demo_builds");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/enemies");
         let Ok(rd) = std::fs::read_dir(&dir) else { return };
         let mut n = 0;
         for e in rd.flatten() {

@@ -1,0 +1,520 @@
+{
+	"intermission_quips": [
+		"The AC makes a noise like a dying robot. Nobody's ever been alarmed by it. That's the whole problem.",
+		"The scrap bin out back is for scrap. Not for borrowing. I always notice.",
+		"The good pens are chained to the counter for a reason. You know the reason.",
+		"The vending machine ate someone's dollar again. Come find me. Don't kick it.",
+		"A regular swears the shop is haunted by a bot that lost every match it ever played. I choose to believe this.",
+		"There's a charging station by the window now. Please don't fight over the good outlet.",
+		"The break room microwave has opinions now, apparently. Three separate complaints this week.",
+		"I keep a spare table now. It's a long story. It's a short story. I just keep a spare table.",
+		"I named my first bot something I am legally prevented from repeating in front of minors.",
+		"Closed Wednesdays for FightShovel 1920. Yes, again. No, I'm not sorry.",
+		"If the cat's on your bot, you're not leaving until she's done. It's policy.",
+		"Somebody left crumbs in the grid trays, and now nobody is allowed snacks. This is why we can't have nice things.",
+		"The good wrench has gone missing. I'm not accusing anyone. I'm describing a vibe.",
+		"There's a photo behind the counter from the shop's first year. I won't be elaborating on the haircut.",
+		"Somebody tried to haggle with the scrap bin. It didn't go well for either of them.",
+		"The door sticks when it's humid. Lean into it. Don't lean on it. There's a difference.",
+		"The kettle is on. The kettle is always on. This is not a statement of principle, it's a statement of fact.",
+		"The east wall has opinions about the last match, and they're mostly dents.",
+		"Don't feed the cat scrap. She'll eat it. Then I'll have to explain it to the inspector.",
+		"I swept up a bolt, two tiles and what I'm choosing to believe was a raisin.",
+		"Corp rules say every bot gets a service. My rules say every bot gets a snack. We compromise.",
+		"The shop's cleaner than it was this morning. Don't look behind the counter.",
+		"The inspector's coming again. We're calling the cat 'inventory.' Nobody say anything.",
+		"The sponsor logos are going on the table tomorrow. Please look surprised.",
+		"A box arrived from the Corp. It's labelled 'Fragile.' It contains one sticker. I'm told it's important.",
+		"There's a bet going about how long the new arena glass lasts. The odds are not in the glass's favor.",
+		"Customer asked for 'something with explosions.' I pointed at the table. He's still there.",
+		"I've told you about the haircut photo. I've also told you not to look at it.",
+		"You think the Trainer's polite? It once apologized to a chair.",
+		"Every miniature on that shelf has a story. Most of them involve glue.",
+		"The best bots I've seen weren't the best-built. They were the best-loved.",
+		"There's a limit to how many times you can say 'one more wave.' I haven't found it. Neither have you.",
+		"I've never once regretted opening this place. Bad days, sure. Regret, never.",
+		"No running in the shop. I don't care how excited you are about your new missile launcher.",
+		"That was chaos with excellent production values. I'd watch it again.",
+		"Every shop has one guy who plays like he's trying to get banned. Ours wears a hat. I'm saying nothing.",
+		"Someone asked me if I miss the old days. I said which. He said 'any.' I said 'I'm busy, ask again tomorrow.'",
+		"The kids who stay are always the ones who ask the second question. Keep asking.",
+		"The cat's not on the paperwork. The cat's on the lease.",
+		"If someone says the game is balanced, check whether they're selling something.",
+		"Your bot looks tired. Give it a minute. Give yourself one too.",
+		"A good loss teaches you more than a lazy win. A good win teaches you what to be lazy about.",
+		"I think the felt remembers every wave. Don't ask me to prove it.",
+		"Pick up your tiles. Wash your hands. Hydrate. Those are the three commandments.",
+		"Dust is just the shop's way of keeping records.",
+		"Don't judge a build by its rarity. Some of the best ones are held together by spite.",
+		"There's a part of me that wants to build a bot just to see it lose beautifully.",
+		"I get a lot of 'what's your favorite build' questions. The honest answer is 'the one still running.'",
+		"The best part of this job is the quiet bit after a wave, when the whole shop exhales at once.",
+		"I tell every new regular the same thing: nobody ever got worse by practicing.",
+		"Sometimes the best strategy is lunch.",
+		"If you hear a crash from the back room, it's not the shop. It's the shelf. It's always the shelf.",
+		"I put a little sign on the scrap bin: 'Yes, you can.' It's the one sign nobody has argued with.",
+		"Another day, another dent in the east wall. We'll patch it when we're done. Or when it falls down.",
+		"Somebody left a note: 'great shop.' I put it on the fridge. I'm not telling the fridge.",
+		"Leave the glue cap on. It's a gift, not a rule."
+	],
+	"first_boss_intro": "Heads up — that's a Corp centerpiece model. They ship one big chassis per trainer kit so new pilots learn to fight something SCARY. Kill the legs out from under the drama.",
+	"first_boss_defeat": "And THAT is why we keep the good salvage behind the counter. Take your pick, champ.",
+	"boss_defeats": [
+		"Down goes the big one! Somebody get the broom.",
+		"Corp's gonna want that chassis back. Corp can have it in pieces.",
+		"You know some regulars practice a month before their first centerpiece kill? Don't tell them how fast you got yours.",
+		"That was a lot of expensive hardware you just turned into scrap. Good job.",
+		"I'd ask if you're proud of yourself, but I can see the smirk from here.",
+		"Another centerpiece goes to the junkyard. I hope the Corp has good insurance.",
+		"You took that thing apart like it was made of cheap plastic. Which it might be.",
+		"You're making the AI look bad. It's going to hold a grudge.",
+		"I'm going to need a bigger scrap bin.",
+		"I almost felt bad for it. Almost.",
+		"Textbook takedown. You've been doing your homework.",
+		"Keep playing like that and I'll have to start charging you for the electricity.",
+		"You just voided its warranty in record time.",
+		"If anyone asks, that crater was already there.",
+		"You're going to need a bigger trophy shelf.",
+		"I'm not saying I'm impressed, but my eyebrow is slightly raised.",
+		"Clean kill. The AI is frantically rewriting its combat algorithms right now.",
+		"I guess the Corp needs to go back to the drawing board on that model.",
+		"You dismantled that thing with the cold efficiency of a tax auditor.",
+		"I've seen worse pilots survive longer, but not many.",
+		"The bigger they are, the more salvage they drop.",
+		"I hope you got a good picture of that explosion. It was cinematic.",
+		"You're starting to look like a real pilot out there.",
+		"That boss was a menace. Now it's a paperweight.",
+		"I'll add that kill to the chalkboard. It's getting full.",
+		"You just gave that AI a complex. It's going to need therapy.",
+		"Not bad. Not bad at all. Now do it again.",
+		"Down it goes. I'll find the broom. I'll find the other broom for the Corp's lawyers.",
+		"That one was the Corp's pride and joy. Now it's a very impressive pile.",
+		"Chalkboard's getting a new tally. In the good marker.",
+		"I thought it had you when it charged. I'm choosing to be proud instead.",
+		"There's a big dent in the table now. We're calling it a feature.",
+		"That was a centerpiece. It's now a conversation piece."
+	],
+	"rivals": {
+		"Arthur": {
+			"intro": "Arthur just walked in. His parents bought him the entire new set before it officially released. His bot is basically a walking vault of Mythic parts. Try to scratch the paint.",
+			"win": "Money can't buy tactical awareness! Arthur's having his chauffeur carry out the pieces.",
+			"loss": "Yeah, there's a reason those parts cost more than my car. Better luck next time.",
+			"gimmick": "Only uses the most expensive, rarest Mythic parts. Raw stats over synergy.",
+			"monologues": {
+				"round_1": "Don't touch the paint, peasant. Do you know how much a single Mythic actuator costs? More than your whole garage.",
+				"round_2": "You got lucky last time. My chassis wasn't polished. Let's see you handle the real power of money.",
+				"round_3": "I don't care how many matches you've won, you're still using scraps. I'm going to put you in your place.",
+				"mythic": "Okay... I admit it. You've got skills. Even my dad's corporate engineers couldn't build a loadout like yours. Show me how you do it."
+			}
+		},
+		"Beatrice": {
+			"intro": "Beatrice wants a match. She's been doing calculations in a notebook for an hour. Her bot isn't just built, it's engineered. Watch out for chain reactions.",
+			"win": "You just broke her algorithm! She's furiously erasing equations right now.",
+			"loss": "Mathematically eliminated. She predicted your every move on page four.",
+			"gimmick": "Perfect mathematical synergy. Every part triggers a reaction in another part.",
+			"monologues": {
+				"round_1": "Your build is highly inefficient. I've calculated fourteen distinct structural flaws. Prepare to be optimized out of the bracket.",
+				"round_2": "I had to carry a remainder in my last equation to account for your... erratic playstyle. I won't make that mistake twice.",
+				"round_3": "Your loadout defies traditional mathematical models. It's fascinating. I'd like to test a new theorem against it."
+			}
+		},
+		"Grog": {
+			"intro": "Here comes Grog. He calls his bot 'The Blender.' He doesn't believe in ranged weapons or dodging. Keep your distance, or you'll get pureed.",
+			"win": "The bigger they are, the harder they crash! Good job kiting the big guy.",
+			"loss": "Well... your bot is flat now. We'll need a spatula.",
+			"gimmick": "Pure, unadulterated melee aggression. Heavy armor, massive physical damage.",
+			"monologues": {
+				"round_1": "Me smash your little toy into tiny pieces! Grog strongest!",
+				"round_2": "You run fast. But Grog smash faster this time!",
+				"round_3": "You tough. You take big hit and not break. Grog respect that. Let us have good smash!"
+			}
+		},
+		"Leo & Luna": {
+			"intro": "Oh boy. The twins are challenging you. It's a 2v1. One of them is going to stab you in the back while the other shoots you from across the room. I'm legally obligated to say: Good luck.",
+			"win": "You beat the twins?! And you watched your own back! That's... genuinely impressive.",
+			"loss": "You didn't see that coming, did you? Neither did I, and I have the security cameras.",
+			"gimmick": "A 2v1 match. Luna uses a cloaked melee assassin; Leo uses a cloaked long-range sniper.",
+			"monologues": {
+				"round_1": "(Leo) \"They won't even see us coming.\" (Luna) \"They never do, brother. It's almost too easy.\"",
+				"round_2": "(Leo) \"You survived the crossfire last time.\" (Luna) \"An anomaly. We've adjusted our firing arcs.\"",
+				"round_3": "(Leo) \"You have eyes in the back of your head.\" (Luna) \"A worthy prey. Let us dance in the shadows once more.\""
+			}
+		},
+		"Rudy": {
+			"intro": "It's Rudy. He was the best pilot in this shop three years ago. Then he started... experimenting. Bypassing safety limiters. Overclocking. His bot is a ticking bomb. Don't let it take you with it.",
+			"win": "Rudy's bot finally melted down. A tragedy, really, but a win's a win.",
+			"loss": "He might be crazy, but the power output on that thing is undeniable. Get the fire extinguisher.",
+			"gimmick": "The Overclocker. Used to be the shop champion until he started tampering with his core. His bot deals massive, erratic damage but damages itself over time. Unstable.",
+			"monologues": {
+				"round_1": "Limiters are for cowards! You're gonna see true power! Assuming my core doesn't melt first!",
+				"round_2": "I tweaked the plasma regulator! It's running at 400% capacity! It burns! It burns so good!",
+				"round_3": "You're crazy. You're crazier than me. You stare down the meltdown and you don't even blink. Let's see who burns out first!"
+			}
+		},
+		"Professor P.": {
+			"intro": "Professor P. is up. He doesn't do direct damage. He just applies layers of acid and fire until there's nothing left. Try not to inhale the fumes.",
+			"win": "You extinguished his thesis! Excellent counter-play.",
+			"loss": "You've been successfully dissolved. Let me get the mop.",
+			"gimmick": "Status effects. Acid, Fire, Shock. Wants to watch you slowly melt.",
+			"monologues": {
+				"round_1": "Ah, a new specimen. Let's observe how your armor plating reacts to a concentrated sulfuric compound.",
+				"round_2": "Your resistance to corrosive agents was statistically anomalous. I've prepared a more volatile mixture for this experiment.",
+				"round_3": "Your adaptations are nothing short of brilliant. This next match will be published in my most prestigious journal!"
+			}
+		},
+		"Zane": {
+			"intro": "Zane's up. If you blink, his bot has already crossed the board twice. Don't try to track him, anticipate where he's going.",
+			"win": "You caught the fly! Precision beats speed when it matters.",
+			"loss": "Death by a thousand very, very fast papercuts.",
+			"gimmick": "All jump-jets and haste engines. Fragile but almost impossible to hit.",
+			"monologues": {
+				"round_1": "Try to keep up! Actually, don't. It's embarrassing to watch you try.",
+				"round_2": "You managed to clip my wing last time. I've upgraded my thrusters. You won't even see the blur.",
+				"round_3": "You've got fast reflexes. Real fast. Most people give up. Let's push the redline and see who breaks."
+			}
+		},
+		"Chloe": {
+			"intro": "Chloe's challenging you. She never fights alone. Expect about twenty micro-bots to swarm the field before you can say 'pest control.'",
+			"win": "Swarm defeated! It's like stepping on a nest of angry, robotic hornets.",
+			"loss": "You got overrun. There's just too many of them.",
+			"gimmick": "Minion spam. Summons turrets, tiny drones, and decoys.",
+			"monologues": {
+				"round_1": "Why fight alone when you can bring friends? And by friends, I mean thirty autonomous kill-drones.",
+				"round_2": "You squashed my little ones. They didn't like that. And neither did I.",
+				"round_3": "You handle the swarm better than anyone. My drones actually consider you an apex threat now. I'm honored."
+			}
+		},
+		"Vance": {
+			"intro": "Vance is here. He built a fortress, not a fighter. It's going to be a long, slow grind. Bring a book.",
+			"win": "The walls came tumbling down! Nice siege tactics.",
+			"loss": "You ran out of ammo and he's still at full shields. Classic Vance.",
+			"gimmick": "Ultimate defense. Shields, barricades, repair drones. Wins by outlasting you.",
+			"monologues": {
+				"round_1": "Go ahead. Shoot me. I've got all day. My shields recharge faster than you can pull the trigger.",
+				"round_2": "You found a crack in the armor. Impressive. But I brought the heavy barricades this time.",
+				"round_3": "You're the unstoppable force, and I'm the immovable object. This is what we play the game for."
+			}
+		},
+		"Maya": {
+			"intro": "Maya's set up in the corner. If you walk into a straight line, she'll put a hole through three of your bots at once. Stay in cover.",
+			"win": "You closed the gap! A sniper's worst nightmare is a melee weapon.",
+			"loss": "You caught a railgun round to the core. Next time, zig-zag.",
+			"gimmick": "Plays from the absolute furthest edge of the board. Piercing railguns.",
+			"monologues": {
+				"round_1": "Distance is safety. By the time you figure out where I am, there'll be a hole through your chassis.",
+				"round_2": "You're good at closing the gap. I respect that. But I've recalibrated my optics.",
+				"round_3": "I don't usually let anyone get this close. You've earned the right to see the whites of my eyes."
+			}
+		},
+		"Declan": {
+			"intro": "Watch your step. Declan uses the board itself as a weapon. If you get pulled into a corner, you aren't coming out.",
+			"win": "You avoided the traps and took him out! Great spatial awareness.",
+			"loss": "You walked right into that one. Literally.",
+			"gimmick": "Magnet tiles, push/pull mechanics, hazards. Uses the arena against you.",
+			"monologues": {
+				"round_1": "Watch your step. The board is mine. Every tile is a trap waiting to snap.",
+				"round_2": "You sidestepped the magnets. Clever. But I've rigged the entire quadrant this time.",
+				"round_3": "You read the board like a grandmaster. It's a genuine pleasure trying to outsmart you."
+			}
+		},
+		"Jin": {
+			"intro": "Jin plays the odds. His bot is chaotic and unpredictable. Even he doesn't know what it's going to do. Roll the dice.",
+			"win": "The house always wins, and today, you're the house.",
+			"loss": "He rolled a natural twenty on that plasma blast. Pure luck. Probably.",
+			"gimmick": "RNG parts. Attacks might do 1 damage or 100 damage. Teleports randomly.",
+			"monologues": {
+				"round_1": "Snake eyes or jackpot, let's let the dice decide! I love the thrill of the unknown!",
+				"round_2": "My luck ran dry last hand. But the house always takes another bet. Double or nothing!",
+				"round_3": "You don't play the odds, you make your own luck. That's the mark of a true high roller. Deal me in!"
+			}
+		},
+		"Sammy": {
+			"intro": "Sammy built his bot out of the scrap bin I keep out back. It shouldn't function, but it does. Don't underestimate the junk.",
+			"win": "You sent him back to the scrapyard. Good.",
+			"loss": "Defeated by literal trash. I won't tell anyone if you won't.",
+			"gimmick": "Built entirely from rusted, junkyard parts that have bizarre, unintended interactions.",
+			"monologues": {
+				"round_1": "One man's trash is my treasure! Don't laugh at the rust, it adds character!",
+				"round_2": "I found a shiny new exhaust pipe in the dumpster. It makes my bot 12% more unpredictable!",
+				"round_3": "You don't care that my bot is made of cans and duct tape. You fight me like a pro. Thanks for not going easy on me."
+			}
+		},
+		"Rex": {
+			"intro": "Hold up. Rex wants a match. He's been staring at your bot for twenty minutes. He just rebuilt his to match yours, piece for piece. Let's see who pilots it better.",
+			"win": "You proved you're the original! Nobody flies your rig like you do.",
+			"loss": "Losing to your own build hurts. He's going to be so smug about this.",
+			"gimmick": "He analyzes your exact build and copies it, but he's practiced with it against the AI.",
+			"monologues": {
+				"round_1": "Anything you can do, I can do better. Let's see how you handle your own medicine.",
+				"round_2": "So you tweaked your build. Cute. I downloaded your new schematic ten minutes ago.",
+				"round_3": "You've mastered this loadout. I can copy the parts, but I can't copy your instincts. Show me the masterclass."
+			}
+		},
+		"Hrothgar": {
+			"intro": "Hrothgar runs the historical wargaming nights - Thursdays, if you're ever free. Doesn't talk much until the bot's actually dented. Then he won't shut up. Something about 'the old ways.' Keep moving. I mean that literally - keep MOVING.",
+			"win": "You never let him get a mortar to land clean. Smart. Ask him about it after - he loves explaining exactly how you won.",
+			"loss": "There it is. The big one. I've seen it land a hundred times and it still gets me.",
+			"gimmick": "Huge AoE mortars - fireball energy, not melee. Lobs slow, telegraphed, devastating area blasts rather than chasing you down; the threat is standing in the wrong place, not getting caught by him directly. Keeps a thread of the \"ancient warfare\" framing (a wizard who studies siege history, not just spellbooks) and the escalation idea from the original draft - his mortars get bigger/more frequent the longer the fight runs, like he's building toward something.",
+			"monologues": {
+				"round_1": "You fight like the moderns do. All caution, no conviction. Artillery doesn't care about conviction.",
+				"round_2": "You're learning the blast radius. Good. I've adjusted it."
+			}
+		},
+		"Dan": {
+			"intro": "This is Dan. He works at the hardware store two doors down. Never bought a Mythic part in his life. Hits like he's still mad about something from 2019. Nobody can explain how he's undefeated in this bracket. I've stopped trying.",
+			"win": "You beat Dan. I don't - I genuinely don't know what to tell you. Nobody's done that.",
+			"loss": "Common parts. Uncommon pilot. That's the whole secret and it's still not enough for most people.",
+			"gimmick": "Starter-tier gear, zero customization, zero Mythic parts, full aggression - wins purely on positioning and timing, not power. Reads as pure unga-bunga simplicity on paper and is a real problem in practice.",
+			"monologues": {
+				"round_1": "Nice bot. Real nice. Mine's the starter frame. Let's see which one of us actually knows how to use theirs.",
+				"round_2": "You're better than last time. I'm exactly the same. That's kind of the point.",
+				"round_3": "Honestly? This is the most fun I've had all week. Don't tell my wife I said that about a hobby."
+			}
+		},
+		"Evan": {
+			"intro": "...I don't actually know Evan. He just started showing up. Says he's 'evaluating the venue.' Nobody invited him. He knows an unusual amount about your last three builds. I'd ask him about it, but something about how he says 'that's not important right now' keeps me from following up.",
+			"win": "Evan packs up without a word. Doesn't seem upset. Writes something down. I really don't like that guy.",
+			"loss": "Well. He knew exactly how to beat you before you even queued up. Make of that what you will.",
+			"gimmick": "Deliberately UNDER-powers every shot instead of racing for bigger ones - low individual damage, constant chip-fire, evasive, hard to pin down. First concrete face on the dystopian-hints thread (see the Worldbuilding section below) - his whole kit is built around staying under whatever threshold keeps a sensor sweep from flagging him.",
+			"monologues": {
+				"round_1": "Interesting build. Interesting history, too. I've read the whole file.",
+				"round_2": "You adapted. Noted. I'll adjust the file.",
+				"round_3": "You're better than the file suggested. That's... actually a problem for someone. Not for me."
+			}
+		},
+		"Joe": {
+			"intro": "",
+			"win": "",
+			"loss": "",
+			"gimmick": "Not fully worked out yet - the seed idea is a build that routes/uses hex tiles in configurations nobody else would, getting value out of \"wrong\" placements the solver/meta would never suggest. May get bespoke part geometry (a shape or footprint no other loadout has access to) as his signature edge, on top of the unconventional-usage angle. Needs a real design pass before this is playable - captured here as direction, not a finished kit.",
+			"monologues": {}
+		},
+		"Frank": {
+			"intro": "Look. I wasn't going to do this. But you cleared the others, and there's a rule - shop owner's gotta close out the bracket personally, or the trophy doesn't count. Full disclosure: I've been taking notes since your first wave. Might've built something that knows your bot a little too well.",
+			"win": "...Yeah. Okay. That's - that's fair. That's a fair win. Go put it on the chalkboard yourself, I need a minute.",
+			"loss": "Come on now. I run this place. Did you think I just watch you all day for fun? ...Okay, partially for fun.",
+			"gimmick": "Adaptive/mirror build with a support-caster's ear for a room - he's been quietly taking notes on the player's own dominant synergy/element all game (and, bard-style, seems to know a little about everyone else's builds too) and built something that specifically counters it. The Director's own evolution trick, but personal.",
+			"monologues": {
+				"round_1": "Nine years of watching people build. I've picked up a thing or two. Let's see if I remember how to actually pilot one of these.",
+				"round_2": "You've got a tell. Everyone does. I've just had more time to notice yours than most."
+			}
+		}
+	},
+	"travelling_champion": {
+		"intro": "Now THIS is an occasion. A travelling champion's AI, fresh off someone else's table, somewhere out there in the world. Different shop, different habits, different homework. Beat the ghost, take the glory.",
+		"win": "I'm putting this on the board out front. 'LOCAL PILOT DEFEATS [CHAMPION_NAME].' You want that in marker or the good vinyl letters?",
+		"loss": "Their table taught them different tricks, that's all. Study the War Room tape and issue a rematch. Champions love rematches. It's why they travel."
+	},
+	"generic_rival_wins": [
+		"Good match. Shake hands, then go pick through the scrap.",
+		"You read them better than they read you. That's all it ever is.",
+		"They'll go home and rebuild. You'll go home and gloat. Everybody's happy.",
+		"Another one for the chalkboard. In pencil, until I trust you.",
+		"They had a fine build. Yours was a little more stubborn.",
+		"They thought they had the counter. They had a counter. You had the next one.",
+		"That's a win. Enjoy it for about thirty seconds, then go refill the glue.",
+		"Nicely done. Their bot's in three pieces and they're laughing about it. That's the good kind.",
+		"Salvage is on the left. The apology is on the right. Take the salvage.",
+		"You stayed calm and they didn't. It's not complicated. It's just hard.",
+		"They'll be studying that replay tonight. I'm told it's flattering.",
+		"Win's a win. The east wall approves."
+	],
+	"generic_rival_losses": [
+		"Losing is just a lesson with a higher repair bill.",
+		"They had your number today. You'll have theirs next time.",
+		"They outplayed you. Sit with that for a minute, then go fix your bot.",
+		"That build was a hard counter. It happens. Rebuild, rematch.",
+		"You hesitated. Everybody does once. The bot only gets one shot at forgiving it.",
+		"A rough one. Kettle's on. I'll be at the bench.",
+		"They saw it coming. Next time, give them something they didn't see.",
+		"Your bot's in pieces. You are not. That's the important bit.",
+		"I lost my first twenty. I'm not going to say you're ahead of me. You are.",
+		"Take a breath. Replay the match in your head, then stop. Don't do it twice.",
+		"You missed an opening. It's fine. There'll be a hundred more.",
+		"Nobody remembers your worst match. They remember whether you came back."
+	],
+	"milestones": {
+		"10_bosses": "Ten centerpiece kills. That's Sponsored Pilot tier — Corp merch box, don't ask me what shipping cost. One Legendary chassis piece, two Legendary tiles. Spend them loud.",
+		"level_100": "Kid. Level one hundred. I've had the shop nine years and I've rarely seen a pilot reach this point. Based on your record and how much you've forced the AI to evolve, the system's authorizing a payout. I'm looking at up to fifteen Mythic tiles for you. Fifteen. Corp says 'tournament-grade.' I say try not to vaporize my east wall."
+	},
+	"black_market": [
+		"Officially, that case is 'returns pending inspection.' Unofficially — players sell to each other. That kid, Silas? He always has the strangest, glitchiest, non-regulation components. I don't know where he gets them, and the rotation changes every ten minutes. Nothing has a warranty. You didn't hear it from me."
+	],
+	"death_footers": [
+		"Bots break. Pilots learn. Bench is that way, I'll put the kettle on.",
+		"The trainer got you. The trainer gets everyone. It's the learning part of the learning tool.",
+		"That arm's fixable. Your pride, also fixable. Scrap's in the bin.",
+		"Don't let it get to your head. I lost my first twenty matches in a row.",
+		"Go tweak your loadout. A minor adjustment is the difference between scrap and glory.",
+		"You're getting predictable. The AI learns. You have to learn faster."
+	],
+	"game_over_3_loss": "Three straight losses in the brackets. Look, kid, I'm sorry... but Corp rules are Corp rules. I have to pull your tournament registration for this circuit. Take some time, build a new rig, and we'll try again next season.",
+	"tournament_teaser": "You've seen the bracket out front, right? Regional qualifiers run through sponsored shops like mine. Keep this up and I'm signing you up — and I do NOT put my shop's name on just anybody. Ask Rudy... Actually, don't ask Rudy. Just keep winning.",
+	"boss_rush": {
+		"intro": "So, you want to run the gauntlet. No breaks, no easy waves, just the heavy hitters back to back. If you survive, you keep what you salvage. If you don't... well, let's hope you survive.",
+		"completion": "You actually cleared the board. I don't think I've seen anyone do that since Rudy before... well, never mind. Take your loot, you earned every piece."
+	},
+	"shop_cat_lines": [
+		"That's my cat. She gets into the cargo bay every time. Be nice to her; she knows when you aren't.",
+		"She doesn't like most pilots. Congratulations. I have no idea what you did.",
+		"Don't feed her scrap. She'll eat it, and then I'll have to explain it to the inspector.",
+		"Lucky cat. Literally. It's on the paperwork.",
+		"She's been gone since the last inventory count. Apparently she was out here the whole time.",
+		"I'd tell you not to get attached, but she picked you. That's how it works.",
+		"If anyone asks, the cat is not part of the Corp-approved training kit.",
+		"She's a better judge of character than the sponsorship board. Let her sit with you a minute."
+	],
+	"forced_garage_lines": [
+		"Ten waves. Corp rules: every machine gets a service stop. Come in, I'll put the kettle on.",
+		"That's the tenth. I'm told it's policy. I'm also told the policy was written by someone who has never been shot at. In you come.",
+		"Time to service the chassis. Yes, mandatory. Yes, I know. Sit.",
+		"Ten waves in the field means ten waves of dust in the joints. Garage. Now. Please.",
+		"The inspector says nobody goes past a tenth wave without a checkup. I said you'd be fine. The inspector said 'maintenance'.",
+		"Look at the state of you. Inside. I'll find the good wrench."
+	],
+	"intermission_stage": {
+		"early": [
+			"New kid on the trainer table. Welcome. Please don't touch the east wall, it's been through enough.",
+			"Kettle's on. Nobody's ever regretted a break between waves.",
+			"First rule of the shop: the scrap bin is for scrap. Second rule: see the first rule.",
+			"You're bolted together and still moving. In this hobby that counts as a strong start.",
+			"Everybody's first build looks like a toaster in a fight. Yours looks like a good toaster.",
+			"Don't worry about the chalkboard. We all start with an empty one.",
+			"The Corp calls these sessions 'orientation.' I call them 'learning where the walls are.'",
+			"The table's felt is new this month. Try not to bleed on it. Oil is fine.",
+			"I lost my first twenty matches. You're doing better than I was. Don't tell anyone I said that.",
+			"Take your time in the garage. Nobody ever rushed their way to a good build.",
+			"There's a tile on the floor by the door. It's not yours. It's probably not anyone's.",
+			"The vending machine ate my dollar again. Don't kick it. Ask me for the key.",
+			"Good. Now do that again, but on purpose.",
+			"Somebody left a shoebox of loose tiles on the counter. Finders keepers, within reason.",
+			"If the cat walks across your build, that's a blessing. Check it for hair afterwards.",
+			"You don't have to win every wave. You have to come back for the next one.",
+			"Neat work. I'm not crying, the glue fumes are just strong today.",
+			"Welcome to the hobby. The glue is in aisle three. The patience is not for sale.",
+			"Make a mess. We can sweep. We can't un-build a boring build.",
+			"The Corp left a pamphlet. It's mostly logos. Page four has a diagram of a bot. I've decided it's you.",
+			"Sit down, drink something, then go break something else.",
+			"First week is for breaking stuff. Second week is for learning why it broke.",
+			"There's a regular who builds everything in blue. I won't say who. He knows.",
+			"Look at that. A pilot. A real one. I only just got the sign made.",
+			"A good session isn't a flawless one. It's one where you'd happily do another.",
+			"I keep a spare table now. Do not ask why. It's under the counter.",
+			"I put your name on the chalkboard. In pencil. Earn the marker.",
+			"Whatever you did out there, the east wall approves.",
+			"I swept up three bolts and a tooth. Not saying whose tooth.",
+			"The sponsorship board hasn't noticed you yet. Enjoy it. It's the last peaceful stretch.",
+			"Pro tip from nine years behind this counter: nobody ever finishes the box art.",
+			"Keep an eye on the Trainer. Polite is worse than loud.",
+			"Somebody asked if I train the bots myself. I said the Corp does. I said it quietly.",
+			"Sleep, eat, build. In that order. Mostly.",
+			"Don't tap on the arena glass. The Trainer hates it. Also it's new.",
+			"One more wave, then a proper break. I'm told that's a lie everyone tells.",
+			"That was messy, and I liked it. Messy leads somewhere.",
+			"You're hard on your parts. They'll forgive you, or I'll sell you new ones.",
+			"If something goes wrong in the garage, nobody saw it. I run a clean shop.",
+			"Lovely. Now let's see if it works twice."
+		],
+		"mid": [
+			"Ten waves in and you're still here. I'm fine, it's just dust in my eye.",
+			"The Corp's watching the footage now. Wave to the camera. No, the other camera.",
+			"I've started telling customers you're 'one of ours.' It's a lot of pressure for you and no pressure for me.",
+			"The Trainer's taking notes on you. In a nice font. It likes you. That's not a good sign.",
+			"Somebody from the sponsorship board stopped by. They asked about you in the tone people ask about weather.",
+			"Good thing about this hobby: your worst day is someone else's best story.",
+			"I've seen forty kids start on this table. Eleven are still around. You're one of the eleven.",
+			"There's a bracket out front now. I've left a space. Don't make it awkward.",
+			"I'd say don't let it go to your head, but your head's taken a lot of hits and looks fine.",
+			"You're the only regular who thanks the scrap bin. It's weird. I've started doing it too.",
+			"The Trainer's learning. I don't say that to scare you. I say it because it's polite to warn the person it's studying.",
+			"Somebody's mom asked if this is that gambling game. It's a far more expensive vice. It's a hobby.",
+			"Whatever you built last wave, three regulars want to copy it. I told them it's a secret. They don't believe me.",
+			"I wrote 'good session' on the chalkboard. Then I crossed it out. Then I wrote it again.",
+			"Keep the dents on the east wall. They're a record.",
+			"The inspector's been calling. Routine. He asked about the cat. I said she's inventory.",
+			"You're making a habit of this. It's a good one. Don't tell the other regulars; they'll want one too.",
+			"This is when the Trainer starts being clever. This is also when you start being cleverer.",
+			"If the Corp asks, I taught you everything. If you ask, I learned half of it from you.",
+			"The sponsorship board says logos are visible from orbit. I said we're a game shop. They said 'for now.'",
+			"I used to think the hobby was about winning. Then I met people who build bots that lose beautifully. It's about the build.",
+			"You've gone from building a bot to building a habit. That's the difference between a kid and a pilot.",
+			"I keep a drawer of 'mistakes' from regulars who wanted a redo. Every one of them looks fine to me.",
+			"You've been out there longer than the shop's last three tournaments combined. Water. Now.",
+			"Somebody left a good review. In ink. On the counter. I'm going to pretend that's normal.",
+			"Silas has a new case in the back. I don't know what's in it. I don't want to know what's in it. Probably non-regulation.",
+			"The Corp's quarterly numbers came in. You're a metric. Congratulations. It's a good metric.",
+			"I've had this shop nine years. I don't get surprised often. You just did it twice.",
+			"New rule: if a bot walks out of the garage glowing, we check the tile before the wave. I made it up. It's now a rule.",
+			"That was a clean wave. The kettle approves.",
+			"The chalkboard's filling up. At this rate I'll need a second chalkboard. Or you could slow down. You won't.",
+			"Somebody walked in asking for the pilot with the loud builds. I pointed at you. They said 'huh.'",
+			"You build like someone who's been wrong a lot and kept going. That's the only kind who's any good.",
+			"People ask if the matches are scripted. I tell them to come watch. They stop asking.",
+			"I got you a new sticker. It's a logo. They told me to. It's on the bot now. Sorry.",
+			"If the cat's out there, say hello. She gets lonely. Don't give her scrap.",
+			"The regulars have started a pool on how long you'll last. I put in twenty. Don't make me regret it.",
+			"Whatever that was, I'd watch it again, and I rarely watch anything twice.",
+			"I've been asked to keep your 'engagement' numbers. I wrote 'high.' They said 'numerical.' I wrote 'very high.'",
+			"My knees hurt from bending over this workbench nine years. Worth it. Mostly.",
+			"It's strange. Every time you win I hear the Trainer humming. It doesn't hum. I've checked.",
+			"The sponsorship board sent a fruit basket. It's mostly decorative. There's a form on the bottom.",
+			"Break time. Eat something. The glue is not a snack.",
+			"The Corp's measuring how fast you learn. I told them it's rude to measure that. They did it anyway.",
+			"There's a spare apron if you want one. It says 'Staff.' It's a joke. Mostly.",
+			"I'm not worried about the next wave. I'm worried about the one after it. That's how you know you're getting good.",
+			"You've got a rhythm now. Don't break it. Don't also fall asleep to it."
+		],
+		"late": [
+			"I lost twenty matches in a row once. You're not on that road. Keep it that way.",
+			"The bracket out front has a space with your name on it. I did the lettering myself. It's a little crooked.",
+			"Thirty waves. I've had regulars quit before wave ten. You're not a regular anymore. You're something else.",
+			"The Trainer's learned your habits. I'd change one. I won't say which. That's the polite thing to do.",
+			"They're talking about you in the card-table room. Quietly. Respectfully. It's unnerving.",
+			"The Colosseum's been booked. Real sand, the Corp says. I'm told someone has to rake it.",
+			"The Elite Four don't come out for just anybody. They've heard your name. Sit up straight.",
+			"Corp sent a new brochure. It has your bot on it. They didn't ask. I've decided it's flattering.",
+			"Every kid who made it this far learned to stop trusting the easy ones. You learned it twice.",
+			"I've been in this shop nine years and I've never seen a table take this much punishment. Neither has the table.",
+			"The Trainer asked me, politely, to stop telling you what it's thinking. I said I never do. It said 'noted.'",
+			"I'd say take a night off, but I can see you won't, and frankly I'd be disappointed.",
+			"The east wall's got a new dent. It's in the shape of your last build. I'm framing it.",
+			"There's a moment, usually around now, when the build stops being parts and starts being you. Don't overthink it.",
+			"I used to give out advice. These days I mostly stand back and watch.",
+			"If they ask who taught you, I'll say it was the cat.",
+			"The Corp wants to know how you do it. I said I don't know. They wrote that down very seriously.",
+			"The sponsorship board tells me there's a reception. I said I'd rather be at the bench. They said 'obviously.'",
+			"I've started leaving the shop lights on after close. Habit. Hope. Mostly habit.",
+			"A reporter called. I said the shop doesn't comment on pilots. She said 'who's the pilot?' I said 'no comment.'",
+			"The scrap bin's empty by Friday now. That's your fault. Thank you.",
+			"You've outlasted two of my kettles. I'm buying a third. It's sturdier. It's for you.",
+			"This far in, the Trainer isn't a tool. It's a rival that happens to have a nice voice.",
+			"I don't say this often: that was beautiful. Don't let it go to your head. I said beautiful. I didn't say perfect.",
+			"I put your build in the window. It's the first thing people see when they walk in. They always ask.",
+			"If you ever want to quit, the door's open. If you ever want to keep going, it's also open. I just like the draft.",
+			"The bracket's unforgiving. The felt's forgiving. The shop is forgiving. Remember which is which.",
+			"Everyone at the shop keeps pretending not to watch. I counted. Eleven people. And a cat.",
+			"At some point the table stopped being the whole world. Don't ask me when. I wasn't paying attention.",
+			"Somebody asked if I'm proud. I said I'm a shopkeeper. He asked again. I said 'yes.'",
+			"When you're out there, try to enjoy it. That part tends to go missing.",
+			"The Corp doesn't thank anyone. They sent a card. It says 'noted.' That's practically a hug.",
+			"You're a lot like me, at your age. Except competent. And with a better bot.",
+			"The Trainer asked if you're always like this. I said 'no, usually worse.' It said 'we look forward to it.'",
+			"I wouldn't tell the bracket this, but the whole shop is rooting for you. Loudly. In a suspicious way.",
+			"I used to hope for a quiet shop. Now I'm just glad it's yours that's loud.",
+			"The kettle's been on since wave twenty-eight. It's very patient. Be like the kettle.",
+			"They'll give you a trophy someday. I'll keep it behind the counter so it doesn't get scratched.",
+			"Silas wants a word with you. In the back. I'd say no, but you'll go anyway. Keep your wallet in your pocket.",
+			"You've got a fan club. It's three regulars and the cat. The cat's the president.",
+			"If this goes the way I think it will, I'll have to hire someone to run the shop.",
+			"The felt still smells like glue. Remind me to open a window. It's the first thing the inspector notices.",
+			"Whatever happens in the bracket, I'll leave the lights on.",
+			"Every boss on this table was built by someone who liked them. Remember that when you smash one.",
+			"If we get through the bracket, I'm taking a week off. I've said that for nine years.",
+			"It's not luck. It was never luck. It was practice and being stubborn in the right places.",
+			"You can win and still do it badly. You can lose and still do it well. I'd rather watch the second.",
+			"The sand in the Colosseum's real. I'd like you to know I've personally checked.",
+			"Watching you play is the closest thing I get to a night out.",
+			"The Trainer's quiet today. That's never good. That's when it's learning."
+		]
+	}
+}
