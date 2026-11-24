@@ -4,7 +4,7 @@
 use crate::command::{PlayerCommand, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
 use crate::terrain::{Class as TerrainClass, NavField, NavGrid, Piece, Terrain, SWARM_KIND};
 use crate::loot::{Drop as LootDrop, LootState, LootTile};
-use crate::game::{REBOOT_TICKS, Difficulty, award_kill, award_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
+use crate::game::{GRACE_TICKS, LIMB_REBOOT_TICKS, REBOOT_TICKS, Difficulty, award_kill, award_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
 use crate::ai::{command_for, AiParams};
 use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO, SEG_FIXED};
 const MORTAR_SPEED: f32 = 90.0;
@@ -363,6 +363,10 @@ pub struct World {
     /// Extraction waves: off in benches and tests, on in the game.
     extraction_enabled: bool,
     extraction_countdown: Option<f32>,
+    /// Ticks the player's arms and legs have been gone (index 0..4 = regions 2..6); a region comes back at LIMB_REBOOT_TICKS.
+    limb_gone: [u32; 4],
+    /// Ticks of protection left after a core reboot.
+    grace: u32,
     extraction: Option<crate::extraction::Extraction>,
     lives_left: u32,
     /// Ticks until the core reboots (0 = not rebooting), and where the bot respawns.
@@ -402,7 +406,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, limb_gone: [0; 4], grace: 0, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1249,6 +1253,8 @@ impl World {
         p.integrity = 1.0;
         p.fuel = 1.0;
         p.revision += 1;
+        self.grace = GRACE_TICKS;
+        self.limb_gone = [0; 4];
         let at = p.pos;
         for d in self.drones.iter_mut() {
             d.restore(at);
@@ -1425,6 +1431,7 @@ impl World {
         }
         self.step_zones();
         self.step_extraction();
+        self.step_reboots();
         self.step_cat();
         self.tick += 1;
     }
@@ -1888,10 +1895,40 @@ impl World {
 
     /// What a bot takes of the damage that reaches it: the player with an armour buff takes less.
     fn armor_for(&self, j: usize) -> f32 {
-        if j == 0 { self.zone_state.damage_taken_mult() } else { 1.0 }
+        if j == 0 && self.grace > 0 {
+            0.0 // the freshly rebooted core is shielded for a moment
+        } else if j == 0 {
+            self.zone_state.damage_taken_mult()
+        } else {
+            1.0
+        }
     }
 
-    /// Capture rings and their buffs, one tick: progress, grants, expiry, and the regeneration buff mending the player's body.
+    /// Grace after a reboot, and the arms and legs that come back by themselves a while after being lost.
+    fn step_reboots(&mut self) {
+        self.grace = self.grace.saturating_sub(1);
+        if !self.lives_enabled || self.director.phase != Phase::Fighting || self.mechs[0].dead {
+            return;
+        }
+        let Some(b) = self.bodies[0].as_mut() else { return };
+        let regions = b.regions();
+        for i in 0..4 {
+            if regions[i + 2] > 0.0 || b.alive_cubes() == 0 {
+                self.limb_gone[i] = 0;
+                continue;
+            }
+            self.limb_gone[i] += 1;
+            if self.limb_gone[i] >= LIMB_REBOOT_TICKS {
+                self.limb_gone[i] = 0;
+                if b.repair_region(i + 2) {
+                    self.mechs[0].revision += 1;
+                    self.mechs[0].toppled = b.is_toppled();
+                    self.mechs[0].drop = b.drop_height();
+                }
+            }
+        }
+    }
+
     fn step_extraction(&mut self) {
         if self.director.phase != Phase::Fighting {
             return;
@@ -1912,6 +1949,7 @@ impl World {
         }
     }
 
+    /// Capture rings and their buffs, one tick: progress, grants, expiry, and the regeneration buff mending the player's body.
     fn step_zones(&mut self) {
         if self.zone_state.is_empty() {
             return;
@@ -2341,6 +2379,12 @@ impl World {
         h.u32(self.director.rule as u32);
         self.terrain.hash_into(&mut h);
         self.zone_state.hash_into(&mut h);
+        if self.grace > 0 || self.limb_gone != [0; 4] {
+            h.u32(self.grace);
+            for t in self.limb_gone {
+                h.u32(t);
+            }
+        }
         if let Some(e) = &self.extraction {
             e.hash_into(&mut h);
         }
@@ -3234,6 +3278,9 @@ mod tests {
             assert_eq!((g.phase, g.lives, g.reboot > 0), (Phase::Fighting, life, true), "a life is spent and the core reboots");
             idle(&mut w, REBOOT_TICKS);
             assert!(!w.mechs[0].dead, "the core is back");
+            assert_eq!(w.armor_for(0), 0.0, "shielded for a moment after the reboot");
+            idle(&mut w, GRACE_TICKS);
+            assert!(w.armor_for(0) > 0.0, "the shield wears off");
             assert!((w.mechs[0].pos[0] - spawn[0]).abs() < 5.0 && (w.mechs[0].pos[2] - spawn[2]).abs() < 5.0, "at the spawn point");
         }
         w.mechs[0].dead = true;
