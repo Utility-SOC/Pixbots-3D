@@ -3,6 +3,7 @@
 
 pub mod autofill;
 pub mod bay;
+pub mod catalog;
 pub mod chassis;
 pub mod cloak;
 pub mod convert;
