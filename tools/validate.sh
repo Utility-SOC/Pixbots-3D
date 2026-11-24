@@ -184,6 +184,12 @@ if echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ! cmp -s /tmp/vali
 r=$(timeout 60 target/release/pixbots --wave --start-wave 8 --enemies 0 --vent-in 500 --free 0.0,1.1,420 --seconds 2 --warmup 60 --mute --shot /tmp/validate_shots/gnd_on.ppm 2>&1)
 r2=$(timeout 60 target/release/pixbots --wave --start-wave 5 --enemies 0 --vent-in 500 --no-zones --free 0.0,1.1,420 --seconds 2 --warmup 60 --mute --shot /tmp/validate_shots/gnd_off.ppm 2>&1)
 if echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ! cmp -s /tmp/validate_shots/gnd_on.ppm /tmp/validate_shots/gnd_off.ppm; then ok "oil slicks and shells are drawn at wave 8 (and --no-zones removes them)"; else bad "ground hazard render"; fi
+# test range: the starter deals damage to the dummy, the all-Mythic testbed far more, and the same build gives the same number twice
+a=$(timeout 60 target/release/pixbots --build starter --range --seconds 1 --warmup 1 --mute 2>&1 | grep "\[range\]")
+a2=$(timeout 60 target/release/pixbots --build starter --range --seconds 1 --warmup 1 --mute 2>&1 | grep "\[range\]")
+t=$(timeout 60 target/release/pixbots --build testbed --range --seconds 1 --warmup 1 --mute 2>&1 | grep "\[range\]")
+da=$(echo "$a" | sed 's/.*: \([0-9,]*\) damage per second.*/\1/' | tr -d ,); dt=$(echo "$t" | sed 's/.*: \([0-9,]*\) damage per second.*/\1/' | tr -d ,)
+if [ -n "$da" ] && [ "$da" -gt 0 ] && [ "$dt" -gt "$da" ] && [ "$a" = "$a2" ]; then ok "test range: starter $da/s, testbed $dt/s, repeatable"; else bad "test range ('$a' / '$t')"; fi
 # part codes: one part of a bot grafted into another
 pc=$(timeout 30 target/release/pixbots --build mythic --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] part Head" | awk '{print $4}')
 r=$(timeout 30 target/release/pixbots --graft "$pc" --seconds 1 --warmup 1 --mute 2>&1)

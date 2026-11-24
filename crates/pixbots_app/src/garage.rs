@@ -62,6 +62,8 @@ pub enum GarageAction {
     SellUpTo(u8),
     /// Spend scrap to raise the tile under the cursor one level.
     Upgrade,
+    /// Run the Test Range: fire the build at a dummy and report the damage per second (handled by the app: it knows the chassis).
+    TestRange,
     /// Lift every loose tile off the part into the haul (the chassis' own plumbing stays), one undo step.
     ClearGrid,
     /// Spend scrap on the part's tiles that carry the most energy, a level each round, until the scrap or the levels run out.
@@ -535,6 +537,7 @@ impl Session {
                     self.say(format!("sold {n} tile{} for {gained} scrap ({} in all)", if n == 1 { "" } else { "s" }, haul.scrap));
                 }
             }
+            GarageAction::TestRange => {} // the app runs it
             GarageAction::ClearGrid => {
                 let slot = target.map(|t| t.0).unwrap_or(self.tab);
                 let Some(part) = self.editor.build.part(slot) else { return self.say("no such part") };
@@ -973,6 +976,7 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
         out.push(match w[0] {
             "grant" => Step::Grant(name(1)?, num(2)? as u8, if w.len() > 3 { num(3)? as u32 } else { 1 }),
             "scrap" => Step::Scrap(num(1)? as u32),
+            "range" => Step::Act(GarageAction::TestRange, None),
             "cleargrid" => Step::Act(GarageAction::ClearGrid, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
             "autoupgrade" => Step::Act(GarageAction::AutoUpgrade, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
             "sell" => Step::Act(GarageAction::SellUpTo(num(1)? as u8), None),
