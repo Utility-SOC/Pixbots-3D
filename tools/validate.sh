@@ -196,6 +196,11 @@ if cargo test --release -q -p pixbots_sim -- vampiric_shot pierce_shot flight:: 
 if cargo test --release -q -p pixbots_build -- charge_tests 2>&1 | grep -q "test result: ok. 4 passed"; then ok "accumulator charge (2x to 64x by rarity), blast size and rate, save and load"; else bad "accumulator charge"; fi
 # generated components and the parts browser: each maker shapes its hex field, the plumbing stays, a part can be fitted and undone
 if cargo test --release -q -p pixbots_build -- partgen:: library:: catalog:: 2>&1 | grep -q "test result: ok. 15 passed" && timeout 60 target/release/pixbots --build starter --garage --garage-u 1 --parts --warmup 5 --shot /tmp/validate_shots/parts.ppm 2>&1 | grep "\[shot\]" | tail -1 | grep -q "err=0"; then ok "generated parts (eight maker patterns, plumbing kept) and the parts browser"; else bad "generated parts / parts browser"; fi
+# new game: the title, Frank's welcome (skipped), a maker and a first bot picked, then the garage with the maker's tile in the haul
+ngdata=$(mktemp -d)  # a throwaway data folder: the flow saves its pick, kit and livery, and a check must not touch the player's own
+r=$(PIXBOTS3D_DATA=$ngdata timeout 90 target/release/pixbots --new-game-keys "enter,skip,down,enter,down,enter" --warmup 20 --shot /tmp/validate_shots/newgame.ppm 2>&1)
+if echo "$r" | grep -q "\[newgame\] SHADOW SYSTEMS / THE SIEGE" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0"; then ok "new game flow: title, intro, pick a maker and a first bot, start"; else bad "new game flow"; fi
+for st in "" maker build; do PIXBOTS3D_DATA=$ngdata timeout 60 target/release/pixbots --new-game-at "${st:-title}" --warmup 20 --shot /tmp/validate_shots/ng_${st:-title}.ppm 2>&1 | grep "\[shot\]" | tail -1 | grep -q "err=0" || { bad "new game screen ${st:-title}"; }; done
 # part codes: one part of a bot grafted into another
 pc=$(timeout 30 target/release/pixbots --build mythic --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] part Head" | awk '{print $4}')
 r=$(timeout 30 target/release/pixbots --graft "$pc" --seconds 1 --warmup 1 --mute 2>&1)
