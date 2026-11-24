@@ -105,6 +105,42 @@ pub struct DroneShot {
     pub mix: [u8; crate::projectile::SYNERGIES],
 }
 
+/// What the flock has been told to do (three states, one key cycles them).
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum Order {
+    /// Fly with the owner and fight what comes near it (the plain behaviour).
+    #[default]
+    Follow,
+    /// Hold the spot (x, z) where the order was given and fight what comes near it, however far the owner goes.
+    Guard([f32; 2]),
+    /// Go after the nearest enemy anywhere, up to two and a half times the usual search and leash.
+    Attack,
+}
+
+impl Order {
+    /// Follow -> Guard here -> Attack -> Follow.
+    pub fn next(self, here: [f32; 3]) -> Order {
+        match self {
+            Order::Follow => Order::Guard([here[0], here[2]]),
+            Order::Guard(_) => Order::Attack,
+            Order::Attack => Order::Follow,
+        }
+    }
+    pub fn index(self) -> u8 {
+        match self {
+            Order::Follow => 0,
+            Order::Guard(_) => 1,
+            Order::Attack => 2,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        ["FOLLOW", "GUARD", "ATTACK"][self.index() as usize]
+    }
+}
+
+/// How much farther an attacking drone looks and strays.
+pub const ATTACK_REACH: f32 = 2.5;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drone {
     pub kind: DroneKind,
@@ -192,6 +228,11 @@ impl Drone {
 
     /// One tick. `owner` is the owner's position (None while the owner is dead: the drone hovers), `enemies` the living enemies' positions.
     pub fn step(&mut self, owner: Option<[f32; 3]>, enemies: &[[f32; 3]]) -> Act {
+        self.step_ordered(owner, enemies, Order::Follow)
+    }
+
+    /// One tick under an order. `Follow` is the plain `step`.
+    pub fn step_ordered(&mut self, owner: Option<[f32; 3]>, enemies: &[[f32; 3]], order: Order) -> Act {
         let mut act = Act::default();
         if !self.alive() {
             self.down -= DT;
@@ -209,15 +250,22 @@ impl Drone {
         let st = self.kind.stats();
         self.phase += PHASE_RATE * DT;
         self.cd = (self.cd - DT).max(0.0);
+        let real_owner = owner;
+        // what it flies round and defends: the owner, or the spot it was told to hold
+        let owner = match order {
+            Order::Guard(p) => [p[0], owner[1], p[1]],
+            _ => owner,
+        };
+        let reach = if order == Order::Attack { ATTACK_REACH } else { 1.0 };
 
-        // the nearest enemy within the search range of the owner
+        // the nearest enemy within the search range of the anchor (an attacker looks from where it is, and farther)
         let mut target: Option<[f32; 3]> = None;
-        let mut best = st.search;
+        let mut best = st.search * reach;
         let interval = if st.interval > 0.0 { self.shot.map_or(st.interval, |s| s.interval) } else { 0.0 };
         let armed = self.shot.map_or(true, |s| s.damage > 0.0);
         if interval > 0.0 && armed {
             for e in enemies {
-                let d = dist_xz(owner, *e);
+                let d = if order == Order::Attack { dist_xz(self.pos, *e) } else { dist_xz(owner, *e) };
                 if d < best {
                     best = d;
                     target = Some(*e);
@@ -240,9 +288,9 @@ impl Drone {
         // never stray past the leash
         let (dx, dz) = (want[0] - owner[0], want[2] - owner[2]);
         let off = (dx * dx + dz * dz).sqrt();
-        if off > st.leash {
-            want[0] = owner[0] + dx / off * st.leash;
-            want[2] = owner[2] + dz / off * st.leash;
+        if off > st.leash * reach {
+            want[0] = owner[0] + dx / off * st.leash * reach;
+            want[2] = owner[2] + dz / off * st.leash * reach;
         }
         // fly there: speed-limited, easing in near the point
         let (mx, mz) = (want[0] - self.pos[0], want[2] - self.pos[2]);
@@ -266,13 +314,13 @@ impl Drone {
                 let aim = [t[0], t[1] + 8.0, t[2]];
                 let d = [aim[0] - self.pos[0], aim[1] - self.pos[1], aim[2] - self.pos[2]];
                 let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-                if len > 1.0 && len <= st.search + 40.0 {
+                if len > 1.0 && len <= st.search * reach + 40.0 {
                     act.fire = Some((self.pos, [d[0] / len, d[1] / len, d[2] / len]));
                     self.cd = interval;
                 }
             }
         }
-        if st.heal > 0.0 && self.cd <= 0.0 && dist_xz(self.pos, owner) < 90.0 {
+        if st.heal > 0.0 && self.cd <= 0.0 && dist_xz(self.pos, real_owner) < 90.0 {
             act.heal = st.heal * self.power;
             self.cd = st.heal_every;
         }
@@ -454,5 +502,45 @@ mod tests {
         c.cd = 0.0;
         assert_eq!(c.step(Some(owner), &[]).heal, DroneKind::Chinook.stats().heal * 2.0);
         assert_eq!(Drone::new(DroneKind::Spider, owner, 0).with_power(99.0).power, 4.0, "clamped");
+    }
+
+    #[test]
+    fn the_order_cycles_follow_guard_attack_and_back() {
+        let here = [10.0, 0.0, 20.0];
+        let g = Order::Follow.next(here);
+        assert_eq!(g, Order::Guard([10.0, 20.0]));
+        assert_eq!(g.next(here), Order::Attack);
+        assert_eq!(Order::Attack.next(here), Order::Follow);
+        assert_eq!([Order::Follow, g, Order::Attack].map(|o| o.index()), [0, 1, 2]);
+    }
+
+    #[test]
+    fn an_attacking_drone_goes_for_an_enemy_out_of_the_usual_reach_a_following_one_does_not_and_a_guard_stays_put() {
+        let kind = DroneKind::from_index(0);
+        let st = kind.stats();
+        let owner = [0.0, 0.0, 0.0];
+        let far_enemy = [[st.search * 1.8, 0.0, 0.0]];
+        let fires = |order: Order| {
+            let mut d = Drone::new(kind, owner, 0);
+            (0..600).any(|_| d.step_ordered(Some(owner), &far_enemy, order).fire.is_some())
+        };
+        assert!(!fires(Order::Follow), "out of reach while following");
+        assert!(fires(Order::Attack), "an attacker looks farther");
+        // a guard holds its spot while the owner walks away
+        let mut d = Drone::new(kind, owner, 0);
+        let guard = Order::Guard([0.0, 0.0]);
+        let mut o = owner;
+        for _ in 0..900 {
+            o[0] += 1.0;
+            d.step_ordered(Some(o), &[], guard);
+        }
+        assert!(dist_xz(d.pos, [0.0, 0.0, 0.0]) < st.leash + 30.0, "still at its post, {} m from it with the owner {} m away", dist_xz(d.pos, [0.0, 0.0, 0.0]), o[0]);
+        let mut f = Drone::new(kind, owner, 0);
+        let mut o = owner;
+        for _ in 0..900 {
+            o[0] += 1.0;
+            f.step_ordered(Some(o), &[], Order::Follow);
+        }
+        assert!(dist_xz(f.pos, owner) > 300.0, "a follower went along");
     }
 }
