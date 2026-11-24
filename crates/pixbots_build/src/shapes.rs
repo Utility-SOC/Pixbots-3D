@@ -168,16 +168,15 @@ mod tests {
     use std::collections::HashSet;
 
     fn builds() -> Vec<(String, crate::model::Build)> {
-        let Some(home) = std::env::var_os("HOME") else { return Vec::new() };
-        let home = std::path::PathBuf::from(home);
+        let home = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut v = Vec::new();
         for rel in [
-            "pixbots/Pixbots-G/config/demo_builds/assassin.json",
-            "pixbots/Pixbots-G/config/demo_builds/gunner.json",
-            "pixbots/Pixbots-G/config/demo_builds/pyro.json",
-            "pixbots/Pixbots-G/config/demo_builds/ranger.json",
-            "pixbots/Pixbots-G/config/demo_builds/warden.json",
-            ".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json",
+            "config/enemies/assassin.json",
+            "config/enemies/gunner.json",
+            "config/enemies/pyro.json",
+            "config/enemies/ranger.json",
+            "config/enemies/warden.json",
+            "config/g/loadouts/full_auto.json",
         ] {
             let p = home.join(rel);
             if let Ok(b) = load_build(p.to_str().unwrap()) {
@@ -306,9 +305,8 @@ mod table {
     /// Prints each shape's size on the stock builds (run with --nocapture); used to set the aspect thresholds in the invariant test.
     #[test]
     fn print_shape_sizes() {
-        let Some(home) = std::env::var_os("HOME") else { return };
-        let home = std::path::PathBuf::from(home);
-        for rel in ["pixbots/Pixbots-G/config/demo_builds/gunner.json", "pixbots/Pixbots-G/config/demo_builds/assassin.json", ".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json"] {
+        let home = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for rel in ["config/enemies/gunner.json", "config/enemies/assassin.json", "config/g/loadouts/full_auto.json"] {
             let Ok(b) = load_build(home.join(rel).to_str().unwrap()) else { continue };
             for shape in all() {
                 let ch = Chassis::shaped(shape.id, Look::Plain);
