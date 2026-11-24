@@ -865,6 +865,7 @@ impl App {
         let world = {
             let layout = if map_l { pixbots_sim::MapLayout::l_shape() } else { pixbots_sim::MapLayout::grid(start_tables.0, start_tables.1)};
             let mut w = World::with_layout(run_seed, 1, layout.clone());
+            w.set_bot_scale(pixbots_sim::STANDARD_BOT_SCALE); // bots are 28 mm miniatures on the big table
             w.set_difficulty(start_diff, start_hp_cap);
             w.set_cat_enabled(cat_enabled);
             w.set_zones_enabled(!no_zones);
@@ -2365,7 +2366,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled }))).collect();
+                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s() }))).collect();
                     g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on && !self.newgame_open(), self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }

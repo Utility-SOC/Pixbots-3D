@@ -276,6 +276,8 @@ pub struct BotDraw<'a> {
     pub gait: (f32, f32),
     /// The legs are gone: the torso lies on the table and drags itself along (arms pull, the body rocks).
     pub toppled: bool,
+    /// How big the bot is against the world (the sim's per-bot scale): its meshes are authored at one size and drawn this many times it.
+    pub scale: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -1274,7 +1276,7 @@ impl Renderer {
     }
 
     /// Animate and draw the roll for `unroll` (0..1) with the bot standing at `pos`.
-    unsafe fn draw_roll(&self, gl: &glow::Context, roll: &RollGpu, unroll: f32, pos: [f32; 3], pick: Option<usize>) {
+    unsafe fn draw_roll(&self, gl: &glow::Context, roll: &RollGpu, unroll: f32, pos: [f32; 3], pick: Option<usize>, scale: f32) {
         let mut scratch = self.roll_scratch.borrow_mut();
         scratch.clear();
         let tints = self.roll_tints.borrow();
@@ -1288,7 +1290,7 @@ impl Renderer {
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(roll.vbo));
         let bytes: &[u8] = std::slice::from_raw_parts(scratch.as_ptr() as *const u8, scratch.len() * std::mem::size_of::<pixbots_build::Vertex>());
         gl.buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, 0, bytes);
-        gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::from_translation(Vec3::new(pos[0], 0.0, pos[2])).to_cols_array());
+        gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &(Mat4::from_translation(Vec3::new(pos[0], 0.0, pos[2])) * Mat4::from_scale(Vec3::splat(scale))).to_cols_array());
         gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
         gl.uniform_1_i32(self.u_kind.as_ref(), 2);
         gl.draw_arrays(glow::TRIANGLES, 0, scratch.len() as i32);
@@ -1416,11 +1418,12 @@ impl Renderer {
                     continue;
                 }
                 if let (true, Some(roll)) = (b.is_player && b.roll > 0.001, b.gpu.roll.as_ref()) {
-                    self.draw_roll(gl, roll, b.roll, b.pos, b.roll_pick);
+                    // the plates lie flat at the authored size and shrink to the bot's size as they roll up
+                    self.draw_roll(gl, roll, b.roll, b.pos, b.roll_pick, b.scale + (1.0 - b.scale) * b.roll);
                     continue;
                 }
                 let (ty, ly) = if garage && b.is_player { (0.0, 0.0) } else { (b.torso_yaw, b.leg_yaw) };
-                let base = Mat4::from_translation(Vec3::new(b.pos[0], b.pos[1] - b.drop, b.pos[2]));
+                let base = Mat4::from_translation(Vec3::new(b.pos[0], b.pos[1] - b.drop, b.pos[2])) * Mat4::from_scale(Vec3::splat(b.scale));
                 let legs = base * Mat4::from_rotation_y(-ly);
                 let torso = base * Mat4::from_rotation_y(-ty);
                 let tint = if b.dead { [0.28, 0.27, 0.27] } else { [1.0, 1.0, 1.0] };
@@ -1676,6 +1679,7 @@ impl Renderer {
             _ => Self::far_plane(snap.extents).max(2.0 * ((snap.extents[0] + 4200.0).hypot(snap.extents[1] + 4200.0))), // see the walls, the ceiling and the far skyline
         };
         let pos = Vec3::new(m.pos[0], m.pos[1], m.pos[2]);
+        let ps = m.s(); // the player's bot is this many times its authored size: the cameras sit as close as it is small
         let (torso_yaw, leg_yaw) = match view_mode {
             View::Drive { .. } | View::Free { .. } => (m.torso_yaw, m.leg_yaw),
             View::Garage { .. } | View::Cutscene => (0.0, 0.0),
@@ -1685,26 +1689,26 @@ impl Renderer {
         let (eye, target) = match view_mode {
             View::Drive { cam } => match cam {
                 CamMode::CenterBehind => (
-                    pos + torso_rot.transform_vector3(Vec3::new(0.0, 38.0, 78.0)),
-                    pos + Vec3::new(0.0, 10.0, 0.0) + torso_rot.transform_vector3(Vec3::new(0.0, 0.0, -50.0)),
+                    pos + torso_rot.transform_vector3(Vec3::new(0.0, 38.0, 78.0) * ps),
+                    pos + Vec3::new(0.0, 10.0, 0.0) * ps + torso_rot.transform_vector3(Vec3::new(0.0, 0.0, -50.0)),
                 ),
                 CamMode::RightLow => (
-                    pos + torso_rot.transform_vector3(Vec3::new(30.0, 13.0, 62.0)),
-                    pos + Vec3::new(0.0, 12.0, 0.0) + torso_rot.transform_vector3(Vec3::new(-6.0, 0.0, -55.0)),
+                    pos + torso_rot.transform_vector3(Vec3::new(30.0, 13.0, 62.0) * ps),
+                    pos + Vec3::new(0.0, 12.0, 0.0) * ps + torso_rot.transform_vector3(Vec3::new(-6.0, 0.0, -55.0)),
                 ),
                 CamMode::LeftLow => (
-                    pos + torso_rot.transform_vector3(Vec3::new(-30.0, 13.0, 62.0)),
-                    pos + Vec3::new(0.0, 12.0, 0.0) + torso_rot.transform_vector3(Vec3::new(6.0, 0.0, -55.0)),
+                    pos + torso_rot.transform_vector3(Vec3::new(-30.0, 13.0, 62.0) * ps),
+                    pos + Vec3::new(0.0, 12.0, 0.0) * ps + torso_rot.transform_vector3(Vec3::new(6.0, 0.0, -55.0)),
                 ),
                 CamMode::FirstCockpit | CamMode::FirstClear => {
-                    let e = pos + torso_rot.transform_vector3(Vec3::from(self.eye_local));
+                    let e = pos + torso_rot.transform_vector3(Vec3::from(self.eye_local) * ps);
                     (e, e + torso_rot.transform_vector3(Vec3::new(0.0, 100.0 * m.torso_pitch.tan(), -100.0)))
                 }
             },
             View::Free { yaw, pitch, dist, focus } => {
                 // Direction from the bot to the camera; yaw 0 = behind (+Z), positive yaw swings the camera to the bot's right.
                 let dir = Vec3::new(-yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
-                let target = focus.map(Vec3::from).unwrap_or(pos) + Vec3::new(0.0, 11.0, 0.0);
+                let target = focus.map(Vec3::from).unwrap_or(pos) + Vec3::new(0.0, 11.0, 0.0) * ps;
                 (target + dir * dist, target)
             }
             View::Cutscene => (Vec3::ZERO, Vec3::NEG_Z),
@@ -1712,9 +1716,10 @@ impl Renderer {
             View::Garage { orbit, unroll, fit } => {
                 let r = fit.max(18.0);
                 let (down, back) = (1.39 * r, 0.8 * r); // about 60 degrees down, far enough that the layout's radius fits the frame
+                let gs = ps + (1.0 - ps) * unroll; // the folded bot is small, the plates lie flat at full size
                 (
-                    pos + Mat4::from_rotation_y(-orbit).transform_vector3(Vec3::new(0.0, 20.0 + (down - 20.0) * unroll, 62.0 + (back - 62.0) * unroll)),
-                    pos + Vec3::new(0.0, 14.0 * (1.0 - unroll), 0.2 * r * unroll),
+                    pos + Mat4::from_rotation_y(-orbit).transform_vector3(Vec3::new(0.0, 20.0 * gs + (down - 20.0 * gs) * unroll, 62.0 * gs + (back - 62.0 * gs) * unroll)),
+                    pos + Vec3::new(0.0, 14.0 * gs * (1.0 - unroll), 0.2 * r * unroll),
                 )
             }
         };
