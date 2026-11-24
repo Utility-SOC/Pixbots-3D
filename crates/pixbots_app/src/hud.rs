@@ -327,6 +327,8 @@ pub struct Minimap {
     pub zones: Vec<([f32; 2], f32, [f32; 3], f32)>,
     /// The extraction marker, once it is up.
     pub marker: Option<[f32; 2]>,
+    /// Ground vents: position, lava (else geyser), and whether it is warning or erupting.
+    pub vents: Vec<([f32; 2], bool, bool)>,
 }
 
 /// Colour of a paper-doll box for what is left of its region.
@@ -706,6 +708,13 @@ impl Hud {
                 let mut ring = Batch::new(w, h);
                 ring.ring(zx, zy, (r * sx).max(3.0), 1.5, 20);
                 self.flush(gl, &ring, [col[0], col[1], col[2], 0.55 + 0.4 * p]);
+            }
+            for (c, lava, hot) in &m.vents {
+                let (vx, vy) = at(c[0], c[1]);
+                let mut vd = Batch::new(w, h);
+                vd.rect(vx - 2.0, vy - 2.0, 4.0, 4.0);
+                let col = if *lava { [1.0, 0.5, 0.15] } else { [0.8, 0.92, 1.0] };
+                self.flush(gl, &vd, [col[0], col[1], col[2], if *hot { 1.0 } else { 0.45 }]);
             }
             if let Some(c) = m.marker {
                 let (kx, ky) = at(c[0], c[1]);
