@@ -53,7 +53,10 @@ use winit::raw_window_handle::HasWindowHandle;
 use winit::window::{CursorGrabMode, Window, WindowId};
 
 /// Torso mouse sensitivity in milliradians per pixel of mouse movement (5 = 0.29 degrees per pixel). `[` and `]` adjust it live.
-const DEFAULT_SENS: f32 = 5.0;
+/// Milliradians of turn per mouse count. 5 was about four times what a shooter's usual setting turns, so the bot spun at a flick; the old default is
+/// treated as "never chosen" when a saved file holds it (see `load_sens`).
+const DEFAULT_SENS: f32 = 1.5;
+const OLD_DEFAULT_SENS: f32 = 5.0;
 /// Right mouse button = hold for the zoom window (an inset magnified view along the aim). Mouse sensitivity drops a little while it is up.
 const ZOOM_SENS_DROP: f32 = 0.4;
 
@@ -2381,7 +2384,7 @@ impl ApplicationHandler for App {
                                     }
                                     Action::SensUp | Action::SensDown => {
                                         let f = if action == Action::SensUp { 1.25 } else { 0.8 };
-                                        self.sens = (self.sens * f).clamp(0.5, 60.0);
+                                        self.sens = (self.sens * f).clamp(menu::SENS_MIN, menu::SENS_MAX);
                                         println!("[input] torso sensitivity {:.1} mrad/px", self.sens);
                                     }
                                     Action::CameraNext => {
@@ -2626,7 +2629,7 @@ fn load_keys() -> Bindings {
 fn load_sens() -> Option<f32> {
     let dir = warroom::data_dir()?;
     let t = std::fs::read_to_string(dir.join("keys.txt")).ok()?;
-    t.lines().find_map(|l| l.strip_prefix("sens=")).and_then(|v| v.trim().parse::<f32>().ok()).map(|v| v.clamp(menu::SENS_MIN, menu::SENS_MAX))
+    t.lines().find_map(|l| l.strip_prefix("sens=")).and_then(|v| v.trim().parse::<f32>().ok()).filter(|v| (*v - OLD_DEFAULT_SENS).abs() > 1e-3).map(|v| v.clamp(menu::SENS_MIN, menu::SENS_MAX))
 }
 
 fn save_keys(b: &Bindings, sens: f32) {
