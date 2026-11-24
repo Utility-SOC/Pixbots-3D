@@ -639,6 +639,9 @@ struct App {
     warroom: Option<warroom::WarRoom>,
     /// Sound (Major Tom's meows, hisses and yowls) and the subtitle that goes with each: (text, seconds since it started).
     audio: audio::Audio,
+    /// What the sound has heard so far: which bots were already dead, and whether the charge meter was full.
+    snd_dead: Vec<bool>,
+    snd_charged: bool,
     subtitle: Option<(String, f32)>,
     plan_armed: bool,
     /// The enemy stock band the current enemy templates were built for (`enemygen::band_of`).
@@ -1052,6 +1055,8 @@ impl App {
             session,
             warroom,
             audio,
+            snd_dead: Vec::new(),
+            snd_charged: false,
             subtitle: None,
             plan_armed: false,
             enemy_band: pixbots_build::enemygen::band_of(start_enemy_wave),
@@ -1076,6 +1081,76 @@ impl App {
     }
 
     /// Major Tom did something audible: play it and show the subtitle.
+    /// The sounds of one sim tick: shots leaving muzzles (each element its own sound; enemies a little quieter and placed by distance), hits on
+    /// bots (a cube breaking clangs), shots striking the table or terrain, blasts, deaths, pickups, and the charge meter filling. The mixer
+    /// rate-limits and drops what would pile up (G's rules), so this can send everything.
+    fn sounds_for(&mut self, snap: &pixbots_sim::Snapshot) {
+        use pixbots_audio::sfx::Sfx;
+        if !self.audio.available() {
+            return;
+        }
+        let Some(me) = snap.mechs.first() else { return };
+        let ear = me.pos;
+        let dist = |p: [f32; 3]| (p[0] - ear[0]).hypot(p[2] - ear[2]);
+        for f in &snap.fired {
+            let id = if f.kind == pixbots_sim::WeaponKind::Nuclear as u8 { Sfx::Boom } else { Sfx::for_element(f.elem) };
+            if f.owner == 0 {
+                self.audio.sfx(id, 0.0, None);
+            } else {
+                self.audio.sfx(id, -5.0, Some(dist(f.pos)));
+            }
+        }
+        for h in &snap.hits {
+            let id = if h.destroyed.is_some() { Sfx::Clang } else { Sfx::MechHit };
+            self.audio.sfx(id, if h.mech == 0 { 2.0 } else { 0.0 }, Some(dist(h.pos)));
+        }
+        for p in &snap.impacts {
+            self.audio.sfx(Sfx::Hit, 0.0, Some(dist(*p)));
+        }
+        for b in &snap.blasts {
+            let nuclear = b.kind == pixbots_sim::WeaponKind::Nuclear;
+            let id = if nuclear || b.radius >= 20.0 { Sfx::Boom } else { Sfx::BoomSmall };
+            self.audio.sfx(id, if nuclear { 4.0 } else { 0.0 }, Some(dist(b.pos)));
+        }
+        // deaths: a bot that was alive last tick (a new wave resizes the list: start again without sounds)
+        if self.snd_dead.len() != snap.mechs.len() {
+            self.snd_dead = snap.mechs.iter().map(|m| m.dead).collect();
+        } else {
+            for (i, m) in snap.mechs.iter().enumerate() {
+                if m.dead && !self.snd_dead[i] {
+                    self.audio.sfx(if i == 0 { Sfx::DeathBoss } else { Sfx::Death }, 0.0, if i == 0 { None } else { Some(dist(m.pos)) });
+                }
+                self.snd_dead[i] = m.dead;
+            }
+        }
+        if !snap.picked.is_empty() {
+            self.audio.sfx(Sfx::Pickup, 0.0, None);
+        }
+        let full = me.charge >= 1.0;
+        if full && !self.snd_charged {
+            self.audio.sfx(Sfx::Charge, 0.0, None);
+        }
+        self.snd_charged = full;
+    }
+
+    /// The music for the moment: the garage between waves, combat while fighting, keyed by the bot's main element (G: the element picks the key),
+    /// the wave tier and the table's voice.
+    fn music_frame(&mut self) {
+        if !self.audio.available() {
+            return;
+        }
+        let Some(sn) = self.last_snap.as_ref() else { return };
+        let fighting = sn.game.phase == pixbots_sim::Phase::Fighting && !self.garage;
+        let ctx = if fighting { pixbots_audio::music::Ctx::Combat } else { pixbots_audio::music::Ctx::Garage };
+        let mut count = [0u32; 11];
+        for m in self.world.mounts_of(0) {
+            count[(m.elem as usize).min(10)] += 1;
+        }
+        let synergy = (0..10).max_by_key(|e| (count[*e], *e == 7)).filter(|e| count[*e] > 0).unwrap_or(7) as u8;
+        let voice = pixbots_audio::music::Voice::for_terrain(self.args.terrain.id());
+        self.audio.music(ctx, synergy, sn.game.wave.max(1), voice);
+    }
+
     fn on_cat_event(&mut self, e: pixbots_sim::cat::CatEvent) {
         use pixbots_sim::cat::{CatEvent, PlayMove};
         println!("[cat] {}", match e {
@@ -2284,6 +2359,7 @@ impl App {
                 self.toasts.push(("MAJOR TOM APPROVES. LUCKY FIND.".to_string(), 3, 0.0));
             }
             self.effects.ingest(&snap);
+            self.sounds_for(&snap);
             for h in &snap.hits {
                 if let (Some((_, cell)), Some(v)) = (h.destroyed, self.views.get_mut(h.mech as usize)) {
                     v.dead.insert(cell);
@@ -2303,6 +2379,7 @@ impl App {
         if let Some(n) = self.client.latest_snapshot() {
             self.last_snap = Some(n);
         }
+        self.music_frame();
 
         let snap = self.last_snap.clone();
 

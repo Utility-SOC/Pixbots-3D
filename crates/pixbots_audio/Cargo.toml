@@ -1,0 +1,8 @@
+[package]
+name = "pixbots_audio"
+edition.workspace = true
+version.workspace = true
+
+# Sound with no audio assets: Pixbots-G's procedural sound effects (SfxSynth.gd), its procedural music (ProceduralSynth.gd, MusicGenome.gd) and its
+# playback rules (SfxManager.gd, AudioManager.gd) ported to Rust. Pure: no audio device here (the app owns the output stream), so all of it is testable.
+[dependencies]
