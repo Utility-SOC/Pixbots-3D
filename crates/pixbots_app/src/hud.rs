@@ -407,6 +407,8 @@ pub struct HudFrame {
     pub warroom: Option<crate::warroom::WarRoomHud>,
     /// The pause menu, drawn over everything.
     pub menu: Option<crate::menu::MenuView>,
+    /// A seeded run's name ("DAILY 2026-11-23", "SEED 42"), top left.
+    pub run_label: Option<String>,
     pub garage_cross: Option<[f32; 2]>,
     /// A sticky note from Frank: (text, opacity 0..1).
     pub note: Option<(String, f32)>,
@@ -607,6 +609,11 @@ impl Hud {
                 let mut bar = Batch::new(w, h);
                 bar.rect(bx, by + 12.0, bw * sh.clamp(0.0, 1.0), 4.0);
                 self.flush(gl, &bar, [0.35, 0.65, 1.0, 0.85]);
+            }
+            if let Some(l) = &f.run_label {
+                let mut rl = Batch::new(w, h);
+                rl.text(bx, 8.0, 9.0, l, 1.0);
+                self.flush(gl, &rl, with(sec, 0.9));
             }
             // buff chips (top left, under the integrity bar) and the capture readout while standing in a ring
             let mut cy = 46.0;

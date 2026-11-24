@@ -9,6 +9,7 @@ mod actions;
 mod audio;
 mod cast;
 mod codex;
+mod daily;
 mod dronemodels;
 mod effects;
 mod flat;
@@ -113,6 +114,9 @@ struct Args {
     popup: Option<(i32, i32)>,
     /// `--codex`: open the Synergy Codex on the flat garage screen at start (screenshots).
     codex: bool,
+    /// `--seed N` plays the table of that seed; `--daily` plays today's (the date picks the seed).
+    seed: Option<u64>,
+    daily: bool,
     /// `--menu pause|settings|keys`: open the pause menu on that page at start (screenshots).
     menu: Option<String>,
     search: Option<String>,
@@ -204,7 +208,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: scenery::Theme::Mat, room: scenery::Room::None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -220,6 +224,8 @@ fn parse_args() -> Args {
             "--no-zones" => a.no_zones = true,
             "--vent-in" => a.vent_in = it.next().and_then(|v| v.parse().ok()),
             "--codex" => a.codex = true,
+            "--seed" => a.seed = it.next().and_then(|v| v.parse().ok()),
+            "--daily" => a.daily = true,
             "--menu" => a.menu = it.next(),
             "--range" => a.range = true,
             "--extract-in" => a.extract_in = it.next().and_then(|v| v.parse().ok()),
@@ -480,6 +486,8 @@ struct App {
     bindings: Bindings,
     /// The pause menu, when it is open (the sim stands still meanwhile).
     menu: Option<menu::Menu>,
+    /// "DAILY 2026-11-23" or "SEED n" for a seeded run, shown on the HUD.
+    run_label: Option<String>,
     held: HeldActions,
     mouse_dx: f32,
     mouse_dy: f32,
@@ -706,6 +714,12 @@ impl App {
         let args_garage_3d = args.garage_3d;
         let args_popup = args.popup;
         let args_codex = args.codex;
+        let day = daily::today();
+        let run_seed = if args.daily { daily::seed_for(day) } else { args.seed.unwrap_or(1) };
+        let run_label = if args.daily { Some(format!("DAILY {}", daily::date_label(day))) } else { args.seed.filter(|s| *s != 1).map(|s| format!("SEED {s}")) };
+        if let Some(l) = &run_label {
+            println!("[run] {l} (seed {run_seed})");
+        }
         let args_menu = args.menu.clone();
         let start_frank = args.frank.as_ref().and_then(|v| {
             let path = format!("config/frank_lines_{}.json", v.to_lowercase());
@@ -771,7 +785,7 @@ impl App {
         let game_enabled = !templates.is_empty();
         let world = {
             let layout = if map_l { pixbots_sim::MapLayout::l_shape() } else { pixbots_sim::MapLayout::grid(start_tables.0, start_tables.1)};
-            let mut w = World::with_layout(1, 1, layout.clone());
+            let mut w = World::with_layout(run_seed, 1, layout.clone());
             w.set_difficulty(start_diff, start_hp_cap);
             w.set_cat_enabled(cat_enabled);
             w.set_zones_enabled(!no_zones);
@@ -842,6 +856,7 @@ impl App {
             args,
             gl: None,
             bindings: load_keys(),
+            run_label,
             menu: args_menu.map(|p| {
                 let mut m = menu::Menu::new();
                 m.page = match p.as_str() {
@@ -1972,6 +1987,7 @@ impl App {
                 }
             }
             g.scene.set_flat(self.flat_layout.as_ref().map(|l| l.flat.clone()));
+            g.scene.set_run_label(self.run_label.clone());
             g.scene.set_menu(self.menu.as_ref().map(|m| m.view(&self.bindings, self.sens)));
             let names = self.enemy_names();
             g.scene.set_warroom(self.warroom.as_ref().filter(|w| w.open && flat).map(|w| w.hud(&names)));

@@ -4003,6 +4003,24 @@ mod tests {
     }
 
     #[test]
+    fn a_seed_makes_the_whole_table_the_same_every_time_and_another_seed_a_different_one() {
+        let table = |seed: u64| {
+            let mut w = World::new(seed, 1);
+            w.set_body(0, &block_spec());
+            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false }]);
+            w.set_zones_enabled(true);
+            w.set_vents_enabled(true);
+            w.set_ground_enabled(true);
+            w.set_start_wave(10);
+            let mut seq = 0;
+            press_confirm(&mut w, &mut seq);
+            (w.zone_state.zones.iter().map(|z| z.centre).collect::<Vec<_>>(), w.vent_state.list.iter().map(|v| v.pos).collect::<Vec<_>>(), w.ground.slicks.iter().map(|g| g.pos).collect::<Vec<_>>(), w.director.rule)
+        };
+        assert_eq!(table(7), table(7), "the same seed, the same table");
+        assert_ne!(table(7), table(8), "another seed, another table");
+    }
+
+    #[test]
     fn a_run_goes_ready_fight_cleared_next_wave_game_over_restart() {
         let mut w = game_world();
         let mut seq = 0;
