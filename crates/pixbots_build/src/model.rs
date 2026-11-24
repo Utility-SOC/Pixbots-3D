@@ -55,12 +55,15 @@ pub struct Tile {
     pub pattern: u8,
     /// A weapon mount's aim offset from the aim line in 60 degree steps (G's `mythic_aim_direction`; here every mount has it, not only Mythic ones).
     pub aim: u8,
+    /// A weapon mount's charge multiplier (G's `mythic_frame_multiplier`): it banks this many volleys of energy and fires them as one blast. 1 is off.
+    /// What it may be set to depends on the Accumulators beside the mount (`shots::charge_options`).
+    pub charge: u16,
 }
 
 impl Tile {
     /// A freshly placed tile of `tile_type` with G's defaults for that type.
     pub fn fresh(tile_type: &str, rarity: u8) -> Tile {
-        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None, pattern: 0, aim: 0 };
+        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None, pattern: 0, aim: 0, charge: 1 };
         crate::flow::apply_defaults(&mut t);
         t
     }

@@ -47,6 +47,40 @@ pub struct ShotPreview {
     /// The mount's firing pattern and aim offset (60 degree steps).
     pub pattern: u8,
     pub aim: u8,
+    /// The charge multiplier in force (1 = fires every volley): damage and seconds between shots are already multiplied by it.
+    pub charge: u16,
+}
+
+/// What a mount may be set to charge to: it banks that many volleys of energy and fires them as one blast.
+pub const CHARGE_LADDER: [u16; 6] = [1, 2, 4, 8, 16, 64];
+/// A banked blast hits a little harder than the same energy fired a volley at a time (G: x1.15).
+pub const BANKED_BONUS: f64 = 1.15;
+
+/// The highest charge an Accumulator of this rarity lets the mounts beside it reach: Common 2, Uncommon 4, Rare 8, Legendary 16, Mythic 64.
+pub fn accumulator_cap(rarity: u8) -> u16 {
+    [2, 4, 8, 16, 64][rarity.min(4) as usize]
+}
+
+/// The highest charge this mount can reach: its best neighbouring Accumulator decides (a Mythic mount keeps an accumulator of its own).
+pub fn charge_cap(part: &crate::model::Part, mount: &crate::model::Tile) -> u16 {
+    let own = if mount.rarity >= 4 { 64 } else { 1 };
+    let beside = (0..6)
+        .map(|d| mount.coord.neighbor(d))
+        .filter_map(|c| part.tiles.iter().find(|t| t.coord == c && t.tile_type == "Accumulator"))
+        .map(|t| accumulator_cap(t.rarity))
+        .max()
+        .unwrap_or(1);
+    own.max(beside)
+}
+
+pub fn charge_options(part: &crate::model::Part, mount: &crate::model::Tile) -> Vec<u16> {
+    let cap = charge_cap(part, mount);
+    CHARGE_LADDER.iter().copied().filter(|c| *c <= cap).collect()
+}
+
+/// The charge a mount really fires with: what it is set to, held down to what its Accumulators allow now.
+pub fn effective_charge(part: &crate::model::Part, mount: &crate::model::Tile) -> u16 {
+    charge_options(part, mount).into_iter().filter(|c| *c <= mount.charge.max(1)).max().unwrap_or(1)
 }
 
 /// The nuclear synergy (element 10, added to G's core for this game): a packet at least this share nuclear throws the nuclear warhead whatever its damage.
@@ -117,15 +151,18 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     if o.kind != OutputKind::Weapon || o.magnitude <= 0.0 {
         return None;
     }
-    let tile = build.part(o.part)?.tiles.iter().find(|t| (t.coord.q, t.coord.r) == o.coord)?;
+    let part = build.part(o.part)?;
+    let tile = part.tiles.iter().find(|t| (t.coord.q, t.coord.r) == o.coord)?;
     if !matches!(tile.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
         return None;
     }
     let elem = o.dominant().unwrap_or(flow::SYN_KINETIC);
-    let damage = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * DAMAGE_PER_ENERGY).min(MAX_SHOT_DAMAGE);
-    let interval = mount_interval(damage);
+    let single = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * DAMAGE_PER_ENERGY).min(MAX_SHOT_DAMAGE);
+    // a charged mount banks `charge` volleys and fires them as one bigger blast, that much less often
+    let charge = effective_charge(part, tile);
+    let (damage, interval) = if charge > 1 { ((single * charge as f64 * BANKED_BONUS).min(MAX_SHOT_DAMAGE), mount_interval(single) * charge as f64) } else { (single, mount_interval(single)) };
     Some((
-        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) }, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim },
+        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) }, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, charge },
         entry_angle(o.part, o.entry_dir) + tile.aim as f32 * std::f32::consts::FRAC_PI_3,
     ))
 }
@@ -386,5 +423,98 @@ mod starter_tests {
         assert!(r.rate > 5.0 && r.rate > 1.5 * l.rate, "right is the machine gun: {} vs {} per second", r.rate, l.rate);
         let share = |x: &ShotPreview, k: usize| x.mix[k] as f32 / 255.0;
         assert!(share(&l, 9) > 0.6 && share(&r, 8) > 0.6, "mostly their element");
+    }
+}
+
+#[cfg(test)]
+mod charge_tests {
+    use super::*;
+    use crate::editor::{EditError, Editor};
+    use crate::model::{Part, Tile};
+    use crate::HexCoord;
+
+    fn at(kind: &str, rarity: u8, q: i32) -> Tile {
+        let mut t = Tile::fresh(kind, rarity);
+        t.coord = HexCoord::new(q, 0);
+        t
+    }
+
+    /// reactor, an Accumulator of `acc` rarity, then a mount of `mount` rarity: in a line.
+    fn rig(acc: Option<u8>, mount: u8) -> Build {
+        let mut tiles = vec![at("Core Reactor", 0, 0)];
+        if let Some(r) = acc {
+            tiles.push(at("Accumulator", r, 1));
+        }
+        tiles.push(at("Weapon Mount", mount, 2));
+        Build { name: "c".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles }] }
+    }
+
+    fn the_mount(b: &Build) -> ShotPreview {
+        previews(b, &flow::simulate_build(b)).into_iter().find(|p| p.tile == "Weapon Mount").unwrap()
+    }
+
+    #[test]
+    fn an_accumulators_rarity_sets_how_far_the_mount_beside_it_can_charge() {
+        let cap = |acc: Option<u8>, mount: u8| {
+            let b = rig(acc, mount);
+            let p = &b.parts[0];
+            charge_cap(p, p.tiles.iter().find(|t| t.tile_type == "Weapon Mount").unwrap())
+        };
+        assert_eq!([0, 1, 2, 3, 4].map(|r| cap(Some(r), 0)), [2, 4, 8, 16, 64]);
+        assert_eq!(cap(None, 0), 1, "no accumulator, no charge");
+        assert_eq!(cap(None, 4), 64, "a Mythic mount keeps an accumulator of its own");
+        let b = rig(Some(4), 0);
+        let p = &b.parts[0];
+        assert_eq!(charge_options(p, p.tiles.last().unwrap()), vec![1, 2, 4, 8, 16, 64]);
+    }
+
+    #[test]
+    fn a_charged_mount_fires_one_bigger_blast_less_often_for_a_little_more_in_all() {
+        let mut e = Editor::new(rig(Some(4), 0));
+        let h = HexCoord::new(2, 0);
+        let plain = the_mount(&e.build);
+        assert_eq!(plain.charge, 1);
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            seen.push(e.cycle_charge(BodySlot::Torso, h).unwrap());
+        }
+        assert_eq!(seen, vec![2, 4, 8, 16, 64, 1], "the ladder, then round to off");
+        for _ in 0..5 {
+            e.cycle_charge(BodySlot::Torso, h).unwrap();
+        }
+        let big = the_mount(&e.build);
+        assert_eq!(big.charge, 64);
+        assert!((big.damage as f64 - (plain.damage as f64 * 64.0 * BANKED_BONUS).min(MAX_SHOT_DAMAGE)).abs() < 1.0, "{} vs {}", big.damage, plain.damage);
+        assert!((big.rate * 64.0 - plain.rate).abs() < plain.rate * 0.01, "64 times as long between shots: {} vs {}", big.rate, plain.rate);
+        // the same energy, 15% more of it landing
+        assert!(big.damage * big.rate > plain.damage * plain.rate * 1.1 || big.damage as f64 >= MAX_SHOT_DAMAGE - 1.0);
+    }
+
+    #[test]
+    fn charge_needs_an_accumulator_and_falls_back_when_it_is_taken_away() {
+        let mut e = Editor::new(rig(None, 0));
+        assert_eq!(e.cycle_charge(BodySlot::Torso, HexCoord::new(2, 0)), Err(EditError::NoAccumulator));
+        let mut e = Editor::new(rig(Some(2), 0));
+        let h = HexCoord::new(2, 0);
+        assert_eq!(e.cycle_charge(BodySlot::Torso, h), Ok(2));
+        assert_eq!(e.cycle_charge(BodySlot::Torso, h), Ok(4));
+        assert_eq!(e.cycle_charge(BodySlot::Torso, h), Ok(8), "Rare tops out at 8");
+        assert_eq!(e.cycle_charge(BodySlot::Torso, h), Ok(1));
+        e.cycle_charge(BodySlot::Torso, h).unwrap();
+        e.cycle_charge(BodySlot::Torso, h).unwrap();
+        e.remove(BodySlot::Torso, HexCoord::new(1, 0)).unwrap();
+        assert_eq!(the_mount(&e.build).charge, 1, "without its accumulator the stored 4x does nothing");
+        assert_eq!(e.cycle_charge(BodySlot::Torso, HexCoord::new(0, 0)), Err(EditError::NoPattern), "a reactor does not charge");
+    }
+
+    #[test]
+    fn a_charge_setting_saves_and_loads() {
+        let mut b = rig(Some(4), 0);
+        b.parts[0].tiles.last_mut().unwrap().charge = 16;
+        let path = std::env::temp_dir().join("pixbots_charge_roundtrip.json");
+        crate::save::save_build(&b, &path).unwrap();
+        let back = crate::load_build(path.to_str().unwrap()).unwrap();
+        assert_eq!(back.parts[0].tiles.iter().find(|t| t.tile_type == "Weapon Mount").unwrap().charge, 16);
+        assert_eq!(the_mount(&back).charge, 16);
     }
 }

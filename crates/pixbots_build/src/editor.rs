@@ -30,6 +30,8 @@ pub enum EditError {
     NoPattern,
     /// Only a Mythic tile has this setting.
     NotMythic,
+    /// A mount needs an Accumulator beside it before it can charge.
+    NoAccumulator,
     /// The tile is already at the top level.
     MaxLevel,
 }
@@ -48,6 +50,7 @@ impl EditError {
             EditError::NoElement => "this tile has no element setting",
             EditError::NoFaces => "this tile has no faces to set",
             EditError::NoPattern => "this tile is not a weapon mount",
+            EditError::NoAccumulator => "put an Accumulator beside the mount to let it charge",
             EditError::NotMythic => "only a Mythic mount can change its firing pattern",
             EditError::MaxLevel => "that tile is at its top level",
         }
@@ -299,6 +302,25 @@ impl Editor {
             }
             t.aim = (t.aim + 1) % 6;
             Ok(t.aim)
+        })
+    }
+
+    /// Step a weapon mount's charge through what its Accumulators allow (1, 2, 4, 8, 16, 64), and round to 1 again.
+    pub fn cycle_charge(&mut self, slot: BodySlot, hex: HexCoord) -> Result<u16, EditError> {
+        self.edit(&[slot], |b| {
+            let part = b.parts.iter().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+            let t = part.tiles.iter().find(|t| t.coord == hex).ok_or(EditError::Empty)?;
+            if !matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
+                return Err(EditError::NoPattern);
+            }
+            let options = crate::shots::charge_options(part, t);
+            if options.len() < 2 {
+                return Err(EditError::NoAccumulator);
+            }
+            let now = crate::shots::effective_charge(part, t);
+            let next = options[(options.iter().position(|o| *o == now).unwrap_or(0) + 1) % options.len()];
+            tile_mut(b, slot, hex)?.charge = next;
+            Ok(next)
         })
     }
 
