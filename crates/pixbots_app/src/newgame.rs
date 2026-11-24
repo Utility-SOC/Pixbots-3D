@@ -29,23 +29,23 @@ pub const MAKERS: [Maker; 8] = [
 pub struct StartBuild {
     pub name: &'static str,
     pub line: &'static str,
-    /// The shop item whose arms the bot gets (None = the starter's own arms, which are the Hunter's).
-    pub arms: Option<&'static str>,
+    /// Does the bot get the Siege's arms (false = the starter's own arms, which are the Hunter's)?
+    pub siege: bool,
 }
 
 pub const BUILDS: [StartBuild; 2] = [
-    StartBuild { name: "THE HUNTER", line: "A SEEKING GIANT ON THE LEFT AND A PIERCING MACHINE GUN ON THE RIGHT. IT FINDS THEM AND PUNCHES THROUGH.", arms: None },
-    StartBuild { name: "THE SIEGE", line: "TWO HEAVY ARMS, EACH WITH AN ACCUMULATOR: HOLD THE LINE, BANK FOUR VOLLEYS, FIRE ONE HUGE BLAST.", arms: Some("siege_arms") },
+    StartBuild { name: "THE HUNTER", line: "A SEEKING GIANT ON THE LEFT AND A PIERCING MACHINE GUN ON THE RIGHT. IT FINDS THEM AND PUNCHES THROUGH.", siege: false },
+    StartBuild { name: "THE SIEGE", line: "TWO HEAVY ARMS, EACH WITH AN ACCUMULATOR: HOLD THE LINE, BANK FOUR VOLLEYS, FIRE ONE HUGE BLAST.", siege: true },
 ];
 
 /// The starting build for a pick: the starter chassis, with the Siege's arms swapped in for choice 1.
 pub fn starting_build(base: &Build, build: usize) -> Build {
-    let Some(id) = BUILDS.get(build).and_then(|b| b.arms) else { return base.clone() };
+    if !BUILDS.get(build).is_some_and(|b| b.siege) {
+        return base.clone();
+    }
     let mut b = base.clone();
-    if let Some(item) = pixbots_build::catalog::all().into_iter().find(|i| i.id == id) {
-        for p in &item.parts {
-            b = pixbots_build::share::graft(&b, p);
-        }
+    for p in pixbots_build::catalog::starter_siege() {
+        b = pixbots_build::share::graft(&b, &p);
     }
     b
 }
@@ -275,5 +275,12 @@ mod tests {
             }
         }
         assert!(siege.parts.iter().any(|p| p.tiles.iter().any(|t| t.charge > 1)), "the Siege's mounts are charged");
+        // neither first bot starts at the shot cap: a new game is wave 1
+        for b in [&hunter, &siege] {
+            let f = pixbots_build::simulate_build(b);
+            for s in pixbots_build::shots::previews(b, &f) {
+                assert!(s.damage < 3000.0, "a first bot's shot is {} damage", s.damage);
+            }
+        }
     }
 }

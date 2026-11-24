@@ -181,6 +181,13 @@ pub fn tagline(id: &str) -> &'static str {
     }
 }
 
+/// The Siege as a first bot's arms (the shop's Siege Arms, built for a Legendary bot, would start a new game at the shot cap): two amplifiers and a mount of
+/// the lowest rarities, each with an Uncommon Accumulator beside it charged to bank four volleys. Left arm, then right.
+pub fn starter_siege() -> Vec<Part> {
+    let amp = || tile("Amplifier", 0);
+    [BodySlot::LeftArm, BodySlot::RightArm].into_iter().filter_map(|slot| arm(slot, 6, 0, &[amp(), amp()], Some((1, 4)))).collect()
+}
+
 /// Every item the shop sells.
 pub fn all() -> Vec<Item> {
     let amp = |r: u8| tile("Amplifier", r);
