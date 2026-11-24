@@ -194,95 +194,50 @@ fn reachable(field: &HashSet<HexCoord>, from: HexCoord, to: HexCoord, blocked: &
     false
 }
 
-/// Put each link on the remote edge of the field in its own direction (`dirs`, one unit-ish vector from the centre per link), each on a hex of its own.
-fn place_links(field: &HashSet<HexCoord>, dirs: &[(f32, f32)]) -> Vec<HexCoord> {
-    let mut used: Vec<HexCoord> = Vec::new();
-    let mut hexes: Vec<HexCoord> = field.iter().copied().collect();
-    hexes.sort_by_key(|h| (h.q, h.r));
-    for (dx, dy) in dirs {
-        let best = hexes
-            .iter()
-            .copied()
-            .filter(|h| *h != HexCoord::new(0, 0) && !used.contains(h))
-            .map(|h| {
-                let (x, y) = xy(h);
-                (x * dx + y * dy + if is_edge(field, h) { 0.8 } else { 0.0 }, h)
-            })
-            .fold(None, |b: Option<(f32, HexCoord)>, c| if b.map_or(true, |b| c.0 > b.0) { Some(c) } else { b });
-        if let Some((_, h)) = best {
-            used.push(h);
-        }
+/// The hex `k` steps out from the centre along direction `d`.
+fn ray_hex(d: usize, k: i32) -> HexCoord {
+    let mut h = HexCoord::new(0, 0);
+    for _ in 0..k {
+        h = h.neighbor(d);
     }
-    used
+    h
 }
 
-/// A main chassis: the field grows from the centre in the maker's pattern, and the links go on its remote edges, one toward each limb. Every link has a legal
-/// path from the reactor that does not run over another link; a shape too narrow for that (a needle, with every link in a row) is widened a ring at a time.
+/// Which of the six lines out from the centre a hex sits on (0 if it sits on none).
+fn dir_of(c: HexCoord) -> usize {
+    let dist = c.q.abs().max(c.r.abs()).max((c.q + c.r).abs());
+    (0..6).find(|d| ray_hex(*d, dist) == c).unwrap_or(0)
+}
+
+/// A main chassis: each link sits at the remote end of its own straight line out from the reactor (the line it is on in the stock chassis), so the reactor's
+/// energy reaches every link along a clear path with room on it for amplifiers, and a roomier shape gives a longer line. Returns the field and the link
+/// hexes in the template's link order.
 fn chassis(base: &Part, n: usize, maker: usize, seed: u32) -> (Vec<HexCoord>, Vec<HexCoord>) {
     let core = HexCoord::new(0, 0);
-    let links: Vec<&crate::model::Tile> = base.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).collect();
-    let dirs: Vec<(f32, f32)> = links
+    let dirs: Vec<usize> = base.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).map(|t| dir_of(t.coord)).collect();
+    // the skeleton: the reactor and each line out to the stock distance
+    let mut skeleton = vec![core];
+    for d in &dirs {
+        for k in 1..=2 {
+            let h = ray_hex(*d, k);
+            if !skeleton.contains(&h) {
+                skeleton.push(h);
+            }
+        }
+    }
+    let field = grow(skeleton.clone(), &base.fixed_sinks, n.max(skeleton.len()), maker, seed);
+    let set: HashSet<HexCoord> = field.iter().copied().collect();
+    let at = dirs
         .iter()
-        .map(|t| {
-            let (x, y) = xy(t.coord);
-            let l = (x * x + y * y).sqrt().max(1e-3);
-            (x / l, y / l)
+        .map(|d| {
+            let mut k = 2;
+            while set.contains(&ray_hex(*d, k + 1)) {
+                k += 1;
+            }
+            ray_hex(*d, k)
         })
         .collect();
-    let mut field: Vec<HexCoord> = grow(vec![core], &base.fixed_sinks, n, maker, seed);
-    let mut set: HashSet<HexCoord> = field.iter().copied().collect();
-    let mut at = place_links(&set, &dirs);
-    // a link whose way from the reactor runs over another link gets a short detour of its own (a needle, with every link in a row, needs a few)
-    for _ in 0..8 {
-        let blocked: HashSet<HexCoord> = at.iter().copied().collect();
-        let Some(bad) = at.iter().copied().find(|l| !reachable(&set, core, *l, &blocked)) else { break };
-        for h in detour(&set, core, bad, &blocked) {
-            if set.insert(h) {
-                field.push(h);
-            }
-        }
-    }
     (field, at)
-}
-
-/// The cheapest way from `from` to `to` over the hex grid that never steps on a blocked hex: hexes already in the field are nearly free, new ones cost, so it
-/// follows the field where it can. Returns every hex on the way.
-fn detour(field: &HashSet<HexCoord>, from: HexCoord, to: HexCoord, blocked: &HashSet<HexCoord>) -> Vec<HexCoord> {
-    use std::cmp::Reverse;
-    use std::collections::{BinaryHeap, HashMap};
-    let mut dist: HashMap<HexCoord, u32> = HashMap::new();
-    let mut prev: HashMap<HexCoord, HexCoord> = HashMap::new();
-    let mut heap = BinaryHeap::new();
-    dist.insert(from, 0);
-    heap.push(Reverse((0u32, from.q, from.r)));
-    while let Some(Reverse((d, q, r))) = heap.pop() {
-        let h = HexCoord::new(q, r);
-        if h == to {
-            break;
-        }
-        if d > *dist.get(&h).unwrap_or(&u32::MAX) {
-            continue;
-        }
-        for k in 0..6 {
-            let n = h.neighbor(k);
-            if (blocked.contains(&n) && n != to) || (n.q - from.q).abs() > 30 || (n.r - from.r).abs() > 30 {
-                continue;
-            }
-            let nd = d + if field.contains(&n) { 1 } else { 20 };
-            if nd < *dist.get(&n).unwrap_or(&u32::MAX) {
-                dist.insert(n, nd);
-                prev.insert(n, h);
-                heap.push(Reverse((nd, n.q, n.r)));
-            }
-        }
-    }
-    let mut path = Vec::new();
-    let mut cur = to;
-    while let Some(p) = prev.get(&cur) {
-        path.push(cur);
-        cur = *p;
-    }
-    path
 }
 
 /// A part for `slot` made by `maker` (an index into `MAKER_NAMES`) at `rarity` from `seed`. `None` for a slot without a template.
@@ -308,7 +263,19 @@ pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<P
         // a main chassis comes with its own Core Reactor at the chassis' rarity, on the centre hex (as many faces as that rarity allows, east and west first)
         let mut core = crate::model::Tile::fresh("Core Reactor", rarity);
         core.coord = HexCoord::new(0, 0);
-        core.faces = vec![0, 3, 1, 4, 2, 5].into_iter().take(crate::flow::max_faces("Core Reactor", core.rarity).max(1)).collect();
+        // the faces point down the arms' lines first (right arm, then left), then the rest
+        let mut order: Vec<u8> = Vec::new();
+        for want in ["Right Arm Link", "Left Arm Link"] {
+            if let Some(i) = base.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).position(|t| t.tile_type == want) {
+                order.push(dir_of(base.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).nth(i).map(|t| t.coord).unwrap_or(core_hex())) as u8);
+            }
+        }
+        for d in 0..6u8 {
+            if !order.contains(&d) {
+                order.push(d);
+            }
+        }
+        core.faces = order.into_iter().take(crate::flow::max_faces("Core Reactor", core.rarity).max(1)).collect();
         tiles.push(core);
         return Some(Part { slot, rarity, name: format!("{} {}", MAKER_NAMES[maker], slot_word(slot)), hexes: field, fixed_sinks: sinks, tiles });
     }
@@ -359,6 +326,10 @@ pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<P
         tiles.push(m);
     }
     Some(Part { slot, rarity, name: format!("{} {}", MAKER_NAMES[maker], slot_word(slot)), hexes: set, fixed_sinks: sinks, tiles })
+}
+
+fn core_hex() -> HexCoord {
+    HexCoord::new(0, 0)
 }
 
 fn slot_word(s: BodySlot) -> &'static str {
@@ -417,7 +388,8 @@ mod tests {
                         assert!(links.iter().all(|t| field.contains(&t.coord) && reachable(&field, HexCoord::new(0, 0), t.coord, &blocked)), "{maker} r{rarity}: every link has a legal path");
                         let distinct: HashSet<HexCoord> = blocked.clone();
                         assert_eq!(distinct.len(), 6, "a hex each");
-                        assert!(links.iter().filter(|t| is_edge(&field, t.coord)).count() >= 4, "{maker} r{rarity}: the links are on the remote edges");
+                        assert!(links.iter().all(|t| is_edge(&field, t.coord)), "{maker} r{rarity}: every link is on the remote edge of its line");
+                        assert!(links.iter().all(|t| ray_hex(dir_of(t.coord), t.coord.q.abs().max(t.coord.r.abs()).max((t.coord.q + t.coord.r).abs())) == t.coord), "each link is on a straight line out from the reactor");
                         assert!(p.hexes.len() <= MAX_HEXES + 12, "no runaway fields: {}", p.hexes.len());
                         let mut want: Vec<&str> = stock.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).map(|t| t.tile_type.as_str()).collect();
                         let mut got: Vec<&str> = links.iter().map(|t| t.tile_type.as_str()).collect();
@@ -559,6 +531,49 @@ mod tests {
                     let got: f64 = f.outputs.iter().filter(|o| o.part == slot && o.kind == crate::flow::OutputKind::Weapon).map(|o| o.magnitude).sum();
                     assert!(got > 0.0, "{slot:?} r{rarity} maker {maker}: the mount gets energy");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_generated_chassis_powers_the_arms_it_can_reach_the_moment_it_is_fitted() {
+        let mine = crate::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        for rarity in 0..5u8 {
+            for maker in 0..MAKERS {
+                let b = crate::share::graft(&mine, &generate(BodySlot::Torso, rarity, maker, 5).unwrap());
+                let f = crate::flow::simulate_build(&b);
+                let got = |slot| f.outputs.iter().filter(|o| o.part == slot && o.kind == crate::flow::OutputKind::Weapon).map(|o| o.magnitude).sum::<f64>();
+                assert!(got(BodySlot::RightArm) > 0.0, "r{rarity} maker {maker}: the right arm is powered");
+                if rarity >= 2 {
+                    assert!(got(BodySlot::LeftArm) > 0.0, "r{rarity} maker {maker}: and the left, once the reactor has two faces");
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod autofill_tests {
+    use super::*;
+    use crate::autofill::{fill_build, StockItem};
+
+    #[test]
+    fn auto_fill_never_leaves_an_arm_dead_that_was_powered_and_still_makes_the_bot_stronger() {
+        let mine = crate::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        for rarity in 2..5u8 {
+            for maker in 0..MAKERS {
+                let b = crate::share::graft(&mine, &generate(BodySlot::Torso, rarity, maker, 5).unwrap());
+                let arms = |b: &crate::model::Build| {
+                    let f = crate::flow::simulate_build(b);
+                    let g = |slot| f.outputs.iter().filter(|o| o.part == slot && o.kind == crate::flow::OutputKind::Weapon).map(|o| o.magnitude).sum::<f64>();
+                    (g(BodySlot::LeftArm), g(BodySlot::RightArm))
+                };
+                let before = arms(&b);
+                assert!(before.0 > 0.0 && before.1 > 0.0, "r{rarity} {}: both arms start powered", MAKER_NAMES[maker]);
+                let stock = vec![StockItem::new("Reflector", 0, 8), StockItem::new("Amplifier", 0, 8)];
+                let after = arms(&fill_build(&b, &stock, None).build);
+                assert!(after.0 > 0.0 && after.1 > 0.0, "r{rarity} {}: both arms still fed after the fill: {after:?}", MAKER_NAMES[maker]);
+                assert!(after.0 + after.1 >= before.0 + before.1, "and no weaker: {before:?} -> {after:?}");
             }
         }
     }
