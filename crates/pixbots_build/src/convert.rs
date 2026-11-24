@@ -51,9 +51,8 @@ mod tests {
 
     #[test]
     fn real_g_loadout_converts_to_a_valid_armature_with_valid_placements() {
-        let Some(home) = std::env::var_os("HOME") else { return };
         for name in ["loadouts/full_auto.json", "loadouts/full_myth80.json"] {
-            let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G").join(name);
+            let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/g").join(name);
             if !p.exists() {
                 continue;
             }

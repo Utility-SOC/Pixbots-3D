@@ -1296,8 +1296,7 @@ mod tests {
     /// "It should all be touching": every placed cube must belong to one face-connected structure.
     #[test]
     fn real_loadout_is_one_face_connected_solid_in_fold_mode() {
-        let Some(home) = std::env::var_os("HOME") else { return };
-        let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json");
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/g/loadouts/full_auto.json");
         if !p.exists() {
             return;
         }
@@ -1353,8 +1352,7 @@ mod tests {
     /// User feedback: arms must not touch the legs, and the stance must be narrower than the shoulders.
     #[test]
     fn arms_do_not_touch_legs_and_stance_is_narrower_than_shoulders() {
-        let Some(home) = std::env::var_os("HOME") else { return };
-        let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json");
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/g/loadouts/full_auto.json");
         if !p.exists() {
             return;
         }
@@ -1379,8 +1377,7 @@ mod tests {
     /// User feedback: overall narrower and taller, and not slender (limbs are thick blocks, not lattices).
     #[test]
     fn proportions_are_taller_than_wide_and_not_slender() {
-        let Some(home) = std::env::var_os("HOME") else { return };
-        let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json");
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/g/loadouts/full_auto.json");
         if !p.exists() {
             return;
         }
@@ -1399,8 +1396,7 @@ mod tests {
 
     #[test]
     fn print_layout_of_real_loadout() {
-        let Some(home) = std::env::var_os("HOME") else { return };
-        let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json");
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/g/loadouts/full_auto.json");
         if !p.exists() {
             return;
         }
@@ -1447,8 +1443,7 @@ mod tests {
 
     #[test]
     fn real_loadout_has_a_body_with_one_core_and_matching_cubes() {
-        let Some(home) = std::env::var_os("HOME") else { return };
-        let p = std::path::Path::new(&home).join(".local/share/godot/app_userdata/Pixbots-G/loadouts/full_auto.json");
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/g/loadouts/full_auto.json");
         if !p.exists() {
             return;
         }
@@ -1469,11 +1464,10 @@ mod tests {
     /// Do real builds have a "spine" (a cube whose loss drops the legs and topples the torso without killing the bot)? Prints what it finds.
     #[test]
     fn stock_builds_can_be_toppled_by_cutting_the_spine() {
-        let Some(home) = std::env::var_os("HOME") else { return };
         let ch = Chassis::standard();
         let mut report = Vec::new();
         for name in ["assassin", "gunner", "pyro", "ranger", "warden"] {
-            let p = std::path::Path::new(&home).join(format!("pixbots/Pixbots-G/config/demo_builds/{name}.json"));
+            let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../config/enemies/{name}.json"));
             let Ok(b) = crate::load::load_build(p.to_str().unwrap()) else { continue };
             let spec = body_spec(&b, &ch);
             let (mut cuts, mut armed_after) = (0usize, 0usize);

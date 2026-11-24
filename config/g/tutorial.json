@@ -1,0 +1,144 @@
+{
+  "steps": [
+    {
+      "id": "welcome",
+      "type": "cinematic",
+      "cutscene": "tutorial_welcome.json",
+      "text": "Hey! You made it. I'm Frank - I run this place. That the birthday PixBot? Solid starter frame. Corp sponsors our trainer table so new pilots can learn without scratching the paint. Hop on, I'll walk you through it.",
+      "anchor": "",
+      "wait_for": "manual"
+    },
+    {
+      "id": "grid_intro",
+      "text": "This is your bot's guts - the hex grid. Core makes energy, tiles route it and flavor it, weapon mounts throw it at the other guy. Every PixBot in this shop runs on that one idea, including mine. Mine's just prettier.",
+      "anchor": "tutorial:grid_panel",
+      "wait_for": "manual",
+      "requires_garage": true
+    },
+    {
+      "id": "component_tabs",
+      "text": "See those tabs up top? Torso, both arms, both legs, head, backpack - each one's its OWN hex grid, and yeah, you gotta build every one you want to matter. Torso's the heart: Core Reactor lives there, plus a little sink tile for every limb. Skip a limb's sink and that limb just never sees power - I've watched pilots swear their arm cannon is broken for a week before somebody points that out.",
+      "anchor": "tutorial:component_tabs",
+      "wait_for": "manual",
+      "requires_garage": true
+    },
+    {
+      "id": "guided_build_torso",
+      "text": "Let's build this properly instead of me just talking at you. I'll point at exactly where each piece goes, given what's actually in your bin - grab the tile I call out and drop it on the glowing hex. If it needs pointing somewhere too, I'll show you that next.",
+      "anchor": "",
+      "wait_for": "manual",
+      "requires_garage": true
+    },
+    {
+      "id": "guided_build_torso_run",
+      "type": "guided_build",
+      "slot": "TORSO",
+      "text": "Building the Torso...",
+      "anchor": "",
+      "wait_for": "manual",
+      "requires_garage": true
+    },
+    {
+      "id": "switch_to_arm",
+      "text": "Torso's live. Now click the 'L. Arm' tab up top - let's get you a weapon.",
+      "anchor": "tutorial:component_tabs",
+      "wait_for": "manual",
+      "requires_garage": true
+    },
+    {
+      "id": "guided_build_arm_run",
+      "type": "guided_build",
+      "slot": "ARM_L",
+      "text": "Building the Left Arm...",
+      "anchor": "",
+      "wait_for": "manual",
+      "requires_garage": true
+    },
+    {
+      "id": "simulate",
+      "text": "Now hit 'Simulate Energy Flow' and watch the juice actually move through what you built. Honestly the best part of the hobby. I've got regulars who never take their bots off the bench - they just sit here rerouting packets all afternoon.",
+      "anchor": "tutorial:sim_button",
+      "wait_for": "event:simulate_pressed",
+      "requires_garage": true
+    },
+    {
+      "id": "test_range",
+      "text": "Simulating shows you where the energy GOES. Test Range shows you what it actually DOES - real shots, real spread, real damage numbers, fired at a dummy that won't shoot back. Use it before you trust a build with your life out there.",
+      "anchor": "tutorial:test_range_button",
+      "wait_for": "manual",
+      "requires_garage": true
+    },
+    {
+      "id": "accumulators",
+      "text": "Quick tip before your first match: route power through an Accumulator and it banks a BIG shot on keys 1, 2, or 3 - your regular trigger keeps working, at half strength while the bank fills, full once it's ready. Or skip the bank key: park one right NEXT TO a Weapon Mount or Missile Rack instead and it stretches how big a burst that mount can charge on its own before firing - even a basic Common one helps now, better rarities stretch it further. Press the key, watch the fireworks. The kids call it the nuke button. I also call it the nuke button.",
+      "anchor": "",
+      "wait_for": "manual",
+      "requires_garage": true,
+      "type": "cinematic",
+      "cutscene": "tutorial_accumulators.json"
+    },
+    {
+      "id": "repairs",
+      "text": "Bots take real hits out there. A bad one can fry a tile dead - it stays dead until you repair it back here, and repairs cost scrap. Sell me your junk tiles anytime, I'm not picky. The scrap economy is half the game, kid.",
+      "anchor": "",
+      "wait_for": "manual",
+      "requires_garage": true,
+      "type": "cinematic",
+      "cutscene": "tutorial_repairs.json"
+    },
+    {
+      "id": "black_market_and_chips",
+      "text": "One more before I let you loose: infuse a chip you've extracted into ANOTHER tile and that tile runs hot on that stat - stack a few and it really cooks. And that case in the back is the Black Market: rotating oversized experimental gear, no refunds, restock every ten minutes. Corp doesn't officially endorse it. I don't officially discourage it.",
+      "anchor": "",
+      "wait_for": "manual",
+      "requires_garage": true
+    },
+    {
+      "id": "the_ai",
+      "text": "Now - about the house bots. The Corp's trainer AI learns. Every match you play, it studies you, breeds new squads, holds a little grudge. Hit TAB anytime to see the War Room - that's its homework on YOU. Know your enemy. It absolutely knows you.",
+      "anchor": "",
+      "wait_for": "manual",
+      "type": "cinematic",
+      "cutscene": "tutorial_the_ai.json"
+    },
+    {
+      "id": "table_sense",
+      "text": "U pops the minimap, mouse wheel pulls the camera back so you can see the whole table. Red dots are trouble. Green dot is the way home. You'll figure out the rest by getting shot at, which is the traditional method.",
+      "anchor": "",
+      "wait_for": "manual",
+      "type": "cinematic",
+      "cutscene": "tutorial_table_sense.json"
+    },
+    {
+      "id": "maze_intro",
+      "type": "cinematic",
+      "cutscene": "tutorial_maze_intro.json",
+      "text": "Alright hotshot. A little obstacle course: get through the maze to the exit. Shoot any boulders blocking the way.",
+      "anchor": "",
+      "wait_for": "manual"
+    },
+    {
+      "id": "maze",
+      "type": "maze",
+      "text": "Get to the glowing exit on the far side of the maze. Shoot boulders that block the path.",
+      "anchor": "",
+      "wait_for": "manual"
+    },
+    {
+      "id": "maze_done",
+      "type": "cinematic",
+      "cutscene": "tutorial_maze_done.json",
+      "text": "Not bad! Movement, aiming, demolition - the fundamentals.",
+      "anchor": "",
+      "wait_for": "manual"
+    },
+    {
+      "id": "done",
+      "text": "That's the whole loop: build, brawl, salvage, rebuild better. Your bot's registered with the Corp now - win matches, earn parts, and maybe someday it's YOUR name on the tournament bracket out front. Door's always open. Except after 10:00 PM Weeknights, and Tuesdays after 4 PM Now go make some noise.",
+      "anchor": "",
+      "wait_for": "manual",
+      "type": "cinematic",
+      "cutscene": "tutorial_done.json"
+    }
+  ]
+}
