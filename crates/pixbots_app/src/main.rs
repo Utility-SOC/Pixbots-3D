@@ -209,6 +209,8 @@ struct Args {
     new_game: bool,
     /// `--new-game-at maker|build`: open the flow on a later screen (screenshots).
     new_game_at: Option<String>,
+    /// `--new-game-keys enter,skip,down,enter,enter`: press these keys in the new-game flow at the first frame (`skip` ends Frank's welcome), for checking the flow end to end.
+    new_game_keys: Option<String>,
     /// `--tournament`: play the stage in its specialist tournament room (farm, crypt, skyline) instead of the shop.
     tournament: bool,
     /// Enemies in every wave (demo default 1); 0 restores the growing waves.
@@ -223,7 +225,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
@@ -356,6 +358,10 @@ fn parse_args() -> Args {
             "--stock-wave" => a.stock_wave = it.next().and_then(|v| v.parse().ok()),
             "--tournament" => a.tournament = true,
             "--new-game" => a.new_game = true,
+            "--new-game-keys" => {
+                a.new_game = true;
+                a.new_game_keys = it.next();
+            }
             "--new-game-at" => {
                 a.new_game = true;
                 a.new_game_at = it.next();
@@ -1979,6 +1985,29 @@ impl App {
     }
 
     fn frame(&mut self, el: &ActiveEventLoop) {
+        if let Some(keys) = self.args.new_game_keys.take() {
+            for tok in keys.split(',').map(str::trim) {
+                use winit::keyboard::KeyCode;
+                let code = match tok {
+                    "enter" => KeyCode::Enter,
+                    "esc" => KeyCode::Escape,
+                    "up" => KeyCode::ArrowUp,
+                    "down" => KeyCode::ArrowDown,
+                    "skip" => {
+                        self.cutscene = None;
+                        if let Some(n) = self.newgame.as_mut() {
+                            n.intro_done();
+                        }
+                        continue;
+                    }
+                    _ => continue,
+                };
+                if self.newgame_open() || self.newgame.as_ref().is_some_and(|n| n.stage == newgame::Stage::Title) {
+                    let o = self.newgame.as_mut().map(|n| n.key(code)).unwrap_or(newgame::Outcome::Nothing);
+                    self.newgame_outcome(el, o);
+                }
+            }
+        }
         let now = Instant::now();
         let dt = now.duration_since(self.last);
         self.last = now;
