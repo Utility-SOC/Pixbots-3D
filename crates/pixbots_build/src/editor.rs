@@ -336,6 +336,32 @@ impl Editor {
         })
     }
 
+    /// Step a weapon mount's fire group (1 to 4 on the player's side; stored 0 to 3): which fire button fires it.
+    pub fn cycle_group(&mut self, slot: BodySlot, hex: HexCoord) -> Result<u8, EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if !matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
+                return Err(EditError::NoPattern);
+            }
+            t.group = (t.group + 1) % 4;
+            Ok(t.group)
+        })
+    }
+
+    /// Put every weapon mount of this mount's part in the same fire group as it (one undo step). Returns how many other mounts changed.
+    pub fn group_part_like(&mut self, slot: BodySlot, hex: HexCoord) -> Result<usize, EditError> {
+        self.edit(&[slot], |b| {
+            let part = b.parts.iter_mut().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+            let g = part.tiles.iter().find(|t| t.coord == hex && matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).ok_or(EditError::NoPattern)?.group;
+            let mut n = 0;
+            for t in part.tiles.iter_mut().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") && t.group != g) {
+                t.group = g;
+                n += 1;
+            }
+            Ok(n)
+        })
+    }
+
     /// Replace a part's tiles wholesale (the auto-fill's result) as one undo step. Fixed tiles must all still be there.
     pub fn set_tiles(&mut self, slot: BodySlot, tiles: Vec<Tile>) -> Result<(), EditError> {
         self.edit(&[slot], |b| {

@@ -38,7 +38,7 @@ use glutin::context::{ContextApi, ContextAttributesBuilder, GlProfile, NotCurren
 use glutin::display::{GetGlDisplay, GlDisplay};
 use glutin::surface::{GlSurface, Surface, SwapInterval, WindowSurface};
 use glutin_winit::{DisplayBuilder, GlWindow};
-use pixbots_sim::command::{BTN_FIRE_1, BTN_FIRE_2, BTN_FIRE_3, BTN_JUMPJET, BTN_BRAKE};
+use pixbots_sim::command::{BTN_FIRE_1, BTN_FIRE_2, BTN_FIRE_3, BTN_FIRE_4, BTN_JUMPJET, BTN_BRAKE};
 use pixbots_sim::transport::{local_pair, ClientTransport, LocalClient, LocalServer, ServerTransport};
 use pixbots_sim::{PlayerCommand, World, TICK_HZ};
 use renderer::{BotDraw, CamMode, GpuBot, Renderer, View};
@@ -1865,6 +1865,7 @@ impl App {
         if h.held(Action::Fire1) { buttons |= BTN_FIRE_1; }
         if h.held(Action::Fire2) { buttons |= BTN_FIRE_2; }
         if h.held(Action::Fire3) { buttons |= BTN_FIRE_3; }
+        if h.held(Action::Fire4) { buttons |= BTN_FIRE_4; }
         if h.held(Action::Jumpjet) { buttons |= BTN_JUMPJET; }
         if h.held(Action::Brake) { buttons |= BTN_BRAKE; }
         if h.held(Action::HealPulse) { buttons |= pixbots_sim::command::BTN_HEAL; }
@@ -2094,6 +2095,31 @@ impl App {
                     debug.push((TILE_TYPES[i].to_string(), k == 4));
                 }
             }
+            // the fire groups panel: shown when the bot's mounts are split over two or more groups
+            let groups: Vec<(String, bool)> = {
+                let mut n = [0usize; 4];
+                for m in self.world.mounts_of(0) {
+                    n[m.group.min(3) as usize] += 1;
+                }
+                if n.iter().filter(|c| **c > 0).count() >= 2 {
+                    let acts = [Action::Fire1, Action::Fire2, Action::Fire3, Action::Fire4];
+                    (0..4)
+                        .filter(|k| n[*k] > 0)
+                        .map(|k| {
+                            let key = self.bindings.key_for(acts[k]).map_or("-".to_string(), menu::key_name);
+                            let label = match k {
+                                0 => format!("{key} / LEFT CLICK"),
+                                1 => format!("{key} / MIDDLE CLICK"),
+                                _ => key,
+                            };
+                            (format!("FIRE {}  {}  {} MOUNT{}", k + 1, label, n[k], if n[k] == 1 { "" } else { "S" }), self.held.held(acts[k]))
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                }
+            };
+            g.scene.set_fire_groups(groups);
             g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug });
             let alpha = self.frank_note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));
             g.scene.set_note(alpha.map(|(a, t)| (t, a)));
@@ -2695,6 +2721,12 @@ impl ApplicationHandler for App {
                     self.flat_release();
                 } else {
                     self.held.set(Action::Fire1, state == ElementState::Pressed);
+                }
+            }
+            WindowEvent::MouseInput { state, button: winit::event::MouseButton::Middle, .. } => {
+                // the middle button is fire group 2, beside the left button's group 1 (the garage has no use for it)
+                if !self.editing() {
+                    self.held.set(Action::Fire2, state == ElementState::Pressed);
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {

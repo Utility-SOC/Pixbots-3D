@@ -770,6 +770,7 @@
         {
           "body_slot": 3,
           "category": 5,
+          "fire_group": 1,
           "is_fixed": false,
           "level": 1,
           "q": 3,
@@ -780,6 +781,7 @@
         {
           "body_slot": 3,
           "category": 5,
+          "fire_group": 1,
           "is_fixed": false,
           "level": 1,
           "q": 2,
@@ -1363,6 +1365,7 @@
         {
           "body_slot": 7,
           "category": 5,
+          "fire_group": 2,
           "is_fixed": false,
           "level": 1,
           "q": 3,
@@ -1394,6 +1397,7 @@
         {
           "body_slot": 7,
           "category": 5,
+          "fire_group": 2,
           "is_fixed": false,
           "level": 1,
           "q": -3,
@@ -1425,6 +1429,7 @@
         {
           "body_slot": 7,
           "category": 5,
+          "fire_group": 3,
           "is_fixed": false,
           "level": 1,
           "q": 0,
@@ -1456,6 +1461,7 @@
         {
           "body_slot": 7,
           "category": 5,
+          "fire_group": 3,
           "is_fixed": false,
           "level": 1,
           "q": 0,

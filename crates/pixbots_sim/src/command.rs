@@ -20,6 +20,8 @@ pub const BTN_HEAL: u32 = 1 << 9;
 pub const BTN_CLOAK: u32 = 1 << 10;
 /// Drone orders: each press moves the flock on to its next order (follow, guard here, attack).
 pub const BTN_ORDERS: u32 = 1 << 11;
+/// Fire group 4 (groups 1 to 3 are `BTN_FIRE_1` to `BTN_FIRE_3`): fires the weapon mounts set to that group.
+pub const BTN_FIRE_4: u32 = 1 << 12;
 
 /// `throttle`, `strafe`, `leg_turn` are -127..=127 (full deflection). `torso_turn` is the aim yaw change this tick in
 /// 1/1000 radian units (so a mouse delta is quantised before it ever reaches the sim).
