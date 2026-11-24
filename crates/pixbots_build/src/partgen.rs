@@ -27,13 +27,14 @@ pub const MAKER_NAMES: [&str; MAKERS] = ["Farsight", "Aegis", "Shadow", "Velocit
 
 /// Hexes a part gains per rarity step, and the most any part may have.
 pub const HEXES_PER_RARITY: usize = 2;
+/// A Mythic backpack is a much bigger pack: this many hexes on top of the usual rarity growth.
+pub const MYTHIC_BACKPACK_BONUS: usize = 8;
 pub const MAX_HEXES: usize = 40;
 
 /// The stock builds' parts are the templates: the same slot always plumbs the same way.
 const TEMPLATE: &str = include_str!("../../../config/builds/starter.json");
 
-/// A loot drop's slot number (0 torso, 1 left arm, 2 right arm, 3 left leg, 4 right leg, 5 head, 7 backpack) as a body slot. Random salvage never makes a backpack
-/// (G's rule); the debug panel can.
+/// A loot drop's slot number (0 torso, 1 left arm, 2 right arm, 3 left leg, 4 right leg, 5 head, 7 backpack) as a body slot.
 pub fn slot_of_drop(slot: u8) -> Option<BodySlot> {
     Some(match slot {
         0 => BodySlot::Torso,
@@ -156,7 +157,8 @@ pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<P
             }
         }
     }
-    let n = (base.hexes.len() + rarity.min(4) as usize * HEXES_PER_RARITY).clamp(skeleton.len(), MAX_HEXES.max(skeleton.len()));
+    let bonus = if slot == BodySlot::Backpack && rarity >= 4 { MYTHIC_BACKPACK_BONUS } else { 0 };
+    let n = (base.hexes.len() + rarity.min(4) as usize * HEXES_PER_RARITY + bonus).clamp(skeleton.len(), MAX_HEXES.max(skeleton.len()));
     let mut taken: HashSet<HexCoord> = set.iter().copied().collect();
     while set.len() < n {
         let (mut sx, mut sy) = (0.0, 0.0);
@@ -251,7 +253,8 @@ mod tests {
                     assert_eq!(dup.len(), p.hexes.len(), "no hex twice");
                     assert!(p.hexes.len() >= last, "bigger with rarity");
                     last = p.hexes.len();
-                    assert!(p.hexes.len() >= (stock.hexes.len() + rarity as usize * HEXES_PER_RARITY).min(MAX_HEXES), "two more hexes a rarity step: {}", p.hexes.len());
+                    let bonus = if slot == BodySlot::Backpack && rarity >= 4 { MYTHIC_BACKPACK_BONUS } else { 0 };
+                    assert!(p.hexes.len() >= (stock.hexes.len() + rarity as usize * HEXES_PER_RARITY + bonus).min(MAX_HEXES), "two more hexes a rarity step: {}", p.hexes.len());
                 }
             }
         }
@@ -333,5 +336,15 @@ mod tests {
             }
         }
         assert!(generate(BodySlot::LeftArm, 4, 0, 3).unwrap().tiles.iter().all(|t| t.tile_type != "Core Reactor"), "arms take their energy from the torso");
+    }
+
+    #[test]
+    fn a_mythic_backpack_is_much_bigger_than_a_legendary_one_and_other_slots_are_unchanged() {
+        for maker in 0..MAKERS {
+            let size = |slot, r| generate(slot, r, maker, 9).unwrap().hexes.len();
+            assert!(size(BodySlot::Backpack, 4) >= size(BodySlot::Backpack, 3) + MYTHIC_BACKPACK_BONUS, "maker {maker}: {} vs {}", size(BodySlot::Backpack, 4), size(BodySlot::Backpack, 3));
+            assert!(size(BodySlot::Backpack, 4) > 2 * template(BodySlot::Backpack).unwrap().hexes.len() - 4);
+            assert!(size(BodySlot::LeftArm, 4) <= size(BodySlot::LeftArm, 3) + HEXES_PER_RARITY, "arms grow as before");
+        }
     }
 }

@@ -613,7 +613,7 @@ struct App {
     done: bool,
 }
 
-/// The slots the debug panel can grant, in the loot numbering (the backpack is 7; random salvage never makes one).
+/// The slots the debug panel can grant, in the loot numbering (the backpack is 7).
 const DEBUG_SLOTS: [u8; 7] = [0, 1, 2, 3, 4, 5, 7];
 
 /// Step through "any", then 0..n, round again.
