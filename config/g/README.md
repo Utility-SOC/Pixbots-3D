@@ -11,3 +11,10 @@ G is the source of truth for these files only historically: edit the copies here
 | `config/g/loadouts/full_auto.json`, `full_myth80.json` | your G save data (`~/.local/share/godot/app_userdata/Pixbots-G/loadouts/`), used as test fixtures |
 
 G commit at copy time: fb871bb.
+
+## Code copied from Pixbots-G
+
+| Here | From |
+| --- | --- |
+| `crates/pixbots_core/` | `Pixbots-G/rust_ext/pixbots_core/` (hex maths, flow fields, the energy simulator, separation, flight, broadphase). 3D used to build against G's checkout by a relative path; now it builds alone. G keeps its own copy for its Godot bridge, so the two may drift: port fixes by hand. |
+| `crates/pixbots_audio/` | a Rust port of `Pixbots-G/scripts/audio/` (SfxSynth, ProceduralSynth, MusicGenome, SfxManager, AudioManager). |
