@@ -1737,6 +1737,14 @@ impl Renderer {
             flat: if matches!(view_mode, View::Garage { .. }) { self.flat.borrow().clone() } else { None },
             chips: {
                 let mut c: Vec<(String, [f32; 3], f32, f32)> = snap.buffs.iter().map(|b| (b.kind.label().to_string(), zone_rgb(b.kind), b.left, pixbots_sim::zones::BUFF_SECONDS)).collect();
+                if let Some((left, total)) = snap.game.heal {
+                    let total = total.max(1) as f32 / 60.0;
+                    if left == 0 {
+                        c.push(("HEAL READY  Z".to_string(), [0.3, 1.0, 0.5], total, total));
+                    } else {
+                        c.push(("HEAL".to_string(), [0.2, 0.6, 0.35], left as f32 / 60.0, total));
+                    }
+                }
                 if let Some(st) = snap.statuses.first() {
                     use pixbots_sim::status as s;
                     for (on, label, col, full, left) in [

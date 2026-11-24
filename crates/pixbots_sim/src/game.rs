@@ -219,6 +219,8 @@ pub struct GameView {
     /// Lives left including the one in play (0 when lives are off), and ticks until the core reboots (0 = running).
     pub lives: u32,
     pub reboot: u32,
+    /// The Heal Beacon, if the bot has one: (ticks until it can pulse, ticks between pulses).
+    pub heal: Option<(u32, u32)>,
 }
 
 /// Ticks a destroyed core takes to reboot (3 s).
