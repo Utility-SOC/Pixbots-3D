@@ -14,6 +14,7 @@ pub mod kit;
 pub mod paint;
 pub mod frank;
 pub mod guards;
+pub mod heal;
 pub mod load;
 pub mod mesh;
 pub mod roll;
