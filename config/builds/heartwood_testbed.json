@@ -1,0 +1,1605 @@
+{
+  "components": {
+    "1": {
+      "component_name": "Heartwood torso",
+      "fixed_sinks": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 2,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": 3
+        },
+        {
+          "q": -2,
+          "r": 2
+        },
+        {
+          "q": -2,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": -3
+        },
+        {
+          "q": 2,
+          "r": -2
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 1,
+      "tiles": [
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 2,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 3,
+          "tile_type": "Right Arm Link"
+        },
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": 3,
+          "rarity": 4,
+          "target_slot": 5,
+          "tile_type": "Right Leg Link"
+        },
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": -2,
+          "r": 2,
+          "rarity": 4,
+          "target_slot": 4,
+          "tile_type": "Left Leg Link"
+        },
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": -2,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 2,
+          "tile_type": "Left Arm Link"
+        },
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": -3,
+          "rarity": 4,
+          "target_slot": 6,
+          "tile_type": "Head Link"
+        },
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 2,
+          "r": -2,
+          "rarity": 4,
+          "target_slot": 7,
+          "tile_type": "Backpack Link"
+        },
+        {
+          "active_faces": [
+            0,
+            3,
+            1,
+            2,
+            4,
+            5
+          ],
+          "body_slot": 1,
+          "category": 4,
+          "face_outputs": {
+            "0": 0,
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 0,
+            "5": 0
+          },
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Core Reactor"
+        },
+        {
+          "body_slot": 1,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 1,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 1,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 1,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 1,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 1,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": 0,
+          "r": -3
+        },
+        {
+          "q": 0,
+          "r": -2
+        },
+        {
+          "q": 2,
+          "r": -2
+        },
+        {
+          "q": 4,
+          "r": -2
+        },
+        {
+          "q": 5,
+          "r": -2
+        },
+        {
+          "q": 0,
+          "r": -1
+        },
+        {
+          "q": 1,
+          "r": -1
+        },
+        {
+          "q": 2,
+          "r": -1
+        },
+        {
+          "q": 3,
+          "r": -1
+        },
+        {
+          "q": 4,
+          "r": -1
+        },
+        {
+          "q": -2,
+          "r": 0
+        },
+        {
+          "q": -1,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": 0
+        },
+        {
+          "q": 2,
+          "r": 0
+        },
+        {
+          "q": 4,
+          "r": 0
+        },
+        {
+          "q": 5,
+          "r": 0
+        },
+        {
+          "q": 6,
+          "r": 0
+        },
+        {
+          "q": -2,
+          "r": 1
+        },
+        {
+          "q": -1,
+          "r": 1
+        },
+        {
+          "q": 0,
+          "r": 1
+        },
+        {
+          "q": 2,
+          "r": 1
+        },
+        {
+          "q": -2,
+          "r": 2
+        },
+        {
+          "q": 0,
+          "r": 2
+        },
+        {
+          "q": 0,
+          "r": 3
+        },
+        {
+          "q": 1,
+          "r": 3
+        }
+      ]
+    },
+    "2": {
+      "component_name": "Heartwood left arm",
+      "fixed_sinks": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": -4,
+          "r": -1
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 2,
+      "tiles": [
+        {
+          "active_faces": [
+            3
+          ],
+          "body_slot": 2,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 0,
+          "tile_type": "Energy Intake"
+        },
+        {
+          "body_slot": 2,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "active_faces": [
+            4,
+            3,
+            5
+          ],
+          "body_slot": 2,
+          "category": 3,
+          "is_fixed": false,
+          "level": 1,
+          "q": -2,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Splitter"
+        },
+        {
+          "body_slot": 2,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -2,
+          "r": -2,
+          "rarity": 4,
+          "rotation_steps": 5,
+          "tile_type": "Reflector"
+        },
+        {
+          "body_slot": 2,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -4,
+          "r": -2,
+          "rarity": 4,
+          "rotation_steps": 5,
+          "tile_type": "Reflector"
+        },
+        {
+          "body_slot": 2,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -6,
+          "r": 0,
+          "rarity": 4,
+          "rotation_steps": 5,
+          "tile_type": "Reflector"
+        },
+        {
+          "body_slot": 2,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -6,
+          "r": 2,
+          "rarity": 4,
+          "rotation_steps": 5,
+          "tile_type": "Reflector"
+        },
+        {
+          "body_slot": 2,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -4,
+          "r": 2,
+          "rarity": 4,
+          "rotation_steps": 5,
+          "tile_type": "Reflector"
+        },
+        {
+          "body_slot": 2,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -2,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 2,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -3,
+          "r": -2,
+          "rarity": 4,
+          "secondary_synergy": 3,
+          "tile_type": "Prime Circuit"
+        },
+        {
+          "body_slot": 2,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -5,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 2,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -6,
+          "r": 1,
+          "rarity": 4,
+          "target_synergy": 3,
+          "tile_type": "Catalyst"
+        },
+        {
+          "body_slot": 2,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -5,
+          "r": 2,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 2,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -3,
+          "r": 1,
+          "rarity": 4,
+          "secondary_synergy": 3,
+          "tile_type": "Elemental Infuser"
+        },
+        {
+          "body_slot": 2,
+          "category": 5,
+          "is_fixed": false,
+          "level": 1,
+          "q": -3,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Weapon Mount"
+        },
+        {
+          "body_slot": 2,
+          "category": 5,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Weapon Mount"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": 0,
+          "r": -3
+        },
+        {
+          "q": 1,
+          "r": -3
+        },
+        {
+          "q": -4,
+          "r": -2
+        },
+        {
+          "q": -3,
+          "r": -2
+        },
+        {
+          "q": -2,
+          "r": -2
+        },
+        {
+          "q": -1,
+          "r": -2
+        },
+        {
+          "q": -7,
+          "r": -1
+        },
+        {
+          "q": -6,
+          "r": -1
+        },
+        {
+          "q": -5,
+          "r": -1
+        },
+        {
+          "q": -4,
+          "r": -1
+        },
+        {
+          "q": -3,
+          "r": -1
+        },
+        {
+          "q": -2,
+          "r": -1
+        },
+        {
+          "q": -1,
+          "r": -1
+        },
+        {
+          "q": -6,
+          "r": 0
+        },
+        {
+          "q": -5,
+          "r": 0
+        },
+        {
+          "q": -4,
+          "r": 0
+        },
+        {
+          "q": -3,
+          "r": 0
+        },
+        {
+          "q": -2,
+          "r": 0
+        },
+        {
+          "q": -1,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": -7,
+          "r": 1
+        },
+        {
+          "q": -6,
+          "r": 1
+        },
+        {
+          "q": -3,
+          "r": 1
+        },
+        {
+          "q": -6,
+          "r": 2
+        },
+        {
+          "q": -5,
+          "r": 2
+        },
+        {
+          "q": -4,
+          "r": 2
+        }
+      ]
+    },
+    "3": {
+      "component_name": "Heartwood right arm",
+      "fixed_sinks": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 4,
+          "r": -1
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 3,
+      "tiles": [
+        {
+          "active_faces": [
+            0
+          ],
+          "body_slot": 3,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 0,
+          "tile_type": "Energy Intake"
+        },
+        {
+          "body_slot": 3,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "active_faces": [
+            5,
+            0,
+            4
+          ],
+          "body_slot": 3,
+          "category": 3,
+          "is_fixed": false,
+          "level": 1,
+          "q": 2,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Splitter"
+        },
+        {
+          "body_slot": 3,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 4,
+          "r": -2,
+          "rarity": 4,
+          "rotation_steps": 1,
+          "tile_type": "Reflector"
+        },
+        {
+          "body_slot": 3,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 6,
+          "r": -2,
+          "rarity": 4,
+          "rotation_steps": 1,
+          "tile_type": "Reflector"
+        },
+        {
+          "body_slot": 3,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 6,
+          "r": 0,
+          "rarity": 4,
+          "rotation_steps": 1,
+          "tile_type": "Reflector"
+        },
+        {
+          "body_slot": 3,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 4,
+          "r": 2,
+          "rarity": 4,
+          "rotation_steps": 1,
+          "tile_type": "Reflector"
+        },
+        {
+          "body_slot": 3,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": 2,
+          "r": 2,
+          "rarity": 4,
+          "rotation_steps": 1,
+          "tile_type": "Reflector"
+        },
+        {
+          "body_slot": 3,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 3,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 3,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 5,
+          "r": -2,
+          "rarity": 4,
+          "secondary_synergy": 10,
+          "tile_type": "Prime Circuit"
+        },
+        {
+          "body_slot": 3,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 6,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 3,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 5,
+          "r": 1,
+          "rarity": 4,
+          "target_synergy": 10,
+          "tile_type": "Catalyst"
+        },
+        {
+          "body_slot": 3,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 3,
+          "r": 2,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 3,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 2,
+          "r": 1,
+          "rarity": 4,
+          "secondary_synergy": 10,
+          "tile_type": "Elemental Infuser"
+        },
+        {
+          "body_slot": 3,
+          "category": 5,
+          "is_fixed": false,
+          "level": 1,
+          "q": 3,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Weapon Mount"
+        },
+        {
+          "body_slot": 3,
+          "category": 5,
+          "is_fixed": false,
+          "level": 1,
+          "q": 2,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Weapon Mount"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": 4,
+          "r": -4
+        },
+        {
+          "q": 4,
+          "r": -3
+        },
+        {
+          "q": 2,
+          "r": -2
+        },
+        {
+          "q": 4,
+          "r": -2
+        },
+        {
+          "q": 5,
+          "r": -2
+        },
+        {
+          "q": 6,
+          "r": -2
+        },
+        {
+          "q": 2,
+          "r": -1
+        },
+        {
+          "q": 3,
+          "r": -1
+        },
+        {
+          "q": 4,
+          "r": -1
+        },
+        {
+          "q": 6,
+          "r": -1
+        },
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": 0
+        },
+        {
+          "q": 2,
+          "r": 0
+        },
+        {
+          "q": 3,
+          "r": 0
+        },
+        {
+          "q": 4,
+          "r": 0
+        },
+        {
+          "q": 5,
+          "r": 0
+        },
+        {
+          "q": 6,
+          "r": 0
+        },
+        {
+          "q": 2,
+          "r": 1
+        },
+        {
+          "q": 3,
+          "r": 1
+        },
+        {
+          "q": 5,
+          "r": 1
+        },
+        {
+          "q": 6,
+          "r": 1
+        },
+        {
+          "q": 2,
+          "r": 2
+        },
+        {
+          "q": 3,
+          "r": 2
+        },
+        {
+          "q": 4,
+          "r": 2
+        }
+      ]
+    },
+    "4": {
+      "component_name": "Heartwood left leg",
+      "fixed_sinks": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": -2,
+          "r": 2
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 4,
+      "tiles": [
+        {
+          "active_faces": [
+            0,
+            1,
+            5
+          ],
+          "body_slot": 4,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 0,
+          "tile_type": "Energy Intake"
+        },
+        {
+          "body_slot": 4,
+          "category": 2,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Shield Generator"
+        },
+        {
+          "body_slot": 4,
+          "category": 2,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Shield Generator"
+        },
+        {
+          "body_slot": 4,
+          "category": 2,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Shield Generator"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": 1,
+          "r": -1
+        },
+        {
+          "q": -1,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": 0
+        },
+        {
+          "q": 2,
+          "r": 0
+        },
+        {
+          "q": -4,
+          "r": 1
+        },
+        {
+          "q": -3,
+          "r": 1
+        },
+        {
+          "q": -2,
+          "r": 1
+        },
+        {
+          "q": -1,
+          "r": 1
+        },
+        {
+          "q": 0,
+          "r": 1
+        },
+        {
+          "q": 1,
+          "r": 1
+        },
+        {
+          "q": -5,
+          "r": 2
+        },
+        {
+          "q": -4,
+          "r": 2
+        },
+        {
+          "q": -2,
+          "r": 2
+        },
+        {
+          "q": 1,
+          "r": 2
+        },
+        {
+          "q": -2,
+          "r": 3
+        },
+        {
+          "q": 0,
+          "r": 3
+        },
+        {
+          "q": -2,
+          "r": 4
+        },
+        {
+          "q": -1,
+          "r": 4
+        },
+        {
+          "q": 0,
+          "r": 4
+        }
+      ]
+    },
+    "5": {
+      "component_name": "Heartwood right leg",
+      "fixed_sinks": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": -2,
+          "r": 2
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 5,
+      "tiles": [
+        {
+          "active_faces": [
+            0,
+            1,
+            5
+          ],
+          "body_slot": 5,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 0,
+          "tile_type": "Energy Intake"
+        },
+        {
+          "body_slot": 5,
+          "category": 2,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Shield Generator"
+        },
+        {
+          "body_slot": 5,
+          "category": 2,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Shield Generator"
+        },
+        {
+          "body_slot": 5,
+          "category": 2,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Shield Generator"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": 4,
+          "r": -4
+        },
+        {
+          "q": 5,
+          "r": -4
+        },
+        {
+          "q": 2,
+          "r": -3
+        },
+        {
+          "q": 3,
+          "r": -3
+        },
+        {
+          "q": 4,
+          "r": -3
+        },
+        {
+          "q": 1,
+          "r": -2
+        },
+        {
+          "q": 2,
+          "r": -2
+        },
+        {
+          "q": 1,
+          "r": -1
+        },
+        {
+          "q": -1,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": 0
+        },
+        {
+          "q": 2,
+          "r": 0
+        },
+        {
+          "q": -2,
+          "r": 1
+        },
+        {
+          "q": -1,
+          "r": 1
+        },
+        {
+          "q": 0,
+          "r": 1
+        },
+        {
+          "q": 1,
+          "r": 1
+        },
+        {
+          "q": 2,
+          "r": 1
+        },
+        {
+          "q": -2,
+          "r": 2
+        }
+      ]
+    },
+    "6": {
+      "component_name": "Heartwood head",
+      "fixed_sinks": [
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": -2
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 6,
+      "tiles": [
+        {
+          "active_faces": [
+            0,
+            1,
+            5
+          ],
+          "body_slot": 6,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "target_slot": 0,
+          "tile_type": "Energy Intake"
+        },
+        {
+          "body_slot": 6,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": 1,
+          "r": -2,
+          "rarity": 4,
+          "target_slot": 1,
+          "tile_type": "Torso Return"
+        },
+        {
+          "body_slot": 6,
+          "category": 2,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Shield Generator"
+        },
+        {
+          "body_slot": 6,
+          "category": 2,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 1,
+          "rarity": 4,
+          "tile_type": "Shield Generator"
+        },
+        {
+          "body_slot": 6,
+          "category": 2,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": -1,
+          "rarity": 4,
+          "tile_type": "Shield Generator"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": 0,
+          "r": -3
+        },
+        {
+          "q": 0,
+          "r": -2
+        },
+        {
+          "q": 1,
+          "r": -2
+        },
+        {
+          "q": 2,
+          "r": -2
+        },
+        {
+          "q": 0,
+          "r": -1
+        },
+        {
+          "q": 1,
+          "r": -1
+        },
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": 0
+        },
+        {
+          "q": 2,
+          "r": 0
+        },
+        {
+          "q": 3,
+          "r": 0
+        },
+        {
+          "q": -1,
+          "r": 1
+        },
+        {
+          "q": 0,
+          "r": 1
+        }
+      ]
+    },
+    "7": {
+      "component_name": "Heartwood backpack",
+      "fixed_sinks": [
+        {
+          "q": -1,
+          "r": 1
+        }
+      ],
+      "rarity": 4,
+      "slot_type": 7,
+      "tiles": [
+        {
+          "body_slot": 7,
+          "category": 3,
+          "is_fixed": true,
+          "level": 1,
+          "q": -1,
+          "r": 1,
+          "rarity": 4,
+          "target_slot": 1,
+          "tile_type": "Torso Return"
+        },
+        {
+          "active_faces": [
+            0,
+            3,
+            1,
+            4
+          ],
+          "body_slot": 7,
+          "category": 4,
+          "face_outputs": {
+            "0": 0,
+            "1": 0,
+            "2": 0,
+            "3": 0,
+            "4": 0,
+            "5": 0
+          },
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Microcore"
+        },
+        {
+          "body_slot": 7,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 0,
+          "rarity": 4,
+          "secondary_synergy": 1,
+          "tile_type": "Elemental Infuser"
+        },
+        {
+          "body_slot": 7,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 2,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 7,
+          "category": 5,
+          "is_fixed": false,
+          "level": 1,
+          "q": 3,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Missile Rack"
+        },
+        {
+          "body_slot": 7,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 0,
+          "rarity": 4,
+          "secondary_synergy": 1,
+          "tile_type": "Elemental Infuser"
+        },
+        {
+          "body_slot": 7,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": -2,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 7,
+          "category": 5,
+          "is_fixed": false,
+          "level": 1,
+          "q": -3,
+          "r": 0,
+          "rarity": 4,
+          "tile_type": "Missile Rack"
+        },
+        {
+          "body_slot": 7,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 1,
+          "rarity": 4,
+          "secondary_synergy": 2,
+          "tile_type": "Elemental Infuser"
+        },
+        {
+          "body_slot": 7,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 2,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 7,
+          "category": 5,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": 3,
+          "rarity": 4,
+          "tile_type": "Missile Rack"
+        },
+        {
+          "body_slot": 7,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": -1,
+          "rarity": 4,
+          "secondary_synergy": 2,
+          "tile_type": "Elemental Infuser"
+        },
+        {
+          "body_slot": 7,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": -2,
+          "rarity": 4,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 7,
+          "category": 5,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": -3,
+          "rarity": 4,
+          "tile_type": "Missile Rack"
+        }
+      ],
+      "valid_hexes": [
+        {
+          "q": 3,
+          "r": -5
+        },
+        {
+          "q": 5,
+          "r": -5
+        },
+        {
+          "q": 3,
+          "r": -4
+        },
+        {
+          "q": 4,
+          "r": -4
+        },
+        {
+          "q": 5,
+          "r": -4
+        },
+        {
+          "q": 0,
+          "r": -3
+        },
+        {
+          "q": 5,
+          "r": -3
+        },
+        {
+          "q": -3,
+          "r": -2
+        },
+        {
+          "q": -2,
+          "r": -2
+        },
+        {
+          "q": 0,
+          "r": -2
+        },
+        {
+          "q": 2,
+          "r": -2
+        },
+        {
+          "q": 3,
+          "r": -2
+        },
+        {
+          "q": 4,
+          "r": -2
+        },
+        {
+          "q": 5,
+          "r": -2
+        },
+        {
+          "q": -2,
+          "r": -1
+        },
+        {
+          "q": -1,
+          "r": -1
+        },
+        {
+          "q": 0,
+          "r": -1
+        },
+        {
+          "q": 1,
+          "r": -1
+        },
+        {
+          "q": 2,
+          "r": -1
+        },
+        {
+          "q": -3,
+          "r": 0
+        },
+        {
+          "q": -2,
+          "r": 0
+        },
+        {
+          "q": -1,
+          "r": 0
+        },
+        {
+          "q": 0,
+          "r": 0
+        },
+        {
+          "q": 1,
+          "r": 0
+        },
+        {
+          "q": 2,
+          "r": 0
+        },
+        {
+          "q": 3,
+          "r": 0
+        },
+        {
+          "q": -3,
+          "r": 1
+        },
+        {
+          "q": -2,
+          "r": 1
+        },
+        {
+          "q": -1,
+          "r": 1
+        },
+        {
+          "q": 0,
+          "r": 1
+        },
+        {
+          "q": 2,
+          "r": 1
+        },
+        {
+          "q": 0,
+          "r": 2
+        },
+        {
+          "q": 0,
+          "r": 3
+        }
+      ]
+    }
+  },
+  "display_name": "Heartwood Testbed",
+  "version": 6
+}
