@@ -288,4 +288,22 @@ mod tests {
         let spot = arm.hexes.iter().copied().find(|h| !arm.tiles.iter().any(|t| t.coord == *h) && !arm.fixed_sinks.contains(h)).expect("a free hex");
         e.place(BodySlot::LeftArm, spot, crate::model::Tile::fresh("Amplifier", 0)).unwrap();
     }
+
+    #[test]
+    fn the_shape_of_the_field_changes_the_shape_of_the_bot() {
+        let mine = crate::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let chassis = crate::Chassis::standard();
+        let cubes = |maker: usize| {
+            let b = crate::share::graft(&mine, &generate(BodySlot::LeftArm, 4, maker, 7).unwrap());
+            let spec = crate::body_spec(&b, &chassis);
+            let mut cells: Vec<[i32; 3]> = spec.cubes.iter().map(|c| c.cell).collect();
+            cells.sort();
+            cells
+        };
+        let (needle, brick, tree) = (cubes(0), cubes(5), cubes(7));
+        assert_ne!(needle, brick);
+        assert_ne!(brick, tree);
+        let width = |c: &Vec<[i32; 3]>, k: usize| c.iter().map(|x| x[k]).max().unwrap() - c.iter().map(|x| x[k]).min().unwrap();
+        println!("needle {} cubes, brick {} cubes, tree {} cubes; x-extent {} / {} / {}", needle.len(), brick.len(), tree.len(), width(&needle, 0), width(&brick, 0), width(&tree, 0));
+    }
 }
