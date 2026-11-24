@@ -44,5 +44,5 @@ pub use loot::{ComponentDrop, Drop as LootDrop, LootState, LootTile};
 pub use world::{Haul, Pickup, BodyHit, DetachedCube, JumpjetSpec, scrap_value, upgrade_cost, MAX_TILE_LEVEL};
 pub use map::{MapLayout, TableRect};
 pub use terrain::Budget as TerrainBudget;
-pub use weapons::{Blast, Field, FirePattern, MountSpec, Mortar, WeaponKind, PATTERN_COUNT, CHARGE_SECONDS, WEAK_SHOT, WEAPON_COUNT};
+pub use weapons::{Blast, CHAIN_INTERVAL, Field, FireMode, FirePattern, GROUP_COUNT, MountSpec, Mortar, WeaponKind, PATTERN_COUNT, CHARGE_SECONDS, WEAK_SHOT, WEAPON_COUNT};
 pub use world::{WeaponSpec, MechState, Mobility, Snapshot, World, MAX_SPEED, STANDARD_BOT_SCALE, TICK_HZ};

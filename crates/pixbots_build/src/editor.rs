@@ -32,6 +32,8 @@ pub enum EditError {
     NotMythic,
     /// A mount needs an Accumulator beside it before it can charge.
     NoAccumulator,
+    /// A weapon is always in at least one fire group.
+    LastGroup,
     /// The tile is already at the top level.
     MaxLevel,
 }
@@ -51,6 +53,7 @@ impl EditError {
             EditError::NoFaces => "this tile has no faces to set",
             EditError::NoPattern => "this tile is not a weapon mount",
             EditError::NoAccumulator => "put an Accumulator beside the mount to let it charge",
+            EditError::LastGroup => "a weapon stays in at least one fire group: add it to another first",
             EditError::NotMythic => "only a Mythic mount can change its firing pattern",
             EditError::MaxLevel => "that tile is at its top level",
         }
@@ -336,29 +339,67 @@ impl Editor {
         })
     }
 
-    /// Step a weapon mount's fire group (1 to 4 on the player's side; stored 0 to 3): which fire button fires it.
+    /// Add a weapon mount to fire group `group` (0 to 5), or take it out if it is already there. A mount is always in at least one group: the last one cannot be
+    /// taken away. Returns whether it is now in the group.
+    pub fn toggle_group(&mut self, slot: BodySlot, hex: HexCoord, group: u8) -> Result<bool, EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if !matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") || group >= 6 {
+                return Err(EditError::NoPattern);
+            }
+            let bit = 1u8 << group;
+            if t.groups & bit != 0 && t.groups.count_ones() == 1 {
+                return Err(EditError::LastGroup);
+            }
+            t.groups ^= bit;
+            Ok(t.groups & bit != 0)
+        })
+    }
+
+    /// Move a weapon mount to the next fire group on its own (group 1 to 6, then round): it leaves the groups it was in. Returns the group index.
     pub fn cycle_group(&mut self, slot: BodySlot, hex: HexCoord) -> Result<u8, EditError> {
         self.edit(&[slot], |b| {
             let t = tile_mut(b, slot, hex)?;
             if !matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
                 return Err(EditError::NoPattern);
             }
-            t.group = (t.group + 1) % 4;
-            Ok(t.group)
+            let now = (t.groups.max(1).trailing_zeros() as u8 + 1) % 6;
+            t.groups = 1 << now;
+            Ok(now)
         })
     }
 
-    /// Put every weapon mount of this mount's part in the same fire group as it (one undo step). Returns how many other mounts changed.
+    /// Put every other weapon mount of this mount's part in the same fire groups as it. Returns how many moved.
     pub fn group_part_like(&mut self, slot: BodySlot, hex: HexCoord) -> Result<usize, EditError> {
         self.edit(&[slot], |b| {
+            let mask = {
+                let t = tile_mut(b, slot, hex)?;
+                if !matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
+                    return Err(EditError::NoPattern);
+                }
+                t.groups
+            };
             let part = b.parts.iter_mut().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
-            let g = part.tiles.iter().find(|t| t.coord == hex && matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).ok_or(EditError::NoPattern)?.group;
             let mut n = 0;
-            for t in part.tiles.iter_mut().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") && t.group != g) {
-                t.group = g;
-                n += 1;
+            for t in part.tiles.iter_mut().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") && t.coord != hex) {
+                if t.groups != mask {
+                    t.groups = mask;
+                    n += 1;
+                }
             }
             Ok(n)
+        })
+    }
+
+    /// Put a weapon mount in exactly the groups of `mask`.
+    pub fn set_groups(&mut self, slot: BodySlot, hex: HexCoord, mask: u8) -> Result<(), EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if !matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
+                return Err(EditError::NoPattern);
+            }
+            t.groups = (mask & 0b11_1111).max(1);
+            Ok(())
         })
     }
 

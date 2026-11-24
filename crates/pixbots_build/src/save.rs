@@ -69,8 +69,8 @@ fn component(p: &Part) -> Value {
                     if t.charge > 1 {
                         o.insert("mythic_frame_multiplier".into(), json!(t.charge));
                     }
-                    if t.group > 0 {
-                        o.insert("fire_group".into(), json!(t.group));
+                    if t.groups != 1 {
+                        o.insert("fire_groups".into(), json!(t.groups));
                     }
                 }
                 if let Some(l) = &t.loadout {

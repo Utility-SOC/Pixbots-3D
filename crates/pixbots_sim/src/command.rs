@@ -1,6 +1,7 @@
 //! Player input as one small, quantised, serialisable command per tick.
 
 pub const BTN_FIRE_1: u32 = 1 << 0;
+/// Alpha strike: fires every weapon mount at once, whatever its group, while held.
 pub const BTN_FIRE_2: u32 = 1 << 1;
 pub const BTN_FIRE_3: u32 = 1 << 2;
 pub const BTN_JUMPJET: u32 = 1 << 3;
@@ -20,8 +21,11 @@ pub const BTN_HEAL: u32 = 1 << 9;
 pub const BTN_CLOAK: u32 = 1 << 10;
 /// Drone orders: each press moves the flock on to its next order (follow, guard here, attack).
 pub const BTN_ORDERS: u32 = 1 << 11;
-/// Fire group 4 (groups 1 to 3 are `BTN_FIRE_1` to `BTN_FIRE_3`): fires the weapon mounts set to that group.
-pub const BTN_FIRE_4: u32 = 1 << 12;
+/// Fire groups, MechWarrior style: `BTN_FIRE_1` is the trigger for the active group; these three act on the press. The next and previous group, and the
+/// firing mode (single, chain, all).
+pub const BTN_GROUP_NEXT: u32 = 1 << 13;
+pub const BTN_GROUP_PREV: u32 = 1 << 14;
+pub const BTN_FIRE_MODE: u32 = 1 << 15;
 
 /// `throttle`, `strafe`, `leg_turn` are -127..=127 (full deflection). `torso_turn` is the aim yaw change this tick in
 /// 1/1000 radian units (so a mouse delta is quantised before it ever reaches the sim).

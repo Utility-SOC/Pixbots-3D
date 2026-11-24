@@ -87,9 +87,9 @@ fn arm(slot: BodySlot, element: u8) -> Part {
     put(&mut p, "Elemental Infuser", m(h(2, 1)), |t| t.syn = Some(element));
     // two weapon mounts: one inside the ring beside the splitter, one just outside it
     // fire groups: the left arm (lightning) is group 1, the right arm (nuclear) group 2
-    let group = if left { 0 } else { 1 };
-    put(&mut p, "Weapon Mount", m(h(3, 0)), |t| t.group = group);
-    put(&mut p, "Weapon Mount", m(h(2, -1)), |t| t.group = group);
+    let group: u8 = if left { 0b00001 } else { 0b00010 } | 0b10000; // group 5 is everything
+    put(&mut p, "Weapon Mount", m(h(3, 0)), |t| t.groups = group);
+    put(&mut p, "Weapon Mount", m(h(2, -1)), |t| t.groups = group);
     all_mythic(&mut p);
     p
 }
@@ -117,7 +117,7 @@ fn pack() -> Part {
         put(&mut p, "Elemental Infuser", a, |t| t.syn = Some(element));
         put(&mut p, "Amplifier", b, |_| {});
         // the fire missiles are group 3, the ice missiles group 4
-        put(&mut p, "Missile Rack", c, |t| t.group = if element == 1 { 2 } else { 3 });
+        put(&mut p, "Missile Rack", c, |t| t.groups = if element == 1 { 0b00100 } else { 0b01000 } | 0b10000);
     }
     all_mythic(&mut p);
     p
@@ -222,15 +222,17 @@ mod tests {
     }
 
     #[test]
-    fn the_testbed_has_four_fire_groups_of_two_mounts_each() {
+    fn the_testbed_has_four_fire_groups_of_two_mounts_each_and_a_fifth_with_all_eight() {
         let b = heartwood_testbed();
-        let mut n = [0usize; 4];
+        let mut n = [0usize; 6];
         for t in b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")) {
-            n[t.group as usize] += 1;
+            for g in 0..6 {
+                n[g] += (t.groups >> g & 1) as usize;
+            }
         }
-        assert_eq!(n, [2, 2, 2, 2]);
+        assert_eq!(n, [2, 2, 2, 2, 8, 0]);
         let shots = previews(&b, &simulate_build(&b));
-        let of = |g: u8| shots.iter().filter(|s| s.group == g).map(|s| (s.slot, s.elem)).collect::<Vec<_>>();
+        let of = |g: u8| shots.iter().filter(|s| s.groups >> g & 1 != 0).map(|s| (s.slot, s.elem)).collect::<Vec<_>>();
         assert!(of(0).iter().all(|s| s.0 == BodySlot::LeftArm && s.1 == 3), "group 1: the lightning arm");
         assert!(of(1).iter().all(|s| s.0 == BodySlot::RightArm && s.1 == 10), "group 2: the nuclear arm");
         assert!(of(2).iter().all(|s| s.0 == BodySlot::Backpack && s.1 == 1), "group 3: the fire missiles");
