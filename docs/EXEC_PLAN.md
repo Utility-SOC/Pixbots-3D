@@ -1,0 +1,293 @@
+# Pixbots-3D execution plan (hand-off to Sonnet agents)
+
+Written 2026-11-24 by Opus 5.5 from the analysis in the doc "Pixbots-3D: road to a great game" (claude.ai, the user's account). This file is the
+working plan: an agent picks **one task**, reads the task's section and the "Rules for every task" below, does it, and reports back in the format at
+the end. Tasks are numbered `P<phase>.<n>`. Do them in order inside a phase unless the task says it can run in parallel.
+
+The goal is a game people love: fun in the first ten minutes and still deep at hour one hundred. Pixbots already has the depth. **Phase 1 is
+about the first ten minutes**, and nothing in a later phase should start before Phase 1's exit test passes, unless the user says so.
+
+---
+
+## 0. Where things are (read once)
+
+- Repo: `/home/utility/pixbots/Pixbots-3D` (Rust workspace). Pixbots-G (`/home/utility/pixbots/Pixbots-G`, Godot) is a **read-only spec**:
+  read its code to port, never edit or push it unless the user asks in this conversation.
+- Crates:
+  - `pixbots_core`: hex maths, flow fields, the energy simulator, separation, flight, broadphase. Copied from G on 2026-11-24; G keeps its own copy.
+  - `pixbots_sim`: the deterministic 60 Hz world (`world.rs` is about 6,000 lines and is the hot spot), enemy controller (`ai.rs`), perception and memory (`brain.rs`), terrain, zones, vents, ground hazards, status, loot, drones, the cat, extraction.
+  - `pixbots_build`: bot builds and hex grids (load and save, the flow solver `flow.rs`, auto-fill `autofill.rs`, meshes `mesh.rs`, body kits `kit.rs`, part generation `partgen.rs`, shapes `shapes.rs`, the shop catalog, stock builds, story data).
+  - `pixbots_director`: wave plans and the War Room's learning.
+  - `pixbots_audio`: sound with no assets (G's effects, composer, genome and mixer, ported 2026-11-24). Pure and testable.
+  - `pixbots3d_core`: shared numbers (mobility, optics, torso capacity).
+  - `pixbots_app`: the game. `main.rs` is about 3,200 lines and the second hot spot; also `renderer.rs`, `hud.rs`, `garage.rs`, `flat.rs` (the flat garage screen), `newgame.rs`, `stage.rs`, `menu.rs`, `audio.rs`, `effects.rs`, `scenery.rs`, `warroom.rs`.
+- Data: `config/builds/` (player builds: `starter.json`, `mythic.json`, `heartwood_testbed.json`), `config/enemies/` (the enemy roster: assassin, gunner, pyro, ranger, warden), `config/g/` (G's cutscenes, squads, campaign, dialogue and tutorial, for porting; see its README), `config/story/`, `config/cutscenes/`.
+- Docs: `docs/TODO.md` (done and open items; add a line per task), `docs/AI_DISCUSSION.md` (the user's answers on enemy AI: **binding**), `docs/G_GAP_ANALYSIS.md`, Pixbots-G's `docs/GAME_REVIEW.md` (G's own review: the "player too powerful" diagnosis applies to 3D).
+- Memory notes for the user's decisions: `~/.claude/projects/-home-utility-pixbots/memory/` (`pixbots-world-decisions.md`, `pixbots-design-decisions-2026-11-24.md`, `pixbots-working-rules.md`). Read them.
+- Run the game: `target/release/pixbots` from the repo root (it reads `config/` relative to the working directory). Useful switches: `--build starter|mythic|heartwood_testbed`, `--garage`, `--wave` (start fighting), `--shot OUT.ppm` (screenshot after `--warmup N` frames; also mutes audio), `--terrain desert|forest|...`, `--new-game`, `--groups`, `--parts`, `--codex`. Convert screenshots with `python3 -c "from PIL import Image; Image.open('x.ppm').save('x.png')"` and look at them.
+- Benches: `target/release/pixbots --sim-bench --players 64 --ticks 20000` prints `ROOM_SUMMARY {...}` with `tick_mean_ms` and `state_hash`. `tools/perf_gate.py` compares with `perf/baseline.json` (tolerance 25%).
+
+## 1. Rules for every task
+
+1. **Branch and push.** Work on `autonomy/world-2026-11`. Commit with
+   `git -c user.name=Claude -c user.email=noreply@anthropic.com commit -m "<what changed, one line>" -m "Co-Authored-By: <your model name> <noreply@anthropic.com>"`.
+   Push with `tools/push_main.sh autonomy/world-2026-11` (runs the tests and fast-forwards `main`). Push at least every 30 minutes of work.
+2. **Never edit tracked files while a push is running** (the script checks out branches; it aborts on a dirty tree). Scratch files go in `/tmp/s/`.
+3. **Determinism is sacred.** The sim is deterministic at 60 Hz with seeded RNG streams (`self.rng.stream("name")`). No wall clock, no `HashMap` iteration order, no floats from threads in the sim. The default bench hashes must not change: `sim_bench_64` = `9d0b1a6bfe5fcda5`, `sim_bench_wave` = `337ea9b33d8f7483`. A new sim system is **on in the game and off in benches and tests** (a `set_*_enabled` switch, default off), and it is **folded into `state_hash` only while it is active** (look at how `ai_smart`, `zones_enabled` or fire groups do it in `World::state_hash`).
+4. **Every task ships with:** unit tests that would fail without the change; a step in `tools/validate.sh` (pattern: run the named tests, check the count, `ok`/`bad`); a line in `docs/TODO.md` (done items at the top of the done list, with the date and what is still open); a screenshot you looked at for anything visible.
+5. **Prove before you claim.** Run `cargo test --release --workspace` and report the numbers. For anything visible, take a `--shot` and look at it. For perf-sensitive work, run an **interleaved A/B** of the old and new binary (build the old commit in a worktree with its own `CARGO_TARGET_DIR`, alternate 4 runs each): the machine is a dual-core laptop and a single perf number is noise. Never say "done" for what you did not run.
+6. **Keep it small.** One task, one commit or a few. Do not refactor what the task does not need. Do not add features the task does not name; put ideas in your report.
+7. **Hot files.** Only one agent at a time may edit `crates/pixbots_sim/src/world.rs` or `crates/pixbots_app/src/main.rs`. Tasks marked **(parallel-safe)** avoid both.
+8. **Stop and ask** (end your report with the question; do not guess) when a task says **USER DECISION**, when a change would alter how the game plays in a way the task does not spell out, or when a rule above would have to bend.
+9. **Style.** Plain short comments that say why. Match the surrounding code. No new dependencies without a line in the report saying why (pin exact versions, older than two weeks).
+10. **The user's own words win.** `docs/AI_DISCUSSION.md` and the memory notes record decisions (for example "2 s invulnerability after respawn, no backing off", "hazard sense by role: scouts and snipers sharp, brutes and support less", "missiles are a generic body coloured by composition", "fire groups MechWarrior style", "bots 28 mm, terrain unchanged", "leagues by displacement").
+
+## 2. Phase 1: fix the loop (target: about a month)
+
+**Exit test for Phase 1** (an agent runs it and reports the numbers; the user plays it):
+- From `--new-game`, the first shot can be fired within 30 seconds of real time.
+- A wave of the first five lasts 30 to 90 seconds with the starter bot (from the session log, P1.1).
+- Over a 20-minute session, under 30% of the time is in the garage, menus or cutscenes (session log).
+- Every starting build fires every weapon mount (test).
+- Sound plays for shots, hits, deaths and blasts, and music follows garage and fight (the user listens).
+
+### P1.1 Session log (telemetry, local only)
+**Why:** the user feels they spend more time in menus than playing; nobody has measured it. This is also the War Room's food later.
+**Do:**
+1. New file `crates/pixbots_app/src/telemetry.rs`: a `SessionLog` that appends JSON lines to `<data>/sessions/<unix-seconds>.jsonl` (`<data>` = `warroom::data_dir()`). Never sends anything anywhere.
+2. Events (one line each, with `t` = seconds since session start and the sim `tick`): `session_start` (build name, difficulty, terrain), `screen` (`{"enter": "garage"|"fight"|"menu"|"cutscene"|"newgame"|"shop"|"warroom"}`) on every change, `wave_start` (`wave`, enemy count), `wave_end` (`wave`, seconds, damage dealt, damage taken as a share of effective health, kills, deaths), `death` (cause: the last thing that hit the player, its element and owner kind), `tile_placed`/`tile_removed`, `session_end`.
+3. Decide the screen from the app state you already have (`self.garage`, `self.cutscene`, `self.menu`, new-game flow, War Room open). Put the decision in one function `fn current_screen(&self) -> Screen` and log on change.
+4. `tools/session_report.py <file or dir>`: prints minutes and percentage per screen, wave lengths (median, min, max), time from session start to first shot, deaths and causes.
+5. Off with `--shot`, benches and `--seconds` runs (they are not play).
+**Tests:** the writer produces valid JSON lines; `current_screen` maps each state; the report script on a fixture file prints the right percentages (put the fixture in `tools/fixtures/`).
+**Accept:** the user plays 10 minutes, you run the report, the numbers are plausible. Put the first real report in your hand-back.
+
+### P1.2 A bench and hash for the real game (parallel-safe after you add one World function)
+**Why:** the perf gate runs with every new system off, so the game the user plays is unmeasured.
+**Do:**
+1. In `world.rs`, add `pub fn enable_game_systems(&mut self, cfg: GameSystems)` where `GameSystems` lists exactly what `main.rs` turns on today (look at `main.rs` around the world setup: `set_bot_scale(STANDARD_BOT_SCALE)`, `set_ai_smart(true)`, `set_zones_enabled`, `set_lives_enabled(true)`, `set_extraction_enabled(true)`, `set_status_enabled(true)`, `set_unstick_enabled(true)`, `set_vents_enabled`, `set_ground_enabled`, `set_cat_enabled`). Make `main.rs` call it, so the bench and the game cannot drift apart.
+2. Add `--game-config` to `--sim-bench` that calls it, and a wave-bench variant too.
+3. Extend `tools/perf_gate.py` with `sim_bench_game` (its own baseline and hash in `perf/baseline.json`). Write the baseline on a quiet machine (ask the user to close browsers; check `uptime` load is under 1.0).
+**Tests:** a world with game systems on runs 2,000 ticks and its hash is stable across two runs.
+**Accept:** the gate prints all three benches; report the numbers.
+
+### P1.3 Every starting build works out of the box
+**Why:** the user hit unpowered arms and had to fix routing before they could fight. The starter must be fun as shipped.
+**Do:**
+1. Test `every_starting_build_powers_every_mount` in `crates/pixbots_build`: for `config/builds/starter.json`, the Siege variant (see `newgame.rs` `BUILDS`, `siege: true` means the Siege's arms) and each maker's start (see `newgame.rs` `MAKERS` and how the pick is applied in `main.rs`), run `flow::simulate_build`, then `shots::mount_specs`; assert every Weapon Mount and Missile Rack has a shot with damage greater than 0, and both arms fire.
+2. Fix the failing builds by running `autofill::rebuild` with the build's own tiles plus a small stock (look at `enemygen::stock_for_band` for the shape), saving the result back to the JSON (`save::save_build`). Keep the look of the hex layout; only the plumbing changes.
+3. When the player fits a new part in the garage (`Session::use_part`), if a weapon mount on that part ends up unpowered, show a one-click **FIX ROUTING** button on the flat screen (`flat.rs` action bar) that runs the existing auto-fill for that part. Do not change tiles silently.
+**Tests:** the new test, plus a garage test that fitting an arm with an unpowered mount shows the button.
+**Accept:** screenshot of the garage with the button; the test list.
+
+### P1.4 Waves start from the table, not from the garage
+**Why:** today a cleared wave stops the game and the next one starts from the garage (Enter). That is the single biggest "menus" cost.
+**Do:**
+1. Read how the phase moves today: `pixbots_sim::Phase` (`Ready`, `Fighting`, `Cleared`, `GameOver`) in `game.rs`, `World::start_wave`, `story_gate()` and the `Deploy`/confirm handling in `main.rs` (`confirm_pulse`, `BTN_CONFIRM`).
+2. In the sim (behind a switch `set_table_flow(bool)`, on in the game, off in benches): when a wave is cleared, place a **NEXT WAVE ring** on the table (reuse the zone ring drawing; a new marker type is fine) 40 m in front of the player, clamped inside the table. Standing in it for 2 seconds, or pressing Enter, starts a 3-second countdown and then the next wave. Loot still flies to the haul as today.
+3. The garage stays one key away (Tab) between waves and does **not** open by itself. Remove any automatic garage opening after a clear.
+4. Story: cutscenes that `story_gate` plays between waves become a skippable overlay capped at 10 seconds that plays when the player opens the garage, or a toast when they do not. Frank's "garage return" line becomes a toast. **USER DECISION** if a specific story beat must stay a full cutscene: list the beats in `config/story/beats.json` that are `Cinematic` and ask.
+5. HUD: show "NEXT WAVE: walk into the ring or press Enter" and the countdown.
+**Tests:** sim test: clear a wave, the ring appears inside the table; standing in it 2 s starts the countdown; the next wave starts at the end; with the switch off nothing changes (hash test). App test for the screen state.
+**Accept:** a screenshot of the ring after a clear; the session log shows garage time dropping (compare with P1.1's first report).
+
+### P1.5 New Game to first shot in 30 seconds
+**Why:** the start is four screens deep (title, Frank's welcome, maker pick, build pick), then the garage.
+**Do:**
+1. Read `newgame.rs` (title, Frank, maker, build) and its `main.rs` wiring (`--new-game`, `--new-game-keys`).
+2. New order: title → **one** maker screen (the eight makers in a row, the default highlighted, the build choice as a toggle on the same screen: Hunter default, Siege with a key) → straight onto the table: wave 1 starts after the 3-second countdown from P1.4. Frank's welcome becomes a two-line toast on the table ("Welcome to the shop...") plus his full scene available later from the garage.
+3. The first time the player opens the garage, Frank's garage scene plays (skippable).
+**Tests:** `--new-game-keys "Enter Enter"` reaches `Phase::Fighting` within a fixed number of frames (test the key sequence logic in `newgame.rs`).
+**Accept:** time a run yourself: title to first shot, in seconds; screenshots of the maker screen.
+
+### P1.6 Sound polish (parallel-safe except the boss flag)
+**Why:** sound was ported on 2026-11-24 but nobody has listened yet, and there are gaps.
+**Do:**
+1. **Settings sliders:** Master, Music and Effects in `menu.rs` `Page::Settings`, saved with the other settings (find where sensitivity is persisted and use the same file). Send `Audio::set_volumes`. Remove the `PIXBOTS3D_VOLUME` stopgap once sliders work (keep the env var as an override if cheap).
+2. **Boss music:** add `pub boss_alive: bool` to `GameView` (sim, cosmetic; set it when a template with `boss: true` is alive), and use `Ctx::Boss` in `main.rs` `music_frame` while it is true.
+3. **More events:** missile launch (a `Fired` with pattern info: add `pattern: u8` to `Fired`), mortar thump, mine blip (`Sfx::MineBlip` when a mine is laid, if mines exist), UI click on flat garage buttons (a quiet `Sfx::Raw` at -12 dB is fine, or add a `click` recipe to `sfx.rs`), wave start sting and wave cleared sting (add two short recipes to `sfx.rs`, tested like the others).
+4. **Stereo:** add a pan per voice in the mixer (`Cmd::Play` gets `pan: f32` in -1..1, from the bearing of the sound relative to the camera's facing), and make the app's stream write stereo when the device has two channels. Keep mono working.
+5. **Sound test mode:** `--sound-test` plays every effect in turn with its name as a subtitle, then 20 s of each music mood. The user tunes levels by ear; you change `Sfx::base_db` values on their notes.
+**Tests:** mixer pan test (left voice louder in the left channel); `GameView.boss_alive` test; new recipes pass the existing sfx tests.
+**Accept:** the user listens to `--sound-test` and a fight. Ask them for level notes.
+
+### P1.7 Time to first contact
+**Why:** the table is 975 m wide, bots are 0.43 scale with unchanged speeds, and the smart AI now searches. Fights may start late.
+**Do:**
+1. From the session log (P1.1) add `first_contact` (first tick an enemy fires or is hit) to `wave_end`.
+2. If the median time to first contact in waves 1 to 5 is over 15 s, move the spawn ring closer (find where `start_wave` places enemies) and/or raise enemy walk speed by the scale factor. **USER DECISION** before changing speeds (it changes feel).
+3. Add a compass arrow on the HUD edge pointing to the nearest enemy the player's team has seen in the last 10 s (use `World::mind_of` data or a new snapshot field), hidden while one is on screen.
+**Tests:** spawn distance test; compass placement test in `hud.rs` layout.
+**Accept:** median first contact under 15 s in the session report.
+
+### P1.8 Tidy the known loose ends (parallel-safe, small)
+- `resolve_build` in `main.rs` still falls back to the user's G save folder for `--build NAME` (convenience). Keep it, but print where the build came from.
+- Fix the build warnings in `pixbots_build` (`autofill.rs:393` parentheses, `catalog.rs`/`flow.rs` needless `mut`) and the unused `SHOT_SPEED` import in `world.rs`.
+- `tools/validate.sh` has not been run end to end recently: run it, fix or mark stale steps, report the pass count.
+- `music_frame` uses `args.terrain` for the table voice; stages can change the table. Use the current table's family.
+
+## 3. Phase 2: pressure and enemies (one to three months)
+
+**Exit test for Phase 2:** with the KPI bench (P2.1) on the two reference builds at Normal: median squad lifetime 15 to 30 s, a wave costs the player 10 to 30% of effective health, over 60% of squads deal damage; and a stranger can name an enemy's role from its outline in a screenshot.
+
+### P2.1 Pressure KPIs in a bench
+**Why:** G's review found 394 of 397 squads died before doing anything; 3D has the same numbers race (50,000-damage shots). Balance against numbers.
+**Do:**
+1. A headless "autopilot" for the player: let player 0 be driven by the AI controller (`AiParams` for team 0) in a bench mode `--kpi-bench --build <name> --waves 1..10 --difficulty normal`, with game systems on (P1.2).
+2. Record per squad: spawn tick, death tick, damage dealt to the player. Per wave: player damage taken as a share of effective health (health plus shields).
+3. Print `KPI_SUMMARY {...}`: median squad lifetime, damage-taken share per wave, share of squads that dealt damage, wave lengths.
+4. Reference builds: `starter` (early game) and `heartwood_testbed` (late game). Run both, save the results under `perf/kpi_baseline.json` (not a gate yet: a report).
+**Tests:** the KPI maths on a scripted toy world.
+**Accept:** the table of numbers in your report. Do not tune anything in this task.
+
+### P2.2 Damage scale **USER DECISION**
+**Why:** damage numbers decide whether any of the AI work can matter.
+**Do:** with P2.1's numbers, model three options and present them with KPI estimates (run the bench with each behind a temporary switch, do not commit the switch):
+- A. Global rescale: shot cap 50,000 → 5,000, amplifier gains lower, enemy health unchanged.
+- B. Soft compression at the mount: `dmg' = k * ln(1 + dmg / k)` with k chosen so a starter's shots are unchanged and a Mythic loop's are about 10x a starter's, not 1,000x.
+- C. No change to damage; enemy health and damage follow the player's power (P2.3) only.
+Recommendation to include: B plus P2.3. The user already said "No cap yet" about the 50,000 cap, so present this as a choice, not a fix. Stop and ask.
+
+### P2.3 Enemy power follows the player's (after P2.2's decision)
+**Do:** at each wave start, estimate player power (smoothed volley damage per second and effective health; an exponential moving average over waves, falling at most 20% per wave so a junk swap before a wave cannot farm it). Enemy health and damage multipliers = power ratio × difficulty factor (Easy 0.4, Medium 0.7, Hard 1.0, the top difficulty 1.3), clamped to [0.5x, 20x] of authored. Behind `set_power_scaling(bool)`; hashed while on.
+**Tests:** a stronger build gets tougher enemies; a sudden drop in power lowers them at most 20% a wave; off by default; hash unchanged when off.
+**Accept:** KPIs move toward the targets; report before and after.
+
+### P2.4 Enemy roles
+**Why:** the user wants all roles (brute, skirmisher, sniper, support, jammer, scout).
+**Do:**
+1. `pub enum Role` in `pixbots_sim::ai` and a `role` on `AiParams` (or `EnemyTemplate`). Role sets preferred range, strafe, burst rhythm and **hazard wariness** (the user: scouts and snipers notice hazards best, brutes and support less): Scout 0.9, Sniper 0.85, Skirmisher 0.6, Jammer 0.55, Support 0.35, Brute 0.3, multiplied by difficulty (Easy 0.5, Medium 1.0, Hard 1.2, top 1.4), capped at 1.
+2. Map the roster in `main.rs` `ai_for` / `load_enemies`: assassin = Skirmisher, gunner = Brute, pyro = Brute, ranger = Sniper, warden = Support (check each build's weapons and adjust).
+3. Author three new enemy builds in `config/enemies/`: a Scout (small, fast, one light gun), a Jammer (carries a Jammer Module tile; the sim already has `jam`), a Support (Heal Beacon or Shield Generator). Use the garage or write the JSON; run them through the P1.3 test so every mount fires.
+**Tests:** role parameters; each new build loads and fires.
+
+### P2.5 Hazard sense
+**Do:** in `brain.rs` and `World::goal_dir`, a wary bot (roll per bot from its wariness, seeded once at spawn) treats as blocked: vent warning rings and erupting vents (`vents.rs`), burning slicks and shells within 40 m (`ground.rs`), and Hazard-class terrain. Implement as a small blocked-cell mask rebuilt every 30 ticks and passed to the flow field build (`NavGrid::field_to` gets an extra blocked set) and to the fight movement (step away if standing in one). An unwary bot ignores them.
+**Tests:** a wary bot walks round a vent ring; an unwary one walks in; scouts are wary more often than brutes over 100 seeded bots.
+
+### P2.6 Squads and three tactics
+**Why:** the user: "three tactics per role for right now (aggressive, cautious, defensive)".
+**Do:** a squad is the group the director spawns together (`pixbots_director` plan). Each squad gets a tactic:
+- Aggressive: close to 0.6x preferred range, never retreats.
+- Cautious: holds 1.2x preferred range, retreats to cover below 40% integrity, uses cover (P2.7).
+- Defensive: holds near its spawn point, a zone or the extraction marker; engages inside its range; chases only 50 m.
+The director picks tactics (start: weighted by role; later the War Room learns the weights). Port the shape of G's `SquadTactics.gd`/`Squad.gd` (read them), not their size.
+**Tests:** each tactic's range and retreat rule in a scripted world.
+
+### P2.7 Cover and peek (perf-sensitive)
+**Why:** the user wants cover and peeking, worried about cost; their idea: only some structures count, and only check periodically.
+**Do:**
+1. Cover = terrain pieces of class Cover or Blocker at least 0.6x the bot's height. At terrain build, precompute up to 8 cover points round each such piece (ring at piece half-size + bot radius).
+2. A Cautious or Defensive bot looks for cover every 2 s (staggered by bot index), never while Aggressive or charging: the nearest cover point within 80 m whose piece blocks the line to the threat. Cap: at most 2 cover queries per tick across all bots.
+3. Peek: from cover, step out sideways 1.5 bot radii, fire a burst, step back; repeat with a seeded jitter.
+4. Measure with the P1.2 game bench (interleaved A/B). Budget: under +10% tick time with 20 enemies.
+**Tests:** a cautious bot ends behind a wall relative to the player; peeks and fires; the query cap holds.
+
+### P2.8 Enemies capture rings
+**Why:** the user: capturing should be of value to enemies, with bonuses.
+**Do:** in `zones.rs`, enemies can capture an empty ring (same timer); an enemy-held ring gives enemies within 60 m damage taken x0.9 and 1% health a second; the player recaptures by standing in it. Defensive squads prefer to hold rings. HUD and minimap show enemy-held rings in red.
+**Tests:** capture by an enemy; the buff applies only near the ring; recapture.
+
+### P2.9 Extraction reinforcements
+**Why:** the user said yes to reinforcements while the extraction marker is up.
+**Do:** while the marker is open, spawn a replacement squad every 8 s (G used 1.5 s; too fast at this scale: start at 8 s and expose the number), up to a cap of 4 squads, at the table edge farthest from the marker.
+**Tests:** reinforcement timing and cap; none when extraction is off.
+
+### P2.10 Bots that look like individuals (parallel-safe: renderer, build crate)
+**Why:** every enemy is one of five builds on `Chassis::standard`; the eight shapes in `shapes.rs` (standard, knight, grunt, hulk, titan, skirmisher, brawler, nova) are only a debug switch.
+**Do:**
+1. Role → shape: Brute = hulk, Skirmisher = skirmisher, Sniper = knight (tall), Scout = grunt (small) or nova, Support = brawler, Jammer = titan with antennas (or the closest; look at each shape). Use the shape when meshing each enemy (`Chassis::shaped`).
+2. **A round base under every miniature** (player too): a flat disc 1.2x the bot's footprint, rim painted in the maker's colour (`scenery.rs` has the eight makers' colours). Draw it in `renderer.rs` with the bot; it scales with the bot (`BotDraw.scale`).
+3. **Maker kits on enemies:** give each enemy template a maker; apply that maker's `KitSet` (`kit.rs`) and paint scheme.
+4. **Seeded variation:** per enemy instance, a seed picks kit piece swaps and a shoulder number decal.
+5. `--lineup enemies` screenshot mode (look at the existing `--lineup` handling) showing every role side by side.
+**Tests:** every role meshes with its shape; the base scales.
+**Accept:** the lineup screenshot. Ask the user if the silhouettes read.
+
+### P2.11 The War Room says what it learned
+**Do:** after each wave, one sentence from the War Room (`warroom.rs`, `pixbots_director`'s telemetry): what it saw ("14 lightning kills") and what it changes ("next wave: insulated bots, more snipers"). Show it as a toast on the table and in the garage header. Plain words, no jargon; the voice of "the Trainer" from G (`Pixbots-G/docs/VOICE.md`).
+**Tests:** the sentence for a few telemetry fixtures.
+
+### P2.12 Readable weapons and the generic missile
+**Do:** in `shotmodels.rs` and the weapon mount meshes: barrel length by range, pod size by volley, glow colour by element. Missiles: one generic body (nose, tube, four fins) coloured by its composition (the shot's `mix`: stripes or bands in each element's colour by share). The user decided the generic shape; the rest of the missile rethink is P3.5.
+**Tests:** the colour bands for a mixed shot.
+**Accept:** a screenshot of a mixed volley.
+
+## 4. Phase 3: a vertical slice (three to six months)
+
+**Exit test for Phase 3:** five to ten outside players (not the user) reach the act boss without help and most ask to play again. Collect their session logs.
+
+### P3.1 Act one definition **USER DECISION**
+Write `docs/ACT1.md`: 15 waves on one table family, which waves introduce what (zones, vents, extraction, each new role), the boss at wave 15, the rewards. Base it on `config/story/beats.json` and `config/g/campaign.json`. Present it and stop.
+
+### P3.2 The act boss
+Port the shape of G's `BossProfile.gd` and `BossBrain.gd`: one hand-built boss template with three telegraphed moves (a charge with a 1 s wind-up glow, a ring of shots, a summon of two scouts), each readable before it hits. Boss music (P1.6) plays. The user said bosses will later evolve from hand-built seeds (P4.2): keep the moves as data.
+
+### P3.3 First session and the routing puzzles
+1. A puzzle mode on the real flow simulator: a small part with fixed tiles and a goal ("get 3 Fire into the mount using two tiles"), scored on tiles used. Eight puzzles that teach reflector, splitter, amplifier, infuser, loop, accumulator, link, mythic face. Opus Magnum style: a histogram of solutions is a later idea.
+2. The garage unlocks in stages: the first visit shows only the parts of the action bar the player needs (place, lift, energy flow, start); the rest appear as they become relevant (discovery). Hide the key-list column behind a "?" toggle.
+3. Frank's tips come from the Tip Jar on request or after the first failure at that exact thing (see `docs/FRANK.md` and `docs/DREAM_GAME.md` item 28).
+
+### P3.4 Maker signature tiles
+**Why:** the user approved; they existed in G (`Pixbots-G/scripts/tiles/brands/`: `AegisJammerShieldTile`, `AllyCloakTile`, `CounterBothTile`, `CounterCloakTile`, `CounterJammerTile`, `MobilityCoreTile`, `PowerGridResonatorTile`, `PowerGridSplitterTile`, `PrimeCircuitTile`, `SensorTile`, `SniperMountTile`, and `BrandRegistry.gd`).
+**Do:** one sub-task per tile: read the G tile, port its effect into the flow (`pixbots_build/src/flow.rs`) and the sim where it acts, add it to the maker's stock and to the new-game maker pick (`newgame.rs` `MAKERS[].tile`), a codex entry (`codex.rs`), a tooltip, a test. Heartwood Biologics (the eighth maker, 3D only) needs a signature designed: **USER DECISION**.
+
+### P3.5 Missile rethink **USER DECISION**
+Prepare two or three designs (for example: missiles as slow homing packets whose element mix decides their behaviour; missiles as a separate ammo economy; missiles as area denial) with what each does to pressure and to the garage. The fixed part: a generic body coloured by composition (P2.12). Present and stop.
+
+### P3.6 Heat **USER DECISION**
+Prepare the case for a heat/overload cost (G's review item C): outputs above a per-limb threshold make heat; heat above a cap forces a vent window; shields draw from the same budget while firing. Present with KPI estimates from P2.1. Stop.
+
+### P3.7 Feel pass
+Hit-stop (2 to 4 frames on big hits, never in benches), camera kick scaled by damage, a hit marker on the reticle, an optional damage-number toggle, enemy wind-up glows before big shots (0.5 to 1 s), a kill confirm sound and flash. Every one has an off switch in Settings.
+
+### P3.8 Ship basics
+1. A Windows build: GitHub Actions `windows-latest` job building `pixbots.exe` and zipping it with `config/` (cpal builds there; glutin and winit do too). A Linux tarball the same way.
+2. A clean-machine check: the CI job runs `cargo test --workspace` with no G checkout (it is already self-contained: keep it so).
+3. Save versioning: a `version` field in the save and settings files, a migration function per bump, tests that load every old fixture.
+4. A crash log: on panic, write the message and a backtrace to `<data>/crash-<time>.txt` (a panic hook; the release profile uses `panic = "abort"`, so set the hook early).
+
+### P3.9 Outside playtests
+`docs/PLAYTEST_SCRIPT.md`: how to install, what to say (nothing), what to watch, the three questions afterwards, how to send the session log back. The user runs the sessions.
+
+## 5. Phase 4: depth and return visits (six to twelve months)
+
+- **P4.1 Cruel evolution (War Room stages C and D).** The user: "please invest in those, I want the AI to evolve in a possibly cruel way." Port the shape of G's `TacticGenome.gd`, `GenePool.gd`, `SquadTemplateMutator.gd`, `TemplateEvolution.gd`: squad templates carry a genome (role mix, tactic, ranges, burst timing, target priority); fitness = damage dealt to the player + survival time (it needs P2.1's KPIs to be non-zero, or it learns nothing); selection and mutation between waves; persisted in the War Room data. A **named nemesis**: a squad that survives and hurts the player gets a name, paint and a line when it returns (G's `RivalProfile.gd`, `WarRoomNames.gd`).
+- **P4.2 Evolved bosses** from the hand-built seeds (G's `BossEvolution.gd`).
+- **P4.3 Per-run draft and loadout budget:** pick one of three tiles after each wave; a budget per league so a Mythic hoard does not trivialise early waves.
+- **P4.4 Leagues by displacement** (user decision, recorded): displacement = cube count × (2 m × scale)³; classes by thresholds the user approves; league tables in the shop (friendly standings tables) and a Mythic arena with bigger walls and room.
+- **P4.5 Opt-in difficulty modifiers** ("Masochism", Hades-pact style): toggles, clear level N to unlock N+1, cosmetic prestige.
+- **P4.6 Daily seeded run** (`daily.rs` exists: wire it to a menu entry and a local best).
+- **P4.7 The garage background** (user's spec): the 2D hex grid on a 50% opaque panel; behind it the flattened 3D plates of the part, and behind those the rolled-up bot rotating slowly.
+- **P4.8 Photo mode, paint washes, drybrush, decals.**
+- **P4.9 Gamepad** (`gilrs`) and a Steam Deck layout; every action bindable.
+- **P4.10 Enemies use fire groups** (today they fire group 1 only).
+
+## 6. Phase 5: toward release (year two)
+
+Steam page (capsule art, five screenshots, a 60-second trailer captured with a scripted camera mode), a demo build flag (act one only), accessibility (element colours paired with shapes for colour-blind players, text scale, an assist mode), more acts, weak-hardware performance (the development machine is an HD 4000 laptop, so this is mostly guarding what exists), then LAN and co-op on the deterministic sim (`replay.rs`, `transport.rs` are the seeds).
+
+## 7. Decisions waiting on the user (collect answers before the tasks that need them)
+
+| Task | Question | My recommendation |
+| --- | --- | --- |
+| P1.4 | Which story beats must stay full cutscenes between waves? | None block a fight; play them when the garage opens. |
+| P1.7 | May enemy walk speeds rise to suit the 0.43 scale? | Yes, by the scale factor, if first contact is slow. |
+| P2.2 | Damage: global rescale, soft compression at the mount, or power-following enemies only? | Soft compression plus power-following enemies. |
+| P3.1 | Act one's 15 waves and boss. | Draft from the story beats; review together. |
+| P3.4 | Heartwood Biologics' signature tile. | Something regenerative: a tile that slowly regrows destroyed cubes nearby. |
+| P3.5 | The missile design. | Choose after P2.1's numbers. |
+| P3.6 | Heat or no heat. | Yes, but only after damage is tamed. |
+
+## 8. Hand-back format (every agent ends with this)
+
+```
+TASK: P<x>.<y> <name>
+STATUS: done | partly done | blocked (why)
+CHANGED: files and what changed, one line each
+EVIDENCE: test counts (cargo test --release --workspace), validate step result, screenshots looked at (paths), A/B numbers if perf-sensitive
+PUSHED: commit hash on origin/main (or "not pushed" and why)
+NOT VERIFIED: what nobody has seen or heard yet (for example "how it sounds", "how it feels to play")
+QUESTIONS: any USER DECISION reached, with the options and a recommendation
+NEXT: the next task in order, and anything you noticed for later
+```
