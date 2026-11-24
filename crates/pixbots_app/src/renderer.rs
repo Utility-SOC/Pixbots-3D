@@ -1881,7 +1881,7 @@ impl Renderer {
             },
             banner: match snap.game.phase {
                 pixbots_sim::Phase::Ready if hud_on && self.flat.borrow().is_none() => Some(("GARAGE".to_string(), "PRESS ENTER TO START WAVE 1".to_string())),
-                pixbots_sim::Phase::Cleared if hud_on && self.flat.borrow().is_none() => Some((format!("WAVE {} CLEARED", snap.game.wave), format!("PRESS ENTER FOR WAVE {}", snap.game.wave + 1))),
+                pixbots_sim::Phase::Cleared if hud_on && self.flat.borrow().is_none() => Some((format!("WAVE {} CLEARED", snap.game.wave), format!("PRESS ENTER FOR WAVE {}{}", snap.game.wave + 1, if snap.game.next_rule == pixbots_sim::TableRule::Plain { String::new() } else { format!("   NEXT HOUSE RULE: {}", snap.game.next_rule.name()) }))),
                 pixbots_sim::Phase::GameOver if hud_on => Some(("CORE DESTROYED".to_string(), format!("WAVE {}  SCORE {}   PRESS ENTER TO RESTART", snap.game.wave, snap.game.score))),
                 _ => None,
             },
