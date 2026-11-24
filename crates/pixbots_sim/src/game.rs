@@ -216,6 +216,8 @@ pub struct GameView {
     pub enemies_left: u32,
     pub kills: u32,
     pub rule: TableRule,
+    /// The house rule the next wave will have (known between waves: the telegraph).
+    pub next_rule: TableRule,
     /// Lives left including the one in play (0 when lives are off), and ticks until the core reboots (0 = running).
     pub lives: u32,
     pub reboot: u32,
