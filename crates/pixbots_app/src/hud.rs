@@ -405,6 +405,8 @@ pub struct HudFrame {
     pub capture: Option<(String, [f32; 3], f32)>,
     /// The War Room, drawn over everything else in the garage.
     pub warroom: Option<crate::warroom::WarRoomHud>,
+    /// The pause menu, drawn over everything.
+    pub menu: Option<crate::menu::MenuView>,
     pub garage_cross: Option<[f32; 2]>,
     /// A sticky note from Frank: (text, opacity 0..1).
     pub note: Option<(String, f32)>,
@@ -1245,6 +1247,41 @@ impl Hud {
                 torso.line(t[0], t[1] - 8.0, t[0], t[1] + 8.0, 1.0);
                 self.flush(gl, &torso, with(sec, 0.85));
             }
+        }
+        if let Some(m) = &f.menu {
+            let mut veil = Batch::new(w, h);
+            veil.rect(0.0, 0.0, w, h);
+            self.flush(gl, &veil, [0.02, 0.03, 0.07, 0.82]);
+            let (pw, row_h) = (560.0f32.min(w - 40.0), 30.0);
+            let (px, mut y) = ((w - pw) * 0.5, (h - (m.rows.len() as f32 * row_h + 130.0)).max(20.0) * 0.5);
+            let mut t = Batch::new(w, h);
+            t.text(w * 0.5 - Batch::text_width(&m.title, 22.0) * 0.5, y, 22.0, &m.title, 2.0);
+            self.flush(gl, &t, with(acc, 0.98));
+            y += 52.0;
+            for (label, value, sel) in &m.rows {
+                let mut back = Batch::new(w, h);
+                back.rect(px, y, pw, row_h - 4.0);
+                self.flush(gl, &back, if *sel { [0.85, 0.62, 0.10, 0.95] } else { [0.08, 0.10, 0.18, 0.9] });
+                let mut l = Batch::new(w, h);
+                l.text(px + 14.0, y + 7.0, 13.0, label, 1.0);
+                self.flush(gl, &l, if *sel { [0.05, 0.05, 0.08, 1.0] } else { [0.9, 0.93, 1.0, 0.95] });
+                if !value.is_empty() {
+                    let mut v = Batch::new(w, h);
+                    v.text(px + pw - 14.0 - Batch::text_width(value, 13.0), y + 7.0, 13.0, value, 1.0);
+                    self.flush(gl, &v, if *sel { [0.05, 0.05, 0.08, 1.0] } else { with(acc, 0.98) });
+                }
+                y += row_h;
+            }
+            y += 14.0;
+            if !m.note.is_empty() {
+                let mut n = Batch::new(w, h);
+                n.text(w * 0.5 - Batch::text_width(&m.note, 11.0) * 0.5, y, 11.0, &m.note, 1.0);
+                self.flush(gl, &n, [0.6, 0.9, 0.6, 0.95]);
+                y += 20.0;
+            }
+            let mut hint = Batch::new(w, h);
+            hint.text(w * 0.5 - Batch::text_width(&m.hint, 10.0) * 0.5, y, 10.0, &m.hint, 1.0);
+            self.flush(gl, &hint, [0.6, 0.66, 0.8, 0.95]);
         }
         unsafe {
             gl.disable(glow::BLEND);
