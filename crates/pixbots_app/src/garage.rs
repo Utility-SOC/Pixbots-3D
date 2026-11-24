@@ -35,6 +35,8 @@ pub enum GarageAction {
     Pattern,
     /// Step its aim offset (every weapon mount: six 60 degree steps from the aim line).
     Aim,
+    /// Step a mount's charge (2x, 4x ... 64x) as far as its Accumulators allow.
+    Charge,
     /// Lay the connecting tiles of the part under the cursor from the haul (reflectors, amplifiers, a mount if there is none), one undo step.
     AutoFill,
     /// The same for every part of the bot at once.
@@ -102,6 +104,7 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
         KeyCode::KeyB => GarageAction::Drone,
         KeyCode::KeyN => GarageAction::Pattern,
         KeyCode::KeyM => GarageAction::Aim,
+        KeyCode::KeyC => GarageAction::Charge,
         KeyCode::KeyU => GarageAction::AutoFill,
         KeyCode::KeyJ => GarageAction::AutoFillAll,
         KeyCode::KeyG => GarageAction::Rebuild,
@@ -510,10 +513,12 @@ impl Session {
                 }
             }
             GarageAction::Drone => self.toggle_drone(target),
-            GarageAction::Pattern | GarageAction::Aim => {
+            GarageAction::Pattern | GarageAction::Aim | GarageAction::Charge => {
                 let Some(t) = target else { return self.say("point at a weapon mount") };
                 let (slot, h) = hex(t);
-                let r = if a == GarageAction::Pattern {
+                let r = if a == GarageAction::Charge {
+                    self.editor.cycle_charge(slot, h).map(|c| if c == 1 { "charge off: it fires every volley".to_string() } else { format!("charge {c}x: it banks {c} volleys and fires one blast") })
+                } else if a == GarageAction::Pattern {
                     self.editor.cycle_pattern(slot, h).map(|p| format!("firing pattern: {}", pixbots_sim::FirePattern::from_index(p as usize).name().to_lowercase()))
                 } else {
                     self.editor.cycle_aim(slot, h).map(|d| format!("aim offset {} degrees", d as u32 * 60))
@@ -774,7 +779,7 @@ impl Session {
                 "P O I PAINT MAIN LIMBS TRIM  Y QUICK PAINT".into(),
                 "B OPEN OR CLOSE A DRONE BAY FIELD".into(),
                 "U AUTO-FILL THIS PART  J AUTO-FILL ALL".into(),
-                "N MOUNT PATTERN (MYTHIC)  M AIM OFFSET".into(),
+                "N MOUNT PATTERN (MYTHIC)  M AIM OFFSET  C CHARGE".into(),
                 "G REBUILD ROUTES  H REBUILD ALL".into(),
                 ", . STEP THE ENERGY  / BACK TO ALL".into(),
             ],
@@ -834,6 +839,10 @@ impl Session {
                 cfg.push(format!("PATTERN {}", pixbots_sim::FirePattern::from_index(tile.pattern as usize).name()));
             }
             cfg.push(format!("AIM +{} DEG", tile.aim as u32 * 60));
+            cfg.push(match self.editor.build.part(t.0).map(|p| pixbots_build::shots::effective_charge(p, tile)) {
+                Some(c) if c > 1 => format!("CHARGE {c}X"),
+                _ => "CHARGE OFF  C NEEDS AN ACCUMULATOR".to_string(),
+            });
         }
         if let Some(l) = tile.loadout.as_deref().filter(|_| tile.tile_type == "Drone Bay") {
             cfg.push(format!("FIELD {} OF {} HEXES  B EDITS", l.tiles.len(), l.hexes.len()));
@@ -1005,6 +1014,7 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
             "quickpaint" => Step::Act(GarageAction::QuickPaint, None),
             "pattern" => Step::Act(GarageAction::Pattern, Some(target(1)?)),
             "aim" => Step::Act(GarageAction::Aim, Some(target(1)?)),
+            "charge" => Step::Act(GarageAction::Charge, Some(target(1)?)),
             "autofill" => Step::Act(GarageAction::AutoFill, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
             "autofillall" => Step::Act(GarageAction::AutoFillAll, None),
             "rebuild" => Step::Act(GarageAction::Rebuild, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
