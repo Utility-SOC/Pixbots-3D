@@ -22,6 +22,7 @@ pub mod shots;
 pub mod stock;
 pub mod save;
 pub mod share;
+pub mod shield;
 pub mod shapes;
 pub mod story;
 pub mod model;
