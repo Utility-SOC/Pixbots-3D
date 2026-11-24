@@ -207,17 +207,7 @@ impl Body {
     pub fn regions(&self) -> [f32; 6] {
         let (mut left, mut max) = ([0f32; 6], [0f32; 6]);
         for c in &self.cubes {
-            let r = if c.head {
-                1
-            } else if c.arm == 1 {
-                2
-            } else if c.arm == 2 {
-                3
-            } else if c.group == GROUP_LEGS {
-                4 + (c.side.min(1) as usize)
-            } else {
-                0
-            };
+            let r = Self::region_of(c);
             max[r] += c.max_hp;
             if c.alive {
                 left[r] += c.hp.max(0.0);
@@ -270,6 +260,47 @@ impl Body {
         self.legs_alive = self.legs_total;
         self.toppled = false;
         self.drop = 0.0;
+    }
+
+    /// Which of `regions()`' six a cube belongs to.
+    fn region_of(c: &Cube) -> usize {
+        if c.head {
+            1
+        } else if c.arm == 1 {
+            2
+        } else if c.arm == 2 {
+            3
+        } else if c.group == GROUP_LEGS {
+            4 + (c.side.min(1) as usize)
+        } else {
+            0
+        }
+    }
+
+    /// Bring one region back whole (a limb's reboot): its cubes return at full health and the counters follow. The torso (which holds the core)
+    /// and the head (losing it ends the bot) are never rebooted this way; returns whether anything came back.
+    pub fn repair_region(&mut self, region: usize) -> bool {
+        if region < 2 || region > 5 {
+            return false;
+        }
+        let mut any = false;
+        for c in &mut self.cubes {
+            if Self::region_of(c) == region && (!c.alive || c.hp < c.max_hp) {
+                c.hp = c.max_hp;
+                c.alive = true;
+                any = true;
+            }
+        }
+        if any {
+            self.alive = self.cubes.iter().filter(|c| c.alive).count();
+            self.hp_left = self.cubes.iter().filter(|c| c.alive).map(|c| c.hp.max(0.0)).sum();
+            self.legs_alive = self.cubes.iter().filter(|c| c.alive && c.group == GROUP_LEGS).count();
+            if self.toppled && self.legs_alive > 0 {
+                self.toppled = false;
+                self.drop = 0.0;
+            }
+        }
+        any
     }
 
     /// The legs were cut away: the torso has fallen to the ground and the bot crawls.
@@ -468,6 +499,31 @@ mod tests {
             rig: None,
             arms: None,
         })
+    }
+
+    #[test]
+    fn a_lost_arm_can_be_rebooted_whole_but_never_the_torso_or_head() {
+        let mut b = Body::from_spec(&BodySpec {
+            cubes: vec![
+                CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false },
+                CubeSpec { cell: [0, 1, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: true },
+                CubeSpec { cell: [0, 0, 1], group: GROUP_TORSO, hp: 40.0, core: false, head: false },
+                CubeSpec { cell: [0, 0, 2], group: GROUP_TORSO, hp: 40.0, core: false, head: false },
+            ],
+            rig: None,
+            arms: Some(ArmRig { shoulder_y: 0.0, pivot_z: [1.0, -1.0], left: vec![[0, 0, 1], [0, 0, 2]], right: vec![] }),
+        });
+        assert!(!b.repair_region(0) && !b.repair_region(1), "the torso and head are never rebooted");
+        assert!(!b.repair_region(2), "nothing to bring back");
+        for cell in [[0, 0, 1], [0, 0, 2]] {
+            let i = b.index[&(GROUP_TORSO, cell)];
+            b.damage(i, 1.0e6);
+        }
+        assert_eq!(b.regions()[2], 0.0, "the left arm is gone");
+        let alive = b.alive_cubes();
+        assert!(b.repair_region(2));
+        assert_eq!(b.regions(), [1.0; 6]);
+        assert!(b.alive_cubes() > alive);
     }
 
     #[test]
