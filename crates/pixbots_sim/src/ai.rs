@@ -35,7 +35,10 @@ fn wrap(mut a: f32) -> f32 {
     a
 }
 
-/// Index of the nearest living bot on another team, if any.
+/// A cloaked bot is only noticed this close (metres).
+pub const CLOAK_DETECT: f32 = 30.0;
+
+/// Index of the nearest living bot on another team, if any. A cloaked bot (`stealth` > 0) is ignored beyond `CLOAK_DETECT`.
 pub fn nearest_enemy(mechs: &[MechState], me: usize) -> Option<usize> {
     let m = mechs[me];
     let mut best: Option<(f32, usize)> = None;
@@ -44,6 +47,9 @@ pub fn nearest_enemy(mechs: &[MechState], me: usize) -> Option<usize> {
             continue;
         }
         let d2 = (o.pos[0] - m.pos[0]).powi(2) + (o.pos[2] - m.pos[2]).powi(2);
+        if o.stealth > 0.0 && d2 > CLOAK_DETECT * CLOAK_DETECT {
+            continue;
+        }
         if best.map_or(true, |b| d2 < b.0) {
             best = Some((d2, j));
         }
@@ -120,6 +126,16 @@ mod tests {
         let ms = [mech(0.0, 0.0, 1), mech(5.0, 0.0, 1), dead, mech(100.0, 0.0, 0), mech(50.0, 0.0, 0)];
         assert_eq!(nearest_enemy(&ms, 0), Some(4));
         assert_eq!(nearest_enemy(&[mech(0.0, 0.0, 1), mech(1.0, 0.0, 1)], 0), None);
+    }
+
+    #[test]
+    fn a_cloaked_bot_is_only_noticed_up_close() {
+        let mut far = mech(0.0, 100.0, 1);
+        far.stealth = 1.0;
+        assert_eq!(nearest_enemy(&[mech(0.0, 0.0, 0), far], 0), None, "hidden at 100 m");
+        let mut near = mech(0.0, 20.0, 1);
+        near.stealth = 1.0;
+        assert_eq!(nearest_enemy(&[mech(0.0, 0.0, 0), near], 0), Some(1), "seen at 20 m");
     }
 
     #[test]

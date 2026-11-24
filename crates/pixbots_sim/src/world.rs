@@ -1,7 +1,7 @@
 //! The authoritative world. P0 holds only player mechs with decoupled legs/torso movement so the tick, commands,
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
-use crate::command::{PlayerCommand, BTN_HEAL, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
+use crate::command::{PlayerCommand, BTN_CLOAK, BTN_HEAL, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
 use crate::terrain::{Class as TerrainClass, NavField, NavGrid, Piece, Terrain, SWARM_KIND};
 use crate::loot::{Drop as LootDrop, LootState, LootTile};
 use crate::game::{GRACE_TICKS, LIMB_REBOOT_TICKS, REBOOT_TICKS, Difficulty, award_kill, award_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
@@ -46,6 +46,9 @@ pub const MECH_RADIUS: f32 = 5.0;
 pub const PICKUP_RADIUS: f32 = 11.0;
 /// How fast (m/s) a magnet reels loot in.
 pub const MAGNET_SPEED: f32 = 70.0;
+/// G's ambush: damage in the quarter second after a cloak breaks is multiplied.
+pub const AMBUSH_MULT: f32 = 2.5;
+pub const AMBUSH_TICKS: u32 = 15;
 const ACCEL: f32 = 40.0; // m/s^2, deliberately snappier than MechWarrior
 const LEG_TURN_RATE: f32 = 1.6; // rad/s at full stick
 /// Torso pivot: the mouse moves an aim point; the torso chases it with a top turn rate and limited angular acceleration
@@ -171,6 +174,8 @@ pub struct MechState {
     pub gait_amp: f32,
     /// The charge meter (0..1) of a packet-driven bot a person flies: hold fire for weak shots while it fills; a full meter sends one full-strength shot.
     pub charge: f32,
+    /// 1 while the bot is cloaked (enemies only notice it up close), else 0. Set by the world; not hashed.
+    pub stealth: f32,
 }
 
 /// A shot that hit a bot's cube this tick (for sparks, and for destroyed cubes: debris and a mesh update).
@@ -379,6 +384,14 @@ pub struct World {
     /// The player's shield: the pool as a share of the body's hit points, its size and what is left (hit points), and ticks since a hit.
     /// Extra pickup reach (metres) from the player's magnets.
     magnet: f32,
+    /// The player's Cloak Generator: seconds a full charge lasts (None = none), the charge left (seconds), whether it is on, ticks since it last
+    /// went off (it recharges after a pause), the ambush window left, and the last tick's key.
+    cloak: Option<f32>,
+    cloak_charge: f32,
+    cloaked: bool,
+    cloak_idle: u32,
+    ambush: u32,
+    cloak_prev: bool,
     shield_share: f32,
     shield_max: f32,
     shield: f32,
@@ -427,7 +440,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3] }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1088,6 +1101,53 @@ impl World {
         self.extraction_countdown = Some(secs);
     }
 
+    /// The player's Cloak Generator: seconds of cloak in a full charge (None = no generator). The charge starts full.
+    pub fn set_cloak(&mut self, seconds: Option<f32>) {
+        self.cloak = seconds;
+        self.cloak_charge = seconds.unwrap_or(0.0);
+        self.cloaked = false;
+        self.mechs[0].stealth = 0.0;
+    }
+
+    fn break_cloak(&mut self) {
+        if self.cloaked {
+            self.cloaked = false;
+            self.ambush = AMBUSH_TICKS;
+            self.cloak_idle = 0;
+            self.mechs[0].stealth = 0.0;
+        }
+    }
+
+    /// The cloak: a press toggles it, it drains while on and recharges after a pause, firing breaks it, and the moment it breaks opens a short
+    /// window of heavy damage.
+    fn step_cloak(&mut self, toggled: bool) {
+        self.ambush = self.ambush.saturating_sub(1);
+        let Some(secs) = self.cloak else { return };
+        if self.mechs[0].dead {
+            self.break_cloak();
+            return;
+        }
+        if toggled {
+            if self.cloaked {
+                self.break_cloak();
+            } else if self.cloak_charge >= 1.0 {
+                self.cloaked = true;
+                self.mechs[0].stealth = 1.0;
+            }
+        }
+        if self.cloaked {
+            self.cloak_charge = (self.cloak_charge - DT).max(0.0);
+            if self.cloak_charge <= 0.0 || self.fire_held[0] {
+                self.break_cloak();
+            }
+        } else {
+            self.cloak_idle = self.cloak_idle.saturating_add(1);
+            if self.cloak_idle >= 2 * TICK_HZ {
+                self.cloak_charge = (self.cloak_charge + secs / 10.0 * DT).min(secs);
+            }
+        }
+    }
+
     /// Loot within the PICKUP_RADIUS plus this many metres drifts toward the player (the Magnet tile).
     pub fn set_magnet(&mut self, extra_reach: f32) {
         self.magnet = extra_reach.max(0.0);
@@ -1109,6 +1169,9 @@ impl World {
     /// Damage that gets through: armour first, then the player's shield soaks what it can (and a hit holds its recharge off).
     fn soak(&mut self, j: usize, amount: f32) -> f32 {
         let mut hit = amount * self.armor_for(j);
+        if j == 0 && amount > 0.0 {
+            self.break_cloak();
+        }
         if j == 0 && self.shield_max > 0.0 {
             self.shield_idle = 0;
             let taken = hit.min(self.shield);
@@ -1527,6 +1590,10 @@ impl World {
         let heal_pressed = heal_now && !self.heal_prev;
         self.heal_prev = heal_now;
         self.step_heal(heal_pressed);
+        let cloak_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_CLOAK != 0);
+        let cloak_pressed = cloak_now && !self.cloak_prev;
+        self.cloak_prev = cloak_now;
+        self.step_cloak(cloak_pressed);
         let confirm_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_CONFIRM != 0);
         let confirm_pressed = confirm_now && !self.confirm_prev;
         self.confirm_prev = confirm_now;
@@ -1997,7 +2064,10 @@ impl World {
 
     /// The wave's house rule as a damage multiplier for a shooter (by bot index).
     fn rule_mult(&self, owner: usize) -> f32 {
-        let buff = if owner == 0 { self.zone_state.weapons_mult() } else { 1.0 };
+        let mut buff = if owner == 0 { self.zone_state.weapons_mult() } else { 1.0 };
+        if owner == 0 && self.ambush > 0 {
+            buff *= AMBUSH_MULT;
+        }
         self.director.rule.damage_mult(self.mechs.get(owner).map_or(0, |m| m.team)) * buff
     }
 
@@ -2486,7 +2556,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, lives: self.lives_left, reboot: self.reboot, shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), extraction: self.extraction, statuses: self.status.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, lives: self.lives_left, reboot: self.reboot, cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), extraction: self.extraction, statuses: self.status.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -2550,6 +2620,10 @@ impl World {
         }
         if self.shield_max > 0.0 {
             h.f32(self.shield);
+        }
+        if self.cloak.is_some() {
+            h.f32(self.cloak_charge);
+            h.u32(self.cloaked as u32 + self.ambush * 2);
         }
         for (j, s) in self.status.iter().enumerate() {
             if s.any() {
@@ -3592,6 +3666,38 @@ mod tests {
         };
         assert_eq!(run(0.0), 1, "out of reach without a magnet");
         assert_eq!(run(100.0), 0, "a magnet pulled it in and it was collected");
+    }
+
+    #[test]
+    fn a_cloak_hides_the_bot_until_it_is_hit_then_opens_an_ambush_window_and_recharges() {
+        let mut w = game_world();
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        w.set_cloak(Some(4.0));
+        let mut tick = |w: &mut World, buttons: u32| {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, buttons, ..Default::default() }]);
+        };
+        tick(&mut w, BTN_CLOAK);
+        assert!(w.cloaked && w.mechs[0].stealth == 1.0, "the press cloaked the bot");
+        tick(&mut w, 0);
+        let plain = w.rule_mult(0);
+        assert!(w.cloak_charge < 4.0, "it drains while on");
+        w.shot_lands(1, WeaponKind::Kinetic, [0.0, 8.0, 0.0], Some((0, 0)), 1.0, 0);
+        assert!(!w.cloaked && w.mechs[0].stealth == 0.0, "a hit breaks it");
+        assert!((w.rule_mult(0) - plain * AMBUSH_MULT).abs() < 1e-4, "and the next shots hit 2.5x");
+        for _ in 0..AMBUSH_TICKS + 1 {
+            tick(&mut w, 0);
+        }
+        assert!((w.rule_mult(0) - plain).abs() < 1e-4, "the window closes");
+        let low = w.cloak_charge;
+        for m in w.mechs.iter_mut().skip(1) {
+            m.dead = true;
+        }
+        for _ in 0..(60 * 6) {
+            tick(&mut w, 0);
+        }
+        assert!(w.cloak_charge > low, "it recharges after a pause");
     }
 
     #[test]

@@ -30,6 +30,7 @@ pub enum Action {
     MouseCapture,
     Confirm,
     HealPulse,
+    Cloak,
     CycleOptics,
     ToggleStats,
     Quit,
@@ -48,7 +49,7 @@ pub enum Action {
     DebugGrantPart,
 }
 
-pub const ALL_ACTIONS: [Action; 41] = [
+pub const ALL_ACTIONS: [Action; 42] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -74,6 +75,7 @@ pub const ALL_ACTIONS: [Action; 41] = [
     Action::MouseCapture,
     Action::Confirm,
     Action::HealPulse,
+    Action::Cloak,
     Action::CycleOptics,
     Action::ToggleStats,
     Action::Quit,
@@ -120,6 +122,7 @@ impl Action {
             Action::MouseCapture => "Capture / release the mouse",
             Action::Confirm => "Confirm (start the next wave / restart)",
             Action::HealPulse => "Heal pulse (needs a Heal Beacon)",
+            Action::Cloak => "Cloak on / off (needs a Cloak Generator)",
             Action::CycleOptics => "Cycle optics tier (debug until optics are a garage module)",
             Action::ToggleStats => "Toggle stats overlay",
             Action::Quit => "Quit",
@@ -175,6 +178,7 @@ impl Default for Bindings {
                 (Action::MouseCapture, KeyCode::F2),
                 (Action::Confirm, KeyCode::Enter),
                 (Action::HealPulse, KeyCode::KeyZ),
+                (Action::Cloak, KeyCode::KeyB),
                 (Action::CycleOptics, KeyCode::KeyO),
                 (Action::ToggleStats, KeyCode::F3),
                 (Action::Quit, KeyCode::Escape),
