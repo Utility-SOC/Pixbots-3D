@@ -778,6 +778,7 @@ impl App {
                     let f = pixbots_build::simulate_build(b);
                     w.set_heal_beacon(pixbots_build::heal::beacon(b, &f).map(|p| (p.share, p.interval)));
                     w.set_shield(pixbots_build::shield::pool_share(b, &f));
+                    w.set_magnet(pixbots_build::magnet::extra_reach(b, &f));
                 }
                 if packets {
                     let mounts = pixbots_build::shots::mount_specs(b, &chassis, &pixbots_build::simulate_build(b));
@@ -1294,6 +1295,7 @@ impl App {
         self.world.set_resists(0, pixbots_build::guards::resists(&b, &pixbots_build::simulate_build(&b)));
         self.world.set_heal_beacon(pixbots_build::heal::beacon(&b, &pixbots_build::simulate_build(&b)).map(|p| (p.share, p.interval)));
         self.world.set_shield(pixbots_build::shield::pool_share(&b, &pixbots_build::simulate_build(&b)));
+        self.world.set_magnet(pixbots_build::magnet::extra_reach(&b, &pixbots_build::simulate_build(&b)));
         if self.args.packets {
             self.world.set_mounts(0, pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)));
         }
