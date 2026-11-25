@@ -238,6 +238,8 @@ struct Args {
 fn parse_args() -> Args {
     let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
+    let mut retail = false;
+    let bare = a.new_game;
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -257,6 +259,7 @@ fn parse_args() -> Args {
             "--groups" => a.groups = true,
             "--weapons" => a.weapons = true,
             "--no-story" => a.no_story = true,
+            "--retail" => retail = true,
             "--garage-between-waves" => a.garage_between = true,
             "--dial" => a.dial = it.next().and_then(|v| v.parse().ok()),
             "--seed" => a.seed = it.next().and_then(|v| v.parse().ok()),
@@ -408,6 +411,18 @@ fn parse_args() -> Args {
                 std::process::exit(0);
             }
             other => eprintln!("ignoring unknown argument: {}", other),
+        }
+    }
+    // a player's launch (a bare one, or --retail on top of a build and the like): every player-facing feature on. The story, Major Tom, Frank's notes and (when there is
+    // no new-game flow to play it) Frank's first-garage scene. Switches given by hand still win: --no-story, --frank b.
+    if retail || bare {
+        a.story = !a.no_story;
+        a.cat = true;
+        if a.frank.is_none() {
+            a.frank = Some("a".to_string());
+        }
+        if !bare {
+            a.intro = true;
         }
     }
     a
