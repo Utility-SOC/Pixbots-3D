@@ -19,9 +19,9 @@ use pixbots_director::{EnemyRecord, Tactic, WavePlan, WaveTelemetry};
 
 pub const TICK_HZ: u32 = 60;
 /// The nuclear blast's three shells, as multiples of an explosion's range for the same damage, and each shell's share of the damage.
-pub const NUKE_INNER: f32 = 0.25;
-pub const NUKE_MID: f32 = 0.75;
-pub const NUKE_OUTER: f32 = 2.0;
+pub const NUKE_INNER: f32 = 0.2;
+pub const NUKE_MID: f32 = 0.6;
+pub const NUKE_OUTER: f32 = 1.6;
 pub const NUKE_INNER_SHARE: f32 = 0.25;
 pub const NUKE_MID_SHARE: f32 = 0.25;
 pub const NUKE_OUTER_SHARE: f32 = 0.5;
@@ -261,6 +261,8 @@ pub struct Snapshot {
     /// Shots fired this tick (for sound).
     pub fired: Vec<Fired>,
     pub impacts: Vec<[f32; 3]>,
+    /// Lightning arcs this tick, from one cube to the next on a struck bot (an event, for the flashes along them). Cosmetic: never hashed.
+    pub arcs: Vec<([f32; 3], [f32; 3])>,
     pub hits: Vec<BodyHit>,
     pub detached: Vec<DetachedCube>,
     pub game: GameView,
@@ -444,6 +446,7 @@ pub struct World {
     fired: Vec<Fired>,
     flashes: Vec<[f32; 3]>,
     impacts: Vec<[f32; 3]>,
+    arcs: Vec<([f32; 3], [f32; 3])>,
     /// Last sequence number applied per player, for ordering checks.
     last_seq: Vec<u32>,
     /// The next wave's plan (set by the director between waves; consumed when the wave starts). None = the classic random wave.
@@ -589,7 +592,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1995,6 +1998,7 @@ impl World {
         self.flashes.clear();
         self.fired.clear();
         self.impacts.clear();
+        self.arcs.clear();
         self.blasts.clear();
         self.hits.clear();
         self.picked.clear();
@@ -2423,7 +2427,7 @@ impl World {
                     if self.shots.len() >= MAX_SHOTS {
                         self.shots.remove(0);
                     }
-                    self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: kind as u8, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false });
+                    self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: kind as u8, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: false });
                     self.flashes.push(pos);
                     self.fired.push(Fired { pos, owner: i as u8, elem: 7, kind: kind as u8 });
                     if one {
@@ -2442,6 +2446,9 @@ impl World {
             let mut push = [0.0f32; 3];
             if sh.mix != [0; crate::projectile::SYNERGIES] || sh.seek {
                 let mut fs = crate::flight::shares(&sh.mix);
+                if sh.straight {
+                    fs.vampiric = 0.0; // no homing for this shot (the fire drag, ice and swirl still apply)
+                }
                 if sh.seek {
                     // a rack's seeking missile steers like a vampiric shot, whatever it is made of (and never hunts the furthest bot)
                     fs.vampiric = fs.vampiric.max(crate::weapons::SEEK_TURN_SHARE);
@@ -2540,6 +2547,27 @@ impl World {
         }
     }
 
+    /// The direction from `pos` to the nearest living enemy bot within `LIGHTNING_RANGE` that is also within `LIGHTNING_CONE` of the aim direction `aim`.
+    fn lightning_lock(&self, owner: usize, pos: [f32; 3], aim: [f32; 3]) -> Option<[f32; 3]> {
+        let team = self.mechs.get(owner)?.team;
+        let alen = (aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2]).sqrt().max(1e-3);
+        let mut best: Option<(f32, [f32; 3])> = None;
+        for m in &self.mechs {
+            if m.dead || m.team == team {
+                continue;
+            }
+            let d = [m.pos[0] - pos[0], m.pos[1] + HOMING_HEIGHT * m.s() - pos[1], m.pos[2] - pos[2]];
+            let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
+            if dist > crate::weapons::LIGHTNING_RANGE || (d[0] * aim[0] + d[1] * aim[1] + d[2] * aim[2]) / (dist * alen) < crate::weapons::LIGHTNING_CONE.cos() {
+                continue;
+            }
+            if best.map_or(true, |(b, _)| dist < b) {
+                best = Some((dist, d));
+            }
+        }
+        best.map(|b| b.1)
+    }
+
     /// Where a homing shot is steering: the vector from it to the nearest living enemy bot within reach (the furthest, for a kinetic and vampiric mix).
     fn homing_vector(&self, sh: &Shot, fs: &crate::flight::Shares) -> Option<[f32; 3]> {
         let team = self.mechs.get(sh.owner as usize)?.team;
@@ -2559,7 +2587,17 @@ impl World {
                 best = Some((dist, d));
             }
         }
-        best.map(|b| b.1)
+        let mut aim = best.map(|b| b.1)?;
+        if sh.seek {
+            // a missile that has to turn round climbs while it does (the further round, the higher), so it comes back over the top of the bot
+            // that fired it instead of through it, then dives onto the target once it faces it
+            let (vh, dh) = ((sh.vel[0] * sh.vel[0] + sh.vel[2] * sh.vel[2]).sqrt(), (aim[0] * aim[0] + aim[2] * aim[2]).sqrt());
+            if vh > 1e-3 && dh > 1e-3 {
+                let cos = (sh.vel[0] * aim[0] + sh.vel[2] * aim[2]) / (vh * dh);
+                aim[1] += crate::weapons::SEEK_LOFT * (1.0 - cos) * 0.5 * (dh / 120.0).min(1.0);
+            }
+        }
+        Some(aim)
     }
 
     /// A packet-driven bot's volley: every weapon mount throws the shot its packet makes, each on its own interval. A weak shot (`WEAK_SHOT` of
@@ -2663,9 +2701,15 @@ impl World {
                 self.mortars.push(Mortar { target: t, left: flight, total: flight, owner: i as u8, dmg, elem: mount.elem });
                 continue;
             }
-            let (count, share) = mount.pattern.shots();
+            let (mut count, mut share) = mount.pattern.shots();
+            // lightning pulls toward a bot in front of it: close in, a plain bolt becomes a burst of bolts that all go for that bot (nothing misses)
+            let lock = if mount.elem == crate::status::LIGHTNING && mount.pattern == FirePattern::Normal { self.lightning_lock(i, pos, d) } else { None };
+            if let Some(dir) = lock {
+                d = dir;
+                (count, share) = (crate::weapons::LIGHTNING_BOLTS, crate::weapons::LIGHTNING_SHARE);
+            }
             for n in 0..count {
-                let a = mount.pattern.offset(n);
+                let a = if lock.is_some() { (n as f32 - (count as f32 - 1.0) * 0.5) * 0.03 } else { mount.pattern.offset(n) };
                 let dd = if a != 0.0 { rot_y(d, a) } else { d };
                 let len = (dd[0] * dd[0] + dd[1] * dd[1] + dd[2] * dd[2]).sqrt().max(1e-3);
                 let beam = mount.pattern == FirePattern::Beam;
@@ -2683,7 +2727,7 @@ impl World {
                     ttl = crate::flight::launch_ttl(st.ttl, &fs);
                     pierce = pierce.max(crate::flight::pierce_passes(&fs));
                 }
-                self.shots.push(Shot { pos, vel: [dd[0] / len * speed, dd[1] / len * speed, dd[2] / len * speed], ttl, owner: i as u8, kind, dmg: dmg * share, elem: mount.elem, mix: mount.mix, pierce, seek: mount.seek });
+                self.shots.push(Shot { pos, vel: [dd[0] / len * speed, dd[1] / len * speed, dd[2] / len * speed], ttl, owner: i as u8, kind, dmg: dmg * share, elem: mount.elem, mix: mount.mix, pierce, seek: mount.seek && mount.pattern != FirePattern::Radial, straight: mount.pattern == FirePattern::Radial });
             }
         }
     }
@@ -2924,6 +2968,9 @@ impl World {
                     let through = self.soak(j, damage);
                     let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, through)).unwrap_or_default();
                     self.after_damage(j, pos, dm, true);
+                    if dmg > 0.0 && elem == crate::status::LIGHTNING {
+                        self.lightning_arcs(owner, j, ci, damage, style, pos);
+                    }
                 }
                 None => self.impacts.push(pos),
             },
@@ -2977,7 +3024,7 @@ impl World {
                     Some(s) => (s.kind as u8, s.damage, s.elem, s.mix),
                     None => (0, st.damage * d.power, 0, [0; crate::projectile::SYNERGIES]),
                 };
-                self.shots.push(Shot { pos: from, vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed], ttl: SHOT_TTL, owner: 0, kind, dmg, elem, mix, pierce: 0, seek: false });
+                self.shots.push(Shot { pos: from, vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed], ttl: SHOT_TTL, owner: 0, kind, dmg, elem, mix, pierce: 0, seek: false, straight: false });
                 self.flashes.push(from);
                 self.fired.push(Fired { pos: from, owner: 0, elem, kind });
             }
@@ -3061,6 +3108,40 @@ impl World {
     /// Damage every cube of every enemy bot within `radius` of `pos` (`edge`: the share left at the radius). `blocked_by_structures`: a cube a pillar stands
     /// between it and the blast is spared.
     #[allow(clippy::too_many_arguments)]
+    /// Lightning that has struck a cube arcs on through the same bot: up to `ARC_JUMPS` times it jumps to the nearest living cube within `ARC_RANGE` (bot-local
+    /// units) that it has not touched, and each jump does `ARC_FALLOFF` of the last one's damage. Nothing happens on a bot with no cubes left to jump to.
+    fn lightning_arcs(&mut self, owner: usize, j: usize, first: usize, damage: f32, style: u8, from_pos: [f32; 3]) {
+        let m = self.mechs[j];
+        let mut visited = vec![first];
+        let (mut at, mut dmg, mut prev_world) = (first, damage, from_pos);
+        for _ in 0..crate::weapons::ARC_JUMPS {
+            let Some(body) = self.bodies[j].as_ref() else { return };
+            let c = cell_centre(body.cube_cell(at).1);
+            let mut best: Option<(f32, usize)> = None;
+            for group in [GROUP_TORSO, GROUP_LEGS] {
+                for (idx, d) in body.cubes_within(group, c, crate::weapons::ARC_RANGE) {
+                    if !visited.contains(&idx) && best.map_or(true, |(bd, bi)| d < bd || (d == bd && idx < bi)) {
+                        best = Some((d, idx));
+                    }
+                }
+            }
+            let Some((_, next)) = best else { return };
+            dmg *= crate::weapons::ARC_FALLOFF;
+            let (group, cell) = body.cube_cell(next);
+            let (s, cs) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
+            let l = cell_centre(cell).map(|v| v * m.s());
+            let world = [m.pos[0] + l[0] * cs - l[2] * s, m.pos[1] + l[1] - m.drop, m.pos[2] + l[0] * s + l[2] * cs];
+            self.arcs.push((prev_world, world));
+            self.note_damage(owner, j, style, dmg);
+            let through = self.soak(j, dmg);
+            let dm = self.bodies[j].as_mut().map(|b| b.damage(next, through)).unwrap_or_default();
+            self.after_damage(j, world, dm, false);
+            visited.push(next);
+            at = next;
+            prev_world = world;
+        }
+    }
+
     fn blast_cubes(&mut self, owner: usize, pos: [f32; 3], radius: f32, damage: f32, edge: f32, style: u8, blocked_by_structures: bool) {
         let team = self.mechs.get(owner).map(|m| m.team).unwrap_or(0);
         let mut hits: Vec<(usize, u8, usize, f32)> = Vec::new(); // (bot, group, cube, distance)
@@ -3290,7 +3371,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), impacts: self.impacts.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.continuous && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.continuous && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -3477,6 +3558,9 @@ impl World {
             }
             if sh.seek {
                 h.u32(0x5EE6); // a seeking missile's flight is steered: state only while it seeks
+            }
+            if sh.straight {
+                h.u32(0x57A1);
             }
             if crate::flight::shares(&sh.mix).any() {
                 // the mix steers the shot now, so it is state (a classic or plain shot folds in nothing extra)
@@ -4296,14 +4380,14 @@ mod tests {
     fn shots_stop_at_the_table_wall_and_bots_cannot_leave_even_by_jumping() {
         let mut w = World::new(1, 1);
         let edge = w.layout.half_extents()[0];
-        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, 20.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false });
+        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, 20.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: false });
         let mut seq = 0;
         for _ in 0..30 {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
         }
         assert!(w.shots.is_empty(), "a low shot is stopped by the wall at the edge");
-        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false });
+        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: false });
         for _ in 0..5 {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
@@ -5578,6 +5662,107 @@ mod tests {
     }
 
     #[test]
+    fn a_radial_burst_goes_all_the_way_round_even_when_its_shots_are_vampiric_and_would_home() {
+        let run = |pattern: crate::weapons::FirePattern| {
+            let (mut w, _) = flight_world((9, 255), 0.0, &[[0.0, 0.0, -100.0]]);
+            let mut m = mount(400.0, WeaponKind::Kinetic, 9, 0.0);
+            m.mix[9] = 255;
+            m.pattern = pattern;
+            w.set_mounts(0, vec![m]);
+            let mut dirs: Vec<f32> = Vec::new();
+            for s in 1..=20u32 {
+                w.tick(&[fire_cmd(s, s < 4)]);
+            }
+            for sh in w.snapshot().shots.iter().filter(|sh| sh.owner == 0) {
+                let a = sh.vel[0].atan2(sh.vel[2]).to_degrees().rem_euclid(360.0);
+                if !dirs.iter().any(|d| (d - a).abs() < 8.0 || (d - a).abs() > 352.0) {
+                    dirs.push(a);
+                }
+            }
+            dirs.len()
+        };
+        assert!(run(crate::weapons::FirePattern::Radial) >= 6, "the burst stays spread out");
+        assert!(run(crate::weapons::FirePattern::Normal) <= 2, "a plain vampiric shot homes onto its target");
+    }
+
+    #[test]
+    fn a_seeking_missile_fired_backwards_climbs_over_the_bot_instead_of_passing_under_it_and_still_hits() {
+        let run = || {
+            let (mut w, ids) = flight_world((7, 255), 0.0, &[[0.0, 0.0, -150.0]]);
+            // a missile leaving the bot's back from above the target's height (a shoulder rack), heading straight away from it
+            w.shots.push(Shot { pos: [0.0, 25.0, 4.0], vel: [0.0, 0.0, 210.0], ttl: 3.0, owner: 0, kind: 2, dmg: 400.0, elem: 7, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: true, straight: false });
+            let mut over = f32::MAX;
+            for _ in 0..240 {
+                w.tick(&[]);
+                for sh in w.shots.iter().filter(|sh| sh.owner == 0) {
+                    // while it is alongside the bot that fired it
+                    if sh.pos[2].abs() < 14.0 && sh.vel[2] < 0.0 {
+                        over = over.min(sh.pos[1]);
+                    }
+                }
+            }
+            (over, w.body(ids[0]).unwrap().integrity())
+        };
+        let (over, integrity) = run();
+        assert!(over > 28.0, "it comes back over the top of the bot ({over:.1} m up as it passes), not through it");
+        assert!(integrity < 1.0, "and it still finds the target");
+    }
+
+    fn lightning_world(elem: u8, angle: f32, at: [f32; 3]) -> (World, usize) {
+        let mut w = World::new(2, 1);
+        w.set_body(0, &block_spec());
+        w.set_terrain(Vec::new());
+        let id = w.add_bot(1, at, 0.0, &block_spec(), vec![], Mobility::default(), None, 1);
+        let mut m = mount(200.0, WeaponKind::Kinetic, elem, angle);
+        m.mix[elem as usize] = 255;
+        w.set_mounts(0, vec![m]);
+        (w, id)
+    }
+
+    #[test]
+    fn lightning_arcs_from_the_struck_cube_through_the_rest_of_the_bot_and_a_plain_shot_does_not() {
+        let hurt = |elem: u8| {
+            let (mut w, id) = lightning_world(elem, 0.0, [0.0, 0.0, -60.0]);
+            let mut arcs = 0;
+            for s in 1..=40u32 {
+                w.tick(&[fire_cmd(s, s < 2)]);
+                arcs += w.snapshot().arcs.len();
+            }
+            (1.0 - w.body(id).unwrap().integrity(), arcs)
+        };
+        let (plain, plain_arcs) = hurt(7);
+        let (bolt, bolt_arcs) = hurt(3);
+        assert_eq!(plain_arcs, 0, "a plain shot never arcs");
+        assert!(bolt_arcs >= 2, "the bolt jumped from cube to cube ({bolt_arcs} arcs)");
+        assert!(bolt > plain, "each jump did damage on top of the strike ({bolt} against {plain})");
+    }
+
+    #[test]
+    fn lightning_pulls_toward_a_bot_in_front_of_it_in_a_burst_that_cannot_miss_and_only_close_in() {
+        let off = 18.0f32.to_radians(); // the bolt is aimed well wide of a bot 60 m away
+        let hit = |elem: u8, dist: f32| {
+            let (mut w, id) = lightning_world(elem, off, [0.0, 0.0, -dist]);
+            for s in 1..=60u32 {
+                w.tick(&[fire_cmd(s, s < 2)]);
+            }
+            w.body(id).unwrap().integrity() < 1.0
+        };
+        assert!(!hit(7, 60.0), "a plain shot at that angle goes wide");
+        assert!(hit(3, 60.0), "the lightning burst found it");
+        assert!(!hit(3, 240.0), "and the pull is short range: far away it flies where it is aimed");
+        // the burst is several bolts at once
+        let (mut w, _) = lightning_world(3, off, [0.0, 0.0, -60.0]);
+        w.tick(&[fire_cmd(1, true)]);
+        assert_eq!(w.snapshot().shots.iter().filter(|sh| sh.owner == 0).count(), crate::weapons::LIGHTNING_BOLTS);
+    }
+
+    #[test]
+    fn a_nuclear_blast_is_a_bit_smaller_than_it_was() {
+        assert!(NUKE_OUTER < 2.0 && NUKE_OUTER >= 1.5, "the outer shell is 1.6x the weapon's radius now (was 2.0)");
+        assert!(NUKE_INNER < NUKE_MID && NUKE_MID < NUKE_OUTER);
+    }
+
+    #[test]
     fn a_pierce_shot_flies_faster_and_goes_through_several_bots() {
         let line = [[0.0, 0.0, -80.0], [0.0, 0.0, -130.0], [0.0, 0.0, -180.0]];
         let (mut w, ids) = flight_world((8, 255), 0.0, &line);
@@ -5821,7 +6006,12 @@ mod tests {
         let (weak_hp, weak_tel) = hit_with(false);
         let (full_hp, full_tel) = hit_with(true);
         assert!(weak_hp < 1.0 && full_hp < weak_hp, "a full shot hurts more: weak {weak_hp}, full {full_hp}");
-        assert!((weak_tel[3] - 35.0).abs() < 1.0 && (full_tel[3] - 100.0).abs() < 1.0, "counted under lightning (3): {weak_tel:?} {full_tel:?}");
+        // a lightning bolt in front of a bot becomes a burst (LIGHTNING_BOLTS at LIGHTNING_SHARE each) and each bolt arcs on (ARC_JUMPS jumps, ARC_FALLOFF each):
+        // the damage is counted under lightning (3) all the same
+        let arcs: f32 = (1..=crate::weapons::ARC_JUMPS as i32).map(|k| crate::weapons::ARC_FALLOFF.powi(k)).sum();
+        let burst = crate::weapons::LIGHTNING_BOLTS as f32 * crate::weapons::LIGHTNING_SHARE;
+        let want = |d: f32| d * burst * (1.0 + arcs);
+        assert!((weak_tel[3] - want(35.0)).abs() < 2.0 && (full_tel[3] - want(100.0)).abs() < 5.0, "counted under lightning (3): {weak_tel:?} {full_tel:?} (wanted {:.1} and {:.1})", want(35.0), want(100.0));
     }
 
     #[test]
@@ -6218,7 +6408,7 @@ mod tests {
         w.set_body(0, &tough_core_spec());
         w.set_drones(&[DroneKind::HoverOrb]);
         let at = w.drones()[0].pos;
-        w.shots.push(Shot { pos: [at[0] - 40.0, at[1], at[2]], vel: [600.0, 0.0, 0.0], ttl: 2.0, owner: 1, kind: 0, dmg: 400.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false });
+        w.shots.push(Shot { pos: [at[0] - 40.0, at[1], at[2]], vel: [600.0, 0.0, 0.0], ttl: 2.0, owner: 1, kind: 0, dmg: 400.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: false });
         let e = w.add_bot(1, [900.0, 0.0, 900.0], 0.0, &tough_core_spec(), vec![], Mobility::default(), None, 1);
         assert_eq!(e, 1);
         w.shots[0].owner = e as u8;
