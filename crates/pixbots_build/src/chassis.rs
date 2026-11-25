@@ -90,7 +90,7 @@ impl Palette {
 
 impl Style {
     pub fn standard() -> Style {
-        Style { hip_rise: 1, torso_core: 1, fill_limbs: true, shoulder_top: true, chest: true, pelvis: true, leg_stretch: 2, stance: 0, pauldron: 0, shield: false, kits: crate::kit::KitSet { slots: [None; 8] }, head: HeadKind::Plain, palette: Palette::STEEL, look: Look::Plain }
+        Style { hip_rise: 1, torso_core: 1, fill_limbs: true, shoulder_top: true, chest: true, pelvis: true, leg_stretch: 2, stance: 0, pauldron: 0, shield: false, kits: crate::kit::KitSet { slots: [None; 8], tier: 0 }, head: HeadKind::Plain, palette: Palette::STEEL, look: Look::Plain }
     }
 }
 

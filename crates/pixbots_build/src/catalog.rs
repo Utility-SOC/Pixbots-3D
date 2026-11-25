@@ -198,7 +198,7 @@ pub fn all() -> Vec<Item> {
         }
     };
     // --- backpacks: whole systems, the accessory that goes with the game ---
-    let mut bay = |r: u8| {
+    let bay = |r: u8| {
         let mut t = tile("Drone Bay", r);
         t.loadout = Some(Box::new(crate::bay::starter_loadout(r)));
         t
