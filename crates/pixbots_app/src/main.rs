@@ -125,6 +125,8 @@ struct Args {
     parts: bool,
     /// `--groups`: open the fire groups panel on the flat garage screen at start (screenshots).
     groups: bool,
+    /// `--weapons`: open the weapons screen on the flat garage at start (screenshots).
+    weapons: bool,
     /// `--seed N` plays the table of that seed; `--daily` plays today's (the date picks the seed).
     seed: Option<u64>,
     daily: bool,
@@ -228,7 +230,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
@@ -247,6 +249,7 @@ fn parse_args() -> Args {
             "--codex" => a.codex = true,
             "--parts" => a.parts = true,
             "--groups" => a.groups = true,
+            "--weapons" => a.weapons = true,
             "--seed" => a.seed = it.next().and_then(|v| v.parse().ok()),
             "--daily" => a.daily = true,
             "--menu" => a.menu = it.next(),
@@ -605,6 +608,8 @@ struct App {
     flat_parts: Option<Vec<PartChoice>>,
     /// The fire groups panel is open over the flat garage.
     flat_groups: bool,
+    /// The weapons screen is open over the flat garage, on this tab (0 all weapons, 1 to 6 a fire group).
+    flat_weapons: Option<u8>,
     /// The shop items bought (kept in `<data>/shop.txt`): refitting one is free.
     owned_shop: std::collections::HashSet<String>,
     /// The title and first-bot pick (None once a game is under way, or when a switch skips it).
@@ -809,6 +814,7 @@ impl App {
         let args_codex = args.codex;
         let args_parts = args.parts;
         let args_groups = args.groups;
+        let args_weapons = args.weapons;
         let args_new_game = args.new_game;
         let args_no_telemetry = args.shot.is_some() || args.seconds.is_some() || args.report.is_some() || args.sim_bench;
         let args_build_name = args.build.clone().unwrap_or_else(|| "default".to_string());
@@ -1038,6 +1044,7 @@ impl App {
             owned_shop: load_owned(),
             newgame: if args_new_game { Some(newgame::NewGame::at(load_pick(), args_new_game_at.as_deref().unwrap_or("title"))) } else { None },
             flat_groups: args_groups,
+            flat_weapons: args_weapons.then_some(0),
             flat_parts: if args_parts { Some(Self::read_library(&pixbots_sim::Haul::default(), &Default::default())) } else { None },
             flat_popup: args_popup.map(|h| (pixbots_build::BodySlot::Torso, h)),
             flat_drag: None,
@@ -1451,6 +1458,11 @@ impl App {
                 self.flat_layout = None;
             }
             Some(flat::Hit::GroupBox(_)) => {}
+            Some(h @ (flat::Hit::WeaponPattern(..) | flat::Hit::WeaponAim(..) | flat::Hit::WeaponGroup(..) | flat::Hit::WeaponTab(_) | flat::Hit::GroupPattern(_) | flat::Hit::GroupAim(_))) => self.weapons_click(h),
+            Some(flat::Hit::WeaponsClose) => {
+                self.flat_weapons = None;
+                self.flat_layout = None;
+            }
             Some(flat::Hit::GroupsClose) => {
                 self.flat_groups = false;
                 self.flat_layout = None;
@@ -1503,6 +1515,42 @@ impl App {
     fn group_weapons(&self) -> Vec<(pixbots_build::BodySlot, (i32, i32))> {
         let Some(s) = self.session.as_ref() else { return Vec::new() };
         s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| (p.slot, (t.coord.q, t.coord.r)))).collect()
+    }
+
+    /// The weapons screen's rows, in the same order as `group_weapons`: what each mount is set to and what it would fire.
+    fn weapon_infos(s: &garage::Session) -> Vec<flat::WeaponInfo> {
+        let previews = pixbots_build::shots::previews(&s.editor.build, &s.flow);
+        let mut out = Vec::new();
+        for p in &s.editor.build.parts {
+            let mut n = 0;
+            for t in p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")) {
+                n += 1;
+                let rack = t.tile_type == "Missile Rack";
+                let pv = previews.iter().find(|v| v.slot == p.slot && v.coord == (t.coord.q, t.coord.r));
+                out.push(flat::WeaponInfo {
+                    label: format!("{} {} {}", flat::slot_label(p.slot), if rack { "MISSILES" } else { "MOUNT" }, n),
+                    info: pv.map_or("NO ENERGY: IT DOES NOT FIRE".to_string(), |v| format!("{:.0} DMG  {:.1} PER S", v.damage, v.rate)),
+                    pattern: (!rack).then_some(t.pattern),
+                    degrees: pv.map(|v| v.angle_degrees()),
+                    groups: t.groups,
+                });
+            }
+        }
+        out
+    }
+
+    /// A click on the weapons screen. `hit` is one of its own variants.
+    fn weapons_click(&mut self, hit: flat::Hit) {
+        if let flat::Hit::WeaponTab(t) = hit {
+            self.flat_weapons = Some(t);
+        } else if let Some(s) = self.session.as_mut() {
+            let tab = self.flat_weapons.unwrap_or(0);
+            if let Some(m) = garage::weapons_edit(s, tab, hit) {
+                s.message = Some((m, 0.0));
+            }
+        }
+        self.refresh_player_build();
+        self.flat_layout = None;
     }
 
     fn flat_release(&mut self) {
@@ -1569,8 +1617,15 @@ impl App {
             self.flat_layout = None;
             return;
         }
+        if a == garage::GarageAction::Weapons {
+            self.flat_weapons = if self.flat_weapons.is_some() { None } else { Some(0) };
+            self.flat_groups = false;
+            self.flat_layout = None;
+            return;
+        }
         if a == garage::GarageAction::Groups {
             self.flat_groups = !self.flat_groups;
+            self.flat_weapons = None;
             self.flat_layout = None;
             return;
         }
@@ -2483,7 +2538,8 @@ impl App {
                 (title, rows, note)
             });
             let groups = if self.flat_groups { Some(weapon_list.clone()) } else { None };
-            let ui = flat::Ui { popup: self.flat_popup, drag, codex: self.flat_codex, parts, groups };
+            let weapons = self.flat_weapons.map(|tab| flat::WeaponsUi { rows: Self::weapon_infos(s), tab });
+            let ui = flat::Ui { popup: self.flat_popup, drag, codex: self.flat_codex, parts, groups, weapons };
             self.flat_layout = Some(flat::build(s, self.world.haul(), size, cursor, &start, &ui));
         }
         // Garage inspector: with the plates laid flat, whatever the crosshair is over is raised and described.

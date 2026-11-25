@@ -1077,6 +1077,34 @@ impl Hud {
                     }
                 }
             }
+            if let Some(wv) = &fl.weapons {
+                // the weapons screen: pattern, aim and fire groups per weapon, or for a whole group at once
+                let [rx, ry, rw, rh] = fl.region;
+                let mut veil = Batch::new(w, h);
+                veil.rect(rx, ry, rw, rh);
+                self.flush(gl, &veil, [0.03, 0.04, 0.09, 0.95]);
+                let mut head = Batch::new(w, h);
+                head.text(rx + 30.0, ry + 22.0, 16.0, "WEAPONS", 1.5);
+                head.text(rx + 30.0, ry + 46.0, 10.0, "CLICK A GROUP TAB TO SET THE WHOLE GROUP   CLICK ANYWHERE ELSE TO CLOSE   Z UNDOES", 1.0);
+                self.flush(gl, &head, [1.0, 0.85, 0.3, 0.98]);
+                for b in wv.tabs.iter().chain(&wv.group_ctl) {
+                    button(self, b, 11.0);
+                }
+                for r in &wv.rows {
+                    let mut t = Batch::new(w, h);
+                    t.text(r.pos[0], r.pos[1], 12.0, &r.label, 1.0);
+                    self.flush(gl, &t, [0.82, 0.9, 1.0, 0.98]);
+                    let mut t = Batch::new(w, h);
+                    t.text(r.pos[0], r.pos[1] + 17.0, 9.0, &r.info, 1.0);
+                    self.flush(gl, &t, [0.55, 0.62, 0.78, 0.95]);
+                    for b in &r.btns {
+                        button(self, b, 10.0);
+                    }
+                }
+                let mut note = Batch::new(w, h);
+                note.text(rx + 30.0, ry + rh - 24.0, 10.0, &wv.note, 1.0);
+                self.flush(gl, &note, [0.6, 0.66, 0.8, 0.95]);
+            }
             if let Some(name) = &fl.drag {
                 let tw = Batch::text_width(name, 12.0);
                 let [cx, cy] = f.garage_cross.unwrap_or([0.0, 0.0]);
@@ -1087,7 +1115,7 @@ impl Hud {
                 t.text(cx + 24.0, cy + 20.0, 12.0, name, 1.0);
                 self.flush(gl, &t, [0.05, 0.05, 0.08, 1.0]);
             }
-            if let (Some(d), false) = (&fl.deploy, fl.codex || fl.parts.is_some() || fl.groups.is_some()) {
+            if let (Some(d), false) = (&fl.deploy, fl.codex || fl.parts.is_some() || fl.groups.is_some() || fl.weapons.is_some()) {
                 button(self, d, 14.0);
             }
         }
