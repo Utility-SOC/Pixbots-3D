@@ -50,7 +50,14 @@ pub fn template(name: &str, design: &Build, rarity_bonus: u8, packets: bool, wav
     let b = b.with_rarity_bonus(rarity_bonus); // spicy tiers: every enemy tile one rarity higher
     // from wave 10 (packet mode) the same design is routed again from scratch with a growing stock of amplifiers and reflectors
     let b = if packets { enemy_for_wave(&b, wave) } else { b };
-    finish(name, b, packets)
+    let (b, mut t) = finish(name, b, packets);
+    t.cloak = cloaks(name, wave);
+    (b, t)
+}
+
+/// Assassins carry a Cloak Generator from wave 8 (the user, 2026-11-25: enemies need true stealth): they close in unseen and show themselves to strike.
+pub fn cloaks(role: &str, wave: u32) -> bool {
+    role == "assassin" && wave >= 8
 }
 
 /// An enemy from a build that is already routed (the routing is the slow part and does not depend on rarity): its body, muzzles, mobility, AI and weapons.
@@ -73,6 +80,7 @@ pub fn finish(name: &str, b: Build, packets: bool) -> (Build, EnemyTemplate) {
         kit: b.parts.iter().flat_map(|p| p.tiles.iter()).map(|t| pixbots_sim::LootTile::new(&t.tile_type, t.rarity)).collect(),
         mounts,
         boss: false,
+        cloak: false,
     };
     (b, t)
 }
@@ -117,7 +125,9 @@ impl Roster {
     /// An enemy of role `base` (a template index) with the components `slots` raised `grade` rarities over Common, from the routed Common build: no routing.
     pub fn graded_template(&self, base: usize, slots: &[BodySlot], grade: u8) -> Option<(Build, EnemyTemplate)> {
         let routed = self.routed.get(base)?;
-        Some(finish(self.roles[base], graded(routed, slots, grade), self.packets))
+        let (b, mut t) = finish(self.roles[base], graded(routed, slots, grade), self.packets);
+        t.cloak = cloaks(self.roles[base], self.wave);
+        Some((b, t))
     }
 
     /// This roster with the variants a plan needs: for every bot of `plan` that has upgraded components in `wave`, a template of its role with those components
@@ -237,5 +247,10 @@ mod tests {
         u.dedup();
         assert_eq!(u.len(), 5, "no two roles look alike: {kits:?}");
         assert!(role_kit("unknown").is_bare());
+    }
+
+    #[test]
+    fn assassins_carry_a_cloak_from_wave_eight() {
+        assert!(!cloaks("assassin", 7) && cloaks("assassin", 8) && !cloaks("gunner", 30));
     }
 }
