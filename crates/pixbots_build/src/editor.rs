@@ -279,6 +279,19 @@ impl Editor {
         })
     }
 
+    /// Set the tile's element (or a Drone Bay's class) outright: any of `flow::element_count`.
+    pub fn set_element(&mut self, slot: BodySlot, hex: HexCoord, syn: u8) -> Result<u8, EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if flow::element_label(&t.tile_type).is_none() {
+                return Err(EditError::NoElement);
+            }
+            let to = syn % flow::element_count(&t.tile_type);
+            t.syn = Some(to);
+            Ok(to)
+        })
+    }
+
     /// Step a weapon mount's firing pattern (normal, shotgun, radial burst, beam, mortar). Only a Mythic mount may leave normal.
     pub fn cycle_pattern(&mut self, slot: BodySlot, hex: HexCoord) -> Result<u8, EditError> {
         self.edit(&[slot], |b| {

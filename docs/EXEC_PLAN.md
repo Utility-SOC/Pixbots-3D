@@ -250,6 +250,21 @@ Hit-stop (2 to 4 frames on big hits, never in benches), camera kick scaled by da
 ### P3.9 Outside playtests
 `docs/PLAYTEST_SCRIPT.md`: how to install, what to say (nothing), what to watch, the three questions afterwards, how to send the session log back. The user runs the sessions.
 
+### P3.10 Body kit tiers for every vendor
+**Why (the user, 2026-11-25):** each of the eight vendors gets **one kit per rarity** (Common, Uncommon, Rare, Legendary, Mythic: five kits) **plus champion kits** on top, so a kit says how far you are and what you paid or won.
+**Do:** look at `crates/pixbots_build/src/kit.rs` (`KitSet`, `SLOT_KEYS`: torso, arms, legs, head, pack, drone) and the vendors' colours in `scenery.rs`. Each rarity kit adds detail to the one below rather than replacing the look, so the vendor stays recognisable from Common to Mythic. Champion kits are a separate line above Mythic: **USER DECISION** before building them on what makes one (a boss kill, a league title in P4.4, a daily-run record, a wave milestone), how many a vendor has (one each, or several), and whether they are cosmetic only. Then: the kit data per vendor, rarity and champion as files under `config/kits/` (not code), the mesh generation reading them, the shop and garage showing the kit's rarity or champion mark on the part, a `--lineup kits` screenshot of all eight vendors at every rarity and with their champion kit.
+**Tests:** every vendor has all five rarity kits and a champion kit; an unknown rarity falls back to the one below; the lineup renders.
+**Accept:** the lineup screenshot; the user says the five rarities read as a progression and the champion kits read as a prize.
+
+### P3.11 Character and script tool (a creator for Frank, Major Tom, the reps, and the enemies' pilots later)
+**Why (the user, 2026-11-25):** "I need to be able to easily update the script/text/cinematic dialogue, but also the jumping/vibrating/etc. for the characters."
+**Do:** an in-game editor, opened with `--author` (or a key in a debug build), that works on the same files the game plays, so nothing is exported or imported:
+1. **Script editor:** pick a scene from `config/cutscenes/` or a beat from `config/story/beats.json`, see its steps as a list (enter, say, move, shot, wait, shake, flip, exit) with the text editable in place, reorder, add and delete steps, a **Play from here** button that runs the scene in the real renderer, and **Save** (pretty-printed JSON, a backup of the old file kept). Frank's lines (`config/frank_lines_a.json`, `b`) get the same treatment.
+2. **Character editor:** each character (Frank, Major Tom, each vendor's rep) has its motions as data: jump, bounce, shake and vibrate, sway, lean, enter and exit style, talk bob, with their numbers (height, speed, strength, rhythm) as sliders, and a preview that loops the motion on the character. Today the cutscene player has `shake` and `flip` only (`crates/pixbots_build/src/cutscene.rs`): add the motions as new step kinds (`jump`, `vibrate`, `bounce`, `sway`) and as per-character idle settings, keeping G's scenes playing unchanged.
+3. **A character sheet file** per character under `config/characters/` (name, colours, voice tag, motion settings, default idle) so a new character is a file, not code.
+**Tests:** a scene round-trips through the editor unchanged (load, save, load: equal); every new step kind parses and plays; a bad file is reported with its line, never fatal.
+**Accept:** the user edits one line of Frank's dialogue and one jump height without touching a code file, and sees both in the game.
+
 ## 5. Phase 4: depth and return visits (six to twelve months)
 
 - **P4.1 Cruel evolution (War Room stages C and D).** The user: "please invest in those, I want the AI to evolve in a possibly cruel way." Port the shape of G's `TacticGenome.gd`, `GenePool.gd`, `SquadTemplateMutator.gd`, `TemplateEvolution.gd`: squad templates carry a genome (role mix, tactic, ranges, burst timing, target priority); fitness = damage dealt to the player + survival time (it needs P2.1's KPIs to be non-zero, or it learns nothing); selection and mutation between waves; persisted in the War Room data. A **named nemesis**: a squad that survives and hurts the player gets a name, paint and a line when it returns (G's `RivalProfile.gd`, `WarRoomNames.gd`).
@@ -262,6 +277,7 @@ Hit-stop (2 to 4 frames on big hits, never in benches), camera kick scaled by da
 - **P4.8 Photo mode, paint washes, drybrush, decals.**
 - **P4.9 Gamepad** (`gilrs`) and a Steam Deck layout; every action bindable.
 - **P4.10 Enemies use fire groups** (today they fire group 1 only).
+- **P4.11 Modtools.** The user needs them (2026-11-25). The goal is that a modder (and the user) changes the game by changing files, with no Rust build. **Do:** (1) make a list of everything that is data already (builds, enemies, story beats, cutscenes, Frank's lines, terrain recipes) and everything that is still code (tile stats in `flow.rs`, weapon kinds, house rules, difficulty tables, the loot tables) and move the second list into `config/` files, one table per file, with the old numbers as the default so nothing changes; (2) a **mod folder** (`<data>/mods/<name>/`) with a `mod.json` (name, version, game version) that overlays `config/` file by file, load order in a list, a clear log of what each mod replaced; (3) `--validate-mods` that loads everything and prints every error with its file and line, so a broken mod never crashes the game; (4) the P3.10 kits and P3.11 character sheets are the first things a mod can add. Save files and the War Room's learned data stay separate from mods. **Tests:** an overlay replaces exactly the file it names; a broken mod is skipped with a message; with no mods the game and the bench hashes are unchanged.
 
 ## 6. Phase 5: toward release (year two)
 
@@ -278,6 +294,9 @@ Steam page (capsule art, five screenshots, a 60-second trailer captured with a s
 | P3.4 | Heartwood Biologics' signature tile. | Something regenerative: a tile that slowly regrows destroyed cubes nearby. |
 | P3.5 | The missile design. | Choose after P2.1's numbers. |
 | P3.6 | Heat or no heat. | Yes, but only after damage is tamed. |
+| P3.10 | What earns a champion kit, how many per vendor, cosmetic only? | One per vendor, earned by a boss kill or a league title, cosmetic only. |
+| P3.11 | Which character motions first? | Jump, bounce, vibrate, sway, then talk bob. |
+| P4.11 | Which tables move to data first? | Tile stats and weapon kinds, then house rules and difficulty. |
 
 ## 8. Hand-back format (every agent ends with this)
 
