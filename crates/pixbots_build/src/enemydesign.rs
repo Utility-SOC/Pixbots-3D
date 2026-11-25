@@ -62,6 +62,43 @@ pub fn design_for(role: &str, seed: u32) -> Option<Build> {
     Some(fill_build(&build, &stock, r.elem).build)
 }
 
+/// How tall a boss stands against the standard bot at `wave` (P3.2, the user 2026-11-25: at 150 a boss should *tower* over even a full-Mythic player).
+pub fn boss_scale(wave: u32) -> f32 {
+    (1.0 + wave as f32 / 25.0).min(7.0)
+}
+
+/// How much tougher a boss's armour is than a regular enemy's at `wave`.
+pub fn boss_hp(wave: u32) -> f32 {
+    4.0 + wave as f32 / 10.0
+}
+
+/// A boss design for `wave` (the user's answers 2026-11-25: more of everything, scaling past Mythic with enormous hex grids): every part at the wave's rarity
+/// tier (one step up per 25 waves, Mythic from wave 125) and then grown by hexes without limit of tier, so past Mythic a boss is only bigger: more room for
+/// amplifiers, more mounts, longer routes. Its parts are made by `maker` of the wave (one vendor after another) and it never drops its components.
+pub fn boss_for(wave: u32, seed: u32) -> Option<Build> {
+    let tier = (wave / 25).saturating_sub(1).min(4) as u8;
+    let maker = ((wave / 25) as usize + seed as usize) % crate::partgen::MAKER_NAMES.len();
+    let slots = [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Backpack];
+    let mut parts = Vec::new();
+    for (i, s) in slots.iter().enumerate() {
+        let part = generate(*s, tier, maker, seed.wrapping_mul(31).wrapping_add(i as u32 * 7 + 1))?;
+        let extra = if *s == BodySlot::Torso { 8 + wave as usize / 4 } else { 4 + wave as usize / 5 };
+        parts.push(crate::partgen::enlarge(&part, extra, maker, seed.wrapping_add(i as u32)));
+    }
+    for p in parts.iter_mut().filter(|p| p.slot != BodySlot::Torso) {
+        for t in p.tiles.iter_mut().filter(|t| t.tile_type == "Energy Intake") {
+            t.faces.clear();
+        }
+    }
+    if let Some(core) = parts.iter_mut().flat_map(|p| p.tiles.iter_mut()).find(|t| t.tile_type == "Core Reactor") {
+        core.faces = vec![0, 3, 5, 2, 1, 4];
+    }
+    let build = Build { name: format!("boss {wave}"), parts };
+    let w = wave as u32;
+    let stock = vec![StockItem::new("Weapon Mount", tier, 3 + w / 25), StockItem::new("Reflector", 0, 8 + w / 10), StockItem::new("Amplifier", tier, 4 + w / 10)];
+    Some(fill_build(&build, &stock, None).build)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,6 +133,23 @@ mod tests {
         let common = fired(&to_common(&b));
         let mythic = fired(&graded(&to_common(&b), &all, 4));
         assert!(mythic >= common && mythic >= 2, "Common fires {common}, Mythic {mythic}");
+    }
+
+    #[test]
+    fn a_boss_grows_with_the_wave_and_fires() {
+        let t0 = std::time::Instant::now();
+        let small = boss_for(25, 1).unwrap();
+        let big = boss_for(150, 1).unwrap();
+        let hexes = |b: &Build| b.parts.iter().map(|p| p.hexes.len()).sum::<usize>();
+        assert!(hexes(&big) > hexes(&small) + 40, "{} against {}", hexes(&big), hexes(&small));
+        assert!(boss_scale(150) > boss_scale(25) * 2.0 && boss_scale(1000) <= 7.0);
+        assert!(boss_hp(150) > boss_hp(25));
+        let chassis = crate::Chassis::standard();
+        for b in [&small, &big] {
+            let specs = crate::shots::mount_specs(b, &chassis, &simulate_build(b));
+            assert!(!specs.is_empty() && specs.iter().any(|m| m.damage > 0.0), "{} fires", b.name);
+        }
+        println!("boss designs took {:?}", t0.elapsed());
     }
 
     #[test]

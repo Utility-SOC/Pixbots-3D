@@ -85,6 +85,8 @@ pub struct EnemyTemplate {
     pub boss: bool,
     /// A Cloak Generator: the enemy cloaks in the open and strikes from hiding (see `World::step_enemy_cloaks`).
     pub cloak: bool,
+    /// How big this enemy stands against the standard bot (1.0 for all but bosses, which tower: `enemydesign::boss_scale`).
+    pub scale: f32,
 }
 
 #[derive(Clone, Debug)]
