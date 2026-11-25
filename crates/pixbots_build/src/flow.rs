@@ -559,13 +559,13 @@ pub fn trace_part(part: &Part, incoming: Vec<Packet>) -> Vec<Vec<TracePoint>> {
 pub fn simulate_build(build: &Build) -> BuildFlow {
     let mut out = BuildFlow::default();
     let mut pending: HashMap<BodySlot, Vec<Packet>> = HashMap::new();
-    let mut push_transfers = |pending: &mut HashMap<BodySlot, Vec<Packet>>, ts: Vec<(BodySlot, Packet)>| {
+    let push_transfers = |pending: &mut HashMap<BodySlot, Vec<Packet>>, ts: Vec<(BodySlot, Packet)>| {
         for (slot, p) in ts {
             pending.entry(slot).or_default().push(p);
         }
     };
     let mut flows: Vec<PartFlow> = Vec::new();
-    let mut take_flow = |flows: &mut Vec<PartFlow>, f: PartFlow| match flows.iter_mut().find(|x| x.slot == f.slot) {
+    let take_flow = |flows: &mut Vec<PartFlow>, f: PartFlow| match flows.iter_mut().find(|x| x.slot == f.slot) {
         Some(x) => add_flow(x, f),
         None => flows.push(f),
     };

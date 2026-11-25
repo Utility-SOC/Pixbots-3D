@@ -304,7 +304,7 @@ pub fn marpat(face: usize, i: usize, j: usize, seed: i32) -> V3 {
 // ------------------------------------------------------------------------------------------------------------------------------------------
 // The kits. Each is a function of the fitted bot; `mirror` runs a closure for the left (-1) and right (+1) side.
 
-fn mirror(mut f: impl FnMut(f32)) {
+pub(crate) fn mirror(mut f: impl FnMut(f32)) {
     f(-1.0);
     f(1.0);
 }
@@ -354,6 +354,8 @@ pub fn next_kit(current: Option<&str>) -> Option<&'static str> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct KitSet {
     pub slots: [Option<&'static str>; 8],
+    /// The rarity tier of the kits (0 plain to 4 Mythic, 5 champion: `kit_tier`), written `@N` after the kit text. Every kit of the set is at this tier.
+    pub tier: u8,
 }
 
 /// The short names the saved file and `--kit` use for each slot.
@@ -372,7 +374,7 @@ impl KitSet {
     /// Every slot in one maker's kit (an unknown id leaves the bot bare).
     pub fn all(id: &str) -> KitSet {
         let k = by_id(id).map(|k| k.id);
-        KitSet { slots: [k; 8] }
+        KitSet { slots: [k; 8], tier: 0 }
     }
 
     pub fn is_bare(&self) -> bool {
@@ -381,7 +383,16 @@ impl KitSet {
 
     /// `heartwood` (every slot), or `torso=aegis,head=velocity,arms=prime` (named slots; `arms` and `legs` mean both; unknown names and kits are ignored).
     pub fn parse(text: &str) -> KitSet {
-        let text = text.trim();
+        let (text, tier) = match text.trim().rsplit_once('@') {
+            Some((t, n)) => (t.trim(), n.trim().parse::<u8>().unwrap_or(0).min(crate::kit_tier::CHAMPION)),
+            None => (text.trim(), 0),
+        };
+        let mut set = KitSet::parse_plain(text);
+        set.tier = tier;
+        set
+    }
+
+    fn parse_plain(text: &str) -> KitSet {
         if !text.contains('=') {
             return KitSet::all(text);
         }
@@ -409,10 +420,11 @@ impl KitSet {
         if self.is_bare() {
             return String::new();
         }
+        let tier = if self.tier > 0 { format!("@{}", self.tier) } else { String::new() };
         if self.slots.iter().all(|s| *s == self.slots[0]) {
-            return self.slots[0].unwrap_or("").to_string();
+            return format!("{}{tier}", self.slots[0].unwrap_or(""));
         }
-        SLOT_KEYS.iter().zip(&self.slots).filter_map(|(k, s)| s.map(|id| format!("{k}={id}"))).collect::<Vec<_>>().join(",")
+        format!("{}{tier}", SLOT_KEYS.iter().zip(&self.slots).filter_map(|(k, s)| s.map(|id| format!("{k}={id}"))).collect::<Vec<_>>().join(","))
     }
 
     /// Step one slot (`Some(i)`, the slot index) or every slot together (`None`, following the torso) to the next kit: none, then each maker, then none.
@@ -432,8 +444,9 @@ impl KitSet {
             return "NO KIT".to_string();
         }
         let name = |id: &str| by_id(id).map_or(id.to_string(), |k| k.maker.split_whitespace().next().unwrap_or("").to_uppercase());
+        let tier = if self.tier > 0 { format!(" {}", crate::kit_tier::TIER_NAMES[self.tier.min(crate::kit_tier::CHAMPION) as usize]) } else { String::new() };
         if self.slots.iter().all(|s| *s == self.slots[0]) {
-            return self.slots[0].map_or("NO KIT".to_string(), name);
+            return format!("{}{tier}", self.slots[0].map_or("NO KIT".to_string(), name));
         }
         let label = ["TORSO", "L ARM", "R ARM", "L LEG", "R LEG", "HEAD", "PACK", "DRONE"];
         label.iter().zip(&self.slots).filter_map(|(l, s)| s.map(|id| format!("{l} {}", name(id)))).collect::<Vec<_>>().join(", ")
@@ -453,6 +466,26 @@ pub fn apply_set(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx) {
         for m in parts.iter_mut() {
             if set.slots[m.slot as usize - 1] == Some(*id) {
                 m.verts.extend_from_slice(p.of(m.slot));
+            }
+        }
+    }
+}
+
+/// Append the tier's extra pieces (`kit_tier`) after the kits themselves. Done after the shrink-wrap so a halo or a fin may stand clear of the cubes.
+pub fn apply_tiers(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx) {
+    if set.tier == 0 {
+        return;
+    }
+    let mut done: Vec<&'static str> = Vec::new();
+    for id in set.slots.iter().flatten() {
+        if done.contains(id) {
+            continue;
+        }
+        done.push(id);
+        let extra = crate::kit_tier::tier_pieces(id, set.tier, ctx);
+        for m in parts.iter_mut() {
+            if set.slots[m.slot as usize - 1] == Some(*id) {
+                m.verts.extend_from_slice(extra.of(m.slot));
             }
         }
     }
@@ -1261,5 +1294,29 @@ mod tests {
         let mut w = vec![Vertex { pos: [9.0, 9.0, 9.0], normal: [0.0; 3], color: [1.0; 3] }];
         conform_to_cells(&mut w, 0, &HashSet::new(), 0, 2.1);
         assert_eq!(w[0].pos, [9.0, 9.0, 9.0]);
+    }
+
+    #[test]
+    fn a_kit_tier_is_written_after_an_at_sign_and_round_trips() {
+        let s = KitSet::parse("aegis@3");
+        assert_eq!((s.tier, s.slots[0]), (3, Some("aegis")));
+        assert_eq!(s.encode(), "aegis@3");
+        assert_eq!(KitSet::parse(&s.encode()), s);
+        assert_eq!(s.describe(), "AEGIS LEGENDARY");
+        let m = KitSet::parse("torso=prime,head=shadow@5");
+        assert_eq!(m.tier, 5);
+        assert_eq!(KitSet::parse(&m.encode()), m);
+        assert_eq!(KitSet::parse("aegis").tier, 0, "no tier is the plain kit");
+        assert_eq!(KitSet::parse("aegis@99").tier, 5, "past the champion kit is the champion kit");
+        let c = ctx();
+        let mut plain: Vec<PartMesh> = vec![PartMesh { slot: BodySlot::Torso, verts: Vec::new(), joints: None }];
+        let mut tiered = plain.clone();
+        for (set, parts) in [("aegis", &mut plain), ("aegis@4", &mut tiered)] {
+            let set = KitSet::parse(set);
+            apply_set(parts, &set, &c);
+            apply_tiers(parts, &set, &c);
+        }
+        assert!(tiered[0].verts.len() > plain[0].verts.len(), "a Mythic kit is the plain kit and more");
+        assert_eq!(&tiered[0].verts[..plain[0].verts.len()], &plain[0].verts[..], "it adds to the kit, it does not replace it");
     }
 }
