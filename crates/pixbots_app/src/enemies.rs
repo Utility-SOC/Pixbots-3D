@@ -92,6 +92,13 @@ pub fn finish(name: &str, b: Build, packets: bool) -> (Build, EnemyTemplate) {
     (b, t)
 }
 
+/// A named character's look: the kit set (with its tier) and the three paint channels (main, limbs, trim).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Look {
+    pub kit: KitSet,
+    pub scheme: [[f32; 3]; 3],
+}
+
 /// The roster the sim and the renderer use: the five base templates first (indices 0 to 4: the War Room plans with these), then this wave's graded variants.
 #[derive(Clone, Default)]
 pub struct Roster {
@@ -103,6 +110,8 @@ pub struct Roster {
     /// Per template: the role name (for the kit), and the base template it is a variant of (itself for a base one).
     pub roles: Vec<&'static str>,
     pub base_of: Vec<u16>,
+    /// Per template: a named character's own look (body kit and its tier, and a paint scheme of three colours), if it has one (P3.12): else the role's kit.
+    pub looks: Vec<Option<Look>>,
     pub base_len: usize,
     rarity_bonus: u8,
     packets: bool,
@@ -129,6 +138,11 @@ impl Roster {
         r
     }
 
+    /// The look of template `k` (None: the role's kit, unpainted).
+    pub fn look_of(&self, k: usize) -> Option<&Look> {
+        self.looks.get(k).and_then(|l| l.as_ref())
+    }
+
     /// An enemy of role `base` (a template index) with the components `slots` raised `grade` rarities over Common, from the routed Common build: no routing.
     pub fn graded_template(&self, base: usize, slots: &[BodySlot], grade: u8) -> Option<(Build, EnemyTemplate)> {
         let routed = self.routed.get(base)?;
@@ -140,7 +154,7 @@ impl Roster {
     /// This roster with the variants a plan needs: for every bot of `plan` that has upgraded components in `wave`, a template of its role with those components
     /// raised, and the plan's squads told which template each bot is (`per_bot`). Bots with none keep their role's base template.
     pub fn with_variants(&self, wave: u32, plan: &mut WavePlan) -> Roster {
-        let mut r = Roster { designs: self.designs.clone(), routed: self.routed.clone(), builds: self.builds[..self.base_len].to_vec(), templates: self.templates[..self.base_len].to_vec(), roles: self.roles[..self.base_len].to_vec(), base_of: self.base_of[..self.base_len].to_vec(), ..self.clone() };
+        let mut r = Roster { designs: self.designs.clone(), routed: self.routed.clone(), builds: self.builds[..self.base_len].to_vec(), templates: self.templates[..self.base_len].to_vec(), roles: self.roles[..self.base_len].to_vec(), base_of: self.base_of[..self.base_len].to_vec(), looks: Vec::new(), ..self.clone() };
         let bots: usize = plan.squads.iter().map(|s| s.count.max(1) as usize).sum();
         let ups = wave_upgrades(wave, bots);
         let grade = upgrade_grade(wave);
