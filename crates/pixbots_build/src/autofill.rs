@@ -390,7 +390,7 @@ fn lay(part: &Part, stock: &[StockItem], route: &Route, infusers: usize, amp_cap
     if rs.len() < route.turns.len() {
         return None;
     }
-    for (((at, rot), r)) in route.turns.iter().zip(rs) {
+    for ((at, rot), r) in route.turns.iter().zip(rs) {
         put(&mut p, "Reflector", r, *at, *rot, None, &mut placed);
     }
     if route.new_mount {

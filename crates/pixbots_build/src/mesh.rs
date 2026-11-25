@@ -694,7 +694,7 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
             }
         }
         // Shape extras: shoulder armour and head ornaments. Accent cubes, each face-connected to the part it decorates.
-        let mut add = |placed: &mut Vec<Vec<(HexCoord, Cell)>>, occupied: &mut HashSet<Cell>, tag: HexCoord, c: Cell| {
+        let add = |placed: &mut Vec<Vec<(HexCoord, Cell)>>, occupied: &mut HashSet<Cell>, tag: HexCoord, c: Cell| {
             if occupied.insert(c) {
                 placed[i].push((tag, c));
             }
@@ -1022,6 +1022,7 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                     crate::kit::conform_to_cells(&mut m.verts, start, &cells, ymin, KIT_REACH);
                 }
             }
+            crate::kit::apply_tiers(&mut out, &style.kits, &ctx);
         }
     }
     out

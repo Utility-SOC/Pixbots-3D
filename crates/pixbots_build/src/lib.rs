@@ -15,6 +15,7 @@ pub mod enemygen;
 pub mod flow;
 pub mod form;
 pub mod kit;
+pub mod kit_tier;
 pub mod library;
 pub mod paint;
 pub mod partgen;
