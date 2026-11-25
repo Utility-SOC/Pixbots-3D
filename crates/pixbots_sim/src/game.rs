@@ -260,6 +260,8 @@ pub struct GameView {
     pub cloak: Option<(bool, u32, u32)>,
     /// A boss template's enemy is alive (the music changes; cosmetic, not hashed).
     pub boss_alive: bool,
+    /// A boss is telling its next move: (`boss::Move` index, share of the tell done 0 to 100). Cosmetic.
+    pub boss_tell: Option<(u8, u8)>,
     /// The drones' standing order (0 follow, 1 guard, 2 attack), when there are drones.
     pub orders: Option<u8>,
     /// Continuous waves: ticks until the next wave starts by itself (Some only while it is counting down; None when waves wait for Enter).
