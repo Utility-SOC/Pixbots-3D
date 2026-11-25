@@ -20,7 +20,7 @@ pub fn role_of(id: &str) -> &'static str {
 }
 
 /// The Grand five's own fighting styles (the user, 2026-11-25), laid over their role's design: Dan the barbarian ("brute+": a wall that wades in), Hrothgar the
-/// wizard (every element, and fireballs), Evan the rogue (stealthy: quick, close, hard to hit, a few quick bursts), Frank the wildcard (an all-rounder: the middle of
+/// wizard (every element, and fireballs), Evan the rogue (stealthy: quick, close, a few quick bursts, and a Cloak Generator), Frank the wildcard (an all-rounder: the middle of
 /// everything) and Joe the ranger (the ranger role as it is).
 pub fn archetype_of(id: &str) -> Option<&'static str> {
     match id {
@@ -92,6 +92,7 @@ fn apply_archetype(arch: &str, t: &mut EnemyTemplate) {
         }
         // rogue: quick, circling close, an accurate short burst then gone
         "rogue" => {
+            t.cloak = true;
             t.mobility.speed *= 1.3;
             t.mobility.accel *= 1.3;
             t.ai = pixbots_sim::AiParams { preferred_range: 35.0, strafe: 1.0, aim_noise: 0.015, burst_on: 18, burst_off: 45 };
