@@ -752,6 +752,8 @@ struct App {
     snd_dead: Vec<bool>,
     /// The phase last frame, for the wave start and wave cleared stings.
     snd_phase: Option<pixbots_sim::Phase>,
+    /// The boss move being told last frame (a toast and a sound when a new tell begins).
+    boss_told: Option<u8>,
     snd_charged: bool,
     subtitle: Option<(String, f32)>,
     plan_armed: bool,
@@ -1203,6 +1205,7 @@ impl App {
             audio,
             snd_dead: Vec::new(),
             snd_phase: None,
+            boss_told: None,
             snd_charged: false,
             subtitle: None,
             plan_armed: false,
@@ -1283,6 +1286,14 @@ impl App {
             }
         }
         self.snd_phase = Some(phase);
+        let tell = snap.game.boss_tell.map(|t| t.0);
+        if tell.is_some() && self.boss_told.is_none() {
+            if let Some(m) = tell.and_then(pixbots_sim::boss::Move::from_index) {
+                self.toasts.push((format!("BOSS: {}", m.name()), 1, 0.0));
+                self.audio.sfx(pixbots_audio::sfx::Sfx::Charge, 3.0, None);
+            }
+        }
+        self.boss_told = tell;
         let full = me.charge >= 1.0;
         if full && !self.snd_charged {
             self.audio.sfx(Sfx::Charge, 0.0, None);
