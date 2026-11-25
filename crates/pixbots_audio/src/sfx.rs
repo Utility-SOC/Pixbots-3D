@@ -28,9 +28,14 @@ pub enum Sfx {
     Pickup,
     MineBlip,
     Charge,
+    /// A wave begins (two rising notes) and ends (three, resolving): the table's own stings.
+    WaveStart,
+    WaveClear,
+    /// A quiet tick for a button.
+    Click,
 }
 
-pub const ALL: [Sfx; 20] = [
+pub const ALL: [Sfx; 23] = [
     Sfx::Kinetic,
     Sfx::Pierce,
     Sfx::Fire,
@@ -51,6 +56,9 @@ pub const ALL: [Sfx; 20] = [
     Sfx::Pickup,
     Sfx::MineBlip,
     Sfx::Charge,
+    Sfx::WaveStart,
+    Sfx::WaveClear,
+    Sfx::Click,
 ];
 
 impl Sfx {
@@ -80,6 +88,9 @@ impl Sfx {
             Sfx::Pickup => "pickup",
             Sfx::MineBlip => "mine_blip",
             Sfx::Charge => "charge",
+            Sfx::WaveStart => "wave_start",
+            Sfx::WaveClear => "wave_clear",
+            Sfx::Click => "click",
         }
     }
 
@@ -114,6 +125,8 @@ impl Sfx {
             Sfx::DeathBoss => 0.5,
             Sfx::MineBlip => 0.12,
             Sfx::Charge => 0.2,
+            Sfx::WaveStart | Sfx::WaveClear => 1.0,
+            Sfx::Click => 0.03,
         }
     }
 
@@ -127,6 +140,8 @@ impl Sfx {
             Sfx::Pickup => -6.0,
             Sfx::Hit => -10.0,
             Sfx::MineBlip => -12.0,
+            Sfx::Click => -14.0,
+            Sfx::WaveStart | Sfx::WaveClear => -8.0,
             _ => -7.0,
         }
     }
@@ -333,6 +348,21 @@ impl Synth {
         b
     }
 
+    fn wave_start(&mut self) -> Vec<f32> {
+        let mut b = buf(0.6);
+        partial(&mut b, 392.0, 0.5, 0.18, 0.0);
+        partial(&mut b, 587.0, 0.5, 0.3, 0.16);
+        b
+    }
+
+    fn wave_clear(&mut self) -> Vec<f32> {
+        let mut b = buf(0.9);
+        partial(&mut b, 523.0, 0.5, 0.18, 0.0);
+        partial(&mut b, 659.0, 0.5, 0.18, 0.14);
+        partial(&mut b, 784.0, 0.55, 0.4, 0.28);
+        b
+    }
+
     fn charge(&mut self) -> Vec<f32> {
         let mut b = buf(0.35);
         sweep(&mut b, 200.0, 900.0, 0.5, 0.02, 0.4, 0.0);
@@ -364,6 +394,9 @@ pub fn render(id: Sfx) -> Vec<f32> {
         Sfx::Pickup => s.pickup(),
         Sfx::MineBlip => s.tone_burst(1000.0, 0.05, 0.4),
         Sfx::Charge => s.charge(),
+        Sfx::WaveStart => s.wave_start(),
+        Sfx::WaveClear => s.wave_clear(),
+        Sfx::Click => s.tone_burst(1800.0, 0.02, 0.35),
     };
     finish(b)
 }
