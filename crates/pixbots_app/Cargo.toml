@@ -10,6 +10,7 @@ path = "src/main.rs"
 [dependencies]
 pixbots_sim = { path = "../pixbots_sim" }
 pixbots_director = { path = "../pixbots_director" }
+pixbots_tournament = { path = "../pixbots_tournament" }
 pixbots_build = { path = "../pixbots_build" }
 pixbots3d_core = { path = "../pixbots3d_core" }
 pixbots_audio = { path = "../pixbots_audio" }

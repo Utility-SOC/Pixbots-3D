@@ -43,7 +43,6 @@ pub fn design(name: &str) -> Option<Build> {
 /// One enemy: its design as it appears in `wave` with the components `upgraded` raised `grade` rarities over Common (`None`: the design as authored, untouched),
 /// routed with the wave's stock, with its body, muzzles, mobility, AI and weapons. `rarity_bonus` is the difficulty's (every tile higher still).
 pub fn template(name: &str, design: &Build, rarity_bonus: u8, packets: bool, wave: u32, grading: Option<(&[BodySlot], u8)>) -> (Build, EnemyTemplate) {
-    let chassis = pixbots_build::Chassis::standard();
     let b = match grading {
         Some((slots, grade)) => graded(&to_common(design), slots, grade),
         None => design.clone(),
@@ -51,6 +50,12 @@ pub fn template(name: &str, design: &Build, rarity_bonus: u8, packets: bool, wav
     let b = b.with_rarity_bonus(rarity_bonus); // spicy tiers: every enemy tile one rarity higher
     // from wave 10 (packet mode) the same design is routed again from scratch with a growing stock of amplifiers and reflectors
     let b = if packets { enemy_for_wave(&b, wave) } else { b };
+    finish(name, b, packets)
+}
+
+/// An enemy from a build that is already routed (the routing is the slow part and does not depend on rarity): its body, muzzles, mobility, AI and weapons.
+pub fn finish(name: &str, b: Build, packets: bool) -> (Build, EnemyTemplate) {
+    let chassis = pixbots_build::Chassis::standard();
     let mass = pixbots_build::bot_mass(&b, &chassis) as f32;
     let torso = b.part(BodySlot::Torso);
     let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
@@ -76,6 +81,8 @@ pub fn template(name: &str, design: &Build, rarity_bonus: u8, packets: bool, wav
 #[derive(Clone, Default)]
 pub struct Roster {
     pub designs: Vec<(&'static str, Build)>,
+    /// Each design as Common and routed for the wave's band (done once: it is the slow part): graded variants are made from these.
+    pub routed: Vec<Build>,
     pub builds: Vec<Build>,
     pub templates: Vec<EnemyTemplate>,
     /// Per template: the role name (for the kit), and the base template it is a variant of (itself for a base one).
@@ -94,6 +101,8 @@ impl Roster {
         for name in NAMES {
             let Some(d) = design(name) else { continue };
             let (b, t) = template(name, &d, rarity_bonus, packets, wave, if graded { Some((&[], 0)) } else { None });
+            // (the Common routed build is `b` itself when graded)
+            r.routed.push(b.clone());
             println!("[enemy] {name}: {} muzzle(s), {} packet mount(s), full damage {:.0} per volley{}", t.muzzles.len(), t.mounts.len(), t.mounts.iter().map(|m| m.damage).sum::<f32>(), if graded { ", all components Common" } else { "" });
             r.base_of.push(r.templates.len() as u16);
             r.roles.push(name);
@@ -105,10 +114,16 @@ impl Roster {
         r
     }
 
+    /// An enemy of role `base` (a template index) with the components `slots` raised `grade` rarities over Common, from the routed Common build: no routing.
+    pub fn graded_template(&self, base: usize, slots: &[BodySlot], grade: u8) -> Option<(Build, EnemyTemplate)> {
+        let routed = self.routed.get(base)?;
+        Some(finish(self.roles[base], graded(routed, slots, grade), self.packets))
+    }
+
     /// This roster with the variants a plan needs: for every bot of `plan` that has upgraded components in `wave`, a template of its role with those components
     /// raised, and the plan's squads told which template each bot is (`per_bot`). Bots with none keep their role's base template.
     pub fn with_variants(&self, wave: u32, plan: &mut WavePlan) -> Roster {
-        let mut r = Roster { designs: self.designs.clone(), builds: self.builds[..self.base_len].to_vec(), templates: self.templates[..self.base_len].to_vec(), roles: self.roles[..self.base_len].to_vec(), base_of: self.base_of[..self.base_len].to_vec(), ..self.clone() };
+        let mut r = Roster { designs: self.designs.clone(), routed: self.routed.clone(), builds: self.builds[..self.base_len].to_vec(), templates: self.templates[..self.base_len].to_vec(), roles: self.roles[..self.base_len].to_vec(), base_of: self.base_of[..self.base_len].to_vec(), ..self.clone() };
         let bots: usize = plan.squads.iter().map(|s| s.count.max(1) as usize).sum();
         let ups = wave_upgrades(wave, bots);
         let grade = upgrade_grade(wave);
@@ -125,8 +140,8 @@ impl Roster {
                 } else {
                     let mask = slots.iter().fold(0u8, |m, s| m | 1 << (*s as u8 - 1));
                     *made.entry((base as u16, mask)).or_insert_with(|| {
-                        let (name, design) = &self.designs[base];
-                        let (b, t) = template(name, design, self.rarity_bonus, self.packets, self.wave.max(wave), Some((slots, grade)));
+                        let (name, _) = &self.designs[base];
+                        let (b, t) = finish(name, graded(&self.routed[base], slots, grade), self.packets);
                         r.builds.push(b);
                         r.templates.push(t);
                         r.roles.push(name);
@@ -195,6 +210,22 @@ mod tests {
         assert_eq!(p.squads[0].per_bot.iter().filter(|k| **k == 0).count(), 1, "one bot stays the plain template");
         assert_eq!(r.templates.len(), 6);
         assert_eq!(&r.builds[..5], &base.builds[..], "the base roster is kept as it was");
+    }
+
+
+    #[test]
+    fn grading_a_late_wave_does_not_stall_the_game() {
+        in_repo();
+        let t0 = std::time::Instant::now();
+        let base = Roster::load(0, true, 60, true); // the routing, once per band
+        let load_ms = t0.elapsed().as_millis();
+        let mut p = plan(&[(0, 3), (1, 3), (2, 2), (3, 2)]);
+        let t1 = std::time::Instant::now();
+        let r = base.with_variants(60, &mut p);
+        let variant_ms = t1.elapsed().as_millis();
+        eprintln!("GRADETIME load {load_ms} ms, {} variants in {variant_ms} ms", r.templates.len() - r.base_len);
+        assert!(r.templates.len() > r.base_len, "late waves have variants");
+        assert!(variant_ms < 600, "making a wave's variants must be quick (no routing): {variant_ms} ms");
     }
 
     #[test]
