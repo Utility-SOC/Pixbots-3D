@@ -258,6 +258,8 @@ pub struct GameView {
     pub shield: Option<(u32, u32)>,
     /// The cloak, if any: (on, charge in milliseconds, full charge in milliseconds).
     pub cloak: Option<(bool, u32, u32)>,
+    /// A boss template's enemy is alive (the music changes; cosmetic, not hashed).
+    pub boss_alive: bool,
     /// The drones' standing order (0 follow, 1 guard, 2 attack), when there are drones.
     pub orders: Option<u8>,
     /// Continuous waves: ticks until the next wave starts by itself (Some only while it is counting down; None when waves wait for Enter).
