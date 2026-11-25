@@ -53,6 +53,10 @@ pub struct ShotPreview {
     pub charge: u16,
     /// Its fire groups, a bit each.
     pub groups: u8,
+    /// A Missile Rack, and its warhead mode (0 seeking, 1 area). `seek` is what the sim is told.
+    pub rack: bool,
+    pub mode: u8,
+    pub seek: bool,
 }
 
 impl ShotPreview {
@@ -68,6 +72,9 @@ pub const CHARGE_LADDER: [u16; 6] = [1, 2, 4, 8, 16, 64];
 /// A banked blast hits a little harder than the same energy fired a volley at a time (G: x1.15).
 pub const BANKED_BONUS: f64 = 1.15;
 
+/// The most a Missile Rack can pack into one volley by itself.
+pub const RACK_CHARGE_CAP: u16 = 16;
+
 /// The highest charge an Accumulator of this rarity lets the mounts beside it reach: Common 2, Uncommon 4, Rare 8, Legendary 16, Mythic 64.
 pub fn accumulator_cap(rarity: u8) -> u16 {
     [2, 4, 8, 16, 64][rarity.min(4) as usize]
@@ -75,7 +82,8 @@ pub fn accumulator_cap(rarity: u8) -> u16 {
 
 /// The highest charge this mount can reach: its best neighbouring Accumulator decides (a Mythic mount keeps an accumulator of its own).
 pub fn charge_cap(part: &crate::model::Part, mount: &crate::model::Tile) -> u16 {
-    let own = if mount.rarity >= 4 { 64 } else { 1 };
+    // a Missile Rack overcharges by itself, up to 16x, with no Accumulator (2026-11-25)
+    let own = if mount.tile_type == "Missile Rack" { RACK_CHARGE_CAP } else if mount.rarity >= 4 { 64 } else { 1 };
     let beside = (0..6)
         .map(|d| mount.coord.neighbor(d))
         .filter_map(|c| part.tiles.iter().find(|t| t.coord == c && t.tile_type == "Accumulator"))
@@ -172,10 +180,18 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     let single = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * DAMAGE_PER_ENERGY).min(MAX_SHOT_DAMAGE);
     // a charged mount banks `charge` volleys and fires them as one bigger blast, that much less often
     let charge = effective_charge(part, tile);
-    let (damage, interval) = if charge > 1 { ((single * charge as f64 * BANKED_BONUS).min(MAX_SHOT_DAMAGE), mount_interval(single) * charge as f64) } else { (single, mount_interval(single)) };
+    let rack = tile.tile_type == "Missile Rack";
+    // a rack packs exactly N times the damage into a volley N times as slow; a mount's banked blast gets a little extra
+    let bonus = if rack { 1.0 } else { BANKED_BONUS };
+    let (damage, interval) = if charge > 1 { ((single * charge as f64 * bonus).min(MAX_SHOT_DAMAGE), mount_interval(single) * charge as f64) } else { (single, mount_interval(single)) };
+    let mut kind = if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) };
+    // an AREA rack throws a shell that goes off in a blast whatever it is made of; a SEEKING one keeps its own kind and steers
+    if rack && tile.mode == 1 && kind == WeaponKind::Kinetic {
+        kind = WeaponKind::Explosive;
+    }
     let angle = entry_angle(o.part, o.entry_dir) + tile.aim as f32 * std::f32::consts::FRAC_PI_3;
     Some((
-        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) }, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, angle, charge, groups: tile.groups.max(1) },
+        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, angle, charge, groups: tile.groups.max(1), rack, mode: tile.mode, seek: rack && tile.mode == 0 },
         angle,
     ))
 }
@@ -192,7 +208,7 @@ pub fn mount_specs(build: &Build, chassis: &Chassis, flow: &BuildFlow) -> Vec<Mo
     for mm in weapon_muzzles(build, chassis) {
         let Some(o) = flow.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == mm.slot && o.coord == mm.coord) else { continue };
         let Some((p, angle)) = preview_for(build, o) else { continue };
-        out.push(MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups });
+        out.push(MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups, seek: p.seek });
     }
     out
 }
@@ -467,6 +483,71 @@ mod charge_tests {
 
     fn the_mount(b: &Build) -> ShotPreview {
         previews(b, &flow::simulate_build(b)).into_iter().find(|p| p.tile == "Weapon Mount").unwrap()
+    }
+
+    fn rack_rig(mode: u8, charge: u16) -> Build {
+        let mut rack = at("Missile Rack", 1, 2);
+        rack.mode = mode;
+        rack.charge = charge;
+        Build { name: "r".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![at("Core Reactor", 0, 0), rack] }] }
+    }
+
+    fn the_rack(b: &Build) -> ShotPreview {
+        previews(b, &flow::simulate_build(b)).into_iter().find(|p| p.tile == "Missile Rack").unwrap()
+    }
+
+    #[test]
+    fn a_missile_rack_overcharges_by_itself_up_to_16x_and_a_plain_mount_still_needs_an_accumulator() {
+        let b = rack_rig(0, 1);
+        let p = &b.parts[0];
+        let rack = p.tiles.iter().find(|t| t.tile_type == "Missile Rack").unwrap();
+        assert_eq!(charge_options(p, rack), vec![1, 2, 4, 8, 16], "no Accumulator beside it, and no 64 either");
+        let m = rig(None, 0);
+        let pm = &m.parts[0];
+        assert_eq!(charge_options(pm, pm.tiles.iter().find(|t| t.tile_type == "Weapon Mount").unwrap()), vec![1]);
+        // asking for more than 16 holds at 16
+        let wild = rack_rig(0, 64);
+        assert_eq!(the_rack(&wild).charge, 16);
+    }
+
+    #[test]
+    fn an_overcharged_rack_packs_exactly_n_times_the_damage_into_a_volley_n_times_as_slow() {
+        let one = the_rack(&rack_rig(0, 1));
+        for n in [2u16, 4, 8, 16] {
+            let p = the_rack(&rack_rig(0, n));
+            assert_eq!(p.charge, n);
+            assert!((p.damage / one.damage - n as f32).abs() < 0.01, "x{n}: {} vs {}", p.damage, one.damage);
+            assert!((one.rate / p.rate - n as f32).abs() < 0.01, "x{n} fires {n} times less often");
+        }
+    }
+
+    #[test]
+    fn a_rack_is_seeking_or_area_and_the_choice_reaches_the_sim_and_the_save() {
+        use crate::editor::Editor;
+        let chassis = Chassis::standard();
+        let seeking = rack_rig(0, 1);
+        let area = rack_rig(1, 1);
+        let spec = |b: &Build| mount_specs(b, &chassis, &flow::simulate_build(b));
+        let (s, a) = (spec(&seeking), spec(&area));
+        assert_eq!((s.len(), a.len()), (1, 1), "the rack fires");
+        assert!(s[0].seek && !a[0].seek, "only a SEEKING rack steers");
+        assert_eq!(s[0].kind, WeaponKind::Kinetic, "seeking keeps the shot's own kind");
+        assert_eq!(a[0].kind, WeaponKind::Explosive, "an area rack throws a shell that goes off in a blast");
+        assert!((s[0].damage - a[0].damage).abs() < 1e-3, "the same damage budget either way");
+        // a plain mount is never seeking
+        let m = rig(None, 0);
+        assert!(!mount_specs(&m, &chassis, &flow::simulate_build(&m))[0].seek);
+        // set_mode and set_charge, and both survive a save
+        let mut e = Editor::new(seeking);
+        let h = HexCoord::new(2, 0);
+        assert_eq!(e.set_mode(BodySlot::Torso, h, 1), Ok(1));
+        assert_eq!(e.set_charge(BodySlot::Torso, h, 8), Ok(8));
+        assert_eq!(e.set_charge(BodySlot::Torso, h, 5), Ok(4), "an unlisted value rounds down to a step it may take");
+        e.set_charge(BodySlot::Torso, h, 8).unwrap();
+        let back = crate::load::parse_build(&crate::save::to_json(&e.build)).unwrap();
+        let t = back.parts[0].tiles.iter().find(|t| t.tile_type == "Missile Rack").unwrap();
+        assert_eq!((t.mode, t.charge), (1, 8));
+        assert!(e.set_mode(BodySlot::Torso, HexCoord::new(0, 0), 1).is_err(), "a reactor has no mode");
     }
 
     #[test]
