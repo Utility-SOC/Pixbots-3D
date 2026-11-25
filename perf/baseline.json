@@ -7,5 +7,9 @@
   "sim_bench_wave": {
     "tick_mean_ms": 0.02618,
     "state_hash": "337ea9b33d8f7483"
+  },
+  "sim_bench_game": {
+    "tick_mean_ms": 0.0293,
+    "state_hash": "5d9c355d48151e10"
   }
 }
