@@ -12,10 +12,93 @@ use pixbots_tournament::{award_for, info, roster_for, Award, Fill, Prize, Round,
 pub fn role_of(id: &str) -> &'static str {
     match id {
         "luna" | "zane" | "jin" | "rex" | "silas" | "influencer" | "evan" => "assassin",
-        "arthur" | "sammy" | "grog" | "cosplayer" | "tiny_kid" | "dan" => "gunner",
+        "arthur" | "sammy" | "grog" | "cosplayer" | "tiny_kid" => "gunner",
         "declan" | "rudy" | "professor_p" | "band_kid" | "hrothgar" => "pyro",
         "leo" | "beatrice" | "maya" | "joe" => "ranger",
-        _ => "warden", // vance, chloe, coach, hall monitor, frank
+        _ => "warden", // vance, chloe, coach, hall monitor, dan, frank
+    }
+}
+
+/// The Grand five's own fighting styles (the user, 2026-11-25), laid over their role's design: Dan the barbarian ("brute+": a wall that wades in), Hrothgar the
+/// wizard (every element, and fireballs), Evan the rogue (stealthy: quick, close, hard to hit, a few quick bursts), Frank the wildcard (an all-rounder: the middle of
+/// everything) and Joe the ranger (the ranger role as it is).
+pub fn archetype_of(id: &str) -> Option<&'static str> {
+    match id {
+        "dan" => Some("barbarian"),
+        "hrothgar" => Some("wizard"),
+        "evan" => Some("rogue"),
+        "frank" => Some("wildcard"),
+        "joe" => Some("ranger"),
+        _ => None,
+    }
+}
+
+/// A character's own wobble (the user, 2026-11-25: "some wobbliness/personal signature about their designs"): the same every time for the same character, different
+/// between characters. Armour, damage, speed, the range they like to fight at, how much they strafe, their aim and their burst rhythm each drift by up to about
+/// a fifth, so two bots on the same role design still feel like two people. (A made design per character replaces this with real signature parts, P3.12.)
+pub fn signature(id: &str, t: &mut EnemyTemplate) {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in id.bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    let mut next = || {
+        h ^= h >> 29;
+        h = h.wrapping_mul(0xbf58476d1ce4e5b9);
+        h ^= h >> 32;
+        (h & 0xffff) as f32 / 65535.0 * 2.0 - 1.0 // -1..1
+    };
+    let hp = 1.0 + 0.15 * next();
+    let dmg = 1.0 + 0.15 * next();
+    let spd = 1.0 + 0.12 * next();
+    for c in t.spec.cubes.iter_mut() {
+        c.hp *= hp;
+    }
+    for m in t.mounts.iter_mut() {
+        m.damage *= dmg;
+        m.interval *= 1.0 + 0.1 * next();
+    }
+    t.mobility.speed *= spd;
+    let a = &mut t.ai;
+    a.preferred_range *= 1.0 + 0.2 * next();
+    a.strafe = (a.strafe + 0.2 * next()).clamp(0.05, 1.0);
+    a.aim_noise = (a.aim_noise * (1.0 + 0.4 * next())).max(0.01);
+    a.burst_on = ((a.burst_on as f32 * (1.0 + 0.3 * next())) as u32).max(8);
+    a.burst_off = ((a.burst_off as f32 * (1.0 + 0.3 * next())) as u32).max(8);
+}
+
+/// An archetype's changes to a match bot (after the league's rarity and `h4x`).
+fn apply_archetype(arch: &str, t: &mut EnemyTemplate) {
+    match arch {
+        // brute+: half again the armour, the mounts a little stronger, and it walks straight in and keeps firing
+        "barbarian" => {
+            for c in t.spec.cubes.iter_mut() {
+                c.hp *= 1.5;
+            }
+            for m in t.mounts.iter_mut() {
+                m.damage *= 1.15;
+            }
+            t.ai = pixbots_sim::AiParams { preferred_range: 28.0, strafe: 0.15, aim_noise: 0.05, burst_on: 90, burst_off: 15 };
+        }
+        // wizard: each mount a different element in turn, every other one a fireball (an explosive shell), and it stays back casting
+        "wizard" => {
+            for (i, m) in t.mounts.iter_mut().enumerate() {
+                m.elem = 1 + (i as u8 * 3) % 9;
+                if i % 2 == 0 {
+                    m.kind = pixbots_sim::weapons::WeaponKind::Explosive;
+                    m.elem = 2; // fire
+                }
+            }
+            t.ai = pixbots_sim::AiParams { preferred_range: 110.0, strafe: 0.5, aim_noise: 0.03, burst_on: 45, burst_off: 45 };
+        }
+        // rogue: quick, circling close, an accurate short burst then gone
+        "rogue" => {
+            t.mobility.speed *= 1.3;
+            t.mobility.accel *= 1.3;
+            t.ai = pixbots_sim::AiParams { preferred_range: 35.0, strafe: 1.0, aim_noise: 0.015, burst_on: 18, burst_off: 45 };
+        }
+        // wildcard: the all-rounder, the middle of everything
+        "wildcard" => t.ai = pixbots_sim::AiParams::default(),
+        _ => {}
     }
 }
 
@@ -41,6 +124,10 @@ pub fn match_bot(roster: &Roster, id: &str, league_rarity: u8, wave: u32, packet
     }
     for m in t.mounts.iter_mut() {
         m.damage *= k;
+    }
+    signature(id, &mut t);
+    if let Some(a) = archetype_of(id) {
+        apply_archetype(a, &mut t);
     }
     Some((b, t, role))
 }
@@ -312,5 +399,39 @@ mod tests {
         let (_, plain, _) = match_bot(&roster, "sammy", 3, 75, true).unwrap();
         let hp = |t: &EnemyTemplate| t.spec.cubes.iter().map(|c| c.hp).sum::<f32>();
         assert!(hp(&t) > hp(&plain), "Arthur is tougher than Sammy of the same design");
+    }
+
+    #[test]
+    fn the_grand_five_fight_in_their_own_styles() {
+        let roster = Roster::load(0, true, 1, true);
+        if roster.templates.is_empty() {
+            return;
+        }
+        assert_eq!(role_of("dan"), "warden");
+        let ai = |id: &str| match_bot(&roster, id, 3, 75, true).unwrap().1.ai;
+        let hp = |id: &str| match_bot(&roster, id, 3, 75, true).unwrap().1.spec.cubes.iter().map(|c| c.hp).sum::<f32>();
+        assert!(ai("dan").preferred_range < ai("frank").preferred_range, "the barbarian wades in");
+        assert!(ai("evan").strafe > ai("frank").strafe && ai("evan").preferred_range < ai("frank").preferred_range, "the rogue circles close");
+        assert!(hp("dan") > hp("frank") * 1.3, "brute+ is tougher than the all-rounder");
+        let wiz = match_bot(&roster, "hrothgar", 3, 75, true).unwrap().1;
+        if wiz.mounts.len() > 1 {
+            assert!(wiz.mounts.iter().any(|m| m.kind == pixbots_sim::weapons::WeaponKind::Explosive), "fireballs");
+            assert!(wiz.mounts.iter().map(|m| m.elem).collect::<std::collections::HashSet<_>>().len() > 1, "more than one element");
+        }
+    }
+
+    #[test]
+    fn every_character_has_a_signature_that_is_theirs_alone() {
+        let roster = Roster::load(0, true, 1, true);
+        if roster.templates.is_empty() {
+            return;
+        }
+        let a = match_bot(&roster, "luna", 3, 75, true).unwrap().1;
+        let b = match_bot(&roster, "zane", 3, 75, true).unwrap().1; // the same role (assassin)
+        let a2 = match_bot(&roster, "luna", 3, 75, true).unwrap().1;
+        assert_eq!(a.ai.preferred_range, a2.ai.preferred_range, "the same every time");
+        assert!(a.ai.preferred_range != b.ai.preferred_range || a.ai.strafe != b.ai.strafe, "two assassins differ");
+        let hp = |t: &EnemyTemplate| t.spec.cubes.iter().map(|c| c.hp).sum::<f32>();
+        assert!(hp(&a) != hp(&b));
     }
 }
