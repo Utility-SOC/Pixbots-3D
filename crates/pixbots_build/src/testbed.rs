@@ -50,9 +50,13 @@ fn put(p: &mut Part, kind: &str, c: HexCoord, f: impl FnOnce(&mut Tile)) {
 }
 
 fn all_mythic(p: &mut Part) {
-    p.rarity = MYTHIC;
+    all_at(p, MYTHIC);
+}
+
+fn all_at(p: &mut Part, rarity: u8) {
+    p.rarity = rarity;
     for t in p.tiles.iter_mut() {
-        t.rarity = MYTHIC;
+        t.rarity = rarity;
     }
     p.hexes.sort_by_key(|c| (c.r, c.q));
     p.hexes.dedup();
@@ -61,8 +65,14 @@ fn all_mythic(p: &mut Part) {
 /// An arm: the intake sends its energy east (or west, mirrored), through one amplifier, into a ring of twelve hexes round (4, 0) with a splitter on its west
 /// corner. `element` is the infuser's and catalyst's element. The ring's corners are Reflectors turning the packet 60 degrees each, so it circulates.
 fn arm(slot: BodySlot, element: u8) -> Part {
+    looped_arm(slot, element, HEARTWOOD, MYTHIC, 11, true).expect("arm template")
+}
+
+/// The testbed's looping arm for any maker and rarity (the tournament's kitted arms, P3.10: "kitted components have aggressive loops"). `full` keeps the infuser,
+/// catalyst and prime circuit on the ring; without it the ring is only reflectors, amplifiers and the splitter (a less kitted arm).
+pub fn looped_arm(slot: BodySlot, element: u8, maker: usize, rarity: u8, seed: u32, full: bool) -> Option<Part> {
     let left = slot == BodySlot::LeftArm;
-    let mut p = generate(slot, MYTHIC, HEARTWOOD, 11).expect("arm template");
+    let mut p = generate(slot, rarity, maker, seed)?;
     let m = |c: HexCoord| if left { mirror(c) } else { c };
     let md = |d: u8| if left { mirror_dir(d) } else { d };
     let rot = if left { 5 } else { 1 };
@@ -80,24 +90,31 @@ fn arm(slot: BodySlot, element: u8) -> Part {
         put(&mut p, "Reflector", m(c), |t| t.rotation = rot);
     }
     put(&mut p, "Amplifier", m(h(3, -1)), |_| {});
-    put(&mut p, "Prime Circuit", m(h(5, -2)), |t| t.syn = Some(element));
+    if full {
+        put(&mut p, "Prime Circuit", m(h(5, -2)), |t| t.syn = Some(element));
+    }
     put(&mut p, "Amplifier", m(h(6, -1)), |_| {});
-    put(&mut p, "Catalyst", m(h(5, 1)), |t| t.syn = Some(element));
+    if full {
+        put(&mut p, "Catalyst", m(h(5, 1)), |t| t.syn = Some(element));
+    }
     put(&mut p, "Amplifier", m(h(3, 2)), |_| {});
-    put(&mut p, "Elemental Infuser", m(h(2, 1)), |t| t.syn = Some(element));
+    if full {
+        put(&mut p, "Elemental Infuser", m(h(2, 1)), |t| t.syn = Some(element));
+    }
     // two weapon mounts: one inside the ring beside the splitter, one just outside it
     // fire groups: the left arm (lightning) is group 1, the right arm (nuclear) group 2
     let group: u8 = if left { 0b00001 } else { 0b00010 } | 0b10000; // group 5 is everything
     put(&mut p, "Weapon Mount", m(h(3, 0)), |t| t.groups = group);
     put(&mut p, "Weapon Mount", m(h(2, -1)), |t| t.groups = group);
-    all_mythic(&mut p);
-    p
+    all_at(&mut p, rarity);
+    Some(p)
 }
 
-/// The backpack: a Microcore in the middle with four lines out, each an Infuser, an Amplifier and a Missile Rack.
+/// The backpack: a Microcore in the middle with four lines out, each a Nuclear Infuser, an Amplifier and a SEEKING Missile Rack pointed out at 0, 90, 180 and 270
+/// degrees (the user, 2026-11-25: seeking nuclear missiles shooting out in all four directions).
 fn pack() -> Part {
     let mut p = generate(BodySlot::Backpack, MYTHIC, HEARTWOOD, 12).expect("pack template");
-    let lines: [(u8, u8); 4] = [(0, 1), (3, 1), (1, 2), (4, 2)]; // (direction, element): fire east and west, ice south-east and north-west
+    let lines: [(u8, u8); 4] = [(0, 10), (3, 10), (1, 10), (4, 10)]; // (direction on the field, element): nuclear on all four
     ensure(&mut p, h(0, 0));
     for (d, _) in lines {
         let mut c = h(0, 0);
@@ -110,14 +127,18 @@ fn pack() -> Part {
         t.syn = Some(0);
         t.faces = lines.iter().map(|l| l.0).collect();
     });
-    for (d, element) in lines {
+    for (k, (d, element)) in lines.into_iter().enumerate() {
         let a = h(0, 0).neighbor(d as usize);
         let b = a.neighbor(d as usize);
         let c = b.neighbor(d as usize);
         put(&mut p, "Elemental Infuser", a, |t| t.syn = Some(element));
         put(&mut p, "Amplifier", b, |_| {});
-        // the fire missiles are group 3, the ice missiles group 4
-        put(&mut p, "Missile Rack", c, |t| t.groups = if element == 1 { 0b00100 } else { 0b01000 } | 0b10000);
+        // all four racks are group 3 (and group 5, everything); each seeks, and leaves the bot at 0, 90, 180 or 270 degrees
+        put(&mut p, "Missile Rack", c, |t| {
+            t.groups = 0b00100 | 0b10000;
+            t.mode = 0;
+            t.heading = Some([0u8, 6, 12, 18][k]);
+        });
     }
     all_mythic(&mut p);
     p
@@ -217,8 +238,11 @@ mod tests {
         assert!(of(BodySlot::RightArm).iter().all(|s| s.elem == 10 && s.kind == WeaponKind::Nuclear), "the right arm is nuclear");
         let pack = of(BodySlot::Backpack);
         assert_eq!(pack.len(), 4);
-        assert_eq!(pack.iter().filter(|s| s.elem == 1).count(), 2, "two fire missiles");
-        assert_eq!(pack.iter().filter(|s| s.elem == 2).count(), 2, "two ice missiles");
+        assert!(pack.iter().all(|s| s.elem == 10), "four nuclear missiles");
+        let mut headings: Vec<u8> = b.part(BodySlot::Backpack).unwrap().tiles.iter().filter(|t| t.tile_type == "Missile Rack").map(|t| t.heading.unwrap()).collect();
+        headings.sort();
+        assert_eq!(headings, vec![0, 6, 12, 18], "out at 0, 90, 180 and 270 degrees");
+        assert!(b.part(BodySlot::Backpack).unwrap().tiles.iter().filter(|t| t.tile_type == "Missile Rack").all(|t| t.mode == 0), "all seeking");
     }
 
     #[test]
@@ -230,13 +254,13 @@ mod tests {
                 n[g] += (t.groups >> g & 1) as usize;
             }
         }
-        assert_eq!(n, [2, 2, 2, 2, 8, 0]);
+        assert_eq!(n, [2, 2, 4, 0, 8, 0]);
         let shots = previews(&b, &simulate_build(&b));
         let of = |g: u8| shots.iter().filter(|s| s.groups >> g & 1 != 0).map(|s| (s.slot, s.elem)).collect::<Vec<_>>();
         assert!(of(0).iter().all(|s| s.0 == BodySlot::LeftArm && s.1 == 3), "group 1: the lightning arm");
         assert!(of(1).iter().all(|s| s.0 == BodySlot::RightArm && s.1 == 10), "group 2: the nuclear arm");
-        assert!(of(2).iter().all(|s| s.0 == BodySlot::Backpack && s.1 == 1), "group 3: the fire missiles");
-        assert!(of(3).iter().all(|s| s.0 == BodySlot::Backpack && s.1 == 2), "group 4: the ice missiles");
+        assert!(of(2).iter().all(|s| s.0 == BodySlot::Backpack && s.1 == 10), "group 3: the nuclear missiles");
+        assert!(of(3).is_empty(), "group 4 is free");
     }
 
     #[test]
