@@ -41,6 +41,8 @@ pub enum GarageAction {
     Parts,
     /// Open or close the fire groups panel (the app handles it).
     Groups,
+    /// Open or close the weapons screen: pattern, aim and fire groups per weapon or per group (the app handles it).
+    Weapons,
     /// Step a weapon mount's fire group (1 to 4).
     Group,
     /// Put every weapon mount of this mount's part in the same fire group as it.
@@ -551,7 +553,7 @@ impl Session {
                 } else if a == GarageAction::Pattern {
                     self.editor.cycle_pattern(slot, h).map(|p| format!("firing pattern: {}", pixbots_sim::FirePattern::from_index(p as usize).name().to_lowercase()))
                 } else {
-                    self.editor.cycle_aim(slot, h).map(|d| format!("aim offset {} degrees", d as u32 * 60))
+                    self.editor.cycle_aim(slot, h).map(|_| "aim turned one step (60 degrees): the inspector and the WEAPONS screen say where it points now".to_string())
                 };
                 match r {
                     Ok(msg) => {
@@ -574,7 +576,7 @@ impl Session {
                     self.say(format!("sold {n} tile{} for {gained} scrap ({} in all)", if n == 1 { "" } else { "s" }, haul.scrap));
                 }
             }
-            GarageAction::TestRange | GarageAction::Codex | GarageAction::Parts | GarageAction::Groups => {} // the app handles these
+            GarageAction::TestRange | GarageAction::Codex | GarageAction::Parts | GarageAction::Groups | GarageAction::Weapons => {} // the app handles these
             GarageAction::ClearGrid => {
                 let slot = target.map(|t| t.0).unwrap_or(self.tab);
                 let Some(part) = self.editor.build.part(slot) else { return self.say("no such part") };
@@ -809,7 +811,7 @@ impl Session {
                 "P O I PAINT MAIN LIMBS TRIM  Y QUICK PAINT".into(),
                 "B OPEN OR CLOSE A DRONE BAY FIELD".into(),
                 "U AUTO-FILL THIS PART  J AUTO-FILL ALL".into(),
-                "N MOUNT PATTERN (MYTHIC)  M AIM OFFSET  C CHARGE".into(),
+                "N PATTERN  M AIM  C CHARGE  (WEAPONS BUTTON)".into(),
                 "0 FIRE GROUP FOR A MOUNT  9 WHOLE PART LIKE IT".into(),
                 "G REBUILD ROUTES  H REBUILD ALL".into(),
                 ", . STEP THE ENERGY  / BACK TO ALL".into(),
@@ -866,10 +868,13 @@ impl Session {
             cfg.push(format!("TURN {}", tile.rotation));
         }
         if matches!(tile.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
-            if tile.rarity >= 4 || tile.pattern > 0 {
+            if tile.tile_type == "Weapon Mount" {
                 cfg.push(format!("PATTERN {}", pixbots_sim::FirePattern::from_index(tile.pattern as usize).name()));
             }
-            cfg.push(format!("AIM +{} DEG", tile.aim as u32 * 60));
+            match pixbots_build::shots::previews(&self.editor.build, &self.flow).into_iter().find(|p| p.slot == t.0 && p.coord == t.1) {
+                Some(p) => cfg.push(format!("AIM {}", crate::flat::aim_text(p.angle_degrees()))),
+                None => cfg.push(format!("AIM STEP {} (NO ENERGY YET)", tile.aim)),
+            }
             let names: Vec<String> = (0..6).filter(|g| tile.groups >> g & 1 != 0).map(|g| (g + 1).to_string()).collect();
             cfg.push(format!("FIRE GROUPS {}  0 MOVES IT ON  9 SETS THE PART", names.join(" ")));
             cfg.push(match self.editor.build.part(t.0).map(|p| pixbots_build::shots::effective_charge(p, tile)) {
@@ -1073,10 +1078,129 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
     Ok(out)
 }
 
+/// A click on the weapons screen, as an edit of the build (pure, so it is tested without a window). `tab` is 0 for all weapons or 1 to 6 for a fire group, which the
+/// group buttons act on. Returns a line for the message bar.
+pub fn weapons_edit(s: &mut Session, tab: u8, hit: crate::flat::Hit) -> Option<String> {
+    use crate::flat::Hit;
+    // every weapon in the same order the screen lists them: (part, hex, its groups)
+    let weapons: Vec<(BodySlot, HexCoord, u8)> = s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| (p.slot, t.coord, t.groups))).collect();
+    let tile = |s: &Session, i: usize| s.editor.build.part(weapons[i].0).and_then(|p| p.tiles.iter().find(|t| t.coord == weapons[i].1)).map(|t| (t.pattern, t.aim));
+    let step = |v: u8, d: i8, n: u8| (v as i16 + d as i16).rem_euclid(n as i16) as u8;
+    let n_patterns = pixbots_sim::PATTERN_COUNT as u8;
+    let members: Vec<usize> = (0..weapons.len()).filter(|i| tab > 0 && weapons[*i].2 >> (tab - 1) & 1 != 0).collect();
+    match hit {
+        Hit::WeaponPattern(i, d) if i < weapons.len() => {
+            let (p, _) = tile(s, i)?;
+            s.editor.set_pattern(weapons[i].0, weapons[i].1, step(p, d, n_patterns)).err().map(|e| e.say().to_string())
+        }
+        Hit::WeaponAim(i, d) if i < weapons.len() => {
+            let (_, a) = tile(s, i)?;
+            s.editor.set_aim(weapons[i].0, weapons[i].1, step(a, d, 6)).err().map(|e| e.say().to_string())
+        }
+        Hit::WeaponGroup(i, g) if i < weapons.len() => s.editor.toggle_group(weapons[i].0, weapons[i].1, g).err().map(|e| e.say().to_string()),
+        Hit::GroupPattern(d) => {
+            // every mount in the group takes the first one's pattern, one step on, so they end up the same (a missile rack has none: skipped)
+            let first = members.iter().filter(|i| s.editor.build.part(weapons[**i].0).and_then(|p| p.tiles.iter().find(|t| t.coord == weapons[**i].1)).is_some_and(|t| t.tile_type == "Weapon Mount")).filter_map(|i| tile(s, *i)).map(|t| t.0).next()?;
+            let to = step(first, d, n_patterns);
+            for i in &members {
+                let _ = s.editor.set_pattern(weapons[*i].0, weapons[*i].1, to);
+            }
+            Some(format!("group {tab}: {}", pixbots_sim::FirePattern::from_index(to as usize).name().to_lowercase()))
+        }
+        Hit::GroupAim(d) => {
+            // each member turns by the same step, so a fan set up weapon by weapon stays a fan
+            for i in &members {
+                if let Some((_, a)) = tile(s, *i) {
+                    let _ = s.editor.set_aim(weapons[*i].0, weapons[*i].1, step(a, d, 6));
+                }
+            }
+            Some(format!("group {tab}: turned 60 degrees {}", if d > 0 { "right" } else { "left" }))
+        }
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use pixbots_build::Part;
+
+    fn armed() -> Session {
+        let mut b = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        // make sure one arm's mount is a plain (non-Mythic) mount in groups 1 and 2, the other in group 3 only
+        let mut n = 0;
+        for p in b.parts.iter_mut() {
+            for t in p.tiles.iter_mut().filter(|t| t.tile_type == "Weapon Mount") {
+                t.rarity = 1;
+                t.pattern = 0;
+                t.aim = 0;
+                t.groups = if n == 0 { 0b11 } else { 0b100 };
+                n += 1;
+            }
+        }
+        assert!(n >= 2, "the starter has two mounts");
+        Session::new(b)
+    }
+
+    fn mounts(s: &Session) -> Vec<(u8, u8, u8)> {
+        s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| t.tile_type == "Weapon Mount").map(|t| (t.pattern, t.aim, t.groups))).collect()
+    }
+
+    #[test]
+    fn the_weapons_screen_sets_pattern_and_aim_on_any_mount_both_ways() {
+        use crate::flat::Hit;
+        let mut s = armed();
+        assert_eq!(weapons_edit(&mut s, 0, Hit::WeaponPattern(0, 1)), None);
+        assert_eq!(mounts(&s)[0].0, 1, "a common mount takes a pattern now");
+        weapons_edit(&mut s, 0, Hit::WeaponPattern(0, -1));
+        weapons_edit(&mut s, 0, Hit::WeaponPattern(0, -1));
+        assert_eq!(mounts(&s)[0].0, 4, "stepping back from normal wraps to the last pattern");
+        weapons_edit(&mut s, 0, Hit::WeaponAim(1, -1));
+        assert_eq!(mounts(&s)[1].1, 5, "aim steps left too, and wraps");
+        weapons_edit(&mut s, 0, Hit::WeaponAim(1, 1));
+        assert_eq!(mounts(&s)[1].1, 0);
+        assert_eq!(mounts(&s)[0].1, 0, "the other mount is untouched");
+    }
+
+    #[test]
+    fn a_group_button_sets_every_mount_in_that_group_and_nobody_else() {
+        use crate::flat::Hit;
+        let mut s = armed();
+        // group 1 holds only the first mount; group 3 only the second
+        weapons_edit(&mut s, 1, Hit::GroupPattern(1));
+        assert_eq!((mounts(&s)[0].0, mounts(&s)[1].0), (1, 0));
+        weapons_edit(&mut s, 3, Hit::GroupAim(1));
+        assert_eq!((mounts(&s)[0].1, mounts(&s)[1].1), (0, 1));
+        // the first mount is in group 2 as well: the group 2 button reaches it too
+        weapons_edit(&mut s, 2, Hit::GroupPattern(1));
+        assert_eq!(mounts(&s)[0].0, 2, "one step on from its own pattern");
+        // with "ALL" selected a group button does nothing
+        let before = mounts(&s);
+        weapons_edit(&mut s, 0, Hit::GroupPattern(1));
+        assert_eq!(mounts(&s), before);
+    }
+
+    #[test]
+    fn a_chip_toggles_a_fire_group_but_never_empties_one() {
+        use crate::flat::Hit;
+        let mut s = armed();
+        weapons_edit(&mut s, 0, Hit::WeaponGroup(1, 4));
+        assert_eq!(mounts(&s)[1].2, 0b1_0100);
+        let msg = weapons_edit(&mut s, 0, Hit::WeaponGroup(1, 2));
+        assert_eq!(mounts(&s)[1].2, 0b1_0000, "took group 3 out, left group 5");
+        assert!(msg.is_none());
+        let msg = weapons_edit(&mut s, 0, Hit::WeaponGroup(1, 4));
+        assert!(msg.is_some_and(|m| m.contains("at least one fire group")), "the last group cannot be removed");
+    }
+
+    #[test]
+    fn the_pattern_survives_the_editors_undo_and_the_weapons_screen_edit_is_one_undo_step() {
+        use crate::flat::Hit;
+        let mut s = armed();
+        weapons_edit(&mut s, 0, Hit::WeaponPattern(0, 1));
+        assert!(s.editor.undo());
+        assert_eq!(mounts(&s)[0].0, 0);
+    }
 
     fn part_build() -> Build {
         let mut core = Tile::fresh("Core Reactor", 0);

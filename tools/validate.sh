@@ -245,4 +245,10 @@ r=$(python3 -I tools/session_report.py tools/fixtures/session_sample.jsonl)
 echo "$r" | grep -q "fight .*55.0%" && echo "$r" | grep -q "median 55 s" && echo "$r" | grep -q "first shot: 65 s" && ok "session report on the fixture" || bad "session report ($r)"
 rm -rf /tmp/validate_tel; PIXBOTS3D_DATA=/tmp/validate_tel timeout 60 target/release/pixbots --wave --shot /tmp/validate_shots/tel.ppm --warmup 5 --seconds 2 --mute >/dev/null 2>&1
 [ ! -d /tmp/validate_tel/sessions ] && ok "screenshot and timed runs write no session log" || bad "a timed run wrote a session log"
+step "15 weapons screen"
+n=$(cargo test --release -p pixbots_app weapons 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+[ "${n:-0}" -ge 5 ] && ok "weapons screen tests ($n passed)" || bad "weapons screen tests (${n:-0} passed)"
+r=$(timeout 90 target/release/pixbots --garage --weapons --garage-script "pattern larm -4 0; aim larm -4 0" --shot /tmp/validate_shots/weapons.ppm --warmup 30 --seconds 3 --mute 2>&1)
+r2=$(timeout 90 target/release/pixbots --garage --garage-script "pattern larm -4 0; aim larm -4 0" --shot /tmp/validate_shots/weapons_off.ppm --warmup 30 --seconds 3 --mute 2>&1)
+if echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ! cmp -s /tmp/validate_shots/weapons.ppm /tmp/validate_shots/weapons_off.ppm; then ok "the weapons screen renders and differs from the plain garage"; else bad "weapons screen render"; fi
 echo; echo "validate: $fail failed"; exit $fail
