@@ -93,8 +93,10 @@ struct Args {
     kpi_bench: bool,
     /// Enemy power follows the player's (P2.3). Off until you have seen the KPI report.
     power_scaling: bool,
+    /// Every enemy component and tile Mythic, with a late wave's routing stock (the Heartwood testbed's opposition).
+    mythic_enemies: bool,
     kpi_waves: u32,
-    /// A boss every 25th wave (P3.2): huge, tough, with support bots from wave 50. Off by default until the act boss is decided (P3.1).
+    /// A boss every 10th wave (P3.2): huge, tough, with support bots from wave 50. Off by default until the act boss is decided (P3.1).
     bosses: bool,
     calibrate: bool,
     build: Option<String>,
@@ -254,7 +256,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, kpi_bench: false, power_scaling: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, kpi_bench: false, power_scaling: false, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -271,6 +273,7 @@ fn parse_args() -> Args {
             "--soft-damage" => pixbots_build::shots::SOFT_DAMAGE_K.store(800, std::sync::atomic::Ordering::Relaxed), // P2.2 option B (off until you have seen the KPI report)
             "--kpi-bench" => a.kpi_bench = true,
             "--power-scaling" => a.power_scaling = true,
+            "--mythic-enemies" => a.mythic_enemies = true,
             "--kpi-waves" => a.kpi_waves = it.next().and_then(|v| v.parse().ok()).unwrap_or(10),
             "--calibrate" => a.calibrate = true,
             "--build" => a.build = it.next(),
@@ -526,6 +529,8 @@ fn ai_for(name: &str) -> pixbots_sim::AiParams {
         "gunner" => AiParams { preferred_range: 120.0, strafe: 0.4, aim_noise: 0.025, burst_on: 50, burst_off: 50 },
         "ranger" => AiParams { preferred_range: 230.0, strafe: 0.25, aim_noise: 0.02, burst_on: 25, burst_off: 70 },
         "scout" => AiParams { preferred_range: 140.0, strafe: 1.0, aim_noise: 0.04, burst_on: 20, burst_off: 40 },
+        "support" => AiParams { preferred_range: 170.0, strafe: 0.5, aim_noise: 0.04, burst_on: 30, burst_off: 60 },
+        "jammer" => AiParams { preferred_range: 120.0, strafe: 0.7, aim_noise: 0.03, burst_on: 40, burst_off: 40 },
         "brute" => AiParams { preferred_range: 25.0, strafe: 0.15, aim_noise: 0.05, burst_on: 90, burst_off: 15 },
         _ => AiParams { preferred_range: 150.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50 }, // warden and others
     }
@@ -756,6 +761,8 @@ struct App {
     snd_phase: Option<pixbots_sim::Phase>,
     /// The boss move being told last frame (a toast and a sound when a new tell begins).
     boss_told: Option<u8>,
+    /// An enemy jammer was fouling the aim last frame (a toast when it starts).
+    jam_told: bool,
     snd_charged: bool,
     subtitle: Option<(String, f32)>,
     plan_armed: bool,
@@ -786,7 +793,7 @@ fn step_choice(cur: Option<usize>, n: usize, forward: bool) -> Option<usize> {
 fn debug_component(seed: u32, rarity: u8, pick: (Option<usize>, Option<usize>)) -> pixbots_sim::ComponentDrop {
     let slot = pick.1.map_or([1, 2, 3, 4, 5, 0][(seed >> 8) as usize % 6], |s| DEBUG_SLOTS[s % DEBUG_SLOTS.len()]);
     let seed = pick.0.map_or(seed, |m| (seed & !0x0007_0000) | ((m as u32) << 16));
-    pixbots_sim::ComponentDrop { slot, rarity, seed, prefix: "Debug" }
+    pixbots_sim::ComponentDrop { slot, rarity, seed, prefix: "Debug", kit: 0 }
 }
 
 /// One row of the parts browser: a part, its line, and the found component it was generated from (None for a saved or stock part).
@@ -1000,7 +1007,7 @@ impl App {
         let start_free = args.free;
         let start_enemy_wave = args.enemy_wave;
         // a real run's enemies start as plain Common bots and are graded wave by wave; screenshots and timed runs keep the designs as authored
-        let roster = enemies::Roster::load(args.difficulty.rarity_bonus(), args.packets, args.enemy_wave, wave_curve);
+        let roster = enemies::Roster::load(args.enemy_bonus(), args.packets, if args.mythic_enemies { args.enemy_wave.max(100) } else { args.enemy_wave }, wave_curve && !args.mythic_enemies);
         let templates = roster.templates.clone();
         // Mesh every enemy kind now, while the garage is open, so the first wave never stalls on it.
         let mut warm_cache = std::collections::HashMap::new();
@@ -1208,6 +1215,7 @@ impl App {
             snd_dead: Vec::new(),
             snd_phase: None,
             boss_told: None,
+            jam_told: false,
             snd_charged: false,
             subtitle: None,
             plan_armed: false,
@@ -1296,6 +1304,11 @@ impl App {
             }
         }
         self.boss_told = tell;
+        let jammed = snap.game.jammed > 20;
+        if jammed && !self.jam_told {
+            self.toasts.push(("JAMMED: YOUR AIM IS FOULED".to_string(), 1, 0.0));
+        }
+        self.jam_told = jammed;
         let full = me.charge >= 1.0;
         if full && !self.snd_charged {
             self.audio.sfx(Sfx::Charge, 0.0, None);
@@ -1560,7 +1573,7 @@ impl App {
             self.plan_armed = false;
         }
         // graded enemies are planned here even with no War Room (--no-learn): the plan is what says which bot has which components
-        let graded = self.wave_curve;
+        let graded = self.wave_curve && !self.args.mythic_enemies; // full Mythic enemies are not graded up from Common
         if self.tournament.is_some() {
             return; // the next wave is planned when the tournament is over, not during it
         }
@@ -1574,7 +1587,7 @@ impl App {
             // the next wave is in a new stock band: route its roster now, on another thread, so the breather is not a freeze
             let next_band = pixbots_build::enemygen::band_of((wave + 1).max(self.args.enemy_wave));
             if self.args.packets && next_band != self.enemy_band && self.roster_job.as_ref().map_or(true, |(b, _)| *b != next_band) {
-                let (bonus, w, graded) = (self.args.difficulty.rarity_bonus(), (wave + 1).max(self.args.enemy_wave), graded);
+                let (bonus, w, graded) = (self.args.enemy_bonus(), (wave + 1).max(self.args.enemy_wave), graded);
                 self.roster_job = Some((next_band, std::thread::spawn(move || enemies::Roster::load(bonus, true, w, graded))));
             }
         } else if !self.plan_armed {
@@ -1584,8 +1597,8 @@ impl App {
                 // a new band: the roster is routed again with this band's stock (between waves; it takes well under a second a bot)
                 let t0 = std::time::Instant::now();
                 let roster = match self.roster_job.take() {
-                    Some((b, job)) if b == band => job.join().unwrap_or_else(|_| enemies::Roster::load(self.args.difficulty.rarity_bonus(), true, next.max(self.args.enemy_wave), graded)),
-                    _ => enemies::Roster::load(self.args.difficulty.rarity_bonus(), true, next.max(self.args.enemy_wave), graded),
+                    Some((b, job)) if b == band => job.join().unwrap_or_else(|_| enemies::Roster::load(self.args.enemy_bonus(), true, next.max(self.args.enemy_wave), graded)),
+                    _ => enemies::Roster::load(self.args.enemy_bonus(), true, next.max(self.args.enemy_wave), graded),
                 };
                 if !roster.templates.is_empty() {
                     println!("[enemy] wave {next}: roster rebuilt for stock band {band} in {} ms", t0.elapsed().as_millis());
@@ -1618,7 +1631,7 @@ impl App {
                     v.dirty = true;
                 }
             }
-            if self.args.bosses && next % 25 == 0 && self.tournament.is_none() {
+            if self.args.bosses && next % 10 == 0 && self.tournament.is_none() {
                 self.add_boss(next, &mut plan);
             }
             self.world.set_wave_plan(if plan.squads.is_empty() { None } else { Some(plan) });
@@ -2273,7 +2286,7 @@ impl App {
             .iter()
             .filter_map(|d| {
                 let slot = pixbots_build::partgen::slot_of_drop(d.slot)?;
-                let part = pixbots_build::partgen::generate(slot, d.rarity, d.maker(), d.seed)?;
+                let part = pixbots_build::kitted::part_for(slot, d.rarity, d.maker(), d.seed, d.kit)?;
                 let label = format!("FOUND  {} {}   {} HEXES  {}", ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][d.rarity.min(4) as usize], part.name.to_uppercase(), part.hexes.len(), d.prefix.to_uppercase());
                 Some(PartChoice { part, label, found: Some(d.clone()), shop: None })
             })
@@ -3774,6 +3787,11 @@ pub fn resolve_scene(beat: &pixbots_build::story::Beat, stock: &mut pixbots_buil
 }
 
 impl Args {
+    /// The rarity steps added to every enemy tile: the difficulty's, or all the way to Mythic with `--mythic-enemies`.
+    fn enemy_bonus(&self) -> u8 {
+        if self.mythic_enemies { 4 } else { self.difficulty.rarity_bonus() }
+    }
+
     /// The stage this run is played on: the terrain family's composed look.
     fn stage(&self) -> stage::Stage {
         stage::of(self.terrain)
@@ -3802,7 +3820,7 @@ fn main() {
             eprintln!("[kpi] no build {name}");
             std::process::exit(2)
         };
-        let roster = enemies::Roster::load(args.difficulty.rarity_bonus(), true, 1, true);
+        let roster = if args.mythic_enemies { enemies::Roster::load(4, true, 100, false) } else { enemies::Roster::load(args.enemy_bonus(), true, 1, true) };
         let waves = kpi::run(&b, &roster, args.kpi_waves, args.difficulty, 120.0, args.power_scaling);
         println!("KPI_SUMMARY {}", kpi::summary_json(&name, &format!("{:?}", args.difficulty).to_lowercase(), &waves));
         return;
@@ -3853,7 +3871,7 @@ mod debug_part_tests {
     fn every_found_component_slot_turns_up_in_the_parts_list_on_its_own_tab() {
         let mut haul = pixbots_sim::Haul::default();
         for slot in DEBUG_SLOTS {
-            haul.parts.push(pixbots_sim::ComponentDrop { slot, rarity: 2, seed: 0x0001_0000 * slot as u32, prefix: "Debug" });
+            haul.parts.push(pixbots_sim::ComponentDrop { slot, rarity: 2, seed: 0x0001_0000 * slot as u32, prefix: "Debug", kit: 0 });
         }
         let list = App::read_library(&haul, &Default::default());
         let found: Vec<_> = list.iter().filter(|c| c.found.is_some()).collect();

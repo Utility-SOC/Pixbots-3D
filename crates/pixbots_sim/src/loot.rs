@@ -70,6 +70,8 @@ pub struct ComponentDrop {
     /// Seed for the shape generator, so the same drop always becomes the same part.
     pub seed: u32,
     pub prefix: &'static str,
+    /// How kitted it comes (P3.10): 0 empty, 1 less kitted or partly built, 2 kitted or fully built (`pixbots_build::kitted`). Only tournament prizes are kitted.
+    pub kit: u8,
 }
 
 impl ComponentDrop {
@@ -271,7 +273,7 @@ impl LootState {
 pub fn procedural_component(rng: &mut Rng, rarity: u8, prefix: &'static str) -> ComponentDrop {
     const SLOTS: [u8; 7] = [1, 2, 3, 4, 5, 0, 7]; // arms, legs, head, torso, backpack (the draw is one number whatever the count, so the rest of the stream is unchanged)
     let slot = SLOTS[rng.below(SLOTS.len() as u32) as usize];
-    ComponentDrop { slot, rarity, seed: rng.next_u32(), prefix }
+    ComponentDrop { slot, rarity, seed: rng.next_u32(), prefix, kit: 0 }
 }
 
 #[cfg(test)]
@@ -403,12 +405,12 @@ mod tests {
     #[test]
     fn labels_read_naturally() {
         assert_eq!(Drop::Tile(LootTile::new("Amplifier", LEGENDARY)).label(), "Legendary Amplifier");
-        assert_eq!(Drop::Component(ComponentDrop { slot: 5, rarity: RARE, seed: 0, prefix: "Boss" }).label(), "Rare head part");
+        assert_eq!(Drop::Component(ComponentDrop { slot: 5, rarity: RARE, seed: 0, prefix: "Boss", kit: 0 }).label(), "Rare head part");
     }
 
     #[test]
     fn a_components_maker_comes_from_its_seed_and_all_eight_turn_up() {
-        let d = |seed| ComponentDrop { slot: 1, rarity: 0, seed, prefix: "Debug" };
+        let d = |seed| ComponentDrop { slot: 1, rarity: 0, seed, prefix: "Debug", kit: 0 };
         assert_eq!(d(0x0003_0000).maker(), 3);
         assert_eq!(d(0x0003_0000).maker(), d(0x0003_0000).maker());
         let mut r = Rng::new(5);
