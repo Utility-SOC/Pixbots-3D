@@ -142,6 +142,14 @@ impl FirePattern {
             FirePattern::Mortar => "MORTAR",
         }
     }
+    /// The yaw of shot `n` of a volley from the mount's own heading, in radians (the weapons screen's dial draws these too).
+    pub fn offset(self, n: usize) -> f32 {
+        match self {
+            FirePattern::Shotgun => (n as f32 - 2.0) * 0.1,
+            FirePattern::Radial => n as f32 * std::f32::consts::TAU / 8.0,
+            _ => 0.0,
+        }
+    }
     /// How many shots one trigger pull makes, and the share of the mount's damage each carries.
     pub fn shots(self) -> (usize, f32) {
         match self {
