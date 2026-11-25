@@ -197,9 +197,21 @@ pub struct MountSpec {
     pub seek: bool,
 }
 
+/// Lightning: it arcs on through a struck bot up to this many times, to a cube within this reach (bot-local units), each jump at this share of the last one's damage.
+pub const ARC_JUMPS: usize = 4;
+pub const ARC_RANGE: f32 = 9.0;
+pub const ARC_FALLOFF: f32 = 0.7;
+/// Lightning pulls toward a bot within this range (metres) and this angle of its aim (radians): a burst of this many bolts, each this share of the shot's damage.
+pub const LIGHTNING_RANGE: f32 = 90.0;
+pub const LIGHTNING_CONE: f32 = 0.6;
+pub const LIGHTNING_BOLTS: usize = 4;
+pub const LIGHTNING_SHARE: f32 = 0.35;
+
 /// How far a seeking missile looks for a target (metres), and how hard it turns (a vampiric share, as far as the steering goes).
 pub const SEEK_RANGE: f32 = 320.0;
 pub const SEEK_TURN_SHARE: f32 = 1.0;
+/// How high above its target (metres) a seeking missile aims while it is pointing straight away from it: it climbs over the bot that fired it when it has to turn round.
+pub const SEEK_LOFT: f32 = 90.0;
 
 /// The weak shot: what holding fire sends. A fully charged shot is 1.0.
 pub const WEAK_SHOT: f32 = 0.35;

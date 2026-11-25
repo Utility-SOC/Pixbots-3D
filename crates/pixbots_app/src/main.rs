@@ -98,6 +98,8 @@ struct Args {
     loot_demo: bool,
     /// The arc-one story: beats queue as waves clear and play when you leave the garage. --story-at N shows the world as it is at wave N.
     story: bool,
+    /// `--no-story`: play without the story beats (they are on by default in a normal run).
+    no_story: bool,
     story_at: u32,
     /// `--share`: print the share code of the loaded build at startup.
     share: bool,
@@ -234,7 +236,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
@@ -254,6 +256,7 @@ fn parse_args() -> Args {
             "--parts" => a.parts = true,
             "--groups" => a.groups = true,
             "--weapons" => a.weapons = true,
+            "--no-story" => a.no_story = true,
             "--garage-between-waves" => a.garage_between = true,
             "--dial" => a.dial = it.next().and_then(|v| v.parse().ok()),
             "--seed" => a.seed = it.next().and_then(|v| v.parse().ok()),
@@ -629,9 +632,13 @@ struct App {
     frank: Option<pixbots_build::frank::Frank>,
     frank_note: Option<(String, f32, Option<String>)>,
     frank_phase: Option<pixbots_sim::Phase>,
+    /// What Frank says about the phase that just began (taken when he speaks).
+    frank_phase_tag: Option<&'static str>,
     story: Option<(pixbots_build::story::StoryData, pixbots_build::story::StoryState)>,
     /// The wave the world looks like (window sky, shutters): the last cleared wave, or --story-at.
     story_wave: u32,
+    /// The wave whose breather has already been given its story beat (continuous waves have no Enter-from-the-garage to hang it on).
+    story_gate_wave: u32,
     /// How full each maker's bay of shop shelves is (`pixbots_build::stock`), and the wave the shelves are drawn at.
     stock: pixbots_build::stock::Stock,
     ticker_wave: u32,
@@ -742,7 +749,9 @@ impl App {
                 }
             }
         }
-        let (story_enabled, story_at) = (args.story, args.story_at);
+        // the story is on in a normal run (not in screenshots, timed runs and benches, which look at one thing); --no-story turns it off
+        let interactive = args.shot.is_none() && args.seconds.is_none() && args.report.is_none() && !args.sim_bench;
+        let (story_enabled, story_at) = (args.story || (interactive && !args.no_story), args.story_at);
         let stock = {
             let mut st = pixbots_build::stock::Stock::new(1);
             if let Some(spec) = &args.stock {
@@ -1064,8 +1073,10 @@ impl App {
             frank: start_frank,
             frank_note: None,
             frank_phase: None,
+            frank_phase_tag: None,
             story: load_story(story_enabled),
             story_wave: story_at,
+            story_gate_wave: 0,
             stock,
             ticker_wave: u32::MAX,
             cat_shown: false,
@@ -2331,28 +2342,37 @@ impl App {
         if self.frank_note.as_ref().map_or(false, |n| n.1 > FRANK_NOTE_SECONDS) {
             self.frank_note = None;
         }
-        if let (Some(frank), Some(sn)) = (self.frank.as_mut(), self.last_snap.as_ref()) {
-            let phase = sn.game.phase;
-            let mut tag: Option<&str> = None;
+        // each time a wave ends: queue its story beat and pay the paint money (whether or not Frank is talking)
+        if let Some((phase, wave, auto)) = self.last_snap.as_ref().map(|sn| (sn.game.phase, sn.game.wave, sn.game.auto_next.is_some())) {
             if self.frank_phase != Some(phase) {
-                tag = match phase {
-                    pixbots_sim::Phase::Ready => Some("first_garage"),
-                    pixbots_sim::Phase::Cleared if sn.game.auto_next.is_none() => Some("garage_return"),
-                    pixbots_sim::Phase::Cleared => None,
-                    pixbots_sim::Phase::GameOver => Some("after_death_core"),
-                    pixbots_sim::Phase::Fighting => None,
-                };
                 if phase == pixbots_sim::Phase::Cleared {
                     if let Some((data, state)) = self.story.as_mut() {
-                        state.on_wave_cleared(data, sn.game.wave);
-                        self.story_wave = self.story_wave.max(sn.game.wave);
+                        state.on_wave_cleared(data, wave);
+                        self.story_wave = self.story_wave.max(wave);
                     }
-                    let (was_open, earned) = (self.paint.open, self.paint.on_wave_cleared(sn.game.wave));
+                    let (was_open, earned) = (self.paint.open, self.paint.on_wave_cleared(wave));
                     save_paint(&self.paint);
-                    println!("[paint] wave {} cleared: +{earned} money ({} in the wallet){}", sn.game.wave, self.paint.money, if self.paint.open && !was_open { ", the paint shop is open" } else { "" });
+                    println!("[paint] wave {} cleared: +{earned} money ({} in the wallet){}", wave, self.paint.money, if self.paint.open && !was_open { ", the paint shop is open" } else { "" });
                 }
+                self.frank_phase_tag = Some(match phase {
+                    pixbots_sim::Phase::Ready => "first_garage",
+                    pixbots_sim::Phase::Cleared if !auto => "garage_return",
+                    pixbots_sim::Phase::GameOver => "after_death_core",
+                    _ => "",
+                });
                 self.frank_phase = Some(phase);
             }
+        }
+        // continuous waves: the story beat that would have played as the garage was left plays in the breather instead (a note, or a short scene that
+        // holds the next wave back until it is over or skipped with Esc)
+        if let Some((wave, true)) = self.last_snap.as_ref().map(|s| (s.game.wave, s.game.phase == pixbots_sim::Phase::Cleared && s.game.auto_next.is_some())) {
+            if self.story_gate_wave != wave && self.cutscene.is_none() {
+                self.story_gate_wave = wave;
+                self.story_gate();
+            }
+        }
+        if let (Some(frank), Some(sn)) = (self.frank.as_mut(), self.last_snap.as_ref()) {
+            let mut tag: Option<&str> = self.frank_phase_tag.take().filter(|t| !t.is_empty());
             let m = &sn.mechs[0];
             if m.toppled && !self.frank_toppled {
                 tag = Some("after_topple");
@@ -2444,7 +2464,8 @@ impl App {
         self.stats.maybe_canary();
 
         // Fixed-step sim, driven through the local transport (same path a network host would use).
-        if (self.menu.is_none() && !self.newgame_open()) || self.last_snap.is_none() {
+        let story_pause = self.cutscene.is_some() && self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Cleared && s.game.auto_next.is_some());
+        if (self.menu.is_none() && !self.newgame_open() && !story_pause) || self.last_snap.is_none() {
             self.acc += dt.as_secs_f64().min(0.25);
         } else {
             self.acc = 0.0; // the pause menu: the game stands still
