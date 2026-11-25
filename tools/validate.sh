@@ -274,6 +274,13 @@ m=$(cargo test --release -p pixbots_app cut_cam 2>&1 | grep -oE "[0-9]+ passed" 
 n=$(cargo test --release -p pixbots_app enemies:: 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
 m=$(cargo test --release -p pixbots_build enemy_upgrades 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
 [ "${n:-0}" -ge 3 ] && [ "${m:-0}" -ge 1 ] && ok "enemy grading and role kits ($n roster, $m schedule)" || bad "enemy grading ($n, $m)"
+step "19 championships"
+n=$(cargo test --release -p pixbots_tournament 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+m=$(cargo test --release -p pixbots_sim stands_the_enemies 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+k=$(cargo test --release -p pixbots_sim tournament_match 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+[ "${n:-0}" -ge 16 ] && [ "${m:-0}" -ge 1 ] && [ "${k:-0}" -ge 1 ] && ok "bracket ($n), match mode ($k) and stand-down ($m) tests" || bad "championship tests ($n, $k, $m)"
+rm -rf /tmp/validate_champ; PIXBOTS3D_DATA=/tmp/validate_champ timeout -s KILL 200 stdbuf -oL target/release/pixbots --championship 1 --championship-auto --mute > /tmp/validate_champ.log 2>&1
+grep -q "you placed" /tmp/validate_champ.log && grep -q "round 1: you against" /tmp/validate_champ.log && [ -s /tmp/validate_champ/tournament_last.txt ] && ok "a whole tournament plays from the board to the prize and the result is kept" || bad "championship run"
 step "16 missile racks (seeking or area, overcharge)"
 n=$(cargo test --release -p pixbots_build -p pixbots_sim -p pixbots_app rack 2>&1 | grep -oE "[0-9]+ passed" | awk '{s+=$1} END{print s+0}')
 m=$(cargo test --release -p pixbots_sim seeking 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)

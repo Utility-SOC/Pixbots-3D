@@ -260,6 +260,9 @@ pub struct GameView {
     pub auto_next: Option<u32>,
     /// The optional garage exit is on the table (after wave 5, 10, ...).
     pub exit_open: bool,
+    /// A tournament match is being fought, and how the last one ended (`Some(true)`: the player won).
+    pub in_match: bool,
+    pub match_won: Option<bool>,
 }
 
 /// Ticks a destroyed core takes to reboot (3 s).

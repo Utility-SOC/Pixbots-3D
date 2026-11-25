@@ -1,0 +1,5 @@
+[package]
+name = "pixbots_tournament"
+edition.workspace = true
+version.workspace = true
+description = "The championships (docs/CHAMPIONSHIPS.md): the tournament schedule, the named roster, the triple-elimination bracket and the prizes by place. Pure: no GL, no sim, no clock, its own seeded random numbers, so a tournament replays exactly."

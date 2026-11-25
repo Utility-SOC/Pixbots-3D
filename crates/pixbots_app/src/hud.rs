@@ -316,6 +316,17 @@ pub struct ExtractHud {
     pub arrow: Option<([f32; 2], f32, f32, bool)>,
 }
 
+/// The shop board during a tournament: the three brackets as columns of names still in (the mark: 0 plain, 1 the player's next opponent, 2 the player), those who
+/// are out, the last round's results and a line of what Enter does.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TournamentBoard {
+    pub title: String,
+    pub columns: Vec<(String, Vec<(String, u8)>)>,
+    pub out: Vec<String>,
+    pub last: Vec<String>,
+    pub footer: String,
+}
+
 /// The minimap: the table seen from above, north up.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Minimap {
@@ -409,6 +420,8 @@ pub struct HudFrame {
     pub capture: Option<(String, [f32; 3], f32)>,
     /// The War Room, drawn over everything else in the garage.
     pub warroom: Option<crate::warroom::WarRoomHud>,
+    /// The tournament board over the shop table (drawn above everything but the cutscene).
+    pub board: Option<TournamentBoard>,
     /// The pause menu, drawn over everything.
     pub menu: Option<crate::menu::MenuView>,
     /// A seeded run's name ("DAILY 2026-11-23", "SEED 42"), top left.
@@ -1280,6 +1293,53 @@ impl Hud {
                 b.text(px + 14.0, y, 12.0, &m, 1.0);
                 self.flush(gl, &b, with(acc, 0.98));
             }
+        }
+        if let Some(b) = &f.board {
+            // the shop's tournament board: three brackets side by side, the player lit, the player's next opponent marked
+            let (bw, bh) = ((w - 80.0).min(1100.0), (h - 80.0).min(620.0));
+            let (bx, by) = ((w - bw) * 0.5, (h - bh) * 0.5);
+            let mut back = Batch::new(w, h);
+            back.rect(bx, by, bw, bh);
+            self.flush(gl, &back, [0.03, 0.04, 0.09, 0.96]);
+            let mut edge = Batch::new(w, h);
+            edge.line(bx, by, bx + bw, by, 2.0);
+            edge.line(bx, by + bh, bx + bw, by + bh, 2.0);
+            edge.line(bx, by, bx, by + bh, 2.0);
+            edge.line(bx + bw, by, bx + bw, by + bh, 2.0);
+            self.flush(gl, &edge, with(acc, 0.8));
+            let mut head = Batch::new(w, h);
+            head.text(bx + 20.0, by + 16.0, 14.0, &b.title, 1.0);
+            self.flush(gl, &head, with(acc, 0.98));
+            let colw = (bw - 40.0) / 3.0;
+            let rows = (((bh - 190.0) / 17.0) as usize).max(4);
+            for (ci, (name, list)) in b.columns.iter().enumerate() {
+                let x = bx + 20.0 + ci as f32 * colw;
+                let mut t = Batch::new(w, h);
+                t.text(x, by + 52.0, 12.0, &format!("{} ({})", name, list.len()), 1.0);
+                self.flush(gl, &t, [0.5, 0.8, 1.0, 0.98]);
+                for (k, (who, mark)) in list.iter().take(rows).enumerate() {
+                    let mut l = Batch::new(w, h);
+                    l.text(x, by + 74.0 + k as f32 * 17.0, if *mark > 0 { 12.0 } else { 10.0 }, who, 1.0);
+                    self.flush(gl, &l, match mark { 2 => [1.0, 0.9, 0.35, 1.0], 1 => [1.0, 0.5, 0.4, 1.0], _ => [0.82, 0.88, 0.96, 0.9] });
+                }
+                if list.len() > rows {
+                    let mut m = Batch::new(w, h);
+                    m.text(x, by + 74.0 + rows as f32 * 17.0, 10.0, &format!("+{} MORE", list.len() - rows), 1.0);
+                    self.flush(gl, &m, with(sec, 0.6));
+                }
+            }
+            let base = by + bh - 100.0;
+            let mut res = Batch::new(w, h);
+            for (k, line) in b.last.iter().rev().take(3).enumerate() {
+                res.text(bx + 20.0, base + k as f32 * 15.0, 10.0, line, 1.0);
+            }
+            if !b.out.is_empty() {
+                res.text(bx + 20.0, base - 22.0, 10.0, &format!("OUT: {}", b.out.iter().take(10).cloned().collect::<Vec<_>>().join(", ")), 1.0);
+            }
+            self.flush(gl, &res, [0.7, 0.76, 0.88, 0.95]);
+            let mut foot = Batch::new(w, h);
+            foot.text(bx + bw - 20.0 - Batch::text_width(&b.footer, 13.0), by + bh - 30.0, 13.0, &b.footer, 1.0);
+            self.flush(gl, &foot, with(acc, 0.98));
         }
         if let Some(wr) = &f.warroom {
             let (pw, px, py) = ((w - 80.0).min(860.0), ((w - 860.0) * 0.5).max(40.0), 60.0);

@@ -478,6 +478,10 @@ pub struct World {
     extraction_enabled: bool,
     /// Continuous waves: a cleared wave starts the next by itself after `WAVE_GAP_SECONDS`, and every `GARAGE_EVERY` waves an optional exit to the garage is offered.
     continuous: bool,
+    /// A tournament match is being fought (or has just ended: see `match_result`): no lives, no wave score, the wave counter holds.
+    match_mode: bool,
+    /// How the last match ended: `Some(true)` the player killed the opponent, `Some(false)` the player was killed. Reset when a match or a wave starts.
+    match_result: Option<bool>,
     /// Wave sizes from the game's own curve (`game::curve_enemies`) instead of 3, 4, 5, ...
     wave_curve: bool,
     /// How far from a table edge a bot's centre is kept (metres at scale 1; 0 = right to the edge, as before). The game sets it so no bot sits half inside the wall.
@@ -596,7 +600,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -704,6 +708,14 @@ impl World {
 
     /// Spawn the next wave: clear the previous enemies (indices 1.. are rebuilt), repair the player, place enemies around the map edge.
     fn start_wave(&mut self) {
+        self.begin_wave(true);
+    }
+
+    /// Start a wave. `advance` false starts a tournament **match**: the same table at the same wave number (the wave counter does not move), against what the
+    /// app has planned, with no lives, no wave score, and an end that is a kill either way (see `match_result`).
+    fn begin_wave(&mut self, advance: bool) {
+        self.match_mode = !advance;
+        self.match_result = None;
         // broken pieces and nests come back for the new wave
         if self.terrain.pieces != self.terrain_pristine {
             self.terrain.pieces = self.terrain_pristine.clone();
@@ -714,7 +726,9 @@ impl World {
         for pk in std::mem::take(&mut self.pickups) {
             self.collect(pk.drop);
         }
-        self.director.wave += 1;
+        if advance {
+            self.director.wave += 1;
+        }
         self.director.phase = Phase::Fighting;
         self.cat = None;
         if self.director.wave <= 1 {
@@ -1571,6 +1585,26 @@ impl World {
         self.wave_curve = on;
     }
 
+    /// Start a tournament match (the app has set the templates and the plan): the wave counter does not move, there are no lives, and it ends on a kill.
+    pub fn start_match(&mut self) {
+        self.begin_wave(false);
+    }
+
+    /// How the last match ended (`Some(true)` the player won) and whether one is being fought.
+    pub fn match_state(&self) -> (bool, Option<bool>) {
+        (self.match_mode && self.match_result.is_none() && self.director.phase == Phase::Fighting, self.match_result)
+    }
+
+    /// Hold the breather open (a tournament runs in it) or let the next wave come on after the usual breather. The match ends hold it by itself.
+    pub fn set_wave_hold(&mut self, hold: bool) {
+        self.garage_hold = hold;
+        if !hold {
+            self.match_mode = false;
+            self.match_result = None;
+            self.wave_gap_ticks = (WAVE_GAP_SECONDS * TICK_HZ as f32) as u32;
+        }
+    }
+
     /// Continuous waves (the game turns them on; benches and tests leave them off). Extraction waves are not used while they are on: the optional exit replaces them.
     pub fn set_continuous(&mut self, on: bool) {
         self.continuous = on;
@@ -1927,7 +1961,22 @@ impl World {
                         }
                     }
                 }
-                if self.reboot > 0 {
+                if self.match_mode && self.mechs[0].dead {
+                    // a tournament match is decided by a kill: the player's core going is the match lost, with no lives and no reboot
+                    self.match_result = Some(false);
+                    self.director.phase = Phase::Cleared;
+                    self.garage_hold = true;
+                    self.stand_down_enemies();
+                    self.tel.died = true;
+                    self.tel.ticks = self.tick - self.tel_start;
+                    self.tel_ready = true;
+                } else if self.match_mode && self.mechs.len() > 1 && self.enemies_left() == 0 {
+                    self.match_result = Some(true);
+                    self.director.phase = Phase::Cleared;
+                    self.garage_hold = true;
+                    self.tel.ticks = self.tick - self.tel_start;
+                    self.tel_ready = true;
+                } else if self.reboot > 0 {
                     self.reboot -= 1;
                     if self.reboot == 0 {
                         self.reboot_player();
@@ -2903,6 +2952,18 @@ impl World {
         }
     }
 
+    /// A wave ended with enemies still standing (the player took the exit, or lost a tournament match): they stop. Every enemy is gone and every shot, shell and
+    /// vortex of theirs with it, so nothing shoots at the player in the garage or on the board that follows. (No score and no loot: they were not killed.)
+    fn stand_down_enemies(&mut self) {
+        for j in 1..self.mechs.len() {
+            self.mechs[j].dead = true;
+            self.scored[j] = true; // already settled: the kill loop must not count them or drop their loot
+        }
+        self.shots.retain(|s| s.owner == 0);
+        self.mortars.retain(|m| m.owner == 0);
+        self.fields.retain(|f| f.owner == 0);
+    }
+
     /// Continuous waves: the optional exit. Reaching it (in a wave or in the breather) opens the garage and holds it open until Confirm.
     fn step_exit(&mut self) {
         let Some(m) = self.exit_marker else { return };
@@ -2920,6 +2981,7 @@ impl World {
             self.director.phase = Phase::Cleared;
             self.tel.ticks = self.tick - self.tel_start;
             self.tel_ready = true;
+            self.stand_down_enemies();
         }
         self.garage_hold = true;
     }
@@ -2941,6 +3003,7 @@ impl World {
             self.extraction = None;
             self.tel.ticks = self.tick - self.tel_start;
             self.tel_ready = true;
+            self.stand_down_enemies();
         }
     }
 
@@ -3428,7 +3491,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.continuous && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.continuous && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), in_match: self.match_mode && self.match_result.is_none(), match_won: self.match_result, cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -3516,6 +3579,9 @@ impl World {
         }
         if let Some(e) = &self.extraction {
             e.hash_into(&mut h);
+        }
+        if self.match_mode {
+            h.u32(1 + self.match_result.map_or(0, |r| 1 + r as u32)); // a match is state only while one is on
         }
         if self.continuous {
             // only while continuous waves are on, so the default hashes do not move
@@ -5877,6 +5943,84 @@ mod tests {
         assert!(drift(4, false) > 0.8, "the player's vortex shot drags the enemy toward its path ({:.2} m)", drift(4, false));
         assert!(drift(7, false) < 0.1, "a plain kinetic shot moves nobody ({:.2} m)", drift(7, false));
         assert!(drift(4, true) > 0.8, "an enemy's vortex shot drags the player toward it too ({:.2} m)", drift(4, true));
+    }
+
+    #[test]
+    fn a_tournament_match_holds_the_wave_number_and_is_decided_by_a_kill_with_no_lives_and_no_game_over() {
+        let run = |player_dies: bool| {
+            let mut w = game_world();
+            w.set_continuous(true);
+            w.set_lives_enabled(true);
+            w.set_start_wave(25);
+            let mut seq = 0;
+            press_confirm(&mut w, &mut seq);
+            assert_eq!(w.snapshot().game.wave, 25);
+            clear_wave(&mut w, &mut seq);
+            w.set_wave_hold(true); // the tournament holds the breather
+            let (score, lives, kills) = (w.snapshot().game.score, w.snapshot().game.lives, w.snapshot().game.kills);
+            pass(&mut w, &mut seq, 400);
+            assert_eq!(w.snapshot().game.wave, 25, "held: the next wave does not start by itself");
+            w.start_match();
+            let g = w.snapshot().game;
+            assert_eq!((g.wave, g.phase, g.in_match), (25, Phase::Fighting, true), "a match is fought at the same wave number");
+            assert!(g.enemies_left >= 1);
+            if player_dies {
+                w.mechs[0].dead = true;
+            } else {
+                w.debug_kill_enemies();
+            }
+            pass(&mut w, &mut seq, 3);
+            let g = w.snapshot().game;
+            assert_eq!((g.wave, g.phase, g.in_match), (25, Phase::Cleared, false));
+            assert_eq!(g.match_won, Some(!player_dies));
+            assert_eq!(g.lives, lives, "no life is lost in a match");
+            assert_eq!(g.auto_next, None, "nothing starts the next wave while the tournament runs");
+            assert_eq!(g.score - score, (g.kills - kills) * 100 * 25, "only the kills score (100 a kill times the wave): no wave-cleared bonus for a match");
+            // the tournament is over: the breather runs and wave 26 follows
+            w.set_wave_hold(false);
+            pass(&mut w, &mut seq, 330);
+            let g = w.snapshot().game;
+            assert_eq!((g.wave, g.phase), (26, Phase::Fighting), "the next wave is 26: the tournament did not use a wave number");
+        };
+        run(false);
+        run(true);
+    }
+
+    #[test]
+    fn leaving_a_wave_by_the_exit_or_losing_a_match_stands_the_enemies_down_so_nothing_shoots_at_the_garage() {
+        // the exit, mid-wave, with enemies alive and shooting
+        let mut w = game_world();
+        w.set_continuous(true);
+        w.set_start_wave(5);
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        clear_wave(&mut w, &mut seq);
+        pass(&mut w, &mut seq, 330); // wave 6 is on
+        assert!(w.snapshot().mechs.iter().skip(1).any(|m| !m.dead), "enemies are alive");
+        w.shots.push(Shot { pos: [0.0, 10.0, -50.0], vel: [0.0, 0.0, 200.0], ttl: 3.0, owner: 1, kind: 0, dmg: 50.0, elem: 7, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: false });
+        let m = w.snapshot().extraction.and_then(|e| e.marker).expect("the exit");
+        w.mechs[0].pos = [m[0], 0.0, m[1]];
+        pass(&mut w, &mut seq, 2);
+        let s = w.snapshot();
+        assert_eq!(s.game.phase, Phase::Cleared);
+        assert!(s.mechs.iter().skip(1).all(|m| m.dead), "every enemy is stood down in the garage");
+        assert!(s.shots.iter().all(|sh| sh.owner == 0), "and their shots are gone");
+        let hp = w.body(0).unwrap().integrity();
+        pass(&mut w, &mut seq, 600);
+        assert_eq!(w.body(0).unwrap().integrity(), hp, "the garage is not shot at");
+        // a lost tournament match: the opponent that killed the player stops too
+        let mut w = game_world();
+        w.set_continuous(true);
+        w.set_start_wave(25);
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        clear_wave(&mut w, &mut seq);
+        w.set_wave_hold(true);
+        w.start_match();
+        w.mechs[0].dead = true;
+        pass(&mut w, &mut seq, 3);
+        assert_eq!(w.snapshot().game.match_won, Some(false));
+        assert!(w.snapshot().mechs.iter().skip(1).all(|m| m.dead), "the winner of a lost match does not keep shooting");
     }
 
     #[test]

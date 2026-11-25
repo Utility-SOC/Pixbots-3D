@@ -10,6 +10,7 @@ mod audio;
 mod cast;
 mod codex;
 mod daily;
+mod tournament;
 mod enemies;
 mod dronemodels;
 mod effects;
@@ -130,6 +131,10 @@ struct Args {
     groups: bool,
     /// `--weapons`: open the weapons screen on the flat garage at start (screenshots).
     weapons: bool,
+    /// `--championship N`: start at wave 25 x N, clear it at once and open tournament N (screenshots and testing).
+    championship: Option<u32>,
+    /// `--championship-auto`: press Enter on the board by itself (testing the whole flow unattended).
+    championship_auto: bool,
     /// `--garage-between-waves`: the old flow, back to the garage after every wave (continuous waves are the default).
     garage_between: bool,
     /// `--dial N`: with --weapons, open the aim dial on weapon N (screenshots).
@@ -239,7 +244,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -261,6 +266,13 @@ fn parse_args() -> Args {
             "--parts" => a.parts = true,
             "--groups" => a.groups = true,
             "--weapons" => a.weapons = true,
+            "--championship-auto" => a.championship_auto = true,
+            "--championship" => {
+                let n = it.next().and_then(|v| v.parse::<u32>().ok()).unwrap_or(1).max(1);
+                a.championship = Some(n);
+                a.start_wave = 25 * n;
+                a.wave = true;
+            }
             "--no-story" => a.no_story = true,
             "--retail" => retail = true,
             "--garage-between-waves" => a.garage_between = true,
@@ -634,6 +646,17 @@ struct App {
     story_wave: u32,
     /// The wave whose breather has already been given its story beat (continuous waves have no Enter-from-the-garage to hang it on).
     story_gate_wave: u32,
+    /// The tournament in progress (after every 25th wave), the last wave one was started for, the last tournament's result (ids, best first) and the run's seed.
+    tournament: Option<tournament::Run>,
+    tournament_wave_done: u32,
+    /// `--championship`: the opening wave has been cleared for the test.
+    tournament_cleared: bool,
+    /// The next stock band's roster being routed on another thread during the wave before it is needed (the routing is a second or two): (the band, the job).
+    roster_job: Option<(u32, std::thread::JoinHandle<enemies::Roster>)>,
+    tournament_auto_at: f32,
+    tournament_match_at: f32,
+    last_result: Vec<String>,
+    run_seed: u64,
     /// Wave sizes follow the game's curve.
     wave_curve: bool,
     /// How full each maker's bay of shop shelves is (`pixbots_build::stock`), and the wave the shelves are drawn at.
@@ -829,7 +852,7 @@ impl App {
         let args_parts = args.parts;
         let args_groups = args.groups;
         let args_weapons = args.weapons;
-        let wave_curve = !args.enemies_set && args.shot.is_none() && args.seconds.is_none() && args.report.is_none() && !args.sim_bench;
+        let wave_curve = args.championship.is_some() || !args.enemies_set && args.shot.is_none() && args.seconds.is_none() && args.report.is_none() && !args.sim_bench;
         let args_continuous = !args.garage_between;
         let args_dial = args.dial;
         let args_new_game = args.new_game;
@@ -1082,6 +1105,14 @@ impl App {
             story: load_story(story_enabled),
             story_wave: story_at,
             story_gate_wave: 0,
+            tournament: None,
+            tournament_wave_done: 0,
+            tournament_cleared: false,
+            roster_job: None,
+            tournament_auto_at: 0.0,
+            tournament_match_at: 0.0,
+            last_result: warroom::data_dir().and_then(|d| std::fs::read_to_string(d.join("tournament_last.txt")).ok()).map(|t| t.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()).unwrap_or_default(),
+            run_seed,
             wave_curve,
             stock,
             ticker_wave: u32::MAX,
@@ -1290,6 +1321,125 @@ impl App {
         self.warroom.as_ref().is_some_and(|w| w.open) && self.garage_u >= 0.98 && self.in_garage() && self.cutscene.is_none()
     }
 
+    /// Championships: start one after every 25th wave, notice when the player's match ends, and show the board.
+    fn tournament_frame(&mut self) {
+        if self.args.championship.is_some() && !self.tournament_cleared && self.world.mechs().len() > 1 && self.world.director().phase == pixbots_sim::Phase::Fighting {
+            self.tournament_cleared = true;
+            self.world.debug_kill_enemies(); // the test: the wave is cleared at once
+        }
+        let Some((wave, phase, in_match, won)) = self.last_snap.as_ref().map(|s| (s.game.wave, s.game.phase, s.game.in_match, s.game.match_won)) else { return };
+        if self.tournament.is_none() {
+            // only in a real run (not a screenshot, a timed run or a bench), after a wave cleared, once for each 25th wave
+            if self.wave_curve && wave > 0 && wave % 25 == 0 && phase == pixbots_sim::Phase::Cleared && self.tournament_wave_done != wave && self.cutscene.is_none() {
+                self.tournament_wave_done = wave;
+                if let Some(run) = tournament::Run::start(wave, self.run_seed ^ wave as u64, &self.last_result, 0.5) {
+                    println!("[tournament] {} after wave {wave}: {} entrants, sponsored by {}", pixbots_tournament::schedule::league_name(&run.info), run.t.entries.len(), run.info.sponsor);
+                    self.world.set_wave_hold(true);
+                    self.garage = false;
+                    self.toasts.push((format!("TOURNAMENT: {}", pixbots_tournament::schedule::league_name(&run.info)), 4, 0.0));
+                    self.tournament = Some(run);
+                }
+            }
+        } else if let Some(run) = self.tournament.as_mut() {
+            if run.stage == tournament::Stage::InMatch && !in_match {
+                if let Some(won) = won {
+                    run.match_over(won);
+                    self.toasts.push((if won { "MATCH WON" } else { "MATCH LOST" }.to_string(), if won { 3 } else { 1 }, 0.0));
+                }
+            }
+        }
+        if self.args.championship_auto && in_match && self.run_time - self.tournament_match_at > 6.0 {
+            self.world.debug_kill_enemies(); // the test player cannot win a match: after a few seconds the opponent is cleared
+        }
+        if self.args.championship_auto && self.run_time - self.tournament_auto_at > 0.7 {
+            if let Some(stage) = self.tournament.as_ref().map(|r| r.stage) {
+                if stage != tournament::Stage::InMatch {
+                    self.tournament_auto_at = self.run_time;
+                    self.tournament_confirm();
+                }
+            }
+        }
+        let board = self.tournament.as_ref().filter(|r| r.stage != tournament::Stage::InMatch && !self.garage && self.cutscene.is_none()).map(tournament::board_text);
+        if let Some(g) = self.gl.as_ref() {
+            g.scene.set_tournament_board(board);
+        }
+    }
+
+    /// Enter during a tournament: play the next round (the player's match, or a round without them), or take the prize at the end.
+    fn tournament_confirm(&mut self) {
+        let Some(run) = self.tournament.as_mut() else { return };
+        match run.stage {
+            tournament::Stage::InMatch => {}
+            tournament::Stage::Results => {
+                let (place, award) = run.players_award();
+                let (loot, trophy) = tournament::award_loot(&award, &run.info, self.run_seed as u32 ^ run.info.number);
+                println!("[tournament] you placed {place}: {:?}; {} item(s) of loot", award.prize, loot.len());
+                for d in loot {
+                    self.toasts.push((d.label(), d.rarity(), 0.0));
+                    self.world.debug_grant(d);
+                }
+                if let Some(t) = trophy {
+                    self.toasts.push((t.clone(), 4, 0.0));
+                    if let Some(dir) = warroom::data_dir() {
+                        let _ = std::fs::create_dir_all(&dir);
+                        use std::io::Write;
+                        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("trophies.txt")) {
+                            let _ = writeln!(f, "wave {} {}: {t}", run.info.wave, pixbots_tournament::schedule::league_name(&run.info));
+                        }
+                    }
+                }
+                if award.prize == pixbots_tournament::Prize::Nothing {
+                    self.toasts.push(("YOU LOST EVERY MATCH: NOTHING THIS TIME".to_string(), 1, 0.0));
+                }
+                self.last_result = run.t.result_ids();
+                if let Some(dir) = warroom::data_dir() {
+                    let _ = std::fs::create_dir_all(&dir);
+                    let _ = std::fs::write(dir.join("tournament_last.txt"), self.last_result.join("\n"));
+                }
+                self.tournament = None;
+                self.plan_armed = false;
+                self.world.set_wave_hold(false); // the breather runs and the next wave (the one after the 25th) follows
+                if let Some(g) = self.gl.as_ref() {
+                    g.scene.set_tournament_board(None);
+                }
+            }
+            tournament::Stage::Board => match run.advance() {
+                tournament::Step::Fight { opponent } => {
+                    let (id, name) = (run.t.entries[opponent].id.clone(), run.t.entries[opponent].name.clone());
+                    let (wave, rarity) = (self.world.director().wave, run.info.rarity);
+                    let packets = self.args.packets;
+                    match tournament::match_bot(&self.roster, &id, rarity, wave, packets) {
+                        Some((b, t, role)) => {
+                            let base = enemies::NAMES.iter().position(|n| *n == role).unwrap_or(0) as u16;
+                            self.roster.builds.push(b);
+                            self.roster.templates.push(t);
+                            self.roster.roles.push(role);
+                            self.roster.base_of.push(base);
+                            let k = (self.roster.templates.len() - 1) as u16;
+                            self.world.set_templates(self.roster.templates.clone());
+                            self.world.set_wave_plan(Some(tournament::match_plan(wave, k)));
+                            self.mesh_cache.clear();
+                            for v in self.views.iter_mut().filter(|v| v.kind != 0) {
+                                v.dirty = true;
+                            }
+                            self.garage = false;
+                            self.world.start_match();
+                            self.tournament_match_at = self.run_time;
+                            self.toasts.push((format!("MATCH: YOU AGAINST {}", name.to_uppercase()), 3, 0.0));
+                            println!("[tournament] round {}: you against {name} ({role})", run.t.round);
+                        }
+                        None => {
+                            // no design for that role (a broken install): count the match as won so the tournament goes on
+                            eprintln!("[tournament] no enemy design for {id}");
+                            run.match_over(true);
+                        }
+                    }
+                }
+                tournament::Step::Played | tournament::Step::Over => {}
+            },
+        }
+    }
+
     /// Between waves: learn from the wave that just ended and plan the next one. Runs on the frame path only when a wave has just finished,
     /// and costs well under a millisecond (it never runs inside the tick).
     fn learn_frame(&mut self, dt: f32) {
@@ -1310,6 +1460,9 @@ impl App {
         }
         // graded enemies are planned here even with no War Room (--no-learn): the plan is what says which bot has which components
         let graded = self.wave_curve;
+        if self.tournament.is_some() {
+            return; // the next wave is planned when the tournament is over, not during it
+        }
         if self.warroom.is_none() && !graded {
             return;
         }
@@ -1317,13 +1470,22 @@ impl App {
         let (phase, wave) = (self.world.director().phase, self.world.director().wave);
         if phase == pixbots_sim::Phase::Fighting {
             self.plan_armed = false;
+            // the next wave is in a new stock band: route its roster now, on another thread, so the breather is not a freeze
+            let next_band = pixbots_build::enemygen::band_of((wave + 1).max(self.args.enemy_wave));
+            if self.args.packets && next_band != self.enemy_band && self.roster_job.as_ref().map_or(true, |(b, _)| *b != next_band) {
+                let (bonus, w, graded) = (self.args.difficulty.rarity_bonus(), (wave + 1).max(self.args.enemy_wave), graded);
+                self.roster_job = Some((next_band, std::thread::spawn(move || enemies::Roster::load(bonus, true, w, graded))));
+            }
         } else if !self.plan_armed {
             let next = if phase == pixbots_sim::Phase::GameOver { 1 } else { wave + 1 };
             let band = pixbots_build::enemygen::band_of(next.max(self.args.enemy_wave)); // --enemy-wave is a floor, for looking at late enemies
             if self.args.packets && band != self.enemy_band {
                 // a new band: the roster is routed again with this band's stock (between waves; it takes well under a second a bot)
                 let t0 = std::time::Instant::now();
-                let roster = enemies::Roster::load(self.args.difficulty.rarity_bonus(), true, next.max(self.args.enemy_wave), graded);
+                let roster = match self.roster_job.take() {
+                    Some((b, job)) if b == band => job.join().unwrap_or_else(|_| enemies::Roster::load(self.args.difficulty.rarity_bonus(), true, next.max(self.args.enemy_wave), graded)),
+                    _ => enemies::Roster::load(self.args.difficulty.rarity_bonus(), true, next.max(self.args.enemy_wave), graded),
+                };
                 if !roster.templates.is_empty() {
                     println!("[enemy] wave {next}: roster rebuilt for stock band {band} in {} ms", t0.elapsed().as_millis());
                     self.world.set_templates(roster.templates.clone());
@@ -1560,7 +1722,10 @@ impl App {
                 self.flat_layout = None;
             }
             Some(flat::Hit::Deploy) => {
-                if self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting) {
+                if self.tournament.is_some() {
+                    self.garage = false;
+                    self.tournament_confirm();
+                } else if self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting) {
                     self.garage = false;
                 } else if self.cutscene.is_none() && !self.story_gate() {
                     self.confirm_pulse.set(4);
@@ -2032,7 +2197,7 @@ impl App {
     fn in_garage(&self) -> bool {
         // (while the title or the first-bot pick is up the table is just the stage behind it: no garage, no HUD)
         // (a wave cleared in continuous mode is a breather on the table, not the garage)
-        !self.newgame_open() && (self.garage || (self.game_enabled && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting && s.game.auto_next.is_none()).unwrap_or(true)))
+        !self.newgame_open() && (self.garage || (self.game_enabled && self.tournament.is_none() && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting && s.game.auto_next.is_none()).unwrap_or(true)))
     }
 
     /// Keep one GPU mesh per bot in the snapshot: add new bots, reset when a bot is rebuilt or repaired, and rebuild any mesh whose cubes
@@ -2512,9 +2677,9 @@ impl App {
         self.stats.maybe_canary();
 
         // Fixed-step sim, driven through the local transport (same path a network host would use).
-        // the garage opened in the middle of a wave (Tab) stops the fight: nothing shoots at you while you look at the build
-        let garage_pause = self.garage && self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting);
-        let story_pause = garage_pause || self.cutscene.is_some() && self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Cleared && s.game.auto_next.is_some());
+        // the garage open (Tab) stops the game: in the middle of a wave nothing shoots at you while you look at the build, and in the 5 s breather the countdown to
+        // the next wave waits, so a wave never starts under an open garage
+        let story_pause = self.last_snap.as_ref().is_some_and(|s| sim_paused(self.garage, self.cutscene.is_some(), s.game.phase, s.game.auto_next.is_some()));
         if (self.menu.is_none() && !self.newgame_open() && !story_pause) || self.last_snap.is_none() {
             self.acc += dt.as_secs_f64().min(0.25);
         } else {
@@ -2609,6 +2774,7 @@ impl App {
             self.last_snap = Some(n);
         }
         self.telemetry_frame();
+        self.tournament_frame();
         self.music_frame();
 
         let snap = self.last_snap.clone();
@@ -2970,6 +3136,10 @@ impl ApplicationHandler for App {
                                             cs.skip(); // Esc skips the scene instead of quitting
                                         }
                                     }
+                                    Action::Confirm if self.tournament.is_some() && self.cutscene.is_none() => {
+                                        self.tournament_confirm(); // Enter belongs to the board while a tournament runs
+                                        self.held.set(action, false);
+                                    }
                                     Action::Confirm if self.cutscene.is_none() && self.story_gate() => {
                                         self.held.set(action, false); // the press started a cinematic instead of the wave
                                     }
@@ -3002,6 +3172,9 @@ impl ApplicationHandler for App {
                                     Action::Weapon2 => self.weapon_req = 2,
                                     Action::Weapon3 => self.weapon_req = 3,
                                     Action::Weapon4 => self.weapon_req = 4,
+                                    Action::ToggleGarage if self.tournament.is_some() && !self.garage && tournament::bot_locked(self.args.difficulty) => {
+                                        self.toasts.push(("YOUR BOT IS LOCKED FOR THE WHOLE TOURNAMENT".to_string(), 3, 0.0));
+                                    }
                                     Action::ToggleGarage => {
                                         self.garage = !self.garage;
                                         if self.garage {
@@ -3222,6 +3395,12 @@ enum FlatDrag {
     Dial,
 }
 
+/// Whether the sim stands still for what is on screen: the garage open in a wave or in the 5 s breather (a wave never starts, and nothing shoots, under an open
+/// garage), or a story scene playing in the breather. (The pause menu and the new-game screens pause it separately.)
+fn sim_paused(garage_open: bool, cutscene: bool, phase: pixbots_sim::Phase, breather: bool) -> bool {
+    (garage_open && (phase == pixbots_sim::Phase::Fighting || breather)) || (cutscene && phase == pixbots_sim::Phase::Cleared && breather)
+}
+
 fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
     let home = std::env::var("HOME").ok()?;
     let root = format!("{home}/.local/share/godot/app_userdata/Pixbots-G");
@@ -3256,6 +3435,24 @@ fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
 }
 
 #[cfg(test)]
+    use pixbots_sim::Phase;
+
+    #[test]
+    fn an_open_garage_stops_the_game_in_a_wave_and_in_the_breather_but_not_where_nothing_is_running() {
+        // in a wave, with the garage open: paused; closed: running
+        assert!(sim_paused(true, false, Phase::Fighting, false));
+        assert!(!sim_paused(false, false, Phase::Fighting, false));
+        // in the breather the countdown waits while the garage is open (a wave must not start under it), and runs when it is shut
+        assert!(sim_paused(true, false, Phase::Cleared, true));
+        assert!(!sim_paused(false, false, Phase::Cleared, true));
+        // the garage between waves with nothing counting down (the exit, the tournament, wave 1): the sim must keep ticking, Enter is read by it
+        assert!(!sim_paused(true, false, Phase::Cleared, false));
+        assert!(!sim_paused(true, false, Phase::Ready, false));
+        // a story scene in the breather holds the next wave back
+        assert!(sim_paused(false, true, Phase::Cleared, true));
+        assert!(!sim_paused(false, true, Phase::Fighting, false));
+    }
+
 mod tests {
     use super::*;
 
