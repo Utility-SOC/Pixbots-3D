@@ -12,7 +12,7 @@ const MORTAR_SPEED: f32 = 90.0;
 pub const WAVE_GAP_SECONDS: f32 = 5.0;
 pub const GARAGE_EVERY: u32 = 5;
 use crate::weapons::{Blast, Field, FireMode, FirePattern, MountSpec, CHAIN_INTERVAL, GROUP_COUNT, Mortar, WeaponKind, CHARGE_DRAIN_SECONDS, CHARGE_HOLD_SECONDS, CHARGE_SECONDS, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAK_SHOT, WEAPON_COUNT};
-use crate::projectile::{env_hit, ray_distance, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_SPEED, SHOT_TTL};
+use crate::projectile::{env_hit, ray_distance, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_TTL};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
 use pixbots_director::{EnemyRecord, Tactic, WavePlan, WaveTelemetry};

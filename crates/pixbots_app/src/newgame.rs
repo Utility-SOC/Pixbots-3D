@@ -283,4 +283,19 @@ mod tests {
             }
         }
     }
+
+    /// P1.3: every weapon the player starts with fires. Every Weapon Mount and Missile Rack of the starter and the Siege has a shot (the energy reaches it).
+    #[test]
+    fn every_starting_build_powers_every_mount() {
+        let base = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        for pick in 0..BUILDS.len() {
+            let b = starting_build(&base, pick);
+            let flow = pixbots_build::simulate_build(&b);
+            let mounts = b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).count();
+            let specs = pixbots_build::shots::mount_specs(&b, &pixbots_build::Chassis::standard(), &flow);
+            assert!(mounts >= 2, "{}: {mounts} mounts", BUILDS[pick].name);
+            assert_eq!(specs.len(), mounts, "{}: every mount fires ({} of {mounts})", BUILDS[pick].name, specs.len());
+            assert!(specs.iter().all(|m| m.damage > 0.0));
+        }
+    }
 }
