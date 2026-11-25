@@ -83,6 +83,8 @@ pub struct EnemyTemplate {
     pub mounts: Vec<crate::weapons::MountSpec>,
     /// Bosses always shed a whole part and roll tiles at the boss rate.
     pub boss: bool,
+    /// A Cloak Generator: the enemy cloaks in the open and strikes from hiding (see `World::step_enemy_cloaks`).
+    pub cloak: bool,
 }
 
 #[derive(Clone, Debug)]
