@@ -626,6 +626,8 @@ struct App {
     flat_layout: Option<flat::Layout>,
     /// The settings popup of a tile on the flat screen, and a drag in progress (a haul row or a tile).
     flat_popup: Option<garage::Target>,
+    /// The tile popup's element picker is open.
+    flat_element_pick: bool,
     /// The Synergy Codex overlay is open on the flat garage screen.
     flat_codex: bool,
     /// The parts browser is open over the flat garage, with the library it lists (read from disk when it opens).
@@ -1083,6 +1085,7 @@ impl App {
             weapons_dial: args_dial.map(flat::DialTarget::Weapon),
             flat_parts: if args_parts { Some(Self::read_library(&pixbots_sim::Haul::default(), &Default::default())) } else { None },
             flat_popup: args_popup.map(|h| (pixbots_build::BodySlot::Torso, h)),
+            flat_element_pick: false,
             flat_drag: None,
             confirm_pulse: std::cell::Cell::new(0),
             frank: start_frank,
@@ -1435,13 +1438,22 @@ impl App {
             Some(flat::Hit::Button(a)) => self.garage_do(a),
             Some(flat::Hit::Face(d)) => act(self, garage::GarageAction::Face(d)),
             Some(flat::Hit::PopTurn) => act(self, garage::GarageAction::Rotate),
-            Some(flat::Hit::PopElement) => act(self, garage::GarageAction::Element),
+            Some(flat::Hit::PopElement) => self.flat_element_pick = !self.flat_element_pick,
+            Some(flat::Hit::PickElement(e)) => {
+                if let (Some(t), Some(s)) = (pop, self.session.as_mut()) {
+                    s.set_element(t, e);
+                }
+                self.flat_element_pick = false;
+            }
             Some(flat::Hit::PopLift) => {
                 act(self, garage::GarageAction::Remove);
                 self.flat_popup = None;
             }
             Some(flat::Hit::PopUpgrade) => act(self, garage::GarageAction::Upgrade),
-            Some(flat::Hit::PopClose) => self.flat_popup = None,
+            Some(flat::Hit::PopClose) => {
+                self.flat_popup = None;
+                self.flat_element_pick = false;
+            }
             Some(flat::Hit::PartRow(i)) => {
                 let choice = match (self.flat_parts.as_ref(), self.session.as_ref()) {
                     (Some(lib), Some(s)) => lib.iter().filter(|c| c.part.slot == s.tab).nth(i).cloned(),
@@ -1546,7 +1558,10 @@ impl App {
                     self.garage_do(garage::GarageAction::Place);
                 }
             }
-            None => self.flat_popup = None,
+            None => {
+                self.flat_popup = None;
+                self.flat_element_pick = false;
+            }
         }
     }
 
@@ -2479,7 +2494,9 @@ impl App {
         self.stats.maybe_canary();
 
         // Fixed-step sim, driven through the local transport (same path a network host would use).
-        let story_pause = self.cutscene.is_some() && self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Cleared && s.game.auto_next.is_some());
+        // the garage opened in the middle of a wave (Tab) stops the fight: nothing shoots at you while you look at the build
+        let garage_pause = self.garage && self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting);
+        let story_pause = garage_pause || self.cutscene.is_some() && self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Cleared && s.game.auto_next.is_some());
         if (self.menu.is_none() && !self.newgame_open() && !story_pause) || self.last_snap.is_none() {
             self.acc += dt.as_secs_f64().min(0.25);
         } else {
@@ -2647,7 +2664,7 @@ impl App {
                 });
                 flat::WeaponsUi { rows: Self::weapon_infos(s), tab, dial }
             });
-            let ui = flat::Ui { popup: self.flat_popup, drag, codex: self.flat_codex, parts, groups, weapons };
+            let ui = flat::Ui { popup: self.flat_popup, element_pick: self.flat_element_pick && self.flat_popup.is_some(), drag, codex: self.flat_codex, parts, groups, weapons };
             self.flat_layout = Some(flat::build(s, self.world.haul(), size, cursor, &start, &ui));
         }
         if self.flat_drag == Some(FlatDrag::Dial) {
