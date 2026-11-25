@@ -79,11 +79,13 @@ pub struct NewGame {
     maker: usize,
     /// The last pick, if there was one (it makes QUICK START appear).
     pub last: Option<(usize, usize)>,
+    /// The first bot, chosen on the maker screen with Tab (P1.5): index into `BUILDS`.
+    pub build: usize,
 }
 
 impl NewGame {
     pub fn new(last: Option<(usize, usize)>) -> NewGame {
-        NewGame { stage: Stage::Title, sel: 0, maker: 0, last }
+        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)) }
     }
 
     /// Start at a later screen (screenshots: `--new-game-at maker` or `build`).
@@ -147,8 +149,10 @@ impl NewGame {
                 for (i, m) in MAKERS.iter().enumerate() {
                     v.rows.push((m.name.into(), m.tile.to_uppercase(), i == self.sel));
                 }
+                let b = &BUILDS[self.build.min(BUILDS.len() - 1)];
+                v.rows.push((format!("FIRST BOT (TAB):  {}", b.name), String::new(), false));
                 v.note = MAKERS[self.sel.min(MAKERS.len() - 1)].line.into();
-                v.hint = "UP DOWN CHOOSE   ENTER PICK   ESC BACK   (THE TILE IS YOURS TO START WITH)".into();
+                v.hint = "UP DOWN MAKER   TAB OTHER BOT   ENTER START   ESC BACK".into();
             }
             Stage::Build => {
                 v.title = format!("{}: PICK YOUR FIRST BOT", MAKERS[self.maker].name);
@@ -171,6 +175,7 @@ impl NewGame {
         match code {
             ArrowUp => self.sel = (self.sel + n - 1) % n,
             ArrowDown => self.sel = (self.sel + 1) % n,
+            Tab | ArrowLeft | ArrowRight if self.stage == Stage::Maker => self.build = (self.build + 1) % BUILDS.len(),
             Escape => match self.stage {
                 Stage::Build => {
                     self.stage = Stage::Maker;
@@ -185,16 +190,16 @@ impl NewGame {
             Enter | Space => match self.stage {
                 Stage::Title => match self.title_rows()[self.sel] {
                     "NEW GAME" => {
-                        self.stage = Stage::Intro;
-                        return Outcome::PlayIntro;
+                        // one maker screen with the build as a toggle (P1.5): no intro scene in the way; Frank's welcome is the garage's message
+                        self.stage = Stage::Maker;
+                        self.sel = self.last.map_or(1, |l| l.0);
                     }
                     "QUICK START" => return Outcome::QuickStart,
                     _ => return Outcome::Quit,
                 },
                 Stage::Maker => {
                     self.maker = self.sel;
-                    self.stage = Stage::Build;
-                    self.sel = self.last.filter(|l| l.0 == self.maker).map_or(0, |l| l.1);
+                    return Outcome::Start(self.maker, self.build);
                 }
                 Stage::Build => return Outcome::Start(self.maker, self.sel),
                 Stage::Intro => {}
@@ -222,18 +227,13 @@ mod tests {
     fn the_flow_runs_title_intro_maker_build_and_esc_steps_back() {
         let mut g = NewGame::new(None);
         assert_eq!(g.title_rows(), vec!["NEW GAME", "QUIT GAME"]);
-        assert_eq!(press(&mut g, &[Enter]), Outcome::PlayIntro);
-        assert_eq!(g.stage, Stage::Intro);
-        assert_eq!(press(&mut g, &[ArrowDown, Enter, Escape]), Outcome::Nothing, "keys do nothing while Frank talks");
-        assert!(g.view().is_none());
-        g.intro_done();
+        assert_eq!(press(&mut g, &[Enter]), Outcome::Nothing, "NEW GAME goes straight to the one maker screen");
         assert_eq!(g.stage, Stage::Maker);
-        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, Enter]), Outcome::Nothing);
-        assert_eq!(g.stage, Stage::Build);
         assert_eq!(press(&mut g, &[Escape]), Outcome::Nothing);
-        assert_eq!(g.stage, Stage::Maker);
-        assert_eq!(g.sel, 3, "back on the maker it had chosen");
-        assert_eq!(press(&mut g, &[Enter, ArrowDown, Enter]), Outcome::Start(3, 1));
+        assert_eq!(g.stage, Stage::Title, "Esc steps back");
+        press(&mut g, &[Enter]);
+        // two presses to a maker, Tab to the other bot, Enter: a started game in five key presses from the title
+        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, Tab, Enter]), Outcome::Start(3, 1));
     }
 
     #[test]
@@ -246,10 +246,8 @@ mod tests {
         // a new game remembers the last pick and starts the cursor there
         let mut g = NewGame::new(Some((4, 1)));
         press(&mut g, &[Enter]);
-        g.intro_done();
-        assert_eq!(g.sel, 4);
-        assert_eq!(press(&mut g, &[Enter]), Outcome::Nothing);
-        assert_eq!(g.sel, 1, "and the last build");
+        assert_eq!((g.sel, g.build), (4, 1), "the cursor starts on the last maker and the toggle on the last build");
+        assert_eq!(press(&mut g, &[Enter]), Outcome::Start(4, 1), "Enter again is the same start");
     }
 
     #[test]
