@@ -5,6 +5,7 @@
 //! The player is pure: `update(dt, advance)` moves time forward and exposes the actors' state and the line being typed. Drawing is the
 //! app's job. Nothing here reads a clock.
 
+use crate::motion::{eval_kind, Clip, Motion, MotionKind};
 use serde_json::Value;
 
 /// Typewriter speed (characters per second), as in G.
@@ -30,6 +31,10 @@ pub enum Step {
     Wait { duration: f32 },
     /// A named camera (3D only): `wide`, `two`, `close`, `low`.
     Shot { name: String },
+    /// A procedural motion (`jump`, `bounce`, `vibrate`, `sway`; P3.11): `amount` and `rate` as `MotionKind::defaults` when a step gives none.
+    Motion { actor: String, kind: MotionKind, duration: f32, amount: f32, rate: f32 },
+    /// A named clip of the actor's (`config/characters/<actor>/clips/`) played to its end (or for `duration`, which a looping clip needs).
+    Play { actor: String, clip: String, duration: Option<f32> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -91,7 +96,14 @@ pub fn parse_scene(json: &str) -> Result<Scene, String> {
             "flip" => Step::Flip { actor },
             "wait" => Step::Wait { duration: dur },
             "shot" => Step::Shot { name: s.get("name").and_then(|n| n.as_str()).unwrap_or("wide").to_string() },
-            _ => continue,
+            "play" => Step::Play { actor, clip: s.get("clip").and_then(|n| n.as_str()).unwrap_or("").to_string(), duration: s.get("duration").and_then(|d| d.as_f64()).map(|d| d as f32) },
+            other => match MotionKind::parse(other) {
+                Some(kind) => {
+                    let (a, r) = kind.defaults();
+                    Step::Motion { actor, kind, duration: s.get("duration").and_then(|d| d.as_f64()).unwrap_or(0.6) as f32, amount: s.get("amount").and_then(|d| d.as_f64()).map_or(a, |d| d as f32), rate: s.get("rate").and_then(|d| d.as_f64()).map_or(r, |d| d as f32) }
+                }
+                None => continue,
+            },
         });
     }
     Ok(Scene { background, actors, steps })
@@ -105,6 +117,8 @@ pub struct ActorState {
     pub flipped: bool,
     pub shake: f32,
     pub speaking: bool,
+    /// What a motion step or a clip is doing to the actor now (presentation only).
+    pub motion: Motion,
 }
 
 #[derive(Clone, Debug)]
@@ -128,14 +142,26 @@ pub struct Player {
     /// Total seconds played (for slow camera moves).
     pub elapsed: f32,
     pub done: bool,
+    /// Clips by (actor, name).
+    clips: Vec<(String, Clip)>,
 }
 
 impl Player {
     pub fn new(scene: Scene) -> Player {
-        let actors = scene.actors.iter().map(|a| ActorState { id: a.id.clone(), pos: [-0.2, 0.62], visible: false, flipped: false, shake: 0.0, speaking: false }).collect();
-        let mut p = Player { scene, step: 0, t: 0.0, from: [0.0; 2], actors, line: None, shot: "two".to_string(), elapsed: 0.0, done: false };
+        let actors = scene.actors.iter().map(|a| ActorState { id: a.id.clone(), pos: [-0.2, 0.62], visible: false, flipped: false, shake: 0.0, speaking: false, motion: Motion::default() }).collect();
+        let mut p = Player { scene, step: 0, t: 0.0, from: [0.0; 2], actors, line: None, shot: "two".to_string(), elapsed: 0.0, done: false, clips: Vec::new() };
         p.begin_step();
         p
+    }
+
+    /// Give the player the clips `play` steps may name, each with the actor it belongs to.
+    pub fn with_clips(mut self, clips: Vec<(String, Clip)>) -> Player {
+        self.clips = clips;
+        self
+    }
+
+    fn clip_for(&self, actor: &str, name: &str) -> Option<&Clip> {
+        self.clips.iter().find(|(a, c)| a == actor && c.name == name).or_else(|| self.clips.iter().find(|(_, c)| c.name == name)).map(|(_, c)| c)
     }
 
     pub fn scene(&self) -> &Scene {
@@ -152,6 +178,7 @@ impl Player {
         for a in self.actors.iter_mut() {
             a.speaking = false;
             a.shake = 0.0;
+            a.motion = Motion::default();
         }
         let Some(step) = self.scene.steps.get(self.step).cloned() else {
             self.done = true;
@@ -181,7 +208,7 @@ impl Player {
                 }
             }
             Step::Shot { name } => self.shot = name,
-            Step::Shake { .. } | Step::Wait { .. } => {}
+            Step::Shake { .. } | Step::Wait { .. } | Step::Motion { .. } | Step::Play { .. } => {}
         }
     }
 
@@ -256,6 +283,26 @@ impl Player {
             }
             Step::Wait { duration } => {
                 if self.t >= duration {
+                    self.finish_step();
+                }
+            }
+            Step::Motion { actor, kind, duration, amount, rate } => {
+                let m = eval_kind(kind, self.t, duration, amount, rate);
+                if let Some(a) = self.actor(&actor) {
+                    a.motion = m;
+                }
+                if self.t >= duration {
+                    self.finish_step();
+                }
+            }
+            Step::Play { actor, clip, duration } => {
+                let found = self.clip_for(&actor, &clip).cloned();
+                let len = duration.or(found.as_ref().map(|c| c.length)).unwrap_or(0.0);
+                let t = self.t;
+                if let (Some(c), Some(a)) = (found.as_ref(), self.actor(&actor)) {
+                    a.motion = c.eval(t);
+                }
+                if self.t >= len {
                     self.finish_step();
                 }
             }
@@ -361,5 +408,26 @@ mod tests {
             n += 1;
         }
         assert!(n >= 2, "at least our two scenes were found");
+    }
+
+    #[test]
+    fn motion_and_clip_steps_move_the_actor_and_end() {
+        use crate::motion::{Ease, Key, Track};
+        let scene = parse_scene(r#"{"actors":{"frank":{}},"steps":[{"cmd":"enter","actor":"frank","from":[0.3,0.6],"to":[0.3,0.6],"duration":0.0},{"cmd":"jump","actor":"frank","duration":1.0,"amount":8},{"cmd":"play","actor":"frank","clip":"nod"},{"cmd":"vibrate","actor":"frank"}]}"#).unwrap();
+        assert!(matches!(scene.steps[1], Step::Motion { kind: MotionKind::Jump, amount, .. } if amount == 8.0));
+        assert!(matches!(scene.steps[3], Step::Motion { kind: MotionKind::Vibrate, rate, .. } if rate == 24.0), "defaults when a step gives none");
+        let nod = Clip { name: "nod".into(), length: 0.5, looping: false, tracks: vec![Track { channel: "tilt".into(), keys: vec![Key { t: 0.0, v: 0.0, ease: Ease::Linear }, Key { t: 0.25, v: 0.3, ease: Ease::Linear }, Key { t: 0.5, v: 0.0, ease: Ease::Linear }] }] };
+        let mut p = Player::new(scene).with_clips(vec![("frank".into(), nod)]);
+        let mut peak_y = 0.0f32;
+        let mut peak_tilt = 0.0f32;
+        let mut t = 0.0;
+        while !p.done && t < 6.0 {
+            p.update(1.0 / 60.0, false);
+            peak_y = peak_y.max(p.actors[0].motion.y);
+            peak_tilt = peak_tilt.max(p.actors[0].motion.tilt);
+            t += 1.0 / 60.0;
+        }
+        assert!(p.done && peak_y > 7.0 && peak_tilt > 0.25, "jumped {peak_y}, nodded {peak_tilt}");
+        assert_eq!(p.actors[0].motion, Motion::default(), "and rests at the end");
     }
 }
