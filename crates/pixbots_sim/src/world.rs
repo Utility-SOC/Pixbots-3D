@@ -2120,9 +2120,12 @@ impl World {
             self.update_minds();
         }
         for i in 0..n {
-            if let Some(p) = self.ai[i] {
+            if let Some(mut p) = self.ai[i] {
                 if self.mechs[i].dead {
                     continue;
+                }
+                if self.ecloak.get(i).is_some_and(|c| c[0] == 1 && c[1] == 1) {
+                    p.preferred_range = p.preferred_range.min(crate::ai::CLOAK_DETECT * 0.7); // a cloaked bot closes in unseen to strike from close
                 }
                 if self.hold.get(i).copied().unwrap_or(0) > 0 {
                     self.hold[i] -= 1; // a synchronized strike's early arrival waits for the rest
@@ -4923,6 +4926,12 @@ mod tests {
             w.tick(&[]);
         }
         assert!(w.mechs[j].stealth == 1.0, "quiet and far from its foe: cloaked");
+        let d0 = (w.mechs[j].pos[0] - w.mechs[0].pos[0]).hypot(w.mechs[j].pos[2] - w.mechs[0].pos[2]);
+        for _ in 0..180 {
+            w.tick(&[]);
+        }
+        let d1 = (w.mechs[j].pos[0] - w.mechs[0].pos[0]).hypot(w.mechs[j].pos[2] - w.mechs[0].pos[2]);
+        assert!(d1 < d0 - 1.0 || w.mechs[j].stealth == 0.0, "a cloaked bot closes in ({d0} to {d1})");
         let h = w.state_hash();
         w.shot_lands(0, WeaponKind::Kinetic, [0.0, 8.0, -120.0], Some((j, 0)), 1.0, 1);
         assert!(w.mechs[j].stealth == 0.0 && w.ecloak[j][1] == 0, "a hit reveals it");
