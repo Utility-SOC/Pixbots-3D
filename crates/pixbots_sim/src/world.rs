@@ -54,6 +54,21 @@ pub const MAGNET_SPEED: f32 = 70.0;
 /// An enemy cloaks after this many quiet ticks, and only when its nearest foe is farther than this (metres).
 pub const ENEMY_CLOAK_WAIT: u32 = 120;
 pub const ENEMY_CLOAK_FAR: f32 = 45.0;
+/// What `World::enable_game_systems` is told.
+#[derive(Clone, Copy, Debug)]
+pub struct GameSystems {
+    /// Capture rings, vents and the ground layer (the game's `--no-zones` turns them off).
+    pub zones: bool,
+    /// Waves follow each other with a 5 s breather (the game's default) instead of stopping after each.
+    pub continuous: bool,
+}
+
+impl Default for GameSystems {
+    fn default() -> Self {
+        GameSystems { zones: true, continuous: true }
+    }
+}
+
 /// G's ambush: damage in the quarter second after a cloak breaks is multiplied.
 pub const AMBUSH_MULT: f32 = 2.5;
 pub const AMBUSH_TICKS: u32 = 15;
@@ -1356,6 +1371,22 @@ impl World {
         } else {
             1.0 + 6.0 * strength * (1.0 - 0.5 * d / radius)
         }
+    }
+
+    /// Turn on every system the game itself runs with (P1.2), so the game, the benches and the tests cannot drift apart: the edge margin, miniature bots, the smart
+    /// AI, lives, extraction, status effects, the unstick rescue, and (unless `zones` is off) capture rings, vents and the ground layer.
+    pub fn enable_game_systems(&mut self, g: GameSystems) {
+        self.set_edge_margin(crate::EDGE_MARGIN);
+        self.set_bot_scale(crate::STANDARD_BOT_SCALE);
+        self.set_ai_smart(true);
+        self.set_zones_enabled(g.zones);
+        self.set_lives_enabled(true);
+        self.set_extraction_enabled(true);
+        self.set_continuous(g.continuous);
+        self.set_status_enabled(true);
+        self.set_unstick_enabled(true);
+        self.set_vents_enabled(g.zones);
+        self.set_ground_enabled(g.zones);
     }
 
     /// The player's Cloak Generator: seconds of cloak in a full charge (None = no generator). The charge starts full.
@@ -6982,5 +7013,25 @@ mod collision_tests {
         }
         let d = (w.mechs()[0].pos[0] - w.mechs()[e].pos[0]).hypot(w.mechs()[0].pos[2] - w.mechs()[e].pos[2]);
         assert!(d < 170.0, "the enemy got round the pillar and closed to its range: {d}");
+    }
+
+    #[test]
+    fn a_world_with_the_games_systems_on_runs_and_replays_exactly() {
+        let run = || {
+            let mut w = World::new(7, 1);
+            w.enable_game_systems(GameSystems::default());
+            w.set_start_wave(3);
+            for t in 0..2000u32 {
+                let b = if t % 600 == 0 { BTN_CONFIRM } else { 0 };
+                w.tick(&[PlayerCommand { player: 0, seq: t + 1, buttons: b, throttle: 90, ..Default::default() }]);
+            }
+            w.state_hash()
+        };
+        assert_eq!(run(), run(), "stable across two runs");
+        let mut plain = World::new(7, 1);
+        for t in 0..2000u32 {
+            plain.tick(&[PlayerCommand { player: 0, seq: t + 1, throttle: 90, ..Default::default() }]);
+        }
+        assert_ne!(plain.state_hash(), run(), "the game's systems are on");
     }
 }
