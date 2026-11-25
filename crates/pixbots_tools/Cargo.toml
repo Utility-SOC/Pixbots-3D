@@ -1,0 +1,12 @@
+[package]
+name = "pixbots_tools"
+edition.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "pixbots_tools"
+path = "src/main.rs"
+
+[dependencies]
+pixbots_build = { path = "../pixbots_build" }
+serde_json = "1"

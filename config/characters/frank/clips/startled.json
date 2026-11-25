@@ -1,0 +1,4 @@
+{"name":"startled","length":0.8,"loop":false,"tracks":[
+ {"channel":"y","keys":[{"t":0.0,"v":0.0,"ease":"smooth"},{"t":0.15,"v":6.0,"ease":"smooth"},{"t":0.4,"v":0.0,"ease":"smooth"},{"t":0.55,"v":1.5,"ease":"smooth"},{"t":0.8,"v":0.0}]},
+ {"channel":"squash","keys":[{"t":0.0,"v":1.0,"ease":"smooth"},{"t":0.15,"v":1.12,"ease":"smooth"},{"t":0.4,"v":0.9,"ease":"smooth"},{"t":0.8,"v":1.0}]},
+ {"channel":"x","keys":[{"t":0.4,"v":0.0},{"t":0.5,"v":0.6},{"t":0.6,"v":-0.6},{"t":0.7,"v":0.4},{"t":0.8,"v":0.0}]}]}
