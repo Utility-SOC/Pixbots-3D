@@ -1,5 +1,5 @@
 {
-  "note": "P2.1 report, not a gate: the AI flies the build through 12 waves with the plain hunting AI on both sides (smart AI off), medium difficulty, 120 s per wave limit. 2026-11-25.",
+  "note": "P2.1 report, not a gate: the AI flies the build through 12 waves with the plain hunting AI on both sides (smart AI off), medium difficulty, 120 s per wave limit, with the retreat floor on. 2026-11-25.",
   "runs": [
     {
       "build": "starter",
@@ -10,27 +10,27 @@
       "share_dead_under_5s": 0.0,
       "damage_taken_per_wave": [
         0.0,
+        0.09,
+        0.09,
         0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0,
-        0.0
+        0.27,
+        0.27,
+        0.16,
+        0.27,
+        0.27,
+        0.27,
+        0.16,
+        0.27
       ],
       "player_deaths": 0,
-      "timeouts": 12
+      "timeouts": 9
     },
     {
       "build": "heartwood_testbed",
       "difficulty": "medium",
       "waves": 12,
-      "wave_seconds_median": 7.5,
-      "enemy_lifetime_median": 5.4,
+      "wave_seconds_median": 7.1,
+      "enemy_lifetime_median": 6.0,
       "share_dead_under_5s": 0.36,
       "damage_taken_per_wave": [
         0.0,
