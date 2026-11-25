@@ -2642,6 +2642,7 @@ impl App {
                     "esc" => KeyCode::Escape,
                     "up" => KeyCode::ArrowUp,
                     "down" => KeyCode::ArrowDown,
+                    "tab" => KeyCode::Tab,
                     "skip" => {
                         self.cutscene = None;
                         if let Some(n) = self.newgame.as_mut() {
