@@ -188,7 +188,7 @@ impl Director {
                 Tactic::Pincer => 14.0,
                 Tactic::SyncStrike => 10.0,
             };
-            plan.squads.push(SquadPlan { template, count: size as u8, tactic, bearing, spread });
+            plan.squads.push(SquadPlan { template, count: size as u8, tactic, bearing, spread, per_bot: Vec::new() });
         }
         self.last_plan = Some(plan.clone());
         plan

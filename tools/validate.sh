@@ -271,6 +271,9 @@ grep -q "\\[story\\] wave 5" /tmp/validate_story.log && ok "a story beat plays i
 n=$(cargo test --release -p pixbots_sim wave_curve 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
 m=$(cargo test --release -p pixbots_app cut_cam 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
 [ "${n:-0}" -ge 1 ] && [ "${m:-0}" -ge 1 ] && ok "wave size curve and cutscene camera reset tests" || bad "wave curve ($n) or cutscene camera ($m)"
+n=$(cargo test --release -p pixbots_app enemies:: 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+m=$(cargo test --release -p pixbots_build enemy_upgrades 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+[ "${n:-0}" -ge 3 ] && [ "${m:-0}" -ge 1 ] && ok "enemy grading and role kits ($n roster, $m schedule)" || bad "enemy grading ($n, $m)"
 step "16 missile racks (seeking or area, overcharge)"
 n=$(cargo test --release -p pixbots_build -p pixbots_sim -p pixbots_app rack 2>&1 | grep -oE "[0-9]+ passed" | awk '{s+=$1} END{print s+0}')
 m=$(cargo test --release -p pixbots_sim seeking 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)

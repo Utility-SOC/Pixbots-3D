@@ -848,10 +848,11 @@ impl World {
         // (mech index, distance to the player, top speed) of the bots of each synchronized strike, to time their arrival
         let mut sync: Vec<(usize, f32, f32)> = Vec::new();
         for (si, sq) in plan.squads.iter().enumerate() {
-            let k = (sq.template as usize).min(templates.len() - 1);
-            let t = &templates[k];
             let n = sq.count.max(1) as usize;
             for m in 0..n {
+                // a squad's bots may be graded variants of its design: each has its own template
+                let k = (sq.per_bot.get(m).copied().unwrap_or(sq.template) as usize).min(templates.len() - 1);
+                let t = &templates[k];
                 let r = self.rng.stream("spawn");
                 let jitter = (r.next_f32() - 0.5) * sq.spread / 160.0;
                 let rel = match sq.tactic {
@@ -3515,6 +3516,9 @@ impl World {
                 h.u32(q.count as u32);
                 h.u32(q.tactic as u32);
                 h.f32(q.bearing);
+                for k in &q.per_bot {
+                    h.u32(*k as u32); // only a plan with variants has any
+                }
             }
         }
         if self.difficulty != Difficulty::Medium || self.hp_cap != 1.0 {
@@ -5409,7 +5413,7 @@ mod tests {
     }
 
     fn squad(count: u8, tactic: Tactic, bearing: f32) -> pixbots_director::SquadPlan {
-        pixbots_director::SquadPlan { template: 0, count, tactic, bearing, spread: 14.0 }
+        pixbots_director::SquadPlan { template: 0, count, tactic, bearing, spread: 14.0, per_bot: Vec::new() }
     }
 
     #[test]

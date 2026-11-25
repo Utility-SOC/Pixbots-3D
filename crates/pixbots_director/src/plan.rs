@@ -51,6 +51,8 @@ pub struct SquadPlan {
     pub bearing: f32,
     /// Metres of scatter inside the squad's cluster.
     pub spread: f32,
+    /// The template of each bot of the squad when they differ (graded variants of one design: the app lists them here); empty means every bot is `template`.
+    pub per_bot: Vec<u16>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
