@@ -4,6 +4,7 @@
 pub mod autofill;
 pub mod bay;
 pub mod catalog;
+pub mod character;
 pub mod chassis;
 pub mod cloak;
 pub mod convert;
@@ -24,6 +25,7 @@ pub mod jammer;
 pub mod load;
 pub mod magnet;
 pub mod mesh;
+pub mod motion;
 pub mod roll;
 pub mod shots;
 pub mod stock;
