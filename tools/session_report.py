@@ -39,6 +39,9 @@ def report(events):
         out.append(f"waves: {len(waves)}, length median {statistics.median(waves):.0f} s, min {min(waves):.0f} s, max {max(waves):.0f} s  (target: 30 to 90 s)")
     else:
         out.append("waves: none finished")
+    early = [e["first_contact"] for e in events if e["ev"] == "wave_end" and e.get("wave", 99) <= 5 and e.get("first_contact") is not None]
+    if early:
+        out.append(f"first contact in waves 1 to 5: median {statistics.median(early):.0f} s  (target: under 15 s)")
     shots = [e["t"] for e in events if e["ev"] == "first_shot"]
     out.append(f"time to first shot: {shots[0]:.0f} s  (target: under 30 s from New Game)" if shots else "time to first shot: no shot fired")
     deaths = [e for e in events if e["ev"] == "death"]
