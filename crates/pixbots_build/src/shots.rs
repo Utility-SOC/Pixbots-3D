@@ -22,6 +22,27 @@ use pixbots_sim::{MountSpec, WeaponKind, SYNERGIES};
 pub const DAMAGE_PER_ENERGY: f64 = 3.0;
 /// Raised from 1500: shields and powered armour will soak shots, so long amplifier routes must keep paying. Past `MAX_INTERVAL` damage per second grows linearly.
 pub const MAX_SHOT_DAMAGE: f64 = 50_000.0;
+/// Soft damage compression (P2.2 option B, decided 2026-11-25 with P2.3): `dmg' = s * k * ln(1 + dmg / k)`, where `s` makes a starter's 320-damage shot come out
+/// unchanged. Off (0) unless the game is started with `--soft-damage` until the user has seen the KPI report; with `k` = 800 a Mythic loop's 50,000 becomes about
+/// 3,900, twelve times the starter's, instead of 156 times.
+pub static SOFT_DAMAGE_K: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// The shot the compression is anchored on: the starter's strong arm.
+pub const SOFT_ANCHOR: f64 = 320.0;
+
+/// A raw damage through the compression (a no-op while `SOFT_DAMAGE_K` is 0).
+pub fn soft(raw: f64) -> f64 {
+    soft_with(SOFT_DAMAGE_K.load(std::sync::atomic::Ordering::Relaxed) as f64, raw)
+}
+
+/// The compression for a given `k` (pure: what the tests use).
+pub fn soft_with(k: f64, raw: f64) -> f64 {
+    if k <= 0.0 || raw <= 0.0 {
+        return raw;
+    }
+    let s = SOFT_ANCHOR / (k * (1.0 + SOFT_ANCHOR / k).ln());
+    s * k * (1.0 + raw / k).ln()
+}
+
 /// A fire or explosion shot at least this big goes out as the nuclear warhead.
 pub const NUKE_DAMAGE: f64 = 900.0;
 /// Seconds between shots of a mount whose full shot is `REFERENCE_DAMAGE`, and how the interval grows with damage.
@@ -188,13 +209,14 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
         return None;
     }
     let elem = o.dominant().unwrap_or(flow::SYN_KINETIC);
-    let single = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * DAMAGE_PER_ENERGY).min(MAX_SHOT_DAMAGE);
+    let raw_single = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * DAMAGE_PER_ENERGY).min(MAX_SHOT_DAMAGE);
+    let single = soft(raw_single);
     // a charged mount banks `charge` volleys and fires them as one bigger blast, that much less often
     let charge = effective_charge(part, tile);
     let rack = tile.tile_type == "Missile Rack";
     // a rack packs exactly N times the damage into a volley N times as slow; a mount's banked blast gets a little extra
     let bonus = if rack { 1.0 } else { BANKED_BONUS };
-    let (damage, interval) = if charge > 1 { ((single * charge as f64 * bonus).min(MAX_SHOT_DAMAGE), mount_interval(single) * charge as f64) } else { (single, mount_interval(single)) };
+    let (damage, interval) = if charge > 1 { (soft((raw_single * charge as f64 * bonus).min(MAX_SHOT_DAMAGE)), mount_interval(single) * charge as f64) } else { (single, mount_interval(single)) };
     let mut kind = if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) };
     // an AREA rack throws a shell that goes off in a blast whatever it is made of; a SEEKING one keeps its own kind and steers
     if rack && tile.mode == 1 && kind == WeaponKind::Kinetic {
@@ -668,5 +690,19 @@ mod charge_tests {
         got.sort();
         assert_eq!(got, vec![0b10, 0b10100], "saved and loaded");
         assert!(e.undo(), "and it undoes");
+    }
+
+    #[test]
+    fn soft_compression_keeps_the_starter_and_tames_the_top() {
+        assert_eq!(soft_with(0.0, 1234.0), 1234.0, "off is a no-op");
+        let (starter, weak, mythic) = (soft_with(800.0, SOFT_ANCHOR), soft_with(800.0, 99.0), soft_with(800.0, 50_000.0));
+        assert!((starter - SOFT_ANCHOR).abs() < 1e-6, "the anchor stays put: {starter}");
+        assert!(weak > 99.0 && weak < 130.0, "a weak shot barely moves: {weak}");
+        assert!(mythic / starter > 9.0 && mythic / starter < 16.0, "a Mythic loop is about 12x the starter, not 156x: {}", mythic / starter);
+        let mut last = 0.0;
+        for d in [1.0, 10.0, 100.0, 1000.0, 10_000.0, 50_000.0] {
+            assert!(soft_with(800.0, d) > last, "monotonic: a better route is always a better shot");
+            last = soft_with(800.0, d);
+        }
     }
 }
