@@ -13,6 +13,8 @@ pub struct WaveKpi {
     pub seconds: f32,
     /// The lowest the player's body integrity got (1 untouched, 0 dead): damage taken is `1 - this`.
     pub min_integrity: f32,
+    /// The lowest the shield pool got, as a share of full (1 untouched; 1 too with no shield).
+    pub min_shield: f32,
     pub player_died: bool,
     pub timed_out: bool,
     /// How long each enemy lived, in seconds from the wave's start.
@@ -35,13 +37,15 @@ pub fn summary_json(name: &str, difficulty: &str, waves: &[WaveKpi]) -> String {
     let lives: Vec<f32> = waves.iter().flat_map(|w| w.lifetimes.iter().copied()).collect();
     let quick = if lives.is_empty() { 0.0 } else { lives.iter().filter(|l| **l < 5.0).count() as f32 / lives.len() as f32 };
     let taken: Vec<String> = waves.iter().map(|w| format!("{:.2}", 1.0 - w.min_integrity)).collect();
+    let shield: Vec<String> = waves.iter().map(|w| format!("{:.2}", 1.0 - w.min_shield)).collect();
     format!(
-        "{{\"build\":\"{name}\",\"difficulty\":\"{difficulty}\",\"waves\":{},\"wave_seconds_median\":{:.1},\"enemy_lifetime_median\":{:.1},\"share_dead_under_5s\":{:.2},\"damage_taken_per_wave\":[{}],\"player_deaths\":{},\"timeouts\":{}}}",
+        "{{\"build\":\"{name}\",\"difficulty\":\"{difficulty}\",\"waves\":{},\"wave_seconds_median\":{:.1},\"enemy_lifetime_median\":{:.1},\"share_dead_under_5s\":{:.2},\"damage_taken_per_wave\":[{}],\"shield_lost_per_wave\":[{}],\"player_deaths\":{},\"timeouts\":{}}}",
         waves.len(),
         median(&lengths),
         median(&lives),
         quick,
         taken.join(","),
+        shield.join(","),
         waves.iter().filter(|w| w.player_died).count(),
         waves.iter().filter(|w| w.timed_out).count()
     )
@@ -111,7 +115,7 @@ pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves:
     for _ in 0..waves {
         // start the next wave
         confirm(&mut w, &mut seq);
-        let mut k = WaveKpi { wave: w.director().wave, min_integrity: 1.0, ..Default::default() };
+        let mut k = WaveKpi { wave: w.director().wave, min_integrity: 1.0, min_shield: 1.0, ..Default::default() };
         let start = w.snapshot().tick;
         let mut born: Vec<Option<u32>> = Vec::new();
         let mut lifetime: Vec<Option<u32>> = Vec::new();
@@ -124,6 +128,9 @@ pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves:
             let snap = w.snapshot();
             if let Some(me) = snap.mechs.first() {
                 k.min_integrity = k.min_integrity.min(me.integrity);
+                if let Some((now, full)) = snap.game.shield.filter(|(_, f)| *f > 0) {
+                    k.min_shield = k.min_shield.min(now as f32 / full as f32);
+                }
                 if me.dead {
                     k.player_died = true;
                 }
@@ -169,13 +176,14 @@ mod tests {
     fn the_summary_maths_on_a_toy_run() {
         let waves = vec![
             WaveKpi { wave: 1, enemies: 2, seconds: 20.0, min_integrity: 1.0, lifetimes: vec![3.0, 15.0], ..Default::default() },
-            WaveKpi { wave: 2, enemies: 2, seconds: 60.0, min_integrity: 0.4, lifetimes: vec![4.0, 50.0], ..Default::default() },
+            WaveKpi { wave: 2, enemies: 2, seconds: 60.0, min_integrity: 0.4, min_shield: 0.5, lifetimes: vec![4.0, 50.0], ..Default::default() },
             WaveKpi { wave: 3, enemies: 1, seconds: 40.0, min_integrity: 0.0, player_died: true, lifetimes: vec![40.0], ..Default::default() },
         ];
         let j = summary_json("toy", "medium", &waves);
         assert!(j.contains("\"wave_seconds_median\":40.0"), "{j}");
         assert!(j.contains("\"share_dead_under_5s\":0.40"), "{j}");
         assert!(j.contains("\"damage_taken_per_wave\":[0.00,0.60,1.00]"), "{j}");
+        assert!(j.contains("\"shield_lost_per_wave\":[0.00,0.50,0.00]") || j.contains("\"shield_lost_per_wave\":[1.00,0.50,1.00]"), "{j}");
         assert!(j.contains("\"player_deaths\":1"), "{j}");
         assert_eq!(median(&[]), 0.0);
         assert_eq!(median(&[3.0, 1.0, 2.0]), 2.0);

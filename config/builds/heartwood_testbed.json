@@ -1351,7 +1351,7 @@
           "q": 1,
           "r": 0,
           "rarity": 4,
-          "secondary_synergy": 1,
+          "secondary_synergy": 10,
           "tile_type": "Elemental Infuser"
         },
         {
@@ -1370,6 +1370,7 @@
           "fire_groups": 20,
           "is_fixed": false,
           "level": 1,
+          "mount_heading": 0,
           "q": 3,
           "r": 0,
           "rarity": 4,
@@ -1383,7 +1384,7 @@
           "q": -1,
           "r": 0,
           "rarity": 4,
-          "secondary_synergy": 1,
+          "secondary_synergy": 10,
           "tile_type": "Elemental Infuser"
         },
         {
@@ -1402,6 +1403,7 @@
           "fire_groups": 20,
           "is_fixed": false,
           "level": 1,
+          "mount_heading": 6,
           "q": -3,
           "r": 0,
           "rarity": 4,
@@ -1415,7 +1417,7 @@
           "q": 0,
           "r": 1,
           "rarity": 4,
-          "secondary_synergy": 2,
+          "secondary_synergy": 10,
           "tile_type": "Elemental Infuser"
         },
         {
@@ -1431,9 +1433,10 @@
         {
           "body_slot": 7,
           "category": 5,
-          "fire_groups": 24,
+          "fire_groups": 20,
           "is_fixed": false,
           "level": 1,
+          "mount_heading": 12,
           "q": 0,
           "r": 3,
           "rarity": 4,
@@ -1447,7 +1450,7 @@
           "q": 0,
           "r": -1,
           "rarity": 4,
-          "secondary_synergy": 2,
+          "secondary_synergy": 10,
           "tile_type": "Elemental Infuser"
         },
         {
@@ -1463,9 +1466,10 @@
         {
           "body_slot": 7,
           "category": 5,
-          "fire_groups": 24,
+          "fire_groups": 20,
           "is_fixed": false,
           "level": 1,
+          "mount_heading": 18,
           "q": 0,
           "r": -3,
           "rarity": 4,

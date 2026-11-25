@@ -87,6 +87,11 @@ pub struct EnemyTemplate {
     pub cloak: bool,
     /// How big this enemy stands against the standard bot (1.0 for all but bosses, which tower: `enemydesign::boss_scale`).
     pub scale: f32,
+    /// Enemy support systems (the enemy side of the tiles the player has): a shield pool as a share of body hit points, a Heal Beacon (share per pulse, seconds
+    /// between pulses, radius in metres: it mends every living ally in reach) and a Jammer (radius, strength 0 to 1: it scatters the player's shots).
+    pub shield: f32,
+    pub heal: Option<(f32, f32, f32)>,
+    pub jam: Option<(f32, f32)>,
 }
 
 #[derive(Clone, Debug)]
@@ -262,6 +267,8 @@ pub struct GameView {
     pub boss_alive: bool,
     /// A boss is telling its next move: (`boss::Move` index, share of the tell done 0 to 100). Cosmetic.
     pub boss_tell: Option<(u8, u8)>,
+    /// An enemy jammer is fouling the player's aim, 0 to 100 (cosmetic: the HUD flickers).
+    pub jammed: u8,
     /// The drones' standing order (0 follow, 1 guard, 2 attack), when there are drones.
     pub orders: Option<u8>,
     /// Continuous waves: ticks until the next wave starts by itself (Some only while it is counting down; None when waves wait for Enter).
