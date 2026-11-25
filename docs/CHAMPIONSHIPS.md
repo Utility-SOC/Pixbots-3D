@@ -8,11 +8,11 @@ Written down as the user said it. Nothing here is built yet. What is still open 
 
 **Six leagues, by rarity.** The leagues are based on **component and tile rarity**: five rarity leagues (Common, Uncommon, Rare, Legendary, Mythic) and a sixth after the Mythic one, the **Grand Championship** (the grand champions' league), where **Frank, Dan, Evan, Hrothgar and Joe** appear and compete (answered 2026-11-25: Frank and G's Joe both compete there; Joe has no figure yet, a task for the P3.11 tool).
 
-**Who is in it.** The bracket is **all the named characters**: the people who exist in the cinematics and the character roster (Silas, Arthur and the rest: `docs/CAST.md`, `cast.rs`). That is about 25 competitors (the eight regulars Leo, Luna, Declan, Vance, Zane, Chloe, Sammy, Beatrice; Arthur, Grog, Rudy, Professor P., Maya, Jin, Rex; Silas; the six new ones: Cosplayer, Coach, Preppy hall monitor, Marching-band kid, Influencer, Tiny kid with a huge bot; and, in the champions' league only, Dan, Evan, Hrothgar and Frank), plus the player. Parents, inspectors, the Trainer and the radio are not competitors.
+**Who is in it.** **Everyone is in every league, except the Grand Championship's own five** (Dan, Evan, Hrothgar, Frank and Joe do not appear until the Grand Championship; there everyone is in). The bracket is **all the named characters**: the people who exist in the cinematics and the character roster (Silas, Arthur and the rest: `docs/CAST.md`, `cast.rs`). That is about 25 competitors (the eight regulars Leo, Luna, Declan, Vance, Zane, Chloe, Sammy, Beatrice; Arthur, Grog, Rudy, Professor P., Maya, Jin, Rex; Silas; the six new ones: Cosplayer, Coach, Preppy hall monitor, Marching-band kid, Influencer, Tiny kid with a huge bot; and, in the champions' league only, Dan, Evan, Hrothgar and Frank), plus the player. Parents, inspectors, the Trainer and the radio are not competitors.
 
-**Seeding.** By the results of the previous tournament: the winner fights the lowest loser of the previous tournament, and so on down the list. (The first tournament has no previous result: open.)
+**Seeding.** By the results of the previous tournament: the winner fights the lowest loser of the previous tournament, and so on down the list. **The first tournament is seeded randomly with Arthur at the top.** The bracket's size is simply **how many characters there are** in that league plus the player (about 23 in the five rarity leagues, about 28 in the Grand Championship); a count that does not fill a round gets byes (first-round passes).
 
-**A match.** A match is **a round, a "wave", of one named character against the player**. The player does **not** play every character every tournament, only the ones the bracket puts against them. **A match is decided by a kill** (the opponent's core destroyed): there are no lives inside a match (the 3-lives rule and the 3 s reboot do not apply); Arthur kills you once and that is the match, and one of your eliminations.
+**A match.** A match is **a round, a "wave", of one named character against the player**, with **no time limit**. The player does **not** play every character every tournament, only the ones the bracket puts against them. **A match is decided by a kill** (the opponent's core destroyed): there are no lives inside a match (the 3-lives rule and the 3 s reboot do not apply); Arthur kills you once and that is the match, and one of your eliminations.
 
 **The matches the player is not in** are decided **semi-randomly**, with one rule: **Arthur is always in the top half** (he buys all the best components and hex tiles, so he is always maxed out, the best of the league).
 
@@ -22,14 +22,32 @@ Written down as the user said it. Nothing here is built yet. What is still open 
 - **Triple elimination:** one defeat drops a competitor from the winners' bracket into the losers' bracket, a second into the loser-loser bracket, and a third is out. ("Bumped down" means into the losers' bracket.)
 - **The winners of the losers' bracket and the loser-loser bracket can get back into the winners' bracket.**
 
+**Entry.** The player is **automatically entered in every tournament**.
+
 **The board.** The player sees the bracket on a **board in the game's shop**.
 
-**Prizes.** **Every place wins some prize, except the character or player who loses every match they are in.** The quality diminishes down the brackets:
-- **Winners' bracket:** at least a **component**.
-- **Losers' bracket:** a **tile of one rarity higher than the league** (a Common league pays an Uncommon tile).
-- **Loser-loser bracket:** **one tile of the league's rarity** (a Common tourney pays a Common tile).
-- **The tournament's grand prize (first place): a champion bodykit.** Champion kits are **cosmetic only**, and only the grand prize gives one (P3.10).
-- The better the placement inside a bracket, the better the prize: the exact table is open.
+**Prizes (the user's table, 2026-11-25).** **Everyone gets the signature tile from the sponsoring company** (a participation prize), and **every place wins something except the character or player who loses every match they are in** (who gets nothing). By **final placement**:
+
+| Place | Prize |
+| --- | --- |
+| 1st (the champion) | **the champion kit for that league's rarity** (cosmetic only; the only champion kit there is) |
+| 2nd | a **fully built backpack** (one of the backpack kits of P3.10) |
+| 3rd | a **partially filled backpack** |
+| 4th | an **empty backpack** |
+| 5th | a **kitted-out arm** |
+| 6th | a **less kitted arm** |
+| 7th | a **kitted leg** |
+| 8th | a **less kitted leg** |
+| 9th | a **kitted head** |
+| 10th | a **less kitted head** |
+| 11th | an **empty arm** |
+| 12th | an **empty leg** |
+| 13th | an **empty head** |
+| 14th and below | **no components**: hex tiles only, and the signature tile |
+
+Below 13th the tile's quality follows the bracket the competitor ended in, as the user said earlier: **losers' bracket: a tile one rarity above the league** (a Common league pays an Uncommon tile); **loser-loser bracket: a tile of the league's rarity**. The earlier rule that the winners' bracket gets "at least a component" is now the table above (the first thirteen places are components). Places 1 to 13 also get the tiles of their bracket.
+
+**Reading of the table** (to confirm): a *kitted* component wears the sponsor's body kit of the league's rarity and has tiles on its grid; *less kitted* has fewer kit pieces and tiles; *empty* is the plain component with no kit and no tiles; a backpack is *fully built* when its grid is full of working tiles and *partially filled* when about half is.
 
 **Locked build.** On the **spicy and upper difficulties (Hard, Why Are You Doing This To Yourself)** the player's bot is **locked for the whole tournament**: no garage between matches. (On the lower difficulties the garage between matches is allowed: my reading, to confirm.)
 
@@ -50,10 +68,8 @@ Written down as the user said it. Nothing here is built yet. What is still open 
 6. **League eligibility** (which league the player enters).
 
 ## Still open (the user's to answer)
-1. **The lower difficulties:** may the player use the garage between matches (my reading: yes)?
-2. **Which characters are in which league?** Does each stay in one league, or do they move up as their bots improve (Arthur is "maxed out for the league")? Do Frank, Dan, Evan, Hrothgar and Joe only ever appear in the Grand Championship?
-3. **The first tournament's seeding** (there is no previous result).
-4. **How big is a bracket,** and how many rounds does the player play in one tournament (the bracket is all the characters, about 25 plus the player; the player's matches are the ones it puts against them)?
-5. **The exact prize table by place** inside each bracket (how a better placement pays: a better component rarity? a tile too?).
-6. **A match's time limit** (a wave has none; a match against a named character may need one).
-7. **How a player enters a league** (their bot's rarity, or their choice), and whether the player must enter each tournament.
+1. **Whose "sponsoring company"** gives the signature tile everyone gets: the maker that sponsors the tournament (one per league?), the competitor's own sponsor, or the player's chosen maker?
+2. **The champion kit "for that rarity":** one champion kit per league (six, for all makers, or one per maker per league)? Which maker's design does the champion wear?
+3. **The prize components' contents** (my reading above): kit pieces versus tiles in "kitted", "less kitted" and "empty", and what "partially filled" means.
+4. **Byes:** the bracket is the characters in the league plus the player; when the count is not a round number, who gets the byes (the top seeds, as in a normal bracket)?
+5. **The player's matches:** they follow from the bracket (the player plays whoever the draw puts against them): confirm you do not want a minimum number of matches for the player each tournament (a player knocked out in round one would otherwise sit out).
