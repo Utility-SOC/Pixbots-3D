@@ -480,6 +480,8 @@ pub struct World {
     continuous: bool,
     /// Wave sizes from the game's own curve (`game::curve_enemies`) instead of 3, 4, 5, ...
     wave_curve: bool,
+    /// How far from a table edge a bot's centre is kept (metres at scale 1; 0 = right to the edge, as before). The game sets it so no bot sits half inside the wall.
+    edge_margin: f32,
     wave_gap_ticks: u32,
     /// The player took the exit: the garage stays open until Confirm.
     garage_hold: bool,
@@ -594,7 +596,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, wave_curve: false, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -862,8 +864,8 @@ impl World {
                 };
                 let a = yaw0 + rel;
                 let dist = 250.0 + r.next_f32() * 60.0;
-                let c = self.layout.clamp(player_pos[0] + a.sin() * dist, player_pos[2] - a.cos() * dist);
-                let mut spot = self.layout.clamp(c[0] + (r.next_f32() - 0.5) * sq.spread * 2.0, c[1] + (r.next_f32() - 0.5) * sq.spread * 2.0);
+                let c = self.layout.clamp_inset(player_pos[0] + a.sin() * dist, player_pos[2] - a.cos() * dist, self.edge_margin);
+                let mut spot = self.layout.clamp_inset(c[0] + (r.next_f32() - 0.5) * sq.spread * 2.0, c[1] + (r.next_f32() - 0.5) * sq.spread * 2.0, self.edge_margin);
                 for _ in 0..24 {
                     let (gx, gz) = self.nav.cell_of(spot[0], spot[1]);
                     if (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]) > 200.0 && !self.nav.is_solid(gx, gz) {
@@ -1557,6 +1559,11 @@ impl World {
                 }
             }
         }
+    }
+
+    /// Keep every bot's centre this far (metres at scale 1) inside the table edge. The game turns it on; benches and tests leave it at 0.
+    pub fn set_edge_margin(&mut self, metres: f32) {
+        self.edge_margin = metres.max(0.0);
     }
 
     /// Use the game's wave sizes (1 up to wave 5, 2 to wave 10, 3 rising to 10 at wave 20, 10 after) when no fixed count is set. The game turns it on; benches and tests leave it off.
@@ -3208,7 +3215,7 @@ impl World {
                 let (dx, dz) = (f.pos[0] - m.pos[0], f.pos[2] - m.pos[2]);
                 let len = dx.hypot(dz).max(1e-3);
                 let step = (VORTEX_PULL * fall * DT).min(len); // never past the centre
-                let on_map = self.layout.clamp(m.pos[0] + dx / len * step, m.pos[2] + dz / len * step);
+                let on_map = self.layout.clamp_inset(m.pos[0] + dx / len * step, m.pos[2] + dz / len * step, self.edge_margin * m.s());
                 self.mechs[j].pos[0] = on_map[0];
                 self.mechs[j].pos[2] = on_map[1];
                 if pulse {
@@ -3363,7 +3370,7 @@ impl World {
                 m.fuel = (m.fuel + spec.regen_air * DT).min(1.0);
             }
         }
-        let on_map = self.layout.clamp(m.pos[0] + m.vel[0] * DT, m.pos[2] + m.vel[1] * DT);
+        let on_map = self.layout.clamp_inset(m.pos[0] + m.vel[0] * DT, m.pos[2] + m.vel[1] * DT, self.edge_margin * m.s());
         // sliding along an edge: drop the velocity component that pushed the bot off the map
         if (on_map[0] - (m.pos[0] + m.vel[0] * DT)).abs() > 1e-4 {
             m.vel[0] = 0.0;
@@ -5771,6 +5778,36 @@ mod tests {
     fn a_nuclear_blast_is_a_bit_smaller_than_it_was() {
         assert!(NUKE_OUTER < 2.0 && NUKE_OUTER >= 1.5, "the outer shell is 1.6x the weapon's radius now (was 2.0)");
         assert!(NUKE_INNER < NUKE_MID && NUKE_MID < NUKE_OUTER);
+    }
+
+    #[test]
+    fn a_bot_is_kept_clear_of_the_table_wall_so_shots_to_and_from_it_are_not_swallowed_by_it() {
+        let edge = {
+            let w = World::new(1, 1);
+            w.layout.half_extents()[0]
+        };
+        let run = |margin: f32| {
+            let mut w = World::new(2, 1);
+            w.set_body(0, &block_spec());
+            w.set_terrain(Vec::new());
+            w.set_edge_margin(margin);
+            // an enemy standing on the very edge, 100 m along the table from the player, who shoots at it
+            w.mechs[0].pos = [edge - 160.0, 0.0, 0.0];
+            let id = w.add_bot(1, [edge - 0.2, 0.0, 0.0], 0.0, &block_spec(), vec![], Mobility::default(), None, 1);
+            w.mechs[0].torso_yaw = std::f32::consts::FRAC_PI_2;
+            w.mechs[0].aim_yaw = std::f32::consts::FRAC_PI_2;
+            w.set_mounts(0, vec![mount(300.0, WeaponKind::Kinetic, 7, 0.0)]);
+            for s in 1..=90u32 {
+                w.tick(&[fire_cmd(s, s < 80)]);
+            }
+            (w.mechs[id].pos[0], w.body(id).unwrap().integrity())
+        };
+        let (x_open, hp_open) = run(0.0);
+        let (x_clear, hp_clear) = run(14.0);
+        assert!(x_open > edge - 1.0, "without a margin a bot rests on the wall ({x_open} of {edge})");
+        assert!(x_clear <= edge - 13.0, "with the margin it is moved in ({x_clear} of {edge})");
+        assert!(hp_clear < 1.0, "and a shot reaches it ({hp_clear})");
+        assert!(hp_clear < hp_open, "more of it can be hit once it is on the table ({hp_clear} against {hp_open})");
     }
 
     #[test]
