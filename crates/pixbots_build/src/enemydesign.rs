@@ -7,8 +7,10 @@ use crate::autofill::{fill_build, StockItem};
 use crate::model::{BodySlot, Build};
 use crate::partgen::generate;
 
-/// The roles with a recipe, in roster order.
-pub const ROLES: [&str; 9] = ["assassin", "gunner", "pyro", "ranger", "warden", "scout", "brute", "support", "jammer"];
+/// The roles with a recipe, in roster order (`config/tables/enemy_roles.json`).
+pub fn role_names() -> Vec<&'static str> {
+    crate::tables::roles().iter().map(|r| r.name.as_str()).collect()
+}
 
 /// What a role is made of.
 #[derive(Clone, Debug)]
@@ -23,28 +25,10 @@ pub struct Recipe {
     pub elem: Option<u8>,
 }
 
-/// The recipe of a role (an unknown role gets the gunner's).
+/// The recipe of a role (an unknown role gets the gunner's), from the role table.
 pub fn recipe(role: &str) -> Recipe {
-    match role {
-        // quick and fragile: a Velocity chassis and a few light guns
-        "assassin" => Recipe { maker: 3, mounts: 3, reflectors: 6, amplifiers: 2, elem: Some(8) },
-        // a Prime brute: many mounts, steady fire
-        "pyro" => Recipe { maker: 5, mounts: 4, reflectors: 8, amplifiers: 3, elem: Some(2) },
-        // Farsight: one long gun fed by the best chain it can wind
-        "ranger" => Recipe { maker: 0, mounts: 1, reflectors: 10, amplifiers: 6, elem: None },
-        // Heartwood: tough, with guns enough to hold ground
-        "warden" => Recipe { maker: 7, mounts: 3, reflectors: 8, amplifiers: 3, elem: None },
-        // a scout: Velocity quickness, two light guns, little routing
-        "scout" => Recipe { maker: 3, mounts: 2, reflectors: 4, amplifiers: 0, elem: Some(8) },
-        // a brute: Aegis plating and five guns fed by a long chain, to wade in with
-        "brute" => Recipe { maker: 1, mounts: 5, reflectors: 10, amplifiers: 5, elem: None },
-        // a support: Heartwood, two light guns, built round the healing it does for the others (its systems come from `enemies::role_systems`)
-        "support" => Recipe { maker: 7, mounts: 2, reflectors: 6, amplifiers: 2, elem: None },
-        // a jammer: Shadow, two guns, fouls the player's aim from range
-        "jammer" => Recipe { maker: 2, mounts: 2, reflectors: 6, amplifiers: 2, elem: Some(3) },
-        // Aegis gunner
-        _ => Recipe { maker: 1, mounts: 4, reflectors: 8, amplifiers: 4, elem: None },
-    }
+    let r = crate::tables::role(role).or_else(|| crate::tables::role("gunner")).expect("the role table has a gunner").recipe;
+    Recipe { maker: r.maker, mounts: r.mounts, reflectors: r.reflectors, amplifiers: r.amplifiers, elem: r.elem }
 }
 
 /// The bot of `role` from `seed`: every part Common, never fewer than one powered mount.
@@ -118,7 +102,7 @@ mod tests {
 
     #[test]
     fn every_role_makes_a_legal_bot_with_a_powered_mount() {
-        for role in ROLES {
+        for role in role_names() {
             for seed in [1u32, 2, 3] {
                 let b = design_for(role, seed).unwrap_or_else(|| panic!("{role} {seed}"));
                 assert_eq!(b.parts.len(), 7, "{role}");
