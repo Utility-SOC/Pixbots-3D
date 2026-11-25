@@ -1366,6 +1366,34 @@ mod tests {
     }
 
     #[test]
+    fn a_radial_burst_set_on_the_weapons_screen_really_throws_eight_shots_all_round() {
+        use crate::flat::Hit;
+        use pixbots_sim::command::BTN_FIRE_1;
+        let mut s = armed();
+        // make mount 0 a radial burst through the screen's own edit, then build the world the way the game does
+        weapons_edit(&mut s, 0, Hit::WeaponPattern(0, 1)); // normal -> shotgun
+        weapons_edit(&mut s, 0, Hit::WeaponPattern(0, 1)); // -> radial burst
+        let b = s.editor.build.clone();
+        let chassis = pixbots_build::Chassis::standard();
+        let specs = pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b));
+        assert!(specs.iter().any(|m| m.pattern == pixbots_sim::FirePattern::Radial), "the spec carries the pattern: {:?}", specs.iter().map(|m| m.pattern).collect::<Vec<_>>());
+        let mut w = pixbots_sim::World::new(1, 1);
+        w.set_body(0, &pixbots_build::body_spec(&b, &chassis));
+        w.set_mounts(0, specs);
+        let mut dirs: Vec<f32> = Vec::new();
+        for seq in 1..=40u32 {
+            w.tick(&[pixbots_sim::PlayerCommand { player: 0, seq, buttons: BTN_FIRE_1, ..Default::default() }]);
+            for sh in w.snapshot().shots.iter().filter(|sh| sh.owner == 0) {
+                let a = sh.vel[0].atan2(sh.vel[2]).to_degrees().rem_euclid(360.0);
+                if !dirs.iter().any(|d| (d - a).abs() < 5.0 || (d - a).abs() > 355.0) {
+                    dirs.push(a);
+                }
+            }
+        }
+        assert!(dirs.len() >= 8, "a radial burst fires in 8 directions, got {} : {dirs:?}", dirs.len());
+    }
+
+    #[test]
     fn a_chip_toggles_a_fire_group_but_never_empties_one() {
         use crate::flat::Hit;
         let mut s = armed();
