@@ -54,6 +54,17 @@ pub const MAGNET_SPEED: f32 = 70.0;
 /// An enemy cloaks after this many quiet ticks, and only when its nearest foe is farther than this (metres).
 pub const ENEMY_CLOAK_WAIT: u32 = 120;
 pub const ENEMY_CLOAK_FAR: f32 = 45.0;
+/// Enemy power follows the player's (P2.3, decided 2026-11-25): at each wave start the world estimates the player's damage per second and effective health,
+/// smooths them (rising at once, falling at most 20% a wave, so a junk swap before a wave cannot farm it) and scales enemy hit points by the damage ratio and enemy
+/// damage by the health ratio against the reference (the starter), times `factor` (Easy 0.4, Medium 0.7, Hard 1.0, the top tier 1.3), each clamped to 0.5x to 20x.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PowerScaling {
+    pub factor: f32,
+    /// What a starter bot makes: volley damage per second, and body health plus shield.
+    pub ref_dps: f32,
+    pub ref_ehp: f32,
+}
+
 /// What `World::enable_game_systems` is told.
 #[derive(Clone, Copy, Debug)]
 pub struct GameSystems {
@@ -542,6 +553,11 @@ pub struct World {
     cloak_prev: bool,
     /// Bots stop backing away once their target is closer than this share of their preferred range (0: the old endless retreat; the game sets 0.5).
     retreat_floor: f32,
+    /// Enemy power scaling (P2.3): off unless set; the smoothed player power it tracks, and the damage multiplier it gives this wave's enemy shots.
+    power: Option<PowerScaling>,
+    power_dps: f32,
+    power_ehp: f32,
+    enemy_dmg_mult: f32,
     /// Enemy Cloak Generators, per bot: (has one, cloaked, ticks since it last fired or was hit).
     ecloak: Vec<[u32; 3]>,
     /// The flock's standing order and the last tick's key.
@@ -622,7 +638,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![[0; 3]; players], retreat_floor: 0.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![[0; 3]; players], retreat_floor: 0.0, power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -845,7 +861,7 @@ impl World {
         let count = self.director.fixed_enemies.unwrap_or_else(|| if self.wave_curve { self.difficulty.curve_in_wave(self.director.wave) } else { self.difficulty.enemies_in_wave(self.director.wave) });
         // enemy hit points grow with the wave at this tier, up to the cap (until the garage editor lets the player's own power grow, the cap
         // keeps waves winnable; the default tier has the cap at 1, so the default game is unchanged)
-        let hp_mult = self.difficulty.wave_hp_multiplier(self.director.wave).min(self.hp_cap);
+        let hp_mult = self.difficulty.wave_hp_multiplier(self.director.wave).min(self.hp_cap) * self.power_multipliers().0;
         if let Some(plan) = self.plan.take() {
             self.spawn_plan(&plan, &templates, hp_mult, player_pos);
             return;
@@ -865,8 +881,8 @@ impl World {
             }
             let yaw = (player_pos[0] - spot[0]).atan2(spot[1] - player_pos[2]); // face the player: forward is (sin yaw, -cos yaw)
             let t = &templates[k];
-            let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * hp_mult.max(1.0);
-            let j = if hp_mult > 1.001 {
+            let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * if self.power.is_some() { hp_mult } else { hp_mult.max(1.0) };
+            let j = if (hp_mult - 1.0).abs() > 0.001 && (hp_mult > 1.001 || self.power.is_some()) {
                 let mut spec = t.spec.clone();
                 for c in spec.cubes.iter_mut() {
                     c.hp *= hp_mult;
@@ -916,9 +932,9 @@ impl World {
                     spot = self.layout.random_spot(r);
                 }
                 let yaw = (player_pos[0] - spot[0]).atan2(spot[1] - player_pos[2]);
-                let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * hp_mult.max(1.0);
+                let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * if self.power.is_some() { hp_mult } else { hp_mult.max(1.0) };
                 let mut spec = t.spec.clone();
-                if hp_mult > 1.001 {
+                if (hp_mult - 1.0).abs() > 0.001 && (hp_mult > 1.001 || self.power.is_some()) {
                     for c in spec.cubes.iter_mut() {
                         c.hp *= hp_mult;
                     }
@@ -1379,6 +1395,34 @@ impl World {
         } else {
             1.0 + 6.0 * strength * (1.0 - 0.5 * d / radius)
         }
+    }
+
+    /// Turn enemy power scaling on (or off with `None`, the default): see `PowerScaling`.
+    pub fn set_power_scaling(&mut self, p: Option<PowerScaling>) {
+        self.power = p;
+        self.power_dps = 0.0;
+        self.power_ehp = 0.0;
+        self.enemy_dmg_mult = 1.0;
+    }
+
+    /// The player's power now: volley damage per second of the mounts, and the body's health plus its shield pool.
+    fn player_power_now(&self) -> (f32, f32) {
+        let dps: f32 = self.mounts.first().map_or(0.0, |m| m.iter().map(|m| m.damage / m.interval.max(0.01)).sum());
+        let ehp = self.bodies.first().and_then(|b| b.as_ref()).map_or(0.0, |b| b.max_hp()) + self.shield_max;
+        (dps, ehp)
+    }
+
+    /// At a wave's start: smooth the player's power and return (enemy hp multiplier, enemy damage multiplier); (1, 1) with scaling off.
+    fn power_multipliers(&mut self) -> (f32, f32) {
+        let Some(p) = self.power else { return (1.0, 1.0) };
+        let (dps, ehp) = self.player_power_now();
+        // rising at once, falling at most 20% a wave
+        self.power_dps = dps.max(self.power_dps * 0.8);
+        self.power_ehp = ehp.max(self.power_ehp * 0.8);
+        let hp = (self.power_dps.max(1.0) / p.ref_dps.max(1.0) * p.factor).clamp(0.5, 20.0);
+        let dmg = (self.power_ehp.max(1.0) / p.ref_ehp.max(1.0) * p.factor).clamp(0.5, 20.0);
+        self.enemy_dmg_mult = dmg;
+        (hp, dmg)
     }
 
     /// Let the AI fly player 0 (the KPI bench's autopilot, P2.1): `None` hands the bot back to whoever sends its commands.
@@ -2963,7 +3007,8 @@ impl World {
         if owner == 0 && self.ambush > 0 {
             buff *= AMBUSH_MULT;
         }
-        self.director.rule.damage_mult(self.mechs.get(owner).map_or(0, |m| m.team)) * buff
+        let team = self.mechs.get(owner).map_or(0, |m| m.team);
+        self.director.rule.damage_mult(team) * buff * if team == 1 { self.enemy_dmg_mult } else { 1.0 }
     }
 
     /// What a bot takes of the damage that reaches it: the player with an armour buff takes less.
@@ -3655,6 +3700,11 @@ impl World {
         }
         if self.shield_max > 0.0 {
             h.f32(self.shield);
+        }
+        if self.power.is_some() {
+            h.f32(self.power_dps);
+            h.f32(self.power_ehp);
+            h.f32(self.enemy_dmg_mult);
         }
         for (j, c) in self.ecloak.iter().enumerate().filter(|(_, c)| c[0] == 1) {
             h.u32(j as u32 + c[1] * 4096);
@@ -4994,6 +5044,66 @@ mod tests {
         press_confirm(&mut plain, &mut seq);
         let p = plain.mechs().iter().position(|m| m.team == 1).unwrap();
         assert!((plain.mechs()[p].s() - 0.5).abs() < 1e-5, "scale 1.0 leaves the bot at the standard size");
+    }
+
+    fn gun(damage: f32) -> MountSpec {
+        MountSpec { muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None }, damage, kind: WeaponKind::Kinetic, elem: 7, angle: 0.0, interval: 0.5, mix: [0; crate::projectile::SYNERGIES], pattern: FirePattern::Normal, groups: 1, seek: false }
+    }
+
+    /// The first enemy's hit points in a fresh wave 1 with the player carrying `damage` shots.
+    fn first_enemy_hp(damage: f32, scaling: Option<PowerScaling>) -> f32 {
+        let mut w = game_world();
+        w.set_mounts(0, vec![gun(damage)]);
+        w.set_power_scaling(scaling);
+        w.set_fixed_enemies(Some(1));
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        w.tel.enemies[0].hp
+    }
+
+    #[test]
+    fn enemy_power_follows_the_players_and_is_off_by_default() {
+        let scale = Some(PowerScaling { factor: 1.0, ref_dps: 400.0, ref_ehp: 1.0 });
+        let plain = first_enemy_hp(200.0, None);
+        assert_eq!(first_enemy_hp(2000.0, None), plain, "off: the player's power changes nothing");
+        let weak = first_enemy_hp(200.0, scale); // 400 dps against a reference of 400
+        let strong = first_enemy_hp(2000.0, scale); // 4000 dps
+        assert!(strong > weak * 8.0, "a ten times stronger build meets much tougher enemies ({weak} to {strong})");
+        assert!(strong <= plain * 20.5, "never more than 20x");
+        let none = first_enemy_hp(0.0, Some(PowerScaling { factor: 1.0, ref_dps: 1.0e9, ref_ehp: 1.0 }));
+        assert!(none >= plain * 0.5 - 1e-3, "never under half: {none} against {plain}");
+        // the hash is unchanged while it is off and moves while it is on
+        let hash = |s: Option<PowerScaling>| {
+            let mut w = game_world();
+            w.set_power_scaling(s);
+            for _ in 0..30 {
+                w.tick(&[]);
+            }
+            w.state_hash()
+        };
+        assert_eq!(hash(None), game_world_hash_30());
+        assert_ne!(hash(None), hash(scale));
+    }
+
+    fn game_world_hash_30() -> u64 {
+        let mut w = game_world();
+        for _ in 0..30 {
+            w.tick(&[]);
+        }
+        w.state_hash()
+    }
+
+    #[test]
+    fn a_weaker_build_lowers_enemy_power_by_at_most_a_fifth_a_wave() {
+        let mut w = game_world();
+        w.set_power_scaling(Some(PowerScaling { factor: 1.0, ref_dps: 100.0, ref_ehp: 1.0 }));
+        w.set_mounts(0, vec![gun(2000.0)]);
+        let (hp0, _) = w.power_multipliers();
+        w.set_mounts(0, vec![gun(20.0)]); // a junk swap before the next wave
+        let (hp1, _) = w.power_multipliers();
+        assert!(hp1 >= hp0 * 0.8 - 1e-3, "{hp0} to {hp1}: at most 20% down");
+        let (hp2, _) = w.power_multipliers();
+        assert!(hp2 < hp1 + 1e-3 && hp2 >= hp1 * 0.8 - 1e-3, "and again");
     }
 
     #[test]
