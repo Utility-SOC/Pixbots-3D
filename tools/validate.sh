@@ -255,6 +255,13 @@ r=$(timeout 90 target/release/pixbots --build mythic --garage --weapons --dial 1
 echo "$r" | grep "\\[shot\\]" | tail -1 | grep -q "err=0" && ! cmp -s /tmp/validate_shots/dial.ppm /tmp/validate_shots/racks.ppm && ok "the aim dial renders" || bad "aim dial render"
 n=$(cargo test --release -p pixbots_sim each_fire_group_keeps 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
 [ "${n:-0}" -ge 1 ] && ok "each fire group keeps its own mode" || bad "per-group fire modes"
+step "17 continuous waves"
+n=$(cargo test --release -p pixbots_sim continuous 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+m=$(cargo test --release -p pixbots_sim exit 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+[ "${n:-0}" -ge 2 ] && [ "${m:-0}" -ge 2 ] && ok "continuous wave tests ($n continuous, $m exit)" || bad "continuous wave tests ($n, $m)"
+rm -rf /tmp/validate_cont; PIXBOTS3D_DATA=/tmp/validate_cont timeout -s KILL 45 target/release/pixbots --wave --enemies 1 --fire --mute >/dev/null 2>&1
+w=$(grep -c '"ev":"wave_start"' /tmp/validate_cont/sessions/*.jsonl 2>/dev/null); g=$(grep -c '"enter":"garage"' /tmp/validate_cont/sessions/*.jsonl 2>/dev/null)
+[ "${w:-0}" -ge 2 ] && [ "${g:-0}" -eq 0 ] && ok "a real run goes from wave to wave with no garage ($w waves)" || bad "continuous run ($w waves, $g garage)"
 step "16 missile racks (seeking or area, overcharge)"
 n=$(cargo test --release -p pixbots_build -p pixbots_sim -p pixbots_app rack 2>&1 | grep -oE "[0-9]+ passed" | awk '{s+=$1} END{print s+0}')
 m=$(cargo test --release -p pixbots_sim seeking 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
