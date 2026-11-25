@@ -57,6 +57,9 @@ struct RawTile {
     mythic_aim_direction: Option<i64>,
     #[serde(default)]
     mythic_frame_multiplier: Option<i64>,
+    /// A weapon's absolute heading in 15 degree steps; only this game writes it.
+    #[serde(default)]
+    mount_heading: Option<i64>,
     /// A Missile Rack's mode (0 seeking, 1 area); only this game writes it.
     #[serde(default)]
     rack_mode: Option<i64>,
@@ -144,6 +147,7 @@ fn part_of(c: RawComp, depth: u8) -> Option<Part> {
                     pattern: t.mythic_pattern.unwrap_or(0).clamp(0, 4) as u8,
                     aim: t.mythic_aim_direction.unwrap_or(0).rem_euclid(6) as u8,
                     charge: t.mythic_frame_multiplier.unwrap_or(1).clamp(1, 256) as u16,
+                    heading: t.mount_heading.map(|h| h.rem_euclid(24) as u8),
                     mode: t.rack_mode.unwrap_or(0).clamp(0, 1) as u8,
                     groups: match (t.fire_groups, t.fire_group) {
                         (Some(m), _) => (m & 0b11_1111) as u8,
