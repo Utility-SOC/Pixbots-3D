@@ -1859,8 +1859,9 @@ impl Renderer {
                 None
             },
             extract: match (snap.game.phase, snap.extraction) {
-                (pixbots_sim::Phase::Fighting, Some(e)) => Some(crate::hud::ExtractHud {
+                (pixbots_sim::Phase::Fighting, Some(e)) | (pixbots_sim::Phase::Cleared, Some(e)) if snap.game.phase == pixbots_sim::Phase::Fighting || snap.game.auto_next.is_some() => Some(crate::hud::ExtractHud {
                     left: e.left,
+                    optional: snap.game.exit_open,
                     arrow: e.marker.map(|mk| {
                         let c = vp * glam::Vec4::new(mk[0], 0.0, mk[1], 1.0);
                         let (mut dx, mut dy) = (c.x, c.y);
@@ -1894,6 +1895,7 @@ impl Renderer {
             },
             banner: match snap.game.phase {
                 pixbots_sim::Phase::Ready if hud_on && self.flat.borrow().is_none() => Some(("GARAGE".to_string(), "PRESS ENTER TO START WAVE 1".to_string())),
+                pixbots_sim::Phase::Cleared if hud_on && snap.game.auto_next.is_some() => Some((format!("WAVE {} CLEARED", snap.game.wave), format!("NEXT WAVE IN {}{}", (snap.game.auto_next.unwrap_or(0) + 59) / 60, if snap.game.exit_open { "   THE GARAGE EXIT IS OPEN (OPTIONAL)" } else { "" }))),
                 pixbots_sim::Phase::Cleared if hud_on && self.flat.borrow().is_none() => Some((format!("WAVE {} CLEARED", snap.game.wave), format!("PRESS ENTER FOR WAVE {}{}{}", snap.game.wave + 1, if snap.game.next_rule == pixbots_sim::TableRule::Plain { String::new() } else { format!("   NEXT HOUSE RULE: {}", snap.game.next_rule.name()) }, if snap.game.next_extraction { "   EXTRACTION WAVE" } else { "" }))),
                 pixbots_sim::Phase::GameOver if hud_on => Some(("CORE DESTROYED".to_string(), format!("WAVE {}  SCORE {}   PRESS ENTER TO RESTART", snap.game.wave, snap.game.score))),
                 _ => None,

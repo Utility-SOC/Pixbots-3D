@@ -20,6 +20,18 @@ pub fn is_extraction_wave(wave: u32) -> bool {
     wave >= 3 && wave % 4 == 3
 }
 
+/// A spot on the table at least `MIN_DISTANCE` from `from` (when the table has one within 24 tries).
+pub fn pick_marker(layout: &MapLayout, rng: &mut Rng, from: [f32; 2]) -> [f32; 2] {
+    let mut best = layout.random_spot(rng);
+    for _ in 0..24 {
+        if (best[0] - from[0]).hypot(best[1] - from[1]) >= MIN_DISTANCE {
+            break;
+        }
+        best = layout.random_spot(rng);
+    }
+    best
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Extraction {
     /// Seconds until the marker appears (0 once it has).
@@ -49,14 +61,7 @@ impl Extraction {
         if self.left > 0.0 {
             return;
         }
-        let mut best = layout.random_spot(rng);
-        for _ in 0..24 {
-            if (best[0] - from[0]).hypot(best[1] - from[1]) >= MIN_DISTANCE {
-                break;
-            }
-            best = layout.random_spot(rng);
-        }
-        self.marker = Some(best);
+        self.marker = Some(pick_marker(layout, rng, from));
     }
 
     /// The bot at `at` is inside the marker.

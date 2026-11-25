@@ -127,6 +127,8 @@ struct Args {
     groups: bool,
     /// `--weapons`: open the weapons screen on the flat garage at start (screenshots).
     weapons: bool,
+    /// `--garage-between-waves`: the old flow, back to the garage after every wave (continuous waves are the default).
+    garage_between: bool,
     /// `--dial N`: with --weapons, open the aim dial on weapon N (screenshots).
     dial: Option<usize>,
     /// `--seed N` plays the table of that seed; `--daily` plays today's (the date picks the seed).
@@ -232,7 +234,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
@@ -252,6 +254,7 @@ fn parse_args() -> Args {
             "--parts" => a.parts = true,
             "--groups" => a.groups = true,
             "--weapons" => a.weapons = true,
+            "--garage-between-waves" => a.garage_between = true,
             "--dial" => a.dial = it.next().and_then(|v| v.parse().ok()),
             "--seed" => a.seed = it.next().and_then(|v| v.parse().ok()),
             "--daily" => a.daily = true,
@@ -820,6 +823,7 @@ impl App {
         let args_parts = args.parts;
         let args_groups = args.groups;
         let args_weapons = args.weapons;
+        let args_continuous = !args.garage_between;
         let args_dial = args.dial;
         let args_new_game = args.new_game;
         let args_no_telemetry = args.shot.is_some() || args.seconds.is_some() || args.report.is_some() || args.sim_bench;
@@ -905,6 +909,7 @@ impl App {
             w.set_zones_enabled(!no_zones);
             w.set_lives_enabled(true);
             w.set_extraction_enabled(true);
+            w.set_continuous(args_continuous);
             w.set_status_enabled(true);
             w.set_unstick_enabled(true);
             w.set_vents_enabled(!no_zones);
@@ -1645,7 +1650,7 @@ impl App {
     }
 
     fn garage_do(&mut self, a: garage::GarageAction) {
-        if self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting) && !matches!(a, garage::GarageAction::Flow | garage::GarageAction::InvNext | garage::GarageAction::InvPrev | garage::GarageAction::TabNext | garage::GarageAction::TabPrev | garage::GarageAction::ToggleFlat) {
+        if self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting || s.game.auto_next.is_some()) && !matches!(a, garage::GarageAction::Flow | garage::GarageAction::InvNext | garage::GarageAction::InvPrev | garage::GarageAction::TabNext | garage::GarageAction::TabPrev | garage::GarageAction::ToggleFlat) {
             if let Some(s) = self.session.as_mut() {
                 s.message = Some(("the bot cannot be rebuilt mid-wave".to_string(), 0.0));
             }
@@ -1967,7 +1972,8 @@ impl App {
     /// The garage view is shown in the pauses between waves (and by Tab).
     fn in_garage(&self) -> bool {
         // (while the title or the first-bot pick is up the table is just the stage behind it: no garage, no HUD)
-        !self.newgame_open() && (self.garage || (self.game_enabled && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting).unwrap_or(true)))
+        // (a wave cleared in continuous mode is a breather on the table, not the garage)
+        !self.newgame_open() && (self.garage || (self.game_enabled && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting && s.game.auto_next.is_none()).unwrap_or(true)))
     }
 
     /// Keep one GPU mesh per bot in the snapshot: add new bots, reset when a bot is rebuilt or repaired, and rebuild any mesh whose cubes
@@ -2331,7 +2337,8 @@ impl App {
             if self.frank_phase != Some(phase) {
                 tag = match phase {
                     pixbots_sim::Phase::Ready => Some("first_garage"),
-                    pixbots_sim::Phase::Cleared => Some("garage_return"),
+                    pixbots_sim::Phase::Cleared if sn.game.auto_next.is_none() => Some("garage_return"),
+                    pixbots_sim::Phase::Cleared => None,
                     pixbots_sim::Phase::GameOver => Some("after_death_core"),
                     pixbots_sim::Phase::Fighting => None,
                 };
