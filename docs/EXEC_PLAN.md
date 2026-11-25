@@ -306,7 +306,7 @@ A **painting minigame** (a hobby craft: masking, base coats, washes, drybrush, d
 
 ## 7. Decisions (collect answers before the tasks that need them)
 
-Answered 2026-11-25: P1.7 enemy speeds may rise by the scale factor; P2.2 soft compression plus power-following enemies; P3.4 Heartwood's signature is a Heal Beacon at double fire rate; P3.6 heat is in (after damage is tamed); P3.10 champion kits are cosmetic and only the tournament grand prize gives one; P3.12 three colour channels per piece (four in a scheme was my reading: the user said "three color channels overall is fine": **three in all**); P3.11 the tool is a desktop app (egui); waves 1 to 5 stay at one enemy; story scenes may be as long as they need; the retail run uses every feature that is not debug or cheat.
+Answered 2026-11-25: retail terrain is the shop table for waves 1 to 25, then a family per act (a stage per act: build it with the story stages, `stage.rs`); the Grand Championship is the sixth league (Frank and Joe compete in it); on Hard and above the bot is locked for a whole tournament; P1.7 enemy speeds may rise by the scale factor; P2.2 soft compression plus power-following enemies; P3.4 Heartwood's signature is a Heal Beacon at double fire rate; P3.6 heat is in (after damage is tamed); P3.10 champion kits are cosmetic and only the tournament grand prize gives one; P3.12 three colour channels per piece (four in a scheme was my reading: the user said "three color channels overall is fine": **three in all**); P3.11 the tool is a desktop app (egui); waves 1 to 5 stay at one enemy; story scenes may be as long as they need; the retail run uses every feature that is not debug or cheat.
 
 | Task | Question | My recommendation |
 | --- | --- | --- |
@@ -314,7 +314,6 @@ Answered 2026-11-25: P1.7 enemy speeds may rise by the scale factor; P2.2 soft c
 | P3.1 | Act one's 15 waves and the boss. | Draft from the story beats and the boss rules above; review together. |
 | P3.5 | The missile design (the rack's seeking or area modes and the overcharge are in; the wider rethink is open). | Choose after P2.1's numbers. |
 | P4.4 | The nine open questions in `docs/CHAMPIONSHIPS.md`. | See that file. |
-| P2.13 | Retail terrain: which table family (and nests) should a retail run use, and should it change by act? | The shop table for waves 1 to 25, a family per act after. |
 
 ## 8. Hand-back format (every agent ends with this)
 

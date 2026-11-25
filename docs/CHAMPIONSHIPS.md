@@ -6,9 +6,9 @@ Written down as the user said it. Nothing here is built yet. What is still open 
 
 **When and what.** A tournament comes up in the regular run **every 25 waves** and **does not advance the wave number** (wave 25 is fought, the tournament runs, the next wave is 26). It is a cutout from the wave run. Tournaments **continue after wave 150** (150 is just a reasonable bite-sized end for the first stretch; the story will continue past it too).
 
-**Six leagues, by rarity.** The leagues are based on **component and tile rarity**. Reading: five rarity leagues (Common, Uncommon, Rare, Legendary, Mythic) and a sixth after the Mythic one, the champions' league, where **Frank, Dan, Evan and Hrothgar** appear (name of the sixth league: open).
+**Six leagues, by rarity.** The leagues are based on **component and tile rarity**: five rarity leagues (Common, Uncommon, Rare, Legendary, Mythic) and a sixth after the Mythic one, the **Grand Championship** (the grand champions' league), where **Frank, Dan, Evan, Hrothgar and Joe** appear and compete (answered 2026-11-25: Frank and G's Joe both compete there; Joe has no figure yet, a task for the P3.11 tool).
 
-**Who is in it.** The bracket is **all the named characters**: the people who exist in the cinematics and the character roster (Silas, Arthur and the rest: `docs/CAST.md`, `cast.rs`). That is about 25 competitors (the eight regulars Leo, Luna, Declan, Vance, Zane, Chloe, Sammy, Beatrice; Arthur, Grog, Rudy, Professor P., Maya, Jin, Rex; Silas; the six new ones: Cosplayer, Coach, Preppy hall monitor, Marching-band kid, Influencer, Tiny kid with a huge bot; and, in the champions' league only, Dan, Evan, Hrothgar and Frank), plus the player. Parents, inspectors, the Trainer and the radio are not competitors. G's Joe has no figure yet.
+**Who is in it.** The bracket is **all the named characters**: the people who exist in the cinematics and the character roster (Silas, Arthur and the rest: `docs/CAST.md`, `cast.rs`). That is about 25 competitors (the eight regulars Leo, Luna, Declan, Vance, Zane, Chloe, Sammy, Beatrice; Arthur, Grog, Rudy, Professor P., Maya, Jin, Rex; Silas; the six new ones: Cosplayer, Coach, Preppy hall monitor, Marching-band kid, Influencer, Tiny kid with a huge bot; and, in the champions' league only, Dan, Evan, Hrothgar and Frank), plus the player. Parents, inspectors, the Trainer and the radio are not competitors.
 
 **Seeding.** By the results of the previous tournament: the winner fights the lowest loser of the previous tournament, and so on down the list. (The first tournament has no previous result: open.)
 
@@ -31,6 +31,8 @@ Written down as the user said it. Nothing here is built yet. What is still open 
 - **The tournament's grand prize (first place): a champion bodykit.** Champion kits are **cosmetic only**, and only the grand prize gives one (P3.10).
 - The better the placement inside a bracket, the better the prize: the exact table is open.
 
+**Locked build.** On the **spicy and upper difficulties (Hard, Why Are You Doing This To Yourself)** the player's bot is **locked for the whole tournament**: no garage between matches. (On the lower difficulties the garage between matches is allowed: my reading, to confirm.)
+
 **The characters' bots** match their theming (paint job and body kit; paint v2, P3.12), and are **a little h4x**: tuned a little past what a normal enemy of their league could be (P2.13 gives them a recipe with a tuning knob).
 
 ## What the repo already has
@@ -48,12 +50,10 @@ Written down as the user said it. Nothing here is built yet. What is still open 
 6. **League eligibility** (which league the player enters).
 
 ## Still open (the user's to answer)
-1. **The sixth league's name**, and whether my reading is right (five rarity leagues, then the champions' league after Mythic).
-2. **Frank:** he appears in the champions' league. Does he compete there as a fighter (and what of G's Joe), or is he the host?
-3. **Which characters are in which league?** Does each stay in one league, or do they move up as their bots improve (Arthur is "maxed out for the league")?
-4. **The first tournament's seeding** (there is no previous result).
-5. **How big is a bracket,** and how many rounds does the player play in one tournament (the player's number of matches follows from the bracket, but is a bracket 8, 16, all 25)?
-6. **The exact prize table by place** (how a better placement inside the winners' bracket pays: a better component rarity? a tile too?).
-7. **Is the player's bot locked for the tournament or can they use the garage between matches?**
-8. **A match's time limit** (a wave has none; a duel may need one).
-9. **How a player enters a league** (their bot's rarity, or their choice), and whether the player must enter each tournament.
+1. **The lower difficulties:** may the player use the garage between matches (my reading: yes)?
+2. **Which characters are in which league?** Does each stay in one league, or do they move up as their bots improve (Arthur is "maxed out for the league")? Do Frank, Dan, Evan, Hrothgar and Joe only ever appear in the Grand Championship?
+3. **The first tournament's seeding** (there is no previous result).
+4. **How big is a bracket,** and how many rounds does the player play in one tournament (the bracket is all the characters, about 25 plus the player; the player's matches are the ones it puts against them)?
+5. **The exact prize table by place** inside each bracket (how a better placement pays: a better component rarity? a tile too?).
+6. **A match's time limit** (a wave has none; a match against a named character may need one).
+7. **How a player enters a league** (their bot's rarity, or their choice), and whether the player must enter each tournament.

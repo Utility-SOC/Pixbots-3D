@@ -2480,6 +2480,12 @@ impl World {
             }
             let p1 = [p0[0] + (sh.vel[0] + push[0]) * DT, p0[1] + (sh.vel[1] + push[1]) * DT, p0[2] + (sh.vel[2] + push[2]) * DT];
             self.shots[k].ttl -= DT;
+            // a vortex shot drags every bot (and drone) of the other side toward it as it flies, hard: it offsets the spiral it flies in and throws whoever it
+            // passes or hits around (the user, 2026-11-25). The pull and reach scale with the vortex share of the shot (a classic vortex orb is all vortex).
+            let vshare = if sh.kind == WeaponKind::Vortex as u8 { 1.0 } else if sh.mix != [0; crate::projectile::SYNERGIES] { crate::flight::shares(&sh.mix).vortex } else { 0.0 };
+            if vshare >= crate::weapons::VORTEX_FLIGHT_MIN {
+                self.vortex_pull(sh.owner as usize, p1, WeaponKind::Vortex.stats().radius * (0.5 + 0.5 * vshare), crate::weapons::VORTEX_FLIGHT_PULL * vshare);
+            }
             let env_t = match (env_hit(p0, p1, &self.pillars), self.table_wall_hit(p0, p1)) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),
@@ -3194,6 +3200,42 @@ impl World {
     }
 
     /// Vortices: drag enemy bots toward the centre and chew at the first cube between them and it a few times a second.
+    /// Drag the bots and drones of the other side than `owner`'s toward `centre`: each moves `pull` metres a second at the centre, less with distance, never past
+    /// the centre, and never off the table.
+    fn vortex_pull(&mut self, owner: usize, centre: [f32; 3], radius: f32, pull: f32) {
+        let team = self.mechs.get(owner).map(|m| m.team).unwrap_or(0);
+        for j in 0..self.mechs.len() {
+            let m = self.mechs[j];
+            if m.dead || m.team == team || j == owner {
+                continue;
+            }
+            let c = [m.pos[0], m.pos[1] + 8.0 * m.s() - m.drop, m.pos[2]];
+            let d = ((c[0] - centre[0]).powi(2) + (c[1] - centre[1]).powi(2) + (c[2] - centre[2]).powi(2)).sqrt();
+            if d >= radius {
+                continue;
+            }
+            let (dx, dz) = (centre[0] - m.pos[0], centre[2] - m.pos[2]);
+            let len = dx.hypot(dz).max(1e-3);
+            let step = (pull * (1.0 - d / radius) * DT).min(len);
+            let on_map = self.layout.clamp_inset(m.pos[0] + dx / len * step, m.pos[2] + dz / len * step, self.edge_margin * m.s());
+            self.mechs[j].pos[0] = on_map[0];
+            self.mechs[j].pos[2] = on_map[1];
+        }
+        // the player's drones are on team 0: another side's vortex drags them too
+        if team != 0 {
+            for dr in self.drones.iter_mut().filter(|d| d.down <= 0.0) {
+                let d = ((dr.pos[0] - centre[0]).powi(2) + (dr.pos[1] - centre[1]).powi(2) + (dr.pos[2] - centre[2]).powi(2)).sqrt();
+                if d < radius {
+                    let (dx, dy, dz) = (centre[0] - dr.pos[0], centre[1] - dr.pos[1], centre[2] - dr.pos[2]);
+                    let step = (pull * (1.0 - d / radius) * DT).min(d);
+                    dr.pos[0] += dx / d.max(1e-3) * step;
+                    dr.pos[1] += dy / d.max(1e-3) * step;
+                    dr.pos[2] += dz / d.max(1e-3) * step;
+                }
+            }
+        }
+    }
+
     fn step_fields(&mut self) {
         let mut k = 0;
         while k < self.fields.len() {
@@ -5808,6 +5850,33 @@ mod tests {
         assert!(x_clear <= edge - 13.0, "with the margin it is moved in ({x_clear} of {edge})");
         assert!(hp_clear < 1.0, "and a shot reaches it ({hp_clear})");
         assert!(hp_clear < hp_open, "more of it can be hit once it is on the table ({hp_clear} against {hp_open})");
+    }
+
+    #[test]
+    fn a_vortex_shot_in_flight_drags_a_bot_it_passes_toward_it_and_a_plain_shot_does_not() {
+        let drift = |elem: u8, owner_team_one: bool| {
+            let mut w = World::new(2, 1);
+            w.set_body(0, &block_spec());
+            w.set_terrain(Vec::new());
+            let id = w.add_bot(1, [30.0, 0.0, -100.0], 0.0, &block_spec(), vec![], Mobility::default(), None, 1);
+            let mut mix = [0u8; crate::projectile::SYNERGIES];
+            mix[elem as usize] = 255;
+            // a shot flying down the table 30 m to the side of the bot, owned by the player, or by the enemy to drag the player
+            let (owner, target) = if owner_team_one { (id, 0) } else { (0, id) };
+            let at = w.mechs[target].pos;
+            w.shots.push(Shot { pos: [at[0] - 30.0, 10.0, at[2] + 60.0], vel: [0.0, 0.0, -200.0], ttl: 3.0, owner: owner as u8, kind: 0, dmg: 50.0, elem, mix, pierce: 0, seek: false, straight: false });
+            let before = w.mechs[target].pos[0];
+            // the most it was dragged toward the shot (which lies to its left) at any tick: the shot's own swirl curls into it and ends on the hit
+            let mut most = 0.0f32;
+            for _ in 0..40 {
+                w.tick(&[]);
+                most = most.max(before - w.mechs[target].pos[0]);
+            }
+            most
+        };
+        assert!(drift(4, false) > 0.8, "the player's vortex shot drags the enemy toward its path ({:.2} m)", drift(4, false));
+        assert!(drift(7, false) < 0.1, "a plain kinetic shot moves nobody ({:.2} m)", drift(7, false));
+        assert!(drift(4, true) > 0.8, "an enemy's vortex shot drags the player toward it too ({:.2} m)", drift(4, true));
     }
 
     #[test]
