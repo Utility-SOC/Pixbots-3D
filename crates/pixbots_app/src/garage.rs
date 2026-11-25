@@ -392,6 +392,18 @@ impl Session {
         }
     }
 
+    /// Set the element of the tile at `t` to `syn` (the picker on the flat screen's tile popup).
+    pub fn set_element(&mut self, t: Target, syn: u8) {
+        match self.editor.set_element(t.0, HexCoord::new((t.1).0, (t.1).1), syn) {
+            Ok(s) => {
+                let name = self.editor.build.part(t.0).and_then(|p| p.tiles.iter().find(|x| (x.coord.q, x.coord.r) == t.1)).map_or("", |x| pixbots_build::flow::element_name(&x.tile_type, s)).to_uppercase();
+                self.edited();
+                self.say(format!("now {name}"));
+            }
+            Err(e) => self.say(e.say()),
+        }
+    }
+
     fn edited(&mut self) {
         self.scrub = None; // a replay of the old layout would lie
         self.changed = true;
@@ -784,7 +796,16 @@ impl Session {
     /// The right-hand panel: haul list, summary, hints.
     pub fn panel(&self, haul: &Haul) -> Panel {
         let inv = self.view(haul);
-        let rows = inv.iter().enumerate().map(|(i, (t, n))| (format!("{} x{}", t.tile_type.to_uppercase(), n), t.rarity, i == self.inv_sel)).collect();
+        let rows = inv
+            .iter()
+            .enumerate()
+            .map(|(i, (t, n))| {
+                // a tile's own element is the one it is placed with (the default for its type): shown so the stash can be read without placing anything
+                let syn = Tile::fresh(&t.tile_type, t.rarity).syn.filter(|_| t.tile_type != "Drone Bay");
+                let name = syn.map_or(String::new(), |s| format!("  {}", SYN_NAMES[s as usize % SYN_NAMES.len()].to_uppercase()));
+                (format!("{} x{}{}", t.tile_type.to_uppercase(), n, name), t.rarity, i == self.inv_sel, syn)
+            })
+            .collect();
         let mut summary = Vec::new();
         summary.push(format!("MADE {:.0}   TO WEAPONS {:.0}", self.flow.generated, self.flow.delivered(OutputKind::Weapon)));
         summary.push(format!("BANKS {:.0}   MOVEMENT {:.0}   LOST {:.0}", self.flow.delivered(OutputKind::Store), self.flow.delivered(OutputKind::Mobility), self.flow.lost()));
@@ -937,8 +958,8 @@ impl Session {
 
 #[derive(Clone)]
 pub struct Panel {
-    /// (label, rarity, selected)
-    pub rows: Vec<(String, u8, bool)>,
+    /// (label, rarity, selected, the element the tile has when placed, if it has one)
+    pub rows: Vec<(String, u8, bool, Option<u8>)>,
     pub summary: Vec<String>,
     /// What each fed weapon mount fires (packet mode only).
     pub shots: Vec<String>,
@@ -1363,6 +1384,18 @@ mod tests {
         assert!(!d.auto);
         assert!(d.offsets.len() == 1 || d.offsets.len() == 5, "one line, or five for a shotgun");
         assert!(dial_ui(&s, &[], "x".into()).is_none());
+    }
+
+    #[test]
+    fn the_stash_names_the_element_a_tile_has_when_placed() {
+        let (s, mut h) = stocked();
+        h.give(LootTile::new("Elemental Infuser", 1));
+        h.give(LootTile::new("Reflector", 1));
+        let p = s.panel(&h);
+        let infuser = p.rows.iter().find(|r| r.0.starts_with("ELEMENTAL INFUSER")).expect("an infuser row");
+        assert!(infuser.3.is_some() && infuser.0.contains(&pixbots_build::flow::SYN_NAMES[infuser.3.unwrap() as usize].to_uppercase()), "{infuser:?}");
+        let refl = p.rows.iter().find(|r| r.0.starts_with("REFLECTOR")).expect("a reflector row");
+        assert_eq!(refl.3, None, "a tile with no element of its own shows none: {refl:?}");
     }
 
     #[test]

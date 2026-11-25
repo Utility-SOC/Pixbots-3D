@@ -10,7 +10,10 @@ use pixbots_sim::Haul;
 pub const COLUMN_W: f32 = 340.0 + 24.0;
 const ROWS_TOP: f32 = 70.0 + 12.0 + 26.0;
 const ROW_H: f32 = 19.0;
-const ROWS_SHOWN: usize = 12;
+/// How many haul rows fit a window `h` pixels tall, leaving room under them for the summary and the key hints (which are cut to fit what is left).
+pub fn rows_shown(h: f32) -> usize {
+    (((h - ROWS_TOP - 330.0) / ROW_H).floor().max(0.0) as usize).clamp(6, 30)
+}
 
 #[derive(Clone, Debug)]
 pub struct FlatHex {
@@ -186,12 +189,18 @@ pub struct Popup {
     /// (centre, radius, label, on) for E, SE, SW, W, NW, NE.
     pub faces: Vec<([f32; 2], f32, String, bool)>,
     pub buttons: Vec<FlatBtn>,
+    /// The element button, if the tile has an element setting: its index among `buttons` and the element (it is drawn in that element's colour).
+    pub element: Option<(usize, u8)>,
+    /// The element picker, while open: every element the tile can be set to, as a button each (the element index is the second value).
+    pub picker: Vec<(FlatBtn, u8)>,
 }
 
 /// What the flat screen needs to know beyond the session: the open popup, a drag in progress.
 #[derive(Clone, Debug, Default)]
 pub struct Ui {
     pub popup: Option<Target>,
+    /// The popup's element picker is open.
+    pub element_pick: bool,
     pub drag: Option<String>,
     /// The Synergy Codex is open over the grid.
     pub codex: bool,
@@ -214,6 +223,8 @@ pub enum Hit {
     Face(u8),
     PopTurn,
     PopElement,
+    /// An element chosen in the picker.
+    PickElement(u8),
     PopLift,
     PopUpgrade,
     PopClose,
@@ -441,7 +452,14 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                 if tile.is_some_and(|x| pixbots_build::flow::takes_rotation(&x.tile_type) || x.tile_type == "Weapon Mount") {
                     add("TURN", Hit::PopTurn, false, &mut buttons, &mut hits);
                 }
-                add("ELEMENT", Hit::PopElement, false, &mut buttons, &mut hits);
+                // the element button is only on tiles with an element setting; it names the element (drawn in its colour) and opens the picker
+                let mut element = None;
+                if let Some(x) = tile.filter(|x| pixbots_build::flow::element_label(&x.tile_type).is_some()) {
+                    let cur = x.syn.unwrap_or(0);
+                    let label = format!("{}: {}", pixbots_build::flow::element_label(&x.tile_type).unwrap_or("ELEMENT").to_uppercase(), pixbots_build::flow::element_name(&x.tile_type, cur).to_uppercase());
+                    element = Some((buttons.len(), cur));
+                    add(&label, Hit::PopElement, ui.element_pick, &mut buttons, &mut hits);
+                }
                 if let Some(t) = tile {
                     let cost = pixbots_sim::upgrade_cost(t.rarity, t.level);
                     let label = if t.level.max(1) >= pixbots_sim::MAX_TILE_LEVEL { format!("LEVEL {} TOP", t.level) } else { format!("UPGRADE {cost}") };
@@ -449,7 +467,22 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                 }
                 add("LIFT", Hit::PopLift, false, &mut buttons, &mut hits);
                 add("CLOSE", Hit::PopClose, false, &mut buttons, &mut hits);
-                flat.popup = Some(Popup { title: tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase()), faces, buttons });
+                // the picker: a grid of every element under the buttons (above them if the action bar is in the way)
+                let mut picker = Vec::new();
+                if let (true, Some(x)) = (ui.element_pick, tile.filter(|x| pixbots_build::flow::element_label(&x.tile_type).is_some())) {
+                    let n = pixbots_build::flow::element_count(&x.tile_type) as usize;
+                    let (cols, cw, ch) = (4usize, 96.0f32, 26.0f32);
+                    let rows = (n + cols - 1) / cols;
+                    let x0 = (fh.c[0] - 150.0).max(8.0).min(left - cols as f32 * (cw + 4.0) - 8.0);
+                    let below = by + 36.0;
+                    let y0 = if below + rows as f32 * (ch + 4.0) > h - bar_h - 6.0 { by - rows as f32 * (ch + 4.0) - 6.0 } else { below };
+                    for i in 0..n {
+                        let rect = [x0 + (i % cols) as f32 * (cw + 4.0), y0 + (i / cols) as f32 * (ch + 4.0), cw, ch];
+                        picker.push((FlatBtn { label: pixbots_build::flow::element_name(&x.tile_type, i as u8).to_uppercase(), rect, on: x.syn.unwrap_or(0) as usize == i, hover: inside(rect, cursor) }, i as u8));
+                        hits.push(Area { rect, hit: Hit::PickElement(i as u8), round: false });
+                    }
+                }
+                flat.popup = Some(Popup { title: tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase()), faces, buttons, element, picker });
             }
         }
     }
@@ -522,8 +555,9 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     // the haul rows in the column on the right (the HUD draws the same twelve rows from the selected one on)
     let inv = s.view(haul);
     let sel = s.inv_sel.min(inv.len().saturating_sub(1));
-    let first = sel.saturating_sub(ROWS_SHOWN - 1).min(inv.len().saturating_sub(ROWS_SHOWN));
-    for (k, i) in (first..inv.len().min(first + ROWS_SHOWN)).enumerate() {
+    let shown = rows_shown(h);
+    let first = sel.saturating_sub(shown - 1).min(inv.len().saturating_sub(shown));
+    for (k, i) in (first..inv.len().min(first + shown)).enumerate() {
         hits.push(Area { rect: [w - COLUMN_W + 12.0, ROWS_TOP + k as f32 * ROW_H - 2.0, COLUMN_W - 36.0, ROW_H], hit: Hit::Row(i), round: false });
     }
     if ui.codex {
@@ -831,6 +865,54 @@ mod tests {
         assert_eq!(l.at([b.rect[0] + 3.0, b.rect[1] + 3.0]), Some(Hit::GroupPattern(1)));
         // the row's buttons keep the weapon's index in the whole list, not its place on screen
         assert_eq!(l.at([v.rows[0].btns[0].rect[0] + 3.0, v.rows[0].btns[0].rect[1] + 3.0]), Some(Hit::WeaponPattern(2, -1)));
+    }
+
+    #[test]
+    fn a_long_haul_keeps_every_visible_row_inside_the_window_and_follows_the_selection() {
+        let (mut s, mut h) = session();
+        for (i, t) in pixbots_sim::loot::TILE_TYPES.iter().enumerate() {
+            for r in 0..3u8 {
+                h.give(LootTile::new(t, (i as u8 + r) % 5)); // a long stash: over a hundred different stacks
+            }
+        }
+        for (win_h, want_min) in [(699.0f32, 12usize), (900.0, 16)] {
+            let n = rows_shown(win_h);
+            assert!(n >= want_min, "a {win_h} px window shows at least {want_min} rows ({n})");
+            s.inv_sel = 70;
+            assert!(s.view(&h).len() > 70, "the stash is long enough");
+            let l = build(&s, &h, (1366.0, win_h), [0.0, 0.0], "START WAVE 1", &Ui::default());
+            let rows: Vec<&Area> = l.hits.iter().filter(|a| matches!(a.hit, Hit::Row(_))).collect();
+            assert_eq!(rows.len(), n);
+            assert!(rows.iter().all(|a| a.rect[1] + a.rect[3] < win_h - 330.0 + 40.0), "the rows end well above the bottom");
+            assert!(rows.iter().any(|a| a.hit == Hit::Row(70)), "the selected row is one of those shown");
+        }
+        assert!(rows_shown(300.0) >= 6, "never fewer than six");
+    }
+
+    #[test]
+    fn an_element_tiles_popup_names_its_element_and_opens_a_picker_of_every_element() {
+        let (s, h) = session();
+        let part = s.editor.build.part(BodySlot::Torso).unwrap();
+        let reactor = part.tiles.iter().find(|t| t.tile_type == "Core Reactor").expect("the starter has a reactor");
+        let at = (BodySlot::Torso, (reactor.coord.q, reactor.coord.r));
+        let shut = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { popup: Some(at), ..Default::default() });
+        let po = shut.flat.popup.as_ref().expect("open");
+        let (k, e) = po.element.expect("a reactor has an element setting");
+        assert!(po.buttons[k].label.contains(&pixbots_build::flow::element_name("Core Reactor", e).to_uppercase()), "{}", po.buttons[k].label);
+        assert!(po.picker.is_empty(), "the picker is closed until the button is pressed");
+        let open = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { popup: Some(at), element_pick: true, ..Default::default() });
+        let po = open.flat.popup.as_ref().unwrap();
+        assert_eq!(po.picker.len(), pixbots_build::flow::element_count("Core Reactor") as usize);
+        for (b, el) in &po.picker {
+            assert_eq!(open.at([b.rect[0] + 3.0, b.rect[1] + 3.0]), Some(Hit::PickElement(*el)));
+            assert!(b.rect[1] + b.rect[3] < 699.0 - 134.0, "the picker clears the action bar");
+        }
+        // a tile with no element setting has no element button at all
+        let other = part.tiles.iter().find(|t| pixbots_build::flow::element_label(&t.tile_type).is_none()).map(|t| (BodySlot::Torso, (t.coord.q, t.coord.r)));
+        if let Some(o) = other {
+            let l = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { popup: Some(o), ..Default::default() });
+            assert!(l.flat.popup.as_ref().unwrap().element.is_none());
+        }
     }
 
     #[test]
