@@ -29,6 +29,8 @@ pub struct Shot {
     pub pierce: u8,
     /// A missile that steers onto the nearest enemy in reach (a Missile Rack set to SEEKING). Hashed only when set.
     pub seek: bool,
+    /// A shot that never steers, whatever it is made of (a radial burst's shots: they go all the way round, they do not curl back onto the target). Hashed only when set.
+    pub straight: bool,
 }
 
 /// An axis-aligned box obstacle (the scale-reference pillars on the table).
@@ -128,7 +130,7 @@ mod tests {
 
     #[test]
     fn a_shot_hits_the_ground() {
-        let mut s = Shot { pos: [0.0, 2.0, 0.0], vel: [0.0, -300.0, 0.0], ttl: 2.0, owner: 0, kind: 0, dmg: 0.0, elem: 0, mix: [0; SYNERGIES], pierce: 0, seek: false }; // 5 m per tick, starts 2 m up
+        let mut s = Shot { pos: [0.0, 2.0, 0.0], vel: [0.0, -300.0, 0.0], ttl: 2.0, owner: 0, kind: 0, dmg: 0.0, elem: 0, mix: [0; SYNERGIES], pierce: 0, seek: false, straight: false }; // 5 m per tick, starts 2 m up
         let hit = step_shot(&mut s, 1.0 / 60.0, &[]).expect("ground hit");
         assert!(hit[1].abs() < 1e-3 && hit[0].abs() < 1e-3);
     }
@@ -137,7 +139,7 @@ mod tests {
     fn a_fast_shot_cannot_tunnel_through_a_pillar() {
         let b = Pillar { center: [0.0, 10.0, -100.0], half: [5.0, 10.0, 5.0] };
         // 320 m/s at 60 Hz moves 5.3 m a tick; start so one step straddles the 10 m deep pillar entirely
-        let mut s = Shot { pos: [0.0, 5.0, -90.0], vel: [0.0, 0.0, -2000.0], ttl: 2.0, owner: 0, kind: 0, dmg: 0.0, elem: 0, mix: [0; SYNERGIES], pierce: 0, seek: false };
+        let mut s = Shot { pos: [0.0, 5.0, -90.0], vel: [0.0, 0.0, -2000.0], ttl: 2.0, owner: 0, kind: 0, dmg: 0.0, elem: 0, mix: [0; SYNERGIES], pierce: 0, seek: false, straight: false };
         let hit = step_shot(&mut s, 1.0 / 60.0, &[b]).expect("swept hit");
         assert!((hit[2] + 95.0).abs() < 1e-3, "enters the near face at z=-95, got {hit:?}");
     }
@@ -153,7 +155,7 @@ mod tests {
 
     #[test]
     fn a_miss_keeps_flying() {
-        let mut s = Shot { pos: [50.0, 5.0, 0.0], vel: [0.0, 0.0, -300.0], ttl: 2.0, owner: 0, kind: 0, dmg: 0.0, elem: 0, mix: [0; SYNERGIES], pierce: 0, seek: false };
+        let mut s = Shot { pos: [50.0, 5.0, 0.0], vel: [0.0, 0.0, -300.0], ttl: 2.0, owner: 0, kind: 0, dmg: 0.0, elem: 0, mix: [0; SYNERGIES], pierce: 0, seek: false, straight: false };
         assert!(step_shot(&mut s, 1.0 / 60.0, &crate::map::MapLayout::single().pillars()).is_none());
         assert!(s.pos[2] < 0.0 && s.ttl < 2.0);
     }
