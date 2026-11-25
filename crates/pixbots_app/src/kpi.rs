@@ -1,0 +1,169 @@
+//! Pressure KPIs (P2.1): the headless bench that lets the AI fly the player's bot through the game's own waves and says how hard they really are. It measures,
+//! it never tunes: `--kpi-bench --build NAME --kpi-waves N --difficulty D` prints one `KPI_SUMMARY {...}` line. The maths is pure and tested on a toy; the run is a
+//! deterministic sim (a seed, the game's systems on, the real roster).
+
+use pixbots_sim::{Difficulty, World};
+
+/// What one wave looked like.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WaveKpi {
+    pub wave: u32,
+    pub enemies: u32,
+    /// Seconds from the wave's start to its last enemy's death (or to the timeout or the player's death).
+    pub seconds: f32,
+    /// The lowest the player's body integrity got (1 untouched, 0 dead): damage taken is `1 - this`.
+    pub min_integrity: f32,
+    pub player_died: bool,
+    pub timed_out: bool,
+    /// How long each enemy lived, in seconds from the wave's start.
+    pub lifetimes: Vec<f32>,
+}
+
+pub fn median(v: &[f32]) -> f32 {
+    if v.is_empty() {
+        return 0.0;
+    }
+    let mut s = v.to_vec();
+    s.sort_by(|a, b| a.total_cmp(b));
+    s[s.len() / 2]
+}
+
+/// The summary line's numbers: median wave length, median enemy lifetime, the share of enemies that lived under 5 seconds ("died before doing anything", G's
+/// finding), the damage taken per wave, and how many waves ended with the player dead or timed out.
+pub fn summary_json(name: &str, difficulty: &str, waves: &[WaveKpi]) -> String {
+    let lengths: Vec<f32> = waves.iter().map(|w| w.seconds).collect();
+    let lives: Vec<f32> = waves.iter().flat_map(|w| w.lifetimes.iter().copied()).collect();
+    let quick = if lives.is_empty() { 0.0 } else { lives.iter().filter(|l| **l < 5.0).count() as f32 / lives.len() as f32 };
+    let taken: Vec<String> = waves.iter().map(|w| format!("{:.2}", 1.0 - w.min_integrity)).collect();
+    format!(
+        "{{\"build\":\"{name}\",\"difficulty\":\"{difficulty}\",\"waves\":{},\"wave_seconds_median\":{:.1},\"enemy_lifetime_median\":{:.1},\"share_dead_under_5s\":{:.2},\"damage_taken_per_wave\":[{}],\"player_deaths\":{},\"timeouts\":{}}}",
+        waves.len(),
+        median(&lengths),
+        median(&lives),
+        quick,
+        taken.join(","),
+        waves.iter().filter(|w| w.player_died).count(),
+        waves.iter().filter(|w| w.timed_out).count()
+    )
+}
+
+/// Fly `build` through `waves` waves with the AI at the controls. A wave that has not ended in `limit_s` seconds counts as timed out and the bench goes on.
+pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32) -> Vec<WaveKpi> {
+    let chassis = pixbots_build::Chassis::standard();
+    let mut w = World::new(7, 1);
+    w.enable_game_systems(pixbots_sim::GameSystems { zones: true, continuous: false });
+    // the autopilot has no eyes of its own: with the smart AI on, both sides would wander searching for each other (that is the first-contact question, P1.7,
+    // not a pressure measure), so the bench runs the plain hunting AI on both sides
+    w.set_ai_smart(false);
+    w.set_difficulty(difficulty, 1.0);
+    w.set_templates(roster.templates.clone());
+    w.set_wave_curve(true);
+    let mass = pixbots_build::bot_mass(build, &chassis) as f32;
+    let torso = build.part(pixbots_build::BodySlot::Torso);
+    let cap = pixbots3d_core::torso_capacity(torso.map_or(1, |t| t.hexes.len()), torso.map_or(0, |t| t.rarity));
+    let m = pixbots3d_core::mobility(mass, cap);
+    w.set_mobility(0, pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn });
+    let mz = pixbots_build::muzzles(build, &chassis);
+    if !mz.is_empty() {
+        w.set_muzzles(0, mz);
+    }
+    w.set_body(0, &pixbots_build::body_spec(build, &chassis));
+    let flow = pixbots_build::simulate_build(build);
+    w.set_shield(pixbots_build::shield::pool_share(build, &flow));
+    w.set_mounts(0, pixbots_build::shots::mount_specs(build, &chassis, &flow));
+    w.set_autopilot(Some(pixbots_sim::AiParams { preferred_range: 30.0, strafe: 0.4, aim_noise: 0.02, burst_on: 1000, burst_off: 0 }));
+    let mut out = Vec::new();
+    let mut seq = 0u32;
+    let confirm = |w: &mut World, seq: &mut u32| {
+        for b in [pixbots_sim::command::BTN_CONFIRM, 0] {
+            *seq += 1;
+            w.tick(&[pixbots_sim::PlayerCommand { player: 0, seq: *seq, buttons: b, ..Default::default() }]);
+        }
+    };
+    for _ in 0..waves {
+        // start the next wave
+        confirm(&mut w, &mut seq);
+        let mut k = WaveKpi { wave: w.director().wave, min_integrity: 1.0, ..Default::default() };
+        let start = w.snapshot().tick;
+        let mut born: Vec<Option<u32>> = Vec::new();
+        let mut lifetime: Vec<Option<u32>> = Vec::new();
+        let limit = (limit_s * pixbots_sim::TICK_HZ as f32) as u32;
+        let mut t = 0u32;
+        loop {
+            seq += 1;
+            w.tick(&[pixbots_sim::PlayerCommand { player: 0, seq, ..Default::default() }]);
+            t += 1;
+            let snap = w.snapshot();
+            if let Some(me) = snap.mechs.first() {
+                k.min_integrity = k.min_integrity.min(me.integrity);
+                if me.dead {
+                    k.player_died = true;
+                }
+            }
+            for (i, m) in snap.mechs.iter().enumerate().skip(1).filter(|(_, m)| m.team == 1) {
+                if born.len() <= i {
+                    born.resize(i + 1, None);
+                    lifetime.resize(i + 1, None);
+                }
+                born[i].get_or_insert(t);
+                if m.dead && lifetime[i].is_none() {
+                    lifetime[i] = Some(t);
+                }
+            }
+            if std::env::var("KPI_DEBUG").is_ok() && t % 300 == 0 {
+                let e = snap.mechs.iter().skip(1).find(|m| m.team == 1 && !m.dead);
+                eprintln!("[kpi] t={t} me={:?} integrity {:.2} enemy={:?} shots={}", snap.mechs.first().map(|m| m.pos), snap.mechs.first().map_or(0.0, |m| m.integrity), e.map(|m| (m.pos, m.integrity)), snap.shots.len());
+            }
+            let over = snap.game.phase != pixbots_sim::Phase::Fighting && t > 5;
+            if over || k.player_died || t >= limit {
+                k.timed_out = t >= limit && !over;
+                break;
+            }
+        }
+        let _ = start;
+        k.seconds = t as f32 / pixbots_sim::TICK_HZ as f32;
+        k.enemies = born.iter().flatten().count() as u32;
+        k.lifetimes = born.iter().zip(&lifetime).filter_map(|(b, l)| b.map(|b| (l.unwrap_or(t) - b.min(t)) as f32 / pixbots_sim::TICK_HZ as f32)).collect();
+        let dead = k.player_died;
+        out.push(k);
+        if dead {
+            break; // the run is over: lives are not the bench's business
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_summary_maths_on_a_toy_run() {
+        let waves = vec![
+            WaveKpi { wave: 1, enemies: 2, seconds: 20.0, min_integrity: 1.0, lifetimes: vec![3.0, 15.0], ..Default::default() },
+            WaveKpi { wave: 2, enemies: 2, seconds: 60.0, min_integrity: 0.4, lifetimes: vec![4.0, 50.0], ..Default::default() },
+            WaveKpi { wave: 3, enemies: 1, seconds: 40.0, min_integrity: 0.0, player_died: true, lifetimes: vec![40.0], ..Default::default() },
+        ];
+        let j = summary_json("toy", "medium", &waves);
+        assert!(j.contains("\"wave_seconds_median\":40.0"), "{j}");
+        assert!(j.contains("\"share_dead_under_5s\":0.40"), "{j}");
+        assert!(j.contains("\"damage_taken_per_wave\":[0.00,0.60,1.00]"), "{j}");
+        assert!(j.contains("\"player_deaths\":1"), "{j}");
+        assert_eq!(median(&[]), 0.0);
+        assert_eq!(median(&[3.0, 1.0, 2.0]), 2.0);
+    }
+
+    #[test]
+    fn a_short_bench_run_is_deterministic() {
+        let Ok(b) = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")) else { return };
+        std::env::set_current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).ok();
+        let roster = crate::enemies::Roster::load(0, true, 1, true);
+        if roster.templates.is_empty() {
+            return;
+        }
+        let a = run(&b, &roster, 2, Difficulty::Medium, 40.0);
+        let c = run(&b, &roster, 2, Difficulty::Medium, 40.0);
+        assert_eq!(a, c, "the same bench twice");
+        assert!(!a.is_empty() && a[0].seconds > 0.0 && a[0].enemies >= 1);
+    }
+}
