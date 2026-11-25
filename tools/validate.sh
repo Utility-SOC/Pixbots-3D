@@ -268,6 +268,9 @@ m=$(cargo test --release -p pixbots_sim -- radial_burst backwards nuclear_blast 
 [ "${n:-0}" -ge 2 ] && [ "${m:-0}" -ge 3 ] && ok "lightning ($n), radial, backward seeker and nuke tests ($m)" || bad "weapon behaviour tests ($n, $m)"
 rm -rf /tmp/validate_story; PIXBOTS3D_DATA=/tmp/validate_story timeout -s KILL 25 stdbuf -oL target/release/pixbots --wave --start-wave 5 --loot-demo --enemies 4 --mute > /tmp/validate_story.log 2>&1
 grep -q "\\[story\\] wave 5" /tmp/validate_story.log && ok "a story beat plays in the breather of continuous waves" || bad "story beat not delivered in the breather"
+n=$(cargo test --release -p pixbots_sim wave_curve 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+m=$(cargo test --release -p pixbots_app cut_cam 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+[ "${n:-0}" -ge 1 ] && [ "${m:-0}" -ge 1 ] && ok "wave size curve and cutscene camera reset tests" || bad "wave curve ($n) or cutscene camera ($m)"
 step "16 missile racks (seeking or area, overcharge)"
 n=$(cargo test --release -p pixbots_build -p pixbots_sim -p pixbots_app rack 2>&1 | grep -oE "[0-9]+ passed" | awk '{s+=$1} END{print s+0}')
 m=$(cargo test --release -p pixbots_sim seeking 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)

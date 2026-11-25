@@ -34,7 +34,7 @@ pub mod world;
 pub mod zones;
 
 pub use ai::AiParams;
-pub use game::{enemies_in_wave, Difficulty, TableRule, Director, EnemyTemplate, GameView, Phase, MAX_ENEMIES};
+pub use game::{curve_enemies, curve_floor, enemies_in_wave, Difficulty, TableRule, Director, EnemyTemplate, GameView, Phase, MAX_ENEMIES};
 pub use body::{ArmRig, LegRig, Body, BodySpec, Cell, CubeSpec, Damage, Muzzle, GROUP_LEGS, GROUP_TORSO};
 pub use command::PlayerCommand;
 pub use replay::ReplayLog;

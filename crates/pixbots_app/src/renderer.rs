@@ -1005,6 +1005,11 @@ impl Renderer {
 
     /// Set (or clear) the cutscene to draw when the view is `View::Cutscene`.
     pub fn set_cutscene(&self, frame: Option<CutsceneFrame>) {
+        if frame.is_none() {
+            // no scene is playing: the next one starts from its own first shot, not from where the last one left the camera
+            self.cut_cam.set((Vec3::ZERO, Vec3::ZERO, 0.0));
+            self.cut_last.set(0.0);
+        }
         *self.cut.borrow_mut() = frame;
     }
 
@@ -1022,6 +1027,23 @@ impl Renderer {
             eye.x += 2.0 * (elapsed * 0.5).sin();
         }
         (eye, target, fov)
+    }
+
+    /// One frame of the cutscene camera: it glides toward the shot's camera (cuts become short glides), except that a scene that has just started begins
+    /// exactly on its first shot. A new scene is told by the camera never having been set (fov 0) or by the scene's clock being earlier than the last frame's,
+    /// so a pose left over from the previous scene is never glided away from. Returns the new camera and the clock value to remember.
+    fn cut_cam_step(cur: (Vec3, Vec3, f32), last: f32, want: (Vec3, Vec3, f32), elapsed: f32) -> ((Vec3, Vec3, f32), f32) {
+        let (mut eye, mut target, mut fov) = cur;
+        if fov == 0.0 || elapsed + 1e-4 < last {
+            (eye, target, fov) = want;
+            return ((eye, target, fov), elapsed);
+        }
+        let dt = (elapsed - last).clamp(0.0, 0.2);
+        let k = 1.0 - (-dt * 2.6).exp();
+        eye += (want.0 - eye) * k;
+        target += (want.1 - target) * k;
+        fov += (want.2 - fov) * k;
+        ((eye, target, fov), elapsed)
     }
 
     fn upload_stage_mesh(&self, gl: &glow::Context, m: &scenery::Mesh) -> Option<StaticMesh> {
@@ -1051,16 +1073,8 @@ impl Renderer {
         }
         // camera: ease toward the shot's camera (cuts become short glides)
         let (want_eye, want_target, want_fov) = Self::shot_camera(&f.shot, f.elapsed);
-        let (mut eye, mut target, mut fov) = self.cut_cam.get();
-        if fov == 0.0 {
-            (eye, target, fov) = (want_eye, want_target, want_fov);
-        }
-        let dt = (f.elapsed - self.cut_last.get()).clamp(0.0, 0.2);
-        self.cut_last.set(f.elapsed);
-        let k = 1.0 - (-dt * 2.6).exp();
-        eye += (want_eye - eye) * k;
-        target += (want_target - target) * k;
-        fov += (want_fov - fov) * k;
+        let ((eye, target, fov), last) = Self::cut_cam_step(self.cut_cam.get(), self.cut_last.get(), (want_eye, want_target, want_fov), f.elapsed);
+        self.cut_last.set(last);
         self.cut_cam.set((eye, target, fov));
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let vp = glam::camera::rh::proj::opengl::perspective(fov.to_radians(), aspect.max(0.1), 1.0, 2000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
@@ -1943,5 +1957,33 @@ mod tests {
     #[test]
     fn a_taller_lens_needs_a_wider_fov_for_the_same_magnification() {
         assert!(lens_vfov(MAIN_FOV, 300.0, 699.0, 4.0) > lens_vfov(MAIN_FOV, 100.0, 699.0, 4.0));
+    }
+}
+
+#[cfg(test)]
+mod cut_cam_tests {
+    use super::*;
+
+    fn cam(x: f32) -> (Vec3, Vec3, f32) {
+        (Vec3::new(x, 40.0, 70.0), Vec3::new(x, 37.0, -40.0), 36.0)
+    }
+
+    #[test]
+    fn a_scene_starts_on_its_first_shot_whatever_the_last_scene_left_behind() {
+        let window = cam(-186.0);
+        let two = cam(-8.0);
+        // never set: snaps
+        let (c, last) = Renderer::cut_cam_step((Vec3::ZERO, Vec3::ZERO, 0.0), 0.0, two, 0.0);
+        assert_eq!((c, last), (two, 0.0));
+        // the last scene ended on the window shot at 42 s; the next scene's clock restarts at 0: it must begin on its own shot, not glide from the window
+        let (c, last) = Renderer::cut_cam_step(window, 42.0, two, 0.016);
+        assert_eq!(c, two, "no glide from the old pose");
+        assert!((last - 0.016).abs() < 1e-6);
+        // inside a scene a cut is still a short glide
+        let (c, _) = Renderer::cut_cam_step(two, 1.0, window, 1.016);
+        assert!(c.0.x < two.0.x && c.0.x > window.0.x, "partway: {}", c.0.x);
+        // and a long frame never jumps more than its cap allows
+        let (c2, _) = Renderer::cut_cam_step(two, 1.0, window, 9.0);
+        assert!(c2.0.x > window.0.x + 1.0);
     }
 }
