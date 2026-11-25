@@ -3,6 +3,7 @@
 Nothing here is lost: the older queues are `ROADMAP.md` (order), `WISHLIST.md` (the long list) and `HANDOFF.md` (state). This page is the live list, newest thinking first. `[you]` = needs a decision or a playtest from you.
 
 ## 0. Housekeeping and unverified things (do first)
+- [x] **P1.1 Session log** done 2026-11-25 (`docs/EXEC_PLAN.md`): `crates/pixbots_app/src/telemetry.rs` appends JSON lines to `<data>/sessions/<unix>.jsonl` (session start and end, screen changes via `current_screen`, wave start and end with seconds, damage dealt and taken, kills and deaths, first shot, death cause, tiles placed and removed); local only, off for `--shot`, `--seconds`, `--report` and benches. `python3 -I tools/session_report.py <file or dir>` prints minutes per screen, wave lengths, time to first shot and deaths. Open: damage is body integrity lost (the sim has no max-health accessor, so shields are logged apart as a fraction); the Shop and cutscene screens only show when the app flags them; no real 10-minute session has been reported yet `[you]`.
 - [x] Full `tools/validate.sh` run 2026-11-23 (0 failed) after the zones work.
 - [ ] **Pixbots-G nuclear edits are uncommitted** in the G repo `[you]` (commit locally? never pushed).
 - [ ] Mortar ring drawn but not yet seen in a screenshot; the beam and shotgun have no tracer look of their own.
