@@ -525,6 +525,8 @@ fn ai_for(name: &str) -> pixbots_sim::AiParams {
         "pyro" => AiParams { preferred_range: 45.0, strafe: 0.6, aim_noise: 0.05, burst_on: 70, burst_off: 30 },
         "gunner" => AiParams { preferred_range: 120.0, strafe: 0.4, aim_noise: 0.025, burst_on: 50, burst_off: 50 },
         "ranger" => AiParams { preferred_range: 230.0, strafe: 0.25, aim_noise: 0.02, burst_on: 25, burst_off: 70 },
+        "scout" => AiParams { preferred_range: 140.0, strafe: 1.0, aim_noise: 0.04, burst_on: 20, burst_off: 40 },
+        "brute" => AiParams { preferred_range: 25.0, strafe: 0.15, aim_noise: 0.05, burst_on: 90, burst_off: 15 },
         _ => AiParams { preferred_range: 150.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50 }, // warden and others
     }
 }
