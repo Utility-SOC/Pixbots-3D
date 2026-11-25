@@ -11,7 +11,7 @@ You went to bed and asked for as much as possible with no playtesting. Everythin
 | A kit at every tier | `target/release/pixbots --kit shadow@0 --garage` ... `shadow@5` |
 | Paint recolours a kit | `target/release/pixbots --kit aegis@3 --paint "money 9999\nscheme sun,cherry,sky" --garage` |
 | Procedural enemies | `target/release/pixbots --procedural-enemies --wave --fire` |
-| A boss at wave 150 (and 25, 50 ...) | `target/release/pixbots --bosses --start-wave 150 --wave` |
+| A boss at wave 150 (and every 10th wave) | `target/release/pixbots --bosses --start-wave 150 --wave` |
 | The modtools (windows: not seen by me) | `cargo run -p pixbots_tools --features gui -- gui` |
 | The modtools check | `cargo run -p pixbots_tools -- check` |
 | Pressure numbers | `target/release/pixbots --kpi-bench --build heartwood_testbed --kpi-waves 12` (add `--soft-damage --power-scaling`) |
@@ -29,3 +29,7 @@ You went to bed and asked for as much as possible with no playtesting. Everythin
 
 ## Things I could not check
 - The modtool windows on screen; the championship run unattended (a sleeping display stalls the window: I checked with tests); every balance number; the cutscene camera start; lightning arcs by eye.
+
+## Desktop shortcuts
+- `Pixbots3D-Overnight.desktop`: the Heartwood testbed with `--procedural-enemies --bosses --soft-damage --power-scaling` (bosses every 10th wave).
+- `Pixbots3D-Overnight-Mythic.desktop`: the same plus `--mythic-enemies` (every enemy component Mythic).
