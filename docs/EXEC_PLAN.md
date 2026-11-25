@@ -154,6 +154,7 @@ Recommendation to include: B plus P2.3. The user already said "No cap yet" about
 **Accept:** KPIs move toward the targets; report before and after.
 
 ### P2.4 Enemy roles
+**State (2026-11-25 night):** with `--procedural-enemies` the roster has seven roles: the original five plus a **scout** (quick, two light guns, circles at range) and a **brute** (Aegis plating, five guns, wades in), both generated (`enemydesign`), with AI and kits. The jammer and the support need sim work for enemy jammers and shields (the sim only has them for the player), and the hazard-wariness numbers are not in.
 **Why:** the user wants all roles (brute, skirmisher, sniper, support, jammer, scout).
 **Do:**
 1. `pub enum Role` in `pixbots_sim::ai` and a `role` on `AiParams` (or `EnemyTemplate`). Role sets preferred range, strafe, burst rhythm and **hazard wariness** (the user: scouts and snipers notice hazards best, brutes and support less): Scout 0.9, Sniper 0.85, Skirmisher 0.6, Jammer 0.55, Support 0.35, Brute 0.3, multiplied by difficulty (Easy 0.5, Medium 1.0, Hard 1.2, top 1.4), capped at 1.
