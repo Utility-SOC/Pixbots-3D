@@ -10,6 +10,7 @@ mod audio;
 mod cast;
 mod codex;
 mod daily;
+mod enemies;
 mod dronemodels;
 mod effects;
 mod flat;
@@ -492,53 +493,24 @@ fn ai_for(name: &str) -> pixbots_sim::AiParams {
     }
 }
 
-/// The enemy roster: G's stock builds, each a different cube bot (mesh from its build, body, muzzles, mobility, AI).
 /// A chassis dressed in the named body kit, if any.
 fn kitted(c: pixbots_build::Chassis, kit: &pixbots_build::kit::KitSet) -> pixbots_build::Chassis {
     c.with_kits(*kit)
 }
 
-fn load_enemies(rarity_bonus: u8, packets: bool, wave: u32) -> (Vec<pixbots_build::Build>, Vec<pixbots_sim::EnemyTemplate>) {
-    let (mut builds, mut templates) = (Vec::new(), Vec::new());
-    let chassis = pixbots_build::Chassis::standard();
-    for name in ["assassin", "gunner", "pyro", "ranger", "warden"] {
-        // the roster ships with the game (copied from Pixbots-G's demo builds): a missing file is a broken install, said out loud
-        let path = format!("config/enemies/{name}.json");
-        let b = match pixbots_build::load_build(&path) {
-            Ok(b) => b,
-            Err(e) => {
-                eprintln!("[enemy] {path}: {e} (run the game from the Pixbots-3D folder)");
-                continue;
-            }
-        };
-        let b = b.with_rarity_bonus(rarity_bonus); // spicy tiers: every enemy tile one rarity higher
-        // from wave 10 (packet mode) the same design is routed again from scratch with a growing stock of amplifiers and reflectors
-        let b = if packets { pixbots_build::enemygen::enemy_for_wave(&b, wave) } else { b };
-        let mass = pixbots_build::bot_mass(&b, &chassis) as f32;
-        let torso = b.part(pixbots_build::BodySlot::Torso);
-        let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
-        let m = pixbots3d_core::mobility(mass, cap);
-        let mut muzzles = pixbots_build::muzzles(&b, &chassis);
-        if muzzles.is_empty() {
-            muzzles = vec![[0.0f32, 12.0, -4.0].into()];
-        }
-        println!("[enemy] {name}: {} cubes, {} muzzle(s), load {:.2}{}", mass, muzzles.len(), mass / cap, if rarity_bonus > 0 { format!(", every tile +{rarity_bonus} rarity (spicy)") } else { String::new() });
-        if packets {
-            let ms = pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b));
-            println!("[enemy] {name}: {} packet mount(s), full damage {:.0} per volley", ms.len(), ms.iter().map(|m| m.damage).sum::<f32>());
-        }
-        templates.push(pixbots_sim::EnemyTemplate {
-            spec: pixbots_build::body_spec(&b, &chassis),
-            muzzles,
-            mobility: pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn },
-            ai: ai_for(name),
-            kit: b.parts.iter().flat_map(|p| p.tiles.iter()).map(|t| pixbots_sim::LootTile::new(&t.tile_type, t.rarity)).collect(),
-            mounts: if packets { pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)) } else { Vec::new() },
-            boss: false,
-        });
-        builds.push(b);
+/// The kit an enemy of `role` wears: the `--enemy-kit` if one was given, else (in a real run) the role's own, else none.
+fn enemy_kit_for(arg: Option<&str>, real_run: bool, role: &str) -> pixbots_build::kit::KitSet {
+    match arg {
+        Some(a) => pixbots_build::kit::KitSet::parse(a),
+        None if real_run => enemies::role_kit(role),
+        None => pixbots_build::kit::KitSet::default(),
     }
-    (builds, templates)
+}
+
+/// A plan with no War Room behind it: one bot a squad, a role each in turn, spread evenly round the player.
+fn fallback_plan(wave: u32, bots: usize, kinds: usize) -> pixbots_director::WavePlan {
+    let squads = (0..bots).map(|i| pixbots_director::SquadPlan { template: (i % kinds.max(1)) as u16, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: i as f32 * std::f32::consts::TAU / bots.max(1) as f32, spread: 14.0, per_bot: Vec::new() }).collect();
+    pixbots_director::WavePlan { wave, squads }
 }
 
 struct GlState {
@@ -574,7 +546,8 @@ struct App {
     /// The player's installed optics (zoom lens magnification); the demo build has the 1.5x tier.
     optics: pixbots3d_core::OpticsTier,
     views: Vec<BotView>,
-    enemy_builds: Vec<pixbots_build::Build>,
+    /// The enemies: their designs, the base templates (one per role) and this wave's graded variants (see `enemies.rs`).
+    roster: enemies::Roster,
     game_enabled: bool,
     /// The player wants the mouse captured (F2 toggles); `captured` is whether it is grabbed right now (released while unfocused).
     want_capture: bool,
@@ -926,11 +899,14 @@ impl App {
         let start_aim_pitch = args.aim_pitch;
         let start_free = args.free;
         let start_enemy_wave = args.enemy_wave;
-        let (enemy_builds, templates) = load_enemies(args.difficulty.rarity_bonus(), args.packets, args.enemy_wave);
+        // a real run's enemies start as plain Common bots and are graded wave by wave; screenshots and timed runs keep the designs as authored
+        let roster = enemies::Roster::load(args.difficulty.rarity_bonus(), args.packets, args.enemy_wave, wave_curve);
+        let templates = roster.templates.clone();
         // Mesh every enemy kind now, while the garage is open, so the first wave never stalls on it.
         let mut warm_cache = std::collections::HashMap::new();
-        for (i, b) in enemy_builds.iter().enumerate() {
-            warm_cache.insert((i as u16 + 1, pixbots_build::MeshMode::Fold as u8), pixbots_build::build_meshes(b, &kitted(pixbots_build::Chassis::standard(), &pixbots_build::kit::KitSet::parse(args.enemy_kit.as_deref().unwrap_or(""))), pixbots_build::MeshMode::Fold));
+        for (i, b) in roster.builds.iter().enumerate() {
+            let kit = enemy_kit_for(args.enemy_kit.as_deref(), wave_curve, roster.roles[i]);
+            warm_cache.insert((i as u16 + 1, pixbots_build::MeshMode::Fold as u8), pixbots_build::build_meshes(b, &kitted(pixbots_build::Chassis::standard(), &kit), pixbots_build::MeshMode::Fold));
         }
         let game_enabled = !templates.is_empty();
         let world = {
@@ -1045,7 +1021,7 @@ impl App {
             topple_done: false,
             optics: start_optics,
             views: Vec::new(),
-            enemy_builds,
+            roster,
             game_enabled,
             want_capture: true,
             captured: false,
@@ -1305,8 +1281,7 @@ impl App {
 
     /// Names for the enemy kinds (the stock builds carry no display name, so fall back to their file names, in the order they load).
     fn enemy_names(&self) -> Vec<String> {
-        const STOCK: [&str; 5] = ["assassin", "gunner", "pyro", "ranger", "warden"];
-        self.enemy_builds.iter().enumerate().map(|(i, b)| if b.name.is_empty() { STOCK.get(i).map_or(String::new(), |s| s.to_string()) } else { b.name.clone() }).collect()
+        self.roster.builds.iter().take(self.roster.base_len).enumerate().map(|(i, b)| if b.name.is_empty() { enemies::NAMES.get(i).map_or(String::new(), |s| s.to_string()) } else { b.name.clone() }).collect()
     }
 
     /// The War Room is open over the garage: it owns the keys.
@@ -1317,11 +1292,25 @@ impl App {
     /// Between waves: learn from the wave that just ended and plan the next one. Runs on the frame path only when a wave has just finished,
     /// and costs well under a millisecond (it never runs inside the tick).
     fn learn_frame(&mut self, dt: f32) {
-        let Some(wr) = self.warroom.as_mut() else { return };
-        wr.tick(dt);
-        if let Some(tel) = self.world.take_telemetry() {
-            println!("{}", wr.after_wave(&tel));
+        if let Some(wr) = self.warroom.as_mut() {
+            wr.tick(dt);
+        }
+        if let Some(mut tel) = self.world.take_telemetry() {
+            // a graded variant counts as its role for what the War Room learns
+            for e in tel.enemies.iter_mut() {
+                if let Some(base) = self.roster.base_of.get(e.template as usize) {
+                    e.template = *base;
+                }
+            }
+            if let Some(wr) = self.warroom.as_mut() {
+                println!("{}", wr.after_wave(&tel));
+            }
             self.plan_armed = false;
+        }
+        // graded enemies are planned here even with no War Room (--no-learn): the plan is what says which bot has which components
+        let graded = self.wave_curve;
+        if self.warroom.is_none() && !graded {
+            return;
         }
         // the world is the source of truth (the client's snapshot can lag a frame behind the tick that ended the wave)
         let (phase, wave) = (self.world.director().phase, self.world.director().wave);
@@ -1333,21 +1322,38 @@ impl App {
             if self.args.packets && band != self.enemy_band {
                 // a new band: the roster is routed again with this band's stock (between waves; it takes well under a second a bot)
                 let t0 = std::time::Instant::now();
-                let (builds, templates) = load_enemies(self.args.difficulty.rarity_bonus(), true, next.max(self.args.enemy_wave));
-                if !templates.is_empty() {
+                let roster = enemies::Roster::load(self.args.difficulty.rarity_bonus(), true, next.max(self.args.enemy_wave), graded);
+                if !roster.templates.is_empty() {
                     println!("[enemy] wave {next}: roster rebuilt for stock band {band} in {} ms", t0.elapsed().as_millis());
-                    self.enemy_builds = builds;
+                    self.world.set_templates(roster.templates.clone());
+                    self.roster = roster;
                     self.mesh_cache.clear();
                     for v in self.views.iter_mut().filter(|v| v.kind != 0) {
                         v.dirty = true;
                     }
-                    self.world.set_templates(templates);
                 }
                 self.enemy_band = band;
             }
             let base = if self.wave_curve { self.args.difficulty.curve_in_wave(next) } else if self.args.enemies > 0 { self.args.enemies } else { self.args.difficulty.enemies_in_wave(next) };
-            let plan = wr.plan_for(next, base, pixbots_sim::MAX_ENEMIES, &self.world.director().templates);
+            let base_len = self.roster.base_len;
+            let mut plan = match self.warroom.as_mut() {
+                Some(wr) => wr.plan_for(next, base, pixbots_sim::MAX_ENEMIES, &self.roster.templates[..base_len]),
+                None => fallback_plan(next, base, base_len),
+            };
             println!("[warroom] wave {next}: {}", plan.squads.iter().map(|s| format!("{}x type {} {}", s.count, s.template + 1, s.tactic.name().to_lowercase())).collect::<Vec<_>>().join(", "));
+            if graded && !plan.squads.is_empty() {
+                // this wave's components: which bots carry upgraded parts, as templates of their own
+                let t0 = std::time::Instant::now();
+                let roster = self.roster.with_variants(next, &mut plan);
+                let variants = roster.templates.len() - roster.base_len;
+                println!("[enemy] wave {next}: {variants} graded variant(s) of grade {} in {} ms", pixbots_build::enemygen::upgrade_grade(next), t0.elapsed().as_millis());
+                self.world.set_templates(roster.templates.clone());
+                self.roster = roster;
+                self.mesh_cache.clear();
+                for v in self.views.iter_mut().filter(|v| v.kind != 0) {
+                    v.dirty = true;
+                }
+            }
             self.world.set_wave_plan(if plan.squads.is_empty() { None } else { Some(plan) });
             self.plan_armed = true;
         }
@@ -2132,11 +2138,11 @@ impl App {
             }
         }
         let player_chassis = kitted(pixbots_build::Chassis::shaped(&self.args.shape, self.args.look), &self.kit_pick).with_palette(self.paint.palette());
-        let enemy_chassis = kitted(pixbots_build::Chassis::standard(), &pixbots_build::kit::KitSet::parse(self.args.enemy_kit.as_deref().unwrap_or("")));
         let Some(g) = self.gl.as_ref() else { return };
         for v in self.views.iter_mut().filter(|v| v.dirty) {
-            let chassis = if v.kind == 0 { player_chassis.clone() } else { enemy_chassis.clone() };
-            let build = if v.kind == 0 { self.build.as_ref() } else { self.enemy_builds.get(v.kind as usize - 1) };
+            // an enemy wears the body kit of its role (a real run), or the --enemy-kit if one was given
+            let chassis = if v.kind == 0 { player_chassis.clone() } else { kitted(pixbots_build::Chassis::standard(), &enemy_kit_for(self.args.enemy_kit.as_deref(), self.wave_curve, self.roster.roles.get(v.kind as usize - 1).copied().unwrap_or(""))) };
+            let build = if v.kind == 0 { self.build.as_ref() } else { self.roster.builds.get(v.kind as usize - 1) };
             let Some(b) = build else {
                 v.dirty = false;
                 continue;

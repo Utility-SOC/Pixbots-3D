@@ -208,6 +208,14 @@ The director picks tactics (start: weighted by role; later the War Room learns t
 **Do:** after each wave, one sentence from the War Room (`warroom.rs`, `pixbots_director`'s telemetry): what it saw ("14 lightning kills") and what it changes ("next wave: insulated bots, more snipers"). Show it as a toast on the table and in the garage header. Plain words, no jargon; the voice of "the Trainer" from G (`Pixbots-G/docs/VOICE.md`).
 **Tests:** the sentence for a few telemetry fixtures.
 
+
+### P2.13 Procedural enemies (the user, 2026-11-25: "ideally all enemy templates are procedural, as little hand built data as possible")
+**Why:** the five enemies are still authored builds copied from G (`config/enemies/*.json`). The aim is that the final game ships rules, not hand-built bots.
+**State now:** `crates/pixbots_app/src/enemies.rs` makes every enemy through one function, `template(name, design, ...)`, from a *design* (`enemies::design`, the only place that reads the authored files), the wave, and which components are upgraded; wave grading, graded variants per bot, role body kits and the War Room's role telemetry already sit on top of that seam.
+**Do:** a generator `design_for(role, seed) -> Build` in `pixbots_build` (use `partgen.rs` for each component's hex shape by slot, rarity and maker seed, `autofill::rebuild` to route the energy, and a role recipe: a role is a short rule set such as "sniper: one long-range mount fed by the best amplifier chain, light legs, a head with sensors", not a file) so any role, any seed and any wave makes a legal, firing bot. Roles come from P2.4 (brute, skirmisher, sniper, support, jammer, scout); the role recipes are the only hand-written enemy knowledge left, and they are small. Remove the five JSON designs once the generator passes the P1.3 test (every mount fires) for every role at every wave band.
+**Tests:** every role at waves 1, 5, 10, 20, 40 yields a bot with a core, a powered mount and a legal layout; the same (role, seed) is the same bot; the bench hashes do not move.
+**Accept:** `--lineup enemies` shows every role from wave 1 to 40 and none looks like a copy of another.
+
 ### P2.12 Readable weapons and the generic missile
 **Do:** in `shotmodels.rs` and the weapon mount meshes: barrel length by range, pod size by volley, glow colour by element. Missiles: one generic body (nose, tube, four fins) coloured by its composition (the shot's `mix`: stripes or bands in each element's colour by share). The user decided the generic shape; the rest of the missile rethink is P3.5.
 **Tests:** the colour bands for a mixed shot.
