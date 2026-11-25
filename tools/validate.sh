@@ -238,4 +238,11 @@ done
 d=$(compare -metric RMSE /tmp/validate_shots/hw_0.ppm /tmp/validate_shots/hw_1.ppm null: 2>&1 | sed -E 's/.*\(([0-9.]+)\).*/\1/')
 awk "BEGIN{exit !(${d:-0} > 0.005)}" && ok "the left wall's bays (Keeneye, Prime, Gridwork, Heartwood) show their stock (diff $d)" || bad "left-wall bays do not show stock (diff $d)"
 timeout 60 target/release/pixbots --room shop --shelves --stock "nobody=1" --wave --shot /tmp/validate_shots/shelves_bad.ppm --warmup 4 --seconds 2 --mute 2>&1 | grep -q "err=0" && ok "a bad --stock spec is reported, not fatal" || bad "bad stock spec"
+step "14 session log (P1.1)"
+n=$(cargo test --release -p pixbots_app telemetry 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+[ "${n:-0}" -ge 8 ] && ok "telemetry tests ($n passed)" || bad "telemetry tests (${n:-0} passed)"
+r=$(python3 -I tools/session_report.py tools/fixtures/session_sample.jsonl)
+echo "$r" | grep -q "fight .*55.0%" && echo "$r" | grep -q "median 55 s" && echo "$r" | grep -q "first shot: 65 s" && ok "session report on the fixture" || bad "session report ($r)"
+rm -rf /tmp/validate_tel; PIXBOTS3D_DATA=/tmp/validate_tel timeout 60 target/release/pixbots --wave --shot /tmp/validate_shots/tel.ppm --warmup 5 --seconds 2 --mute >/dev/null 2>&1
+[ ! -d /tmp/validate_tel/sessions ] && ok "screenshot and timed runs write no session log" || bad "a timed run wrote a session log"
 echo; echo "validate: $fail failed"; exit $fail
