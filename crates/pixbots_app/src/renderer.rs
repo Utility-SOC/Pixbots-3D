@@ -22,7 +22,11 @@ pub struct CutsceneActor {
     pub pos: [f32; 2],
     pub flipped: bool,
     pub shake: f32,
+    /// A motion step's or clip's offsets (`pixbots_build::motion`).
+    pub motion: pixbots_build::motion::Motion,
     pub speaking: bool,
+    /// The character sheet's idle settings (the stage's own constants without one; reps are perfectly still).
+    pub idle: pixbots_build::character::Idle,
     pub colour: [f32; 3],
     pub scale: f32,
     /// A maker's rep (`reps::build_rep_mood`) instead of a bell: brand 0..8 and whether he has turned cold. Reps do not hum or hop.
@@ -1110,21 +1114,22 @@ impl Renderer {
                     // a constant fast hum (a tiny vibration), and when speaking a springy hop with squash and stretch
                     // the makers' reps are very still: no hum, no hop, no squash
                     let still = a.rep.is_some();
-                    let hum = if still { 0.0 } else { (t * 83.0 + a.pos[0] * 9.0).sin() * 0.16 };
-                    let x = (a.pos[0] - 0.5) * 150.0 + (t * 55.0).sin() * a.shake * 0.35 + hum;
+                    let hum = if still { 0.0 } else { (t * 83.0 + a.pos[0] * 9.0).sin() * a.idle.hum };
+                    let x = (a.pos[0] - 0.5) * 150.0 + (t * 55.0).sin() * a.shake * 0.35 + hum + a.motion.x;
                     let yaw = if a.flipped { -0.6 } else { 0.55 } + if still { 0.0 } else { (t * 61.0).sin() * 0.012 };
                     let (hop, squash) = if still {
                         (0.0, 1.0)
                     } else if a.speaking {
-                        let ph = (t * 7.5).sin().abs();
-                        (ph * 5.0, 1.0 + 0.10 * (ph - 0.5))
+                        let ph = (t * a.idle.talk_rate).sin().abs();
+                        (ph * a.idle.talk_hop, 1.0 + a.idle.squash * (ph - 0.5))
                     } else {
                         (0.0, 1.0 + 0.012 * (t * 83.0).cos())
                     };
+                    let (hop, squash) = (hop + a.motion.y, squash * a.motion.squash);
                     let s = a.scale / 5.0;
                     // an actor entered at a y past the counter's line (0.62, Frank's) stands in front of the counter, so a kid's whole body shows
                     let z = -50.0 + (a.pos[1] - 0.62).max(0.0) * 250.0;
-                    let m = Mat4::from_translation(Vec3::new(x, hop * s, z)) * Mat4::from_rotation_y(yaw) * Mat4::from_scale(Vec3::new(s / squash.sqrt(), s * squash, s / squash.sqrt()));
+                    let m = Mat4::from_translation(Vec3::new(x, hop * s, z)) * Mat4::from_rotation_y(yaw) * Mat4::from_rotation_z(a.motion.tilt) * Mat4::from_scale(Vec3::new(s / squash.sqrt(), s * squash, s / squash.sqrt()));
                     gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
                     gl.bind_vertex_array(Some(fig.vao));
                     gl.draw_arrays(glow::TRIANGLES, 0, fig.count);

@@ -287,4 +287,11 @@ m=$(cargo test --release -p pixbots_sim seeking 2>&1 | grep -oE "[0-9]+ passed" 
 [ "${n:-0}" -ge 3 ] && [ "${m:-0}" -ge 1 ] && ok "rack tests ($n rack, $m seeking passed)" || bad "rack tests ($n rack, ${m:-0} seeking)"
 r=$(timeout 90 target/release/pixbots --build mythic --garage --weapons --shot /tmp/validate_shots/racks.ppm --warmup 30 --seconds 3 --mute 2>&1)
 echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "the weapons screen renders with racks" || bad "racks screen render"
+step "20 modtools: scenes, sheets, clips and enemy designs"
+cargo build --release -p pixbots_tools >/dev/null 2>&1
+target/release/pixbots_tools check . | tail -1 | grep -q " 0 error" && ok "pixbots_tools check passes on the game's data" || bad "pixbots_tools check"
+n=$(cargo test --release -p pixbots_tools -p pixbots_build motion 2>&1 | grep -oE "[0-9]+ passed" | awk '{s+=$1} END{print s+0}')
+m=$(cargo test --release -p pixbots_build enemydesign 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+[ "${n:-0}" -ge 3 ] && [ "${m:-0}" -ge 3 ] && ok "motion ($n) and procedural enemy ($m) tests" || bad "motion/enemydesign tests ($n, $m)"
+
 echo; echo "validate: $fail failed"; exit $fail

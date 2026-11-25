@@ -512,6 +512,40 @@ fn hidden_by_cloak(m: &pixbots_sim::world::MechState, me: Option<&pixbots_sim::w
     m.stealth > 0.0 && m.team != me.team && (m.pos[0] - me.pos[0]).hypot(m.pos[2] - me.pos[2]) > pixbots_sim::ai::CLOAK_DETECT
 }
 
+/// Every character sheet under `config/characters/<id>/sheet.json` (P3.11), by id: a sheet that does not parse is said out loud and skipped.
+fn load_sheets() -> Vec<(String, pixbots_build::character::Sheet)> {
+    let mut out = Vec::new();
+    let Ok(chars) = std::fs::read_dir("config/characters") else { return out };
+    for dir in chars.flatten().filter(|d| d.path().is_dir()) {
+        let f = dir.path().join("sheet.json");
+        if !f.exists() {
+            continue;
+        }
+        match std::fs::read_to_string(&f).map_err(|e| e.to_string()).and_then(|t| pixbots_build::character::Sheet::parse(&t)) {
+            Ok(s) => out.push((dir.file_name().to_string_lossy().to_string(), s)),
+            Err(e) => eprintln!("[sheet] {}: {e}", f.display()),
+        }
+    }
+    out
+}
+
+/// Every character clip under `config/characters/<actor>/clips/*.json` (P3.11): a clip that does not parse is said out loud and skipped.
+fn load_clips() -> Vec<(String, pixbots_build::motion::Clip)> {
+    let mut out = Vec::new();
+    let Ok(chars) = std::fs::read_dir("config/characters") else { return out };
+    for dir in chars.flatten().filter(|d| d.path().is_dir()) {
+        let actor = dir.file_name().to_string_lossy().to_string();
+        let Ok(files) = std::fs::read_dir(dir.path().join("clips")) else { continue };
+        for f in files.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "json")) {
+            match std::fs::read_to_string(f.path()).map_err(|e| e.to_string()).and_then(|t| pixbots_build::motion::Clip::parse(&t)) {
+                Ok(c) => out.push((actor.clone(), c)),
+                Err(e) => eprintln!("[clip] {}: {e}", f.path().display()),
+            }
+        }
+    }
+    out
+}
+
 /// A chassis dressed in the named body kit, if any.
 fn kitted(c: pixbots_build::Chassis, kit: &pixbots_build::kit::KitSet) -> pixbots_build::Chassis {
     c.with_kits(*kit)
@@ -904,7 +938,7 @@ impl App {
             None
         };
         let start_cutscene = beat_scene.as_ref().and_then(|json| pixbots_build::cutscene::parse_scene(json).ok()).map(|scene| {
-            let mut p = pixbots_build::cutscene::Player::new(scene);
+            let mut p = pixbots_build::cutscene::Player::new(scene).with_clips(load_clips());
             let mut t = 0.0;
             while t < args.cutscene_at && !p.done {
                 p.update(1.0 / 60.0, false);
@@ -913,7 +947,7 @@ impl App {
             p
         }).or_else(|| args.cutscene.as_ref().or(intro_path.as_ref()).and_then(|path| match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
             Ok(scene) => {
-                let mut p = pixbots_build::cutscene::Player::new(scene);
+                let mut p = pixbots_build::cutscene::Player::new(scene).with_clips(load_clips());
                 let mut t = 0.0;
                 while t < args.cutscene_at && !p.done {
                     p.update(1.0 / 60.0, false); // skip ahead (for screenshots)
@@ -2075,7 +2109,7 @@ impl App {
                 let v = if self.args.seed.unwrap_or(1) % 2 == 0 { "a" } else { "b" };
                 let path = format!("config/cutscenes/frank_garage_{v}.json");
                 match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
-                    Ok(scene) => self.cutscene = Some(pixbots_build::cutscene::Player::new(scene)),
+                    Ok(scene) => self.cutscene = Some(pixbots_build::cutscene::Player::new(scene).with_clips(load_clips())),
                     Err(e) => {
                         eprintln!("[newgame] {path}: {e}");
                         if let Some(n) = self.newgame.as_mut() {
@@ -2244,7 +2278,7 @@ impl App {
                 println!("[story] wave {}: {} (cinematic)", beat.wave, beat.title);
                 match pixbots_build::cutscene::parse_scene(&json) {
                     Ok(scene) => {
-                        self.cutscene = Some(pixbots_build::cutscene::Player::new(scene));
+                        self.cutscene = Some(pixbots_build::cutscene::Player::new(scene).with_clips(load_clips()));
                         true
                     }
                     Err(e) => {
@@ -2261,7 +2295,7 @@ impl App {
                 }
                 match resolve_scene(&beat, &mut self.stock, &features).and_then(|t| t.map(|t| pixbots_build::cutscene::parse_scene(&t)).transpose()) {
                     Ok(Some(sc)) => {
-                        self.cutscene = Some(pixbots_build::cutscene::Player::new(sc));
+                        self.cutscene = Some(pixbots_build::cutscene::Player::new(sc).with_clips(load_clips()));
                         return true;
                     }
                     Ok(None) => println!("[story] the scene waits for the feature '{}'; showing the note", beat.requires),
@@ -3374,6 +3408,8 @@ fn load_story(enabled: bool) -> Option<(pixbots_build::story::StoryData, pixbots
 
 fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSky) -> renderer::CutsceneFrame {
     let scene = p.scene();
+    static SHEETS: std::sync::OnceLock<Vec<(String, pixbots_build::character::Sheet)>> = std::sync::OnceLock::new();
+    let sheets = SHEETS.get_or_init(load_sheets);
     renderer::CutsceneFrame {
         actors: p
             .actors
@@ -3381,7 +3417,7 @@ fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSk
             .filter(|a| a.visible)
             .map(|a| {
                 let def = scene.actors.iter().find(|d| d.id == a.id);
-                renderer::CutsceneActor { pos: a.pos, flipped: a.flipped, shake: a.shake, speaking: a.speaking, colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour), scale: def.map_or(5.0, |d| d.scale), rep: def.and_then(|d| d.figure.as_deref()).and_then(reps::parse_figure).map(|(b, mood)| (b, mood == reps::Mood::Cold)), person: def.and_then(|d| d.figure.as_deref()).and_then(cast::parse_figure) }
+                renderer::CutsceneActor { pos: a.pos, flipped: a.flipped, shake: a.shake, motion: a.motion, idle: sheets.iter().find(|(id, _)| *id == a.id).map_or_else(Default::default, |(_, s)| s.idle), speaking: a.speaking, colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour), scale: def.map_or(5.0, |d| d.scale), rep: def.and_then(|d| d.figure.as_deref()).and_then(reps::parse_figure).map(|(b, mood)| (b, mood == reps::Mood::Cold)), person: def.and_then(|d| d.figure.as_deref()).and_then(cast::parse_figure) }
             })
             .collect(),
         shot: p.shot.clone(),
