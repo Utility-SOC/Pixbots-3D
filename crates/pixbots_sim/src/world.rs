@@ -137,11 +137,18 @@ struct FireControl {
     alpha: bool,
     /// The active fire group, 0 to `GROUP_COUNT` - 1.
     active: u8,
-    mode: FireMode,
+    /// Each group's own firing mode (the active group's is the one the trigger uses).
+    modes: [FireMode; GROUP_COUNT],
     /// The weapon chain and single fire go on from, and the time to the next chain shot.
     cursor: u8,
     chain_cd: f32,
     buttons_prev: u32,
+}
+
+impl FireControl {
+    fn mode(&self) -> FireMode {
+        self.modes[self.active as usize % GROUP_COUNT]
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -618,7 +625,12 @@ impl World {
 
     /// A bot's active fire group (0 to `GROUP_COUNT` - 1) and its firing mode.
     pub fn fire_state(&self, player: usize) -> (u8, FireMode) {
-        self.fire.get(player).map_or((0, FireMode::All), |f| (f.active, f.mode))
+        self.fire.get(player).map_or((0, FireMode::All), |f| (f.active, f.mode()))
+    }
+
+    /// Every group's own firing mode.
+    pub fn group_modes(&self, player: usize) -> [FireMode; GROUP_COUNT] {
+        self.fire.get(player).map_or([FireMode::All; GROUP_COUNT], |f| f.modes)
     }
 
     /// How many weapon mounts are in each fire group.
@@ -2536,11 +2548,11 @@ impl World {
         let bit = 1u8 << fc.active.min(GROUP_COUNT as u8 - 1);
         let n = self.mounts[i].len();
         let ready_all: Vec<usize> = (0..n).filter(|k| self.mount_cd[i][*k] <= 0.0 && (fc.alpha || self.mounts[i][*k].groups & bit != 0)).collect();
-        let ready: Vec<usize> = if fc.alpha || fc.mode == FireMode::All {
+        let ready: Vec<usize> = if fc.alpha || fc.mode() == FireMode::All {
             ready_all
         } else {
             // chain and single fire pick the next ready weapon after the one that fired last
-            if (fc.mode == FireMode::Chain && fc.chain_cd > 0.0) || (fc.mode == FireMode::Single && !edge) {
+            if (fc.mode() == FireMode::Chain && fc.chain_cd > 0.0) || (fc.mode() == FireMode::Single && !edge) {
                 return;
             }
             let pick = (0..n).map(|d| (fc.cursor as usize + d) % n.max(1)).find(|k| ready_all.contains(k));
@@ -3095,7 +3107,8 @@ impl World {
         }
         self.fire[i].alpha = c.buttons & BTN_FIRE_2 != 0;
         if pressed & BTN_FIRE_MODE != 0 {
-            self.fire[i].mode = self.fire[i].mode.next();
+            let a = self.fire[i].active as usize % GROUP_COUNT;
+            self.fire[i].modes[a] = self.fire[i].modes[a].next(); // the mode belongs to the active group
         }
         let step = (pressed & BTN_GROUP_NEXT != 0) as i32 - (pressed & BTN_GROUP_PREV != 0) as i32;
         if step != 0 {
@@ -3430,9 +3443,14 @@ impl World {
                     }
                 }
             }
-            for f in self.fire.iter().filter(|f| f.active != 0 || f.mode != FireMode::All) {
+            for f in self.fire.iter().filter(|f| f.active != 0 || f.modes.iter().any(|m| *m != FireMode::All)) {
                 h.u32(f.active as u32);
-                h.u32(f.mode as u32);
+                h.u32(f.mode() as u32);
+                // the other groups' modes are state too, but only once one is changed (so a single changed mode hashes as it always did)
+                for (g, m) in f.modes.iter().enumerate().filter(|(g, m)| **m != FireMode::All && *g != f.active as usize % GROUP_COUNT) {
+                    h.u32(g as u32);
+                    h.u32(*m as u32);
+                }
             }
         }
         for s in &self.last_seq {
@@ -5375,6 +5393,25 @@ mod tests {
         let (mut plain, ids) = flight_world((7, 255), 0.0, &line);
         volley(&mut plain, 60);
         assert_eq!(plain.body(ids[2]).unwrap().integrity(), 1.0, "a plain shot stops at the first");
+    }
+
+    #[test]
+    fn each_fire_group_keeps_its_own_mode() {
+        use crate::command::{BTN_FIRE_MODE, BTN_GROUP_NEXT, BTN_GROUP_PREV};
+        let mut w = groups_world(&[(0b01, 100.0), (0b10, 200.0)]);
+        let mut seq = 0;
+        fired(&mut w, &mut seq, 0, 2);
+        assert_eq!(w.group_modes(0)[..2], [FireMode::All, FireMode::All]);
+        fired(&mut w, &mut seq, BTN_FIRE_MODE, 1);
+        assert_eq!(w.fire_state(0), (0, FireMode::Chain), "group 1 is now chain");
+        fired(&mut w, &mut seq, BTN_GROUP_NEXT, 1);
+        assert_eq!(w.fire_state(0), (1, FireMode::All), "group 2 still fires all at once");
+        fired(&mut w, &mut seq, BTN_FIRE_MODE, 1);
+        fired(&mut w, &mut seq, 0, 1); // let go between presses
+        fired(&mut w, &mut seq, BTN_FIRE_MODE, 1);
+        assert_eq!(w.group_modes(0)[..2], [FireMode::Chain, FireMode::Single], "and its own mode is single now, group 1 untouched");
+        fired(&mut w, &mut seq, BTN_GROUP_PREV, 1);
+        assert_eq!(w.fire_state(0), (0, FireMode::Chain), "going back finds group 1 as it was left");
     }
 
     fn groups_world(masks: &[(u8, f32)]) -> World {

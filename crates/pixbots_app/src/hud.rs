@@ -857,7 +857,9 @@ impl Hud {
         for (i, (text, rarity, age)) in f.loot.toasts.iter().enumerate() {
             let fade = (1.0 - (age - 3.0).max(0.0) / 1.5).clamp(0.0, 1.0);
             let slide = (1.0 - (age / 0.18).min(1.0)) * 24.0;
-            let (th, y) = (13.0, 46.0 + i as f32 * 20.0);
+            let list_h = if f.show_reticle && !f.fire_groups.is_empty() { f.fire_groups.len() as f32 * 17.0 + 12.0 } else { 0.0 };
+            let top = if f.minimap.is_some() { 208.0 } else { 46.0 };
+            let (th, y) = (13.0, top + list_h + i as f32 * 20.0);
             let x = w - 24.0 - Batch::text_width(text, th) + slide;
             let mut chip = Batch::new(w, h);
             chip.rect(x - 14.0, y - 3.0, 8.0, th + 6.0);
@@ -1356,12 +1358,13 @@ impl Hud {
             self.flush(gl, &t, if ready { [1.0, 0.95, 0.55, 1.0] } else { with(sec, 0.8) });
         }
         if f.show_reticle && !f.fire_groups.is_empty() {
-            // the fire groups: which button fires which mounts, lit while held
-            for (k, (line, held)) in f.fire_groups.iter().enumerate() {
-                let th = if *held { 15.0 } else { 11.0 };
+            // the weapons list, top right under the haul line: the active group's weapons bright
+            for (k, (line, bright)) in f.fire_groups.iter().enumerate() {
+                let th = if k == 0 { 13.0 } else if *bright { 12.0 } else { 10.0 };
+                let top = if f.minimap.is_some() { 208.0 } else { 46.0 }; // under the minimap
                 let mut b = Batch::new(w, h);
-                b.text(w - 24.0 - Batch::text_width(line, th), h - 112.0 + k as f32 * 20.0, th, line, 1.0);
-                self.flush(gl, &b, if *held { with(acc, 0.95) } else { with(sec, 0.6) });
+                b.text(w - 24.0 - Batch::text_width(line, th), top + k as f32 * 17.0, th, line, 1.0);
+                self.flush(gl, &b, if *bright { with(acc, 0.95) } else { with(sec, 0.55) });
             }
         }
         if let (true, Some(sel)) = (f.show_reticle, f.weapon) {
