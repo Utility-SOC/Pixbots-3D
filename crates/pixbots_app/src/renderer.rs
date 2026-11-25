@@ -355,6 +355,7 @@ pub struct Renderer {
     menu: RefCell<Option<crate::menu::MenuView>>,
     run_label: RefCell<Option<String>>,
     warroom: RefCell<Option<crate::warroom::WarRoomHud>>,
+    board: RefCell<Option<crate::hud::TournamentBoard>>,
     /// Packet-driven weapons: the HUD shows the charge meter instead of the four-weapon roster.
     packet_mode: std::cell::Cell<bool>,
     /// Debug: draw one character full-length where the player stands (0 Frank, 1 to 7 the makers' reps, 8 Major Tom), for the character sheet.
@@ -484,6 +485,7 @@ impl Renderer {
                 menu: RefCell::new(None),
                 run_label: RefCell::new(None),
                 warroom: RefCell::new(None),
+                board: RefCell::new(None),
                 packet_mode: std::cell::Cell::new(false),
                 lineup: std::cell::Cell::new(None),
                 lineup_mesh: RefCell::new(None),
@@ -529,6 +531,11 @@ impl Renderer {
 
     pub fn set_packet_mode(&self, on: bool) {
         self.packet_mode.set(on);
+    }
+
+    /// The tournament board (the shop's wall during a tournament), or none.
+    pub fn set_tournament_board(&self, board: Option<crate::hud::TournamentBoard>) {
+        *self.board.borrow_mut() = board;
     }
 
     pub fn set_warroom(&self, hud: Option<crate::warroom::WarRoomHud>) {
@@ -1899,6 +1906,7 @@ impl Renderer {
             capture: snap.zones.iter().find(|z| (m.pos[0] - z.centre[0]).hypot(m.pos[2] - z.centre[1]) <= z.radius).map(|z| (format!("CAPTURING {}", z.buff.label()), zone_rgb(z.buff), z.progress)),
             menu: self.menu.borrow().clone(),
             run_label: self.run_label.borrow().clone(),
+            board: self.board.borrow().clone(),
             warroom: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.warroom.borrow().clone() } else { None },
             note: self.note.borrow().clone(),
             garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_cursor.get() } else { None },
