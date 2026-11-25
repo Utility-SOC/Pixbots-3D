@@ -115,7 +115,7 @@ about the first ten minutes**, and nothing in a later phase should start before 
 **Why:** the table is 975 m wide, bots are 0.43 scale with unchanged speeds, and the smart AI now searches. Fights may start late.
 **Do:**
 1. From the session log (P1.1) add `first_contact` (first tick an enemy fires or is hit) to `wave_end`.
-2. If the median time to first contact in waves 1 to 5 is over 15 s, move the spawn ring closer (find where `start_wave` places enemies) and/or raise enemy walk speed by the scale factor. **USER DECISION** before changing speeds (it changes feel).
+2. If the median time to first contact in waves 1 to 5 is over 15 s, move the spawn ring closer (find where `start_wave` places enemies) and/or raise enemy walk speed by the scale factor. Decided 2026-11-25: **yes, enemy walk speed may rise by the scale factor** if the median first contact is over 15 s.
 3. Add a compass arrow on the HUD edge pointing to the nearest enemy the player's team has seen in the last 10 s (use `World::mind_of` data or a new snapshot field), hidden while one is on screen.
 **Tests:** spawn distance test; compass placement test in `hud.rs` layout.
 **Accept:** median first contact under 15 s in the session report.
@@ -140,7 +140,7 @@ about the first ten minutes**, and nothing in a later phase should start before 
 **Tests:** the KPI maths on a scripted toy world.
 **Accept:** the table of numbers in your report. Do not tune anything in this task.
 
-### P2.2 Damage scale **USER DECISION**
+### P2.2 Damage scale (decided 2026-11-25: the user likes the recommendation, B plus P2.3; still model it with the KPI bench first)
 **Why:** damage numbers decide whether any of the AI work can matter.
 **Do:** with P2.1's numbers, model three options and present them with KPI estimates (run the bench with each behind a temporary switch, do not commit the switch):
 - A. Global rescale: shot cap 50,000 → 5,000, amplifier gains lower, enemy health unchanged.
@@ -228,7 +228,8 @@ The director picks tactics (start: weighted by role; later the War Room learns t
 ### P3.1 Act one definition **USER DECISION**
 Write `docs/ACT1.md`: 15 waves on one table family, which waves introduce what (zones, vents, extraction, each new role), the boss at wave 15, the rewards. Base it on `config/story/beats.json` and `config/g/campaign.json`. Present it and stop.
 
-### P3.2 The act boss
+### P3.2 The act boss (and bosses in general)
+The user, 2026-11-25: **bosses have more of everything than regular bots, are smarter, are better armed, and after wave 50 can spawn additional bots as support waves.** Build them as recipes of the procedural generator (P2.13) with a boss multiplier on parts, hit points, weapons and AI skill, a smarter brain (the squad and tactic logic of P2.6), and from wave 50 a support-wave summon (extra bots arriving mid-fight; cap and timing to tune with the KPI bench).
 Port the shape of G's `BossProfile.gd` and `BossBrain.gd`: one hand-built boss template with three telegraphed moves (a charge with a 1 s wind-up glow, a ring of shots, a summon of two scouts), each readable before it hits. Boss music (P1.6) plays. The user said bosses will later evolve from hand-built seeds (P4.2): keep the moves as data.
 
 ### P3.3 First session and the routing puzzles
@@ -238,12 +239,12 @@ Port the shape of G's `BossProfile.gd` and `BossBrain.gd`: one hand-built boss t
 
 ### P3.4 Maker signature tiles
 **Why:** the user approved; they existed in G (`Pixbots-G/scripts/tiles/brands/`: `AegisJammerShieldTile`, `AllyCloakTile`, `CounterBothTile`, `CounterCloakTile`, `CounterJammerTile`, `MobilityCoreTile`, `PowerGridResonatorTile`, `PowerGridSplitterTile`, `PrimeCircuitTile`, `SensorTile`, `SniperMountTile`, and `BrandRegistry.gd`).
-**Do:** one sub-task per tile: read the G tile, port its effect into the flow (`pixbots_build/src/flow.rs`) and the sim where it acts, add it to the maker's stock and to the new-game maker pick (`newgame.rs` `MAKERS[].tile`), a codex entry (`codex.rs`), a tooltip, a test. Heartwood Biologics (the eighth maker, 3D only) needs a signature designed: **USER DECISION**.
+**Do:** one sub-task per tile: read the G tile, port its effect into the flow (`pixbots_build/src/flow.rs`) and the sim where it acts, add it to the maker's stock and to the new-game maker pick (`newgame.rs` `MAKERS[].tile`), a codex entry (`codex.rs`), a tooltip, a test. Heartwood Biologics' signature (decided 2026-11-25): a **Heal Beacon with double its fire rate** (it pulses twice as often; the existing `heal` beacon in `pixbots_build::heal`).
 
 ### P3.5 Missile rethink **USER DECISION**
 Prepare two or three designs (for example: missiles as slow homing packets whose element mix decides their behaviour; missiles as a separate ammo economy; missiles as area denial) with what each does to pressure and to the garage. The fixed part: a generic body coloured by composition (P2.12). Present and stop.
 
-### P3.6 Heat **USER DECISION**
+### P3.6 Heat (decided 2026-11-25: **yes, heat is in**, after damage is tamed (P2.2); still present the numbers)
 Prepare the case for a heat/overload cost (G's review item C): outputs above a per-limb threshold make heat; heat above a cap forces a vent window; shields draw from the same budget while firing. Present with KPI estimates from P2.1. Stop.
 
 ### P3.7 Feel pass
@@ -287,7 +288,7 @@ Hit-stop (2 to 4 frames on big hits, never in benches), camera kick scaled by da
 - **P4.1 Cruel evolution (War Room stages C and D).** The user: "please invest in those, I want the AI to evolve in a possibly cruel way." Port the shape of G's `TacticGenome.gd`, `GenePool.gd`, `SquadTemplateMutator.gd`, `TemplateEvolution.gd`: squad templates carry a genome (role mix, tactic, ranges, burst timing, target priority); fitness = damage dealt to the player + survival time (it needs P2.1's KPIs to be non-zero, or it learns nothing); selection and mutation between waves; persisted in the War Room data. A **named nemesis**: a squad that survives and hurts the player gets a name, paint and a line when it returns (G's `RivalProfile.gd`, `WarRoomNames.gd`).
 - **P4.2 Evolved bosses** from the hand-built seeds (G's `BossEvolution.gd`).
 - **P4.3 Per-run draft and loadout budget:** pick one of three tiles after each wave; a budget per league so a Mythic hoard does not trivialise early waves.
-- **P4.4 Leagues and championships** (the user, 2026-11-24 and 2026-11-25; the design is `docs/CHAMPIONSHIPS.md`, with its open questions: **USER DECISION** before any code). Leagues by displacement (displacement = cube count × (2 m × scale)³; classes by thresholds the user approves; friendly standings tables in the shop; a Mythic arena with bigger walls and room) and, on top of them, **six championships, one every 25 waves, that do not advance the wave number**: cutouts in the regular run where the player meets named characters in a triple-elimination bracket (one kill drops the player into the losers' bracket, which has two levels; three eliminations are out), the losingest loser gets nothing, better placement gets a better tile, then a component, and first place a champion bodykit (P3.10); the named characters' bots are a little h4x; Frank, Dan, Evan and Hrothgar only appear at the tournament after the Mythic one. Build order once decided: (1) the bracket as a pure, seeded, tested module; (2) `Phase::Tournament` in the director and the wave counter holding; (3) named characters as data (character sheets from P3.11, bot recipes from P2.13); (4) the prize table; (5) the cutout scenes and the bracket board; (6) league eligibility.
+- **P4.4 Leagues and championships** (the user, 2026-11-24 and 2026-11-25; the design and its answers are in `docs/CHAMPIONSHIPS.md`: read it first, then answer its open list before building). Six leagues by component and tile rarity, a tournament every 25 waves that does not advance the wave number, all the named characters in a three-bracket triple-elimination bracket (winners', losers', loser-loser), seeded from the last tournament, matches that are a wave of one named character against the player, a shop board that shows the bracket, prizes for every place but the one who loses everything (winners' bracket: at least a component; losers': a tile one rarity above the league; loser-loser: a tile of the league's rarity; the grand prize a champion kit, cosmetic only). Continues after wave 150. Build order is in the doc.
 - **P4.5 Opt-in difficulty modifiers** ("Masochism", Hades-pact style): toggles, clear level N to unlock N+1, cosmetic prestige.
 - **P4.6 Daily seeded run** (`daily.rs` exists: wire it to a menu entry and a local best).
 - **P4.7 The garage background** (user's spec): the 2D hex grid on a 50% opaque panel; behind it the flattened 3D plates of the part, and behind those the rolled-up bot rotating slowly.
@@ -303,21 +304,17 @@ Steam page (capsule art, five screenshots, a 60-second trailer captured with a s
 ### P5.1 The painting minigame and the green stuff minigame (the user, 2026-11-25: "later")
 A **painting minigame** (a hobby craft: masking, base coats, washes, drybrush, decals, scored on neatness and colour discipline: `docs/HOBBY.md` item 8 is the contest it feeds) and, alongside it, a **green stuff minigame** (the modelling putty hobbyists use): sculpting **customised kit pieces** by hand (shoulders, crests, helmets, trim) that then wear the paint. Custom pieces are saved as data and can be shared (`docs/SHARE.md` for the share-code shape); the same files are what the modtools of P3.11 and P4.11 can read and write. Not before P3.10 (kits as data), P3.12 (paint v2) and P4.8 (photo mode, washes, drybrush, decals). **USER DECISION** on the controls and on whether a sculpted piece has any gameplay effect (the user's words so far say customisation only).
 
-## 7. Decisions waiting on the user (collect answers before the tasks that need them)
+## 7. Decisions (collect answers before the tasks that need them)
+
+Answered 2026-11-25: P1.7 enemy speeds may rise by the scale factor; P2.2 soft compression plus power-following enemies; P3.4 Heartwood's signature is a Heal Beacon at double fire rate; P3.6 heat is in (after damage is tamed); P3.10 champion kits are cosmetic and only the tournament grand prize gives one; P3.12 three colour channels per piece (four in a scheme was my reading: the user said "three color channels overall is fine": **three in all**); P3.11 the tool is a desktop app (egui); waves 1 to 5 stay at one enemy; story scenes may be as long as they need; the retail run uses every feature that is not debug or cheat.
 
 | Task | Question | My recommendation |
 | --- | --- | --- |
-| P1.4 | Which story beats must stay full cutscenes between waves? | None block a fight; play them when the garage opens. |
-| P1.7 | May enemy walk speeds rise to suit the 0.43 scale? | Yes, by the scale factor, if first contact is slow. |
-| P2.2 | Damage: global rescale, soft compression at the mount, or power-following enemies only? | Soft compression plus power-following enemies. |
-| P3.1 | Act one's 15 waves and boss. | Draft from the story beats; review together. |
-| P3.4 | Heartwood Biologics' signature tile. | Something regenerative: a tile that slowly regrows destroyed cubes nearby. |
-| P3.5 | The missile design. | Choose after P2.1's numbers. |
-| P3.6 | Heat or no heat. | Yes, but only after damage is tamed. |
-| P3.10 | What earns a champion kit, how many per vendor, cosmetic only? | One per vendor, earned by a boss kill or a league title, cosmetic only. |
-| P3.12 | The four paint channels' names and what each covers? | Main body, limbs, trim, detail (lights, glow, decals). |
-| P3.11 | The tool's UI: egui desktop app, or a local web page? | egui, one offline binary. Motions first: jump, bounce, vibrate, sway, then talk bob. |
-| P4.11 | Which tables move to data first, and which tool next? | Tile stats and weapon kinds first, then house rules and difficulty; the kit designer before the enemy editor. |
+| P1.4 | The story's full cutscenes now play in the 5 s breather and hold the next wave until they end or are skipped (Esc). Is that what you want for every beat, or should some beats wait for the garage? | Keep: all beats play in the breather. |
+| P3.1 | Act one's 15 waves and the boss. | Draft from the story beats and the boss rules above; review together. |
+| P3.5 | The missile design (the rack's seeking or area modes and the overcharge are in; the wider rethink is open). | Choose after P2.1's numbers. |
+| P4.4 | The nine open questions in `docs/CHAMPIONSHIPS.md`. | See that file. |
+| P2.13 | Retail terrain: which table family (and nests) should a retail run use, and should it change by act? | The shop table for waves 1 to 25, a family per act after. |
 
 ## 8. Hand-back format (every agent ends with this)
 
