@@ -226,6 +226,8 @@ struct Args {
     tournament: bool,
     /// Enemies in every wave (demo default 1); 0 restores the growing waves.
     enemies: usize,
+    /// `--enemies N` was given (otherwise a normal run uses the game's wave sizes).
+    enemies_set: bool,
     burst: u32,
     span: u32,
     free: Option<[f32; 3]>,
@@ -236,7 +238,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -387,7 +389,10 @@ fn parse_args() -> Args {
             }
             "--room" => a.room = it.next().as_deref().and_then(scenery::Room::parse),
             "--map" => a.map_l = it.next().is_some_and(|m| m.eq_ignore_ascii_case("l")),
-            "--enemies" => a.enemies = it.next().and_then(|x| x.parse().ok()).unwrap_or(1),
+            "--enemies" => {
+                a.enemies = it.next().and_then(|x| x.parse().ok()).unwrap_or(1);
+                a.enemies_set = true;
+            }
             "--tables" => {
                 let v = it.next().unwrap_or_default();
                 let mut p = v.split(['x', 'X']);
@@ -656,6 +661,8 @@ struct App {
     story_wave: u32,
     /// The wave whose breather has already been given its story beat (continuous waves have no Enter-from-the-garage to hang it on).
     story_gate_wave: u32,
+    /// Wave sizes follow the game's curve.
+    wave_curve: bool,
     /// How full each maker's bay of shop shelves is (`pixbots_build::stock`), and the wave the shelves are drawn at.
     stock: pixbots_build::stock::Stock,
     ticker_wave: u32,
@@ -849,6 +856,7 @@ impl App {
         let args_parts = args.parts;
         let args_groups = args.groups;
         let args_weapons = args.weapons;
+        let wave_curve = !args.enemies_set && args.shot.is_none() && args.seconds.is_none() && args.report.is_none() && !args.sim_bench;
         let args_continuous = !args.garage_between;
         let args_dial = args.dial;
         let args_new_game = args.new_game;
@@ -954,7 +962,9 @@ impl App {
                 w.set_terrain(pixbots_sim::recipes::build_with(start_terrain, &layout, 1, start_nests, &args.terrain_budget));
             }
             w.set_weapon(0, pixbots_sim::WeaponSpec::DEMO);
-            w.set_fixed_enemies(if enemies == 0 { None } else { Some(enemies) });
+            // a normal run (not a screenshot, a timed run or a bench) with no --enemies uses the game's own wave sizes
+            w.set_wave_curve(wave_curve);
+            w.set_fixed_enemies(if enemies == 0 || wave_curve { None } else { Some(enemies) });
             if let Some(b) = &build {
                 let chassis = pixbots_build::Chassis::shaped(&start_shape, start_look);
                 let mass = pixbots_build::bot_mass(b, &chassis) as f32;
@@ -1095,6 +1105,7 @@ impl App {
             story: load_story(story_enabled),
             story_wave: story_at,
             story_gate_wave: 0,
+            wave_curve,
             stock,
             ticker_wave: u32::MAX,
             cat_shown: false,
@@ -1334,7 +1345,7 @@ impl App {
                 }
                 self.enemy_band = band;
             }
-            let base = if self.args.enemies > 0 { self.args.enemies } else { self.args.difficulty.enemies_in_wave(next) };
+            let base = if self.wave_curve { self.args.difficulty.curve_in_wave(next) } else if self.args.enemies > 0 { self.args.enemies } else { self.args.difficulty.enemies_in_wave(next) };
             let plan = wr.plan_for(next, base, pixbots_sim::MAX_ENEMIES, &self.world.director().templates);
             println!("[warroom] wave {next}: {}", plan.squads.iter().map(|s| format!("{}x type {} {}", s.count, s.template + 1, s.tactic.name().to_lowercase())).collect::<Vec<_>>().join(", "));
             self.world.set_wave_plan(if plan.squads.is_empty() { None } else { Some(plan) });
