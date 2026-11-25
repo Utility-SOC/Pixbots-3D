@@ -472,7 +472,7 @@ pub fn apply_set(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx) {
 }
 
 /// Append the tier's extra pieces (`kit_tier`) after the kits themselves. Done after the shrink-wrap so a halo or a fin may stand clear of the cubes.
-pub fn apply_tiers(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx) {
+pub fn apply_tiers(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx, paint: Option<V3>) {
     if set.tier == 0 {
         return;
     }
@@ -482,10 +482,59 @@ pub fn apply_tiers(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx) {
             continue;
         }
         done.push(id);
-        let extra = crate::kit_tier::tier_pieces(id, set.tier, ctx);
+        let extra = crate::kit_tier::tier_pieces(id, set.tier, ctx, paint);
         for m in parts.iter_mut() {
             if set.slots[m.slot as usize - 1] == Some(*id) {
                 m.verts.extend_from_slice(extra.of(m.slot));
+            }
+        }
+    }
+}
+
+/// The three colours a kit is mostly made of, in order of how much of it each covers: its **colour channels** (P3.12: three in all, the user 2026-11-25). Paint's
+/// three pots (main, limbs, trim) replace them in that order, so an unpainted kit is exactly as it was and a painted one wears the player's scheme. Glow is
+/// never a channel (a lit eye stays lit); a kit's small details (camouflage blotches, a visor slit) are only a channel if they are among its three biggest.
+pub fn kit_channels(kit: &KitDef, ctx: &KitCtx) -> [Option<V3>; 3] {
+    let p = build_pieces(kit, ctx);
+    let mut counts: Vec<(V3, usize)> = Vec::new();
+    for slot in 1..=8 {
+        let Some(sl) = BodySlot::from_index(slot as i64) else { continue };
+        for v in p.of(sl) {
+            let c = v.color;
+            if c[0].max(c[1]).max(c[2]) > 1.0 {
+                continue; // glow
+            }
+            match counts.iter_mut().find(|(k, _)| *k == c) {
+                Some((_, n)) => *n += 1,
+                None => counts.push((c, 1)),
+            }
+        }
+    }
+    counts.sort_by(|a, b| b.1.cmp(&a.1).then(a.0[0].total_cmp(&b.0[0])).then(a.0[1].total_cmp(&b.0[1])).then(a.0[2].total_cmp(&b.0[2])));
+    let mut out = [None; 3];
+    for (i, (c, _)) in counts.into_iter().take(3).enumerate() {
+        out[i] = Some(c);
+    }
+    out
+}
+
+/// Repaint the kit pieces (from vertex `start[i]` on, per part, so only what `apply_set` added) in the scheme's three colours: each kit's channel colours are
+/// swapped for the scheme's `[main, limbs, trim]`. A kit with fewer than three channels uses the first ones.
+pub fn recolour(parts: &mut [PartMesh], start: &[usize], set: &KitSet, ctx: &KitCtx, scheme: [V3; 3]) {
+    let mut maps: Vec<(&'static str, [Option<V3>; 3])> = Vec::new();
+    for id in set.slots.iter().flatten() {
+        if maps.iter().all(|(k, _)| k != id) {
+            if let Some(kit) = by_id(id) {
+                maps.push((id, kit_channels(&kit, ctx)));
+            }
+        }
+    }
+    for (m, from) in parts.iter_mut().zip(start) {
+        let Some(id) = set.slots[m.slot as usize - 1] else { continue };
+        let Some((_, ch)) = maps.iter().find(|(k, _)| *k == id) else { continue };
+        for v in m.verts.iter_mut().skip(*from) {
+            if let Some(i) = ch.iter().position(|c| *c == Some(v.color)) {
+                v.color = scheme[i];
             }
         }
     }
@@ -1314,9 +1363,43 @@ mod tests {
         for (set, parts) in [("aegis", &mut plain), ("aegis@4", &mut tiered)] {
             let set = KitSet::parse(set);
             apply_set(parts, &set, &c);
-            apply_tiers(parts, &set, &c);
+            apply_tiers(parts, &set, &c, None);
         }
         assert!(tiered[0].verts.len() > plain[0].verts.len(), "a Mythic kit is the plain kit and more");
         assert_eq!(&tiered[0].verts[..plain[0].verts.len()], &plain[0].verts[..], "it adds to the kit, it does not replace it");
+    }
+
+    #[test]
+    fn a_kit_has_up_to_three_channels_and_painting_swaps_only_those() {
+        let c = ctx();
+        for k in kits() {
+            let ch = kit_channels(&k, &c);
+            assert!(ch[0].is_some(), "{} has a main colour", k.id);
+        }
+        let aegis = by_id("aegis").unwrap();
+        let ch = kit_channels(&aegis, &c);
+        assert!(ch[1].is_some() && ch[2].is_some());
+        let mut parts: Vec<PartMesh> = [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg].iter().map(|s| PartMesh { slot: *s, verts: Vec::new(), joints: None }).collect();
+        let set = KitSet::parse("aegis");
+        apply_set(&mut parts, &set, &c);
+        let before: Vec<Vec<[f32; 3]>> = parts.iter().map(|m| m.verts.iter().map(|v| v.color).collect()).collect();
+        let red = [0.9, 0.1, 0.1];
+        let (green, blue) = ([0.1, 0.8, 0.1], [0.1, 0.2, 0.9]);
+        let start = vec![0; parts.len()];
+        recolour(&mut parts, &start, &set, &c, [red, green, blue]);
+        let mut changed = 0;
+        for (m, b) in parts.iter().zip(&before) {
+            for (v, old) in m.verts.iter().zip(b) {
+                if v.color != *old {
+                    changed += 1;
+                    assert!([red, green, blue].contains(&v.color));
+                    assert!(ch.contains(&Some(*old)), "only a channel colour was swapped");
+                } else {
+                    assert!(!ch.contains(&Some(*old)) || old[0] > 5.0, "every channel colour was swapped");
+                }
+            }
+        }
+        assert!(changed > 100, "the kit was repainted ({changed} vertices)");
+        assert_eq!(parts[0].verts.len(), before[0].len(), "painting changes no geometry");
     }
 }
