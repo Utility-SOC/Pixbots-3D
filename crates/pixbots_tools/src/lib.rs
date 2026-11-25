@@ -1,6 +1,10 @@
 //! The modtools' library (P3.11): the checks and the safe file writes the tool and CI share. It reads and writes the same files the game reads, through the game's
 //! own parsers in `pixbots_build`, so the tool and the game cannot disagree. No window, no GL, no audio.
 
+pub mod edit;
+#[cfg(feature = "gui")]
+pub mod gui;
+
 use pixbots_build::character::Sheet;
 use pixbots_build::cutscene::{parse_scene, Step};
 use pixbots_build::motion::Clip;
