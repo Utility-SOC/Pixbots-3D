@@ -73,6 +73,11 @@ pub struct WeaponInfo {
     pub info: String,
     /// Its firing pattern (None for a mount that cannot change it, such as a missile rack).
     pub pattern: Option<u8>,
+    /// A Missile Rack's warhead mode (0 seeking, 1 area): it takes the pattern's place on the screen.
+    pub mode: Option<u8>,
+    /// The charge it fires with, and whether it may be changed (it has options: a rack always does, a mount needs Accumulators).
+    pub charge: u16,
+    pub charge_steps: bool,
     /// The barrel's yaw from straight ahead in degrees (None when it gets no energy, so there is no barrel to point).
     pub degrees: Option<i32>,
     pub groups: u8,
@@ -189,11 +194,13 @@ pub enum Hit {
     /// The weapons screen: a weapon's pattern or aim stepped (weapon index, -1 or +1), a fire group chip toggled (weapon, group).
     WeaponPattern(usize, i8),
     WeaponAim(usize, i8),
+    WeaponCharge(usize, i8),
     WeaponGroup(usize, u8),
     /// A tab: 0 all weapons, 1 to 6 a fire group. The group's own buttons step its members' pattern or aim together.
     WeaponTab(u8),
     GroupPattern(i8),
     GroupAim(i8),
+    GroupCharge(i8),
     WeaponsClose,
 }
 
@@ -532,15 +539,15 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         // a group's own controls: they move every weapon in it together
         if w.tab > 0 {
             let y = ry + 104.0;
-            for (k, (label, hit)) in [("PATTERN <", Hit::GroupPattern(-1)), ("PATTERN >", Hit::GroupPattern(1)), ("AIM <", Hit::GroupAim(-1)), ("AIM >", Hit::GroupAim(1))].into_iter().enumerate() {
-                let rect = [rx + 20.0 + k as f32 * 112.0 + if k >= 2 { 24.0 } else { 0.0 }, y, 104.0, 24.0];
+            for (k, (label, hit)) in [("MODE/PATTERN <", Hit::GroupPattern(-1)), ("MODE/PATTERN >", Hit::GroupPattern(1)), ("AIM <", Hit::GroupAim(-1)), ("AIM >", Hit::GroupAim(1)), ("CHARGE <", Hit::GroupCharge(-1)), ("CHARGE >", Hit::GroupCharge(1))].into_iter().enumerate() {
+                let rect = [rx + 20.0 + k as f32 * 112.0 + (k / 2) as f32 * 16.0, y, 104.0, 24.0];
                 view.group_ctl.push(FlatBtn { label: label.to_string(), rect, on: false, hover: inside(rect, cursor) });
                 hits.push(Area { rect, hit, round: false });
             }
         }
         let shown: Vec<(usize, &WeaponInfo)> = w.rows.iter().enumerate().filter(|(_, r)| w.tab == 0 || r.groups >> (w.tab - 1) & 1 != 0).collect();
         let (lw, row_h, top) = (230.0, 38.0, ry + 146.0);
-        let chip = ((rw - lw - 40.0 - 22.0 * 4.0 - 190.0) / 6.0).clamp(18.0, 30.0);
+        let chip = ((rw - lw - 40.0 - 22.0 * 6.0 - 190.0 - 70.0) / 6.0).clamp(18.0, 30.0);
         for (n, (i, r)) in shown.into_iter().enumerate() {
             let y = top + n as f32 * row_h;
             let mut row = WeaponRowView { label: r.label.clone(), info: r.info.clone(), pos: [rx + 20.0, y + 2.0], btns: Vec::new() };
@@ -553,9 +560,15 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                 }
                 *x += wd + 4.0;
             };
-            let can = r.pattern.is_some();
+            // the pattern (or, on a missile rack, its warhead mode)
+            let can = r.pattern.is_some() || r.mode.is_some();
             add(&mut x, &mut row, &mut hits, "<".into(), 22.0, can.then_some(Hit::WeaponPattern(i, -1)), false);
-            add(&mut x, &mut row, &mut hits, r.pattern.map_or("NO PATTERN".to_string(), |p| pixbots_sim::FirePattern::from_index(p as usize).name().to_uppercase()), 100.0, None, false);
+            let name = match (r.mode, r.pattern) {
+                (Some(m), _) => if m == 0 { "SEEKING".to_string() } else { "AREA".to_string() },
+                (None, Some(p)) => pixbots_sim::FirePattern::from_index(p as usize).name().to_uppercase(),
+                _ => "NO PATTERN".to_string(),
+            };
+            add(&mut x, &mut row, &mut hits, name, 100.0, None, false);
             add(&mut x, &mut row, &mut hits, ">".into(), 22.0, can.then_some(Hit::WeaponPattern(i, 1)), false);
             x += 10.0;
             let aimable = r.degrees.is_some();
@@ -563,12 +576,16 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
             add(&mut x, &mut row, &mut hits, r.degrees.map_or("NO ENERGY".to_string(), aim_text), 110.0, None, false);
             add(&mut x, &mut row, &mut hits, ">".into(), 22.0, aimable.then_some(Hit::WeaponAim(i, 1)), false);
             x += 10.0;
+            add(&mut x, &mut row, &mut hits, "<".into(), 22.0, r.charge_steps.then_some(Hit::WeaponCharge(i, -1)), false);
+            add(&mut x, &mut row, &mut hits, format!("X{}", r.charge), 40.0, None, r.charge > 1);
+            add(&mut x, &mut row, &mut hits, ">".into(), 22.0, r.charge_steps.then_some(Hit::WeaponCharge(i, 1)), false);
+            x += 10.0;
             for g in 0..6u8 {
                 add(&mut x, &mut row, &mut hits, (g + 1).to_string(), chip, Some(Hit::WeaponGroup(i, g)), r.groups >> g & 1 != 0);
             }
             view.rows.push(row);
         }
-        view.note = if view.rows.is_empty() { "NO WEAPONS HERE YET".to_string() } else { "PATTERN AND AIM STEP BOTH WAYS   AIM IS DEGREES FROM STRAIGHT AHEAD   THE NUMBERS ARE FIRE GROUPS (LIT = IN)".to_string() };
+        view.note = if view.rows.is_empty() { "NO WEAPONS HERE YET".to_string() } else { "PATTERN (MISSILES: SEEKING OR AREA), AIM AND CHARGE STEP BOTH WAYS   AIM IS DEGREES FROM STRAIGHT AHEAD   CHARGE PACKS N TIMES THE DAMAGE INTO A SLOWER VOLLEY   THE NUMBERS ARE FIRE GROUPS".to_string() };
         flat.weapons = Some(view);
     }
     Layout { flat, hits }
@@ -655,7 +672,7 @@ mod tests {
 
     fn weapons(groups: &[u8]) -> WeaponsUi {
         WeaponsUi {
-            rows: groups.iter().enumerate().map(|(i, g)| WeaponInfo { label: format!("W{i}"), info: String::new(), pattern: if i == 1 { None } else { Some(0) }, degrees: Some(0), groups: *g }).collect(),
+            rows: groups.iter().enumerate().map(|(i, g)| WeaponInfo { label: format!("W{i}"), info: String::new(), pattern: if i == 1 { None } else { Some(0) }, degrees: Some(0), groups: *g, charge: 1, charge_steps: i == 0, ..Default::default() }).collect(),
             tab: 0,
         }
     }
@@ -669,17 +686,26 @@ mod tests {
         assert_eq!(v.tabs.len(), 7, "ALL and six groups");
         assert!(v.group_ctl.is_empty(), "no group selected: no group buttons");
         let r = &v.rows[0];
-        assert_eq!(r.btns.len(), 12, "pattern <, name, >, aim <, value, >, six chips");
+        assert_eq!(r.btns.len(), 15, "pattern <, name, >, aim <, value, >, charge <, value, >, six chips");
         // every control finds its own hit, and the row stays inside the window
         let mid = |b: &FlatBtn| [b.rect[0] + b.rect[2] * 0.5, b.rect[1] + b.rect[3] * 0.5];
         assert_eq!(l.at(mid(&r.btns[0])), Some(Hit::WeaponPattern(0, -1)));
         assert_eq!(l.at(mid(&r.btns[2])), Some(Hit::WeaponPattern(0, 1)));
         assert_eq!(l.at(mid(&r.btns[3])), Some(Hit::WeaponAim(0, -1)));
         assert_eq!(l.at(mid(&r.btns[5])), Some(Hit::WeaponAim(0, 1)));
-        assert_eq!(l.at(mid(&r.btns[6 + 2])), Some(Hit::WeaponGroup(0, 2)));
+        assert_eq!(l.at(mid(&r.btns[6])), Some(Hit::WeaponCharge(0, -1)));
+        assert_eq!(l.at(mid(&r.btns[8])), Some(Hit::WeaponCharge(0, 1)));
+        assert_eq!(l.at(mid(&r.btns[9 + 2])), Some(Hit::WeaponGroup(0, 2)));
         assert!(r.btns.iter().all(|b| b.rect[0] + b.rect[2] <= 1366.0 - COLUMN_W), "a row spills into the haul column");
         // a weapon that cannot change its pattern (a missile rack) has no pattern buttons
         assert_eq!(l.at(mid(&v.rows[1].btns[0])), Some(Hit::WeaponsClose));
+        // a charge that cannot change (a mount with no Accumulator) has no buttons, and a rack shows its mode where the pattern goes
+        let l2 = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { weapons: Some(WeaponsUi { rows: vec![WeaponInfo { label: "R".into(), mode: Some(1), charge: 4, charge_steps: true, degrees: Some(60), groups: 1, ..Default::default() }, WeaponInfo { label: "M".into(), pattern: Some(0), charge: 1, groups: 1, ..Default::default() }], tab: 0 }), ..Default::default() });
+        let v2 = l2.flat.weapons.as_ref().unwrap();
+        assert_eq!(v2.rows[0].btns[1].label, "AREA");
+        assert_eq!(v2.rows[0].btns[7].label, "X4");
+        assert_eq!(l2.at(mid(&v2.rows[0].btns[0])), Some(Hit::WeaponPattern(0, -1)), "a rack's mode steps through the same buttons");
+        assert_eq!(l2.at(mid(&v2.rows[1].btns[6])), Some(Hit::WeaponsClose), "no Accumulator, no charge buttons");
         // the screen shuts on a click anywhere else
         assert_eq!(l.at([700.0, 600.0]), Some(Hit::WeaponsClose));
     }
@@ -693,7 +719,7 @@ mod tests {
         let v = l.flat.weapons.as_ref().unwrap();
         assert_eq!(v.rows.len(), 1, "only the weapon in group 2");
         assert_eq!(v.rows[0].label, "W2");
-        assert_eq!(v.group_ctl.len(), 4);
+        assert_eq!(v.group_ctl.len(), 6, "mode/pattern, aim and charge, each both ways");
         let b = &v.group_ctl[1];
         assert_eq!(l.at([b.rect[0] + 3.0, b.rect[1] + 3.0]), Some(Hit::GroupPattern(1)));
         // the row's buttons keep the weapon's index in the whole list, not its place on screen

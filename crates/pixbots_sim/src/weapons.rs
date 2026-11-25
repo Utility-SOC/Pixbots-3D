@@ -185,7 +185,13 @@ pub struct MountSpec {
     /// The fire groups it is in, a bit each (bit 0 is group 1, up to `GROUP_COUNT`): it fires when its group is the active one and the trigger is held. A mount may
     /// be in several groups. Every mount starts in group 1 alone, so one trigger fires them all.
     pub groups: u8,
+    /// A seeking missile: the shot steers onto the nearest enemy within `SEEK_RANGE`.
+    pub seek: bool,
 }
+
+/// How far a seeking missile looks for a target (metres), and how hard it turns (a vampiric share, as far as the steering goes).
+pub const SEEK_RANGE: f32 = 320.0;
+pub const SEEK_TURN_SHARE: f32 = 1.0;
 
 /// The weak shot: what holding fire sends. A fully charged shot is 1.0.
 pub const WEAK_SHOT: f32 = 0.35;
