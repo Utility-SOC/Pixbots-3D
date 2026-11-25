@@ -15,6 +15,7 @@ mod effects;
 mod flat;
 mod garage;
 mod warroom;
+mod telemetry;
 mod hud;
 mod menu;
 mod newgame;
@@ -637,6 +638,8 @@ struct App {
     session: Option<garage::Session>,
     /// The War Room (None unless --learn) and whether the next wave already has its plan.
     warroom: Option<warroom::WarRoom>,
+    /// The local session log (None for screenshots, benches and timed runs: they are not play).
+    telemetry: Option<telemetry::Tracker>,
     /// Sound (Major Tom's meows, hisses and yowls) and the subtitle that goes with each: (text, seconds since it started).
     audio: audio::Audio,
     /// What the sound has heard so far: which bots were already dead, and whether the charge meter was full.
@@ -807,6 +810,9 @@ impl App {
         let args_parts = args.parts;
         let args_groups = args.groups;
         let args_new_game = args.new_game;
+        let args_no_telemetry = args.shot.is_some() || args.seconds.is_some() || args.report.is_some() || args.sim_bench;
+        let args_build_name = args.build.clone().unwrap_or_else(|| "default".to_string());
+        let (args_diff, args_terrain) = (format!("{:?}", args.difficulty), args.terrain.id());
         let args_new_game_at = args.new_game_at.clone();
         let day = daily::today();
         let run_seed = if args.daily { daily::seed_for(day) } else { args.seed.unwrap_or(1) };
@@ -1054,6 +1060,12 @@ impl App {
             debug_grants: Vec::new(),
             session,
             warroom,
+            telemetry: if args_no_telemetry { None } else {
+                let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let mut t = telemetry::Tracker::new(warroom::data_dir().map(|d| telemetry::Tracker::dir_for(&d)), unix);
+                t.session_start(args_build_name.as_str(), &args_diff, args_terrain);
+                Some(t)
+            },
             audio,
             snd_dead: Vec::new(),
             snd_charged: false,
@@ -1135,6 +1147,26 @@ impl App {
 
     /// The music for the moment: the garage between waves, combat while fighting, keyed by the bot's main element (G: the element picks the key),
     /// the wave tier and the table's voice.
+    /// Feed the session log: which screen the player is on, and what the sim just did.
+    fn telemetry_frame(&mut self) {
+        if self.telemetry.is_none() {
+            return;
+        }
+        let screen = telemetry::current_screen(telemetry::ScreenFlags {
+            cutscene: self.cutscene.is_some(),
+            menu: self.menu.is_some(),
+            newgame: self.newgame.is_some() && (self.newgame_open() || self.newgame.as_ref().is_some_and(|n| n.stage == newgame::Stage::Title)),
+            warroom: self.warroom_open(),
+            garage: self.in_garage(),
+        });
+        let Some(snap) = self.last_snap.as_ref() else { return };
+        let frame = telemetry::Frame::from_snapshot(snap);
+        let t = self.started.elapsed().as_secs_f32();
+        if let Some(tr) = self.telemetry.as_mut() {
+            tr.observe(t, screen, frame);
+        }
+    }
+
     fn music_frame(&mut self) {
         if !self.audio.available() {
             return;
@@ -1630,6 +1662,12 @@ impl App {
         let Some(s) = self.session.as_mut() else { return };
         s.tick(dt);
         let (changed, save) = (std::mem::take(&mut s.changed), std::mem::take(&mut s.save_requested));
+        // every frame, so the first edit has a baseline to compare with (a count is cheap)
+        let n = s.editor.build.tile_count();
+        let t = self.started.elapsed().as_secs_f32();
+        if let Some(tr) = self.telemetry.as_mut() {
+            tr.tiles_now(t, n);
+        }
         if changed {
             if self.session.as_ref().is_some_and(|s| s.in_drone()) {
                 self.refresh_drone_view();
@@ -2125,6 +2163,9 @@ impl App {
 
     fn finish(&mut self, el: &ActiveEventLoop) {
         let secs = self.started.elapsed().as_secs_f32();
+        if let Some(t) = self.telemetry.as_mut() {
+            t.session_end(secs);
+        }
         let renderer = self.gl.as_ref().map(|g| g.renderer.clone()).unwrap_or_default();
         let json = self.stats.summary_json(&renderer, secs);
         println!("ROOM_SUMMARY {json}");
@@ -2379,6 +2420,7 @@ impl App {
         if let Some(n) = self.client.latest_snapshot() {
             self.last_snap = Some(n);
         }
+        self.telemetry_frame();
         self.music_frame();
 
         let snap = self.last_snap.clone();

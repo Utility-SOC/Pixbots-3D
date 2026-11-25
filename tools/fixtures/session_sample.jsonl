@@ -1,0 +1,14 @@
+{"t":0.00,"tick":0,"ev":"session_start","build":"starter","difficulty":"Medium","terrain":"mat"}
+{"t":0.00,"tick":0,"ev":"screen","enter":"newgame"}
+{"t":20.00,"tick":0,"ev":"screen","enter":"garage"}
+{"t":40.00,"tick":0,"ev":"tile_placed","n":1}
+{"t":60.00,"tick":10,"ev":"screen","enter":"fight"}
+{"t":60.00,"tick":10,"ev":"wave_start","wave":1,"enemies":5}
+{"t":65.00,"tick":300,"ev":"first_shot"}
+{"t":80.00,"tick":1200,"ev":"death","element":3,"owner_kind":2}
+{"t":120.00,"tick":3600,"ev":"wave_end","wave":1,"seconds":60.0,"dealt":4.0,"taken":0.5,"shield_lost":0.1,"kills":5,"deaths":1}
+{"t":120.00,"tick":3600,"ev":"screen","enter":"garage"}
+{"t":150.00,"tick":3600,"ev":"screen","enter":"fight"}
+{"t":150.00,"tick":3600,"ev":"wave_start","wave":2,"enemies":5}
+{"t":200.00,"tick":7200,"ev":"wave_end","wave":2,"seconds":50.0,"dealt":5.0,"taken":0.2,"shield_lost":0.0,"kills":5,"deaths":0}
+{"t":200.00,"tick":7200,"ev":"session_end"}
