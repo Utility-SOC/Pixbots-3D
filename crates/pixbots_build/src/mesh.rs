@@ -1014,6 +1014,11 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
         if let Some(ctx) = kit_ctx(build, &intact, ymin, shared.map(|(j, _)| j)) {
             let before: Vec<usize> = out.iter().map(|m| m.verts.len()).collect();
             crate::kit::apply_set(&mut out, &style.kits, &ctx);
+            // a painted bot's kit wears its scheme (an unpainted one keeps its maker's colours)
+            if style.palette != crate::chassis::Palette::STEEL {
+                let p = style.palette;
+                crate::kit::recolour(&mut out, &before, &style.kits, &ctx, [p.primary, p.secondary, p.accent]);
+            }
             // the kit is fitted to each part's bounds; it is shrink-wrapped onto the part's real cubes, so the bot's outline is its hex layout (the kit
             // conforms to the extent `KIT_REACH` allows)
             for (m, start) in out.iter_mut().zip(before) {
@@ -1022,7 +1027,7 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                     crate::kit::conform_to_cells(&mut m.verts, start, &cells, ymin, KIT_REACH);
                 }
             }
-            crate::kit::apply_tiers(&mut out, &style.kits, &ctx);
+            crate::kit::apply_tiers(&mut out, &style.kits, &ctx, (style.palette != crate::chassis::Palette::STEEL).then_some(style.palette.accent));
         }
     }
     out
