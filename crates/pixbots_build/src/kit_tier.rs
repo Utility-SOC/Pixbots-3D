@@ -28,15 +28,16 @@ pub fn accent(kit: &str) -> V3 {
     }
 }
 
-/// The extra pieces a tier adds on top of `kit`, by slot (everything below the tier too). Tier 0 adds nothing.
-pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx) -> Pieces {
+/// The extra pieces a tier adds on top of `kit`, by slot (everything below the tier too). Tier 0 adds nothing. `paint` is the player's trim colour, if painted
+/// (the champion kit stays gold).
+pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces {
     let mut o = Pieces::default();
     let tier = tier.min(CHAMPION);
     if tier == 0 {
         return o;
     }
     let champion = tier == CHAMPION;
-    let a = if champion { GOLD } else { accent(kit) };
+    let a = if champion { GOLD } else { paint.unwrap_or_else(|| accent(kit)) };
     let lit = glow(a);
     let t = c.torso;
     let (tc, th) = (t.c(), t.h());
@@ -112,7 +113,7 @@ mod tests {
     #[test]
     fn each_tier_adds_detail_to_the_one_below_for_every_vendor() {
         for k in crate::kit::kits() {
-            let counts: Vec<usize> = (0..=CHAMPION).map(|t| tier_pieces(k.id, t, &ctx()).total()).collect();
+            let counts: Vec<usize> = (0..=CHAMPION).map(|t| tier_pieces(k.id, t, &ctx(), None).total()).collect();
             assert_eq!(counts[0], 0, "{}: tier 0 is the plain kit", k.id);
             assert!(counts.windows(2).all(|w| w[1] > w[0]), "{}: every tier adds pieces: {counts:?}", k.id);
         }
@@ -122,7 +123,7 @@ mod tests {
     fn tiers_are_in_the_vendors_own_colour_and_the_champion_is_gold() {
         let cx = ctx();
         let colours = |k: &str, t: u8| -> Vec<[u32; 3]> {
-            let p = tier_pieces(k, t, &cx);
+            let p = tier_pieces(k, t, &cx, None);
             [BodySlot::Torso, BodySlot::LeftArm].iter().flat_map(|s| p.of(*s).iter().map(|v| [(v.color[0] * 100.0) as u32, (v.color[1] * 100.0) as u32, (v.color[2] * 100.0) as u32])).collect()
         };
         assert_ne!(accent("shadow"), accent("heartwood"));
