@@ -28,8 +28,6 @@ pub enum EditError {
     NoFaces,
     /// The tile is not a weapon mount.
     NoPattern,
-    /// Only a Mythic tile has this setting.
-    NotMythic,
     /// A mount needs an Accumulator beside it before it can charge.
     NoAccumulator,
     /// A weapon is always in at least one fire group.
@@ -54,7 +52,6 @@ impl EditError {
             EditError::NoPattern => "this tile is not a weapon mount",
             EditError::NoAccumulator => "put an Accumulator beside the mount to let it charge",
             EditError::LastGroup => "a weapon stays in at least one fire group: add it to another first",
-            EditError::NotMythic => "only a Mythic mount can change its firing pattern",
             EditError::MaxLevel => "that tile is at its top level",
         }
     }
@@ -289,11 +286,32 @@ impl Editor {
             if t.tile_type != "Weapon Mount" {
                 return Err(EditError::NoPattern);
             }
-            if t.rarity < 4 {
-                return Err(EditError::NotMythic);
-            }
             t.pattern = (t.pattern + 1) % pixbots_sim::PATTERN_COUNT as u8;
             Ok(t.pattern)
+        })
+    }
+
+    /// Set a weapon mount's firing pattern outright (any rarity: 2026-11-25, your request). 0 to 4, see `FirePattern`.
+    pub fn set_pattern(&mut self, slot: BodySlot, hex: HexCoord, pattern: u8) -> Result<u8, EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if t.tile_type != "Weapon Mount" {
+                return Err(EditError::NoPattern);
+            }
+            t.pattern = pattern % pixbots_sim::PATTERN_COUNT as u8;
+            Ok(t.pattern)
+        })
+    }
+
+    /// Set a weapon mount's aim offset outright, in 60 degree steps (0 to 5; any number is taken modulo 6).
+    pub fn set_aim(&mut self, slot: BodySlot, hex: HexCoord, aim: u8) -> Result<u8, EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if !matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
+                return Err(EditError::NoPattern);
+            }
+            t.aim = aim % 6;
+            Ok(t.aim)
         })
     }
 
