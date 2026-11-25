@@ -2009,6 +2009,7 @@ version = "0.0.1"
 dependencies = [
  "eframe",
  "pixbots_build",
+ "pixbots_sim",
  "serde_json",
 ]
 

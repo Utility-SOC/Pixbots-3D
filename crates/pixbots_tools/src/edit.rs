@@ -145,6 +145,92 @@ pub fn set_length(clip: &mut Clip, length: f32) {
     }
 }
 
+/// What a JSON editor does to a value at a path (keys and indices from the root).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Seg {
+    Key(String),
+    Idx(usize),
+}
+
+pub fn at_mut<'a>(root: &'a mut Value, path: &[Seg]) -> Option<&'a mut Value> {
+    let mut cur = root;
+    for seg in path {
+        cur = match seg {
+            Seg::Key(k) => cur.get_mut(k)?,
+            Seg::Idx(i) => cur.get_mut(*i)?,
+        };
+    }
+    Some(cur)
+}
+
+/// Set the value at `path`.
+pub fn set_at(root: &mut Value, path: &[Seg], v: Value) -> Result<(), String> {
+    *at_mut(root, path).ok_or("no such place")? = v;
+    Ok(())
+}
+
+/// Append to the array at `path` a copy of its last element (or `null` when it is empty); returns the new index.
+pub fn push_at(root: &mut Value, path: &[Seg]) -> Result<usize, String> {
+    let a = at_mut(root, path).and_then(|v| v.as_array_mut()).ok_or("not an array")?;
+    let item = a.last().cloned().unwrap_or(Value::Null);
+    a.push(item);
+    Ok(a.len() - 1)
+}
+
+/// Remove the array item or object key at `path`.
+pub fn remove_at(root: &mut Value, path: &[Seg]) -> Result<(), String> {
+    let (last, parent) = path.split_last().ok_or("cannot remove the root")?;
+    let p = at_mut(root, parent).ok_or("no such place")?;
+    match (last, p) {
+        (Seg::Idx(i), Value::Array(a)) if *i < a.len() => {
+            a.remove(*i);
+            Ok(())
+        }
+        (Seg::Key(k), Value::Object(o)) => o.remove(k).map(|_| ()).ok_or_else(|| "no such key".to_string()),
+        _ => Err("nothing there to remove".into()),
+    }
+}
+
+/// Add a key (with `null`) to the object at `path`.
+pub fn add_key_at(root: &mut Value, path: &[Seg], key: &str) -> Result<(), String> {
+    let o = at_mut(root, path).and_then(|v| v.as_object_mut()).ok_or("not an object")?;
+    if o.contains_key(key) {
+        return Err(format!("{key} is already there"));
+    }
+    o.insert(key.to_string(), Value::Null);
+    Ok(())
+}
+
+/// A short label for a value in a tree row.
+pub fn summary(v: &Value) -> String {
+    match v {
+        Value::Object(o) => format!("{{{} keys}}", o.len()),
+        Value::Array(a) => format!("[{} items]", a.len()),
+        Value::String(s) => format!("\"{}\"", s.chars().take(40).collect::<String>()),
+        other => other.to_string(),
+    }
+}
+
+/// Save a JSON config file the safe way for any kind: refused unless the game's parser for that kind accepts it (`modcheck::check_file`), the old file kept as
+/// `.bak`, pretty-printed. `rel` is the file's path under the game's folder (such as `config/tables/enemy_roles.json`); `path` is where it is written.
+pub fn save_config(rel: &str, path: &std::path::Path, v: &Value) -> Result<usize, String> {
+    let text = serde_json::to_string_pretty(v).map_err(|e| e.to_string())?;
+    if let Some(e) = pixbots_build::modcheck::check_file(rel, &text) {
+        return Err(format!("refusing to save: the game would not read it ({e})"));
+    }
+    if rel.ends_with("enemy_roles.json") {
+        pixbots_build::tables::check_roles(&text).map_err(|e| format!("refusing to save: {e}"))?;
+    }
+    if path.exists() {
+        std::fs::copy(path, path.with_extension("json.bak")).map_err(|e| e.to_string())?;
+    }
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(path, format!("{text}\n")).map_err(|e| e.to_string())?;
+    Ok(text.len() + 1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,5 +276,38 @@ mod tests {
         set_length(&mut c, 0.4);
         assert!(c.tracks.iter().flat_map(|t| &t.keys).all(|k| k.t <= 0.4));
         assert_eq!(Clip::parse(&c.to_json().to_string()).unwrap(), c, "what the windows build is what the game parses");
+    }
+
+    #[test]
+    fn the_generic_json_editor_sets_pushes_removes_and_adds_keys() {
+        let mut v = json!({"roles": [{"name": "a", "n": 1}], "x": {"y": 2}});
+        let n = [Seg::Key("roles".into()), Seg::Idx(0), Seg::Key("n".into())];
+        set_at(&mut v, &n, Value::from(5)).unwrap();
+        assert_eq!(v["roles"][0]["n"], 5);
+        assert_eq!(push_at(&mut v, &[Seg::Key("roles".into())]).unwrap(), 1);
+        assert_eq!(v["roles"][1]["name"], "a", "a copy of the last item");
+        remove_at(&mut v, &[Seg::Key("roles".into()), Seg::Idx(0)]).unwrap();
+        assert_eq!(v["roles"].as_array().unwrap().len(), 1);
+        add_key_at(&mut v, &[Seg::Key("x".into())], "z").unwrap();
+        assert!(add_key_at(&mut v, &[Seg::Key("x".into())], "z").is_err());
+        remove_at(&mut v, &[Seg::Key("x".into()), Seg::Key("y".into())]).unwrap();
+        assert!(v["x"].get("y").is_none() && v["x"]["z"].is_null());
+        assert!(remove_at(&mut v, &[]).is_err() && set_at(&mut v, &[Seg::Key("nope".into())], Value::Null).is_err());
+        assert_eq!(summary(&v["roles"]), "[1 items]");
+    }
+
+    #[test]
+    fn saving_a_config_is_refused_unless_the_game_would_read_it() {
+        let d = std::env::temp_dir().join(format!("pixbots_saveconf_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let p = d.join("config/cutscenes/a.json");
+        assert!(save_config("config/cutscenes/a.json", &p, &json!({"actors": {}})).is_err(), "no steps");
+        assert!(!p.exists());
+        save_config("config/cutscenes/a.json", &p, &json!({"actors": {}, "steps": []})).unwrap();
+        save_config("config/cutscenes/a.json", &p, &json!({"actors": {}, "steps": [{"cmd": "wait"}]})).unwrap();
+        assert!(p.with_extension("json.bak").exists());
+        let tables = d.join("config/tables/enemy_roles.json");
+        assert!(save_config("config/tables/enemy_roles.json", &tables, &json!({"roles": []})).is_err(), "a role table needs its five roles");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

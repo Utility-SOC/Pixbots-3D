@@ -61,7 +61,7 @@ pub fn zip_bytes(files: &[(String, Vec<u8>)]) -> Vec<u8> {
         central.extend_from_slice(&(data.len() as u32).to_le_bytes());
         central.extend_from_slice(&(data.len() as u32).to_le_bytes());
         central.extend_from_slice(&(n.len() as u16).to_le_bytes());
-        central.extend_from_slice(&[0; 12]); // extra, comment, disk, internal attrs
+        central.extend_from_slice(&[0; 8]); // extra, comment, disk, internal attrs
         central.extend_from_slice(&0u32.to_le_bytes()); // external attrs
         central.extend_from_slice(&off.to_le_bytes());
         central.extend_from_slice(n);
