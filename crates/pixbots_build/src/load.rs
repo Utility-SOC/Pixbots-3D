@@ -138,7 +138,7 @@ fn part_of(c: RawComp, depth: u8) -> Option<Part> {
                     faces: t.active_faces,
                     syn,
                     loadout,
-                    pattern: if rarity >= 4 { t.mythic_pattern.unwrap_or(0).clamp(0, 4) as u8 } else { 0 },
+                    pattern: t.mythic_pattern.unwrap_or(0).clamp(0, 4) as u8,
                     aim: t.mythic_aim_direction.unwrap_or(0).rem_euclid(6) as u8,
                     charge: t.mythic_frame_multiplier.unwrap_or(1).clamp(1, 256) as u16,
                     groups: match (t.fire_groups, t.fire_group) {
