@@ -23,6 +23,8 @@ pub fn role_kit(name: &str) -> KitSet {
         "pyro" => "prime",
         "ranger" => "farsight",
         "warden" => "torso=heartwood,head=heartwood,legs=heartwood,arms=aegis,pack=keeneye",
+        "scout" => "torso=velocity,head=velocity,legs=velocity",
+        "brute" => "torso=aegis,arms=aegis,head=prime,legs=aegis",
         _ => "",
     })
 }
@@ -140,7 +142,9 @@ impl Roster {
     /// The base roster for `wave`. `graded`: the game's own enemies, all Common components (wave 1); otherwise the designs as authored (screenshots, `--enemy-wave`).
     pub fn load(rarity_bonus: u8, packets: bool, wave: u32, graded: bool) -> Roster {
         let mut r = Roster { rarity_bonus, packets, wave, ..Default::default() };
-        for name in NAMES {
+        // the generator also makes the scout and the brute (P2.4); the authored files cover the first five only
+        let names: &[&'static str] = if PROCEDURAL.load(std::sync::atomic::Ordering::Relaxed) != 0 { &pixbots_build::enemydesign::ROLES } else { &NAMES };
+        for &name in names {
             let Some(d) = design(name) else { continue };
             let (b, t) = template(name, &d, rarity_bonus, packets, wave, if graded { Some((&[], 0)) } else { None });
             // (the Common routed build is `b` itself when graded)
@@ -298,7 +302,7 @@ mod tests {
         PROCEDURAL.store(7, std::sync::atomic::Ordering::Relaxed);
         let r = Roster::load(0, true, 1, true);
         PROCEDURAL.store(0, std::sync::atomic::Ordering::Relaxed);
-        assert_eq!(r.templates.len(), NAMES.len());
+        assert_eq!(r.templates.len(), pixbots_build::enemydesign::ROLES.len(), "the generator also makes a scout and a brute");
         assert!(r.templates.iter().all(|t| !t.mounts.is_empty() && t.mounts.iter().any(|m| m.damage > 0.0)));
     }
 }
