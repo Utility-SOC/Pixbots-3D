@@ -875,6 +875,9 @@ impl World {
             };
             self.set_mounts(j, t.mounts.clone());
             self.ecloak[j] = [t.cloak as u32, 0, 0];
+            if t.scale != 1.0 {
+                self.mechs[j].scale *= t.scale;
+            }
             self.tel.enemies.push(EnemyRecord { template: k as u16, hp, ..Default::default() });
         }
     }
@@ -921,6 +924,9 @@ impl World {
                 let j = self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
                 self.set_mounts(j, t.mounts.clone());
                 self.ecloak[j] = [t.cloak as u32, 0, 0];
+                if t.scale != 1.0 {
+                    self.mechs[j].scale *= t.scale;
+                }
                 self.tel.enemies.push(EnemyRecord { template: k as u16, squad: si as u8, tactic: sq.tactic as u8, hp, ..Default::default() });
                 if sq.tactic == Tactic::SyncStrike {
                     sync.push((j, (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]), (MAX_SPEED * t.mobility.speed).max(1.0)));
@@ -4246,7 +4252,7 @@ mod tests {
     fn game_world() -> World {
         let mut w = World::new(3, 1);
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0 }]);
         w
     }
 
@@ -4461,7 +4467,7 @@ mod tests {
         for seed in [1u64, 2, 3] {
             let mut w = World::new(seed, 1);
             w.set_body(0, &block_spec());
-            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false }]);
+            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0 }]);
             w.set_fixed_enemies(Some(2));
             w.set_ai_smart(true);
             let mut seq = 0;
@@ -4556,7 +4562,7 @@ mod tests {
                 for seed in [1u64] {
                     let mut w = World::with_layout(seed, 1, layout.clone());
                     w.set_body(0, &block_spec());
-                    w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false }]);
+                    w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0 }]);
                     w.set_fixed_enemies(Some(12));
                     w.set_terrain(build(family, &layout, seed, 1));
                     let mut seq = 0;
@@ -4667,7 +4673,7 @@ mod tests {
         let mut w = World::with_layout(seed, 1, layout.clone());
         w.set_body(0, &block_spec());
         let kit: Vec<LootTile> = (0..8).map(|i| LootTile::new(["Amplifier", "Splitter", "Core Reactor", "Microcore"][i % 4], (i % 3) as u8)).collect();
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit, mounts: vec![], boss: false, cloak: false }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit, mounts: vec![], boss: false, cloak: false, scale: 1.0 }]);
         w.set_terrain(build(family, &layout, seed, 1));
         w.set_difficulty(Difficulty::Hard, 3.0);
         let mut seq = 0;
@@ -4947,6 +4953,27 @@ mod tests {
     }
 
     #[test]
+    fn a_template_with_a_scale_spawns_a_bot_that_size_and_the_default_changes_nothing() {
+        let mut w = game_world();
+        w.set_bot_scale(0.5);
+        let mut t = w.director().templates[0].clone();
+        t.scale = 3.0;
+        w.set_templates(vec![t]);
+        w.set_fixed_enemies(Some(1));
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        let e = w.mechs().iter().position(|m| m.team == 1).expect("an enemy");
+        assert!((w.mechs()[e].s() - 1.5).abs() < 1e-5, "0.5 x 3.0 = {}", w.mechs()[e].s());
+        let mut plain = game_world();
+        plain.set_bot_scale(0.5);
+        plain.set_fixed_enemies(Some(1));
+        let mut seq = 0;
+        press_confirm(&mut plain, &mut seq);
+        let p = plain.mechs().iter().position(|m| m.team == 1).unwrap();
+        assert!((plain.mechs()[p].s() - 0.5).abs() < 1e-5, "scale 1.0 leaves the bot at the standard size");
+    }
+
+    #[test]
     fn an_enemy_with_a_cloak_hides_in_the_open_and_shows_when_hit_or_close() {
         let mut w = World::new(1, 3);
         let spec = block_spec();
@@ -5106,7 +5133,7 @@ mod tests {
         let table = |seed: u64| {
             let mut w = World::new(seed, 1);
             w.set_body(0, &block_spec());
-            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false }]);
+            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0 }]);
             w.set_zones_enabled(true);
             w.set_vents_enabled(true);
             w.set_ground_enabled(true);
@@ -5124,7 +5151,7 @@ mod tests {
         for seed in [3u64, 11, 99] {
             let mut w = World::new(seed, 1);
             w.set_body(0, &block_spec());
-            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false }]);
+            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0 }]);
             let mut seq = 0;
             assert_eq!(w.snapshot().game.next_rule, TableRule::Plain, "wave 1 is always plain");
             assert!(!w.snapshot().game.next_extraction, "extraction is off unless the game turns it on");
@@ -5346,7 +5373,7 @@ mod tests {
     fn enemies_spawn_on_the_l_and_a_fixed_count_holds_every_wave() {
         let mut w = World::with_layout(3, 1, MapLayout::l_shape());
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0 }]);
         w.set_fixed_enemies(Some(1));
         let mut seq = 0;
         for wave in 1..=6u32 {
@@ -5634,7 +5661,7 @@ mod tests {
     fn plan_world(seed: u64) -> World {
         let mut w = World::new(seed, 1);
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0 }]);
         w
     }
 

@@ -88,6 +88,8 @@ struct Args {
     sim_bench: bool,
     /// With --sim-bench: run the game's own configuration (P1.2).
     game_config: bool,
+    /// A boss every 25th wave (P3.2): huge, tough, with support bots from wave 50. Off by default until the act boss is decided (P3.1).
+    bosses: bool,
     calibrate: bool,
     build: Option<String>,
     start_garage: bool,
@@ -246,7 +248,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -259,6 +261,7 @@ fn parse_args() -> Args {
             "--report" => a.report = it.next(),
             "--sim-bench" => a.sim_bench = true,
             "--game-config" => a.game_config = true,
+            "--bosses" => a.bosses = true,
             "--calibrate" => a.calibrate = true,
             "--build" => a.build = it.next(),
             "--share" => a.share = true,
@@ -1568,9 +1571,46 @@ impl App {
                     v.dirty = true;
                 }
             }
+            if self.args.bosses && next % 25 == 0 && self.tournament.is_none() {
+                self.add_boss(next, &mut plan);
+            }
             self.world.set_wave_plan(if plan.squads.is_empty() { None } else { Some(plan) });
             self.plan_armed = true;
         }
+    }
+
+    /// Make wave `wave` a boss wave (P3.2): the boss as a template of its own and its plan a single squad of it, with support bots from wave 50 (the rest of the
+    /// War Room's plan, cut down to a few).
+    fn add_boss(&mut self, wave: u32, plan: &mut pixbots_director::WavePlan) {
+        let t0 = std::time::Instant::now();
+        let Some((b, t)) = enemies::boss_template(wave, self.run_seed as u32, self.args.packets) else { return };
+        let k = self.roster.templates.len() as u16;
+        self.roster.builds.push(b);
+        self.roster.templates.push(t);
+        self.roster.roles.push("warden");
+        self.roster.base_of.push(3);
+        self.roster.looks.resize(k as usize + 1, None);
+        let supports = if wave >= 50 { 2 + (wave - 50) / 50 } else { 0 };
+        let mut kept = Vec::new();
+        let mut left = supports;
+        for sq in plan.squads.iter_mut() {
+            if left == 0 {
+                break;
+            }
+            let n = (sq.count as u32).min(left);
+            sq.count = n as _;
+            sq.per_bot.clear();
+            left -= n;
+            kept.push(sq.clone());
+        }
+        plan.squads = kept;
+        plan.squads.insert(0, pixbots_director::SquadPlan { template: k, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: 0.0, spread: 4.0, per_bot: Vec::new() });
+        self.world.set_templates(self.roster.templates.clone());
+        self.mesh_cache.clear();
+        for v in self.views.iter_mut().filter(|v| v.kind != 0) {
+            v.dirty = true;
+        }
+        println!("[boss] wave {wave}: a boss {:.1}x tall with {} support bot(s), made in {} ms", pixbots_build::enemydesign::boss_scale(wave), supports, t0.elapsed().as_millis());
     }
 
     /// The hex under the garage cursor, as (part, hex).
