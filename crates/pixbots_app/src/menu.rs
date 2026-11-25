@@ -1,4 +1,4 @@
-//! The pause menu: resume, settings (mouse sensitivity) and the Keys page where every action's key can be rebound.
+//! The pause menu: resume, settings (mouse sensitivity and the three volumes) and the Keys page where every action's key can be rebound.
 //!
 //! Keyboard driven (Up and Down choose, Enter picks, Left and Right adjust, Esc goes back), so it needs no cursor and works whether or not the mouse is
 //! captured. The game stops ticking while it is open. This file is the logic and the rows; `hud.rs` draws them and `main.rs` feeds it keys and saves the
@@ -29,7 +29,13 @@ pub enum Outcome {
     Quit,
     /// The key table changed: save it.
     KeysChanged,
+    /// A volume slider moved (`Menu::volumes`: master, music, effects): apply and save it.
+    VolumesChanged,
 }
+
+/// A volume slider's step (a tenth of full).
+pub const VOLUME_STEP: f32 = 0.1;
+pub const VOLUME_NAMES: [&str; 3] = ["MASTER VOLUME", "MUSIC VOLUME", "EFFECTS VOLUME"];
 
 #[derive(Clone, Debug)]
 pub struct Menu {
@@ -38,6 +44,8 @@ pub struct Menu {
     /// Waiting for the next key to bind to this action.
     pub rebinding: Option<Action>,
     pub note: String,
+    /// Master, music and effects volume, 0 to 1 (the game sets it when it opens the menu and reads it back on `Outcome::VolumesChanged`).
+    pub volumes: [f32; 3],
 }
 
 /// What the HUD draws.
@@ -76,13 +84,13 @@ pub fn rebindable() -> Vec<Action> {
 
 impl Menu {
     pub fn new() -> Menu {
-        Menu { page: Page::Pause, sel: 0, rebinding: None, note: String::new() }
+        Menu { page: Page::Pause, sel: 0, rebinding: None, note: String::new(), volumes: [1.0; 3] }
     }
 
     fn rows(&self) -> usize {
         match self.page {
             Page::Pause => 4,
-            Page::Settings => 2,
+            Page::Settings => 5, // sensitivity, three volumes, back
             Page::Keys => rebindable().len() + 2, // + reset, back
         }
     }
@@ -101,7 +109,10 @@ impl Menu {
             Page::Settings => {
                 v.title = "SETTINGS".into();
                 v.rows.push(("MOUSE SENSITIVITY".into(), format!("{sens:.2}"), self.sel == 0));
-                v.rows.push(("BACK".into(), String::new(), self.sel == 1));
+                for (i, n) in VOLUME_NAMES.iter().enumerate() {
+                    v.rows.push((n.to_string(), format!("{:.0}%", self.volumes[i] * 100.0), self.sel == 1 + i));
+                }
+                v.rows.push(("BACK".into(), String::new(), self.sel == 4));
                 v.hint = "LEFT RIGHT CHANGE   ESC BACK".into();
             }
             Page::Keys => {
@@ -161,6 +172,13 @@ impl Menu {
                 let d = if code == ArrowLeft { -SENS_STEP } else { SENS_STEP };
                 *sens = (*sens + d).clamp(SENS_MIN, SENS_MAX);
             }
+            ArrowLeft | ArrowRight if self.page == Page::Settings && (1..=3).contains(&self.sel) => {
+                let d = if code == ArrowLeft { -VOLUME_STEP } else { VOLUME_STEP };
+                let v = &mut self.volumes[self.sel - 1];
+                *v = ((*v + d) * 10.0).round() / 10.0;
+                *v = v.clamp(0.0, 1.0);
+                return Outcome::VolumesChanged;
+            }
             Escape => match self.page {
                 Page::Pause => return Outcome::Resume,
                 _ => self.go(Page::Pause),
@@ -170,7 +188,7 @@ impl Menu {
                 (Page::Pause, 1) => self.go(Page::Settings),
                 (Page::Pause, 2) => self.go(Page::Keys),
                 (Page::Pause, _) => return Outcome::Quit,
-                (Page::Settings, 1) => self.go(Page::Pause),
+                (Page::Settings, 4) => self.go(Page::Pause),
                 (Page::Settings, _) => {}
                 (Page::Keys, i) => {
                     let acts = rebindable();
@@ -236,6 +254,28 @@ mod tests {
             press(&mut m, &mut b, &mut s, &[ArrowLeft]);
         }
         assert_eq!(s, SENS_MIN);
+    }
+
+    #[test]
+    fn the_volume_sliders_step_clamp_and_report(){
+        let (mut m, mut b, mut s) = (Menu::new(), Bindings::default(), 1.5);
+        m.volumes = [0.5, 1.0, 1.0];
+        press(&mut m, &mut b, &mut s, &[ArrowDown, Enter, ArrowDown]); // settings, the master slider
+        assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowLeft]), Outcome::VolumesChanged);
+        assert!((m.volumes[0] - 0.4).abs() < 1e-5, "{:?}", m.volumes);
+        for _ in 0..20 {
+            press(&mut m, &mut b, &mut s, &[ArrowLeft]);
+        }
+        assert_eq!(m.volumes[0], 0.0);
+        press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowRight]);
+        assert_eq!(m.volumes[1], 1.0, "music stays at full");
+        assert_eq!(m.volumes[2], 1.0);
+        let v = m.view(&b, s);
+        assert!(v.rows.iter().any(|r| r.0 == "MASTER VOLUME" && r.1 == "0%"));
+        assert_eq!(v.rows.len(), 5);
+        assert!((s - 1.5).abs() < 1e-5, "the sensitivity is untouched");
+        press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowDown, Enter]);
+        assert_eq!(m.page, Page::Pause, "BACK is the fifth row");
     }
 
     #[test]

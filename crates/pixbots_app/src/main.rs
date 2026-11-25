@@ -595,6 +595,8 @@ struct App {
     bindings: Bindings,
     /// The pause menu, when it is open (the sim stands still meanwhile).
     menu: Option<menu::Menu>,
+    /// Master, music and effects volume (0 to 1), kept in `<data>/volumes.txt` (the settings page).
+    volumes: [f32; 3],
     /// "DAILY 2026-11-23" or "SEED n" for a seeded run, shown on the HUD.
     run_label: Option<String>,
     held: HeldActions,
@@ -738,6 +740,8 @@ struct App {
     audio: audio::Audio,
     /// What the sound has heard so far: which bots were already dead, and whether the charge meter was full.
     snd_dead: Vec<bool>,
+    /// The phase last frame, for the wave start and wave cleared stings.
+    snd_phase: Option<pixbots_sim::Phase>,
     snd_charged: bool,
     subtitle: Option<(String, f32)>,
     plan_armed: bool,
@@ -856,6 +860,11 @@ impl App {
             None => Vec::new(),
         };
         let audio = audio::Audio::new(args.mute || args.shot.is_some() || args.report.is_some() || args.seconds.is_some());
+        let mut start_volumes = load_volumes();
+        if let Some(v) = std::env::var("PIXBOTS3D_VOLUME").ok().and_then(|v| v.parse::<f32>().ok()) {
+            start_volumes[0] = v.clamp(0.0, 1.0); // the old stopgap stays as an override
+        }
+        audio.set_volumes(start_volumes[0], start_volumes[1], start_volumes[2]); // what the player set on the settings page
         let warroom = if args.learn {
             let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
             let w = warroom::WarRoom::new(pixbots_director::Director::default_path(), seed);
@@ -1056,6 +1065,7 @@ impl App {
             args,
             gl: None,
             bindings: load_keys(),
+            volumes: load_volumes(),
             run_label,
             menu: args_menu.map(|p| {
                 let mut m = menu::Menu::new();
@@ -1179,6 +1189,7 @@ impl App {
             },
             audio,
             snd_dead: Vec::new(),
+            snd_phase: None,
             snd_charged: false,
             subtitle: None,
             plan_armed: false,
@@ -1249,6 +1260,16 @@ impl App {
         if !snap.picked.is_empty() {
             self.audio.sfx(Sfx::Pickup, 0.0, None);
         }
+        // the table's stings: a wave begins, a wave is cleared (not on the very first frame)
+        let phase = snap.game.phase;
+        if let Some(prev) = self.snd_phase.filter(|p| *p != phase) {
+            match (prev, phase) {
+                (_, pixbots_sim::Phase::Fighting) => self.audio.sfx(Sfx::WaveStart, 0.0, None),
+                (pixbots_sim::Phase::Fighting, pixbots_sim::Phase::Cleared) => self.audio.sfx(Sfx::WaveClear, 0.0, None),
+                _ => {}
+            }
+        }
+        self.snd_phase = Some(phase);
         let full = me.charge >= 1.0;
         if full && !self.snd_charged {
             self.audio.sfx(Sfx::Charge, 0.0, None);
@@ -1284,7 +1305,7 @@ impl App {
         }
         let Some(sn) = self.last_snap.as_ref() else { return };
         let fighting = sn.game.phase == pixbots_sim::Phase::Fighting && !self.garage;
-        let ctx = if fighting { pixbots_audio::music::Ctx::Combat } else { pixbots_audio::music::Ctx::Garage };
+        let ctx = if fighting && sn.game.boss_alive { pixbots_audio::music::Ctx::Boss } else if fighting { pixbots_audio::music::Ctx::Combat } else { pixbots_audio::music::Ctx::Garage };
         let mut count = [0u32; 11];
         for m in self.world.mounts_of(0) {
             count[(m.elem as usize).min(10)] += 1;
@@ -1706,7 +1727,10 @@ impl App {
                 self.flat_drag = Some(FlatDrag::Row(i));
             }
             Some(flat::Hit::Search) => {}
-            Some(flat::Hit::Button(a)) => self.garage_do(a),
+            Some(flat::Hit::Button(a)) => {
+                self.audio.sfx(Sfx::Click, 0.0, None);
+                self.garage_do(a)
+            }
             Some(flat::Hit::Face(d)) => act(self, garage::GarageAction::Face(d)),
             Some(flat::Hit::PopTurn) => act(self, garage::GarageAction::Rotate),
             Some(flat::Hit::PopElement) => self.flat_element_pick = !self.flat_element_pick,
@@ -3175,6 +3199,13 @@ impl ApplicationHandler for App {
                                     self.finish(el);
                                 }
                                 menu::Outcome::KeysChanged => save_keys(&self.bindings, self.sens),
+                                menu::Outcome::VolumesChanged => {
+                                    if let Some(m) = self.menu.as_ref() {
+                                        self.volumes = m.volumes;
+                                    }
+                                    self.audio.set_volumes(self.volumes[0], self.volumes[1], self.volumes[2]);
+                                    save_volumes(self.volumes);
+                                }
                                 menu::Outcome::Nothing => {}
                             }
                         }
@@ -3248,7 +3279,9 @@ impl ApplicationHandler for App {
                                     }
                                     Action::Quit => {
                                         // Esc opens the pause menu; quitting is a row in it
-                                        self.menu = Some(menu::Menu::new());
+                                        let mut m = menu::Menu::new();
+                                        m.volumes = self.volumes;
+                                        self.menu = Some(m);
                                         self.held = Default::default();
                                     }
                                     Action::ToggleStats => self.show_stats = !self.show_stats,
@@ -3576,6 +3609,22 @@ fn load_keys() -> Bindings {
         }
     }
     b
+}
+
+/// The volumes the player set (`<data>/volumes.txt`: "master music effects", each 0 to 1): full when there is no file.
+fn load_volumes() -> [f32; 3] {
+    let read = || -> Option<[f32; 3]> {
+        let t = std::fs::read_to_string(warroom::data_dir()?.join("volumes.txt")).ok()?;
+        let v: Vec<f32> = t.split_whitespace().filter_map(|x| x.parse::<f32>().ok()).collect();
+        (v.len() == 3).then(|| [v[0].clamp(0.0, 1.0), v[1].clamp(0.0, 1.0), v[2].clamp(0.0, 1.0)])
+    };
+    read().unwrap_or([1.0; 3])
+}
+
+fn save_volumes(v: [f32; 3]) {
+    let Some(dir) = warroom::data_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("volumes.txt"), format!("{} {} {}\n", v[0], v[1], v[2]));
 }
 
 fn load_sens() -> Option<f32> {
