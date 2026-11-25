@@ -9,6 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 pixbots_build = { path = "../pixbots_build" }
+pixbots_sim = { path = "../pixbots_sim" }
 serde_json = "1"
 eframe = { version = "0.37", optional = true, default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
 
