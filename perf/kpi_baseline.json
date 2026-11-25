@@ -49,5 +49,55 @@
       "player_deaths": 0,
       "timeouts": 0
     }
+  ],
+  "runs_with_soft_damage_and_power_scaling": [
+    {
+      "build": "starter",
+      "difficulty": "medium",
+      "waves": 12,
+      "wave_seconds_median": 120.0,
+      "enemy_lifetime_median": 120.0,
+      "share_dead_under_5s": 0.0,
+      "damage_taken_per_wave": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.27,
+        0.27,
+        0.27,
+        0.28,
+        0.28,
+        0.15,
+        0.16,
+        0.16
+      ],
+      "player_deaths": 0,
+      "timeouts": 9
+    },
+    {
+      "build": "heartwood_testbed",
+      "difficulty": "medium",
+      "waves": 12,
+      "wave_seconds_median": 6.4,
+      "enemy_lifetime_median": 4.2,
+      "share_dead_under_5s": 0.64,
+      "damage_taken_per_wave": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "player_deaths": 0,
+      "timeouts": 0
+    }
   ]
 }
