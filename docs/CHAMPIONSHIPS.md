@@ -6,11 +6,24 @@ Written down as the user said it. Nothing here is built yet. What is still open 
 
 **When and what.** A tournament comes up in the regular run **every 25 waves** and **does not advance the wave number** (wave 25 is fought, the tournament runs, the next wave is 26). It is a cutout from the wave run. Tournaments **continue after wave 150** (150 is just a reasonable bite-sized end for the first stretch; the story will continue past it too).
 
-**Six leagues, by rarity.** The leagues are based on **component and tile rarity**: five rarity leagues (Common, Uncommon, Rare, Legendary, Mythic) and a sixth after the Mythic one, the **Grand Championship** (the grand champions' league), where **Frank, Dan, Evan, Hrothgar and Joe** appear and compete (answered 2026-11-25: Frank and G's Joe both compete there; Joe has no figure yet, a task for the P3.11 tool).
+**The tournaments (answered 2026-11-25): eight, one per brand.** A tournament is a league, and **each is sponsored by one of the eight brands, in the order of the new-game maker screen** (Farsight, Aegis, Shadow, Velocity, Keeneye, Prime, Gridwork, Heartwood: Heartwood last). The rarity **climbs to Mythic and stays pinned there**, and **two bonus tournaments sit before the Grand Championship, which is pushed out to wave 200**:
+
+| # | Wave | League | Sponsor |
+| --- | --- | --- | --- |
+| 1 | 25 | Common | Farsight Optics |
+| 2 | 50 | Uncommon | Aegis Dynamics |
+| 3 | 75 | Rare | Shadow Systems |
+| 4 | 100 | Legendary | Velocity Works |
+| 5 | 125 | Mythic | Keeneye Sensing |
+| 6 | 150 | Mythic (bonus) | Prime Circuits |
+| 7 | 175 | Mythic (bonus) | Gridwork Distribution |
+| 8 | 200 | **Grand Championship** (Mythic) | Heartwood Biologics |
+
+The **Grand Championship** is where **Frank, Dan, Evan, Hrothgar and Joe** appear and compete (answered: Frank and G's Joe both compete there; Joe has no figure yet, a task for the P3.11 tool). Tournaments continue past wave 200 (see the open question). The six-to-eight change also means the story's first 150 waves hold six tournaments (the bonus Mythic one at 150 closes them) and the Grand Championship comes after the first arc.
 
 **Who is in it.** **Everyone is in every league, except the Grand Championship's own five** (Dan, Evan, Hrothgar, Frank and Joe do not appear until the Grand Championship; there everyone is in). The bracket is **all the named characters**: the people who exist in the cinematics and the character roster (Silas, Arthur and the rest: `docs/CAST.md`, `cast.rs`). That is about 25 competitors (the eight regulars Leo, Luna, Declan, Vance, Zane, Chloe, Sammy, Beatrice; Arthur, Grog, Rudy, Professor P., Maya, Jin, Rex; Silas; the six new ones: Cosplayer, Coach, Preppy hall monitor, Marching-band kid, Influencer, Tiny kid with a huge bot; and, in the champions' league only, Dan, Evan, Hrothgar and Frank), plus the player. Parents, inspectors, the Trainer and the radio are not competitors.
 
-**Seeding.** By the results of the previous tournament: the winner fights the lowest loser of the previous tournament, and so on down the list. **The first tournament is seeded randomly with Arthur at the top.** The bracket's size is simply **how many characters there are** in that league plus the player (about 23 in the five rarity leagues, about 28 in the Grand Championship); a count that does not fill a round gets **byes, which go to the top seeds**, as in a normal bracket.
+**Seeding.** By the results of the previous tournament: the winner fights the lowest loser of the previous tournament, and so on down the list. **The first tournament is seeded randomly with Arthur at the top.** The bracket's size is simply **how many characters there are** in that league plus the player (about 23 in the seven tournaments before the Grand Championship, about 28 in it); a count that does not fill a round gets **byes, which go to the top seeds**, as in a normal bracket.
 
 **A match.** A match is **a round, a "wave", of one named character against the player**, with **no time limit**. The player does **not** play every character every tournament, only the ones the bracket puts against them. **A match is decided by a kill** (the opponent's core destroyed): there are no lives inside a match (the 3-lives rule and the 3 s reboot do not apply); Arthur kills you once and that is the match, and one of your eliminations.
 
@@ -26,7 +39,7 @@ Written down as the user said it. Nothing here is built yet. What is still open 
 
 **The board.** The player sees the bracket on a **board in the game's shop**.
 
-**Sponsors.** **Each tournament is sponsored by one of the eight brands (makers), and Heartwood is the last in the order** (the order of the other seven is open). "League" and "tournament" are used interchangeably here: a tournament is a league.
+"League" and "tournament" are used interchangeably here: a tournament is a league.
 
 **Prizes (the user's table, 2026-11-25).** **Everyone gets the signature tile from the tournament's sponsor** (a participation prize), and **every place wins something except the character or player who loses every match they are in** (who gets nothing). By **final placement**:
 
@@ -70,4 +83,5 @@ Below 13th the tile's quality follows the bracket the competitor ended in, as th
 6. **League eligibility** (which league the player enters).
 
 ## Still open (the user's to answer)
-1. **The order of the sponsors across the tournaments** (Heartwood last), **and how the tournaments map onto the six leagues after the sixth.** There are eight brands but six leagues, and the first six tournaments are waves 25 to 150. Does the rarity cycle (Common, Uncommon, Rare, Legendary, Mythic, Grand Championship) repeat after wave 150 with the next sponsors, so tournament 7 (wave 175) is a Common league sponsored by the seventh brand and tournament 8 (wave 200) an Uncommon league sponsored by Heartwood? Or do the rarities keep climbing past Mythic (as the bosses do)? And which brand sponsors the first six?
+1. **After wave 200:** do the eight sponsors repeat in the same order (wave 225 Farsight again, and so on), with the leagues pinned at Mythic, and does the Grand Championship (Heartwood, with the five characters) come back every eighth tournament? (My proposal: yes to both.)
+2. **The story's wave-135 "finals draw"** (Hrothgar and Dan discuss it, Evan is "evaluating the venue"): with the Grand Championship at wave 200, should that scene be about the coming Grand Championship, or be moved?
