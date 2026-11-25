@@ -83,5 +83,9 @@ Below 13th the tile's quality follows the bracket the competitor ended in, as th
 6. **League eligibility** (which league the player enters).
 
 ## Still open (the user's to answer)
-1. **After wave 200:** do the eight sponsors repeat in the same order (wave 225 Farsight again, and so on), with the leagues pinned at Mythic, and does the Grand Championship (Heartwood, with the five characters) come back every eighth tournament? (My proposal: yes to both.)
+1. **After wave 200: ANSWERED (yes).** The eight sponsors repeat in the same order with the leagues pinned at Mythic, and the Grand Championship returns every eighth tournament.
 2. **The story's wave-135 "finals draw"** (Hrothgar and Dan discuss it, Evan is "evaluating the venue"): with the Grand Championship at wave 200, should that scene be about the coming Grand Championship, or be moved?
+
+## Fighting styles (the user, 2026-11-25)
+- The Grand five have their own archetypes over a role design: **Dan the barbarian** (brute+: warden design, 1.5x armour, close and relentless), **Hrothgar the wizard** (pyro design, a different element per mount, every other mount a fireball), **Evan the rogue** (assassin design, 1.3x speed, circles close, short accurate bursts; true stealth for enemies is not built), **Frank the wildcard** (warden design, the default all-rounder AI), **Joe the ranger** (the ranger role).
+- Everyone has a **signature**: a deterministic per-character wobble (armour, damage, speed, fire interval, preferred range, strafe, aim, burst rhythm up to about a fifth either way), so two bots on one role differ. Real per-character designs replace it with P3.12.
