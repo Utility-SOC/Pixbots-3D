@@ -47,10 +47,20 @@ pub struct ShotPreview {
     /// The mount's firing pattern and aim offset (60 degree steps).
     pub pattern: u8,
     pub aim: u8,
+    /// The barrel's total yaw from straight ahead in radians: the way the packet entered the mount plus the aim offset. This is what the sim turns the shot by.
+    pub angle: f32,
     /// The charge multiplier in force (1 = fires every volley): damage and seconds between shots are already multiplied by it.
     pub charge: u16,
     /// Its fire groups, a bit each.
     pub groups: u8,
+}
+
+impl ShotPreview {
+    /// The barrel's yaw from straight ahead in whole degrees, -180 to 180 (positive turns the way the sim's yaw turns).
+    pub fn angle_degrees(&self) -> i32 {
+        let d = self.angle.to_degrees().round() as i32;
+        (d + 180).rem_euclid(360) - 180
+    }
 }
 
 /// What a mount may be set to charge to: it banks that many volleys of energy and fires them as one blast.
@@ -163,9 +173,10 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     // a charged mount banks `charge` volleys and fires them as one bigger blast, that much less often
     let charge = effective_charge(part, tile);
     let (damage, interval) = if charge > 1 { ((single * charge as f64 * BANKED_BONUS).min(MAX_SHOT_DAMAGE), mount_interval(single) * charge as f64) } else { (single, mount_interval(single)) };
+    let angle = entry_angle(o.part, o.entry_dir) + tile.aim as f32 * std::f32::consts::FRAC_PI_3;
     Some((
-        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) }, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, charge, groups: tile.groups.max(1) },
-        entry_angle(o.part, o.entry_dir) + tile.aim as f32 * std::f32::consts::FRAC_PI_3,
+        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind: if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) }, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, angle, charge, groups: tile.groups.max(1) },
+        angle,
     ))
 }
 
@@ -311,7 +322,7 @@ mod tests {
     }
 
     #[test]
-    fn every_mount_has_an_aim_offset_and_only_a_mythic_one_can_change_its_pattern() {
+    fn every_mount_has_an_aim_offset_and_any_mount_can_change_its_pattern() {
         use crate::editor::{EditError, Editor};
         let mut e = Editor::new(torso(vec![at("Core Reactor", 0, 0), at("Weapon Mount", 0, 1)], 3));
         let h1 = HexCoord::new(1, 0);
@@ -323,7 +334,8 @@ mod tests {
             e.cycle_aim(BodySlot::Torso, h1).unwrap();
         }
         assert_eq!(e.build.parts[0].tiles.iter().find(|t| t.coord == h1).unwrap().aim, 0, "six steps come round");
-        assert_eq!(e.cycle_pattern(BodySlot::Torso, h1), Err(EditError::NotMythic), "a common mount fires normally only");
+        assert_eq!(e.cycle_pattern(BodySlot::Torso, h1), Ok(1), "any mount may change its pattern now");
+        assert_eq!(e.set_pattern(BodySlot::Torso, h1, 0), Ok(0));
         assert_eq!(e.cycle_aim(BodySlot::Torso, HexCoord::new(0, 0)), Err(EditError::NoPattern), "a reactor has no aim");
         // a Mythic mount steps through the five patterns, and the spec carries it
         let mut m = Editor::new(torso(vec![at("Core Reactor", 0, 0), at("Weapon Mount", 4, 1)], 3));
@@ -336,14 +348,14 @@ mod tests {
         m.cycle_pattern(BodySlot::Torso, h1).unwrap();
         m.cycle_aim(BodySlot::Torso, h1).unwrap();
         assert_eq!(specs(&m.build)[0].pattern, pixbots_sim::FirePattern::Radial);
-        // both settings survive a save and load; a pattern on a non-Mythic mount does not
+        // both settings survive a save and load, on any rarity
         let back = crate::load::parse_build(&crate::save::to_json(&m.build)).unwrap();
         let t = back.parts[0].tiles.iter().find(|t| t.tile_type == "Weapon Mount").unwrap();
         assert_eq!((t.pattern, t.aim), (2, 1));
         let mut weak = m.build.clone();
         weak.parts[0].tiles.iter_mut().find(|t| t.tile_type == "Weapon Mount").unwrap().rarity = 3;
         let back = crate::load::parse_build(&crate::save::to_json(&weak)).unwrap();
-        assert_eq!(back.parts[0].tiles.iter().find(|t| t.tile_type == "Weapon Mount").unwrap().pattern, 0, "only Mythic keeps a pattern");
+        assert_eq!(back.parts[0].tiles.iter().find(|t| t.tile_type == "Weapon Mount").unwrap().pattern, 2, "a rarity 3 mount keeps its pattern too");
     }
 
     #[test]

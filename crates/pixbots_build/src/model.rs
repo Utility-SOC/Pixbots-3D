@@ -51,7 +51,7 @@ pub struct Tile {
     pub syn: Option<u8>,
     /// A Drone Bay's own hex field (G's `drone_loadout`): the grid its drone's core, weapons and jets are built on. `None` for every other tile.
     pub loadout: Option<Box<Part>>,
-    /// A weapon mount's firing pattern (G's `mythic_pattern`: 0 normal, 1 shotgun, 2 radial burst, 3 beam, 4 mortar); only a Mythic mount may leave 0.
+    /// A weapon mount's firing pattern (G's `mythic_pattern`: 0 normal, 1 shotgun, 2 radial burst, 3 beam, 4 mortar); any weapon mount may set it (it was Mythic-only until 2026-11-25).
     pub pattern: u8,
     /// A weapon mount's aim offset from the aim line in 60 degree steps (G's `mythic_aim_direction`; here every mount has it, not only Mythic ones).
     pub aim: u8,
