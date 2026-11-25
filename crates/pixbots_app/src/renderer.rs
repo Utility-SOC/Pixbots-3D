@@ -1871,7 +1871,7 @@ impl Renderer {
                 Some(crate::hud::Minimap {
                     half: snap.extents,
                     player: [m.pos[0], m.pos[2], m.torso_yaw],
-                    enemies: snap.mechs.iter().filter(|e| e.team != m.team && !e.dead).map(|e| [e.pos[0], e.pos[2]]).collect(),
+                    enemies: snap.mechs.iter().filter(|e| e.team != m.team && !e.dead && !(e.stealth > 0.0 && (e.pos[0] - m.pos[0]).hypot(e.pos[2] - m.pos[2]) > pixbots_sim::ai::CLOAK_DETECT)).map(|e| [e.pos[0], e.pos[2]]).collect(),
                     zones: snap.zones.iter().map(|z| (z.centre, z.radius, zone_rgb(z.buff), z.progress)).collect(),
                     marker: snap.extraction.and_then(|e| e.marker),
                     vents: snap.vents.iter().map(|v| (v.pos, v.kind == pixbots_sim::vents::VentKind::Lava, v.phase != pixbots_sim::vents::Phase::Idle)).collect(),

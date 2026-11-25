@@ -505,6 +505,12 @@ fn ai_for(name: &str) -> pixbots_sim::AiParams {
     }
 }
 
+/// Whether a cloaked enemy is out of sight of the player (beyond the distance enemies and drones notice a cloak at): it is not drawn.
+fn hidden_by_cloak(m: &pixbots_sim::world::MechState, me: Option<&pixbots_sim::world::MechState>) -> bool {
+    let Some(me) = me else { return false };
+    m.stealth > 0.0 && m.team != me.team && (m.pos[0] - me.pos[0]).hypot(m.pos[2] - me.pos[2]) > pixbots_sim::ai::CLOAK_DETECT
+}
+
 /// A chassis dressed in the named body kit, if any.
 fn kitted(c: pixbots_build::Chassis, kit: &pixbots_build::kit::KitSet) -> pixbots_build::Chassis {
     c.with_kits(*kit)
@@ -2925,7 +2931,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s() }))).collect();
+                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter(|(i, m)| *i == 0 || !hidden_by_cloak(m, sn.mechs.first())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s() }))).collect();
                     g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on && !self.newgame_open(), self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
