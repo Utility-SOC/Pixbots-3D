@@ -89,6 +89,8 @@ struct Args {
     sim_bench: bool,
     /// With --sim-bench: run the game's own configuration (P1.2).
     game_config: bool,
+    /// `--validate-mods`: load every mod, print every problem with its file, exit.
+    validate_mods: bool,
     /// `--kpi-bench`: the AI flies `--build` through `--kpi-waves` waves and one KPI_SUMMARY line is printed (P2.1).
     kpi_bench: bool,
     /// Enemy power follows the player's (P2.3). Off until you have seen the KPI report.
@@ -256,7 +258,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, kpi_bench: false, power_scaling: false, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, validate_mods: false, kpi_bench: false, power_scaling: false, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -269,6 +271,7 @@ fn parse_args() -> Args {
             "--report" => a.report = it.next(),
             "--sim-bench" => a.sim_bench = true,
             "--game-config" => a.game_config = true,
+            "--validate-mods" => a.validate_mods = true,
             "--bosses" => a.bosses = true,
             "--soft-damage" => pixbots_build::shots::SOFT_DAMAGE_K.store(800, std::sync::atomic::Ordering::Relaxed), // P2.2 option B (off until you have seen the KPI report)
             "--kpi-bench" => a.kpi_bench = true,
@@ -522,17 +525,11 @@ struct BotView {
 
 /// Enemy AI settings by stock build: how close it wants to fight, how much it strafes, how well it aims.
 fn ai_for(name: &str) -> pixbots_sim::AiParams {
-    use pixbots_sim::AiParams;
-    match name {
-        "assassin" => AiParams { preferred_range: 60.0, strafe: 0.9, aim_noise: 0.04, burst_on: 30, burst_off: 40 },
-        "pyro" => AiParams { preferred_range: 45.0, strafe: 0.6, aim_noise: 0.05, burst_on: 70, burst_off: 30 },
-        "gunner" => AiParams { preferred_range: 120.0, strafe: 0.4, aim_noise: 0.025, burst_on: 50, burst_off: 50 },
-        "ranger" => AiParams { preferred_range: 230.0, strafe: 0.25, aim_noise: 0.02, burst_on: 25, burst_off: 70 },
-        "scout" => AiParams { preferred_range: 140.0, strafe: 1.0, aim_noise: 0.04, burst_on: 20, burst_off: 40 },
-        "support" => AiParams { preferred_range: 170.0, strafe: 0.5, aim_noise: 0.04, burst_on: 30, burst_off: 60 },
-        "jammer" => AiParams { preferred_range: 120.0, strafe: 0.7, aim_noise: 0.03, burst_on: 40, burst_off: 40 },
-        "brute" => AiParams { preferred_range: 25.0, strafe: 0.15, aim_noise: 0.05, burst_on: 90, burst_off: 15 },
-        _ => AiParams { preferred_range: 150.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50 }, // warden and others
+    // a role's fighting numbers come from `config/tables/enemy_roles.json` (the warden's are the default for any other name)
+    let r = pixbots_build::tables::role(name).or_else(|| pixbots_build::tables::role("warden"));
+    match r {
+        Some(r) => pixbots_sim::AiParams { preferred_range: r.ai.preferred_range, strafe: r.ai.strafe, aim_noise: r.ai.aim_noise, burst_on: r.ai.burst_on, burst_off: r.ai.burst_off },
+        None => pixbots_sim::AiParams { preferred_range: 150.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50 },
     }
 }
 
@@ -545,14 +542,14 @@ fn hidden_by_cloak(m: &pixbots_sim::world::MechState, me: Option<&pixbots_sim::w
 /// Every character sheet under `config/characters/<id>/sheet.json` (P3.11), by id: a sheet that does not parse is said out loud and skipped.
 fn load_sheets() -> Vec<(String, pixbots_build::character::Sheet)> {
     let mut out = Vec::new();
-    let Ok(chars) = std::fs::read_dir("config/characters") else { return out };
-    for dir in chars.flatten().filter(|d| d.path().is_dir()) {
-        let f = dir.path().join("sheet.json");
+    for dir in pixbots_build::modfs::list("config/characters").into_iter().filter(|d| d.is_dir()) {
+        let id = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let f = pixbots_build::modfs::resolve(&format!("config/characters/{id}/sheet.json"));
         if !f.exists() {
             continue;
         }
         match std::fs::read_to_string(&f).map_err(|e| e.to_string()).and_then(|t| pixbots_build::character::Sheet::parse(&t)) {
-            Ok(s) => out.push((dir.file_name().to_string_lossy().to_string(), s)),
+            Ok(s) => out.push((id, s)),
             Err(e) => eprintln!("[sheet] {}: {e}", f.display()),
         }
     }
@@ -562,14 +559,12 @@ fn load_sheets() -> Vec<(String, pixbots_build::character::Sheet)> {
 /// Every character clip under `config/characters/<actor>/clips/*.json` (P3.11): a clip that does not parse is said out loud and skipped.
 fn load_clips() -> Vec<(String, pixbots_build::motion::Clip)> {
     let mut out = Vec::new();
-    let Ok(chars) = std::fs::read_dir("config/characters") else { return out };
-    for dir in chars.flatten().filter(|d| d.path().is_dir()) {
-        let actor = dir.file_name().to_string_lossy().to_string();
-        let Ok(files) = std::fs::read_dir(dir.path().join("clips")) else { continue };
-        for f in files.flatten().filter(|f| f.path().extension().is_some_and(|e| e == "json")) {
-            match std::fs::read_to_string(f.path()).map_err(|e| e.to_string()).and_then(|t| pixbots_build::motion::Clip::parse(&t)) {
+    for dir in pixbots_build::modfs::list("config/characters").into_iter().filter(|d| d.is_dir()) {
+        let actor = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        for f in pixbots_build::modfs::list(&format!("config/characters/{actor}/clips")).into_iter().filter(|f| f.extension().is_some_and(|e| e == "json")) {
+            match std::fs::read_to_string(&f).map_err(|e| e.to_string()).and_then(|t| pixbots_build::motion::Clip::parse(&t)) {
                 Ok(c) => out.push((actor.clone(), c)),
-                Err(e) => eprintln!("[clip] {}: {e}", f.path().display()),
+                Err(e) => eprintln!("[clip] {}: {e}", f.display()),
             }
         }
     }
@@ -953,7 +948,7 @@ impl App {
         let args_menu = args.menu.clone();
         let start_frank = args.frank.as_ref().and_then(|v| {
             let path = format!("config/frank_lines_{}.json", v.to_lowercase());
-            match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::frank::parse_lines(&t)) {
+            match pixbots_build::modfs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::frank::parse_lines(&t)) {
                 Ok(lines) => Some(pixbots_build::frank::Frank::new(lines, 0x5eed)),
                 Err(e) => {
                     eprintln!("[frank] {path}: {e}");
@@ -963,7 +958,7 @@ impl App {
         });
         let intro_path = if args.intro { args.frank.as_ref().map(|v| format!("config/cutscenes/frank_garage_{}.json", v.to_lowercase())) } else { None };
         let beat_scene = if args.story_beat > 0 {
-            std::fs::read_to_string("config/story/beats.json").ok().and_then(|t| pixbots_build::story::parse(&t).ok()).and_then(|d| {
+            pixbots_build::modfs::read_to_string("config/story/beats.json").ok().and_then(|t| pixbots_build::story::parse(&t).ok()).and_then(|d| {
                 let mut st = pixbots_build::story::StoryState::new();
                 st.on_wave_cleared(&d, args.story_beat);
                 let mut stock = pixbots_build::stock::Stock::new(1);
@@ -2221,7 +2216,7 @@ impl App {
                 // Frank's welcome: one of his two garage scenes, by the run's seed
                 let v = if self.args.seed.unwrap_or(1) % 2 == 0 { "a" } else { "b" };
                 let path = format!("config/cutscenes/frank_garage_{v}.json");
-                match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
+                match pixbots_build::modfs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
                     Ok(scene) => self.cutscene = Some(pixbots_build::cutscene::Player::new(scene).with_clips(load_clips())),
                     Err(e) => {
                         eprintln!("[newgame] {path}: {e}");
@@ -2312,6 +2307,8 @@ impl App {
             dirs.push(m);
         }
         dirs.push(stock);
+        let mod_dirs: Vec<std::path::PathBuf> = pixbots_build::modfs::loaded().iter().map(|m| m.dir.join("config/builds")).collect();
+        dirs.extend(mod_dirs.iter().map(|d| d.as_path()));
         out.extend(pixbots_build::library::scan(&dirs).into_iter().map(|e| PartChoice { label: e.label(), part: e.part, found: None, shop: None }));
         out
     }
@@ -3528,7 +3525,7 @@ fn load_story(enabled: bool) -> Option<(pixbots_build::story::StoryData, pixbots
     if !enabled {
         return None;
     }
-    match std::fs::read_to_string("config/story/beats.json").map_err(|e| e.to_string()).and_then(|t| pixbots_build::story::parse(&t)) {
+    match pixbots_build::modfs::read_to_string("config/story/beats.json").map_err(|e| e.to_string()).and_then(|t| pixbots_build::story::parse(&t)) {
         Ok(d) => Some((d, pixbots_build::story::StoryState::new())),
         Err(e) => {
             eprintln!("[story] config/story/beats.json: {e}");
@@ -3595,7 +3592,7 @@ fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
     }
     // a bare name finds the garage editor's own saved copy first (~/.local/share/pixbots3d/loadouts), then the game's own builds (config/builds: the default `starter`), then G's loadouts and saves
     let mine = pixbots_build::save::user_dir().map(|d| d.display().to_string()).unwrap_or_else(|| format!("{home}/.local/share/pixbots3d/loadouts"));
-    let candidates = if name.contains('/') { vec![name.to_string()] } else { vec![format!("{mine}/{name}.json"), format!("config/builds/{name}.json"), format!("{root}/loadouts/{name}.json"), format!("{root}/saves/{name}.json")] };
+    let candidates = if name.contains('/') { vec![name.to_string()] } else { vec![format!("{mine}/{name}.json"), pixbots_build::modfs::resolve(&format!("config/builds/{name}.json")).to_string_lossy().to_string(), format!("{root}/loadouts/{name}.json"), format!("{root}/saves/{name}.json")] };
     for c in candidates {
         if std::path::Path::new(&c).exists() {
             match pixbots_build::load_build(&c) {
@@ -3783,7 +3780,7 @@ pub fn resolve_scene(beat: &pixbots_build::story::Beat, stock: &mut pixbots_buil
     } else {
         return Ok(None);
     };
-    std::fs::read_to_string(&file).map_err(|e| format!("{file}: {e}")).map(Some)
+    pixbots_build::modfs::read_to_string(&file).map_err(|e| format!("{file}: {e}")).map(Some)
 }
 
 impl Args {
@@ -3806,8 +3803,35 @@ impl Args {
     }
 }
 
+fn mod_roots() -> Vec<std::path::PathBuf> {
+    let mut r = vec![std::path::PathBuf::from("mods")];
+    if let Some(d) = warroom::data_dir() {
+        r.push(d.join("mods"));
+    }
+    r
+}
+
 fn main() {
     let args = parse_args();
+    pixbots_build::modfs::init(&mod_roots());
+    if args.validate_mods {
+        let mut bad = 0;
+        for root in mod_roots() {
+            for (dir, _) in pixbots_build::modfs::discover(&root) {
+                let problems = pixbots_build::modcheck::check_mod(&dir);
+                println!("{}: {} problem(s)", dir.display(), problems.len());
+                for p in &problems {
+                    println!("  {p}");
+                }
+                bad += problems.len();
+            }
+        }
+        for l in pixbots_build::modfs::log() {
+            println!("[mods] {l}");
+        }
+        println!("{} mod(s) loaded, {bad} problem(s)", pixbots_build::modfs::loaded().len());
+        std::process::exit(if bad == 0 { 0 } else { 1 });
+    }
     if args.calibrate {
         let mut v: Vec<f32> = (0..20).map(|_| stats::canary_ms()).collect();
         v.sort_by(|a, b| a.partial_cmp(b).unwrap());

@@ -2,6 +2,7 @@
 //! own parsers in `pixbots_build`, so the tool and the game cannot disagree. No window, no GL, no audio.
 
 pub mod edit;
+pub mod pack;
 #[cfg(feature = "gui")]
 pub mod gui;
 
