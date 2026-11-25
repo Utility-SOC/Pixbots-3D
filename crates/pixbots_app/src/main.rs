@@ -2390,21 +2390,29 @@ impl App {
                     debug.push((TILE_TYPES[i].to_string(), k == 4));
                 }
             }
-            // the fire groups panel: the active group and mode always, each group's weapon count
+            // the weapons list (top right): the active group and its mode, every group's own mode, then each weapon with the groups it is in;
+            // the weapons of the active group are bright
             let groups: Vec<(String, bool)> = {
-                let n = self.world.group_counts(0);
-                let (active, mode) = self.world.fire_state(0);
-                let used = n.iter().filter(|c| **c > 0).count();
-                if used >= 2 || mode != pixbots_sim::FireMode::All {
-                    let key = |a: Action| self.bindings.key_for(a).map_or("-".to_string(), menu::key_name);
-                    let mut v = vec![(format!("{} {} GROUP  {}", key(Action::GroupPrev), key(Action::GroupNext), mode.name()), false)];
-                    for k in (0..pixbots_sim::GROUP_COUNT).filter(|k| n[*k] > 0) {
-                        v.push((format!("GROUP {}  {} WEAPON{}", k + 1, n[k], if n[k] == 1 { "" } else { "S" }), k as u8 == active));
-                    }
-                    v.push((format!("{} MODE  MIDDLE CLICK ALPHA STRIKE", key(Action::FireMode)), self.held.held(Action::Fire2)));
-                    v
-                } else {
+                let mounts = self.world.mounts_of(0);
+                if mounts.is_empty() {
                     Vec::new()
+                } else {
+                    let (active, mode) = self.world.fire_state(0);
+                    let modes = self.world.group_modes(0);
+                    let counts = self.world.group_counts(0);
+                    let key = |a: Action| self.bindings.key_for(a).map_or("-".to_string(), menu::key_name);
+                    let mut v = vec![(format!("GROUP {}  {}", active + 1, mode.name()), true), (format!("{} {} GROUP   {} MODE", key(Action::GroupPrev), key(Action::GroupNext), key(Action::FireMode)), false)];
+                    let used: Vec<String> = (0..pixbots_sim::GROUP_COUNT).filter(|k| counts[*k] > 0).map(|k| format!("{} {}", k + 1, modes[k].name())).collect();
+                    if used.len() > 1 {
+                        v.push((used.join("  "), false));
+                    }
+                    for mt in mounts {
+                        let gs: String = (0..pixbots_sim::GROUP_COUNT).filter(|g| mt.groups >> g & 1 != 0).map(|g| (g + 1).to_string()).collect::<Vec<_>>().join(" ");
+                        let elem = pixbots_build::flow::SYN_NAMES[mt.elem as usize % pixbots_build::flow::SYN_NAMES.len()].to_uppercase();
+                        let how = if mt.seek { " SEEKING".to_string() } else if mt.pattern != pixbots_sim::FirePattern::Normal { format!(" {}", mt.pattern.name()) } else { String::new() };
+                        v.push((format!("{} {:.0}{}   G {}", elem, mt.damage, how, gs), mt.groups >> active & 1 != 0));
+                    }
+                    v
                 }
             };
             g.scene.set_fire_groups(groups);
