@@ -61,12 +61,14 @@ pub struct Tile {
     /// The fire groups a weapon mount is in, a bit each (bit 0 is group 1, up to 6): it fires when its group is the active one and the trigger is held. A mount can be in
     /// several groups. 1 (group 1 alone) until the player sets it.
     pub groups: u8,
+    /// A Missile Rack's warhead mode: 0 SEEKING (steers onto the nearest enemy, direct damage), 1 AREA (flies straight and goes off in a blast). Unused by other tiles.
+    pub mode: u8,
 }
 
 impl Tile {
     /// A freshly placed tile of `tile_type` with G's defaults for that type.
     pub fn fresh(tile_type: &str, rarity: u8) -> Tile {
-        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None, pattern: 0, aim: 0, charge: 1, groups: 1 };
+        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None, pattern: 0, aim: 0, charge: 1, groups: 1, mode: 0 };
         crate::flow::apply_defaults(&mut t);
         t
     }
