@@ -35,7 +35,11 @@ pub static PROCEDURAL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU
 /// A role's design: today the authored build in `config/enemies/`; the one place a procedural generator takes over. `None` for a missing file (said out loud: it is a
 /// broken install, or the game was run from the wrong folder).
 pub fn design(name: &str) -> Option<Build> {
-    let seed = PROCEDURAL.load(std::sync::atomic::Ordering::Relaxed);
+    design_in(name, PROCEDURAL.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// `design` with the procedural seed given (0: the authored file).
+pub fn design_in(name: &str, seed: u32) -> Option<Build> {
     if seed != 0 {
         return pixbots_build::enemydesign::design_for(name, seed);
     }
@@ -141,11 +145,16 @@ pub struct Roster {
 impl Roster {
     /// The base roster for `wave`. `graded`: the game's own enemies, all Common components (wave 1); otherwise the designs as authored (screenshots, `--enemy-wave`).
     pub fn load(rarity_bonus: u8, packets: bool, wave: u32, graded: bool) -> Roster {
+        Roster::load_with(PROCEDURAL.load(std::sync::atomic::Ordering::Relaxed), rarity_bonus, packets, wave, graded)
+    }
+
+    /// `load` with the procedural seed given (0: the authored designs).
+    pub fn load_with(seed: u32, rarity_bonus: u8, packets: bool, wave: u32, graded: bool) -> Roster {
         let mut r = Roster { rarity_bonus, packets, wave, ..Default::default() };
         // the generator also makes the scout and the brute (P2.4); the authored files cover the first five only
-        let names: &[&'static str] = if PROCEDURAL.load(std::sync::atomic::Ordering::Relaxed) != 0 { &pixbots_build::enemydesign::ROLES } else { &NAMES };
+        let names: &[&'static str] = if seed != 0 { &pixbots_build::enemydesign::ROLES } else { &NAMES };
         for &name in names {
-            let Some(d) = design(name) else { continue };
+            let Some(d) = design_in(name, seed) else { continue };
             let (b, t) = template(name, &d, rarity_bonus, packets, wave, if graded { Some((&[], 0)) } else { None });
             // (the Common routed build is `b` itself when graded)
             r.routed.push(b.clone());
@@ -299,9 +308,7 @@ mod tests {
 
     #[test]
     fn the_procedural_roster_loads_every_role_and_fires() {
-        PROCEDURAL.store(7, std::sync::atomic::Ordering::Relaxed);
-        let r = Roster::load(0, true, 1, true);
-        PROCEDURAL.store(0, std::sync::atomic::Ordering::Relaxed);
+        let r = Roster::load_with(7, 0, true, 1, true);
         assert_eq!(r.templates.len(), pixbots_build::enemydesign::ROLES.len(), "the generator also makes a scout and a brute");
         assert!(r.templates.iter().all(|t| !t.mounts.is_empty() && t.mounts.iter().any(|m| m.damage > 0.0)));
     }
