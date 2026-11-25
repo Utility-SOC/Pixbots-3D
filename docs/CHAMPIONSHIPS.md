@@ -6,9 +6,10 @@ Written down as the user said it, then what it means for the build. Nothing here
 - The championships are **six different leagues**. They come up as **part of the regular gameplay** and are **cutouts** (they cut away from the wave run, like a cutscene, and cut back).
 - A tournament happens **every 25 waves** and **does not advance the wave number** (wave 25 is fought, the tournament runs, the next wave is 26).
 - The player is set against **named characters in a bracket**.
-- **Triple elimination.** Getting blown up a single time against a named character bumps the player **down** the bracket, or **out** of it; three losses and the player is out.
+- **Triple elimination, and there are no lives inside a match** (the user, later the same day): a match is over the first time the player is blown up. Arthur kills you once and that is one of your eliminations: you are bumped **down** the bracket (or **out**, on the third). Three eliminations in the whole bracket and the player is out.
 - **The losingest loser gets nothing.** The higher the player comes in, the better the prize: a **tile**, a **component**, and for **first place a bodykit** (the champion kits of P3.10).
 - The named characters' bots are **a little h4x**: a little hacked, tuned past what a normal enemy of their league could be.
+- **Each character's bot matches their theming**: their paint job, and their body kit, are theirs (Dan's is a barbarian's, Hrothgar's is Heartwood green and bark, Evan's is dark and cowled, and so on). This needs paint v2 (P3.12: four colour channels that also recolour body kits) so a character's scheme is data, not a special mesh.
 - Frank, Dan, Evan and Hrothgar **only show up at the tournament after the Mythic tournament**.
 - The user does not remember how many named characters there are.
 
@@ -21,8 +22,8 @@ Written down as the user said it, then what it means for the build. Nothing here
 
 ## What it means for the build (proposed)
 1. **A `Tournament` mode in the sim and director,** entered when a wave numbered a multiple of 25 is cleared and left when the bracket ends; the wave counter does not move (a flag on the director, `Phase::Tournament`, with the next `start_wave` giving wave n+1). The continuous-waves breather (5 s) is replaced by the tournament cutout at those waves.
-2. **A bracket** (pure, deterministic, seeded, in its own crate or module): entrants (the player and named characters), triple-elimination rules (a loss drops a life; the winners' side and the losers' side; out at three losses), the draw, who meets whom next, final placement. The player's bot is **blown up** = the match is lost (the core destroyed; the existing "core destroyed" rule), and the bracket moves the player down or out.
-3. **Named characters** as data, not code: a character sheet (P3.11) plus a **bot recipe** (the procedural generator of P2.13 with a character's role, maker and a "h4x" tuning knob: damage and routing a little past the league's norm, a few extra tricks). Different leagues use different pools; Frank, Dan, Evan and Hrothgar are only in the pool of the tournament after the Mythic one.
+2. **A bracket** (pure, deterministic, seeded, in its own crate or module): entrants (the player and named characters), triple-elimination rules (each match ends at the first blow-up; losing one costs one of the player's three eliminations; the winners' side and the losers' side; out at three), the draw, who meets whom next, final placement. The player's bot is **blown up** = the match is lost (the core destroyed; the existing "core destroyed" rule: inside a tournament the 3-lives rule and the 3 s reboot do not apply), and the bracket moves the player down or out.
+3. **Named characters** as data, not code: a character sheet (P3.11) plus a **bot recipe** (the procedural generator of P2.13 with a character's role, maker, **paint scheme and kit** and a "h4x" tuning knob: damage and routing a little past the league's norm, a few extra tricks). Different leagues use different pools; Frank, Dan, Evan and Hrothgar are only in the pool of the tournament after the Mythic one.
 4. **Prizes** by placement from a table (data): last place nothing; better placement a better tile, then a component, first place a **champion bodykit** (P3.10).
 5. **The cutouts**: each match is introduced and closed by a short scene in the shop or on the arena (the cutscene player; scene files authored in the P3.11 tool), the bracket shown on a board (the HUD or a shop standings table).
 6. **League eligibility** by displacement (P4.4): the player may enter the league their bot's displacement allows, or a smaller one (**open question**).
@@ -32,7 +33,7 @@ Written down as the user said it, then what it means for the build. Nothing here
 2. **How many named characters, and who?** The roster above has 15 regulars and others plus the Elite Four. Does each league have its own cast, or do characters move up through the leagues? Is Frank in the Elite Four (you said Frank, Dan, Evan and Hrothgar), and what happens to G's Joe?
 3. **What is a match?** One bot against one bot on a table (like the waves, but a duel); or the player against a small squad; and how long (a time limit, as in G)?
 4. **How big is a bracket?** (8, 16?) and is it one match per tournament visit or the whole bracket in one go?
-5. **What does "bumped down" do?** Triple elimination has a winners' side and a losers' side: a loss moves the player to the losers' side, a second loss out of the final, a third out. Confirm that is the idea, and what the player sees (a board).
+5. **What does "bumped down" do?** Triple elimination has a winners' side and a losers' side: one elimination moves the player to the losers' side, two out of the winners' final, three out. Confirm that is the idea, and what the player sees (a board). Does the opponent being blown up first end the match the other way (the player advances)?
 6. **Prizes by placement:** how many places win a tile, a component, a bodykit; which champion kit the first place gives (a different one per league, one per maker?).
 7. **Do the tournaments repeat after wave 150** (the story continues past 150), and does the player have to enter?
 8. **May the player change the bot between matches?** (the garage is open between them, or the build is locked for the bracket).

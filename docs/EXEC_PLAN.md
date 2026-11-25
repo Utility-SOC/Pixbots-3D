@@ -275,6 +275,13 @@ Hit-stop (2 to 4 frames on big hits, never in benches), camera kick scaled by da
 **Tests:** a scene round-trips (load, save, load: equal); a clip round-trips and evaluates the same in the tool and in the game; every new step kind parses and plays in the game's cutscene player; the checker finds a deliberately broken fixture and names the line.
 **Accept:** the user changes one line of Frank's dialogue and one jump height in the tool, presses Play, and sees both in the game, without touching a code file.
 
+### P3.12 Paint v2: four colour channels that recolour body kits (the user, 2026-11-25)
+**Why:** "paint should recolor body kits, and should have four color channels." Today paint has three zones (`crates/pixbots_build/src/paint.rs`: main, limbs, trim, as a `chassis::Palette`) and recolours only the bare chassis: every body kit piece carries its maker's own fixed colours (the `STEEL`, `ROYAL`, `GOLD`, `DARK` constants in `kit.rs`), so a kitted bot cannot be painted.
+**Do:** (1) a fourth channel (a **USER DECISION** on the names and what each covers; proposal: main body, limbs, trim, and detail for lights, glow and decals) in `Palette`, the paint shop's zones and Quick Paint liveries (`ZONES`, `ZONE_KEYS`, `LIVERIES` gain a fourth pot; the saved `paint.txt` reads old three-pot files); (2) every colour in every kit becomes a **channel reference with a default** (a kit piece says "primary" or "trim" and its maker's colour is that channel's default), so an unpainted kit looks exactly as it does now and a painted one takes the player's scheme; (3) the garage's paint panel shows four channels and previews on the kitted bot; (4) enemies and named characters get a **scheme** (four colours, from data: P2.13 and CHAMPIONSHIPS.md) applied the same way, so Dan's bot looks like Dan's; (5) the wave-1 retail look is unchanged. Paint stays cosmetic: no sim state, hashes unchanged.
+**Tests:** a kit with no scheme renders as before (pixel-equal in the lineup); each channel changes only its own pieces; a three-pot paint file loads; a character scheme round-trips.
+**Accept:** `--lineup kits` shows one kit in four different schemes; the user paints a kitted bot in the garage.
+
+
 ## 5. Phase 4: depth and return visits (six to twelve months)
 
 - **P4.1 Cruel evolution (War Room stages C and D).** The user: "please invest in those, I want the AI to evolve in a possibly cruel way." Port the shape of G's `TacticGenome.gd`, `GenePool.gd`, `SquadTemplateMutator.gd`, `TemplateEvolution.gd`: squad templates carry a genome (role mix, tactic, ranges, burst timing, target priority); fitness = damage dealt to the player + survival time (it needs P2.1's KPIs to be non-zero, or it learns nothing); selection and mutation between waves; persisted in the War Room data. A **named nemesis**: a squad that survives and hurts the player gets a name, paint and a line when it returns (G's `RivalProfile.gd`, `WarRoomNames.gd`).
@@ -293,6 +300,9 @@ Hit-stop (2 to 4 frames on big hits, never in benches), camera kick scaled by da
 
 Steam page (capsule art, five screenshots, a 60-second trailer captured with a scripted camera mode), a demo build flag (act one only), accessibility (element colours paired with shapes for colour-blind players, text scale, an assist mode), more acts, weak-hardware performance (the development machine is an HD 4000 laptop, so this is mostly guarding what exists), then LAN and co-op on the deterministic sim (`replay.rs`, `transport.rs` are the seeds).
 
+### P5.1 The painting minigame and the green stuff minigame (the user, 2026-11-25: "later")
+A **painting minigame** (a hobby craft: masking, base coats, washes, drybrush, decals, scored on neatness and colour discipline: `docs/HOBBY.md` item 8 is the contest it feeds) and, alongside it, a **green stuff minigame** (the modelling putty hobbyists use): sculpting **customised kit pieces** by hand (shoulders, crests, helmets, trim) that then wear the paint. Custom pieces are saved as data and can be shared (`docs/SHARE.md` for the share-code shape); the same files are what the modtools of P3.11 and P4.11 can read and write. Not before P3.10 (kits as data), P3.12 (paint v2) and P4.8 (photo mode, washes, drybrush, decals). **USER DECISION** on the controls and on whether a sculpted piece has any gameplay effect (the user's words so far say customisation only).
+
 ## 7. Decisions waiting on the user (collect answers before the tasks that need them)
 
 | Task | Question | My recommendation |
@@ -305,6 +315,7 @@ Steam page (capsule art, five screenshots, a 60-second trailer captured with a s
 | P3.5 | The missile design. | Choose after P2.1's numbers. |
 | P3.6 | Heat or no heat. | Yes, but only after damage is tamed. |
 | P3.10 | What earns a champion kit, how many per vendor, cosmetic only? | One per vendor, earned by a boss kill or a league title, cosmetic only. |
+| P3.12 | The four paint channels' names and what each covers? | Main body, limbs, trim, detail (lights, glow, decals). |
 | P3.11 | The tool's UI: egui desktop app, or a local web page? | egui, one offline binary. Motions first: jump, bounce, vibrate, sway, then talk bob. |
 | P4.11 | Which tables move to data first, and which tool next? | Tile stats and weapon kinds first, then house rules and difficulty; the kit designer before the enemy editor. |
 
