@@ -1728,7 +1728,7 @@ impl App {
             }
             Some(flat::Hit::Search) => {}
             Some(flat::Hit::Button(a)) => {
-                self.audio.sfx(Sfx::Click, 0.0, None);
+                self.audio.sfx(pixbots_audio::sfx::Sfx::Click, 0.0, None);
                 self.garage_do(a)
             }
             Some(flat::Hit::Face(d)) => act(self, garage::GarageAction::Face(d)),
