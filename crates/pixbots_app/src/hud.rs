@@ -1105,6 +1105,55 @@ impl Hud {
                 note.text(rx + 30.0, ry + rh - 24.0, 10.0, &wv.note, 1.0);
                 self.flush(gl, &note, [0.6, 0.66, 0.8, 0.95]);
             }
+            if let Some(dv) = fl.weapons.as_ref().and_then(|wv| wv.dial.as_ref()) {
+                // the aim dial: a disc, a tick for straight ahead, a line for every projectile of the pattern (the central one bright)
+                let [px, py, pw, ph] = dv.panel;
+                let mut back = Batch::new(w, h);
+                back.rect(px, py, pw, ph);
+                self.flush(gl, &back, [0.05, 0.07, 0.14, 0.99]);
+                let mut head = Batch::new(w, h);
+                head.text(px + 14.0, py + 12.0, 13.0, &dv.title, 1.0);
+                head.text(px + 14.0, py + 34.0, 9.0, "PRESS AND DRAG ANYWHERE ON THE PANEL: THE CENTRAL SHOT FOLLOWS THE MOUSE", 1.0);
+                self.flush(gl, &head, [1.0, 0.85, 0.3, 0.98]);
+                let [cx, cy] = dv.center;
+                let mut ring = Batch::new(w, h);
+                let n = 72;
+                for k in 0..n {
+                    let (a0, a1) = (k as f32 / n as f32 * std::f32::consts::TAU, (k + 1) as f32 / n as f32 * std::f32::consts::TAU);
+                    ring.line(cx + a0.sin() * dv.radius, cy - a0.cos() * dv.radius, cx + a1.sin() * dv.radius, cy - a1.cos() * dv.radius, 2.0);
+                }
+                for k in 0..24 {
+                    // a tick every 15 degrees, longer every 90
+                    let a = k as f32 * 15.0f32.to_radians();
+                    let r0 = dv.radius - if k % 6 == 0 { 14.0 } else { 6.0 };
+                    ring.line(cx + a.sin() * r0, cy - a.cos() * r0, cx + a.sin() * dv.radius, cy - a.cos() * dv.radius, 1.5);
+                }
+                self.flush(gl, &ring, [0.45, 0.55, 0.78, 0.9]);
+                let mut lab = Batch::new(w, h);
+                lab.text(cx - 14.0, cy - dv.radius - 22.0, 10.0, "AHEAD", 1.0);
+                lab.text(cx + dv.radius + 8.0, cy - 5.0, 9.0, "90", 1.0);
+                lab.text(cx - 10.0, cy + dv.radius + 8.0, 9.0, "180", 1.0);
+                lab.text(cx - dv.radius - 28.0, cy - 5.0, 9.0, "270", 1.0);
+                self.flush(gl, &lab, [0.6, 0.66, 0.8, 0.95]);
+                let mut side = Batch::new(w, h);
+                for (k, (a, b)) in dv.lines.iter().enumerate() {
+                    if k != dv.centre_line {
+                        side.line(a[0], a[1], b[0], b[1], 2.0);
+                    }
+                }
+                self.flush(gl, &side, [0.9, 0.55, 0.2, 0.95]);
+                if let Some((a, b)) = dv.lines.get(dv.centre_line) {
+                    let mut mid = Batch::new(w, h);
+                    mid.line(a[0], a[1], b[0], b[1], 4.0);
+                    self.flush(gl, &mid, [1.0, 0.9, 0.35, 1.0]);
+                }
+                let mut t = Batch::new(w, h);
+                t.text(px + 14.0, py + ph - 84.0, 12.0, &dv.readout, 1.0);
+                self.flush(gl, &t, [0.85, 0.92, 1.0, 0.98]);
+                for b in &dv.buttons {
+                    button(self, b, 11.0);
+                }
+            }
             if let Some(name) = &fl.drag {
                 let tw = Batch::text_width(name, 12.0);
                 let [cx, cy] = f.garage_cross.unwrap_or([0.0, 0.0]);

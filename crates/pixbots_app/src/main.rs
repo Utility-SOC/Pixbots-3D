@@ -127,6 +127,8 @@ struct Args {
     groups: bool,
     /// `--weapons`: open the weapons screen on the flat garage at start (screenshots).
     weapons: bool,
+    /// `--dial N`: with --weapons, open the aim dial on weapon N (screenshots).
+    dial: Option<usize>,
     /// `--seed N` plays the table of that seed; `--daily` plays today's (the date picks the seed).
     seed: Option<u64>,
     daily: bool,
@@ -230,7 +232,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
@@ -250,6 +252,7 @@ fn parse_args() -> Args {
             "--parts" => a.parts = true,
             "--groups" => a.groups = true,
             "--weapons" => a.weapons = true,
+            "--dial" => a.dial = it.next().and_then(|v| v.parse().ok()),
             "--seed" => a.seed = it.next().and_then(|v| v.parse().ok()),
             "--daily" => a.daily = true,
             "--menu" => a.menu = it.next(),
@@ -610,6 +613,8 @@ struct App {
     flat_groups: bool,
     /// The weapons screen is open over the flat garage, on this tab (0 all weapons, 1 to 6 a fire group).
     flat_weapons: Option<u8>,
+    /// The aim dial over the weapons screen, and what it acts on.
+    weapons_dial: Option<flat::DialTarget>,
     /// The shop items bought (kept in `<data>/shop.txt`): refitting one is free.
     owned_shop: std::collections::HashSet<String>,
     /// The title and first-bot pick (None once a game is under way, or when a switch skips it).
@@ -815,6 +820,7 @@ impl App {
         let args_parts = args.parts;
         let args_groups = args.groups;
         let args_weapons = args.weapons;
+        let args_dial = args.dial;
         let args_new_game = args.new_game;
         let args_no_telemetry = args.shot.is_some() || args.seconds.is_some() || args.report.is_some() || args.sim_bench;
         let args_build_name = args.build.clone().unwrap_or_else(|| "default".to_string());
@@ -1045,6 +1051,7 @@ impl App {
             newgame: if args_new_game { Some(newgame::NewGame::at(load_pick(), args_new_game_at.as_deref().unwrap_or("title"))) } else { None },
             flat_groups: args_groups,
             flat_weapons: args_weapons.then_some(0),
+            weapons_dial: args_dial.map(flat::DialTarget::Weapon),
             flat_parts: if args_parts { Some(Self::read_library(&pixbots_sim::Haul::default(), &Default::default())) } else { None },
             flat_popup: args_popup.map(|h| (pixbots_build::BodySlot::Torso, h)),
             flat_drag: None,
@@ -1459,6 +1466,22 @@ impl App {
             }
             Some(flat::Hit::GroupBox(_)) => {}
             Some(h @ (flat::Hit::WeaponPattern(..) | flat::Hit::WeaponAim(..) | flat::Hit::WeaponCharge(..) | flat::Hit::GroupCharge(_) | flat::Hit::WeaponGroup(..) | flat::Hit::WeaponTab(_) | flat::Hit::GroupPattern(_) | flat::Hit::GroupAim(_))) => self.weapons_click(h),
+            Some(flat::Hit::WeaponDial(i)) => self.weapons_dial = Some(flat::DialTarget::Weapon(i)),
+            Some(flat::Hit::GroupDial) => self.weapons_dial = Some(flat::DialTarget::Group),
+            Some(flat::Hit::DialDrag) => {
+                self.flat_drag = Some(FlatDrag::Dial);
+                self.dial_apply(Some(true));
+            }
+            Some(flat::Hit::DialAuto) => self.dial_apply(Some(false)),
+            Some(flat::Hit::DialStep(d)) => match (self.weapons_dial, self.flat_weapons.unwrap_or(0)) {
+                (Some(flat::DialTarget::Weapon(i)), _) => self.weapons_click(flat::Hit::WeaponAim(i, d)),
+                (Some(flat::DialTarget::Group), _) => self.weapons_click(flat::Hit::GroupAim(d)),
+                _ => {}
+            },
+            Some(flat::Hit::DialClose) => {
+                self.weapons_dial = None;
+                self.flat_layout = None;
+            }
             Some(flat::Hit::WeaponsClose) => {
                 self.flat_weapons = None;
                 self.flat_layout = None;
@@ -1534,12 +1557,33 @@ impl App {
                     mode: rack.then_some(t.mode),
                     charge: pixbots_build::shots::effective_charge(p, t),
                     charge_steps: pixbots_build::shots::charge_options(p, t).len() > 1,
-                    degrees: pv.map(|v| v.angle_degrees()),
+                    degrees: pv.map(|v| v.angle_degrees()).or(t.heading.map(|h| ((h as i32 * 15 + 180).rem_euclid(360)) - 180)),
                     groups: t.groups,
                 });
             }
         }
         out
+    }
+
+    /// Point the weapon(s) under the dial: `Some(true)` at the cursor (a press or a drag on the disc), `Some(false)` back to automatic.
+    fn dial_apply(&mut self, at_cursor: Option<bool>) {
+        let (Some(t), Some(g)) = (self.weapons_dial, self.gl.as_ref()) else { return };
+        let heading = if at_cursor == Some(true) {
+            let Some(center) = self.flat_layout.as_ref().and_then(|l| l.flat.weapons.as_ref()).and_then(|w| w.dial.as_ref()).map(|d| d.center) else { return };
+            let at = [g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]];
+            Some(flat::dial_heading(center, at))
+        } else {
+            None
+        };
+        let tab = self.flat_weapons.unwrap_or(0);
+        let Some(s) = self.session.as_mut() else { return };
+        let idxs = match t {
+            flat::DialTarget::Weapon(i) => vec![i],
+            flat::DialTarget::Group => garage::group_members(s, tab),
+        };
+        if garage::set_headings(s, &idxs, heading) > 0 {
+            self.refresh_player_build();
+        }
     }
 
     /// A click on the weapons screen. `hit` is one of its own variants.
@@ -1583,7 +1627,7 @@ impl App {
             _ => None,
         };
         match (drag, over) {
-            (FlatDrag::Weapon(_), _) => {}
+            (FlatDrag::Weapon(_) | FlatDrag::Dial, _) => {}
             (FlatDrag::Row(_), Some(t)) => {
                 if let Some(s) = self.session.as_mut() {
                     s.apply(garage::GarageAction::Place, Some(t), self.world.haul_mut());
@@ -2531,6 +2575,7 @@ impl App {
                 Some(FlatDrag::Row(_)) => s.selected(self.world.haul()).map(|t| t.tile_type.to_uppercase()),
                 Some(FlatDrag::Hex(t)) => s.tile_at(t).map(|t| t.tile_type.to_uppercase()),
                 Some(FlatDrag::Weapon(i)) => weapon_list.get(i).map(|w| w.0.clone()),
+                Some(FlatDrag::Dial) => None,
                 None => None,
             };
             let parts = self.flat_parts.as_ref().map(|lib| {
@@ -2541,9 +2586,21 @@ impl App {
                 (title, rows, note)
             });
             let groups = if self.flat_groups { Some(weapon_list.clone()) } else { None };
-            let weapons = self.flat_weapons.map(|tab| flat::WeaponsUi { rows: Self::weapon_infos(s), tab });
+            let weapons = self.flat_weapons.map(|tab| {
+                let dial = self.weapons_dial.and_then(|t| {
+                    let (idxs, title) = match t {
+                        flat::DialTarget::Weapon(i) => (vec![i], weapon_list.get(i).map(|w| w.0.clone()).unwrap_or_default()),
+                        flat::DialTarget::Group => (garage::group_members(s, tab), format!("GROUP {tab}")),
+                    };
+                    garage::dial_ui(s, &idxs, title)
+                });
+                flat::WeaponsUi { rows: Self::weapon_infos(s), tab, dial }
+            });
             let ui = flat::Ui { popup: self.flat_popup, drag, codex: self.flat_codex, parts, groups, weapons };
             self.flat_layout = Some(flat::build(s, self.world.haul(), size, cursor, &start, &ui));
+        }
+        if self.flat_drag == Some(FlatDrag::Dial) {
+            self.dial_apply(Some(true)); // the heading follows the cursor while the button is held
         }
         // Garage inspector: with the plates laid flat, whatever the crosshair is over is raised and described.
         self.roll_pick = None;
@@ -3075,6 +3132,8 @@ enum FlatDrag {
     Hex(garage::Target),
     /// A weapon of the fire groups panel (an index into its list).
     Weapon(usize),
+    /// The aim dial's disc: the heading follows the cursor while the button is down.
+    Dial,
 }
 
 fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {

@@ -89,10 +89,49 @@ pub struct WeaponsUi {
     pub rows: Vec<WeaponInfo>,
     /// 0 shows every weapon; 1 to 6 shows one fire group, and its group controls.
     pub tab: u8,
+    /// The aim dial, when open.
+    pub dial: Option<DialUi>,
+}
+
+/// What the aim dial acts on: one weapon (its index in the weapons list) or every weapon of the selected group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialTarget {
+    Weapon(usize),
+    Group,
+}
+
+/// The aim dial: where the barrel points now (degrees clockwise from straight ahead, 0 to 359), whether that is the old automatic aim, and where each
+/// shot of the pattern goes relative to the barrel (radians, from `FirePattern::offset`).
+#[derive(Clone, Debug, Default)]
+pub struct DialUi {
+    pub title: String,
+    pub degrees: u16,
+    pub auto: bool,
+    pub offsets: Vec<f32>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DialView {
+    pub panel: [f32; 4],
+    pub center: [f32; 2],
+    pub radius: f32,
+    pub title: String,
+    pub readout: String,
+    /// One line per projectile, from the centre to the rim, and which is the central one.
+    pub lines: Vec<([f32; 2], [f32; 2])>,
+    pub centre_line: usize,
+    pub buttons: Vec<FlatBtn>,
+}
+
+/// The heading (a 15 degree step, 0 to 23, clockwise from straight ahead = up the screen) that points from `center` at the cursor `p`.
+pub fn dial_heading(center: [f32; 2], p: [f32; 2]) -> u8 {
+    let deg = (p[0] - center[0]).atan2(center[1] - p[1]).to_degrees().rem_euclid(360.0);
+    ((deg / 15.0).round() as i32).rem_euclid(24) as u8
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct WeaponsView {
+    pub dial: Option<DialView>,
     pub tabs: Vec<FlatBtn>,
     /// Buttons that act on the whole selected group.
     pub group_ctl: Vec<FlatBtn>,
@@ -194,13 +233,21 @@ pub enum Hit {
     /// The weapons screen: a weapon's pattern or aim stepped (weapon index, -1 or +1), a fire group chip toggled (weapon, group).
     WeaponPattern(usize, i8),
     WeaponAim(usize, i8),
+    /// The aim value was clicked: open the dial for this weapon.
+    WeaponDial(usize),
     WeaponCharge(usize, i8),
     WeaponGroup(usize, u8),
     /// A tab: 0 all weapons, 1 to 6 a fire group. The group's own buttons step its members' pattern or aim together.
     WeaponTab(u8),
     GroupPattern(i8),
     GroupAim(i8),
+    GroupDial,
     GroupCharge(i8),
+    /// The dial: press or drag anywhere on its panel to aim, AUTO restores the entry face's aim, a step turns 15 degrees, any other click closes it.
+    DialDrag,
+    DialAuto,
+    DialStep(i8),
+    DialClose,
     WeaponsClose,
 }
 
@@ -539,8 +586,8 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         // a group's own controls: they move every weapon in it together
         if w.tab > 0 {
             let y = ry + 104.0;
-            for (k, (label, hit)) in [("MODE/PATTERN <", Hit::GroupPattern(-1)), ("MODE/PATTERN >", Hit::GroupPattern(1)), ("AIM <", Hit::GroupAim(-1)), ("AIM >", Hit::GroupAim(1)), ("CHARGE <", Hit::GroupCharge(-1)), ("CHARGE >", Hit::GroupCharge(1))].into_iter().enumerate() {
-                let rect = [rx + 20.0 + k as f32 * 112.0 + (k / 2) as f32 * 16.0, y, 104.0, 24.0];
+            for (k, (label, hit)) in [("MODE/PATTERN <", Hit::GroupPattern(-1)), ("MODE/PATTERN >", Hit::GroupPattern(1)), ("AIM <", Hit::GroupAim(-1)), ("AIM >", Hit::GroupAim(1)), ("AIM DIAL", Hit::GroupDial), ("CHARGE <", Hit::GroupCharge(-1)), ("CHARGE >", Hit::GroupCharge(1))].into_iter().enumerate() {
+                let rect = [rx + 20.0 + k as f32 * 108.0 + (k / 2) as f32 * 10.0, y, 100.0, 24.0];
                 view.group_ctl.push(FlatBtn { label: label.to_string(), rect, on: false, hover: inside(rect, cursor) });
                 hits.push(Area { rect, hit, round: false });
             }
@@ -571,10 +618,9 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
             add(&mut x, &mut row, &mut hits, name, 100.0, None, false);
             add(&mut x, &mut row, &mut hits, ">".into(), 22.0, can.then_some(Hit::WeaponPattern(i, 1)), false);
             x += 10.0;
-            let aimable = r.degrees.is_some();
-            add(&mut x, &mut row, &mut hits, "<".into(), 22.0, aimable.then_some(Hit::WeaponAim(i, -1)), false);
-            add(&mut x, &mut row, &mut hits, r.degrees.map_or("NO ENERGY".to_string(), aim_text), 110.0, None, false);
-            add(&mut x, &mut row, &mut hits, ">".into(), 22.0, aimable.then_some(Hit::WeaponAim(i, 1)), false);
+            add(&mut x, &mut row, &mut hits, "<".into(), 22.0, Some(Hit::WeaponAim(i, -1)), false);
+            add(&mut x, &mut row, &mut hits, r.degrees.map_or("AUTO".to_string(), aim_text), 110.0, Some(Hit::WeaponDial(i)), false);
+            add(&mut x, &mut row, &mut hits, ">".into(), 22.0, Some(Hit::WeaponAim(i, 1)), false);
             x += 10.0;
             add(&mut x, &mut row, &mut hits, "<".into(), 22.0, r.charge_steps.then_some(Hit::WeaponCharge(i, -1)), false);
             add(&mut x, &mut row, &mut hits, format!("X{}", r.charge), 40.0, None, r.charge > 1);
@@ -586,6 +632,31 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
             view.rows.push(row);
         }
         view.note = if view.rows.is_empty() { "NO WEAPONS HERE YET".to_string() } else { "PATTERN (MISSILES: SEEKING OR AREA), AIM AND CHARGE STEP BOTH WAYS   AIM IS DEGREES FROM STRAIGHT AHEAD   CHARGE PACKS N TIMES THE DAMAGE INTO A SLOWER VOLLEY   THE NUMBERS ARE FIRE GROUPS".to_string() };
+        if let Some(d) = &w.dial {
+            // a modal panel over the screen: a dial with one line per projectile, the central one following the cursor
+            let (pw, ph) = (340.0, 440.0);
+            let panel = [rx + (rw - pw) * 0.5, ry + 90.0, pw, ph];
+            let center = [panel[0] + pw * 0.5, panel[1] + 210.0];
+            let radius = 125.0;
+            let theta = |deg: f32| deg.to_radians();
+            let mut lines = Vec::new();
+            for o in &d.offsets {
+                let a = theta(d.degrees as f32) + o;
+                lines.push((center, [center[0] + a.sin() * radius * 0.96, center[1] - a.cos() * radius * 0.96]));
+            }
+            let centre_line = d.offsets.iter().position(|o| *o == 0.0).unwrap_or(0);
+            let readout = format!("{}   {} DEG", if d.auto { "AUTO (BY ENERGY ENTRY)".to_string() } else { aim_text(((d.degrees as i32 + 180).rem_euclid(360)) - 180) }, d.degrees);
+            let by = panel[1] + ph - 44.0;
+            let mut buttons = Vec::new();
+            hits.push(Area { rect: [0.0, 0.0, size.0, size.1], hit: Hit::DialClose, round: false });
+            hits.push(Area { rect: panel, hit: Hit::DialDrag, round: false });
+            for (k, (label, hit, on, bw)) in [("AUTO", Hit::DialAuto, d.auto, 70.0), ("- 15", Hit::DialStep(-1), false, 60.0), ("+ 15", Hit::DialStep(1), false, 60.0), ("DONE", Hit::DialClose, false, 70.0)].into_iter().enumerate() {
+                let rect = [panel[0] + 14.0 + k as f32 * 80.0 + if k >= 3 { 20.0 } else { 0.0 }, by, bw, 30.0];
+                buttons.push(FlatBtn { label: label.to_string(), rect, on, hover: inside(rect, cursor) });
+                hits.push(Area { rect, hit, round: false });
+            }
+            view.dial = Some(DialView { panel, center, radius, title: d.title.clone(), readout, lines, centre_line, buttons });
+        }
         flat.weapons = Some(view);
     }
     Layout { flat, hits }
@@ -663,6 +734,41 @@ mod tests {
     }
 
     #[test]
+    fn the_dial_points_the_central_shot_at_the_cursor_in_15_degree_steps() {
+        let c = [500.0, 400.0];
+        assert_eq!(dial_heading(c, [500.0, 300.0]), 0, "straight up is straight ahead");
+        assert_eq!(dial_heading(c, [600.0, 400.0]), 6, "right is 90 degrees");
+        assert_eq!(dial_heading(c, [500.0, 500.0]), 12, "down is behind");
+        assert_eq!(dial_heading(c, [400.0, 400.0]), 18, "left is 270");
+        assert_eq!(dial_heading(c, [500.1, 300.0]), 0, "and it snaps");
+        assert_eq!(dial_heading(c, [499.0, 300.0]), 0, "to the nearest step, wrapping at the top");
+        assert_eq!(dial_heading(c, [570.0, 330.0]), 3, "45 degrees up and right is step 3");
+    }
+
+    #[test]
+    fn an_open_dial_is_modal_has_a_line_per_projectile_and_a_press_anywhere_on_the_panel_drags() {
+        let (s, h) = session();
+        let mut w = weapons(&[1]);
+        w.dial = Some(DialUi { title: "T".into(), degrees: 90, auto: false, offsets: (0..5).map(|n| (n as f32 - 2.0) * 0.1).collect() });
+        let l = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { weapons: Some(w), ..Default::default() });
+        let d = l.flat.weapons.as_ref().unwrap().dial.as_ref().expect("open");
+        assert_eq!(d.lines.len(), 5, "a shotgun shows its five lines");
+        assert_eq!(d.centre_line, 2);
+        // the central line points right (90 degrees) from the centre
+        let (a, b) = d.lines[2];
+        assert!(b[0] > a[0] + 100.0 && (b[1] - a[1]).abs() < 1.0, "{a:?} {b:?}");
+        // inside and outside the circle, on the panel, a press drags; the weapons row behind is out of reach; outside the panel closes
+        assert_eq!(l.at([d.center[0] + d.radius + 8.0, d.center[1]]), Some(Hit::DialDrag));
+        assert_eq!(l.at(d.center), Some(Hit::DialDrag));
+        assert_eq!(l.at([2.0, 2.0]), Some(Hit::DialClose));
+        let mid = |b: &FlatBtn| [b.rect[0] + b.rect[2] * 0.5, b.rect[1] + b.rect[3] * 0.5];
+        assert_eq!(l.at(mid(&d.buttons[0])), Some(Hit::DialAuto));
+        assert_eq!(l.at(mid(&d.buttons[2])), Some(Hit::DialStep(1)));
+        // the panel and its buttons sit inside the window
+        assert!(d.panel[1] + d.panel[3] < 699.0);
+    }
+
+    #[test]
     fn aim_is_told_in_words_from_straight_ahead() {
         assert_eq!(aim_text(0), "AHEAD");
         assert_eq!(aim_text(35), "RIGHT 35 DEG");
@@ -674,6 +780,7 @@ mod tests {
         WeaponsUi {
             rows: groups.iter().enumerate().map(|(i, g)| WeaponInfo { label: format!("W{i}"), info: String::new(), pattern: if i == 1 { None } else { Some(0) }, degrees: Some(0), groups: *g, charge: 1, charge_steps: i == 0, ..Default::default() }).collect(),
             tab: 0,
+            dial: None,
         }
     }
 
@@ -700,7 +807,7 @@ mod tests {
         // a weapon that cannot change its pattern (a missile rack) has no pattern buttons
         assert_eq!(l.at(mid(&v.rows[1].btns[0])), Some(Hit::WeaponsClose));
         // a charge that cannot change (a mount with no Accumulator) has no buttons, and a rack shows its mode where the pattern goes
-        let l2 = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { weapons: Some(WeaponsUi { rows: vec![WeaponInfo { label: "R".into(), mode: Some(1), charge: 4, charge_steps: true, degrees: Some(60), groups: 1, ..Default::default() }, WeaponInfo { label: "M".into(), pattern: Some(0), charge: 1, groups: 1, ..Default::default() }], tab: 0 }), ..Default::default() });
+        let l2 = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { weapons: Some(WeaponsUi { rows: vec![WeaponInfo { label: "R".into(), mode: Some(1), charge: 4, charge_steps: true, degrees: Some(60), groups: 1, ..Default::default() }, WeaponInfo { label: "M".into(), pattern: Some(0), charge: 1, groups: 1, ..Default::default() }], tab: 0, dial: None }), ..Default::default() });
         let v2 = l2.flat.weapons.as_ref().unwrap();
         assert_eq!(v2.rows[0].btns[1].label, "AREA");
         assert_eq!(v2.rows[0].btns[7].label, "X4");
@@ -719,7 +826,7 @@ mod tests {
         let v = l.flat.weapons.as_ref().unwrap();
         assert_eq!(v.rows.len(), 1, "only the weapon in group 2");
         assert_eq!(v.rows[0].label, "W2");
-        assert_eq!(v.group_ctl.len(), 6, "mode/pattern, aim and charge, each both ways");
+        assert_eq!(v.group_ctl.len(), 7, "mode/pattern, aim and charge each both ways, and the group dial");
         let b = &v.group_ctl[1];
         assert_eq!(l.at([b.rect[0] + 3.0, b.rect[1] + 3.0]), Some(Hit::GroupPattern(1)));
         // the row's buttons keep the weapon's index in the whole list, not its place on screen

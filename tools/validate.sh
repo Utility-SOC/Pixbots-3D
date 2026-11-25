@@ -251,6 +251,8 @@ n=$(cargo test --release -p pixbots_app weapons 2>&1 | grep -oE "[0-9]+ passed" 
 r=$(timeout 90 target/release/pixbots --garage --weapons --garage-script "pattern larm -4 0; aim larm -4 0" --shot /tmp/validate_shots/weapons.ppm --warmup 30 --seconds 3 --mute 2>&1)
 r2=$(timeout 90 target/release/pixbots --garage --garage-script "pattern larm -4 0; aim larm -4 0" --shot /tmp/validate_shots/weapons_off.ppm --warmup 30 --seconds 3 --mute 2>&1)
 if echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ! cmp -s /tmp/validate_shots/weapons.ppm /tmp/validate_shots/weapons_off.ppm; then ok "the weapons screen renders and differs from the plain garage"; else bad "weapons screen render"; fi
+r=$(timeout 90 target/release/pixbots --build mythic --garage --weapons --dial 1 --shot /tmp/validate_shots/dial.ppm --warmup 30 --seconds 3 --mute 2>&1)
+echo "$r" | grep "\\[shot\\]" | tail -1 | grep -q "err=0" && ! cmp -s /tmp/validate_shots/dial.ppm /tmp/validate_shots/racks.ppm && ok "the aim dial renders" || bad "aim dial render"
 step "16 missile racks (seeking or area, overcharge)"
 n=$(cargo test --release -p pixbots_build -p pixbots_sim -p pixbots_app rack 2>&1 | grep -oE "[0-9]+ passed" | awk '{s+=$1} END{print s+0}')
 m=$(cargo test --release -p pixbots_sim seeking 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)

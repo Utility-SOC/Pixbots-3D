@@ -66,6 +66,9 @@ fn component(p: &Part) -> Value {
                     if t.aim > 0 {
                         o.insert("mythic_aim_direction".into(), json!(t.aim));
                     }
+                    if let Some(h) = t.heading {
+                        o.insert("mount_heading".into(), json!(h));
+                    }
                     if t.mode != 0 {
                         o.insert("rack_mode".into(), json!(t.mode));
                     }
