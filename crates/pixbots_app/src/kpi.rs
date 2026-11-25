@@ -47,8 +47,33 @@ pub fn summary_json(name: &str, difficulty: &str, waves: &[WaveKpi]) -> String {
     )
 }
 
+/// The reference power a starter bot makes (damage per second of its mounts, body health): the 1.0 enemy power scaling is measured against.
+pub fn starter_reference() -> Option<(f32, f32)> {
+    let b = pixbots_build::load_build("config/builds/starter.json").ok()?;
+    let chassis = pixbots_build::Chassis::standard();
+    let flow = pixbots_build::simulate_build(&b);
+    let dps: f32 = pixbots_build::shots::mount_specs(&b, &chassis, &flow).iter().map(|m| m.damage / m.interval.max(0.01)).sum();
+    let ehp: f32 = pixbots_build::body_spec(&b, &chassis).cubes.iter().map(|c| c.hp).sum();
+    Some((dps, ehp))
+}
+
+/// P2.3's difficulty factor: Easy 0.4, Medium 0.7, Hard 1.0, the top tier 1.3 (the spicy tiers sit between).
+pub fn power_factor(d: Difficulty) -> f32 {
+    match d {
+        Difficulty::Easy => 0.4,
+        Difficulty::Medium | Difficulty::SpicyMedium => 0.7,
+        Difficulty::Hard | Difficulty::SpicyHard => 1.0,
+        _ => 1.3,
+    }
+}
+
+pub fn power_scaling(d: Difficulty) -> Option<pixbots_sim::PowerScaling> {
+    let (ref_dps, ref_ehp) = starter_reference()?;
+    Some(pixbots_sim::PowerScaling { factor: power_factor(d), ref_dps, ref_ehp })
+}
+
 /// Fly `build` through `waves` waves with the AI at the controls. A wave that has not ended in `limit_s` seconds counts as timed out and the bench goes on.
-pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32) -> Vec<WaveKpi> {
+pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, power: bool) -> Vec<WaveKpi> {
     let chassis = pixbots_build::Chassis::standard();
     let mut w = World::new(7, 1);
     w.enable_game_systems(pixbots_sim::GameSystems { zones: true, continuous: false });
@@ -58,6 +83,9 @@ pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves:
     w.set_difficulty(difficulty, 1.0);
     w.set_templates(roster.templates.clone());
     w.set_wave_curve(true);
+    if power {
+        w.set_power_scaling(power_scaling(difficulty));
+    }
     let mass = pixbots_build::bot_mass(build, &chassis) as f32;
     let torso = build.part(pixbots_build::BodySlot::Torso);
     let cap = pixbots3d_core::torso_capacity(torso.map_or(1, |t| t.hexes.len()), torso.map_or(0, |t| t.rarity));
@@ -161,9 +189,17 @@ mod tests {
         if roster.templates.is_empty() {
             return;
         }
-        let a = run(&b, &roster, 2, Difficulty::Medium, 40.0);
-        let c = run(&b, &roster, 2, Difficulty::Medium, 40.0);
+        let a = run(&b, &roster, 2, Difficulty::Medium, 40.0, false);
+        let c = run(&b, &roster, 2, Difficulty::Medium, 40.0, false);
         assert_eq!(a, c, "the same bench twice");
         assert!(!a.is_empty() && a[0].seconds > 0.0 && a[0].enemies >= 1);
+    }
+
+    #[test]
+    fn the_power_factors_and_the_starter_reference_are_sane() {
+        assert!(power_factor(Difficulty::Easy) < power_factor(Difficulty::Medium) && power_factor(Difficulty::Medium) < power_factor(Difficulty::Hard));
+        if let Some((dps, ehp)) = starter_reference() {
+            assert!(dps > 50.0 && ehp > 100.0, "{dps} {ehp}");
+        }
     }
 }
