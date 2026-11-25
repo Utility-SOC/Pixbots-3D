@@ -988,8 +988,30 @@ impl Hud {
                     t.text(c[0] - Batch::text_width(label, size) * 0.5, c[1] - size * 0.5, size, label, 1.0);
                     self.flush(gl, &t, if *on { [0.05, 0.05, 0.08, 1.0] } else { [0.9, 0.93, 1.0, 0.95] });
                 }
-                for b in &po.buttons {
-                    button(self, b, 11.0);
+                // a button in an element's colour: its edge and text (the element button and the picker)
+                let tinted = |this: &Self, b: &crate::flat::FlatBtn, size: f32, col: [f32; 3]| {
+                    let [x, y, bw, bh] = b.rect;
+                    let mut back = Batch::new(w, h);
+                    back.rect(x, y, bw, bh);
+                    this.flush(gl, &back, if b.on { [col[0] * 0.35, col[1] * 0.35, col[2] * 0.35, 0.97] } else if b.hover { [0.22, 0.28, 0.42, 0.95] } else { [0.10, 0.13, 0.22, 0.95] });
+                    let mut edge = Batch::new(w, h);
+                    edge.line(x, y, x + bw, y, 1.5);
+                    edge.line(x, y + bh, x + bw, y + bh, 1.5);
+                    edge.line(x, y, x, y + bh, 1.5);
+                    edge.line(x + bw, y, x + bw, y + bh, 1.5);
+                    this.flush(gl, &edge, [col[0], col[1], col[2], if b.on || b.hover { 1.0 } else { 0.8 }]);
+                    let mut t = Batch::new(w, h);
+                    t.text(x + (bw - Batch::text_width(&b.label, size)) * 0.5, y + (bh - size) * 0.5, size, &b.label, 1.0);
+                    this.flush(gl, &t, [col[0].max(0.45), col[1].max(0.45), col[2].max(0.45), 1.0]);
+                };
+                for (i, b) in po.buttons.iter().enumerate() {
+                    match po.element {
+                        Some((k, e)) if k == i => tinted(self, b, 11.0, crate::garage::element_rgb(Some(e))),
+                        _ => button(self, b, 11.0),
+                    }
+                }
+                for (b, e) in &po.picker {
+                    tinted(self, b, 11.0, crate::garage::element_rgb(Some(*e)));
                 }
             }
             if fl.codex {
@@ -1175,18 +1197,21 @@ impl Hud {
         }
         if let Some(p) = &f.garage_panel {
             let (pw, px, py) = (340.0, w - 24.0 - 340.0, 70.0);
-            let shown = 12usize;
+            let shown = crate::flat::rows_shown(h);
             let sel = p.rows.iter().position(|r| r.2).unwrap_or(0);
             let first = sel.saturating_sub(shown - 1).min(p.rows.len().saturating_sub(shown));
-            let rows: Vec<&(String, u8, bool)> = p.rows.iter().skip(first).take(shown).collect();
+            let rows: Vec<&(String, u8, bool, Option<u8>)> = p.rows.iter().skip(first).take(shown).collect();
+            let last = first + rows.len();
+            let bottom = h - 14.0; // nothing is drawn below this: the lines that do not fit are dropped, the key hints first
             let shots_h = if p.shots.is_empty() { 0.0 } else { 8.0 + p.shots.len() as f32 * 17.0 };
-            let ph = 18.0 + 22.0 + rows.len().max(1) as f32 * 19.0 + 12.0 + p.summary.len() as f32 * 17.0 + shots_h + 12.0 + p.hints.len() as f32 * 15.0 + 12.0 + 22.0;
+            let ph = (18.0 + 22.0 + rows.len().max(1) as f32 * 19.0 + 12.0 + p.summary.len() as f32 * 17.0 + shots_h + 12.0 + p.hints.len() as f32 * 15.0 + 12.0 + 22.0).min(bottom - py + 8.0);
             let mut panel = Batch::new(w, h);
             panel.rect(px, py, pw, ph);
             self.flush(gl, &panel, [0.05, 0.07, 0.14, 0.88]);
             let mut y = py + 12.0;
             let mut head = Batch::new(w, h);
-            head.text(px + 14.0, y, 14.0, &format!("HAUL {}", p.rows.len()), 1.0);
+            let range = if p.rows.len() > rows.len() { format!("   {}-{} OF {}", first + 1, last, p.rows.len()) } else { String::new() };
+            head.text(px + 14.0, y, 14.0, &format!("HAUL {}{}", p.rows.len(), range), 1.0);
             self.flush(gl, &head, with(acc, 0.98));
             y += 26.0;
             if rows.is_empty() {
@@ -1195,11 +1220,18 @@ impl Hud {
                 self.flush(gl, &b, [0.7, 0.75, 0.85, 0.8]);
                 y += 19.0;
             }
-            for (label, rarity, selected) in rows {
+            for (label, rarity, selected, syn) in rows {
                 let c = rarity_rgb(*rarity);
                 let mut chip = Batch::new(w, h);
                 chip.rect(px + 12.0, y - 1.0, 6.0, 15.0);
                 self.flush(gl, &chip, [c[0], c[1], c[2], 0.95]);
+                if syn.is_some() {
+                    // the element's own colour, a second chip at the right of the row
+                    let e = crate::garage::element_rgb(*syn);
+                    let mut ec = Batch::new(w, h);
+                    ec.rect(px + pw - 22.0, y - 1.0, 8.0, 15.0);
+                    self.flush(gl, &ec, [e[0], e[1], e[2], 0.95]);
+                }
                 let mut b = Batch::new(w, h);
                 b.text(px + 26.0, y, if *selected { 13.0 } else { 11.0 }, label, 1.0);
                 self.flush(gl, &b, if *selected { with(acc, 0.98) } else { [0.82, 0.88, 0.95, 0.88] });
@@ -1207,6 +1239,9 @@ impl Hud {
             }
             y += 12.0;
             for line in &p.summary {
+                if y > bottom - 14.0 {
+                    break;
+                }
                 let mut b = Batch::new(w, h);
                 b.text(px + 14.0, y, 11.0, line, 1.0);
                 self.flush(gl, &b, if line.starts_with('!') { [1.0, 0.45, 0.4, 0.95] } else { [0.85, 0.92, 1.0, 0.92] });
@@ -1215,6 +1250,9 @@ impl Hud {
             if !p.shots.is_empty() {
                 y += 8.0;
                 for line in &p.shots {
+                    if y > bottom - 14.0 {
+                        break;
+                    }
                     let mut b = Batch::new(w, h);
                     b.text(px + 14.0, y, 11.0, line, 1.0);
                     self.flush(gl, &b, [1.0, 0.82, 0.45, 0.95]);
@@ -1223,6 +1261,9 @@ impl Hud {
             }
             y += 12.0;
             for line in &p.hints {
+                if y > bottom - 12.0 {
+                    break;
+                }
                 let mut b = Batch::new(w, h);
                 b.text(px + 14.0, y, 9.0, line, 1.0);
                 self.flush(gl, &b, with(sec, 0.6));
