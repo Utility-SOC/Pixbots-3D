@@ -1335,6 +1335,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pixbots_tools"
+version = "0.0.1"
+dependencies = [
+ "pixbots_build",
+ "serde_json",
+]
+
+[[package]]
 name = "pixbots_tournament"
 version = "0.0.1"
 
