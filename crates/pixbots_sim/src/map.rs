@@ -47,8 +47,14 @@ impl TableRect {
 
     /// The nearest point on the rectangle (itself, if inside).
     fn nearest(&self, x: f32, z: f32) -> [f32; 2] {
+        self.nearest_inset(x, z, 0.0)
+    }
+
+    /// The nearest point on the rectangle shrunk by `inset` metres on every side.
+    fn nearest_inset(&self, x: f32, z: f32, inset: f32) -> [f32; 2] {
         let l = self.to_local(x, z);
-        self.to_world(l[0].clamp(-self.half[0], self.half[0]), l[1].clamp(-self.half[1], self.half[1]))
+        let (hx, hz) = ((self.half[0] - inset).max(0.0), (self.half[1] - inset).max(0.0));
+        self.to_world(l[0].clamp(-hx, hx), l[1].clamp(-hz, hz))
     }
 
     pub fn area(&self) -> f32 {
@@ -96,6 +102,29 @@ impl MapLayout {
 
     pub fn contains(&self, x: f32, z: f32) -> bool {
         self.rects.iter().any(|r| r.contains(x, z, 0.0))
+    }
+
+    /// Keep a point on the map and `inset` metres away from every table edge it can be near (a bot's body reaches that far from its centre, so a bot clamped to the
+    /// bare edge would have half its body in the wall, where every shot to or from it is stopped by the wall). Unchanged if it is already that far inside;
+    /// a point outside, or in the margin, is moved to the nearest point `inset` inside the nearest table. With `inset` 0 this is `clamp`.
+    pub fn clamp_inset(&self, x: f32, z: f32, inset: f32) -> [f32; 2] {
+        if inset <= 0.0 {
+            return self.clamp(x, z);
+        }
+        if self.rects.iter().any(|r| r.contains(x, z, inset)) {
+            return [x, z];
+        }
+        let mut best = [x, z];
+        let mut best_d = f32::INFINITY;
+        for r in &self.rects {
+            let p = r.nearest_inset(x, z, inset);
+            let d = (p[0] - x).powi(2) + (p[1] - z).powi(2);
+            if d < best_d {
+                best_d = d;
+                best = p;
+            }
+        }
+        best
     }
 
     /// Keep a point on the map: unchanged if it is on a table, else the nearest point of the nearest table (so a bot slides along edges).
