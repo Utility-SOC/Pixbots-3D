@@ -34,6 +34,8 @@ pub mod world;
 pub mod zones;
 
 pub use ai::AiParams;
+/// Metres (at scale 1) a bot's centre is kept from a table edge in the game: about its half width, so its whole body is on the table.
+pub const EDGE_MARGIN: f32 = 14.0;
 pub use game::{curve_enemies, curve_floor, enemies_in_wave, Difficulty, TableRule, Director, EnemyTemplate, GameView, Phase, MAX_ENEMIES};
 pub use body::{ArmRig, LegRig, Body, BodySpec, Cell, CubeSpec, Damage, Muzzle, GROUP_LEGS, GROUP_TORSO};
 pub use command::PlayerCommand;
