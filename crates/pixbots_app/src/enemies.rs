@@ -62,6 +62,23 @@ pub fn template(name: &str, design: &Build, rarity_bonus: u8, packets: bool, wav
     (b, t)
 }
 
+/// A boss of `wave` (P3.2): the generated design at the wave's size, its armour and guns multiplied, standing as tall as `boss_scale` says, never dropping its components.
+pub fn boss_template(wave: u32, seed: u32, packets: bool) -> Option<(Build, EnemyTemplate)> {
+    let b = pixbots_build::enemydesign::boss_for(wave, seed)?;
+    let (b, mut t) = finish("warden", b, packets);
+    let hp = pixbots_build::enemydesign::boss_hp(wave);
+    for c in t.spec.cubes.iter_mut() {
+        c.hp *= hp;
+    }
+    for m in t.mounts.iter_mut() {
+        m.damage *= 1.0 + wave as f32 / 50.0;
+    }
+    t.boss = true;
+    t.scale = pixbots_build::enemydesign::boss_scale(wave);
+    t.kit.truncate(12); // a boss's own huge components never drop (the user): it sheds a part of ordinary size and a few tiles, as bosses do
+    Some((b, t))
+}
+
 /// Assassins carry a Cloak Generator from wave 8 (the user, 2026-11-25: enemies need true stealth): they close in unseen and show themselves to strike.
 pub fn cloaks(role: &str, wave: u32) -> bool {
     role == "assassin" && wave >= 8
@@ -88,6 +105,7 @@ pub fn finish(name: &str, b: Build, packets: bool) -> (Build, EnemyTemplate) {
         mounts,
         boss: false,
         cloak: false,
+        scale: 1.0,
     };
     (b, t)
 }
