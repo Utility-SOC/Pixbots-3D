@@ -1458,7 +1458,7 @@ impl App {
                 self.flat_layout = None;
             }
             Some(flat::Hit::GroupBox(_)) => {}
-            Some(h @ (flat::Hit::WeaponPattern(..) | flat::Hit::WeaponAim(..) | flat::Hit::WeaponGroup(..) | flat::Hit::WeaponTab(_) | flat::Hit::GroupPattern(_) | flat::Hit::GroupAim(_))) => self.weapons_click(h),
+            Some(h @ (flat::Hit::WeaponPattern(..) | flat::Hit::WeaponAim(..) | flat::Hit::WeaponCharge(..) | flat::Hit::GroupCharge(_) | flat::Hit::WeaponGroup(..) | flat::Hit::WeaponTab(_) | flat::Hit::GroupPattern(_) | flat::Hit::GroupAim(_))) => self.weapons_click(h),
             Some(flat::Hit::WeaponsClose) => {
                 self.flat_weapons = None;
                 self.flat_layout = None;
@@ -1531,6 +1531,9 @@ impl App {
                     label: format!("{} {} {}", flat::slot_label(p.slot), if rack { "MISSILES" } else { "MOUNT" }, n),
                     info: pv.map_or("NO ENERGY: IT DOES NOT FIRE".to_string(), |v| format!("{:.0} DMG  {:.1} PER S", v.damage, v.rate)),
                     pattern: (!rack).then_some(t.pattern),
+                    mode: rack.then_some(t.mode),
+                    charge: pixbots_build::shots::effective_charge(p, t),
+                    charge_steps: pixbots_build::shots::charge_options(p, t).len() > 1,
                     degrees: pv.map(|v| v.angle_degrees()),
                     groups: t.groups,
                 });

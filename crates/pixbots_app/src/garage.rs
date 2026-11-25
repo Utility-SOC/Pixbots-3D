@@ -550,6 +550,10 @@ impl Session {
                     self.editor.group_part_like(slot, h).map(|n| format!("{} other mount{} moved into the same fire groups", n, if n == 1 { "" } else { "s" }))
                 } else if a == GarageAction::Charge {
                     self.editor.cycle_charge(slot, h).map(|c| if c == 1 { "charge off: it fires every volley".to_string() } else { format!("charge {c}x: it banks {c} volleys and fires one blast") })
+                } else if a == GarageAction::Pattern && self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|t| t.coord == h)).is_some_and(|t| t.tile_type == "Missile Rack") {
+                    // on a missile rack the same key flips its warhead
+                    let now = self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|t| t.coord == h)).map_or(0, |t| t.mode);
+                    self.editor.set_mode(slot, h, 1 - now.min(1)).map(|m| if m == 0 { "missile rack: SEEKING, the missiles steer onto the nearest enemy".to_string() } else { "missile rack: AREA, the missiles fly straight and go off in a blast".to_string() })
                 } else if a == GarageAction::Pattern {
                     self.editor.cycle_pattern(slot, h).map(|p| format!("firing pattern: {}", pixbots_sim::FirePattern::from_index(p as usize).name().to_lowercase()))
                 } else {
@@ -870,6 +874,8 @@ impl Session {
         if matches!(tile.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
             if tile.tile_type == "Weapon Mount" {
                 cfg.push(format!("PATTERN {}", pixbots_sim::FirePattern::from_index(tile.pattern as usize).name()));
+            } else {
+                cfg.push(format!("MISSILES {}  N FLIPS IT", if tile.mode == 0 { "SEEKING" } else { "AREA" }));
             }
             match pixbots_build::shots::previews(&self.editor.build, &self.flow).into_iter().find(|p| p.slot == t.0 && p.coord == t.1) {
                 Some(p) => cfg.push(format!("AIM {}", crate::flat::aim_text(p.angle_degrees()))),
@@ -879,6 +885,7 @@ impl Session {
             cfg.push(format!("FIRE GROUPS {}  0 MOVES IT ON  9 SETS THE PART", names.join(" ")));
             cfg.push(match self.editor.build.part(t.0).map(|p| pixbots_build::shots::effective_charge(p, tile)) {
                 Some(c) if c > 1 => format!("CHARGE {c}X"),
+                _ if tile.tile_type == "Missile Rack" => "CHARGE OFF  C PACKS 2X, 4X, 8X OR 16X".to_string(),
                 _ => "CHARGE OFF  C NEEDS AN ACCUMULATOR".to_string(),
             });
         }
@@ -1082,39 +1089,77 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
 /// group buttons act on. Returns a line for the message bar.
 pub fn weapons_edit(s: &mut Session, tab: u8, hit: crate::flat::Hit) -> Option<String> {
     use crate::flat::Hit;
-    // every weapon in the same order the screen lists them: (part, hex, its groups)
-    let weapons: Vec<(BodySlot, HexCoord, u8)> = s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| (p.slot, t.coord, t.groups))).collect();
-    let tile = |s: &Session, i: usize| s.editor.build.part(weapons[i].0).and_then(|p| p.tiles.iter().find(|t| t.coord == weapons[i].1)).map(|t| (t.pattern, t.aim));
+    use pixbots_build::shots::{charge_options, effective_charge};
+    /// What one weapon is set to, read fresh each time.
+    struct W {
+        slot: BodySlot,
+        hex: HexCoord,
+        groups: u8,
+        rack: bool,
+        pattern: u8,
+        mode: u8,
+        aim: u8,
+        charge: u16,
+        options: Vec<u16>,
+    }
+    let read = |s: &Session| -> Vec<W> {
+        s.editor.build.parts.iter().flat_map(|p| {
+            p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| W {
+                slot: p.slot,
+                hex: t.coord,
+                groups: t.groups,
+                rack: t.tile_type == "Missile Rack",
+                pattern: t.pattern,
+                mode: t.mode,
+                aim: t.aim,
+                charge: effective_charge(p, t),
+                options: charge_options(p, t),
+            })
+        }).collect()
+    };
     let step = |v: u8, d: i8, n: u8| (v as i16 + d as i16).rem_euclid(n as i16) as u8;
     let n_patterns = pixbots_sim::PATTERN_COUNT as u8;
-    let members: Vec<usize> = (0..weapons.len()).filter(|i| tab > 0 && weapons[*i].2 >> (tab - 1) & 1 != 0).collect();
+    // the next charge along a weapon's own ladder, stopping at the ends
+    let next_charge = |w: &W, d: i8| {
+        let at = w.options.iter().position(|c| *c == w.charge).unwrap_or(0) as i32;
+        w.options[(at + d as i32).clamp(0, w.options.len() as i32 - 1) as usize]
+    };
+    let ws = read(s);
+    let members: Vec<usize> = (0..ws.len()).filter(|i| tab > 0 && ws[*i].groups >> (tab - 1) & 1 != 0).collect();
     match hit {
-        Hit::WeaponPattern(i, d) if i < weapons.len() => {
-            let (p, _) = tile(s, i)?;
-            s.editor.set_pattern(weapons[i].0, weapons[i].1, step(p, d, n_patterns)).err().map(|e| e.say().to_string())
+        Hit::WeaponPattern(i, d) if i < ws.len() => {
+            let w = &ws[i];
+            if w.rack { s.editor.set_mode(w.slot, w.hex, step(w.mode, d, 2)) } else { s.editor.set_pattern(w.slot, w.hex, step(w.pattern, d, n_patterns)) }.err().map(|e| e.say().to_string())
         }
-        Hit::WeaponAim(i, d) if i < weapons.len() => {
-            let (_, a) = tile(s, i)?;
-            s.editor.set_aim(weapons[i].0, weapons[i].1, step(a, d, 6)).err().map(|e| e.say().to_string())
+        Hit::WeaponAim(i, d) if i < ws.len() => s.editor.set_aim(ws[i].slot, ws[i].hex, step(ws[i].aim, d, 6)).err().map(|e| e.say().to_string()),
+        Hit::WeaponCharge(i, d) if i < ws.len() => {
+            let w = &ws[i];
+            s.editor.set_charge(w.slot, w.hex, next_charge(w, d)).err().map(|e| e.say().to_string())
         }
-        Hit::WeaponGroup(i, g) if i < weapons.len() => s.editor.toggle_group(weapons[i].0, weapons[i].1, g).err().map(|e| e.say().to_string()),
+        Hit::WeaponGroup(i, g) if i < ws.len() => s.editor.toggle_group(ws[i].slot, ws[i].hex, g).err().map(|e| e.say().to_string()),
         Hit::GroupPattern(d) => {
-            // every mount in the group takes the first one's pattern, one step on, so they end up the same (a missile rack has none: skipped)
-            let first = members.iter().filter(|i| s.editor.build.part(weapons[**i].0).and_then(|p| p.tiles.iter().find(|t| t.coord == weapons[**i].1)).is_some_and(|t| t.tile_type == "Weapon Mount")).filter_map(|i| tile(s, *i)).map(|t| t.0).next()?;
-            let to = step(first, d, n_patterns);
+            // mounts in the group take the first mount's pattern, one step on; racks take the first rack's mode, one step on: each ends up the same
+            let (fm, fr) = (members.iter().find(|i| !ws[**i].rack), members.iter().find(|i| ws[**i].rack));
+            let (pat, mode) = (fm.map(|i| step(ws[*i].pattern, d, n_patterns)), fr.map(|i| step(ws[*i].mode, d, 2)));
             for i in &members {
-                let _ = s.editor.set_pattern(weapons[*i].0, weapons[*i].1, to);
+                let w = &ws[*i];
+                let _ = if w.rack { mode.map(|m| s.editor.set_mode(w.slot, w.hex, m)) } else { pat.map(|p| s.editor.set_pattern(w.slot, w.hex, p)) };
             }
-            Some(format!("group {tab}: {}", pixbots_sim::FirePattern::from_index(to as usize).name().to_lowercase()))
+            Some(format!("group {tab}: {}", [pat.map(|p| pixbots_sim::FirePattern::from_index(p as usize).name().to_lowercase()), mode.map(|m| if m == 0 { "seeking".to_string() } else { "area".to_string() })].into_iter().flatten().collect::<Vec<_>>().join(", ")))
         }
         Hit::GroupAim(d) => {
             // each member turns by the same step, so a fan set up weapon by weapon stays a fan
             for i in &members {
-                if let Some((_, a)) = tile(s, *i) {
-                    let _ = s.editor.set_aim(weapons[*i].0, weapons[*i].1, step(a, d, 6));
-                }
+                let _ = s.editor.set_aim(ws[*i].slot, ws[*i].hex, step(ws[*i].aim, d, 6));
             }
             Some(format!("group {tab}: turned 60 degrees {}", if d > 0 { "right" } else { "left" }))
+        }
+        Hit::GroupCharge(d) => {
+            // each member moves one step along its own ladder (a mount that cannot charge stays at 1)
+            for i in &members {
+                let _ = s.editor.set_charge(ws[*i].slot, ws[*i].hex, next_charge(&ws[*i], d));
+            }
+            Some(format!("group {tab}: charge {} one step", if d > 0 { "up" } else { "down" }))
         }
         _ => None,
     }
@@ -1144,6 +1189,63 @@ mod tests {
 
     fn mounts(s: &Session) -> Vec<(u8, u8, u8)> {
         s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| t.tile_type == "Weapon Mount").map(|t| (t.pattern, t.aim, t.groups))).collect()
+    }
+
+    fn rack_session() -> Session {
+        let mut b = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        // turn the right arm's mount into a rack (group 1) and keep the left arm's mount as a mount in group 2
+        for p in b.parts.iter_mut() {
+            for t in p.tiles.iter_mut().filter(|t| t.tile_type == "Weapon Mount") {
+                if p.slot == BodySlot::RightArm {
+                    t.tile_type = "Missile Rack".to_string();
+                    t.groups = 1;
+                } else {
+                    t.groups = 2;
+                }
+                t.rarity = 1;
+            }
+        }
+        Session::new(b)
+    }
+
+    fn racks(s: &Session) -> Vec<(u8, u16)> {
+        s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| t.tile_type == "Missile Rack").map(|t| (t.mode, t.charge))).collect()
+    }
+
+    #[test]
+    fn the_weapons_screen_flips_a_racks_warhead_and_steps_its_charge_without_an_accumulator() {
+        use crate::flat::Hit;
+        let mut s = rack_session();
+        // weapon order: the arms in part order; find the rack's index
+        let idx = s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack"))).position(|t| t.tile_type == "Missile Rack").unwrap();
+        assert_eq!(racks(&s), vec![(0, 1)], "a new rack seeks and is not charged");
+        assert_eq!(weapons_edit(&mut s, 0, Hit::WeaponPattern(idx, 1)), None);
+        assert_eq!(racks(&s)[0].0, 1, "now AREA");
+        weapons_edit(&mut s, 0, Hit::WeaponPattern(idx, 1));
+        assert_eq!(racks(&s)[0].0, 0, "and back to SEEKING");
+        for want in [2u16, 4, 8, 16, 16] {
+            weapons_edit(&mut s, 0, Hit::WeaponCharge(idx, 1));
+            assert_eq!(racks(&s)[0].1, want, "each press climbs the ladder and stops at 16");
+        }
+        weapons_edit(&mut s, 0, Hit::WeaponCharge(idx, -1));
+        assert_eq!(racks(&s)[0].1, 8);
+        // the other weapon is a plain mount with no Accumulator: its charge button does nothing
+        let other = 1 - idx;
+        let msg = weapons_edit(&mut s, 0, Hit::WeaponCharge(other, 1));
+        assert!(msg.is_some_and(|m| m.contains("Accumulator")), "a mount still needs one");
+    }
+
+    #[test]
+    fn a_groups_buttons_flip_its_racks_and_charge_its_members_together() {
+        use crate::flat::Hit;
+        let mut s = rack_session();
+        weapons_edit(&mut s, 1, Hit::GroupPattern(1)); // group 1 holds only the rack
+        assert_eq!(racks(&s)[0].0, 1);
+        weapons_edit(&mut s, 1, Hit::GroupCharge(1));
+        weapons_edit(&mut s, 1, Hit::GroupCharge(1));
+        assert_eq!(racks(&s)[0].1, 4);
+        let mount_pattern = s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| t.tile_type == "Weapon Mount")).map(|t| (t.pattern, t.charge)).next().unwrap();
+        assert_eq!(mount_pattern, (0, 1), "group 2's mount was not touched");
     }
 
     #[test]

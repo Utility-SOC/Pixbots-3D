@@ -303,6 +303,36 @@ impl Editor {
         })
     }
 
+    /// Set a Missile Rack's warhead mode: 0 seeking, 1 area.
+    pub fn set_mode(&mut self, slot: BodySlot, hex: HexCoord, mode: u8) -> Result<u8, EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if t.tile_type != "Missile Rack" {
+                return Err(EditError::NoPattern);
+            }
+            t.mode = mode.min(1);
+            Ok(t.mode)
+        })
+    }
+
+    /// Set a weapon's charge to one of the values it may take now (`shots::charge_options`).
+    pub fn set_charge(&mut self, slot: BodySlot, hex: HexCoord, charge: u16) -> Result<u16, EditError> {
+        self.edit(&[slot], |b| {
+            let part = b.parts.iter().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+            let t = part.tiles.iter().find(|t| t.coord == hex).ok_or(EditError::Empty)?;
+            if !matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
+                return Err(EditError::NoPattern);
+            }
+            let options = crate::shots::charge_options(part, t);
+            if options.len() < 2 {
+                return Err(EditError::NoAccumulator);
+            }
+            let to = options.iter().copied().filter(|c| *c <= charge).max().unwrap_or(1);
+            tile_mut(b, slot, hex)?.charge = to;
+            Ok(to)
+        })
+    }
+
     /// Set a weapon mount's aim offset outright, in 60 degree steps (0 to 5; any number is taken modulo 6).
     pub fn set_aim(&mut self, slot: BodySlot, hex: HexCoord, aim: u8) -> Result<u8, EditError> {
         self.edit(&[slot], |b| {

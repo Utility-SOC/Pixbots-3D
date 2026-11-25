@@ -2367,7 +2367,7 @@ impl World {
                     if self.shots.len() >= MAX_SHOTS {
                         self.shots.remove(0);
                     }
-                    self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: kind as u8, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0 });
+                    self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: kind as u8, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false });
                     self.flashes.push(pos);
                     self.fired.push(Fired { pos, owner: i as u8, elem: 7, kind: kind as u8 });
                     if one {
@@ -2384,8 +2384,13 @@ impl World {
             let p0 = sh.pos;
             // elements bend the flight (vampiric homes, fire drags, poison lobs, vortex swirls): only a packet shot with such a share pays for it
             let mut push = [0.0f32; 3];
-            if sh.mix != [0; crate::projectile::SYNERGIES] {
-                let fs = crate::flight::shares(&sh.mix);
+            if sh.mix != [0; crate::projectile::SYNERGIES] || sh.seek {
+                let mut fs = crate::flight::shares(&sh.mix);
+                if sh.seek {
+                    // a rack's seeking missile steers like a vampiric shot, whatever it is made of (and never hunts the furthest bot)
+                    fs.vampiric = fs.vampiric.max(crate::weapons::SEEK_TURN_SHARE);
+                    fs.kinetic = 0.0;
+                }
                 if fs.any() {
                     let kind_speed = WeaponKind::from_index(sh.kind as usize).stats().speed;
                     let to_target = if fs.homes() { self.homing_vector(&sh, &fs) } else { None };
@@ -2482,7 +2487,7 @@ impl World {
     /// Where a homing shot is steering: the vector from it to the nearest living enemy bot within reach (the furthest, for a kinetic and vampiric mix).
     fn homing_vector(&self, sh: &Shot, fs: &crate::flight::Shares) -> Option<[f32; 3]> {
         let team = self.mechs.get(sh.owner as usize)?.team;
-        let reach = crate::flight::homing_range(fs);
+        let reach = if sh.seek { crate::weapons::SEEK_RANGE.max(crate::flight::homing_range(fs)) } else { crate::flight::homing_range(fs) };
         let far = fs.hunts_far();
         let mut best: Option<(f32, [f32; 3])> = None;
         for m in &self.mechs {
@@ -2626,7 +2631,7 @@ impl World {
                     ttl = crate::flight::launch_ttl(st.ttl, &fs);
                     pierce = pierce.max(crate::flight::pierce_passes(&fs));
                 }
-                self.shots.push(Shot { pos, vel: [dd[0] / len * speed, dd[1] / len * speed, dd[2] / len * speed], ttl, owner: i as u8, kind, dmg: dmg * share, elem: mount.elem, mix: mount.mix, pierce });
+                self.shots.push(Shot { pos, vel: [dd[0] / len * speed, dd[1] / len * speed, dd[2] / len * speed], ttl, owner: i as u8, kind, dmg: dmg * share, elem: mount.elem, mix: mount.mix, pierce, seek: mount.seek });
             }
         }
     }
@@ -2899,7 +2904,7 @@ impl World {
                     Some(s) => (s.kind as u8, s.damage, s.elem, s.mix),
                     None => (0, st.damage * d.power, 0, [0; crate::projectile::SYNERGIES]),
                 };
-                self.shots.push(Shot { pos: from, vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed], ttl: SHOT_TTL, owner: 0, kind, dmg, elem, mix, pierce: 0 });
+                self.shots.push(Shot { pos: from, vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed], ttl: SHOT_TTL, owner: 0, kind, dmg, elem, mix, pierce: 0, seek: false });
                 self.flashes.push(from);
                 self.fired.push(Fired { pos: from, owner: 0, elem, kind });
             }
@@ -3386,6 +3391,9 @@ impl World {
             }
             if sh.pierce > 0 {
                 h.u32(sh.pierce as u32);
+            }
+            if sh.seek {
+                h.u32(0x5EE6); // a seeking missile's flight is steered: state only while it seeks
             }
             if crate::flight::shares(&sh.mix).any() {
                 // the mix steers the shot now, so it is state (a classic or plain shot folds in nothing extra)
@@ -4081,14 +4089,14 @@ mod tests {
     fn shots_stop_at_the_table_wall_and_bots_cannot_leave_even_by_jumping() {
         let mut w = World::new(1, 1);
         let edge = w.layout.half_extents()[0];
-        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, 20.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0 });
+        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, 20.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false });
         let mut seq = 0;
         for _ in 0..30 {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
         }
         assert!(w.shots.is_empty(), "a low shot is stopped by the wall at the edge");
-        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0 });
+        w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false });
         for _ in 0..5 {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
@@ -5206,7 +5214,7 @@ mod tests {
     }
 
     fn mount(damage: f32, kind: WeaponKind, elem: u8, angle: f32) -> MountSpec {
-        MountSpec { muzzle: [0.0f32, 10.0, -4.0].into(), damage, kind, elem, angle, interval: 0.14, mix: [0; crate::projectile::SYNERGIES], pattern: crate::weapons::FirePattern::Normal, groups: 1 }
+        MountSpec { muzzle: [0.0f32, 10.0, -4.0].into(), damage, kind, elem, angle, interval: 0.14, mix: [0; crate::projectile::SYNERGIES], pattern: crate::weapons::FirePattern::Normal, groups: 1, seek: false }
     }
 
     fn fire_cmd(seq: u32, held: bool) -> PlayerCommand {
@@ -5335,6 +5343,31 @@ mod tests {
         let (mut again, _) = flight_world((9, 255), off, &[[0.0, 0.0, -100.0]]);
         volley(&mut again, 90);
         assert_eq!(seek.state_hash(), again.state_hash());
+    }
+
+    #[test]
+    fn a_seeking_missile_turns_onto_a_bot_a_plain_missile_of_the_same_aim_misses_and_costs_nothing_unless_set() {
+        let off = 20.0f32.to_radians();
+        let run = |seek: bool| {
+            let (mut w, ids) = flight_world((7, 255), off, &[[0.0, 0.0, -100.0]]);
+            let mut m = mount(400.0, WeaponKind::Kinetic, 7, off);
+            m.seek = seek; // plain kinetic: no vampiric share anywhere in it
+            w.set_mounts(0, vec![m]);
+            volley(&mut w, 90);
+            (w.body(ids[0]).unwrap().integrity(), w.state_hash())
+        };
+        let (plain, plain_hash) = run(false);
+        let (seeking, seek_hash) = run(true);
+        assert_eq!(plain, 1.0, "the plain missile goes wide");
+        assert!(seeking < 1.0, "the seeking one found the bot ({seeking})");
+        assert_ne!(plain_hash, seek_hash);
+        assert_eq!(run(true).1, seek_hash, "and it is repeatable");
+        // a seeking mount with nothing to seek is just a straight shot: it must not crash or invent a target
+        let (mut empty, _) = flight_world((7, 255), 0.0, &[]);
+        let mut m = mount(400.0, WeaponKind::Kinetic, 7, 0.0);
+        m.seek = true;
+        empty.set_mounts(0, vec![m]);
+        volley(&mut empty, 30);
     }
 
     #[test]
@@ -5959,7 +5992,7 @@ mod tests {
         w.set_body(0, &tough_core_spec());
         w.set_drones(&[DroneKind::HoverOrb]);
         let at = w.drones()[0].pos;
-        w.shots.push(Shot { pos: [at[0] - 40.0, at[1], at[2]], vel: [600.0, 0.0, 0.0], ttl: 2.0, owner: 1, kind: 0, dmg: 400.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0 });
+        w.shots.push(Shot { pos: [at[0] - 40.0, at[1], at[2]], vel: [600.0, 0.0, 0.0], ttl: 2.0, owner: 1, kind: 0, dmg: 400.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false });
         let e = w.add_bot(1, [900.0, 0.0, 900.0], 0.0, &tough_core_spec(), vec![], Mobility::default(), None, 1);
         assert_eq!(e, 1);
         w.shots[0].owner = e as u8;
