@@ -275,6 +275,7 @@ fn parse_args() -> Args {
             }
             "--no-story" => a.no_story = true,
             "--retail" => retail = true,
+            "--procedural-enemies" => enemies::PROCEDURAL.store(1, std::sync::atomic::Ordering::Relaxed), // the roster's designs from the generator, not config/enemies
             "--garage-between-waves" => a.garage_between = true,
             "--dial" => a.dial = it.next().and_then(|v| v.parse().ok()),
             "--seed" => a.seed = it.next().and_then(|v| v.parse().ok()),

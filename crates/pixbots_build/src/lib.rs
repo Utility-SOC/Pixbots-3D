@@ -9,6 +9,7 @@ pub mod cloak;
 pub mod convert;
 pub mod cutscene;
 pub mod editor;
+pub mod enemydesign;
 pub mod enemygen;
 pub mod flow;
 pub mod form;
