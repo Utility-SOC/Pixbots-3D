@@ -196,9 +196,34 @@ impl Difficulty {
         m
     }
 
+    /// Enemies in a wave on the game's own curve (`curve_enemies`) at this tier: the tier's multiplier scales it, but never below the wave's floor (`curve_floor`)
+    /// and never above the table's cap.
+    pub fn curve_in_wave(self, wave: u32) -> usize {
+        (((curve_enemies(wave) as f32 * self.count_mult()).round() as usize).max(curve_floor(wave))).clamp(1, MAX_ENEMIES)
+    }
+
     /// Enemies in a wave at this tier (the base 3, 4, 5, ... scaled and rounded, within the table's cap).
     pub fn enemies_in_wave(self, wave: u32) -> usize {
         (((wave + 2) as f32 * self.count_mult()).round() as usize).clamp(1, MAX_ENEMIES)
+    }
+}
+
+/// The game's wave sizes (the user, 2026-11-25): one enemy up to wave 5, two for waves 6 to 10, then three at wave 11 rising evenly to ten at wave 20, and ten from there on.
+pub fn curve_enemies(wave: u32) -> usize {
+    match wave {
+        0..=5 => 1,
+        6..=10 => 2,
+        11..=19 => 3 + ((wave - 11) as f32 * 7.0 / 9.0).round() as usize,
+        _ => 10,
+    }
+}
+
+/// The fewest enemies a wave may have, whatever the tier: one up to wave 5, two after the 5th, three after the 10th.
+pub fn curve_floor(wave: u32) -> usize {
+    match wave {
+        0..=5 => 1,
+        6..=10 => 2,
+        _ => 3,
     }
 }
 
@@ -320,5 +345,26 @@ mod tests {
     fn later_kills_are_worth_more() {
         assert!(award_kill(0, 3) > award_kill(0, 1));
         assert_eq!(award_wave(0, 2), 100);
+    }
+
+    #[test]
+    fn the_wave_curve_is_one_to_five_two_to_ten_then_three_rising_to_ten_at_twenty() {
+        let sizes: Vec<usize> = (1..=24).map(curve_enemies).collect();
+        assert_eq!(&sizes[..5], &[1, 1, 1, 1, 1]);
+        assert_eq!(&sizes[5..10], &[2, 2, 2, 2, 2]);
+        assert_eq!(sizes[10], 3, "wave 11 has three");
+        assert_eq!(sizes[19], 10, "wave 20 has ten");
+        assert!(sizes[10..20].windows(2).all(|p| p[1] >= p[0]), "it never falls: {sizes:?}");
+        assert!(sizes[19..].iter().all(|n| *n == 10), "and it stays at ten");
+        // every tier keeps the floors: two after the fifth wave, three after the tenth
+        for d in [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard] {
+            for w in 6..=10 {
+                assert!(d.curve_in_wave(w) >= 2, "{d:?} wave {w}");
+            }
+            for w in 11..=40 {
+                assert!(d.curve_in_wave(w) >= 3 && d.curve_in_wave(w) <= MAX_ENEMIES, "{d:?} wave {w}");
+            }
+        }
+        assert_eq!(Difficulty::Medium.curve_in_wave(25), 10);
     }
 }
