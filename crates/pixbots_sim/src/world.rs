@@ -1379,6 +1379,11 @@ impl World {
         }
     }
 
+    /// Let the AI fly player 0 (the KPI bench's autopilot, P2.1): `None` hands the bot back to whoever sends its commands.
+    pub fn set_autopilot(&mut self, ai: Option<AiParams>) {
+        self.ai[0] = ai;
+    }
+
     /// Turn on every system the game itself runs with (P1.2), so the game, the benches and the tests cannot drift apart: the edge margin, miniature bots, the smart
     /// AI, lives, extraction, status effects, the unstick rescue, and (unless `zones` is off) capture rings, vents and the ground layer.
     pub fn enable_game_systems(&mut self, g: GameSystems) {
@@ -4986,6 +4991,22 @@ mod tests {
         press_confirm(&mut plain, &mut seq);
         let p = plain.mechs().iter().position(|m| m.team == 1).unwrap();
         assert!((plain.mechs()[p].s() - 0.5).abs() < 1e-5, "scale 1.0 leaves the bot at the standard size");
+    }
+
+    #[test]
+    fn an_autopilot_fights_a_wave_with_no_commands() {
+        let mut w = game_world();
+        w.set_mounts(0, vec![MountSpec { muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None }, damage: 400.0, kind: WeaponKind::Kinetic, elem: 7, angle: 0.0, interval: 0.2, mix: [0; crate::projectile::SYNERGIES], pattern: FirePattern::Normal, groups: 1, seek: false }]);
+        w.set_autopilot(Some(AiParams::default()));
+        w.set_fixed_enemies(Some(1));
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        let mut shots_seen = false;
+        for _ in 0..1800 {
+            w.tick(&[]);
+            shots_seen |= !w.snapshot().shots.is_empty();
+        }
+        assert!(shots_seen, "the autopilot opened fire without a single command");
     }
 
     #[test]
