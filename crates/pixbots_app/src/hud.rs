@@ -310,6 +310,8 @@ pub struct GameHud {
 pub struct ExtractHud {
     /// Seconds until the marker appears (0 once it is up).
     pub left: f32,
+    /// The marker is the optional exit to the garage (continuous waves), not a wave objective.
+    pub optional: bool,
     /// Once up: where to draw the arrow (px), the direction it points (radians, 0 = right), the distance (m), and whether the marker is on screen.
     pub arrow: Option<([f32; 2], f32, f32, bool)>,
 }
@@ -753,6 +755,7 @@ impl Hud {
             let green = [0.2, 1.0, 0.4, 0.95];
             let text = match x.arrow {
                 None => format!("EXTRACTION IN {:.0}S", x.left.ceil()),
+                Some((_, _, d, _)) if x.optional => format!("GARAGE EXIT (OPTIONAL): {:.0} M", d),
                 Some((_, _, d, _)) => format!("EXTRACT: {:.0} M", d),
             };
             let mut t = Batch::new(w, h);

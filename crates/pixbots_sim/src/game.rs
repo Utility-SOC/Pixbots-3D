@@ -231,6 +231,10 @@ pub struct GameView {
     pub cloak: Option<(bool, u32, u32)>,
     /// The drones' standing order (0 follow, 1 guard, 2 attack), when there are drones.
     pub orders: Option<u8>,
+    /// Continuous waves: ticks until the next wave starts by itself (Some only while it is counting down; None when waves wait for Enter).
+    pub auto_next: Option<u32>,
+    /// The optional garage exit is on the table (after wave 5, 10, ...).
+    pub exit_open: bool,
 }
 
 /// Ticks a destroyed core takes to reboot (3 s).
