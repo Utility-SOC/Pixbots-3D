@@ -225,6 +225,9 @@ pub const VORTEX_LIFE: f32 = 4.5;
 pub const VORTEX_PULL: f32 = 34.0;
 /// Seconds between a vortex's damage pulses.
 pub const VORTEX_PULSE: f32 = 0.25;
+/// A vortex shot in flight drags the other side's bots toward it at this many metres a second at its centre (scaled by its vortex share), when at least this much of it is vortex.
+pub const VORTEX_FLIGHT_PULL: f32 = 70.0;
+pub const VORTEX_FLIGHT_MIN: f32 = 0.2;
 
 /// A blast for the client to draw (an expanding sphere); pure event, cleared every tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
