@@ -19,9 +19,17 @@ wruns = [run(["--bench-wave"]) for _ in range(5)]
 wbest = min(wruns, key=lambda r: r["tick_mean_ms"])
 whashes = {r["state_hash"] for r in wruns}
 wcur = {"tick_mean_ms": wbest["tick_mean_ms"], "state_hash": wbest["state_hash"]}
+# the game's own configuration (P1.2): every system the game runs with, the real roster, wave 10
+def run_game():
+    out = subprocess.run(["target/release/pixbots", "--sim-bench", "--game-config", "--ticks", "6000"], capture_output=True, text=True).stdout
+    return json.loads(out.split("ROOM_SUMMARY ", 1)[1])
+gruns = [run_game() for _ in range(5)]
+gbest = min(gruns, key=lambda r: r["tick_mean_ms"])
+ghashes = {r["state_hash"] for r in gruns}
+gcur = {"tick_mean_ms": gbest["tick_mean_ms"], "state_hash": gbest["state_hash"]}
 path = "perf/baseline.json"
 if update or not os.path.exists(path):
-    json.dump({"tolerance": 0.25, "sim_bench_64": cur, "sim_bench_wave": wcur}, open(path, "w"), indent=2); print("baseline written", cur, wcur); sys.exit(prior_fail)
+    json.dump({"tolerance": 0.25, "sim_bench_64": cur, "sim_bench_wave": wcur, "sim_bench_game": gcur}, open(path, "w"), indent=2); print("baseline written", cur, wcur, gcur); sys.exit(prior_fail)
 base = json.load(open(path))
 b = base["sim_bench_64"]; tol = base.get("tolerance", 0.25)
 fail = prior_fail
@@ -34,5 +42,11 @@ if wb:
     if wcur["state_hash"] != wb["state_hash"]: print("FAIL: wave bench hash changed vs baseline", wcur["state_hash"], wb["state_hash"]); fail += 1
     if wcur["tick_mean_ms"] > wb["tick_mean_ms"] * (1 + tol): print("FAIL: wave bench tick_mean_ms %.5f > baseline %.5f" % (wcur["tick_mean_ms"], wb["tick_mean_ms"])); fail += 1
     print("wave bench:", wcur, "baseline", wb)
+gb = base.get("sim_bench_game")
+if gb:
+    if len(ghashes) != 1: print("FAIL: game bench hash differs between runs (non-deterministic)", ghashes); fail += 1
+    if gcur["state_hash"] != gb["state_hash"]: print("FAIL: game bench hash changed vs baseline", gcur["state_hash"], gb["state_hash"]); fail += 1
+    if gcur["tick_mean_ms"] > gb["tick_mean_ms"] * (1 + tol): print("FAIL: game bench tick_mean_ms %.5f > baseline %.5f" % (gcur["tick_mean_ms"], gb["tick_mean_ms"])); fail += 1
+    print("game bench:", gcur, "baseline", gb)
 print("perf gate:", "PASS" if fail == prior_fail else "FAIL", cur, "baseline", b)
 sys.exit(fail)
