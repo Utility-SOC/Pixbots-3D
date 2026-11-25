@@ -27,9 +27,16 @@ pub fn role_kit(name: &str) -> KitSet {
     })
 }
 
+/// Non-zero: every role's design is made by `pixbots_build::enemydesign` from this seed instead of read from `config/enemies/` (`--procedural-enemies`).
+pub static PROCEDURAL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// A role's design: today the authored build in `config/enemies/`; the one place a procedural generator takes over. `None` for a missing file (said out loud: it is a
 /// broken install, or the game was run from the wrong folder).
 pub fn design(name: &str) -> Option<Build> {
+    let seed = PROCEDURAL.load(std::sync::atomic::Ordering::Relaxed);
+    if seed != 0 {
+        return pixbots_build::enemydesign::design_for(name, seed);
+    }
     let path = format!("config/enemies/{name}.json");
     match pixbots_build::load_build(&path) {
         Ok(b) => Some(b),
@@ -252,5 +259,14 @@ mod tests {
     #[test]
     fn assassins_carry_a_cloak_from_wave_eight() {
         assert!(!cloaks("assassin", 7) && cloaks("assassin", 8) && !cloaks("gunner", 30));
+    }
+
+    #[test]
+    fn the_procedural_roster_loads_every_role_and_fires() {
+        PROCEDURAL.store(7, std::sync::atomic::Ordering::Relaxed);
+        let r = Roster::load(0, true, 1, true);
+        PROCEDURAL.store(0, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(r.templates.len(), NAMES.len());
+        assert!(r.templates.iter().all(|t| !t.mounts.is_empty() && t.mounts.iter().any(|m| m.damage > 0.0)));
     }
 }
