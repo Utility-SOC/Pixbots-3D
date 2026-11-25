@@ -138,6 +138,8 @@ pub struct Tracker {
     shield_lost: f32,
     kills0: u32,
     deaths: u32,
+    /// Seconds into the wave of the first damage either way (P1.7), if any yet.
+    contact: Option<f32>,
     last: Option<Frame>,
     last_cause: Option<(u8, u16)>,
     tiles: Option<usize>,
@@ -164,6 +166,7 @@ impl Tracker {
             shield_lost: 0.0,
             kills0: 0,
             deaths: 0,
+            contact: None,
             last: None,
             last_cause: None,
             tiles: None,
@@ -214,14 +217,15 @@ impl Tracker {
     fn end_wave(&mut self, t: f32, tick: u32, kills_now: u32) {
         let kills = kills_now.saturating_sub(self.kills0);
         let f = format!(
-            "\"wave\":{},\"seconds\":{:.1},\"dealt\":{:.3},\"taken\":{:.3},\"shield_lost\":{:.3},\"kills\":{},\"deaths\":{}",
+            "\"wave\":{},\"seconds\":{:.1},\"dealt\":{:.3},\"taken\":{:.3},\"shield_lost\":{:.3},\"kills\":{},\"deaths\":{},\"first_contact\":{}",
             self.wave,
             t - self.wave_t0,
             self.dealt,
             self.taken,
             self.shield_lost,
             kills,
-            self.deaths
+            self.deaths,
+            self.contact.map_or("null".to_string(), |c| format!("{c:.1}"))
         );
         self.emit(t, tick, "wave_end", &f);
         self.in_wave = false;
@@ -247,6 +251,7 @@ impl Tracker {
             self.shield_lost = 0.0;
             self.kills0 = f.kills;
             self.deaths = 0;
+            self.contact = None;
             self.emit(t, f.tick, "wave_start", &format!("\"wave\":{},\"enemies\":{}", f.wave, f.enemies_left));
         } else if !f.fighting && self.in_wave {
             // the last frame before the edge is the one with the final numbers
@@ -255,12 +260,16 @@ impl Tracker {
         if let (true, Some(p)) = (self.in_wave, self.last.as_ref()) {
             if p.tick != f.tick {
                 // damage: integrity falling on the player is taken, falling on enemies is dealt (each enemy counts as 1.0 at full health)
+                let (taken0, dealt0) = (self.taken, self.dealt);
                 self.taken += (p.player_integrity - f.player_integrity).max(0.0);
                 self.shield_lost += (p.player_shield - f.player_shield).max(0.0);
                 if p.enemy_integrity.len() == f.enemy_integrity.len() {
                     for (a, b) in p.enemy_integrity.iter().zip(&f.enemy_integrity) {
                         self.dealt += (a - b).max(0.0);
                     }
+                }
+                if self.contact.is_none() && (self.taken > taken0 || self.dealt > dealt0 || f.player_hit_by.is_some()) {
+                    self.contact = Some(t - self.wave_t0); // first contact: the first damage either way
                 }
                 if let Some(c) = f.player_hit_by {
                     self.last_cause = Some(c);
@@ -392,5 +401,24 @@ mod tests {
         t.session_end(5.0);
         assert!(t.lines.iter().any(|l| l.contains("wave_end")));
         assert!(t.lines.last().unwrap().contains("session_end"));
+    }
+
+    #[test]
+    fn first_contact_is_the_first_damage_either_way() {
+        let mut t = Tracker::new(None, 0);
+        t.observe(0.0, Screen::Fight, frame(0, false));
+        t.observe(1.0, Screen::Fight, frame(1, true));
+        t.observe(2.0, Screen::Fight, frame(2, true));
+        let mut hurt = frame(3, true);
+        hurt.enemy_integrity = vec![0.8, 1.0];
+        t.observe(6.5, Screen::Fight, hurt);
+        t.observe(8.0, Screen::Fight, frame(4, false));
+        let end = t.lines.iter().find(|l| l.contains("wave_end")).unwrap();
+        assert!(end.contains("\"first_contact\":5.5"), "{end}");
+        // a wave with no contact says null
+        let mut q = Tracker::new(None, 0);
+        q.observe(0.0, Screen::Fight, frame(0, true));
+        q.observe(3.0, Screen::Fight, frame(1, false));
+        assert!(q.lines.iter().find(|l| l.contains("wave_end")).unwrap().contains("\"first_contact\":null"));
     }
 }
