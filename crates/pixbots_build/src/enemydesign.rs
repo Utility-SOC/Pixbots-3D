@@ -8,7 +8,7 @@ use crate::model::{BodySlot, Build};
 use crate::partgen::generate;
 
 /// The roles with a recipe, in roster order.
-pub const ROLES: [&str; 7] = ["assassin", "gunner", "pyro", "ranger", "warden", "scout", "brute"];
+pub const ROLES: [&str; 9] = ["assassin", "gunner", "pyro", "ranger", "warden", "scout", "brute", "support", "jammer"];
 
 /// What a role is made of.
 #[derive(Clone, Debug)]
@@ -38,6 +38,10 @@ pub fn recipe(role: &str) -> Recipe {
         "scout" => Recipe { maker: 3, mounts: 2, reflectors: 4, amplifiers: 0, elem: Some(8) },
         // a brute: Aegis plating and five guns fed by a long chain, to wade in with
         "brute" => Recipe { maker: 1, mounts: 5, reflectors: 10, amplifiers: 5, elem: None },
+        // a support: Heartwood, two light guns, built round the healing it does for the others (its systems come from `enemies::role_systems`)
+        "support" => Recipe { maker: 7, mounts: 2, reflectors: 6, amplifiers: 2, elem: None },
+        // a jammer: Shadow, two guns, fouls the player's aim from range
+        "jammer" => Recipe { maker: 2, mounts: 2, reflectors: 6, amplifiers: 2, elem: Some(3) },
         // Aegis gunner
         _ => Recipe { maker: 1, mounts: 4, reflectors: 8, amplifiers: 4, elem: None },
     }

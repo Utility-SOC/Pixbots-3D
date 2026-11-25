@@ -303,27 +303,13 @@ impl Run {
     }
 }
 
-/// The loot a prize turns into. A component comes as a part of the league's rarity built by the sponsor (its maker is carried in the seed), with loose tiles in the
-/// haul standing for the hexes it comes with (empty none, partial the least that makes it work, full a well built set: until the kits and prefilled parts of P3.10
-/// exist). The champion kit is not loot: it is returned as the trophy line.
+/// The loot a prize turns into. A component comes as a part of the league's rarity built by the sponsor (its maker is carried in the seed), prefilled as its place
+/// earned (`ComponentDrop::kit`: empty, less kitted or partly built, kitted or fully built). The champion kit is not loot: it is returned as the trophy line.
 pub fn award_loot(a: &Award, info: &TournamentInfo, seed: u32) -> (Vec<LootDrop>, Option<String>) {
     let mut out: Vec<LootDrop> = Vec::new();
     let mut trophy = None;
     let brand = BRANDS.iter().position(|b| *b == info.sponsor).unwrap_or(0) as u32;
-    let comp = |slot: u8, n: u32| ComponentDrop { slot, rarity: info.rarity, seed: (brand << 16) | ((seed.wrapping_add(n)) & 0xffff), prefix: "Prize" };
-    // loose tiles that stand for a component's hexes: a few cheap plumbing pieces (partial) or a full set (full), at the league's rarity
-    const BASIC: [&str; 4] = ["Amplifier", "Reflector", "Splitter", "Weapon Mount"];
-    const BLING: [&str; 8] = ["Amplifier", "Amplifier", "Reflector", "Splitter", "Shield Generator", "Accumulator", "Elemental Infuser", "Weapon Mount"];
-    let fill = |f: Fill, out: &mut Vec<LootDrop>| {
-        let list: &[&str] = match f {
-            Fill::Empty => &[],
-            Fill::Partial => &BASIC[..3],
-            Fill::Full => &BLING,
-        };
-        for t in list {
-            out.push(LootDrop::Tile(LootTile::new(t, info.rarity)));
-        }
-    };
+    let comp = |slot: u8, n: u32, kit: u8| ComponentDrop { slot, rarity: info.rarity, seed: (brand << 16) | ((seed.wrapping_add(n)) & 0xffff), prefix: "Prize", kit };
     match a.prize {
         Prize::ChampionKit { sponsor, rarity } => trophy = Some(format!("CHAMPION KIT: {} {}", sponsor.to_uppercase(), ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][rarity.min(4) as usize])),
         Prize::Component { slot, fill: f, .. } => {
@@ -333,8 +319,13 @@ pub fn award_loot(a: &Award, info: &TournamentInfo, seed: u32) -> (Vec<LootDrop>
                 Slot::Leg => (2, &[3, 4]),
                 Slot::Head => (3, &[5]),
             };
-            out.push(LootDrop::Component(comp(slots[(seed as usize) % slots.len()], n)));
-            fill(f, &mut out);
+            // the component arrives prefilled: kitted arms loop, kitted legs and heads are shielded, a backpack is one of the shop's kits (`pixbots_build::kitted`)
+            let kit = match f {
+                Fill::Empty => 0,
+                Fill::Partial => 1,
+                Fill::Full => 2,
+            };
+            out.push(LootDrop::Component(comp(slots[(seed as usize) % slots.len()], n, kit)));
         }
         Prize::TilesOnly | Prize::Nothing => {}
     }
@@ -451,8 +442,9 @@ mod tests {
         let comps: Vec<&ComponentDrop> = loot.iter().filter_map(|d| if let LootDrop::Component(c) = d { Some(c) } else { None }).collect();
         assert_eq!((comps.len(), comps[0].slot, comps[0].rarity), (1, 7, 1), "a backpack of the league's rarity");
         assert_eq!(comps[0].maker(), 1, "built by the sponsor (Aegis is the second brand)");
-        let tiles = |place| award_loot(&award_for(&i, place, false, false), &i, 7).0.iter().filter(|d| matches!(d, LootDrop::Tile(_))).count();
-        assert!(tiles(2) > tiles(3) && tiles(3) > tiles(4), "a full backpack comes with more tiles than a partial one, and an empty one with none of its own");
+        let kit = |place| award_loot(&award_for(&i, place, false, false), &i, 7).0.iter().find_map(|d| if let LootDrop::Component(c) = d { Some(c.kit) } else { None }).unwrap();
+        assert_eq!((kit(2), kit(3), kit(4)), (2, 1, 0), "second place a fully built backpack, third a partly built one, fourth an empty one");
+        assert_eq!((kit(5), kit(6), kit(11)), (2, 1, 0), "a kitted arm, a less kitted arm, an empty arm");
         let (below, _) = award_loot(&award_for(&i, 20, false, false), &i, 7);
         assert!(!below.iter().any(|d| matches!(d, LootDrop::Component(_))), "below 13th, no components");
         assert!(award_loot(&award_for(&i, 20, false, true), &i, 7).0.is_empty(), "nothing at all for whoever lost every match");

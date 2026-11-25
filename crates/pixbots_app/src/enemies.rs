@@ -25,6 +25,8 @@ pub fn role_kit(name: &str) -> KitSet {
         "warden" => "torso=heartwood,head=heartwood,legs=heartwood,arms=aegis,pack=keeneye",
         "scout" => "torso=velocity,head=velocity,legs=velocity",
         "brute" => "torso=aegis,arms=aegis,head=prime,legs=aegis",
+        "support" => "torso=heartwood,head=heartwood,legs=heartwood",
+        "jammer" => "torso=shadow,head=shadow,arms=shadow",
         _ => "",
     })
 }
@@ -66,6 +68,18 @@ pub fn template(name: &str, design: &Build, rarity_bonus: u8, packets: bool, wav
     let (b, mut t) = finish(name, b, packets);
     t.cloak = cloaks(name, wave);
     (b, t)
+}
+
+/// The support systems a role carries (the enemy side of the player's tiles): (shield as a share of body hit points, a Heal Beacon as (share per pulse, seconds
+/// between pulses, radius), a Jammer as (radius, strength)). The five authored roles have none, so the default game is unchanged; the generator's brute, support
+/// and jammer have them.
+pub fn role_systems(role: &str) -> (f32, Option<(f32, f32, f32)>, Option<(f32, f32)>) {
+    match role {
+        "brute" => (0.3, None, None),
+        "support" => (0.5, Some((0.10, 4.0, 100.0)), None),
+        "jammer" => (0.2, None, Some((140.0, 1.0))),
+        _ => (0.0, None, None),
+    }
 }
 
 /// A boss of `wave` (P3.2): the generated design at the wave's size, its armour and guns multiplied, standing as tall as `boss_scale` says, never dropping its components.
@@ -112,6 +126,9 @@ pub fn finish(name: &str, b: Build, packets: bool) -> (Build, EnemyTemplate) {
         boss: false,
         cloak: false,
         scale: 1.0,
+        shield: role_systems(name).0,
+        heal: role_systems(name).1,
+        jam: role_systems(name).2,
     };
     (b, t)
 }
@@ -299,6 +316,14 @@ mod tests {
         u.dedup();
         assert_eq!(u.len(), 5, "no two roles look alike: {kits:?}");
         assert!(role_kit("unknown").is_bare());
+    }
+
+    #[test]
+    fn the_generated_support_roles_carry_systems_and_the_authored_five_do_not() {
+        for r in NAMES {
+            assert_eq!(role_systems(r), (0.0, None, None), "{r}");
+        }
+        assert!(role_systems("support").1.is_some() && role_systems("jammer").2.is_some() && role_systems("brute").0 > 0.0);
     }
 
     #[test]
