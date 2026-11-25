@@ -262,6 +262,12 @@ m=$(cargo test --release -p pixbots_sim exit 2>&1 | grep -oE "[0-9]+ passed" | h
 rm -rf /tmp/validate_cont; PIXBOTS3D_DATA=/tmp/validate_cont timeout -s KILL 45 target/release/pixbots --wave --enemies 1 --fire --mute >/dev/null 2>&1
 w=$(grep -c '"ev":"wave_start"' /tmp/validate_cont/sessions/*.jsonl 2>/dev/null); g=$(grep -c '"enter":"garage"' /tmp/validate_cont/sessions/*.jsonl 2>/dev/null)
 [ "${w:-0}" -ge 2 ] && [ "${g:-0}" -eq 0 ] && ok "a real run goes from wave to wave with no garage ($w waves)" || bad "continuous run ($w waves, $g garage)"
+step "18 seekers, lightning, radial, story"
+n=$(cargo test --release -p pixbots_sim lightning 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+m=$(cargo test --release -p pixbots_sim -- radial_burst backwards nuclear_blast 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
+[ "${n:-0}" -ge 2 ] && [ "${m:-0}" -ge 3 ] && ok "lightning ($n), radial, backward seeker and nuke tests ($m)" || bad "weapon behaviour tests ($n, $m)"
+rm -rf /tmp/validate_story; PIXBOTS3D_DATA=/tmp/validate_story timeout -s KILL 25 stdbuf -oL target/release/pixbots --wave --start-wave 5 --loot-demo --enemies 4 --mute > /tmp/validate_story.log 2>&1
+grep -q "\\[story\\] wave 5" /tmp/validate_story.log && ok "a story beat plays in the breather of continuous waves" || bad "story beat not delivered in the breather"
 step "16 missile racks (seeking or area, overcharge)"
 n=$(cargo test --release -p pixbots_build -p pixbots_sim -p pixbots_app rack 2>&1 | grep -oE "[0-9]+ passed" | awk '{s+=$1} END{print s+0}')
 m=$(cargo test --release -p pixbots_sim seeking 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
