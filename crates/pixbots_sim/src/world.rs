@@ -2609,11 +2609,7 @@ impl World {
             }
             let (count, share) = mount.pattern.shots();
             for n in 0..count {
-                let a = match mount.pattern {
-                    FirePattern::Shotgun => (n as f32 - 2.0) * 0.1,
-                    FirePattern::Radial => n as f32 * std::f32::consts::TAU / 8.0,
-                    _ => 0.0,
-                };
+                let a = mount.pattern.offset(n);
                 let dd = if a != 0.0 { rot_y(d, a) } else { d };
                 let len = (dd[0] * dd[0] + dd[1] * dd[1] + dd[2] * dd[2]).sqrt().max(1e-3);
                 let beam = mount.pattern == FirePattern::Beam;

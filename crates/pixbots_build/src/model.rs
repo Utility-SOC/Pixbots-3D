@@ -55,6 +55,9 @@ pub struct Tile {
     pub pattern: u8,
     /// A weapon mount's aim offset from the aim line in 60 degree steps (G's `mythic_aim_direction`; here every mount has it, not only Mythic ones).
     pub aim: u8,
+    /// A weapon mount's absolute heading from straight ahead, clockwise, in 15 degree steps (0 to 23). `None` is the old behaviour: the way the energy enters the
+    /// mount bends the barrel (G's entry skew) and `aim` adds 60 degree steps. `Some` ignores both, so 0 is exactly ahead. Set on the weapons screen's dial.
+    pub heading: Option<u8>,
     /// A weapon mount's charge multiplier (G's `mythic_frame_multiplier`): it banks this many volleys of energy and fires them as one blast. 1 is off.
     /// What it may be set to depends on the Accumulators beside the mount (`shots::charge_options`).
     pub charge: u16,
@@ -68,7 +71,7 @@ pub struct Tile {
 impl Tile {
     /// A freshly placed tile of `tile_type` with G's defaults for that type.
     pub fn fresh(tile_type: &str, rarity: u8) -> Tile {
-        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None, pattern: 0, aim: 0, charge: 1, groups: 1, mode: 0 };
+        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None, pattern: 0, aim: 0, heading: None, charge: 1, groups: 1, mode: 0 };
         crate::flow::apply_defaults(&mut t);
         t
     }
