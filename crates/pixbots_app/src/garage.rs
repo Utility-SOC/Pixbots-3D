@@ -238,6 +238,17 @@ pub fn inventory(haul: &Haul) -> Vec<(LootTile, u32)> {
 }
 
 impl Session {
+    /// Where a weapon points, as a 15 degree step clockwise from straight ahead (0 to 23): its own heading if it has one, else what the entry face and aim steps
+    /// make of it now (so stepping an old build's mount starts from where it already points).
+    pub fn heading_of(&self, slot: BodySlot, hex: HexCoord) -> u8 {
+        let Some(t) = self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|t| t.coord == hex)) else { return 0 };
+        if let Some(h) = t.heading {
+            return h;
+        }
+        let deg = pixbots_build::shots::previews(&self.editor.build, &self.flow).into_iter().find(|p| p.slot == slot && p.coord == (hex.q, hex.r)).map_or(t.aim as f32 * 60.0, |p| p.angle.to_degrees());
+        ((deg / pixbots_build::shots::HEADING_STEP).round() as i32).rem_euclid(24) as u8
+    }
+
     pub fn new(build: Build) -> Self {
         let editor = Editor::new(build);
         let flow = editor.flow();
@@ -557,7 +568,8 @@ impl Session {
                 } else if a == GarageAction::Pattern {
                     self.editor.cycle_pattern(slot, h).map(|p| format!("firing pattern: {}", pixbots_sim::FirePattern::from_index(p as usize).name().to_lowercase()))
                 } else {
-                    self.editor.cycle_aim(slot, h).map(|_| "aim turned one step (60 degrees): the inspector and the WEAPONS screen say where it points now".to_string())
+                    let to = (self.heading_of(slot, h) + 1) % 24;
+                    self.editor.set_heading(slot, h, Some(to)).map(|_| format!("aim turned to {} degrees from straight ahead (the WEAPONS screen has a dial for it)", to as u32 * 15))
                 };
                 match r {
                     Ok(msg) => {
@@ -1085,6 +1097,34 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
     Ok(out)
 }
 
+/// The weapons a group button or the group dial acts on: every weapon in fire group `tab` (1 to 6), in the weapons list's order. Empty for the ALL tab.
+pub fn group_members(s: &Session, tab: u8) -> Vec<usize> {
+    s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(|t| t.groups)).enumerate().filter(|(_, g)| tab > 0 && g >> (tab - 1) & 1 != 0).map(|(i, _)| i).collect()
+}
+
+/// Point weapons `idxs` (indices in the weapons list) at `heading` (15 degree steps, 0 to 23) or back to automatic (`None`). Returns how many changed.
+pub fn set_headings(s: &mut Session, idxs: &[usize], heading: Option<u8>) -> usize {
+    let list: Vec<(BodySlot, HexCoord, Option<u8>)> = s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| (p.slot, t.coord, t.heading))).collect();
+    let mut n = 0;
+    for i in idxs {
+        if let Some((slot, hex, now)) = list.get(*i) {
+            if *now != heading.map(|h| h % 24) && s.editor.set_heading(*slot, *hex, heading).is_ok() {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+/// What the aim dial shows for its target: the first weapon it acts on, its heading and the lines of its pattern.
+pub fn dial_ui(s: &Session, idxs: &[usize], title: String) -> Option<crate::flat::DialUi> {
+    let list: Vec<(BodySlot, HexCoord, &Tile)> = s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| (p.slot, t.coord, t)) ).collect();
+    let (slot, hex, t) = list.get(*idxs.first()?)?;
+    let pattern = if t.tile_type == "Weapon Mount" { pixbots_sim::FirePattern::from_index(t.pattern as usize) } else { pixbots_sim::FirePattern::Normal };
+    let (count, _) = pattern.shots();
+    Some(crate::flat::DialUi { title, degrees: s.heading_of(*slot, *hex) as u16 * 15, auto: t.heading.is_none(), offsets: (0..count).map(|n| pattern.offset(n)).collect() })
+}
+
 /// A click on the weapons screen, as an edit of the build (pure, so it is tested without a window). `tab` is 0 for all weapons or 1 to 6 for a fire group, which the
 /// group buttons act on. Returns a line for the message bar.
 pub fn weapons_edit(s: &mut Session, tab: u8, hit: crate::flat::Hit) -> Option<String> {
@@ -1098,7 +1138,7 @@ pub fn weapons_edit(s: &mut Session, tab: u8, hit: crate::flat::Hit) -> Option<S
         rack: bool,
         pattern: u8,
         mode: u8,
-        aim: u8,
+        heading: u8,
         charge: u16,
         options: Vec<u16>,
     }
@@ -1111,7 +1151,7 @@ pub fn weapons_edit(s: &mut Session, tab: u8, hit: crate::flat::Hit) -> Option<S
                 rack: t.tile_type == "Missile Rack",
                 pattern: t.pattern,
                 mode: t.mode,
-                aim: t.aim,
+                heading: s.heading_of(p.slot, t.coord),
                 charge: effective_charge(p, t),
                 options: charge_options(p, t),
             })
@@ -1131,7 +1171,7 @@ pub fn weapons_edit(s: &mut Session, tab: u8, hit: crate::flat::Hit) -> Option<S
             let w = &ws[i];
             if w.rack { s.editor.set_mode(w.slot, w.hex, step(w.mode, d, 2)) } else { s.editor.set_pattern(w.slot, w.hex, step(w.pattern, d, n_patterns)) }.err().map(|e| e.say().to_string())
         }
-        Hit::WeaponAim(i, d) if i < ws.len() => s.editor.set_aim(ws[i].slot, ws[i].hex, step(ws[i].aim, d, 6)).err().map(|e| e.say().to_string()),
+        Hit::WeaponAim(i, d) if i < ws.len() => s.editor.set_heading(ws[i].slot, ws[i].hex, Some(step(ws[i].heading, d, 24))).err().map(|e| e.say().to_string()),
         Hit::WeaponCharge(i, d) if i < ws.len() => {
             let w = &ws[i];
             s.editor.set_charge(w.slot, w.hex, next_charge(w, d)).err().map(|e| e.say().to_string())
@@ -1148,11 +1188,11 @@ pub fn weapons_edit(s: &mut Session, tab: u8, hit: crate::flat::Hit) -> Option<S
             Some(format!("group {tab}: {}", [pat.map(|p| pixbots_sim::FirePattern::from_index(p as usize).name().to_lowercase()), mode.map(|m| if m == 0 { "seeking".to_string() } else { "area".to_string() })].into_iter().flatten().collect::<Vec<_>>().join(", ")))
         }
         Hit::GroupAim(d) => {
-            // each member turns by the same step, so a fan set up weapon by weapon stays a fan
+            // each member turns by the same 15 degrees, so a fan set up weapon by weapon stays a fan
             for i in &members {
-                let _ = s.editor.set_aim(ws[*i].slot, ws[*i].hex, step(ws[*i].aim, d, 6));
+                let _ = s.editor.set_heading(ws[*i].slot, ws[*i].hex, Some(step(ws[*i].heading, d, 24)));
             }
-            Some(format!("group {tab}: turned 60 degrees {}", if d > 0 { "right" } else { "left" }))
+            Some(format!("group {tab}: turned 15 degrees {}", if d > 0 { "right" } else { "left" }))
         }
         Hit::GroupCharge(d) => {
             // each member moves one step along its own ladder (a mount that cannot charge stays at 1)
@@ -1185,6 +1225,10 @@ mod tests {
         }
         assert!(n >= 2, "the starter has two mounts");
         Session::new(b)
+    }
+
+    fn headings(s: &Session) -> Vec<Option<u8>> {
+        s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| t.tile_type == "Weapon Mount").map(|t| t.heading)).collect()
     }
 
     fn mounts(s: &Session) -> Vec<(u8, u8, u8)> {
@@ -1257,11 +1301,13 @@ mod tests {
         weapons_edit(&mut s, 0, Hit::WeaponPattern(0, -1));
         weapons_edit(&mut s, 0, Hit::WeaponPattern(0, -1));
         assert_eq!(mounts(&s)[0].0, 4, "stepping back from normal wraps to the last pattern");
+        let was = headings(&s)[0];
         weapons_edit(&mut s, 0, Hit::WeaponAim(1, -1));
-        assert_eq!(mounts(&s)[1].1, 5, "aim steps left too, and wraps");
+        assert_eq!(headings(&s)[1], Some(23), "aim steps left 15 degrees too, and wraps below ahead (345 degrees)");
         weapons_edit(&mut s, 0, Hit::WeaponAim(1, 1));
-        assert_eq!(mounts(&s)[1].1, 0);
-        assert_eq!(mounts(&s)[0].1, 0, "the other mount is untouched");
+        weapons_edit(&mut s, 0, Hit::WeaponAim(1, 1));
+        assert_eq!(headings(&s)[1], Some(1));
+        assert_eq!(headings(&s)[0], was, "the other mount is untouched");
     }
 
     #[test]
@@ -1272,7 +1318,7 @@ mod tests {
         weapons_edit(&mut s, 1, Hit::GroupPattern(1));
         assert_eq!((mounts(&s)[0].0, mounts(&s)[1].0), (1, 0));
         weapons_edit(&mut s, 3, Hit::GroupAim(1));
-        assert_eq!((mounts(&s)[0].1, mounts(&s)[1].1), (0, 1));
+        assert_eq!((headings(&s)[0], headings(&s)[1].is_some()), (None, true));
         // the first mount is in group 2 as well: the group 2 button reaches it too
         weapons_edit(&mut s, 2, Hit::GroupPattern(1));
         assert_eq!(mounts(&s)[0].0, 2, "one step on from its own pattern");
@@ -1280,6 +1326,43 @@ mod tests {
         let before = mounts(&s);
         weapons_edit(&mut s, 0, Hit::GroupPattern(1));
         assert_eq!(mounts(&s), before);
+    }
+
+    #[test]
+    fn a_heading_is_absolute_so_every_mount_can_point_ahead_whatever_way_its_energy_enters() {
+        use crate::flat::Hit;
+        let mut s = armed();
+        let idxs: Vec<usize> = vec![0, 1];
+        // set both to straight ahead, then to every 15 degree step: the barrel's real angle is exactly that (0 to 345), entry face or not
+        for step in 0..24u8 {
+            assert_eq!(set_headings(&mut s, &idxs, Some(step)), if step == 0 { 2 } else { 2 }, "step {step}");
+            s.flow = pixbots_build::flow::simulate_build(&s.editor.build);
+            for p in pixbots_build::shots::previews(&s.editor.build, &s.flow).into_iter().filter(|p| p.tile == "Weapon Mount") {
+                let want = (step as i32 * 15 + 180).rem_euclid(360) - 180;
+                assert_eq!(p.angle_degrees(), want, "step {step}");
+            }
+        }
+        // AUTO gives the old entry-face behaviour back
+        assert_eq!(set_headings(&mut s, &idxs, None), 2);
+        assert!(headings(&s).iter().all(|h| h.is_none()));
+        // the group dial moves every member to the same heading
+        weapons_edit(&mut s, 0, Hit::WeaponGroup(1, 0)); // mount 2 joins group 1 as well as group 3
+        let members = group_members(&s, 1);
+        assert_eq!(members, vec![0, 1]);
+        set_headings(&mut s, &members, Some(6));
+        assert_eq!(headings(&s), vec![Some(6), Some(6)]);
+    }
+
+    #[test]
+    fn the_dial_shows_the_patterns_lines_and_the_heading_of_its_first_weapon() {
+        let mut s = armed();
+        set_headings(&mut s, &[0], Some(4));
+        s.editor.set_pattern(BodySlot::LeftArm, s.editor.build.part(BodySlot::LeftArm).and_then(|p| p.tiles.iter().find(|t| t.tile_type == "Weapon Mount")).map(|t| t.coord).unwrap_or(HexCoord::new(0, 0)), 1).ok();
+        let d = dial_ui(&s, &[0], "x".into()).unwrap();
+        assert_eq!(d.degrees, 60);
+        assert!(!d.auto);
+        assert!(d.offsets.len() == 1 || d.offsets.len() == 5, "one line, or five for a shotgun");
+        assert!(dial_ui(&s, &[], "x".into()).is_none());
     }
 
     #[test]

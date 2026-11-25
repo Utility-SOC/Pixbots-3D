@@ -167,6 +167,17 @@ pub fn entry_angle(slot: BodySlot, entry_dir: i64) -> f32 {
     deg.to_radians()
 }
 
+/// Degrees per step of a mount's heading.
+pub const HEADING_STEP: f32 = 15.0;
+
+/// The barrel's yaw in radians (clockwise positive): an absolute heading if the mount has one, else the entry face's skew plus 60 degree aim steps.
+pub fn tile_angle(tile: &crate::model::Tile, entry: f32) -> f32 {
+    match tile.heading {
+        Some(h) => (h as f32 * HEADING_STEP).to_radians(),
+        None => entry + tile.aim as f32 * std::f32::consts::FRAC_PI_3,
+    }
+}
+
 fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     if o.kind != OutputKind::Weapon || o.magnitude <= 0.0 {
         return None;
@@ -189,7 +200,7 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     if rack && tile.mode == 1 && kind == WeaponKind::Kinetic {
         kind = WeaponKind::Explosive;
     }
-    let angle = entry_angle(o.part, o.entry_dir) + tile.aim as f32 * std::f32::consts::FRAC_PI_3;
+    let angle = tile_angle(tile, entry_angle(o.part, o.entry_dir));
     Some((
         ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, angle, charge, groups: tile.groups.max(1), rack, mode: tile.mode, seek: rack && tile.mode == 0 },
         angle,

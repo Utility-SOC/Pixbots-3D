@@ -333,6 +333,18 @@ impl Editor {
         })
     }
 
+    /// Set a weapon's absolute heading in 15 degree steps (any number is taken modulo 24), or `None` to go back to the entry face's own aim.
+    pub fn set_heading(&mut self, slot: BodySlot, hex: HexCoord, heading: Option<u8>) -> Result<Option<u8>, EditError> {
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if !matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
+                return Err(EditError::NoPattern);
+            }
+            t.heading = heading.map(|h| h % 24);
+            Ok(t.heading)
+        })
+    }
+
     /// Set a weapon mount's aim offset outright, in 60 degree steps (0 to 5; any number is taken modulo 6).
     pub fn set_aim(&mut self, slot: BodySlot, hex: HexCoord, aim: u8) -> Result<u8, EditError> {
         self.edit(&[slot], |b| {
