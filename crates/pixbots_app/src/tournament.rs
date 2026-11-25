@@ -103,6 +103,83 @@ fn apply_archetype(arch: &str, t: &mut EnemyTemplate) {
     }
 }
 
+/// A named character's own paint: three pots from the rack, the same for the same character every time. Arthur wears gold and ink, the Grand five their own.
+pub fn scheme_of(id: &str) -> [[f32; 3]; 3] {
+    let pot = |name: &str| {
+        let p = pixbots_build::paint::POTS.iter().find(|p| p.id == name).unwrap_or(&pixbots_build::paint::POTS[0]);
+        [p.rgb[0] as f32 / 255.0, p.rgb[1] as f32 / 255.0, p.rgb[2] as f32 / 255.0]
+    };
+    match id {
+        "arthur" => [pot("sun"), pot("ink"), pot("bone")],
+        "dan" => [pot("cherry"), pot("ink"), pot("bone")],
+        "hrothgar" => [pot("grape"), pot("navy"), pot("sun")],
+        "evan" => [pot("ink"), pot("pond"), pot("moss")],
+        "frank" => [pot("sky"), pot("navy"), pot("bone")],
+        "joe" => [pot("moss"), pot("pond"), pot("sun")],
+        _ => {
+            let mut h: u32 = 2166136261;
+            for b in id.bytes() {
+                h = (h ^ b as u32).wrapping_mul(16777619);
+            }
+            let n = pixbots_build::paint::POTS.len() as u32 - 1;
+            let pick = |k: u32| pixbots_build::paint::POTS[1 + ((h >> (k * 8)) % n) as usize].rgb.map(|c| c as f32 / 255.0);
+            [pick(0), pick(1), pick(2)]
+        }
+    }
+}
+
+/// A character's look in a league of `rarity`: their role's kit at the league's tier (Arthur, the champion, wears the champion kit) and their own paint.
+pub fn look_of(id: &str, role: &str, rarity: u8) -> crate::enemies::Look {
+    let mut kit = crate::enemies::role_kit(role);
+    kit.tier = if id == "arthur" { pixbots_build::kit_tier::CHAMPION } else { rarity.min(4) };
+    crate::enemies::Look { kit, scheme: scheme_of(id) }
+}
+
+/// What a character says as they step up to the line (the cutout scene before a match, P3.11): their own words if they have them, else a line for how they fight.
+pub fn intro_lines(id: &str, role: &str, name: &str) -> Vec<String> {
+    let own: &[&str] = match id {
+        "arthur" => &["I have never lost to anyone here.", "I would hate for today to be the day.", "Do try to make it interesting."],
+        "dan" => &["DAN SMASH.", "...Dan also have plan. Plan is smash."],
+        "hrothgar" => &["Behold! The elements bend to my will!", "Mostly. Sometimes it is the other way round."],
+        "evan" => &["I read your file.", "You open with the left arm. Every time."],
+        "frank" => &["Whoa, hey, it is me, Frank.", "Yes, I compete. No, I will not go easy on you."],
+        "joe" => &["Joe. Ranger.", "I will see you before you see me."],
+        _ => &[],
+    };
+    if !own.is_empty() {
+        return own.iter().map(|l| l.to_string()).collect();
+    }
+    let pool: &[&str] = match role {
+        "assassin" => &["You will not even see me coming.", "Blink and you will miss it.", "Keep your eyes open. Not that it will help."],
+        "gunner" => &["I brought plenty of bullets.", "Steady hands win matches.", "Let us see who runs out first."],
+        "pyro" => &["Things are about to get warm.", "I like it when it burns.", "Mind the fire. Or do not."],
+        "ranger" => &["I can hit a coin from across the table.", "Do not bother hiding.", "Patience wins matches."],
+        _ => &["I am not going anywhere.", "Come and knock me down.", "Slow and steady."],
+    };
+    let mut h: u32 = 2166136261;
+    for b in id.bytes() {
+        h = (h ^ b as u32).wrapping_mul(16777619);
+    }
+    vec![pool[(h as usize) % pool.len()].to_string(), format!("I am {name}. Good luck.")]
+}
+
+/// The cutout scene before a match (P3.11): the opponent walks up to the counter, says their lines and steps back. `colour` is their main paint (a `#rrggbb`
+/// bell when they have no figure of their own).
+pub fn intro_scene(id: &str, name: &str, role: &str, colour: [f32; 3]) -> String {
+    let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    let hex = format!("#{:02x}{:02x}{:02x}", (colour[0] * 255.0) as u8, (colour[1] * 255.0) as u8, (colour[2] * 255.0) as u8);
+    let figure = if crate::cast::Person::parse(id).is_some() { format!(", \"figure\": \"kid:{id}\"") } else { String::new() };
+    let mut steps = vec![
+        "{ \"cmd\": \"shot\", \"name\": \"two\" }".to_string(),
+        format!("{{ \"cmd\": \"enter\", \"actor\": \"c\", \"from\": [1.08, 0.62], \"to\": [0.62, 0.62], \"duration\": 0.9 }}"),
+    ];
+    for l in intro_lines(id, role, name) {
+        steps.push(format!("{{ \"cmd\": \"say\", \"actor\": \"c\", \"name\": \"{}\", \"text\": \"{}\", \"auto\": 3.0 }}", esc(name), esc(&l)));
+    }
+    steps.push("{ \"cmd\": \"exit\", \"actor\": \"c\", \"to\": [1.1, 0.62], \"duration\": 0.7 }".to_string());
+    format!("{{ \"background\": {{ \"scene\": \"shop\" }}, \"actors\": {{ \"c\": {{ \"scale\": 5, \"placeholder_color\": \"{hex}\"{figure} }} }}, \"steps\": [{}] }}", steps.join(", "))
+}
+
 /// How much tougher and harder-hitting a named character's bot is than a regular one: "a little h4x" (1.0 + half their skill, so Arthur is 1.5 and the Grand five
 /// about 1.45).
 pub fn h4x(skill: f32) -> f32 {
@@ -434,5 +511,25 @@ mod tests {
         assert!(a.ai.preferred_range != b.ai.preferred_range || a.ai.strafe != b.ai.strafe, "two assassins differ");
         let hp = |t: &EnemyTemplate| t.spec.cubes.iter().map(|c| c.hp).sum::<f32>();
         assert!(hp(&a) != hp(&b));
+    }
+
+    #[test]
+    fn characters_have_their_own_paint_and_kit_tier() {
+        assert_eq!(scheme_of("luna"), scheme_of("luna"));
+        assert_ne!(scheme_of("luna"), scheme_of("zane"));
+        assert_eq!(look_of("arthur", "gunner", 0).kit.tier, pixbots_build::kit_tier::CHAMPION);
+        assert_eq!(look_of("sammy", "gunner", 3).kit.tier, 3);
+        assert!(!look_of("sammy", "gunner", 3).kit.is_bare(), "their role's kit");
+    }
+
+    #[test]
+    fn every_character_has_an_intro_scene_the_player_can_play() {
+        for c in ALL.iter() {
+            let role = role_of(c.id);
+            assert!(!intro_lines(c.id, role, c.name).is_empty(), "{}", c.id);
+            let scene = pixbots_build::cutscene::parse_scene(&intro_scene(c.id, c.name, role, scheme_of(c.id)[0])).unwrap_or_else(|e| panic!("{}: {e}", c.id));
+            assert!(scene.steps.len() >= 4 && scene.actors.len() == 1, "{}", c.id);
+        }
+        assert!(intro_lines("dan", "warden", "Dan")[0].contains("SMASH"));
     }
 }
