@@ -6,6 +6,39 @@ use std::path::Path;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(|s| s.as_str()) {
+        Some("check") if args.get(1).map(|s| s.as_str()) == Some("--mods") => {
+            // every mod under ROOT/mods (or the folder given), each checked with the parsers the game uses
+            let root = args.get(2).map(|s| s.as_str()).unwrap_or(".");
+            let mods = Path::new(root).join("mods");
+            let mut bad = 0;
+            let found = pixbots_build::modfs::discover(if mods.is_dir() { &mods } else { Path::new(root) });
+            for (dir, m) in &found {
+                let problems = pixbots_build::modcheck::check_mod(dir);
+                match m {
+                    Ok(m) => println!("mod {} {} ({}): {} problem(s)", m.name, m.version, dir.display(), problems.len()),
+                    Err(_) => println!("mod folder {}: {} problem(s)", dir.display(), problems.len()),
+                }
+                for p in &problems {
+                    println!("  {p}");
+                }
+                bad += problems.len();
+            }
+            println!("{} mod(s), {bad} problem(s)", found.len());
+            std::process::exit(if bad == 0 { 0 } else { 1 });
+        }
+        Some("pack") => {
+            let (Some(dir), Some(out)) = (args.get(1), args.get(2)) else {
+                println!("pixbots_tools pack MODFOLDER OUT.zip");
+                std::process::exit(2);
+            };
+            match pixbots_tools::pack::pack_mod(Path::new(dir), Path::new(out)) {
+                Ok(n) => println!("packed {n} file(s) into {out}"),
+                Err(e) => {
+                    eprintln!("{e}");
+                    std::process::exit(1);
+                }
+            }
+        }
         Some("check") => {
             let root = args.get(1).map(|s| s.as_str()).unwrap_or(".");
             let r = pixbots_tools::check(Path::new(root));
@@ -28,6 +61,8 @@ fn main() {
         }
         _ => {
             println!("pixbots_tools gui [ROOT]      the editing windows (build with --features gui)");
+            println!("pixbots_tools check --mods [ROOT]  check every mod (ROOT/mods) with the parsers the game uses");
+            println!("pixbots_tools pack MODFOLDER OUT.zip        zip a mod for sharing");
             println!("pixbots_tools check [ROOT]    check scenes, character sheets, clips and story beats (exit 1 on any error)");
             std::process::exit(2);
         }
