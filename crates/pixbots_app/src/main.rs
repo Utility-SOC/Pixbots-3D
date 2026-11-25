@@ -1456,6 +1456,9 @@ impl App {
                             self.roster.templates.push(t);
                             self.roster.roles.push(role);
                             self.roster.base_of.push(base);
+                            let k_new = self.roster.templates.len() - 1;
+                            self.roster.looks.resize(k_new + 1, None);
+                            self.roster.looks[k_new] = Some(tournament::look_of(&id, role, rarity));
                             let k = (self.roster.templates.len() - 1) as u16;
                             self.world.set_templates(self.roster.templates.clone());
                             self.world.set_wave_plan(Some(tournament::match_plan(wave, k)));
@@ -1467,6 +1470,13 @@ impl App {
                             self.world.start_match();
                             self.tournament_match_at = self.run_time;
                             self.toasts.push((format!("MATCH: YOU AGAINST {}", name.to_uppercase()), 3, 0.0));
+                            // the cutout scene: they step up to the counter and say their piece (the sim waits; Esc skips it)
+                            if !self.args.championship_auto {
+                                let colour = tournament::scheme_of(&id)[0];
+                                if let Ok(sc) = pixbots_build::cutscene::parse_scene(&tournament::intro_scene(&id, &name, role, colour)) {
+                                    self.cutscene = Some(pixbots_build::cutscene::Player::new(sc).with_clips(load_clips()));
+                                }
+                            }
                             println!("[tournament] round {}: you against {name} ({role})", run.t.round);
                         }
                         None => {
@@ -2348,7 +2358,15 @@ impl App {
         let Some(g) = self.gl.as_ref() else { return };
         for v in self.views.iter_mut().filter(|v| v.dirty) {
             // an enemy wears the body kit of its role (a real run), or the --enemy-kit if one was given
-            let chassis = if v.kind == 0 { player_chassis.clone() } else { kitted(pixbots_build::Chassis::standard(), &enemy_kit_for(self.args.enemy_kit.as_deref(), self.wave_curve, self.roster.roles.get(v.kind as usize - 1).copied().unwrap_or(""))) };
+            let chassis = if v.kind == 0 {
+                player_chassis.clone()
+            } else if let Some(l) = self.roster.look_of(v.kind as usize - 1) {
+                // a named character: their own kit, its tier and their paint
+                let p = pixbots_build::Palette { primary: l.scheme[0], secondary: l.scheme[1], accent: l.scheme[2] };
+                kitted(pixbots_build::Chassis::standard(), &l.kit).with_palette(p)
+            } else {
+                kitted(pixbots_build::Chassis::standard(), &enemy_kit_for(self.args.enemy_kit.as_deref(), self.wave_curve, self.roster.roles.get(v.kind as usize - 1).copied().unwrap_or("")))
+            };
             let build = if v.kind == 0 { self.build.as_ref() } else { self.roster.builds.get(v.kind as usize - 1) };
             let Some(b) = build else {
                 v.dirty = false;
