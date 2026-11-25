@@ -70,8 +70,13 @@ pub fn nearest_enemy_any(mechs: &[MechState], me: usize) -> Option<usize> {
 /// `nav` is a unit world direction (x, z) from the flow field when the straight line to the target is blocked: the legs then turn toward
 /// it instead of the target (the torso still aims at the target).
 pub fn command_for(mechs: &[MechState], me: usize, params: &AiParams, tick: u32, noise: (f32, f32), seq: u32, nav: Option<[f32; 2]>) -> PlayerCommand {
+    command_for_floor(mechs, me, params, tick, noise, seq, nav, 0.0)
+}
+
+/// `command_for` with a retreat floor (see `command_vs_floor`).
+pub fn command_for_floor(mechs: &[MechState], me: usize, params: &AiParams, tick: u32, noise: (f32, f32), seq: u32, nav: Option<[f32; 2]>, floor: f32) -> PlayerCommand {
     let Some(ti) = nearest_enemy(mechs, me) else { return PlayerCommand { player: me as u8, seq, ..Default::default() } };
-    command_vs(mechs, me, ti, params, tick, noise, seq, nav)
+    command_vs_floor(mechs, me, ti, params, tick, noise, seq, nav, floor)
 }
 
 /// Walk to a point without fighting (chasing a last-known position, searching, patrolling): legs toward the goal (or the flow field's step when the way is
@@ -93,6 +98,12 @@ pub fn command_walk(mechs: &[MechState], me: usize, goal: [f32; 2], hurry: i8, s
 
 /// The fight against bot `ti` (see `command_for`).
 pub fn command_vs(mechs: &[MechState], me: usize, ti: usize, params: &AiParams, tick: u32, noise: (f32, f32), seq: u32, nav: Option<[f32; 2]>) -> PlayerCommand {
+    command_vs_floor(mechs, me, ti, params, tick, noise, seq, nav, 0.0)
+}
+
+/// The fight with a **retreat floor** (P1.7: the KPI bench found a wave-1 ranger kiting the player round the whole table for ever): a bot only backs away while
+/// the target is farther than `floor` times its preferred range; closer than that it stands and fights (0 keeps the old, endless retreat).
+pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiParams, tick: u32, noise: (f32, f32), seq: u32, nav: Option<[f32; 2]>, floor: f32) -> PlayerCommand {
     let mut cmd = PlayerCommand { player: me as u8, seq, ..Default::default() };
     let (m, t) = (mechs[me], mechs[ti]);
     let (dx, dz) = (t.pos[0] - m.pos[0], t.pos[2] - m.pos[2]);
@@ -105,7 +116,7 @@ pub fn command_vs(mechs: &[MechState], me: usize, ti: usize, params: &AiParams, 
     let band = 15.0;
     cmd.throttle = if dist > params.preferred_range + band {
         127
-    } else if dist < params.preferred_range - band {
+    } else if dist < params.preferred_range - band && dist >= params.preferred_range * floor {
         -100
     } else {
         0
@@ -157,6 +168,16 @@ mod tests {
         let ms = [mech(0.0, 0.0, 1), mech(5.0, 0.0, 1), dead, mech(100.0, 0.0, 0), mech(50.0, 0.0, 0)];
         assert_eq!(nearest_enemy(&ms, 0), Some(4));
         assert_eq!(nearest_enemy(&[mech(0.0, 0.0, 1), mech(1.0, 0.0, 1)], 0), None);
+    }
+
+    #[test]
+    fn with_a_retreat_floor_a_bot_stops_backing_away_once_the_target_is_close() {
+        let p = AiParams { preferred_range: 200.0, ..Default::default() };
+        let near = |floor: f32| command_for_floor(&[mech(0.0, 0.0, 1), mech(0.0, -60.0, 0)], 0, &p, 0, (0.0, 0.0), 1, None, floor);
+        assert!(near(0.0).throttle < 0, "the old rule: it backs away at any distance inside its range");
+        assert!(near(0.5).throttle == 0, "with a floor of half its range it stands at 60 m and fights");
+        let mid = command_for_floor(&[mech(0.0, 0.0, 1), mech(0.0, -150.0, 0)], 0, &p, 0, (0.0, 0.0), 1, None, 0.5);
+        assert!(mid.throttle < 0, "but still backs away from 150 m");
     }
 
     #[test]
