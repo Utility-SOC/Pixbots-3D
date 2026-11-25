@@ -18,7 +18,16 @@ fn main() {
             println!("{} scenes, {} character sheets, {} clips: {} error(s)", r.scenes, r.sheets, r.clips, r.errors.len());
             std::process::exit(if r.ok() { 0 } else { 1 });
         }
+        #[cfg(feature = "gui")]
+        Some("gui") => {
+            let root = args.get(1).map(|s| s.as_str()).unwrap_or(".");
+            if let Err(e) = pixbots_tools::gui::run(root.into()) {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
         _ => {
+            println!("pixbots_tools gui [ROOT]      the editing windows (build with --features gui)");
             println!("pixbots_tools check [ROOT]    check scenes, character sheets, clips and story beats (exit 1 on any error)");
             std::process::exit(2);
         }
