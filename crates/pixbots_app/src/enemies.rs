@@ -17,18 +17,12 @@ pub const NAMES: [&str; 5] = ["assassin", "gunner", "pyro", "ranger", "warden"];
 /// The body kit that shows a role (makers by what they stand for): the assassin is a Velocity mecha with a Shadow head, the gunner Aegis armour, the pyro Prime
 /// construction yellow with hazard stripes, the ranger Farsight (scope and camouflage), the warden Heartwood with Aegis arms and a Keeneye rotodome.
 pub fn role_kit(name: &str) -> KitSet {
-    KitSet::parse(match name {
-        "assassin" => "torso=velocity,arms=velocity,legs=velocity,head=shadow",
-        "gunner" => "aegis",
-        "pyro" => "prime",
-        "ranger" => "farsight",
-        "warden" => "torso=heartwood,head=heartwood,legs=heartwood,arms=aegis,pack=keeneye",
-        "scout" => "torso=velocity,head=velocity,legs=velocity",
-        "brute" => "torso=aegis,arms=aegis,head=prime,legs=aegis",
-        "support" => "torso=heartwood,head=heartwood,legs=heartwood",
-        "jammer" => "torso=shadow,head=shadow,arms=shadow",
-        _ => "",
-    })
+    KitSet::parse(pixbots_build::tables::role(name).map_or("", |r| r.kit.as_str()))
+}
+
+/// Every role's name (the roster the generator makes).
+fn names_all() -> Vec<&'static str> {
+    pixbots_build::enemydesign::role_names()
 }
 
 /// Non-zero: every role's design is made by `pixbots_build::enemydesign` from this seed instead of read from `config/enemies/` (`--procedural-enemies`).
@@ -45,7 +39,7 @@ pub fn design_in(name: &str, seed: u32) -> Option<Build> {
     if seed != 0 {
         return pixbots_build::enemydesign::design_for(name, seed);
     }
-    let path = format!("config/enemies/{name}.json");
+    let path = pixbots_build::modfs::resolve(&format!("config/enemies/{name}.json")).to_string_lossy().to_string();
     match pixbots_build::load_build(&path) {
         Ok(b) => Some(b),
         Err(e) => {
@@ -74,12 +68,7 @@ pub fn template(name: &str, design: &Build, rarity_bonus: u8, packets: bool, wav
 /// between pulses, radius), a Jammer as (radius, strength)). The five authored roles have none, so the default game is unchanged; the generator's brute, support
 /// and jammer have them.
 pub fn role_systems(role: &str) -> (f32, Option<(f32, f32, f32)>, Option<(f32, f32)>) {
-    match role {
-        "brute" => (0.3, None, None),
-        "support" => (0.5, Some((0.10, 4.0, 100.0)), None),
-        "jammer" => (0.2, None, Some((140.0, 1.0))),
-        _ => (0.0, None, None),
-    }
+    pixbots_build::tables::role(role).map_or((0.0, None, None), |r| (r.shield, r.heal, r.jam))
 }
 
 /// A boss of `wave` (P3.2): the generated design at the wave's size, its armour and guns multiplied, standing as tall as `boss_scale` says, never dropping its components.
@@ -101,7 +90,7 @@ pub fn boss_template(wave: u32, seed: u32, packets: bool) -> Option<(Build, Enem
 
 /// Assassins carry a Cloak Generator from wave 8 (the user, 2026-11-25: enemies need true stealth): they close in unseen and show themselves to strike.
 pub fn cloaks(role: &str, wave: u32) -> bool {
-    role == "assassin" && wave >= 8
+    pixbots_build::tables::role(role).is_some_and(|r| r.cloak_from_wave > 0 && wave >= r.cloak_from_wave)
 }
 
 /// An enemy from a build that is already routed (the routing is the slow part and does not depend on rarity): its body, muzzles, mobility, AI and weapons.
@@ -169,7 +158,7 @@ impl Roster {
     pub fn load_with(seed: u32, rarity_bonus: u8, packets: bool, wave: u32, graded: bool) -> Roster {
         let mut r = Roster { rarity_bonus, packets, wave, ..Default::default() };
         // the generator also makes the scout and the brute (P2.4); the authored files cover the first five only
-        let names: &[&'static str] = if seed != 0 { &pixbots_build::enemydesign::ROLES } else { &NAMES };
+        let names: &[&'static str] = if seed != 0 { &names_all() } else { &NAMES };
         for &name in names {
             let Some(d) = design_in(name, seed) else { continue };
             let (b, t) = template(name, &d, rarity_bonus, packets, wave, if graded { Some((&[], 0)) } else { None });
@@ -334,7 +323,7 @@ mod tests {
     #[test]
     fn the_procedural_roster_loads_every_role_and_fires() {
         let r = Roster::load_with(7, 0, true, 1, true);
-        assert_eq!(r.templates.len(), pixbots_build::enemydesign::ROLES.len(), "the generator also makes a scout and a brute");
+        assert_eq!(r.templates.len(), pixbots_build::enemydesign::role_names().len(), "the generator also makes a scout and a brute");
         assert!(r.templates.iter().all(|t| !t.mounts.is_empty() && t.mounts.iter().any(|m| m.damage > 0.0)));
     }
 }
