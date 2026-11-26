@@ -598,8 +598,8 @@ fn ai_for(name: &str) -> pixbots_sim::AiParams {
     // a role's fighting numbers come from `config/tables/enemy_roles.json` (the warden's are the default for any other name)
     let r = pixbots_build::tables::role(name).or_else(|| pixbots_build::tables::role("warden"));
     match r {
-        Some(r) => pixbots_sim::AiParams { preferred_range: r.ai.preferred_range, strafe: r.ai.strafe, aim_noise: r.ai.aim_noise, burst_on: r.ai.burst_on, burst_off: r.ai.burst_off },
-        None => pixbots_sim::AiParams { preferred_range: 150.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50 },
+        Some(r) => pixbots_sim::AiParams { preferred_range: r.ai.preferred_range, strafe: r.ai.strafe, aim_noise: r.ai.aim_noise, burst_on: r.ai.burst_on, burst_off: r.ai.burst_off, lead: 0.0, chase_below: 0.0 },
+        None => pixbots_sim::AiParams { preferred_range: 150.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50, lead: 0.0, chase_below: 0.0 },
     }
 }
 
@@ -744,6 +744,8 @@ struct App {
     chatter: chatter::Chatter,
     /// The menus' motion (menu.rs `MenuAnim`).
     menu_anim: menu::MenuAnim,
+    /// Lessons already announced this run (each says so once).
+    lessons_told: std::collections::HashSet<&'static str>,
     /// Money, paint pots and the paint scheme (`<data>/paint.txt`).
     paint: pixbots_build::paint::Shop,
     show_stats: bool,
@@ -1323,6 +1325,7 @@ impl App {
             juice: feel::Feel::with(juice_shake, juice_numbers),
             chatter: chatter::Chatter::default(),
             menu_anim: menu::MenuAnim::default(),
+            lessons_told: std::collections::HashSet::new(),
             paint: start_paint,
             show_stats: true,
             server,
@@ -1911,8 +1914,53 @@ impl App {
             if self.args.bosses && next % 10 == 0 && self.tournament.is_none() {
                 self.add_boss(next, &mut plan);
             }
+            self.field_lessons(next);
             self.world.set_wave_plan(if plan.squads.is_empty() { None } else { Some(plan) });
             self.plan_armed = true;
+        }
+    }
+
+    /// The AI learns the player (docs/EXEC_PLAN.md L3, L4): the lessons the War Room has learned about how you fight go to this wave's enemies
+    /// (one on the first waves, more later and on harder settings), as changes to how they fight, never to their stats. The first time a lesson
+    /// is used in a run, a toast says what it noticed and what they will do.
+    fn field_lessons(&mut self, wave: u32) {
+        let Some(wr) = self.warroom.as_mut() else { return };
+        if self.tournament.is_some() {
+            return;
+        }
+        use pixbots_sim::Difficulty as D;
+        let diff = match self.args.difficulty {
+            D::Easy => 0,
+            D::Medium | D::SpicyMedium => 1,
+            D::Hard | D::SpicyHard => 2,
+            D::WhyAreYou => 3,
+        };
+        let lessons = wr.director.profile.field(wave, diff);
+        if lessons.is_empty() {
+            return;
+        }
+        let mut templates = self.roster.templates.clone();
+        for t in templates.iter_mut() {
+            for l in &lessons {
+                match l.tweak {
+                    // a lesson about range moves each role part of the way (a sniper stays a sniper; a brawler still brawls)
+                    pixbots_director::Tweak::Range(r) => {
+                        let own = t.ai.preferred_range;
+                        if r < own || own >= 60.0 {
+                            t.ai.preferred_range = own + (r - own) * 0.6;
+                        }
+                    }
+                    pixbots_director::Tweak::Lead(k) => t.ai.lead = k,
+                    pixbots_director::Tweak::Chase(b) => t.ai.chase_below = b,
+                }
+            }
+        }
+        self.world.set_templates(templates);
+        for l in &lessons {
+            println!("[learn] wave {wave}: {} -> {} ({:.0}% sure)", l.noticed, l.answer, l.confidence * 100.0);
+            if self.lessons_told.insert(l.id) {
+                self.toasts.push((format!("THEY REMEMBER: {} - {}", l.noticed, l.answer), 2, 0.0));
+            }
         }
     }
 

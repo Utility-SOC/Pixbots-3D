@@ -17,11 +17,16 @@ pub struct AiParams {
     /// Fire in bursts: this many ticks on, then this many off.
     pub burst_on: u32,
     pub burst_off: u32,
+    /// Learned from the player (the director's lessons, `pixbots_director::profile`; 0 = not learned, the old behaviour exactly):
+    /// how far to lead a moving target (0 aims at it, 1 aims where it will be when the shot arrives), and the target's body share below
+    /// which the bot pushes in to half its range (it has seen the player back off when hurt).
+    pub lead: f32,
+    pub chase_below: f32,
 }
 
 impl Default for AiParams {
     fn default() -> Self {
-        AiParams { preferred_range: 120.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50 }
+        AiParams { preferred_range: 120.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50, lead: 0.0, chase_below: 0.0 }
     }
 }
 
@@ -114,6 +119,9 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
     let walk_bearing = nav.map_or(bearing, |d| d[0].atan2(-d[1]));
     cmd.leg_turn = (wrap(walk_bearing - m.leg_yaw) * 3.0).clamp(-1.0, 1.0).mul_add(127.0, 0.0) as i8;
     let band = 15.0;
+    // a learned lesson: the player backs off when hurt, so a hurt target is chased in close
+    let range = if params.chase_below > 0.0 && t.integrity < params.chase_below { params.preferred_range * 0.5 } else { params.preferred_range };
+    let params = &AiParams { preferred_range: range, ..*params };
     cmd.throttle = if dist > params.preferred_range + band {
         127
     } else if dist < params.preferred_range - band && dist >= params.preferred_range * floor {
@@ -138,13 +146,20 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
 
     // Aim at the target's centre (with noise) using the aim-point controls: deltas toward the wanted yaw / pitch.
     let chest_y = m.pos[1] + 12.0;
-    let want_yaw = bearing + noise.0;
+    // a learned lesson: lead a strafing player (aim where it will be when the shot arrives)
+    let aim_bearing = if params.lead > 0.0 {
+        let tt = dist / crate::projectile::SHOT_SPEED * params.lead;
+        (t.pos[0] + t.vel[0] * tt - m.pos[0]).atan2(-(t.pos[2] + t.vel[1] * tt - m.pos[2]))
+    } else {
+        bearing
+    };
+    let want_yaw = aim_bearing + noise.0;
     let want_pitch = ((t.pos[1] + 10.0 - chest_y).atan2(dist) + noise.1).clamp(-0.45, 0.70);
     cmd.torso_turn = (wrap(want_yaw - m.aim_yaw) * 1000.0).clamp(-50.0, 50.0) as i16;
     cmd.torso_pitch = ((want_pitch - m.aim_pitch) * 1000.0).clamp(-40.0, 40.0) as i16;
 
     // Fire in bursts when the torso roughly faces the target and it is within range.
-    let aligned = wrap(bearing - m.torso_yaw).abs() < 0.10;
+    let aligned = wrap(aim_bearing - m.torso_yaw).abs() < 0.10;
     let cycle = (params.burst_on + params.burst_off).max(1);
     let burst = (tick + me as u32 * 17) % cycle < params.burst_on;
     if aligned && burst && dist < MAX_WEAPON_RANGE * 0.85 {
@@ -188,6 +203,22 @@ mod tests {
         let mut near = mech(0.0, 20.0, 1);
         near.stealth = 1.0;
         assert_eq!(nearest_enemy(&[mech(0.0, 0.0, 0), near], 0), Some(1), "seen at 20 m");
+    }
+
+    #[test]
+    fn learned_lessons_lead_a_strafing_target_and_chase_a_hurt_one() {
+        let me = mech(0.0, 0.0, 1);
+        let mut target = mech(0.0, -200.0, 0);
+        target.vel = [20.0, 0.0]; // strafing to the right (+x)
+        let plain = AiParams::default();
+        let a = command_for(&[me, target], 0, &plain, 0, (0.0, 0.0), 1, None);
+        let led = command_for(&[me, target], 0, &AiParams { lead: 1.0, ..plain }, 0, (0.0, 0.0), 1, None);
+        assert!(led.torso_turn > a.torso_turn, "it turns further toward where the target is going: {} vs {}", led.torso_turn, a.torso_turn);
+        // a hurt target at 110 m: the plain bot holds (its range is 120), the one that learned to chase closes in
+        let mut hurt = mech(0.0, -110.0, 0);
+        hurt.integrity = 0.3;
+        assert_eq!(command_for(&[me, hurt], 0, &plain, 0, (0.0, 0.0), 1, None).throttle, 0);
+        assert!(command_for(&[me, hurt], 0, &AiParams { chase_below: 0.4, ..plain }, 0, (0.0, 0.0), 1, None).throttle > 0);
     }
 
     #[test]
