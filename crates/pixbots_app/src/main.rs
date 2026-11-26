@@ -17,6 +17,7 @@ mod savever;
 mod tournament;
 mod enemies;
 mod dronemodels;
+mod feel;
 mod vehiclemodels;
 mod effects;
 mod flat;
@@ -110,6 +111,9 @@ struct Args {
     power_scaling: bool,
     /// Heat (P3.6, docs/HEAT.md): a part whose guns make more heat than it can shed vents and falls silent for two seconds.
     heat: bool,
+    /// `--shake 0..1`: how much the camera shakes (the report's slider; 1 by default, 0 off). `--no-numbers` hides the damage numbers.
+    shake: f32,
+    numbers: bool,
     /// `--vehicles`: tanks, gunships and fighter-bombers join the waves and bosses call in squadrons (the user, 2026-11-26).
     vehicles: bool,
     /// `--powerups`: enemies drop power-ups, held until the end of each five-wave block (G uses one, 5 picks the next).
@@ -290,7 +294,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, vehicles: false, powerups: false, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, vehicles: false, powerups: false, shake: 1.0, numbers: true, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -312,6 +316,8 @@ fn parse_args() -> Args {
             "--power-scaling" => a.power_scaling = true,
             "--heat" => a.heat = true,
             "--vehicles" => a.vehicles = true,
+            "--shake" => a.shake = it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0).clamp(0.0, 1.0),
+            "--no-numbers" => a.numbers = false,
             "--powerups" => a.powerups = true,
             "--masochism" => a.masochism = it.next().and_then(|v| v.parse().ok()).unwrap_or(1).min(masochism::MAX_LEVEL),
             "--mythic-enemies" => a.mythic_enemies = true,
@@ -723,6 +729,8 @@ struct App {
     mesh_cache: std::collections::HashMap<(u16, u8), Vec<pixbots_build::PartMesh>>,
     /// The body kit worn by the player's bot: `--kit`, else what the garage picker (K) saved last time.
     kit_pick: pixbots_build::kit::KitSet,
+    /// Game feel (feel.rs): hit flashes, camera shake, hit-stop, scorches, damage numbers, the hurt overlay.
+    juice: feel::Feel,
     /// Money, paint pots and the paint scheme (`<data>/paint.txt`).
     paint: pixbots_build::paint::Shop,
     show_stats: bool,
@@ -899,6 +907,7 @@ impl App {
     }
 
     fn new(args: Args) -> Self {
+        let (juice_shake, juice_numbers) = (args.shake, args.numbers);
         let (server, client) = local_pair();
         let warmup = args.warmup;
         let mut build = resolve_build(args.build.as_deref());
@@ -1297,6 +1306,7 @@ impl App {
             mode_dirty: false,
             mesh_cache: warm_cache,
             kit_pick: start_kit,
+            juice: feel::Feel::with(juice_shake, juice_numbers),
             paint: start_paint,
             show_stats: true,
             server,
@@ -3209,6 +3219,18 @@ impl App {
                 self.hit_kill = false;
             }
             g.scene.set_hit_marker(if self.hit_kill { (self.hit_t / 0.45).min(1.0) } else { (self.hit_t / 0.2).min(1.0) }, self.hit_kill);
+            self.juice.frame(dt.as_secs_f32().min(0.1));
+            g.scene.set_feel(renderer::FeelView {
+                shake: self.juice.shake(),
+                scorches: self.juice.scorches.clone(),
+                numbers: self.juice.numbers.iter().map(|d| {
+                    let (rise, scale, alpha) = feel::Feel::number_look(d);
+                    ([d.pos[0], d.pos[1] + 6.0 + rise, d.pos[2]], feel::short(d.amount), scale, alpha, d.kill)
+                }).collect(),
+                hurt: self.juice.hurt.iter().map(|(b, age)| (*b, 1.0 - age / feel::HURT_LIFE)).collect(),
+                hurt_flash: self.juice.hurt_flash,
+                low_pulse: self.juice.low_pulse(),
+            });
             g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug });
             let alpha = self.frank_note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));
             g.scene.set_note(alpha.map(|(a, t)| (t, a)));
@@ -3240,6 +3262,12 @@ impl App {
         }
         let step = 1.0 / TICK_HZ as f64;
         while self.acc >= step {
+            // hit-stop (feel.rs): the world holds still for a few frames after a kill; it runs on after, nothing is lost
+            if self.juice.hitstop > 0 {
+                self.juice.hitstop -= 1;
+                self.acc -= step;
+                continue;
+            }
             for d in std::mem::take(&mut self.debug_grants) {
                 self.world.debug_grant(d);
             }
@@ -3316,6 +3344,8 @@ impl App {
                 self.toasts.push(("MAJOR TOM APPROVES. LUCKY FIND.".to_string(), 3, 0.0));
             }
             self.effects.ingest(&snap);
+            let bosses: Vec<bool> = snap.mechs.iter().map(|m| self.world.director().templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)).collect();
+            self.juice.ingest(&snap, &bosses);
             self.sounds_for(&snap);
             for h in &snap.hits {
                 if let (Some((_, cell)), Some(v)) = (h.destroyed, self.views.get_mut(h.mech as usize)) {
@@ -3493,7 +3523,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter(|(i, m)| *i == 0 || !hidden_by_cloak(m, sn.mechs.first())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s() }))).collect();
+                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter(|(i, m)| *i == 0 || !hidden_by_cloak(m, sn.mechs.first())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s(), flash: self.juice.flash_of(i) }))).collect();
                     g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on && !self.newgame_open(), self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
