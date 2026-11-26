@@ -93,7 +93,7 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "New in the back: the paint shop. Pots in the rack, tongs on the stand. No hands needed, which is lucky for all of us.",
+   "text": "New in the back: the paint shop. Pots on the rack, tongs on the stand, brushes on springs. No hands needed, which is lucky for all of us.",
    "auto": 5.0
   },
   {
@@ -107,29 +107,29 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Paint dries at the speed paint dries. In the garage, pick a pot, pick a part, and the brush does the rest.",
+   "text": "Paint dries at the speed of paint. In the garage, pick a pot, pick a part, and the brush does the rest.",
    "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "chloe",
    "name": "Chloe",
-   "text": "Can I paint my drones all the same colour?",
-   "auto": 2.3
+   "text": "Can my drones all match? Twelve of them. The same shade. Exactly the same.",
+   "auto": 4.1
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "You can. Undo is free. Pots are not; they cost prize money, so choose a colour you can live with.",
+   "text": "Undo is free. Pots aren't: they cost prize money. Pick a colour you'll still like at wave fifty.",
    "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "influencer",
    "name": "Influencer",
-   "text": "Okay, guys, smash that follow, this paint pot is unreal. Say hi to the pot.",
-   "auto": 4.1
+   "text": "Okay chat, smash that follow! I'd point at the pot, but you know. Look where I'm leaning.",
+   "auto": 4.9
   },
   {
    "cmd": "say",

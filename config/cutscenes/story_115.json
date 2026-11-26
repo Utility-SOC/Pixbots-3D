@@ -71,8 +71,8 @@
    "cmd": "say",
    "actor": "silas",
    "name": "Silas",
-   "text": "Arrows. Maker to maker to maker, and back to the same trust. It's free with purchase.",
-   "auto": 4.7
+   "text": "Arrows. Maker to maker to maker, and back to the same trust. Free with purchase.",
+   "auto": 4.4
   },
   {
    "cmd": "say",
@@ -99,7 +99,7 @@
    "cmd": "say",
    "actor": "silas",
    "name": "Silas",
-   "text": "It's a better job than candy. The case is yours. The stock still turns over every ten minutes; no warranty, no refunds.",
+   "text": "It beats candy. The case is yours. Stock still turns every ten minutes. No warranty, no refunds.",
    "auto": 5.0
   },
   {

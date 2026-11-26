@@ -75,22 +75,22 @@
    "cmd": "say",
    "actor": "parent_a",
    "name": "Parent",
-   "text": "Mister Frank. Thank you for having her Tuesdays and Thursdays. It's so much quieter in here.",
+   "text": "Mister Frank. Thank you for having her Tuesdays and Thursdays. It's so quiet in here. You can hear yourself hum.",
    "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Quiet is the house special. Beatrice, you've got the corner table.",
-   "auto": 3.6
+   "text": "Quiet's the house special. Beatrice, you've got the corner table. The stool with the good back rest.",
+   "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "beatrice",
    "name": "Beatrice",
-   "text": "I brought a notebook. And a second notebook for the first notebook's errors.",
-   "auto": 4.2
+   "text": "I brought two notebooks. One for notes, one for the first one's mistakes. And my own page pedal.",
+   "auto": 5.0
   },
   {
    "cmd": "say",
@@ -103,8 +103,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "I understand it's a shop with a cat. Nothing out there gets past the pedal.",
-   "auto": 4.1
+   "text": "I run a shop with a cat in it. Nothing gets past that pedal I haven't sold a mint to.",
+   "auto": 4.7
   },
   {
    "cmd": "say",
@@ -117,8 +117,8 @@
    "cmd": "say",
    "actor": "beatrice",
    "name": "Beatrice",
-   "text": "I'm right here, you know.",
-   "auto": 2.3
+   "text": "I'm standing right here. I'm a bell. I'm very hard to miss.",
+   "auto": 3.2
   },
   {
    "cmd": "exit",

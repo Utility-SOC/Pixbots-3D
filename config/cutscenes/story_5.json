@@ -44,7 +44,7 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Welcome in. The door's on the foot pedal, the bell's on the shelf, and nothing in here bites. The cat is off duty.",
+   "text": "Welcome in! Door's on the foot pedal, the counter's at bell height, and the cat is off duty. Mostly.",
    "auto": 5.0
   },
   {
@@ -64,36 +64,36 @@
    "cmd": "say",
    "actor": "arthur",
    "name": "Arthur",
-   "text": "My father says this shop is 'quaint'. Is that good?",
-   "auto": 2.8
+   "text": "Father says this shop is 'quaint'. He says it the way he says 'public transport'.",
+   "auto": 4.5
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "It's a word. Slide me your build across the tray. Just push; the tray does the rest.",
-   "auto": 4.6
-  },
-  {
-   "cmd": "say",
-   "actor": "arthur",
-   "name": "Arthur",
-   "text": "I don't push things. Someone pushes things for me.",
-   "auto": 2.8
-  },
-  {
-   "cmd": "say",
-   "actor": "frank",
-   "name": "Frank",
-   "text": "Today that someone is you. Build in the garage, press Enter, the table's yours. Come back when it breaks.",
+   "text": "Quaint means the tray works. Nudge your build onto it. A hip, a shoulder, whatever you've got.",
    "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "arthur",
    "name": "Arthur",
-   "text": "...When, not if. Noted.",
-   "auto": 2.3
+   "text": "I don't nudge things. People nudge things for me.",
+   "auto": 2.7
+  },
+  {
+   "cmd": "say",
+   "actor": "frank",
+   "name": "Frank",
+   "text": "Today you're people. Build in the garage, press Enter, and the table's yours. Come back when it breaks.",
+   "auto": 5.0
+  },
+  {
+   "cmd": "say",
+   "actor": "arthur",
+   "name": "Arthur",
+   "text": "When, not if. Noted. I'll have someone note it.",
+   "auto": 2.6
   },
   {
    "cmd": "exit",

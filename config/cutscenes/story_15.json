@@ -57,22 +57,22 @@
    "cmd": "say",
    "actor": "silas",
    "name": "Silas",
-   "text": "Mister Frank. I'm told you have a jar. I'm told I could improve your jar.",
-   "auto": 4.0
+   "text": "Mister Frank. Word is you have a jar. Word is your jar could be doing more.",
+   "auto": 4.1
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "It's mints. Cartridge-shaped. Fresh Air Mints. Don't touch the jar.",
-   "auto": 3.7
+   "text": "It's mints. Fresh Air Mints, cartridge-shaped, one per visit. The jar has a lid for a reason.",
+   "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "silas",
    "name": "Silas",
-   "text": "They're fine. But I can get you a case at half price. Don't ask where. Oh, and I can do that thing for calculators.",
-   "auto": 5.0
+   "text": "Half price by the case. Don't ask where. I also do a thing for calculators.",
+   "auto": 4.1
   },
   {
    "cmd": "say",
@@ -85,21 +85,21 @@
    "cmd": "say",
    "actor": "silas",
    "name": "Silas",
-   "text": "Nothing. A thing nobody told you about. Anyway: Silas. Procurement. Ask me for anything.",
-   "auto": 4.8
+   "text": "A thing nobody's told you about yet. Silas. Procurement. I can get anything through a slot this wide.",
+   "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "I'm asking you to leave the jar.",
+   "text": "Get your window off my jar.",
    "auto": 2.3
   },
   {
    "cmd": "say",
    "actor": "silas",
    "name": "Silas",
-   "text": "You, pilot, if you ever need a part nobody sells, you know a guy. I'm the guy. First one's free. Well. First one's a mint.",
+   "text": "Pilot! You ever need a part nobody sells, you know a guy. I'm the guy. First one's free. Well. First one's a mint.",
    "auto": 5.0
   },
   {
