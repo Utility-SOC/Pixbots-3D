@@ -19,6 +19,7 @@ target/release/pixbots --validate-mods                   # the game's own check 
 | **Characters (figures)** | a character's body: boxes and tapered boxes with colours, three views, **Render in the game** | `config/characters/<id>/figure.json` (use it in a scene as `"figure": "fig:<id>"`) |
 | **Kits** | look at any maker's body kit at any tier and in any paint scheme, rendered by the game | `config/tables/kit_tiers.json` (Files) |
 | **Terrain** | lay out a hand-made table on a top-down map, **Render in the game** | `config/terrain/*.json` (play it with `--terrain-file`) |
+| **Cameras** | the cutscene camera shots (eye, target, lens, push-in), **Render in the game** | `config/tables/cameras.json` |
 | **Files** | every config file as an editable tree (numbers, text, lists, objects) | all of `config/` |
 | **Builds** | the garage's hex editor for builds and enemy designs, with the real energy flow | `config/builds`, `config/enemies` |
 | **Mods** | make a mod, check every mod, pack to zip | `mods/` |
@@ -31,6 +32,7 @@ target/release/pixbots --validate-mods                   # the game's own check 
 | `characters.json` | the tournament competitors: skill, role, archetype, paint (add a character by adding a row; Arthur must stay) |
 | `kit_tiers.json` | tier names, the champion gold, each maker's accent colour and kitted-arm element |
 | `waves.json` | how many enemies a wave has (breakpoints) and the floor |
+| `cameras.json` | the named cutscene camera shots |
 | `weapons.json` | lightning, seeking, charge, vortex numbers |
 | `shots.json` | damage per energy, shot cap, intervals, nuke threshold, banked bonus, heat constant |
 
