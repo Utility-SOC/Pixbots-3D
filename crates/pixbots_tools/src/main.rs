@@ -11,7 +11,18 @@ fn main() {
             let root = args.get(2).map(|s| s.as_str()).unwrap_or(".");
             let mods = Path::new(root).join("mods");
             let mut bad = 0;
-            let found = pixbots_build::modfs::discover(if mods.is_dir() { &mods } else { Path::new(root) });
+            // ROOT/mods if there is one; else ROOT itself when it holds mod folders (each with a mod.json), or is one; else nothing to check
+            let holds_mods = |p: &Path| std::fs::read_dir(p).map(|d| d.flatten().any(|e| e.path().join("mod.json").exists())).unwrap_or(false);
+            let found = if mods.is_dir() {
+                pixbots_build::modfs::discover(&mods)
+            } else if Path::new(root).join("mod.json").exists() {
+                let one = Path::new(root);
+                vec![(one.to_path_buf(), pixbots_build::modfs::read_mod(one))]
+            } else if holds_mods(Path::new(root)) {
+                pixbots_build::modfs::discover(Path::new(root))
+            } else {
+                Vec::new()
+            };
             for (dir, m) in &found {
                 let problems = pixbots_build::modcheck::check_mod(dir);
                 match m {
