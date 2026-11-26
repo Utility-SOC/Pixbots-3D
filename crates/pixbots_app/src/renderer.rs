@@ -104,7 +104,8 @@ uniform vec4 uClipB;
 uniform float uFlash;   // a bot's hit flash: how far its colour goes to white (0..1)
 uniform float uAlpha;   // kind 5: the disc's strongest opacity
 uniform vec3 uBlob;     // kind 5: the disc's centre (x, z) and radius
-out vec4 oColor;
+layout(location = 0) out vec4 oColor;
+layout(location = 1) out vec4 oGlow;   // the glow target (post.rs): only emissive surfaces write colour here; ignored without post-processing
 float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -197,6 +198,7 @@ vec3 floorColour(vec2 p, vec3 base){
     return mix(base, uAccent, line * 0.7);
 }
 void main(){
+    oGlow = vec4(0.0, 0.0, 0.0, 1.0);
     if (uKind == 4) {               // static scenery: lit vertex colours; a channel above 1.0 marks an emissive surface
         if (dot(uClipA.xyz, vW) + uClipA.w < 0.0 || dot(uClipB.xyz, vW) + uClipB.w < 0.0) discard;
         float m = max(vC.r, max(vC.g, vC.b));
@@ -205,14 +207,16 @@ void main(){
         vec3 col = (m > 1.0) ? vC / m : vC * (0.55 + 0.6 * k);
         float fg = clamp(length(vW - uCam) / uFog.x, 0.0, 1.0);
         oColor = vec4(mix(col, uFogCol, fg * uFog.y), 1.0);
+        if (m > 1.0) oGlow = vec4(col * 0.8 * (1.0 - fg * uFog.y), 1.0);
         return;
     }
-    if (uKind == 3) { oColor = vec4(uColor, 1.0); return; }   // unlit (tracers, flashes, sparks)
+    if (uKind == 3) { oColor = vec4(uColor, 1.0); oGlow = vec4(uColor * 0.85, 1.0); return; }   // unlit (tracers, flashes, sparks): they glow
     if (uKind == 5) {               // a soft disc on the table (contact shadows, scorch marks): uColor at uAlpha in the middle, fading out
         float d = length(vW.xz - uBlob.xy) / max(uBlob.z, 0.001);
         float a = (1.0 - smoothstep(0.45, 1.0, d)) * uAlpha;
         if (a < 0.004) discard;
         oColor = vec4(uColor, a);
+        oGlow = vec4(0.0, 0.0, 0.0, a);
         return;
     }
     vec3 n = normalize(vN);
@@ -234,6 +238,7 @@ void main(){
         float rim = pow(1.0 - max(dot(n, V), 0.0), 4.0) * 0.3;
         lit += rim * (0.35 + 0.65 * base) * vec3(0.9, 0.95, 1.05);
         lit = mix(lit, vec3(1.0), uFlash);
+        oGlow = vec4(vec3(uFlash * 0.7), 1.0);
     }
     float fog = clamp(length(vW - uCam) / uFog.x, 0.0, 1.0);
     lit = mix(lit, uFogCol, fog * uFog.y);
@@ -403,6 +408,12 @@ pub struct Renderer {
     u_blob: Option<glow::UniformLocation>,
     /// The client's feel (`feel.rs`): the camera shake, scorch marks, damage numbers and where the player was hurt, set each frame.
     feel: RefCell<FeelView>,
+    /// The post-processing chain (post.rs), made on first use and remade when the window size changes; whether it is on, its strengths
+    /// (tilt-shift, bloom), and whether the scene is being drawn into it right now.
+    post: RefCell<Option<crate::post::Post>>,
+    post_on: Cell<bool>,
+    post_k: Cell<(f32, f32)>,
+    post_active: Cell<bool>,
     /// The look: terrain theme and room (variants, chosen with --theme / --room), and their static meshes, rebuilt when the map changes.
     look: Cell<(Theme, Room)>,
     /// The shop's stock level per maker (0..1) when the vendors' bays are shown (`--shelves`); quantised to sixteenths so the room is rebuilt only when a bay changes.
@@ -548,6 +559,10 @@ impl Renderer {
                 u_alpha: gl.get_uniform_location(prog, "uAlpha"),
                 u_blob: gl.get_uniform_location(prog, "uBlob"),
                 feel: RefCell::new(FeelView::default()),
+                post: RefCell::new(None),
+                post_on: Cell::new(true),
+                post_k: Cell::new((0.7, 0.35)),
+                post_active: Cell::new(false),
                 look: Cell::new((Theme::Mat, Room::None)),
                 shelves: Cell::new(None),
                 scenery: RefCell::new(None),
@@ -640,6 +655,12 @@ impl Renderer {
     pub fn set_garage_editor(&self, tints: Vec<Option<[f32; 3]>>, panel: Option<crate::garage::Panel>) {
         *self.roll_tints.borrow_mut() = tints;
         *self.garage_panel.borrow_mut() = panel;
+    }
+
+    /// Post-processing on or off, and the tilt-shift and bloom strengths.
+    pub fn set_post(&self, on: bool, tilt: f32, bloom: f32) {
+        self.post_on.set(on);
+        self.post_k.set((tilt, bloom));
     }
 
     pub fn set_feel(&self, f: FeelView) {
@@ -1480,6 +1501,9 @@ impl Renderer {
             let sky = if self.look.get().1 == Room::None { self.look.get().0.fog().0 } else { self.look.get().1.atmosphere().0 }; // the void takes the theme's fog colour (dusty, navy, grey...)
             gl.clear_color(sky[0], sky[1], sky[2], 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            if self.post_active.get() {
+                gl.clear_buffer_f32_slice(glow::COLOR, 1, &[0.0, 0.0, 0.0, 0.0]); // the glow target starts dark, not sky-coloured
+            }
             gl.use_program(Some(self.prog));
             gl.bind_vertex_array(Some(self.vao));
             gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
@@ -1863,6 +1887,10 @@ impl Renderer {
                 let sc = d.size * Effects::debris_scale(d);
                 self.draw_box(gl, Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(d.age * 4.0) * Mat4::from_scale(Vec3::splat(sc)), [0.55, 0.58, 0.64], 0);
             }
+            for d in fx.rubble.iter().filter(|d| near(d.pos)) {
+                // resting chunks, a little darker for the scorch, each turned its own way
+                self.draw_box(gl, Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(d.pos[0] * 0.37 + d.pos[2] * 0.21) * Mat4::from_scale(Vec3::splat(d.size)), [0.40, 0.42, 0.46], 0);
+            }
             for sp in fx.sparks.iter().filter(|sp| near(sp.pos)) {
                 let sc = 0.6 * Effects::spark_scale(sp);
                 self.draw_box(gl, Mat4::from_translation(Vec3::from(sp.pos)) * Mat4::from_scale(Vec3::splat(sc)), [1.0, 0.62, 0.22], 3);
@@ -1959,6 +1987,33 @@ impl Renderer {
         let first_person = matches!(view_mode, View::Drive { cam } if cam.is_first_person());
         self.last_vp.set(vp);
         self.last_eye.set(eye);
+        // post-processing (post.rs): the scene goes into its offscreen buffer, and the finished picture back into whatever was bound (the window,
+        // or a screenshot's buffer)
+        let out_fb = unsafe { crate::post::bound_framebuffer(gl) };
+        let post_on = self.post_on.get() && size.0 >= 64 && size.1 >= 64 && {
+            let mut slot = self.post.borrow_mut();
+            if slot.as_ref().is_some_and(|p| p.size() != size) {
+                if let Some(old) = slot.take() {
+                    old.free(gl);
+                }
+            }
+            if slot.is_none() {
+                match crate::post::Post::new(gl, size) {
+                    Ok(p) => *slot = Some(p),
+                    Err(e) => {
+                        eprintln!("[post] off: {e}");
+                        self.post_on.set(false);
+                    }
+                }
+            }
+            slot.is_some()
+        };
+        if post_on {
+            if let Some(p) = self.post.borrow().as_ref() {
+                p.begin(gl);
+            }
+            self.post_active.set(true);
+        }
         self.draw_scene(gl, &vp_draw, eye, bots, first_person, matches!(view_mode, View::Garage { .. }), snap, fx, &snap.map.rects);
 
         let (w, h) = (size.0 as f32, size.1 as f32);
@@ -2012,6 +2067,18 @@ impl Renderer {
             }
         }
 
+        if post_on {
+            self.post_active.set(false);
+            if let Some(p) = self.post.borrow().as_ref() {
+                let (tilt, bloom) = self.post_k.get();
+                let tilt = match view_mode {
+                    View::Drive { cam } if !cam.is_first_person() => tilt,
+                    View::Free { .. } => tilt,
+                    _ => 0.0,
+                };
+                p.finish(gl, out_fb, crate::post::PostParams { near: 1.0, far, focus: (pos - eye).length().max(10.0), tilt, bloom, time: snap.tick as f32 / pixbots_sim::TICK_HZ as f32, no_tilt: inset });
+            }
+        }
         let frame = HudFrame {
             loot: self.loot_ui.borrow().clone(),
             fire_groups: self.fire_groups.borrow().clone(),

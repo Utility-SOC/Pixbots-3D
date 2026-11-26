@@ -1,0 +1,328 @@
+//! The post-processing chain (the research report's items 7, 8, 9 and 23, sized for an Intel HD 4000 at 1366x768, about 2-3 ms):
+//!
+//! 1. The 3D scene is drawn into an offscreen buffer with two colour targets: the picture, and a **glow** target that only emissive surfaces
+//!    write (muzzle flashes, tracers, sparks, warnings, lit windows, a bot's hit flash). Its depth is kept as a texture.
+//! 2. **Bloom**: the glow target is shrunk to half, quarter, eighth and sixteenth size with the dual (Kawase) filter, then grown back up,
+//!    each level added onto the one above, so glows have a tight core and a wide halo.
+//! 3. **Tilt-shift**: the picture is shrunk to quarter size and grown back to half (a soft copy). The final pass mixes it in by how far a pixel
+//!    is from the camera's focus (the player's bot) and how near the top or bottom of the screen it is: the toy-on-a-table look.
+//! 4. One **final pass** onto the screen: FXAA on the picture, the soft copy for tilt-shift, the bloom added, a colour grade (a little more
+//!    saturation and an S-curve), a vignette and fine grain.
+//!
+//! `--no-post` draws the scene straight to the screen as before; `--tilt` and `--bloom` set the strengths.
+
+use glow::HasContext;
+
+const VS: &str = r#"#version 330 core
+out vec2 vUV;
+void main(){
+    vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+    vUV = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}"#;
+
+const DOWN: &str = r#"#version 330 core
+in vec2 vUV;
+uniform sampler2D uSrc;
+uniform vec2 uHalf;
+out vec4 o;
+void main(){
+    vec4 s = texture(uSrc, vUV) * 4.0;
+    s += texture(uSrc, vUV - uHalf);
+    s += texture(uSrc, vUV + uHalf);
+    s += texture(uSrc, vUV + vec2(uHalf.x, -uHalf.y));
+    s += texture(uSrc, vUV - vec2(uHalf.x, -uHalf.y));
+    o = s / 8.0;
+}"#;
+
+const UP: &str = r#"#version 330 core
+in vec2 vUV;
+uniform sampler2D uSrc;
+uniform vec2 uHalf;
+out vec4 o;
+void main(){
+    vec4 s = texture(uSrc, vUV + vec2(-uHalf.x * 2.0, 0.0));
+    s += texture(uSrc, vUV + vec2(-uHalf.x, uHalf.y)) * 2.0;
+    s += texture(uSrc, vUV + vec2(0.0, uHalf.y * 2.0));
+    s += texture(uSrc, vUV + vec2(uHalf.x, uHalf.y)) * 2.0;
+    s += texture(uSrc, vUV + vec2(uHalf.x * 2.0, 0.0));
+    s += texture(uSrc, vUV + vec2(uHalf.x, -uHalf.y)) * 2.0;
+    s += texture(uSrc, vUV + vec2(0.0, -uHalf.y * 2.0));
+    s += texture(uSrc, vUV + vec2(-uHalf.x, -uHalf.y)) * 2.0;
+    o = s / 12.0;
+}"#;
+
+const FINAL: &str = r#"#version 330 core
+in vec2 vUV;
+uniform sampler2D uScene;
+uniform sampler2D uBloom;
+uniform sampler2D uSoft;
+uniform sampler2D uDepth;
+uniform vec2 uTexel;
+uniform vec2 uNearFar;
+uniform float uFocus;
+uniform float uTilt;
+uniform float uBloomK;
+uniform float uTime;
+uniform vec4 uNoTilt;   // a screen rectangle (uv) left sharp: the zoom lens
+out vec4 o;
+float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+// FXAA (the compact PC form of Lottes' FXAA): finds the edge direction from four diagonal neighbours and blends along it
+vec3 fxaa(vec2 uv){
+    vec3 rgbNW = texture(uScene, uv + vec2(-1.0, -1.0) * uTexel).rgb;
+    vec3 rgbNE = texture(uScene, uv + vec2(1.0, -1.0) * uTexel).rgb;
+    vec3 rgbSW = texture(uScene, uv + vec2(-1.0, 1.0) * uTexel).rgb;
+    vec3 rgbSE = texture(uScene, uv + vec2(1.0, 1.0) * uTexel).rgb;
+    vec3 rgbM = texture(uScene, uv).rgb;
+    float lNW = luma(rgbNW), lNE = luma(rgbNE), lSW = luma(rgbSW), lSE = luma(rgbSE), lM = luma(rgbM);
+    float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+    float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+    if (lMax - lMin < max(0.0312, lMax * 0.125)) return rgbM;   // no edge worth smoothing
+    vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+    float reduce = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+    float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);
+    dir = clamp(dir * rcp, vec2(-8.0), vec2(8.0)) * uTexel;
+    vec3 a = 0.5 * (texture(uScene, uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture(uScene, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+    vec3 b = a * 0.5 + 0.25 * (texture(uScene, uv - dir * 0.5).rgb + texture(uScene, uv + dir * 0.5).rgb);
+    float lB = luma(b);
+    return (lB < lMin || lB > lMax) ? a : b;
+}
+float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
+void main(){
+    vec3 col = fxaa(vUV);
+    // tilt-shift: sharp round the focus distance and the middle band of the screen, softer away from both
+    if (uTilt > 0.0 && !(vUV.x > uNoTilt.x && vUV.x < uNoTilt.z && vUV.y > uNoTilt.y && vUV.y < uNoTilt.w)) {
+        float d = texture(uDepth, vUV).r * 2.0 - 1.0;
+        float n = uNearFar.x, f = uNearFar.y;
+        float lin = 2.0 * n * f / (f + n - d * (f - n));
+        // sharp within about 170 m of the focus (a fifth of the table's length, where the fighting is), soft by 420 m; the top and bottom of
+        // the screen a little softer too (the report: a band of 15-20 percent of the table, a 25 percent ramp, and a screen term)
+        float byDepth = smoothstep(170.0, 420.0, abs(lin - uFocus));
+        float byScreen = smoothstep(0.3, 0.5, abs(vUV.y - 0.48));
+        float coc = clamp(max(byDepth, byScreen * 0.6), 0.0, 1.0) * uTilt;
+        col = mix(col, texture(uSoft, vUV).rgb, coc);
+    }
+    col += texture(uBloom, vUV).rgb * uBloomK;
+    // the grade: a touch more colour and a gentle S-curve
+    float l = luma(col);
+    col = mix(vec3(l), col, 1.12);
+    col = clamp(col, 0.0, 1.0);
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.18);
+    // vignette and grain
+    vec2 c = vUV - 0.5;
+    col *= 1.0 - 0.3 * pow(clamp(length(c * vec2(1.0, 0.85)) * 1.35, 0.0, 1.0), 2.4);
+    col += (hash(vUV / uTexel + fract(uTime * 13.0) * 97.0) - 0.5) * 0.022;
+    o = vec4(col, 1.0);
+}"#;
+
+/// The tunable strengths (set from the command line and the view).
+#[derive(Clone, Copy, Debug)]
+pub struct PostParams {
+    pub near: f32,
+    pub far: f32,
+    /// Metres from the camera to what it is looking at (sharp there).
+    pub focus: f32,
+    /// 0 no tilt-shift .. 1 strong.
+    pub tilt: f32,
+    pub bloom: f32,
+    pub time: f32,
+    /// A screen rectangle in pixels (x, y from the top, w, h) kept sharp: the zoom lens.
+    pub no_tilt: Option<[f32; 4]>,
+}
+
+struct Target {
+    fbo: glow::Framebuffer,
+    tex: glow::Texture,
+    size: (i32, i32),
+}
+
+pub struct Post {
+    size: (u32, u32),
+    fbo: glow::Framebuffer,
+    color: glow::Texture,
+    glow: glow::Texture,
+    depth: glow::Texture,
+    bloom: Vec<Target>,
+    soft: Vec<Target>,
+    vao: glow::VertexArray,
+    down: glow::Program,
+    up: glow::Program,
+    fin: glow::Program,
+}
+
+unsafe fn program(gl: &glow::Context, fs: &str) -> Result<glow::Program, String> {
+    let p = gl.create_program()?;
+    let mut shaders = Vec::new();
+    for (kind, src) in [(glow::VERTEX_SHADER, VS), (glow::FRAGMENT_SHADER, fs)] {
+        let s = gl.create_shader(kind)?;
+        gl.shader_source(s, src);
+        gl.compile_shader(s);
+        if !gl.get_shader_compile_status(s) {
+            return Err(gl.get_shader_info_log(s));
+        }
+        gl.attach_shader(p, s);
+        shaders.push(s);
+    }
+    gl.link_program(p);
+    if !gl.get_program_link_status(p) {
+        return Err(gl.get_program_info_log(p));
+    }
+    for s in shaders {
+        gl.delete_shader(s);
+    }
+    Ok(p)
+}
+
+unsafe fn texture(gl: &glow::Context, w: i32, h: i32, internal: u32, format: u32, ty: u32, filter: u32) -> Result<glow::Texture, String> {
+    let t = gl.create_texture()?;
+    gl.bind_texture(glow::TEXTURE_2D, Some(t));
+    gl.tex_image_2d(glow::TEXTURE_2D, 0, internal as i32, w, h, 0, format, ty, glow::PixelUnpackData::Slice(None));
+    gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, filter as i32);
+    gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, filter as i32);
+    gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
+    gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE as i32);
+    Ok(t)
+}
+
+unsafe fn target(gl: &glow::Context, w: i32, h: i32) -> Result<Target, String> {
+    let tex = texture(gl, w, h, glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE, glow::LINEAR)?;
+    let fbo = gl.create_framebuffer()?;
+    gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+    gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(tex), 0);
+    Ok(Target { fbo, tex, size: (w, h) })
+}
+
+/// The framebuffer bound now (the window's, or a screenshot's offscreen one), to draw the final picture back into.
+pub unsafe fn bound_framebuffer(gl: &glow::Context) -> Option<glow::Framebuffer> {
+    let id = gl.get_parameter_i32(glow::FRAMEBUFFER_BINDING);
+    std::num::NonZeroU32::new(id as u32).map(glow::NativeFramebuffer)
+}
+
+impl Post {
+    pub fn new(gl: &glow::Context, size: (u32, u32)) -> Result<Post, String> {
+        unsafe {
+            let (w, h) = (size.0.max(16) as i32, size.1.max(16) as i32);
+            let color = texture(gl, w, h, glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE, glow::LINEAR)?;
+            let glow_t = texture(gl, w, h, glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE, glow::LINEAR)?;
+            let depth = texture(gl, w, h, glow::DEPTH_COMPONENT24, glow::DEPTH_COMPONENT, glow::UNSIGNED_INT, glow::NEAREST)?;
+            let fbo = gl.create_framebuffer()?;
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(color), 0);
+            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT1, glow::TEXTURE_2D, Some(glow_t), 0);
+            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::TEXTURE_2D, Some(depth), 0);
+            if gl.check_framebuffer_status(glow::FRAMEBUFFER) != glow::FRAMEBUFFER_COMPLETE {
+                return Err("the post-processing framebuffer is incomplete".into());
+            }
+            let mut bloom = Vec::new();
+            for k in 1..=4 {
+                bloom.push(target(gl, (w >> k).max(1), (h >> k).max(1))?);
+            }
+            let soft = vec![target(gl, (w >> 1).max(1), (h >> 1).max(1))?, target(gl, (w >> 2).max(1), (h >> 2).max(1))?];
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            let vao = gl.create_vertex_array()?;
+            Ok(Post { size, fbo, color, glow: glow_t, depth, bloom, soft, vao, down: program(gl, DOWN)?, up: program(gl, UP)?, fin: program(gl, FINAL)? })
+        }
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        self.size
+    }
+
+    pub fn free(self, gl: &glow::Context) {
+        unsafe {
+            gl.delete_framebuffer(self.fbo);
+            for t in [self.color, self.glow, self.depth] {
+                gl.delete_texture(t);
+            }
+            for t in self.bloom.into_iter().chain(self.soft) {
+                gl.delete_framebuffer(t.fbo);
+                gl.delete_texture(t.tex);
+            }
+            gl.delete_vertex_array(self.vao);
+            for p in [self.down, self.up, self.fin] {
+                gl.delete_program(p);
+            }
+        }
+    }
+
+    /// Draw the scene into the offscreen buffer from here on (both colour targets).
+    pub fn begin(&self, gl: &glow::Context) {
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.fbo));
+            gl.draw_buffers(&[glow::COLOR_ATTACHMENT0, glow::COLOR_ATTACHMENT1]);
+            gl.viewport(0, 0, self.size.0 as i32, self.size.1 as i32);
+        }
+    }
+
+    unsafe fn pass(&self, gl: &glow::Context, prog: glow::Program, src: glow::Texture, src_size: (i32, i32), dst: &Target, add: bool) {
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(dst.fbo));
+        gl.viewport(0, 0, dst.size.0, dst.size.1);
+        gl.use_program(Some(prog));
+        gl.active_texture(glow::TEXTURE0);
+        gl.bind_texture(glow::TEXTURE_2D, Some(src));
+        gl.uniform_1_i32(gl.get_uniform_location(prog, "uSrc").as_ref(), 0);
+        gl.uniform_2_f32(gl.get_uniform_location(prog, "uHalf").as_ref(), 0.5 / src_size.0 as f32, 0.5 / src_size.1 as f32);
+        if add {
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::ONE, glow::ONE);
+        } else {
+            gl.disable(glow::BLEND);
+        }
+        gl.draw_arrays(glow::TRIANGLES, 0, 3);
+    }
+
+    /// Bloom, the soft copy and the final pass into `out` (the framebuffer that was bound before `begin`).
+    pub fn finish(&self, gl: &glow::Context, out: Option<glow::Framebuffer>, p: PostParams) {
+        unsafe {
+            let full = (self.size.0 as i32, self.size.1 as i32);
+            gl.disable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.disable(glow::SCISSOR_TEST);
+            gl.bind_vertex_array(Some(self.vao));
+            // bloom: down from the glow target to a sixteenth, then back up, adding each level onto the one above
+            let mut src = (self.glow, full);
+            for t in &self.bloom {
+                self.pass(gl, self.down, src.0, src.1, t, false);
+                src = (t.tex, t.size);
+            }
+            for k in (0..self.bloom.len() - 1).rev() {
+                let s = &self.bloom[k + 1];
+                self.pass(gl, self.up, s.tex, s.size, &self.bloom[k], true);
+            }
+            // the soft copy for tilt-shift: the picture down to a quarter and back to half
+            if p.tilt > 0.0 {
+                self.pass(gl, self.down, self.color, full, &self.soft[0], false);
+                self.pass(gl, self.down, self.soft[0].tex, self.soft[0].size, &self.soft[1], false);
+                self.pass(gl, self.up, self.soft[1].tex, self.soft[1].size, &self.soft[0], false);
+            }
+            gl.disable(glow::BLEND);
+            // the final pass onto the screen (or the screenshot's buffer)
+            gl.bind_framebuffer(glow::FRAMEBUFFER, out);
+            gl.viewport(0, 0, full.0, full.1);
+            let f = self.fin;
+            gl.use_program(Some(f));
+            let loc = |n: &str| gl.get_uniform_location(f, n);
+            for (unit, tex, name) in [(0u32, self.color, "uScene"), (1, self.bloom[0].tex, "uBloom"), (2, self.soft[0].tex, "uSoft"), (3, self.depth, "uDepth")] {
+                gl.active_texture(glow::TEXTURE0 + unit);
+                gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                gl.uniform_1_i32(loc(name).as_ref(), unit as i32);
+            }
+            gl.uniform_2_f32(loc("uTexel").as_ref(), 1.0 / full.0 as f32, 1.0 / full.1 as f32);
+            gl.uniform_2_f32(loc("uNearFar").as_ref(), p.near, p.far);
+            gl.uniform_1_f32(loc("uFocus").as_ref(), p.focus);
+            gl.uniform_1_f32(loc("uTilt").as_ref(), p.tilt);
+            gl.uniform_1_f32(loc("uBloomK").as_ref(), p.bloom);
+            gl.uniform_1_f32(loc("uTime").as_ref(), p.time);
+            let nt = p.no_tilt.map_or([2.0, 2.0, -1.0, -1.0], |r| {
+                let (w, h) = (full.0 as f32, full.1 as f32);
+                // pixels from the top to uv from the bottom
+                [r[0] / w, 1.0 - (r[1] + r[3]) / h, (r[0] + r[2]) / w, 1.0 - r[1] / h]
+            });
+            gl.uniform_4_f32(loc("uNoTilt").as_ref(), nt[0], nt[1], nt[2], nt[3]);
+            gl.draw_arrays(glow::TRIANGLES, 0, 3);
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, None);
+            gl.enable(glow::DEPTH_TEST);
+        }
+    }
+}
