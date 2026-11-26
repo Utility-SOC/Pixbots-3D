@@ -42,6 +42,8 @@ pub struct CutsceneFrame {
     pub actors: Vec<CutsceneActor>,
     /// Named camera: wide, two, close, low.
     pub shot: String,
+    /// Seconds to move to this shot (0: an instant cut).
+    pub glide: f32,
     pub elapsed: f32,
     /// The shop window's look (the story's quiet channel).
     pub window: scenery::WindowSky,
@@ -1048,14 +1050,16 @@ impl Renderer {
     /// One frame of the cutscene camera: it glides toward the shot's camera (cuts become short glides), except that a scene that has just started begins
     /// exactly on its first shot. A new scene is told by the camera never having been set (fov 0) or by the scene's clock being earlier than the last frame's,
     /// so a pose left over from the previous scene is never glided away from. Returns the new camera and the clock value to remember.
-    fn cut_cam_step(cur: (Vec3, Vec3, f32), last: f32, want: (Vec3, Vec3, f32), elapsed: f32) -> ((Vec3, Vec3, f32), f32) {
+    /// A change of shot is an instant cut unless the step asked to glide for `glide` seconds (a glide across the shop swept through shelves and
+    /// walls, 2026-11-25). Within one shot the camera follows the slow push-in exactly.
+    fn cut_cam_step(cur: (Vec3, Vec3, f32), last: f32, want: (Vec3, Vec3, f32), elapsed: f32, glide: f32) -> ((Vec3, Vec3, f32), f32) {
         let (mut eye, mut target, mut fov) = cur;
-        if fov == 0.0 || elapsed + 1e-4 < last {
+        if fov == 0.0 || elapsed + 1e-4 < last || glide <= 0.0 {
             (eye, target, fov) = want;
             return ((eye, target, fov), elapsed);
         }
         let dt = (elapsed - last).clamp(0.0, 0.2);
-        let k = 1.0 - (-dt * 2.6).exp();
+        let k = 1.0 - (-dt * 3.0 / glide).exp(); // about 95% of the way in `glide` seconds
         eye += (want.0 - eye) * k;
         target += (want.1 - target) * k;
         fov += (want.2 - fov) * k;
@@ -1095,9 +1099,9 @@ impl Renderer {
                 }
             }
         }
-        // camera: ease toward the shot's camera (cuts become short glides)
+        // camera: on the shot (a cut), or moving to it when the step asked for a glide
         let (want_eye, want_target, want_fov) = Self::shot_camera(&f.shot, f.elapsed);
-        let ((eye, target, fov), last) = Self::cut_cam_step(self.cut_cam.get(), self.cut_last.get(), (want_eye, want_target, want_fov), f.elapsed);
+        let ((eye, target, fov), last) = Self::cut_cam_step(self.cut_cam.get(), self.cut_last.get(), (want_eye, want_target, want_fov), f.elapsed, f.glide);
         self.cut_last.set(last);
         self.cut_cam.set((eye, target, fov));
         let aspect = size.0 as f32 / size.1.max(1) as f32;
@@ -1124,25 +1128,28 @@ impl Renderer {
                     let Some((_, Some(fig))) = st.figures.iter().find(|(c, _)| *c == (a.colour, a.rep, a.person, a.custom.clone())) else { continue };
                     // along the counter by the scene's x; behind it; a slight turn toward the middle, and a bob while talking
                     let t = f.elapsed;
-                    // a constant fast hum (a tiny vibration), and when speaking a springy hop with squash and stretch
-                    // the makers' reps are very still: no hum, no hop, no squash
+                    // a bell stands still (a slow breath) unless it is talking or feeling something: it hops once at the start of each phrase as the
+                    // words type out (`acting`), and a `shake` step is a mood, a wide slow wobble with a tilt; the makers' reps are perfectly still
+                    use pixbots_build::character::acting;
                     let still = a.rep.is_some();
                     let hum = if still { 0.0 } else { (t * 83.0 + a.pos[0] * 9.0).sin() * a.idle.hum };
-                    let x = (a.pos[0] - 0.5) * 150.0 + (t * 55.0).sin() * a.shake * 0.35 + hum + a.motion.x;
-                    let yaw = if a.flipped { -0.6 } else { 0.55 } + if still { 0.0 } else { (t * 61.0).sin() * 0.012 };
+                    let (wob, tilt) = acting::shake(t, a.shake);
+                    let x = (a.pos[0] - 0.5) * 150.0 + wob + hum + a.motion.x;
+                    let yaw = if a.flipped { -0.6 } else { 0.55 };
                     let (hop, squash) = if still {
                         (0.0, 1.0)
-                    } else if a.speaking {
-                        let ph = (t * a.idle.talk_rate).sin().abs();
-                        (ph * a.idle.talk_hop, 1.0 + a.idle.squash * (ph - 0.5))
+                    } else if let (true, Some((_, text, shown, _))) = (a.speaking, f.line.as_ref()) {
+                        let h = acting::hop(text, *shown, pixbots_build::cutscene::CPS);
+                        let h2 = acting::hop(text, shown.saturating_sub(1), pixbots_build::cutscene::CPS);
+                        (h * a.idle.talk_hop, acting::hop_pose(h, (h - h2) * 4.0, a.idle.squash))
                     } else {
-                        (0.0, 1.0 + 0.012 * (t * 83.0).cos())
+                        (0.0, acting::breath(t, a.pos[0] * 3.0))
                     };
                     let (hop, squash) = (hop + a.motion.y, squash * a.motion.squash);
                     let s = a.scale / 5.0;
                     // an actor entered at a y past the counter's line (0.62, Frank's) stands in front of the counter, so a kid's whole body shows
                     let z = -50.0 + (a.pos[1] - 0.62).max(0.0) * 250.0;
-                    let m = Mat4::from_translation(Vec3::new(x, hop * s, z)) * Mat4::from_rotation_y(yaw) * Mat4::from_rotation_z(a.motion.tilt) * Mat4::from_scale(Vec3::new(s / squash.sqrt(), s * squash, s / squash.sqrt()));
+                    let m = Mat4::from_translation(Vec3::new(x, hop * s, z)) * Mat4::from_rotation_y(yaw) * Mat4::from_rotation_z(a.motion.tilt + if still { 0.0 } else { tilt }) * Mat4::from_scale(Vec3::new(s / squash.sqrt(), s * squash, s / squash.sqrt()));
                     gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
                     gl.bind_vertex_array(Some(fig.vao));
                     gl.draw_arrays(glow::TRIANGLES, 0, fig.count);
@@ -2000,17 +2007,19 @@ mod cut_cam_tests {
         let window = cam(-186.0);
         let two = cam(-8.0);
         // never set: snaps
-        let (c, last) = Renderer::cut_cam_step((Vec3::ZERO, Vec3::ZERO, 0.0), 0.0, two, 0.0);
+        let (c, last) = Renderer::cut_cam_step((Vec3::ZERO, Vec3::ZERO, 0.0), 0.0, two, 0.0, 0.0);
         assert_eq!((c, last), (two, 0.0));
         // the last scene ended on the window shot at 42 s; the next scene's clock restarts at 0: it must begin on its own shot, not glide from the window
-        let (c, last) = Renderer::cut_cam_step(window, 42.0, two, 0.016);
+        let (c, last) = Renderer::cut_cam_step(window, 42.0, two, 0.016, 1.0);
         assert_eq!(c, two, "no glide from the old pose");
         assert!((last - 0.016).abs() < 1e-6);
-        // inside a scene a cut is still a short glide
-        let (c, _) = Renderer::cut_cam_step(two, 1.0, window, 1.016);
+        // inside a scene a change of shot is an instant cut: no sweep across the shop through the shelves
+        let (c, _) = Renderer::cut_cam_step(two, 1.0, window, 1.016, 0.0);
+        assert_eq!(c, window, "a cut lands on the new shot at once");
+        // a glide the scene asked for moves partway each frame, and a long frame never jumps past its cap
+        let (c, _) = Renderer::cut_cam_step(two, 1.0, window, 1.016, 2.0);
         assert!(c.0.x < two.0.x && c.0.x > window.0.x, "partway: {}", c.0.x);
-        // and a long frame never jumps more than its cap allows
-        let (c2, _) = Renderer::cut_cam_step(two, 1.0, window, 9.0);
+        let (c2, _) = Renderer::cut_cam_step(two, 1.0, window, 9.0, 2.0);
         assert!(c2.0.x > window.0.x + 1.0);
     }
 }

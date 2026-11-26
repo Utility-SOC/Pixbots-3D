@@ -30,7 +30,8 @@ pub enum Step {
     Flip { actor: String },
     Wait { duration: f32 },
     /// A named camera (3D only): `wide`, `two`, `close`, `low`.
-    Shot { name: String },
+    /// Cut to a named camera (`config/tables/cameras.json`). A cut is instant, as in film; `glide` > 0 moves the camera there over that many seconds instead.
+    Shot { name: String, glide: f32 },
     /// A procedural motion (`jump`, `bounce`, `vibrate`, `sway`; P3.11): `amount` and `rate` as `MotionKind::defaults` when a step gives none.
     Motion { actor: String, kind: MotionKind, duration: f32, amount: f32, rate: f32 },
     /// A named clip of the actor's (`config/characters/<actor>/clips/`) played to its end (or for `duration`, which a looping clip needs).
@@ -95,7 +96,7 @@ pub fn parse_scene(json: &str) -> Result<Scene, String> {
             "shake" => Step::Shake { actor, duration: s.get("duration").and_then(|d| d.as_f64()).unwrap_or(0.35) as f32, strength: s.get("strength").and_then(|d| d.as_f64()).unwrap_or(4.0) as f32 },
             "flip" => Step::Flip { actor },
             "wait" => Step::Wait { duration: dur },
-            "shot" => Step::Shot { name: s.get("name").and_then(|n| n.as_str()).unwrap_or("wide").to_string() },
+            "shot" => Step::Shot { name: s.get("name").and_then(|n| n.as_str()).unwrap_or("wide").to_string(), glide: s.get("glide").and_then(|g| g.as_f64()).unwrap_or(0.0).max(0.0) as f32 },
             "play" => Step::Play { actor, clip: s.get("clip").and_then(|n| n.as_str()).unwrap_or("").to_string(), duration: s.get("duration").and_then(|d| d.as_f64()).map(|d| d as f32) },
             other => match MotionKind::parse(other) {
                 Some(kind) => {
@@ -139,6 +140,8 @@ pub struct Player {
     pub actors: Vec<ActorState>,
     pub line: Option<Line>,
     pub shot: String,
+    /// Seconds the camera takes to reach the current shot (0: a cut).
+    pub glide: f32,
     /// Total seconds played (for slow camera moves).
     pub elapsed: f32,
     pub done: bool,
@@ -149,7 +152,7 @@ pub struct Player {
 impl Player {
     pub fn new(scene: Scene) -> Player {
         let actors = scene.actors.iter().map(|a| ActorState { id: a.id.clone(), pos: [-0.2, 0.62], visible: false, flipped: false, shake: 0.0, speaking: false, motion: Motion::default() }).collect();
-        let mut p = Player { scene, step: 0, t: 0.0, from: [0.0; 2], actors, line: None, shot: "two".to_string(), elapsed: 0.0, done: false, clips: Vec::new() };
+        let mut p = Player { scene, step: 0, t: 0.0, from: [0.0; 2], actors, line: None, shot: "two".to_string(), glide: 0.0, elapsed: 0.0, done: false, clips: Vec::new() };
         p.begin_step();
         p
     }
@@ -207,7 +210,10 @@ impl Player {
                     a.flipped = !a.flipped;
                 }
             }
-            Step::Shot { name } => self.shot = name,
+            Step::Shot { name, glide } => {
+                self.shot = name;
+                self.glide = glide;
+            }
             Step::Shake { .. } | Step::Wait { .. } | Step::Motion { .. } | Step::Play { .. } => {}
         }
     }

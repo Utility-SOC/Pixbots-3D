@@ -10,11 +10,11 @@ pub fn new_step(cmd: &str, actor: &str) -> Value {
         "enter" => json!({"cmd": "enter", "actor": actor, "from": [-0.1, 0.62], "to": [0.3, 0.62], "duration": 0.8}),
         "move" => json!({"cmd": "move", "actor": actor, "to": [0.5, 0.62], "duration": 0.6}),
         "exit" => json!({"cmd": "exit", "actor": actor, "to": [1.1, 0.62], "duration": 0.8}),
-        "say" => json!({"cmd": "say", "actor": actor, "name": actor, "text": "..."}),
+        "say" => json!({"cmd": "say", "actor": actor, "name": actor, "text": "...", "auto": 3.0}),
         "shake" => json!({"cmd": "shake", "actor": actor, "duration": 0.35, "strength": 4.0}),
         "flip" => json!({"cmd": "flip", "actor": actor}),
         "wait" => json!({"cmd": "wait", "duration": 1.0}),
-        "shot" => json!({"cmd": "shot", "name": "wide"}),
+        "shot" => json!({"cmd": "shot", "name": "wide", "glide": 0.0}), // glide 0: an instant cut
         "play" => json!({"cmd": "play", "actor": actor, "clip": ""}),
         k => json!({"cmd": k, "actor": actor, "duration": 0.6}), // jump, bounce, vibrate, sway: the game fills amount and rate
     }

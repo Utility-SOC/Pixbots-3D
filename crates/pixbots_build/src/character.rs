@@ -17,7 +17,8 @@ pub struct Idle {
 
 impl Default for Idle {
     fn default() -> Self {
-        Idle { hum: 0.16, talk_hop: 5.0, talk_rate: 7.5, squash: 0.10 }
+        // no hum by default: a bell that is not talking or feeling something stands still (the user, 2026-11-25: "just bounces for no reason")
+        Idle { hum: 0.0, talk_hop: 5.0, talk_rate: 7.5, squash: 0.12 }
     }
 }
 
@@ -25,6 +26,96 @@ impl Idle {
     /// Perfectly still.
     pub fn still() -> Idle {
         Idle { hum: 0.0, talk_hop: 0.0, talk_rate: 7.5, squash: 0.0 }
+    }
+}
+
+/// How a bell acts (the user, 2026-11-25, after Pixbots-G's opening scene): **hopping is part of talking** and **a shake is a mood**. A speaker
+/// hops once at the start of each phrase as its words type out (squashing as it takes off and lands, stretching in the air) and stands still
+/// once the line is out; a shake is a visible, fairly slow wobble that only a scene's `shake` step starts.
+pub mod acting {
+    /// Seconds one talking hop lasts.
+    pub const HOP_SECONDS: f32 = 0.32;
+    /// A phrase this long without punctuation gets another hop at its next word.
+    pub const BEAT_CHARS: usize = 26;
+    /// The wobble of a mood shake, per second, and its width per unit of the step's strength.
+    pub const SHAKE_HZ: f32 = 5.0;
+    pub const SHAKE_WIDTH: f32 = 0.9;
+
+    /// Where the hops fall in a line: the first letter, the first letter after each . , ! ? ; : or dash, and a word start every `BEAT_CHARS`
+    /// letters inside a long phrase. Character indices.
+    pub fn beats(text: &str) -> Vec<usize> {
+        let c: Vec<char> = text.chars().collect();
+        let mut out = Vec::new();
+        let mut since = 0usize;
+        let mut want = true;
+        for i in 0..c.len() {
+            let word_start = c[i] != ' ' && (i == 0 || c[i - 1] == ' ');
+            if c[i] != ' ' && (want || (word_start && since >= BEAT_CHARS)) {
+                out.push(i);
+                since = 0;
+                want = false;
+            }
+            since += 1;
+            if ".,!?;:-".contains(c[i]) {
+                want = true;
+            }
+        }
+        out
+    }
+
+    /// The talking hop now (0 on the ground, 1 at the top) when `shown` letters of `text` have typed out at `cps` letters a second.
+    pub fn hop(text: &str, shown: usize, cps: f32) -> f32 {
+        let Some(b) = beats(text).into_iter().filter(|b| *b < shown).last() else { return 0.0 };
+        let u = (shown - b) as f32 / cps / HOP_SECONDS;
+        if u < 1.0 { (u * std::f32::consts::PI).sin() } else { 0.0 }
+    }
+
+    /// Height and squash (y scale; x and z take its inverse root) for a hop of height `h` (0..1) with squash amount `k`: squat as it starts and
+    /// lands, stretch at the top.
+    pub fn hop_pose(h: f32, rising_or_falling: f32, k: f32) -> f32 {
+        // near the ground (h small) the body squashes; in the air it stretches with the speed of the hop
+        1.0 - k * (1.0 - h).powi(4) * (h > 0.0) as u8 as f32 + k * 0.6 * rising_or_falling.abs() * h
+    }
+
+    /// The sideways wobble and tilt of a mood shake of `strength` at time `t`.
+    pub fn shake(t: f32, strength: f32) -> (f32, f32) {
+        let w = (t * SHAKE_HZ * std::f32::consts::TAU).sin();
+        (w * strength * SHAKE_WIDTH, w * strength * 0.012)
+    }
+
+    /// A slow breath while standing: a barely visible rise and fall (y scale), about every four seconds.
+    pub fn breath(t: f32, phase: f32) -> f32 {
+        1.0 + 0.006 * (t * 1.6 + phase).sin()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn hops_fall_on_phrases_and_stop_when_the_line_is_out() {
+            let line = "Welcome in. The door's on the foot pedal, the bell's on the shelf.";
+            let b = beats(line);
+            assert_eq!(b[0], 0, "the first word");
+            assert!(b.contains(&12) && b.contains(&42), "after the full stop and the comma: {b:?}");
+            assert_eq!(hop(line, 0, 40.0), 0.0, "not started");
+            let mid = hop(line, 6, 40.0); // 0.15 s into the first hop of 0.32
+            assert!(mid > 0.9, "near the top: {mid}");
+            assert_eq!(hop(line, line.chars().count(), 40.0), 0.0, "the line is out: standing still");
+            let long = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj";
+            assert!(beats(long).len() >= 2, "a long phrase gets more than one hop");
+        }
+
+        #[test]
+        fn a_shake_is_wide_and_slow_and_a_breath_is_tiny() {
+            let peak = (0..200).map(|i| shake(i as f32 / 200.0, 4.0).0.abs()).fold(0.0f32, f32::max);
+            assert!(peak > 3.0, "a strength-4 shake moves the bell {peak} units (the old one about 1.4)");
+            let crossings = (1..200).filter(|i| shake(*i as f32 / 200.0, 4.0).0.signum() != shake((*i - 1) as f32 / 200.0, 4.0).0.signum()).count();
+            assert!((8..=12).contains(&crossings), "about 5 wobbles a second: {crossings} crossings");
+            assert!((breath(1.0, 0.0) - 1.0).abs() < 0.01);
+            assert!(hop_pose(0.0, 0.0, 0.12) == 1.0, "standing: no squash");
+            assert!(hop_pose(0.1, 1.0, 0.12) < 1.0 && hop_pose(0.95, 0.3, 0.12) > hop_pose(0.1, 1.0, 0.12), "squat near the ground, stretch in the air");
+        }
     }
 }
 
