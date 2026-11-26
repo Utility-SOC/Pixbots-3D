@@ -423,6 +423,8 @@ pub struct HudFrame {
     pub hurt: Vec<([f32; 2], f32)>,
     pub hurt_edge: f32,
     pub low_pulse: f32,
+    /// The end-of-wave tally: title and lines (label, value, colour, alpha).
+    pub tally: Option<(String, Vec<(String, String, [f32; 3], f32)>)>,
     /// The minimap, while fighting.
     pub minimap: Option<Minimap>,
     pub extract: Option<ExtractHud>,
@@ -621,15 +623,21 @@ impl Hud {
             }
         }
         if f.show_reticle && f.hit_marker.0 > 0.01 {
-            // four short ticks leaning out from the centre of the aim, bigger and red for a kill (P3.7)
+            // four short ticks leaning out from the centre of the aim (P3.7), tuned by the report (item 12): each pops from 1.3x to its size in
+            // 60 ms; a kill is an X half again as big, red, held 300 ms before it fades; all of it scales with the screen
             let (k, kill) = f.hit_marker;
+            let age = (1.0 - k) * if kill { 0.45 } else { 0.2 };
+            let res = (h / 768.0).clamp(0.75, 2.0);
+            let pop = if age < 0.06 { 1.3 - 0.3 * age / 0.06 } else { 1.0 };
+            let size = res * pop * if kill { 1.5 } else { 1.0 };
+            let alpha = if kill { if age < 0.3 { 1.0 } else { 1.0 - (age - 0.3) / 0.15 } } else if age < 0.1 { 1.0 } else { 1.0 - (age - 0.1) / 0.1 };
             let [cx, cy] = f.aim_px.unwrap_or([w * 0.5, h * 0.5]);
-            let (near, far) = (if kill { 9.0 } else { 6.0 } + (1.0 - k) * 6.0, if kill { 24.0 } else { 15.0 } + (1.0 - k) * 6.0);
+            let (near, far) = (6.0 * size, 15.0 * size);
             let mut m = Batch::new(w, h);
             for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-                m.line(cx + sx * near * 0.7, cy + sy * near * 0.7, cx + sx * far * 0.7, cy + sy * far * 0.7, if kill { 3.0 } else { 2.0 });
+                m.line(cx + sx * near * 0.7, cy + sy * near * 0.7, cx + sx * far * 0.7, cy + sy * far * 0.7, (if kill { 3.0 } else { 2.0 }) * res);
             }
-            self.flush(gl, &m, if kill { [1.0, 0.35, 0.30, k.min(1.0)] } else { [1.0, 1.0, 1.0, k.min(1.0) * 0.9] });
+            self.flush(gl, &m, if kill { [1.0, 0.35, 0.30, alpha.clamp(0.0, 1.0)] } else { [1.0, 1.0, 1.0, alpha.clamp(0.0, 1.0) * 0.9] });
         }
         if let (true, Some(g)) = (f.show_reticle, f.game) {
             // Integrity bar (top left): a hairline frame with a fill that turns red when the core is in danger.
@@ -1512,6 +1520,28 @@ impl Hud {
                     b.rect(w * 0.5 + ang.cos() * r - s * 0.5, h * 0.5 + ang.sin() * r - s * 0.5, s, s);
                 }
                 self.flush(gl, &b, [1.0, 0.18, 0.08, (a * 0.9).clamp(0.0, 1.0)]);
+            }
+        }
+        if let (true, Some((title, lines))) = (f.show_reticle, &f.tally) {
+            // the end-of-wave tally: a panel in the upper middle, each line counting up in turn
+            let pw = 360.0;
+            let (px, py) = (w * 0.5 - pw * 0.5, h * 0.22);
+            let a = lines.first().map_or(0.0, |l| l.3).max(0.35);
+            let mut back = Batch::new(w, h);
+            back.rect(px, py, pw, 46.0 + lines.len() as f32 * 26.0);
+            self.flush(gl, &back, [0.04, 0.06, 0.12, 0.78 * a]);
+            let mut t = Batch::new(w, h);
+            t.text(w * 0.5 - Batch::text_width(title, 16.0) * 0.5, py + 12.0, 16.0, title, 1.6);
+            self.flush(gl, &t, with(acc, a));
+            for (k, (label, value, col, al)) in lines.iter().enumerate() {
+                let y = py + 44.0 + k as f32 * 26.0;
+                let mut l = Batch::new(w, h);
+                l.text(px + 18.0, y, 12.0, label, 1.0);
+                self.flush(gl, &l, with(sec, 0.8 * al));
+                let mut v = Batch::new(w, h);
+                let th = if label == "LOOT" { 11.0 } else { 14.0 };
+                v.text(px + pw - 18.0 - Batch::text_width(value, th), y - 1.0, th, value, 1.3);
+                self.flush(gl, &v, [col[0], col[1], col[2], *al]);
             }
         }
         if let (true, Some((slots, note))) = (f.show_reticle, &f.powers) {
