@@ -30,7 +30,13 @@ impl World {
         }
         let Some((dist, to)) = best else { return };
         let firing = self.fire.first().is_some_and(|f| f.trigger || f.alpha) || self.fire_held.first().copied().unwrap_or(false);
-        let since = self.tick.saturating_sub(self.tel_start);
+        // the opening is timed from the wave's first tick of fighting
+        if self.habit_wave != self.director.wave {
+            self.habit_wave = self.director.wave;
+            self.habit_from = self.tick;
+            self.habit_open = dist;
+        }
+        let since = self.tick.saturating_sub(self.habit_from);
         let h = &mut self.tel.habits;
         if firing {
             h.range[RANGE_BANDS.iter().position(|b| dist < *b).unwrap_or(RANGE_BANDS.len())] += 1;
@@ -53,9 +59,7 @@ impl World {
             h.retreats += 1;
         }
         self.habit_backing = backing;
-        if since == 0 {
-            self.habit_open = dist;
-        } else if since == OPENING_TICKS {
+        if since == OPENING_TICKS {
             h.opening = self.habit_open - dist;
         }
     }

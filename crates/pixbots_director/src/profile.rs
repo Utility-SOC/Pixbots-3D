@@ -149,7 +149,7 @@ impl PlayerProfile {
             if far >= 0.5 {
                 out.push(Lesson { id: "far", noticed: format!("YOU FIGHT FROM FAR AWAY ({:.0}% OF YOUR SHOTS FROM 200 M OUT)", far * 100.0), answer: "THEY CLOSE IN FAST".into(), confidence: ((far - 0.4) * 1.7).min(1.0) * ev, tweak: Tweak::Range(55.0) });
             } else if near >= 0.5 {
-                out.push(Lesson { id: "near", noticed: format!("YOU LIKE IT UP CLOSE ({:.0}% OF YOUR SHOTS INSIDE 60 M)", near * 100.0), answer: "THEY KEEP THEIR DISTANCE".into(), confidence: ((near - 0.4) * 1.7).min(1.0) * ev, tweak: Tweak::Range(220.0) });
+                out.push(Lesson { id: "near", noticed: format!("YOU LIKE IT UP CLOSE ({:.0}% OF YOUR SHOTS INSIDE 60 M)", near * 100.0), answer: "THEY HOLD YOU AT ARM'S LENGTH".into(), confidence: ((near - 0.4) * 1.7).min(1.0) * ev, tweak: Tweak::Range(90.0) });
             }
         }
         let strafing = self.strafe[0] + self.strafe[1];
@@ -157,6 +157,13 @@ impl PlayerProfile {
         if moving >= 0.35 {
             let side = if self.strafe[0] > self.strafe[1] * 1.5 { " LEFT" } else if self.strafe[1] > self.strafe[0] * 1.5 { " RIGHT" } else { "" };
             out.push(Lesson { id: "strafe", noticed: format!("YOU STRAFE{side} UNDER FIRE ({:.0}% OF THE TIME)", moving * 100.0), answer: "THEY LEAD THEIR SHOTS".into(), confidence: ((moving - 0.25) * 2.0).min(1.0) * sure(strafing, 900.0), tweak: Tweak::Lead(0.85) });
+        }
+        // the opening: a player who charges in at the start of every wave is met by shots aimed where it will be
+        if self.waves >= 2.0 {
+            let rush = self.opening / self.waves;
+            if rush > 40.0 {
+                out.push(Lesson { id: "rush", noticed: format!("YOU CHARGE IN AS A WAVE STARTS ({rush:.0} M IN FIVE SECONDS)"), answer: "THEY AIM WHERE YOU WILL BE".into(), confidence: ((rush - 30.0) / 60.0).min(1.0) * sure(self.waves, 4.0), tweak: Tweak::Lead(1.0) });
+            }
         }
         if self.retreats >= 3.0 {
             let at = (self.retreat_hp / self.retreats).clamp(0.05, 0.95);
