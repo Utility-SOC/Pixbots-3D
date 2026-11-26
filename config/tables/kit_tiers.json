@@ -1,0 +1,15 @@
+{
+ "_comment": "Body kit tiers and the colours and elements that belong to each maker (P3.10/P4.11). tier_names: Common to Mythic then the champion kit. makers: in the shop's bay order (Farsight, Aegis, Shadow, Velocity, Keeneye, Prime, Gridwork, Heartwood): accent is the colour a maker's tiers add in (0-1 red, green, blue); arm_element is the element its kitted prize arms are infused with (G's synergy order: 0 raw, 1 fire, 2 ice, 3 lightning, 4 vortex, 5 poison, 6 explosion, 7 kinetic, 8 pierce, 9 vampiric, 10 nuclear). champion_gold is the champion kit's trim.",
+ "tier_names": ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC", "CHAMPION"],
+ "champion_gold": [0.95, 0.78, 0.22],
+ "makers": [
+  {"id": "farsight", "accent": [0.45, 0.72, 0.35], "arm_element": 8},
+  {"id": "aegis", "accent": [0.95, 0.78, 0.22], "arm_element": 7},
+  {"id": "shadow", "accent": [0.62, 0.36, 0.90], "arm_element": 9},
+  {"id": "velocity", "accent": [1.0, 0.50, 0.12], "arm_element": 3},
+  {"id": "keeneye", "accent": [0.80, 0.62, 0.25], "arm_element": 8},
+  {"id": "prime", "accent": [1.0, 0.72, 0.05], "arm_element": 1},
+  {"id": "gridwork", "accent": [1.0, 0.65, 0.10], "arm_element": 3},
+  {"id": "heartwood", "accent": [0.55, 0.85, 0.30], "arm_element": 5}
+ ]
+}

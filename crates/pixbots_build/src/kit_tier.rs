@@ -9,23 +9,19 @@ use crate::model::BodySlot;
 /// The highest tier: the champion kit.
 pub const CHAMPION: u8 = 5;
 
-pub const TIER_NAMES: [&str; 6] = ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC", "CHAMPION"];
+/// The tier names, Common to Mythic then the champion kit (`config/tables/kit_tiers.json`).
+pub fn tier_name(tier: u8) -> &'static str {
+    crate::tables::kit_tiers().tier_names.get(tier.min(CHAMPION) as usize).map_or("", |s| s.as_str())
+}
 
-pub const GOLD: V3 = [0.95, 0.78, 0.22];
+/// The champion kit's gold.
+pub fn gold() -> V3 {
+    crate::tables::kit_tiers().champion_gold
+}
 
-/// A vendor's accent colour (what its tiers add in): the colour the maker is known by.
+/// A vendor's accent colour (what its tiers add in): the colour the maker is known by, from the kit tier table (gold for an unknown kit).
 pub fn accent(kit: &str) -> V3 {
-    match kit {
-        "aegis" => [0.95, 0.78, 0.22],
-        "farsight" => [0.45, 0.72, 0.35],
-        "velocity" => [1.0, 0.50, 0.12],
-        "keeneye" => [0.80, 0.62, 0.25],
-        "prime" => [1.0, 0.72, 0.05],
-        "shadow" => [0.62, 0.36, 0.90],
-        "gridwork" => [1.0, 0.65, 0.10],
-        "heartwood" => [0.55, 0.85, 0.30],
-        _ => GOLD,
-    }
+    crate::tables::kit_tiers().makers.iter().find(|m| m.0 == kit).map_or_else(gold, |m| m.1)
 }
 
 /// The extra pieces a tier adds on top of `kit`, by slot (everything below the tier too). Tier 0 adds nothing. `paint` is the player's trim colour, if painted
@@ -37,7 +33,7 @@ pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces
         return o;
     }
     let champion = tier == CHAMPION;
-    let a = if champion { GOLD } else { paint.unwrap_or_else(|| accent(kit)) };
+    let a = if champion { gold() } else { paint.unwrap_or_else(|| accent(kit)) };
     let lit = glow(a);
     let t = c.torso;
     let (tc, th) = (t.c(), t.h());
@@ -87,14 +83,14 @@ pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces
     if champion {
         let v = o.slot(BodySlot::Torso);
         mirror(|s| {
-            Rb::new([tc[0] + s * (th[0] + 1.6), t.hi[1] + 1.2, tc[2] + 0.4], [0.35, 1.6, 0.9]).r(0.15).rot(0.0, 0.0, s * 0.45).col(v, GOLD);
-            Rb::new([tc[0] + s * (th[0] + 2.4), t.hi[1] + 0.2, tc[2] + 0.4], [0.3, 1.2, 0.8]).r(0.15).rot(0.0, 0.0, s * 0.8).col(v, GOLD);
+            Rb::new([tc[0] + s * (th[0] + 1.6), t.hi[1] + 1.2, tc[2] + 0.4], [0.35, 1.6, 0.9]).r(0.15).rot(0.0, 0.0, s * 0.45).col(v, gold());
+            Rb::new([tc[0] + s * (th[0] + 2.4), t.hi[1] + 0.2, tc[2] + 0.4], [0.3, 1.2, 0.8]).r(0.15).rot(0.0, 0.0, s * 0.8).col(v, gold());
         });
-        Rb::new([tc[0], tc[1] + th[1] * 0.55, t.lo[2] - 0.6], [th[0] * 0.5, 0.25, 0.3]).r(0.1).col(v, GOLD);
+        Rb::new([tc[0], tc[1] + th[1] * 0.55, t.lo[2] - 0.6], [th[0] * 0.5, 0.25, 0.3]).r(0.1).col(v, gold());
         if let Some(h) = c.head {
             let (hc, hh) = (h.c(), h.h());
             let y = h.hi[1] + 2.0;
-            cyl(o.slot(BodySlot::Head), [hc[0], y, hc[2]], [hc[0], y + 0.12, hc[2]], hh[0].max(hh[2]) + 0.9, 24, glow(GOLD));
+            cyl(o.slot(BodySlot::Head), [hc[0], y, hc[2]], [hc[0], y + 0.12, hc[2]], hh[0].max(hh[2]) + 0.9, 24, glow(gold()));
         }
     }
     o
@@ -127,7 +123,7 @@ mod tests {
             [BodySlot::Torso, BodySlot::LeftArm].iter().flat_map(|s| p.of(*s).iter().map(|v| [(v.color[0] * 100.0) as u32, (v.color[1] * 100.0) as u32, (v.color[2] * 100.0) as u32])).collect()
         };
         assert_ne!(accent("shadow"), accent("heartwood"));
-        let g = [(GOLD[0] * 100.0) as u32, (GOLD[1] * 100.0) as u32, (GOLD[2] * 100.0) as u32];
+        let g = [(gold()[0] * 100.0) as u32, (gold()[1] * 100.0) as u32, (gold()[2] * 100.0) as u32];
         assert!(colours("shadow", 2).iter().all(|c| *c != g), "a Shadow Rare kit has no gold");
         assert!(colours("shadow", CHAMPION).contains(&g), "the champion kit is gold whatever the vendor");
     }
