@@ -105,20 +105,54 @@ pub fn apply_defaults(t: &mut Tile) {
     }
 }
 
+/// The tile numbers as one table (P4.11, `config/tables/tiles.json`): the defaults are G's, today's values. `flow_tuning()` is what the flow reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FlowTuning {
+    /// Power per face of a Core Reactor and a Microcore, by rarity.
+    pub core_power: [f64; 5],
+    pub microcore_power: [f64; 5],
+    /// A tile's power multiplier by rarity, and the extra per level above the first (0.1 is +10%).
+    pub rarity_multiplier: [f64; 5],
+    pub level_step: f64,
+    /// An Amplifier's multiplier before rarity and level; a Catalyst's.
+    pub amplifier_base: f64,
+    pub catalyst_base: f64,
+    /// An Elemental Infuser: the share it converts (base, per rarity step, per level above the first, capped at 1) and how much it adds (base, per rarity step).
+    pub infuser_conversion: [f64; 3],
+    pub infuser_amount: [f64; 2],
+}
+
+impl Default for FlowTuning {
+    fn default() -> Self {
+        FlowTuning { core_power: [10.0, 14.0, 20.0, 35.0, 55.0], microcore_power: [50.0, 75.0, 120.0, 200.0, 320.0], rarity_multiplier: [1.0, 1.2, 1.5, 3.0, 5.0], level_step: 0.1, amplifier_base: 1.2, catalyst_base: 1.5, infuser_conversion: [0.4, 0.15, 0.05], infuser_amount: [2.0, 0.5] }
+    }
+}
+
+static FLOW_TUNING: std::sync::OnceLock<FlowTuning> = std::sync::OnceLock::new();
+
+/// Use this table instead of the built-in numbers (before any energy is worked out; the first call wins).
+pub fn set_flow_tuning(t: FlowTuning) -> bool {
+    FLOW_TUNING.set(t).is_ok()
+}
+
+pub fn flow_tuning() -> &'static FlowTuning {
+    FLOW_TUNING.get_or_init(FlowTuning::default)
+}
+
 /// Power a reactor makes per face at a rarity (G's `power_output_by_rarity`).
 pub fn reactor_power(tile_type: &str, rarity: u8) -> f64 {
     let r = rarity.min(4) as usize;
     if tile_type == "Microcore" {
-        [50.0, 75.0, 120.0, 200.0, 320.0][r]
+        flow_tuning().microcore_power[r]
     } else {
-        [10.0, 14.0, 20.0, 35.0, 55.0][r]
+        flow_tuning().core_power[r]
     }
 }
 
 /// G's `HexTile._get_power_multiplier`: rarity and level scaling.
 pub fn power_multiplier(rarity: u8, level: u8) -> f64 {
-    let base = [1.0, 1.2, 1.5, 3.0, 5.0][rarity.min(4) as usize];
-    base * (1.0 + (level.max(1) as f64 - 1.0) * 0.1)
+    let base = flow_tuning().rarity_multiplier[rarity.min(4) as usize];
+    base * (1.0 + (level.max(1) as f64 - 1.0) * flow_tuning().level_step)
 }
 
 /// How a tile ends up in the simulation: exactly described, or an approximation (a pass-through stand-in) with the reason.
@@ -163,7 +197,7 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
     match t.tile_type.as_str() {
         "Amplifier" => {
             d.kind = 1;
-            d.amp_mult = 1.2 * mult;
+            d.amp_mult = flow_tuning().amplifier_base * mult;
         }
         "Splitter" => {
             d.kind = 2;
@@ -181,13 +215,14 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
         "Elemental Infuser" => {
             d.kind = 5;
             d.infuse_syn = syn;
-            d.conv_rate = (0.4 + t.rarity as f64 * 0.15 + (t.level.max(1) as f64 - 1.0) * 0.05).min(1.0);
-            d.infuse_amount = 2.0 * (1.0 + t.rarity as f64 * 0.5) * (1.0 + (t.level.max(1) as f64 - 1.0) * 0.1);
+            let ft = flow_tuning();
+            d.conv_rate = (ft.infuser_conversion[0] + t.rarity as f64 * ft.infuser_conversion[1] + (t.level.max(1) as f64 - 1.0) * ft.infuser_conversion[2]).min(1.0);
+            d.infuse_amount = ft.infuser_amount[0] * (1.0 + t.rarity as f64 * ft.infuser_amount[1]) * (1.0 + (t.level.max(1) as f64 - 1.0) * ft.level_step);
         }
         "Catalyst" => {
             d.kind = 6;
             d.catalyst_target = syn;
-            d.catalyst_mult = 1.5 * mult;
+            d.catalyst_mult = flow_tuning().catalyst_base * mult;
         }
         "Core Reactor" | "Microcore" => {
             d.kind = 7;
