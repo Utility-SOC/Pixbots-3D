@@ -269,6 +269,9 @@ pub struct GameView {
     pub boss_tell: Option<(u8, u8)>,
     /// An enemy jammer is fouling the player's aim, 0 to 100 (cosmetic: the HUD flickers).
     pub jammed: u8,
+    /// Heat per part as a percent of the vent threshold (zeros with heat off), and a bit per part that is venting (P3.6).
+    pub heat: [u8; 8],
+    pub venting: u8,
     /// The drones' standing order (0 follow, 1 guard, 2 attack), when there are drones.
     pub orders: Option<u8>,
     /// Continuous waves: ticks until the next wave starts by itself (Some only while it is counting down; None when waves wait for Enter).
