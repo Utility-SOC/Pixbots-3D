@@ -338,3 +338,33 @@ mod tests {
         assert!(r.templates.iter().all(|t| !t.mounts.is_empty() && t.mounts.iter().any(|m| m.damage > 0.0)));
     }
 }
+
+/// The AI learns the player (L3): the lessons for a wave, applied to the enemy templates as changes to how they fight, never to their stats. A
+/// lesson about range moves each role part of the way, so a sniper stays a sniper and a brawler still brawls.
+pub fn apply_lessons(templates: &mut [pixbots_sim::EnemyTemplate], lessons: &[pixbots_director::Lesson]) {
+    for t in templates.iter_mut() {
+        for l in lessons {
+            match l.tweak {
+                pixbots_director::Tweak::Range(r) => {
+                    let own = t.ai.preferred_range;
+                    if r < own || own >= 60.0 {
+                        t.ai.preferred_range = own + (r - own) * 0.6;
+                    }
+                }
+                pixbots_director::Tweak::Lead(k) => t.ai.lead = k,
+                pixbots_director::Tweak::Chase(b) => t.ai.chase_below = b,
+            }
+        }
+    }
+}
+
+/// The difficulty as the lesson allowance counts it: 0 Easy, 1 the Mediums, 2 the Hards, 3 the top.
+pub fn lesson_tier(d: pixbots_sim::Difficulty) -> u8 {
+    use pixbots_sim::Difficulty as D;
+    match d {
+        D::Easy => 0,
+        D::Medium | D::SpicyMedium => 1,
+        D::Hard | D::SpicyHard => 2,
+        D::WhyAreYou => 3,
+    }
+}
