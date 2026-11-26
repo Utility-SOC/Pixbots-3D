@@ -1584,6 +1584,49 @@ impl Renderer {
                     self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                 }
             }
+            // Vehicles (none unless `--vehicles`, or a power-up's air strike or gunship): box models like the drones's; a hit flashes one white
+            for v in snap.vehicles.iter().filter(|v| v.active()) {
+                if !near(v.pos) {
+                    continue;
+                }
+                // aircraft bank a little with their orbit; a tank sits flat
+                let bank = if v.kind == pixbots_sim::vehicle::VehicleKind::Helicopter { (time * 0.7 + v.phase).sin() * 0.08 } else { 0.0 };
+                let base = Mat4::from_translation(Vec3::from(v.pos)) * Mat4::from_rotation_y(-v.yaw) * Mat4::from_rotation_z(bank);
+                for q in &crate::vehiclemodels::parts(v, time + v.phase) {
+                    let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                    self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
+                }
+            }
+            // A fighter-bomber's line, from a moment before it comes until it has gone: flashing dashes along the table (red: the enemy's, blue: yours)
+            for v in snap.vehicles.iter().filter(|v| v.kind == pixbots_sim::vehicle::VehicleKind::Bomber && v.alive && (v.warning() || v.active())) {
+                let f = pixbots_sim::vehicle::forward(v.yaw);
+                let col = if v.team != 0 { [1.0, 0.16, 0.08] } else { [0.25, 0.6, 1.0] };
+                let pulse = 0.5 + 0.5 * (time * 9.0).sin().abs();
+                for k in 0..90 {
+                    let d = k as f32 * 18.0;
+                    let at = [v.pos[0] + f[0] * d, 0.7, v.pos[2] + f[1] * d];
+                    if at[0].abs() > snap.extents[0] || at[2].abs() > snap.extents[1] || !near(at) {
+                        continue;
+                    }
+                    self.draw_box(gl, Mat4::from_translation(Vec3::from(at)) * Mat4::from_rotation_y(-v.yaw) * Mat4::from_scale(Vec3::new(5.0, 0.4, 9.0)), col.map(|c| c * pulse), 3);
+                }
+            }
+            // Power-ups on the table: a spinning glowing cube in its colour and a beam of light above it, blinking in its last seconds
+            for d in &snap.powers.drops {
+                if !near(d.pos) {
+                    continue;
+                }
+                let left = pixbots_sim::powerup::DROP_LIFE - d.age;
+                if left < 8.0 && (time * 6.0).sin() < 0.0 {
+                    continue;
+                }
+                let c = d.kind.colour();
+                let bob = (time * 3.0 + d.pos[0] * 0.1).sin() * 1.5;
+                let spin = Mat4::from_rotation_y(time * 2.0) * Mat4::from_rotation_x(0.6) * Mat4::from_rotation_z(0.6);
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 7.0 + bob, d.pos[2])) * spin * Mat4::from_scale(Vec3::splat(5.0)), c, 3);
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 7.0 + bob, d.pos[2])) * spin * Mat4::from_scale(Vec3::splat(2.6)), [1.0, 1.0, 1.0], 3);
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 40.0, d.pos[2])) * Mat4::from_scale(Vec3::new(0.9, 70.0, 0.9)), c.map(|v| v * 0.7), 3);
+            }
             // Standing vortices: a dark core, and motes spiralling in and round.
             for f in &snap.fields {
                 if !near(f.pos) {
@@ -1893,8 +1936,18 @@ impl Renderer {
             inspector: self.inspector.borrow().clone(),
             garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_panel.borrow().clone() } else { None },
             flat: if matches!(view_mode, View::Garage { .. }) { self.flat.borrow().clone() } else { None },
+            powers: snap.powers.on.then(|| {
+                let p = &snap.powers;
+                let slots = p.held.iter().enumerate().map(|(i, k)| (k.name().to_string(), k.colour(), i == p.sel.min(p.held.len().saturating_sub(1)))).collect();
+                let note = if p.held.is_empty() { format!("POWER-UPS: NONE  (THEY LAST TO WAVE {})", pixbots_sim::powerup::block_end(snap.game.wave)) } else { format!("G USE  5 NEXT  -  USE BY WAVE {}", pixbots_sim::powerup::block_end(snap.game.wave)) };
+                (slots, note)
+            }),
             chips: {
                 let mut c: Vec<(String, [f32; 3], f32, f32)> = snap.buffs.iter().map(|b| (b.kind.label().to_string(), zone_rgb(b.kind), b.left, pixbots_sim::zones::BUFF_SECONDS)).collect();
+                // power-ups running
+                for (k, left) in &snap.powers.active {
+                    c.push((k.name().to_string(), k.colour(), *left, k.seconds()));
+                }
                 if let Some(o) = snap.game.orders {
                     let (label, col) = [("DRONES: FOLLOW  N", [0.5, 0.7, 0.9]), ("DRONES: GUARD  N", [0.9, 0.8, 0.3]), ("DRONES: ATTACK  N", [1.0, 0.45, 0.35])][o.min(2) as usize];
                     c.push((label.to_string(), col, 1.0, 1.0));

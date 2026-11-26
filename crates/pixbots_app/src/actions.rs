@@ -34,6 +34,8 @@ pub enum Action {
     HealPulse,
     Cloak,
     DroneOrders,
+    UsePower,
+    NextPower,
     CycleOptics,
     ToggleStats,
     Quit,
@@ -56,7 +58,7 @@ pub enum Action {
     DebugSlotNext,
 }
 
-pub const ALL_ACTIONS: [Action; 49] = [
+pub const ALL_ACTIONS: [Action; 51] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -86,6 +88,8 @@ pub const ALL_ACTIONS: [Action; 49] = [
     Action::HealPulse,
     Action::Cloak,
     Action::DroneOrders,
+    Action::UsePower,
+    Action::NextPower,
     Action::CycleOptics,
     Action::ToggleStats,
     Action::Quit,
@@ -140,6 +144,8 @@ impl Action {
             Action::HealPulse => "Heal pulse (needs a Heal Beacon)",
             Action::Cloak => "Cloak on / off (needs a Cloak Generator)",
             Action::DroneOrders => "Drone orders: follow, guard here, attack",
+            Action::UsePower => "Use the selected power-up",
+            Action::NextPower => "Select the next power-up",
             Action::CycleOptics => "Cycle optics tier (debug until optics are a garage module)",
             Action::ToggleStats => "Toggle stats overlay",
             Action::Quit => "Quit",
@@ -203,6 +209,8 @@ impl Default for Bindings {
                 (Action::HealPulse, KeyCode::KeyZ),
                 (Action::Cloak, KeyCode::KeyB),
                 (Action::DroneOrders, KeyCode::KeyN),
+                (Action::UsePower, KeyCode::KeyG),
+                (Action::NextPower, KeyCode::Digit5),
                 (Action::CycleOptics, KeyCode::KeyO),
                 (Action::ToggleStats, KeyCode::F3),
                 (Action::Quit, KeyCode::Escape),
