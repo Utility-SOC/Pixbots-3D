@@ -28,6 +28,7 @@ pub fn check_file(rel: &str, text: &str) -> Option<String> {
     let result: Result<(), String> = match parts.as_slice() {
         ["config", "cutscenes", _] => crate::cutscene::parse_scene(text).map(|_| ()),
         ["config", "characters", _, "sheet.json"] => crate::character::Sheet::parse(text).map(|_| ()),
+        ["config", "characters", _, "figure.json"] => crate::figure::Figure::parse(text).map(|_| ()),
         ["config", "characters", _, "clips", _] => crate::motion::Clip::parse(text).map(|_| ()),
         ["config", "story", "beats.json"] => crate::story::parse(text).map(|_| ()),
         ["config", "tables", "enemy_roles.json"] => crate::tables::check_roles(text).map(|_| ()),

@@ -248,6 +248,26 @@ fn ruffle(m: &mut Mesh, y: f32, w: f32, n: usize, col: V3) {
     }
 }
 
+/// A figure made in the modtools (`config/characters/<id>/figure.json`) as a stage mesh.
+pub fn build_custom(f: &pixbots_build::figure::Figure) -> Mesh {
+    use pixbots_build::figure::Shape;
+    let mut m = Mesh::new();
+    m.place([0.0; 3], 0.0);
+    for p in &f.parts {
+        match p.shape {
+            Shape::Box if p.yaw != 0.0 => m.cuboid_yaw(p.pos, p.size, p.yaw, p.colour),
+            Shape::Box => m.cuboid(p.pos, p.size, p.colour),
+            Shape::Frustum => m.frustum(p.pos, [p.size[0] * 0.5, p.size[2] * 0.5], [p.top[0] * 0.5, p.top[1] * 0.5], p.size[1], p.yaw, p.colour),
+        }
+    }
+    m
+}
+
+/// `fig:<id>`: a figure made in the modtools (the id; the file is read when the mesh is built).
+pub fn parse_custom(f: &str) -> Option<String> {
+    f.strip_prefix("fig:").map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
 pub fn build_person(p: Person) -> Mesh {
     let mut m = Mesh::new();
     m.place([0.0; 3], 0.0);
