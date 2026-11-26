@@ -51,6 +51,18 @@ pub fn summary_json(name: &str, difficulty: &str, waves: &[WaveKpi]) -> String {
     )
 }
 
+/// The heat settings of a build (P3.6): each part's budget and which part each mount (in `mount_specs` order) sits on.
+pub fn heat_for(build: &pixbots_build::Build) -> Option<pixbots_sim::HeatSpec> {
+    let chassis = pixbots_build::Chassis::standard();
+    let flow = pixbots_build::simulate_build(build);
+    let specs = pixbots_build::shots::mount_specs_with_slots(build, &chassis, &flow);
+    if specs.is_empty() {
+        return None;
+    }
+    let index = |slot: pixbots_build::BodySlot| build.parts.iter().position(|p| p.slot == slot).unwrap_or(0) as u8;
+    Some(pixbots_sim::HeatSpec { part_of_mount: specs.iter().map(|(_, s)| index(*s)).collect(), budgets: build.parts.iter().map(pixbots_build::shots::heat_budget).collect(), k: pixbots_build::shots::HEAT_K })
+}
+
 /// The reference power a starter bot makes (damage per second of its mounts, body health): the 1.0 enemy power scaling is measured against.
 pub fn starter_reference() -> Option<(f32, f32)> {
     let b = pixbots_build::load_build("config/builds/starter.json").ok()?;
@@ -73,11 +85,11 @@ pub fn power_factor(d: Difficulty) -> f32 {
 
 pub fn power_scaling(d: Difficulty) -> Option<pixbots_sim::PowerScaling> {
     let (ref_dps, ref_ehp) = starter_reference()?;
-    Some(pixbots_sim::PowerScaling { factor: power_factor(d), ref_dps, ref_ehp })
+    Some(pixbots_sim::PowerScaling { factor: power_factor(d), ref_dps, ref_ehp, ceiling: std::env::var("PIXBOTS_POWER_CEILING").ok().and_then(|v| v.parse().ok()).unwrap_or(20.0) })
 }
 
 /// Fly `build` through `waves` waves with the AI at the controls. A wave that has not ended in `limit_s` seconds counts as timed out and the bench goes on.
-pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, power: bool) -> Vec<WaveKpi> {
+pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, power: bool, heat: bool) -> Vec<WaveKpi> {
     let chassis = pixbots_build::Chassis::standard();
     let mut w = World::new(7, 1);
     w.enable_game_systems(pixbots_sim::GameSystems { zones: true, continuous: false });
@@ -103,6 +115,9 @@ pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves:
     let flow = pixbots_build::simulate_build(build);
     w.set_shield(pixbots_build::shield::pool_share(build, &flow));
     w.set_mounts(0, pixbots_build::shots::mount_specs(build, &chassis, &flow));
+    if heat {
+        w.set_heat(heat_for(build));
+    }
     w.set_autopilot(Some(pixbots_sim::AiParams { preferred_range: 30.0, strafe: 0.4, aim_noise: 0.02, burst_on: 1000, burst_off: 0 }));
     let mut out = Vec::new();
     let mut seq = 0u32;
@@ -197,8 +212,8 @@ mod tests {
         if roster.templates.is_empty() {
             return;
         }
-        let a = run(&b, &roster, 2, Difficulty::Medium, 40.0, false);
-        let c = run(&b, &roster, 2, Difficulty::Medium, 40.0, false);
+        let a = run(&b, &roster, 2, Difficulty::Medium, 40.0, false, false);
+        let c = run(&b, &roster, 2, Difficulty::Medium, 40.0, false, false);
         assert_eq!(a, c, "the same bench twice");
         assert!(!a.is_empty() && a[0].seconds > 0.0 && a[0].enemies >= 1);
     }
@@ -208,6 +223,25 @@ mod tests {
         assert!(power_factor(Difficulty::Easy) < power_factor(Difficulty::Medium) && power_factor(Difficulty::Medium) < power_factor(Difficulty::Hard));
         if let Some((dps, ehp)) = starter_reference() {
             assert!(dps > 50.0 && ehp > 100.0, "{dps} {ehp}");
+        }
+    }
+
+    #[test]
+    fn the_starter_never_vents_and_the_testbed_does() {
+        let chassis = pixbots_build::Chassis::standard();
+        for (name, vents) in [("starter", false), ("heartwood_testbed", true)] {
+            let Ok(b) = pixbots_build::load_build(&format!("{}/../../config/builds/{name}.json", env!("CARGO_MANIFEST_DIR"))) else { return };
+            let h = heat_for(&b).expect("it has guns");
+            let flow = pixbots_build::simulate_build(&b);
+            let specs = pixbots_build::shots::mount_specs_with_slots(&b, &chassis, &flow);
+            // the worst part: its guns firing flat out for a second, in units of its budget
+            let mut per_part = vec![0.0f32; h.budgets.len()];
+            for (m, slot) in &specs {
+                let p = b.parts.iter().position(|x| x.slot == *slot).unwrap();
+                per_part[p] += m.damage / m.interval.max(0.01) / (h.k * h.budgets[p]);
+            }
+            let worst = per_part.iter().cloned().fold(0.0, f32::max);
+            assert_eq!(worst > 1.0, vents, "{name}: heat per second against budget is {worst:.2}");
         }
     }
 }
