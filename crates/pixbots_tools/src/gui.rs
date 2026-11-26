@@ -22,6 +22,8 @@ enum Tab {
     Scenes,
     Characters,
     Animation,
+    Figures,
+    Kits,
     Files,
     Builds,
     Mods,
@@ -49,6 +51,17 @@ pub struct App {
     key: Option<usize>,
     scrub: f32,
     playing: bool,
+    // figures (the character creator)
+    fig_ids: Vec<String>,
+    fig_id: Option<String>,
+    fig: Option<pixbots_build::figure::Figure>,
+    fig_sel: usize,
+    new_fig: String,
+    // kits (the kit designer: renders the real game)
+    kit_id: usize,
+    kit_tier: u8,
+    kit_pots: [String; 3],
+    preview: Option<egui::TextureHandle>,
     // files (the generic JSON editor over every config file)
     file_list: Vec<(String, PathBuf)>,
     file_sel: Option<usize>,
@@ -71,6 +84,43 @@ pub struct App {
 }
 
 const SLOTS: [(BodySlot, &str); 7] = [(BodySlot::Torso, "Torso"), (BodySlot::Head, "Head"), (BodySlot::LeftArm, "Left arm"), (BodySlot::RightArm, "Right arm"), (BodySlot::LeftLeg, "Left leg"), (BodySlot::RightLeg, "Right leg"), (BodySlot::Backpack, "Backpack")];
+
+/// Save a figure the safe way (checked by the game's parser, the old file kept as `.bak`).
+fn save_figure(path: &Path, f: &pixbots_build::figure::Figure) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(&f.to_json()).map_err(|e| e.to_string())?;
+    pixbots_build::figure::Figure::parse(&text).map_err(|e| format!("refusing to save: {e}"))?;
+    if path.exists() {
+        let _ = std::fs::copy(path, path.with_extension("json.bak"));
+    }
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(path, format!("{text}\n")).map_err(|e| e.to_string())
+}
+
+/// A binary PPM (P6) as (width, height, rgb bytes).
+pub fn parse_ppm(b: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
+    let mut pos = 0;
+    let mut tok = || -> Option<String> {
+        while pos < b.len() && (b[pos] as char).is_whitespace() {
+            pos += 1;
+        }
+        let s = pos;
+        while pos < b.len() && !(b[pos] as char).is_whitespace() {
+            pos += 1;
+        }
+        (s < pos).then(|| String::from_utf8_lossy(&b[s..pos]).to_string())
+    };
+    if tok().as_deref() != Some("P6") {
+        return Err("not a P6 picture".into());
+    }
+    let w: usize = tok().and_then(|t| t.parse().ok()).ok_or("bad width")?;
+    let h: usize = tok().and_then(|t| t.parse().ok()).ok_or("bad height")?;
+    let _max = tok();
+    let start = pos + 1;
+    let data = b.get(start..start + w * h * 3).ok_or("the picture is cut short")?.to_vec();
+    Ok((w, h, data))
+}
 
 /// Every `.json` under `dir`, as (path under the game's folder, absolute path).
 fn json_tree(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
@@ -103,6 +153,8 @@ impl App {
                 "characters" => Tab::Characters,
                 "animation" => Tab::Animation,
                 "files" => Tab::Files,
+                "figures" => Tab::Figures,
+                "kits" => Tab::Kits,
                 "builds" => Tab::Builds,
                 "mods" => Tab::Mods,
                 "check" => Tab::Check,
@@ -121,6 +173,12 @@ impl App {
                         }
                     }
                 }
+                Tab::Figures => {
+                    if let Ok(fg) = pixbots_build::figure::load(&f) {
+                        self.fig = Some(fg);
+                        self.fig_id = Some(f.clone());
+                    }
+                }
                 Tab::Builds => {
                     if let Ok(b) = pixbots_build::load_build(&p.to_string_lossy()) {
                         self.editor = Some(Editor::new(b));
@@ -136,7 +194,7 @@ impl App {
     pub fn new(root: PathBuf) -> App {
         let scene_files = list(&root.join("config/cutscenes"), true);
         let chars = list(&root.join("config/characters"), false).iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).collect();
-        App { tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v }, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v }, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), root }
+        App { fig_ids: { let mut v = Vec::new(); for d in pixbots_build::modfs::list("config/characters") { if d.join("figure.json").exists() { if let Some(n) = d.file_name() { v.push(n.to_string_lossy().to_string()); } } } v }, fig_id: None, fig: None, fig_sel: 0, new_fig: String::new(), kit_id: 0, kit_tier: 0, kit_pots: [String::new(), String::new(), String::new()], preview: None, tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v }, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v }, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), root }
     }
 
     fn open_scene(&mut self, p: PathBuf) {
@@ -756,6 +814,229 @@ impl App {
         });
     }
 
+    /// Run the game headless on `args` and load the screenshot it writes (a P6 PPM), cropped to `crop` (x, y, w, h) if given.
+    fn render_game(&self, ctx: &egui::Context, args: &[String], crop: Option<(usize, usize, usize, usize)>) -> Result<egui::TextureHandle, String> {
+        let exe = ["target/release/pixbots", "target/debug/pixbots"].iter().map(|p| self.root.join(p)).find(|p| p.exists()).ok_or("the game is not built (cargo build --release -p pixbots_app)")?;
+        let out = std::env::temp_dir().join(format!("pixbots_tools_preview_{}.ppm", std::process::id()));
+        let _ = std::fs::remove_file(&out);
+        let status = std::process::Command::new(exe).current_dir(&self.root).args(args).arg("--shot").arg(&out).args(["--warmup", "8", "--seconds", "2", "--mute"]).output().map_err(|e| e.to_string())?;
+        if !out.exists() {
+            return Err(format!("the game made no picture: {}", String::from_utf8_lossy(&status.stderr).lines().last().unwrap_or("")));
+        }
+        let bytes = std::fs::read(&out).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(&out);
+        let (w, h, data) = parse_ppm(&bytes)?;
+        let (x0, y0, cw, ch) = crop.unwrap_or((0, 0, w, h));
+        let (cw, ch) = (cw.min(w - x0.min(w)), ch.min(h - y0.min(h)));
+        let mut rgba = Vec::with_capacity(cw * ch * 4);
+        for y in y0..y0 + ch {
+            for x in x0..x0 + cw {
+                let i = (y * w + x) * 3;
+                rgba.extend_from_slice(&[data[i], data[i + 1], data[i + 2], 255]);
+            }
+        }
+        Ok(ctx.load_texture("preview", egui::ColorImage::from_rgba_unmultiplied([cw, ch], &rgba), Default::default()))
+    }
+
+    fn figures_ui(&mut self, ui: &mut egui::Ui) {
+        egui::Panel::left("fig_list").default_size(200.0).show_inside(ui, |ui| {
+            ui.heading("Characters");
+            for id in self.fig_ids.clone() {
+                if ui.selectable_label(self.fig_id.as_deref() == Some(&id), &id).clicked() {
+                    match pixbots_build::figure::load(&id) {
+                        Ok(f) => {
+                            self.fig = Some(f);
+                            self.fig_id = Some(id);
+                            self.fig_sel = 0;
+                        }
+                        Err(e) => self.status = e,
+                    }
+                }
+            }
+            ui.separator();
+            ui.text_edit_singleline(&mut self.new_fig);
+            if ui.button("New character").clicked() && !self.new_fig.trim().is_empty() {
+                let id = self.new_fig.trim().to_lowercase().replace(' ', "_");
+                self.fig = Some(pixbots_build::figure::Figure::starter(&self.new_fig, [0.30, 0.55, 0.83]));
+                if !self.fig_ids.contains(&id) {
+                    self.fig_ids.push(id.clone());
+                }
+                self.fig_id = Some(id);
+                self.new_fig.clear();
+                self.fig_sel = 0;
+            }
+        });
+        let ctx = ui.ctx().clone();
+        egui::CentralPanel::default().show_inside(ui, |ui| {
+            let (Some(id), Some(fig)) = (self.fig_id.clone(), self.fig.as_mut()) else {
+                ui.label("Pick a character, or make a new one: a figure is boxes and tapered boxes with a colour each, about 45 units tall, its front toward +z.");
+                return;
+            };
+            let mut render = false;
+            ui.horizontal(|ui| {
+                ui.heading(&id);
+                ui.text_edit_singleline(&mut fig.name);
+                if ui.button("Save").clicked() {
+                    let p = self.root.join(format!("config/characters/{id}/figure.json"));
+                    self.status = match save_figure(&p, fig) {
+                        Ok(()) => format!("Saved {}", p.display()),
+                        Err(e) => e,
+                    };
+                }
+                if ui.button("Render in the game").clicked() {
+                    render = true;
+                }
+            });
+            ui.horizontal(|ui| {
+                if ui.button("+ box").clicked() {
+                    fig.parts.push(pixbots_build::figure::Prim::new_box("part", [0.0, 20.0, 0.0], [8.0, 8.0, 8.0], [0.8, 0.8, 0.8]));
+                    self.fig_sel = fig.parts.len() - 1;
+                }
+                if ui.button("+ tapered box").clicked() {
+                    let mut p = pixbots_build::figure::Prim::new_box("part", [0.0, 0.0, 0.0], [10.0, 10.0, 10.0], [0.8, 0.8, 0.8]);
+                    p.shape = pixbots_build::figure::Shape::Frustum;
+                    p.top = [6.0, 6.0];
+                    fig.parts.push(p);
+                    self.fig_sel = fig.parts.len() - 1;
+                }
+                if ui.button("Duplicate").clicked() && self.fig_sel < fig.parts.len() {
+                    fig.parts.push(fig.parts[self.fig_sel].clone());
+                    self.fig_sel = fig.parts.len() - 1;
+                }
+                if ui.button("Mirror copy").clicked() && self.fig_sel < fig.parts.len() {
+                    fig.parts.push(fig.parts[self.fig_sel].mirrored());
+                    self.fig_sel = fig.parts.len() - 1;
+                }
+                if ui.button("Delete").clicked() && self.fig_sel < fig.parts.len() {
+                    fig.parts.remove(self.fig_sel);
+                    self.fig_sel = self.fig_sel.saturating_sub(1);
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(210.0);
+                    egui::ScrollArea::vertical().id_salt("figparts").min_scrolled_height(180.0).max_height(300.0).auto_shrink([false, false]).show(ui, |ui| {
+                        for (i, p) in fig.parts.iter().enumerate() {
+                            if ui.selectable_label(self.fig_sel == i, format!("{:>2} {} ({})", i + 1, p.label, p.shape.name())).clicked() {
+                                self.fig_sel = i;
+                            }
+                        }
+                    });
+                    if let Some(p) = fig.parts.get_mut(self.fig_sel) {
+                        ui.separator();
+                        ui.text_edit_singleline(&mut p.label);
+                        let mut frustum = p.shape == pixbots_build::figure::Shape::Frustum;
+                        if ui.checkbox(&mut frustum, "tapered").changed() {
+                            p.shape = if frustum { pixbots_build::figure::Shape::Frustum } else { pixbots_build::figure::Shape::Box };
+                        }
+                        for (name, v) in [("x", 0usize), ("y", 1), ("z", 2)] {
+                            ui.horizontal(|ui| {
+                                ui.label(format!("pos {name}"));
+                                ui.add(egui::DragValue::new(&mut p.pos[v]).speed(0.25));
+                                ui.label("size");
+                                ui.add(egui::DragValue::new(&mut p.size[v]).speed(0.25).range(0.1..=200.0));
+                            });
+                        }
+                        if frustum {
+                            ui.horizontal(|ui| {
+                                ui.label("top width, depth");
+                                ui.add(egui::DragValue::new(&mut p.top[0]).speed(0.25).range(0.0..=200.0));
+                                ui.add(egui::DragValue::new(&mut p.top[1]).speed(0.25).range(0.0..=200.0));
+                            });
+                        }
+                        ui.add(egui::Slider::new(&mut p.yaw, -3.14..=3.14).text("turn"));
+                        ui.color_edit_button_rgb(&mut p.colour);
+                    }
+                });
+                // the three views, drawn to the same scale
+                let (lo, hi) = fig.bounds();
+                let ext = (hi[0] - lo[0]).max(hi[1] - lo[1]).max(hi[2] - lo[2]).max(20.0);
+                let scale = 220.0 / ext;
+                for (title, ax, ay, flip) in [("front", 0usize, 1usize, false), ("side", 2, 1, false), ("top", 0, 2, true)] {
+                    ui.vertical(|ui| {
+                        ui.label(title);
+                        let (resp, painter) = ui.allocate_painter(egui::vec2(240.0, 260.0), egui::Sense::hover());
+                        let r = resp.rect;
+                        painter.rect_filled(r, 2.0, egui::Color32::from_gray(28));
+                        let to = |a: f32, b: f32| {
+                            let x = r.center().x + (a - (lo[ax] + hi[ax]) / 2.0) * scale;
+                            let y = if flip { r.center().y + (b - (lo[ay] + hi[ay]) / 2.0) * scale } else { r.center().y - (b - (lo[ay] + hi[ay]) / 2.0) * scale };
+                            egui::pos2(x, y)
+                        };
+                        for (i, p) in fig.parts.iter().enumerate() {
+                            let (c0, c1) = match p.shape {
+                                pixbots_build::figure::Shape::Box => ([p.pos[0] - p.size[0] / 2.0, p.pos[1] - p.size[1] / 2.0, p.pos[2] - p.size[2] / 2.0], [p.pos[0] + p.size[0] / 2.0, p.pos[1] + p.size[1] / 2.0, p.pos[2] + p.size[2] / 2.0]),
+                                pixbots_build::figure::Shape::Frustum => {
+                                    let (w, d) = (p.size[0].max(p.top[0]) / 2.0, p.size[2].max(p.top[1]) / 2.0);
+                                    ([p.pos[0] - w, p.pos[1], p.pos[2] - d], [p.pos[0] + w, p.pos[1] + p.size[1], p.pos[2] + d])
+                                }
+                            };
+                            let col = egui::Color32::from_rgb((p.colour[0] * 255.0) as u8, (p.colour[1] * 255.0) as u8, (p.colour[2] * 255.0) as u8);
+                            let rect = egui::Rect::from_two_pos(to(c0[ax], c0[ay]), to(c1[ax], c1[ay]));
+                            painter.rect_filled(rect, 0.0, col);
+                            painter.rect_stroke(rect, 0.0, egui::Stroke::new(if i == self.fig_sel { 2.0 } else { 0.5 }, if i == self.fig_sel { egui::Color32::WHITE } else { egui::Color32::BLACK }), egui::StrokeKind::Inside);
+                        }
+                    });
+                }
+            });
+            if render {
+                let p = self.root.join(format!("config/characters/{id}/figure.json"));
+                if let Err(e) = save_figure(&p, fig) {
+                    self.status = e;
+                } else {
+                    let scene = serde_json::json!({"background": {"scene": "shop"}, "actors": {"c": {"scale": 5, "figure": format!("fig:{id}")}}, "steps": [{"cmd": "shot", "name": "close"}, {"cmd": "enter", "actor": "c", "from": [0.5, 0.62], "to": [0.5, 0.62], "duration": 0.1}, {"cmd": "wait", "duration": 3}]});
+                    let sp = std::env::temp_dir().join(format!("pixbots_tools_scene_{}.json", std::process::id()));
+                    let _ = std::fs::write(&sp, scene.to_string());
+                    let args = vec!["--cutscene".to_string(), sp.to_string_lossy().to_string(), "--cutscene-at".into(), "1.0".into()];
+                    match self.render_game(&ctx, &args, None) {
+                        Ok(t) => self.preview = Some(t),
+                        Err(e) => self.status = e,
+                    }
+                }
+            }
+            if let Some(t) = &self.preview {
+                ui.separator();
+                ui.add(egui::Image::new(t).max_width(640.0));
+            }
+        });
+    }
+
+    fn kits_ui(&mut self, ui: &mut egui::Ui) {
+        let makers = ["farsight", "aegis", "shadow", "velocity", "keeneye", "prime", "gridwork", "heartwood"];
+        ui.heading("Kit designer");
+        ui.label("Look at a maker's body kit at a tier, in a paint scheme, rendered by the real game. The accent colours and tier names are in Files: config/tables/kit_tiers.json.");
+        ui.horizontal(|ui| {
+            egui::ComboBox::from_id_salt("kitmaker").selected_text(makers[self.kit_id]).show_ui(ui, |ui| {
+                for (i, m) in makers.iter().enumerate() {
+                    ui.selectable_value(&mut self.kit_id, i, *m);
+                }
+            });
+            ui.add(egui::Slider::new(&mut self.kit_tier, 0..=5).text("tier (5 is the champion kit)"));
+        });
+        ui.horizontal(|ui| {
+            ui.label("paint pots (main, limbs, trim; blank for none):");
+            for k in 0..3 {
+                ui.add(egui::TextEdit::singleline(&mut self.kit_pots[k]).desired_width(70.0));
+            }
+        });
+        let ctx = ui.ctx().clone();
+        if ui.button("Render in the game").clicked() {
+            let mut args: Vec<String> = vec!["--kit".into(), format!("{}@{}", makers[self.kit_id], self.kit_tier), "--garage".into(), "--garage-u".into(), "0".into(), "--orbit".into(), "3.7".into()];
+            if self.kit_pots.iter().any(|p| !p.trim().is_empty()) {
+                let pots: Vec<String> = self.kit_pots.iter().map(|p| if p.trim().is_empty() { "-".to_string() } else { p.trim().to_string() }).collect();
+                args.push("--paint".into());
+                args.push(format!("money 9999\nscheme {}", pots.join(",")));
+            }
+            match self.render_game(&ctx, &args, Some((520, 200, 240, 330))) {
+                Ok(t) => self.preview = Some(t),
+                Err(e) => self.status = e,
+            }
+        }
+        if let Some(t) = &self.preview {
+            ui.add(egui::Image::new(t).max_width(480.0));
+        }
+    }
+
     fn check_ui(&mut self, ui: &mut egui::Ui) {
         if ui.button("Run the checks").clicked() {
             let r = crate::check(&self.root);
@@ -777,6 +1058,8 @@ impl eframe::App for App {
                 ui.selectable_value(&mut self.tab, Tab::Scenes, "Scenes");
                 ui.selectable_value(&mut self.tab, Tab::Characters, "Characters");
                 ui.selectable_value(&mut self.tab, Tab::Animation, "Animation");
+                ui.selectable_value(&mut self.tab, Tab::Figures, "Characters (figures)");
+                ui.selectable_value(&mut self.tab, Tab::Kits, "Kits");
                 ui.selectable_value(&mut self.tab, Tab::Files, "Files");
                 ui.selectable_value(&mut self.tab, Tab::Builds, "Builds");
                 ui.selectable_value(&mut self.tab, Tab::Mods, "Mods");
@@ -789,6 +1072,8 @@ impl eframe::App for App {
             Tab::Scenes => self.scenes_ui(ui),
             Tab::Characters => self.characters_ui(ui),
             Tab::Animation => egui::CentralPanel::default().show_inside(ui, |ui| self.animation_ui(ui)).inner,
+            Tab::Figures => self.figures_ui(ui),
+            Tab::Kits => egui::CentralPanel::default().show_inside(ui, |ui| self.kits_ui(ui)).inner,
             Tab::Files => self.files_ui(ui),
             Tab::Builds => self.builds_ui(ui),
             Tab::Mods => egui::CentralPanel::default().show_inside(ui, |ui| self.mods_ui(ui)).inner,
@@ -801,4 +1086,19 @@ impl eframe::App for App {
 pub fn run(root: PathBuf) -> Result<(), String> {
     let opts = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_title("Pixbots modtools"), ..Default::default() };
     eframe::run_native("Pixbots modtools", opts, Box::new(move |_cc| Ok(Box::new(App::new(root).start_at())))).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ppm_is_read_and_a_cut_short_one_is_refused() {
+        let mut b = b"P6\n2 1\n255\n".to_vec();
+        b.extend_from_slice(&[1, 2, 3, 4, 5, 6]);
+        let (w, h, d) = parse_ppm(&b).unwrap();
+        assert_eq!((w, h, d), (2, 1, vec![1, 2, 3, 4, 5, 6]));
+        assert!(parse_ppm(&b[..b.len() - 2]).is_err());
+        assert!(parse_ppm(b"P5\n1 1\n255\n\0").is_err());
+    }
 }
