@@ -109,6 +109,90 @@ pub fn check_roles(text: &str) -> Result<usize, String> {
     parse_roles(&v).map(|r| r.len())
 }
 
+const EMBEDDED_WAVES: &str = include_str!("../../../config/tables/waves.json");
+
+fn points(v: Option<&Value>, what: &str) -> Result<Vec<(u32, f32)>, String> {
+    let a = v.and_then(|x| x.as_array()).ok_or_else(|| format!("no \"{what}\" list"))?;
+    if a.is_empty() {
+        return Err(format!("\"{what}\" needs at least one breakpoint"));
+    }
+    let mut out: Vec<(u32, f32)> = Vec::new();
+    for p in a {
+        let pair = p.as_array().filter(|p| p.len() == 2).ok_or_else(|| format!("{what}: each breakpoint is [wave, count]"))?;
+        let (w, c) = (pair[0].as_u64().ok_or_else(|| format!("{what}: wave must be a whole number"))? as u32, pair[1].as_f64().filter(|c| (0.0..=64.0).contains(c)).ok_or_else(|| format!("{what}: count must be 0 to 64"))? as f32);
+        if out.last().is_some_and(|l| w <= l.0) {
+            return Err(format!("{what}: waves must rise (wave {w} comes after wave {})", out.last().map_or(0, |l| l.0)));
+        }
+        out.push((w, c));
+    }
+    Ok(out)
+}
+
+/// The wave size tables (`waves.json`) as the sim wants them.
+pub fn waves() -> pixbots_sim::game::WaveTables {
+    let v = load("waves", EMBEDDED_WAVES, |v| parse_waves(v).map(|_| ()));
+    parse_waves(&v).expect("the table parsed once")
+}
+
+fn parse_waves(v: &Value) -> Result<pixbots_sim::game::WaveTables, String> {
+    Ok(pixbots_sim::game::WaveTables { curve: points(v.get("curve"), "curve")?, floor: points(v.get("floor"), "floor")? })
+}
+
+/// Check a wave table's text.
+pub fn check_waves(text: &str) -> Result<(), String> {
+    let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    parse_waves(&v).map(|_| ())
+}
+
+const EMBEDDED_WEAPONS: &str = include_str!("../../../config/tables/weapons.json");
+
+const WEAPON_FIELDS: [&str; 20] = ["arc_jumps", "arc_range", "arc_falloff", "lightning_range", "lightning_cone", "lightning_bolts", "lightning_share", "seek_range", "seek_turn_share", "seek_loft", "weak_shot", "charge_seconds", "charge_hold_seconds", "charge_drain_seconds", "chain_interval", "vortex_life", "vortex_pull", "vortex_pulse", "vortex_flight_pull", "vortex_flight_min"];
+
+fn parse_weapons(v: &Value) -> Result<pixbots_sim::Tuning, String> {
+    let mut t = pixbots_sim::Tuning::default();
+    for k in WEAPON_FIELDS {
+        let x = v.get(k).and_then(|x| x.as_f64()).filter(|x| x.is_finite() && *x >= 0.0).ok_or_else(|| format!("\"{k}\" must be a number of zero or more"))? as f32;
+        match k {
+            "arc_jumps" => t.arc_jumps = x as usize,
+            "arc_range" => t.arc_range = x,
+            "arc_falloff" => t.arc_falloff = x,
+            "lightning_range" => t.lightning_range = x,
+            "lightning_cone" => t.lightning_cone = x,
+            "lightning_bolts" => t.lightning_bolts = x as usize,
+            "lightning_share" => t.lightning_share = x,
+            "seek_range" => t.seek_range = x,
+            "seek_turn_share" => t.seek_turn_share = x,
+            "seek_loft" => t.seek_loft = x,
+            "weak_shot" => t.weak_shot = x,
+            "charge_seconds" => t.charge_seconds = x.max(0.05),
+            "charge_hold_seconds" => t.charge_hold_seconds = x,
+            "charge_drain_seconds" => t.charge_drain_seconds = x.max(0.05),
+            "chain_interval" => t.chain_interval = x,
+            "vortex_life" => t.vortex_life = x,
+            "vortex_pull" => t.vortex_pull = x,
+            "vortex_pulse" => t.vortex_pulse = x.max(0.02),
+            "vortex_flight_pull" => t.vortex_flight_pull = x,
+            _ => t.vortex_flight_min = x,
+        }
+    }
+    if t.arc_falloff > 1.0 || t.weak_shot > 1.0 || t.lightning_share > 1.0 {
+        return Err("arc_falloff, weak_shot and lightning_share are shares: at most 1".into());
+    }
+    Ok(t)
+}
+
+/// The weapon numbers (`weapons.json`).
+pub fn weapons() -> pixbots_sim::Tuning {
+    let v = load("weapons", EMBEDDED_WEAPONS, |v| parse_weapons(v).map(|_| ()));
+    parse_weapons(&v).expect("the table parsed once")
+}
+
+/// Check a weapon table's text.
+pub fn check_weapons(text: &str) -> Result<(), String> {
+    let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    parse_weapons(&v).map(|_| ())
+}
+
 /// The kit tier table (`kit_tiers.json`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct KitTiers {
@@ -204,5 +288,27 @@ mod tests {
         assert!(check_kit_tiers("{}").is_err());
         assert!(check_kit_tiers(&EMBEDDED_KIT_TIERS.replace("0.45, 0.72, 0.35", "4, 0, 0")).unwrap_err().contains("farsight"));
         assert!(check_kit_tiers(&EMBEDDED_KIT_TIERS.replace("\"arm_element\": 8", "\"arm_element\": 99")).is_err());
+    }
+
+    #[test]
+    fn the_wave_table_is_todays_curve_and_bad_ones_are_named() {
+        let t = waves();
+        for w in 0..300 {
+            assert_eq!(pixbots_sim::game::eval_breakpoints(&t.curve, w).round() as usize, pixbots_sim::game::curve_enemies_builtin(w), "wave {w}");
+            assert_eq!(pixbots_sim::game::eval_breakpoints(&t.floor, w).round() as usize, pixbots_sim::game::curve_floor_builtin(w), "floor {w}");
+        }
+        assert!(check_waves("{}").unwrap_err().contains("curve"));
+        assert!(check_waves(r#"{"curve":[[5,1],[3,2]],"floor":[[1,1]]}"#).unwrap_err().contains("rise"));
+        assert!(check_waves(r#"{"curve":[[1,500]],"floor":[[1,1]]}"#).unwrap_err().contains("0 to 64"));
+    }
+
+    #[test]
+    fn the_weapon_table_is_the_built_in_numbers_and_bad_ones_are_named() {
+        assert_eq!(parse_weapons(&serde_json::from_str(EMBEDDED_WEAPONS).unwrap()).unwrap(), pixbots_sim::Tuning::default(), "today's values are the defaults");
+        let mut v: Value = serde_json::from_str(EMBEDDED_WEAPONS).unwrap();
+        v["weak_shot"] = Value::from(3.0);
+        assert!(check_weapons(&v.to_string()).unwrap_err().contains("at most 1"));
+        v.as_object_mut().unwrap().remove("seek_range");
+        assert!(check_weapons(&v.to_string()).unwrap_err().contains("seek_range"));
     }
 }

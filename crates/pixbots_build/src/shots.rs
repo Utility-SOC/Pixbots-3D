@@ -307,7 +307,7 @@ mod tests {
         assert_eq!(m.len(), 2, "both arms fire");
         assert!(m.iter().all(|s| s.angle == 0.0), "straight shots: {:?}", m.iter().map(|s| s.angle).collect::<Vec<_>>());
         assert!(m.iter().all(|s| s.damage > 50.0 && s.damage < 400.0), "a sane damage per shot: {:?}", m.iter().map(|s| s.damage).collect::<Vec<_>>());
-        let dps: f32 = m.iter().map(|s| pixbots_sim::WEAK_SHOT * s.damage / s.interval).sum();
+        let dps: f32 = m.iter().map(|s| pixbots_sim::tune().weak_shot * s.damage / s.interval).sum();
         assert!(dps > 300.0 && dps < 1200.0, "held-fire damage per second is in the old weapon's range: {dps}");
     }
 
@@ -469,7 +469,7 @@ mod tests {
             let ch = Chassis::standard();
             let s = mount_specs(&b, &ch, &flow::simulate_build(&b));
             assert!(!s.is_empty(), "{:?} has no firing mount", e.path());
-            let dps: f32 = s.iter().map(|m| WEAK_DPS * m.damage / m.interval).sum();
+            let dps: f32 = s.iter().map(|m| weak_dps() * m.damage / m.interval).sum();
             // an enemy's weak-shot damage per second must stay in the neighbourhood of the classic enemy (three muzzles of 22 per 0.16 s is about 410)
             assert!(dps > 20.0 && dps < 4000.0, "{:?}: {dps} damage per second", e.path());
             // spicy: every tile one rarity higher gives at least as much
@@ -482,7 +482,9 @@ mod tests {
         assert!(n >= 1);
     }
 
-    const WEAK_DPS: f32 = pixbots_sim::WEAK_SHOT;
+    fn weak_dps() -> f32 {
+        pixbots_sim::tune().weak_shot
+    }
 }
 
 #[cfg(test)]
