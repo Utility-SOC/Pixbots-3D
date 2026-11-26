@@ -31,6 +31,7 @@ pub enum VehicleKind {
 /// What a kind is: metres, seconds, radians and hit points.
 #[derive(Clone, Copy, Debug)]
 pub struct VehicleStats {
+    /// Hit points as a share of an ordinary enemy bot's this wave.
     pub hp: f32,
     /// Top speed, and how fast the hull or airframe turns (0: it cannot turn).
     pub speed: f32,
@@ -76,9 +77,9 @@ impl VehicleKind {
 
     pub fn stats(self) -> VehicleStats {
         match self {
-            VehicleKind::Tank => VehicleStats { hp: 260.0, speed: 12.0, turn: 0.7, turret: 1.3, altitude: 5.0, radius: 11.0, interval: 3.2, burst: 1, gap: 0.0, damage: 1.6, shot_speed: 150.0, range: 320.0, standoff: 120.0 },
-            VehicleKind::Helicopter => VehicleStats { hp: 130.0, speed: 30.0, turn: 1.6, turret: 1.6, altitude: 46.0, radius: 9.0, interval: 4.2, burst: 4, gap: 0.2, damage: 0.45, shot_speed: 170.0, range: 270.0, standoff: 150.0 },
-            VehicleKind::Bomber => VehicleStats { hp: 80.0, speed: 140.0, turn: 0.0, turret: 0.0, altitude: 64.0, radius: 10.0, interval: 0.13, burst: 1, gap: 0.0, damage: 0.7, shot_speed: 0.0, range: 75.0, standoff: 0.0 },
+            VehicleKind::Tank => VehicleStats { hp: 1.3, speed: 12.0, turn: 0.7, turret: 1.3, altitude: 5.0, radius: 11.0, interval: 3.2, burst: 1, gap: 0.0, damage: 1.6, shot_speed: 150.0, range: 320.0, standoff: 120.0 },
+            VehicleKind::Helicopter => VehicleStats { hp: 0.6, speed: 30.0, turn: 1.6, turret: 1.6, altitude: 46.0, radius: 9.0, interval: 4.2, burst: 4, gap: 0.2, damage: 0.45, shot_speed: 170.0, range: 270.0, standoff: 150.0 },
+            VehicleKind::Bomber => VehicleStats { hp: 0.35, speed: 140.0, turn: 0.0, turret: 0.0, altitude: 64.0, radius: 10.0, interval: 0.13, burst: 1, gap: 0.0, damage: 0.7, shot_speed: 0.0, range: 75.0, standoff: 0.0 },
         }
     }
 }
@@ -144,15 +145,16 @@ fn turn_toward(from: f32, to: f32, max: f32) -> f32 {
 }
 
 impl Vehicle {
-    pub fn new(kind: VehicleKind, team: u8, pos: [f32; 2], yaw: f32, power: f32, hp_mult: f32) -> Vehicle {
+    /// `ref_hp`: an ordinary enemy bot's hit points this wave (a kind's `hp` is a share of it).
+    pub fn new(kind: VehicleKind, team: u8, pos: [f32; 2], yaw: f32, power: f32, ref_hp: f32) -> Vehicle {
         let st = kind.stats();
-        let hp = st.hp * hp_mult.max(0.05);
+        let hp = st.hp * ref_hp.max(1.0);
         Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0 }
     }
 
     /// A fighter-bomber waiting off the table, `delay` seconds before its first pass.
-    pub fn bomber_waiting(team: u8, power: f32, hp_mult: f32, delay: f32, n: u16) -> Vehicle {
-        let mut v = Vehicle::new(VehicleKind::Bomber, team, [0.0, 0.0], 0.0, power, hp_mult);
+    pub fn bomber_waiting(team: u8, power: f32, ref_hp: f32, delay: f32, n: u16) -> Vehicle {
+        let mut v = Vehicle::new(VehicleKind::Bomber, team, [0.0, 0.0], 0.0, power, ref_hp);
         v.wait = delay.max(WARN_SECONDS + 0.1);
         v.passes = n; // staggers the angle each one comes in from
         v.pos = [1.0e4, v.pos[1], 1.0e4]; // far off the table until its line is set
