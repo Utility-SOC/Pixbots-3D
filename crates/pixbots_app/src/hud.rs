@@ -385,6 +385,8 @@ pub struct HudFrame {
     pub loot: LootHud,
     /// The fire groups in use (only when there are two or more): a line each, lit while that group's button is held.
     pub fire_groups: Vec<(String, bool)>,
+    /// A hit marker on the reticle: strength 0 to 1 (fading) and whether it was a kill.
+    pub hit_marker: (f32, bool),
     pub aim_px: Option<[f32; 2]>,
     pub torso_px: Option<[f32; 2]>,
     /// Radians the aim leads the torso; drives the reticle zoom (wide while the torso is still catching up).
@@ -609,6 +611,17 @@ impl Hud {
                 hb.text(w * 0.5 - hw * 0.5, h - 44.0 + i as f32 * 18.0, 11.0, hint, 1.0);
                 self.flush(gl, &hb, with(acc, 0.7));
             }
+        }
+        if f.show_reticle && f.hit_marker.0 > 0.01 {
+            // four short ticks leaning out from the centre of the aim, bigger and red for a kill (P3.7)
+            let (k, kill) = f.hit_marker;
+            let [cx, cy] = f.aim_px.unwrap_or([w * 0.5, h * 0.5]);
+            let (near, far) = (if kill { 9.0 } else { 6.0 } + (1.0 - k) * 6.0, if kill { 24.0 } else { 15.0 } + (1.0 - k) * 6.0);
+            let mut m = Batch::new(w, h);
+            for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                m.line(cx + sx * near * 0.7, cy + sy * near * 0.7, cx + sx * far * 0.7, cy + sy * far * 0.7, if kill { 3.0 } else { 2.0 });
+            }
+            self.flush(gl, &m, if kill { [1.0, 0.35, 0.30, k.min(1.0)] } else { [1.0, 1.0, 1.0, k.min(1.0) * 0.9] });
         }
         if let (true, Some(g)) = (f.show_reticle, f.game) {
             // Integrity bar (top left): a hairline frame with a fill that turns red when the core is in danger.
