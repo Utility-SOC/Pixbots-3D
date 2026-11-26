@@ -1,0 +1,53 @@
+# CI (P3.8): the whole test suite on a clean machine (no Pixbots-G checkout needed), then release builds for Linux and Windows with config/ beside the binary.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: system libraries (audio and windowing)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+      - uses: Swatinem/rust-cache@v2
+      - name: tests
+        run: cargo test --workspace --release
+      - name: the modtools check passes on the game's own data
+        run: cargo run --release -p pixbots_tools -- check .
+  build:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            exe: pixbots
+            tools: pixbots_tools
+            name: linux
+          - os: windows-latest
+            exe: pixbots.exe
+            tools: pixbots_tools.exe
+            name: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: system libraries
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p pixbots_app -p pixbots_tools
+      - name: package
+        shell: bash
+        run: |
+          mkdir -p dist/pixbots3d
+          cp target/release/${{ matrix.exe }} target/release/${{ matrix.tools }} dist/pixbots3d/
+          cp -r config dist/pixbots3d/
+          cp docs/OVERNIGHT.md dist/pixbots3d/README-testing.md || true
+          cd dist && (command -v zip >/dev/null && zip -r pixbots3d-${{ matrix.name }}.zip pixbots3d || 7z a pixbots3d-${{ matrix.name }}.zip pixbots3d)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pixbots3d-${{ matrix.name }}
+          path: dist/pixbots3d-${{ matrix.name }}.zip
