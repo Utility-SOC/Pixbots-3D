@@ -303,5 +303,12 @@ echo "$r" | grep -q "\[puzzle\] 1 of" && echo "$r" | grep "\[shot\]" | tail -1 |
 r=$(timeout 90 target/release/pixbots --terrain-file config/terrain/sample_arena.json --build starter --garage --warmup 10 --shot /tmp/validate_shots/terrain.ppm --mute 2>&1)
 echo "$r" | grep -q "\[terrain\] Sample arena" && ok "a hand-made table loads" || bad "terrain file"
 timeout 60 target/release/pixbots --validate-mods >/dev/null 2>&1 && ok "--validate-mods runs" || bad "--validate-mods"
+step "22 restored to play: tables by act, tournament rooms, wall ads, extraction, Frank's welcome (R1)"
+n=$(cargo test --release -p pixbots_sim -- table_plan table_changes extraction_wave_in_continuous 2>&1 | grep -oE "[0-9]+ passed" | awk '{s+=$1} END{print s+0}')
+m=$(cargo test --release -p pixbots_build -- stages_table wall_ads_soft_reveal 2>&1 | grep -oE "[0-9]+ passed" | awk '{s+=$1} END{print s+0}')
+[ "${n:-0}" -ge 3 ] && [ "${m:-0}" -ge 2 ] && ok "table plan, extraction in continuous play, stages table and wall ad tests ($n sim, $m build)" || bad "R1 tests ($n sim, $m build)"
+rm -rf /tmp/validate_frank; c=0
+for k in 1 2; do PIXBOTS3D_DATA=/tmp/validate_frank timeout -s KILL 45 target/release/pixbots --build starter --story --garage --seconds 3 --mute 2>&1 | grep -q "the first garage: his welcome plays" && c=$((c+1)); done
+[ "$c" -eq 1 ] && ok "Frank's welcome plays on the first garage of a save, and only once" || bad "Frank's welcome played $c times in two runs"
 
 echo; echo "validate: $fail failed"; exit $fail

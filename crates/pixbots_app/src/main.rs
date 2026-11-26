@@ -222,6 +222,8 @@ struct Args {
     hp_cap: f32,
     /// Terrain family (see pixbots_sim::recipes) and nests per table.
     terrain: pixbots_sim::recipes::Family,
+    /// Let the table change with the waves (`config/tables/stages.json`) in a run that would not otherwise (a screenshot or a timed run).
+    stage_plan: bool,
     nests: usize,
     look_enemy: bool,
     optics: pixbots3d_core::OpticsTier,
@@ -269,7 +271,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -429,6 +431,7 @@ fn parse_args() -> Args {
             }
             "--stock-wave" => a.stock_wave = it.next().and_then(|v| v.parse().ok()),
             "--tournament" => a.tournament = true,
+            "--stage-plan" => a.stage_plan = true,
             "--new-game" => a.new_game = true,
             "--new-game-keys" => {
                 a.new_game = true;
@@ -572,6 +575,9 @@ fn load_sheets() -> Vec<(String, pixbots_build::character::Sheet)> {
 }
 
 /// Every character clip under `config/characters/<actor>/clips/*.json` (P3.11): a clip that does not parse is said out loud and skipped.
+/// The marker file (in the data folder) that says Frank's garage welcome has played.
+const FRANK_WELCOME_FILE: &str = "frank_welcome_seen.txt";
+
 fn load_clips() -> Vec<(String, pixbots_build::motion::Clip)> {
     let mut out = Vec::new();
     for dir in pixbots_build::modfs::list("config/characters").into_iter().filter(|d| d.is_dir()) {
@@ -750,6 +756,10 @@ struct App {
     /// How full each maker's bay of shop shelves is (`pixbots_build::stock`), and the wave the shelves are drawn at.
     stock: pixbots_build::stock::Stock,
     ticker_wave: u32,
+    /// Frank's garage welcome has played on this save (`FRANK_WELCOME_FILE` in the data folder).
+    frank_welcomed: bool,
+    /// The tournament the ad boards were last written for.
+    ticker_tournament: Option<u32>,
     cat_shown: bool,
     cat_seen: bool,
     frank_toppled: bool,
@@ -834,6 +844,14 @@ struct ShopBuy {
 }
 
 impl App {
+    /// The table's look: the surface and the room of the stage on the table now (`--theme` and `--room` win). A tournament is played in its
+    /// stage's specialist room (the skyline, the farm or the crypt).
+    fn look(&self) -> (scenery::Theme, scenery::Room) {
+        let st = stage::of(self.world.table_family());
+        let in_tournament = self.args.tournament || self.tournament.is_some();
+        (self.args.theme.unwrap_or(st.theme), self.args.room.unwrap_or(if in_tournament { st.tournament } else { st.room }))
+    }
+
     fn new(args: Args) -> Self {
         let (server, client) = local_pair();
         let warmup = args.warmup;
@@ -1079,6 +1097,12 @@ impl App {
                 w.set_terrain_budget(args.terrain_budget);
                 w.set_terrain(pixbots_sim::recipes::build_with(start_terrain, &layout, 1, start_nests, &args.terrain_budget));
             }
+            // the table changes with the waves in a real run on the default table (not with --terrain, --terrain-file or the lineups)
+            let plan = ((wave_curve || args.stage_plan) && start_terrain == pixbots_sim::recipes::Family::Mat && args.terrain_file.is_none() && args.lineup.is_none()).then(|| pixbots_build::tables::stages().plan.clone());
+            if plan.is_some() {
+                w.set_terrain_budget(args.terrain_budget);
+            }
+            w.set_table_plan(plan, start_terrain, start_nests);
             if let Some(path) = &args.terrain_file {
                 match std::fs::read_to_string(pixbots_build::modfs::resolve(path)).map_err(|e| e.to_string()).and_then(|t| pixbots_build::terrainfile::TerrainFile::parse(&t, layout.half_extents())) {
                     Ok(f) => {
@@ -1271,6 +1295,8 @@ impl App {
             wave_curve,
             stock,
             ticker_wave: u32::MAX,
+            frank_welcomed: warroom::data_dir().is_some_and(|d| d.join(FRANK_WELCOME_FILE).exists()),
+            ticker_tournament: None,
             cat_shown: false,
             cat_seen: false,
             frank_toppled: false,
@@ -1552,6 +1578,7 @@ impl App {
                 if let Some(run) = tournament::Run::start(wave, self.run_seed ^ wave as u64, &self.last_result, 0.5) {
                     println!("[tournament] {} after wave {wave}: {} entrants, sponsored by {}", pixbots_tournament::schedule::league_name(&run.info), run.t.entries.len(), run.info.sponsor);
                     self.world.set_wave_hold(true);
+                    self.world.set_table_override(Some(pixbots_build::tables::stages().tournament_table(run.info.sponsor, run.info.grand)));
                     self.garage = false;
                     self.toasts.push((format!("TOURNAMENT: {}", pixbots_tournament::schedule::league_name(&run.info)), 4, 0.0));
                     self.tournament = Some(run);
@@ -1614,6 +1641,7 @@ impl App {
                     let _ = std::fs::write(dir.join("tournament_last.txt"), self.last_result.join("\n"));
                 }
                 self.tournament = None;
+                self.world.set_table_override(None); // back to the run's own table
                 self.plan_armed = false;
                 self.world.set_wave_hold(false); // the breather runs and the next wave (the one after the 25th) follows
                 if let Some(g) = self.gl.as_ref() {
@@ -2348,6 +2376,36 @@ impl App {
         }
     }
 
+    /// Frank's garage welcome: one of his two scenes, by the run's seed.
+    fn frank_garage_scene(&self) -> Option<pixbots_build::cutscene::Player> {
+        let v = if self.args.seed.unwrap_or(1) % 2 == 0 { "a" } else { "b" };
+        let path = format!("config/cutscenes/frank_garage_{v}.json");
+        match pixbots_build::modfs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
+            Ok(scene) => Some(pixbots_build::cutscene::Player::new(scene).with_clips(load_clips())),
+            Err(e) => {
+                eprintln!("[frank] {path}: {e}");
+                None
+            }
+        }
+    }
+
+    /// The first time this save's garage is on screen in a player's run (the story is on), Frank's welcome plays once (P1.5); a file in the
+    /// data folder remembers it, so it never plays again.
+    fn first_garage_welcome(&mut self) {
+        if self.frank_welcomed || self.story.is_none() || self.cutscene.is_some() || self.args.shot.is_some() || self.tournament.is_some() || !self.in_garage() {
+            return;
+        }
+        self.frank_welcomed = true;
+        if let Some(dir) = warroom::data_dir() {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(dir.join(FRANK_WELCOME_FILE), "seen\n");
+        }
+        if let Some(p) = self.frank_garage_scene() {
+            println!("[frank] the first garage: his welcome plays (once on this save)");
+            self.cutscene = Some(p);
+        }
+    }
+
     /// Is the title or the first-bot pick on screen (not Frank's welcome, which is a cutscene)?
     fn newgame_open(&self) -> bool {
         self.newgame.as_ref().is_some_and(|n| n.stage != newgame::Stage::Intro)
@@ -2357,20 +2415,14 @@ impl App {
         match o {
             newgame::Outcome::Nothing => {}
             newgame::Outcome::Quit => self.finish(el),
-            newgame::Outcome::PlayIntro => {
-                // Frank's welcome: one of his two garage scenes, by the run's seed
-                let v = if self.args.seed.unwrap_or(1) % 2 == 0 { "a" } else { "b" };
-                let path = format!("config/cutscenes/frank_garage_{v}.json");
-                match pixbots_build::modfs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
-                    Ok(scene) => self.cutscene = Some(pixbots_build::cutscene::Player::new(scene).with_clips(load_clips())),
-                    Err(e) => {
-                        eprintln!("[newgame] {path}: {e}");
-                        if let Some(n) = self.newgame.as_mut() {
-                            n.intro_done();
-                        }
+            newgame::Outcome::PlayIntro => match self.frank_garage_scene() {
+                Some(p) => self.cutscene = Some(p),
+                None => {
+                    if let Some(n) = self.newgame.as_mut() {
+                        n.intro_done();
                     }
                 }
-            }
+            },
             newgame::Outcome::Daily => {
                 // today's seeded table: start the game again with --daily (the world is built from the seed at launch)
                 if let Ok(exe) = std::env::current_exe() {
@@ -2512,7 +2564,7 @@ impl App {
     /// The shop window's look for the current story wave (act one's pale day when the story is off).
     /// The stock level of each maker's bay of shelves at the current wave, or None when the bays are off (`--no-shelves`, or a room that is not the shop).
     fn shop_levels(&self) -> Option<[f32; 8]> {
-        if !self.args.shelves || !matches!(self.args.look_room(), scenery::Room::Shop | scenery::Room::Rails | scenery::Room::Corner) {
+        if !self.args.shelves || !matches!(self.look().1, scenery::Room::Shop | scenery::Room::Rails | scenery::Room::Corner) {
             return None;
         }
         let wave = self.args.stock_wave.or_else(|| self.last_snap.as_ref().map(|s| s.game.wave)).unwrap_or(1).max(1);
@@ -2796,7 +2848,8 @@ impl App {
             .collect();
         println!("[GL] renderer: {renderer} | version: {version} | extensions: {}", exts.join(","));
         let mut scene = Renderer::new(&gl)?;
-        scene.set_look(self.args.look_theme(), self.args.look_room());
+        let (theme, room) = self.look();
+        scene.set_look(theme, room);
         if let Some(b) = &self.build {
             scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::shaped(&self.args.shape, self.args.look));
         }
@@ -2826,6 +2879,7 @@ impl App {
     }
 
     fn frame(&mut self, el: &ActiveEventLoop) {
+        self.first_garage_welcome();
         if let Some(keys) = self.args.new_game_keys.take() {
             for tok in keys.split(',').map(str::trim) {
                 use winit::keyboard::KeyCode;
@@ -2922,9 +2976,20 @@ impl App {
         }
         self.toasts.retain(|t| t.2 < 4.5);
         // the table wall's scrolling ad boards come on in the later waves of the story
-        if self.story_wave != self.ticker_wave || self.ticker_wave == u32::MAX {
-            self.ticker_wave = self.story_wave;
-            let text = self.story.as_ref().and_then(|(d, _)| d.ticker_lines(self.story_wave)).map(|l| l.join("\n"));
+        // (a tournament always has them, led by its league and sponsor)
+        let tour = self.tournament.as_ref().map(|r| r.info.number);
+        // (the wave on the table counts too: a run started at a later wave has its boards before its first clear)
+        let ad_wave = self.story_wave.max(self.last_snap.as_ref().map_or(0, |s| s.game.wave));
+        if ad_wave != self.ticker_wave || self.ticker_wave == u32::MAX || tour != self.ticker_tournament {
+            self.ticker_wave = ad_wave;
+            self.ticker_tournament = tour;
+            let mut lines = self.story.as_ref().and_then(|(d, _)| d.ticker_lines(ad_wave));
+            if let Some(run) = &self.tournament {
+                let mut l = vec![format!("{}  SPONSORED BY {}", pixbots_tournament::schedule::league_name(&run.info).to_uppercase(), run.info.sponsor.to_uppercase())];
+                l.extend(lines.take().unwrap_or_else(|| pixbots_build::story::MAKER_BOARDS.iter().map(|s| s.to_string()).collect()));
+                lines = Some(l);
+            }
+            let text = lines.map(|l| l.join("\n"));
             if let Some(g) = self.gl.as_ref() {
                 g.scene.set_ticker(text);
             }
@@ -3110,6 +3175,8 @@ impl App {
         }
         if let Some(g) = &self.gl {
             g.scene.set_packet_mode(self.args.packets);
+            let (theme, room) = self.look();
+            g.scene.set_look(theme, room); // the table changes with the waves and for tournaments
             g.scene.set_shelves(self.shop_levels());
             g.scene.set_lineup(self.args.lineup, self.args.orbit);
             let hostile = self.last_snap.as_ref().and_then(|s| s.cat).is_some_and(|c| c.phase == pixbots_sim::cat::Phase::Hostile);
@@ -3974,18 +4041,6 @@ impl Args {
         if self.mythic_enemies { 4 } else { self.difficulty.rarity_bonus() }
     }
 
-    /// The stage this run is played on: the terrain family's composed look.
-    fn stage(&self) -> stage::Stage {
-        stage::of(self.terrain)
-    }
-    /// The table surface: `--theme`, else the stage's.
-    fn look_theme(&self) -> scenery::Theme {
-        self.theme.unwrap_or(self.stage().theme)
-    }
-    /// The room round the table: `--room` (`--room none` is the void), else the stage's.
-    fn look_room(&self) -> scenery::Room {
-        self.room.unwrap_or(if self.tournament { self.stage().tournament } else { self.stage().room })
-    }
 }
 
 fn mod_roots() -> Vec<std::path::PathBuf> {
