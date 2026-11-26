@@ -2,8 +2,8 @@
 //! are fed by the energy flow (`flow.rs`); the sim only fires the `MountSpec`s made here.
 //!
 //! Ported from G (`HexTile._fire_combined_projectile`, `Mech._shoot_impl`) and scaled to this game:
-//! - **Damage** = the packet's energy x the tile's power multiplier (rarity and level; `flow::power_multiplier`) x `DAMAGE_PER_ENERGY`, capped.
-//! - **Projectile** by the packet's dominant element: fire and explosion throw an explosive shell (a nuclear warhead past `NUKE_DAMAGE`), vortex an
+//! - **Damage** = the packet's energy x the tile's power multiplier (rarity and level; `flow::power_multiplier`) x `shot_tuning().damage_per_energy`, capped.
+//! - **Projectile** by the packet's dominant element: fire and explosion throw an explosive shell (a nuclear warhead past `shot_tuning().nuke_damage`), vortex an
 //!   orb that drags and chews, everything else a kinetic bolt carrying its element's colour. Elemental status effects (burn, chill, shock, poison,
 //!   leech) are not ported: ice, lightning, poison, pierce and vampiric bolts deal their damage like kinetic ones.
 //! - **Aim** is turned by the face the packet entered the mount by (G: 15 or 35 degrees to either side, or right round for a head-on entry).
@@ -20,7 +20,7 @@ use pixbots_sim::{MountSpec, WeaponKind, SYNERGIES};
 
 /// Damage per unit of energy: a common 21-energy torso mount makes a 64-damage full shot, and a weak shot of 22, the old enemy shot.
 pub const DAMAGE_PER_ENERGY: f64 = 3.0;
-/// Raised from 1500: shields and powered armour will soak shots, so long amplifier routes must keep paying. Past `MAX_INTERVAL` damage per second grows linearly.
+/// Raised from 1500: shields and powered armour will soak shots, so long amplifier routes must keep paying. Past `shot_tuning().max_interval` damage per second grows linearly.
 pub const MAX_SHOT_DAMAGE: f64 = 50_000.0;
 /// Soft damage compression (P2.2 option B, decided 2026-11-25 with P2.3): `dmg' = s * k * ln(1 + dmg / k)`, where `s` makes a starter's 320-damage shot come out
 /// unchanged. Off (0) unless the game is started with `--soft-damage` until the user has seen the KPI report; with `k` = 800 a Mythic loop's 50,000 becomes about
@@ -47,16 +47,58 @@ pub fn soft_with(k: f64, raw: f64) -> f64 {
     if k <= 0.0 || raw <= 0.0 {
         return raw;
     }
-    let s = SOFT_ANCHOR / (k * (1.0 + SOFT_ANCHOR / k).ln());
+    let s = shot_tuning().soft_anchor / (k * (1.0 + shot_tuning().soft_anchor / k).ln());
     s * k * (1.0 + raw / k).ln()
 }
 
 /// A fire or explosion shot at least this big goes out as the nuclear warhead.
 pub const NUKE_DAMAGE: f64 = 900.0;
-/// Seconds between shots of a mount whose full shot is `REFERENCE_DAMAGE`, and how the interval grows with damage.
+/// Seconds between shots of a mount whose full shot is `shot_tuning().reference_damage`, and how the interval grows with damage.
 pub const BASE_INTERVAL: f64 = 0.14;
 pub const REFERENCE_DAMAGE: f64 = 64.0;
 pub const MAX_INTERVAL: f64 = 1.2;
+
+
+/// The shot-making numbers as one table (P4.11, `config/tables/shots.json`). The `pub const`s are the defaults; `shot_tuning()` is what the code reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShotTuning {
+    pub damage_per_energy: f64,
+    pub max_shot_damage: f64,
+    pub nuke_damage: f64,
+    pub base_interval: f64,
+    pub reference_damage: f64,
+    pub max_interval: f64,
+    pub banked_bonus: f64,
+    pub soft_anchor: f64,
+    pub heat_k: f32,
+}
+
+impl Default for ShotTuning {
+    fn default() -> Self {
+        ShotTuning {
+            damage_per_energy: DAMAGE_PER_ENERGY,
+            max_shot_damage: MAX_SHOT_DAMAGE,
+            nuke_damage: NUKE_DAMAGE,
+            base_interval: BASE_INTERVAL,
+            reference_damage: REFERENCE_DAMAGE,
+            max_interval: MAX_INTERVAL,
+            banked_bonus: BANKED_BONUS,
+            soft_anchor: SOFT_ANCHOR,
+            heat_k: HEAT_K,
+        }
+    }
+}
+
+static SHOT_TUNING: std::sync::OnceLock<ShotTuning> = std::sync::OnceLock::new();
+
+/// Use this table instead of the built-in numbers (before the first shot is worked out; the first call wins).
+pub fn set_shot_tuning(t: ShotTuning) -> bool {
+    SHOT_TUNING.set(t).is_ok()
+}
+
+pub fn shot_tuning() -> &'static ShotTuning {
+    SHOT_TUNING.get_or_init(ShotTuning::default)
+}
 
 /// One mount's shot as the garage shows it.
 #[derive(Clone, Debug, PartialEq)]
@@ -159,7 +201,7 @@ pub fn mix_of(syn: &[f64]) -> [u8; SYNERGIES] {
 pub fn kind_for(elem: u8, damage: f64) -> WeaponKind {
     match elem {
         1 | 6 => {
-            if damage >= NUKE_DAMAGE {
+            if damage >= shot_tuning().nuke_damage {
                 WeaponKind::Nuclear
             } else {
                 WeaponKind::Explosive
@@ -172,7 +214,7 @@ pub fn kind_for(elem: u8, damage: f64) -> WeaponKind {
 }
 
 pub fn mount_interval(damage: f64) -> f64 {
-    (BASE_INTERVAL * (damage / REFERENCE_DAMAGE).sqrt().max(1.0)).min(MAX_INTERVAL)
+    (shot_tuning().base_interval * (damage / shot_tuning().reference_damage).sqrt().max(1.0)).min(shot_tuning().max_interval)
 }
 
 /// G's yaw offset for the face a packet entered a mount by, in radians. `forward` is the mount's own forward face (arms point east or west,
@@ -217,14 +259,14 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
         return None;
     }
     let elem = o.dominant().unwrap_or(flow::SYN_KINETIC);
-    let raw_single = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * DAMAGE_PER_ENERGY).min(MAX_SHOT_DAMAGE);
+    let raw_single = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * shot_tuning().damage_per_energy).min(shot_tuning().max_shot_damage);
     let single = soft(raw_single);
     // a charged mount banks `charge` volleys and fires them as one bigger blast, that much less often
     let charge = effective_charge(part, tile);
     let rack = tile.tile_type == "Missile Rack";
     // a rack packs exactly N times the damage into a volley N times as slow; a mount's banked blast gets a little extra
-    let bonus = if rack { 1.0 } else { BANKED_BONUS };
-    let (damage, interval) = if charge > 1 { (soft((raw_single * charge as f64 * bonus).min(MAX_SHOT_DAMAGE)), mount_interval(single) * charge as f64) } else { (single, mount_interval(single)) };
+    let bonus = if rack { 1.0 } else { shot_tuning().banked_bonus };
+    let (damage, interval) = if charge > 1 { (soft((raw_single * charge as f64 * bonus).min(shot_tuning().max_shot_damage)), mount_interval(single) * charge as f64) } else { (single, mount_interval(single)) };
     let mut kind = if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) };
     // an AREA rack throws a shell that goes off in a blast whatever it is made of; a SEEKING one keeps its own kind and steers
     if rack && tile.mode == 1 && kind == WeaponKind::Kinetic {
@@ -321,7 +363,7 @@ mod tests {
         assert!(f.warnings().is_empty(), "{:?}", f.warnings());
         let m = mount_specs(&b, &Chassis::standard(), &f);
         assert_eq!(m.len(), 5, "a mount, a rack in the arm, three racks on the back");
-        assert!(m.iter().all(|s| s.damage > 1500.0 && s.damage <= MAX_SHOT_DAMAGE as f32), "all well past the old 1500 cap: {:?}", m.iter().map(|s| s.damage).collect::<Vec<_>>());
+        assert!(m.iter().all(|s| s.damage > 1500.0 && s.damage <= shot_tuning().max_shot_damage as f32), "all well past the old 1500 cap: {:?}", m.iter().map(|s| s.damage).collect::<Vec<_>>());
         assert_eq!(m.iter().filter(|s| s.kind == WeaponKind::Nuclear).count(), 3);
         assert!(b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| !is_link_tile(t)).all(|t| t.rarity == 4), "every tile is Mythic");
         let pack = b.part(BodySlot::Backpack).unwrap();
@@ -361,7 +403,7 @@ mod tests {
         // damage per second still rises, but more slowly than damage per shot
         let (dps_plain, dps_huge) = (plain.damage / plain.interval, huge.damage / huge.interval);
         assert!(dps_huge > dps_plain && dps_huge / dps_plain < huge.damage / plain.damage);
-        assert!(huge.damage <= MAX_SHOT_DAMAGE as f32 && huge.interval <= MAX_INTERVAL as f32);
+        assert!(huge.damage <= shot_tuning().max_shot_damage as f32 && huge.interval <= shot_tuning().max_interval as f32);
     }
 
     #[test]
@@ -378,8 +420,8 @@ mod tests {
             assert_eq!(with(e).kind, WeaponKind::Kinetic, "element {e}");
             assert_eq!(with(e).elem, e, "and keeps its colour");
         }
-        assert_eq!(kind_for(1, NUKE_DAMAGE), WeaponKind::Nuclear);
-        assert_eq!(kind_for(6, NUKE_DAMAGE - 1.0), WeaponKind::Explosive);
+        assert_eq!(kind_for(1, shot_tuning().nuke_damage), WeaponKind::Nuclear);
+        assert_eq!(kind_for(6, shot_tuning().nuke_damage - 1.0), WeaponKind::Explosive);
         assert_eq!(kind_for(4, 5000.0), WeaponKind::Vortex, "a vortex stays a vortex however big");
     }
 
@@ -629,10 +671,10 @@ mod charge_tests {
         }
         let big = the_mount(&e.build);
         assert_eq!(big.charge, 64);
-        assert!((big.damage as f64 - (plain.damage as f64 * 64.0 * BANKED_BONUS).min(MAX_SHOT_DAMAGE)).abs() < 1.0, "{} vs {}", big.damage, plain.damage);
+        assert!((big.damage as f64 - (plain.damage as f64 * 64.0 * shot_tuning().banked_bonus).min(shot_tuning().max_shot_damage)).abs() < 1.0, "{} vs {}", big.damage, plain.damage);
         assert!((big.rate * 64.0 - plain.rate).abs() < plain.rate * 0.01, "64 times as long between shots: {} vs {}", big.rate, plain.rate);
         // the same energy, 15% more of it landing
-        assert!(big.damage * big.rate > plain.damage * plain.rate * 1.1 || big.damage as f64 >= MAX_SHOT_DAMAGE - 1.0);
+        assert!(big.damage * big.rate > plain.damage * plain.rate * 1.1 || big.damage as f64 >= shot_tuning().max_shot_damage - 1.0);
     }
 
     #[test]
@@ -710,8 +752,8 @@ mod charge_tests {
     #[test]
     fn soft_compression_keeps_the_starter_and_tames_the_top() {
         assert_eq!(soft_with(0.0, 1234.0), 1234.0, "off is a no-op");
-        let (starter, weak, mythic) = (soft_with(800.0, SOFT_ANCHOR), soft_with(800.0, 99.0), soft_with(800.0, 50_000.0));
-        assert!((starter - SOFT_ANCHOR).abs() < 1e-6, "the anchor stays put: {starter}");
+        let (starter, weak, mythic) = (soft_with(800.0, shot_tuning().soft_anchor), soft_with(800.0, 99.0), soft_with(800.0, 50_000.0));
+        assert!((starter - shot_tuning().soft_anchor).abs() < 1e-6, "the anchor stays put: {starter}");
         assert!(weak > 99.0 && weak < 130.0, "a weak shot barely moves: {weak}");
         assert!(mythic / starter > 9.0 && mythic / starter < 16.0, "a Mythic loop is about 12x the starter, not 156x: {}", mythic / starter);
         let mut last = 0.0;
