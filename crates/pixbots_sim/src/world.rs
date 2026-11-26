@@ -103,7 +103,12 @@ struct EnemyCloak {
     has: bool,
     on: bool,
     quiet: u32,
+    /// Ticks after it shows itself before it may fire (the report, item 11: a cloaked bot is seen half a second before it can hurt you).
+    armed_in: u32,
 }
+
+/// Ticks a decloaked enemy waits before it may fire: half a second.
+pub const CLOAK_REVEAL_TICKS: u32 = 30;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EnemySys {
@@ -1711,10 +1716,12 @@ impl World {
             let near = self.mechs.iter().enumerate().filter(|(j, o)| *j != i && !o.dead && o.team != self.mechs[i].team).map(|(_, o)| (o.pos[0] - me[0]).hypot(o.pos[2] - me[2])).fold(f32::MAX, f32::min);
             let firing = self.fire[i].trigger || self.fire[i].alpha;
             let c = &mut self.ecloak[i];
+            c.armed_in = c.armed_in.saturating_sub(1);
             if c.on {
                 if near <= crate::ai::CLOAK_DETECT || firing {
                     c.on = false;
                     c.quiet = 0;
+                    c.armed_in = CLOAK_REVEAL_TICKS;
                 }
             } else {
                 c.quiet = if firing { 0 } else { c.quiet.saturating_add(1) };
@@ -2886,6 +2893,7 @@ impl World {
         if let Some(c) = self.ecloak.get_mut(j).filter(|c| c.has) {
             if c.on {
                 c.on = false; // a hit reveals it
+                c.armed_in = CLOAK_REVEAL_TICKS;
                 self.mechs[j].stealth = 0.0;
             }
             c.quiet = 0;
@@ -2961,6 +2969,9 @@ impl World {
     fn fire_and_step_shots(&mut self) {
         for i in 0..self.mechs.len() {
             self.fire_cd[i] = (self.fire_cd[i] - DT).max(0.0);
+            if self.ecloak.get(i).is_some_and(|c| c.has && (c.on || c.armed_in > 0)) {
+                continue; // cloaked, or just shown: it may not fire yet
+            }
             if !self.mounts[i].is_empty() {
                 self.fire_packet_mounts(i);
                 continue;
@@ -4162,6 +4173,7 @@ impl World {
         for (j, c) in self.ecloak.iter().enumerate().filter(|(_, c)| c.has) {
             h.u32(j as u32 + c.on as u32 * 4096);
             h.u32(c.quiet);
+            h.u32(c.armed_in);
         }
         if self.cloak.is_some() {
             h.f32(self.cloak_charge);
@@ -5789,6 +5801,29 @@ mod tests {
             shots_seen |= !w.snapshot().shots.is_empty();
         }
         assert!(shots_seen, "the autopilot opened fire without a single command");
+    }
+
+    #[test]
+    fn a_cloaked_enemy_is_seen_half_a_second_before_it_can_fire() {
+        let mut w = World::new(1, 2);
+        let spec = block_spec();
+        // an enemy right beside the player, cloaked, its gun ready and its trigger held
+        let j = w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &spec, vec![[0.0, 10.0, -4.0].into()], Mobility::default(), None, 1);
+        w.ecloak[j] = EnemyCloak { has: true, on: true, ..Default::default() };
+        w.mechs[j].stealth = 1.0;
+        let mut first_shot = None;
+        let mut shown = None;
+        for t in 0..120u32 {
+            w.tick(&[PlayerCommand { player: j as u8, seq: t + 1, buttons: BTN_FIRE_1, ..Default::default() }]);
+            if shown.is_none() && w.mechs[j].stealth == 0.0 {
+                shown = Some(t);
+            }
+            if first_shot.is_none() && w.fired.iter().any(|f| f.owner as usize == j) {
+                first_shot = Some(t);
+            }
+        }
+        let (shown, first) = (shown.expect("it shows itself"), first_shot.expect("it fires in the end"));
+        assert!(first >= shown + CLOAK_REVEAL_TICKS - 1, "shown at tick {shown}, fired at {first}");
     }
 
     #[test]
