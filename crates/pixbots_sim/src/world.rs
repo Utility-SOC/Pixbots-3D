@@ -2032,6 +2032,14 @@ impl World {
         self.director.wave = wave.saturating_sub(1);
     }
 
+    /// A saved run picks up where it was: its score and the lives it had left (`--continue`; before the first wave starts).
+    pub fn restore_progress(&mut self, score: u32, lives: u32) {
+        self.director.score = score;
+        if self.lives_enabled {
+            self.lives_left = lives.max(1);
+        }
+    }
+
     pub fn zones(&self) -> &crate::zones::Zones {
         &self.zone_state
     }
