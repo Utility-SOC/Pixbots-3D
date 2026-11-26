@@ -1,0 +1,203 @@
+{
+ "_comment": "Every enemy role in one table (P4.11): how the generator builds it (maker 0-7 in the shop's bay order, mounts, reflectors, amplifiers, favoured element), how it fights (ai: preferred range in metres, strafe 0-1, aim noise in radians, burst on and off in ticks), what it wears (kit: a maker or slot=maker pairs), its support systems (shield as a share of body hit points, heal [share per pulse, seconds between pulses, radius], jam [radius, strength]) and the wave a cloak comes from (0: never). The first five are the authored designs in config/enemies. unlock_wave: the first wave a role may appear in (0: from the start); until then the War Room's squads of it are played by the gunner.",
+ "roles": [
+  {
+   "name": "assassin",
+   "recipe": {
+    "maker": 3,
+    "mounts": 3,
+    "reflectors": 6,
+    "amplifiers": 2,
+    "elem": 8
+   },
+   "ai": {
+    "preferred_range": 60,
+    "strafe": 0.9,
+    "aim_noise": 0.04,
+    "burst_on": 30,
+    "burst_off": 40
+   },
+   "kit": "torso=velocity,arms=velocity,legs=velocity,head=shadow",
+   "shield": 0,
+   "cloak_from_wave": 8,
+   "unlock_wave": 0
+  },
+  {
+   "name": "gunner",
+   "recipe": {
+    "maker": 1,
+    "mounts": 4,
+    "reflectors": 8,
+    "amplifiers": 4,
+    "elem": null
+   },
+   "ai": {
+    "preferred_range": 120,
+    "strafe": 0.4,
+    "aim_noise": 0.025,
+    "burst_on": 50,
+    "burst_off": 50
+   },
+   "kit": "aegis",
+   "shield": 0,
+   "cloak_from_wave": 0,
+   "unlock_wave": 0
+  },
+  {
+   "name": "pyro",
+   "recipe": {
+    "maker": 5,
+    "mounts": 4,
+    "reflectors": 8,
+    "amplifiers": 3,
+    "elem": 2
+   },
+   "ai": {
+    "preferred_range": 45,
+    "strafe": 0.6,
+    "aim_noise": 0.05,
+    "burst_on": 70,
+    "burst_off": 30
+   },
+   "kit": "prime",
+   "shield": 0,
+   "cloak_from_wave": 0,
+   "unlock_wave": 0
+  },
+  {
+   "name": "ranger",
+   "recipe": {
+    "maker": 0,
+    "mounts": 1,
+    "reflectors": 10,
+    "amplifiers": 6,
+    "elem": null
+   },
+   "ai": {
+    "preferred_range": 150,
+    "strafe": 0.25,
+    "aim_noise": 0.02,
+    "burst_on": 25,
+    "burst_off": 70
+   },
+   "kit": "farsight",
+   "shield": 0,
+   "cloak_from_wave": 0,
+   "unlock_wave": 0
+  },
+  {
+   "name": "warden",
+   "recipe": {
+    "maker": 7,
+    "mounts": 3,
+    "reflectors": 8,
+    "amplifiers": 3,
+    "elem": null
+   },
+   "ai": {
+    "preferred_range": 150,
+    "strafe": 0.5,
+    "aim_noise": 0.03,
+    "burst_on": 40,
+    "burst_off": 50
+   },
+   "kit": "torso=heartwood,head=heartwood,legs=heartwood,arms=aegis,pack=keeneye",
+   "shield": 0,
+   "cloak_from_wave": 0,
+   "unlock_wave": 0
+  },
+  {
+   "name": "scout",
+   "recipe": {
+    "maker": 3,
+    "mounts": 2,
+    "reflectors": 4,
+    "amplifiers": 0,
+    "elem": 8
+   },
+   "ai": {
+    "preferred_range": 140,
+    "strafe": 1.0,
+    "aim_noise": 0.04,
+    "burst_on": 20,
+    "burst_off": 40
+   },
+   "kit": "torso=velocity,head=velocity,legs=velocity",
+   "shield": 0,
+   "cloak_from_wave": 0,
+   "unlock_wave": 12
+  },
+  {
+   "name": "brute",
+   "recipe": {
+    "maker": 1,
+    "mounts": 5,
+    "reflectors": 10,
+    "amplifiers": 5,
+    "elem": null
+   },
+   "ai": {
+    "preferred_range": 25,
+    "strafe": 0.15,
+    "aim_noise": 0.05,
+    "burst_on": 90,
+    "burst_off": 15
+   },
+   "kit": "torso=aegis,arms=aegis,head=prime,legs=aegis",
+   "shield": 0.3,
+   "cloak_from_wave": 0,
+   "unlock_wave": 14
+  },
+  {
+   "name": "support",
+   "recipe": {
+    "maker": 7,
+    "mounts": 2,
+    "reflectors": 6,
+    "amplifiers": 2,
+    "elem": null
+   },
+   "ai": {
+    "preferred_range": 170,
+    "strafe": 0.5,
+    "aim_noise": 0.04,
+    "burst_on": 30,
+    "burst_off": 60
+   },
+   "kit": "torso=heartwood,head=heartwood,legs=heartwood",
+   "shield": 0.5,
+   "heal": [
+    0.1,
+    4.0,
+    100.0
+   ],
+   "cloak_from_wave": 0,
+   "unlock_wave": 16
+  },
+  {
+   "name": "jammer",
+   "recipe": {
+    "maker": 2,
+    "mounts": 2,
+    "reflectors": 6,
+    "amplifiers": 2,
+    "elem": 3
+   },
+   "ai": {
+    "preferred_range": 120,
+    "strafe": 0.7,
+    "aim_noise": 0.03,
+    "burst_on": 40,
+    "burst_off": 40
+   },
+   "kit": "torso=shadow,head=shadow,arms=shadow",
+   "shield": 0.2,
+   "jam": [
+    140,
+    1.0
+   ],
+   "cloak_from_wave": 0,
+   "unlock_wave": 18
+  }
+ ]
+}

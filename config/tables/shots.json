@@ -1,0 +1,6 @@
+{
+ "_comment": "How a packet becomes a shot (P4.11). damage_per_energy: damage for each unit of energy that reaches a mount (a common 21-energy torso mount makes a 64 shot); max_shot_damage: the cap on one shot; nuke_damage: a fire or explosion shot this big goes out as the nuclear warhead; base_interval, reference_damage and max_interval: seconds between shots of a mount whose shot is the reference damage, growing with damage up to the maximum; banked_bonus: the extra a charged mount's banked blast gets; soft_anchor: the shot the --soft-damage curve leaves unchanged; heat_k: damage per second one unit of heat stands for (--heat). Today's values are the defaults.",
+ "damage_per_energy": 3.0, "max_shot_damage": 50000.0, "nuke_damage": 900.0,
+ "base_interval": 0.14, "reference_damage": 64.0, "max_interval": 1.2,
+ "banked_bonus": 1.15, "soft_anchor": 320.0, "heat_k": 26.0
+}
