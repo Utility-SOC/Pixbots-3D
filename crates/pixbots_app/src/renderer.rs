@@ -750,6 +750,9 @@ impl Renderer {
         if k == 96 {
             return self.draw_studio_drones(gl, size, yaw);
         }
+        if k == 95 {
+            return self.draw_studio_vehicles(gl, size, yaw);
+        }
         let stale = (k < 9 || k >= 100) && self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
         if stale {
             let mesh = match k {
@@ -824,6 +827,40 @@ impl Renderer {
                 for q in &crate::dronemodels::parts(*kind, 0.35) {
                     let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
                     self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
+                }
+            }
+            gl.enable(glow::CULL_FACE);
+        }
+    }
+
+    /// The vehicles in a row, the enemy's above and the player's side below, in three-quarter view (`--lineup vehicles`).
+    fn draw_studio_vehicles(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let (target, dist) = (Vec3::new(0.0, 0.0, 0.0), 150.0);
+        let eye = target + Vec3::new(yaw.sin() * dist, 60.0, yaw.cos() * dist);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        unsafe {
+            gl.enable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.clear_color(0.10, 0.11, 0.14, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.bind_vertex_array(Some(self.vao));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.10, 0.11, 0.14);
+            gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
+            for team in [1u8, 0] {
+                for (i, kind) in pixbots_sim::vehicle::VehicleKind::ALL.iter().enumerate() {
+                    let mut v = pixbots_sim::vehicle::Vehicle::new(*kind, team, [0.0, 0.0], 0.0, 10.0, 100.0);
+                    v.aim = 0.5; // the tank's turret turned a little
+                    let x = (i as f32 - 1.0) * 46.0;
+                    let y = if team == 1 { 18.0 } else { -22.0 };
+                    let base = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_y(-0.7);
+                    for q in &crate::vehiclemodels::parts(&v, 0.35) {
+                        let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                        self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
+                    }
                 }
             }
             gl.enable(glow::CULL_FACE);
@@ -1598,7 +1635,7 @@ impl Renderer {
             let near2 = |x: f32, z: f32| (x - eye.x).powi(2) + (z - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE;
             for s in self.feel.borrow().scorches.iter().filter(|s| near2(s.x, s.z)) {
                 let col = if s.nuke { [0.10, 0.12, 0.04] } else { [0.06, 0.05, 0.04] };
-                self.draw_disc(gl, s.x, s.z, s.r, col, 0.55, 0.12);
+                self.draw_disc(gl, s.x, s.z, s.r.min(45.0), col, 0.35, 0.12);
             }
             for b in bots.iter().filter(|b| !(garage && b.is_player) && near2(b.pos[0], b.pos[2])) {
                 let h = (b.pos[1] - b.drop).max(0.0);
@@ -1784,15 +1821,28 @@ impl Renderer {
             // A fighter-bomber's line, from a moment before it comes until it has gone: flashing dashes along the table (red: the enemy's, blue: yours)
             for v in snap.vehicles.iter().filter(|v| v.kind == pixbots_sim::vehicle::VehicleKind::Bomber && v.alive && (v.warning() || v.active())) {
                 let f = pixbots_sim::vehicle::forward(v.yaw);
-                let col = if v.team != 0 { [1.0, 0.16, 0.08] } else { [0.25, 0.6, 1.0] };
-                let pulse = 0.5 + 0.5 * (time * 9.0).sin().abs();
-                for k in 0..90 {
-                    let d = k as f32 * 18.0;
-                    let at = [v.pos[0] + f[0] * d, 0.7, v.pos[2] + f[1] * d];
-                    if at[0].abs() > snap.extents[0] || at[2].abs() > snap.extents[1] || !near(at) {
+                let col = if v.team != 0 { [1.0, 0.22, 0.10] } else { [0.30, 0.62, 1.0] };
+                let pulse = 0.45 + 0.4 * (time * 8.0).sin().abs();
+                let side = [-f[1], f[0]];
+                let half = 16.0; // half the width of the stick of bombs
+                for k in 0..120 {
+                    let d = k as f32 * 12.0;
+                    let mid = [v.pos[0] + f[0] * d, v.pos[2] + f[1] * d];
+                    if mid[0].abs() > snap.extents[0] || mid[1].abs() > snap.extents[1] || !near([mid[0], 0.0, mid[1]]) {
                         continue;
                     }
-                    self.draw_box(gl, Mat4::from_translation(Vec3::from(at)) * Mat4::from_rotation_y(-v.yaw) * Mat4::from_scale(Vec3::new(5.0, 0.4, 9.0)), col.map(|c| c * pulse), 3);
+                    // the lane's two edges: thin dashes
+                    for s in [-1.0f32, 1.0] {
+                        let at = Vec3::new(mid[0] + side[0] * half * s, 0.6, mid[1] + side[1] * half * s);
+                        self.draw_box(gl, Mat4::from_translation(at) * Mat4::from_rotation_y(-v.yaw) * Mat4::from_scale(Vec3::new(1.1, 0.3, 6.0)), col.map(|c| c * pulse), 3);
+                    }
+                    // a chevron every fourth dash, pointing the way it flies
+                    if k % 4 == 0 {
+                        for s in [-1.0f32, 1.0] {
+                            let at = Vec3::new(mid[0] + side[0] * 2.6 * s - f[0] * 2.0, 0.6, mid[1] + side[1] * 2.6 * s - f[1] * 2.0);
+                            self.draw_box(gl, Mat4::from_translation(at) * Mat4::from_rotation_y(-v.yaw + s * 0.7) * Mat4::from_scale(Vec3::new(1.0, 0.3, 6.0)), col.map(|c| c * pulse * 0.8), 3);
+                        }
+                    }
                 }
             }
             // Power-ups on the table: a spinning glowing cube in its colour and a beam of light above it, blinking in its last seconds

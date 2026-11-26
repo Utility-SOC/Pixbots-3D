@@ -135,8 +135,12 @@ impl Feel {
         Feel { shake_scale, numbers_on, ..Default::default() }
     }
 
-    /// The flash of bot `i` now (0..1).
+    /// The flash of bot `i` now (0..1). The player's own bot never flashes (under steady fire it would stay white and hide itself; the red
+    /// edge tells the player it is hit).
     pub fn flash_of(&self, i: usize) -> f32 {
+        if i == 0 {
+            return 0.0;
+        }
         self.flash.get(i).map_or(0.0, |f| if f.1 > 0 { 1.0 } else { f.0 })
     }
 

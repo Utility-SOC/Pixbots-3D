@@ -1502,11 +1502,11 @@ impl Hud {
                 self.flush(gl, &b, *col);
             }
             // hurt: a red edge round the screen for a moment, pulsing slowly when the body is nearly gone, and an arc toward each hit
-            let edge = (f.hurt_edge * 0.3).max(f.low_pulse * 0.22);
+            let edge = (f.hurt_edge * 0.18).max(f.low_pulse * 0.16);
             if edge > 0.01 {
-                for (k, a) in [(0.0f32, 1.0f32), (14.0, 0.6), (30.0, 0.3)] {
+                for (k, a) in [(0.0f32, 1.0f32), (10.0, 0.5), (20.0, 0.22)] {
                     let mut e = Batch::new(w, h);
-                    let t = 16.0;
+                    let t = 10.0;
                     e.rect(k, k, w - 2.0 * k, t);
                     e.rect(k, h - k - t, w - 2.0 * k, t);
                     e.rect(k, k + t, t, h - 2.0 * k - 2.0 * t);
@@ -1515,15 +1515,16 @@ impl Hud {
                 }
             }
             for (at, a) in &f.hurt {
-                let mut b = Batch::new(w, h);
-                for k in -3i32..=3 {
-                    let (dx, dy) = (at[0] - w * 0.5, at[1] - h * 0.5);
-                    let ang = dy.atan2(dx) + k as f32 * 0.05;
-                    let r = dx.hypot(dy);
-                    let s = 12.0 - (k.abs() as f32) * 2.0;
+                // a short solid arc, thickest in the middle, toward the hit
+                let (dx, dy) = (at[0] - w * 0.5, at[1] - h * 0.5);
+                let r = dx.hypot(dy);
+                for k in -10i32..=10 {
+                    let ang = dy.atan2(dx) + k as f32 * 0.012;
+                    let s = 9.0 - (k.abs() as f32) * 0.5;
+                    let mut b = Batch::new(w, h);
                     b.rect(w * 0.5 + ang.cos() * r - s * 0.5, h * 0.5 + ang.sin() * r - s * 0.5, s, s);
+                    self.flush(gl, &b, [1.0, 0.2, 0.1, (a * 0.85 * (1.0 - k.abs() as f32 / 12.0)).clamp(0.0, 1.0)]);
                 }
-                self.flush(gl, &b, [1.0, 0.18, 0.08, (a * 0.9).clamp(0.0, 1.0)]);
             }
         }
         if let (true, Some((name, hp, chip, card))) = (f.show_reticle, &f.boss) {
@@ -1551,11 +1552,11 @@ impl Hud {
                 // the intro card: the name, big, low in the middle of the screen
                 let th = (h / 768.0).clamp(0.8, 2.0) * 34.0;
                 let mut c = Batch::new(w, h);
-                c.text(w * 0.5 - Batch::text_width(name, th) * 0.5, h * 0.62, th, name, 3.0);
+                c.text(w * 0.5 - Batch::text_width(name, th) * 0.5, h * 0.30, th, name, 3.0);
                 self.flush(gl, &c, [1.0, 0.82, 0.68, *card]);
                 let sub = "BIG, CROSS AND ON YOUR TABLE";
                 let mut s2 = Batch::new(w, h);
-                s2.text(w * 0.5 - Batch::text_width(sub, 12.0) * 0.5, h * 0.62 + th + 12.0, 12.0, sub, 1.2);
+                s2.text(w * 0.5 - Batch::text_width(sub, 12.0) * 0.5, h * 0.30 + th + 12.0, 12.0, sub, 1.2);
                 self.flush(gl, &s2, [0.95, 0.6, 0.5, *card * 0.9]);
             }
         }
