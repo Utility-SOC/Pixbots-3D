@@ -1,0 +1,51 @@
+{
+ "_comment": "How many enemies a wave has (P4.11). curve: breakpoints [wave, count]; between two breakpoints the count rises evenly (rounded), after the last it holds. floor: the fewest a wave may have whatever the difficulty tier. Today's numbers: one enemy to wave 5, two for waves 6 to 10, then three at wave 11 rising evenly to ten at wave 20 and ten after (your numbers, 2026-11-25).",
+ "curve": [
+  [
+   1,
+   1
+  ],
+  [
+   5,
+   1
+  ],
+  [
+   6,
+   2
+  ],
+  [
+   10,
+   3
+  ],
+  [
+   11,
+   4
+  ],
+  [
+   20,
+   10
+  ]
+ ],
+ "floor": [
+  [
+   1,
+   1
+  ],
+  [
+   5,
+   1
+  ],
+  [
+   6,
+   2
+  ],
+  [
+   10,
+   2
+  ],
+  [
+   11,
+   3
+  ]
+ ]
+}

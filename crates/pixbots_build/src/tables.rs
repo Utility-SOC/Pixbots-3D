@@ -193,6 +193,29 @@ pub fn check_weapons(text: &str) -> Result<(), String> {
     parse_weapons(&v).map(|_| ())
 }
 
+const EMBEDDED_SHOTS: &str = include_str!("../../../config/tables/shots.json");
+
+fn parse_shots(v: &Value) -> Result<crate::shots::ShotTuning, String> {
+    let g = |k: &str, lo: f64| -> Result<f64, String> { v.get(k).and_then(|x| x.as_f64()).filter(|x| x.is_finite() && *x >= lo).ok_or_else(|| format!("\"{k}\" must be a number of at least {lo}")) };
+    let t = crate::shots::ShotTuning { damage_per_energy: g("damage_per_energy", 0.001)?, max_shot_damage: g("max_shot_damage", 1.0)?, nuke_damage: g("nuke_damage", 1.0)?, base_interval: g("base_interval", 0.016)?, reference_damage: g("reference_damage", 1.0)?, max_interval: g("max_interval", 0.016)?, banked_bonus: g("banked_bonus", 1.0)?, soft_anchor: g("soft_anchor", 1.0)?, heat_k: g("heat_k", 0.01)? as f32 };
+    if t.max_interval < t.base_interval {
+        return Err("max_interval must not be under base_interval".into());
+    }
+    Ok(t)
+}
+
+/// The shot-making numbers (`shots.json`).
+pub fn shots() -> crate::shots::ShotTuning {
+    let v = load("shots", EMBEDDED_SHOTS, |v| parse_shots(v).map(|_| ()));
+    parse_shots(&v).expect("the table parsed once")
+}
+
+/// Check a shot table's text.
+pub fn check_shots(text: &str) -> Result<(), String> {
+    let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    parse_shots(&v).map(|_| ())
+}
+
 /// The kit tier table (`kit_tiers.json`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct KitTiers {
@@ -310,5 +333,15 @@ mod tests {
         assert!(check_weapons(&v.to_string()).unwrap_err().contains("at most 1"));
         v.as_object_mut().unwrap().remove("seek_range");
         assert!(check_weapons(&v.to_string()).unwrap_err().contains("seek_range"));
+    }
+
+    #[test]
+    fn the_shot_table_is_the_built_in_numbers_and_bad_ones_are_named() {
+        assert_eq!(parse_shots(&serde_json::from_str(EMBEDDED_SHOTS).unwrap()).unwrap(), crate::shots::ShotTuning::default());
+        let mut v: Value = serde_json::from_str(EMBEDDED_SHOTS).unwrap();
+        v["max_interval"] = Value::from(0.05);
+        assert!(check_shots(&v.to_string()).unwrap_err().contains("max_interval"));
+        v["damage_per_energy"] = Value::from(-1.0);
+        assert!(check_shots(&v.to_string()).unwrap_err().contains("damage_per_energy"));
     }
 }

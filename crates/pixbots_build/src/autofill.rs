@@ -15,7 +15,7 @@
 //! never scores below the part it was given (it hands the part back unchanged otherwise); the same inputs always give the same part.
 
 use crate::flow::{self, OutputKind};
-use crate::shots;
+use crate::shots::{self, shot_tuning};
 use crate::model::{BodySlot, Build, Part, Tile};
 use pixbots_core::hex::HexCoord;
 use pixbots_core::hexgrid_sim::Packet;
@@ -124,7 +124,7 @@ pub fn score(part: &Part, o: &Options) -> f64 {
             Goal::Weapons => {
                 // what a weapon makes of it: damage per second, with the game's own cap on a shot, so energy past what a mount can use is worth nothing
                 let rarity = part.tiles.iter().find(|t| (t.coord.q, t.coord.r) == out.coord).map_or(0, |t| t.rarity);
-                let damage = (out.magnitude * flow::power_multiplier(rarity, 1) * shots::DAMAGE_PER_ENERGY).min(shots::MAX_SHOT_DAMAGE);
+                let damage = (out.magnitude * flow::power_multiplier(rarity, 1) * shot_tuning().damage_per_energy).min(shot_tuning().max_shot_damage);
                 damage / shots::mount_interval(damage)
             }
             Goal::Returns => out.magnitude,
@@ -613,7 +613,7 @@ fn build_dps(b: &Build, want_elem: Option<u8>) -> f64 {
     let mut s = 0.0;
     for out in f.outputs.iter().filter(|o| o.kind == OutputKind::Weapon) {
         let rarity = b.part(out.part).and_then(|p| p.tiles.iter().find(|t| (t.coord.q, t.coord.r) == out.coord)).map_or(0, |t| t.rarity);
-        let damage = (out.magnitude * flow::power_multiplier(rarity, 1) * shots::DAMAGE_PER_ENERGY).min(shots::MAX_SHOT_DAMAGE);
+        let damage = (out.magnitude * flow::power_multiplier(rarity, 1) * shot_tuning().damage_per_energy).min(shot_tuning().max_shot_damage);
         let share = want_elem.map_or(0.0, |e| out.syn[e as usize] / out.magnitude.max(1e-9));
         s += damage / shots::mount_interval(damage) * (1.0 + share);
     }
