@@ -101,6 +101,9 @@ uniform vec3 uFogCol;
 uniform vec2 uFog;      // x = distance over which fog ramps in, y = strongest mix
 uniform vec4 uClipA;    // two world-space half-spaces; fragments with a negative distance to either are dropped (the scrolling ad boards)
 uniform vec4 uClipB;
+uniform float uFlash;   // a bot's hit flash: how far its colour goes to white (0..1)
+uniform float uAlpha;   // kind 5: the disc's strongest opacity
+uniform vec3 uBlob;     // kind 5: the disc's centre (x, z) and radius
 out vec4 oColor;
 float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p){
@@ -205,12 +208,33 @@ void main(){
         return;
     }
     if (uKind == 3) { oColor = vec4(uColor, 1.0); return; }   // unlit (tracers, flashes, sparks)
+    if (uKind == 5) {               // a soft disc on the table (contact shadows, scorch marks): uColor at uAlpha in the middle, fading out
+        float d = length(vW.xz - uBlob.xy) / max(uBlob.z, 0.001);
+        float a = (1.0 - smoothstep(0.45, 1.0, d)) * uAlpha;
+        if (a < 0.004) discard;
+        oColor = vec4(uColor, a);
+        return;
+    }
     vec3 n = normalize(vN);
-    // Fluorescent overhead: strong cool-white key from above, bright ambient, no hard shadows.
-    float key = max(dot(n, normalize(vec3(0.15, 1.0, 0.25))), 0.0);
     vec3 base = (uKind == 2) ? vC * uColor : uColor;
     if (uKind == 1) base = floorColour(vW.xz, base);
-    vec3 lit = base * (0.50 + 0.62 * key);
+    vec3 lit;
+    if (uKind == 1) {
+        // the table: the fluorescent overhead, as it always was
+        float key = max(dot(n, normalize(vec3(0.15, 1.0, 0.25))), 0.0);
+        lit = base * (0.50 + 0.62 * key);
+    } else {
+        // bots and props (the report, item 1): a cool sky above and a warm bounce off the table (hemispheric ambient), a wrapped key so the
+        // shading rolls round the boxes, a top lift, and a rim of light on the edges that face away from the camera
+        vec3 L = normalize(vec3(0.15, 1.0, 0.25));
+        float wrapd = max((dot(n, L) + 0.4) / 1.4, 0.0);
+        vec3 amb = mix(vec3(0.62, 0.57, 0.52), vec3(1.0, 1.02, 1.08), n.y * 0.5 + 0.5) * 0.42;
+        lit = base * (amb + 0.62 * wrapd) * (1.0 + 0.15 * n.y);
+        vec3 V = normalize(uCam - vW);
+        float rim = pow(1.0 - max(dot(n, V), 0.0), 4.0) * 0.3;
+        lit += rim * (0.35 + 0.65 * base) * vec3(0.9, 0.95, 1.05);
+        lit = mix(lit, vec3(1.0), uFlash);
+    }
     float fog = clamp(length(vW - uCam) / uFog.x, 0.0, 1.0);
     lit = mix(lit, uFogCol, fog * uFog.y);
     oColor = vec4(lit, 1.0);
@@ -309,6 +333,22 @@ pub struct BotDraw<'a> {
     pub toppled: bool,
     /// How big the bot is against the world (the sim's per-bot scale): its meshes are authored at one size and drawn this many times it.
     pub scale: f32,
+    /// Its hit flash (0..1): the bot goes white for a moment when hit.
+    pub flash: f32,
+}
+
+/// What the client's feel (`feel.rs`) hands the renderer each frame.
+#[derive(Clone, Debug, Default)]
+pub struct FeelView {
+    /// The camera shake: yaw, pitch and roll (radians).
+    pub shake: (f32, f32, f32),
+    pub scorches: Vec<crate::feel::Scorch>,
+    /// Damage numbers: where (world), the text, its scale, alpha, and whether it was the kill.
+    pub numbers: Vec<([f32; 3], String, f32, f32, bool)>,
+    /// Where the player was hurt from: world bearing and alpha.
+    pub hurt: Vec<(f32, f32)>,
+    pub hurt_flash: f32,
+    pub low_pulse: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -358,6 +398,11 @@ pub struct Renderer {
     u_fog: Option<glow::UniformLocation>,
     u_clip_a: Option<glow::UniformLocation>,
     u_clip_b: Option<glow::UniformLocation>,
+    u_flash: Option<glow::UniformLocation>,
+    u_alpha: Option<glow::UniformLocation>,
+    u_blob: Option<glow::UniformLocation>,
+    /// The client's feel (`feel.rs`): the camera shake, scorch marks, damage numbers and where the player was hurt, set each frame.
+    feel: RefCell<FeelView>,
     /// The look: terrain theme and room (variants, chosen with --theme / --room), and their static meshes, rebuilt when the map changes.
     look: Cell<(Theme, Room)>,
     /// The shop's stock level per maker (0..1) when the vendors' bays are shown (`--shelves`); quantised to sixteenths so the room is rebuilt only when a bay changes.
@@ -499,6 +544,10 @@ impl Renderer {
                 u_fog: gl.get_uniform_location(prog, "uFog"),
                 u_clip_a: gl.get_uniform_location(prog, "uClipA"),
                 u_clip_b: gl.get_uniform_location(prog, "uClipB"),
+                u_flash: gl.get_uniform_location(prog, "uFlash"),
+                u_alpha: gl.get_uniform_location(prog, "uAlpha"),
+                u_blob: gl.get_uniform_location(prog, "uBlob"),
+                feel: RefCell::new(FeelView::default()),
                 look: Cell::new((Theme::Mat, Room::None)),
                 shelves: Cell::new(None),
                 scenery: RefCell::new(None),
@@ -591,6 +640,17 @@ impl Renderer {
     pub fn set_garage_editor(&self, tints: Vec<Option<[f32; 3]>>, panel: Option<crate::garage::Panel>) {
         *self.roll_tints.borrow_mut() = tints;
         *self.garage_panel.borrow_mut() = panel;
+    }
+
+    pub fn set_feel(&self, f: FeelView) {
+        *self.feel.borrow_mut() = f;
+    }
+
+    /// A soft disc on the table (a contact shadow or a scorch mark), blended over what is there. Call between `blend_begin` and `blend_end`.
+    unsafe fn draw_disc(&self, gl: &glow::Context, x: f32, z: f32, r: f32, col: [f32; 3], alpha: f32, y: f32) {
+        gl.uniform_3_f32(self.u_blob.as_ref(), x, z, r);
+        gl.uniform_1_f32(self.u_alpha.as_ref(), alpha);
+        self.draw_box(gl, Mat4::from_translation(Vec3::new(x, y, z)) * Mat4::from_scale(Vec3::new(r * 2.0, 0.1, r * 2.0)), col, 5);
     }
 
     pub fn set_hit_marker(&self, strength: f32, kill: bool) {
@@ -1481,6 +1541,34 @@ impl Renderer {
             self.draw_ticker(gl, snap, eye, snap.tick as f32 / pixbots_sim::TICK_HZ as f32);
             self.draw_cat(gl, snap);
 
+            // Scorch marks where blasts went off (kept for the wave), and a soft contact shadow under every bot, vehicle and drone, fading
+            // as it rises (the report, items 4 and 6): blended discs on the table, no shadow map.
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+            gl.depth_mask(false);
+            let near2 = |x: f32, z: f32| (x - eye.x).powi(2) + (z - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE;
+            for s in self.feel.borrow().scorches.iter().filter(|s| near2(s.x, s.z)) {
+                let col = if s.nuke { [0.10, 0.12, 0.04] } else { [0.06, 0.05, 0.04] };
+                self.draw_disc(gl, s.x, s.z, s.r, col, 0.55, 0.12);
+            }
+            for b in bots.iter().filter(|b| !(garage && b.is_player) && near2(b.pos[0], b.pos[2])) {
+                let h = (b.pos[1] - b.drop).max(0.0);
+                let fade = (1.0 - h / 70.0).clamp(0.0, 1.0);
+                if fade > 0.02 {
+                    self.draw_disc(gl, b.pos[0], b.pos[2], 12.5 * b.scale * (1.0 + h / 90.0), [0.0, 0.0, 0.0], 0.42 * fade, 0.2);
+                }
+            }
+            for v in snap.vehicles.iter().filter(|v| v.active() && near2(v.pos[0], v.pos[2])) {
+                let fade = (1.0 - v.pos[1] / 90.0).clamp(0.15, 1.0);
+                self.draw_disc(gl, v.pos[0], v.pos[2], crate::vehiclemodels::radius(v.kind) * 0.9, [0.0, 0.0, 0.0], 0.4 * fade, 0.22);
+            }
+            for d in snap.drones.iter().filter(|d| d.alive() && near2(d.pos[0], d.pos[2])) {
+                let fade = (1.0 - d.pos[1] / 80.0).clamp(0.15, 1.0);
+                self.draw_disc(gl, d.pos[0], d.pos[2], crate::dronemodels::radius(d.kind) * 0.8, [0.0, 0.0, 0.0], 0.35 * fade, 0.22);
+            }
+            gl.depth_mask(true);
+            gl.disable(glow::BLEND);
+
             // The bots: the real hex-block meshes, each at its own pose (legs with the leg yaw, everything else with the torso yaw); wrecks dark.
             let bot_cull2 = (VIEW_DISTANCE + 40.0) * (VIEW_DISTANCE + 40.0);
             for b in bots.iter() {
@@ -1498,6 +1586,7 @@ impl Renderer {
                 let torso = base * Mat4::from_rotation_y(-ty);
                 let tint = if b.dead { [0.28, 0.27, 0.27] } else { [1.0, 1.0, 1.0] };
                 gl.uniform_3_f32(self.u_color.as_ref(), tint[0], tint[1], tint[2]);
+                gl.uniform_1_f32(self.u_flash.as_ref(), b.flash.clamp(0.0, 1.0));
                 gl.uniform_1_i32(self.u_kind.as_ref(), 2);
                 for part in &b.gpu.parts {
                     let crawling = b.toppled && !(garage && b.is_player);
@@ -1523,6 +1612,7 @@ impl Renderer {
                 }
             }
 
+            gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
             // Shots (stretched tracers along their velocity), muzzle flashes and impact sparks: unlit, cosmetic.
             // The bot's part meshes left their own vertex array bound: rebind the unit cube before drawing boxes again.
             gl.bind_vertex_array(Some(self.vao));
@@ -1862,14 +1952,18 @@ impl Renderer {
         let view = glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         let proj = glam::camera::rh::proj::opengl::perspective(MAIN_FOV.to_radians(), aspect.max(0.1), 1.0, far);
         let vp = proj * view;
+        // the camera shake (feel.rs): the scene is drawn through a shaken view, but aim and the cursor ray keep the steady one, so a shake
+        // never throws the player's aim; the garage and cutscenes never shake
+        let (sy, sp, sr) = if matches!(view_mode, View::Drive { .. }) { self.feel.borrow().shake } else { (0.0, 0.0, 0.0) };
+        let vp_draw = if sy == 0.0 && sp == 0.0 && sr == 0.0 { vp } else { proj * Mat4::from_rotation_z(sr) * Mat4::from_rotation_x(sp) * Mat4::from_rotation_y(sy) * view };
         let first_person = matches!(view_mode, View::Drive { cam } if cam.is_first_person());
         self.last_vp.set(vp);
         self.last_eye.set(eye);
-        self.draw_scene(gl, &vp, eye, bots, first_person, matches!(view_mode, View::Garage { .. }), snap, fx, &snap.map.rects);
+        self.draw_scene(gl, &vp_draw, eye, bots, first_person, matches!(view_mode, View::Garage { .. }), snap, fx, &snap.map.rects);
 
         let (w, h) = (size.0 as f32, size.1 as f32);
         let project = |p: Vec3| -> Option<[f32; 2]> {
-            let c = vp * p.extend(1.0);
+            let c = vp_draw * p.extend(1.0);
             if c.w <= 0.01 {
                 return None;
             }
@@ -1936,6 +2030,22 @@ impl Renderer {
             inspector: self.inspector.borrow().clone(),
             garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_panel.borrow().clone() } else { None },
             flat: if matches!(view_mode, View::Garage { .. }) { self.flat.borrow().clone() } else { None },
+            numbers: self.feel.borrow().numbers.iter().filter_map(|(pos, text, scale, alpha, kill)| {
+                let at = project(Vec3::from(*pos))?;
+                let col = if *kill { [1.0, 0.82, 0.25, *alpha] } else { [1.0, 1.0, 1.0, *alpha * 0.92] };
+                Some((at, text.clone(), 13.0 * scale, col))
+            }).collect(),
+            hurt: {
+                // where each hit came from, as a point near the screen's edge (straight ahead is the top)
+                let f = target - eye;
+                let cam = f.x.atan2(f.z);
+                self.feel.borrow().hurt.iter().map(|(bearing, a)| {
+                    let rel = bearing - cam;
+                    ([w * 0.5 - rel.sin() * w * 0.42, h * 0.5 - rel.cos() * h * 0.40], *a)
+                }).collect()
+            },
+            hurt_edge: self.feel.borrow().hurt_flash,
+            low_pulse: self.feel.borrow().low_pulse,
             powers: snap.powers.on.then(|| {
                 let p = &snap.powers;
                 let slots = p.held.iter().enumerate().map(|(i, k)| (k.name().to_string(), k.colour(), i == p.sel.min(p.held.len().saturating_sub(1)))).collect();
