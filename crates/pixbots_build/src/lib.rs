@@ -20,6 +20,7 @@ pub mod kit_tier;
 pub mod library;
 pub mod paint;
 pub mod partgen;
+pub mod puzzle;
 pub mod figure;
 pub mod frank;
 pub mod guards;
