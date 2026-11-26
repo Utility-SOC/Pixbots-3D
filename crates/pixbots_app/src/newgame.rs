@@ -3,6 +3,17 @@
 //! mouse is captured. This file is the logic and the rows; `main.rs` feeds it keys, plays Frank's cutscene when it asks, and applies the pick.
 
 use crate::menu::MenuView;
+use pixbots_sim::Difficulty;
+
+/// A line under each difficulty on the new-game screen, in `Difficulty::ALL` order.
+const DIFFICULTY_NOTES: [&str; 6] = [
+    "FEWER, GENTLER ENEMIES AND SPARE LIVES. FOR LEARNING THE GARAGE.",
+    "THE TABLE AS IT IS MEANT TO BE PLAYED.",
+    "MEDIUM WITH A KICK: ENEMIES GROW TOUGHER A LITTLE FASTER.",
+    "BETTER-BUILT ENEMIES, MORE OF THEM, FEWER LIVES. YOUR BOT IS LOCKED THROUGH A TOURNAMENT.",
+    "HARD, AND THEN SOME.",
+    "THE WAR ROOM DOES NOT HOLD BACK. NEITHER DOES ANYONE ELSE.",
+];
 use pixbots_build::model::Build;
 use winit::keyboard::KeyCode;
 
@@ -56,6 +67,8 @@ pub enum Stage {
     /// Frank is talking (a cutscene runs; the flow waits for it).
     Intro,
     Maker,
+    /// After the maker: how hard (`pixbots_sim::Difficulty::ALL`).
+    Difficulty,
     Build,
 }
 
@@ -67,10 +80,14 @@ pub enum Outcome {
     PlayIntro,
     /// The last pick again, no intro: (maker, build).
     QuickStart,
-    /// A pick was made: (maker, build).
-    Start(usize, usize),
+    /// A pick was made: (maker, build, difficulty index into `Difficulty::ALL`).
+    Start(usize, usize, usize),
     /// Today's seeded run: start the game again with `--daily`.
     Daily,
+    /// The saved run: start the game again with `--continue`.
+    Load,
+    /// The settings page (the pause menu's, opened from the title).
+    Settings,
     Quit,
 }
 
@@ -85,11 +102,15 @@ pub struct NewGame {
     pub build: usize,
     /// Today's best daily result (wave, score), shown on the title.
     pub daily_best: Option<(u32, u32)>,
+    /// The saved run's next wave, if there is one (it makes LOAD the first row).
+    pub saved: Option<u32>,
+    /// The difficulty picked (or last picked): an index into `Difficulty::ALL`.
+    pub difficulty: usize,
 }
 
 impl NewGame {
     pub fn new(last: Option<(usize, usize)>) -> NewGame {
-        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None }
+        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None, saved: None, difficulty: 1 }
     }
 
     /// Start at a later screen (screenshots: `--new-game-at maker` or `build`).
@@ -110,11 +131,17 @@ impl NewGame {
     }
 
     fn title_rows(&self) -> Vec<&'static str> {
-        let mut r = vec!["NEW GAME"];
+        // the main menu (the user, 2026-11-26): load, quick start, new game, settings
+        let mut r = Vec::new();
+        if self.saved.is_some() {
+            r.push("LOAD");
+        }
         if self.last.is_some() {
             r.push("QUICK START");
         }
+        r.push("NEW GAME");
         r.push("DAILY RUN");
+        r.push("SETTINGS");
         r.push("QUIT GAME");
         r
     }
@@ -124,6 +151,7 @@ impl NewGame {
             Stage::Title => self.title_rows().len(),
             Stage::Intro => 0,
             Stage::Maker => MAKERS.len(),
+            Stage::Difficulty => Difficulty::ALL.len(),
             Stage::Build => BUILDS.len(),
         }
     }
@@ -148,6 +176,7 @@ impl NewGame {
                 v.note = match (self.daily_best, self.title_rows().get(self.sel).copied()) {
                     (Some((w, sc)), Some("DAILY RUN")) => format!("TODAY'S TABLE FOR EVERYONE. YOUR BEST TODAY: WAVE {w}, {sc} POINTS"),
                     (None, Some("DAILY RUN")) => "TODAY'S TABLE FOR EVERYONE: THE DATE PICKS THE SEED. NO RUN YET TODAY".to_string(),
+                    (_, Some("LOAD")) => format!("PICK UP YOUR SAVED RUN AT WAVE {}", self.saved.unwrap_or(1)),
                     _ => "A TOY-TABLE WAR IN THE BACK OF A GAME SHOP".to_string(),
                 };
                 v.hint = "UP DOWN CHOOSE   ENTER PICK".into();
@@ -162,6 +191,14 @@ impl NewGame {
                 v.rows.push((format!("FIRST BOT (TAB):  {}", b.name), String::new(), false));
                 v.note = MAKERS[self.sel.min(MAKERS.len() - 1)].line.into();
                 v.hint = "UP DOWN MAKER   TAB OTHER BOT   ENTER START   ESC BACK".into();
+            }
+            Stage::Difficulty => {
+                v.title = format!("{}: HOW HARD?", MAKERS[self.maker.min(MAKERS.len() - 1)].name);
+                for (i, d) in Difficulty::ALL.iter().enumerate() {
+                    v.rows.push((d.name().to_uppercase(), if d.lives() == 0 { "1 LIFE".to_string() } else { format!("{} LIVES", d.lives() + 1) }, i == self.sel));
+                }
+                v.note = DIFFICULTY_NOTES[self.sel.min(DIFFICULTY_NOTES.len() - 1)].into();
+                v.hint = "UP DOWN CHOOSE   ENTER START   ESC BACK".into();
             }
             Stage::Build => {
                 v.title = format!("{}: PICK YOUR FIRST BOT", MAKERS[self.maker].name);
@@ -194,6 +231,10 @@ impl NewGame {
                     self.stage = Stage::Title;
                     self.sel = 0;
                 }
+                Stage::Difficulty => {
+                    self.stage = Stage::Maker;
+                    self.sel = self.maker;
+                }
                 _ => {}
             },
             Enter | Space => match self.stage {
@@ -204,14 +245,21 @@ impl NewGame {
                         self.sel = self.last.map_or(1, |l| l.0);
                     }
                     "QUICK START" => return Outcome::QuickStart,
+                    "LOAD" => return Outcome::Load,
                     "DAILY RUN" => return Outcome::Daily,
+                    "SETTINGS" => return Outcome::Settings,
                     _ => return Outcome::Quit,
                 },
                 Stage::Maker => {
                     self.maker = self.sel;
-                    return Outcome::Start(self.maker, self.build);
+                    self.stage = Stage::Difficulty;
+                    self.sel = self.difficulty.min(Difficulty::ALL.len() - 1);
                 }
-                Stage::Build => return Outcome::Start(self.maker, self.sel),
+                Stage::Difficulty => {
+                    self.difficulty = self.sel;
+                    return Outcome::Start(self.maker, self.build, self.difficulty);
+                }
+                Stage::Build => return Outcome::Start(self.maker, self.sel, self.difficulty),
                 Stage::Intro => {}
             },
             _ => {}
@@ -236,14 +284,18 @@ mod tests {
     #[test]
     fn the_flow_runs_title_intro_maker_build_and_esc_steps_back() {
         let mut g = NewGame::new(None);
-        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "SETTINGS", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[Enter]), Outcome::Nothing, "NEW GAME goes straight to the one maker screen");
         assert_eq!(g.stage, Stage::Maker);
         assert_eq!(press(&mut g, &[Escape]), Outcome::Nothing);
         assert_eq!(g.stage, Stage::Title, "Esc steps back");
         press(&mut g, &[Enter]);
-        // two presses to a maker, Tab to the other bot, Enter: a started game in five key presses from the title
-        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, Tab, Enter]), Outcome::Start(3, 1));
+        // two presses to a maker, Tab to the other bot, Enter, then the difficulty (Medium is first highlighted) and Enter
+        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, Tab, Enter]), Outcome::Nothing, "the maker leads to the difficulty");
+        assert_eq!(g.stage, Stage::Difficulty);
+        assert_eq!(press(&mut g, &[Escape]), Outcome::Nothing);
+        assert_eq!(g.stage, Stage::Maker, "Esc steps back to the maker");
+        assert_eq!(press(&mut g, &[Enter, ArrowDown, ArrowDown, Enter]), Outcome::Start(3, 1, 3), "Hard");
     }
 
     #[test]
@@ -251,13 +303,18 @@ mod tests {
         let mut g = NewGame::new(None);
         assert_eq!(press(&mut g, &[ArrowUp, Enter]), Outcome::Quit, "up from the top wraps to quit");
         let mut g = NewGame::new(Some((4, 1)));
-        assert_eq!(g.title_rows(), vec!["NEW GAME", "QUICK START", "DAILY RUN", "QUIT GAME"]);
-        assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::QuickStart);
+        assert_eq!(g.title_rows(), vec!["QUICK START", "NEW GAME", "DAILY RUN", "SETTINGS", "QUIT GAME"]);
+        assert_eq!(press(&mut g, &[Enter]), Outcome::QuickStart);
+        let mut g = NewGame::new(Some((4, 1)));
+        g.saved = Some(12);
+        assert_eq!(g.title_rows(), vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "SETTINGS", "QUIT GAME"], "a saved run puts LOAD first");
+        assert_eq!(press(&mut g, &[Enter]), Outcome::Load);
+        assert_eq!(press(&mut g, &[ArrowUp, ArrowUp, Enter]), Outcome::Settings);
         // a new game remembers the last pick and starts the cursor there
         let mut g = NewGame::new(Some((4, 1)));
-        press(&mut g, &[Enter]);
+        press(&mut g, &[ArrowDown, Enter]);
         assert_eq!((g.sel, g.build), (4, 1), "the cursor starts on the last maker and the toggle on the last build");
-        assert_eq!(press(&mut g, &[Enter]), Outcome::Start(4, 1), "Enter again is the same start");
+        assert_eq!(press(&mut g, &[Enter, Enter]), Outcome::Start(4, 1, 1), "Enter twice is the same start at Medium");
     }
 
     #[test]

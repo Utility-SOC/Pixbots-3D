@@ -198,7 +198,7 @@ impl StoryData {
 }
 
 /// What has been delivered and what waits. Small and serialisable (a list of wave numbers).
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StoryState {
     delivered: BTreeSet<u32>,
     queued: Vec<u32>,
