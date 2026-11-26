@@ -271,8 +271,9 @@ struct Args {
     shot_at: Option<f32>,
     /// A scenario script (`--scenario "STEPS"` or a file): see `scenario.rs`.
     scenario: Option<String>,
-    /// Pick up the saved run (`--continue`, what LOAD starts): see `runsave.rs`.
+    /// Pick up a saved run (`--continue`: the newest; `--load NAME`: that one; what LOAD starts): see `runsave.rs`.
     continue_run: bool,
+    load_slot: Option<String>,
     /// Space burst frames by game seconds instead of frames (`--burst-every`).
     burst_every: Option<f32>,
     span: u32,
@@ -284,7 +285,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -354,6 +355,11 @@ fn parse_args() -> Args {
             "--continue" => {
                 a.continue_run = true;
                 retail = true; // a loaded run is a player's run
+            }
+            "--load" => {
+                a.load_slot = it.next();
+                a.continue_run = true;
+                retail = true;
             }
             "--kit" => a.kit = it.next(),
             "--drones" => a.drones = it.next(),
@@ -1304,6 +1310,7 @@ impl App {
                 let mut n = newgame::NewGame::at(load_pick(), args_new_game_at.as_deref().unwrap_or("title"));
                 n.daily_best = warroom::data_dir().and_then(|d| daily::best(&d, daily::today()));
                 n.saved = warroom::data_dir().and_then(|d| runsave::read(&d)).map(|(r, _)| r.wave);
+                n.save_count = warroom::data_dir().map_or(0, |d| runsave::list(&d).len());
                 n.difficulty = load_pick_difficulty().unwrap_or(1);
                 Some(n)
             } else {
@@ -2471,7 +2478,7 @@ impl App {
             },
             // today's seeded table: start the game again with --daily (the world is built from the seed at launch)
             newgame::Outcome::Daily => self.relaunch("--daily", el),
-            newgame::Outcome::Load => self.relaunch("--continue", el),
+            newgame::Outcome::Load => self.menu = Some(menu::Menu::load_only(save_list())),
             newgame::Outcome::Settings => {
                 let mut m = menu::Menu::settings_only();
                 m.volumes = self.volumes;
@@ -2494,9 +2501,25 @@ impl App {
 
     /// Start the game again with one more switch (`--daily`, `--continue`), keeping the rest, and close this one.
     fn relaunch(&mut self, switch: &str, el: &ActiveEventLoop) {
+        self.relaunch_with(&[switch], el);
+    }
+
+    /// The same with several words (`--load NAME`).
+    fn relaunch_with(&mut self, extra: &[&str], el: &ActiveEventLoop) {
+        let switch = extra.join(" ");
         let Ok(exe) = std::env::current_exe() else { return };
-        let mut args: Vec<String> = std::env::args().skip(1).filter(|a| !matches!(a.as_str(), "--daily" | "--continue" | "--new-game")).collect();
-        args.push(switch.to_string());
+        let mut args: Vec<String> = Vec::new();
+        let mut it = std::env::args().skip(1);
+        while let Some(a) = it.next() {
+            match a.as_str() {
+                "--daily" | "--continue" | "--new-game" => {}
+                "--load" => {
+                    it.next();
+                }
+                _ => args.push(a),
+            }
+        }
+        args.extend(extra.iter().map(|s| s.to_string()));
         match std::process::Command::new(exe).args(args).spawn() {
             Ok(_) => self.finish(el),
             Err(e) => eprintln!("[game] could not start again with {switch}: {e}"),
@@ -2522,7 +2545,7 @@ impl App {
 
     /// Write the run (`runsave`): the wave it picks up at (the next after a clear, else this one again), the score, lives, stash, bot, difficulty,
     /// maker and story. Returns that wave.
-    fn save_run(&mut self, cleared: bool) -> Result<u32, String> {
+    fn save_run(&mut self, cleared: bool, slot: Option<&str>) -> Result<u32, String> {
         let dir = warroom::data_dir().ok_or("no data folder")?;
         let build = self.session.as_ref().map(|s| s.editor.build.clone()).or_else(|| self.build.clone()).ok_or("no bot to save")?;
         let g = self.last_snap.as_ref().map(|sn| sn.game).ok_or("the game has not started")?;
@@ -2530,7 +2553,8 @@ impl App {
         let (tiles, parts, scrap) = runsave::from_haul(self.world.haul());
         let difficulty = pixbots_sim::Difficulty::ALL.iter().position(|d| *d == self.args.difficulty).unwrap_or(1);
         let r = runsave::RunSave { wave, score: g.score, lives: g.lives, difficulty, maker: load_pick().map(|p| p.0), tiles, parts, scrap, story_wave: self.story_wave, story: self.story.as_ref().map(|(_, st)| st.clone()), ..Default::default() };
-        runsave::write(&dir, &r, &build)?;
+        let name = slot.map(str::to_string).unwrap_or_else(|| runsave::new_name(&dir));
+        runsave::write_slot(&dir, &name, &r, &build)?;
         Ok(wave)
     }
 
@@ -3028,8 +3052,8 @@ impl App {
                     println!("[paint] wave {} cleared: +{earned} money ({} in the wallet){}", wave, self.paint.money, if self.paint.open && !was_open { ", the paint shop is open" } else { "" });
                     // the run is saved at every wave cleared (not during a tournament: its matches are not waves of the run)
                     if self.saves_runs() && self.tournament.is_none() {
-                        match self.save_run(true) {
-                            Ok(w) => println!("[save] saved: LOAD picks up at wave {w}"),
+                        match self.save_run(true, Some(runsave::AUTO)) {
+                            Ok(w) => println!("[save] autosaved: LOAD picks up at wave {w}"),
                             Err(e) => eprintln!("[save] could not save the run: {e}"),
                         }
                     }
@@ -3591,20 +3615,23 @@ impl ApplicationHandler for App {
                                     let msg = if !self.saves_runs() {
                                         "THIS KIND OF RUN IS NOT SAVED (A DAILY, A PUZZLE, A TEST)".to_string()
                                     } else {
-                                        match self.save_run(cleared) {
-                                            Ok(w) => format!("SAVED: LOAD PICKS UP AT WAVE {w}"),
+                                        match self.save_run(cleared, None) {
+                                            Ok(w) => format!("SAVED (A NEW SAVE): LOAD PICKS UP AT WAVE {w}"),
                                             Err(e) => format!("COULD NOT SAVE: {e}"),
                                         }
                                     };
                                     self.toasts.push((msg, 2, 0.0));
                                     self.menu = None;
                                 }
-                                menu::Outcome::Load => {
-                                    if warroom::data_dir().and_then(|d| runsave::read(&d)).is_some() {
-                                        self.relaunch("--continue", el);
-                                    } else {
-                                        self.toasts.push(("NO SAVED RUN TO LOAD".to_string(), 1, 0.0));
-                                        self.menu = None;
+                                menu::Outcome::LoadSlot(i) => {
+                                    if let Some(name) = self.menu.as_ref().and_then(|m| m.saves.get(i)).map(|s| s.0.clone()) {
+                                        self.relaunch_with(&["--load", &name], el);
+                                    }
+                                }
+                                menu::Outcome::DeleteSlot(_) => {
+                                    if let (Some(name), Some(dir)) = (self.menu.as_mut().and_then(|m| m.deleted.take()), warroom::data_dir()) {
+                                        runsave::delete_slot(&dir, &name);
+                                        println!("[save] deleted {name}");
                                     }
                                 }
                                 menu::Outcome::KeysChanged => save_keys(&self.bindings, self.sens),
@@ -3697,6 +3724,7 @@ impl ApplicationHandler for App {
                                         let mut m = menu::Menu::new();
                                         m.volumes = self.volumes;
                                         m.feel = self.feel;
+                                        m.saves = save_list();
                                         self.menu = Some(m);
                                         self.held = Default::default();
                                     }
@@ -4100,6 +4128,11 @@ fn save_pick(maker: usize, build: usize, difficulty: usize) {
     let _ = std::fs::write(dir.join("newgame.txt"), format!("{maker} {build} {difficulty}\n"));
 }
 
+/// The saved runs for the Load page: (slot name, label), newest first.
+fn save_list() -> Vec<(String, String)> {
+    warroom::data_dir().map(|d| runsave::list(&d).into_iter().map(|s| (s.name.clone(), s.label())).collect()).unwrap_or_default()
+}
+
 /// The difficulty last picked on the new-game screen (the third number in newgame.txt; older files have two).
 fn load_pick_difficulty() -> Option<usize> {
     let t = std::fs::read_to_string(warroom::data_dir()?.join("newgame.txt")).ok()?;
@@ -4322,7 +4355,14 @@ fn main() {
         return;
     }
     // LOAD: the saved run's wave, difficulty and bot go in before the world is built; its score, lives, stash and story after
-    let loaded = if args.continue_run { warroom::data_dir().and_then(|d| runsave::read(&d)) } else { None };
+    let loaded = if args.continue_run {
+        warroom::data_dir().and_then(|d| match &args.load_slot {
+            Some(name) => runsave::read_slot(&d, name),
+            None => runsave::read(&d),
+        })
+    } else {
+        None
+    };
     if let Some((r, bp)) = &loaded {
         args.start_wave = r.wave;
         args.difficulty = pixbots_sim::Difficulty::ALL[r.difficulty.min(pixbots_sim::Difficulty::ALL.len() - 1)];
