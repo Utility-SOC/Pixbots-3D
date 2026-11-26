@@ -8,8 +8,56 @@
 use crate::motion::{eval_kind, Clip, Motion, MotionKind};
 use serde_json::Value;
 
-/// Typewriter speed (characters per second), as in G.
+/// Typewriter speed (characters per second), as in G: everyone's, unless their voice says otherwise (`cps_for`).
 pub const CPS: f32 = 40.0;
+/// After a line has finished typing, how long it holds before an automatic line moves on: room for the joke to land (the report, item 21).
+pub const REACTION_HOLD: f32 = 1.2;
+
+/// How fast a speaker types (the report, item 21): Frank takes his time, Silas more so, the makers' sales reps rattle along, everyone else at
+/// the old speed.
+pub fn cps_for(name: &str) -> f32 {
+    let n = name.to_ascii_uppercase();
+    if n.contains("SILAS") {
+        26.0
+    } else if n.contains("FRANK") {
+        30.0
+    } else if n.contains("REP") || n.contains("SALES") || n.contains("ANNOUNCER") {
+        46.0
+    } else {
+        CPS
+    }
+}
+
+/// A line as it will be typed: its text with `{pause}` (half a second) and `{pause:0.8}` marks taken out, and the second each character appears,
+/// with a beat after commas and a longer one after a full stop, a question or an exclamation (a run of dots pauses at its end).
+pub fn typing_plan(text: &str, cps: f32) -> (String, Vec<f32>) {
+    let mut out = String::new();
+    let mut times = Vec::new();
+    let mut t = 0.0f32;
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        if let Some(mark) = rest.strip_prefix("{pause") {
+            if let Some(end) = mark.find('}') {
+                t += mark[..end].trim_start_matches(':').trim().parse::<f32>().unwrap_or(0.5).clamp(0.0, 5.0);
+                rest = &mark[end + 1..];
+                continue;
+            }
+        }
+        rest = &rest[c.len_utf8()..];
+        t += 1.0 / cps.max(1.0);
+        out.push(c);
+        times.push(t);
+        let next = rest.chars().next();
+        t += match c {
+            '.' if next == Some('.') => 0.05,
+            '.' | '!' | '?' if !next.is_some_and(|n| n.is_ascii_digit()) => 0.28, // not inside a number like 3.5
+            ',' | ';' | ':' => 0.12,
+            '…' => 0.4,
+            _ => 0.0,
+        };
+    }
+    (out, times)
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ActorDef {
@@ -128,6 +176,8 @@ pub struct Line {
     pub text: String,
     /// Characters revealed so far.
     pub shown: usize,
+    /// When each character appears (seconds into the line; `typing_plan`).
+    pub times: Vec<f32>,
 }
 
 pub struct Player {
@@ -203,7 +253,8 @@ impl Player {
                 if let Some(a) = self.actor(&actor) {
                     a.speaking = true;
                 }
-                self.line = Some(Line { name, text, shown: 0 });
+                let (text, times) = typing_plan(&text, cps_for(&name));
+                self.line = Some(Line { name, text, shown: 0, times });
             }
             Step::Flip { actor } => {
                 if let Some(a) = self.actor(&actor) {
@@ -260,9 +311,8 @@ impl Player {
                     self.finish_step();
                 }
             }
-            Step::Say { text, auto, .. } => {
-                let total = text.chars().count();
-                let typed = ((self.t * CPS) as usize).min(total);
+            Step::Say { auto, .. } => {
+                let (total, typed, typed_by) = self.line.as_ref().map_or((0, 0, 0.0), |l| (l.text.chars().count(), l.times.iter().filter(|x| **x <= self.t).count(), l.times.last().copied().unwrap_or(0.0)));
                 let mut was_complete = false;
                 if let Some(l) = self.line.as_mut() {
                     was_complete = l.shown >= total; // already fully revealed (by typing, or by an earlier click)
@@ -274,7 +324,7 @@ impl Player {
                 let complete = self.line.as_ref().map_or(true, |l| l.shown >= total);
                 if advance && was_complete {
                     self.finish_step();
-                } else if complete && auto > 0.0 && self.t >= auto.max(total as f32 / CPS + 0.8) {
+                } else if complete && auto > 0.0 && self.t >= auto.max(typed_by + REACTION_HOLD) {
                     self.finish_step();
                 }
             }
@@ -435,5 +485,25 @@ mod tests {
         }
         assert!(p.done && peak_y > 7.0 && peak_tilt > 0.25, "jumped {peak_y}, nodded {peak_tilt}");
         assert_eq!(p.actors[0].motion, Motion::default(), "and rests at the end");
+    }
+}
+
+#[cfg(test)]
+mod typing_tests {
+    use super::*;
+
+    #[test]
+    fn lines_pause_at_punctuation_and_marks_and_speakers_type_at_their_own_speed() {
+        let (text, times) = typing_plan("Hi, Bob.{pause} Bell?", 40.0);
+        assert_eq!(text, "Hi, Bob. Bell?", "the mark is taken out");
+        assert_eq!(times.len(), text.chars().count());
+        let gap = |i: usize| times[i + 1] - times[i];
+        assert!((gap(0) - 0.025).abs() < 1e-4, "letters at 40 a second");
+        assert!(gap(2) > 0.12, "a beat after the comma");
+        assert!(gap(7) > 0.28 + 0.5, "a stop, then the half-second pause");
+        let (_, dots) = typing_plan("Well... no", 40.0);
+        assert!(dots[5] - dots[4] < 0.1 && dots[7] - dots[6] > 0.28, "a run of dots pauses at its end");
+        assert!(cps_for("FRANK") < cps_for("AEGIS REP") && cps_for("Silas") < cps_for("Frank"));
+        assert_eq!(cps_for("Dan"), CPS);
     }
 }
