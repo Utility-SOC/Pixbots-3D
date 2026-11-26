@@ -9,6 +9,12 @@ use crate::ai::AiParams;
 use crate::body::{cell_centre, Body, BodySpec, Cell, Muzzle, GROUP_LEGS, GROUP_TORSO, SEG_FIXED};
 const MORTAR_SPEED: f32 = 90.0;
 /// Continuous waves: the breather between waves (seconds), and how often the optional garage exit is offered (every this many waves).
+/// A seeking missile whose target is further round than this (the cosine of the angle between its heading and the target) climbs before it turns.
+const SEEK_OVER_COS: f32 = 0.25;
+/// ... until its heading points up at least this much (the sine of its climb); then it turns over the top onto the target.
+const SEEK_OVER_UP: f32 = 0.7;
+/// ... and only while it is this close (metres, across the table) to the bot that fired it.
+const SEEK_CLEAR: f32 = 50.0;
 pub const WAVE_GAP_SECONDS: f32 = 5.0;
 pub const GARAGE_EVERY: u32 = 5;
 use crate::weapons::{tune, Blast, Field, FireMode, FirePattern, MountSpec, GROUP_COUNT, Mortar, WeaponKind, WEAPON_COUNT};
@@ -3092,6 +3098,19 @@ impl World {
         }
         let mut aim = best.map(|b| b.1)?;
         if sh.seek {
+            // a target behind or beside the missile: climb first, leaning a little toward it, and only turn once pointing mostly up, so the turn
+            // always goes over the top. Blending straight from the launch heading to the target cancels the sideways parts and leaves whatever
+            // vertical part the launch had: a launch pitched down at 90, 180 or 270 degrees dived into the bot that fired it (the user, 2026-11-26).
+            let (vl, al) = ((sh.vel[0] * sh.vel[0] + sh.vel[1] * sh.vel[1] + sh.vel[2] * sh.vel[2]).sqrt(), (aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2]).sqrt());
+            if vl > 1e-3 && al > 1e-3 {
+                let cos3 = (sh.vel[0] * aim[0] + sh.vel[1] * aim[1] + sh.vel[2] * aim[2]) / (vl * al);
+                let up = sh.vel[1] / vl;
+                // only near the bot that fired it: further out a missile homes as usual (above its target it would otherwise keep climbing)
+                let home = self.mechs.get(sh.owner as usize).map_or(f32::MAX, |m| (m.pos[0] - sh.pos[0]).hypot(m.pos[2] - sh.pos[2]));
+                if home < SEEK_CLEAR && cos3 < SEEK_OVER_COS && up < SEEK_OVER_UP {
+                    return Some([aim[0] * 0.6, al, aim[2] * 0.6]);
+                }
+            }
             // a missile that has to turn round climbs while it does (the further round, the higher), so it comes back over the top of the bot
             // that fired it instead of through it, then dives onto the target once it faces it
             let (vh, dh) = ((sh.vel[0] * sh.vel[0] + sh.vel[2] * sh.vel[2]).sqrt(), (aim[0] * aim[0] + aim[2] * aim[2]).sqrt());
@@ -3637,6 +3656,7 @@ impl World {
         let ex = WeaponKind::Explosive.stats();
         let r = ex.radius * (damage / ex.damage).powf(0.33).clamp(0.6, 2.5);
         self.blasts.push(Blast { pos, radius: r * NUKE_OUTER, kind: WeaponKind::Nuclear });
+
         self.ground.explosion_near([pos[0], pos[2]], r * NUKE_OUTER);
         if let Some(c) = self.cat {
             if c.solid() && (c.pos[0] - pos[0]).hypot(c.pos[1] - pos[2]) <= r * NUKE_OUTER + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + r * NUKE_OUTER {
@@ -6684,6 +6704,27 @@ mod tests {
         let (over, integrity) = run();
         assert!(over > 28.0, "it comes back over the top of the bot ({over:.1} m up as it passes), not through it");
         assert!(integrity < 1.0, "and it still finds the target");
+    }
+
+    #[test]
+    fn seekers_fired_back_or_sideways_with_a_downward_pitch_go_over_the_top_never_into_the_bot_that_fired_them() {
+        // the user, 2026-11-26: racks at 180 degrees (and 90 and 270) dived into their own bot when the enemy was in front
+        for (vel, enemy_z) in [([0.0f32, -45.0, 205.0], -150.0f32), ([0.0, -45.0, 205.0], -70.0), ([205.0, -45.0, 0.0], -150.0), ([-205.0, -45.0, 0.0], -90.0)] {
+            let (mut w, ids) = flight_world((7, 255), 0.0, &[[0.0, 0.0, enemy_z]]);
+            w.shots.push(Shot { pos: [vel[0].signum() * 6.0, 25.0, vel[2].signum() * 4.0], vel, ttl: 3.0, owner: 0, kind: 2, dmg: 400.0, elem: 7, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: true, straight: false });
+            let mut low = f32::MAX;
+            for _ in 0..240 {
+                w.tick(&[]);
+                for sh in w.shots.iter().filter(|sh| sh.owner == 0) {
+                    // the lowest it gets anywhere near the bot that fired it
+                    if sh.pos[0].hypot(sh.pos[2]) < 30.0 {
+                        low = low.min(sh.pos[1]);
+                    }
+                }
+            }
+            assert!(low > 24.0, "launched {vel:?}, enemy at z {enemy_z}: it dipped to {low:.1} m beside its own bot");
+            assert!(w.body(ids[0]).unwrap().integrity() < 1.0, "launched {vel:?}: it still finds the target");
+        }
     }
 
     fn lightning_world(elem: u8, angle: f32, at: [f32; 3]) -> (World, usize) {
