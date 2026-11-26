@@ -43,7 +43,20 @@ pub fn of(family: Family) -> Stage {
         Family::Megacity => ("The Megacity Board", Theme::City, Room::Rails, Room::Skyline),
         Family::Crash => ("The Crash Site", Theme::Dust, Room::Corner, Room::Skyline),
     };
-    Stage { name, family, theme, room, tournament }
+    let mut st = Stage { name, family, theme, room, tournament };
+    // the table's look as data (`config/tables/stages.json` looks, edited in the modtools' Tables & ads tab) wins over the choice above
+    if let Some(l) = pixbots_build::tables::stages().look(family) {
+        if let Some(r) = l.room.as_deref().and_then(Room::parse) {
+            st.room = r;
+        }
+        if let Some(r) = l.tournament_room.as_deref().and_then(Room::parse) {
+            st.tournament = r;
+        }
+        if let Some(t) = l.surface.as_deref().and_then(Theme::parse) {
+            st.theme = t;
+        }
+    }
+    st
 }
 
 /// Every stage, one per family, in the order of `Family::ALL`.
@@ -54,6 +67,21 @@ pub fn all() -> Vec<Stage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_room_and_surface_the_data_may_name_is_one_the_game_draws() {
+        for r in pixbots_build::tables::ROOMS {
+            assert!(Room::parse(r).is_some(), "room {r}");
+        }
+        for t in pixbots_build::tables::SURFACES {
+            assert!(Theme::parse(t).is_some(), "surface {t}");
+        }
+        // the data reproduces the game's own looks, so nothing changed when they moved into it
+        assert_eq!(of(Family::City).tournament, Room::Skyline);
+        assert_eq!(of(Family::Farmland).tournament, Room::Farm);
+        assert_eq!(of(Family::Gothic).tournament, Room::Crypt);
+        assert_eq!(of(Family::Mat).room, Room::Shop);
+    }
 
     fn shop(r: Room) -> bool {
         matches!(r, Room::Shop | Room::Rails | Room::Corner)
