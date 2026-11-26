@@ -35,6 +35,7 @@ mod stage;
 mod stats;
 mod terrain_art;
 mod sandbox;
+mod rivals;
 mod runsave;
 mod scenario;
 mod shots;
@@ -1626,6 +1627,12 @@ impl App {
         } else if let Some(run) = self.tournament.as_mut() {
             if run.stage == tournament::Stage::InMatch && !in_match {
                 if let Some(won) = won {
+                    // remember it: what they say next time depends on how it has gone between you (rivals.rs)
+                    if let (Some(o), Some(dir)) = (run.opponent, warroom::data_dir()) {
+                        let id = run.t.entries[o].id.clone();
+                        let r = rivals::record_match(&dir, &id, won);
+                        println!("[rivals] {id}: you {} (you {} - {} them over {} matches)", if won { "won" } else { "lost" }, r.won, r.lost, r.met);
+                    }
                     run.match_over(won);
                     self.toasts.push((if won { "MATCH WON" } else { "MATCH LOST" }.to_string(), if won { 3 } else { 1 }, 0.0));
                 }
