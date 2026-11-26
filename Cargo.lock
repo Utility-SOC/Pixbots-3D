@@ -2002,6 +2002,7 @@ version = "0.0.1"
 dependencies = [
  "pixbots_core",
  "pixbots_director",
+ "serde",
 ]
 
 [[package]]

@@ -42,7 +42,8 @@ pub const BOOST_PER_WAVE: f32 = 0.0015;
 pub const BOOST_MAX: f32 = 0.28;
 
 /// The loot numbers as one table (P4.11, `config/tables/loot.json`); the `pub const`s above are the defaults and `loot_tuning()` is what the code reads.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct LootTuning {
     pub mythic_per_wave: f32,
     pub mythic_max: f32,
