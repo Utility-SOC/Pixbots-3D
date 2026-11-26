@@ -1,0 +1,172 @@
+//! Characters as data (the user, 2026-11-25: "a character creator tool"). A figure is a list of simple solids (boxes and tapered boxes) with a colour each, in the
+//! stage's units (about 45 tall, y up, the front toward -z), saved as `config/characters/<id>/figure.json`. A cutscene actor with `"figure": "fig:<id>"` is drawn
+//! from it; the modtool's Figure tab edits it with a live preview. The built-in cast (`cast.rs`) stays code: this is how new characters are made without any.
+
+use serde_json::{json, Value};
+
+pub const MAX_PARTS: usize = 400;
+pub const MAX_SIZE: f32 = 200.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shape {
+    /// A box: `size` is its full extent.
+    Box,
+    /// A tapered box standing on its base: `size` is the base's full width and depth and the height; `top` is the full width and depth at the top.
+    Frustum,
+}
+
+impl Shape {
+    pub fn name(self) -> &'static str {
+        match self {
+            Shape::Box => "box",
+            Shape::Frustum => "frustum",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Prim {
+    pub label: String,
+    pub shape: Shape,
+    /// The centre of a box, or the middle of a frustum's base.
+    pub pos: [f32; 3],
+    pub size: [f32; 3],
+    pub top: [f32; 2],
+    /// Turn about the vertical axis, radians.
+    pub yaw: f32,
+    pub colour: [f32; 3],
+}
+
+impl Prim {
+    pub fn new_box(label: &str, pos: [f32; 3], size: [f32; 3], colour: [f32; 3]) -> Prim {
+        Prim { label: label.to_string(), shape: Shape::Box, pos, size, top: [size[0], size[2]], yaw: 0.0, colour }
+    }
+
+    /// A copy mirrored across the middle (x to -x, yaw reversed).
+    pub fn mirrored(&self) -> Prim {
+        Prim { label: format!("{} (mirrored)", self.label), pos: [-self.pos[0], self.pos[1], self.pos[2]], yaw: -self.yaw, ..self.clone() }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Figure {
+    pub name: String,
+    pub parts: Vec<Prim>,
+}
+
+fn arr<const N: usize>(v: Option<&Value>, what: &str) -> Result<[f32; N], String> {
+    let a = v.and_then(|x| x.as_array()).filter(|a| a.len() == N).ok_or_else(|| format!("{what} must be {N} numbers"))?;
+    let mut out = [0.0f32; N];
+    for (i, x) in a.iter().enumerate() {
+        out[i] = x.as_f64().filter(|f| f.is_finite()).ok_or_else(|| format!("{what} must be {N} numbers"))? as f32;
+    }
+    Ok(out)
+}
+
+impl Figure {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "name": self.name,
+            "parts": self.parts.iter().map(|p| json!({"label": p.label, "shape": p.shape.name(), "pos": p.pos, "size": p.size, "top": p.top, "yaw": p.yaw, "colour": p.colour})).collect::<Vec<_>>(),
+        })
+    }
+
+    pub fn parse(text: &str) -> Result<Figure, String> {
+        let v: Value = serde_json::from_str(text).map_err(|e| format!("figure json: {e}"))?;
+        let name = v.get("name").and_then(|n| n.as_str()).unwrap_or("figure").to_string();
+        let list = v.get("parts").and_then(|p| p.as_array()).ok_or("a figure needs a \"parts\" list")?;
+        if list.len() > MAX_PARTS {
+            return Err(format!("a figure may have at most {MAX_PARTS} parts"));
+        }
+        let mut parts = Vec::new();
+        for (i, p) in list.iter().enumerate() {
+            let at = |e: String| format!("part {}: {e}", i + 1);
+            let shape = match p.get("shape").and_then(|s| s.as_str()).unwrap_or("box") {
+                "box" => Shape::Box,
+                "frustum" => Shape::Frustum,
+                other => return Err(at(format!("unknown shape {other:?} (box or frustum)"))),
+            };
+            let size = arr::<3>(p.get("size"), "size").map_err(at)?;
+            if size.iter().any(|s| *s <= 0.0 || *s > MAX_SIZE) {
+                return Err(at(format!("size must be above 0 and at most {MAX_SIZE}")));
+            }
+            let colour = arr::<3>(p.get("colour"), "colour").map_err(at)?;
+            if colour.iter().any(|c| !(0.0..=1.0).contains(c)) {
+                return Err(at("colour must be three numbers from 0 to 1".into()));
+            }
+            let top = if p.get("top").is_some() { arr::<2>(p.get("top"), "top").map_err(at)? } else { [size[0], size[2]] };
+            parts.push(Prim { label: p.get("label").and_then(|l| l.as_str()).unwrap_or("").to_string(), shape, pos: arr::<3>(p.get("pos"), "pos").map_err(at)?, size, top, yaw: p.get("yaw").and_then(|y| y.as_f64()).unwrap_or(0.0) as f32, colour });
+        }
+        Ok(Figure { name, parts })
+    }
+
+    /// The figure's bounds (lowest, highest), for the preview.
+    pub fn bounds(&self) -> ([f32; 3], [f32; 3]) {
+        let mut lo = [f32::MAX; 3];
+        let mut hi = [f32::MIN; 3];
+        for p in &self.parts {
+            let (c0, c1) = match p.shape {
+                Shape::Box => ([p.pos[0] - p.size[0] / 2.0, p.pos[1] - p.size[1] / 2.0, p.pos[2] - p.size[2] / 2.0], [p.pos[0] + p.size[0] / 2.0, p.pos[1] + p.size[1] / 2.0, p.pos[2] + p.size[2] / 2.0]),
+                Shape::Frustum => {
+                    let w = p.size[0].max(p.top[0]) / 2.0;
+                    let d = p.size[2].max(p.top[1]) / 2.0;
+                    ([p.pos[0] - w, p.pos[1], p.pos[2] - d], [p.pos[0] + w, p.pos[1] + p.size[1], p.pos[2] + d])
+                }
+            };
+            for k in 0..3 {
+                lo[k] = lo[k].min(c0[k]);
+                hi[k] = hi[k].max(c1[k]);
+            }
+        }
+        if self.parts.is_empty() {
+            ([0.0; 3], [0.0; 3])
+        } else {
+            (lo, hi)
+        }
+    }
+
+    /// A small starter figure: a bell body, a head and two arms, in one colour, standing on the floor.
+    pub fn starter(name: &str, colour: [f32; 3]) -> Figure {
+        let dark = [colour[0] * 0.6, colour[1] * 0.6, colour[2] * 0.6];
+        Figure {
+            name: name.to_string(),
+            parts: vec![
+                Prim { label: "body".into(), shape: Shape::Frustum, pos: [0.0, 0.0, 0.0], size: [20.0, 28.0, 16.0], top: [14.0, 10.0], yaw: 0.0, colour },
+                Prim::new_box("head", [0.0, 36.0, 0.0], [12.0, 12.0, 12.0], [0.95, 0.80, 0.68]),
+                Prim::new_box("left arm", [-12.0, 18.0, 0.0], [5.0, 18.0, 6.0], dark),
+                Prim::new_box("right arm", [12.0, 18.0, 0.0], [5.0, 18.0, 6.0], dark),
+            ],
+        }
+    }
+}
+
+/// Load `config/characters/<id>/figure.json` through the mod overlay.
+pub fn load(id: &str) -> Result<Figure, String> {
+    let rel = format!("config/characters/{id}/figure.json");
+    let text = crate::modfs::read_to_string(&rel).map_err(|e| format!("{rel}: {e}"))?;
+    Figure::parse(&text).map_err(|e| format!("{rel}: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_figure_round_trips_and_mirrors() {
+        let f = Figure::starter("Pip", [0.3, 0.5, 0.8]);
+        assert_eq!(Figure::parse(&f.to_json().to_string()).unwrap(), f);
+        let m = f.parts[2].mirrored();
+        assert_eq!(m.pos, [12.0, 18.0, 0.0]);
+        let (lo, hi) = f.bounds();
+        assert!(lo[1] == 0.0 && hi[1] > 40.0, "{lo:?} {hi:?}");
+    }
+
+    #[test]
+    fn a_bad_figure_names_the_part_and_the_problem() {
+        assert!(Figure::parse("{}").unwrap_err().contains("parts"));
+        assert!(Figure::parse(r#"{"parts":[{"shape":"sphere","size":[1,1,1],"pos":[0,0,0],"colour":[1,1,1]}]}"#).unwrap_err().contains("part 1") );
+        assert!(Figure::parse(r#"{"parts":[{"size":[0,1,1],"pos":[0,0,0],"colour":[1,1,1]}]}"#).unwrap_err().contains("size"));
+        assert!(Figure::parse(r#"{"parts":[{"size":[1,1,1],"pos":[0,0,0],"colour":[2,1,1]}]}"#).unwrap_err().contains("colour"));
+        assert!(Figure::parse(r#"{"parts":[{"size":[1,1,1],"pos":[0,0],"colour":[1,1,1]}]}"#).unwrap_err().contains("pos"));
+    }
+}
