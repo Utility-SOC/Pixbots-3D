@@ -29,6 +29,41 @@ pub enum Family {
     Aftermath,
 }
 
+/// Which table is played at each wave: each act (from its first wave) has a list of families, and inside an act the table moves to the next
+/// family every `change_every` waves, so a run sees the shop's tables early and the wider world later (`config/tables/stages.json`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TablePlan {
+    pub change_every: u32,
+    /// (first wave of the act, its families), in wave order.
+    pub acts: Vec<(u32, Vec<Family>)>,
+}
+
+impl TablePlan {
+    /// The built-in plan: the shop's own tables in act one, then a landscape per act, then everything.
+    pub fn standard() -> TablePlan {
+        use Family::*;
+        TablePlan {
+            change_every: 5,
+            acts: vec![
+                (1, vec![Mat, Industrial, Hyper]),
+                (26, vec![Farmland, Forest, Wetland]),
+                (51, vec![Desert, Canyon, Fort]),
+                (76, vec![Gothic, Wizard, Cavern]),
+                (101, vec![City, Megacity, Crash]),
+                (126, vec![Aftermath, Crash, Megacity]),
+                (151, Family::ALL.to_vec()),
+            ],
+        }
+    }
+
+    /// The family at `wave`: the last act that has started, stepping through its list every `change_every` waves (Mat if the plan is empty).
+    pub fn family_at(&self, wave: u32) -> Family {
+        let w = wave.max(1);
+        let Some((first, fams)) = self.acts.iter().filter(|(f, l)| *f <= w && !l.is_empty()).last() else { return Family::Mat };
+        fams[((w - first) / self.change_every.max(1)) as usize % fams.len()]
+    }
+}
+
 impl Family {
     pub const ALL: [Family; 16] = [Family::Mat, Family::Farmland, Family::Industrial, Family::Gothic, Family::Desert, Family::Wetland, Family::Forest, Family::Cavern, Family::Hyper, Family::City, Family::Fort, Family::Canyon, Family::Wizard, Family::Megacity, Family::Crash, Family::Aftermath];
 
@@ -460,6 +495,21 @@ pub fn build_with(family: Family, layout: &MapLayout, seed: u64, nests: usize, b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_table_plan_steps_through_each_act() {
+        let p = TablePlan::standard();
+        assert_eq!(p.family_at(1), Family::Mat);
+        assert_eq!(p.family_at(5), Family::Mat);
+        assert_eq!(p.family_at(6), Family::Industrial);
+        assert_eq!(p.family_at(11), Family::Hyper);
+        assert_eq!(p.family_at(16), Family::Mat, "the list repeats inside the act");
+        assert_eq!(p.family_at(26), Family::Farmland, "a new act starts its own list");
+        assert_eq!(p.family_at(0), Family::Mat);
+        assert_eq!(TablePlan { change_every: 5, acts: vec![] }.family_at(40), Family::Mat);
+        let late: std::collections::BTreeSet<_> = (151..151 + 16 * 5).map(|w| p.family_at(w).id()).collect();
+        assert_eq!(late.len(), 16, "after the story every table comes round");
+    }
 
     #[test]
     fn every_art_id_is_unique_and_the_palettes_only_use_known_ids() {
