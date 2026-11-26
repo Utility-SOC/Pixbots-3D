@@ -294,4 +294,14 @@ n=$(cargo test --release -p pixbots_tools -p pixbots_build motion 2>&1 | grep -o
 m=$(cargo test --release -p pixbots_build enemydesign 2>&1 | grep -oE "[0-9]+ passed" | head -1 | cut -d' ' -f1)
 [ "${n:-0}" -ge 3 ] && [ "${m:-0}" -ge 3 ] && ok "motion ($n) and procedural enemy ($m) tests" || bad "motion/enemydesign tests ($n, $m)"
 
+step "21 mods, tables, figures, terrain, puzzles"
+target/release/pixbots_tools check --mods . | tail -1 | grep -q " 0 problem" && ok "pixbots_tools check --mods passes" || bad "check --mods"
+n=$(cargo test --release -p pixbots_build -- modfs modcheck tables figure terrainfile puzzle kitted 2>&1 | grep -oE "[0-9]+ passed" | awk '{s+=$1} END{print s+0}')
+[ "${n:-0}" -ge 25 ] && ok "mod overlay, tables, figures, terrain files, puzzles and kitted parts tests ($n passed)" || bad "mod/table tests ($n)"
+r=$(timeout 90 target/release/pixbots --puzzle 1 --garage --warmup 12 --shot /tmp/validate_shots/puzzle.ppm --mute 2>&1)
+echo "$r" | grep -q "\[puzzle\] 1 of" && echo "$r" | grep "\[shot\]" | tail -1 | grep -q "err=0" && ok "a routing puzzle opens in the garage" || bad "puzzle screen"
+r=$(timeout 90 target/release/pixbots --terrain-file config/terrain/sample_arena.json --build starter --garage --warmup 10 --shot /tmp/validate_shots/terrain.ppm --mute 2>&1)
+echo "$r" | grep -q "\[terrain\] Sample arena" && ok "a hand-made table loads" || bad "terrain file"
+timeout 60 target/release/pixbots --validate-mods >/dev/null 2>&1 && ok "--validate-mods runs" || bad "--validate-mods"
+
 echo; echo "validate: $fail failed"; exit $fail

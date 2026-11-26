@@ -33,3 +33,16 @@ You went to bed and asked for as much as possible with no playtesting. Everythin
 ## Desktop shortcuts
 - `Pixbots3D-Overnight.desktop`: the Heartwood testbed with `--procedural-enemies --bosses --soft-damage --power-scaling` (bosses every 10th wave).
 - `Pixbots3D-Overnight-Mythic.desktop`: the same plus `--mythic-enemies` (every enemy component Mythic).
+
+## The modtools (see `docs/MODTOOLS.md`)
+Desktop shortcut `Pixbots3D-Modtools.desktop` (or `tools/modtools.sh`). Tabs: Scenes, Characters, Animation, Characters (figures), Kits, Terrain, Cameras, Files, Builds, Mods, Check. Data tables you can edit in Files: enemy roles, characters, kit tiers, waves, weapons, shots, tiles, loot, cameras. Mods overlay `config/` file by file (`mods/<name>/`); `pixbots_tools check --mods` and `pack`.
+
+## More things to try
+| What | Command |
+|---|---|
+| A routing puzzle | `target/release/pixbots --puzzle 3 --garage` |
+| A hand-made table | `target/release/pixbots --terrain-file config/terrain/sample_arena.json` |
+| A character made in the tool, in a scene | `target/release/pixbots --cutscene <scene using "fig:pip">` |
+| Heat on | add `--heat` |
+| Masochism level 2 | add `--masochism 2` (needs level 1 cleared on this maker; `PIXBOTS_MASOCHISM_FORCE=1` skips that) |
+| Today's daily run | the title screen's DAILY RUN, or `--daily` |
