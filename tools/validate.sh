@@ -212,7 +212,7 @@ for st in "" maker build; do PIXBOTS3D_DATA=$ngdata timeout 60 target/release/pi
 # the Heartwood testbed: all Mythic, looped arms (lightning left, nuclear right), four missile racks, big shields; it loads and draws
 if cargo test --release -q -p pixbots_build -- testbed:: 2>&1 | grep -q "test result: ok. 5 passed" && timeout 90 target/release/pixbots --build heartwood_testbed --kit heartwood --wave --warmup 30 --shot /tmp/validate_shots/testbed.ppm 2>&1 | grep "\[shot\]" | tail -1 | grep -q "err=0"; then ok "the Heartwood testbed (all Mythic, looped arms, missiles, shields) builds, behaves and draws"; else bad "heartwood testbed"; fi
 # fire groups: a mount fires only while its group's button is held, groups save, load and show on the HUD
-if cargo test --release -q -p pixbots_sim -- a_mount_fires_only_while_its_fire mounts_left_in_group 2>&1 | grep -q "test result: ok. 2 passed" && cargo test --release -q -p pixbots_build -- a_mounts_fire_group 2>&1 | grep -q "test result: ok. 1 passed"; then ok "fire groups (route, save and load, default hash unchanged)"; else bad "fire groups"; fi
+if cargo test --release -q -p pixbots_sim -- the_trigger_fires_the_active_group mounts_left_in_group 2>&1 | grep -q "test result: ok. 2 passed" && cargo test --release -q -p pixbots_build -- a_mounts_fire_group 2>&1 | grep -q "test result: ok. 1 passed"; then ok "fire groups (route, save and load, default hash unchanged)"; else bad "fire groups"; fi
 # part codes: one part of a bot grafted into another
 pc=$(timeout 30 target/release/pixbots --build mythic --share --seconds 1 --warmup 1 --mute 2>&1 | grep "^\[share\] part Head" | awk '{print $4}')
 r=$(timeout 30 target/release/pixbots --graft "$pc" --seconds 1 --warmup 1 --mute 2>&1)
@@ -310,5 +310,13 @@ m=$(cargo test --release -p pixbots_build -- stages_table wall_ads_soft_reveal 2
 rm -rf /tmp/validate_frank; c=0
 for k in 1 2; do PIXBOTS3D_DATA=/tmp/validate_frank timeout -s KILL 45 target/release/pixbots --build starter --story --garage --seconds 3 --mute 2>&1 | grep -q "the first garage: his welcome plays" && c=$((c+1)); done
 [ "$c" -eq 1 ] && ok "Frank's welcome plays on the first garage of a save, and only once" || bad "Frank's welcome played $c times in two runs"
+step "23 tools: throwaway saves, stamped and timed shots, scenarios, capture pages, the rule checker"
+n=$(cargo test --release -p pixbots_app -- sandbox scenario 2>&1 | grep -oE "[0-9]+ passed" | awk '{s+=$1} END{print s+0}')
+[ "${n:-0}" -ge 4 ] && ok "sandbox and scenario tests ($n passed)" || bad "sandbox/scenario tests ($n)"
+python3 -I tools/contact_sheet.py --self-test >/dev/null && python3 -I tools/check_rules.py --self-test >/dev/null && ok "contact sheet and rule checker self-tests" || bad "tool self-tests"
+before=$(stat -c %Y "$HOME/.local/share/pixbots3d/learned.json" 2>/dev/null || echo none)
+r=$(env -u PIXBOTS3D_DATA tools/capture.sh --out /tmp/validate_capture --scenario "until fighting; shot start; kill; until wave 6; until fighting; shot next" -- --build starter --stage-plan --start-wave 5 2>&1)
+echo "$r" | grep -q "s_01_next.ppm: .*wave 6, fighting, table industrial" && [ -s /tmp/validate_capture/sheet.png ] && ok "a scenario wins wave 5 and photographs wave 6 on the next table" || bad "scenario capture"
+[ "$before" = "$(stat -c %Y "$HOME/.local/share/pixbots3d/learned.json" 2>/dev/null || echo none)" ] && ok "a test run leaves the player's save alone" || bad "a test run wrote to the player's save"
 
 echo; echo "validate: $fail failed"; exit $fail
