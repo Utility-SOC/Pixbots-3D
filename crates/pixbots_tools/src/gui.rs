@@ -20,6 +20,7 @@ pub enum JsonAct {
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
     Events,
+    Tables,
     Scenes,
     Characters,
     Animation,
@@ -100,6 +101,9 @@ pub struct App {
     /// The open scene has changes not yet saved, and the scene a second click will open anyway.
     dirty: bool,
     discard: Option<PathBuf>,
+    /// The Tables & ads tab's two files, read when the tab is first opened.
+    stages_json: Value,
+    beats_json: Value,
 }
 
 const SLOTS: [(BodySlot, &str); 7] = [(BodySlot::Torso, "Torso"), (BodySlot::Head, "Head"), (BodySlot::LeftArm, "Left arm"), (BodySlot::RightArm, "Right arm"), (BodySlot::LeftLeg, "Left leg"), (BodySlot::RightLeg, "Right leg"), (BodySlot::Backpack, "Backpack")];
@@ -170,6 +174,7 @@ impl App {
         if let Ok(t) = std::env::var("PIXBOTS_TOOLS_TAB") {
             self.tab = match t.as_str() {
                 "events" => Tab::Events,
+                "tables" => Tab::Tables,
                 "characters" => Tab::Characters,
                 "animation" => Tab::Animation,
                 "files" => Tab::Files,
@@ -222,7 +227,7 @@ impl App {
     pub fn new(root: PathBuf) -> App {
         let scene_files = list(&root.join("config/cutscenes"), true);
         let chars = list(&root.join("config/characters"), false).iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).collect();
-        App { cam_json: std::fs::read_to_string(root.join("config/tables/cameras.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null), cam_sel: 0, terr_list: pixbots_build::modfs::list("config/terrain").into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")).collect(), terr_path: None, terr: Default::default(), terr_sel: None, terr_art: 0, new_terr: String::new(), fig_ids: { let mut v = Vec::new(); for d in pixbots_build::modfs::list("config/characters") { if d.join("figure.json").exists() { if let Some(n) = d.file_name() { v.push(n.to_string_lossy().to_string()); } } } v }, fig_id: None, fig: None, fig_sel: 0, new_fig: String::new(), kit_id: 0, kit_tier: 0, kit_pots: [String::new(), String::new(), String::new()], preview: None, tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v }, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v }, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), ev_wave: 0, ev_title: String::new(), dirty: false, discard: None, root }
+        App { cam_json: std::fs::read_to_string(root.join("config/tables/cameras.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null), cam_sel: 0, terr_list: pixbots_build::modfs::list("config/terrain").into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")).collect(), terr_path: None, terr: Default::default(), terr_sel: None, terr_art: 0, new_terr: String::new(), fig_ids: { let mut v = Vec::new(); for d in pixbots_build::modfs::list("config/characters") { if d.join("figure.json").exists() { if let Some(n) = d.file_name() { v.push(n.to_string_lossy().to_string()); } } } v }, fig_id: None, fig: None, fig_sel: 0, new_fig: String::new(), kit_id: 0, kit_tier: 0, kit_pots: [String::new(), String::new(), String::new()], preview: None, tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v }, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v }, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), ev_wave: 0, ev_title: String::new(), dirty: false, discard: None, stages_json: Value::Null, beats_json: Value::Null, root }
     }
 
     fn open_scene(&mut self, p: PathBuf) {
@@ -403,6 +408,129 @@ impl App {
         });
         if self.scene != before && self.scene_path.as_ref().is_some_and(|_| !before.is_null()) {
             self.dirty = true;
+        }
+    }
+
+    /// Each table's backdrop and surface, and the wall's scrolling ad text (the user, 2026-11-26). Writes `config/tables/stages.json` (looks) and
+    /// `config/story/beats.json` (wall_ads), both checked by the game's own parsers before they are saved.
+    fn tables_ui(&mut self, ui: &mut egui::Ui) {
+        let read = |root: &PathBuf, rel: &str| std::fs::read_to_string(root.join(rel)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or(Value::Null);
+        if self.stages_json.is_null() {
+            self.stages_json = read(&self.root, "config/tables/stages.json");
+        }
+        if self.beats_json.is_null() {
+            self.beats_json = read(&self.root, "config/story/beats.json");
+        }
+        ui.heading("Tables");
+        ui.label("Each table's room while you play on it, its room when a tournament is held on it, and its surface. Rooms: shop, rails and corner are the shop; skyline is the city; farm is the open fields under a big sky; crypt is the stone hall of pillars; none is the void.");
+        fn pick(ui: &mut egui::Ui, id: String, v: &mut Value, options: &[&str]) {
+            let cur = v.as_str().unwrap_or("(game's choice)").to_string();
+            let mut new = cur.clone();
+            egui::ComboBox::from_id_salt(id).selected_text(&cur).show_ui(ui, |ui| {
+                for o in options {
+                    ui.selectable_value(&mut new, o.to_string(), *o);
+                }
+            });
+            if new != cur {
+                *v = Value::from(new);
+            }
+        }
+        let mut show: Option<(String, String, String)> = None;
+        if let Some(looks) = self.stages_json.get_mut("looks").and_then(|l| l.as_object_mut()) {
+            egui::Grid::new("looks").striped(true).show(ui, |ui| {
+                for h in ["table", "room in play", "room at a tournament", "surface", ""] {
+                    ui.strong(h);
+                }
+                ui.end_row();
+                for (k, l) in looks.iter_mut() {
+                    ui.label(k);
+                    for (field, opts) in [("room", &pixbots_build::tables::ROOMS[..]), ("tournament_room", &pixbots_build::tables::ROOMS[..]), ("surface", &pixbots_build::tables::SURFACES[..])] {
+                        if l.get(field).is_none() {
+                            l[field] = Value::Null;
+                        }
+                        pick(ui, format!("{k}_{field}"), &mut l[field], opts);
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.button("Show in play").clicked() {
+                            show = Some((k.clone(), l["room"].as_str().unwrap_or("shop").to_string(), l["surface"].as_str().unwrap_or("mat").to_string()));
+                        }
+                        if ui.button("Show tournament").clicked() {
+                            show = Some((k.clone(), l["tournament_room"].as_str().unwrap_or("shop").to_string(), l["surface"].as_str().unwrap_or("mat").to_string()));
+                        }
+                    });
+                    ui.end_row();
+                }
+            });
+        } else {
+            ui.label("config/tables/stages.json has no \"looks\" (or does not read).");
+        }
+        if let Some((fam, room, theme)) = show {
+            let exe = self.root.join("target/release/pixbots");
+            match std::process::Command::new(exe).args(["--terrain", &fam, "--room", &room, "--theme", &theme, "--build", "starter", "--wave", "--seconds", "120"]).current_dir(&self.root).spawn() {
+                Ok(_) => self.status = format!("Opening the {fam} table in the {room} room (a two-minute preview on a throwaway save)..."),
+                Err(e) => self.status = format!("Could not start the game: {e}"),
+            }
+        }
+        if ui.button("Save tables").clicked() {
+            self.status = match crate::edit::save_config("config/tables/stages.json", &self.root.join("config/tables/stages.json"), &self.stages_json) {
+                Ok(n) => format!("Saved config/tables/stages.json ({n} bytes; the old file kept as .bak)"),
+                Err(e) => e,
+            };
+        }
+        ui.separator();
+        ui.heading("Wall ads");
+        ui.label("The scrolling LED boards round the table wall: the eight makers' names with these slogans between them. Each set comes in from its wave; the newest sets are shown and older ones roll off. The board font has A-Z, 0-9, space and . , ! - : ' only.");
+        let ok_char = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || " .,!-:'".contains(c);
+        if let Some(ads) = self.beats_json.get_mut("wall_ads").and_then(|w| w.as_object_mut()) {
+            for (key, label, lo, hi) in [("scrolling_from_wave", "boards scroll from wave", 1u64, 999u64), ("channels_shown", "sets shown at once", 1, 8)] {
+                let mut v = ads.get(key).and_then(|x| x.as_u64()).unwrap_or(lo);
+                ui.horizontal(|ui| {
+                    ui.label(label);
+                    if ui.add(egui::DragValue::new(&mut v).range(lo..=hi)).changed() {
+                        ads.insert(key.to_string(), Value::from(v));
+                    }
+                });
+            }
+            let mut remove = None;
+            if let Some(chans) = ads.get_mut("text_channels").and_then(|c| c.as_array_mut()) {
+                for (i, ch) in chans.iter_mut().enumerate() {
+                    ui.horizontal(|ui| {
+                        let mut w = ch.get("from_wave").and_then(|x| x.as_u64()).unwrap_or(1);
+                        ui.label("from wave");
+                        if ui.add(egui::DragValue::new(&mut w).range(1..=999)).changed() {
+                            ch["from_wave"] = Value::from(w);
+                        }
+                        if ui.button("Remove this set").clicked() {
+                            remove = Some(i);
+                        }
+                    });
+                    let mut text = ch.get("lines").and_then(|l| l.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("\n")).unwrap_or_default();
+                    if ui.add(egui::TextEdit::multiline(&mut text).desired_rows(3).desired_width(f32::INFINITY).hint_text("one slogan a line")).changed() {
+                        let lines: Vec<Value> = text.lines().map(|l| Value::from(l.to_uppercase())).filter(|l| !l.as_str().unwrap_or("").trim().is_empty()).collect();
+                        ch["lines"] = Value::Array(lines);
+                    }
+                    let bad: String = text.to_uppercase().chars().filter(|c| *c != '\n' && !ok_char(*c)).collect();
+                    if !bad.is_empty() {
+                        ui.colored_label(egui::Color32::from_rgb(230, 120, 90), format!("the boards cannot draw: {bad}"));
+                    }
+                    ui.separator();
+                }
+                if let Some(i) = remove {
+                    chans.remove(i);
+                }
+                if ui.button("Add a set of slogans").clicked() {
+                    let next = chans.iter().filter_map(|c| c["from_wave"].as_u64()).max().unwrap_or(0) + 10;
+                    chans.push(serde_json::json!({"from_wave": next, "lines": ["A NEW SLOGAN"]}));
+                }
+            }
+        } else {
+            ui.label("config/story/beats.json has no \"wall_ads\" (or does not read).");
+        }
+        if ui.button("Save ads").clicked() {
+            self.status = match crate::edit::save_config("config/story/beats.json", &self.root.join("config/story/beats.json"), &self.beats_json) {
+                Ok(n) => format!("Saved config/story/beats.json ({n} bytes; the old file kept as .bak)"),
+                Err(e) => e,
+            };
         }
     }
 
@@ -1436,6 +1564,7 @@ impl eframe::App for App {
         egui::Panel::top("tabs").show_inside(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut self.tab, Tab::Events, "Events");
+                ui.selectable_value(&mut self.tab, Tab::Tables, "Tables & ads");
                 ui.selectable_value(&mut self.tab, Tab::Scenes, "Scenes");
                 ui.selectable_value(&mut self.tab, Tab::Characters, "Characters");
                 ui.selectable_value(&mut self.tab, Tab::Animation, "Animation");
@@ -1453,6 +1582,7 @@ impl eframe::App for App {
         });
         match self.tab {
             Tab::Events => egui::CentralPanel::default().show_inside(ui, |ui| self.events_ui(ui)).inner,
+            Tab::Tables => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("tables_page").auto_shrink([false; 2]).show(ui, |ui| self.tables_ui(ui)).inner).inner,
             Tab::Scenes => self.scenes_ui(ui),
             Tab::Characters => self.characters_ui(ui),
             Tab::Animation => egui::CentralPanel::default().show_inside(ui, |ui| self.animation_ui(ui)).inner,

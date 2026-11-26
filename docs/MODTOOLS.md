@@ -52,3 +52,8 @@ The other tile effects (shields, drones, cloak and the rest are small functions 
 - **Generated scenes** (`story_*`, `rep_*`) can be edited here: saving marks the file as edited, and `tools/story_scenes.py` / `tools/rep_scenes.py` leave it alone from then on.
 - **Cameras**: a `shot` step cuts instantly; add `"glide": SECONDS` for a camera move.
 - **Every character is a figure file**: `config/characters/<id>/figure.json` for Frank, the cast and the reps (made by `pixbots --export-cast`; `--force` rewrites them from the code). While a file exists the game draws that character from it; delete it to go back to the code's drawing. Parts may tilt (`roll`) and glow (colours up to 4).
+
+## Tables & ads (2026-11-26)
+- **Tables:** each table's room in play, its room at a tournament and its surface (`config/tables/stages.json`, `looks`). Rooms: shop, rails, corner (the shop), skyline (the city), farm (open fields under a big sky), crypt (the stone hall of pillars), none. **Show in play** and **Show tournament** open a two-minute preview on a throwaway save.
+- **Wall ads:** the scrolling boards' slogans (`config/story/beats.json`, `wall_ads`): the wave the boards start, how many sets show at once, and each set's wave and lines (one a line, upper case; the tab warns about letters the board cannot draw).
+
