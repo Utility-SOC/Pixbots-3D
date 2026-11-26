@@ -6,6 +6,7 @@ pub mod doctrine;
 pub mod model;
 pub mod plan;
 pub mod pool;
+pub mod profile;
 pub mod telemetry;
 
 pub use director::{style_name, Director, TemplateInfo, WaveContext, WaveReview};
@@ -13,4 +14,5 @@ pub use doctrine::Doctrine;
 pub use model::PlayerModel;
 pub use plan::{SquadPlan, Tactic, WavePlan, TACTICS};
 pub use pool::{Entry, Evidence, Pool};
+pub use profile::{Lesson, PlayerProfile, Tweak, WaveHabits};
 pub use telemetry::{EnemyRecord, WaveTelemetry, STYLE_KEYS};
