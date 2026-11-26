@@ -25,6 +25,7 @@ enum Tab {
     Figures,
     Kits,
     Terrain,
+    Cameras,
     Files,
     Builds,
     Mods,
@@ -58,6 +59,9 @@ pub struct App {
     fig: Option<pixbots_build::figure::Figure>,
     fig_sel: usize,
     new_fig: String,
+    // cameras
+    cam_json: Value,
+    cam_sel: usize,
     // terrain (the table layout editor)
     terr_list: Vec<PathBuf>,
     terr_path: Option<PathBuf>,
@@ -164,6 +168,7 @@ impl App {
                 "figures" => Tab::Figures,
                 "kits" => Tab::Kits,
                 "terrain" => Tab::Terrain,
+                "cameras" => Tab::Cameras,
                 "builds" => Tab::Builds,
                 "mods" => Tab::Mods,
                 "check" => Tab::Check,
@@ -209,7 +214,7 @@ impl App {
     pub fn new(root: PathBuf) -> App {
         let scene_files = list(&root.join("config/cutscenes"), true);
         let chars = list(&root.join("config/characters"), false).iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).collect();
-        App { terr_list: pixbots_build::modfs::list("config/terrain").into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")).collect(), terr_path: None, terr: Default::default(), terr_sel: None, terr_art: 0, new_terr: String::new(), fig_ids: { let mut v = Vec::new(); for d in pixbots_build::modfs::list("config/characters") { if d.join("figure.json").exists() { if let Some(n) = d.file_name() { v.push(n.to_string_lossy().to_string()); } } } v }, fig_id: None, fig: None, fig_sel: 0, new_fig: String::new(), kit_id: 0, kit_tier: 0, kit_pots: [String::new(), String::new(), String::new()], preview: None, tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v }, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v }, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), root }
+        App { cam_json: std::fs::read_to_string(root.join("config/tables/cameras.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null), cam_sel: 0, terr_list: pixbots_build::modfs::list("config/terrain").into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")).collect(), terr_path: None, terr: Default::default(), terr_sel: None, terr_art: 0, new_terr: String::new(), fig_ids: { let mut v = Vec::new(); for d in pixbots_build::modfs::list("config/characters") { if d.join("figure.json").exists() { if let Some(n) = d.file_name() { v.push(n.to_string_lossy().to_string()); } } } v }, fig_id: None, fig: None, fig_sel: 0, new_fig: String::new(), kit_id: 0, kit_tier: 0, kit_pots: [String::new(), String::new(), String::new()], preview: None, tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v }, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v }, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), root }
     }
 
     fn open_scene(&mut self, p: PathBuf) {
@@ -1158,6 +1163,93 @@ impl App {
         });
     }
 
+    fn cameras_ui(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Cutscene cameras");
+        ui.label("A scene step {\"cmd\": \"shot\", \"name\": ...} cuts to one of these. Move the eye and the target, change the lens, and look at it in the game.");
+        let ctx = ui.ctx().clone();
+        let names: Vec<String> = self.cam_json.get("shots").and_then(|s| s.as_array()).map(|a| a.iter().filter_map(|s| s.get("name").and_then(|n| n.as_str()).map(String::from)).collect()).unwrap_or_default();
+        ui.horizontal(|ui| {
+            for (i, n) in names.iter().enumerate() {
+                if ui.selectable_label(self.cam_sel == i, n).clicked() {
+                    self.cam_sel = i;
+                }
+            }
+            if ui.button("+ shot").clicked() {
+                if let Some(a) = self.cam_json.get_mut("shots").and_then(|s| s.as_array_mut()) {
+                    let n = a.len() + 1;
+                    a.push(serde_json::json!({"name": format!("shot{n}"), "eye": [-8, 40, 74], "target": [-16, 37, -40], "fov": 36, "push_in": true}));
+                    self.cam_sel = a.len() - 1;
+                }
+            }
+        });
+        let sel = self.cam_sel;
+        let mut render = None;
+        if let Some(shot) = self.cam_json.get_mut("shots").and_then(|s| s.as_array_mut()).and_then(|a| a.get_mut(sel)) {
+            let mut name = shot["name"].as_str().unwrap_or("").to_string();
+            let mut fov = shot["fov"].as_f64().unwrap_or(36.0);
+            let mut push = shot["push_in"].as_bool().unwrap_or(true);
+            let mut eye = [0.0f64; 3];
+            let mut tgt = [0.0f64; 3];
+            for k in 0..3 {
+                eye[k] = shot["eye"][k].as_f64().unwrap_or(0.0);
+                tgt[k] = shot["target"][k].as_f64().unwrap_or(0.0);
+            }
+            ui.horizontal(|ui| {
+                ui.label("name");
+                ui.text_edit_singleline(&mut name);
+            });
+            ui.horizontal(|ui| {
+                ui.label("eye");
+                for v in eye.iter_mut() {
+                    ui.add(egui::DragValue::new(v).speed(0.5));
+                }
+                ui.label("target");
+                for v in tgt.iter_mut() {
+                    ui.add(egui::DragValue::new(v).speed(0.5));
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.add(egui::Slider::new(&mut fov, 5.0..=120.0).text("field of view"));
+                ui.checkbox(&mut push, "slow push-in");
+            });
+            shot["name"] = Value::from(name.clone());
+            shot["fov"] = Value::from(fov);
+            shot["push_in"] = Value::from(push);
+            shot["eye"] = serde_json::json!(eye);
+            shot["target"] = serde_json::json!(tgt);
+            if ui.button("Render in the game").clicked() {
+                render = Some(name);
+            }
+        }
+        if ui.button("Save cameras").clicked() {
+            let p = self.root.join("config/tables/cameras.json");
+            self.status = match edit::save_config("config/tables/cameras.json", &p, &self.cam_json) {
+                Ok(_) => format!("Saved {}", p.display()),
+                Err(e) => e,
+            };
+        }
+        if let Some(name) = render {
+            // the game reads the table from disk: save first, then show a scene that cuts to the shot
+            let p = self.root.join("config/tables/cameras.json");
+            match edit::save_config("config/tables/cameras.json", &p, &self.cam_json) {
+                Err(e) => self.status = e,
+                Ok(_) => {
+                    let scene = serde_json::json!({"background": {"scene": "shop"}, "actors": {"frank": {"scale": 5}}, "steps": [{"cmd": "shot", "name": name}, {"cmd": "enter", "actor": "frank", "from": [0.3, 0.62], "to": [0.3, 0.62], "duration": 0.1}, {"cmd": "wait", "duration": 3}]});
+                    let sp = std::env::temp_dir().join(format!("pixbots_tools_cam_{}.json", std::process::id()));
+                    let _ = std::fs::write(&sp, scene.to_string());
+                    let args = vec!["--cutscene".to_string(), sp.to_string_lossy().to_string(), "--cutscene-at".into(), "0.5".into()];
+                    match self.render_game(&ctx, &args, None) {
+                        Ok(t) => self.preview = Some(t),
+                        Err(e) => self.status = e,
+                    }
+                }
+            }
+        }
+        if let Some(t) = &self.preview {
+            ui.add(egui::Image::new(t).max_width(640.0));
+        }
+    }
+
     fn kits_ui(&mut self, ui: &mut egui::Ui) {
         let makers = ["farsight", "aegis", "shadow", "velocity", "keeneye", "prime", "gridwork", "heartwood"];
         ui.heading("Kit designer");
@@ -1218,6 +1310,7 @@ impl eframe::App for App {
                 ui.selectable_value(&mut self.tab, Tab::Figures, "Characters (figures)");
                 ui.selectable_value(&mut self.tab, Tab::Kits, "Kits");
                 ui.selectable_value(&mut self.tab, Tab::Terrain, "Terrain");
+                ui.selectable_value(&mut self.tab, Tab::Cameras, "Cameras");
                 ui.selectable_value(&mut self.tab, Tab::Files, "Files");
                 ui.selectable_value(&mut self.tab, Tab::Builds, "Builds");
                 ui.selectable_value(&mut self.tab, Tab::Mods, "Mods");
@@ -1233,6 +1326,7 @@ impl eframe::App for App {
             Tab::Figures => self.figures_ui(ui),
             Tab::Kits => egui::CentralPanel::default().show_inside(ui, |ui| self.kits_ui(ui)).inner,
             Tab::Terrain => self.terrain_ui(ui),
+            Tab::Cameras => egui::CentralPanel::default().show_inside(ui, |ui| self.cameras_ui(ui)).inner,
             Tab::Files => self.files_ui(ui),
             Tab::Builds => self.builds_ui(ui),
             Tab::Mods => egui::CentralPanel::default().show_inside(ui, |ui| self.mods_ui(ui)).inner,

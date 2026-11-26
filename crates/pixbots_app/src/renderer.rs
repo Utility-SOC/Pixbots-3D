@@ -1028,14 +1028,10 @@ impl Renderer {
 
     /// Where the camera wants to be for a named shot: (eye, target, vertical field of view in degrees). Slow push-in and sway on top.
     fn shot_camera(name: &str, elapsed: f32) -> (Vec3, Vec3, f32) {
-        let (mut eye, target, fov) = match name {
-            "wide" => (Vec3::new(0.0, 52.0, 150.0), Vec3::new(0.0, 38.0, -30.0), 44.0),
-            "close" => (Vec3::new(-24.0, 41.0, 46.0), Vec3::new(-30.0, 39.0, -48.0), 30.0),
-            "low" => (Vec3::new(-10.0, 10.0, 86.0), Vec3::new(-24.0, 40.0, -40.0), 46.0),
-            "window" => (Vec3::new(-186.0, 78.0, 20.0), Vec3::new(-186.0, 78.0, -89.0), 34.0), // the shop window (story: the quiet channel)
-            _ => (Vec3::new(-8.0, 40.0, 74.0), Vec3::new(-16.0, 37.0, -40.0), 36.0), // "two"
-        };
-        if name != "window" {
+        // the shots are `config/tables/cameras.json`
+        let c = pixbots_build::tables::camera(name);
+        let (mut eye, target, fov) = (Vec3::from(c.eye), Vec3::from(c.target), c.fov);
+        if c.push_in {
             eye.z -= 10.0 * (1.0 - (-elapsed / 25.0).exp()); // a slow push-in across the scene
             eye.x += 2.0 * (elapsed * 0.5).sin();
         }

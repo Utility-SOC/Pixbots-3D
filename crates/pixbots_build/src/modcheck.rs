@@ -32,6 +32,7 @@ pub fn check_file(rel: &str, text: &str) -> Option<String> {
         ["config", "characters", _, "clips", _] => crate::motion::Clip::parse(text).map(|_| ()),
         ["config", "story", "beats.json"] => crate::story::parse(text).map(|_| ()),
         ["config", "tables", "enemy_roles.json"] => crate::tables::check_roles(text).map(|_| ()),
+        ["config", "tables", "cameras.json"] => crate::tables::check_cameras(text),
         ["config", "tables", "shots.json"] => crate::tables::check_shots(text),
         ["config", "tables", "weapons.json"] => crate::tables::check_weapons(text),
         ["config", "tables", "waves.json"] => crate::tables::check_waves(text),
