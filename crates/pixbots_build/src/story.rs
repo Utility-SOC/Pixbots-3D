@@ -49,6 +49,9 @@ pub struct Act {
     pub haze: f32,
 }
 
+/// The eight makers' names as the wall's ad boards show them.
+pub const MAKER_BOARDS: [&str; 8] = ["FARSIGHT OPTICS", "AEGIS DYNAMICS", "SHADOW SYSTEMS", "VELOCITY WORKS", "KEENEYE SENSING", "PRIME CIRCUITS", "GRIDWORK DISTRIBUTION", "HEARTWOOD BIOLOGICS"];
+
 #[derive(Clone, Debug)]
 pub struct StoryData {
     pub acts: Vec<Act>,
@@ -57,6 +60,8 @@ pub struct StoryData {
     /// Scrolling ad boards on the table wall: from this wave, plus the text channels that open at later waves.
     pub scrolling_from: Option<u32>,
     pub ad_channels: Vec<(u32, Vec<String>)>,
+    /// How many of the newest channels' slogans are on the boards at once (`wall_ads.channels_shown`, default 2).
+    pub ad_channels_shown: usize,
 }
 
 fn f3(v: &Value) -> [f32; 3] {
@@ -107,12 +112,14 @@ pub fn parse(json: &str) -> Result<StoryData, String> {
     beats.sort_by_key(|b| b.wave);
     let slips = v.pointer("/frank_slips/lines").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default();
     let scrolling_from = v.pointer("/wall_ads/scrolling_from_wave").and_then(|x| x.as_u64()).map(|n| n as u32);
-    let ad_channels = v
+    let mut ad_channels: Vec<(u32, Vec<String>)> = v
         .pointer("/wall_ads/text_channels")
         .and_then(|a| a.as_array())
         .map(|a| a.iter().filter_map(|c| Some((c.get("from_wave")?.as_u64()? as u32, c.get("lines")?.as_array()?.iter().filter_map(|l| l.as_str().map(str::to_string)).collect()))).collect())
         .unwrap_or_default();
-    Ok(StoryData { acts, beats, slips, scrolling_from, ad_channels })
+    ad_channels.sort_by_key(|c| c.0);
+    let ad_channels_shown = v.pointer("/wall_ads/channels_shown").and_then(|x| x.as_u64()).map_or(2, |n| n.max(1) as usize);
+    Ok(StoryData { acts, beats, slips, scrolling_from, ad_channels, ad_channels_shown })
 }
 
 impl StoryData {
@@ -120,17 +127,23 @@ impl StoryData {
         self.beats.iter().find(|b| b.wave == wave)
     }
 
-    /// The text that scrolls on the table wall's ad boards at a wave: the eight makers' names (always in the mix), then the league notices of
-    /// every channel opened so far. None before the boards start scrolling.
+    /// The text that scrolls on the table wall's ad boards at a wave (None before `scrolling_from_wave`): the eight makers' names with the
+    /// slogans of the newest `channels_shown` channels between them, like a stadium's boards. The slogans are the soft reveal, so a new act's
+    /// lines come in and the oldest roll off (which also keeps the tape, and its vertex count, bounded).
     pub fn ticker_lines(&self, wave: u32) -> Option<Vec<String>> {
         let from = self.scrolling_from?;
         if wave < from {
             return None;
         }
-        let mut out: Vec<String> = ["FARSIGHT OPTICS", "AEGIS DYNAMICS", "SHADOW SYSTEMS", "VELOCITY WORKS", "KEENEYE SENSING", "PRIME CIRCUITS", "GRIDWORK DISTRIBUTION", "HEARTWOOD BIOLOGICS"].iter().map(|s| s.to_string()).collect();
-        for (w, lines) in &self.ad_channels {
-            if *w <= wave {
-                out.extend(lines.iter().cloned());
+        let open: Vec<&(u32, Vec<String>)> = self.ad_channels.iter().filter(|(w, _)| *w <= wave).collect();
+        let slogans: Vec<&String> = open[open.len().saturating_sub(self.ad_channels_shown)..].iter().flat_map(|(_, l)| l.iter()).collect();
+        let mut out = Vec::new();
+        for i in 0..MAKER_BOARDS.len().max(slogans.len()) {
+            if let Some(m) = MAKER_BOARDS.get(i) {
+                out.push(m.to_string());
+            }
+            if let Some(l) = slogans.get(i) {
+                out.push(l.to_string());
             }
         }
         Some(out)
@@ -503,15 +516,26 @@ mod tests {
     }
 
     #[test]
-    fn the_wall_ads_start_scrolling_at_wave_100_and_pick_up_league_notices_later() {
+    fn the_wall_ads_soft_reveal_the_world_a_little_more_each_act() {
         let d = real();
-        assert!(d.ticker_lines(99).is_none());
-        let a = d.ticker_lines(100).unwrap();
-        assert!(a.len() >= 10 && a.iter().any(|l| l.contains("STAY INSIDE")));
-        let b = d.ticker_lines(126).unwrap();
-        assert!(b.len() > a.len() && b.iter().any(|l| l.contains("ALWAYS LISTENING")));
-        for l in &b {
-            assert!(l.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || " .,!-:'".contains(c)), "the board font has no glyph for {l:?}");
+        let at = |w: u32| d.ticker_lines(w).expect("the boards scroll from the first wave");
+        let has = |w: u32, t: &str| at(w).iter().any(|l| l.contains(t));
+        // the makers are always there, with cheerful slogans between them
+        for w in [1, 50, 150] {
+            assert!(MAKER_BOARDS.iter().all(|m| at(w).iter().any(|l| l == m)), "wave {w}: every maker's board");
+        }
+        assert!(has(1, "FEEL GOOD") && !has(1, "SUN"), "wave 1 is only cheerful");
+        assert!(has(10, "ISN'T A SUN TODAY"), "the first odd note comes late in act one");
+        assert!(has(26, "TODAY'S AIR") && has(51, "CLOSED FOR MAINTENANCE") && has(76, "WATCHING YOU PLAY"));
+        assert!(has(100, "STAY INSIDE") && has(126, "ALWAYS LISTENING") && has(140, "SKY IS SPONSORED"));
+        assert!(!has(100, "FEEL GOOD"), "older slogans roll off as the newer ones come in");
+        assert!(at(2)[0] == MAKER_BOARDS[0] && at(2)[1] == "FEEL GOOD!", "a maker, then a slogan, like a stadium's boards");
+        for w in 1..=200 {
+            let lines = at(w);
+            assert!(lines.len() <= MAKER_BOARDS.len() * 2 + 2, "wave {w}: the tape stays short ({} lines)", lines.len());
+            for l in &lines {
+                assert!(l.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || " .,!-:'".contains(c)), "the board font has no glyph for {l:?}");
+            }
         }
     }
 

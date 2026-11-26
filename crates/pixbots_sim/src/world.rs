@@ -624,6 +624,13 @@ pub struct World {
     esys: Vec<EnemySys>,
     /// Enemy Cloak Generators, per bot: (has one, cloaked, ticks since it last fired or was hit).
     ecloak: Vec<[u32; 3]>,
+    /// The table changes with the waves (the game; None in benches and tests): see `set_table_plan`.
+    table_plan: Option<crate::recipes::TablePlan>,
+    /// A table played whatever the plan says (a tournament's specialist table).
+    table_override: Option<crate::recipes::Family>,
+    /// The family on the table now, and the nests its recipes get.
+    table_family: crate::recipes::Family,
+    table_nests: usize,
     /// The flock's standing order and the last tick's key.
     drone_order: crate::drone::Order,
     /// The house rule the next wave will have (peeked from the seeded stream without using it up), for the telegraph.
@@ -702,7 +709,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![[0; 3]; players], esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![[0; 3]; players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -833,6 +840,7 @@ impl World {
         if advance {
             self.director.wave += 1;
         }
+        self.apply_table();
         self.director.phase = Phase::Fighting;
         self.cat = None;
         if self.director.wave <= 1 {
@@ -844,7 +852,7 @@ impl World {
         self.refill_shield();
         self.status.clear();
         self.dot.clear();
-        self.extraction = if self.extraction_enabled && !self.continuous && crate::extraction::is_extraction_wave(self.director.wave) { Some(crate::extraction::Extraction::new().with_countdown(self.extraction_countdown)) } else { None };
+        self.extraction = if self.extraction_enabled && !self.match_mode && crate::extraction::is_extraction_wave(self.director.wave) { Some(crate::extraction::Extraction::new().with_countdown(self.extraction_countdown)) } else { None };
         if self.director.wave <= 1 {
             self.zone_state.buffs.clear(); // a new run starts without the last one's buffs
         }
@@ -2032,6 +2040,55 @@ impl World {
         self.rebuild_terrain_boxes();
     }
 
+    /// Let the table change with the waves (the game turns this on; benches and tests leave it off, so their hashes do not move). `current`
+    /// is the family already on the table (from `--terrain` or the default), `nests` as for `--nests`. Takes effect at the next wave start.
+    pub fn set_table_plan(&mut self, plan: Option<crate::recipes::TablePlan>, current: crate::recipes::Family, nests: usize) {
+        self.table_plan = plan;
+        self.table_family = current;
+        self.table_nests = nests;
+    }
+
+    /// Play on `family` whatever the plan says (a tournament's specialist table), or go back to the plan with `None`; applied at once.
+    pub fn set_table_override(&mut self, family: Option<crate::recipes::Family>) {
+        self.table_override = family;
+        self.apply_table();
+    }
+
+    /// The family on the table now.
+    pub fn table_family(&self) -> crate::recipes::Family {
+        self.table_family
+    }
+
+    /// Lay the table the override or the plan asks for, if it is not the one down already, and move anyone standing where a new piece is.
+    fn apply_table(&mut self) {
+        let want = match (self.table_override, &self.table_plan) {
+            (Some(f), _) => f,
+            (None, Some(p)) => p.family_at(self.director.wave),
+            (None, None) => return,
+        };
+        if want == self.table_family {
+            return;
+        }
+        let seed = self.rng.stream("table").next_u64();
+        let pieces = crate::recipes::build_with(want, &self.layout, seed, self.table_nests, &self.terrain_budget);
+        self.set_terrain(pieces);
+        self.table_family = want;
+        let nav = &self.nav;
+        for m in self.mechs.iter_mut().filter(|m| !m.dead) {
+            if let Some(o) = nav.nearest_open(m.pos[0], m.pos[2], 60) {
+                (m.pos[0], m.pos[2]) = (o[0], o[1]);
+            }
+        }
+        for d in self.drones.iter_mut() {
+            if let Some(o) = nav.nearest_open(d.pos[0], d.pos[2], 60) {
+                (d.pos[0], d.pos[2]) = (o[0], o[1]);
+            }
+        }
+        if let Some(o) = nav.nearest_open(self.spawn[0], self.spawn[2], 60) {
+            (self.spawn[0], self.spawn[2]) = (o[0], o[1]);
+        }
+    }
+
     pub fn terrain(&self) -> &Terrain {
         &self.terrain
     }
@@ -2371,23 +2428,7 @@ impl World {
                     self.tel_ready = true;
                 } else if self.mechs.len() > 1 && self.enemies_left() == 0 && self.cat.map_or(true, |c| c.toy == 0) {
                     // (the wave is not over while Major Tom is still playing with his kill)
-                    self.director.score = award_wave(self.director.score, self.director.wave);
-                    self.director.phase = Phase::Cleared;
-                    self.tel.ticks = self.tick - self.tel_start;
-                    self.tel_ready = true;
-                    if self.continuous {
-                        self.garage_hold = false;
-                        self.wave_gap_ticks = (WAVE_GAP_SECONDS * TICK_HZ as f32) as u32;
-                        let wave = self.director.wave;
-                        if self.exit_marker.is_some() && wave >= self.exit_expires {
-                            self.exit_marker = None; // the offer lasted until this wave was cleared
-                        }
-                        if wave % GARAGE_EVERY == 0 {
-                            let from = [self.mechs[0].pos[0], self.mechs[0].pos[2]];
-                            self.exit_marker = Some(crate::extraction::pick_marker(&self.layout, self.rng.stream("extract"), from));
-                            self.exit_expires = wave + 1;
-                        }
-                    }
+                    self.wave_cleared();
                 }
             }
         }
@@ -3400,12 +3441,31 @@ impl World {
         self.extraction = Some(e);
         if done {
             // the wave ends with the enemies still standing: the way out was the objective
-            self.director.score = award_wave(self.director.score, self.director.wave);
-            self.director.phase = Phase::Cleared;
             self.extraction = None;
-            self.tel.ticks = self.tick - self.tel_start;
-            self.tel_ready = true;
             self.stand_down_enemies();
+            self.wave_cleared();
+        }
+    }
+
+    /// A wave won (every enemy down, or the extraction marker reached): score it, end the telemetry, and with continuous waves start the
+    /// breather and offer the garage exit every `GARAGE_EVERY` waves. Every way of winning a wave comes through here.
+    fn wave_cleared(&mut self) {
+        self.director.score = award_wave(self.director.score, self.director.wave);
+        self.director.phase = Phase::Cleared;
+        self.tel.ticks = self.tick - self.tel_start;
+        self.tel_ready = true;
+        if self.continuous {
+            self.garage_hold = false;
+            self.wave_gap_ticks = (WAVE_GAP_SECONDS * TICK_HZ as f32) as u32;
+            let wave = self.director.wave;
+            if self.exit_marker.is_some() && wave >= self.exit_expires {
+                self.exit_marker = None; // the offer lasted until this wave was cleared
+            }
+            if wave % GARAGE_EVERY == 0 {
+                let from = [self.mechs[0].pos[0], self.mechs[0].pos[2]];
+                self.exit_marker = Some(crate::extraction::pick_marker(&self.layout, self.rng.stream("extract"), from));
+                self.exit_expires = wave + 1;
+            }
         }
     }
 
@@ -3893,7 +3953,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.continuous && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), in_match: self.match_mode && self.match_result.is_none(), match_won: self.match_result, jammed: (self.jam_on_player() * 100.0) as u8, heat: { let mut a = [0u8; 8]; for (k, l) in self.heat_level.iter().take(8).enumerate() { a[k] = (l * 100.0).min(255.0) as u8; } a }, venting: self.heat_vent.iter().enumerate().fold(0u8, |m, (i, v)| if *v > 0 && i < 8 { m | (1 << i) } else { m }), boss_tell: self.bosses.iter().find_map(|(_, st)| st.tell()).map(|(m, p)| (m as u8, (p * 100.0) as u8)), boss_alive: self.mechs.iter().any(|m| m.team == 1 && !m.dead && self.director.templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.match_mode && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), in_match: self.match_mode && self.match_result.is_none(), match_won: self.match_result, jammed: (self.jam_on_player() * 100.0) as u8, heat: { let mut a = [0u8; 8]; for (k, l) in self.heat_level.iter().take(8).enumerate() { a[k] = (l * 100.0).min(255.0) as u8; } a }, venting: self.heat_vent.iter().enumerate().fold(0u8, |m, (i, v)| if *v > 0 && i < 8 { m | (1 << i) } else { m }), boss_tell: self.bosses.iter().find_map(|(_, st)| st.tell()).map(|(m, p)| (m as u8, (p * 100.0) as u8)), boss_alive: self.mechs.iter().any(|m| m.team == 1 && !m.dead && self.director.templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -4702,15 +4762,63 @@ mod tests {
     }
 
     #[test]
-    fn continuous_waves_turn_extraction_waves_off_and_leave_the_default_hash_alone() {
+    fn an_extraction_wave_in_continuous_play_ends_at_the_marker_and_starts_the_breather() {
         let mut a = game_world();
         a.set_extraction_enabled(true);
         a.set_continuous(true);
+        a.set_extraction_countdown(0.1);
         a.set_start_wave(3);
         let mut seq = 0;
         press_confirm(&mut a, &mut seq);
-        assert!(a.snapshot().extraction.is_none(), "wave 3 would be an extraction wave, but not with continuous waves");
-        assert!(!a.snapshot().game.next_extraction);
+        assert!(a.snapshot().extraction.is_some(), "wave 3 is an extraction wave, with continuous waves too");
+        pass(&mut a, &mut seq, 12);
+        let m = a.snapshot().extraction.and_then(|e| e.marker).expect("the marker is up");
+        a.mechs[0].pos = [m[0], 0.0, m[1]];
+        pass(&mut a, &mut seq, 2);
+        let g = a.snapshot().game;
+        assert_eq!(g.phase, Phase::Cleared, "reaching the marker wins the wave");
+        assert!(g.auto_next.is_some(), "and the breather counts down to the next wave, as after a kill");
+        assert_eq!(a.enemies_left(), 0, "the enemies left standing are stood down");
+    }
+
+    #[test]
+    fn the_table_changes_with_the_plan_at_a_wave_start_and_nobody_is_left_inside_a_piece() {
+        use crate::recipes::{Family, TablePlan};
+        let mut w = game_world();
+        w.set_table_plan(Some(TablePlan { change_every: 1, acts: vec![(1, vec![Family::Mat]), (2, vec![Family::Megacity])] }), Family::Mat, 0);
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        assert_eq!(w.table_family(), Family::Mat, "wave 1 keeps the table it started on");
+        let gen = w.terrain().generation;
+        clear_wave(&mut w, &mut seq);
+        press_confirm(&mut w, &mut seq);
+        assert_eq!(w.snapshot().game.wave, 2);
+        assert_eq!(w.table_family(), Family::Megacity);
+        assert!(w.terrain().generation > gen && w.terrain().pieces.iter().any(|p| p.class.solid()), "a new table with buildings on it");
+        for m in w.mechs.iter().filter(|m| !m.dead) {
+            let (gx, gz) = w.nav.cell_of(m.pos[0], m.pos[2]);
+            assert!(!w.nav.is_solid(gx, gz), "a bot at {:?} is inside a piece", m.pos);
+        }
+        // an override (a tournament table) applies at once and gives way to the plan when cleared
+        w.set_table_override(Some(Family::Gothic));
+        assert_eq!(w.table_family(), Family::Gothic);
+        w.set_table_override(None);
+        assert_eq!(w.table_family(), Family::Megacity);
+        // the same seed and inputs lay the same tables
+        let mut a = game_world();
+        let mut b = game_world();
+        for x in [&mut a, &mut b] {
+            x.set_table_plan(Some(TablePlan::standard()), Family::Mat, 0);
+            x.set_start_wave(6);
+            let mut seq = 0;
+            press_confirm(x, &mut seq);
+        }
+        assert_eq!(a.table_family(), Family::Industrial);
+        assert_eq!(a.state_hash(), b.state_hash());
+    }
+
+    #[test]
+    fn switching_continuous_waves_off_again_leaves_the_default_hash_alone() {
         // switching it off again is as if it never was
         let mut x = game_world();
         let mut y = game_world();
