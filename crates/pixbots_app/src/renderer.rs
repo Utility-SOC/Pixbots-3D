@@ -1672,15 +1672,30 @@ impl Renderer {
                     self.draw_box(gl, Mat4::from_translation(Vec3::new(pk.pos[0], beam * 0.5, pk.pos[2])) * Mat4::from_scale(Vec3::new(0.5, beam, 0.5)), [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8], 3);
                 }
             }
-            // Blasts: an expanding shell (three crossed cubes read as a sphere) fading from white through orange to dark.
+            // Blasts: a fireball (three crossed cubes read as a sphere) fading from white through orange to dark, and for a blast wider than
+            // the fireball may be drawn, a shockwave ring on the ground at its true reach (`blast_look`). A solid shell hundreds of metres wide
+            // used to swallow the camera and fill the screen with one orange face (a nuke bursting near the player, 2026-11-26).
             for b in fx.blasts.iter().filter(|b| near(b.pos)) {
                 let t = (b.age / b.life).clamp(0.0, 1.0);
                 let e = 1.0 - (1.0 - t) * (1.0 - t);
                 let r = b.radius * (0.15 + 0.85 * e);
                 let col = if t < 0.25 { [1.0, 0.95, 0.8] } else { let u = (t - 0.25) / 0.75; [1.0 - 0.7 * u, 0.55 - 0.45 * u, 0.15 - 0.1 * u] };
-                for (k, ang) in [0.0f32, 0.6, 1.2].iter().enumerate() {
-                    let rot = Mat4::from_rotation_y(*ang) * Mat4::from_rotation_x(*ang * 0.8) * Mat4::from_rotation_z(k as f32 * 0.5);
-                    self.draw_box(gl, Mat4::from_translation(Vec3::from(b.pos)) * rot * Mat4::from_scale(Vec3::splat(r * 1.15)), col, 3);
+                let cam = eye.distance(Vec3::from(b.pos));
+                let (core, ring) = blast_look(r, cam);
+                if let Some(c) = core {
+                    for (k, ang) in [0.0f32, 0.6, 1.2].iter().enumerate() {
+                        let rot = Mat4::from_rotation_y(*ang) * Mat4::from_rotation_x(*ang * 0.8) * Mat4::from_rotation_z(k as f32 * 0.5);
+                        self.draw_box(gl, Mat4::from_translation(Vec3::from(b.pos)) * rot * Mat4::from_scale(Vec3::splat(c * 1.15)), col, 3);
+                    }
+                }
+                if let Some(rr) = ring {
+                    let n = 40;
+                    let seg = rr * std::f32::consts::TAU / n as f32;
+                    for k in 0..n {
+                        let a = k as f32 / n as f32 * std::f32::consts::TAU;
+                        let p = Vec3::new(b.pos[0] + a.cos() * rr, 1.0, b.pos[2] + a.sin() * rr);
+                        self.draw_box(gl, Mat4::from_translation(p) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.6, 2.0 * (1.0 - t) + 0.4, seg * 1.05)), col, 3);
+                    }
                 }
             }
             for f in fx.flashes.iter().filter(|f| near(f.pos)) {
@@ -1961,9 +1976,31 @@ impl Renderer {
     }
 }
 
+/// How a blast of current radius `r` is drawn when the camera is `cam` metres from its centre: the fireball's radius (capped at `BLAST_CORE_MAX`,
+/// and left out while the camera would be inside it or touching it) and, for a blast wider than the cap, a ground ring at its full reach.
+pub const BLAST_CORE_MAX: f32 = 30.0;
+fn blast_look(r: f32, cam: f32) -> (Option<f32>, Option<f32>) {
+    let core = r.min(BLAST_CORE_MAX);
+    // the crossed cubes reach about 2x their radius at the corners (1.15 x sqrt 3); keep the camera clear of them
+    let core = (cam > core * 2.1).then_some(core);
+    let ring = (r > BLAST_CORE_MAX).then_some(r);
+    (core, ring)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blast_never_fills_the_screen() {
+        // a small blast far away: the fireball at its size, no ring
+        assert_eq!(blast_look(12.0, 200.0), (Some(12.0), None));
+        // a nuclear shell 300 m wide: the fireball is capped, the reach is a ring on the ground
+        assert_eq!(blast_look(300.0, 400.0), (Some(BLAST_CORE_MAX), Some(300.0)));
+        // the camera inside or touching the fireball: no solid shell round it (this was the orange slab)
+        assert_eq!(blast_look(300.0, 20.0), (None, Some(300.0)));
+        assert_eq!(blast_look(12.0, 10.0).0, None);
+    }
 
     /// Pixels per radian at the centre of a view with vertical FOV `fov_deg` rendered `px` pixels tall.
     fn px_per_rad(fov_deg: f32, px: f32) -> f32 {
