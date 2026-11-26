@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 3.4
+   "text": "...Fewer chairs, more hard hats. I don't like his maths.",
+   "auto": 3.3
   },
   {
    "cmd": "exit",

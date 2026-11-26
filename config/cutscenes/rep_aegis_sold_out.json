@@ -57,8 +57,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Frank. You sold out of Aegis. A stout shelf, cleared. I confess I'm moved.",
-   "auto": 4.6
+   "text": "Frank. You have sold out of Aegis. A stout shelf, cleared. I confess I am moved.",
+   "auto": 5.0
   },
   {
    "cmd": "say",
@@ -71,7 +71,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "You did not buy enough. A cleared shelf is an unguarded one. We cannot protect what is not stocked.",
+   "text": "And yet you did not buy enough. A cleared shelf is an unguarded one. We cannot protect what is not stocked.",
    "auto": 5.5
   },
   {
@@ -84,8 +84,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "We would hate for something to fall on it. Lots of things do, without a good frame.",
-   "auto": 5.1
+   "text": "Something might fall on it. Things do, around here, without a good frame. I say this with great respect.",
+   "auto": 5.5
   },
   {
    "cmd": "shake",
@@ -104,8 +104,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Order double. We will keep an eye on the door until it arrives.",
-   "auto": 3.9
+   "text": "Order double. I will stand by the door until it arrives. Very still. You will hardly notice me.",
+   "auto": 5.5
   },
   {
    "cmd": "shake",
@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 3.5
+   "text": "...I will notice him.",
+   "auto": 2.5
   },
   {
    "cmd": "exit",

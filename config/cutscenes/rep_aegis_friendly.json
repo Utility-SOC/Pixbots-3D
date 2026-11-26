@@ -57,7 +57,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Frank. Good day. I come to see that your shop stands well. A fine, sturdy shelf.",
+   "text": "Frank. Good day. I came to see that your shop stands well. A fine, sturdy shelf.",
    "auto": 5.0
   },
   {
@@ -71,7 +71,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "A shelf is a promise, Frank. Ours holds yours up. Love what you're doing with the hex layouts.",
+   "text": "A shelf is a promise, Frank. Ours holds yours up. And such tidy hex layouts this season.",
    "auto": 5.5
   },
   {
@@ -85,7 +85,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "We already know which builds you... we're always listening. Plates in good order. Do keep them so.",
+   "text": "We already know which builds you... we take an interest. Plates in good order. Do keep them so.",
    "auto": 5.5
   },
   {
@@ -101,7 +101,7 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Why did he correct himself?",
+   "text": "...He was going to say something else.",
    "auto": 2.5
   },
   {
