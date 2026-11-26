@@ -591,9 +591,53 @@
   ]
  },
  "wall_ads": {
-  "note": "The outer table wall carries scrolling LED ad boards, like a pro football pitch. Static maker ads from the start; scrolling from the first wave listed; the text rotates through maker slogans, then league notices and fine print.",
-  "scrolling_from_wave": 100,
+  "note": "The outer table wall carries scrolling LED ad boards, like a pro football pitch. The eight makers' names scroll from scrolling_from_wave, and between them the slogans of the newest channels_shown text channels (older ones roll off). The slogans are the soft reveal: cheerful copy that gets a little more wrong each act (no sun, bad air, curfews, telemetry, a sponsored sky); nothing grim is ever said outright. The board font has A-Z, 0-9, space and . , ! - : ' only (no question mark).",
+  "scrolling_from_wave": 1,
   "text_channels": [
+   {
+    "from_wave": 1,
+    "lines": [
+     "FEEL GOOD!",
+     "PLAY MORE. WORRY LESS.",
+     "THE TABLE IS ALWAYS OPEN",
+     "KEEP YOUR BELL ON AND YOUR SPIRITS UP!"
+    ]
+   },
+   {
+    "from_wave": 10,
+    "lines": [
+     "IF THERE ISN'T A SUN TODAY, YOU SHOULD PLAY!",
+     "NO NEED TO GO OUT. THE FUN IS IN HERE!",
+     "FRESH AIR MINTS: NOW IN SPEARMINT!"
+    ]
+   },
+   {
+    "from_wave": 26,
+    "lines": [
+     "TODAY'S AIR: GREAT FOR INDOOR SPORTS!",
+     "WINDOWS ARE DECORATIVE. PLEASE DO NOT OPEN.",
+     "STAY CHEERFUL!",
+     "A SMILE INSIDE YOUR BELL STILL COUNTS"
+    ]
+   },
+   {
+    "from_wave": 51,
+    "lines": [
+     "INSPECTIONS KEEP US ALL SAFE. SAY HELLO!",
+     "OUTSIDE IS CLOSED FOR MAINTENANCE",
+     "DOORS LOCK AT CURFEW FOR YOUR COMFORT",
+     "THE CONCORDAT THANKS YOU FOR STAYING IN"
+    ]
+   },
+   {
+    "from_wave": 76,
+    "lines": [
+     "EVERY MATCH YOU PLAY BUILDS A BETTER TOMORROW",
+     "THE SUN WILL BE BACK SOON!",
+     "WE LOVE WATCHING YOU PLAY!",
+     "TOMORROW HAS BEEN RESCHEDULED. TODAY IS EXTENDED!"
+    ]
+   },
    {
     "from_wave": 100,
     "lines": [
@@ -609,7 +653,15 @@
      "WE ARE ALWAYS LISTENING",
      "FAIR PLAY: DATA SHARED ACROSS SPONSOR NETWORKS"
     ]
+   },
+   {
+    "from_wave": 140,
+    "lines": [
+     "TODAY'S SKY IS SPONSORED. ENJOY IT!",
+     "PARENTS: YOUR PILOT IS SAFE, HAPPY AND HARD AT WORK!"
+    ]
    }
-  ]
+  ],
+  "channels_shown": 2
  }
 }

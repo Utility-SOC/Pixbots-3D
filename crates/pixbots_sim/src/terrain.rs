@@ -401,6 +401,33 @@ impl NavGrid {
         best.map(|b| b.1)
     }
 
+    /// The centre of the open cell nearest (x, z), searching ring by ring out to `rings` cells; (x, z) itself when it is already open.
+    pub fn nearest_open(&self, x: f32, z: f32, rings: i32) -> Option<[f32; 2]> {
+        let (gx, gz) = self.cell_of(x, z);
+        if !self.is_solid(gx, gz) {
+            return Some([x, z]);
+        }
+        for r in 1..=rings {
+            let mut best: Option<(f32, [f32; 2])> = None;
+            for dz in -r..=r {
+                for dx in -r..=r {
+                    if dx.abs().max(dz.abs()) != r || self.is_solid(gx + dx, gz + dz) {
+                        continue;
+                    }
+                    let c = [self.x0 + ((gx + dx) as f32 + 0.5) * self.cell, self.z0 + ((gz + dz) as f32 + 0.5) * self.cell];
+                    let d = (c[0] - x).hypot(c[1] - z);
+                    if best.map_or(true, |b| d < b.0) {
+                        best = Some((d, c));
+                    }
+                }
+            }
+            if let Some(b) = best {
+                return Some(b.1);
+            }
+        }
+        None
+    }
+
     pub fn open_cells(&self) -> usize {
         self.solid.iter().filter(|s| **s == 0).count()
     }

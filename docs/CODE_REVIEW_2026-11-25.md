@@ -5,6 +5,8 @@ Scope: the roughly 50 Sonnet commits on 2026-11-25 (`5418a95` to `86159e8`): 12,
 it is not a line-by-line read of 60,000 lines.
 
 ## A. Things you had that you can no longer see in a normal game
+**All five restored on 2026-11-25 evening (R1; see the TODO line).**
+
 | What | Why it is gone | Where | Fix |
 |---|---|---|---|
 | **Every map but the shop table.** Sixteen terrain families exist (city, fort, canyon, wizard, megacity, crash, aftermath, gothic, cavern, ...) with their own stage, surface and room. | The game's terrain defaults to `Family::Mat` and only `--terrain` changes it. The decision "the shop table for waves 1 to 25, then a family per act" (2026-11-25) was recorded and never built. | `main.rs` `Args::terrain`, `stage.rs` | Pick the stage from the act (and vary it inside an act); a table change between acts. |
