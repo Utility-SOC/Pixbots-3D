@@ -417,6 +417,12 @@ pub struct HudFrame {
     pub chips: Vec<(String, [f32; 3], f32, f32)>,
     /// The power-ups held (name, colour, selected) and the line under them (keys and the wave they last until), when power-ups are on.
     pub powers: Option<(Vec<(String, [f32; 3], bool)>, String)>,
+    /// Damage numbers on screen: where, the text, its height and colour (feel.rs).
+    pub numbers: Vec<([f32; 2], String, f32, [f32; 4])>,
+    /// Hits on the player: an arc at the screen's edge toward each (where, alpha); the red edge (0..1); the low-health pulse (0..1).
+    pub hurt: Vec<([f32; 2], f32)>,
+    pub hurt_edge: f32,
+    pub low_pulse: f32,
     /// The minimap, while fighting.
     pub minimap: Option<Minimap>,
     pub extract: Option<ExtractHud>,
@@ -1475,6 +1481,38 @@ impl Hud {
             let mut t = Batch::new(w, h);
             t.text(w * 0.5 - Batch::text_width(label, 10.0) * 0.5, by - 18.0, 10.0, label, 1.0);
             self.flush(gl, &t, if ready { [1.0, 0.95, 0.55, 1.0] } else { with(sec, 0.8) });
+        }
+        if f.show_reticle {
+            // damage numbers over the bots they hit
+            for (at, text, th, col) in &f.numbers {
+                let mut b = Batch::new(w, h);
+                b.text(at[0] - Batch::text_width(text, *th) * 0.5, at[1] - th * 0.5, *th, text, if *th > 16.0 { 1.6 } else { 1.2 });
+                self.flush(gl, &b, *col);
+            }
+            // hurt: a red edge round the screen for a moment, pulsing slowly when the body is nearly gone, and an arc toward each hit
+            let edge = (f.hurt_edge * 0.3).max(f.low_pulse * 0.22);
+            if edge > 0.01 {
+                for (k, a) in [(0.0f32, 1.0f32), (14.0, 0.6), (30.0, 0.3)] {
+                    let mut e = Batch::new(w, h);
+                    let t = 16.0;
+                    e.rect(k, k, w - 2.0 * k, t);
+                    e.rect(k, h - k - t, w - 2.0 * k, t);
+                    e.rect(k, k + t, t, h - 2.0 * k - 2.0 * t);
+                    e.rect(w - k - t, k + t, t, h - 2.0 * k - 2.0 * t);
+                    self.flush(gl, &e, [0.85, 0.08, 0.05, edge * a]);
+                }
+            }
+            for (at, a) in &f.hurt {
+                let mut b = Batch::new(w, h);
+                for k in -3i32..=3 {
+                    let (dx, dy) = (at[0] - w * 0.5, at[1] - h * 0.5);
+                    let ang = dy.atan2(dx) + k as f32 * 0.05;
+                    let r = dx.hypot(dy);
+                    let s = 12.0 - (k.abs() as f32) * 2.0;
+                    b.rect(w * 0.5 + ang.cos() * r - s * 0.5, h * 0.5 + ang.sin() * r - s * 0.5, s, s);
+                }
+                self.flush(gl, &b, [1.0, 0.18, 0.08, (a * 0.9).clamp(0.0, 1.0)]);
+            }
         }
         if let (true, Some((slots, note))) = (f.show_reticle, &f.powers) {
             // power-ups held, bottom right: the selected one bigger and marked, each in its own colour, the keys and the block's last wave under them
