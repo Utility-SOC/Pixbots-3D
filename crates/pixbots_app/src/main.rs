@@ -3814,6 +3814,7 @@ fn mod_roots() -> Vec<std::path::PathBuf> {
 fn main() {
     let args = parse_args();
     pixbots_build::modfs::init(&mod_roots());
+    tournament::load_table();
     if args.validate_mods {
         let mut bad = 0;
         for root in mod_roots() {

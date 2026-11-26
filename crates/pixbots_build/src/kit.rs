@@ -444,7 +444,7 @@ impl KitSet {
             return "NO KIT".to_string();
         }
         let name = |id: &str| by_id(id).map_or(id.to_string(), |k| k.maker.split_whitespace().next().unwrap_or("").to_uppercase());
-        let tier = if self.tier > 0 { format!(" {}", crate::kit_tier::TIER_NAMES[self.tier.min(crate::kit_tier::CHAMPION) as usize]) } else { String::new() };
+        let tier = if self.tier > 0 { format!(" {}", crate::kit_tier::tier_name(self.tier)) } else { String::new() };
         if self.slots.iter().all(|s| *s == self.slots[0]) {
             return format!("{}{tier}", self.slots[0].map_or("NO KIT".to_string(), name));
         }

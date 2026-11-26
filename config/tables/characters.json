@@ -1,0 +1,229 @@
+{
+ "_comment": "The named competitors (P4.4/P4.11). skill 0-1 decides matches the player is not in; grand_only: appears only in the Grand Championship; role: one of the enemy roles in enemy_roles.json (how their bot is built and fights); archetype: rogue/barbarian/wizard/wildcard/ranger or omitted (see tournament.rs); scheme: three paint pot ids (main, limbs, trim) or omitted for a colour from their id. The cast (cast.rs) draws a figure for ids it knows.",
+ "competitors": [
+  {
+   "id": "arthur",
+   "name": "Arthur",
+   "skill": 1.0,
+   "grand_only": false,
+   "role": "gunner",
+   "scheme": [
+    "sun",
+    "ink",
+    "bone"
+   ]
+  },
+  {
+   "id": "leo",
+   "name": "Leo",
+   "skill": 0.62,
+   "grand_only": false,
+   "role": "ranger"
+  },
+  {
+   "id": "luna",
+   "name": "Luna",
+   "skill": 0.62,
+   "grand_only": false,
+   "role": "assassin"
+  },
+  {
+   "id": "declan",
+   "name": "Declan",
+   "skill": 0.55,
+   "grand_only": false,
+   "role": "pyro"
+  },
+  {
+   "id": "vance",
+   "name": "Vance",
+   "skill": 0.7,
+   "grand_only": false,
+   "role": "warden"
+  },
+  {
+   "id": "zane",
+   "name": "Zane",
+   "skill": 0.5,
+   "grand_only": false,
+   "role": "assassin"
+  },
+  {
+   "id": "chloe",
+   "name": "Chloe",
+   "skill": 0.58,
+   "grand_only": false,
+   "role": "warden"
+  },
+  {
+   "id": "sammy",
+   "name": "Sammy",
+   "skill": 0.3,
+   "grand_only": false,
+   "role": "gunner"
+  },
+  {
+   "id": "beatrice",
+   "name": "Beatrice",
+   "skill": 0.66,
+   "grand_only": false,
+   "role": "ranger"
+  },
+  {
+   "id": "grog",
+   "name": "Grog",
+   "skill": 0.6,
+   "grand_only": false,
+   "role": "gunner"
+  },
+  {
+   "id": "rudy",
+   "name": "Rudy",
+   "skill": 0.52,
+   "grand_only": false,
+   "role": "pyro"
+  },
+  {
+   "id": "professor_p",
+   "name": "Professor P.",
+   "skill": 0.64,
+   "grand_only": false,
+   "role": "pyro"
+  },
+  {
+   "id": "maya",
+   "name": "Maya",
+   "skill": 0.72,
+   "grand_only": false,
+   "role": "ranger"
+  },
+  {
+   "id": "jin",
+   "name": "Jin",
+   "skill": 0.45,
+   "grand_only": false,
+   "role": "assassin"
+  },
+  {
+   "id": "rex",
+   "name": "Rex",
+   "skill": 0.6,
+   "grand_only": false,
+   "role": "assassin"
+  },
+  {
+   "id": "silas",
+   "name": "Silas",
+   "skill": 0.4,
+   "grand_only": false,
+   "role": "assassin"
+  },
+  {
+   "id": "cosplayer",
+   "name": "Cosplayer",
+   "skill": 0.25,
+   "grand_only": false,
+   "role": "gunner"
+  },
+  {
+   "id": "coach",
+   "name": "Coach",
+   "skill": 0.48,
+   "grand_only": false,
+   "role": "warden"
+  },
+  {
+   "id": "hall_monitor",
+   "name": "Hall Monitor",
+   "skill": 0.35,
+   "grand_only": false,
+   "role": "warden"
+  },
+  {
+   "id": "band_kid",
+   "name": "Band Kid",
+   "skill": 0.3,
+   "grand_only": false,
+   "role": "pyro"
+  },
+  {
+   "id": "influencer",
+   "name": "Influencer",
+   "skill": 0.28,
+   "grand_only": false,
+   "role": "assassin"
+  },
+  {
+   "id": "tiny_kid",
+   "name": "Tiny Kid",
+   "skill": 0.42,
+   "grand_only": false,
+   "role": "gunner"
+  },
+  {
+   "id": "dan",
+   "name": "Dan",
+   "skill": 0.9,
+   "grand_only": true,
+   "role": "warden",
+   "archetype": "barbarian",
+   "scheme": [
+    "cherry",
+    "ink",
+    "bone"
+   ]
+  },
+  {
+   "id": "evan",
+   "name": "Evan",
+   "skill": 0.9,
+   "grand_only": true,
+   "role": "assassin",
+   "archetype": "rogue",
+   "scheme": [
+    "ink",
+    "pond",
+    "moss"
+   ]
+  },
+  {
+   "id": "hrothgar",
+   "name": "Hrothgar",
+   "skill": 0.92,
+   "grand_only": true,
+   "role": "pyro",
+   "archetype": "wizard",
+   "scheme": [
+    "grape",
+    "navy",
+    "sun"
+   ]
+  },
+  {
+   "id": "frank",
+   "name": "Frank",
+   "skill": 0.88,
+   "grand_only": true,
+   "role": "warden",
+   "archetype": "wildcard",
+   "scheme": [
+    "sky",
+    "navy",
+    "bone"
+   ]
+  },
+  {
+   "id": "joe",
+   "name": "Joe",
+   "skill": 0.9,
+   "grand_only": true,
+   "role": "ranger",
+   "archetype": "ranger",
+   "scheme": [
+    "moss",
+    "pond",
+    "sun"
+   ]
+  }
+ ]
+}

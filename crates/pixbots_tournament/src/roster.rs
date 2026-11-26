@@ -18,7 +18,8 @@ const fn c(id: &'static str, name: &'static str, skill: f32, grand_only: bool) -
 pub const PLAYER_ID: &str = "player";
 pub const ARTHUR: &str = "arthur";
 
-pub const ALL: [Competitor; 27] = [
+/// The built-in competitors (`config/tables/characters.json` replaces them: `set`).
+pub const DEFAULT: [Competitor; 27] = [
     c("arthur", "Arthur", 1.0, false),
     c("leo", "Leo", 0.62, false),
     c("luna", "Luna", 0.62, false),
@@ -48,9 +49,26 @@ pub const ALL: [Competitor; 27] = [
     c("joe", "Joe", 0.9, true),
 ];
 
+static ROSTER: std::sync::OnceLock<Vec<Competitor>> = std::sync::OnceLock::new();
+
+/// Replace the roster (before anything asks for it: the first call wins). Returns whether it took.
+pub fn set(v: Vec<Competitor>) -> bool {
+    ROSTER.set(v).is_ok()
+}
+
+/// The roster in use: the table's if `set` was called, else the built-in one.
+pub fn all() -> &'static [Competitor] {
+    ROSTER.get().map_or(&DEFAULT[..], |v| v.as_slice())
+}
+
+/// A competitor from owned strings (the table's): the strings are kept for the life of the program.
+pub fn leak(id: &str, name: &str, skill: f32, grand_only: bool) -> Competitor {
+    Competitor { id: Box::leak(id.to_string().into_boxed_str()), name: Box::leak(name.to_string().into_boxed_str()), skill, grand_only }
+}
+
 /// The competitors of a tournament (not the player): everyone but the Grand five, or everyone in the Grand Championship.
 pub fn roster_for(grand: bool) -> Vec<Competitor> {
-    ALL.iter().copied().filter(|c| grand || !c.grand_only).collect()
+    all().iter().copied().filter(|c| grand || !c.grand_only).collect()
 }
 
 #[cfg(test)]
@@ -70,7 +88,7 @@ mod tests {
             let arthur = r.iter().find(|c| c.id == ARTHUR).unwrap();
             assert!(r.iter().all(|c| c.skill <= arthur.skill), "he buys all the best: maxed out");
         }
-        let mut ids: Vec<&str> = ALL.iter().map(|c| c.id).collect();
+        let mut ids: Vec<&str> = all().iter().map(|c| c.id).collect();
         ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), 27, "no id twice");

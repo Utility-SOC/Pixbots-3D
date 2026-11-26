@@ -8,8 +8,84 @@ use pixbots_director::{SquadPlan, Tactic, WavePlan};
 use pixbots_sim::{ComponentDrop, EnemyTemplate, LootDrop, LootTile};
 use pixbots_tournament::{award_for, info, roster_for, Award, Fill, Prize, Round, Slot, Tournament, TournamentInfo, BRANDS};
 
+/// What the characters table (`config/tables/characters.json`) says about each id beyond the roster's own fields.
+#[derive(Clone, Debug, Default)]
+struct Extra {
+    role: Option<String>,
+    archetype: Option<String>,
+    scheme: Option<[String; 3]>,
+}
+
+fn extras() -> &'static std::sync::Mutex<std::collections::HashMap<String, Extra>> {
+    static E: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Extra>>> = std::sync::OnceLock::new();
+    E.get_or_init(Default::default)
+}
+
+const EMBEDDED_CHARACTERS: &str = include_str!("../../../config/tables/characters.json");
+
+/// Parse a characters table: the competitors and what else it says about each. A table that does not parse is an error naming what is wrong.
+pub fn parse_characters(text: &str) -> Result<(Vec<pixbots_tournament::roster::Competitor>, Vec<(String, Extra)>), String> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let list = v.get("competitors").and_then(|c| c.as_array()).ok_or("the table has no \"competitors\" list")?;
+    let mut comps = Vec::new();
+    let mut extra = Vec::new();
+    for c in list {
+        let id = c.get("id").and_then(|x| x.as_str()).filter(|s| !s.is_empty()).ok_or("a competitor has no id")?;
+        let name = c.get("name").and_then(|x| x.as_str()).unwrap_or(id);
+        let skill = c.get("skill").and_then(|x| x.as_f64()).ok_or_else(|| format!("{id}: no skill"))? as f32;
+        if !(0.0..=1.0).contains(&skill) {
+            return Err(format!("{id}: skill must be 0 to 1"));
+        }
+        if comps.iter().any(|x: &pixbots_tournament::roster::Competitor| x.id == id) {
+            return Err(format!("{id} is in the table twice"));
+        }
+        let role = c.get("role").and_then(|x| x.as_str()).map(String::from);
+        if let Some(r) = &role {
+            if pixbots_build::tables::role(r).is_none() {
+                return Err(format!("{id}: there is no enemy role {r:?} in enemy_roles.json"));
+            }
+        }
+        let scheme = c.get("scheme").and_then(|x| x.as_array()).filter(|a| a.len() == 3).map(|a| [0, 1, 2].map(|i| a[i].as_str().unwrap_or("primer").to_string()));
+        comps.push(pixbots_tournament::roster::leak(id, name, skill, c.get("grand_only").and_then(|x| x.as_bool()).unwrap_or(false)));
+        extra.push((id.to_string(), Extra { role, archetype: c.get("archetype").and_then(|x| x.as_str()).map(String::from), scheme }));
+    }
+    if comps.len() < 8 {
+        return Err("a tournament needs at least eight competitors".into());
+    }
+    if !comps.iter().any(|c| c.id == pixbots_tournament::roster::ARTHUR) {
+        return Err("the table needs Arthur (id \"arthur\"): the strongest of the rest".into());
+    }
+    Ok((comps, extra))
+}
+
+/// Load the characters table (through the mod overlay, else the built-in one) and hand the roster to the tournament crate. Call once at startup.
+pub fn load_table() {
+    let text = pixbots_build::modfs::read_to_string("config/tables/characters.json").ok();
+    let parsed = text.as_deref().map(parse_characters);
+    let (comps, extra) = match parsed {
+        Some(Ok(p)) => p,
+        other => {
+            if let Some(Err(e)) = other {
+                eprintln!("[tables] config/tables/characters.json: {e} (using the built-in roster)");
+            }
+            parse_characters(EMBEDDED_CHARACTERS).expect("the built-in characters table parses")
+        }
+    };
+    pixbots_tournament::roster::set(comps);
+    let mut m = extras().lock().unwrap();
+    m.clear();
+    m.extend(extra);
+}
+
+fn extra_of(id: &str) -> Option<Extra> {
+    extras().lock().unwrap().get(id).cloned()
+}
+
 /// What a character fights with: one of the five roles of the enemy roster (the cast's looks and G's archetypes decide which).
 pub fn role_of(id: &str) -> &'static str {
+    if let Some(r) = extra_of(id).and_then(|e| e.role).and_then(|r| pixbots_build::tables::role(&r)) {
+        return r.name.as_str();
+    }
     match id {
         "luna" | "zane" | "jin" | "rex" | "silas" | "influencer" | "evan" => "assassin",
         "arthur" | "sammy" | "grog" | "cosplayer" | "tiny_kid" => "gunner",
@@ -23,6 +99,9 @@ pub fn role_of(id: &str) -> &'static str {
 /// wizard (every element, and fireballs), Evan the rogue (stealthy: quick, close, a few quick bursts, and a Cloak Generator), Frank the wildcard (an all-rounder: the middle of
 /// everything) and Joe the ranger (the ranger role as it is).
 pub fn archetype_of(id: &str) -> Option<&'static str> {
+    if let Some(a) = extra_of(id).and_then(|e| e.archetype) {
+        return ["barbarian", "wizard", "rogue", "wildcard", "ranger"].into_iter().find(|k| *k == a);
+    }
     match id {
         "dan" => Some("barbarian"),
         "hrothgar" => Some("wizard"),
@@ -109,6 +188,9 @@ pub fn scheme_of(id: &str) -> [[f32; 3]; 3] {
         let p = pixbots_build::paint::POTS.iter().find(|p| p.id == name).unwrap_or(&pixbots_build::paint::POTS[0]);
         [p.rgb[0] as f32 / 255.0, p.rgb[1] as f32 / 255.0, p.rgb[2] as f32 / 255.0]
     };
+    if let Some(sc) = extra_of(id).and_then(|e| e.scheme) {
+        return [pot(&sc[0]), pot(&sc[1]), pot(&sc[2])];
+    }
     match id {
         "arthur" => [pot("sun"), pot("ink"), pot("bone")],
         "dan" => [pot("cherry"), pot("ink"), pot("bone")],
@@ -193,7 +275,7 @@ pub const ALL_SLOTS: [BodySlot; 7] = [BodySlot::Torso, BodySlot::Head, BodySlot:
 pub fn match_bot(roster: &Roster, id: &str, league_rarity: u8, wave: u32, packets: bool) -> Option<(pixbots_build::Build, EnemyTemplate, &'static str)> {
     let role = role_of(id);
     let base = roster.designs.iter().position(|(n, _)| *n == role)?;
-    let skill = pixbots_tournament::roster::ALL.iter().find(|c| c.id == id).map_or(0.5, |c| c.skill);
+    let skill = pixbots_tournament::roster::all().iter().find(|c| c.id == id).map_or(0.5, |c| c.skill);
     let _ = (wave, packets);
     let (b, mut t) = roster.graded_template(base, &ALL_SLOTS, league_rarity)?;
     let k = h4x(skill);
@@ -390,11 +472,11 @@ pub fn _info(n: u32) -> TournamentInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pixbots_tournament::roster::ALL;
+    use pixbots_tournament::roster::all;
 
     #[test]
     fn every_character_fights_with_a_role_of_the_roster() {
-        for c in ALL.iter() {
+        for c in all().iter() {
             assert!(crate::enemies::NAMES.contains(&role_of(c.id)), "{}", c.id);
         }
         assert!(h4x(1.0) > h4x(0.3) && h4x(0.0) == 1.0 && h4x(0.9) < 1.5);
@@ -516,12 +598,33 @@ mod tests {
 
     #[test]
     fn every_character_has_an_intro_scene_the_player_can_play() {
-        for c in ALL.iter() {
+        for c in all().iter() {
             let role = role_of(c.id);
             assert!(!intro_lines(c.id, role, c.name).is_empty(), "{}", c.id);
             let scene = pixbots_build::cutscene::parse_scene(&intro_scene(c.id, c.name, role, scheme_of(c.id)[0])).unwrap_or_else(|e| panic!("{}: {e}", c.id));
             assert!(scene.steps.len() >= 4 && scene.actors.len() == 1, "{}", c.id);
         }
         assert!(intro_lines("dan", "warden", "Dan")[0].contains("SMASH"));
+    }
+
+    #[test]
+    fn the_characters_table_parses_and_a_bad_one_is_named() {
+        let (c, e) = parse_characters(EMBEDDED_CHARACTERS).unwrap();
+        assert_eq!(c.len(), 27);
+        assert!(e.iter().any(|(id, x)| id == "dan" && x.archetype.as_deref() == Some("barbarian")));
+        assert_eq!(c.iter().map(|c| c.id).collect::<Vec<_>>(), pixbots_tournament::roster::DEFAULT.iter().map(|c| c.id).collect::<Vec<_>>(), "the table is today's roster");
+        assert!(parse_characters("{}").unwrap_err().contains("competitors"));
+        let no_arthur = EMBEDDED_CHARACTERS.replace("\"id\": \"arthur\"", "\"id\": \"artie\"");
+        assert!(parse_characters(&no_arthur).unwrap_err().contains("Arthur"));
+        let bad_role = EMBEDDED_CHARACTERS.replace("\"role\": \"ranger\"", "\"role\": \"wizardess\"");
+        assert!(parse_characters(&bad_role).unwrap_err().contains("wizardess"));
+        // the table agrees with the built-in role, archetype and paint choices for everyone
+        load_table();
+        for c in pixbots_tournament::roster::all() {
+            assert!(pixbots_build::tables::role(role_of(c.id)).is_some());
+        }
+        assert_eq!(role_of("luna"), "assassin");
+        assert_eq!(archetype_of("hrothgar"), Some("wizard"));
+        assert_eq!(scheme_of("dan")[0], { let p = &pixbots_build::paint::POTS[pixbots_build::paint::pot_index("cherry").unwrap()]; [p.rgb[0] as f32 / 255.0, p.rgb[1] as f32 / 255.0, p.rgb[2] as f32 / 255.0] });
     }
 }

@@ -12,9 +12,11 @@ use crate::model::{BodySlot, Part, Tile};
 use crate::partgen::generate;
 use pixbots_core::hex::HexCoord;
 
-/// The element a maker's arms are infused with (G's synergy order): Farsight pierce, Aegis kinetic, Shadow vampiric, Velocity lightning, Keeneye pierce, Prime fire,
-/// Gridwork lightning, Heartwood poison.
-pub const ARM_ELEMENT: [u8; 8] = [8, 7, 9, 3, 8, 1, 3, 5];
+/// The element a maker's kitted arms are infused with (G's synergy order), from the kit tier table: Farsight pierce, Aegis kinetic, Shadow vampiric, Velocity
+/// lightning, Keeneye pierce, Prime fire, Gridwork lightning, Heartwood poison.
+pub fn arm_element(maker: usize) -> u8 {
+    crate::tables::kit_tiers().makers.get(maker % 8).map_or(7, |m| m.2)
+}
 
 /// The system tiles of a backpack kit (what "partly built" takes half of).
 const SYSTEMS: [&str; 5] = ["Heal Beacon", "Jammer Module", "Drone Bay", "Shield Generator", "Cloak Generator"];
@@ -23,7 +25,7 @@ const SYSTEMS: [&str; 5] = ["Heal Beacon", "Jammer Module", "Drone Bay", "Shield
 pub fn part_for(slot: BodySlot, rarity: u8, maker: usize, seed: u32, kit: u8) -> Option<Part> {
     let kit = kit.min(2);
     match slot {
-        BodySlot::LeftArm | BodySlot::RightArm if kit > 0 => crate::testbed::looped_arm(slot, ARM_ELEMENT[maker % 8], maker, rarity, seed, kit == 2),
+        BodySlot::LeftArm | BodySlot::RightArm if kit > 0 => crate::testbed::looped_arm(slot, arm_element(maker), maker, rarity, seed, kit == 2),
         BodySlot::Backpack if kit > 0 => backpack_kit(seed, kit).or_else(|| generate(slot, rarity, maker, seed)),
         BodySlot::Head | BodySlot::LeftLeg | BodySlot::RightLeg if kit > 0 => shielded(slot, rarity, maker, seed, if kit == 2 { 3 } else { 1 }),
         _ => generate(slot, rarity, maker, seed),
