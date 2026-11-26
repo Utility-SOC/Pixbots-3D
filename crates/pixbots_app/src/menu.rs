@@ -77,6 +77,47 @@ pub struct MenuView {
     pub rows: Vec<(String, String, bool)>,
     pub hint: String,
     pub note: String,
+    /// Seconds since this page opened, and since the selection last moved (the UI motion: `MenuAnim`).
+    pub age: f32,
+    pub sel_age: f32,
+}
+
+/// UI motion for menus (the research report, item 22): a page eases in over a quarter of a second, a new selection pops from 0.95 to full size
+/// in 60 ms, and one diagonal wipe of light crosses the screen as a page opens. The menus themselves stay stateless about time: the game keeps
+/// one of these and stamps each frame's view.
+#[derive(Clone, Debug, Default)]
+pub struct MenuAnim {
+    title: String,
+    sel: Option<usize>,
+    age: f32,
+    sel_age: f32,
+}
+
+impl MenuAnim {
+    pub fn stamp(&mut self, v: &mut MenuView, dt: f32) {
+        self.age += dt;
+        self.sel_age += dt;
+        if v.title != self.title {
+            self.title = v.title.clone();
+            self.age = 0.0;
+            self.sel_age = 1.0;
+            self.sel = None;
+        }
+        let sel = v.rows.iter().position(|r| r.2);
+        if sel != self.sel {
+            if self.sel.is_some() {
+                self.sel_age = 0.0;
+            }
+            self.sel = sel;
+        }
+        v.age = self.age;
+        v.sel_age = self.sel_age;
+    }
+
+    /// The menu closed: the next one to open eases in again.
+    pub fn reset(&mut self) {
+        self.title.clear();
+    }
 }
 
 /// A key as a short readable name: `KeyW` -> "W", `ShiftLeft` -> "SHIFT L".
