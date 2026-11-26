@@ -3257,6 +3257,12 @@ impl App {
                 hurt_flash: self.juice.hurt_flash,
                 low_pulse: self.juice.low_pulse(),
                 tally: self.juice.tally.as_ref().map(|t| (format!("WAVE {} CLEARED", t.wave), t.lines())),
+                bob: self.juice.bob(),
+                down: self.last_snap.as_ref().filter(|s| s.mechs.first().is_some_and(|m| m.dead)).map(|_| self.juice.hurt_report()).filter(|r| !r.is_empty()),
+                boss: self.juice.boss.as_ref().map(|b| {
+                    let card = if b.age < 0.3 { b.age / 0.3 } else if b.age < feel::BOSS_CARD_SECONDS - 0.5 { 1.0 } else { ((feel::BOSS_CARD_SECONDS - b.age) / 0.5).max(0.0) };
+                    (b.name.to_string(), b.hp, b.chip, card)
+                }),
             });
             g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug });
             let alpha = self.frank_note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));

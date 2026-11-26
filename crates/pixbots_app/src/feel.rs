@@ -92,11 +92,40 @@ pub struct Feel {
     start_kills: u32,
     cleared: bool,
     pub tally: Option<WaveTally>,
+    /// The boss on the table: its body left (0..1), the trailing chip (it lags to show the last blows), seconds since it last lost any, its
+    /// name, and seconds since it arrived (the intro card).
+    pub boss: Option<BossBar>,
+    /// What has hurt the player since its last life began: by style (the synergy order, 0 raw to 10 nuclear), by vehicles, by a boss.
+    pub hurt_by: [f32; 11],
+    pub hurt_by_vehicles: f32,
+    pub hurt_by_boss: f32,
+    /// The camera's weight (the report, item 18): a spring for the landing dip (offset and speed, metres), the walk's bob, and the last height.
+    land: (f32, f32),
+    gait: (f32, f32, f32),
+    prev_y: f32,
+    peak_y: f32,
+    player_dead: bool,
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct BossBar {
+    pub hp: f32,
+    pub chip: f32,
+    since_hit: f32,
+    pub name: &'static str,
+    pub age: f32,
+    pub mech: usize,
+}
+
+/// Boss names, by wave (family-friendly, a little silly, a hint of the corporate world they come from).
+pub const BOSS_NAMES: [&str; 10] = ["BRASS KNUCKLES", "LORD CLATTERWORTH", "THE AUDITOR", "MOTHER OF BOLTS", "HEAVY METAL HENRY", "THE REPO MAN", "GRANDMASTER GEAR", "SIR LOINS OF STEEL", "THE QUARTERLY REVIEW", "BIG BERTHA BOLTWOOD"];
+
+/// How long the boss's intro card shows.
+pub const BOSS_CARD_SECONDS: f32 = 3.0;
 
 impl Default for Feel {
     fn default() -> Self {
-        Feel { flash: Vec::new(), trauma: 0.0, hitstop: 0, since_stop: HITSTOP_GAP, scorches: Vec::new(), numbers: Vec::new(), hurt: Vec::new(), hurt_flash: 0.0, integrity: 1.0, wave: 0, dead: Vec::new(), shake_scale: 1.0, numbers_on: true, time: 0.0, running: WaveTally::default(), start_tick: 0, start_score: 0, start_kills: 0, cleared: false, tally: None }
+        Feel { flash: Vec::new(), trauma: 0.0, hitstop: 0, since_stop: HITSTOP_GAP, scorches: Vec::new(), numbers: Vec::new(), hurt: Vec::new(), hurt_flash: 0.0, integrity: 1.0, wave: 0, dead: Vec::new(), shake_scale: 1.0, numbers_on: true, time: 0.0, running: WaveTally::default(), start_tick: 0, start_score: 0, start_kills: 0, cleared: false, tally: None, boss: None, hurt_by: [0.0; 11], hurt_by_vehicles: 0.0, hurt_by_boss: 0.0, land: (0.0, 0.0), gait: (0.0, 0.0, 1.0), prev_y: 0.0, peak_y: 0.0, player_dead: false }
     }
 }
 
@@ -156,6 +185,51 @@ impl Feel {
             self.tally = Some(t);
         }
         self.cleared = phase_cleared;
+        // what hurt the player (for the death screen), counted from its last life
+        let dead_now = snap.mechs.first().is_some_and(|m| m.dead);
+        if !dead_now && self.player_dead {
+            self.hurt_by = [0.0; 11];
+            self.hurt_by_vehicles = 0.0;
+            self.hurt_by_boss = 0.0;
+        }
+        self.player_dead = dead_now;
+        for (who, style, amount) in &snap.taken {
+            let w = *who as usize;
+            if *who >= pixbots_sim::world::FRIENDLY_VEHICLE {
+                self.hurt_by_vehicles += amount;
+            } else if boss_ids.get(w).copied().unwrap_or(false) {
+                self.hurt_by_boss += amount;
+            } else {
+                self.hurt_by[(*style as usize).min(10)] += amount;
+            }
+        }
+        // the camera's weight: the walk's bob, and a dip when the bot lands from a jump
+        if let Some(m) = snap.mechs.first() {
+            self.gait = (m.gait_phase, m.gait_amp, m.s());
+            let y = m.pos[1];
+            self.peak_y = if y > 1.0 { self.peak_y.max(y) } else { self.peak_y };
+            if self.prev_y > 1.0 && y <= 1.0 {
+                let drop = (self.peak_y / 40.0).clamp(0.25, 1.0);
+                self.land.1 -= 9.0 * drop * m.s().sqrt();
+                self.peak_y = 0.0;
+            }
+            self.prev_y = y;
+        }
+        // the boss: the biggest enemy standing (bosses tower over the rest)
+        let boss = snap.mechs.iter().enumerate().skip(1).filter(|(i, m)| !m.dead && m.team != 0 && boss_ids.get(*i).copied().unwrap_or(false)).max_by(|a, b| a.1.s().total_cmp(&b.1.s()));
+        match (boss, self.boss.as_mut()) {
+            (Some((i, m)), Some(b)) if b.mech == i => {
+                if m.integrity < b.hp - 1e-4 {
+                    b.since_hit = 0.0;
+                }
+                b.hp = m.integrity;
+            }
+            (Some((i, m)), _) => {
+                let name = BOSS_NAMES[(snap.game.wave / 10) as usize % BOSS_NAMES.len()];
+                self.boss = Some(BossBar { hp: m.integrity, chip: m.integrity, since_hit: 0.0, name, age: 0.0, mech: i });
+            }
+            (None, _) => self.boss = None,
+        }
         self.since_stop = self.since_stop.saturating_add(1);
         let me = snap.mechs.first().map(|m| m.pos).unwrap_or([0.0; 3]);
         self.integrity = snap.mechs.first().map_or(1.0, |m| m.integrity);
@@ -264,6 +338,20 @@ impl Feel {
             d.age += dt;
         }
         self.numbers.retain(|d| d.age < NUMBER_LIFE);
+        // the landing spring: about 14 rad/s, critically damped, so a dip settles in about a third of a second
+        let w = 14.0;
+        let acc = -w * w * self.land.0 - 2.0 * w * self.land.1;
+        self.land.1 += acc * dt;
+        self.land.0 += self.land.1 * dt;
+        if let Some(b) = self.boss.as_mut() {
+            b.age += dt;
+            b.since_hit += dt;
+            // the chip holds for half a second after a blow, then slides down to the bar
+            if b.since_hit > 0.5 {
+                b.chip = (b.chip - dt * 0.35).max(b.hp);
+            }
+            b.chip = b.chip.max(b.hp);
+        }
         if let Some(t) = self.tally.as_mut() {
             t.age += dt;
             if t.age > TALLY_SECONDS {
@@ -289,6 +377,32 @@ impl Feel {
         let rise = 8.0 * (d.age / NUMBER_LIFE).min(1.0);
         let alpha = if d.age > NUMBER_LIFE * 0.6 { 1.0 - (d.age - NUMBER_LIFE * 0.6) / (NUMBER_LIFE * 0.4) } else { 1.0 };
         (rise, pop * if d.kill { 1.5 } else { 1.0 }, alpha.clamp(0.0, 1.0))
+    }
+
+    /// How far the camera sits below where it would (metres, positive is down): the landing dip and a small bob with each step.
+    pub fn bob(&self) -> f32 {
+        let (phase, amp, s) = self.gait;
+        let step = 0.35 * s * amp.clamp(0.0, 1.0) * (1.0 - (2.0 * phase).cos()) * 0.5;
+        (-self.land.0).max(-2.0 * s).min(4.0 * s) + step
+    }
+
+    /// What hurt the player most, as up to four parts: (label, share 0..1), largest first.
+    pub fn hurt_report(&self) -> Vec<(String, f32)> {
+        const NAMES: [&str; 11] = ["RAW", "FIRE", "ICE", "LIGHTNING", "VORTEX", "POISON", "EXPLOSION", "KINETIC", "PIERCE", "VAMPIRIC", "NUCLEAR"];
+        let mut parts: Vec<(String, f32)> = NAMES.iter().zip(self.hurt_by.iter()).filter(|(_, v)| **v > 0.0).map(|(n, v)| (n.to_string(), *v)).collect();
+        if self.hurt_by_vehicles > 0.0 {
+            parts.push(("VEHICLES".to_string(), self.hurt_by_vehicles));
+        }
+        if self.hurt_by_boss > 0.0 {
+            parts.push(("THE BOSS".to_string(), self.hurt_by_boss));
+        }
+        let total: f32 = parts.iter().map(|p| p.1).sum();
+        if total <= 0.0 {
+            return Vec::new();
+        }
+        parts.sort_by(|a, b| b.1.total_cmp(&a.1));
+        parts.truncate(4);
+        parts.into_iter().map(|(n, v)| (n, v / total)).collect()
     }
 
     /// The low-health pulse (0..1, at 1 Hz below a quarter of the body).
@@ -373,6 +487,31 @@ mod tests {
         f.shake_scale = 0.0;
         f.trauma = 1.0;
         assert_eq!(f.shake(), (0.0, 0.0, 0.0), "the slider turns it off");
+    }
+
+    #[test]
+    fn a_landing_dips_the_camera_and_it_settles() {
+        let mut f = Feel::default();
+        f.land.1 = -9.0;
+        f.frame(1.0 / 60.0);
+        let mut deepest: f32 = 0.0;
+        for _ in 0..60 {
+            f.frame(1.0 / 60.0);
+            deepest = deepest.max(f.bob());
+        }
+        assert!(deepest > 0.1, "it dips: {deepest}");
+        assert!(f.bob().abs() < 0.05, "and settles within a second: {}", f.bob());
+    }
+
+    #[test]
+    fn the_hurt_report_names_what_hurt_most() {
+        let mut f = Feel::default();
+        f.hurt_by[1] = 60.0;
+        f.hurt_by[7] = 20.0;
+        f.hurt_by_vehicles = 20.0;
+        let r = f.hurt_report();
+        assert_eq!(r[0].0, "FIRE");
+        assert!((r[0].1 - 0.6).abs() < 1e-5 && r.len() == 3);
     }
 
     #[test]

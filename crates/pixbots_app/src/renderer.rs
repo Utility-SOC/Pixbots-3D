@@ -365,6 +365,12 @@ pub struct FeelView {
     pub low_pulse: f32,
     /// The end-of-wave tally while it shows: its title and lines.
     pub tally: Option<(String, Vec<(String, String, [f32; 3], f32)>)>,
+    /// The boss bar: name, body left, trailing chip, and the intro card's alpha.
+    pub boss: Option<(String, f32, f32, f32)>,
+    /// How far the camera sits below (metres): the landing dip and the walk's bob (drawn view only, like the shake).
+    pub bob: f32,
+    /// The death screen: what hurt the player most, while its bot is down.
+    pub down: Option<Vec<(String, f32)>>,
 }
 
 #[derive(Clone, Copy)]
@@ -2047,7 +2053,8 @@ impl Renderer {
         // the camera shake (feel.rs): the scene is drawn through a shaken view, but aim and the cursor ray keep the steady one, so a shake
         // never throws the player's aim; the garage and cutscenes never shake
         let (sy, sp, sr) = if matches!(view_mode, View::Drive { .. }) { self.feel.borrow().shake } else { (0.0, 0.0, 0.0) };
-        let vp_draw = if sy == 0.0 && sp == 0.0 && sr == 0.0 { vp } else { proj * Mat4::from_rotation_z(sr) * Mat4::from_rotation_x(sp) * Mat4::from_rotation_y(sy) * view };
+        let bob = if matches!(view_mode, View::Drive { cam } if !cam.is_first_person()) { self.feel.borrow().bob } else { 0.0 };
+        let vp_draw = if sy == 0.0 && sp == 0.0 && sr == 0.0 && bob == 0.0 { vp } else { proj * Mat4::from_translation(Vec3::new(0.0, bob, 0.0)) * Mat4::from_rotation_z(sr) * Mat4::from_rotation_x(sp) * Mat4::from_rotation_y(sy) * view };
         let first_person = matches!(view_mode, View::Drive { cam } if cam.is_first_person());
         self.last_vp.set(vp);
         self.last_eye.set(eye);
@@ -2178,6 +2185,8 @@ impl Renderer {
             hurt_edge: self.feel.borrow().hurt_flash,
             low_pulse: self.feel.borrow().low_pulse,
             tally: self.feel.borrow().tally.clone(),
+            boss: self.feel.borrow().boss.clone(),
+            down: self.feel.borrow().down.clone(),
             powers: snap.powers.on.then(|| {
                 let p = &snap.powers;
                 let slots = p.held.iter().enumerate().map(|(i, k)| (k.name().to_string(), k.colour(), i == p.sel.min(p.held.len().saturating_sub(1)))).collect();

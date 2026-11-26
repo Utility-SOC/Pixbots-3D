@@ -425,6 +425,10 @@ pub struct HudFrame {
     pub low_pulse: f32,
     /// The end-of-wave tally: title and lines (label, value, colour, alpha).
     pub tally: Option<(String, Vec<(String, String, [f32; 3], f32)>)>,
+    /// The boss: name, body left (0..1), the trailing chip, and the intro card's alpha.
+    pub boss: Option<(String, f32, f32, f32)>,
+    /// The bot is down: what hurt it most (label, share), for the death screen.
+    pub down: Option<Vec<(String, f32)>>,
     /// The minimap, while fighting.
     pub minimap: Option<Minimap>,
     pub extract: Option<ExtractHud>,
@@ -1520,6 +1524,62 @@ impl Hud {
                     b.rect(w * 0.5 + ang.cos() * r - s * 0.5, h * 0.5 + ang.sin() * r - s * 0.5, s, s);
                 }
                 self.flush(gl, &b, [1.0, 0.18, 0.08, (a * 0.9).clamp(0.0, 1.0)]);
+            }
+        }
+        if let (true, Some((name, hp, chip, card))) = (f.show_reticle, &f.boss) {
+            // the boss bar (the report, item 15): wide across the top, notches at two thirds and one third, the last blows as a pale chip
+            let (bw, bh) = ((w * 0.5).min(640.0), 12.0);
+            let (bx, by) = (w * 0.5 - bw * 0.5, 64.0);
+            let mut back = Batch::new(w, h);
+            back.rect(bx - 3.0, by - 3.0, bw + 6.0, bh + 6.0);
+            self.flush(gl, &back, [0.03, 0.03, 0.06, 0.8]);
+            let mut ch = Batch::new(w, h);
+            ch.rect(bx, by, bw * chip.clamp(0.0, 1.0), bh);
+            self.flush(gl, &ch, [1.0, 0.92, 0.8, 0.85]);
+            let mut fill = Batch::new(w, h);
+            fill.rect(bx, by, bw * hp.clamp(0.0, 1.0), bh);
+            self.flush(gl, &fill, [0.92, 0.22, 0.14, 0.95]);
+            let mut notch = Batch::new(w, h);
+            for k in [1.0 / 3.0, 2.0 / 3.0] {
+                notch.rect(bx + bw * k - 1.5, by - 4.0, 3.0, bh + 8.0);
+            }
+            self.flush(gl, &notch, [0.03, 0.03, 0.06, 0.9]);
+            let mut t = Batch::new(w, h);
+            t.text(w * 0.5 - Batch::text_width(name, 11.0) * 0.5, by - 18.0, 11.0, name, 1.2);
+            self.flush(gl, &t, [1.0, 0.85, 0.75, 0.95]);
+            if *card > 0.01 {
+                // the intro card: the name, big, low in the middle of the screen
+                let th = (h / 768.0).clamp(0.8, 2.0) * 34.0;
+                let mut c = Batch::new(w, h);
+                c.text(w * 0.5 - Batch::text_width(name, th) * 0.5, h * 0.62, th, name, 3.0);
+                self.flush(gl, &c, [1.0, 0.82, 0.68, *card]);
+                let sub = "BIG, CROSS AND ON YOUR TABLE";
+                let mut s2 = Batch::new(w, h);
+                s2.text(w * 0.5 - Batch::text_width(sub, 12.0) * 0.5, h * 0.62 + th + 12.0, 12.0, sub, 1.2);
+                self.flush(gl, &s2, [0.95, 0.6, 0.5, *card * 0.9]);
+            }
+        }
+        if let Some(parts) = &f.down {
+            // the death screen (the report, item 20): what hurt you most, so the next try can answer it; a key starts it again
+            let pw = 380.0;
+            let (px, py) = (w * 0.5 - pw * 0.5, h * 0.30);
+            let mut back = Batch::new(w, h);
+            back.rect(px, py, pw, 70.0 + parts.len() as f32 * 24.0);
+            self.flush(gl, &back, [0.10, 0.02, 0.03, 0.82]);
+            let title = "WHAT HURT YOU";
+            let mut t = Batch::new(w, h);
+            t.text(w * 0.5 - Batch::text_width(title, 15.0) * 0.5, py + 12.0, 15.0, title, 1.5);
+            self.flush(gl, &t, [1.0, 0.55, 0.45, 0.95]);
+            for (k, (label, share)) in parts.iter().enumerate() {
+                let y = py + 42.0 + k as f32 * 24.0;
+                let mut bar = Batch::new(w, h);
+                bar.rect(px + 130.0, y + 2.0, (pw - 190.0) * share.clamp(0.0, 1.0), 10.0);
+                self.flush(gl, &bar, [0.95, 0.35, 0.25, 0.85]);
+                let mut l = Batch::new(w, h);
+                l.text(px + 16.0, y, 11.0, label, 1.0);
+                let pct = format!("{:.0}%", share * 100.0);
+                l.text(px + pw - 16.0 - Batch::text_width(&pct, 11.0), y, 11.0, &pct, 1.0);
+                self.flush(gl, &l, [1.0, 0.9, 0.85, 0.95]);
             }
         }
         if let (true, Some((title, lines))) = (f.show_reticle, &f.tally) {
