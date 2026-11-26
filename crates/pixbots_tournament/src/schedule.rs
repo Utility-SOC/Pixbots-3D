@@ -20,7 +20,7 @@ pub fn signature_tile(brand: &str) -> &'static str {
         "keeneye" => "Drone Bay",
         "prime" => "Accumulator",
         "gridwork" => "Microcore",
-        _ => "Heal Beacon",
+        _ => "Heartwood Beacon",
     }
 }
 
