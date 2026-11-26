@@ -46,8 +46,11 @@ def main():
         path = f"config/cutscenes/story_{wave}.json"
         text = json.dumps(build(wave, sc, data["cast"]), indent=1, ensure_ascii=False) + "\n"
         if check:
-            if not os.path.exists(path) or open(path).read() != text: bad.append(path)
+            if not os.path.exists(path) or (open(path).read() != text and open(path).read().startswith('{\n "_comment": "GENERATED')): bad.append(path)
         else:
+            if os.path.exists(path) and not open(path).read().startswith('{\n "_comment": "GENERATED'):
+                print("kept (edited in the modtools):", path)
+                continue
             open(path, "w").write(text)
     if check:
         for b in bad: print("stale or missing:", b)

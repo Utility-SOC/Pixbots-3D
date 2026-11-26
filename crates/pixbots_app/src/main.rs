@@ -3824,6 +3824,12 @@ fn load_story(enabled: bool) -> Option<(pixbots_build::story::StoryData, pixbots
     }
 }
 
+/// The characters that have a figure file (`config/characters/<id>/figure.json`, through the mod overlay), read once.
+fn figure_files() -> &'static Vec<String> {
+    static F: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    F.get_or_init(|| pixbots_build::modfs::list("config/characters").into_iter().filter(|d| d.join("figure.json").exists()).filter_map(|d| d.file_name().map(|n| n.to_string_lossy().to_string())).collect())
+}
+
 fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSky) -> renderer::CutsceneFrame {
     let scene = p.scene();
     static SHEETS: std::sync::OnceLock<Vec<(String, pixbots_build::character::Sheet)>> = std::sync::OnceLock::new();
@@ -3835,10 +3841,18 @@ fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSk
             .filter(|a| a.visible)
             .map(|a| {
                 let def = scene.actors.iter().find(|d| d.id == a.id);
-                renderer::CutsceneActor { pos: a.pos, flipped: a.flipped, shake: a.shake, motion: a.motion, idle: sheets.iter().find(|(id, _)| *id == a.id).map_or_else(Default::default, |(_, s)| s.idle), speaking: a.speaking, colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour), scale: def.map_or(5.0, |d| d.scale), rep: def.and_then(|d| d.figure.as_deref()).and_then(reps::parse_figure).map(|(b, mood)| (b, mood == reps::Mood::Cold)), person: def.and_then(|d| d.figure.as_deref()).and_then(cast::parse_figure), custom: def.and_then(|d| d.figure.as_deref()).and_then(cast::parse_custom) }
+                let rep = def.and_then(|d| d.figure.as_deref()).and_then(reps::parse_figure).map(|(b, mood)| (b, mood == reps::Mood::Cold));
+                let person = def.and_then(|d| d.figure.as_deref()).and_then(cast::parse_figure);
+                // a figure file for this character (exported and perhaps edited in the modtools) wins over the code's drawing
+                let custom = def.and_then(|d| d.figure.as_deref()).and_then(cast::parse_custom).or_else(|| {
+                    let id = cast::figure_id(&a.id, person, rep);
+                    figure_files().contains(&id).then_some(id)
+                });
+                renderer::CutsceneActor { pos: a.pos, flipped: a.flipped, shake: a.shake, motion: a.motion, idle: sheets.iter().find(|(id, _)| *id == a.id).map_or_else(Default::default, |(_, s)| s.idle), speaking: a.speaking, colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour), scale: def.map_or(5.0, |d| d.scale), rep, person, custom }
             })
             .collect(),
         shot: p.shot.clone(),
+        glide: p.glide,
         window,
         elapsed: p.elapsed,
         line: p.line.as_ref().map(|l| (l.name.clone(), l.text.clone(), l.shown, l.shown >= l.text.chars().count())),
@@ -4114,6 +4128,28 @@ fn main() {
             Ok(_) => {}
             Err(e) => eprintln!("[save] migration failed: {e}"),
         }
+    }
+    if std::env::args().any(|a| a == "--export-cast") {
+        // every character drawn by code, written out as a figure the modtools can edit; the game draws a character from its file once it exists
+        let force = std::env::args().any(|a| a == "--force");
+        let (mut wrote, mut kept) = (0, 0);
+        for id in cast::builtin_ids() {
+            let path = std::path::Path::new("config/characters").join(&id).join("figure.json");
+            if path.exists() && !force {
+                kept += 1;
+                continue;
+            }
+            let Some(f) = cast::export_builtin(&id) else { continue };
+            let mut v = f.to_json();
+            v["_comment"] = serde_json::Value::from(format!("{id}: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)); while this file exists the game draws {id} from it. Delete it to go back to the code's drawing."));
+            let _ = std::fs::create_dir_all(path.parent().unwrap());
+            match std::fs::write(&path, serde_json::to_string_pretty(&v).unwrap_or_default() + "\n") {
+                Ok(_) => wrote += 1,
+                Err(e) => eprintln!("[export] {}: {e}", path.display()),
+            }
+        }
+        println!("[export] wrote {wrote} figure(s), kept {kept} that already exist (--force rewrites them)");
+        return;
     }
     let mut args = parse_args();
     if let Some(text) = &args.scenario {

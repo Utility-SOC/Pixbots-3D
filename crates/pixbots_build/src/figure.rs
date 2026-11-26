@@ -4,7 +4,9 @@
 
 use serde_json::{json, Value};
 
-pub const MAX_PARTS: usize = 400;
+pub const MAX_PARTS: usize = 1200;
+/// Colours above 1 glow (drawn unlit, as the lights and screens of the built-in cast are).
+pub const MAX_COLOUR: f32 = 4.0;
 pub const MAX_SIZE: f32 = 200.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,17 +36,19 @@ pub struct Prim {
     pub top: [f32; 2],
     /// Turn about the vertical axis, radians.
     pub yaw: f32,
+    /// A box's tilt in the plane of its front face (slanted brows, lapels), radians; applied before `yaw`.
+    pub roll: f32,
     pub colour: [f32; 3],
 }
 
 impl Prim {
     pub fn new_box(label: &str, pos: [f32; 3], size: [f32; 3], colour: [f32; 3]) -> Prim {
-        Prim { label: label.to_string(), shape: Shape::Box, pos, size, top: [size[0], size[2]], yaw: 0.0, colour }
+        Prim { label: label.to_string(), shape: Shape::Box, pos, size, top: [size[0], size[2]], yaw: 0.0, roll: 0.0, colour }
     }
 
     /// A copy mirrored across the middle (x to -x, yaw reversed).
     pub fn mirrored(&self) -> Prim {
-        Prim { label: format!("{} (mirrored)", self.label), pos: [-self.pos[0], self.pos[1], self.pos[2]], yaw: -self.yaw, ..self.clone() }
+        Prim { label: format!("{} (mirrored)", self.label), pos: [-self.pos[0], self.pos[1], self.pos[2]], yaw: -self.yaw, roll: -self.roll, ..self.clone() }
     }
 }
 
@@ -67,7 +71,13 @@ impl Figure {
     pub fn to_json(&self) -> Value {
         json!({
             "name": self.name,
-            "parts": self.parts.iter().map(|p| json!({"label": p.label, "shape": p.shape.name(), "pos": p.pos, "size": p.size, "top": p.top, "yaw": p.yaw, "colour": p.colour})).collect::<Vec<_>>(),
+            "parts": self.parts.iter().map(|p| {
+                let mut o = json!({"label": p.label, "shape": p.shape.name(), "pos": p.pos, "size": p.size, "top": p.top, "yaw": p.yaw, "colour": p.colour});
+                if p.roll != 0.0 {
+                    o["roll"] = json!(p.roll);
+                }
+                o
+            }).collect::<Vec<_>>(),
         })
     }
 
@@ -91,11 +101,11 @@ impl Figure {
                 return Err(at(format!("size must be above 0 and at most {MAX_SIZE}")));
             }
             let colour = arr::<3>(p.get("colour"), "colour").map_err(at)?;
-            if colour.iter().any(|c| !(0.0..=1.0).contains(c)) {
-                return Err(at("colour must be three numbers from 0 to 1".into()));
+            if colour.iter().any(|c| !(0.0..=MAX_COLOUR).contains(c)) {
+                return Err(at(format!("colour must be three numbers from 0 to 1 (up to {MAX_COLOUR} for a light that glows)")));
             }
             let top = if p.get("top").is_some() { arr::<2>(p.get("top"), "top").map_err(at)? } else { [size[0], size[2]] };
-            parts.push(Prim { label: p.get("label").and_then(|l| l.as_str()).unwrap_or("").to_string(), shape, pos: arr::<3>(p.get("pos"), "pos").map_err(at)?, size, top, yaw: p.get("yaw").and_then(|y| y.as_f64()).unwrap_or(0.0) as f32, colour });
+            parts.push(Prim { label: p.get("label").and_then(|l| l.as_str()).unwrap_or("").to_string(), shape, pos: arr::<3>(p.get("pos"), "pos").map_err(at)?, size, top, yaw: p.get("yaw").and_then(|y| y.as_f64()).unwrap_or(0.0) as f32, roll: p.get("roll").and_then(|y| y.as_f64()).unwrap_or(0.0) as f32, colour });
         }
         Ok(Figure { name, parts })
     }
@@ -131,7 +141,7 @@ impl Figure {
         Figure {
             name: name.to_string(),
             parts: vec![
-                Prim { label: "body".into(), shape: Shape::Frustum, pos: [0.0, 0.0, 0.0], size: [20.0, 28.0, 16.0], top: [14.0, 10.0], yaw: 0.0, colour },
+                Prim { label: "body".into(), shape: Shape::Frustum, pos: [0.0, 0.0, 0.0], size: [20.0, 28.0, 16.0], top: [14.0, 10.0], yaw: 0.0, roll: 0.0, colour },
                 Prim::new_box("head", [0.0, 36.0, 0.0], [12.0, 12.0, 12.0], [0.95, 0.80, 0.68]),
                 Prim::new_box("left arm", [-12.0, 18.0, 0.0], [5.0, 18.0, 6.0], dark),
                 Prim::new_box("right arm", [12.0, 18.0, 0.0], [5.0, 18.0, 6.0], dark),
@@ -166,7 +176,8 @@ mod tests {
         assert!(Figure::parse("{}").unwrap_err().contains("parts"));
         assert!(Figure::parse(r#"{"parts":[{"shape":"sphere","size":[1,1,1],"pos":[0,0,0],"colour":[1,1,1]}]}"#).unwrap_err().contains("part 1") );
         assert!(Figure::parse(r#"{"parts":[{"size":[0,1,1],"pos":[0,0,0],"colour":[1,1,1]}]}"#).unwrap_err().contains("size"));
-        assert!(Figure::parse(r#"{"parts":[{"size":[1,1,1],"pos":[0,0,0],"colour":[2,1,1]}]}"#).unwrap_err().contains("colour"));
+        assert!(Figure::parse(r#"{"parts":[{"size":[1,1,1],"pos":[0,0,0],"colour":[5,1,1]}]}"#).unwrap_err().contains("colour"));
+        assert!(Figure::parse(r#"{"parts":[{"size":[1,1,1],"pos":[0,0,0],"colour":[2,1,1],"roll":0.3}]}"#).unwrap().parts[0].roll == 0.3, "a glowing, tilted part");
         assert!(Figure::parse(r#"{"parts":[{"size":[1,1,1],"pos":[0,0],"colour":[1,1,1]}]}"#).unwrap_err().contains("pos"));
     }
 }
