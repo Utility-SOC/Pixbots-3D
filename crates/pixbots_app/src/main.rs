@@ -683,7 +683,7 @@ struct App {
     /// Master, music and effects volume (0 to 1), kept in `<data>/volumes.txt` (the settings page).
     volumes: [f32; 3],
     /// The feel switches (hit marker, kill confirm sound), kept in `<data>/feel.txt`.
-    feel: [bool; 2],
+    feel: [bool; menu::FEEL],
     /// The hit marker's seconds left and whether it is for a kill.
     hit_t: f32,
     hit_kill: bool,
@@ -920,7 +920,8 @@ impl App {
     }
 
     fn new(args: Args) -> Self {
-        let (juice_shake, juice_numbers) = (args.shake, args.numbers);
+        let feel0 = load_feel();
+        let (juice_shake, juice_numbers) = (if feel0[2] { args.shake } else { 0.0 }, args.numbers && feel0[3]);
         let (server, client) = local_pair();
         let warmup = args.warmup;
         let mut build = resolve_build(args.build.as_deref());
@@ -1257,7 +1258,7 @@ impl App {
             gl: None,
             bindings: load_keys(),
             volumes: load_volumes(),
-            feel: load_feel(),
+            feel: feel0,
             hit_t: 0.0,
             hit_kill: false,
             run_label,
@@ -2009,6 +2010,15 @@ impl App {
             s.message = Some((text, 0.0));
         } else {
             self.frank_note = Some((text, 0.0, None));
+        }
+    }
+
+    /// The feel switches into the game: the shake, the damage numbers and the post-processing (the command line can only turn them down).
+    fn apply_feel(&mut self) {
+        self.juice.shake_scale = if self.feel[2] { self.args.shake } else { 0.0 };
+        self.juice.numbers_on = self.feel[3] && self.args.numbers;
+        if let Some(g) = &self.gl {
+            g.scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
         }
     }
 
@@ -3055,7 +3065,7 @@ impl App {
         let mut scene = Renderer::new(&gl)?;
         let (theme, room) = self.look();
         scene.set_look(theme, room);
-        scene.set_post(self.args.post, self.args.tilt, self.args.bloom);
+        scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
         if let Some(b) = &self.build {
             scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::shaped(&self.args.shape, self.args.look));
         }
@@ -3779,6 +3789,7 @@ impl ApplicationHandler for App {
                                         self.feel = m.feel;
                                     }
                                     save_feel(self.feel);
+                                    self.apply_feel();
                                 }
                                 menu::Outcome::VolumesChanged => {
                                     if let Some(m) = self.menu.as_ref() {
@@ -4220,19 +4231,21 @@ fn load_keys() -> Bindings {
 
 /// The volumes the player set (`<data>/volumes.txt`: "master music effects", each 0 to 1): full when there is no file.
 /// The feel switches (`<data>/feel.txt`: two 0 or 1): on when there is no file.
-fn load_feel() -> [bool; 2] {
-    let read = || -> Option<[bool; 2]> {
-        let t = std::fs::read_to_string(warroom::data_dir()?.join("feel.txt")).ok()?;
-        let v: Vec<&str> = t.split_whitespace().collect();
-        (v.len() == 2).then(|| [v[0] == "1", v[1] == "1"])
-    };
-    read().unwrap_or([true; 2])
+/// The feel switches (`<data>/feel.txt`, one 0 or 1 each): an older file with fewer switches keeps the new ones on.
+fn load_feel() -> [bool; menu::FEEL] {
+    let mut out = [true; menu::FEEL];
+    if let Some(t) = warroom::data_dir().and_then(|d| std::fs::read_to_string(d.join("feel.txt")).ok()) {
+        for (i, v) in t.split_whitespace().take(menu::FEEL).enumerate() {
+            out[i] = v == "1";
+        }
+    }
+    out
 }
 
-fn save_feel(f: [bool; 2]) {
+fn save_feel(f: [bool; menu::FEEL]) {
     let Some(dir) = warroom::data_dir() else { return };
     let _ = std::fs::create_dir_all(&dir);
-    let _ = std::fs::write(dir.join("feel.txt"), format!("{} {}\n", f[0] as u8, f[1] as u8));
+    let _ = std::fs::write(dir.join("feel.txt"), f.iter().map(|b| (*b as u8).to_string()).collect::<Vec<_>>().join(" ") + "\n");
 }
 
 fn load_volumes() -> [f32; 3] {
