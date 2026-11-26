@@ -41,6 +41,61 @@ pub const BOOST_BASE: f32 = 0.08;
 pub const BOOST_PER_WAVE: f32 = 0.0015;
 pub const BOOST_MAX: f32 = 0.28;
 
+/// The loot numbers as one table (P4.11, `config/tables/loot.json`); the `pub const`s above are the defaults and `loot_tuning()` is what the code reads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LootTuning {
+    pub mythic_per_wave: f32,
+    pub mythic_max: f32,
+    pub structural_drop_multiplier: f32,
+    pub microcore_drop_multiplier: f32,
+    pub component_drop_chance: f32,
+    pub flood_factor: f32,
+    pub flood_min: f32,
+    pub discovery_bonus: f32,
+    pub pity_per_kill: f32,
+    pub pity_max_bonus: f32,
+    pub pity_threshold: u32,
+    pub boss_tile_drop_chance: f32,
+    pub streak_drop_rate: f32,
+    pub boost_base: f32,
+    pub boost_per_wave: f32,
+    pub boost_max: f32,
+}
+
+impl Default for LootTuning {
+    fn default() -> Self {
+        LootTuning {
+            mythic_per_wave: MYTHIC_PER_WAVE,
+            mythic_max: MYTHIC_MAX,
+            structural_drop_multiplier: STRUCTURAL_DROP_MULTIPLIER,
+            microcore_drop_multiplier: MICROCORE_DROP_MULTIPLIER,
+            component_drop_chance: COMPONENT_DROP_CHANCE,
+            flood_factor: FLOOD_FACTOR,
+            flood_min: FLOOD_MIN,
+            discovery_bonus: DISCOVERY_BONUS,
+            pity_per_kill: PITY_PER_KILL,
+            pity_max_bonus: PITY_MAX_BONUS,
+            pity_threshold: PITY_THRESHOLD,
+            boss_tile_drop_chance: BOSS_TILE_DROP_CHANCE,
+            streak_drop_rate: STREAK_DROP_RATE,
+            boost_base: BOOST_BASE,
+            boost_per_wave: BOOST_PER_WAVE,
+            boost_max: BOOST_MAX,
+        }
+    }
+}
+
+static LOOT_TUNING: std::sync::OnceLock<LootTuning> = std::sync::OnceLock::new();
+
+/// Use this table instead of the built-in numbers (before the first drop; the first call wins).
+pub fn set_loot_tuning(t: LootTuning) -> bool {
+    LOOT_TUNING.set(t).is_ok()
+}
+
+pub fn loot_tuning() -> &'static LootTuning {
+    LOOT_TUNING.get_or_init(LootTuning::default)
+}
+
 /// Every tile type G knows, for the debug grant list (and a place to hang display names). Structural plumbing last.
 pub const TILE_TYPES: [&str; 37] = [
     "Accumulator", "Actuator", "Amplifier", "Anchor", "Buffer Cell", "Catalyst", "Chopper", "Component Link", "Directional Conduit", "Drone Bay", "Filter",
@@ -125,9 +180,9 @@ fn type_multiplier(tile_type: &str, rarity: u8) -> f32 {
     if rarity >= MYTHIC {
         1.0
     } else if STRUCTURAL_TILE_TYPES.contains(&tile_type) {
-        STRUCTURAL_DROP_MULTIPLIER
+        loot_tuning().structural_drop_multiplier
     } else if tile_type == "Microcore" {
-        MICROCORE_DROP_MULTIPLIER
+        loot_tuning().microcore_drop_multiplier
     } else {
         1.0
     }
@@ -135,7 +190,7 @@ fn type_multiplier(tile_type: &str, rarity: u8) -> f32 {
 
 /// The Mythic rate that climbs with the wave (first Mythic around wave 30).
 pub fn mythic_rate(wave: u32) -> f32 {
-    (MYTHIC_PER_WAVE * wave as f32).clamp(DROP_RATES[4], MYTHIC_MAX)
+    (loot_tuning().mythic_per_wave * wave as f32).clamp(DROP_RATES[4], loot_tuning().mythic_max)
 }
 
 /// Chance of a rarity roll improving a dropped tile (G `boosted_rarity`): a tier, rarely two. Pure.
@@ -143,7 +198,7 @@ pub fn boosted_rarity(rarity: u8, wave: u32, r1: f32, r2: f32) -> u8 {
     if rarity >= MYTHIC {
         return rarity;
     }
-    let chance = (BOOST_BASE + BOOST_PER_WAVE * wave as f32).clamp(BOOST_BASE, BOOST_MAX);
+    let chance = (loot_tuning().boost_base + loot_tuning().boost_per_wave * wave as f32).clamp(loot_tuning().boost_base, loot_tuning().boost_max);
     if r1 >= chance {
         return rarity;
     }
@@ -197,7 +252,7 @@ impl LootState {
     }
 
     pub fn streak_multiplier(&self, wave: u32) -> f32 {
-        1.0 + STREAK_DROP_RATE * wave.saturating_sub(self.garage_wave) as f32
+        1.0 + loot_tuning().streak_drop_rate * wave.saturating_sub(self.garage_wave) as f32
     }
 
     /// Final per-tile drop chance for a kill (G `drop_chance`).
@@ -205,7 +260,7 @@ impl LootState {
         let structural = is_structural(&t.tile_type);
         let mythic = t.rarity >= MYTHIC;
         let base = if boss {
-            BOSS_TILE_DROP_CHANCE
+            loot_tuning().boss_tile_drop_chance
         } else if mythic {
             mythic_rate(wave)
         } else {
@@ -216,11 +271,11 @@ impl LootState {
             c *= self.streak_multiplier(wave);
         }
         if !structural && !self.discovered.iter().any(|d| *d == t.tile_type) {
-            c *= DISCOVERY_BONUS;
+            c *= loot_tuning().discovery_bonus;
         }
-        c *= FLOOD_MIN.max(FLOOD_FACTOR.powf(self.recent_of(&t.tile_type)));
-        if !boss && !structural && self.drought > PITY_THRESHOLD {
-            c += PITY_MAX_BONUS.min(PITY_PER_KILL * (self.drought - PITY_THRESHOLD) as f32);
+        c *= loot_tuning().flood_min.max(loot_tuning().flood_factor.powf(self.recent_of(&t.tile_type)));
+        if !boss && !structural && self.drought > loot_tuning().pity_threshold {
+            c += loot_tuning().pity_max_bonus.min(loot_tuning().pity_per_kill * (self.drought - loot_tuning().pity_threshold) as f32);
         }
         c.clamp(0.0, 1.0)
     }
@@ -234,7 +289,7 @@ impl LootState {
         if boss {
             let rarity = if boss25 || rng.next_f32() < 0.3 { LEGENDARY } else { RARE };
             out.push(Drop::Component(procedural_component(rng, rarity, "Boss")));
-        } else if rng.next_f32() <= COMPONENT_DROP_CHANCE {
+        } else if rng.next_f32() <= loot_tuning().component_drop_chance {
             let rarity = if rng.next_f32() < 0.25 { UNCOMMON } else { COMMON };
             out.push(Drop::Component(procedural_component(rng, rarity, "Salvaged")));
         }
@@ -302,7 +357,7 @@ mod tests {
     fn mythic_rate_climbs_to_a_cap() {
         assert_eq!(mythic_rate(1), DROP_RATES[4]);
         assert!(mythic_rate(30) > mythic_rate(10));
-        assert_eq!(mythic_rate(10_000), MYTHIC_MAX);
+        assert_eq!(mythic_rate(10_000), loot_tuning().mythic_max);
     }
 
     #[test]
@@ -320,18 +375,18 @@ mod tests {
         for _ in 0..50 {
             s.note_dropped("Splitter");
         }
-        assert!((s.drop_chance(&t, false, 1) - known * FLOOD_MIN).abs() < 1e-5, "damping is floored");
+        assert!((s.drop_chance(&t, false, 1) - known * loot_tuning().flood_min).abs() < 1e-5, "damping is floored");
     }
 
     #[test]
     fn a_long_drought_adds_pity_and_the_wave_halves_the_flood_count() {
-        let mut s = LootState { garage_wave: 1, discovered: vec!["Amplifier".into()], drought: PITY_THRESHOLD, ..Default::default() };
+        let mut s = LootState { garage_wave: 1, discovered: vec!["Amplifier".into()], drought: loot_tuning().pity_threshold, ..Default::default() };
         let t = LootTile::new("Amplifier", COMMON);
         let base = s.drop_chance(&t, false, 1);
-        s.drought = PITY_THRESHOLD + 10;
+        s.drought = loot_tuning().pity_threshold + 10;
         assert!((s.drop_chance(&t, false, 1) - base - 0.04).abs() < 1e-5);
         s.drought = 10_000;
-        assert!((s.drop_chance(&t, false, 1) - base - PITY_MAX_BONUS).abs() < 1e-5, "pity is capped");
+        assert!((s.drop_chance(&t, false, 1) - base - loot_tuning().pity_max_bonus).abs() < 1e-5, "pity is capped");
         s.note_dropped("Amplifier");
         s.note_wave(2);
         assert!((s.recent_of("Amplifier") - 0.5).abs() < 1e-6);
