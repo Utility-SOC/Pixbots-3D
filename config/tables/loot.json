@@ -1,0 +1,9 @@
+{
+ "_comment": "Loot numbers (P4.11). mythic_per_wave and mythic_max: the chance a drop is Mythic grows this much a wave to a ceiling; structural_drop_multiplier and microcore_drop_multiplier: plumbing and microcores drop at this share of other tiles; component_drop_chance: the chance a kill sheds a whole component; flood_factor and flood_min: the decay that keeps a flood of the same drop from burying you (each repeat is this share of the last, never under the minimum); discovery_bonus: the multiplier for a tile type you have not found yet; pity_per_kill, pity_max_bonus and pity_threshold: after this many dry kills each further kill adds this much chance, to a ceiling; boss_tile_drop_chance: a boss's chance per tile; streak_drop_rate: the kill streak's; boost_base, boost_per_wave and boost_max: the chance a drop is rolled one rarity higher. Today's values are the defaults.",
+ "mythic_per_wave": 0.002, "mythic_max": 0.08,
+ "structural_drop_multiplier": 0.12, "microcore_drop_multiplier": 0.3, "component_drop_chance": 0.03,
+ "flood_factor": 0.8, "flood_min": 0.35, "discovery_bonus": 1.5,
+ "pity_per_kill": 0.004, "pity_max_bonus": 0.12, "pity_threshold": 6,
+ "boss_tile_drop_chance": 0.5, "streak_drop_rate": 0.03,
+ "boost_base": 0.08, "boost_per_wave": 0.0015, "boost_max": 0.28
+}
