@@ -307,6 +307,45 @@ pub fn check_tiles(text: &str) -> Result<(), String> {
     parse_tiles(&v).map(|_| ())
 }
 
+const EMBEDDED_LOOT: &str = include_str!("../../../config/tables/loot.json");
+
+fn parse_loot(v: &Value) -> Result<pixbots_sim::loot::LootTuning, String> {
+    let mut t = pixbots_sim::loot::LootTuning::default();
+    let get = |k: &str| v.get(k).and_then(|x| x.as_f64()).filter(|x| x.is_finite() && *x >= 0.0).ok_or_else(|| format!("\"{k}\" must be a number of zero or more"));
+    t.mythic_per_wave = get("mythic_per_wave")? as f32;
+    t.mythic_max = get("mythic_max")? as f32;
+    t.structural_drop_multiplier = get("structural_drop_multiplier")? as f32;
+    t.microcore_drop_multiplier = get("microcore_drop_multiplier")? as f32;
+    t.component_drop_chance = get("component_drop_chance")? as f32;
+    t.flood_factor = get("flood_factor")? as f32;
+    t.flood_min = get("flood_min")? as f32;
+    t.discovery_bonus = get("discovery_bonus")? as f32;
+    t.pity_per_kill = get("pity_per_kill")? as f32;
+    t.pity_max_bonus = get("pity_max_bonus")? as f32;
+    t.pity_threshold = get("pity_threshold")? as u32;
+    t.boss_tile_drop_chance = get("boss_tile_drop_chance")? as f32;
+    t.streak_drop_rate = get("streak_drop_rate")? as f32;
+    t.boost_base = get("boost_base")? as f32;
+    t.boost_per_wave = get("boost_per_wave")? as f32;
+    t.boost_max = get("boost_max")? as f32;
+    if [t.component_drop_chance, t.boss_tile_drop_chance, t.streak_drop_rate, t.mythic_max, t.boost_max, t.flood_factor, t.flood_min].iter().any(|c| *c > 1.0) {
+        return Err("the chances, the flood numbers and the ceilings are shares: at most 1".into());
+    }
+    Ok(t)
+}
+
+/// The loot numbers (`loot.json`).
+pub fn loot() -> pixbots_sim::loot::LootTuning {
+    let v = load("loot", EMBEDDED_LOOT, |v| parse_loot(v).map(|_| ()));
+    parse_loot(&v).expect("the table parsed once")
+}
+
+/// Check a loot table's text.
+pub fn check_loot(text: &str) -> Result<(), String> {
+    let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    parse_loot(&v).map(|_| ())
+}
+
 /// The kit tier table (`kit_tiers.json`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct KitTiers {
@@ -454,5 +493,15 @@ mod tests {
         assert!(check_tiles(&v.to_string()).unwrap_err().contains("above zero"));
         v["core_power"] = serde_json::json!([1, 2]);
         assert!(check_tiles(&v.to_string()).unwrap_err().contains("core_power"));
+    }
+
+    #[test]
+    fn the_loot_table_is_the_built_in_numbers_and_bad_ones_are_named() {
+        assert_eq!(parse_loot(&serde_json::from_str(EMBEDDED_LOOT).unwrap()).unwrap(), pixbots_sim::loot::LootTuning::default());
+        let mut v: Value = serde_json::from_str(EMBEDDED_LOOT).unwrap();
+        v["component_drop_chance"] = Value::from(2.0);
+        assert!(check_loot(&v.to_string()).unwrap_err().contains("at most 1"));
+        v.as_object_mut().unwrap().remove("flood_min");
+        assert!(check_loot(&v.to_string()).unwrap_err().contains("flood_min"));
     }
 }
