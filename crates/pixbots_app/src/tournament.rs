@@ -217,32 +217,11 @@ pub fn look_of(id: &str, role: &str, rarity: u8) -> crate::enemies::Look {
     crate::enemies::Look { kit, scheme: scheme_of(id) }
 }
 
-/// What a character says as they step up to the line (the cutout scene before a match, P3.11): their own words if they have them, else a line for how they fight.
+/// What a character says as they step up to the line (the cutout scene before a match, P3.11): chosen by how your matches with them have gone
+/// (`rivals.rs`, `config/tables/rival_lines.json`), so nobody claims a record you have already broken.
 pub fn intro_lines(id: &str, role: &str, name: &str) -> Vec<String> {
-    let own: &[&str] = match id {
-        "arthur" => &["I have never lost to anyone here.", "I would hate for today to be the day.", "Do try to make it interesting."],
-        "dan" => &["DAN SMASH.", "...Dan also have plan. Plan is smash."],
-        "hrothgar" => &["Behold! The elements bend to my will!", "Mostly. Sometimes it is the other way round."],
-        "evan" => &["I read your file.", "You open with the left arm. Every time."],
-        "frank" => &["Whoa, hey, it is me, Frank.", "Yes, I compete. No, I will not go easy on you."],
-        "joe" => &["Joe. Ranger.", "I will see you before you see me."],
-        _ => &[],
-    };
-    if !own.is_empty() {
-        return own.iter().map(|l| l.to_string()).collect();
-    }
-    let pool: &[&str] = match role {
-        "assassin" => &["You will not even see me coming.", "Blink and you will miss it.", "Keep your eyes open. Not that it will help."],
-        "gunner" => &["I brought plenty of bullets.", "Steady hands win matches.", "Let us see who runs out first."],
-        "pyro" => &["Things are about to get warm.", "I like it when it burns.", "Mind the fire. Or do not."],
-        "ranger" => &["I can hit a coin from across the table.", "Do not bother hiding.", "Patience wins matches."],
-        _ => &["I am not going anywhere.", "Come and knock me down.", "Slow and steady."],
-    };
-    let mut h: u32 = 2166136261;
-    for b in id.bytes() {
-        h = (h ^ b as u32).wrapping_mul(16777619);
-    }
-    vec![pool[(h as usize) % pool.len()].to_string(), format!("I am {name}. Good luck.")]
+    let rec = crate::warroom::data_dir().and_then(|d| crate::rivals::load(&d).get(id).copied()).unwrap_or_default();
+    crate::rivals::lines(id, role, name, &rec)
 }
 
 /// The cutout scene before a match (P3.11): the opponent walks up to the counter, says their lines and steps back. `colour` is their main paint (a `#rrggbb`
@@ -253,12 +232,12 @@ pub fn intro_scene(id: &str, name: &str, role: &str, colour: [f32; 3]) -> String
     let figure = if crate::cast::Person::parse(id).is_some() { format!(", \"figure\": \"kid:{id}\"") } else { String::new() };
     let mut steps = vec![
         "{ \"cmd\": \"shot\", \"name\": \"two\" }".to_string(),
-        format!("{{ \"cmd\": \"enter\", \"actor\": \"c\", \"from\": [1.08, 0.62], \"to\": [0.62, 0.62], \"duration\": 0.9 }}"),
+        format!("{{ \"cmd\": \"enter\", \"actor\": \"c\", \"from\": [1.08, 0.8], \"to\": [0.62, 0.8], \"duration\": 0.9 }}"),
     ];
     for l in intro_lines(id, role, name) {
         steps.push(format!("{{ \"cmd\": \"say\", \"actor\": \"c\", \"name\": \"{}\", \"text\": \"{}\", \"auto\": 3.0 }}", esc(name), esc(&l)));
     }
-    steps.push("{ \"cmd\": \"exit\", \"actor\": \"c\", \"to\": [1.1, 0.62], \"duration\": 0.7 }".to_string());
+    steps.push("{ \"cmd\": \"exit\", \"actor\": \"c\", \"to\": [1.1, 0.8], \"duration\": 0.7 }".to_string());
     format!("{{ \"background\": {{ \"scene\": \"shop\" }}, \"actors\": {{ \"c\": {{ \"scale\": 5, \"placeholder_color\": \"{hex}\"{figure} }} }}, \"steps\": [{}] }}", steps.join(", "))
 }
 

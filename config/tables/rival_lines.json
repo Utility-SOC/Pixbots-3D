@@ -1,0 +1,399 @@
+{
+ "_comment": "What tournament characters say before a match, by how your matches with them have gone (rivals.rs). A character's own block wins; else their role's (assassin, gunner, pyro, ranger, warden, scout, brute, support, jammer); else _any. Moods: first (never met), you_won_last, they_won_last, you_dominate (you have won 3 or more and twice as many as they have), they_dominate. Each meeting takes the next line pair in the list, so a rematch says something new. {name} {wins} {losses} {met} are filled in (wins and losses are yours against them).",
+ "arthur": {
+  "first": [
+   [
+    "I have never lost to anyone here.",
+    "I would hate for today to be the day."
+   ],
+   [
+    "Father had the table polished for my matches.",
+    "Do try not to scuff it."
+   ]
+  ],
+  "you_won_last": [
+   [
+    "You again. Father says last time was a fluke.",
+    "Father is wrong about a great many things. I am finding that out."
+   ],
+   [
+    "I've had my bot rebuilt since our last match.",
+    "By three people. On a Sunday."
+   ]
+  ],
+  "they_won_last": [
+   [
+    "Back for more? How generous of you.",
+    "I'll try to make it quick. Out of kindness."
+   ],
+   [
+    "Last time went rather well. For me.",
+    "Let's not change a winning formula."
+   ]
+  ],
+  "you_dominate": [
+   [
+    "That's {wins} times you've beaten me.",
+    "I've stopped telling Father. He's started asking about you."
+   ],
+   [
+    "{wins} to {losses}. I keep the score in a little notebook now.",
+    "Beatrice lent me the notebook."
+   ]
+  ],
+  "they_dominate": [
+   [
+    "{losses} wins to {wins}, I believe.",
+    "I do enjoy our matches. Some of us more than others."
+   ]
+  ]
+ },
+ "dan": {
+  "first": [
+   [
+    "DAN SMASH.",
+    "...Dan also have plan. Plan is smash."
+   ]
+  ],
+  "you_won_last": [
+   [
+    "You beat Dan last time.",
+    "Dan has thought about it. Dan has new plan. Plan is smash harder."
+   ],
+   [
+    "Dan remember you.",
+    "Dan practise hopping. Hop then smash."
+   ]
+  ],
+  "they_won_last": [
+   [
+    "Dan win last time!",
+    "Dan will win again. Same plan. Plan work."
+   ]
+  ],
+  "you_dominate": [
+   [
+    "You beat Dan {wins} times.",
+    "Dan respect you. Dan still smash you."
+   ]
+  ],
+  "they_dominate": [
+   [
+    "Dan beat you {losses} times.",
+    "Maybe this time you smash. Probably Dan."
+   ]
+  ]
+ },
+ "hrothgar": {
+  "first": [
+   [
+    "Behold! The elements bend to my will!",
+    "Mostly. Sometimes it is the other way round."
+   ]
+  ],
+  "you_won_last": [
+   [
+    "You! The one who unravelled my storm!",
+    "I have consulted the moss. The moss says rematch."
+   ],
+   [
+    "Last time the elements bent the wrong way.",
+    "I've had words with them."
+   ]
+  ],
+  "they_won_last": [
+   [
+    "Ah, my favourite kindling.",
+    "Do stand still this time. It's kinder."
+   ]
+  ],
+  "you_dominate": [
+   [
+    "{wins} defeats. The prophecy did not mention you.",
+    "I am writing you into the next one. As a footnote. A large footnote."
+   ]
+  ],
+  "they_dominate": [
+   [
+    "The elements and I are {losses} to {wins} up.",
+    "Shall we make it more?"
+   ]
+  ]
+ },
+ "evan": {
+  "first": [
+   [
+    "I read your file.",
+    "You open with the left arm. Every time."
+   ]
+  ],
+  "you_won_last": [
+   [
+    "I've updated your file.",
+    "Page four. It's mostly about last time."
+   ],
+   [
+    "You changed your opening. I noticed.",
+    "I've changed mine. You didn't notice. Yet."
+   ]
+  ],
+  "they_won_last": [
+   [
+    "Your file was accurate.",
+    "Have you read it? You should. Everyone else has."
+   ]
+  ],
+  "you_dominate": [
+   [
+    "{wins} wins. Your file is now longer than mine.",
+    "That has never happened before."
+   ]
+  ],
+  "they_dominate": [
+   [
+    "{losses} to {wins}.",
+    "I'd stop opening with the left arm."
+   ]
+  ]
+ },
+ "frank": {
+  "first": [
+   [
+    "Whoa, hey, it is me, Frank.",
+    "Yes, I compete. No, I will not go easy on you."
+   ]
+  ],
+  "you_won_last": [
+   [
+    "You beat me last time and I have not slept.",
+    "That is a lie. I slept fine. I practised in my sleep."
+   ],
+   [
+    "Somebody has to keep the shop owner humble.",
+    "Apparently it is you."
+   ]
+  ],
+  "they_won_last": [
+   [
+    "No hard feelings about last time?",
+    "Good. Because I did it on purpose."
+   ]
+  ],
+  "you_dominate": [
+   [
+    "{wins} times. In my own shop.",
+    "I'm putting your picture by the till. As a warning to me."
+   ]
+  ],
+  "they_dominate": [
+   [
+    "{losses} to {wins}. Old Frank still has it.",
+    "Old Frank's back hurts. But he still has it."
+   ]
+  ]
+ },
+ "joe": {
+  "first": [
+   [
+    "Joe. Ranger.",
+    "I will see you before you see me."
+   ]
+  ],
+  "you_won_last": [
+   [
+    "You found me last time.",
+    "I've moved."
+   ]
+  ],
+  "they_won_last": [
+   [
+    "Joe.",
+    "Again."
+   ]
+  ],
+  "you_dominate": [
+   [
+    "{wins}.",
+    "Joe is counting."
+   ]
+  ],
+  "they_dominate": [
+   [
+    "{losses}.",
+    "Joe is also counting."
+   ]
+  ]
+ },
+ "assassin": {
+  "first": [
+   [
+    "You will not even see me coming.",
+    "Blink and you will miss it."
+   ],
+   [
+    "Keep your eyes open.",
+    "Not that it will help."
+   ]
+  ],
+  "you_won_last": [
+   [
+    "You saw me last time.",
+    "I've had my bell repainted. Darker."
+   ]
+  ],
+  "they_won_last": [
+   [
+    "Did you see me last time?",
+    "No. You didn't."
+   ]
+  ],
+  "you_dominate": [
+   [
+    "{wins} times you've caught me.",
+    "I'm starting to think you can see in the dark."
+   ]
+  ],
+  "they_dominate": [
+   [
+    "{losses} to {wins}.",
+    "Still haven't seen me, have you."
+   ]
+  ]
+ },
+ "gunner": {
+  "first": [
+   [
+    "I brought plenty of bullets.",
+    "Let us see who runs out first."
+   ]
+  ],
+  "you_won_last": [
+   [
+    "I ran out first last time.",
+    "I've brought twice as many. I had to hop here."
+   ]
+  ],
+  "they_won_last": [
+   [
+    "Steady hands win matches.",
+    "Mine are very steady. Well. Steady enough."
+   ]
+  ],
+  "you_dominate": [
+   [
+    "{wins} losses. I'm buying a bigger magazine.",
+    "And a bigger bell to carry it in."
+   ]
+  ],
+  "they_dominate": [
+   [
+    "{losses} to {wins} for the steady hands.",
+    "You'd think you'd learn to duck."
+   ]
+  ]
+ },
+ "pyro": {
+  "first": [
+   [
+    "Things are about to get warm.",
+    "Mind the fire. Or do not."
+   ]
+  ],
+  "you_won_last": [
+   [
+    "You put my fire out last time.",
+    "I've brought more fire."
+   ]
+  ],
+  "they_won_last": [
+   [
+    "Remember last time? Warm, wasn't it.",
+    "It's going to be warmer."
+   ]
+  ],
+  "you_dominate": [
+   [
+    "{wins} times you've doused me.",
+    "I'm told it's a character-building experience. It isn't."
+   ]
+  ],
+  "they_dominate": [
+   [
+    "{losses} roastings to {wins}.",
+    "Bring a fan."
+   ]
+  ]
+ },
+ "ranger": {
+  "first": [
+   [
+    "I can hit a coin from across the table.",
+    "Do not bother hiding."
+   ]
+  ],
+  "you_won_last": [
+   [
+    "You closed the distance last time.",
+    "I've moved back a little."
+   ]
+  ],
+  "they_won_last": [
+   [
+    "Patience won last time.",
+    "It usually does."
+   ]
+  ],
+  "you_dominate": [
+   [
+    "{wins} to {losses}. You keep getting close.",
+    "I keep forgetting to look up from the scope."
+   ]
+  ],
+  "they_dominate": [
+   [
+    "{losses} to {wins} from range.",
+    "Feel free to come closer. Nobody ever does."
+   ]
+  ]
+ },
+ "_any": {
+  "first": [
+   [
+    "I am {name}. Good luck.",
+    "You'll need it."
+   ],
+   [
+    "Come and knock me down.",
+    "Slow and steady."
+   ]
+  ],
+  "you_won_last": [
+   [
+    "You beat me last time.",
+    "Not twice."
+   ],
+   [
+    "I've been practising since we met.",
+    "Mostly hopping. But also fighting."
+   ]
+  ],
+  "they_won_last": [
+   [
+    "Good to see you again.",
+    "Better for me than for you, last time."
+   ]
+  ],
+  "you_dominate": [
+   [
+    "You've beaten me {wins} times now.",
+    "I'm still coming back. That's the job."
+   ]
+  ],
+  "they_dominate": [
+   [
+    "{losses} to {wins}, the last I counted.",
+    "I always count."
+   ]
+  ]
+ }
+}
