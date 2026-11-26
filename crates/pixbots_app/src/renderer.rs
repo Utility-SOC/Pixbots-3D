@@ -33,6 +33,8 @@ pub struct CutsceneActor {
     pub rep: Option<(usize, bool)>,
     /// A named kid, parent, inspector or prop (`cast::build_person`) instead of a bell.
     pub person: Option<crate::cast::Person>,
+    /// A figure from the modtools (`fig:<id>`).
+    pub custom: Option<String>,
 }
 
 /// Everything the cutscene stage needs for one frame.
@@ -50,7 +52,7 @@ pub struct CutsceneFrame {
 struct CutStage {
     window: scenery::WindowSky,
     set: Option<StaticMesh>,
-    figures: Vec<(([f32; 3], Option<(usize, bool)>, Option<crate::cast::Person>), Option<StaticMesh>)>,
+    figures: Vec<(([f32; 3], Option<(usize, bool)>, Option<crate::cast::Person>, Option<String>), Option<StaticMesh>)>,
 }
 
 /// Static scenery meshes uploaded for one (map, theme, room): the restyled pillars and dressing, and the room.
@@ -1069,10 +1071,18 @@ impl Renderer {
         }
         // a figure mesh per shirt colour, built on first use
         for a in &f.actors {
-            let key = (a.colour, a.rep, a.person);
+            let key = (a.colour, a.rep, a.person, a.custom.clone());
             let has = self.stage.borrow().as_ref().map_or(false, |st| st.figures.iter().any(|(c, _)| *c == key));
             if !has {
+                let custom = a.custom.as_deref().and_then(|id| match pixbots_build::figure::load(id) {
+                    Ok(f) => Some(crate::cast::build_custom(&f)),
+                    Err(e) => {
+                        eprintln!("[figure] {e}");
+                        None
+                    }
+                });
                 let mesh = self.upload_stage_mesh(gl, &match (a.rep, a.person) {
+                    _ if custom.is_some() => custom.unwrap_or_else(|| scenery::build_figure(a.colour)),
                     (Some((b, cold)), _) => crate::reps::build_rep_mood(b, if cold { crate::reps::Mood::Cold } else { crate::reps::Mood::Friendly }),
                     (None, Some(p)) => crate::cast::build_person(p),
                     (None, None) => scenery::build_figure(a.colour),
@@ -1108,7 +1118,7 @@ impl Renderer {
                     gl.draw_arrays(glow::TRIANGLES, 0, set.count);
                 }
                 for a in &f.actors {
-                    let Some((_, Some(fig))) = st.figures.iter().find(|(c, _)| *c == (a.colour, a.rep, a.person)) else { continue };
+                    let Some((_, Some(fig))) = st.figures.iter().find(|(c, _)| *c == (a.colour, a.rep, a.person, a.custom.clone())) else { continue };
                     // along the counter by the scene's x; behind it; a slight turn toward the middle, and a bob while talking
                     let t = f.elapsed;
                     // a constant fast hum (a tiny vibration), and when speaking a springy hop with squash and stretch
