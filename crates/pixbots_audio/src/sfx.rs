@@ -33,9 +33,11 @@ pub enum Sfx {
     WaveClear,
     /// A quiet tick for a button.
     Click,
+    /// A kill confirmed: two quick rising ticks.
+    Confirm,
 }
 
-pub const ALL: [Sfx; 23] = [
+pub const ALL: [Sfx; 24] = [
     Sfx::Kinetic,
     Sfx::Pierce,
     Sfx::Fire,
@@ -59,6 +61,7 @@ pub const ALL: [Sfx; 23] = [
     Sfx::WaveStart,
     Sfx::WaveClear,
     Sfx::Click,
+    Sfx::Confirm,
 ];
 
 impl Sfx {
@@ -91,6 +94,7 @@ impl Sfx {
             Sfx::WaveStart => "wave_start",
             Sfx::WaveClear => "wave_clear",
             Sfx::Click => "click",
+            Sfx::Confirm => "confirm",
         }
     }
 
@@ -127,6 +131,7 @@ impl Sfx {
             Sfx::Charge => 0.2,
             Sfx::WaveStart | Sfx::WaveClear => 1.0,
             Sfx::Click => 0.03,
+            Sfx::Confirm => 0.12,
         }
     }
 
@@ -141,6 +146,7 @@ impl Sfx {
             Sfx::Hit => -10.0,
             Sfx::MineBlip => -12.0,
             Sfx::Click => -14.0,
+            Sfx::Confirm => -9.0,
             Sfx::WaveStart | Sfx::WaveClear => -8.0,
             _ => -7.0,
         }
@@ -348,6 +354,13 @@ impl Synth {
         b
     }
 
+    fn confirm(&mut self) -> Vec<f32> {
+        let mut b = buf(0.16);
+        partial(&mut b, 1318.0, 0.5, 0.05, 0.0);
+        partial(&mut b, 1976.0, 0.5, 0.07, 0.06);
+        b
+    }
+
     fn wave_start(&mut self) -> Vec<f32> {
         let mut b = buf(0.6);
         partial(&mut b, 392.0, 0.5, 0.18, 0.0);
@@ -397,6 +410,7 @@ pub fn render(id: Sfx) -> Vec<f32> {
         Sfx::WaveStart => s.wave_start(),
         Sfx::WaveClear => s.wave_clear(),
         Sfx::Click => s.tone_burst(1800.0, 0.02, 0.35),
+        Sfx::Confirm => s.confirm(),
     };
     finish(b)
 }
