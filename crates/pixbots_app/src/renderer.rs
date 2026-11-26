@@ -363,6 +363,8 @@ pub struct FeelView {
     pub hurt: Vec<(f32, f32)>,
     pub hurt_flash: f32,
     pub low_pulse: f32,
+    /// The end-of-wave tally while it shows: its title and lines.
+    pub tally: Option<(String, Vec<(String, String, [f32; 3], f32)>)>,
 }
 
 #[derive(Clone, Copy)]
@@ -425,6 +427,8 @@ pub struct Renderer {
     post_on: Cell<bool>,
     post_k: Cell<(f32, f32)>,
     post_active: Cell<bool>,
+    /// A boss's charge lane, locked 0.4 s before it charges (so the warning never chases a dodging player at the last moment).
+    charge_lock: Cell<Option<[f32; 2]>>,
     /// The look: terrain theme and room (variants, chosen with --theme / --room), and their static meshes, rebuilt when the map changes.
     look: Cell<(Theme, Room)>,
     /// The shop's stock level per maker (0..1) when the vendors' bays are shown (`--shelves`); quantised to sixteenths so the room is rebuilt only when a bay changes.
@@ -576,6 +580,7 @@ impl Renderer {
                 post_on: Cell::new(true),
                 post_k: Cell::new((0.7, 0.35)),
                 post_active: Cell::new(false),
+                charge_lock: Cell::new(None),
                 look: Cell::new((Theme::Mat, Room::None)),
                 shelves: Cell::new(None),
                 scenery: RefCell::new(None),
@@ -1604,6 +1609,49 @@ impl Renderer {
                 let fade = (1.0 - d.pos[1] / 80.0).clamp(0.15, 1.0);
                 self.draw_disc(gl, d.pos[0], d.pos[2], crate::dronemodels::radius(d.kind) * 0.8, [0.0, 0.0, 0.0], 0.35 * fade, 0.22);
             }
+            // A boss winding up (the report, item 13): a vermillion warning on the table that fills as the countdown runs. The ring of fire: a
+            // disc under the boss; the charge: a lane to the player, locked 0.4 s before it goes; reinforcements: circles where they will stand.
+            if let Some((mv, pct)) = snap.game.boss_tell {
+                let p = pct as f32 / 100.0;
+                let boss = snap.mechs.iter().skip(1).filter(|m| m.team != 0 && !m.dead).max_by(|a, b| a.s().total_cmp(&b.s())).filter(|m| m.s() > 1.2);
+                if let (Some(b), Some(me)) = (boss, snap.mechs.first()) {
+                    let verm = [1.0, 0.30, 0.10];
+                    let pulse = 0.75 + 0.25 * (snap.tick as f32 * 0.5).sin();
+                    match pixbots_sim::boss::Move::from_index(mv) {
+                        Some(pixbots_sim::boss::Move::Ring) => {
+                            let r = 60.0 * b.s().min(3.0);
+                            self.draw_disc(gl, b.pos[0], b.pos[2], r, verm, 0.18 * pulse, 0.3);
+                            self.draw_disc(gl, b.pos[0], b.pos[2], r * p.max(0.05), verm, 0.45, 0.32);
+                        }
+                        Some(pixbots_sim::boss::Move::Charge) => {
+                            let to = if p < 0.6 {
+                                self.charge_lock.set(Some([me.pos[0], me.pos[2]]));
+                                [me.pos[0], me.pos[2]]
+                            } else {
+                                self.charge_lock.get().unwrap_or([me.pos[0], me.pos[2]])
+                            };
+                            let (dx, dz) = (to[0] - b.pos[0], to[1] - b.pos[2]);
+                            let len = dx.hypot(dz).max(1.0);
+                            let width = 16.0 * b.s().min(3.0);
+                            let steps = (len / (width * 0.7)).ceil().min(60.0) as u32;
+                            for k in 0..=steps {
+                                let f = k as f32 / steps.max(1) as f32;
+                                let a = if f <= p { 0.42 } else { 0.16 * pulse };
+                                self.draw_disc(gl, b.pos[0] + dx * f, b.pos[2] + dz * f, width * 0.6, verm, a, 0.3);
+                            }
+                        }
+                        Some(pixbots_sim::boss::Move::Summon) => {
+                            for side in [-1.0f32, 1.0] {
+                                let x = b.pos[0] + side * 30.0 * b.s().min(3.0);
+                                self.draw_disc(gl, x, b.pos[2], 16.0, verm, 0.15 + 0.3 * p, 0.3);
+                            }
+                        }
+                        None => {}
+                    }
+                }
+            } else {
+                self.charge_lock.set(None);
+            }
             gl.depth_mask(true);
             gl.disable(glow::BLEND);
 
@@ -2129,6 +2177,7 @@ impl Renderer {
             },
             hurt_edge: self.feel.borrow().hurt_flash,
             low_pulse: self.feel.borrow().low_pulse,
+            tally: self.feel.borrow().tally.clone(),
             powers: snap.powers.on.then(|| {
                 let p = &snap.powers;
                 let slots = p.held.iter().enumerate().map(|(i, k)| (k.name().to_string(), k.colour(), i == p.sel.min(p.held.len().saturating_sub(1)))).collect();
