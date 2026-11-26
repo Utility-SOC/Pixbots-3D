@@ -88,10 +88,12 @@ mod tests {
     }
 
     #[test]
-    fn every_family_has_a_stage_and_ordinary_play_is_always_in_the_shop() {
+    fn every_family_has_a_stage_and_ordinary_play_is_in_the_shop_except_where_a_table_says_otherwise() {
         let all = all();
         assert_eq!(all.len(), Family::ALL.len());
-        assert!(all.iter().all(|s| shop(s.room)), "every ordinary stage is a shop room, never the void or a specialist room");
+        // the rooms are data now (stages.json looks): the farm table plays outdoors by choice (the user, 2026-11-26); nothing plays in the void
+        assert!(all.iter().all(|s| s.room != Room::None), "no ordinary stage is the void");
+        assert!(all.iter().filter(|s| !shop(s.room)).all(|s| s.family == Family::Farmland), "only the farm table leaves the shop: {:?}", all.iter().filter(|s| !shop(s.room)).map(|s| s.name).collect::<Vec<_>>());
         let mut names: Vec<&str> = all.iter().map(|s| s.name).collect();
         names.sort();
         names.dedup();
