@@ -95,7 +95,7 @@ scripted player takes more damage at wave 1 on run 5 than on run 1.
 **Rule for refactoring (review section C):** move a system out of `world.rs` or `main.rs` when a task touches it, not as a separate big-bang task.
 
 **Rules added to section 1:** 11. "Done" means the acceptance line passed; if it needs the user, say "built, waiting on the user".
-12. A bench number needs a sanity check: change the input and see that the output moves the expected way. 13. Every new flag goes into the
+14. Look with the tools (`docs/HANDOFF_2026-11-26.md` section 2.5): a scenario or `tools/capture.sh` page for anything visible, and `tools/check_rules.py` passes before a push (the push script runs it). 12. A bench number needs a sanity check: change the input and see that the output moves the expected way. 13. Every new flag goes into the
 all-systems shortcut in the same commit.
 
 ## 0.5 Status on 2026-11-26 (after two overnight builds; nothing here has been played by a person)
