@@ -108,8 +108,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 4.2
+   "text": "...The lights flickered when he left. Probably nothing.",
+   "auto": 4.1
   },
   {
    "cmd": "exit",

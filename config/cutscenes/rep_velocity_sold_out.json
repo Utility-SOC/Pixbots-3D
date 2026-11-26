@@ -57,8 +57,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Frank! Champ! Sold out of Velocity! That's what I like to see! Also what I don't like to see!",
-   "auto": 4.9
+   "text": "Frank! Champ! Sold out of Velocity! That's what I love to see! Also what I hate to see!",
+   "auto": 4.6
   },
   {
    "cmd": "say",
@@ -84,8 +84,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Trucks are fast. Trucks can also not come. Wouldn't that be quiet?",
-   "auto": 3.5
+   "text": "Trucks are fast. Trucks can also not come. Wouldn't that be quiet? Too quiet, champ.",
+   "auto": 4.4
   },
   {
    "cmd": "shake",
@@ -104,8 +104,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Tomorrow's slow! Today! Order double, and I'll personally hurry them.",
-   "auto": 3.6
+   "text": "Tomorrow's slow! Today! Order double and I'll push the van myself. With my whole bell.",
+   "auto": 4.5
   },
   {
    "cmd": "shake",
@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 3.0
+   "text": "...He would, too.",
+   "auto": 2.5
   },
   {
    "cmd": "exit",

@@ -57,7 +57,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Frank, darling. Your shelf is so... undressed. Where's all the black and gold? A shop without it is just a room.",
+   "text": "Frank, darling. Your shelf is so... undressed. Where's all the black and gold? Without it this is just a room with a pedal.",
    "auto": 5.5
   },
   {
@@ -84,7 +84,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "The Foundation has such wide reach. A good name opens every door. A bad one closes the street.",
+   "text": "The Foundation has such reach. A good name opens every door. A bad one closes the whole street, and the street remembers.",
    "auto": 5.5
   },
   {
@@ -97,7 +97,7 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "I'll order a case.",
+   "text": "I'll send for a case.",
    "auto": 2.5
   },
   {
@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 3.9
+   "text": "...I've been dressed down by a man in a bell. That's a first.",
+   "auto": 4.2
   },
   {
    "cmd": "exit",
