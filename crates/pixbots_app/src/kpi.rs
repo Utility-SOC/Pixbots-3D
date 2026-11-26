@@ -118,7 +118,7 @@ pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves:
     if heat {
         w.set_heat(heat_for(build));
     }
-    w.set_autopilot(Some(pixbots_sim::AiParams { preferred_range: 30.0, strafe: 0.4, aim_noise: 0.02, burst_on: 1000, burst_off: 0 }));
+    w.set_autopilot(Some(pixbots_sim::AiParams { preferred_range: 30.0, strafe: 0.4, aim_noise: 0.02, burst_on: 1000, burst_off: 0, lead: 0.0, chase_below: 0.0 }));
     let mut out = Vec::new();
     let mut seq = 0u32;
     let confirm = |w: &mut World, seq: &mut u32| {
