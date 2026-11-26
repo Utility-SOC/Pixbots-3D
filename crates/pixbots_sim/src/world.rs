@@ -2374,6 +2374,9 @@ impl World {
         for m in self.mechs.iter_mut().skip(1) {
             m.dead = true;
         }
+        for v in self.vehicles.iter_mut().filter(|v| v.team != 0) {
+            v.alive = false;
+        }
     }
 
     pub fn tick_count(&self) -> u32 {

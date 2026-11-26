@@ -37,7 +37,7 @@ pub struct BlastFx {
 }
 
 /// Chunks that came to rest stay on the table for the wave (the report, item 6: the table records the battle), at most this many.
-pub const MAX_RUBBLE: usize = 400;
+pub const MAX_RUBBLE: usize = 220;
 
 #[derive(Default)]
 pub struct Effects {
@@ -77,7 +77,7 @@ impl Effects {
                 let c = [m.pos[0], m.pos[1] + 10.0 * s - m.drop, m.pos[2]];
                 self.flashes.push(Flash { pos: c, age: 0.0, size: 14.0 * s });
                 self.blasts.push(BlastFx { pos: c, radius: 16.0 * s, age: 0.0, life: 0.45 });
-                for k in 0..36u32 {
+                for k in 0..20u32 {
                     let (u, v, sp) = (hash01(c[0], c[2], k * 3 + 101), hash01(c[2], c[0], k * 3 + 102), hash01(c[1], c[0], k * 3 + 103));
                     let ang = u * std::f32::consts::TAU;
                     let speed = (10.0 + 34.0 * sp) * s.sqrt();
