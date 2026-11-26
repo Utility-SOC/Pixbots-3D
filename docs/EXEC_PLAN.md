@@ -48,7 +48,7 @@ about the first ten minutes**, and nothing in a later phase should start before 
 | P3.4 signature tiles | Heartwood Beacon (double rate); the other seven are not |
 | P3.5 missile rethink | open (your decision) |
 | P3.6 heat | built behind `--heat` (`docs/HEAT.md`) |
-| P3.7 feel pass | not started |
+| P3.7 feel pass | hit marker and kill confirm sound with switches; hit-stop, camera kick, damage numbers, wind-up glows not |
 | P3.8 ship basics | CI workflow, crash log, save versioning (CI not run) |
 | P3.9 playtests | `docs/PLAYTEST_SCRIPT.md` written |
 | P3.10 kits | tiers (Uncommon to champion) via `kit_tier`, kitted prize components via `kitted`; kits as `config/kits` files not |
