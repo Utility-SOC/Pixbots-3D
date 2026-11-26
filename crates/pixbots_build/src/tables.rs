@@ -389,7 +389,7 @@ const EMBEDDED_STAGES: &str = include_str!("../../../config/tables/stages.json")
 /// sky, crypt the stone hall of pillars.
 pub const ROOMS: [&str; 7] = ["shop", "rails", "corner", "skyline", "farm", "crypt", "none"];
 /// The table surfaces (`scenery::Theme::parse`).
-pub const SURFACES: [&str; 7] = ["mat", "felt", "dungeon", "gothic", "scifi", "city", "dust"];
+pub const SURFACES: [&str; 8] = ["mat", "felt", "dungeon", "gothic", "scifi", "city", "dust", "field"];
 
 /// How a table looks: its room in play and at a tournament, and its surface (names from `ROOMS` and `SURFACES`; None keeps the game's own).
 #[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -398,6 +398,8 @@ pub struct TableLook {
     pub room: Option<String>,
     pub tournament_room: Option<String>,
     pub surface: Option<String>,
+    /// The table's own slogans for the wall boards while you play on it.
+    pub ads: Option<Vec<String>>,
 }
 
 /// Which table is played when (`stages.json`): the wave plan the sim follows, each tournament sponsor's table, and how each table looks.
@@ -407,9 +409,16 @@ pub struct Stages {
     /// (sponsor id or "grand", table).
     pub tournament: Vec<(String, pixbots_sim::recipes::Family)>,
     pub looks: Vec<(pixbots_sim::recipes::Family, TableLook)>,
+    /// (sponsor id, slogans): at a tournament the boards show only its sponsor.
+    pub sponsor_ads: Vec<(String, Vec<String>)>,
 }
 
 impl Stages {
+    /// A tournament sponsor's slogans.
+    pub fn sponsor_ads(&self, sponsor: &str) -> &[String] {
+        self.sponsor_ads.iter().find(|(k, _)| k == sponsor).map_or(&[], |(_, v)| v.as_slice())
+    }
+
     /// How `family` looks, if the table says.
     pub fn look(&self, family: pixbots_sim::recipes::Family) -> Option<&TableLook> {
         self.looks.iter().find(|(f, _)| *f == family).map(|(_, l)| l)
@@ -435,6 +444,16 @@ struct StagesFile {
     tournament_tables: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     looks: std::collections::BTreeMap<String, TableLook>,
+    #[serde(default)]
+    sponsor_ads: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+/// Whether the wall boards can draw a line (their font: A-Z, 0-9, space and . , ! - : ').
+pub fn board_text_ok(line: &str) -> Result<(), String> {
+    match line.chars().find(|c| !(c.is_ascii_uppercase() || c.is_ascii_digit() || " .,!-:'".contains(*c))) {
+        Some(c) => Err(format!("\"{line}\": the boards cannot draw '{c}' (A-Z, 0-9, space and . , ! - : ' only)")),
+        None => Ok(()),
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -466,16 +485,26 @@ pub fn parse_stages(text: &str) -> Result<Stages, String> {
     let mut looks = Vec::new();
     for (k, l) in f.looks {
         let fam = family(&k)?;
-        for (what, v, names) in [("room", &l.room, &ROOMS), ("tournament_room", &l.tournament_room, &ROOMS), ("surface", &l.surface, &SURFACES)] {
+        for (what, v, names) in [("room", &l.room, &ROOMS[..]), ("tournament_room", &l.tournament_room, &ROOMS[..]), ("surface", &l.surface, &SURFACES[..])] {
             if let Some(v) = v {
                 if !names.contains(&v.as_str()) {
                     return Err(format!("{k}: {what} \"{v}\" is not one of {}", names.join(", ")));
                 }
             }
         }
+        for a in l.ads.iter().flatten() {
+            board_text_ok(a).map_err(|e| format!("{k} ads: {e}"))?;
+        }
         looks.push((fam, l));
     }
-    Ok(Stages { plan: pixbots_sim::recipes::TablePlan { change_every: f.change_every, acts }, tournament, looks })
+    let mut sponsor_ads = Vec::new();
+    for (k, v) in f.sponsor_ads {
+        for a in &v {
+            board_text_ok(a).map_err(|e| format!("{k} sponsor ads: {e}"))?;
+        }
+        sponsor_ads.push((k, v));
+    }
+    Ok(Stages { plan: pixbots_sim::recipes::TablePlan { change_every: f.change_every, acts }, tournament, looks, sponsor_ads })
 }
 
 /// The stages in force (read once, through the mod overlay; the built-in table if the file does not parse).
@@ -531,6 +560,11 @@ mod tests {
         assert_eq!(s.look(Family::City).and_then(|l| l.tournament_room.as_deref()), Some("skyline"), "the city's tournaments are in the skyline room");
         assert_eq!(s.looks.len(), 16, "every table has a look");
         assert!(parse_stages(r#"{"change_every": 5, "acts": [], "looks": {"city": {"room": "moon"}}}"#).unwrap_err().contains("moon"));
+        assert!(parse_stages(r#"{"change_every": 5, "acts": [], "looks": {"city": {"ads": ["WHAT?"]}}}"#).unwrap_err().contains("'?'"), "the board font is checked");
+        assert!(s.look(Family::Farmland).and_then(|l| l.ads.as_ref()).is_some_and(|a| !a.is_empty()), "tables carry their own ads");
+        for sponsor in ["farsight", "aegis", "shadow", "velocity", "keeneye", "prime", "gridwork", "heartwood"] {
+            assert!(!s.sponsor_ads(sponsor).is_empty(), "{sponsor} has tournament slogans");
+        }
     }
 
     #[test]

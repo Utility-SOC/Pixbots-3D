@@ -471,6 +471,40 @@ impl App {
                 Err(e) => self.status = format!("Could not start the game: {e}"),
             }
         }
+        // each table's own slogans, and each sponsor's (a tournament's boards show only its sponsor)
+        fn lines_field(ui: &mut egui::Ui, v: &mut Value) {
+            let mut text = v.as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("\n")).unwrap_or_default();
+            if ui.add(egui::TextEdit::multiline(&mut text).desired_rows(2).desired_width(f32::INFINITY).hint_text("one slogan a line")).changed() {
+                *v = Value::Array(text.lines().map(|l| l.trim().to_uppercase()).filter(|l| !l.is_empty()).map(Value::from).collect());
+            }
+            let bad: String = text.to_uppercase().chars().filter(|c| *c != '\n' && pixbots_build::tables::board_text_ok(&c.to_string()).is_err()).collect();
+            if !bad.is_empty() {
+                ui.colored_label(egui::Color32::from_rgb(230, 120, 90), format!("the boards cannot draw: {bad}"));
+            }
+        }
+        egui::CollapsingHeader::new("Each table's ads (mixed into the boards while you play on it)").show(ui, |ui| {
+            if let Some(looks) = self.stages_json.get_mut("looks").and_then(|l| l.as_object_mut()) {
+                for (k, l) in looks.iter_mut() {
+                    ui.label(k);
+                    if l.get("ads").is_none() {
+                        l["ads"] = Value::Array(Vec::new());
+                    }
+                    lines_field(ui, &mut l["ads"]);
+                }
+            }
+        });
+        egui::CollapsingHeader::new("Tournament sponsors' ads (the only names on the boards during their tournament)").show(ui, |ui| {
+            if self.stages_json.get("sponsor_ads").is_none() {
+                self.stages_json["sponsor_ads"] = serde_json::json!({});
+            }
+            if let Some(sp) = self.stages_json.get_mut("sponsor_ads").and_then(|l| l.as_object_mut()) {
+                for k in ["farsight", "aegis", "shadow", "velocity", "keeneye", "prime", "gridwork", "heartwood"] {
+                    ui.label(k);
+                    let v = sp.entry(k.to_string()).or_insert(Value::Array(Vec::new()));
+                    lines_field(ui, v);
+                }
+            }
+        });
         if ui.button("Save tables").clicked() {
             self.status = match crate::edit::save_config("config/tables/stages.json", &self.root.join("config/tables/stages.json"), &self.stages_json) {
                 Ok(n) => format!("Saved config/tables/stages.json ({n} bytes; the old file kept as .bak)"),

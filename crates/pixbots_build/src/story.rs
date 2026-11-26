@@ -131,12 +131,21 @@ impl StoryData {
     /// slogans of the newest `channels_shown` channels between them, like a stadium's boards. The slogans are the soft reveal, so a new act's
     /// lines come in and the oldest roll off (which also keeps the tape, and its vertex count, bounded).
     pub fn ticker_lines(&self, wave: u32) -> Option<Vec<String>> {
+        self.ticker_lines_with(wave, &[])
+    }
+
+    /// The same with a table's own slogans mixed in among the story's (`stages.json` looks ads).
+    pub fn ticker_lines_with(&self, wave: u32, table: &[String]) -> Option<Vec<String>> {
         let from = self.scrolling_from?;
         if wave < from {
             return None;
         }
         let open: Vec<&(u32, Vec<String>)> = self.ad_channels.iter().filter(|(w, _)| *w <= wave).collect();
-        let slogans: Vec<&String> = open[open.len().saturating_sub(self.ad_channels_shown)..].iter().flat_map(|(_, l)| l.iter()).collect();
+        let mut slogans: Vec<&String> = open[open.len().saturating_sub(self.ad_channels_shown)..].iter().flat_map(|(_, l)| l.iter()).collect();
+        // the table's own lines go in among the story's, every other slot
+        for (k, t) in table.iter().enumerate() {
+            slogans.insert((k * 2 + 1).min(slogans.len()), t);
+        }
         let mut out = Vec::new();
         for i in 0..MAKER_BOARDS.len().max(slogans.len()) {
             if let Some(m) = MAKER_BOARDS.get(i) {
