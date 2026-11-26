@@ -325,11 +325,22 @@ pub fn check_loot(text: &str) -> Result<(), String> {
     parse_loot(&v).map(|_| ())
 }
 
+const DEFAULT_CHAMPIONS: [(&str, [f32; 3]); 6] = [
+    ("BRONZE CHAMPION", [0.74, 0.46, 0.22]),
+    ("SILVER CHAMPION", [0.80, 0.83, 0.88]),
+    ("SAPPHIRE CHAMPION", [0.16, 0.38, 0.92]),
+    ("GOLD CHAMPION", [0.95, 0.78, 0.22]),
+    ("PRISMATIC CHAMPION", [0.85, 0.55, 1.0]),
+    ("GRAND CHAMPION", [0.90, 0.93, 0.97]),
+];
+
 /// The kit tier table (`kit_tiers.json`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct KitTiers {
     pub tier_names: Vec<String>,
     pub champion_gold: [f32; 3],
+    /// The six champion kits, one per league (Common to Mythic, then the Grand Championship): name and metal.
+    pub champions: Vec<(String, [f32; 3])>,
     /// Per maker in bay order: (id, accent colour, arm element).
     pub makers: Vec<(String, [f32; 3], u8)>,
 }
@@ -355,6 +366,23 @@ fn parse_kit_tiers(v: &Value) -> Result<KitTiers, String> {
         return Err("tier_names needs six names (Common to Mythic, then champion)".into());
     }
     let champion_gold = rgb(v.get("champion_gold")).ok_or("champion_gold must be three numbers from 0 to 1")?;
+    // the six champion kits (2026-11-26); a table from before them gets today's six
+    let champions = match v.get("champion_kits") {
+        None => DEFAULT_CHAMPIONS.iter().map(|(n, c)| (n.to_string(), *c)).collect(),
+        Some(list) => {
+            let list = list.as_array().ok_or("champion_kits must be a list")?;
+            if list.len() != 6 {
+                return Err("champion_kits needs six (Common to Mythic, then the Grand Championship)".into());
+            }
+            let mut out = Vec::new();
+            for (i, c) in list.iter().enumerate() {
+                let name = c.get("name").and_then(|x| x.as_str()).filter(|n| !n.trim().is_empty()).ok_or_else(|| format!("champion kit {}: no name", i + 1))?;
+                let metal = rgb(c.get("metal")).ok_or_else(|| format!("{name}: metal must be three numbers from 0 to 1"))?;
+                out.push((name.to_uppercase(), metal));
+            }
+            out
+        }
+    };
     let list = v.get("makers").and_then(|m| m.as_array()).ok_or("no \"makers\" list")?;
     if list.len() != 8 {
         return Err("makers needs all eight, in the shop's bay order".into());
@@ -366,7 +394,7 @@ fn parse_kit_tiers(v: &Value) -> Result<KitTiers, String> {
         let el = m.get("arm_element").and_then(|x| x.as_u64()).filter(|e| *e <= 10).ok_or_else(|| format!("{id}: arm_element must be 0 to 10"))? as u8;
         makers.push((id, accent, el));
     }
-    Ok(KitTiers { tier_names: names, champion_gold, makers })
+    Ok(KitTiers { tier_names: names, champion_gold, champions, makers })
 }
 
 pub fn kit_tiers() -> &'static KitTiers {
@@ -597,6 +625,9 @@ mod tests {
         assert_eq!(t.makers[2].0, "shadow");
         assert_eq!(t.makers[5].2, 1, "Prime's kitted arms are fire");
         assert_eq!(t.tier_names[5], "CHAMPION");
+        assert_eq!(t.champions.len(), 6);
+        assert_eq!(t.champions[2].0, "SAPPHIRE CHAMPION");
+        assert!(check_kit_tiers(&EMBEDDED_KIT_TIERS.replace("[0.16, 0.38, 0.92]", "[2, 0, 0]")).unwrap_err().contains("SAPPHIRE"));
         assert!(check_kit_tiers("{}").is_err());
         assert!(check_kit_tiers(&EMBEDDED_KIT_TIERS.replace("0.45, 0.72, 0.35", "4, 0, 0")).unwrap_err().contains("farsight"));
         assert!(check_kit_tiers(&EMBEDDED_KIT_TIERS.replace("\"arm_element\": 8", "\"arm_element\": 99")).is_err());

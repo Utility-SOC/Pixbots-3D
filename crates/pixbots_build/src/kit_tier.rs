@@ -1,17 +1,50 @@
 //! Body kit tiers (P3.10, the user 2026-11-25: one kit per rarity per vendor, plus champion kits). A tier *adds detail to the kit below it* so a vendor stays
 //! recognisable from Common to Mythic: tier 0 is the plain kit, 1 (Uncommon) adds accent rings on the limbs, 2 (Rare) shoulder plates and hip guards, 3 (Legendary)
-//! glowing strips and cuffs, 4 (Mythic) a chest core and a halo over the head, and 5 is the **champion** kit: gold laurels, a gold halo and gold trim over all of it.
+//! glowing strips and cuffs, 4 (Mythic) a chest core and a halo over the head, and 5 to 10 are the **six champion kits**, one per league (the user, 2026-11-26):
+//! laurels, a second halo and trim over all of it in the league's metal: Bronze (Common), Silver (Uncommon), Sapphire (Rare), Gold (Legendary), Prismatic (Mythic: a
+//! different hue on every piece) and Grand (platinum, with a crown). They are tournament prizes only.
 //! The tier is a rule over the vendor's own accent colour, not a file per kit; the numbers below are the only hand-tuned part.
 
 use crate::kit::{cyl, ell, glow, mirror, KitCtx, Pieces, Rb, V3};
 use crate::model::BodySlot;
 
-/// The highest tier: the champion kit.
+/// The first champion kit's tier (the Common league's Bronze); `CHAMPION + league` is each league's.
 pub const CHAMPION: u8 = 5;
+/// The champion kits: one per league, Common to Mythic, then the Grand Championship.
+pub const LEAGUES: u8 = 6;
+/// The highest tier: the Grand Championship's kit.
+pub const MAX_TIER: u8 = CHAMPION + LEAGUES - 1;
+/// The Mythic league's kit is prismatic.
+const PRISMATIC: u8 = 4;
+/// The Grand Championship's kit wears a crown.
+pub const GRAND: u8 = 5;
 
-/// The tier names, Common to Mythic then the champion kit (`config/tables/kit_tiers.json`).
+/// The champion kit tier for a league (0 Common to 4 Mythic, 5 the Grand Championship).
+pub fn champion_tier(league: u8) -> u8 {
+    CHAMPION + league.min(LEAGUES - 1)
+}
+
+/// Which league's champion kit a tier is, if it is one.
+pub fn league_of(tier: u8) -> Option<u8> {
+    (tier >= CHAMPION).then(|| tier.min(MAX_TIER) - CHAMPION)
+}
+
+/// The tier names, Common to Mythic, then each league's champion kit (`config/tables/kit_tiers.json`).
 pub fn tier_name(tier: u8) -> &'static str {
-    crate::tables::kit_tiers().tier_names.get(tier.min(CHAMPION) as usize).map_or("", |s| s.as_str())
+    let t = crate::tables::kit_tiers();
+    match league_of(tier) {
+        Some(l) => t.champions.get(l as usize).map_or("CHAMPION", |c| c.0.as_str()),
+        None => t.tier_names.get(tier as usize).map_or("", |s| s.as_str()),
+    }
+}
+
+/// A champion kit's metal, piece by piece: one metal per league, except the Mythic kit, whose every piece is a different hue.
+pub fn metal(league: u8, piece: usize) -> V3 {
+    const PRISM: [V3; 6] = [[1.0, 0.36, 0.40], [1.0, 0.68, 0.22], [0.96, 0.94, 0.34], [0.34, 0.94, 0.52], [0.32, 0.62, 1.0], [0.78, 0.42, 1.0]];
+    if league == PRISMATIC {
+        return PRISM[piece % PRISM.len()];
+    }
+    crate::tables::kit_tiers().champions.get(league as usize).map_or_else(gold, |c| c.1)
 }
 
 /// The champion kit's gold.
@@ -28,12 +61,15 @@ pub fn accent(kit: &str) -> V3 {
 /// (the champion kit stays gold).
 pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces {
     let mut o = Pieces::default();
-    let tier = tier.min(CHAMPION);
+    let tier = tier.min(MAX_TIER);
     if tier == 0 {
         return o;
     }
-    let champion = tier == CHAMPION;
-    let a = if champion { gold() } else { paint.unwrap_or_else(|| accent(kit)) };
+    let league = league_of(tier);
+    let own = paint.unwrap_or_else(|| accent(kit));
+    // the colour of piece `i`: the vendor's (or the player's trim), or the league's metal on a champion kit
+    let col = |i: usize| league.map_or(own, |l| metal(l, i));
+    let a = col(0);
     let lit = glow(a);
     let t = c.torso;
     let (tc, th) = (t.c(), t.h());
@@ -45,13 +81,14 @@ pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces
             let (bc, bh) = (b.c(), b.h());
             let r = bh[0].max(bh[2]) + 0.55;
             let v = o.slot(slot);
-            cyl(v, [bc[0], b.lo[1] + bh[1] * 0.35, bc[2]], [bc[0], b.lo[1] + bh[1] * 0.35 + 0.5, bc[2]], r + 0.2, 14, a);
+            let i = (arm as usize) * 2 + (s > 0.0) as usize;
+            cyl(v, [bc[0], b.lo[1] + bh[1] * 0.35, bc[2]], [bc[0], b.lo[1] + bh[1] * 0.35 + 0.5, bc[2]], r + 0.2, 14, col(i));
             if tier >= 2 {
-                cyl(v, [bc[0], b.lo[1] + bh[1] * 1.3, bc[2]], [bc[0], b.lo[1] + bh[1] * 1.3 + 0.5, bc[2]], r + 0.2, 14, a);
+                cyl(v, [bc[0], b.lo[1] + bh[1] * 1.3, bc[2]], [bc[0], b.lo[1] + bh[1] * 1.3 + 0.5, bc[2]], r + 0.2, 14, col(i + 1));
             }
             if tier >= 3 {
                 // a glowing cuff at the wrist or ankle
-                cyl(v, [bc[0], b.lo[1] + 0.15, bc[2]], [bc[0], b.lo[1] + 0.5, bc[2]], r + 0.15, 14, lit);
+                cyl(v, [bc[0], b.lo[1] + 0.15, bc[2]], [bc[0], b.lo[1] + 0.5, bc[2]], r + 0.15, 14, glow(col(i + 2)));
             }
         }
     });
@@ -59,15 +96,16 @@ pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces
     if tier >= 2 {
         let v = o.slot(BodySlot::Torso);
         mirror(|s| {
-            Rb::new([tc[0] + s * (th[0] + 0.9), t.hi[1] + 0.1, tc[2]], [2.0, 0.7, th[2] * 1.0]).r(0.3).col(v, a);
-            Rb::new([tc[0] + s * (th[0] * 0.75), t.lo[1] + 0.3, t.lo[2] - 0.35], [th[0] * 0.3, 0.5, 0.35]).r(0.2).col(v, a);
+            let i = 4 + (s > 0.0) as usize;
+            Rb::new([tc[0] + s * (th[0] + 0.9), t.hi[1] + 0.1, tc[2]], [2.0, 0.7, th[2] * 1.0]).r(0.3).col(v, col(i));
+            Rb::new([tc[0] + s * (th[0] * 0.75), t.lo[1] + 0.3, t.lo[2] - 0.35], [th[0] * 0.3, 0.5, 0.35]).r(0.2).col(v, col(i + 2));
         });
     }
     // Legendary: glowing strips down the chest
     if tier >= 3 {
         let v = o.slot(BodySlot::Torso);
         mirror(|s| {
-            Rb::new([tc[0] + s * th[0] * 0.4, tc[1], t.lo[2] - 0.5], [0.3, th[1] * 0.8, 0.2]).r(0.08).col(v, lit);
+            Rb::new([tc[0] + s * th[0] * 0.4, tc[1], t.lo[2] - 0.5], [0.3, th[1] * 0.8, 0.2]).r(0.08).col(v, glow(col(1 + (s > 0.0) as usize * 3)));
         });
     }
     // Mythic: a chest core and a halo over the head
@@ -79,18 +117,32 @@ pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces
             cyl(o.slot(BodySlot::Head), [hc[0], y, hc[2]], [hc[0], y + 0.18, hc[2]], hh[0].max(hh[2]) + 1.6, 24, lit);
         }
     }
-    // Champion: gold laurel fins on the back, a second, taller halo and gold on the shoulders and the chest
-    if champion {
+    // Champion: laurel fins on the back, a second, taller halo and trim on the shoulders and the chest, in the league's metal
+    if let Some(l) = league {
         let v = o.slot(BodySlot::Torso);
         mirror(|s| {
-            Rb::new([tc[0] + s * (th[0] + 1.6), t.hi[1] + 1.2, tc[2] + 0.4], [0.35, 1.6, 0.9]).r(0.15).rot(0.0, 0.0, s * 0.45).col(v, gold());
-            Rb::new([tc[0] + s * (th[0] + 2.4), t.hi[1] + 0.2, tc[2] + 0.4], [0.3, 1.2, 0.8]).r(0.15).rot(0.0, 0.0, s * 0.8).col(v, gold());
+            let i = (s > 0.0) as usize;
+            Rb::new([tc[0] + s * (th[0] + 1.6), t.hi[1] + 1.2, tc[2] + 0.4], [0.35, 1.6, 0.9]).r(0.15).rot(0.0, 0.0, s * 0.45).col(v, metal(l, i));
+            Rb::new([tc[0] + s * (th[0] + 2.4), t.hi[1] + 0.2, tc[2] + 0.4], [0.3, 1.2, 0.8]).r(0.15).rot(0.0, 0.0, s * 0.8).col(v, metal(l, i + 2));
         });
-        Rb::new([tc[0], tc[1] + th[1] * 0.55, t.lo[2] - 0.6], [th[0] * 0.5, 0.25, 0.3]).r(0.1).col(v, gold());
+        Rb::new([tc[0], tc[1] + th[1] * 0.55, t.lo[2] - 0.6], [th[0] * 0.5, 0.25, 0.3]).r(0.1).col(v, metal(l, 4));
         if let Some(h) = c.head {
             let (hc, hh) = (h.c(), h.h());
             let y = h.hi[1] + 2.0;
-            cyl(o.slot(BodySlot::Head), [hc[0], y, hc[2]], [hc[0], y + 0.12, hc[2]], hh[0].max(hh[2]) + 0.9, 24, glow(gold()));
+            let hv = o.slot(BodySlot::Head);
+            cyl(hv, [hc[0], y, hc[2]], [hc[0], y + 0.12, hc[2]], hh[0].max(hh[2]) + 0.9, 24, glow(metal(l, 5)));
+            // the Grand Championship's crown: a band with five points and a glowing stone at the front
+            if l == GRAND {
+                let top = h.hi[1];
+                let rad = hh[0].min(hh[2]) * 0.8;
+                cyl(hv, [hc[0], top, hc[2]], [hc[0], top + 0.6, hc[2]], rad, 20, metal(l, 0));
+                for k in 0..5 {
+                    let ang = k as f32 / 5.0 * std::f32::consts::TAU;
+                    let (px, pz) = (hc[0] + ang.sin() * rad * 0.92, hc[2] + ang.cos() * rad * 0.92);
+                    Rb::new([px, top + 1.0, pz], [0.28, 0.55, 0.28]).r(0.1).rot(0.0, ang, 0.0).col(hv, metal(l, 0));
+                }
+                ell(hv, [hc[0], top + 0.3, hc[2] - rad - 0.05], [0.35, 0.35, 0.2], [0.0; 3], true, glow([0.95, 0.2, 0.3]));
+            }
         }
     }
     o
@@ -116,6 +168,27 @@ mod tests {
     }
 
     #[test]
+    fn there_are_six_champion_kits_each_in_its_own_metal_and_the_grand_one_is_crowned() {
+        let cx = ctx();
+        let colours = |t: u8| -> std::collections::BTreeSet<[u32; 3]> {
+            let p = tier_pieces("aegis", t, &cx, None);
+            p.of(BodySlot::Torso).iter().map(|v| [(v.color[0] * 100.0) as u32, (v.color[1] * 100.0) as u32, (v.color[2] * 100.0) as u32]).collect()
+        };
+        let sets: Vec<_> = (0..LEAGUES).map(|l| colours(champion_tier(l))).collect();
+        for a in 0..sets.len() {
+            for b in a + 1..sets.len() {
+                assert_ne!(sets[a], sets[b], "league {a} and {b} champion kits look the same");
+            }
+        }
+        assert!(sets[PRISMATIC as usize].len() > sets[0].len(), "the prismatic kit has more hues than the bronze one");
+        let pieces = |t: u8| tier_pieces("aegis", t, &cx, None).total();
+        assert!(pieces(champion_tier(GRAND)) > pieces(champion_tier(0)), "the Grand Championship's kit adds a crown");
+        assert_eq!((league_of(4), league_of(CHAMPION), league_of(MAX_TIER), league_of(200)), (None, Some(0), Some(5), Some(5)));
+        assert_eq!(tier_name(champion_tier(2)), "SAPPHIRE CHAMPION");
+        assert_eq!(tier_name(3), "LEGENDARY");
+    }
+
+    #[test]
     fn tiers_are_in_the_vendors_own_colour_and_the_champion_is_gold() {
         let cx = ctx();
         let colours = |k: &str, t: u8| -> Vec<[u32; 3]> {
@@ -125,6 +198,6 @@ mod tests {
         assert_ne!(accent("shadow"), accent("heartwood"));
         let g = [(gold()[0] * 100.0) as u32, (gold()[1] * 100.0) as u32, (gold()[2] * 100.0) as u32];
         assert!(colours("shadow", 2).iter().all(|c| *c != g), "a Shadow Rare kit has no gold");
-        assert!(colours("shadow", CHAMPION).contains(&g), "the champion kit is gold whatever the vendor");
+        assert!(colours("shadow", champion_tier(3)).contains(&g), "the Legendary champion kit is gold whatever the vendor");
     }
 }
