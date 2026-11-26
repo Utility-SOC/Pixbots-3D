@@ -85,8 +85,10 @@ impl World {
     /// templates', else the classic shot.
     fn enemy_ref_damage(&self) -> f32 {
         let (mut sum, mut n) = (0.0f32, 0u32);
+        let boss = |m: &MechState| self.director.templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss);
         for j in 1..self.mechs.len().min(self.mounts.len()) {
-            if self.mechs[j].team != 0 {
+            // a boss's guns are not the side's typical gun (they would make every gunship hit like a boss)
+            if self.mechs[j].team != 0 && !boss(&self.mechs[j]) {
                 for m in &self.mounts[j] {
                     sum += m.damage;
                     n += 1;

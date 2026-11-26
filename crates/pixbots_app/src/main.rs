@@ -392,7 +392,7 @@ fn parse_args() -> Args {
             "--money" => a.money = it.next().and_then(|v| v.parse().ok()),
             "--paint-shop" => a.paint_shop = true,
             "--enemy-kit" => a.enemy_kit = it.next(),
-            "--lineup" => a.lineup = it.next().and_then(|v| if v == "all" { Some(99) } else if v == "cast" { Some(98) } else if v == "shots" { Some(97) } else if v == "drones" { Some(96) } else if let Some(id) = v.strip_prefix("kid:") { cast::Person::parse(id).and_then(|p| cast::Person::ALL.iter().position(|q| *q == p)).map(|i| 100 + i) } else { v.parse().ok() }),
+            "--lineup" => a.lineup = it.next().and_then(|v| if v == "all" { Some(99) } else if v == "cast" { Some(98) } else if v == "shots" { Some(97) } else if v == "drones" { Some(96) } else if v == "vehicles" { Some(95) } else if let Some(id) = v.strip_prefix("kid:") { cast::Person::parse(id).and_then(|p| cast::Person::ALL.iter().position(|q| *q == p)).map(|i| 100 + i) } else { v.parse().ok() }),
             "--warroom-tab" => {
                 a.warroom_tab = it.next().and_then(|v| v.parse::<usize>().ok()).map(|t| t.clamp(1, 3) - 1);
                 a.learn = true;
@@ -3310,7 +3310,7 @@ impl App {
                 hurt: self.juice.hurt.iter().map(|(b, age)| (*b, 1.0 - age / feel::HURT_LIFE)).collect(),
                 hurt_flash: self.juice.hurt_flash,
                 low_pulse: self.juice.low_pulse(),
-                tally: self.juice.tally.as_ref().map(|t| (format!("WAVE {} CLEARED", t.wave), t.lines())),
+                tally: self.juice.tally.as_ref().map(|t| ("HOW IT WENT".to_string(), t.lines())),
                 bob: self.juice.bob(),
                 down: self.last_snap.as_ref().filter(|s| s.mechs.first().is_some_and(|m| m.dead)).map(|_| self.juice.hurt_report()).filter(|r| !r.is_empty()),
                 boss: self.juice.boss.as_ref().map(|b| {
