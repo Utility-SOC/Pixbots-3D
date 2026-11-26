@@ -89,6 +89,14 @@ pub const VENT_TICKS: u32 = 120;
 pub const VENT_RESET: f32 = 0.3;
 
 /// One enemy's support systems (the enemy side of the player's shield, Heal Beacon and Jammer).
+/// An enemy's cloak: whether its template has one, whether it is cloaked now, and how many ticks it has been quiet (not firing, not hit).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct EnemyCloak {
+    has: bool,
+    on: bool,
+    quiet: u32,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct EnemySys {
     pub shield: f32,
@@ -629,7 +637,7 @@ pub struct World {
     /// Enemy shields, healers and jammers, per bot.
     esys: Vec<EnemySys>,
     /// Enemy Cloak Generators, per bot: (has one, cloaked, ticks since it last fired or was hit).
-    ecloak: Vec<[u32; 3]>,
+    ecloak: Vec<EnemyCloak>,
     /// The table changes with the waves (the game; None in benches and tests): see `set_table_plan`.
     table_plan: Option<crate::recipes::TablePlan>,
     /// A table played whatever the plan says (a tournament's specialist table).
@@ -715,7 +723,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![[0; 3]; players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -789,7 +797,7 @@ impl World {
     pub fn add_bot(&mut self, team: u8, pos: [f32; 3], yaw: f32, spec: &BodySpec, muzzles: Vec<Muzzle>, mobility: Mobility, ai: Option<AiParams>, kind: u16) -> usize {
         self.mechs.push(MechState { pos, leg_yaw: yaw, torso_yaw: yaw, aim_yaw: yaw, aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, team, kind, scale: self.bot_scale, ..Default::default() });
         self.scored.push(false);
-        self.ecloak.push([0; 3]);
+        self.ecloak.push(EnemyCloak::default());
         self.esys.push(EnemySys::default());
         self.mobility.push(mobility);
         self.fire_cd.push(0.0);
@@ -973,7 +981,7 @@ impl World {
                 self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), self.faster(t.mobility), Some(t.ai), (k + 1) as u16)
             };
             self.set_mounts(j, t.mounts.clone());
-            self.ecloak[j] = [t.cloak as u32, 0, 0];
+            self.ecloak[j] = EnemyCloak { has: t.cloak, ..Default::default() };
             self.esys[j] = Self::enemy_sys(t, hp);
             if t.boss {
                 self.bosses.push((j, crate::boss::BossState::new()));
@@ -1026,7 +1034,7 @@ impl World {
                 }
                 let j = self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), self.faster(t.mobility), Some(t.ai), (k + 1) as u16);
                 self.set_mounts(j, t.mounts.clone());
-                self.ecloak[j] = [t.cloak as u32, 0, 0];
+                self.ecloak[j] = EnemyCloak { has: t.cloak, ..Default::default() };
                 self.esys[j] = Self::enemy_sys(t, hp);
                 if t.boss {
                     self.bosses.push((j, crate::boss::BossState::new()));
@@ -1553,9 +1561,6 @@ impl World {
         let hp = (self.power_dps.max(1.0) / p.ref_dps.max(1.0) * p.factor).clamp(0.5, p.ceiling.max(1.0));
         let dmg = (self.power_ehp.max(1.0) / p.ref_ehp.max(1.0) * p.factor).clamp(0.5, p.ceiling.max(1.0));
         self.enemy_dmg_mult = dmg;
-        if std::env::var("PIXBOTS_POWER_DEBUG").is_ok() {
-            eprintln!("[power] dps {dps:.0} ehp {ehp:.0} -> enemy hp x{hp:.1}, damage x{dmg:.1} (ref {} {})", p.ref_dps, p.ref_ehp);
-        }
         (hp, dmg)
     }
 
@@ -1663,29 +1668,29 @@ impl World {
     /// been unhurt and quiet for `ENEMY_CLOAK_WAIT` and its target is out in the open beyond `ENEMY_CLOAK_FAR`, and drops the cloak to fight: when a foe is within
     /// `CLOAK_DETECT` or it fires, so it closes in unseen and shows itself to strike.
     fn step_enemy_cloaks(&mut self) {
-        if !self.ecloak.iter().any(|c| c[0] == 1) {
+        if !self.ecloak.iter().any(|c| c.has) {
             return;
         }
         for i in 0..self.mechs.len().min(self.ecloak.len()) {
-            if self.ecloak[i][0] != 1 || self.mechs[i].dead {
+            if !self.ecloak[i].has || self.mechs[i].dead {
                 continue;
             }
             let me = self.mechs[i].pos;
             let near = self.mechs.iter().enumerate().filter(|(j, o)| *j != i && !o.dead && o.team != self.mechs[i].team).map(|(_, o)| (o.pos[0] - me[0]).hypot(o.pos[2] - me[2])).fold(f32::MAX, f32::min);
             let firing = self.fire[i].trigger || self.fire[i].alpha;
             let c = &mut self.ecloak[i];
-            if c[1] == 1 {
+            if c.on {
                 if near <= crate::ai::CLOAK_DETECT || firing {
-                    c[1] = 0;
-                    c[2] = 0;
+                    c.on = false;
+                    c.quiet = 0;
                 }
             } else {
-                c[2] = if firing { 0 } else { c[2].saturating_add(1) };
-                if c[2] >= ENEMY_CLOAK_WAIT && near > ENEMY_CLOAK_FAR && near < f32::MAX {
-                    c[1] = 1;
+                c.quiet = if firing { 0 } else { c.quiet.saturating_add(1) };
+                if c.quiet >= ENEMY_CLOAK_WAIT && near > ENEMY_CLOAK_FAR && near < f32::MAX {
+                    c.on = true;
                 }
             }
-            self.mechs[i].stealth = self.ecloak[i][1] as f32;
+            self.mechs[i].stealth = self.ecloak[i].on as u32 as f32;
         }
     }
 
@@ -2510,7 +2515,7 @@ impl World {
                 if self.mechs[i].dead {
                     continue;
                 }
-                if self.ecloak.get(i).is_some_and(|c| c[0] == 1 && c[1] == 1) {
+                if self.ecloak.get(i).is_some_and(|c| c.has && c.on) {
                     p.preferred_range = p.preferred_range.min(crate::ai::CLOAK_DETECT * 0.7); // a cloaked bot closes in unseen to strike from close
                 }
                 if self.hold.get(i).copied().unwrap_or(0) > 0 {
@@ -2823,12 +2828,12 @@ impl World {
 
     /// Record what a hit did (event for the client, new structural state, death) for bot `j`.
     fn after_damage(&mut self, j: usize, pos: [f32; 3], dmg: crate::body::Damage, show: bool) {
-        if let Some(c) = self.ecloak.get_mut(j).filter(|c| c[0] == 1) {
-            if c[1] == 1 {
-                c[1] = 0; // a hit reveals it
+        if let Some(c) = self.ecloak.get_mut(j).filter(|c| c.has) {
+            if c.on {
+                c.on = false; // a hit reveals it
                 self.mechs[j].stealth = 0.0;
             }
-            c[2] = 0;
+            c.quiet = 0;
         }
         if show || dmg.destroyed.is_some() {
             self.hits.push(BodyHit { mech: j as u8, pos, destroyed: dmg.destroyed });
@@ -4072,9 +4077,9 @@ impl World {
             h.f32(self.power_ehp);
             h.f32(self.enemy_dmg_mult);
         }
-        for (j, c) in self.ecloak.iter().enumerate().filter(|(_, c)| c[0] == 1) {
-            h.u32(j as u32 + c[1] * 4096);
-            h.u32(c[2]);
+        for (j, c) in self.ecloak.iter().enumerate().filter(|(_, c)| c.has) {
+            h.u32(j as u32 + c.on as u32 * 4096);
+            h.u32(c.quiet);
         }
         if self.cloak.is_some() {
             h.f32(self.cloak_charge);
@@ -5708,7 +5713,7 @@ mod tests {
         let mut w = World::new(1, 3);
         let spec = block_spec();
         let j = w.add_bot(1, [0.0, 0.0, -120.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams { burst_on: 0, ..Default::default() }), 1);
-        w.ecloak[j] = [1, 0, 0];
+        w.ecloak[j] = EnemyCloak { has: true, ..Default::default() };
         assert!(w.mechs[j].stealth == 0.0);
         for _ in 0..(ENEMY_CLOAK_WAIT + 5) {
             w.tick(&[]);
@@ -5722,7 +5727,7 @@ mod tests {
         assert!(d1 < d0 - 1.0 || w.mechs[j].stealth == 0.0, "a cloaked bot closes in ({d0} to {d1})");
         let h = w.state_hash();
         w.shot_lands(0, WeaponKind::Kinetic, [0.0, 8.0, -120.0], Some((j, 0)), 1.0, 1);
-        assert!(w.mechs[j].stealth == 0.0 && w.ecloak[j][1] == 0, "a hit reveals it");
+        assert!(w.mechs[j].stealth == 0.0 && !w.ecloak[j].on, "a hit reveals it");
         assert_ne!(h, w.state_hash());
         // closing to within detection range drops it too
         for _ in 0..(ENEMY_CLOAK_WAIT + 5) {

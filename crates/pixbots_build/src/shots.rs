@@ -60,7 +60,8 @@ pub const MAX_INTERVAL: f64 = 1.2;
 
 
 /// The shot-making numbers as one table (P4.11, `config/tables/shots.json`). The `pub const`s are the defaults; `shot_tuning()` is what the code reads.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct ShotTuning {
     pub damage_per_energy: f64,
     pub max_shot_damage: f64,

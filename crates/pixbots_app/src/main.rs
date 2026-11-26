@@ -4152,6 +4152,10 @@ fn main() {
         return;
     }
     let mut args = parse_args();
+    {
+        let (now, built) = pixbots_build::tables::fingerprint();
+        println!("[tables] fingerprint {now:016x} ({})", if now == built { "the built-in tables" } else { "changed by a mod or an edited table" });
+    }
     if let Some(text) = &args.scenario {
         if let Err(e) = scenario::parse(text) {
             eprintln!("[scenario] {e}");

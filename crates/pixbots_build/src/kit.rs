@@ -324,19 +324,23 @@ pub struct KitDef {
     pub id: &'static str,
     pub maker: &'static str,
     pub blurb: &'static str,
+    /// The kit's three paint channels, the colours the player's main, limbs and trim pots replace (P3.12). Declared, not counted: the
+    /// channels used to be the three most-used colours of the built pieces, counted on every rebuild, so they could change with the bot's
+    /// shape or the kit's tier. Frozen from that count on the standard bot (2026-11-26), so every kit paints as before.
+    pub palette: [Option<V3>; 3],
     build: fn(&KitCtx, &mut Pieces),
 }
 
 pub fn kits() -> Vec<KitDef> {
     vec![
-        KitDef { id: "aegis", maker: "Aegis Dynamics", blurb: "Heavy armour panels, a kite shield, big layered pauldrons, a plumed bucket helm. Silver, royal blue, gold.", build: aegis },
-        KitDef { id: "farsight", maker: "Farsight Optics", blurb: "Lithe and sleek: slim sleeves on every limb in digital woodland camouflage, one huge optic on the head, a long scope on the back.", build: farsight },
-        KitDef { id: "velocity", maker: "Velocity Works", blurb: "A sleek anime mecha: a faired chest, a blade-crest helm, swept wing pauldrons, back thrusters, shin fins. White, orange, graphite.", build: velocity },
-        KitDef { id: "keeneye", maker: "Keeneye Sensing", blurb: "AWACS parts: a rotodome on a pylon, a radar nose, round sensor pods, swept wing fairings, fuselage panel lines. Ivory, brass, green.", build: keeneye },
-        KitDef { id: "prime", maker: "Prime Circuits", blurb: "Construction equipment: yellow shell plates, hazard stripes, safety rails, a roll cage and amber beacon, hydraulic rams, a bucket, tracked feet.", build: prime },
-        KitDef { id: "shadow", maker: "Shadow Systems", blurb: "Art deco: stepped ziggurat shoulders, a sunburst fan behind the head, fluted sleeves with gold rings, a tiered crown. Black, violet, gold.", build: shadow },
-        KitDef { id: "gridwork", maker: "Gridwork Distribution", blurb: "The wall of a holodeck: glossy black panels with a glowing amber grid, long sleek lines, smooth round shoulders.", build: gridwork },
-        KitDef { id: "heartwood", maker: "Heartwood Biologics", blurb: "Elves and ents: ridged bark plates, a mossy back, root-splayed feet, branch bracers with leaf cuffs, a leaf crest over two warm amber eyes. Bark, moss, leaf green.", build: heartwood },
+        KitDef { id: "aegis", maker: "Aegis Dynamics", blurb: "Heavy armour panels, a kite shield, big layered pauldrons, a plumed bucket helm. Silver, royal blue, gold.", palette: [Some([0.95, 0.78, 0.22]), Some([0.66, 0.74, 0.88]), Some([0.17, 0.3, 0.66])], build: aegis },
+        KitDef { id: "farsight", maker: "Farsight Optics", blurb: "Lithe and sleek: slim sleeves on every limb in digital woodland camouflage, one huge optic on the head, a long scope on the back.", palette: [Some([0.33, 0.4, 0.22]), Some([0.3, 0.22, 0.15]), Some([0.66, 0.6, 0.42])], build: farsight },
+        KitDef { id: "velocity", maker: "Velocity Works", blurb: "A sleek anime mecha: a faired chest, a blade-crest helm, swept wing pauldrons, back thrusters, shin fins. White, orange, graphite.", palette: [Some([0.93, 0.94, 0.96]), Some([0.95, 0.55, 0.15]), Some([0.18, 0.2, 0.26])], build: velocity },
+        KitDef { id: "keeneye", maker: "Keeneye Sensing", blurb: "AWACS parts: a rotodome on a pylon, a radar nose, round sensor pods, swept wing fairings, fuselage panel lines. Ivory, brass, green.", palette: [Some([0.95, 0.94, 0.88]), Some([0.8, 0.62, 0.25]), Some([0.35, 0.33, 0.26])], build: keeneye },
+        KitDef { id: "prime", maker: "Prime Circuits", blurb: "Construction equipment: yellow shell plates, hazard stripes, safety rails, a roll cage and amber beacon, hydraulic rams, a bucket, tracked feet.", palette: [Some([0.95, 0.78, 0.1]), Some([0.18, 0.2, 0.26]), Some([0.1, 0.1, 0.11])], build: prime },
+        KitDef { id: "shadow", maker: "Shadow Systems", blurb: "Art deco: stepped ziggurat shoulders, a sunburst fan behind the head, fluted sleeves with gold rings, a tiered crown. Black, violet, gold.", palette: [Some([0.88, 0.72, 0.3]), Some([0.5, 0.25, 0.7]), Some([0.06, 0.06, 0.09])], build: shadow },
+        KitDef { id: "gridwork", maker: "Gridwork Distribution", blurb: "The wall of a holodeck: glossy black panels with a glowing amber grid, long sleek lines, smooth round shoulders.", palette: [Some([0.03, 0.03, 0.04]), Some([0.85, 0.25, 0.25]), None], build: gridwork },
+        KitDef { id: "heartwood", maker: "Heartwood Biologics", blurb: "Elves and ents: ridged bark plates, a mossy back, root-splayed feet, branch bracers with leaf cuffs, a leaf crest over two warm amber eyes. Bark, moss, leaf green.", palette: [Some([0.3, 0.62, 0.28]), Some([0.36, 0.24, 0.14]), Some([0.22, 0.14, 0.08])], build: heartwood },
     ]
 }
 
@@ -494,7 +498,8 @@ pub fn apply_tiers(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx, paint:
 /// The three colours a kit is mostly made of, in order of how much of it each covers: its **colour channels** (P3.12: three in all, the user 2026-11-25). Paint's
 /// three pots (main, limbs, trim) replace them in that order, so an unpainted kit is exactly as it was and a painted one wears the player's scheme. Glow is
 /// never a channel (a lit eye stays lit); a kit's small details (camouflage blotches, a visor slit) are only a channel if they are among its three biggest.
-pub fn kit_channels(kit: &KitDef, ctx: &KitCtx) -> [Option<V3>; 3] {
+#[cfg(test)]
+fn kit_channels(kit: &KitDef, ctx: &KitCtx) -> [Option<V3>; 3] {
     let p = build_pieces(kit, ctx);
     let mut counts: Vec<(V3, usize)> = Vec::new();
     for slot in 1..=8 {
@@ -520,12 +525,12 @@ pub fn kit_channels(kit: &KitDef, ctx: &KitCtx) -> [Option<V3>; 3] {
 
 /// Repaint the kit pieces (from vertex `start[i]` on, per part, so only what `apply_set` added) in the scheme's three colours: each kit's channel colours are
 /// swapped for the scheme's `[main, limbs, trim]`. A kit with fewer than three channels uses the first ones.
-pub fn recolour(parts: &mut [PartMesh], start: &[usize], set: &KitSet, ctx: &KitCtx, scheme: [V3; 3]) {
+pub fn recolour(parts: &mut [PartMesh], start: &[usize], set: &KitSet, _ctx: &KitCtx, scheme: [V3; 3]) {
     let mut maps: Vec<(&'static str, [Option<V3>; 3])> = Vec::new();
     for id in set.slots.iter().flatten() {
         if maps.iter().all(|(k, _)| k != id) {
             if let Some(kit) = by_id(id) {
-                maps.push((id, kit_channels(&kit, ctx)));
+                maps.push((id, kit.palette));
             }
         }
     }
@@ -1114,6 +1119,15 @@ pub fn bounds_of(cells: &[[i32; 3]], ymin: i32) -> Option<Bounds> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_kit_declares_the_channels_it_paints_and_they_are_its_main_colours() {
+        for k in kits() {
+            // on the standard bot the declared channels are exactly the kit's three most-used colours, so painting is unchanged
+            assert_eq!(k.palette, kit_channels(&k, &ctx()), "{}: the declared palette drifted from the kit's own colours", k.id);
+            assert!(k.palette[0].is_some() && k.palette[1].is_some(), "{}: at least two channels", k.id);
+        }
+    }
 
     /// A plausible stock bot: a torso 6 x 8 x 4 m, a head, arms and legs, and joints at 2, 6 and 12 m.
     fn ctx() -> KitCtx {

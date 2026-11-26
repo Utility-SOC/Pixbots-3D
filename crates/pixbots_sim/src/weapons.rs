@@ -239,7 +239,8 @@ pub struct Blast {
 
 /// The weapon numbers as one table (P4.11, `config/tables/weapons.json`). The `pub const`s above are the defaults; `tune()` is what the sim reads, so a mod can change
 /// them with `set_tuning` before the first shot (the first call wins). With no table the values are exactly the constants, so nothing moves.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct Tuning {
     pub chain_interval: f32,
     pub arc_jumps: usize,
