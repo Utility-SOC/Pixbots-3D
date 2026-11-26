@@ -1,6 +1,7 @@
-//! The saved run (the user, 2026-11-26: "I need a game save option"): one slot, `<data>/run.json` with the bot in `<data>/run_build.json`.
-//! Written at every wave cleared and by SAVE in the pause menu; LOAD (the pause menu or the main menu) starts the game again with `--continue`,
-//! which reads it back. A run resumes at the start of a wave (the sim is deterministic and a wave restarts cleanly), so a save made mid-wave
+//! Saved runs (the user, 2026-11-26: "I need a game save option", then "save slots/unlimited saves"): `<data>/saves/<name>.json` with its bot
+//! in `<name>.build.json`. The slot `auto` is written at every wave cleared; SAVE in the pause menu writes a new slot every time (`save-<time>`),
+//! so there is no limit. LOAD (the pause menu or the main menu) lists them newest first and starts the game again with `--continue NAME`.
+//! (The single `run.json` of the first version is moved in as `auto` the first time the list is read.) A run resumes at the start of a wave (the sim is deterministic and a wave restarts cleanly), so a save made mid-wave
 //! resumes at that wave and a save made after a clear resumes at the next one; a clear that is due a tournament resumes at that wave, so the
 //! tournament is not skipped. The save before is kept as `run.json.bak`.
 //! What the run carries: the wave, the score, the lives left, the stash (tiles, parts, scrap), the bot, the difficulty, the maker, and the story
@@ -12,6 +13,101 @@ use std::path::{Path, PathBuf};
 pub const FILE: &str = "run.json";
 pub const BUILD_FILE: &str = "run_build.json";
 pub const VERSION: u32 = 1;
+/// The slot written at every wave cleared.
+pub const AUTO: &str = "auto";
+
+/// One saved run as the menus list it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Slot {
+    pub name: String,
+    pub save: RunSave,
+    pub build: PathBuf,
+}
+
+impl Slot {
+    /// "AUTOSAVE  WAVE 12  HARD  2026-11-26 14:03" (UTC).
+    pub fn label(&self) -> String {
+        let d = pixbots_sim::Difficulty::ALL.get(self.save.difficulty).map_or("?", |d| d.name()).to_uppercase();
+        format!("{}  WAVE {}  {}  {}", if self.name == AUTO { "AUTOSAVE" } else { "SAVE" }, self.save.wave, d, when(self.save.saved_at))
+    }
+}
+
+/// Seconds since 1970 as "YYYY-MM-DD HH:MM" (UTC), without a date library.
+pub fn when(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let (h, m) = ((secs % 86_400) / 3600, (secs % 3600) / 60);
+    // days to a civil date (Howard Hinnant's algorithm)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + (mo <= 2) as i64;
+    format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02}")
+}
+
+fn saves(dir: &Path) -> PathBuf {
+    dir.join("saves")
+}
+
+/// A name for a new manual save, unique in `dir`.
+pub fn new_name(dir: &Path) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let mut name = format!("save-{now}");
+    let mut k = 2;
+    while saves(dir).join(format!("{name}.json")).exists() {
+        name = format!("save-{now}-{k}");
+        k += 1;
+    }
+    name
+}
+
+/// Every saved run in `dir`, newest first (the first version's single save moved in as the autosave).
+pub fn list(dir: &Path) -> Vec<Slot> {
+    let sd = saves(dir);
+    if dir.join(FILE).exists() && !sd.join(format!("{AUTO}.json")).exists() {
+        let _ = std::fs::create_dir_all(&sd);
+        let _ = std::fs::rename(dir.join(FILE), sd.join(format!("{AUTO}.json")));
+        let _ = std::fs::rename(dir.join(BUILD_FILE), sd.join(format!("{AUTO}.build.json")));
+    }
+    let mut out: Vec<Slot> = std::fs::read_dir(&sd)
+        .map(|rd| {
+            rd.flatten()
+                .filter_map(|e| {
+                    let f = e.file_name().to_string_lossy().to_string();
+                    let name = f.strip_suffix(".json").filter(|n| !n.ends_with(".build"))?.to_string();
+                    read_slot(dir, &name).map(|(save, build)| Slot { name, save, build })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    out.sort_by(|a, b| b.save.saved_at.cmp(&a.save.saved_at).then(a.name.cmp(&b.name)));
+    out
+}
+
+/// One saved run by name.
+pub fn read_slot(dir: &Path, name: &str) -> Option<(RunSave, PathBuf)> {
+    if name.contains('/') || name.contains("..") {
+        return None;
+    }
+    let sd = saves(dir);
+    let r: RunSave = serde_json::from_str(&std::fs::read_to_string(sd.join(format!("{name}.json"))).ok()?).ok()?;
+    let bp = sd.join(format!("{name}.build.json"));
+    (r.wave >= 1 && bp.exists()).then_some((r, bp))
+}
+
+/// Remove a saved run.
+pub fn delete_slot(dir: &Path, name: &str) {
+    if name.contains('/') || name.contains("..") {
+        return;
+    }
+    let sd = saves(dir);
+    let _ = std::fs::remove_file(sd.join(format!("{name}.json")));
+    let _ = std::fs::remove_file(sd.join(format!("{name}.build.json")));
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -82,29 +178,26 @@ pub fn to_haul(r: &RunSave) -> pixbots_sim::world::Haul {
     }
 }
 
-/// Write the run and its bot into `dir`, keeping the last save as `.bak`.
-pub fn write(dir: &Path, r: &RunSave, build: &pixbots_build::model::Build) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let (p, bp) = (dir.join(FILE), dir.join(BUILD_FILE));
-    if p.exists() {
-        let _ = std::fs::copy(&p, dir.join(format!("{FILE}.bak")));
-        let _ = std::fs::copy(&bp, dir.join(format!("{BUILD_FILE}.bak")));
+/// Write the run and its bot as slot `name` in `dir`.
+pub fn write_slot(dir: &Path, name: &str, r: &RunSave, build: &pixbots_build::model::Build) -> Result<(), String> {
+    if name.is_empty() || name.contains('/') || name.contains("..") {
+        return Err(format!("not a save name: {name}"));
     }
-    pixbots_build::save::save_build(build, &bp)?;
+    let sd = saves(dir);
+    std::fs::create_dir_all(&sd).map_err(|e| e.to_string())?;
+    pixbots_build::save::save_build(build, &sd.join(format!("{name}.build.json")))?;
     let mut r = r.clone();
     r.version = VERSION;
     r.saved_at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     // write to a temporary name and rename, so a crash mid-write never leaves half a save
-    let tmp = dir.join(format!("{FILE}.tmp"));
+    let tmp = sd.join(format!("{name}.json.tmp"));
     std::fs::write(&tmp, serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &p).map_err(|e| e.to_string())
+    std::fs::rename(&tmp, sd.join(format!("{name}.json"))).map_err(|e| e.to_string())
 }
 
-/// The saved run in `dir` and the path of its bot, if there is one that reads.
+/// The newest saved run in `dir`, if any.
 pub fn read(dir: &Path) -> Option<(RunSave, PathBuf)> {
-    let r: RunSave = serde_json::from_str(&std::fs::read_to_string(dir.join(FILE)).ok()?).ok()?;
-    let bp = dir.join(BUILD_FILE);
-    (r.wave >= 1 && bp.exists()).then_some((r, bp))
+    list(dir).into_iter().next().map(|s| (s.save, s.build))
 }
 
 #[cfg(test)]
@@ -125,15 +218,42 @@ mod tests {
         story.on_wave_cleared(&data, 5);
         let r = RunSave { wave: 12, score: 4400, lives: 2, difficulty: 3, maker: Some(4), tiles, parts, scrap, story_wave: 11, story: Some(story.clone()), ..Default::default() };
         let build = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
-        write(&dir, &r, &build).unwrap();
+        write_slot(&dir, AUTO, &r, &build).unwrap();
         let (back, bp) = read(&dir).expect("it reads back");
         assert_eq!((back.wave, back.score, back.lives, back.difficulty, back.maker, back.scrap), (12, 4400, 2, 3, Some(4), 125));
         assert_eq!(back.story, Some(story), "the story so far");
         assert_eq!(to_haul(&back), haul, "the stash, parts and all");
         assert_eq!(pixbots_build::load_build(&bp.to_string_lossy()).unwrap().parts.len(), build.parts.len(), "the bot");
-        write(&dir, &RunSave { wave: 13, ..back.clone() }, &build).unwrap();
-        assert_eq!(read(&dir).unwrap().0.wave, 13);
-        assert!(dir.join("run.json.bak").exists(), "the save before is kept");
+        // a manual save is a new slot every time: nothing is overwritten
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        let n1 = new_name(&dir);
+        write_slot(&dir, &n1, &RunSave { wave: 13, ..back.clone() }, &build).unwrap();
+        let n2 = new_name(&dir);
+        assert_ne!(n1, n2, "two saves in the same second get different names");
+        write_slot(&dir, &n2, &RunSave { wave: 14, ..back.clone() }, &build).unwrap();
+        let all = list(&dir);
+        assert_eq!(all.len(), 3, "the autosave and two saves");
+        assert!(all[0].save.saved_at >= all[2].save.saved_at, "newest first");
+        assert!(all.iter().any(|s| s.name == AUTO && s.label().starts_with("AUTOSAVE  WAVE 12  HARD")), "{:?}", all.iter().map(|s| s.label()).collect::<Vec<_>>());
+        delete_slot(&dir, &n1);
+        assert_eq!(list(&dir).len(), 2);
+        assert!(read_slot(&dir, "../escape").is_none() && write_slot(&dir, "../x", &back, &build).is_err(), "a name cannot leave the saves folder");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_first_versions_single_save_becomes_the_autosave() {
+        let dir = std::env::temp_dir().join(format!("pixbots-runsave-old-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(FILE), r#"{"wave": 9, "saved_at": 5}"#).unwrap();
+        std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json"), dir.join(BUILD_FILE)).unwrap();
+        let all = list(&dir);
+        assert_eq!(all.len(), 1);
+        assert_eq!((all[0].name.as_str(), all[0].save.wave), (AUTO, 9));
+        assert!(!dir.join(FILE).exists());
+        assert_eq!(when(0), "1970-01-01 00:00");
+        assert_eq!(when(1_795_699_980), "2026-11-26 13:33");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
