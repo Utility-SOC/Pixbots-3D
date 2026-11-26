@@ -624,6 +624,11 @@ struct App {
     menu: Option<menu::Menu>,
     /// Master, music and effects volume (0 to 1), kept in `<data>/volumes.txt` (the settings page).
     volumes: [f32; 3],
+    /// The feel switches (hit marker, kill confirm sound), kept in `<data>/feel.txt`.
+    feel: [bool; 2],
+    /// The hit marker's seconds left and whether it is for a kill.
+    hit_t: f32,
+    hit_kill: bool,
     /// "DAILY 2026-11-23" or "SEED n" for a seeded run, shown on the HUD.
     run_label: Option<String>,
     held: HeldActions,
@@ -1153,6 +1158,9 @@ impl App {
             gl: None,
             bindings: load_keys(),
             volumes: load_volumes(),
+            feel: load_feel(),
+            hit_t: 0.0,
+            hit_kill: false,
             run_label,
             menu: args_menu.map(|p| {
                 let mut m = menu::Menu::new();
@@ -1332,6 +1340,9 @@ impl App {
             }
         }
         for h in &snap.hits {
+            if h.mech != 0 && self.feel[0] {
+                self.hit_t = self.hit_t.max(0.2);
+            }
             let id = if h.destroyed.is_some() { Sfx::Clang } else { Sfx::MechHit };
             self.audio.sfx(id, if h.mech == 0 { 2.0 } else { 0.0 }, Some(dist(h.pos)));
         }
@@ -1349,6 +1360,15 @@ impl App {
         } else {
             for (i, m) in snap.mechs.iter().enumerate() {
                 if m.dead && !self.snd_dead[i] {
+                    if i != 0 && m.team == 1 {
+                        if self.feel[0] {
+                            self.hit_t = 0.45;
+                            self.hit_kill = true;
+                        }
+                        if self.feel[1] {
+                            self.audio.sfx(Sfx::Confirm, 0.0, None);
+                        }
+                    }
                     self.audio.sfx(if i == 0 { Sfx::DeathBoss } else { Sfx::Death }, 0.0, if i == 0 { None } else { Some(dist(m.pos)) });
                 }
                 self.snd_dead[i] = m.dead;
@@ -2952,6 +2972,11 @@ impl App {
                 }
             };
             g.scene.set_fire_groups(groups);
+            self.hit_t = (self.hit_t - dt.as_secs_f32()).max(0.0);
+            if self.hit_t <= 0.0 {
+                self.hit_kill = false;
+            }
+            g.scene.set_hit_marker(if self.hit_kill { (self.hit_t / 0.45).min(1.0) } else { (self.hit_t / 0.2).min(1.0) }, self.hit_kill);
             g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug });
             let alpha = self.frank_note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));
             g.scene.set_note(alpha.map(|(a, t)| (t, a)));
@@ -3373,6 +3398,12 @@ impl ApplicationHandler for App {
                                     self.finish(el);
                                 }
                                 menu::Outcome::KeysChanged => save_keys(&self.bindings, self.sens),
+                                menu::Outcome::FeelChanged => {
+                                    if let Some(m) = self.menu.as_ref() {
+                                        self.feel = m.feel;
+                                    }
+                                    save_feel(self.feel);
+                                }
                                 menu::Outcome::VolumesChanged => {
                                     if let Some(m) = self.menu.as_ref() {
                                         self.volumes = m.volumes;
@@ -3455,6 +3486,7 @@ impl ApplicationHandler for App {
                                         // Esc opens the pause menu; quitting is a row in it
                                         let mut m = menu::Menu::new();
                                         m.volumes = self.volumes;
+                                        m.feel = self.feel;
                                         self.menu = Some(m);
                                         self.held = Default::default();
                                     }
@@ -3786,6 +3818,22 @@ fn load_keys() -> Bindings {
 }
 
 /// The volumes the player set (`<data>/volumes.txt`: "master music effects", each 0 to 1): full when there is no file.
+/// The feel switches (`<data>/feel.txt`: two 0 or 1): on when there is no file.
+fn load_feel() -> [bool; 2] {
+    let read = || -> Option<[bool; 2]> {
+        let t = std::fs::read_to_string(warroom::data_dir()?.join("feel.txt")).ok()?;
+        let v: Vec<&str> = t.split_whitespace().collect();
+        (v.len() == 2).then(|| [v[0] == "1", v[1] == "1"])
+    };
+    read().unwrap_or([true; 2])
+}
+
+fn save_feel(f: [bool; 2]) {
+    let Some(dir) = warroom::data_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("feel.txt"), format!("{} {}\n", f[0] as u8, f[1] as u8));
+}
+
 fn load_volumes() -> [f32; 3] {
     let read = || -> Option<[f32; 3]> {
         let t = std::fs::read_to_string(warroom::data_dir()?.join("volumes.txt")).ok()?;

@@ -353,6 +353,8 @@ pub struct Renderer {
     loot_ui: RefCell<crate::hud::LootHud>,
     /// The fire groups panel: (line, held) for each group in use.
     fire_groups: RefCell<Vec<(String, bool)>>,
+    /// The hit marker on the reticle: (0 to 1 strength, whether it was a kill).
+    hit_marker: std::cell::Cell<(f32, bool)>,
     /// The garage editor: plate tints for the energy view (one per roll cell) and the right-hand panel.
     roll_tints: RefCell<Vec<Option<[f32; 3]>>>,
     garage_panel: RefCell<Option<crate::garage::Panel>>,
@@ -485,6 +487,7 @@ impl Renderer {
                 note: RefCell::new(None),
                 loot_ui: RefCell::new(Default::default()),
                 fire_groups: RefCell::new(Vec::new()),
+                hit_marker: std::cell::Cell::new((0.0, false)),
                 roll_tints: RefCell::new(Vec::new()),
                 garage_panel: RefCell::new(None),
                 flat: RefCell::new(None),
@@ -563,6 +566,10 @@ impl Renderer {
     pub fn set_garage_editor(&self, tints: Vec<Option<[f32; 3]>>, panel: Option<crate::garage::Panel>) {
         *self.roll_tints.borrow_mut() = tints;
         *self.garage_panel.borrow_mut() = panel;
+    }
+
+    pub fn set_hit_marker(&self, strength: f32, kill: bool) {
+        self.hit_marker.set((strength, kill));
     }
 
     pub fn set_fire_groups(&self, groups: Vec<(String, bool)>) {
@@ -1825,6 +1832,7 @@ impl Renderer {
         let frame = HudFrame {
             loot: self.loot_ui.borrow().clone(),
             fire_groups: self.fire_groups.borrow().clone(),
+            hit_marker: self.hit_marker.get(),
             aim_px,
             torso_px: project(ahead(m.torso_yaw, m.torso_pitch)),
             lead: if cursor.is_some() { 0.0 } else { (m.aim_yaw - m.torso_yaw).hypot(m.aim_pitch - m.torso_pitch) },

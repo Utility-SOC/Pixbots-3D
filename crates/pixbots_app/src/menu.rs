@@ -31,7 +31,12 @@ pub enum Outcome {
     KeysChanged,
     /// A volume slider moved (`Menu::volumes`: master, music, effects): apply and save it.
     VolumesChanged,
+    /// A feel switch changed (`Menu::feel`): apply and save it.
+    FeelChanged,
 }
+
+/// The feel switches (P3.7: every one has an off switch in Settings).
+pub const FEEL_NAMES: [&str; 2] = ["HIT MARKER", "KILL CONFIRM SOUND"];
 
 /// A volume slider's step (a tenth of full).
 pub const VOLUME_STEP: f32 = 0.1;
@@ -46,6 +51,8 @@ pub struct Menu {
     pub note: String,
     /// Master, music and effects volume, 0 to 1 (the game sets it when it opens the menu and reads it back on `Outcome::VolumesChanged`).
     pub volumes: [f32; 3],
+    /// The feel switches, on by default.
+    pub feel: [bool; 2],
 }
 
 /// What the HUD draws.
@@ -84,13 +91,13 @@ pub fn rebindable() -> Vec<Action> {
 
 impl Menu {
     pub fn new() -> Menu {
-        Menu { page: Page::Pause, sel: 0, rebinding: None, note: String::new(), volumes: [1.0; 3] }
+        Menu { page: Page::Pause, sel: 0, rebinding: None, note: String::new(), volumes: [1.0; 3], feel: [true; 2] }
     }
 
     fn rows(&self) -> usize {
         match self.page {
             Page::Pause => 4,
-            Page::Settings => 5, // sensitivity, three volumes, back
+            Page::Settings => 7, // sensitivity, three volumes, two feel switches, back
             Page::Keys => rebindable().len() + 2, // + reset, back
         }
     }
@@ -112,7 +119,10 @@ impl Menu {
                 for (i, n) in VOLUME_NAMES.iter().enumerate() {
                     v.rows.push((n.to_string(), format!("{:.0}%", self.volumes[i] * 100.0), self.sel == 1 + i));
                 }
-                v.rows.push(("BACK".into(), String::new(), self.sel == 4));
+                for (i, n) in FEEL_NAMES.iter().enumerate() {
+                    v.rows.push((n.to_string(), if self.feel[i] { "ON" } else { "OFF" }.into(), self.sel == 4 + i));
+                }
+                v.rows.push(("BACK".into(), String::new(), self.sel == 6));
                 v.hint = "LEFT RIGHT CHANGE   ESC BACK".into();
             }
             Page::Keys => {
@@ -179,6 +189,10 @@ impl Menu {
                 *v = v.clamp(0.0, 1.0);
                 return Outcome::VolumesChanged;
             }
+            ArrowLeft | ArrowRight if self.page == Page::Settings && (4..=5).contains(&self.sel) => {
+                self.feel[self.sel - 4] = !self.feel[self.sel - 4];
+                return Outcome::FeelChanged;
+            }
             Escape => match self.page {
                 Page::Pause => return Outcome::Resume,
                 _ => self.go(Page::Pause),
@@ -188,7 +202,11 @@ impl Menu {
                 (Page::Pause, 1) => self.go(Page::Settings),
                 (Page::Pause, 2) => self.go(Page::Keys),
                 (Page::Pause, _) => return Outcome::Quit,
-                (Page::Settings, 4) => self.go(Page::Pause),
+                (Page::Settings, i @ 4..=5) => {
+                    self.feel[i - 4] = !self.feel[i - 4];
+                    return Outcome::FeelChanged;
+                }
+                (Page::Settings, 6) => self.go(Page::Pause),
                 (Page::Settings, _) => {}
                 (Page::Keys, i) => {
                     let acts = rebindable();
@@ -272,10 +290,16 @@ mod tests {
         assert_eq!(m.volumes[2], 1.0);
         let v = m.view(&b, s);
         assert!(v.rows.iter().any(|r| r.0 == "MASTER VOLUME" && r.1 == "0%"));
-        assert_eq!(v.rows.len(), 5);
+        assert_eq!(v.rows.len(), 7);
         assert!((s - 1.5).abs() < 1e-5, "the sensitivity is untouched");
+        // the feel switches toggle with Left, Right or Enter
+        press(&mut m, &mut b, &mut s, &[ArrowDown]); // the effects slider, then the first feel switch
+        assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowRight]), Outcome::FeelChanged);
+        assert_eq!(m.feel, [false, true]);
+        assert_eq!(press(&mut m, &mut b, &mut s, &[Enter]), Outcome::FeelChanged);
+        assert_eq!(m.feel, [true, true]);
         press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowDown, Enter]);
-        assert_eq!(m.page, Page::Pause, "BACK is the fifth row");
+        assert_eq!(m.page, Page::Pause, "BACK is the last row");
     }
 
     #[test]
