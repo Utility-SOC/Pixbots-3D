@@ -103,15 +103,15 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Regional qualifier. Sixteen slots, single elimination. Sign by Friday. No takebacks.",
-   "auto": 4.6
+   "text": "Regional qualifier. Sixteen slots, single elimination. Sign by Friday: lean on the sheet, the pen's on a chain.",
+   "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "arthur",
    "name": "Arthur",
-   "text": "I'll take the top seed. Father has already rung ahead.",
-   "auto": 3.0
+   "text": "I'll take the top seed. Father has rung ahead.",
+   "auto": 2.5
   },
   {
    "cmd": "say",
@@ -124,15 +124,15 @@
    "cmd": "say",
    "actor": "grog",
    "name": "Grog",
-   "text": "Grog fight everyone. No need seed.",
-   "auto": 2.3
+   "text": "Grog fight everyone. Grog no need seed. Grog need snack.",
+   "auto": 3.1
   },
   {
    "cmd": "say",
    "actor": "arthur",
    "name": "Arthur",
-   "text": "Where is the new pilot on this? I'd like to know my path.",
-   "auto": 3.1
+   "text": "And the new pilot? I'd like to know my path.",
+   "auto": 2.4
   },
   {
    "cmd": "say",
@@ -145,15 +145,15 @@
    "cmd": "say",
    "actor": "preppy",
    "name": "Hall Monitor",
-   "text": "Hall monitor. Sign in at the sheet, please. No running. I am writing it down.",
-   "auto": 4.2
+   "text": "Hall monitor! Sign in at the sheet, please. No running. No hopping in the queue. I am writing it down.",
+   "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Mind the new poster by the door, everyone. 'Stay inside, stay cheerful.' Nobody asked for it.",
-   "auto": 5.0
+   "text": "Mind the new poster by the door. 'Stay inside, stay cheerful.' Nobody here asked for it.",
+   "auto": 4.8
   },
   {
    "cmd": "exit",

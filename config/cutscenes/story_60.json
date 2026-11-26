@@ -93,22 +93,22 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Back door's got a lock now. I've stopped using it. The new crate came through the front.",
-   "auto": 4.8
+   "text": "Back door's got a lock now. I've stopped using it. The new crate came through the front, on the conveyor, like a guest.",
+   "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "beatrice",
    "name": "Beatrice",
-   "text": "New tiles! Check your haul; they land in your inventory. Place them on your grid in the garage.",
-   "auto": 5.0
+   "text": "New tiles! They land in your haul. Place them on your grid in the garage.",
+   "auto": 4.0
   },
   {
    "cmd": "say",
    "actor": "vance",
    "name": "Vance",
-   "text": "Put a shield tile at the end of a line. I'll wait. I've got all day.",
-   "auto": 3.7
+   "text": "Put a shield tile at the end of a line. I'll wait. I've got all day. I've got a stool.",
+   "auto": 4.7
   },
   {
    "cmd": "say",
@@ -128,8 +128,8 @@
    "cmd": "say",
    "actor": "tiny",
    "name": "Tiny",
-   "text": "Is there a tile for a really, really big bot?",
-   "auto": 2.5
+   "text": "Is there a tile for a really, really big bot? Like, me twice?",
+   "auto": 3.4
   },
   {
    "cmd": "say",
