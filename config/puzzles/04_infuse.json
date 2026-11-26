@@ -1,0 +1,68 @@
+{
+ "name": "Make it burn",
+ "lesson": "An Elemental Infuser turns some of the packet into an element. Set it to fire and put it on the line.",
+ "hexes": [
+  [
+   -1,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   1,
+   0
+  ],
+  [
+   2,
+   0
+  ],
+  [
+   3,
+   0
+  ],
+  [
+   4,
+   0
+  ],
+  [
+   5,
+   0
+  ]
+ ],
+ "fixed": [
+  {
+   "type": "Core Reactor",
+   "q": 0,
+   "r": 0,
+   "faces": [
+    0
+   ],
+   "rarity": 0
+  },
+  {
+   "type": "Weapon Mount",
+   "q": 5,
+   "r": 0
+  }
+ ],
+ "stock": [
+  {
+   "type": "Elemental Infuser",
+   "count": 1
+  },
+  {
+   "type": "Amplifier",
+   "count": 1
+  }
+ ],
+ "goal": {
+  "energy": 6,
+  "mounts": 1,
+  "element": [
+   1,
+   0.15
+  ]
+ }
+}
