@@ -1310,23 +1310,24 @@ pub fn build_shop_counter_set_sky(sky: &WindowSky) -> Mesh {
     // neon signs (emissive)
     m.cuboid([-110.0, 112.0, -88.0], [64.0, 9.0, 1.5], glow([1.0, 0.3, 0.28]));
     m.cuboid([40.0, 114.0, -88.0], [88.0, 7.0, 1.5], glow([0.25, 0.9, 1.0]));
-    // counter: a wooden body with a glass-topped display and a front panel
-    m.cuboid([0.0, 13.0, -22.0], [190.0, 26.0, 26.0], [0.46, 0.33, 0.21]);
-    m.cuboid([0.0, 27.0, -22.0], [194.0, 2.4, 30.0], [0.70, 0.56, 0.38]);
-    m.cuboid([-40.0, 20.0, -8.7], [100.0, 14.0, 0.6], [0.60, 0.78, 0.88]); // the glass case front
-    for k in 0..9 {
-        m.cuboid([-82.0 + k as f32 * 10.5, 18.0, -14.0], [8.0, 9.0, 5.0], BOX_COLOURS[(hash(k, 5, 8) * 9.0) as usize % 9]); // boxes in the case
+    // counter: a wooden body with a glass display, running from the back wall toward the camera down the middle of the shop, so Frank (left)
+    // and his customers (right) face each other across it (`renderer::stage_place`; the user, 2026-11-26)
+    m.cuboid([0.0, 13.0, -38.0], [26.0, 26.0, 104.0], [0.46, 0.33, 0.21]);
+    m.cuboid([0.0, 27.0, -38.0], [30.0, 2.4, 108.0], [0.70, 0.56, 0.38]);
+    m.cuboid([13.3, 20.0, -48.0], [0.6, 14.0, 60.0], [0.60, 0.78, 0.88]); // the glass case front, on the customers' side
+    for k in 0..6 {
+        m.cuboid([8.0, 18.0, -73.0 + k as f32 * 10.5], [5.0, 9.0, 8.0], BOX_COLOURS[(hash(k, 5, 8) * 9.0) as usize % 9]); // boxes in the case
     }
-    // register
-    m.cuboid([62.0, 33.0, -24.0], [22.0, 8.0, 14.0], [0.30, 0.31, 0.34]);
-    m.cuboid([62.0, 40.0, -26.0], [14.0, 8.0, 1.6], [0.06, 0.10, 0.14]);
-    m.cuboid([62.0, 40.0, -25.0], [11.0, 5.5, 0.4], glow([0.35, 0.95, 0.65]));
-    // dice tower: stacked dice
+    // register, at the back end, its screen toward the shop's side
+    m.cuboid([0.0, 33.0, -74.0], [14.0, 8.0, 22.0], [0.30, 0.31, 0.34]);
+    m.cuboid([-2.0, 40.0, -74.0], [1.6, 8.0, 14.0], [0.06, 0.10, 0.14]);
+    m.cuboid([-3.0, 40.0, -74.0], [0.4, 5.5, 11.0], glow([0.35, 0.95, 0.65]));
+    // dice tower: stacked dice at the back, beside the register (on the near end it stood in the middle of every shot)
     for (k, c) in [[0.85, 0.12, 0.12], [0.14, 0.30, 0.85], [0.95, 0.95, 0.90], [0.12, 0.60, 0.30]].iter().enumerate() {
-        m.cuboid_yaw([92.0 + (k as f32 * 0.6).sin() * 1.5, 31.0 + k as f32 * 7.5, -22.0], [7.0, 7.0, 7.0], k as f32 * 0.5, *c);
+        m.cuboid_yaw([(k as f32 * 0.6).sin() * 1.5, 31.0 + k as f32 * 7.5, -56.0], [7.0, 7.0, 7.0], k as f32 * 0.5, *c);
     }
     // the cat: an orange loaf on the counter, with a head, ears, a tail and stripes
-    let (cx, cy, cz) = (-78.0, 32.0, -20.0);
+    let (cx, cy, cz) = (-3.0, 32.0, -34.0);
     m.cuboid([cx, cy, cz], [20.0, 9.0, 9.0], [0.90, 0.52, 0.16]);
     m.cuboid([cx + 12.0, cy + 3.0, cz + 0.5], [8.0, 8.0, 8.0], [0.92, 0.55, 0.18]);
     m.frustum([cx + 10.5, cy + 7.0, cz - 2.2], [1.2, 1.2], [0.0, 0.0], 3.0, 0.0, [0.92, 0.55, 0.18]);

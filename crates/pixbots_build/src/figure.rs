@@ -46,6 +46,36 @@ impl Prim {
         Prim { label: label.to_string(), shape: Shape::Box, pos, size, top: [size[0], size[2]], yaw: 0.0, roll: 0.0, colour }
     }
 
+    /// The part's corners in the figure's frame, exactly as the game draws it: a box tilted by `roll` (in its front face's plane) then turned by
+    /// `yaw` about its centre; a frustum standing on `pos`, its base and top turned by `yaw`. For previews that must match the game.
+    pub fn corners(&self) -> Vec<[f32; 3]> {
+        let (sy, cy) = self.yaw.sin_cos();
+        let turn = |x: f32, y: f32, z: f32| [self.pos[0] + x * cy + z * sy, self.pos[1] + y, self.pos[2] - x * sy + z * cy];
+        let mut out = Vec::with_capacity(8);
+        match self.shape {
+            Shape::Box => {
+                let (sr, cr) = self.roll.sin_cos();
+                let h = [self.size[0] / 2.0, self.size[1] / 2.0, self.size[2] / 2.0];
+                for sx in [-1.0f32, 1.0] {
+                    for syy in [-1.0f32, 1.0] {
+                        for sz in [-1.0f32, 1.0] {
+                            let (x, y) = (sx * h[0], syy * h[1]);
+                            out.push(turn(x * cr - y * sr, x * sr + y * cr, sz * h[2]));
+                        }
+                    }
+                }
+            }
+            Shape::Frustum => {
+                for (hx, hz, y) in [(self.size[0] / 2.0, self.size[2] / 2.0, 0.0), (self.top[0] / 2.0, self.top[1] / 2.0, self.size[1])] {
+                    for (sx, sz) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                        out.push(turn(sx * hx, y, sz * hz));
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// A copy mirrored across the middle (x to -x, yaw reversed).
     pub fn mirrored(&self) -> Prim {
         Prim { label: format!("{} (mirrored)", self.label), pos: [-self.pos[0], self.pos[1], self.pos[2]], yaw: -self.yaw, roll: -self.roll, ..self.clone() }
@@ -160,6 +190,21 @@ pub fn load(id: &str) -> Result<Figure, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn corners_follow_the_turn_the_tilt_and_the_taper() {
+        let b = Prim::new_box("b", [10.0, 5.0, 0.0], [4.0, 2.0, 2.0], [1.0; 3]);
+        let xs: Vec<f32> = b.corners().iter().map(|c| c[0]).collect();
+        assert!(xs.iter().cloned().fold(f32::MAX, f32::min) == 8.0 && xs.iter().cloned().fold(f32::MIN, f32::max) == 12.0);
+        let turned = Prim { yaw: std::f32::consts::FRAC_PI_2, ..b.clone() };
+        let zs: Vec<f32> = turned.corners().iter().map(|c| c[2]).collect();
+        assert!((zs.iter().cloned().fold(f32::MIN, f32::max) - 2.0).abs() < 1e-4, "a quarter turn puts the long side along z: {zs:?}");
+        let tilted = Prim { roll: std::f32::consts::FRAC_PI_2, ..b.clone() };
+        let ys: Vec<f32> = tilted.corners().iter().map(|c| c[1]).collect();
+        assert!((ys.iter().cloned().fold(f32::MIN, f32::max) - 7.0).abs() < 1e-4, "a quarter tilt stands the long side up: {ys:?}");
+        let f = Prim { shape: Shape::Frustum, top: [0.0, 0.0], ..Prim::new_box("f", [0.0; 3], [4.0, 6.0, 4.0], [1.0; 3]) };
+        assert!(f.corners()[4..].iter().all(|c| c[0] == 0.0 && c[1] == 6.0 && c[2] == 0.0), "a pyramid's top is a point");
+    }
 
     #[test]
     fn a_figure_round_trips_and_mirrors() {
