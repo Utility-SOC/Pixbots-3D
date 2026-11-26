@@ -1,5 +1,7 @@
 # Open questions, as questions
 
+**All answered 2026-11-26: see `docs/DECISIONS_2026-11-26.md`** (the user's four answers and a decided default for every other question). The text below is kept for the reasoning.
+
 Written 2026-11-26. Each is a question you can answer in a word or a number. Under each: **what I assumed** (what the build does now) and **my bias** (why I leaned that way, so you can discount it). If you answer nothing, the assumption stands.
 
 ## My general biases (they colour every answer below)

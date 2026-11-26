@@ -796,8 +796,9 @@ struct App {
     ticker_wave: u32,
     /// Frank's garage welcome has played on this save (`FRANK_WELCOME_FILE` in the data folder).
     frank_welcomed: bool,
-    /// The tournament the ad boards were last written for.
+    /// The tournament and the table the ad boards were last written for.
     ticker_tournament: Option<u32>,
+    ticker_table: Option<pixbots_sim::recipes::Family>,
     cat_shown: bool,
     cat_seen: bool,
     frank_toppled: bool,
@@ -1344,6 +1345,7 @@ impl App {
             ticker_wave: u32::MAX,
             frank_welcomed: warroom::data_dir().is_some_and(|d| d.join(FRANK_WELCOME_FILE).exists()),
             ticker_tournament: None,
+            ticker_table: None,
             cat_shown: false,
             cat_seen: false,
             frank_toppled: false,
@@ -3099,16 +3101,19 @@ impl App {
         // the table wall's scrolling ad boards come on in the later waves of the story
         // (a tournament always has them, led by its league and sponsor)
         let tour = self.tournament.as_ref().map(|r| r.info.number);
+        let table = self.world.table_family();
         // (the wave on the table counts too: a run started at a later wave has its boards before its first clear)
         let ad_wave = self.story_wave.max(self.last_snap.as_ref().map_or(0, |s| s.game.wave));
-        if ad_wave != self.ticker_wave || self.ticker_wave == u32::MAX || tour != self.ticker_tournament {
+        if ad_wave != self.ticker_wave || self.ticker_wave == u32::MAX || tour != self.ticker_tournament || Some(table) != self.ticker_table {
             self.ticker_wave = ad_wave;
             self.ticker_tournament = tour;
-            let mut lines = self.story.as_ref().and_then(|(d, _)| d.ticker_lines(ad_wave));
+            self.ticker_table = Some(table);
+            let stages = pixbots_build::tables::stages();
+            let table_ads = stages.look(table).and_then(|l| l.ads.clone()).unwrap_or_default();
+            let mut lines = self.story.as_ref().and_then(|(d, _)| d.ticker_lines_with(ad_wave, &table_ads));
             if let Some(run) = &self.tournament {
-                let mut l = vec![format!("{}  SPONSORED BY {}", pixbots_tournament::schedule::league_name(&run.info).to_uppercase(), run.info.sponsor.to_uppercase())];
-                l.extend(lines.take().unwrap_or_else(|| pixbots_build::story::MAKER_BOARDS.iter().map(|s| s.to_string()).collect()));
-                lines = Some(l);
+                // a tournament's boards are its sponsor's alone: the league, then the sponsor's name between each of its slogans
+                lines = Some(sponsor_boards(&pixbots_tournament::schedule::league_name(&run.info), run.info.sponsor, stages.sponsor_ads(run.info.sponsor)));
             }
             let text = lines.map(|l| l.join("\n"));
             if let Some(g) = self.gl.as_ref() {
@@ -4049,6 +4054,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_tournaments_boards_show_only_its_sponsor() {
+        let b = sponsor_boards("Common League", "farsight", &["SEE EVERYTHING".to_string(), "WE SAW YOU COMING".to_string()]);
+        assert_eq!(b[0], "COMMON LEAGUE  SPONSORED BY FARSIGHT OPTICS");
+        assert_eq!(&b[1..], &["FARSIGHT OPTICS", "SEE EVERYTHING", "FARSIGHT OPTICS", "WE SAW YOU COMING"]);
+        for other in pixbots_build::story::MAKER_BOARDS.iter().filter(|m| !m.starts_with("FARSIGHT")) {
+            assert!(!b.iter().any(|l| l == other), "{other} is not on a Farsight tournament's boards");
+        }
+    }
+
+    #[test]
     fn higher_sensitivity_turns_the_torso_more_and_is_clamped() {
         assert!(mouse_to_torso(100.0, 5.0) > mouse_to_torso(100.0, 2.0));
         assert_eq!(mouse_to_torso(100.0, 5.0), 500);
@@ -4126,6 +4141,20 @@ fn save_pick(maker: usize, build: usize, difficulty: usize) {
     let Some(dir) = warroom::data_dir() else { return };
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join("newgame.txt"), format!("{maker} {build} {difficulty}\n"));
+}
+
+/// A tournament's wall boards: the league and the sponsor, then the sponsor's name between each of its slogans (nobody else's name is up).
+fn sponsor_boards(league: &str, sponsor: &str, slogans: &[String]) -> Vec<String> {
+    let name = pixbots_build::story::MAKER_BOARDS.iter().find(|m| m.to_lowercase().starts_with(&sponsor.to_lowercase())).map_or(sponsor.to_uppercase(), |m| m.to_string());
+    let mut out = vec![format!("{}  SPONSORED BY {}", league.to_uppercase(), name)];
+    for s in slogans {
+        out.push(name.clone());
+        out.push(s.clone());
+    }
+    if slogans.is_empty() {
+        out.push(name);
+    }
+    out
 }
 
 /// The saved runs for the Load page: (slot name, label), newest first.

@@ -94,6 +94,18 @@ scripted player takes more damage at wave 1 on run 5 than on run 1.
 
 **Rule for refactoring (review section C):** move a system out of `world.rs` or `main.rs` when a task touches it, not as a separate big-bang task.
 
+### The queue from 2026-11-26 (supersedes the order above; playtest-dependent work last)
+Decisions: `docs/DECISIONS_2026-11-26.md`. Research: `reports/AAA polish for mech arena.md`.
+1. **Finish what is in flight:** per-table ads in the modtools, the farm table, six champion kits.
+2. **Feel and beauty** (research top items): hit flash and hit-stop, trauma camera shake, impact particles, damage numbers, muzzle flash; vertex AO and rim light on the bots, fog, a cheap bloom and the miniature (tilt-shift) look within ~2-3 ms on the HD 4000; UI motion.
+3. **Readability:** role silhouettes, enemy colour language, wind-up telegraphs and ground warnings, a fair cloak (shimmer, hum, forced reveal), boss intro, health bar and phase cues.
+4. **Loop pacing:** wave-length targets, loot reveal moments, an end-of-wave tally, the NEXT WAVE ring, a death screen that says what killed you and a fast retry.
+5. **Elements** from weakest to strongest (nuclear at 50) with the picker lock and first-sighting toasts.
+6. **The AI learns the player** (L1-L5) with a War Room dossier; then P2.5-P2.9, cruel evolution and the named nemesis.
+7. **Content:** signature tiles, missiles (a), kit tiers in the shop, Masochism prestige, the puzzles menu, garage discovery, Joe's figure, the wave-135 rewrite, story lines that react to rivals.
+8. **Measure and tune (needs the bench, then play):** C1 bench fix, then the balance defaults (power scaling ceiling 200, soft damage, heat from act 3), the starter's early waves.
+9. **Playtest-dependent, last:** sound levels by ear, outside playtests, release builds.
+
 **Rules added to section 1:** 11. "Done" means the acceptance line passed; if it needs the user, say "built, waiting on the user".
 14. Look with the tools (`docs/HANDOFF_2026-11-26.md` section 2.5): a scenario or `tools/capture.sh` page for anything visible, and `tools/check_rules.py` passes before a push (the push script runs it). 12. A bench number needs a sanity check: change the input and see that the output moves the expected way. 13. Every new flag goes into the
 all-systems shortcut in the same commit.
