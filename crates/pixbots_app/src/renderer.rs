@@ -102,6 +102,8 @@ uniform vec2 uFog;      // x = distance over which fog ramps in, y = strongest m
 uniform vec4 uClipA;    // two world-space half-spaces; fragments with a negative distance to either are dropped (the scrolling ad boards)
 uniform vec4 uClipB;
 uniform float uFlash;   // a bot's hit flash: how far its colour goes to white (0..1)
+uniform float uGhost;   // a cloaked bot: how far it fades into a shimmer (0..1)
+uniform float uTime;    // seconds of play (the shimmer moves)
 uniform float uAlpha;   // kind 5: the disc's strongest opacity
 uniform vec3 uBlob;     // kind 5: the disc's centre (x, z) and radius
 layout(location = 0) out vec4 oColor;
@@ -239,6 +241,11 @@ void main(){
         lit += rim * (0.35 + 0.65 * base) * vec3(0.9, 0.95, 1.05);
         lit = mix(lit, vec3(1.0), uFlash);
         oGlow = vec4(vec3(uFlash * 0.7), 1.0);
+        if (uGhost > 0.0) {
+            // a heat-haze of the room's own colour, with bands of light running up it
+            float band = 0.5 + 0.5 * sin(vW.y * 0.7 + vW.x * 0.12 + uTime * 5.0);
+            lit = mix(lit, uFogCol, 0.82 * uGhost) + vec3(0.22, 0.28, 0.4) * band * band * 0.35 * uGhost;
+        }
     }
     float fog = clamp(length(vW - uCam) / uFog.x, 0.0, 1.0);
     lit = mix(lit, uFogCol, fog * uFog.y);
@@ -340,6 +347,8 @@ pub struct BotDraw<'a> {
     pub scale: f32,
     /// Its hit flash (0..1): the bot goes white for a moment when hit.
     pub flash: f32,
+    /// Cloaked and out of reach (0..1): drawn as a faint shimmer of the room behind it, never fully gone (the report, item 11).
+    pub ghost: f32,
 }
 
 /// What the client's feel (`feel.rs`) hands the renderer each frame.
@@ -404,6 +413,8 @@ pub struct Renderer {
     u_clip_a: Option<glow::UniformLocation>,
     u_clip_b: Option<glow::UniformLocation>,
     u_flash: Option<glow::UniformLocation>,
+    u_ghost: Option<glow::UniformLocation>,
+    u_time: Option<glow::UniformLocation>,
     u_alpha: Option<glow::UniformLocation>,
     u_blob: Option<glow::UniformLocation>,
     /// The client's feel (`feel.rs`): the camera shake, scorch marks, damage numbers and where the player was hurt, set each frame.
@@ -556,6 +567,8 @@ impl Renderer {
                 u_clip_a: gl.get_uniform_location(prog, "uClipA"),
                 u_clip_b: gl.get_uniform_location(prog, "uClipB"),
                 u_flash: gl.get_uniform_location(prog, "uFlash"),
+                u_ghost: gl.get_uniform_location(prog, "uGhost"),
+                u_time: gl.get_uniform_location(prog, "uTime"),
                 u_alpha: gl.get_uniform_location(prog, "uAlpha"),
                 u_blob: gl.get_uniform_location(prog, "uBlob"),
                 feel: RefCell::new(FeelView::default()),
@@ -1508,6 +1521,7 @@ impl Renderer {
             gl.bind_vertex_array(Some(self.vao));
             gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
             gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+            gl.uniform_1_f32(self.u_time.as_ref(), snap.tick as f32 / pixbots_sim::TICK_HZ as f32);
 
             // The tables: each 8 ft x 4 ft (975 x 488 m), neoprene-mat green-grey with a 20 m grid, pushed together with a visible seam over a
             // dark underlay. Each rectangle has its own centre and yaw, so a table can be turned onto the end of the others (an L).
@@ -1579,7 +1593,7 @@ impl Renderer {
                 let h = (b.pos[1] - b.drop).max(0.0);
                 let fade = (1.0 - h / 70.0).clamp(0.0, 1.0);
                 if fade > 0.02 {
-                    self.draw_disc(gl, b.pos[0], b.pos[2], 12.5 * b.scale * (1.0 + h / 90.0), [0.0, 0.0, 0.0], 0.42 * fade, 0.2);
+                    self.draw_disc(gl, b.pos[0], b.pos[2], 12.5 * b.scale * (1.0 + h / 90.0), [0.0, 0.0, 0.0], 0.42 * fade * (1.0 - 0.6 * b.ghost), 0.2);
                 }
             }
             for v in snap.vehicles.iter().filter(|v| v.active() && near2(v.pos[0], v.pos[2])) {
@@ -1611,6 +1625,7 @@ impl Renderer {
                 let tint = if b.dead { [0.28, 0.27, 0.27] } else { [1.0, 1.0, 1.0] };
                 gl.uniform_3_f32(self.u_color.as_ref(), tint[0], tint[1], tint[2]);
                 gl.uniform_1_f32(self.u_flash.as_ref(), b.flash.clamp(0.0, 1.0));
+                gl.uniform_1_f32(self.u_ghost.as_ref(), b.ghost.clamp(0.0, 1.0));
                 gl.uniform_1_i32(self.u_kind.as_ref(), 2);
                 for part in &b.gpu.parts {
                     let crawling = b.toppled && !(garage && b.is_player);
@@ -1637,6 +1652,7 @@ impl Renderer {
             }
 
             gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
+            gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
             // Shots (stretched tracers along their velocity), muzzle flashes and impact sparks: unlit, cosmetic.
             // The bot's part meshes left their own vertex array bound: rebind the unit cube before drawing boxes again.
             gl.bind_vertex_array(Some(self.vao));
