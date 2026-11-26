@@ -18,6 +18,7 @@ mod tournament;
 mod enemies;
 mod dronemodels;
 mod feel;
+mod chatter;
 mod post;
 mod vehiclemodels;
 mod effects;
@@ -739,6 +740,8 @@ struct App {
     kit_pick: pixbots_build::kit::KitSet,
     /// Game feel (feel.rs): hit flashes, camera shake, hit-stop, scorches, damage numbers, the hurt overlay.
     juice: feel::Feel,
+    /// Enemy chatter: the squads say what the War Room has them doing (chatter.rs).
+    chatter: chatter::Chatter,
     /// Money, paint pots and the paint scheme (`<data>/paint.txt`).
     paint: pixbots_build::paint::Shop,
     show_stats: bool,
@@ -1315,6 +1318,7 @@ impl App {
             mesh_cache: warm_cache,
             kit_pick: start_kit,
             juice: feel::Feel::with(juice_shake, juice_numbers),
+            chatter: chatter::Chatter::default(),
             paint: start_paint,
             show_stats: true,
             server,
@@ -1880,6 +1884,13 @@ impl App {
                 }
             }
             println!("[warroom] wave {next}: {}", plan.squads.iter().map(|s| format!("{}x type {} {}", s.count, s.template + 1, s.tactic.name().to_lowercase())).collect::<Vec<_>>().join(", "));
+            if self.warroom.is_some() && self.tournament.is_none() {
+                let tactics: Vec<pixbots_director::Tactic> = plan.squads.iter().map(|s| s.tactic).collect();
+                let top = self.warroom.as_ref().and_then(|w| w.director.model.top_style());
+                if let Some(line) = self.chatter.wave_start(next, &tactics, top) {
+                    self.subtitle = Some((line, -2.5)); // a radio line stays up four and a half seconds
+                }
+            }
             if graded && !plan.squads.is_empty() {
                 // this wave's components: which bots carry upgraded parts, as templates of their own
                 let t0 = std::time::Instant::now();
@@ -3410,6 +3421,7 @@ impl App {
         if let Some((_, age)) = self.subtitle.as_mut() {
             *age += dt.as_secs_f32();
         }
+        self.chatter.frame(dt.as_secs_f32());
         if self.subtitle.as_ref().is_some_and(|(_, a)| *a > 2.0) {
             self.subtitle = None;
         }
