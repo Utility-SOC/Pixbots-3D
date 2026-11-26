@@ -1,5 +1,5 @@
 {
- "_comment": "Which table is played when (R1, 2026-11-25). acts: from each from_wave on, the table steps through the act's list every change_every waves (repeating). Act one stays in the shop (the shop table, the workbench, the hobby case); later acts go out into the world. tournament_tables: the table each tournament sponsor holds its tournament on (every one in a specialist room: skyline, farm or crypt); grand is the Grand Championship. Table names: mat, farmland, industrial, gothic, desert, wetland, forest, cavern, hyper, city, fort, canyon, wizard, megacity, crash, aftermath. looks: each table's room in play and at a tournament (shop, rails, corner, skyline, farm, crypt, none: skyline is the city, farm the open fields under a big sky, crypt the stone hall of pillars) and its surface (mat, felt, dungeon, gothic, scifi, city, dust); a table not listed keeps the game's own choice.",
+ "_comment": "Which table is played when (R1, 2026-11-25). acts: from each from_wave on, the table steps through the act's list every change_every waves (repeating). Act one stays in the shop (the shop table, the workbench, the hobby case); later acts go out into the world. tournament_tables: the table each tournament sponsor holds its tournament on (every one in a specialist room: skyline, farm or crypt); grand is the Grand Championship. Table names: mat, farmland, industrial, gothic, desert, wetland, forest, cavern, hyper, city, fort, canyon, wizard, megacity, crash, aftermath. looks: each table's room in play and at a tournament (shop, rails, corner, skyline, farm, crypt, none: skyline is the city, farm the open fields under a big sky, crypt the stone hall of pillars) and its surface (mat, felt, dungeon, gothic, scifi, city, dust, field: farm fields); a table not listed keeps the game's own choice. ads: a table's own slogans, mixed into the wall boards while you play on it. sponsor_ads: at a tournament the boards show only its sponsor: its name and these slogans.",
  "change_every": 5,
  "acts": [
   {
@@ -87,82 +87,173 @@
   "mat": {
    "room": "shop",
    "tournament_room": "shop",
-   "surface": "mat"
+   "surface": "mat",
+   "ads": [
+    "THE SHOP TABLE: OPEN EVERY DAY"
+   ]
   },
   "industrial": {
    "room": "rails",
    "tournament_room": "rails",
-   "surface": "mat"
+   "surface": "mat",
+   "ads": [
+    "THE WORKBENCH: MIND THE CLAMPS"
+   ]
   },
   "hyper": {
    "room": "shop",
    "tournament_room": "shop",
-   "surface": "scifi"
+   "surface": "scifi",
+   "ads": [
+    "THE HOBBY CASE: LOOK, DON'T TOUCH. NOT THAT ANYONE CAN."
+   ]
   },
   "farmland": {
-   "room": "rails",
+   "room": "farm",
    "tournament_room": "farm",
-   "surface": "felt"
+   "surface": "field",
+   "ads": [
+    "FRESH FROM THE FIELDS",
+    "FARM BOARD SERIES: NO TRACTORS ON THE TABLE"
+   ]
   },
   "wetland": {
    "room": "rails",
    "tournament_room": "farm",
-   "surface": "felt"
+   "surface": "felt",
+   "ads": [
+    "THE FEN BOARD: WIPE YOUR FEET"
+   ]
   },
   "forest": {
    "room": "rails",
    "tournament_room": "farm",
-   "surface": "felt"
+   "surface": "felt",
+   "ads": [
+    "THE GREENWOOD BOARD: MIND THE ROOTS"
+   ]
   },
   "desert": {
    "room": "corner",
    "tournament_room": "corner",
-   "surface": "dust"
+   "surface": "dust",
+   "ads": [
+    "THE SAND TRAY: SAND GETS EVERYWHERE. EVEN IN BELLS."
+   ]
   },
   "canyon": {
    "room": "corner",
    "tournament_room": "corner",
-   "surface": "dust"
+   "surface": "dust",
+   "ads": [
+    "THE CANYON TRAY: ECHO! ECHO!"
+   ]
   },
   "fort": {
    "room": "rails",
    "tournament_room": "rails",
-   "surface": "dust"
+   "surface": "dust",
+   "ads": [
+    "THE FORT TABLE: HOLD THE WALLS"
+   ]
   },
   "aftermath": {
    "room": "corner",
    "tournament_room": "corner",
-   "surface": "dust"
+   "surface": "dust",
+   "ads": [
+    "THE AFTERMATH TRAY: SOME ASSEMBLY REQUIRED"
+   ]
   },
   "gothic": {
    "room": "rails",
    "tournament_room": "crypt",
-   "surface": "gothic"
+   "surface": "gothic",
+   "ads": [
+    "THE GOTHIC BOARD: LIGHTS OUT AT EIGHT"
+   ]
   },
   "wizard": {
    "room": "rails",
    "tournament_room": "crypt",
-   "surface": "gothic"
+   "surface": "gothic",
+   "ads": [
+    "THE WIZARD'S TABLE: NO REFUNDS ON SPELLS"
+   ]
   },
   "cavern": {
    "room": "corner",
    "tournament_room": "crypt",
-   "surface": "dungeon"
+   "surface": "dungeon",
+   "ads": [
+    "THE DUNGEON BOARD: BRING A LAMP. YOURS IS ON YOUR HEAD."
+   ]
   },
   "city": {
    "room": "rails",
    "tournament_room": "skyline",
-   "surface": "city"
+   "surface": "city",
+   "ads": [
+    "THE CITY BOARD: TRAFFIC IS A FEATURE"
+   ]
   },
   "megacity": {
    "room": "rails",
    "tournament_room": "skyline",
-   "surface": "city"
+   "surface": "city",
+   "ads": [
+    "THE MEGACITY BOARD: NOW EVEN BIGGER"
+   ]
   },
   "crash": {
    "room": "corner",
    "tournament_room": "skyline",
-   "surface": "dust"
+   "surface": "dust",
+   "ads": [
+    "THE CRASH SITE: WE DID NOT DO THIS"
+   ]
   }
+ },
+ "sponsor_ads": {
+  "farsight": [
+   "SEE EVERYTHING",
+   "EYES ARE WHAT WE SELL",
+   "WE SAW YOU COMING"
+  ],
+  "aegis": [
+   "A SHELF IS A PROMISE",
+   "PLATED, PROVEN, PROTECTED",
+   "WE HOLD THE LINE. YOU HOLD STILL."
+  ],
+  "shadow": [
+   "EVERYONE GETS A NAME",
+   "DRESSED FOR THE GALA",
+   "WE MAKE SUCH CAREFUL INTRODUCTIONS"
+  ],
+  "velocity": [
+   "FAST IS CLEAN",
+   "BEAT THE CLOCK, CHAMP!",
+   "ALWAYS ON TIME"
+  ],
+  "keeneye": [
+   "THE HOUSE ALWAYS KNOWS",
+   "PLACE YOUR BETS",
+   "WE'VE SEEN YOUR CARDS"
+  ],
+  "prime": [
+   "WORK IS WORK",
+   "HARD HATS, GOOD PAY, EARLY STARTS",
+   "MOVE UP WITH PRIME"
+  ],
+  "gridwork": [
+   "PLEASE CONTINUE TO DRAW",
+   "STAY CONNECTED",
+   "LOAD IS LIFE"
+  ],
+  "heartwood": [
+   "ROOTS ARE PATIENT",
+   "GROW WITH US",
+   "EVERYTHING TAKES ROOT"
+  ]
  }
 }

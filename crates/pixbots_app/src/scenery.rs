@@ -22,6 +22,8 @@ pub enum Theme {
     Scifi,
     City,
     Dust,
+    /// A patchwork of farm fields: ploughed furrows, crop rows, wheat and pasture, with hedgerows between (the farm table, 2026-11-26).
+    Field,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -51,7 +53,7 @@ pub struct Floor {
 }
 
 impl Theme {
-    pub const ALL: [Theme; 7] = [Theme::Mat, Theme::Felt, Theme::Dungeon, Theme::Gothic, Theme::Scifi, Theme::City, Theme::Dust];
+    pub const ALL: [Theme; 8] = [Theme::Mat, Theme::Felt, Theme::Dungeon, Theme::Gothic, Theme::Scifi, Theme::City, Theme::Dust, Theme::Field];
 
     pub fn parse(s: &str) -> Option<Theme> {
         Some(match s.to_ascii_lowercase().as_str() {
@@ -62,6 +64,7 @@ impl Theme {
             "scifi" | "t5" => Theme::Scifi,
             "city" | "t6" => Theme::City,
             "dust" | "t7" => Theme::Dust,
+            "field" | "farm" | "t8" => Theme::Field,
             _ => return None,
         })
     }
@@ -75,6 +78,7 @@ impl Theme {
             Theme::Scifi => "T5",
             Theme::City => "T6",
             Theme::Dust => "T7",
+            Theme::Field => "T8",
         }
     }
 
@@ -87,6 +91,7 @@ impl Theme {
             Theme::Scifi => "scifi",
             Theme::City => "city",
             Theme::Dust => "dust",
+            Theme::Field => "field",
         }
     }
 
@@ -100,6 +105,7 @@ impl Theme {
             Theme::Scifi => f(4, [0.14, 0.18, 0.24], [0.05, 0.07, 0.10], [0.15, 0.85, 1.0]),
             Theme::City => f(5, [0.64, 0.64, 0.61], [0.17, 0.17, 0.19], [0.96, 0.90, 0.55]),
             Theme::Dust => f(6, [0.78, 0.64, 0.42], [0.56, 0.42, 0.26], [0.0; 3]),
+            Theme::Field => f(7, [0.42, 0.30, 0.18], [0.36, 0.58, 0.22], [0.86, 0.72, 0.32]),
         }
     }
 
@@ -107,6 +113,7 @@ impl Theme {
     pub fn fog(self) -> ([f32; 3], f32, f32) {
         match self {
             Theme::Dust => ([0.86, 0.76, 0.58], 1100.0, 0.65),
+            Theme::Field => ([0.88, 0.85, 0.72], 1500.0, 0.45),
             Theme::Scifi => ([0.10, 0.14, 0.22], 1600.0, 0.45),
             Theme::Dungeon => ([0.34, 0.32, 0.34], 1500.0, 0.50),
             _ => ([0.80, 0.88, 0.95], 1400.0, 0.55),
@@ -371,7 +378,7 @@ pub fn build_dressing(theme: Theme, layout: &MapLayout, pillars: &[Pillar]) -> M
                 Theme::Gothic => tower(&mut m, h, ix, iz),
                 Theme::Scifi => pylon(&mut m, h, ix, iz),
                 Theme::City => skyscraper(&mut m, h, ix, iz),
-                Theme::Dust => farm_prop(&mut m, h, ix, iz, i),
+                Theme::Dust | Theme::Field => farm_prop(&mut m, h, ix, iz, i),
                 Theme::Mat => {}
             }
         }
