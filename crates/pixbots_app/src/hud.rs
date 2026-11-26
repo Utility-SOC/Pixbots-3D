@@ -415,6 +415,8 @@ pub struct HudFrame {
     pub flat: Option<crate::flat::Flat>,
     /// Timed buffs and statuses running: (label, colour, seconds left, seconds in full).
     pub chips: Vec<(String, [f32; 3], f32, f32)>,
+    /// The power-ups held (name, colour, selected) and the line under them (keys and the wave they last until), when power-ups are on.
+    pub powers: Option<(Vec<(String, [f32; 3], bool)>, String)>,
     /// The minimap, while fighting.
     pub minimap: Option<Minimap>,
     pub extract: Option<ExtractHud>,
@@ -1473,6 +1475,25 @@ impl Hud {
             let mut t = Batch::new(w, h);
             t.text(w * 0.5 - Batch::text_width(label, 10.0) * 0.5, by - 18.0, 10.0, label, 1.0);
             self.flush(gl, &t, if ready { [1.0, 0.95, 0.55, 1.0] } else { with(sec, 0.8) });
+        }
+        if let (true, Some((slots, note))) = (f.show_reticle, &f.powers) {
+            // power-ups held, bottom right: the selected one bigger and marked, each in its own colour, the keys and the block's last wave under them
+            let base = h - 70.0;
+            let mut b = Batch::new(w, h);
+            b.text(w - 24.0 - Batch::text_width(note, 10.0), base, 10.0, note, 1.0);
+            self.flush(gl, &b, with(sec, 0.7));
+            for (k, (name, col, sel)) in slots.iter().rev().enumerate() {
+                let th = if *sel { 14.0 } else { 11.0 };
+                let line = if *sel { format!("> {name}") } else { name.clone() };
+                let y = base - 22.0 - k as f32 * 20.0;
+                let tw = Batch::text_width(&line, th);
+                let mut back = Batch::new(w, h);
+                back.rect(w - 32.0 - tw, y - 4.0, tw + 16.0, th + 8.0);
+                self.flush(gl, &back, [0.05, 0.07, 0.14, if *sel { 0.85 } else { 0.6 }]);
+                let mut t = Batch::new(w, h);
+                t.text(w - 24.0 - tw, y, th, &line, 1.0);
+                self.flush(gl, &t, [col[0], col[1], col[2], if *sel { 1.0 } else { 0.75 }]);
+            }
         }
         if f.show_reticle && !f.fire_groups.is_empty() {
             // the weapons list, top right under the haul line: the active group's weapons bright
