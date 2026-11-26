@@ -642,7 +642,7 @@ fn arthur(m: &mut Mesh) {
     b(m, [8.0, 37.5, 5.0], [3.0, 3.0, 1.0], [0.95, 0.95, 0.95]);
     b(m, [0.0, 40.0, 0.0], [14.0, 2.0, 11.0], [0.90, 0.78, 0.35]); // slicked blond hair
     b(m, [0.0, 41.5, -2.0], [10.0, 1.6, 7.0], [0.93, 0.82, 0.42]);
-    shades(m, 33.8, [0.05, 0.05, 0.08], 8.2); // sunglasses pushed up onto the forehead
+    shades(m, 37.2, [0.05, 0.05, 0.08], 8.9); // sunglasses pushed up onto the forehead: on the band above the window, in front of it (they sat inside the glass)
 }
 
 /// Grog: broad, a red-brown bell, a bandana, spiked pauldrons, scars, and an oak cask strapped across his back.
@@ -779,10 +779,7 @@ fn rex(m: &mut Mesh) {
     b(m, [-5.3, 21.0, 0.2], [10.8, 34.2, 15.2], blue);
     b(m, [-5.3, 5.5, 0.2], [11.4, 3.0, 16.6], scale(blue, 0.72));
     b(m, [-5.3, 36.0, 0.2], [11.4, 2.6, 16.6], scale(blue, 0.72));
-    b(m, [-5.3, 28.0, 7.7], [7.0, 11.0, 0.9], DARK);
-    b(m, [-5.3, 28.0, 8.3], [6.0, 9.0, 0.5], GLASS);
-    b(m, [-2.6, 28.4, 8.8], [2.0, 3.2, 0.5], EYE);
-    b(m, [-7.8, 28.4, 8.8], [2.0, 3.2, 0.5], EYE);
+    // one window, his own, across the seam (a second "copied" window on the blue half overlapped it and read as a broken face)
     b(m, [0.0, 21.0, 8.0], [0.5, 33.0, 0.4], BLACK); // the seam
     b(m, [-5.0, 15.0, 8.0], [9.0, 5.0, 0.5], WHITE); // a COPY tag
     for k in 0..4 {

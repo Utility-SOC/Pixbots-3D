@@ -1,5 +1,4 @@
 {
-  "_comment": "evan: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)); while this file exists the game draws evan from it. Delete it to go back to the code's drawing.",
   "name": "evan",
   "parts": [
     {

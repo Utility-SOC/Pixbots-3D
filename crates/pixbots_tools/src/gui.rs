@@ -459,14 +459,17 @@ impl App {
 
     fn characters_ui(&mut self, ui: &mut egui::Ui) {
         egui::Panel::left("char_list").default_size(200.0).show_inside(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("char_list_scroll").auto_shrink([false; 2]).show(ui, |ui| {
             ui.heading("Characters");
             for id in self.chars.clone() {
                 if ui.selectable_label(self.char_sel.as_deref() == Some(&id), &id).clicked() {
                     self.open_character(id);
                 }
             }
+                    });
         });
         egui::CentralPanel::default().show_inside(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("char_sheet_scroll").auto_shrink([false; 2]).show(ui, |ui| {
             let Some(id) = self.char_sel.clone() else {
                 ui.label("Pick a character on the left.");
                 return;
@@ -542,6 +545,7 @@ impl App {
                 self.clip_path = Some(dir.join(format!("{name}.json")));
                 self.tab = Tab::Animation;
             }
+                    });
         });
     }
 
@@ -984,6 +988,7 @@ impl App {
 
     fn figures_ui(&mut self, ui: &mut egui::Ui) {
         egui::Panel::left("fig_list").default_size(200.0).show_inside(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("fig_list_scroll").auto_shrink([false; 2]).show(ui, |ui| {
             ui.heading("Characters");
             for id in self.fig_ids.clone() {
                 if ui.selectable_label(self.fig_id.as_deref() == Some(&id), &id).clicked() {
@@ -1009,6 +1014,7 @@ impl App {
                 self.new_fig.clear();
                 self.fig_sel = 0;
             }
+                    });
         });
         let ctx = ui.ctx().clone();
         egui::CentralPanel::default().show_inside(ui, |ui| {
@@ -1107,18 +1113,17 @@ impl App {
                             let y = if flip { r.center().y + (b - (lo[ay] + hi[ay]) / 2.0) * scale } else { r.center().y - (b - (lo[ay] + hi[ay]) / 2.0) * scale };
                             egui::pos2(x, y)
                         };
-                        for (i, p) in fig.parts.iter().enumerate() {
-                            let (c0, c1) = match p.shape {
-                                pixbots_build::figure::Shape::Box => ([p.pos[0] - p.size[0] / 2.0, p.pos[1] - p.size[1] / 2.0, p.pos[2] - p.size[2] / 2.0], [p.pos[0] + p.size[0] / 2.0, p.pos[1] + p.size[1] / 2.0, p.pos[2] + p.size[2] / 2.0]),
-                                pixbots_build::figure::Shape::Frustum => {
-                                    let (w, d) = (p.size[0].max(p.top[0]) / 2.0, p.size[2].max(p.top[1]) / 2.0);
-                                    ([p.pos[0] - w, p.pos[1], p.pos[2] - d], [p.pos[0] + w, p.pos[1] + p.size[1], p.pos[2] + d])
-                                }
-                            };
-                            let col = egui::Color32::from_rgb((p.colour[0] * 255.0) as u8, (p.colour[1] * 255.0) as u8, (p.colour[2] * 255.0) as u8);
-                            let rect = egui::Rect::from_two_pos(to(c0[ax], c0[ay]), to(c1[ax], c1[ay]));
-                            painter.rect_filled(rect, 0.0, col);
-                            painter.rect_stroke(rect, 0.0, egui::Stroke::new(if i == self.fig_sel { 2.0 } else { 0.5 }, if i == self.fig_sel { egui::Color32::WHITE } else { egui::Color32::BLACK }), egui::StrokeKind::Inside);
+                        // each part's true outline (turned, tilted, tapered, as the game draws it), back to front for this view
+                        let depth_axis = 3 - ax - ay;
+                        // (front is +z, the side view looks from +x, the top from +y: nearer means a larger coordinate, drawn later)
+                        let mut order: Vec<(f32, usize)> = fig.parts.iter().enumerate().map(|(i, p)| (p.corners().iter().map(|c| c[depth_axis]).sum::<f32>() / 8.0, i)).collect();
+                        order.sort_by(|a, b| a.0.total_cmp(&b.0));
+                        for (_, i) in order {
+                            let p = &fig.parts[i];
+                            let pts: Vec<egui::Pos2> = p.corners().iter().map(|c| to(c[ax], c[ay])).collect();
+                            let col = egui::Color32::from_rgb((p.colour[0].min(1.0) * 255.0) as u8, (p.colour[1].min(1.0) * 255.0) as u8, (p.colour[2].min(1.0) * 255.0) as u8);
+                            let stroke = egui::Stroke::new(if i == self.fig_sel { 2.0 } else { 0.5 }, if i == self.fig_sel { egui::Color32::WHITE } else { egui::Color32::BLACK });
+                            painter.add(egui::Shape::convex_polygon(hull(&pts), col, stroke));
                         }
                     });
                 }
@@ -1148,6 +1153,7 @@ impl App {
     fn terrain_ui(&mut self, ui: &mut egui::Ui) {
         use pixbots_sim::recipes::ART;
         egui::Panel::left("terr_list").default_size(220.0).show_inside(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("terr_list_scroll").auto_shrink([false; 2]).show(ui, |ui| {
             ui.heading("Tables");
             for p in self.terr_list.clone() {
                 let n = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -1173,6 +1179,7 @@ impl App {
                 self.terr_sel = None;
                 self.new_terr.clear();
             }
+                    });
         });
         let ctx = ui.ctx().clone();
         egui::CentralPanel::default().show_inside(ui, |ui| {
@@ -1450,13 +1457,13 @@ impl eframe::App for App {
             Tab::Characters => self.characters_ui(ui),
             Tab::Animation => egui::CentralPanel::default().show_inside(ui, |ui| self.animation_ui(ui)).inner,
             Tab::Figures => self.figures_ui(ui),
-            Tab::Kits => egui::CentralPanel::default().show_inside(ui, |ui| self.kits_ui(ui)).inner,
+            Tab::Kits => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("kits_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.kits_ui(ui)).inner).inner,
             Tab::Terrain => self.terrain_ui(ui),
-            Tab::Cameras => egui::CentralPanel::default().show_inside(ui, |ui| self.cameras_ui(ui)).inner,
+            Tab::Cameras => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("cameras_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.cameras_ui(ui)).inner).inner,
             Tab::Files => self.files_ui(ui),
             Tab::Builds => self.builds_ui(ui),
-            Tab::Mods => egui::CentralPanel::default().show_inside(ui, |ui| self.mods_ui(ui)).inner,
-            Tab::Check => egui::CentralPanel::default().show_inside(ui, |ui| self.check_ui(ui)).inner,
+            Tab::Mods => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("mods_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.mods_ui(ui)).inner).inner,
+            Tab::Check => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("check_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.check_ui(ui)).inner).inner,
         }
     }
 }
@@ -1465,6 +1472,35 @@ impl eframe::App for App {
 pub fn run(root: PathBuf) -> Result<(), String> {
     let opts = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_title("Pixbots modtools"), ..Default::default() };
     eframe::run_native("Pixbots modtools", opts, Box::new(move |_cc| Ok(Box::new(App::new(root).start_at())))).map_err(|e| e.to_string())
+}
+
+/// The convex outline of some points, anticlockwise (for drawing a part seen from one side).
+fn hull(pts: &[egui::Pos2]) -> Vec<egui::Pos2> {
+    let mut p: Vec<egui::Pos2> = pts.to_vec();
+    p.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    p.dedup_by(|a, b| (a.x - b.x).abs() < 1e-3 && (a.y - b.y).abs() < 1e-3);
+    if p.len() < 3 {
+        return p;
+    }
+    let cross = |o: egui::Pos2, a: egui::Pos2, b: egui::Pos2| (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    let mut lower: Vec<egui::Pos2> = Vec::new();
+    for &q in &p {
+        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], q) <= 0.0 {
+            lower.pop();
+        }
+        lower.push(q);
+    }
+    let mut upper: Vec<egui::Pos2> = Vec::new();
+    for &q in p.iter().rev() {
+        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], q) <= 0.0 {
+            upper.pop();
+        }
+        upper.push(q);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
 }
 
 #[cfg(test)]
