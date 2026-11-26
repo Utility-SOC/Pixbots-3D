@@ -404,9 +404,95 @@ pub fn check_kit_tiers(text: &str) -> Result<(), String> {
     parse_kit_tiers(&v).map(|_| ())
 }
 
+const EMBEDDED_STAGES: &str = include_str!("../../../config/tables/stages.json");
+
+/// Which table is played when (`stages.json`): the wave plan the sim follows, and each tournament sponsor's table.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stages {
+    pub plan: pixbots_sim::recipes::TablePlan,
+    /// (sponsor id or "grand", table).
+    pub tournament: Vec<(String, pixbots_sim::recipes::Family)>,
+}
+
+impl Stages {
+    /// The table a tournament is held on: the Grand Championship's, else its sponsor's, else the city board.
+    pub fn tournament_table(&self, sponsor: &str, grand: bool) -> pixbots_sim::recipes::Family {
+        let key = if grand { "grand" } else { sponsor };
+        self.tournament.iter().find(|(k, _)| k == key).map_or(pixbots_sim::recipes::Family::City, |(_, f)| *f)
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StagesFile {
+    #[serde(rename = "_comment", default)]
+    _comment: Option<String>,
+    change_every: u32,
+    acts: Vec<ActTables>,
+    #[serde(default)]
+    tournament_tables: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ActTables {
+    from_wave: u32,
+    tables: Vec<String>,
+}
+
+fn family(name: &str) -> Result<pixbots_sim::recipes::Family, String> {
+    pixbots_sim::recipes::Family::parse(name).ok_or_else(|| format!("\"{name}\" is not a table (mat, farmland, industrial, gothic, desert, wetland, forest, cavern, hyper, city, fort, canyon, wizard, megacity, crash, aftermath)"))
+}
+
+/// Parse a stages table; an unknown key, an unknown table name or an act with no tables is an error naming it.
+pub fn parse_stages(text: &str) -> Result<Stages, String> {
+    let f: StagesFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    if f.change_every == 0 {
+        return Err("change_every must be at least 1".into());
+    }
+    let mut acts = Vec::new();
+    for a in f.acts {
+        if a.tables.is_empty() {
+            return Err(format!("the act from wave {} has no tables", a.from_wave));
+        }
+        acts.push((a.from_wave, a.tables.iter().map(|t| family(t)).collect::<Result<Vec<_>, _>>()?));
+    }
+    acts.sort_by_key(|a| a.0);
+    let tournament = f.tournament_tables.iter().map(|(k, v)| family(v).map(|t| (k.clone(), t))).collect::<Result<Vec<_>, _>>()?;
+    Ok(Stages { plan: pixbots_sim::recipes::TablePlan { change_every: f.change_every, acts }, tournament })
+}
+
+/// The stages in force (read once, through the mod overlay; the built-in table if the file does not parse).
+pub fn stages() -> &'static Stages {
+    static S: OnceLock<Stages> = OnceLock::new();
+    S.get_or_init(|| {
+        let v = load("stages", EMBEDDED_STAGES, |v| parse_stages(&v.to_string()).map(|_| ()));
+        parse_stages(&v.to_string()).expect("the table parsed once")
+    })
+}
+
+/// Check a stages table's text.
+pub fn check_stages(text: &str) -> Result<(), String> {
+    parse_stages(text).map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_stages_table_is_the_standard_plan_and_names_a_specialist_table_for_every_sponsor() {
+        use pixbots_sim::recipes::{Family, TablePlan};
+        let s = parse_stages(EMBEDDED_STAGES).unwrap();
+        assert_eq!(s.plan, TablePlan::standard(), "the file and the built-in plan agree");
+        for sponsor in ["farsight", "aegis", "shadow", "velocity", "keeneye", "prime", "gridwork", "heartwood"] {
+            assert!(s.tournament.iter().any(|(k, _)| k == sponsor), "{sponsor} has a tournament table");
+        }
+        assert_eq!(s.tournament_table("anyone", true), Family::Megacity);
+        assert!(parse_stages(r#"{"change_every": 5, "acts": [{"from_wave": 1, "tables": ["moon"]}]}"#).unwrap_err().contains("moon"));
+        assert!(parse_stages(r#"{"change_every": 5, "acts": [], "colour": 1}"#).is_err(), "an unknown key is an error, not ignored");
+        assert!(parse_stages(r#"{"change_every": 0, "acts": []}"#).is_err());
+    }
 
     #[test]
     fn the_embedded_role_table_parses_and_has_the_nine_roles_with_todays_numbers() {

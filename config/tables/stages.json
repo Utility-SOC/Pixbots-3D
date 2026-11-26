@@ -1,0 +1,24 @@
+{
+ "_comment": "Which table is played when (R1, 2026-11-25). acts: from each from_wave on, the table steps through the act's list every change_every waves (repeating). Act one stays in the shop (the shop table, the workbench, the hobby case); later acts go out into the world. tournament_tables: the table each tournament sponsor holds its tournament on (every one in a specialist room: skyline, farm or crypt); grand is the Grand Championship. Table names: mat, farmland, industrial, gothic, desert, wetland, forest, cavern, hyper, city, fort, canyon, wizard, megacity, crash, aftermath.",
+ "change_every": 5,
+ "acts": [
+  {"from_wave": 1, "tables": ["mat", "industrial", "hyper"]},
+  {"from_wave": 26, "tables": ["farmland", "forest", "wetland"]},
+  {"from_wave": 51, "tables": ["desert", "canyon", "fort"]},
+  {"from_wave": 76, "tables": ["gothic", "wizard", "cavern"]},
+  {"from_wave": 101, "tables": ["city", "megacity", "crash"]},
+  {"from_wave": 126, "tables": ["aftermath", "crash", "megacity"]},
+  {"from_wave": 151, "tables": ["mat", "farmland", "industrial", "gothic", "desert", "wetland", "forest", "cavern", "hyper", "city", "fort", "canyon", "wizard", "megacity", "crash", "aftermath"]}
+ ],
+ "tournament_tables": {
+  "farsight": "city",
+  "aegis": "gothic",
+  "shadow": "cavern",
+  "velocity": "crash",
+  "keeneye": "megacity",
+  "prime": "wizard",
+  "gridwork": "wetland",
+  "heartwood": "forest",
+  "grand": "megacity"
+ }
+}

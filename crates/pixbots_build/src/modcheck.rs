@@ -37,6 +37,7 @@ pub fn check_file(rel: &str, text: &str) -> Option<String> {
         ["config", "tables", "cameras.json"] => crate::tables::check_cameras(text),
         ["config", "tables", "shots.json"] => crate::tables::check_shots(text),
         ["config", "tables", "weapons.json"] => crate::tables::check_weapons(text),
+        ["config", "tables", "stages.json"] => crate::tables::check_stages(text),
         ["config", "tables", "waves.json"] => crate::tables::check_waves(text),
         ["config", "tables", "kit_tiers.json"] => crate::tables::check_kit_tiers(text),
         ["config", "puzzles", _] => crate::puzzle::Puzzle::parse(text).and_then(|p| p.best_answer().map(|_| ()).ok_or_else(|| format!("{} has no solution the solver can find (try fewer constraints)", p.name))),
