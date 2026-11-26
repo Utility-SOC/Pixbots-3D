@@ -90,6 +90,27 @@ pub fn power_scaling(d: Difficulty) -> Option<pixbots_sim::PowerScaling> {
 
 /// Fly `build` through `waves` waves with the AI at the controls. A wave that has not ended in `limit_s` seconds counts as timed out and the bench goes on.
 pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, power: bool, heat: bool) -> Vec<WaveKpi> {
+    run_with(build, roster, waves, difficulty, limit_s, power, heat, None)
+}
+
+/// The learning acceptance test (`docs/EXEC_PLAN.md` L5): the same autopilot plays `runs` runs of `waves` waves against one director that learns
+/// from every wave and hands its lessons to every wave, wave 1 of each new run too. Per run: the damage taken on wave 1 (1 - the lowest
+/// integrity), the mean over the run, and the lessons wave 1 used.
+pub fn run_learning(build: &pixbots_build::Build, roster: &crate::enemies::Roster, runs: u32, waves: u32, difficulty: Difficulty) -> Vec<(f32, f32, Vec<String>)> {
+    let mut director = pixbots_director::Director::default();
+    let mut out = Vec::new();
+    for _ in 0..runs {
+        let mut first: Vec<String> = Vec::new();
+        let ws = run_with(build, roster, waves, difficulty, 120.0, false, false, Some((&mut director, &mut first)));
+        let w1 = ws.first().map_or(0.0, |k| 1.0 - k.min_integrity);
+        let mean = ws.iter().map(|k| 1.0 - k.min_integrity).sum::<f32>() / ws.len().max(1) as f32;
+        out.push((w1, mean, first));
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_with(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, power: bool, heat: bool, mut learner: Option<(&mut pixbots_director::Director, &mut Vec<String>)>) -> Vec<WaveKpi> {
     let chassis = pixbots_build::Chassis::standard();
     let mut w = World::new(7, 1);
     w.enable_game_systems(pixbots_sim::GameSystems { zones: true, continuous: false });
@@ -128,6 +149,17 @@ pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves:
         }
     };
     for _ in 0..waves {
+        // the learning test: this wave's lessons go to the enemies before it starts
+        if let Some((d, first)) = learner.as_mut() {
+            let next = w.director().wave + 1;
+            let lessons = d.profile.field(next, crate::enemies::lesson_tier(difficulty));
+            if next == 1 {
+                **first = lessons.iter().map(|l| l.id.to_string()).collect();
+            }
+            let mut t = roster.templates.clone();
+            crate::enemies::apply_lessons(&mut t, &lessons);
+            w.set_templates(t);
+        }
         // start the next wave
         confirm(&mut w, &mut seq);
         let mut k = WaveKpi { wave: w.director().wave, min_integrity: 1.0, min_shield: 1.0, ..Default::default() };
@@ -176,6 +208,16 @@ pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves:
         k.lifetimes = born.iter().zip(&lifetime).filter_map(|(b, l)| b.map(|b| (l.unwrap_or(t) - b.min(t)) as f32 / pixbots_sim::TICK_HZ as f32)).collect();
         let dead = k.player_died;
         out.push(k);
+        // a few ticks for the wave's telemetry to close, then the director learns from it
+        if let Some((d, _)) = learner.as_mut() {
+            for _ in 0..3 {
+                seq += 1;
+                w.tick(&[pixbots_sim::PlayerCommand { player: 0, seq, ..Default::default() }]);
+            }
+            if let Some(tel) = w.take_telemetry() {
+                d.end_wave(&tel);
+            }
+        }
         if dead {
             break; // the run is over: lives are not the bench's business
         }

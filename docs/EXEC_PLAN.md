@@ -479,4 +479,14 @@ NEXT: the next task in order, and anything you noticed for later
 - no War Room level pips (19);
 - no GPU timer queries (7).
 
-**Next:** the screenshots; then C2 (the AI learns the player); then the feature table's next five steps.
+**The AI learns the player (C2), first cut, pushed:**
+- **What it does:** the sim counts habits (`world_habits.rs`); the director keeps `profile` in `learned.json` (`pixbots_director::profile`). Lessons
+  go to each wave's enemies (`enemies::apply_lessons`): range, aim lead, chasing when you're hurt. A toast and the War Room show them.
+- **Measured** with `pixbots --kpi-learn 5 --kpi-waves 6` (headless):
+  - The learning works: run 1 learns "near" (the autopilot fights inside 60 m), and wave 1 of every later run uses it.
+  - Wave-1 damage stays at 0: the starter beats the lone wave-1 bot untouched. The run mean rises only from 0.00 to 0.01.
+  - So the counters are real but weak against this AI: they change range and aim, and the bots are simple.
+- **Next for C2:** stronger counters (flanking from the side you favour, focus fire when you close in, build choices), a wave-1 test that is
+  not trivially won, and the War Room dossier with level pips.
+
+**Next:** the screenshots; then strengthen C2; then the feature table's next five steps.
