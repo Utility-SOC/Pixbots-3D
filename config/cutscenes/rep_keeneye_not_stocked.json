@@ -71,7 +71,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "That's what the dashboard says you say. The dashboard is also very interested in who's holding.",
+   "text": "That's what the dashboard says you'd say. The dashboard is also very curious about who's holding.",
    "auto": 5.5
   },
   {
@@ -104,8 +104,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Two. And I'll call it an even bet that you remember Friday.",
-   "auto": 4.0
+   "text": "Two. And I'll call it even money you remember Friday.",
+   "auto": 3.6
   },
   {
    "cmd": "shake",
@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 3.9
+   "text": "...I'm going to remember Friday.",
+   "auto": 2.5
   },
   {
    "cmd": "exit",

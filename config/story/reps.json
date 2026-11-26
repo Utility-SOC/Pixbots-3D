@@ -30,17 +30,17 @@
     },
     {
      "who": "rep",
-     "text": "Nobody does. Keep the lenses facing out, Frank."
+     "text": "Nobody does. Keep the lenses facing the window, Frank. They like the view."
     },
     {
      "who": "frank",
-     "text": "...Why would a box have a facing?"
+     "text": "...They're lenses. In a box. Facing out."
     }
    ],
    "not_stocked": [
     {
      "who": "rep",
-     "text": "Frank! Lovely shop. I counted your shelf from the street. Zero of ours. Zero is a very specific number."
+     "text": "Frank! Lovely shop. I counted your shelf from the street. Zero of ours. Zero is such a specific number."
     },
     {
      "who": "frank",
@@ -48,32 +48,32 @@
     },
     {
      "who": "rep",
-     "text": "Nobody asked, or nobody was watched asking? Either way, we saw the gap.",
+     "text": "Nobody asked, or nobody was seen asking? I see a lot of asking, Frank. Through a lot of glass.",
      "shake": true
     },
     {
      "who": "rep",
-     "text": "A gap is a photograph, Frank. We have a lot of photographs of your shelf.",
+     "text": "A gap on a shelf is a photograph. We have an album of yours. Lovely light in the mornings.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "I'll order a case."
+     "text": "I'll send an order down the tube."
     },
     {
      "who": "rep",
-     "text": "Two. Friday. We'll be looking forward to the picture.",
+     "text": "Two cases. Friday. Leave the blind up; we'd hate to miss the delivery.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...I'm going to need a bigger blind."
     }
    ],
    "sold_out": [
     {
      "who": "rep",
-     "text": "You sold out of Farsight. I watched it go, box by box, from across the street. Wonderful."
+     "text": "You sold out of Farsight! I watched it go, box by box, from across the street. I had snacks."
     },
     {
      "who": "frank",
@@ -81,12 +81,12 @@
     },
     {
      "who": "rep",
-     "text": "They loved it and you didn't buy enough. An empty shelf looks back at us, Frank.",
+     "text": "Loved it, and you didn't buy enough. An empty shelf looks back at us, Frank. It's unsettling. For you.",
      "shake": true
     },
     {
      "who": "rep",
-     "text": "Every gap is a rival's lens in the window. We know the angle.",
+     "text": "Every gap is room for someone else's lens in your window. We know the angle. We measured it.",
      "shake": true
     },
     {
@@ -95,12 +95,12 @@
     },
     {
      "who": "rep",
-     "text": "Tomorrow we'll be watching the door. Order double. We'd hate to miss the delivery.",
+     "text": "Tomorrow we'll be watching the door. Order double. Wave when it arrives. Well. Hop.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...I am not hopping for him."
     }
    ],
    "class": "Spotter"
@@ -118,7 +118,7 @@
    "friendly": [
     {
      "who": "rep",
-     "text": "Frank. Good day. I come to see that your shop stands well. A fine, sturdy shelf."
+     "text": "Frank. Good day. I came to see that your shop stands well. A fine, sturdy shelf."
     },
     {
      "who": "frank",
@@ -126,7 +126,7 @@
     },
     {
      "who": "rep",
-     "text": "A shelf is a promise, Frank. Ours holds yours up. Love what you're doing with the hex layouts."
+     "text": "A shelf is a promise, Frank. Ours holds yours up. And such tidy hex layouts this season."
     },
     {
      "who": "frank",
@@ -134,17 +134,17 @@
     },
     {
      "who": "rep",
-     "text": "We already know which builds you... we're always listening. Plates in good order. Do keep them so."
+     "text": "We already know which builds you... we take an interest. Plates in good order. Do keep them so."
     },
     {
      "who": "frank",
-     "text": "...Why did he correct himself?"
+     "text": "...He was going to say something else."
     }
    ],
    "not_stocked": [
     {
      "who": "rep",
-     "text": "Frank! Lovely shop. Lovely shelves. Where's Aegis?"
+     "text": "Frank. Good day. A handsome shop. I find I cannot see Aegis anywhere in it."
     },
     {
      "who": "frank",
@@ -152,32 +152,32 @@
     },
     {
      "who": "rep",
-     "text": "Mm. A shelf is a promise, Frank. Ours is empty, so someone is breaking one.",
+     "text": "I understand. Truly. But a shelf is a promise, and ours is empty, so somebody is breaking one.",
      "shake": true
     },
     {
      "who": "rep",
-     "text": "We'd hate for the shop to feel... unsupported. Lots of things fall over without a good frame.",
+     "text": "I would hate for the shop to feel unsupported. So many things fall over without a good frame. I have seen it.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "I'll order a case."
+     "text": "I'll send an order down the tube."
     },
     {
      "who": "rep",
-     "text": "Two. Friday. We'll be listening for the box.",
+     "text": "Two cases, Friday. Forgive me. I take no pleasure in this part. I take a little.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...He bowed on the way out. The whole bell. I didn't like it."
     }
    ],
    "sold_out": [
     {
      "who": "rep",
-     "text": "Frank. You sold out of Aegis. A stout shelf, cleared. I confess I'm moved."
+     "text": "Frank. You have sold out of Aegis. A stout shelf, cleared. I confess I am moved."
     },
     {
      "who": "frank",
@@ -185,12 +185,12 @@
     },
     {
      "who": "rep",
-     "text": "You did not buy enough. A cleared shelf is an unguarded one. We cannot protect what is not stocked.",
+     "text": "And yet you did not buy enough. A cleared shelf is an unguarded one. We cannot protect what is not stocked.",
      "shake": true
     },
     {
      "who": "rep",
-     "text": "We would hate for something to fall on it. Lots of things do, without a good frame.",
+     "text": "Something might fall on it. Things do, around here, without a good frame. I say this with great respect.",
      "shake": true
     },
     {
@@ -199,12 +199,12 @@
     },
     {
      "who": "rep",
-     "text": "Order double. We will keep an eye on the door until it arrives.",
+     "text": "Order double. I will stand by the door until it arrives. Very still. You will hardly notice me.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...I will notice him."
     }
    ],
    "class": "Knight-errant"
@@ -238,7 +238,7 @@
     },
     {
      "who": "rep",
-     "text": "Everyone gets a name, Frank. We simply decide where it's printed. Keep our shelf lovely."
+     "text": "Everyone gets a name, Frank. We simply decide where it's printed. Keep our shelf lovely, won't you?"
     },
     {
      "who": "frank",
@@ -248,7 +248,7 @@
    "not_stocked": [
     {
      "who": "rep",
-     "text": "Frank, darling. Your shelf is so... undressed. Where's all the black and gold? A shop without it is just a room."
+     "text": "Frank, darling. Your shelf is so... undressed. Where's all the black and gold? Without it this is just a room with a pedal."
     },
     {
      "who": "frank",
@@ -261,12 +261,12 @@
     },
     {
      "who": "rep",
-     "text": "The Foundation has such wide reach. A good name opens every door. A bad one closes the street.",
+     "text": "The Foundation has such reach. A good name opens every door. A bad one closes the whole street, and the street remembers.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "I'll order a case."
+     "text": "I'll send for a case."
     },
     {
      "who": "rep",
@@ -275,13 +275,13 @@
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...I've been dressed down by a man in a bell. That's a first."
     }
    ],
    "sold_out": [
     {
      "who": "rep",
-     "text": "You sold out of Shadow. Applause, darling. And yet: you didn't buy enough."
+     "text": "You sold out of Shadow! Applause, darling. I'd clap, but, well. Imagine I'm clapping."
     },
     {
      "who": "frank",
@@ -289,12 +289,12 @@
     },
     {
      "who": "rep",
-     "text": "A sold-out shelf is a stage with no performers. People notice the empty chair at the gala. They write it down.",
+     "text": "A sold-out shelf is a stage with no players. People notice the empty chair at the gala. They write it down.",
      "shake": true
     },
     {
      "who": "rep",
-     "text": "We keep a very lovely guest list. Mind that your name stays on it.",
+     "text": "We keep a very lovely guest list. Do mind that your name stays on it. In ink.",
      "shake": true
     },
     {
@@ -303,12 +303,12 @@
     },
     {
      "who": "rep",
-     "text": "Tomorrow the curtain rises without you. Order double. We'd so hate to cut the scene.",
+     "text": "Tomorrow the curtain rises without you. Order double. We would so hate to cut the scene.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...'Imagine I'm clapping.' Good grief."
     }
    ],
    "class": "Warlock"
@@ -346,13 +346,13 @@
     },
     {
      "who": "frank",
-     "text": "...Always on time. Wonderful."
+     "text": "...Always on time. Wonderful. I'll get a stopwatch."
     }
    ],
    "not_stocked": [
     {
      "who": "rep",
-     "text": "Frank! Champ! Where's my orange? Your shelf's a bit slow today. I love you, but it's slow."
+     "text": "Frank! Champ! Where's my orange? Your shelf's slow today. I love you, but it's slow."
     },
     {
      "who": "frank",
@@ -360,12 +360,12 @@
     },
     {
      "who": "rep",
-     "text": "Slow is a decision, champ. Trucks only stop where the shelf is fast.",
+     "text": "Slow is a decision, champ! Trucks only stop where the shelf is fast. Big believer in fast.",
      "shake": true
     },
     {
      "who": "rep",
-     "text": "Our drivers have a timetable. Stops that don't move product get rerouted. Nobody's fault! Just physics.",
+     "text": "Our drivers have a timetable. Stops that don't move product get rerouted. Nobody's fault! Just physics!",
      "shake": true
     },
     {
@@ -374,18 +374,18 @@
     },
     {
      "who": "rep",
-     "text": "Two! Friday! Before Friday! Beat the clock, Frank, beat the clock!",
+     "text": "Two! Friday! Before Friday! Beat the clock, Frank! Hop, hop, hop!",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...He made me hop. I didn't mean to hop."
     }
    ],
    "sold_out": [
     {
      "who": "rep",
-     "text": "Frank! Champ! Sold out of Velocity! That's what I like to see! Also what I don't like to see!"
+     "text": "Frank! Champ! Sold out of Velocity! That's what I love to see! Also what I hate to see!"
     },
     {
      "who": "frank",
@@ -398,7 +398,7 @@
     },
     {
      "who": "rep",
-     "text": "Trucks are fast. Trucks can also not come. Wouldn't that be quiet?",
+     "text": "Trucks are fast. Trucks can also not come. Wouldn't that be quiet? Too quiet, champ.",
      "shake": true
     },
     {
@@ -407,12 +407,12 @@
     },
     {
      "who": "rep",
-     "text": "Tomorrow's slow! Today! Order double, and I'll personally hurry them.",
+     "text": "Tomorrow's slow! Today! Order double and I'll push the van myself. With my whole bell.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...He would, too."
     }
    ],
    "class": "Marshal"
@@ -464,7 +464,7 @@
     },
     {
      "who": "rep",
-     "text": "That's what the dashboard says you say. The dashboard is also very interested in who's holding.",
+     "text": "That's what the dashboard says you'd say. The dashboard is also very curious about who's holding.",
      "shake": true
     },
     {
@@ -478,12 +478,12 @@
     },
     {
      "who": "rep",
-     "text": "Two. And I'll call it an even bet that you remember Friday.",
+     "text": "Two. And I'll call it even money you remember Friday.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...I'm going to remember Friday."
     }
    ],
    "sold_out": [
@@ -516,7 +516,7 @@
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...I don't even play cards."
     }
    ],
    "class": "Croupier"
@@ -587,13 +587,13 @@
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...Fewer chairs, more hard hats. I don't like his maths."
     }
    ],
    "sold_out": [
     {
      "who": "rep",
-     "text": "You sold out of Prime. That's wonderful. Sit with that."
+     "text": "You sold out of Prime. Good. Work's work."
     },
     {
      "who": "frank",
@@ -601,12 +601,12 @@
     },
     {
      "who": "rep",
-     "text": "They loved them, and you didn't buy enough. A sold-out shelf is a shelf we didn't fill, Frank.",
+     "text": "Sturdy sells. You didn't buy enough of it. An empty bay on my site means a crew standing around.",
      "shake": true
     },
     {
      "who": "rep",
-     "text": "Every empty gap is a rival's tile sitting in it. We keep a list of who sits where.",
+     "text": "Crews standing around get moved. Shops standing around get moved too. That's just how sites work.",
      "shake": true
     },
     {
@@ -615,12 +615,12 @@
     },
     {
      "who": "rep",
-     "text": "Tomorrow is a long time for a shelf. Order double. Quarterly pace is not a suggestion.",
+     "text": "Order double. Tomorrow's a long time on a site. Quarterly pace isn't a suggestion.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...Shops get moved. Moved where, I wonder."
     }
    ],
    "class": "Foreman"
@@ -691,7 +691,7 @@
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...He said 'we will know' like a weather report."
     }
    ],
    "sold_out": [
@@ -724,7 +724,7 @@
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...The lights flickered when he left. Probably nothing."
     }
    ],
    "class": "Conductor"
@@ -768,7 +768,7 @@
    "not_stocked": [
     {
      "who": "rep",
-     "text": "Frank! Lovely shop. Lovely light. Where's Heartwood?"
+     "text": "Frank. What lovely light you get. And yet I see no Heartwood on the shelf. Not a single leaf."
     },
     {
      "who": "frank",
@@ -776,12 +776,12 @@
     },
     {
      "who": "rep",
-     "text": "Mm. A shelf is a seed bed, Frank. Ours is bare, so something else is growing in it.",
+     "text": "Everything moves, Frank, given time. A bare shelf is a seed bed. Something else is growing in it.",
      "shake": true
     },
     {
      "who": "rep",
-     "text": "We'd hate for the shop to feel... overgrown. The ground gets reclaimed very quickly around here.",
+     "text": "The ground round here is reclaimed so quickly. One season a shop, the next a very pretty hedge.",
      "shake": true
     },
     {
@@ -790,31 +790,31 @@
     },
     {
      "who": "rep",
-     "text": "Two. Friday. We keep a close eye on what takes root.",
+     "text": "Two. Friday. There's no hurry. Friday is simply when things are planted.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...I watered the sprig. I'm going to water it twice."
     }
    ],
    "sold_out": [
     {
      "who": "rep",
-     "text": "You sold out of Heartwood. That's wonderful. Sit with that."
+     "text": "You sold out of Heartwood. How lovely. Everything went to good homes, I hope."
     },
     {
      "who": "frank",
-     "text": "Went in a week. The kids loved how sturdy it was."
+     "text": "Went in a week. The kids loved the leaves."
     },
     {
      "who": "rep",
-     "text": "They loved them, and you didn't buy enough. A bare bed is a bed someone else gets to plant, Frank.",
+     "text": "And there was not enough of it. A bare bed is a bed someone else gets to plant, Frank.",
      "shake": true
     },
     {
      "who": "rep",
-     "text": "Every gap is a rival rooted in it. We keep a map of who grows where.",
+     "text": "Every gap fills with whatever reaches it first. We keep a map of who grows where. It is a beautiful map.",
      "shake": true
     },
     {
@@ -823,12 +823,12 @@
     },
     {
      "who": "rep",
-     "text": "Tomorrow is a long season for a shelf. Order double. Planting dates are not a suggestion.",
+     "text": "Order double. Tomorrow is a long season for a shelf. Planting dates are not a suggestion.",
      "shake": true
     },
     {
      "who": "frank",
-     "text": "...Put a little extra on the shelf this month. No reason."
+     "text": "...A beautiful map. Of my street."
     }
    ],
    "class": "Warden"

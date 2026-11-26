@@ -57,21 +57,21 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "You sold out of Heartwood. That's wonderful. Sit with that.",
-   "auto": 4.2
+   "text": "You sold out of Heartwood. How lovely. Everything went to good homes, I hope.",
+   "auto": 5.5
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Went in a week. The kids loved how sturdy it was.",
-   "auto": 3.5
+   "text": "Went in a week. The kids loved the leaves.",
+   "auto": 3.0
   },
   {
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "They loved them, and you didn't buy enough. A bare bed is a bed someone else gets to plant, Frank.",
+   "text": "And there was not enough of it. A bare bed is a bed someone else gets to plant, Frank.",
    "auto": 5.5
   },
   {
@@ -84,8 +84,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Every gap is a rival rooted in it. We keep a map of who grows where.",
-   "auto": 4.8
+   "text": "Every gap fills with whatever reaches it first. We keep a map of who grows where. It is a beautiful map.",
+   "auto": 5.5
   },
   {
    "cmd": "shake",
@@ -104,7 +104,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Tomorrow is a long season for a shelf. Order double. Planting dates are not a suggestion.",
+   "text": "Order double. Tomorrow is a long season for a shelf. Planting dates are not a suggestion.",
    "auto": 5.5
   },
   {
@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 4.1
+   "text": "...A beautiful map. Of my street.",
+   "auto": 2.5
   },
   {
    "cmd": "exit",
