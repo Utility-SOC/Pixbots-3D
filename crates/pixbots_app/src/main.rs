@@ -10,7 +10,9 @@ mod audio;
 mod cast;
 mod codex;
 mod daily;
+mod crash;
 mod kpi;
+mod savever;
 mod tournament;
 mod enemies;
 mod dronemodels;
@@ -3812,6 +3814,14 @@ fn mod_roots() -> Vec<std::path::PathBuf> {
 }
 
 fn main() {
+    crash::install(warroom::data_dir());
+    if let Some(d) = warroom::data_dir() {
+        match savever::migrate(&d) {
+            Ok(m) if m.contains("migrated") || m.contains("newer") => println!("[save] {m}"),
+            Ok(_) => {}
+            Err(e) => eprintln!("[save] migration failed: {e}"),
+        }
+    }
     let args = parse_args();
     pixbots_build::modfs::init(&mod_roots());
     tournament::load_table();
