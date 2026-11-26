@@ -1134,8 +1134,9 @@ impl Renderer {
                     let still = a.rep.is_some();
                     let hum = if still { 0.0 } else { (t * 83.0 + a.pos[0] * 9.0).sin() * a.idle.hum };
                     let (wob, tilt) = acting::shake(t, a.shake);
-                    let x = (a.pos[0] - 0.5) * 150.0 + wob + hum + a.motion.x;
-                    let yaw = if a.flipped { -0.6 } else { 0.55 };
+                    let (sx, sz, face) = stage_place(a.pos);
+                    let x = sx + wob + hum + a.motion.x;
+                    let yaw = if a.flipped { -face } else { face };
                     let (hop, squash) = if still {
                         (0.0, 1.0)
                     } else if let (true, Some((_, text, shown, _))) = (a.speaking, f.line.as_ref()) {
@@ -1148,7 +1149,7 @@ impl Renderer {
                     let (hop, squash) = (hop + a.motion.y, squash * a.motion.squash);
                     let s = a.scale / 5.0;
                     // an actor entered at a y past the counter's line (0.62, Frank's) stands in front of the counter, so a kid's whole body shows
-                    let z = -50.0 + (a.pos[1] - 0.62).max(0.0) * 250.0;
+                    let z = sz;
                     let m = Mat4::from_translation(Vec3::new(x, hop * s, z)) * Mat4::from_rotation_y(yaw) * Mat4::from_rotation_z(a.motion.tilt + if still { 0.0 } else { tilt }) * Mat4::from_scale(Vec3::new(s / squash.sqrt(), s * squash, s / squash.sqrt()));
                     gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
                     gl.bind_vertex_array(Some(fig.vao));
@@ -1987,9 +1988,50 @@ fn blast_look(r: f32, cam: f32) -> (Option<f32>, Option<f32>) {
     (core, ring)
 }
 
+/// Where a scene actor stands on the cutscene stage and which way it faces (the user, 2026-11-26: "everyone is facing the camera, no one is facing
+/// Frank"). The counter runs from the back wall toward the camera down the middle (`scenery::build_shop_counter_set_sky`); the shop's side
+/// (a scene's depth up to 0.62, Frank's line) is left of it and the customers' side right of it, and each faces across the counter, cheated
+/// about 50 degrees toward the camera the way stage actors play out to the house. A scene's x (0..1, along the old counter) becomes how far
+/// out from the counter a customer stands, deeper the further out, so a row of visitors staggers instead of hiding behind one another; off the
+/// ends (below 0, past 1) is off stage. Returns (x, z, yaw).
+pub fn stage_place(pos: [f32; 2]) -> (f32, f32, f32) {
+    const CLEAR: f32 = 27.0; // half the counter (15) plus half a bell (11) and a little air
+    const FACE: f32 = 0.9;
+    if pos[1] <= 0.62 + 1e-3 {
+        // the shop's side: Frank and anyone behind the counter, along its left flank
+        let x = (-CLEAR + (pos[0] - 0.3) * 110.0).min(-CLEAR);
+        (x, -28.0 + (pos[0] - 0.3).max(0.0) * 40.0, FACE)
+    } else {
+        // the customers' side: further along the old counter is further out and a little deeper
+        let x = (CLEAR + (pos[0] - 0.55) * 120.0).max(CLEAR);
+        (x, -18.0 - (pos[0] - 0.55).max(0.0) * 70.0 + (pos[1] - 0.8) * 60.0, -FACE)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frank_and_the_customers_face_each_other_across_the_counter_and_never_stand_in_it() {
+        let (fx, _, fy) = stage_place([0.3, 0.62]);
+        let (cx, _, cy) = stage_place([0.68, 0.8]);
+        assert!(fx < -26.0 && cx > 26.0, "either side of the counter: {fx} {cx}");
+        assert!(fy > 0.5 && cy < -0.5, "turned toward each other (and toward the camera): {fy} {cy}");
+        for k in 0..=24 {
+            let p = -0.2 + k as f32 * 0.06;
+            for depth in [0.62, 0.7, 0.8, 0.9] {
+                let (x, _, _) = stage_place([p, depth]);
+                assert!(x.abs() >= 27.0, "nobody stands inside the counter: {p} {depth} -> {x}");
+            }
+        }
+        // a row of visitors staggers out and back
+        let (a, az, _) = stage_place([0.62, 0.8]);
+        let (b, bz, _) = stage_place([0.86, 0.8]);
+        assert!(b > a + 20.0 && bz < az, "{a},{az} then {b},{bz}");
+        // the off-stage entrances are well off to the sides
+        assert!(stage_place([-0.1, 0.62]).0 < -60.0 && stage_place([1.1, 0.8]).0 > 80.0);
+    }
 
     #[test]
     fn a_blast_never_fills_the_screen() {
