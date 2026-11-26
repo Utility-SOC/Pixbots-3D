@@ -24,6 +24,7 @@ enum Tab {
     Animation,
     Figures,
     Kits,
+    Terrain,
     Files,
     Builds,
     Mods,
@@ -57,6 +58,13 @@ pub struct App {
     fig: Option<pixbots_build::figure::Figure>,
     fig_sel: usize,
     new_fig: String,
+    // terrain (the table layout editor)
+    terr_list: Vec<PathBuf>,
+    terr_path: Option<PathBuf>,
+    terr: pixbots_build::terrainfile::TerrainFile,
+    terr_sel: Option<usize>,
+    terr_art: usize,
+    new_terr: String,
     // kits (the kit designer: renders the real game)
     kit_id: usize,
     kit_tier: u8,
@@ -155,6 +163,7 @@ impl App {
                 "files" => Tab::Files,
                 "figures" => Tab::Figures,
                 "kits" => Tab::Kits,
+                "terrain" => Tab::Terrain,
                 "builds" => Tab::Builds,
                 "mods" => Tab::Mods,
                 "check" => Tab::Check,
@@ -171,6 +180,12 @@ impl App {
                             self.file_json = v;
                             self.file_sel = Some(i);
                         }
+                    }
+                }
+                Tab::Terrain => {
+                    if let Ok(t) = std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| pixbots_build::terrainfile::TerrainFile::parse(&t, pixbots_build::terrainfile::default_extents())) {
+                        self.terr = t;
+                        self.terr_path = Some(p);
                     }
                 }
                 Tab::Figures => {
@@ -194,7 +209,7 @@ impl App {
     pub fn new(root: PathBuf) -> App {
         let scene_files = list(&root.join("config/cutscenes"), true);
         let chars = list(&root.join("config/characters"), false).iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).collect();
-        App { fig_ids: { let mut v = Vec::new(); for d in pixbots_build::modfs::list("config/characters") { if d.join("figure.json").exists() { if let Some(n) = d.file_name() { v.push(n.to_string_lossy().to_string()); } } } v }, fig_id: None, fig: None, fig_sel: 0, new_fig: String::new(), kit_id: 0, kit_tier: 0, kit_pots: [String::new(), String::new(), String::new()], preview: None, tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v }, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v }, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), root }
+        App { terr_list: pixbots_build::modfs::list("config/terrain").into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")).collect(), terr_path: None, terr: Default::default(), terr_sel: None, terr_art: 0, new_terr: String::new(), fig_ids: { let mut v = Vec::new(); for d in pixbots_build::modfs::list("config/characters") { if d.join("figure.json").exists() { if let Some(n) = d.file_name() { v.push(n.to_string_lossy().to_string()); } } } v }, fig_id: None, fig: None, fig_sel: 0, new_fig: String::new(), kit_id: 0, kit_tier: 0, kit_pots: [String::new(), String::new(), String::new()], preview: None, tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v }, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v }, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), root }
     }
 
     fn open_scene(&mut self, p: PathBuf) {
@@ -1001,6 +1016,148 @@ impl App {
         });
     }
 
+    fn terrain_ui(&mut self, ui: &mut egui::Ui) {
+        use pixbots_sim::recipes::ART;
+        egui::Panel::left("terr_list").default_size(220.0).show_inside(ui, |ui| {
+            ui.heading("Tables");
+            for p in self.terr_list.clone() {
+                let n = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                if ui.selectable_label(self.terr_path.as_ref() == Some(&p), &n).clicked() {
+                    match std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| pixbots_build::terrainfile::TerrainFile::parse(&t, pixbots_build::terrainfile::default_extents())) {
+                        Ok(t) => {
+                            self.terr = t;
+                            self.terr_path = Some(p);
+                            self.terr_sel = None;
+                        }
+                        Err(e) => self.status = e,
+                    }
+                }
+            }
+            ui.separator();
+            ui.text_edit_singleline(&mut self.new_terr);
+            if ui.button("New table").clicked() && !self.new_terr.trim().is_empty() {
+                let n = self.new_terr.trim().to_lowercase().replace(' ', "_");
+                let p = self.root.join(format!("config/terrain/{n}.json"));
+                self.terr = pixbots_build::terrainfile::TerrainFile { name: self.new_terr.trim().to_string(), pieces: Vec::new() };
+                self.terr_path = Some(p.clone());
+                self.terr_list.push(p);
+                self.terr_sel = None;
+                self.new_terr.clear();
+            }
+        });
+        let ctx = ui.ctx().clone();
+        egui::CentralPanel::default().show_inside(ui, |ui| {
+            let Some(path) = self.terr_path.clone() else {
+                ui.label("Pick a table on the left or make a new one. Click the map to place the chosen piece; click a piece to select it.");
+                return;
+            };
+            let mut render = false;
+            ui.horizontal(|ui| {
+                ui.text_edit_singleline(&mut self.terr.name);
+                if ui.button("Save").clicked() {
+                    let text = serde_json::to_string_pretty(&self.terr.to_json()).unwrap_or_default();
+                    self.status = match pixbots_build::terrainfile::TerrainFile::parse(&text, pixbots_build::terrainfile::default_extents()) {
+                        Ok(_) => {
+                            if path.exists() {
+                                let _ = std::fs::copy(&path, path.with_extension("json.bak"));
+                            }
+                            let _ = std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")));
+                            match std::fs::write(&path, format!("{text}\n")) {
+                                Ok(()) => format!("Saved {}", path.display()),
+                                Err(e) => e.to_string(),
+                            }
+                        }
+                        Err(e) => format!("refusing to save: {e}"),
+                    };
+                }
+                if ui.button("Render in the game").clicked() {
+                    render = true;
+                }
+                egui::ComboBox::from_id_salt("terrart").selected_text(ART[self.terr_art].name).show_ui(ui, |ui| {
+                    for (i, a) in ART.iter().enumerate() {
+                        ui.selectable_value(&mut self.terr_art, i, a.name);
+                    }
+                });
+            });
+            let ext = pixbots_build::terrainfile::default_extents();
+            let (resp, painter) = ui.allocate_painter(egui::vec2(ui.available_width().min(900.0), 430.0), egui::Sense::click());
+            let r = resp.rect;
+            let scale = (r.width() / (ext[0] * 2.0)).min(r.height() / (ext[1] * 2.0));
+            let to = |x: f32, z: f32| egui::pos2(r.center().x + x * scale, r.center().y + z * scale);
+            let from = |p: egui::Pos2| ((p.x - r.center().x) / scale, (p.y - r.center().y) / scale);
+            painter.rect_filled(egui::Rect::from_two_pos(to(-ext[0], -ext[1]), to(ext[0], ext[1])), 2.0, egui::Color32::from_rgb(70, 85, 90));
+            let class_col = |c: pixbots_sim::terrain::Class| match c {
+                pixbots_sim::terrain::Class::Blocker => egui::Color32::from_rgb(130, 110, 90),
+                pixbots_sim::terrain::Class::Cover => egui::Color32::from_rgb(110, 140, 100),
+                pixbots_sim::terrain::Class::Rough => egui::Color32::from_rgb(100, 90, 70),
+                pixbots_sim::terrain::Class::Hazard => egui::Color32::from_rgb(190, 80, 60),
+                pixbots_sim::terrain::Class::Spawner => egui::Color32::from_rgb(170, 60, 170),
+                pixbots_sim::terrain::Class::Destructible => egui::Color32::from_rgb(190, 160, 70),
+            };
+            for (i, p) in self.terr.pieces.iter().enumerate() {
+                let Some(a) = pixbots_sim::recipes::art_info(p.art) else { continue };
+                let (hx, hz) = if p.turned { (a.half[2], a.half[0]) } else { (a.half[0], a.half[2]) };
+                let rect = egui::Rect::from_two_pos(to(p.x - hx, p.z - hz), to(p.x + hx, p.z + hz));
+                painter.rect_filled(rect, 1.0, class_col(a.class));
+                painter.rect_stroke(rect, 1.0, egui::Stroke::new(if Some(i) == self.terr_sel { 2.5 } else { 0.5 }, if Some(i) == self.terr_sel { egui::Color32::WHITE } else { egui::Color32::BLACK }), egui::StrokeKind::Inside);
+            }
+            if resp.clicked() {
+                if let Some(pos) = resp.interact_pointer_pos() {
+                    let (x, z) = from(pos);
+                    let hit = self.terr.pieces.iter().position(|p| {
+                        let Some(a) = pixbots_sim::recipes::art_info(p.art) else { return false };
+                        let (hx, hz) = if p.turned { (a.half[2], a.half[0]) } else { (a.half[0], a.half[2]) };
+                        (x - p.x).abs() <= hx && (z - p.z).abs() <= hz
+                    });
+                    match hit {
+                        Some(i) => self.terr_sel = Some(i),
+                        None => {
+                            let snap = |v: f32| (v / 5.0).round() * 5.0;
+                            self.terr.pieces.push(pixbots_build::terrainfile::Placed { art: ART[self.terr_art].id, x: snap(x).clamp(-ext[0], ext[0]), z: snap(z).clamp(-ext[1], ext[1]), turned: false });
+                            self.terr_sel = Some(self.terr.pieces.len() - 1);
+                        }
+                    }
+                }
+            }
+            if let Some(i) = self.terr_sel.filter(|i| *i < self.terr.pieces.len()) {
+                let mut delete = false;
+                let p = &mut self.terr.pieces[i];
+                ui.horizontal(|ui| {
+                    ui.label(pixbots_sim::recipes::art_info(p.art).map_or("?", |a| a.name));
+                    ui.label("x");
+                    ui.add(egui::DragValue::new(&mut p.x).speed(1.0).range(-ext[0]..=ext[0]));
+                    ui.label("z");
+                    ui.add(egui::DragValue::new(&mut p.z).speed(1.0).range(-ext[1]..=ext[1]));
+                    ui.checkbox(&mut p.turned, "quarter turn");
+                    if ui.button("Delete").clicked() {
+                        delete = true;
+                    }
+                });
+                if delete {
+                    self.terr.pieces.remove(i);
+                    self.terr_sel = None;
+                }
+            }
+            ui.label(format!("{} pieces", self.terr.pieces.len()));
+            if render {
+                let text = serde_json::to_string_pretty(&self.terr.to_json()).unwrap_or_default();
+                let tmp = self.root.join("config/terrain/_preview.json");
+                let _ = std::fs::create_dir_all(tmp.parent().unwrap());
+                if std::fs::write(&tmp, text).is_ok() {
+                    let args = vec!["--terrain-file".to_string(), "config/terrain/_preview.json".into(), "--build".into(), "starter".into(), "--zoomed".into()];
+                    match self.render_game(&ctx, &args, None) {
+                        Ok(t) => self.preview = Some(t),
+                        Err(e) => self.status = e,
+                    }
+                    let _ = std::fs::remove_file(&tmp);
+                }
+            }
+            if let Some(t) = &self.preview {
+                ui.add(egui::Image::new(t).max_width(560.0));
+            }
+        });
+    }
+
     fn kits_ui(&mut self, ui: &mut egui::Ui) {
         let makers = ["farsight", "aegis", "shadow", "velocity", "keeneye", "prime", "gridwork", "heartwood"];
         ui.heading("Kit designer");
@@ -1060,6 +1217,7 @@ impl eframe::App for App {
                 ui.selectable_value(&mut self.tab, Tab::Animation, "Animation");
                 ui.selectable_value(&mut self.tab, Tab::Figures, "Characters (figures)");
                 ui.selectable_value(&mut self.tab, Tab::Kits, "Kits");
+                ui.selectable_value(&mut self.tab, Tab::Terrain, "Terrain");
                 ui.selectable_value(&mut self.tab, Tab::Files, "Files");
                 ui.selectable_value(&mut self.tab, Tab::Builds, "Builds");
                 ui.selectable_value(&mut self.tab, Tab::Mods, "Mods");
@@ -1074,6 +1232,7 @@ impl eframe::App for App {
             Tab::Animation => egui::CentralPanel::default().show_inside(ui, |ui| self.animation_ui(ui)).inner,
             Tab::Figures => self.figures_ui(ui),
             Tab::Kits => egui::CentralPanel::default().show_inside(ui, |ui| self.kits_ui(ui)).inner,
+            Tab::Terrain => self.terrain_ui(ui),
             Tab::Files => self.files_ui(ui),
             Tab::Builds => self.builds_ui(ui),
             Tab::Mods => egui::CentralPanel::default().show_inside(ui, |ui| self.mods_ui(ui)).inner,
