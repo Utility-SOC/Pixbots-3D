@@ -109,6 +109,8 @@ struct Args {
     validate_mods: bool,
     /// `--kpi-bench`: the AI flies `--build` through `--kpi-waves` waves and one KPI_SUMMARY line is printed (P2.1).
     kpi_bench: bool,
+    /// `--kpi-learn N`: the learning test (L5): N runs of `--kpi-waves` waves against one learning director; wave 1's damage per run.
+    kpi_learn: u32,
     /// Enemy power follows the player's (P2.3). Off until you have seen the KPI report.
     power_scaling: bool,
     /// Heat (P3.6, docs/HEAT.md): a part whose guns make more heat than it can shed vents and falls silent for two seconds.
@@ -300,7 +302,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, vehicles: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, power_scaling: false, heat: false, vehicles: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -319,6 +321,7 @@ fn parse_args() -> Args {
             "--bosses" => a.bosses = true,
             "--soft-damage" => pixbots_build::shots::SOFT_DAMAGE_K.store(800, std::sync::atomic::Ordering::Relaxed), // P2.2 option B (off until you have seen the KPI report)
             "--kpi-bench" => a.kpi_bench = true,
+            "--kpi-learn" => a.kpi_learn = it.next().and_then(|v| v.parse().ok()).unwrap_or(5),
             "--power-scaling" => a.power_scaling = true,
             "--heat" => a.heat = true,
             "--vehicles" => a.vehicles = true,
@@ -1928,33 +1931,12 @@ impl App {
         if self.tournament.is_some() {
             return;
         }
-        use pixbots_sim::Difficulty as D;
-        let diff = match self.args.difficulty {
-            D::Easy => 0,
-            D::Medium | D::SpicyMedium => 1,
-            D::Hard | D::SpicyHard => 2,
-            D::WhyAreYou => 3,
-        };
-        let lessons = wr.director.profile.field(wave, diff);
+        let lessons = wr.director.profile.field(wave, enemies::lesson_tier(self.args.difficulty));
         if lessons.is_empty() {
             return;
         }
         let mut templates = self.roster.templates.clone();
-        for t in templates.iter_mut() {
-            for l in &lessons {
-                match l.tweak {
-                    // a lesson about range moves each role part of the way (a sniper stays a sniper; a brawler still brawls)
-                    pixbots_director::Tweak::Range(r) => {
-                        let own = t.ai.preferred_range;
-                        if r < own || own >= 60.0 {
-                            t.ai.preferred_range = own + (r - own) * 0.6;
-                        }
-                    }
-                    pixbots_director::Tweak::Lead(k) => t.ai.lead = k,
-                    pixbots_director::Tweak::Chase(b) => t.ai.chase_below = b,
-                }
-            }
-        }
+        enemies::apply_lessons(&mut templates, &lessons);
         self.world.set_templates(templates);
         for l in &lessons {
             println!("[learn] wave {wave}: {} -> {} ({:.0}% sure)", l.noticed, l.answer, l.confidence * 100.0);
@@ -4581,6 +4563,21 @@ fn main() {
         let mut v: Vec<f32> = (0..20).map(|_| stats::canary_ms()).collect();
         v.sort_by(|a, b| a.partial_cmp(b).unwrap());
         println!("canary_ms min {:.3} median {:.3} (CAL_REF_MS is {:.3})", v[0], v[v.len() / 2], stats::CAL_REF_MS);
+        return;
+    }
+    if args.kpi_learn > 0 {
+        let name = args.build.clone().unwrap_or_else(|| "starter".to_string());
+        let Some(b) = resolve_build(Some(&name)) else {
+            eprintln!("[kpi] no build {name}");
+            std::process::exit(2)
+        };
+        let roster = enemies::Roster::load(args.enemy_bonus(), true, 1, true);
+        let runs = kpi::run_learning(&b, &roster, args.kpi_learn, args.kpi_waves, args.difficulty);
+        for (i, (w1, mean, lessons)) in runs.iter().enumerate() {
+            println!("[learn] run {}: wave 1 damage {:.2}, run mean {:.2}, wave 1 lessons {:?}", i + 1, w1, mean, lessons);
+        }
+        let w1: Vec<String> = runs.iter().map(|r| format!("{:.3}", r.0)).collect();
+        println!("LEARN_SUMMARY {{\"build\":\"{name}\",\"runs\":{},\"wave1_damage\":[{}]}}", runs.len(), w1.join(","));
         return;
     }
     if args.kpi_bench {
