@@ -1965,6 +1965,7 @@ dependencies = [
  "pixbots_director",
  "pixbots_sim",
  "pixbots_tournament",
+ "serde",
  "serde_json",
  "winit",
 ]
