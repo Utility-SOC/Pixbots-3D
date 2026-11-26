@@ -3256,6 +3256,7 @@ impl App {
                 hurt: self.juice.hurt.iter().map(|(b, age)| (*b, 1.0 - age / feel::HURT_LIFE)).collect(),
                 hurt_flash: self.juice.hurt_flash,
                 low_pulse: self.juice.low_pulse(),
+                tally: self.juice.tally.as_ref().map(|t| (format!("WAVE {} CLEARED", t.wave), t.lines())),
             });
             g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug });
             let alpha = self.frank_note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));
