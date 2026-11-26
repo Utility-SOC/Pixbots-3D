@@ -91,6 +91,8 @@ struct Args {
     sim_bench: bool,
     /// With --sim-bench: run the game's own configuration (P1.2).
     game_config: bool,
+    /// `--terrain-file PATH`: play on a hand-made table (`config/terrain/*.json`, the modtool's Terrain tab).
+    terrain_file: Option<String>,
     /// `--validate-mods`: load every mod, print every problem with its file, exit.
     validate_mods: bool,
     /// `--kpi-bench`: the AI flies `--build` through `--kpi-waves` waves and one KPI_SUMMARY line is printed (P2.1).
@@ -262,7 +264,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -275,6 +277,7 @@ fn parse_args() -> Args {
             "--report" => a.report = it.next(),
             "--sim-bench" => a.sim_bench = true,
             "--game-config" => a.game_config = true,
+            "--terrain-file" => a.terrain_file = it.next(),
             "--validate-mods" => a.validate_mods = true,
             "--bosses" => a.bosses = true,
             "--soft-damage" => pixbots_build::shots::SOFT_DAMAGE_K.store(800, std::sync::atomic::Ordering::Relaxed), // P2.2 option B (off until you have seen the KPI report)
@@ -1036,6 +1039,15 @@ impl App {
             if start_terrain != pixbots_sim::recipes::Family::Mat {
                 w.set_terrain_budget(args.terrain_budget);
                 w.set_terrain(pixbots_sim::recipes::build_with(start_terrain, &layout, 1, start_nests, &args.terrain_budget));
+            }
+            if let Some(path) = &args.terrain_file {
+                match std::fs::read_to_string(pixbots_build::modfs::resolve(path)).map_err(|e| e.to_string()).and_then(|t| pixbots_build::terrainfile::TerrainFile::parse(&t, layout.half_extents())) {
+                    Ok(f) => {
+                        println!("[terrain] {}: {} piece(s)", f.name, f.pieces.len());
+                        w.set_terrain(f.build());
+                    }
+                    Err(e) => eprintln!("[terrain] {path}: {e}"),
+                }
             }
             w.set_weapon(0, pixbots_sim::WeaponSpec::DEMO);
             // a normal run (not a screenshot, a timed run or a bench) with no --enemies uses the game's own wave sizes

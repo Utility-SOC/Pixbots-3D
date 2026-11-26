@@ -1,0 +1,83 @@
+{
+ "name": "Sample arena",
+ "pieces": [
+  {
+   "art": 14,
+   "x": 0,
+   "z": 0,
+   "turned": false
+  },
+  {
+   "art": 10,
+   "x": -240,
+   "z": -160,
+   "turned": false
+  },
+  {
+   "art": 10,
+   "x": 240,
+   "z": -160,
+   "turned": false
+  },
+  {
+   "art": 10,
+   "x": -240,
+   "z": 160,
+   "turned": false
+  },
+  {
+   "art": 10,
+   "x": 240,
+   "z": 160,
+   "turned": false
+  },
+  {
+   "art": 15,
+   "x": -120,
+   "z": 0,
+   "turned": false
+  },
+  {
+   "art": 15,
+   "x": 120,
+   "z": 0,
+   "turned": false
+  },
+  {
+   "art": 11,
+   "x": 0,
+   "z": -180,
+   "turned": false
+  },
+  {
+   "art": 11,
+   "x": 0,
+   "z": 180,
+   "turned": false
+  },
+  {
+   "art": 13,
+   "x": -360,
+   "z": -80,
+   "turned": false
+  },
+  {
+   "art": 12,
+   "x": 360,
+   "z": 80,
+   "turned": false
+  },
+  {
+   "art": 20,
+   "x": -440,
+   "z": 240,
+   "turned": false
+  },
+  {
+   "art": 20,
+   "x": 440,
+   "z": -240,
+   "turned": false
+  }
+ ]
+}
