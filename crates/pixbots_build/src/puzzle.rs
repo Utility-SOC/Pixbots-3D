@@ -36,6 +36,8 @@ pub struct Puzzle {
     pub start: Part,
     pub stock: Vec<StockLine>,
     pub goal: Goal,
+    /// The reactor's faces are yours to set (the Mythic-faces lesson): the solver faces every direction a mount lies straight along.
+    pub faces_free: bool,
 }
 
 /// How a try did.
@@ -83,7 +85,8 @@ impl Puzzle {
         let mut tiles = Vec::new();
         for f in v.get("fixed").and_then(|f| f.as_array()).ok_or("a puzzle needs \"fixed\" tiles")? {
             let mut t = tile_from(f)?;
-            t.is_fixed = true;
+            // a tile may be marked "editable": it starts on the field but the player may turn it, set its faces, or lift it (the Mythic-faces lesson)
+            t.is_fixed = !f.get("editable").and_then(|e| e.as_bool()).unwrap_or(false);
             if !hexes.contains(&t.coord) {
                 return Err(format!("the fixed {} is off the field", t.tile_type));
             }
@@ -94,7 +97,7 @@ impl Puzzle {
         let element = g.get("element").and_then(|e| e.as_array()).and_then(|e| Some((e.first()?.as_u64()? as usize, e.get(1)?.as_f64()?)));
         let goal = Goal { energy: g.get("energy").and_then(|e| e.as_f64()).unwrap_or(0.0), mounts: g.get("mounts").and_then(|m| m.as_u64()).unwrap_or(1) as usize, element, charge: g.get("charge").and_then(|c| c.as_u64()).unwrap_or(1) as u16 };
         let start = Part { slot: BodySlot::Torso, rarity: 0, name: name.clone(), hexes, fixed_sinks: Vec::new(), tiles };
-        Ok(Puzzle { name, lesson: v.get("lesson").and_then(|l| l.as_str()).unwrap_or("").to_string(), start, stock, goal })
+        Ok(Puzzle { name, lesson: v.get("lesson").and_then(|l| l.as_str()).unwrap_or("").to_string(), start, stock, goal, faces_free: v.get("faces_free").and_then(|f| f.as_bool()).unwrap_or(false) })
     }
 
     pub fn to_json(&self) -> Value {
@@ -126,13 +129,13 @@ impl Puzzle {
                 problems.push(format!("the mounts fire with a charge of {c}, {} is needed", self.goal.charge));
             }
         }
-        Verdict { solved: problems.is_empty(), energy, mounts: mounts.len(), tiles_used: part.tiles.iter().filter(|t| !t.is_fixed).count(), problems }
+        Verdict { solved: problems.is_empty(), energy, mounts: mounts.len(), tiles_used: part.tiles.iter().filter(|t| !t.is_fixed && !self.start.tiles.iter().any(|s| s.tile_type == t.tile_type && s.coord == t.coord)).count(), problems }
     }
 
     /// Whether `part` is a legal try: only the stock's tiles beyond the fixed ones, on free hexes of the field.
     pub fn legal(&self, part: &Part) -> Result<(), String> {
         let mut left: Vec<(String, u8, u32)> = self.stock.iter().map(|s| (s.tile_type.clone(), s.rarity, s.count)).collect();
-        for t in part.tiles.iter().filter(|t| !t.is_fixed) {
+        for t in part.tiles.iter().filter(|t| !t.is_fixed && !self.start.tiles.iter().any(|s| s.tile_type == t.tile_type && s.coord == t.coord)) {
             if !part.hexes.contains(&t.coord) {
                 return Err(format!("{} is off the field", t.tile_type));
             }
@@ -148,6 +151,79 @@ impl Puzzle {
             }
         }
         Ok(())
+    }
+
+    /// A good answer by **rules**, not by exhaustive search (so it stays fast on the harder puzzles, and need not be the best):
+    /// 1. if the reactor's faces are free, face every direction in which a mount lies straight along the line;
+    /// 2. let the player's own auto-fill lay the route (reflectors at the turns, the best amplifiers on the way, infusers first so what they add is amplified) from the stock;
+    /// 3. take away every tile that was not needed, one at a time, while the puzzle stays solved.
+    /// `None` if the rules do not find a solution.
+    pub fn solve_by_rules(&self) -> Option<Part> {
+        let mut base = self.start.clone();
+        if self.goal.charge > 1 {
+            for t in base.tiles.iter_mut().filter(|t| t.tile_type == "Weapon Mount") {
+                t.charge = self.goal.charge;
+            }
+        }
+        if self.faces_free {
+            let mounts: Vec<HexCoord> = base.tiles.iter().filter(|t| t.tile_type == "Weapon Mount").map(|t| t.coord).collect();
+            if let Some(core) = base.tiles.iter_mut().find(|t| t.tile_type == "Core Reactor") {
+                let cap = crate::flow::max_faces("Core Reactor", core.rarity).max(1);
+                let mut faces: Vec<u8> = Vec::new();
+                for d in 0..6u8 {
+                    let on_ray = mounts.iter().any(|m| (1..8).any(|k| (0..k).fold(core.coord, |c, _| c.neighbor(d as usize)) == *m));
+                    if on_ray && faces.len() < cap {
+                        faces.push(d);
+                    }
+                }
+                if !faces.is_empty() {
+                    core.faces = faces;
+                }
+            }
+        }
+        if self.judge(&base).solved {
+            return Some(base);
+        }
+        let stock: Vec<crate::autofill::StockItem> = self.stock.iter().map(|s| crate::autofill::StockItem::new(&s.tile_type, s.rarity, s.count)).collect();
+        let mut o = crate::autofill::Options::new(crate::autofill::Goal::Weapons);
+        o.want_elem = self.goal.element.map(|e| e.0 as u8);
+        let plan = crate::autofill::autofill(&base, &stock, &o);
+        let mut part = plan.part;
+        // the auto-fill may leave a mount's charge as it found it; make sure the puzzle's own settings stand
+        if self.goal.charge > 1 {
+            for t in part.tiles.iter_mut().filter(|t| t.tile_type == "Weapon Mount") {
+                t.charge = self.goal.charge;
+            }
+        }
+        if !self.judge(&part).solved || self.legal(&part).is_err() {
+            return None;
+        }
+        // take out whatever was not needed
+        let mut i = 0;
+        while i < part.tiles.len() {
+            if part.tiles[i].is_fixed || self.start.tiles.iter().any(|s| s.tile_type == part.tiles[i].tile_type && s.coord == part.tiles[i].coord) {
+                i += 1;
+                continue;
+            }
+            let mut trial = part.clone();
+            trial.tiles.remove(i);
+            if self.judge(&trial).solved {
+                part = trial;
+            } else {
+                i += 1;
+            }
+        }
+        Some(part)
+    }
+
+    /// A good answer: the exhaustive search for up to three tiles, else the rules. This is par ("a good answer", not always the best).
+    pub fn best_answer(&self) -> Option<Part> {
+        // the exhaustive search is only worth it on a small field (it grows with hexes x turns); on a big one the rules answer at once
+        if self.start.hexes.len() <= 40 {
+            self.solve(3).or_else(|| self.solve_by_rules())
+        } else {
+            self.solve_by_rules()
+        }
     }
 
     /// The fewest tiles that solve it, by search (every way of placing up to `max_tiles` stock tiles on free hexes, each turned or faced every useful way). `None`
@@ -297,7 +373,7 @@ mod tests {
         for f in files {
             let p = Puzzle::parse(&std::fs::read_to_string(&f).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
             assert!(!p.judge(&p.start).solved, "{}: solved before a tile is placed", p.name);
-            let sol = p.solve(4).unwrap_or_else(|| panic!("{}: no solution within four tiles", p.name));
+            let sol = p.best_answer().unwrap_or_else(|| panic!("{}: neither the search nor the rules found a solution", p.name));
             assert!(p.legal(&sol).is_ok() && p.judge(&sol).solved, "{}", p.name);
             println!("puzzle {}: par {}", p.name, p.judge(&sol).tiles_used);
         }
