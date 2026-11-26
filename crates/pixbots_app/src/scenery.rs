@@ -178,9 +178,16 @@ pub struct Mesh {
     pub v: Vec<Vertex>,
     origin: [f32; 3],
     yaw: f32,
+    /// When set, every solid drawn is also written down as a figure part (in the mesh's own frame), so a character built in code can be saved
+    /// as `config/characters/<id>/figure.json` and edited in the modtools (`pixbots --export-cast`).
+    pub rec: Option<Vec<pixbots_build::figure::Prim>>,
 }
 
 type V3 = [f32; 3];
+
+thread_local! {
+    static RECORDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 fn sub(a: V3, b: V3) -> V3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -194,7 +201,30 @@ fn dot(a: V3, b: V3) -> f32 {
 
 impl Mesh {
     pub fn new() -> Mesh {
-        Mesh { v: Vec::new(), origin: [0.0; 3], yaw: 0.0 }
+        Mesh { v: Vec::new(), origin: [0.0; 3], yaw: 0.0, rec: RECORDING.with(|r| r.get()).then(Vec::new) }
+    }
+
+    /// Build something with every new mesh recording its solids (see `rec`): how the code-built cast is exported as figures.
+    pub fn recorded(build: impl FnOnce() -> Mesh) -> Mesh {
+        RECORDING.with(|r| r.set(true));
+        let m = build();
+        RECORDING.with(|r| r.set(false));
+        m
+    }
+
+    /// A mesh that also writes down its solids as figure parts (see `rec`).
+    pub fn recording() -> Mesh {
+        Mesh { rec: Some(Vec::new()), ..Mesh::new() }
+    }
+
+    fn record(&mut self, shape: pixbots_build::figure::Shape, pos: V3, size: V3, top: [f32; 2], yaw: f32, roll: f32, colour: V3) {
+        if self.rec.is_none() {
+            return;
+        }
+        let p = pixbots_build::figure::Prim { label: String::new(), shape, pos: self.to_world(pos), size, top, yaw: self.yaw + yaw, roll, colour };
+        if let Some(r) = self.rec.as_mut() {
+            r.push(p);
+        }
     }
 
     /// Everything added after this is placed at `origin`, turned by `yaw` (radians about +Y, the same convention as bot yaw).
@@ -237,6 +267,7 @@ impl Mesh {
 
     /// A box turned about the Z axis (in the plane of a front face) by `roll` radians about its own centre: lapels, spiky logo bars, slanted brows.
     pub fn cuboid_roll(&mut self, c: V3, size: V3, roll: f32, col: V3) {
+        self.record(pixbots_build::figure::Shape::Box, c, size, [size[0], size[2]], 0.0, roll, col);
         let (h, (s, co)) = ([size[0] * 0.5, size[1] * 0.5, size[2] * 0.5], roll.sin_cos());
         let r = |x: f32, y: f32, z: f32| [c[0] + x * co - y * s, c[1] + x * s + y * co, c[2] + z];
         let v = |sx: f32, sy: f32, sz: f32| r(sx * h[0], sy * h[1], sz * h[2]);
@@ -254,6 +285,11 @@ impl Mesh {
     /// A tapered box standing on `base` (bottom centre): half sizes (x, z) at the bottom and at the top, height `h`, turned by `yaw`.
     /// Spires, roofs, tree canopies and chimneys are all frustums; a top of (0, 0) is a pyramid.
     pub fn frustum(&mut self, base: V3, bottom: [f32; 2], top: [f32; 2], h: f32, yaw: f32, col: V3) {
+        if bottom == top {
+            self.record(pixbots_build::figure::Shape::Box, [base[0], base[1] + h * 0.5, base[2]], [bottom[0] * 2.0, h, bottom[1] * 2.0], [bottom[0] * 2.0, bottom[1] * 2.0], yaw, 0.0, col);
+        } else {
+            self.record(pixbots_build::figure::Shape::Frustum, base, [bottom[0] * 2.0, h, bottom[1] * 2.0], [top[0] * 2.0, top[1] * 2.0], yaw, 0.0, col);
+        }
         let (s, c) = yaw.sin_cos();
         let rot = |x: f32, z: f32| [x * c + z * s, -x * s + z * c];
         let corner = |hx: f32, hz: f32, sx: f32, sz: f32, y: f32| {
@@ -281,6 +317,7 @@ impl Mesh {
 
     /// A flat rectangle facing +Z in the placed frame (a poster or sign): centre, width, height.
     pub fn panel(&mut self, c: V3, w: f32, h: f32, col: V3) {
+        self.record(pixbots_build::figure::Shape::Box, [c[0], c[1], c[2] - 0.025], [w, h, 0.05], [w, 0.05], 0.0, 0.0, col);
         let (hw, hh) = (w * 0.5, h * 0.5);
         self.quad([[c[0] - hw, c[1] - hh, c[2]], [c[0] + hw, c[1] - hh, c[2]], [c[0] + hw, c[1] + hh, c[2]], [c[0] - hw, c[1] + hh, c[2]]], [0.0, 0.0, 1.0], col);
     }
