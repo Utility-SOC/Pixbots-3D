@@ -3860,6 +3860,8 @@ fn main() {
     let args = parse_args();
     pixbots_build::modfs::init(&mod_roots());
     tournament::load_table();
+    pixbots_sim::set_tuning(pixbots_build::tables::weapons()); // the weapon numbers from config/tables/weapons.json
+    pixbots_sim::game::set_wave_tables(pixbots_build::tables::waves()); // the wave sizes from config/tables/waves.json (today's curve unless a mod changes it)
     if args.validate_mods {
         let mut bad = 0;
         for root in mod_roots() {
