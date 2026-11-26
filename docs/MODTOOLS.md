@@ -20,6 +20,7 @@ target/release/pixbots --validate-mods                   # the game's own check 
 | **Kits** | look at any maker's body kit at any tier and in any paint scheme, rendered by the game | `config/tables/kit_tiers.json` (Files) |
 | **Terrain** | lay out a hand-made table on a top-down map, **Render in the game** | `config/terrain/*.json` (play it with `--terrain-file`) |
 | **Cameras** | the cutscene camera shots (eye, target, lens, push-in), **Render in the game** | `config/tables/cameras.json` |
+| **Puzzles** (in Files) | routing puzzles: the part, the fixed tiles, the stock, the goal; every save is solved by the game's solver first, so an unsolvable puzzle is refused | `config/puzzles/*.json` (play with `--puzzle N`) |
 | **Files** | every config file as an editable tree (numbers, text, lists, objects) | all of `config/` |
 | **Builds** | the garage's hex editor for builds and enemy designs, with the real energy flow | `config/builds`, `config/enemies` |
 | **Mods** | make a mod, check every mod, pack to zip | `mods/` |

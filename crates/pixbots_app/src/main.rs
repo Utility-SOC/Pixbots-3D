@@ -92,6 +92,8 @@ struct Args {
     sim_bench: bool,
     /// With --sim-bench: run the game's own configuration (P1.2).
     game_config: bool,
+    /// `--puzzle N`: routing puzzle number N (config/puzzles, 1-based) in the garage, with its stock in the haul (P3.3).
+    puzzle: Option<usize>,
     /// `--terrain-file PATH`: play on a hand-made table (`config/terrain/*.json`, the modtool's Terrain tab).
     terrain_file: Option<String>,
     /// `--validate-mods`: load every mod, print every problem with its file, exit.
@@ -267,7 +269,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -280,6 +282,7 @@ fn parse_args() -> Args {
             "--report" => a.report = it.next(),
             "--sim-bench" => a.sim_bench = true,
             "--game-config" => a.game_config = true,
+            "--puzzle" => a.puzzle = it.next().and_then(|v| v.parse().ok()),
             "--terrain-file" => a.terrain_file = it.next(),
             "--validate-mods" => a.validate_mods = true,
             "--bosses" => a.bosses = true,
@@ -756,6 +759,8 @@ struct App {
     debug_grants: Vec<pixbots_sim::LootDrop>,
     /// The garage editor session (None unless --editor), the script still to run, and the screen position of the haul wheel.
     session: Option<garage::Session>,
+    /// The routing puzzle being played (`--puzzle`) and whether it has been solved.
+    puzzle: Option<(pixbots_build::puzzle::Puzzle, usize, bool)>,
     /// The War Room (None unless --learn) and whether the next wave already has its plan.
     warroom: Option<warroom::WarRoom>,
     /// The local session log (None for screenshots, benches and timed runs: they are not play).
@@ -911,10 +916,35 @@ impl App {
         } else {
             None
         };
+        // a routing puzzle (P3.3): its start part is the build, its stock goes in the haul, its lesson is the garage's first message
+        let puzzle = args.puzzle.and_then(|n| {
+            let mut files = pixbots_build::modfs::list("config/puzzles");
+            files.retain(|f| f.extension().is_some_and(|e| e == "json"));
+            files.sort();
+            let f = files.get(n.saturating_sub(1))?.clone();
+            match std::fs::read_to_string(&f).map_err(|e| e.to_string()).and_then(|t| pixbots_build::puzzle::Puzzle::parse(&t)) {
+                Ok(p) => {
+                    let par = p.solve(4).map_or(0, |s| p.judge(&s).tiles_used);
+                    println!("[puzzle] {} of {}: {} (par {par})", n, files.len(), p.name);
+                    Some((p, par, false))
+                }
+                Err(e) => {
+                    eprintln!("[puzzle] {}: {e}", f.display());
+                    None
+                }
+            }
+        });
+        let build = match &puzzle {
+            Some((p, _, _)) => Some(pixbots_build::Build { name: p.name.clone(), parts: vec![p.start.clone()] }),
+            None => build,
+        };
         let session = if args.editor {
             build.clone().map(|b| {
                 let mut s = garage::Session::new(b);
                 s.show_shots = args.packets;
+                if let Some((p, par, _)) = &puzzle {
+                    s.message = Some((format!("{}: {} Par {par}.", p.name.to_uppercase(), p.lesson), 0.0));
+                }
                 if let Some(t) = &args.search {
                     s.search = t.clone();
                 }
@@ -1101,6 +1131,13 @@ impl App {
                 }
             }
             w.set_templates(templates);
+            if let Some((p, _, _)) = &puzzle {
+                for line in &p.stock {
+                    for _ in 0..line.count {
+                        w.haul_mut().give(pixbots_sim::LootTile::new(&line.tile_type, line.rarity));
+                    }
+                }
+            }
             if args.masochism > 0 {
                 let lv = masochism::level(args.masochism);
                 w.set_modifiers(pixbots_sim::Modifiers { enemy_damage: lv.enemy_damage, enemy_speed: lv.enemy_speed });
@@ -1236,6 +1273,7 @@ impl App {
             debug_part: (None, None),
             debug_grants: Vec::new(),
             session,
+            puzzle,
             warroom,
             telemetry: if args_no_telemetry { None } else {
                 let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -1734,6 +1772,25 @@ impl App {
             v.dirty = true;
         }
         println!("[boss] wave {wave}: a boss {:.1}x tall with {} support bot(s), made in {} ms", pixbots_build::enemydesign::boss_scale(wave), supports, t0.elapsed().as_millis());
+    }
+
+    /// A routing puzzle in play (P3.3): when the part is solved with legal tiles, say so once, with how many tiles it took against par.
+    fn puzzle_frame(&mut self) {
+        let Some((p, par, done)) = self.puzzle.as_ref() else { return };
+        let Some(part) = self.session.as_ref().and_then(|s| s.editor.build.part(pixbots_build::BodySlot::Torso).cloned()) else { return };
+        let v = p.judge(&part);
+        let (solved, legal) = (v.solved, p.legal(&part).is_ok());
+        if solved && legal && !*done {
+            let msg = format!("SOLVED: {} TILE(S), PAR {par}{}", v.tiles_used, if v.tiles_used <= *par { " (PAR OR BETTER)" } else { "" });
+            self.toasts.push((msg, 2, 0.0));
+            if let Some(pz) = self.puzzle.as_mut() {
+                pz.2 = true;
+            }
+        } else if !solved && *done {
+            if let Some(pz) = self.puzzle.as_mut() {
+                pz.2 = false;
+            }
+        }
     }
 
     /// The hex under the garage cursor, as (part, hex).
@@ -3014,6 +3071,7 @@ impl App {
         }
         self.telemetry_frame();
         self.tournament_frame();
+        self.puzzle_frame();
         self.music_frame();
 
         let snap = self.last_snap.clone();

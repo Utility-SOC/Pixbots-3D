@@ -1,0 +1,79 @@
+{
+ "name": "Bank the shots",
+ "lesson": "An Accumulator beside a mount lets it bank volleys and fire them as one bigger blast: a Common one banks 2, an Uncommon one 4. Charge this mount to 4.",
+ "hexes": [
+  [
+   -1,
+   0
+  ],
+  [
+   0,
+   0
+  ],
+  [
+   1,
+   0
+  ],
+  [
+   2,
+   0
+  ],
+  [
+   3,
+   0
+  ],
+  [
+   4,
+   0
+  ],
+  [
+   3,
+   1
+  ],
+  [
+   4,
+   1
+  ],
+  [
+   2,
+   1
+  ],
+  [
+   3,
+   -1
+  ],
+  [
+   4,
+   -1
+  ]
+ ],
+ "fixed": [
+  {
+   "type": "Core Reactor",
+   "q": 0,
+   "r": 0,
+   "faces": [
+    0
+   ],
+   "rarity": 0
+  },
+  {
+   "type": "Weapon Mount",
+   "q": 4,
+   "r": 0,
+   "charge": 4
+  }
+ ],
+ "stock": [
+  {
+   "type": "Accumulator",
+   "rarity": 1,
+   "count": 2
+  }
+ ],
+ "goal": {
+  "energy": 6,
+  "mounts": 1,
+  "charge": 4
+ }
+}
