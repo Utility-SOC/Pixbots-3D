@@ -106,7 +106,7 @@ mod tests {
         let i = info(8); // the Grand Championship, Heartwood
         for place in [1usize, 5, 13, 14, 28] {
             let a = award_for(&i, place, false, false);
-            assert_eq!(a.signature, Some(("Heal Beacon", 4)), "place {place}");
+            assert_eq!(a.signature, Some(("Heartwood Beacon", 4)), "place {place}");
             assert!(a.tiles.is_some());
         }
         let none = award_for(&i, 28, false, true);

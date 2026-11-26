@@ -1614,6 +1614,14 @@ impl App {
                 Some(wr) => wr.plan_for(next, base, pixbots_sim::MAX_ENEMIES, &self.roster.templates[..base_len]),
                 None => fallback_plan(next, base, base_len),
             };
+            // a role that is not unlocked yet (docs/ACT1.md: one new role every second wave from 12) is played by the gunner
+            for sq in plan.squads.iter_mut() {
+                if let Some(role) = self.roster.roles.get(sq.template as usize) {
+                    if !enemies::unlocked(role, next) {
+                        sq.template = 1;
+                    }
+                }
+            }
             println!("[warroom] wave {next}: {}", plan.squads.iter().map(|s| format!("{}x type {} {}", s.count, s.template + 1, s.tactic.name().to_lowercase())).collect::<Vec<_>>().join(", "));
             if graded && !plan.squads.is_empty() {
                 // this wave's components: which bots carry upgraded parts, as templates of their own

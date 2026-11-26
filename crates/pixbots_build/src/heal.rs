@@ -33,10 +33,12 @@ pub fn beacon(build: &Build, flow: &BuildFlow) -> Option<Beacon> {
     let mut interval = f32::MAX;
     let mut any = false;
     for part in &build.parts {
-        for t in part.tiles.iter().filter(|t| t.tile_type == "Heal Beacon") {
+        for t in part.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Heal Beacon" | "Heartwood Beacon")) {
             let arrived = flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r))).map_or(0.0, |c| c.energy);
             power += arrived * (1.0 + 0.5 * t.rarity.min(4) as f64) * 0.1;
-            interval = interval.min(interval_for(t.rarity));
+            // Heartwood's signature (decided 2026-11-25): the same beacon at double the fire rate, so it pulses twice as often (never faster than once a second)
+            let base = interval_for(t.rarity);
+            interval = interval.min(if t.tile_type == "Heartwood Beacon" { (base / 2.0).max(1.0) } else { base });
             any = true;
         }
     }
@@ -61,6 +63,22 @@ mod tests {
         }
         let hexes: Vec<HexCoord> = (0..8).map(|q| HexCoord::new(q, 0)).collect();
         Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "torso".into(), hexes, fixed_sinks: vec![], tiles }] }
+    }
+
+    #[test]
+    fn the_heartwood_beacon_pulses_twice_as_often_as_a_plain_one_of_the_same_rarity() {
+        let mut plain = build_with(2, 1);
+        let mut signature = build_with(2, 1);
+        for p in signature.parts.iter_mut() {
+            for t in p.tiles.iter_mut().filter(|t| t.tile_type == "Heal Beacon") {
+                t.tile_type = "Heartwood Beacon".to_string();
+            }
+        }
+        let a = beacon(&plain, &crate::flow::simulate_build(&plain)).unwrap();
+        let b = beacon(&signature, &crate::flow::simulate_build(&signature)).expect("a Heartwood Beacon is a beacon");
+        assert!((b.interval - a.interval / 2.0).abs() < 1e-4 || b.interval == 1.0, "{} against {}", b.interval, a.interval);
+        assert!((b.share - a.share).abs() < 1e-6, "the same mend per pulse");
+        plain.parts.clear();
     }
 
     #[test]
