@@ -46,3 +46,9 @@ A mod is a folder `mods/<name>/` (next to the game's `config/`, or in the player
 
 ## Not yet data
 The other tile effects (shields, drones, cloak and the rest are small functions in their own files), difficulty tiers, house rules, paint pots and liveries, the body kits' geometry (code), the cast's built-in figures (code: new characters use figures), tournament schedule and brands, and the story's beat table beyond what `beats.json` holds. Moving them is the same job as the tables above: a struct with today's values as the default and a file that overrides it.
+
+## Story events and the cast (2026-11-26)
+- **Events tab**: every scene that plays after a wave, by wave. **New event** (wave, title) writes `config/cutscenes/event_<wave>_<title>.json` (a starter: window, Frank at the counter, one line) and its beat in `config/story/beats.json`, both checked by the game's parsers, and opens it in Scenes. One event per wave. A rep's visit opens his friendly scene (the shop picks the mood).
+- **Generated scenes** (`story_*`, `rep_*`) can be edited here: saving marks the file as edited, and `tools/story_scenes.py` / `tools/rep_scenes.py` leave it alone from then on.
+- **Cameras**: a `shot` step cuts instantly; add `"glide": SECONDS` for a camera move.
+- **Every character is a figure file**: `config/characters/<id>/figure.json` for Frank, the cast and the reps (made by `pixbots --export-cast`; `--force` rewrites them from the code). While a file exists the game draws that character from it; delete it to go back to the code's drawing. Parts may tilt (`roll`) and glow (colours up to 4).
