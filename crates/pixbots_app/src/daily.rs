@@ -36,6 +36,29 @@ pub fn date_label(days: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// Today's best result so far, from `<dir>/daily_best.txt` (one line per day: `day wave score`).
+pub fn best(dir: &std::path::Path, day: i64) -> Option<(u32, u32)> {
+    let t = std::fs::read_to_string(dir.join("daily_best.txt")).ok()?;
+    t.lines().filter_map(|l| {
+        let mut w = l.split_whitespace();
+        let (d, wave, score) = (w.next()?.parse::<i64>().ok()?, w.next()?.parse::<u32>().ok()?, w.next()?.parse::<u32>().ok()?);
+        (d == day).then_some((wave, score))
+    }).next()
+}
+
+/// Record a finished daily run: kept if it beats the day's best (a later wave, or the same wave with a higher score). Returns whether it is the new best.
+pub fn record(dir: &std::path::Path, day: i64, wave: u32, score: u32) -> bool {
+    if best(dir, day).is_some_and(|(w, s)| (w, s) >= (wave, score)) {
+        return false;
+    }
+    let old = std::fs::read_to_string(dir.join("daily_best.txt")).unwrap_or_default();
+    // one line per day, the last 60 days
+    let mut lines: Vec<String> = old.lines().filter(|l| l.split_whitespace().next().and_then(|d| d.parse::<i64>().ok()).is_some_and(|d| d != day && d > day - 60)).map(String::from).collect();
+    lines.push(format!("{day} {wave} {score}"));
+    let _ = std::fs::create_dir_all(dir);
+    std::fs::write(dir.join("daily_best.txt"), lines.join("\n") + "\n").is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -55,5 +78,21 @@ mod tests {
         assert_eq!(seed_for(20_000), seed_for(20_000));
         assert_ne!(seed_for(20_000), seed_for(20_001));
         assert_ne!(seed_for(20_000), 0);
+    }
+
+    #[test]
+    fn the_days_best_is_kept_only_when_beaten() {
+        let d = std::env::temp_dir().join(format!("pixbots_daily_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(best(&d, 100), None);
+        assert!(record(&d, 100, 12, 900));
+        assert!(!record(&d, 100, 12, 800), "the same wave with a lower score is no better");
+        assert!(!record(&d, 100, 10, 5000), "an earlier wave is no better");
+        assert!(record(&d, 100, 12, 950) && record(&d, 100, 13, 1));
+        assert_eq!(best(&d, 100), Some((13, 1)));
+        assert_eq!(best(&d, 101), None, "another day starts clean");
+        assert!(record(&d, 101, 3, 3));
+        assert_eq!(best(&d, 100), Some((13, 1)), "and does not forget yesterday");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
