@@ -32,6 +32,8 @@ pub fn check_file(rel: &str, text: &str) -> Option<String> {
         ["config", "characters", _, "clips", _] => crate::motion::Clip::parse(text).map(|_| ()),
         ["config", "story", "beats.json"] => crate::story::parse(text).map(|_| ()),
         ["config", "tables", "enemy_roles.json"] => crate::tables::check_roles(text).map(|_| ()),
+        ["config", "tables", "weapons.json"] => crate::tables::check_weapons(text),
+        ["config", "tables", "waves.json"] => crate::tables::check_waves(text),
         ["config", "tables", "kit_tiers.json"] => crate::tables::check_kit_tiers(text),
         ["config", "terrain", _] => crate::terrainfile::TerrainFile::parse(text, crate::terrainfile::default_extents()).map(|_| ()),
         ["config", "builds", _] | ["config", "enemies", _] => crate::load::parse_build(text).map(|_| ()).map_err(|e| e.to_string()),
