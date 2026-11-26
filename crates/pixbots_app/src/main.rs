@@ -97,6 +97,8 @@ struct Args {
     kpi_bench: bool,
     /// Enemy power follows the player's (P2.3). Off until you have seen the KPI report.
     power_scaling: bool,
+    /// Heat (P3.6, docs/HEAT.md): a part whose guns make more heat than it can shed vents and falls silent for two seconds.
+    heat: bool,
     /// Every enemy component and tile Mythic, with a late wave's routing stock (the Heartwood testbed's opposition).
     mythic_enemies: bool,
     kpi_waves: u32,
@@ -260,7 +262,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, validate_mods: false, kpi_bench: false, power_scaling: false, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -278,6 +280,7 @@ fn parse_args() -> Args {
             "--soft-damage" => pixbots_build::shots::SOFT_DAMAGE_K.store(800, std::sync::atomic::Ordering::Relaxed), // P2.2 option B (off until you have seen the KPI report)
             "--kpi-bench" => a.kpi_bench = true,
             "--power-scaling" => a.power_scaling = true,
+            "--heat" => a.heat = true,
             "--mythic-enemies" => a.mythic_enemies = true,
             "--kpi-waves" => a.kpi_waves = it.next().and_then(|v| v.parse().ok()).unwrap_or(10),
             "--calibrate" => a.calibrate = true,
@@ -760,6 +763,8 @@ struct App {
     boss_told: Option<u8>,
     /// An enemy jammer was fouling the aim last frame (a toast when it starts).
     jam_told: bool,
+    /// The parts that were venting last frame (a toast when one starts).
+    vent_told: u8,
     snd_charged: bool,
     subtitle: Option<(String, f32)>,
     plan_armed: bool,
@@ -1063,6 +1068,9 @@ impl App {
                     let mounts = pixbots_build::shots::mount_specs(b, &chassis, &pixbots_build::simulate_build(b));
                     println!("[packets] {} weapon mount(s) fire from the energy flow: {}", mounts.len(), mounts.iter().map(|m| format!("{:.0} damage {:?} (element {})", m.damage, m.kind, m.elem)).collect::<Vec<_>>().join(", "));
                     w.set_mounts(0, mounts);
+                    if args.heat {
+                        w.set_heat(kpi::heat_for(b));
+                    }
                 }
             }
             if let Some(list) = args.drones.as_deref() {
@@ -1213,6 +1221,7 @@ impl App {
             snd_phase: None,
             boss_told: None,
             jam_told: false,
+            vent_told: 0,
             snd_charged: false,
             subtitle: None,
             plan_armed: false,
@@ -1306,6 +1315,12 @@ impl App {
             self.toasts.push(("JAMMED: YOUR AIM IS FOULED".to_string(), 1, 0.0));
         }
         self.jam_told = jammed;
+        let vent = snap.game.venting;
+        if vent & !self.vent_told != 0 {
+            self.toasts.push(("OVERHEAT: GUNS VENTING".to_string(), 1, 0.0));
+            self.audio.sfx(pixbots_audio::sfx::Sfx::Charge, 0.0, None);
+        }
+        self.vent_told = vent;
         let full = me.charge >= 1.0;
         if full && !self.snd_charged {
             self.audio.sfx(Sfx::Charge, 0.0, None);
@@ -3864,7 +3879,7 @@ fn main() {
             std::process::exit(2)
         };
         let roster = if args.mythic_enemies { enemies::Roster::load(4, true, 100, false) } else { enemies::Roster::load(args.enemy_bonus(), true, 1, true) };
-        let waves = kpi::run(&b, &roster, args.kpi_waves, args.difficulty, 120.0, args.power_scaling);
+        let waves = kpi::run(&b, &roster, args.kpi_waves, args.difficulty, 120.0, args.power_scaling, args.heat);
         println!("KPI_SUMMARY {}", kpi::summary_json(&name, &format!("{:?}", args.difficulty).to_lowercase(), &waves));
         return;
     }

@@ -29,6 +29,14 @@ pub static SOFT_DAMAGE_K: std::sync::atomic::AtomicU32 = std::sync::atomic::Atom
 /// The shot the compression is anchored on: the starter's strong arm.
 pub const SOFT_ANCHOR: f64 = 320.0;
 
+/// Heat (P3.6, the proposal in `docs/HEAT.md`): the budget of a part in heat per second, `40 + 12 x active hexes x (1 + rarity / 2)`.
+pub fn heat_budget(part: &crate::model::Part) -> f32 {
+    40.0 + 12.0 * part.tiles.len() as f32 * (1.0 + part.rarity.min(4) as f32 / 2.0)
+}
+
+/// The heat constant: a starter's strong arm (about 1,000 damage per second against a budget of 88) runs at about 40% of it.
+pub const HEAT_K: f32 = 26.0;
+
 /// A raw damage through the compression (a no-op while `SOFT_DAMAGE_K` is 0).
 pub fn soft(raw: f64) -> f64 {
     soft_with(SOFT_DAMAGE_K.load(std::sync::atomic::Ordering::Relaxed) as f64, raw)
@@ -237,11 +245,16 @@ pub fn previews(build: &Build, flow: &BuildFlow) -> Vec<ShotPreview> {
 /// The packet-driven weapons of a bot: one `MountSpec` per weapon mount that receives energy, with its barrel tip. A mount with no energy, and a
 /// Lance Mount (whose rules are not ported), does not fire.
 pub fn mount_specs(build: &Build, chassis: &Chassis, flow: &BuildFlow) -> Vec<MountSpec> {
+    mount_specs_with_slots(build, chassis, flow).into_iter().map(|(m, _)| m).collect()
+}
+
+/// `mount_specs`, each with the body part its mount sits on (so heat can be kept per part).
+pub fn mount_specs_with_slots(build: &Build, chassis: &Chassis, flow: &BuildFlow) -> Vec<(MountSpec, BodySlot)> {
     let mut out = Vec::new();
     for mm in weapon_muzzles(build, chassis) {
         let Some(o) = flow.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == mm.slot && o.coord == mm.coord) else { continue };
         let Some((p, angle)) = preview_for(build, o) else { continue };
-        out.push(MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups, seek: p.seek });
+        out.push((MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups, seek: p.seek }, mm.slot));
     }
     out
 }
