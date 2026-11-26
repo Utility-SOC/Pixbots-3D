@@ -30,6 +30,8 @@ pub fn check_file(rel: &str, text: &str) -> Option<String> {
         ["config", "characters", _, "sheet.json"] => crate::character::Sheet::parse(text).map(|_| ()),
         ["config", "characters", _, "clips", _] => crate::motion::Clip::parse(text).map(|_| ()),
         ["config", "story", "beats.json"] => crate::story::parse(text).map(|_| ()),
+        ["config", "tables", "enemy_roles.json"] => crate::tables::check_roles(text).map(|_| ()),
+        ["config", "tables", "kit_tiers.json"] => crate::tables::check_kit_tiers(text),
         ["config", "builds", _] | ["config", "enemies", _] => crate::load::parse_build(text).map(|_| ()).map_err(|e| e.to_string()),
         ["config", f] if f.starts_with("frank_lines_") => crate::frank::parse_lines(text).map(|_| ()),
         _ => Ok(()),

@@ -106,6 +106,64 @@ pub fn check_roles(text: &str) -> Result<usize, String> {
     parse_roles(&v).map(|r| r.len())
 }
 
+/// The kit tier table (`kit_tiers.json`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct KitTiers {
+    pub tier_names: Vec<String>,
+    pub champion_gold: [f32; 3],
+    /// Per maker in bay order: (id, accent colour, arm element).
+    pub makers: Vec<(String, [f32; 3], u8)>,
+}
+
+const EMBEDDED_KIT_TIERS: &str = include_str!("../../../config/tables/kit_tiers.json");
+
+fn rgb(v: Option<&Value>) -> Option<[f32; 3]> {
+    let a = v?.as_array()?;
+    if a.len() != 3 {
+        return None;
+    }
+    let mut out = [0.0f32; 3];
+    for (i, x) in a.iter().enumerate() {
+        let f = x.as_f64().filter(|f| (0.0..=1.0).contains(f))?;
+        out[i] = f as f32;
+    }
+    Some(out)
+}
+
+fn parse_kit_tiers(v: &Value) -> Result<KitTiers, String> {
+    let names: Vec<String> = v.get("tier_names").and_then(|n| n.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+    if names.len() != 6 {
+        return Err("tier_names needs six names (Common to Mythic, then champion)".into());
+    }
+    let champion_gold = rgb(v.get("champion_gold")).ok_or("champion_gold must be three numbers from 0 to 1")?;
+    let list = v.get("makers").and_then(|m| m.as_array()).ok_or("no \"makers\" list")?;
+    if list.len() != 8 {
+        return Err("makers needs all eight, in the shop's bay order".into());
+    }
+    let mut makers = Vec::new();
+    for m in list {
+        let id = m.get("id").and_then(|x| x.as_str()).ok_or("a maker has no id")?.to_string();
+        let accent = rgb(m.get("accent")).ok_or_else(|| format!("{id}: accent must be three numbers from 0 to 1"))?;
+        let el = m.get("arm_element").and_then(|x| x.as_u64()).filter(|e| *e <= 10).ok_or_else(|| format!("{id}: arm_element must be 0 to 10"))? as u8;
+        makers.push((id, accent, el));
+    }
+    Ok(KitTiers { tier_names: names, champion_gold, makers })
+}
+
+pub fn kit_tiers() -> &'static KitTiers {
+    static T: OnceLock<KitTiers> = OnceLock::new();
+    T.get_or_init(|| {
+        let v = load("kit_tiers", EMBEDDED_KIT_TIERS, |v| parse_kit_tiers(v).map(|_| ()));
+        parse_kit_tiers(&v).expect("the table parsed once")
+    })
+}
+
+/// Check a kit tier table's text.
+pub fn check_kit_tiers(text: &str) -> Result<(), String> {
+    let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    parse_kit_tiers(&v).map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,5 +187,17 @@ mod tests {
         assert!(check_roles(EMBEDDED_ROLES).is_ok());
         let bad_maker = EMBEDDED_ROLES.replace("\"maker\": 3, \"mounts\": 3", "\"maker\": 9, \"mounts\": 3");
         assert!(check_roles(&bad_maker).unwrap_err().contains("maker 9"));
+    }
+
+    #[test]
+    fn the_kit_tier_table_has_todays_colours_and_elements_and_bad_ones_are_named() {
+        let t = kit_tiers();
+        assert_eq!(t.makers.len(), 8);
+        assert_eq!(t.makers[2].0, "shadow");
+        assert_eq!(t.makers[5].2, 1, "Prime's kitted arms are fire");
+        assert_eq!(t.tier_names[5], "CHAMPION");
+        assert!(check_kit_tiers("{}").is_err());
+        assert!(check_kit_tiers(&EMBEDDED_KIT_TIERS.replace("0.45, 0.72, 0.35", "4, 0, 0")).unwrap_err().contains("farsight"));
+        assert!(check_kit_tiers(&EMBEDDED_KIT_TIERS.replace("\"arm_element\": 8", "\"arm_element\": 99")).is_err());
     }
 }
