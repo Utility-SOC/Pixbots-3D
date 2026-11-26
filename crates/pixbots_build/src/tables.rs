@@ -47,6 +47,8 @@ pub struct Role {
     pub heal: Option<(f32, f32, f32)>,
     pub jam: Option<(f32, f32)>,
     pub cloak_from_wave: u32,
+    /// The first wave the role may appear in (0 from the start).
+    pub unlock_wave: u32,
 }
 
 const EMBEDDED_ROLES: &str = include_str!("../../../config/tables/enemy_roles.json");
@@ -73,6 +75,7 @@ fn parse_role(v: &Value) -> Result<Role, String> {
         heal: triple("heal").filter(|t| t.len() >= 3).map(|t| (t[0], t[1], t[2])),
         jam: triple("jam").map(|t| (t[0], t[1])),
         cloak_from_wave: v.get("cloak_from_wave").and_then(|c| c.as_u64()).unwrap_or(0) as u32,
+        unlock_wave: v.get("unlock_wave").and_then(|c| c.as_u64()).unwrap_or(0) as u32,
         name,
     })
 }
@@ -174,6 +177,7 @@ mod tests {
         assert_eq!(r.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), vec!["assassin", "gunner", "pyro", "ranger", "warden", "scout", "brute", "support", "jammer"]);
         assert_eq!(role("ranger").unwrap().ai.preferred_range, 230.0);
         assert_eq!(role("assassin").unwrap().cloak_from_wave, 8);
+        assert_eq!((role("scout").unwrap().unlock_wave, role("jammer").unwrap().unlock_wave, role("gunner").unwrap().unlock_wave), (12, 18, 0), "one new role every second wave from 12 (docs/ACT1.md)");
         assert!(role("support").unwrap().heal.is_some() && role("jammer").unwrap().jam.is_some());
         assert_eq!(role("gunner").unwrap().recipe.elem, None);
         assert_eq!(role("pyro").unwrap().recipe.elem, Some(2));
@@ -185,8 +189,9 @@ mod tests {
         assert!(check_roles("{}").unwrap_err().contains("roles"));
         assert!(check_roles(r#"{"roles":[{"name":"a"}]}"#).is_err());
         assert!(check_roles(EMBEDDED_ROLES).is_ok());
-        let bad_maker = EMBEDDED_ROLES.replace("\"maker\": 3, \"mounts\": 3", "\"maker\": 9, \"mounts\": 3");
-        assert!(check_roles(&bad_maker).unwrap_err().contains("maker 9"));
+        let mut v: Value = serde_json::from_str(EMBEDDED_ROLES).unwrap();
+        v["roles"][0]["recipe"]["maker"] = Value::from(9);
+        assert!(check_roles(&v.to_string()).unwrap_err().contains("maker 9"));
     }
 
     #[test]
