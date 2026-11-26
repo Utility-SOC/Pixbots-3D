@@ -35,9 +35,15 @@ pub enum Sfx {
     Click,
     /// A kill confirmed: two quick rising ticks.
     Confirm,
+    /// A cloaked bot nearby: a low, wavering hum (the report: cloaks hide who, never that someone is there).
+    CloakHum,
+    /// The sub-bass layer under a heavy blast near the player: a swept sine felt more than heard.
+    Sub,
+    /// A kill's own sting: a bright, falling chime over a thump, different from every other sound.
+    KillSting,
 }
 
-pub const ALL: [Sfx; 24] = [
+pub const ALL: [Sfx; 27] = [
     Sfx::Kinetic,
     Sfx::Pierce,
     Sfx::Fire,
@@ -62,6 +68,9 @@ pub const ALL: [Sfx; 24] = [
     Sfx::WaveClear,
     Sfx::Click,
     Sfx::Confirm,
+    Sfx::CloakHum,
+    Sfx::Sub,
+    Sfx::KillSting,
 ];
 
 impl Sfx {
@@ -95,6 +104,9 @@ impl Sfx {
             Sfx::WaveClear => "wave_clear",
             Sfx::Click => "click",
             Sfx::Confirm => "confirm",
+            Sfx::CloakHum => "cloak_hum",
+            Sfx::Sub => "sub",
+            Sfx::KillSting => "kill_sting",
         }
     }
 
@@ -132,6 +144,9 @@ impl Sfx {
             Sfx::WaveStart | Sfx::WaveClear => 1.0,
             Sfx::Click => 0.03,
             Sfx::Confirm => 0.12,
+            Sfx::CloakHum => 0.4,
+            Sfx::Sub => 0.12,
+            Sfx::KillSting => 0.15,
         }
     }
 
@@ -148,6 +163,9 @@ impl Sfx {
             Sfx::Click => -14.0,
             Sfx::Confirm => -9.0,
             Sfx::WaveStart | Sfx::WaveClear => -8.0,
+            Sfx::CloakHum => -9.0,
+            Sfx::Sub => -3.0,
+            Sfx::KillSting => -6.0,
             _ => -7.0,
         }
     }
@@ -376,6 +394,34 @@ impl Synth {
         b
     }
 
+    fn cloak_hum(&mut self) -> Vec<f32> {
+        // two detuned low tones beating against each other, with a slow tremolo, fading in and out (it is played over and over while one is near)
+        let mut b = buf(0.45);
+        let n = b.len() as f32;
+        for (i, v) in b.iter_mut().enumerate() {
+            let t = i as f32 / RATE as f32;
+            let edge = ((i as f32 / n) * std::f32::consts::PI).sin();
+            let trem = 0.75 + 0.25 * (TAU * 7.0 * t).sin();
+            *v += edge * trem * (0.55 * (TAU * 72.0 * t).sin() + 0.35 * (TAU * 76.5 * t).sin() + 0.15 * (TAU * 144.0 * t).sin());
+        }
+        b
+    }
+
+    fn sub(&mut self) -> Vec<f32> {
+        let mut b = buf(0.5);
+        sweep(&mut b, 95.0, 32.0, 1.0, 0.004, 0.22, 0.0);
+        b
+    }
+
+    fn kill_sting(&mut self) -> Vec<f32> {
+        let mut b = buf(0.4);
+        sweep(&mut b, 140.0, 55.0, 0.7, 0.002, 0.08, 0.0);
+        partial(&mut b, 2093.0, 0.45, 0.09, 0.01);
+        partial(&mut b, 1568.0, 0.4, 0.12, 0.06);
+        partial(&mut b, 1047.0, 0.35, 0.16, 0.11);
+        b
+    }
+
     fn charge(&mut self) -> Vec<f32> {
         let mut b = buf(0.35);
         sweep(&mut b, 200.0, 900.0, 0.5, 0.02, 0.4, 0.0);
@@ -411,6 +457,9 @@ pub fn render(id: Sfx) -> Vec<f32> {
         Sfx::WaveClear => s.wave_clear(),
         Sfx::Click => s.tone_burst(1800.0, 0.02, 0.35),
         Sfx::Confirm => s.confirm(),
+        Sfx::CloakHum => s.cloak_hum(),
+        Sfx::Sub => s.sub(),
+        Sfx::KillSting => s.kill_sting(),
     };
     finish(b)
 }
