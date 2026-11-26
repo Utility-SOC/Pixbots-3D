@@ -18,6 +18,7 @@ mod tournament;
 mod enemies;
 mod dronemodels;
 mod feel;
+mod post;
 mod vehiclemodels;
 mod effects;
 mod flat;
@@ -114,6 +115,10 @@ struct Args {
     /// `--shake 0..1`: how much the camera shakes (the report's slider; 1 by default, 0 off). `--no-numbers` hides the damage numbers.
     shake: f32,
     numbers: bool,
+    /// `--no-post` draws without post-processing; `--tilt` and `--bloom` set its tilt-shift and bloom strengths.
+    post: bool,
+    tilt: f32,
+    bloom: f32,
     /// `--vehicles`: tanks, gunships and fighter-bombers join the waves and bosses call in squadrons (the user, 2026-11-26).
     vehicles: bool,
     /// `--powerups`: enemies drop power-ups, held until the end of each five-wave block (G uses one, 5 picks the next).
@@ -294,7 +299,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, vehicles: false, powerups: false, shake: 1.0, numbers: true, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, vehicles: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -318,6 +323,9 @@ fn parse_args() -> Args {
             "--vehicles" => a.vehicles = true,
             "--shake" => a.shake = it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0).clamp(0.0, 1.0),
             "--no-numbers" => a.numbers = false,
+            "--no-post" => a.post = false,
+            "--tilt" => a.tilt = it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.7).clamp(0.0, 1.0),
+            "--bloom" => a.bloom = it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.35).clamp(0.0, 2.0),
             "--powerups" => a.powerups = true,
             "--masochism" => a.masochism = it.next().and_then(|v| v.parse().ok()).unwrap_or(1).min(masochism::MAX_LEVEL),
             "--mythic-enemies" => a.mythic_enemies = true,
@@ -3016,6 +3024,7 @@ impl App {
         let mut scene = Renderer::new(&gl)?;
         let (theme, room) = self.look();
         scene.set_look(theme, room);
+        scene.set_post(self.args.post, self.args.tilt, self.args.bloom);
         if let Some(b) = &self.build {
             scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::shaped(&self.args.shape, self.args.look));
         }

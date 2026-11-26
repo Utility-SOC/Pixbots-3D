@@ -36,12 +36,20 @@ pub struct BlastFx {
     pub life: f32,
 }
 
+/// Chunks that came to rest stay on the table for the wave (the report, item 6: the table records the battle), at most this many.
+pub const MAX_RUBBLE: usize = 400;
+
 #[derive(Default)]
 pub struct Effects {
     pub blasts: Vec<BlastFx>,
     pub sparks: Vec<Spark>,
     pub flashes: Vec<Flash>,
     pub debris: Vec<Debris>,
+    /// Chunks lying where they landed, until the wave ends.
+    pub rubble: Vec<Debris>,
+    /// Which bots were already wrecks (a new wreck bursts), and the wave (a new one sweeps the rubble).
+    dead: Vec<bool>,
+    wave: u32,
 }
 
 /// Small deterministic hash -> [0, 1).
@@ -55,6 +63,29 @@ fn hash01(a: f32, b: f32, k: u32) -> f32 {
 
 impl Effects {
     pub fn ingest(&mut self, snap: &Snapshot) {
+        if snap.game.wave != self.wave {
+            self.wave = snap.game.wave;
+            self.rubble.clear();
+        }
+        if self.dead.len() != snap.mechs.len() {
+            self.dead.resize(snap.mechs.len(), false);
+        }
+        // a bot destroyed: a white-hot flash three times a hit's, and a burst of its blocks thrown out (the report, item 6)
+        for (i, m) in snap.mechs.iter().enumerate() {
+            if m.dead && !self.dead[i] {
+                let s = m.s();
+                let c = [m.pos[0], m.pos[1] + 10.0 * s - m.drop, m.pos[2]];
+                self.flashes.push(Flash { pos: c, age: 0.0, size: 14.0 * s });
+                self.blasts.push(BlastFx { pos: c, radius: 16.0 * s, age: 0.0, life: 0.45 });
+                for k in 0..36u32 {
+                    let (u, v, sp) = (hash01(c[0], c[2], k * 3 + 101), hash01(c[2], c[0], k * 3 + 102), hash01(c[1], c[0], k * 3 + 103));
+                    let ang = u * std::f32::consts::TAU;
+                    let speed = (10.0 + 34.0 * sp) * s.sqrt();
+                    self.debris.push(Debris { pos: [c[0] + ang.cos() * 3.0 * s, c[1], c[2] + ang.sin() * 3.0 * s], vel: [ang.cos() * speed, (8.0 + 30.0 * v) * s.sqrt(), ang.sin() * speed], age: 0.0, size: (0.8 + 1.4 * sp) * s.sqrt() });
+                }
+            }
+            self.dead[i] = m.dead;
+        }
         for b in &snap.blasts {
             let life = if b.kind == pixbots_sim::WeaponKind::Nuclear { 2.2 } else { 0.55 };
             self.blasts.push(BlastFx { pos: b.pos, radius: b.radius, age: 0.0, life });
@@ -165,6 +196,22 @@ impl Effects {
                 d.pos[1] = d.size * 0.5;
                 d.vel = [d.vel[0] * 0.5, -d.vel[1] * 0.25, d.vel[2] * 0.5];
             }
+        }
+        // a chunk that has come to rest on the table stays there as rubble; the rest fade
+        let mut k = 0;
+        while k < self.debris.len() {
+            let d = &self.debris[k];
+            if d.age > DEBRIS_LIFE * 0.7 && d.pos[1] <= d.size * 0.5 + 0.01 && d.vel[0].hypot(d.vel[2]) < 6.0 {
+                let mut r = self.debris.swap_remove(k);
+                r.vel = [0.0; 3];
+                self.rubble.push(r);
+                continue;
+            }
+            k += 1;
+        }
+        if self.rubble.len() > MAX_RUBBLE {
+            let drop = self.rubble.len() - MAX_RUBBLE;
+            self.rubble.drain(0..drop);
         }
         self.debris.retain(|d| d.age < DEBRIS_LIFE);
     }
