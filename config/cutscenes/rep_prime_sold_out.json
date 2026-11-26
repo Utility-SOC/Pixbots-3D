@@ -57,8 +57,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "You sold out of Prime. That's wonderful. Sit with that.",
-   "auto": 3.2
+   "text": "You sold out of Prime. Good. Work's work.",
+   "auto": 2.5
   },
   {
    "cmd": "say",
@@ -71,7 +71,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "They loved them, and you didn't buy enough. A sold-out shelf is a shelf we didn't fill, Frank.",
+   "text": "Sturdy sells. You didn't buy enough of it. An empty bay on my site means a crew standing around.",
    "auto": 5.5
   },
   {
@@ -84,8 +84,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Every empty gap is a rival's tile sitting in it. We keep a list of who sits where.",
-   "auto": 4.8
+   "text": "Crews standing around get moved. Shops standing around get moved too. That's just how sites work.",
+   "auto": 5.5
   },
   {
    "cmd": "shake",
@@ -104,8 +104,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Tomorrow is a long time for a shelf. Order double. Quarterly pace is not a suggestion.",
-   "auto": 5.1
+   "text": "Order double. Tomorrow's a long time on a site. Quarterly pace isn't a suggestion.",
+   "auto": 4.8
   },
   {
    "cmd": "shake",
@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 3.4
+   "text": "...Shops get moved. Moved where, I wonder.",
+   "auto": 2.5
   },
   {
    "cmd": "exit",

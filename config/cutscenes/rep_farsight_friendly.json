@@ -85,8 +85,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Nobody does. Keep the lenses facing out, Frank.",
-   "auto": 2.9
+   "text": "Nobody does. Keep the lenses facing the window, Frank. They like the view.",
+   "auto": 4.6
   },
   {
    "cmd": "exit",
@@ -101,7 +101,7 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Why would a box have a facing?",
+   "text": "...They're lenses. In a box. Facing out.",
    "auto": 2.5
   },
   {

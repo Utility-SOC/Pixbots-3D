@@ -101,8 +101,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Always on time. Wonderful.",
-   "auto": 2.5
+   "text": "...Always on time. Wonderful. I'll get a stopwatch.",
+   "auto": 2.7
   },
   {
    "cmd": "exit",

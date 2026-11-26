@@ -57,7 +57,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Frank! Lovely shop. I counted your shelf from the street. Zero of ours. Zero is a very specific number.",
+   "text": "Frank! Lovely shop. I counted your shelf from the street. Zero of ours. Zero is such a specific number.",
    "auto": 5.5
   },
   {
@@ -71,8 +71,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Nobody asked, or nobody was watched asking? Either way, we saw the gap.",
-   "auto": 4.4
+   "text": "Nobody asked, or nobody was seen asking? I see a lot of asking, Frank. Through a lot of glass.",
+   "auto": 5.5
   },
   {
    "cmd": "shake",
@@ -84,8 +84,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "A gap is a photograph, Frank. We have a lot of photographs of your shelf.",
-   "auto": 4.5
+   "text": "A gap on a shelf is a photograph. We have an album of yours. Lovely light in the mornings.",
+   "auto": 5.5
   },
   {
    "cmd": "shake",
@@ -97,15 +97,15 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "I'll order a case.",
+   "text": "I'll send an order down the tube.",
    "auto": 2.5
   },
   {
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Two. Friday. We'll be looking forward to the picture.",
-   "auto": 3.3
+   "text": "Two cases. Friday. Leave the blind up; we'd hate to miss the delivery.",
+   "auto": 4.3
   },
   {
    "cmd": "shake",
@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 3.5
+   "text": "...I'm going to need a bigger blind.",
+   "auto": 2.5
   },
   {
    "cmd": "exit",

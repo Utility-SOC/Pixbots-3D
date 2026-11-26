@@ -57,7 +57,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "You sold out of Farsight. I watched it go, box by box, from across the street. Wonderful.",
+   "text": "You sold out of Farsight! I watched it go, box by box, from across the street. I had snacks.",
    "auto": 5.5
   },
   {
@@ -71,8 +71,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "They loved it and you didn't buy enough. An empty shelf looks back at us, Frank.",
-   "auto": 5.0
+   "text": "Loved it, and you didn't buy enough. An empty shelf looks back at us, Frank. It's unsettling. For you.",
+   "auto": 5.5
   },
   {
    "cmd": "shake",
@@ -84,8 +84,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Every gap is a rival's lens in the window. We know the angle.",
-   "auto": 3.8
+   "text": "Every gap is room for someone else's lens in your window. We know the angle. We measured it.",
+   "auto": 5.5
   },
   {
    "cmd": "shake",
@@ -104,7 +104,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Tomorrow we'll be watching the door. Order double. We'd hate to miss the delivery.",
+   "text": "Tomorrow we'll be watching the door. Order double. Wave when it arrives. Well. Hop.",
    "auto": 5.1
   },
   {
@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 3.5
+   "text": "...I am not hopping for him.",
+   "auto": 2.5
   },
   {
    "cmd": "exit",

@@ -57,8 +57,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "You sold out of Shadow. Applause, darling. And yet: you didn't buy enough.",
-   "auto": 5.0
+   "text": "You sold out of Shadow! Applause, darling. I'd clap, but, well. Imagine I'm clapping.",
+   "auto": 5.5
   },
   {
    "cmd": "say",
@@ -71,7 +71,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "A sold-out shelf is a stage with no performers. People notice the empty chair at the gala. They write it down.",
+   "text": "A sold-out shelf is a stage with no players. People notice the empty chair at the gala. They write it down.",
    "auto": 5.5
   },
   {
@@ -84,8 +84,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "We keep a very lovely guest list. Mind that your name stays on it.",
-   "auto": 4.5
+   "text": "We keep a very lovely guest list. Do mind that your name stays on it. In ink.",
+   "auto": 5.3
   },
   {
    "cmd": "shake",
@@ -104,7 +104,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Tomorrow the curtain rises without you. Order double. We'd so hate to cut the scene.",
+   "text": "Tomorrow the curtain rises without you. Order double. We would so hate to cut the scene.",
    "auto": 5.5
   },
   {
@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 3.9
+   "text": "...'Imagine I'm clapping.' Good grief.",
+   "auto": 2.6
   },
   {
    "cmd": "exit",

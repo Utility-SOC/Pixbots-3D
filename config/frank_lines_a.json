@@ -14,7 +14,7 @@
  {
   "id": "a-garage_return",
   "tag": "garage_return",
-  "text": "Welcome back. Anything missing, I put on the bench. Anything extra is a feature."
+  "text": "Welcome back. Anything missing, I put on the bench. Anything extra is a feature. Mind the pedal."
  },
  {
   "id": "a-after_death_core",
@@ -37,7 +37,7 @@
  {
   "id": "a-jumpjet",
   "tag": "jumpjet",
-  "text": "Shift's your hop. A hop, not a flight. The pillars are on your side.",
+  "text": "Shift's your hop. A hop, not a flight. We all hop in here; you'll fit right in.",
   "topic": "jumpjets"
  },
  {
@@ -48,12 +48,12 @@
  {
   "id": "a-wave_clear",
   "tag": "wave_clear",
-  "text": "Wave's down. Kettle's on. Look at what you used and what you ignored."
+  "text": "Wave's down. Kettle's on, straw's in. Look at what you used and what you ignored."
  },
  {
   "id": "a-cat_on_table",
   "tag": "cat_on_table",
-  "text": "That's the cat. She's inventory. Don't count her."
+  "text": "That's the cat. He's inventory. Don't count him."
  },
  {
   "id": "a-idle",

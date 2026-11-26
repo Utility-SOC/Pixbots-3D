@@ -57,8 +57,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Frank! Lovely shop. Lovely light. Where's Heartwood?",
-   "auto": 3.7
+   "text": "Frank. What lovely light you get. And yet I see no Heartwood on the shelf. Not a single leaf.",
+   "auto": 5.5
   },
   {
    "cmd": "say",
@@ -71,7 +71,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Mm. A shelf is a seed bed, Frank. Ours is bare, so something else is growing in it.",
+   "text": "Everything moves, Frank, given time. A bare shelf is a seed bed. Something else is growing in it.",
    "auto": 5.5
   },
   {
@@ -84,7 +84,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "We'd hate for the shop to feel... overgrown. The ground gets reclaimed very quickly around here.",
+   "text": "The ground round here is reclaimed so quickly. One season a shop, the next a very pretty hedge.",
    "auto": 5.5
   },
   {
@@ -104,8 +104,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Two. Friday. We keep a close eye on what takes root.",
-   "auto": 3.7
+   "text": "Two. Friday. There's no hurry. Friday is simply when things are planted.",
+   "auto": 5.1
   },
   {
    "cmd": "shake",
@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 4.1
+   "text": "...I watered the sprig. I'm going to water it twice.",
+   "auto": 3.7
   },
   {
    "cmd": "exit",
