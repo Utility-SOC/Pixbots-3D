@@ -1,0 +1,11 @@
+{
+ "_comment": "Tile numbers (P4.11): what reactors make and how much a tile's rarity and level are worth. core_power and microcore_power: energy per face at Common to Mythic; rarity_multiplier: a tile's power multiplier at Common to Mythic; level_step: extra per level above the first (0.1 is +10%); amplifier_base and catalyst_base: the multipliers before rarity and level; infuser_conversion: [base share converted, extra per rarity step, extra per level], capped at 1; infuser_amount: [base amount added, extra share per rarity step]. Today's values are G's and are the defaults.",
+ "core_power": [10, 14, 20, 35, 55],
+ "microcore_power": [50, 75, 120, 200, 320],
+ "rarity_multiplier": [1.0, 1.2, 1.5, 3.0, 5.0],
+ "level_step": 0.1,
+ "amplifier_base": 1.2,
+ "catalyst_base": 1.5,
+ "infuser_conversion": [0.4, 0.15, 0.05],
+ "infuser_amount": [2.0, 0.5]
+}
