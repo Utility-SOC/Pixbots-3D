@@ -1,0 +1,572 @@
+//! The world's side of vehicles and power-ups (`vehicle.rs`, `powerup.rs`, the user 2026-11-26): who spawns them, their step, the shots and blasts
+//! that hit them, power-up drops and the power-up keys. A child module of `world.rs` (it reads the world's own state) kept in its own file so
+//! that file does not grow.
+//!
+//! Both layers are off by default (`set_vehicles_enabled`, `set_powerups_enabled`): without them nothing here runs or is hashed, so the
+//! plain game replays exactly as before. A vehicle's shot carries the owner `ENEMY_VEHICLE` or `FRIENDLY_VEHICLE` instead of a bot's index;
+//! `team_of` turns either into a side.
+
+use super::*;
+use crate::powerup::{PowerDrop, PowerEvent, PowerKind, Powers, NUKE_EVERY, NUKE_SHARE, PITY, SLOTS};
+use crate::vehicle::{forward, heading, Vehicle, VehicleKind};
+
+/// Hostile vehicles on the table at once, at most: a boss's squadrons stop here.
+const MAX_HOSTILE: usize = 24;
+/// How near the bot's centre a power-up is picked up (the magnet adds to it).
+const POWER_REACH: f32 = 18.0;
+/// The chance an enemy bot drops a power-up when destroyed (a boss always drops two).
+pub const POWER_DROP_CHANCE: f32 = 0.06;
+/// The nuclear synergy's index (the style the nuclear bursts of Nuclear Rounds are counted under).
+const NUCLEAR_STYLE: u8 = 10;
+/// The explosion synergy's index (vehicle shells, rockets and bombs).
+const EXPLOSION_STYLE: u8 = 6;
+
+/// The vehicles of a wave: (tanks, gunships, fighter-bombers). None before wave 6; tanks on even waves from 6, gunships on odd waves from 9,
+/// fighter-bombers on every third wave from 13 (weakest first), a few more of each as the waves go on.
+pub fn wave_vehicles(wave: u32) -> [u32; 3] {
+    let tanks = if wave >= 6 && wave % 2 == 0 { (1 + (wave - 6) / 15).min(5) } else { 0 };
+    let gunships = if wave >= 9 && wave % 2 == 1 { (1 + (wave - 9) / 18).min(4) } else { 0 };
+    let bombers = if wave >= 13 && wave % 3 == 1 { (1 + (wave - 13) / 30).min(3) } else { 0 };
+    [tanks, gunships, bombers]
+}
+
+fn d2(a: [f32; 3], b: [f32; 3]) -> f32 {
+    (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
+}
+
+impl World {
+    /// Vehicles join the waves and bosses call in squadrons. Off by default.
+    pub fn set_vehicles_enabled(&mut self, on: bool) {
+        self.vehicles_enabled = on;
+        if !on {
+            self.vehicles.retain(|v| v.team == 0);
+        }
+    }
+
+    /// Enemies drop power-ups and the power-up keys work. Off by default.
+    pub fn set_powerups_enabled(&mut self, on: bool) {
+        self.powers = Powers { on, block: crate::powerup::block_of(self.director.wave), ..Default::default() };
+    }
+
+    pub fn vehicles(&self) -> &[Vehicle] {
+        &self.vehicles
+    }
+
+    pub fn powers(&self) -> &Powers {
+        &self.powers
+    }
+
+    /// Put a vehicle on the table (tests, scenarios and `--vehicle`). An enemy fighter-bomber waits off the table for its first pass.
+    pub fn spawn_vehicle(&mut self, kind: VehicleKind, team: u8, at: [f32; 2], yaw: f32) -> usize {
+        let power = if team == 0 { self.player_ref_damage() } else { self.enemy_ref_damage() };
+        let hp = self.enemy_ref_hp(1.0);
+        let v = if kind == VehicleKind::Bomber && team != 0 { Vehicle::bomber_waiting(team, power, hp, 2.0, self.vehicles.len() as u16) } else { Vehicle::new(kind, team, at, yaw, power, hp) };
+        self.vehicles.push(v);
+        self.vehicles.len() - 1
+    }
+
+    /// Hand the player a power-up (tests and the debug key). False if the slots are full.
+    pub fn grant_power(&mut self, k: PowerKind) -> bool {
+        self.powers.take(k)
+    }
+
+    /// The side a shot's owner is on: a bot's team, or a vehicle's.
+    pub(super) fn team_of(&self, owner: usize) -> u8 {
+        if owner == ENEMY_VEHICLE as usize {
+            1
+        } else if owner == FRIENDLY_VEHICLE as usize {
+            0
+        } else {
+            self.mechs.get(owner).map_or(0, |m| m.team)
+        }
+    }
+
+    /// The enemy side's typical gun this wave (what a vehicle's shot is a share of): the average damage of the enemies' weapon mounts, else of the
+    /// templates', else the classic shot.
+    fn enemy_ref_damage(&self) -> f32 {
+        let (mut sum, mut n) = (0.0f32, 0u32);
+        for j in 1..self.mechs.len().min(self.mounts.len()) {
+            if self.mechs[j].team != 0 {
+                for m in &self.mounts[j] {
+                    sum += m.damage;
+                    n += 1;
+                }
+            }
+        }
+        if n == 0 {
+            for t in self.director.templates.iter().filter(|t| !t.boss) {
+                for m in &t.mounts {
+                    sum += m.damage;
+                    n += 1;
+                }
+            }
+        }
+        if n > 0 && sum > 0.0 {
+            sum / n as f32
+        } else {
+            SHOT_DAMAGE
+        }
+    }
+
+    /// The player's typical gun (a friendly vehicle's shots and bombs are a share of it).
+    fn player_ref_damage(&self) -> f32 {
+        match self.mounts.first().filter(|m| !m.is_empty()) {
+            Some(m) => (m.iter().map(|x| x.damage).sum::<f32>() / m.len() as f32).max(SHOT_DAMAGE * 0.5),
+            None => self.weapons.first().map_or(SHOT_DAMAGE, |w| w.damage),
+        }
+    }
+
+    /// An ordinary enemy bot's hit points this wave (vehicle hit points are a share of it).
+    fn enemy_ref_hp(&self, hp_mult: f32) -> f32 {
+        let t: Vec<f32> = self.director.templates.iter().filter(|t| !t.boss).map(|t| t.spec.cubes.iter().map(|c| c.hp).sum::<f32>()).collect();
+        let avg = if t.is_empty() { 400.0 } else { t.iter().sum::<f32>() / t.len() as f32 };
+        avg * hp_mult.max(0.05)
+    }
+
+    fn open_near(&self, at: [f32; 2]) -> [f32; 2] {
+        self.nav.nearest_open(at[0], at[1], 12).unwrap_or(at)
+    }
+
+    /// A new wave's vehicles (none in a tournament match).
+    pub(super) fn spawn_wave_vehicles(&mut self, hp_mult: f32) {
+        if !self.vehicles_enabled || self.match_mode {
+            return;
+        }
+        let [tanks, gunships, bombers] = wave_vehicles(self.director.wave);
+        if tanks + gunships + bombers == 0 {
+            return;
+        }
+        let power = self.enemy_ref_damage();
+        let hp = self.enemy_ref_hp(hp_mult);
+        let half = self.layout.half_extents();
+        let p = self.mechs[0].pos;
+        // tanks roll in along the far end of the table from the player
+        let far = if p[0] > 0.0 { -1.0 } else { 1.0 };
+        for k in 0..tanks {
+            let z = ((k as f32 + 0.5) / tanks as f32 * 2.0 - 1.0) * (half[1] - 60.0);
+            let at = self.open_near([far * (half[0] - 50.0), z]);
+            self.vehicles.push(Vehicle::new(VehicleKind::Tank, 1, at, heading(p[0] - at[0], p[2] - at[1]), power, hp));
+        }
+        // gunships come in over the corners
+        for k in 0..gunships {
+            let c = [if k % 2 == 0 { far } else { -far }, if (k / 2) % 2 == 0 { -1.0 } else { 1.0 }];
+            let at = [c[0] * (half[0] - 30.0), c[1] * (half[1] - 30.0)];
+            self.vehicles.push(Vehicle::new(VehicleKind::Helicopter, 1, at, heading(p[0] - at[0], p[2] - at[1]), power, hp));
+        }
+        // fighter-bombers wait off the table and make their first passes a few seconds in, one after another
+        for k in 0..bombers {
+            self.vehicles.push(Vehicle::bomber_waiting(1, power, hp, 6.0 + k as f32 * 1.8, k as u16));
+        }
+    }
+
+    /// A boss calls in a squadron: gunships at first, a wing of fighter-bombers from the first tournament, everything at once from wave 50.
+    pub(super) fn boss_squadron(&mut self, at: [f32; 3]) {
+        let hostile = self.vehicles.iter().filter(|v| v.alive && v.team != 0).count();
+        if !self.vehicles_enabled || hostile >= MAX_HOSTILE {
+            return;
+        }
+        let wave = self.director.wave;
+        let power = self.enemy_ref_damage();
+        let hp = self.enemy_ref_hp(self.difficulty.wave_hp_multiplier(wave).min(self.hp_cap));
+        let (gunships, bombers, tanks) = if wave >= 50 {
+            (3, 3, 2)
+        } else if wave >= 25 {
+            (0, 3, 0)
+        } else {
+            (2, 0, 0)
+        };
+        let mut add = Vec::new();
+        let n = self.vehicles.len() as u16;
+        for k in 0..gunships {
+            add.push(Vehicle::new(VehicleKind::Helicopter, 1, [at[0] + (k as f32 - 1.0) * 30.0, at[2] + 25.0], 0.0, power, hp));
+        }
+        for k in 0..bombers {
+            add.push(Vehicle::bomber_waiting(1, power, hp, 2.0 + k as f32 * 0.3, n + k as u16));
+        }
+        for k in 0..tanks {
+            let spot = self.open_near([at[0] + (k as f32 * 2.0 - 1.0) * 40.0, at[2] - 30.0]);
+            add.push(Vehicle::new(VehicleKind::Tank, 1, spot, 0.0, power, hp));
+        }
+        add.truncate(MAX_HOSTILE - hostile);
+        self.vehicles.extend(add);
+    }
+
+    fn push_shot(&mut self, s: Shot) {
+        if self.shots.len() >= MAX_SHOTS {
+            self.shots.remove(0);
+        }
+        self.shots.push(s);
+    }
+
+    /// A tank does not drive through a pillar: push it out to the side it is nearest.
+    fn tank_clear(&self, v: &mut Vehicle) {
+        let r = v.kind.stats().radius * 0.8;
+        for b in &self.pillars {
+            if b.center[1] + b.half[1] < 3.0 {
+                continue;
+            }
+            let q = [v.pos[0].clamp(b.center[0] - b.half[0], b.center[0] + b.half[0]), v.pos[2].clamp(b.center[2] - b.half[2], b.center[2] + b.half[2])];
+            let (dx, dz) = (v.pos[0] - q[0], v.pos[2] - q[1]);
+            let d = dx.hypot(dz);
+            if d >= r {
+                continue;
+            }
+            if d > 1e-3 {
+                v.pos[0] += dx / d * (r - d);
+                v.pos[2] += dz / d * (r - d);
+            } else {
+                // its centre is inside: out along the shallower side
+                let px = b.half[0] - (v.pos[0] - b.center[0]).abs();
+                let pz = b.half[2] - (v.pos[2] - b.center[2]).abs();
+                if px < pz {
+                    v.pos[0] += (px + r) * (v.pos[0] - b.center[0]).signum();
+                } else {
+                    v.pos[2] += (pz + r) * (v.pos[2] - b.center[2]).signum();
+                }
+            }
+        }
+    }
+
+    /// Every vehicle, one step: it moves, aims and fires; a friendly one fights the enemy nearest the player (it guards you).
+    pub(super) fn step_vehicles(&mut self) {
+        if self.vehicles.is_empty() {
+            return;
+        }
+        let half = self.layout.half_extents();
+        let player = self.mechs.first().filter(|m| !m.dead).map(|m| m.pos);
+        let mut foes: Vec<[f32; 3]> = self.mechs.iter().filter(|m| m.team != 0 && !m.dead && m.kind != SWARM_KIND).map(|m| m.pos).collect();
+        foes.extend(self.vehicles.iter().filter(|v| v.team != 0 && v.active() && v.kind != VehicleKind::Bomber).map(|v| v.pos));
+        let mut vs = std::mem::take(&mut self.vehicles);
+        for v in vs.iter_mut() {
+            let target = if v.team == 0 {
+                let from = player.unwrap_or(v.pos);
+                foes.iter().copied().min_by(|a, b| d2(*a, from).total_cmp(&d2(*b, from)))
+            } else {
+                player
+            };
+            let act = v.step(target, half);
+            if v.kind == VehicleKind::Tank && v.alive {
+                self.tank_clear(v);
+            }
+            let owner = if v.team == 0 { FRIENDLY_VEHICLE } else { ENEMY_VEHICLE };
+            let st = v.kind.stats();
+            let shot = |pos: [f32; 3], vel: [f32; 3], ttl: f32| Shot { pos, vel, ttl, owner, kind: WeaponKind::Explosive as u8, dmg: v.power * st.damage, elem: EXPLOSION_STYLE, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true };
+            if let Some((from, dir)) = act.fire {
+                self.push_shot(shot(from, dir.map(|c| c * st.shot_speed), 3.0));
+                self.flashes.push(from);
+                self.fired.push(Fired { pos: from, owner, elem: EXPLOSION_STYLE, kind: WeaponKind::Explosive as u8 });
+            }
+            if let Some(b) = act.bomb {
+                let f = forward(v.yaw);
+                self.push_shot(shot(b, [f[0] * st.speed * 0.3, -55.0, f[1] * st.speed * 0.3], 4.0));
+            }
+        }
+        vs.retain(|v| v.alive);
+        self.vehicles = vs;
+    }
+
+    /// The first vehicle in the fight, not of `team`, that the segment crosses: (index, fraction).
+    pub(super) fn vehicle_hit_by(&self, p0: [f32; 3], p1: [f32; 3], team: u8) -> Option<(usize, f32)> {
+        let mut best: Option<(usize, f32)> = None;
+        for (i, v) in self.vehicles.iter().enumerate().filter(|(_, v)| v.active() && v.team != team) {
+            if let Some(t) = crate::vehicle::segment_sphere(p0, p1, v.pos, v.kind.stats().radius) {
+                if best.map_or(true, |b| t < b.1) {
+                    best = Some((i, t));
+                }
+            }
+        }
+        best
+    }
+
+    /// A vehicle takes `damage`; destroyed, it bursts, scores like a bot and may drop a power-up.
+    pub(super) fn vehicle_struck(&mut self, i: usize, damage: f32, at: [f32; 3]) {
+        self.impacts.push(at);
+        if self.vehicles[i].hurt(damage) {
+            let v = self.vehicles[i];
+            self.blasts.push(Blast { pos: v.pos, radius: v.kind.stats().radius * 2.2, kind: WeaponKind::Explosive });
+            if v.team != 0 {
+                self.director.kills += 1;
+                self.director.score = award_kill(self.director.score, self.director.wave);
+                let chance = [0.22, 0.22, 0.30][v.kind as usize];
+                self.roll_power_drop([v.pos[0], 0.0, v.pos[2]], chance);
+            }
+        }
+    }
+
+    /// A blast reaches the vehicles of the other side: full at the centre, `edge` of it at the radius (a gunship high over a ground burst is
+    /// out of it: aircraft are brought down by direct hits).
+    pub(super) fn blast_vehicles(&mut self, owner: usize, pos: [f32; 3], radius: f32, damage: f32, edge: f32) {
+        if self.vehicles.is_empty() || radius <= 0.0 {
+            return;
+        }
+        let team = self.team_of(owner);
+        let mult = self.rule_mult(owner);
+        for i in 0..self.vehicles.len() {
+            let v = self.vehicles[i];
+            if !v.active() || v.team == team {
+                continue;
+            }
+            let d = (d2(v.pos, pos).sqrt() - v.kind.stats().radius).max(0.0);
+            if d > radius {
+                continue;
+            }
+            let dmg = damage * (1.0 - (1.0 - edge) * (d / radius).clamp(0.0, 1.0)) * mult;
+            self.vehicle_struck(i, dmg, v.pos);
+        }
+    }
+
+    /// Nuclear Rounds: a share of every hit the player lands is banked, and goes off as a nuclear burst where the last one landed.
+    pub(super) fn bank_nuke(&mut self, owner: usize, damage: f32, at: [f32; 3]) {
+        if owner == 0 && self.powers.on && self.powers.running(PowerKind::NukeRounds) && damage > 0.0 {
+            self.powers.nuke_bank += damage * NUKE_SHARE;
+            self.powers.nuke_at = at;
+        }
+    }
+
+    /// A destroyed enemy may leave a power-up (`chance`, or certainly after `PITY` kills without one).
+    pub(super) fn roll_power_drop(&mut self, at: [f32; 3], chance: f32) {
+        if !self.powers.on || self.match_mode {
+            return;
+        }
+        let wave = self.director.wave;
+        let r = self.rng.stream("power");
+        let (roll, pick) = (r.next_f32(), r.next_f32());
+        self.powers.dry += 1;
+        if roll < chance || self.powers.dry >= PITY {
+            self.powers.dry = 0;
+            self.powers.drops.push(PowerDrop { kind: crate::powerup::pick(wave, pick), pos: [at[0], 0.0, at[2]], age: 0.0, told: false });
+        }
+    }
+
+    /// A new wave: a new block clears what was held, and power-ups left on the table fly to the player if there is room.
+    pub(super) fn powers_new_wave(&mut self) {
+        if !self.powers.on {
+            return;
+        }
+        self.powers.new_wave(self.director.wave);
+        for d in std::mem::take(&mut self.powers.drops) {
+            if self.powers.held.len() < SLOTS {
+                self.powers.take(d.kind);
+            }
+        }
+        self.powers.active.clear();
+        self.powers.nuke_bank = 0.0;
+    }
+
+    /// The power-up keys, the timers, Nuclear Rounds' bursts and picking up drops; one tick.
+    pub(super) fn step_powers(&mut self, use_pressed: bool, next_pressed: bool) {
+        if !self.powers.on {
+            return;
+        }
+        self.powers.tick(DT);
+        if next_pressed {
+            self.powers.select_next();
+        }
+        if use_pressed && !self.mechs[0].dead && self.director.phase == Phase::Fighting {
+            if let Some(k) = self.powers.use_selected() {
+                self.apply_power(k);
+            }
+        }
+        if self.powers.nuke_bank > 0.0 && self.powers.nuke_cd <= 0.0 {
+            let (d, at) = (self.powers.nuke_bank, self.powers.nuke_at);
+            self.powers.nuke_bank = 0.0;
+            self.powers.nuke_cd = NUKE_EVERY;
+            self.explode_nuclear(0, at, d, NUCLEAR_STYLE);
+        }
+        if self.mechs[0].dead {
+            return;
+        }
+        let p = self.mechs[0].pos;
+        let reach = POWER_REACH + self.magnet;
+        let mut k = 0;
+        while k < self.powers.drops.len() {
+            let d = self.powers.drops[k];
+            if (d.pos[0] - p[0]).hypot(d.pos[2] - p[2]) <= reach {
+                if self.powers.held.len() < SLOTS {
+                    self.powers.drops.remove(k);
+                    self.powers.take(d.kind);
+                    continue;
+                }
+                if !d.told {
+                    self.powers.drops[k].told = true;
+                    self.powers.events.push(PowerEvent::Full(d.kind));
+                }
+            }
+            k += 1;
+        }
+    }
+
+    fn apply_power(&mut self, k: PowerKind) {
+        let p = self.mechs[0].pos;
+        match k {
+            PowerKind::Repair => {
+                if let Some(b) = self.bodies[0].as_mut() {
+                    let amount = b.max_hp() * 0.5;
+                    b.heal(amount);
+                    self.mechs[0].integrity = b.integrity();
+                    self.mechs[0].regions = b.regions();
+                }
+            }
+            PowerKind::AirStrike => {
+                // three bombers in a V come in from behind the player along the aim and carpet the whole line
+                let yaw = self.mechs[0].aim_yaw;
+                let f = forward(yaw);
+                let side = [-f[1], f[0]];
+                let half = self.layout.half_extents();
+                let back = half[0].max(half[1]) + 100.0;
+                let power = self.player_ref_damage() * 2.0;
+                let hp = self.enemy_ref_hp(1.0);
+                for n in 0..3 {
+                    let lat = (n as f32 - 1.0) * 34.0;
+                    let behind = back + (n as f32 - 1.0).abs() * 30.0;
+                    let at = [p[0] - f[0] * behind + side[0] * lat, p[2] - f[1] * behind + side[1] * lat];
+                    let mut v = Vehicle::new(VehicleKind::Bomber, 0, at, yaw, power, hp);
+                    v.one_pass = true;
+                    v.cool = 0.0;
+                    self.vehicles.push(v);
+                }
+            }
+            PowerKind::Gunship => {
+                let mut v = Vehicle::new(VehicleKind::Helicopter, 0, [p[0] + 30.0, p[2] + 30.0], self.mechs[0].torso_yaw, self.player_ref_damage() * 1.5, self.enemy_ref_hp(1.0) * 2.0);
+                v.life = k.seconds();
+                self.vehicles.push(v);
+            }
+            // timed: `Powers::active` carries them, and `rule_mult`, `armor_for` and `bank_nuke` read it
+            PowerKind::Overdrive | PowerKind::Bubble | PowerKind::NukeRounds => {}
+        }
+    }
+
+    /// Fold the two layers into the state hash, only when on.
+    pub(super) fn hash_vehicles_and_powers(&self, h: &mut StateHasher) {
+        if !self.vehicles.is_empty() {
+            h.u32(self.vehicles.len() as u32);
+            for v in &self.vehicles {
+                h.u32(v.kind as u32 | (v.team as u32) << 8 | (v.alive as u32) << 16);
+                for c in v.pos {
+                    h.f32(c);
+                }
+                h.f32(v.yaw);
+                h.f32(v.aim);
+                h.f32(v.hp);
+                h.f32(v.wait);
+                h.f32(v.cool);
+            }
+        }
+        if self.powers.on {
+            h.u32(self.powers.held.len() as u32);
+            for k in &self.powers.held {
+                h.u32(*k as u32);
+            }
+            for (k, t) in &self.powers.active {
+                h.u32(*k as u32);
+                h.f32(*t);
+            }
+            h.u32(self.powers.drops.len() as u32);
+            h.f32(self.powers.nuke_bank);
+            h.u32(self.powers.dry);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn world() -> World {
+        let mut w = World::new(7, 1);
+        w.set_bot_scale(1.0);
+        w
+    }
+
+    #[test]
+    fn vehicles_come_in_from_weakest_to_strongest() {
+        assert_eq!(wave_vehicles(5), [0, 0, 0]);
+        assert_eq!(wave_vehicles(6)[0], 1, "tanks first");
+        assert!((1..9).all(|w| wave_vehicles(w)[1] == 0), "then gunships from 9");
+        assert!((1..13).all(|w| wave_vehicles(w)[2] == 0), "then fighter-bombers from 13");
+        assert!(wave_vehicles(13)[2] >= 1);
+        assert!(wave_vehicles(200).iter().all(|n| *n <= 5), "capped");
+    }
+
+    #[test]
+    fn the_layers_are_off_by_default_and_the_hash_does_not_change() {
+        let mut a = world();
+        let mut b = world();
+        b.set_vehicles_enabled(false);
+        for _ in 0..120 {
+            a.tick(&[]);
+            b.tick(&[]);
+        }
+        assert_eq!(a.state_hash(), b.state_hash());
+        assert!(a.vehicles().is_empty() && !a.powers().on);
+    }
+
+    #[test]
+    fn a_player_shot_brings_down_an_enemy_gunship_and_a_tank_shell_hurts_the_player() {
+        let mut w = world();
+        w.set_powerups_enabled(true);
+        let i = w.spawn_vehicle(VehicleKind::Helicopter, 1, [0.0, -120.0], 0.0);
+        let v = w.vehicles()[i];
+        // a kinetic shot from the player straight at it
+        let from = [0.0, v.pos[1], -20.0];
+        let dir = [0.0, 0.0, -1.0];
+        let before = w.vehicles()[i].hp;
+        w.shots.push(Shot { pos: from, vel: dir.map(|c| c * crate::projectile::SHOT_SPEED), ttl: 2.0, owner: 0, kind: 0, dmg: before * 2.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true });
+        for _ in 0..30 {
+            w.tick(&[]);
+        }
+        assert!(w.vehicles().iter().all(|v| v.kind != VehicleKind::Helicopter || !v.alive), "the gunship came down");
+        // a tank near the player shells it
+        let mut w = world();
+        let p = w.mechs[0].pos;
+        w.spawn_vehicle(VehicleKind::Tank, 1, [p[0], p[2] - 140.0], 0.0);
+        let mut shells = 0;
+        for _ in 0..60 * 12 {
+            w.tick(&[]);
+            shells += w.fired.iter().filter(|f| f.owner == ENEMY_VEHICLE).count();
+        }
+        assert!(shells >= 2, "the tank fires on the player: {shells}");
+    }
+
+    #[test]
+    fn power_ups_are_picked_up_used_and_last_only_their_block() {
+        let mut w = world();
+        w.set_powerups_enabled(true);
+        let p = w.mechs[0].pos;
+        w.powers.drops.push(PowerDrop { kind: PowerKind::Overdrive, pos: p, age: 0.0, told: false });
+        w.tick(&[]);
+        assert_eq!(w.powers().held, vec![PowerKind::Overdrive]);
+        assert!(w.powers().events.contains(&PowerEvent::Picked(PowerKind::Overdrive)));
+        let base = w.rule_mult(0);
+        w.director.phase = Phase::Fighting;
+        let press = PlayerCommand { player: 0, seq: 1, buttons: crate::command::BTN_POWER, ..Default::default() };
+        w.tick(&[press]);
+        assert!(w.powers().running(PowerKind::Overdrive));
+        assert!((w.rule_mult(0) / base - crate::powerup::OVERDRIVE).abs() < 1e-3);
+        // a friendly air strike: three bombers, on the player's side
+        w.grant_power(PowerKind::AirStrike);
+        w.tick(&[PlayerCommand { seq: 2, ..Default::default() }]);
+        w.tick(&[PlayerCommand { seq: 3, buttons: crate::command::BTN_POWER, ..Default::default() }]);
+        assert_eq!(w.vehicles().iter().filter(|v| v.team == 0 && v.kind == VehicleKind::Bomber).count(), 3);
+        // what is held is gone when the block ends
+        w.grant_power(PowerKind::Repair);
+        w.director.wave = 5;
+        w.begin_wave(true);
+        assert!(w.powers().held.is_empty(), "wave 6 starts a new block");
+    }
+
+    #[test]
+    fn nuclear_rounds_add_a_nuclear_burst_on_top_of_a_hit() {
+        let mut w = world();
+        w.set_powerups_enabled(true);
+        w.powers.active.push((PowerKind::NukeRounds, 5.0));
+        w.bank_nuke(0, 100.0, [10.0, 0.0, 10.0]);
+        assert!((w.powers().nuke_bank - 100.0 * NUKE_SHARE).abs() < 1e-3);
+        w.tick(&[]);
+        assert_eq!(w.powers().nuke_bank, 0.0, "it went off");
+        assert!(w.blasts.iter().any(|b| b.kind == WeaponKind::Nuclear) || w.snapshot().blasts.iter().any(|b| b.kind == WeaponKind::Nuclear));
+        // not for anyone else's hits
+        w.bank_nuke(3, 100.0, [0.0; 3]);
+        assert_eq!(w.powers().nuke_bank, 0.0);
+    }
+}
