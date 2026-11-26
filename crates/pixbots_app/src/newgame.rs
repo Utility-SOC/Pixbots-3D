@@ -22,7 +22,7 @@ pub const MAKERS: [Maker; 8] = [
     Maker { id: "keeneye", name: "KEENEYE SENSING", line: "RADAR DOMES AND DRONES: A BOT THAT SEES FOR EVERYONE.", tile: "Drone Bay" },
     Maker { id: "prime", name: "PRIME CIRCUITS", line: "YELLOW, PRACTICAL AND EFFICIENT: BANK THE ENERGY, SPEND IT ALL AT ONCE.", tile: "Accumulator" },
     Maker { id: "gridwork", name: "GRIDWORK DISTRIBUTION", line: "GLOWING AMBER CONDUITS: A LOT OF POWER AND A LOT OF STYLE.", tile: "Microcore" },
-    Maker { id: "heartwood", name: "HEARTWOOD BIOLOGICS", line: "BARK PLATE AND LEAF CREST. IT HEALS AS IT GOES.", tile: "Heal Beacon" },
+    Maker { id: "heartwood", name: "HEARTWOOD BIOLOGICS", line: "BARK PLATE AND LEAF CREST. IT HEALS AS IT GOES.", tile: "Heartwood Beacon" },
 ];
 
 /// The two starting builds. Both are the same chassis; they differ in the arms.
@@ -254,7 +254,7 @@ mod tests {
     fn every_maker_has_a_signature_tile_the_game_knows_and_the_builds_are_real() {
         for m in &MAKERS {
             // a tile the game has: one that drops, or one of the function tiles the garage builds that loot does not drop
-            let known = pixbots_sim::loot::TILE_TYPES.contains(&m.tile) || ["Cloak Generator", "Heal Beacon", "Jammer Module"].contains(&m.tile);
+            let known = pixbots_sim::loot::TILE_TYPES.contains(&m.tile) || ["Cloak Generator", "Heal Beacon", "Heartwood Beacon", "Jammer Module"].contains(&m.tile);
             assert!(known, "{} starts with {}, which is not a tile", m.name, m.tile);
             assert!(pixbots_build::kit::by_id(m.id).is_some(), "{} has a body kit", m.id);
         }
