@@ -117,6 +117,8 @@ pub struct Damage {
     pub destroyed: Option<(u8, Cell)>,
     /// Cubes that lost their connection to the core because of it and fell away.
     pub detached: Vec<(u8, Cell)>,
+    /// Hit points the hit actually took (never more than the cube had): for the damage numbers.
+    pub dealt: f32,
 }
 
 const NEIGHBOURS: [Cell; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -413,6 +415,7 @@ impl Body {
         let dealt = amount.min(c.hp);
         c.hp -= dealt;
         self.hp_left -= dealt;
+        out.dealt = dealt;
         if c.hp > 0.0 {
             return out;
         }

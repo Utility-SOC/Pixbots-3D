@@ -1,0 +1,309 @@
+//! Game feel on the client (the research report `reports/AAA polish for mech arena.md`, top items, 2026-11-26): the reactions that make a hit
+//! land. Everything here is cosmetic and client-side: it reads the sim's events (hits, damage dealt, blasts, deaths) and never touches the sim,
+//! so replays and the state hash are unchanged. Hit-stop pauses the client's ticking for a few frames; the sim itself only runs later.
+//!
+//! | cue | numbers (report) |
+//! |---|---|
+//! | hit flash on the bot that was hit | white, 1 to 0 over 80 ms; held two frames on a kill |
+//! | camera shake | trauma 0..1, shake = trauma squared, 3 degrees yaw, pitch and roll at most, 15-25 Hz, decays 1.5 a second |
+//! | hit-stop | 4 frames for a kill, 6 for a big part break, 14 for a boss; the longest wins, never the sum |
+//! | scorch marks | where blasts went off, kept for the wave (64 at most) |
+//! | damage numbers | each bot's damage gathered over 0.5 s, popping 1.2 to 1.0 in 80 ms, rising, gone after a second |
+//! | damage taken | an arc at the screen's edge toward the hit for a second, a red edge for 200 ms, a slow pulse below a quarter of the body |
+
+use pixbots_sim::Snapshot;
+
+pub const FLASH_SECONDS: f32 = 0.08;
+pub const TRAUMA_DECAY: f32 = 1.5;
+/// The most the shake turns the camera (radians) at full trauma, each way.
+pub const SHAKE_MAX: f32 = 3.0 * std::f32::consts::PI / 180.0;
+pub const HITSTOP_KILL: u32 = 4;
+pub const HITSTOP_BREAK: u32 = 6;
+pub const HITSTOP_BOSS: u32 = 14;
+/// Ticks after one hit-stop before an ordinary kill may start another (so a swarm does not stutter).
+const HITSTOP_GAP: u32 = 24;
+pub const MAX_SCORCHES: usize = 64;
+pub const NUMBER_WINDOW: f32 = 0.5;
+pub const NUMBER_LIFE: f32 = 1.0;
+pub const HURT_LIFE: f32 = 1.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scorch {
+    pub x: f32,
+    pub z: f32,
+    pub r: f32,
+    pub nuke: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DamageNumber {
+    pub mech: u8,
+    pub pos: [f32; 3],
+    pub amount: f32,
+    /// Seconds since it opened; it gathers more damage while younger than `NUMBER_WINDOW`.
+    pub age: f32,
+    /// The hit that finished the bot (drawn bigger, gold).
+    pub kill: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Feel {
+    /// Per bot: the flash (1 at a hit, falling to 0) and frames it is held full.
+    flash: Vec<(f32, u8)>,
+    pub trauma: f32,
+    pub hitstop: u32,
+    since_stop: u32,
+    pub scorches: Vec<Scorch>,
+    pub numbers: Vec<DamageNumber>,
+    /// Where the player was hit from: (world bearing from the player, seconds since).
+    pub hurt: Vec<(f32, f32)>,
+    /// The red edge when hurt, 1 to 0.
+    pub hurt_flash: f32,
+    /// The player's body left (0..1), for the low-health pulse.
+    pub integrity: f32,
+    wave: u32,
+    dead: Vec<bool>,
+    /// The shake slider (0 off to 1) and the damage numbers switch.
+    pub shake_scale: f32,
+    pub numbers_on: bool,
+    /// Seconds of play, for the shake's noise.
+    pub time: f32,
+}
+
+impl Default for Feel {
+    fn default() -> Self {
+        Feel { flash: Vec::new(), trauma: 0.0, hitstop: 0, since_stop: HITSTOP_GAP, scorches: Vec::new(), numbers: Vec::new(), hurt: Vec::new(), hurt_flash: 0.0, integrity: 1.0, wave: 0, dead: Vec::new(), shake_scale: 1.0, numbers_on: true, time: 0.0 }
+    }
+}
+
+impl Feel {
+    /// The shake slider (0..1) and whether damage numbers show.
+    pub fn with(shake_scale: f32, numbers_on: bool) -> Feel {
+        Feel { shake_scale, numbers_on, ..Default::default() }
+    }
+
+    /// The flash of bot `i` now (0..1).
+    pub fn flash_of(&self, i: usize) -> f32 {
+        self.flash.get(i).map_or(0.0, |f| if f.1 > 0 { 1.0 } else { f.0 })
+    }
+
+    fn add_trauma(&mut self, t: f32) {
+        self.trauma = (self.trauma + t).min(1.0);
+    }
+
+    /// One sim tick's events.
+    pub fn ingest(&mut self, snap: &Snapshot, boss_ids: &[bool]) {
+        let n = snap.mechs.len();
+        if self.flash.len() != n {
+            self.flash.resize(n, (0.0, 0));
+            self.dead.resize(n, false);
+        }
+        if snap.game.wave != self.wave {
+            // a new wave: the table is swept
+            self.wave = snap.game.wave;
+            self.scorches.clear();
+            self.numbers.clear();
+            for d in self.dead.iter_mut() {
+                *d = false;
+            }
+        }
+        self.since_stop = self.since_stop.saturating_add(1);
+        let me = snap.mechs.first().map(|m| m.pos).unwrap_or([0.0; 3]);
+        self.integrity = snap.mechs.first().map_or(1.0, |m| m.integrity);
+        let mut hurt_now = 0.0f32;
+        for h in &snap.hits {
+            let i = h.mech as usize;
+            if let Some(f) = self.flash.get_mut(i) {
+                f.0 = 1.0;
+            }
+            if i == 0 {
+                hurt_now = (hurt_now + 0.12).min(0.3);
+                self.hurt_flash = 1.0;
+                let bearing = (h.pos[0] - me[0]).atan2(h.pos[2] - me[2]);
+                if self.hurt.iter().all(|(b, a)| *a > 0.15 || (b - bearing).abs() > 0.4) {
+                    self.hurt.push((bearing, 0.0));
+                }
+            }
+        }
+        self.add_trauma(hurt_now);
+        // damage numbers: each bot's damage gathers into one number for half a second
+        if self.numbers_on {
+            for (m, amount, pos) in &snap.dealt {
+                if *m == 0 {
+                    continue;
+                }
+                match self.numbers.iter_mut().find(|d| d.mech == *m && d.age < NUMBER_WINDOW) {
+                    Some(d) => {
+                        d.amount += amount;
+                        d.pos = *pos;
+                    }
+                    None => self.numbers.push(DamageNumber { mech: *m, pos: *pos, amount: *amount, age: 0.0, kill: false }),
+                }
+            }
+        }
+        // deaths: a held flash, the kill on the number, and hit-stop
+        let mut stop = 0;
+        for (i, m) in snap.mechs.iter().enumerate().skip(1) {
+            if m.dead && !self.dead[i] {
+                self.dead[i] = true;
+                if let Some(f) = self.flash.get_mut(i) {
+                    *f = (1.0, 2);
+                }
+                if let Some(d) = self.numbers.iter_mut().rev().find(|d| d.mech as usize == i) {
+                    d.kill = true;
+                }
+                let boss = boss_ids.get(i).copied().unwrap_or(false);
+                if boss {
+                    stop = stop.max(HITSTOP_BOSS);
+                    self.add_trauma(0.6);
+                } else if m.kind != pixbots_sim::terrain::SWARM_KIND && self.since_stop >= HITSTOP_GAP {
+                    stop = stop.max(HITSTOP_KILL);
+                }
+            } else if !m.dead && self.dead[i] {
+                self.dead[i] = false; // a new bot in the slot
+            }
+        }
+        // a big piece falling off an enemy
+        let mut broke = vec![0u32; n];
+        for d in &snap.detached {
+            if let Some(b) = broke.get_mut(d.mech as usize) {
+                *b += 1;
+            }
+        }
+        if broke.iter().skip(1).any(|b| *b >= 6) && self.since_stop >= HITSTOP_GAP {
+            stop = stop.max(HITSTOP_BREAK);
+        }
+        if stop > 0 {
+            self.hitstop = self.hitstop.max(stop);
+            self.since_stop = 0;
+        }
+        // blasts: the camera feels the near ones, and each leaves a scorch
+        for b in &snap.blasts {
+            let nuke = b.kind == pixbots_sim::WeaponKind::Nuclear;
+            let d = ((b.pos[0] - me[0]).powi(2) + (b.pos[2] - me[2]).powi(2)).sqrt();
+            let reach = b.radius * 3.0;
+            if d < reach {
+                let k = if nuke { 0.8 } else { 0.4 };
+                self.add_trauma(k * b.radius / (b.radius + d) * (1.0 - d / reach));
+            }
+            if b.pos[1] < 30.0 {
+                self.scorches.push(Scorch { x: b.pos[0], z: b.pos[2], r: b.radius * if nuke { 0.35 } else { 0.55 }, nuke });
+                if self.scorches.len() > MAX_SCORCHES {
+                    self.scorches.remove(0);
+                }
+            }
+        }
+    }
+
+    /// Time passes (a frame of `dt` seconds).
+    pub fn frame(&mut self, dt: f32) {
+        self.time += dt;
+        for f in self.flash.iter_mut() {
+            if f.1 > 0 {
+                f.1 -= 1;
+            } else {
+                f.0 = (f.0 - dt / FLASH_SECONDS).max(0.0);
+            }
+        }
+        self.trauma = (self.trauma - TRAUMA_DECAY * dt).max(0.0);
+        self.hurt_flash = (self.hurt_flash - dt / 0.2).max(0.0);
+        for h in self.hurt.iter_mut() {
+            h.1 += dt;
+        }
+        self.hurt.retain(|h| h.1 < HURT_LIFE);
+        for d in self.numbers.iter_mut() {
+            d.age += dt;
+        }
+        self.numbers.retain(|d| d.age < NUMBER_LIFE);
+    }
+
+    /// The camera's shake now: (yaw, pitch, roll) in radians. Smooth noise at 15-25 Hz, scaled by trauma squared and the slider.
+    pub fn shake(&self) -> (f32, f32, f32) {
+        let s = self.trauma * self.trauma * self.shake_scale * SHAKE_MAX;
+        if s <= 0.0 {
+            return (0.0, 0.0, 0.0);
+        }
+        let t = self.time * std::f32::consts::TAU;
+        let n = |a: f32, b: f32, p: f32| 0.6 * (t * a + p).sin() + 0.4 * (t * b + p * 1.7).sin();
+        (s * n(17.0, 23.0, 0.3), s * n(19.0, 15.0, 1.9), s * n(21.0, 16.0, 4.1))
+    }
+
+    /// A damage number's look now: (rise in metres, scale, alpha).
+    pub fn number_look(d: &DamageNumber) -> (f32, f32, f32) {
+        let pop = if d.age < 0.08 { 1.2 - 0.2 * d.age / 0.08 } else { 1.0 };
+        let rise = 8.0 * (d.age / NUMBER_LIFE).min(1.0);
+        let alpha = if d.age > NUMBER_LIFE * 0.6 { 1.0 - (d.age - NUMBER_LIFE * 0.6) / (NUMBER_LIFE * 0.4) } else { 1.0 };
+        (rise, pop * if d.kill { 1.5 } else { 1.0 }, alpha.clamp(0.0, 1.0))
+    }
+
+    /// The low-health pulse (0..1, at 1 Hz below a quarter of the body).
+    pub fn low_pulse(&self) -> f32 {
+        if self.integrity < 0.25 && self.integrity > 0.0 {
+            0.5 + 0.5 * (self.time * std::f32::consts::TAU).sin()
+        } else {
+            0.0
+        }
+    }
+}
+
+/// A short number: 1234 is "1234", 12345 is "12.3K", 1234567 is "1.2M".
+pub fn short(n: f32) -> String {
+    let n = n.max(0.0);
+    if n >= 1.0e6 {
+        format!("{:.1}M", n / 1.0e6)
+    } else if n >= 1.0e4 {
+        format!("{:.1}K", n / 1.0e3)
+    } else {
+        format!("{:.0}", n.max(1.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shake_follows_trauma_squared_and_decays() {
+        let mut f = Feel::default();
+        assert_eq!(f.shake(), (0.0, 0.0, 0.0));
+        f.trauma = 1.0;
+        let mut biggest: f32 = 0.0;
+        for k in 0..200 {
+            f.time = k as f32 / 600.0;
+            let (y, p, r) = f.shake();
+            biggest = biggest.max(y.abs()).max(p.abs()).max(r.abs());
+        }
+        assert!(biggest <= SHAKE_MAX * 1.001 && biggest > SHAKE_MAX * 0.5, "{biggest}");
+        f.trauma = 0.5;
+        f.time = 0.01;
+        let half = f.shake();
+        f.trauma = 1.0;
+        let full = f.shake();
+        assert!((half.0 * 4.0 - full.0).abs() < 1e-5, "squared");
+        f.frame(1.0);
+        assert!((f.trauma - (1.0 - TRAUMA_DECAY).max(0.0)).abs() < 1e-5);
+        f.shake_scale = 0.0;
+        f.trauma = 1.0;
+        assert_eq!(f.shake(), (0.0, 0.0, 0.0), "the slider turns it off");
+    }
+
+    #[test]
+    fn short_numbers_read_at_a_glance() {
+        assert_eq!(short(37.4), "37");
+        assert_eq!(short(12_345.0), "12.3K");
+        assert_eq!(short(2_500_000.0), "2.5M");
+    }
+
+    #[test]
+    fn a_number_pops_rises_and_fades_and_a_kill_is_bigger() {
+        let mut d = DamageNumber { mech: 1, pos: [0.0; 3], amount: 10.0, age: 0.0, kill: false };
+        let (_, s0, a0) = Feel::number_look(&d);
+        d.age = 0.5;
+        let (r1, s1, _) = Feel::number_look(&d);
+        d.age = 0.99;
+        let (_, _, a2) = Feel::number_look(&d);
+        assert!(s0 > s1 && a0 == 1.0 && a2 < 0.1 && r1 > 0.0);
+        d.kill = true;
+        assert!(Feel::number_look(&d).1 > s1);
+    }
+}
