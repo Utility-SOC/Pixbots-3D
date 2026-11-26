@@ -44,7 +44,10 @@ pub enum Outcome {
 }
 
 /// The feel switches (P3.7: every one has an off switch in Settings).
-pub const FEEL_NAMES: [&str; 2] = ["HIT MARKER", "KILL CONFIRM SOUND"];
+/// The feel switches (settings): the first two from P3.7, the last three from the research report's polish pass (2026-11-26), so a slow machine
+/// or a player who dislikes them can turn the shake, the numbers or the post-processing off.
+pub const FEEL: usize = 5;
+pub const FEEL_NAMES: [&str; FEEL] = ["HIT MARKER", "KILL CONFIRM SOUND", "SCREEN SHAKE", "DAMAGE NUMBERS", "BLOOM AND TILT-SHIFT"];
 
 /// A volume slider's step (a tenth of full).
 pub const VOLUME_STEP: f32 = 0.1;
@@ -60,7 +63,7 @@ pub struct Menu {
     /// Master, music and effects volume, 0 to 1 (the game sets it when it opens the menu and reads it back on `Outcome::VolumesChanged`).
     pub volumes: [f32; 3],
     /// The feel switches, on by default.
-    pub feel: [bool; 2],
+    pub feel: [bool; FEEL],
     /// Opened from the main menu on its Settings page: Esc there closes it instead of stepping back to the pause page.
     pub from_title: bool,
     /// The saved runs for the Load page: (slot name, label), newest first (the game fills it when it opens the menu).
@@ -146,7 +149,7 @@ pub fn rebindable() -> Vec<Action> {
 
 impl Menu {
     pub fn new() -> Menu {
-        Menu { page: Page::Pause, sel: 0, rebinding: None, note: String::new(), volumes: [1.0; 3], feel: [true; 2], from_title: false, saves: Vec::new(), deleted: None }
+        Menu { page: Page::Pause, sel: 0, rebinding: None, note: String::new(), volumes: [1.0; 3], feel: [true; FEEL], from_title: false, saves: Vec::new(), deleted: None }
     }
 
     /// The saved runs on their own, for the main menu's LOAD (Esc and BACK close it).
@@ -162,7 +165,7 @@ impl Menu {
     fn rows(&self) -> usize {
         match self.page {
             Page::Pause => 6,
-            Page::Settings => 7, // sensitivity, three volumes, two feel switches, back
+            Page::Settings => 4 + FEEL + 1, // sensitivity, three volumes, the feel switches, back
             Page::Keys => rebindable().len() + 2, // + reset, back
             Page::Load => self.saves.len() + 1, // + back
         }
@@ -199,7 +202,7 @@ impl Menu {
                 for (i, n) in FEEL_NAMES.iter().enumerate() {
                     v.rows.push((n.to_string(), if self.feel[i] { "ON" } else { "OFF" }.into(), self.sel == 4 + i));
                 }
-                v.rows.push(("BACK".into(), String::new(), self.sel == 6));
+                v.rows.push(("BACK".into(), String::new(), self.sel == 4 + FEEL));
                 v.hint = "LEFT RIGHT CHANGE   ESC BACK".into();
             }
             Page::Keys => {
@@ -266,7 +269,7 @@ impl Menu {
                 *v = v.clamp(0.0, 1.0);
                 return Outcome::VolumesChanged;
             }
-            ArrowLeft | ArrowRight if self.page == Page::Settings && (4..=5).contains(&self.sel) => {
+            ArrowLeft | ArrowRight if self.page == Page::Settings && (4..4 + FEEL).contains(&self.sel) => {
                 self.feel[self.sel - 4] = !self.feel[self.sel - 4];
                 return Outcome::FeelChanged;
             }
@@ -292,11 +295,11 @@ impl Menu {
                 (Page::Pause, 3) => self.go(Page::Settings),
                 (Page::Pause, 4) => self.go(Page::Keys),
                 (Page::Pause, _) => return Outcome::Quit,
-                (Page::Settings, i @ 4..=5) => {
+                (Page::Settings, i) if (4..4 + FEEL).contains(&i) => {
                     self.feel[i - 4] = !self.feel[i - 4];
                     return Outcome::FeelChanged;
                 }
-                (Page::Settings, 6) => self.go(Page::Pause),
+                (Page::Settings, i) if i == 4 + FEEL => self.go(Page::Pause),
                 (Page::Settings, _) => {}
                 (Page::Keys, i) => {
                     let acts = rebindable();
@@ -393,15 +396,17 @@ mod tests {
         assert_eq!(m.volumes[2], 1.0);
         let v = m.view(&b, s);
         assert!(v.rows.iter().any(|r| r.0 == "MASTER VOLUME" && r.1 == "0%"));
-        assert_eq!(v.rows.len(), 7);
+        assert_eq!(v.rows.len(), 4 + FEEL + 1);
         assert!((s - 1.5).abs() < 1e-5, "the sensitivity is untouched");
         // the feel switches toggle with Left, Right or Enter
         press(&mut m, &mut b, &mut s, &[ArrowDown]); // the effects slider, then the first feel switch
         assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowRight]), Outcome::FeelChanged);
-        assert_eq!(m.feel, [false, true]);
+        assert_eq!(m.feel, [false, true, true, true, true]);
         assert_eq!(press(&mut m, &mut b, &mut s, &[Enter]), Outcome::FeelChanged);
-        assert_eq!(m.feel, [true, true]);
-        press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowDown, Enter]);
+        assert_eq!(m.feel, [true; FEEL]);
+        let mut keys = vec![ArrowDown; FEEL];
+        keys.push(Enter);
+        press(&mut m, &mut b, &mut s, &keys);
         assert_eq!(m.page, Page::Pause, "BACK is the last row");
     }
 
