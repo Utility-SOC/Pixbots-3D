@@ -60,7 +60,7 @@ pub fn heat_for(build: &pixbots_build::Build) -> Option<pixbots_sim::HeatSpec> {
         return None;
     }
     let index = |slot: pixbots_build::BodySlot| build.parts.iter().position(|p| p.slot == slot).unwrap_or(0) as u8;
-    Some(pixbots_sim::HeatSpec { part_of_mount: specs.iter().map(|(_, s)| index(*s)).collect(), budgets: build.parts.iter().map(pixbots_build::shots::heat_budget).collect(), k: pixbots_build::shots::HEAT_K })
+    Some(pixbots_sim::HeatSpec { part_of_mount: specs.iter().map(|(_, s)| index(*s)).collect(), budgets: build.parts.iter().map(pixbots_build::shots::heat_budget).collect(), k: pixbots_build::shots::shot_tuning().heat_k })
 }
 
 /// The reference power a starter bot makes (damage per second of its mounts, body health): the 1.0 enemy power scaling is measured against.
