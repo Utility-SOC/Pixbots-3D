@@ -265,6 +265,94 @@ fn cuboid_faces(out: &mut Vec<Vertex>, c: [f32; 3], size: [f32; 3], color: [f32;
     }
 }
 
+/// Corner light by how many of the three cells round it are filled (0fps' voxel ambient occlusion: both sides filled is as dark as all three):
+/// the painted-miniature wash in the creases (the research report, item 24).
+pub const AO_LEVELS: [f32; 4] = [0.45, 0.65, 0.82, 1.0];
+/// How much lighter a convex edge's strip is, and its width as a share of the face (the report, item 25: drybrushed edges).
+const EDGE_LIFT: f32 = 1.22;
+const EDGE_WIDTH: f32 = 0.08;
+
+/// A bot's cube, face by face like `cuboid_faces`, with each corner darkened by the cells round it (ambient occlusion, the quad split along the
+/// lighter diagonal so the shading never creases) and a lighter strip along every convex edge.
+fn cuboid_faces_ao(out: &mut Vec<Vertex>, c: [f32; 3], size: [f32; 3], color: [f32; 3], draw: [bool; 6], cell: Cell, occupied: &std::collections::HashSet<Cell>) {
+    let h = [size[0] * 0.5, size[1] * 0.5, size[2] * 0.5];
+    let corner = |sx: f32, sy: f32, sz: f32| [c[0] + sx * h[0], c[1] + sy * h[1], c[2] + sz * h[2]];
+    let faces: [([f32; 3], [[f32; 3]; 4]); 6] = [
+        ([0., 0., 1.], [corner(-1., -1., 1.), corner(1., -1., 1.), corner(1., 1., 1.), corner(-1., 1., 1.)]),
+        ([0., 0., -1.], [corner(1., -1., -1.), corner(-1., -1., -1.), corner(-1., 1., -1.), corner(1., 1., -1.)]),
+        ([1., 0., 0.], [corner(1., -1., 1.), corner(1., -1., -1.), corner(1., 1., -1.), corner(1., 1., 1.)]),
+        ([-1., 0., 0.], [corner(-1., -1., -1.), corner(-1., -1., 1.), corner(-1., 1., 1.), corner(-1., 1., -1.)]),
+        ([0., 1., 0.], [corner(-1., 1., 1.), corner(1., 1., 1.), corner(1., 1., -1.), corner(-1., 1., -1.)]),
+        ([0., -1., 0.], [corner(-1., -1., -1.), corner(1., -1., -1.), corner(1., -1., 1.), corner(-1., -1., 1.)]),
+    ];
+    let occ = |d: [i32; 3]| occupied.contains(&[cell[0] + d[0], cell[1] + d[1], cell[2] + d[2]]);
+    let sgn = |v: f32| if v > 0.0 { 1 } else { -1 };
+    for (i, (n, q)) in faces.iter().enumerate() {
+        if !draw[i] {
+            continue;
+        }
+        let shade = if i == 4 { 1.0 } else if i == 5 { 0.6 } else { 0.8 };
+        let ni = [n[0] as i32, n[1] as i32, n[2] as i32];
+        let axis = (0..3).find(|a| ni[*a] != 0).unwrap_or(0);
+        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+        // each corner's light from the three cells beside it in the layer the face looks into
+        let ao: Vec<usize> = q
+            .iter()
+            .map(|p| {
+                let (su, sv) = (sgn(p[u] - c[u]), sgn(p[v] - c[v]));
+                let mut d1 = ni;
+                d1[u] += su;
+                let mut d2 = ni;
+                d2[v] += sv;
+                let mut dc = ni;
+                dc[u] += su;
+                dc[v] += sv;
+                let (s1, s2, cc) = (occ(d1) as usize, occ(d2) as usize, occ(dc) as usize);
+                if s1 == 1 && s2 == 1 {
+                    0
+                } else {
+                    3 - (s1 + s2 + cc)
+                }
+            })
+            .collect();
+        let col = |k: usize, lift: f32| {
+            let l = shade * AO_LEVELS[ao[k]] * lift;
+            [color[0] * l, color[1] * l, color[2] * l]
+        };
+        let vtx = |p: [f32; 3], col: [f32; 3]| Vertex { pos: p, normal: *n, color: col };
+        // split the quad along the lighter diagonal (0fps' flip), so the shading runs smoothly across it
+        let (a, b, cc, d) = if ao[0] + ao[2] >= ao[1] + ao[3] { (0, 1, 2, 3) } else { (1, 2, 3, 0) };
+        out.extend_from_slice(&[vtx(q[a], col(a, 1.0)), vtx(q[b], col(b, 1.0)), vtx(q[cc], col(cc, 1.0))]);
+        out.extend_from_slice(&[vtx(q[a], col(a, 1.0)), vtx(q[cc], col(cc, 1.0)), vtx(q[d], col(d, 1.0))]);
+        // convex edges: a thin, lighter strip just proud of the face along each edge with open air past it
+        let lift = [n[0] * 0.012, n[1] * 0.012, n[2] * 0.012];
+        let centre = [(q[0][0] + q[2][0]) * 0.5, (q[0][1] + q[2][1]) * 0.5, (q[0][2] + q[2][2]) * 0.5];
+        for k in 0..4 {
+            let (p0, p1) = (q[k], q[(k + 1) % 4]);
+            let mid = [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5];
+            let t_axis = if (mid[u] - centre[u]).abs() > (mid[v] - centre[v]).abs() { u } else { v };
+            let mut t = [0i32; 3];
+            t[t_axis] = sgn(mid[t_axis] - centre[t_axis]);
+            let mut tn = t;
+            for a in 0..3 {
+                tn[a] += ni[a];
+            }
+            if occ(t) || occ(tn) {
+                continue; // the surface carries on, or folds inward: not an outer edge
+            }
+            let inward = |p: [f32; 3]| {
+                let mut r = add(p, lift);
+                r[t_axis] -= (p[t_axis] - centre[t_axis]).signum() * size[t_axis] * EDGE_WIDTH;
+                r
+            };
+            let (o0, o1, i0, i1) = (add(p0, lift), add(p1, lift), inward(p0), inward(p1));
+            let (c0, c1) = (col(k, EDGE_LIFT), col((k + 1) % 4, EDGE_LIFT));
+            out.extend_from_slice(&[vtx(o0, c0), vtx(o1, c1), vtx(i1, c1)]);
+            out.extend_from_slice(&[vtx(o0, c0), vtx(i1, c1), vtx(i0, c0)]);
+        }
+    }
+}
+
 type Cell = [i32; 3];
 
 /// A part's cubes in its own frame (centre cube at the origin, limbs turned vertical with the attachment end on top).
@@ -969,7 +1057,7 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
             }
             match part.tiles.iter().find(|t| t.coord == *h) {
                 Some(t) => {
-                    cuboid_faces(&mut verts, p, [inset, inset, inset], category_color(t), exposed(*c));
+                    cuboid_faces_ao(&mut verts, p, [inset, inset, inset], category_color(t), exposed(*c), *c, &occupied);
                     module_details(&mut verts, p, *c, t, &occupied);
                     if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") {
                         cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.1], [0.9, 0.9, HEX_FLAT * 1.2], [0.55, 0.14, 0.12]);
@@ -987,7 +1075,7 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                         style.palette.primary
                     };
                     let ex = exposed(*c);
-                    cuboid_faces(&mut verts, p, [inset, inset, inset], base, ex);
+                    cuboid_faces_ao(&mut verts, p, [inset, inset, inset], base, ex, *c, &occupied);
                     match style.look {
                         crate::chassis::Look::Plain => greeble(&mut verts, p, *c, &occupied),
                         crate::chassis::Look::PinHoles => pin_holes(&mut verts, p, *c, &occupied, base),
@@ -1206,6 +1294,31 @@ pub fn build_meshes(build: &Build, chassis: &Chassis, mode: MeshMode) -> Vec<Par
 /// Fold-mode meshes with some cubes destroyed (cells in the sim's lattice: y up from the lowest cube).
 pub fn build_meshes_masked(build: &Build, chassis: &Chassis, dead: &std::collections::HashSet<[i32; 3]>) -> Vec<PartMesh> {
     build_fold(build, &chassis.style, dead)
+}
+
+#[cfg(test)]
+mod ao_tests {
+    use super::*;
+
+    #[test]
+    fn a_crease_darkens_the_corners_beside_it_and_open_edges_get_a_lighter_strip() {
+        let cell = [0, 0, 0];
+        let lonely: std::collections::HashSet<Cell> = [cell].into_iter().collect();
+        let mut alone = Vec::new();
+        cuboid_faces_ao(&mut alone, [0.0; 3], [2.0; 3], [0.5; 3], [false, false, false, false, true, false], cell, &lonely);
+        // a lone cube's top: every corner fully lit, and a strip on all four open edges (6 + 4 * 6 vertices)
+        assert_eq!(alone.len(), 30);
+        assert!(alone[..6].iter().all(|v| (v.color[0] - 0.5).abs() < 1e-5));
+        assert!(alone[6..].iter().all(|v| v.color[0] > 0.55), "the edge strips are lighter");
+        // a cube rising beside it, one up and one across: the top face's corners on that side darken, and that edge is no longer open
+        let creased: std::collections::HashSet<Cell> = [cell, [1, 1, 0]].into_iter().collect();
+        let mut c = Vec::new();
+        cuboid_faces_ao(&mut c, [0.0; 3], [2.0; 3], [0.5; 3], [false, false, false, false, true, false], cell, &creased);
+        let near: Vec<f32> = c[..6].iter().filter(|v| v.pos[0] > 0.0).map(|v| v.color[0]).collect();
+        let far: Vec<f32> = c[..6].iter().filter(|v| v.pos[0] < 0.0).map(|v| v.color[0]).collect();
+        assert!(near.iter().all(|x| *x < 0.5 * 0.9) && far.iter().all(|x| (x - 0.5).abs() < 1e-5), "near {near:?} far {far:?}");
+        assert_eq!(c.len(), 6 + 3 * 6, "three open edges left");
+    }
 }
 
 #[cfg(test)]
