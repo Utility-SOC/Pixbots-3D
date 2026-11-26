@@ -33,6 +33,7 @@ target/release/pixbots --validate-mods                   # the game's own check 
 | `kit_tiers.json` | tier names, the champion gold, each maker's accent colour and kitted-arm element |
 | `waves.json` | how many enemies a wave has (breakpoints) and the floor |
 | `cameras.json` | the named cutscene camera shots |
+| `tiles.json` | reactor power per rarity, the rarity and level multipliers, amplifier, catalyst and infuser numbers |
 | `weapons.json` | lightning, seeking, charge, vortex numbers |
 | `shots.json` | damage per energy, shot cap, intervals, nuke threshold, banked bonus, heat constant |
 
@@ -42,4 +43,4 @@ With no mod, each table's built-in default is exactly the number the game always
 A mod is a folder `mods/<name>/` (next to the game's `config/`, or in the player's data folder under `mods/`) with a `mod.json` (`{"name": "...", "version": "1"}`) and files laid out like `config/`. A file in a mod **replaces the file of the same path** in `config/`; the last mod in the load order wins (`mods/order.txt`, one folder name a line, otherwise alphabetical). A mod that does not parse is skipped with a message, so a broken mod cannot crash the game. `docs/mod_example/` is a small one.
 
 ## Not yet data
-Tile numbers (`flow.rs`), loot tables, difficulty tiers, house rules, paint pots and liveries, the body kits' geometry (code), the cast's built-in figures (code: new characters use figures), tournament schedule and brands, and the story's beat table beyond what `beats.json` holds. Moving them is the same job as the tables above: a struct with today's values as the default and a file that overrides it.
+The other tile effects (shields, drones, cloak and the rest are small functions in their own files), loot tables, difficulty tiers, house rules, paint pots and liveries, the body kits' geometry (code), the cast's built-in figures (code: new characters use figures), tournament schedule and brands, and the story's beat table beyond what `beats.json` holds. Moving them is the same job as the tables above: a struct with today's values as the default and a file that overrides it.

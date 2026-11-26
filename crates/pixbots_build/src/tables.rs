@@ -275,6 +275,38 @@ pub fn check_cameras(text: &str) -> Result<(), String> {
     parse_cameras(&v).map(|_| ())
 }
 
+const EMBEDDED_TILES: &str = include_str!("../../../config/tables/tiles.json");
+
+fn nums<const N: usize>(v: &Value, k: &str) -> Result<[f64; N], String> {
+    let a = v.get(k).and_then(|x| x.as_array()).filter(|a| a.len() == N).ok_or_else(|| format!("\"{k}\" must be {N} numbers"))?;
+    let mut o = [0.0; N];
+    for (i, x) in a.iter().enumerate() {
+        o[i] = x.as_f64().filter(|f| f.is_finite() && *f >= 0.0).ok_or_else(|| format!("\"{k}\" must be {N} numbers of zero or more"))?;
+    }
+    Ok(o)
+}
+
+fn parse_tiles(v: &Value) -> Result<crate::flow::FlowTuning, String> {
+    let one = |k: &str| v.get(k).and_then(|x| x.as_f64()).filter(|f| f.is_finite() && *f >= 0.0).ok_or_else(|| format!("\"{k}\" must be a number of zero or more"));
+    let t = crate::flow::FlowTuning { core_power: nums(v, "core_power")?, microcore_power: nums(v, "microcore_power")?, rarity_multiplier: nums(v, "rarity_multiplier")?, level_step: one("level_step")?, amplifier_base: one("amplifier_base")?, catalyst_base: one("catalyst_base")?, infuser_conversion: nums(v, "infuser_conversion")?, infuser_amount: nums(v, "infuser_amount")? };
+    if t.rarity_multiplier.iter().any(|m| *m <= 0.0) {
+        return Err("rarity_multiplier must be above zero (a zero would silence every tile of that rarity)".into());
+    }
+    Ok(t)
+}
+
+/// The tile numbers (`tiles.json`).
+pub fn tiles() -> crate::flow::FlowTuning {
+    let v = load("tiles", EMBEDDED_TILES, |v| parse_tiles(v).map(|_| ()));
+    parse_tiles(&v).expect("the table parsed once")
+}
+
+/// Check a tile table's text.
+pub fn check_tiles(text: &str) -> Result<(), String> {
+    let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    parse_tiles(&v).map(|_| ())
+}
+
 /// The kit tier table (`kit_tiers.json`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct KitTiers {
@@ -412,5 +444,15 @@ mod tests {
         assert_eq!(camera("nonsense").name, "two");
         assert!(check_cameras(r#"{"shots":[{"name":"a","eye":[0,0,0],"target":[0,0,1],"fov":40}]}"#).unwrap_err().contains("two"));
         assert!(check_cameras(&EMBEDDED_CAMERAS.replace("\"fov\": 44", "\"fov\": 400")).unwrap_err().contains("fov"));
+    }
+
+    #[test]
+    fn the_tile_table_is_the_built_in_numbers_and_bad_ones_are_named() {
+        assert_eq!(parse_tiles(&serde_json::from_str(EMBEDDED_TILES).unwrap()).unwrap(), crate::flow::FlowTuning::default());
+        let mut v: Value = serde_json::from_str(EMBEDDED_TILES).unwrap();
+        v["rarity_multiplier"] = serde_json::json!([1, 1, 0, 1, 1]);
+        assert!(check_tiles(&v.to_string()).unwrap_err().contains("above zero"));
+        v["core_power"] = serde_json::json!([1, 2]);
+        assert!(check_tiles(&v.to_string()).unwrap_err().contains("core_power"));
     }
 }
