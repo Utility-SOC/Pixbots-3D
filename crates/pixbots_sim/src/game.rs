@@ -217,8 +217,46 @@ impl Difficulty {
     }
 }
 
+/// A wave-size table as breakpoints `(wave, count)`: linear between them, rounded, held after the last (P4.11: `config/tables/waves.json`). The game's own curve is
+/// `[(1, 1), (5, 1), (6, 2), (10, 2), (11, 3), (20, 10)]` and its floor `[(1, 1), (5, 1), (6, 2), (10, 2), (11, 3)]`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WaveTables {
+    pub curve: Vec<(u32, f32)>,
+    pub floor: Vec<(u32, f32)>,
+}
+
+/// A breakpoint table at `wave`.
+pub fn eval_breakpoints(points: &[(u32, f32)], wave: u32) -> f32 {
+    let Some(first) = points.first() else { return 1.0 };
+    if wave <= first.0 {
+        return first.1;
+    }
+    for w in points.windows(2) {
+        let ((w0, v0), (w1, v1)) = (w[0], w[1]);
+        if wave <= w1 {
+            return v0 + (wave - w0) as f32 * (v1 - v0) / (w1 - w0).max(1) as f32;
+        }
+    }
+    points.last().map_or(1.0, |p| p.1)
+}
+
+static WAVE_TABLES: std::sync::OnceLock<WaveTables> = std::sync::OnceLock::new();
+
+/// Use these wave tables instead of the built-in curve (before the first wave; the first call wins).
+pub fn set_wave_tables(t: WaveTables) -> bool {
+    WAVE_TABLES.set(t).is_ok()
+}
+
 /// The game's wave sizes (the user, 2026-11-25): one enemy up to wave 5, two for waves 6 to 10, then three at wave 11 rising evenly to ten at wave 20, and ten from there on.
 pub fn curve_enemies(wave: u32) -> usize {
+    if let Some(t) = WAVE_TABLES.get() {
+        return (eval_breakpoints(&t.curve, wave).round().max(1.0)) as usize;
+    }
+    curve_enemies_builtin(wave)
+}
+
+/// The built-in curve (what `waves.json` says today).
+pub fn curve_enemies_builtin(wave: u32) -> usize {
     match wave {
         0..=5 => 1,
         6..=10 => 2,
@@ -229,6 +267,13 @@ pub fn curve_enemies(wave: u32) -> usize {
 
 /// The fewest enemies a wave may have, whatever the tier: one up to wave 5, two after the 5th, three after the 10th.
 pub fn curve_floor(wave: u32) -> usize {
+    if let Some(t) = WAVE_TABLES.get() {
+        return (eval_breakpoints(&t.floor, wave).round().max(1.0)) as usize;
+    }
+    curve_floor_builtin(wave)
+}
+
+pub fn curve_floor_builtin(wave: u32) -> usize {
     match wave {
         0..=5 => 1,
         6..=10 => 2,
@@ -387,5 +432,16 @@ mod tests {
             }
         }
         assert_eq!(Difficulty::Medium.curve_in_wave(25), 10);
+    }
+
+    #[test]
+    fn the_breakpoint_tables_reproduce_the_built_in_curve_and_floor_for_every_wave() {
+        let curve = [(1, 1.0), (5, 1.0), (6, 2.0), (10, 2.0), (11, 3.0), (20, 10.0)];
+        let floor = [(1, 1.0), (5, 1.0), (6, 2.0), (10, 2.0), (11, 3.0)];
+        for w in 0..400 {
+            assert_eq!(eval_breakpoints(&curve, w).round() as usize, curve_enemies_builtin(w), "curve at wave {w}");
+            assert_eq!(eval_breakpoints(&floor, w).round() as usize, curve_floor_builtin(w), "floor at wave {w}");
+        }
+        assert_eq!(eval_breakpoints(&[], 5), 1.0);
     }
 }

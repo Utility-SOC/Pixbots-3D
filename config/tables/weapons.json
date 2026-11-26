@@ -1,0 +1,8 @@
+{
+ "_comment": "Weapon numbers (P4.11). lightning: an arc jumps up to arc_jumps times to a cube within arc_range (bot-local units), each jump at arc_falloff of the last one's damage; near a bot inside lightning_range and lightning_cone (radians) a plain bolt becomes lightning_bolts bolts each lightning_share of the shot; seeking missiles steer onto an enemy within seek_range, turn at seek_turn_share, and loft over by seek_loft; weak_shot is the share of damage a shot has while the charge meter fills; charge_*: seconds to fill the meter, to hold it after fire is let go, and to drain it; chain_interval: seconds between single and chain shots; vortex: life of the pull field, its pull, its pulse and, in flight, its pull and the least share of it that is left. Today's values are the defaults.",
+ "arc_jumps": 4, "arc_range": 9.0, "arc_falloff": 0.7,
+ "lightning_range": 90.0, "lightning_cone": 0.6, "lightning_bolts": 4, "lightning_share": 0.35,
+ "seek_range": 320.0, "seek_turn_share": 1.0, "seek_loft": 90.0,
+ "weak_shot": 0.35, "charge_seconds": 1.6, "charge_hold_seconds": 0.6, "charge_drain_seconds": 3.2, "chain_interval": 0.16,
+ "vortex_life": 4.5, "vortex_pull": 34.0, "vortex_pulse": 0.25, "vortex_flight_pull": 70.0, "vortex_flight_min": 0.2
+}

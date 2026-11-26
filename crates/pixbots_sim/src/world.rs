@@ -11,7 +11,7 @@ const MORTAR_SPEED: f32 = 90.0;
 /// Continuous waves: the breather between waves (seconds), and how often the optional garage exit is offered (every this many waves).
 pub const WAVE_GAP_SECONDS: f32 = 5.0;
 pub const GARAGE_EVERY: u32 = 5;
-use crate::weapons::{Blast, Field, FireMode, FirePattern, MountSpec, CHAIN_INTERVAL, GROUP_COUNT, Mortar, WeaponKind, CHARGE_DRAIN_SECONDS, CHARGE_HOLD_SECONDS, CHARGE_SECONDS, VORTEX_LIFE, VORTEX_PULL, VORTEX_PULSE, WEAK_SHOT, WEAPON_COUNT};
+use crate::weapons::{tune, Blast, Field, FireMode, FirePattern, MountSpec, GROUP_COUNT, Mortar, WeaponKind, WEAPON_COUNT};
 use crate::projectile::{env_hit, ray_distance, Pillar, Shot, MAX_SHOTS, MAX_WEAPON_RANGE, SHOT_TTL};
 use crate::hash::StateHasher;
 use crate::rng::SimRng;
@@ -2881,7 +2881,7 @@ impl World {
                 }
                 if sh.seek {
                     // a rack's seeking missile steers like a vampiric shot, whatever it is made of (and never hunts the furthest bot)
-                    fs.vampiric = fs.vampiric.max(crate::weapons::SEEK_TURN_SHARE);
+                    fs.vampiric = fs.vampiric.max(tune().seek_turn_share);
                     fs.kinetic = 0.0;
                 }
                 if fs.any() {
@@ -2898,8 +2898,8 @@ impl World {
             // a vortex shot drags every bot (and drone) of the other side toward it as it flies, hard: it offsets the spiral it flies in and throws whoever it
             // passes or hits around (the user, 2026-11-25). The pull and reach scale with the vortex share of the shot (a classic vortex orb is all vortex).
             let vshare = if sh.kind == WeaponKind::Vortex as u8 { 1.0 } else if sh.mix != [0; crate::projectile::SYNERGIES] { crate::flight::shares(&sh.mix).vortex } else { 0.0 };
-            if vshare >= crate::weapons::VORTEX_FLIGHT_MIN {
-                self.vortex_pull(sh.owner as usize, p1, WeaponKind::Vortex.stats().radius * (0.5 + 0.5 * vshare), crate::weapons::VORTEX_FLIGHT_PULL * vshare);
+            if vshare >= tune().vortex_flight_min {
+                self.vortex_pull(sh.owner as usize, p1, WeaponKind::Vortex.stats().radius * (0.5 + 0.5 * vshare), tune().vortex_flight_pull * vshare);
             }
             let env_t = match (env_hit(p0, p1, &self.pillars), self.table_wall_hit(p0, p1)) {
                 (Some(a), Some(b)) => Some(a.min(b)),
@@ -2983,7 +2983,7 @@ impl World {
         }
     }
 
-    /// The direction from `pos` to the nearest living enemy bot within `LIGHTNING_RANGE` that is also within `LIGHTNING_CONE` of the aim direction `aim`.
+    /// The direction from `pos` to the nearest living enemy bot within `tune().lightning_range` that is also within `tune().lightning_cone` of the aim direction `aim`.
     fn lightning_lock(&self, owner: usize, pos: [f32; 3], aim: [f32; 3]) -> Option<[f32; 3]> {
         let team = self.mechs.get(owner)?.team;
         let alen = (aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2]).sqrt().max(1e-3);
@@ -2994,7 +2994,7 @@ impl World {
             }
             let d = [m.pos[0] - pos[0], m.pos[1] + HOMING_HEIGHT * m.s() - pos[1], m.pos[2] - pos[2]];
             let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
-            if dist > crate::weapons::LIGHTNING_RANGE || (d[0] * aim[0] + d[1] * aim[1] + d[2] * aim[2]) / (dist * alen) < crate::weapons::LIGHTNING_CONE.cos() {
+            if dist > tune().lightning_range || (d[0] * aim[0] + d[1] * aim[1] + d[2] * aim[2]) / (dist * alen) < tune().lightning_cone.cos() {
                 continue;
             }
             if best.map_or(true, |(b, _)| dist < b) {
@@ -3007,7 +3007,7 @@ impl World {
     /// Where a homing shot is steering: the vector from it to the nearest living enemy bot within reach (the furthest, for a kinetic and vampiric mix).
     fn homing_vector(&self, sh: &Shot, fs: &crate::flight::Shares) -> Option<[f32; 3]> {
         let team = self.mechs.get(sh.owner as usize)?.team;
-        let reach = if sh.seek { crate::weapons::SEEK_RANGE.max(crate::flight::homing_range(fs)) } else { crate::flight::homing_range(fs) };
+        let reach = if sh.seek { tune().seek_range.max(crate::flight::homing_range(fs)) } else { crate::flight::homing_range(fs) };
         let far = fs.hunts_far();
         let mut best: Option<(f32, [f32; 3])> = None;
         for m in &self.mechs {
@@ -3030,13 +3030,13 @@ impl World {
             let (vh, dh) = ((sh.vel[0] * sh.vel[0] + sh.vel[2] * sh.vel[2]).sqrt(), (aim[0] * aim[0] + aim[2] * aim[2]).sqrt());
             if vh > 1e-3 && dh > 1e-3 {
                 let cos = (sh.vel[0] * aim[0] + sh.vel[2] * aim[2]) / (vh * dh);
-                aim[1] += crate::weapons::SEEK_LOFT * (1.0 - cos) * 0.5 * (dh / 120.0).min(1.0);
+                aim[1] += tune().seek_loft * (1.0 - cos) * 0.5 * (dh / 120.0).min(1.0);
             }
         }
         Some(aim)
     }
 
-    /// A packet-driven bot's volley: every weapon mount throws the shot its packet makes, each on its own interval. A weak shot (`WEAK_SHOT` of
+    /// A packet-driven bot's volley: every weapon mount throws the shot its packet makes, each on its own interval. A weak shot (`tune().weak_shot` of
     /// full damage) goes out while fire is held; a person's charge meter fills while fire is held and, once full, the next shot is a full-strength one that
     /// empties it. Let go and the meter holds for a moment, then drains. Bots flown by the AI always fire weak shots (their rhythm is their burst).
     fn fire_packet_mounts(&mut self, i: usize) {
@@ -3050,10 +3050,10 @@ impl World {
             let c = self.mechs[i].charge;
             self.mechs[i].charge = if held {
                 self.charge_idle[i] = 0.0;
-                (c + DT / CHARGE_SECONDS).min(1.0)
+                (c + DT / tune().charge_seconds).min(1.0)
             } else {
                 self.charge_idle[i] += DT;
-                if self.charge_idle[i] > CHARGE_HOLD_SECONDS { (c - DT / CHARGE_DRAIN_SECONDS).max(0.0) } else { c }
+                if self.charge_idle[i] > tune().charge_hold_seconds { (c - DT / tune().charge_drain_seconds).max(0.0) } else { c }
             };
         }
         for c in self.mount_cd[i].iter_mut() {
@@ -3076,7 +3076,7 @@ impl World {
             let pick = (0..n).map(|d| (fc.cursor as usize + d) % n.max(1)).find(|k| ready_all.contains(k));
             if let Some(k) = pick {
                 self.fire[i].cursor = ((k + 1) % n.max(1)) as u8;
-                self.fire[i].chain_cd = CHAIN_INTERVAL;
+                self.fire[i].chain_cd = tune().chain_interval;
             }
             pick.into_iter().collect()
         };
@@ -3087,7 +3087,7 @@ impl World {
         if full {
             self.mechs[i].charge = 0.0;
         }
-        let scale = if full { 1.0 } else { WEAK_SHOT };
+        let scale = if full { 1.0 } else { tune().weak_shot };
         let m = self.mechs[i];
         let (sy, cy) = m.aim_yaw.sin_cos();
         let (sp, cp) = m.aim_pitch.sin_cos();
@@ -3148,7 +3148,7 @@ impl World {
             let lock = if mount.elem == crate::status::LIGHTNING && mount.pattern == FirePattern::Normal { self.lightning_lock(i, pos, d) } else { None };
             if let Some(dir) = lock {
                 d = dir;
-                (count, share) = (crate::weapons::LIGHTNING_BOLTS, crate::weapons::LIGHTNING_SHARE);
+                (count, share) = (tune().lightning_bolts, tune().lightning_share);
             }
             // an enemy jammer fouls the player's aim: every shot gets a sideways error that grows as the jammer nears
             let jam = if i == 0 { self.jam_on_player() } else { 0.0 };
@@ -3435,7 +3435,7 @@ impl World {
                 None => self.impacts.push(pos),
             },
             WeaponKind::Vortex => {
-                self.fields.push(Field { pos, radius: kind.stats().radius, ttl: VORTEX_LIFE, life: VORTEX_LIFE, owner: owner as u8, dmg });
+                self.fields.push(Field { pos, radius: kind.stats().radius, ttl: tune().vortex_life, life: tune().vortex_life, owner: owner as u8, dmg });
                 self.impacts.push(pos);
             }
             WeaponKind::Explosive | WeaponKind::Nuclear => self.explode(owner, kind, pos, dmg, style),
@@ -3568,25 +3568,25 @@ impl World {
     /// Damage every cube of every enemy bot within `radius` of `pos` (`edge`: the share left at the radius). `blocked_by_structures`: a cube a pillar stands
     /// between it and the blast is spared.
     #[allow(clippy::too_many_arguments)]
-    /// Lightning that has struck a cube arcs on through the same bot: up to `ARC_JUMPS` times it jumps to the nearest living cube within `ARC_RANGE` (bot-local
-    /// units) that it has not touched, and each jump does `ARC_FALLOFF` of the last one's damage. Nothing happens on a bot with no cubes left to jump to.
+    /// Lightning that has struck a cube arcs on through the same bot: up to `tune().arc_jumps` times it jumps to the nearest living cube within `tune().arc_range` (bot-local
+    /// units) that it has not touched, and each jump does `tune().arc_falloff` of the last one's damage. Nothing happens on a bot with no cubes left to jump to.
     fn lightning_arcs(&mut self, owner: usize, j: usize, first: usize, damage: f32, style: u8, from_pos: [f32; 3]) {
         let m = self.mechs[j];
         let mut visited = vec![first];
         let (mut at, mut dmg, mut prev_world) = (first, damage, from_pos);
-        for _ in 0..crate::weapons::ARC_JUMPS {
+        for _ in 0..tune().arc_jumps {
             let Some(body) = self.bodies[j].as_ref() else { return };
             let c = cell_centre(body.cube_cell(at).1);
             let mut best: Option<(f32, usize)> = None;
             for group in [GROUP_TORSO, GROUP_LEGS] {
-                for (idx, d) in body.cubes_within(group, c, crate::weapons::ARC_RANGE) {
+                for (idx, d) in body.cubes_within(group, c, tune().arc_range) {
                     if !visited.contains(&idx) && best.map_or(true, |(bd, bi)| d < bd || (d == bd && idx < bi)) {
                         best = Some((d, idx));
                     }
                 }
             }
             let Some((_, next)) = best else { return };
-            dmg *= crate::weapons::ARC_FALLOFF;
+            dmg *= tune().arc_falloff;
             let (group, cell) = body.cube_cell(next);
             let (s, cs) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
             let l = cell_centre(cell).map(|v| v * m.s());
@@ -3679,7 +3679,7 @@ impl World {
         let mut k = 0;
         while k < self.fields.len() {
             let f = self.fields[k];
-            let (prev, now) = (((f.life - f.ttl) / VORTEX_PULSE).floor(), ((f.life - f.ttl + DT) / VORTEX_PULSE).floor());
+            let (prev, now) = (((f.life - f.ttl) / tune().vortex_pulse).floor(), ((f.life - f.ttl + DT) / tune().vortex_pulse).floor());
             let pulse = now > prev;
             let team = self.mechs.get(f.owner as usize).map(|m| m.team).unwrap_or(0);
             for j in 0..self.mechs.len() {
@@ -3695,7 +3695,7 @@ impl World {
                 let fall = 1.0 - d / f.radius;
                 let (dx, dz) = (f.pos[0] - m.pos[0], f.pos[2] - m.pos[2]);
                 let len = dx.hypot(dz).max(1e-3);
-                let step = (VORTEX_PULL * fall * DT).min(len); // never past the centre
+                let step = (tune().vortex_pull * fall * DT).min(len); // never past the centre
                 let on_map = self.layout.clamp_inset(m.pos[0] + dx / len * step, m.pos[2] + dz / len * step, self.edge_margin * m.s());
                 self.mechs[j].pos[0] = on_map[0];
                 self.mechs[j].pos[2] = on_map[1];
@@ -6078,7 +6078,7 @@ mod tests {
     fn a_vortex_drags_the_bot_in_and_chews_at_it_then_fades() {
         let (mut w, e) = duel_world();
         let spot = [50.0, 6.0, -180.0];
-        w.fields.push(Field { pos: spot, radius: 48.0, ttl: VORTEX_LIFE, life: VORTEX_LIFE, owner: 0, dmg: 0.0 });
+        w.fields.push(Field { pos: spot, radius: 48.0, ttl: tune().vortex_life, life: tune().vortex_life, owner: 0, dmg: 0.0 });
         let before = (w.mechs()[e].pos[0] - spot[0]).hypot(w.mechs()[e].pos[2] - spot[2]);
         let mut seq = 0;
         run_ticks(&mut w, 90, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
@@ -6349,7 +6349,7 @@ mod tests {
             w.set_mounts(0, vec![m]);
             w
         };
-        let weak = 100.0 * WEAK_SHOT;
+        let weak = 100.0 * tune().weak_shot;
         // normal: one shot
         let mut w = world_with(FirePattern::Normal);
         w.tick(&[fire_cmd(1, true)]);
@@ -6564,7 +6564,7 @@ mod tests {
         // the burst is several bolts at once
         let (mut w, _) = lightning_world(3, off, [0.0, 0.0, -60.0]);
         w.tick(&[fire_cmd(1, true)]);
-        assert_eq!(w.snapshot().shots.iter().filter(|sh| sh.owner == 0).count(), crate::weapons::LIGHTNING_BOLTS);
+        assert_eq!(w.snapshot().shots.iter().filter(|sh| sh.owner == 0).count(), tune().lightning_bolts);
     }
 
     #[test]
@@ -6760,7 +6760,7 @@ mod tests {
             *seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq: *seq, buttons, ..Default::default() }]);
             for s in &w.shots {
-                let d = (s.dmg / WEAK_SHOT).round() as i32;
+                let d = (s.dmg / tune().weak_shot).round() as i32;
                 if !seen.contains(&d) {
                     seen.push(d);
                 }
@@ -6810,7 +6810,7 @@ mod tests {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, buttons: BTN_FIRE_1, ..Default::default() }]);
             for s in &w.shots {
-                order.push((s.dmg / WEAK_SHOT).round() as i32);
+                order.push((s.dmg / tune().weak_shot).round() as i32);
             }
             w.shots.clear();
         }
@@ -6875,7 +6875,7 @@ mod tests {
         let mut seq = 0;
         let shots = fired_damages(&mut w, &mut seq, true, 60 * 3);
         assert!(shots.len() >= 15, "a steady stream: {}", shots.len());
-        assert!((shots[0] - 100.0 * WEAK_SHOT).abs() < 1e-3, "the first shot is weak: {}", shots[0]);
+        assert!((shots[0] - 100.0 * tune().weak_shot).abs() < 1e-3, "the first shot is weak: {}", shots[0]);
         let full = shots.iter().filter(|d| (**d - 100.0).abs() < 1e-3).count();
         let weak = shots.iter().filter(|d| (**d - 35.0).abs() < 1e-3).count();
         assert_eq!(full + weak, shots.len(), "every shot is weak or full, nothing between");
@@ -6892,7 +6892,7 @@ mod tests {
         let mut seq = 0;
         fired_damages(&mut w, &mut seq, true, 60); // one second
         let held = w.mechs()[0].charge;
-        assert!((held - 1.0 / CHARGE_SECONDS).abs() < 0.03, "a second of a {CHARGE_SECONDS} s meter: {held}");
+        assert!((held - 1.0 / tune().charge_seconds).abs() < 0.03, "a second of a {} s meter: {held}", tune().charge_seconds);
         fired_damages(&mut w, &mut seq, false, 30); // half a second: still holding
         assert!((w.mechs()[0].charge - held).abs() < 1e-3, "the meter holds for a moment");
         fired_damages(&mut w, &mut seq, false, 60 * 2);
@@ -6952,10 +6952,10 @@ mod tests {
         let (weak_hp, weak_tel) = hit_with(false);
         let (full_hp, full_tel) = hit_with(true);
         assert!(weak_hp < 1.0 && full_hp < weak_hp, "a full shot hurts more: weak {weak_hp}, full {full_hp}");
-        // a lightning bolt in front of a bot becomes a burst (LIGHTNING_BOLTS at LIGHTNING_SHARE each) and each bolt arcs on (ARC_JUMPS jumps, ARC_FALLOFF each):
+        // a lightning bolt in front of a bot becomes a burst (tune().lightning_bolts at tune().lightning_share each) and each bolt arcs on (tune().arc_jumps jumps, tune().arc_falloff each):
         // the damage is counted under lightning (3) all the same
-        let arcs: f32 = (1..=crate::weapons::ARC_JUMPS as i32).map(|k| crate::weapons::ARC_FALLOFF.powi(k)).sum();
-        let burst = crate::weapons::LIGHTNING_BOLTS as f32 * crate::weapons::LIGHTNING_SHARE;
+        let arcs: f32 = (1..=tune().arc_jumps as i32).map(|k| tune().arc_falloff.powi(k)).sum();
+        let burst = tune().lightning_bolts as f32 * tune().lightning_share;
         let want = |d: f32| d * burst * (1.0 + arcs);
         assert!((weak_tel[3] - want(35.0)).abs() < 2.0 && (full_tel[3] - want(100.0)).abs() < 5.0, "counted under lightning (3): {weak_tel:?} {full_tel:?} (wanted {:.1} and {:.1})", want(35.0), want(100.0));
     }
@@ -7044,7 +7044,7 @@ mod tests {
         slow.interval = 0.56;
         w.set_mounts(0, vec![fast, slow]);
         let mut seq = 0;
-        let weak = |d: f32| (d * WEAK_SHOT * 100.0).round();
+        let weak = |d: f32| (d * tune().weak_shot * 100.0).round();
         let all = fired_damages(&mut w, &mut seq, true, 60 * 2);
         let n_fast = all.iter().filter(|d| (**d * 100.0).round() == weak(40.0)).count();
         let n_slow = all.iter().filter(|d| (**d * 100.0).round() == weak(400.0)).count();

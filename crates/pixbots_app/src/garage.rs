@@ -830,7 +830,7 @@ impl Session {
             if previews.is_empty() {
                 shots.push("NO MOUNT IS FED, NOTHING FIRES".to_string());
             } else {
-                let weak: f32 = previews.iter().map(|p| p.damage * pixbots_sim::WEAK_SHOT * p.rate).sum();
+                let weak: f32 = previews.iter().map(|p| p.damage * pixbots_sim::tune().weak_shot * p.rate).sum();
                 let full: f32 = previews.iter().map(|p| p.damage).sum();
                 shots.push(format!("HOLD FIRE {:.0} PER S   CHARGED VOLLEY {:.0}", weak, full));
             }

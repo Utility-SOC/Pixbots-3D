@@ -193,7 +193,7 @@ pub struct MountSpec {
     /// The fire groups it is in, a bit each (bit 0 is group 1, up to `GROUP_COUNT`): it fires when its group is the active one and the trigger is held. A mount may
     /// be in several groups. Every mount starts in group 1 alone, so one trigger fires them all.
     pub groups: u8,
-    /// A seeking missile: the shot steers onto the nearest enemy within `SEEK_RANGE`.
+    /// A seeking missile: the shot steers onto the nearest enemy within `tune().seek_range`.
     pub seek: bool,
 }
 
@@ -235,6 +235,71 @@ pub struct Blast {
     pub pos: [f32; 3],
     pub radius: f32,
     pub kind: WeaponKind,
+}
+
+/// The weapon numbers as one table (P4.11, `config/tables/weapons.json`). The `pub const`s above are the defaults; `tune()` is what the sim reads, so a mod can change
+/// them with `set_tuning` before the first shot (the first call wins). With no table the values are exactly the constants, so nothing moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tuning {
+    pub chain_interval: f32,
+    pub arc_jumps: usize,
+    pub arc_range: f32,
+    pub arc_falloff: f32,
+    pub lightning_range: f32,
+    pub lightning_cone: f32,
+    pub lightning_bolts: usize,
+    pub lightning_share: f32,
+    pub seek_range: f32,
+    pub seek_turn_share: f32,
+    pub seek_loft: f32,
+    pub weak_shot: f32,
+    pub charge_seconds: f32,
+    pub charge_hold_seconds: f32,
+    pub charge_drain_seconds: f32,
+    pub vortex_life: f32,
+    pub vortex_pull: f32,
+    pub vortex_pulse: f32,
+    pub vortex_flight_pull: f32,
+    pub vortex_flight_min: f32,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Tuning {
+            chain_interval: CHAIN_INTERVAL,
+            arc_jumps: ARC_JUMPS,
+            arc_range: ARC_RANGE,
+            arc_falloff: ARC_FALLOFF,
+            lightning_range: LIGHTNING_RANGE,
+            lightning_cone: LIGHTNING_CONE,
+            lightning_bolts: LIGHTNING_BOLTS,
+            lightning_share: LIGHTNING_SHARE,
+            seek_range: SEEK_RANGE,
+            seek_turn_share: SEEK_TURN_SHARE,
+            seek_loft: SEEK_LOFT,
+            weak_shot: WEAK_SHOT,
+            charge_seconds: CHARGE_SECONDS,
+            charge_hold_seconds: CHARGE_HOLD_SECONDS,
+            charge_drain_seconds: CHARGE_DRAIN_SECONDS,
+            vortex_life: VORTEX_LIFE,
+            vortex_pull: VORTEX_PULL,
+            vortex_pulse: VORTEX_PULSE,
+            vortex_flight_pull: VORTEX_FLIGHT_PULL,
+            vortex_flight_min: VORTEX_FLIGHT_MIN,
+        }
+    }
+}
+
+static TUNING: std::sync::OnceLock<Tuning> = std::sync::OnceLock::new();
+
+/// Use this table instead of the built-in numbers (before the first shot; the first call wins). Returns whether it took.
+pub fn set_tuning(t: Tuning) -> bool {
+    TUNING.set(t).is_ok()
+}
+
+/// The weapon numbers in force.
+pub fn tune() -> &'static Tuning {
+    TUNING.get_or_init(Tuning::default)
 }
 
 #[cfg(test)]
