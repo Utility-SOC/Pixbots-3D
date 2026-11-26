@@ -1459,6 +1459,10 @@ impl App {
             let nuclear = b.kind == pixbots_sim::WeaponKind::Nuclear;
             let id = if nuclear || b.radius >= 20.0 { Sfx::Boom } else { Sfx::BoomSmall };
             self.audio.sfx(id, if nuclear { 4.0 } else { 0.0 }, Some(dist(b.pos)));
+            // a heavy blast near you: the sub layer under it, felt more than heard
+            if (nuclear || b.radius >= 20.0) && dist(b.pos) < b.radius * 4.0 {
+                self.audio.sfx(Sfx::Sub, if nuclear { 3.0 } else { 0.0 }, Some(dist(b.pos)));
+            }
         }
         // deaths: a bot that was alive last tick (a new wave resizes the list: start again without sounds)
         if self.snd_dead.len() != snap.mechs.len() {
@@ -1472,7 +1476,7 @@ impl App {
                             self.hit_kill = true;
                         }
                         if self.feel[1] {
-                            self.audio.sfx(Sfx::Confirm, 0.0, None);
+                            self.audio.sfx(Sfx::KillSting, 0.0, None); // a kill's own sound (the report, item 16)
                         }
                     }
                     self.audio.sfx(if i == 0 { Sfx::DeathBoss } else { Sfx::Death }, 0.0, if i == 0 { None } else { Some(dist(m.pos)) });
@@ -1482,6 +1486,19 @@ impl App {
         }
         if !snap.picked.is_empty() {
             self.audio.sfx(Sfx::Pickup, 0.0, None);
+        }
+        for e in &snap.powers.events {
+            match e {
+                pixbots_sim::powerup::PowerEvent::Picked(_) => self.audio.sfx(Sfx::Pickup, 2.0, None),
+                pixbots_sim::powerup::PowerEvent::Used(_) => self.audio.sfx(Sfx::Charge, 2.0, None),
+                _ => {}
+            }
+        }
+        // a cloaked enemy nearby hums (the report, item 11: a cloak hides who, never that someone is there)
+        if let Some(d) = snap.mechs.iter().skip(1).filter(|m| !m.dead && m.stealth > 0.0 && m.team != me.team).map(|m| dist(m.pos)).fold(None, |a: Option<f32>, d| Some(a.map_or(d, |a| a.min(d)))) {
+            if d < 120.0 {
+                self.audio.sfx(Sfx::CloakHum, 0.0, Some(d));
+            }
         }
         // the table's stings: a wave begins, a wave is cleared (not on the very first frame)
         let phase = snap.game.phase;
@@ -3532,7 +3549,7 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter(|(i, m)| *i == 0 || !hidden_by_cloak(m, sn.mechs.first())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s(), flash: self.juice.flash_of(i) }))).collect();
+                    let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s(), flash: self.juice.flash_of(i), ghost: if i != 0 && hidden_by_cloak(m, sn.mechs.first()) { 1.0 } else { 0.0 } }))).collect();
                     g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on && !self.newgame_open(), self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }

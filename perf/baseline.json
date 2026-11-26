@@ -10,6 +10,9 @@
   },
   "sim_bench_game": {
     "tick_mean_ms": 0.0293,
-    "state_hash": "5d9c355d48151e10"
-  }
+    "state_hash": "41397d527b70f550"
+  },
+  "_notes": [
+    "2026-11-26: game bench hash 5d9c355d48151e10 -> 41397d527b70f550 on purpose: cloaked enemies now show themselves half a second before they may fire (report item 11)."
+  ]
 }
