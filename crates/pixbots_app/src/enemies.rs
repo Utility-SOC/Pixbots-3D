@@ -71,6 +71,11 @@ pub fn role_systems(role: &str) -> (f32, Option<(f32, f32, f32)>, Option<(f32, f
     pixbots_build::tables::role(role).map_or((0.0, None, None), |r| (r.shield, r.heal, r.jam))
 }
 
+/// Whether `role` may appear in `wave` (the role table's `unlock_wave`).
+pub fn unlocked(role: &str, wave: u32) -> bool {
+    pixbots_build::tables::role(role).map_or(true, |r| wave >= r.unlock_wave)
+}
+
 /// A boss of `wave` (P3.2): the generated design at the wave's size, its armour and guns multiplied, standing as tall as `boss_scale` says, never dropping its components.
 pub fn boss_template(wave: u32, seed: u32, packets: bool) -> Option<(Build, EnemyTemplate)> {
     let b = pixbots_build::enemydesign::boss_for(wave, seed)?;
@@ -313,6 +318,12 @@ mod tests {
             assert_eq!(role_systems(r), (0.0, None, None), "{r}");
         }
         assert!(role_systems("support").1.is_some() && role_systems("jammer").2.is_some() && role_systems("brute").0 > 0.0);
+    }
+
+    #[test]
+    fn roles_unlock_one_by_one_from_wave_twelve() {
+        assert!(unlocked("gunner", 1) && unlocked("assassin", 1));
+        assert!(!unlocked("scout", 11) && unlocked("scout", 12) && !unlocked("jammer", 17) && unlocked("jammer", 18));
     }
 
     #[test]
