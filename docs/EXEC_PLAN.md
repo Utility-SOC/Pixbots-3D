@@ -97,6 +97,10 @@ scripted player takes more damage at wave 1 on run 5 than on run 1.
 ### The queue from 2026-11-26 (supersedes the order above; playtest-dependent work last)
 Decisions: `docs/DECISIONS_2026-11-26.md`. Research: `reports/AAA polish for mech arena.md`.
 1. **Finish what is in flight:** per-table ads in the modtools, the farm table, six champion kits.
+1b. **Vehicles and power-ups (the user, 2026-11-26):** non-mech units enemies use freely and bosses spawn en masse: helicopters (hover over
+   the table, ignore walls, rockets), fighter-bombers (very fast, straight lines only, cannot turn: bombing passes edge to edge), tanks (slow,
+   armoured, a turret that turns on its own). Power-ups you collect and must use within the current 5-wave block: nuclear rounds (nuclear damage
+   on top of your own), a friendly fighter-bomber run, and more. Spec: `docs/VEHICLES_AND_POWERUPS.md`.
 2. **Feel and beauty** (research top items): hit flash and hit-stop, trauma camera shake, impact particles, damage numbers, muzzle flash; vertex AO and rim light on the bots, fog, a cheap bloom and the miniature (tilt-shift) look within ~2-3 ms on the HD 4000; UI motion.
 3. **Readability:** role silhouettes, enemy colour language, wind-up telegraphs and ground warnings, a fair cloak (shimmer, hum, forced reveal), boss intro, health bar and phase cues.
 4. **Loop pacing:** wave-length targets, loot reveal moments, an end-of-wave tally, the NEXT WAVE ring, a death screen that says what killed you and a fast retry.
@@ -446,3 +450,15 @@ NOT VERIFIED: what nobody has seen or heard yet (for example "how it sounds", "h
 QUESTIONS: any USER DECISION reached, with the options and a recommendation
 NEXT: the next task in order, and anything you noticed for later
 ```
+
+### Handoff at the break (2026-11-26, usage limit reached)
+- **Done and pushed today:** decisions for every open question (`docs/DECISIONS_2026-11-26.md`), `docs/VISION.md`, per-table ads and sponsor-only
+  tournament boards (data, game, modtools), the farm table on a new field surface, six champion kits, and the research report
+  `reports/AAA polish for mech arena.md` with its notes.
+- **Started, not wired in:** `crates/pixbots_sim/src/vehicle.rs` (tank, gunship, fighter-bomber; tested) and `powerup.rs` (six power-ups,
+  5-wave blocks, weakest first; tested). Next: wire both into `world.rs`. Plan: owner ids 255/254 for hostile and friendly vehicle shots with a
+  `team_of` helper; `step_vehicles` after `step_drones`; vehicle hits in the shot loop and `blast_vehicles` in `explode`; count tanks and gunships in
+  `enemies_left`; spawn per `wave_vehicles` in `begin_wave`; boss squadrons in `step_bosses`; drops on kills, with a pity timer; BTN_POWER (1<<16)
+  and BTN_POWER_NEXT (1<<17); snapshot and hash only when on. Then the app: `--vehicles` and `--powerups` flags (system_flags.txt and both
+  all-systems shortcuts), meshes, bomber warning lines, HUD slots and toasts.
+- **Then:** the report's top 25 (in its order), and a feature table toward a Steam release (the user asked for both).

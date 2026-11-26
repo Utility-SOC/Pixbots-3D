@@ -29,6 +29,8 @@ pub mod recipes;
 pub mod rng;
 pub mod status;
 pub mod transport;
+pub mod vehicle;
+pub mod powerup;
 pub mod vents;
 pub mod weapons;
 pub mod world;
