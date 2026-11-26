@@ -5,6 +5,7 @@ version.workspace = true
 description = "Authoritative fixed-tick Pixbots simulation. Pure library: no windowing, no GL, no wall clock, no HashMap iteration."
 
 [dependencies]
+serde = { version = "1", features = ["derive"] } # the tuning tables are read with serde (config/tables, P4.11)
 # Shared rules core, copied from Pixbots-G (rust_ext/pixbots_core) on 2026-11-24 so 3D builds on its own; G keeps its own copy.
 pixbots_core = { path = "../pixbots_core" }
 # The wave plan and the per-wave telemetry are plain data defined by the director crate (which never depends on the sim).

@@ -16,6 +16,13 @@ it is not a line-by-line read of 60,000 lines.
 | **Frank's welcome scene on a new game.** | P1.5 removed it from the new-game path; the "first time in the garage" replacement was never built. | `newgame.rs`, `main.rs` | Play it the first time the garage opens, as P1.5 says. |
 
 ## B. Code that passes its tests but is not right
+**R2, 2026-11-26:** 2, 3, 4, 6 and 7 fixed; 1 narrowed (below); 5 and 8 are other tasks (P2.10 and C1).
+- **1 (narrowed):** a table that changes an outcome already moves the state hash as soon as it matters, and there are no replays or online games yet, so the real need is that two games can tell they run the same tables. `tables::fingerprint()` gives one number for every gameplay table and the game prints it at start-up (and says whether it is the built-in set). Put it in the LAN handshake when that exists; moving every table into `World` was not worth the churn.
+- **2:** the weapon, shot, tile and loot tables are read with serde (`tables::numbers`): a name left out keeps its built-in number (a one-number mod works), an unknown name is an error that says it, a wrong shape names its field, every number must be finite and zero or more; each table keeps only its own extra rules. The old catch-all that wrote any unlisted name into `vortex_flight_min` is gone.
+- **3:** each kit declares its three paint channels (`KitDef::palette`), frozen from the old count on the standard bot, so painting is unchanged but no longer depends on the bot's shape or the kit's tier, and the kit is no longer built twice.
+- **4:** `design_for` and `boss_for` share one `assemble`; the test now checks that every gun fires, for every role and seed, at every grade from Common to Mythic.
+- **6:** the sim no longer reads `PIXBOTS_POWER_DEBUG`. **7:** the enemy cloak is a struct (`EnemyCloak { has, on, quiet }`), hashed exactly as before.
+
 1. **Tuning tables are globals that the sim hash cannot see.** `weapons::tune()`, `shots::shot_tuning()`, `flow::flow_tuning()`, `loot`
    and the wave tables are `OnceLock` globals set once at start-up from `config/tables/*.json` through the mod overlay. They change how the
    sim behaves but are not in `state_hash` or the replay header, so two machines with different mods (or a replay after a table edit)

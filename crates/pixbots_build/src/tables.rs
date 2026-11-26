@@ -146,35 +146,37 @@ pub fn check_waves(text: &str) -> Result<(), String> {
 
 const EMBEDDED_WEAPONS: &str = include_str!("../../../config/tables/weapons.json");
 
-const WEAPON_FIELDS: [&str; 20] = ["arc_jumps", "arc_range", "arc_falloff", "lightning_range", "lightning_cone", "lightning_bolts", "lightning_share", "seek_range", "seek_turn_share", "seek_loft", "weak_shot", "charge_seconds", "charge_hold_seconds", "charge_drain_seconds", "chain_interval", "vortex_life", "vortex_pull", "vortex_pulse", "vortex_flight_pull", "vortex_flight_min"];
-
-fn parse_weapons(v: &Value) -> Result<pixbots_sim::Tuning, String> {
-    let mut t = pixbots_sim::Tuning::default();
-    for k in WEAPON_FIELDS {
-        let x = v.get(k).and_then(|x| x.as_f64()).filter(|x| x.is_finite() && *x >= 0.0).ok_or_else(|| format!("\"{k}\" must be a number of zero or more"))? as f32;
-        match k {
-            "arc_jumps" => t.arc_jumps = x as usize,
-            "arc_range" => t.arc_range = x,
-            "arc_falloff" => t.arc_falloff = x,
-            "lightning_range" => t.lightning_range = x,
-            "lightning_cone" => t.lightning_cone = x,
-            "lightning_bolts" => t.lightning_bolts = x as usize,
-            "lightning_share" => t.lightning_share = x,
-            "seek_range" => t.seek_range = x,
-            "seek_turn_share" => t.seek_turn_share = x,
-            "seek_loft" => t.seek_loft = x,
-            "weak_shot" => t.weak_shot = x,
-            "charge_seconds" => t.charge_seconds = x.max(0.05),
-            "charge_hold_seconds" => t.charge_hold_seconds = x,
-            "charge_drain_seconds" => t.charge_drain_seconds = x.max(0.05),
-            "chain_interval" => t.chain_interval = x,
-            "vortex_life" => t.vortex_life = x,
-            "vortex_pull" => t.vortex_pull = x,
-            "vortex_pulse" => t.vortex_pulse = x.max(0.02),
-            "vortex_flight_pull" => t.vortex_flight_pull = x,
-            _ => t.vortex_flight_min = x,
+/// Read a numbers table into its tuning struct with serde: a name left out keeps its built-in value (so a mod can change one number), a name
+/// the struct does not have is an error that says it (no silent writes), keys starting with `_` are notes, and every number must be finite and
+/// zero or more. Each table's own rules (shares at most 1, floors) are checked after.
+fn numbers<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, String> {
+    fn check(v: &Value, at: &str) -> Result<(), String> {
+        match v {
+            Value::Number(n) => n.as_f64().filter(|f| f.is_finite() && *f >= 0.0).map(|_| ()).ok_or_else(|| format!("\"{at}\" must be a number of zero or more")),
+            Value::Array(a) => a.iter().try_for_each(|x| check(x, at)),
+            _ => Err(format!("\"{at}\" must be a number (or a list of numbers)")),
         }
     }
+    let mut obj = v.as_object().cloned().ok_or("the table must be a JSON object of names and numbers")?;
+    obj.retain(|k, _| !k.starts_with('_'));
+    for (k, x) in &obj {
+        check(x, k)?;
+    }
+    serde_json::from_value(Value::Object(obj.clone())).map_err(|e| {
+        // serde does not say which field a wrong shape belongs to: find it by trying the fields one at a time
+        let bad = obj.iter().find(|(k, x)| serde_json::from_value::<T>(serde_json::json!({ k.as_str(): x })).is_err()).map(|(k, _)| k.clone());
+        match bad {
+            Some(k) if !e.to_string().contains(&k) => format!("\"{k}\": {e}"),
+            _ => e.to_string(),
+        }
+    })
+}
+
+fn parse_weapons(v: &Value) -> Result<pixbots_sim::Tuning, String> {
+    let mut t: pixbots_sim::Tuning = numbers(v)?;
+    t.charge_seconds = t.charge_seconds.max(0.05);
+    t.charge_drain_seconds = t.charge_drain_seconds.max(0.05);
+    t.vortex_pulse = t.vortex_pulse.max(0.02);
     if t.arc_falloff > 1.0 || t.weak_shot > 1.0 || t.lightning_share > 1.0 {
         return Err("arc_falloff, weak_shot and lightning_share are shares: at most 1".into());
     }
@@ -196,8 +198,12 @@ pub fn check_weapons(text: &str) -> Result<(), String> {
 const EMBEDDED_SHOTS: &str = include_str!("../../../config/tables/shots.json");
 
 fn parse_shots(v: &Value) -> Result<crate::shots::ShotTuning, String> {
-    let g = |k: &str, lo: f64| -> Result<f64, String> { v.get(k).and_then(|x| x.as_f64()).filter(|x| x.is_finite() && *x >= lo).ok_or_else(|| format!("\"{k}\" must be a number of at least {lo}")) };
-    let t = crate::shots::ShotTuning { damage_per_energy: g("damage_per_energy", 0.001)?, max_shot_damage: g("max_shot_damage", 1.0)?, nuke_damage: g("nuke_damage", 1.0)?, base_interval: g("base_interval", 0.016)?, reference_damage: g("reference_damage", 1.0)?, max_interval: g("max_interval", 0.016)?, banked_bonus: g("banked_bonus", 1.0)?, soft_anchor: g("soft_anchor", 1.0)?, heat_k: g("heat_k", 0.01)? as f32 };
+    let t: crate::shots::ShotTuning = numbers(v)?;
+    for (k, x, lo) in [("damage_per_energy", t.damage_per_energy, 0.001), ("max_shot_damage", t.max_shot_damage, 1.0), ("nuke_damage", t.nuke_damage, 1.0), ("base_interval", t.base_interval, 0.016), ("reference_damage", t.reference_damage, 1.0), ("max_interval", t.max_interval, 0.016), ("banked_bonus", t.banked_bonus, 1.0), ("soft_anchor", t.soft_anchor, 1.0), ("heat_k", t.heat_k as f64, 0.01)] {
+        if x < lo {
+            return Err(format!("\"{k}\" must be a number of at least {lo}"));
+        }
+    }
     if t.max_interval < t.base_interval {
         return Err("max_interval must not be under base_interval".into());
     }
@@ -277,18 +283,8 @@ pub fn check_cameras(text: &str) -> Result<(), String> {
 
 const EMBEDDED_TILES: &str = include_str!("../../../config/tables/tiles.json");
 
-fn nums<const N: usize>(v: &Value, k: &str) -> Result<[f64; N], String> {
-    let a = v.get(k).and_then(|x| x.as_array()).filter(|a| a.len() == N).ok_or_else(|| format!("\"{k}\" must be {N} numbers"))?;
-    let mut o = [0.0; N];
-    for (i, x) in a.iter().enumerate() {
-        o[i] = x.as_f64().filter(|f| f.is_finite() && *f >= 0.0).ok_or_else(|| format!("\"{k}\" must be {N} numbers of zero or more"))?;
-    }
-    Ok(o)
-}
-
 fn parse_tiles(v: &Value) -> Result<crate::flow::FlowTuning, String> {
-    let one = |k: &str| v.get(k).and_then(|x| x.as_f64()).filter(|f| f.is_finite() && *f >= 0.0).ok_or_else(|| format!("\"{k}\" must be a number of zero or more"));
-    let t = crate::flow::FlowTuning { core_power: nums(v, "core_power")?, microcore_power: nums(v, "microcore_power")?, rarity_multiplier: nums(v, "rarity_multiplier")?, level_step: one("level_step")?, amplifier_base: one("amplifier_base")?, catalyst_base: one("catalyst_base")?, infuser_conversion: nums(v, "infuser_conversion")?, infuser_amount: nums(v, "infuser_amount")? };
+    let t: crate::flow::FlowTuning = numbers(v)?;
     if t.rarity_multiplier.iter().any(|m| *m <= 0.0) {
         return Err("rarity_multiplier must be above zero (a zero would silence every tile of that rarity)".into());
     }
@@ -310,24 +306,7 @@ pub fn check_tiles(text: &str) -> Result<(), String> {
 const EMBEDDED_LOOT: &str = include_str!("../../../config/tables/loot.json");
 
 fn parse_loot(v: &Value) -> Result<pixbots_sim::loot::LootTuning, String> {
-    let mut t = pixbots_sim::loot::LootTuning::default();
-    let get = |k: &str| v.get(k).and_then(|x| x.as_f64()).filter(|x| x.is_finite() && *x >= 0.0).ok_or_else(|| format!("\"{k}\" must be a number of zero or more"));
-    t.mythic_per_wave = get("mythic_per_wave")? as f32;
-    t.mythic_max = get("mythic_max")? as f32;
-    t.structural_drop_multiplier = get("structural_drop_multiplier")? as f32;
-    t.microcore_drop_multiplier = get("microcore_drop_multiplier")? as f32;
-    t.component_drop_chance = get("component_drop_chance")? as f32;
-    t.flood_factor = get("flood_factor")? as f32;
-    t.flood_min = get("flood_min")? as f32;
-    t.discovery_bonus = get("discovery_bonus")? as f32;
-    t.pity_per_kill = get("pity_per_kill")? as f32;
-    t.pity_max_bonus = get("pity_max_bonus")? as f32;
-    t.pity_threshold = get("pity_threshold")? as u32;
-    t.boss_tile_drop_chance = get("boss_tile_drop_chance")? as f32;
-    t.streak_drop_rate = get("streak_drop_rate")? as f32;
-    t.boost_base = get("boost_base")? as f32;
-    t.boost_per_wave = get("boost_per_wave")? as f32;
-    t.boost_max = get("boost_max")? as f32;
+    let t: pixbots_sim::loot::LootTuning = numbers(v)?;
     if [t.component_drop_chance, t.boss_tile_drop_chance, t.streak_drop_rate, t.mythic_max, t.boost_max, t.flood_factor, t.flood_min].iter().any(|c| *c > 1.0) {
         return Err("the chances, the flood numbers and the ceilings are shares: at most 1".into());
     }
@@ -476,6 +455,26 @@ pub fn check_stages(text: &str) -> Result<(), String> {
     parse_stages(text).map(|_| ())
 }
 
+/// One number for every gameplay table in force (weapons, shots, tiles, loot, waves, stages) and the same for the built-in ones. Two games that
+/// will play together must show the same number (the sim's hash would part ways as soon as a different table changed an outcome); the game
+/// prints both at start-up. Kept small on purpose: the tables stay read-once globals (`docs/CODE_REVIEW_2026-11-25.md` B1).
+pub fn fingerprint() -> (u64, u64) {
+    fn fnv(t: &str) -> u64 {
+        t.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+    }
+    let now = format!("{:?}{:?}{:?}{:?}{:?}{:?}", weapons(), shots(), tiles(), loot(), Some(waves()), Some(stages().clone()));
+    let built = format!(
+        "{:?}{:?}{:?}{:?}{:?}{:?}",
+        parse_weapons(&serde_json::from_str(EMBEDDED_WEAPONS).unwrap_or_default()).unwrap_or_default(),
+        parse_shots(&serde_json::from_str(EMBEDDED_SHOTS).unwrap_or_default()).unwrap_or_default(),
+        parse_tiles(&serde_json::from_str(EMBEDDED_TILES).unwrap_or_default()).unwrap_or_default(),
+        parse_loot(&serde_json::from_str(EMBEDDED_LOOT).unwrap_or_default()).unwrap_or_default(),
+        parse_waves(&serde_json::from_str(EMBEDDED_WAVES).unwrap_or_default()).ok(),
+        parse_stages(EMBEDDED_STAGES).ok(),
+    );
+    (fnv(&now), fnv(&built))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -542,13 +541,25 @@ mod tests {
     }
 
     #[test]
+    fn with_no_mods_the_fingerprint_is_the_built_in_one() {
+        let (now, built) = fingerprint();
+        assert_eq!(now, built);
+    }
+
+    #[test]
     fn the_weapon_table_is_the_built_in_numbers_and_bad_ones_are_named() {
         assert_eq!(parse_weapons(&serde_json::from_str(EMBEDDED_WEAPONS).unwrap()).unwrap(), pixbots_sim::Tuning::default(), "today's values are the defaults");
         let mut v: Value = serde_json::from_str(EMBEDDED_WEAPONS).unwrap();
         v["weak_shot"] = Value::from(3.0);
         assert!(check_weapons(&v.to_string()).unwrap_err().contains("at most 1"));
+        v["weak_shot"] = Value::from(0.5);
+        // a name left out keeps the built-in number, so a mod can change just one
         v.as_object_mut().unwrap().remove("seek_range");
-        assert!(check_weapons(&v.to_string()).unwrap_err().contains("seek_range"));
+        assert_eq!(parse_weapons(&v).unwrap().seek_range, pixbots_sim::Tuning::default().seek_range);
+        assert_eq!(parse_weapons(&serde_json::json!({"seek_loft": 120.0})).unwrap().seek_loft, 120.0, "a one-number mod");
+        // a misspelt name is an error that says it, never a silent write into another number (the old parser's catch-all)
+        v["seek_rnage"] = Value::from(10.0);
+        assert!(check_weapons(&v.to_string()).unwrap_err().contains("seek_rnage"));
     }
 
     #[test]
@@ -587,7 +598,10 @@ mod tests {
         let mut v: Value = serde_json::from_str(EMBEDDED_LOOT).unwrap();
         v["component_drop_chance"] = Value::from(2.0);
         assert!(check_loot(&v.to_string()).unwrap_err().contains("at most 1"));
+        v["component_drop_chance"] = Value::from(0.5);
         v.as_object_mut().unwrap().remove("flood_min");
-        assert!(check_loot(&v.to_string()).unwrap_err().contains("flood_min"));
+        assert_eq!(parse_loot(&v).unwrap().flood_min, pixbots_sim::loot::LootTuning::default().flood_min, "left out: the built-in number");
+        v["pity_threshold"] = Value::from(-2);
+        assert!(check_loot(&v.to_string()).unwrap_err().contains("pity_threshold"));
     }
 }

@@ -106,7 +106,8 @@ pub fn apply_defaults(t: &mut Tile) {
 }
 
 /// The tile numbers as one table (P4.11, `config/tables/tiles.json`): the defaults are G's, today's values. `flow_tuning()` is what the flow reads.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct FlowTuning {
     /// Power per face of a Core Reactor and a Microcore, by rarity.
     pub core_power: [f64; 5],
