@@ -46,6 +46,23 @@ pub struct DamageNumber {
     pub kill: bool,
 }
 
+/// What a wave came to, for the tally when it is cleared (the report, item 14).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WaveTally {
+    pub wave: u32,
+    pub kills: u32,
+    pub damage: f32,
+    pub seconds: f32,
+    pub score: u32,
+    /// Loot picked up, by rarity (Common to Mythic).
+    pub loot: [u32; 5],
+    /// Seconds since the tally opened.
+    pub age: f32,
+}
+
+/// How long the tally stays up (it never holds the game: the breather goes on under it).
+pub const TALLY_SECONDS: f32 = 3.6;
+
 #[derive(Clone, Debug)]
 pub struct Feel {
     /// Per bot: the flash (1 at a hit, falling to 0) and frames it is held full.
@@ -68,11 +85,18 @@ pub struct Feel {
     pub numbers_on: bool,
     /// Seconds of play, for the shake's noise.
     pub time: f32,
+    /// The wave being fought (gathered as it goes) and the tally of the last one cleared, while it shows.
+    running: WaveTally,
+    start_tick: u32,
+    start_score: u32,
+    start_kills: u32,
+    cleared: bool,
+    pub tally: Option<WaveTally>,
 }
 
 impl Default for Feel {
     fn default() -> Self {
-        Feel { flash: Vec::new(), trauma: 0.0, hitstop: 0, since_stop: HITSTOP_GAP, scorches: Vec::new(), numbers: Vec::new(), hurt: Vec::new(), hurt_flash: 0.0, integrity: 1.0, wave: 0, dead: Vec::new(), shake_scale: 1.0, numbers_on: true, time: 0.0 }
+        Feel { flash: Vec::new(), trauma: 0.0, hitstop: 0, since_stop: HITSTOP_GAP, scorches: Vec::new(), numbers: Vec::new(), hurt: Vec::new(), hurt_flash: 0.0, integrity: 1.0, wave: 0, dead: Vec::new(), shake_scale: 1.0, numbers_on: true, time: 0.0, running: WaveTally::default(), start_tick: 0, start_score: 0, start_kills: 0, cleared: false, tally: None }
     }
 }
 
@@ -106,7 +130,32 @@ impl Feel {
             for d in self.dead.iter_mut() {
                 *d = false;
             }
+            self.running = WaveTally { wave: snap.game.wave, ..Default::default() };
+            self.start_tick = snap.tick;
+            self.start_score = snap.game.score;
+            self.start_kills = snap.game.kills;
+            self.cleared = false;
+            self.tally = None;
         }
+        // the wave's running totals, and the tally the moment it is cleared
+        for (m, amount, _) in &snap.dealt {
+            if *m != 0 {
+                self.running.damage += amount;
+            }
+        }
+        for d in &snap.picked {
+            self.running.loot[d.rarity().min(4) as usize] += 1;
+        }
+        let phase_cleared = snap.game.phase == pixbots_sim::Phase::Cleared;
+        if phase_cleared && !self.cleared && snap.game.wave > 0 {
+            let mut t = self.running.clone();
+            t.kills = snap.game.kills.saturating_sub(self.start_kills);
+            t.score = snap.game.score.saturating_sub(self.start_score);
+            t.seconds = snap.tick.saturating_sub(self.start_tick) as f32 / pixbots_sim::TICK_HZ as f32;
+            t.age = 0.0;
+            self.tally = Some(t);
+        }
+        self.cleared = phase_cleared;
         self.since_stop = self.since_stop.saturating_add(1);
         let me = snap.mechs.first().map(|m| m.pos).unwrap_or([0.0; 3]);
         self.integrity = snap.mechs.first().map_or(1.0, |m| m.integrity);
@@ -215,6 +264,12 @@ impl Feel {
             d.age += dt;
         }
         self.numbers.retain(|d| d.age < NUMBER_LIFE);
+        if let Some(t) = self.tally.as_mut() {
+            t.age += dt;
+            if t.age > TALLY_SECONDS {
+                self.tally = None;
+            }
+        }
     }
 
     /// The camera's shake now: (yaw, pitch, roll) in radians. Smooth noise at 15-25 Hz, scaled by trauma squared and the slider.
@@ -243,6 +298,39 @@ impl Feel {
         } else {
             0.0
         }
+    }
+}
+
+impl WaveTally {
+    /// The lines to show now: (label, value so far, colour, alpha). Each line comes in 0.25 s after the one before and counts up over 0.5 s; the
+    /// whole panel fades in its last half second.
+    pub fn lines(&self) -> Vec<(String, String, [f32; 3], f32)> {
+        let rows: Vec<(&str, f32, String, [f32; 3])> = vec![
+            ("KILLS", self.kills as f32, String::new(), [1.0, 1.0, 1.0]),
+            ("DAMAGE", self.damage, String::new(), [1.0, 0.85, 0.5]),
+            ("TIME", self.seconds, " S".to_string(), [0.75, 0.85, 1.0]),
+            ("SCORE", self.score as f32, String::new(), [1.0, 0.9, 0.3]),
+        ];
+        let fade = ((TALLY_SECONDS - self.age) / 0.5).clamp(0.0, 1.0);
+        let mut out = Vec::new();
+        for (k, (label, v, unit, col)) in rows.iter().enumerate() {
+            let start = 0.3 + k as f32 * 0.25;
+            if self.age < start {
+                break;
+            }
+            let f = ((self.age - start) / 0.5).clamp(0.0, 1.0);
+            let shown = v * (1.0 - (1.0 - f) * (1.0 - f));
+            let text = if *label == "TIME" { format!("{shown:.0}{unit}") } else { short(shown) };
+            out.push((label.to_string(), text, *col, fade * ((self.age - start) / 0.15).clamp(0.0, 1.0)));
+        }
+        let loot_at = 0.3 + rows.len() as f32 * 0.25;
+        if self.age >= loot_at && self.loot.iter().any(|n| *n > 0) {
+            let names = ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"];
+            let best = (0..5).rev().find(|r| self.loot[*r] > 0).unwrap_or(0);
+            let text = (0..5).filter(|r| self.loot[*r] > 0).map(|r| format!("{} {}", self.loot[r], names[r])).collect::<Vec<_>>().join("  ");
+            out.push(("LOOT".to_string(), text, crate::hud::rarity_rgb(best as u8), fade * ((self.age - loot_at) / 0.15).clamp(0.0, 1.0)));
+        }
+        out
     }
 }
 
@@ -285,6 +373,21 @@ mod tests {
         f.shake_scale = 0.0;
         f.trauma = 1.0;
         assert_eq!(f.shake(), (0.0, 0.0, 0.0), "the slider turns it off");
+    }
+
+    #[test]
+    fn the_tally_counts_up_line_by_line_then_goes() {
+        let t = WaveTally { wave: 3, kills: 12, damage: 5400.0, seconds: 41.0, score: 900, loot: [2, 0, 1, 0, 0], age: 0.0 };
+        assert!(t.lines().is_empty(), "nothing in the first moment");
+        let mid = WaveTally { age: 0.6, ..t.clone() };
+        assert_eq!(mid.lines().len(), 2, "lines come in one after another");
+        let done = WaveTally { age: 2.5, ..t.clone() };
+        let l = done.lines();
+        assert_eq!(l.len(), 5);
+        assert_eq!(l[0].1, "12");
+        assert!(l[4].1.contains("2 COMMON") && l[4].1.contains("1 RARE"));
+        let gone = WaveTally { age: TALLY_SECONDS, ..t };
+        assert!(gone.lines().iter().all(|l| l.3 <= 0.0001), "it fades out");
     }
 
     #[test]
