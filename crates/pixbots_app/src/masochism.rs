@@ -58,7 +58,7 @@ pub fn record_clear(dir: &Path, maker: usize, lv: u8) -> bool {
     let mut lines: Vec<String> = old.lines().filter(|l| l.split_whitespace().next().and_then(|m| m.parse::<usize>().ok()) != Some(maker)).map(String::from).collect();
     lines.push(format!("{maker} {lv}"));
     let _ = std::fs::create_dir_all(dir);
-    std::fs::write(dir.join("masochism.txt"), lines.join("\\n") + "\\n").is_ok()
+    std::fs::write(dir.join("masochism.txt"), lines.join("\n") + "\n").is_ok()
 }
 
 #[cfg(test)]
