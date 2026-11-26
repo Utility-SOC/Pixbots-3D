@@ -1,0 +1,10 @@
+{
+ "_comment": "The cutscene cameras (P3.11): a step {\"cmd\": \"shot\", \"name\": ...} cuts to the named shot. eye and target are stage coordinates, fov the vertical field of view in degrees; push_in lets the camera creep forward and sway a little over the scene (the window shot holds still). A name that is not here gets the shot called two.",
+ "shots": [
+  {"name": "wide", "eye": [0, 52, 150], "target": [0, 38, -30], "fov": 44, "push_in": true},
+  {"name": "close", "eye": [-24, 41, 46], "target": [-30, 39, -48], "fov": 30, "push_in": true},
+  {"name": "low", "eye": [-10, 10, 86], "target": [-24, 40, -40], "fov": 46, "push_in": true},
+  {"name": "window", "eye": [-186, 78, 20], "target": [-186, 78, -89], "fov": 34, "push_in": false},
+  {"name": "two", "eye": [-8, 40, 74], "target": [-16, 37, -40], "fov": 36, "push_in": true}
+ ]
+}

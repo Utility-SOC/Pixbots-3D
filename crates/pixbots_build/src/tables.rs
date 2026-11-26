@@ -216,6 +216,65 @@ pub fn check_shots(text: &str) -> Result<(), String> {
     parse_shots(&v).map(|_| ())
 }
 
+/// One named cutscene camera.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CamShot {
+    pub name: String,
+    pub eye: [f32; 3],
+    pub target: [f32; 3],
+    pub fov: f32,
+    pub push_in: bool,
+}
+
+const EMBEDDED_CAMERAS: &str = include_str!("../../../config/tables/cameras.json");
+
+fn vec3(v: Option<&Value>, what: &str) -> Result<[f32; 3], String> {
+    let a = v.and_then(|x| x.as_array()).filter(|a| a.len() == 3).ok_or_else(|| format!("{what} must be three numbers"))?;
+    let mut o = [0.0f32; 3];
+    for (i, x) in a.iter().enumerate() {
+        o[i] = x.as_f64().filter(|f| f.is_finite() && f.abs() < 10000.0).ok_or_else(|| format!("{what} must be three numbers"))? as f32;
+    }
+    Ok(o)
+}
+
+fn parse_cameras(v: &Value) -> Result<Vec<CamShot>, String> {
+    let list = v.get("shots").and_then(|s| s.as_array()).ok_or("no \"shots\" list")?;
+    let mut out: Vec<CamShot> = Vec::new();
+    for s in list {
+        let name = s.get("name").and_then(|n| n.as_str()).filter(|n| !n.is_empty()).ok_or("a shot has no name")?.to_string();
+        let err = |e: String| format!("shot {name}: {e}");
+        let fov = s.get("fov").and_then(|f| f.as_f64()).filter(|f| (5.0..=120.0).contains(f)).ok_or_else(|| err("fov must be 5 to 120".into()))? as f32;
+        if out.iter().any(|o| o.name == name) {
+            return Err(err("it is in the table twice".into()));
+        }
+        out.push(CamShot { eye: vec3(s.get("eye"), "eye").map_err(err)?, target: vec3(s.get("target"), "target").map_err(|e| format!("shot {name}: {e}"))?, fov, push_in: s.get("push_in").and_then(|p| p.as_bool()).unwrap_or(true), name });
+    }
+    if !out.iter().any(|s| s.name == "two") {
+        return Err("the table needs the shot called two (the one any unknown name gets)".into());
+    }
+    Ok(out)
+}
+
+/// Every cutscene camera (`cameras.json`).
+pub fn cameras() -> &'static [CamShot] {
+    static C: OnceLock<Vec<CamShot>> = OnceLock::new();
+    C.get_or_init(|| {
+        let v = load("cameras", EMBEDDED_CAMERAS, |v| parse_cameras(v).map(|_| ()));
+        parse_cameras(&v).expect("the table parsed once")
+    })
+}
+
+/// A shot by name, or the shot called two.
+pub fn camera(name: &str) -> &'static CamShot {
+    cameras().iter().find(|c| c.name == name).or_else(|| cameras().iter().find(|c| c.name == "two")).expect("the table has two")
+}
+
+/// Check a camera table's text.
+pub fn check_cameras(text: &str) -> Result<(), String> {
+    let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    parse_cameras(&v).map(|_| ())
+}
+
 /// The kit tier table (`kit_tiers.json`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct KitTiers {
@@ -343,5 +402,15 @@ mod tests {
         assert!(check_shots(&v.to_string()).unwrap_err().contains("max_interval"));
         v["damage_per_energy"] = Value::from(-1.0);
         assert!(check_shots(&v.to_string()).unwrap_err().contains("damage_per_energy"));
+    }
+
+    #[test]
+    fn the_camera_table_has_todays_shots_and_an_unknown_name_gets_two() {
+        assert_eq!(cameras().len(), 5);
+        assert_eq!(camera("window").fov, 34.0);
+        assert!(!camera("window").push_in && camera("wide").push_in);
+        assert_eq!(camera("nonsense").name, "two");
+        assert!(check_cameras(r#"{"shots":[{"name":"a","eye":[0,0,0],"target":[0,0,1],"fov":40}]}"#).unwrap_err().contains("two"));
+        assert!(check_cameras(&EMBEDDED_CAMERAS.replace("\"fov\": 44", "\"fov\": 400")).unwrap_err().contains("fov"));
     }
 }
