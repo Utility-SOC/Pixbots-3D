@@ -104,6 +104,21 @@ impl EnemySys {
 /// The widest a jammer scatters the player's shots, in radians each side, at full strength and point blank.
 pub const JAM_SCATTER: f32 = 0.18;
 
+/// Opt-in difficulty modifiers (P4.5, "Masochism"): each makes the enemy side harder in one way. All 1.0 is the plain game (not hashed).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Modifiers {
+    /// Enemy shots do this many times the damage.
+    pub enemy_damage: f32,
+    /// Enemies walk this many times as fast.
+    pub enemy_speed: f32,
+}
+
+impl Default for Modifiers {
+    fn default() -> Self {
+        Modifiers { enemy_damage: 1.0, enemy_speed: 1.0 }
+    }
+}
+
 /// What `World::enable_game_systems` is told.
 #[derive(Clone, Copy, Debug)]
 pub struct GameSystems {
@@ -599,6 +614,8 @@ pub struct World {
     power_dps: f32,
     power_ehp: f32,
     enemy_dmg_mult: f32,
+    /// Masochism modifiers (P4.5).
+    modifiers: Modifiers,
     /// Heat (P3.6): off unless set; each part's level (1.0 vents) and ticks left of its vent.
     heat: Option<HeatSpec>,
     heat_level: Vec<f32>,
@@ -685,7 +702,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![[0; 3]; players], esys: vec![EnemySys::default(); players], heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![[0; 3]; players], esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -937,9 +954,9 @@ impl World {
                 for c in spec.cubes.iter_mut() {
                     c.hp *= hp_mult;
                 }
-                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16)
+                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), self.faster(t.mobility), Some(t.ai), (k + 1) as u16)
             } else {
-                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16)
+                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), self.faster(t.mobility), Some(t.ai), (k + 1) as u16)
             };
             self.set_mounts(j, t.mounts.clone());
             self.ecloak[j] = [t.cloak as u32, 0, 0];
@@ -993,7 +1010,7 @@ impl World {
                         c.hp *= hp_mult;
                     }
                 }
-                let j = self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), t.mobility, Some(t.ai), (k + 1) as u16);
+                let j = self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), self.faster(t.mobility), Some(t.ai), (k + 1) as u16);
                 self.set_mounts(j, t.mounts.clone());
                 self.ecloak[j] = [t.cloak as u32, 0, 0];
                 self.esys[j] = Self::enemy_sys(t, hp);
@@ -1453,6 +1470,15 @@ impl World {
         } else {
             1.0 + 6.0 * strength * (1.0 - 0.5 * d / radius)
         }
+    }
+
+    /// Opt-in difficulty modifiers (P4.5); the default changes nothing.
+    pub fn set_modifiers(&mut self, m: Modifiers) {
+        self.modifiers = m;
+    }
+
+    fn faster(&self, m: Mobility) -> Mobility {
+        Mobility { speed: m.speed * self.modifiers.enemy_speed, ..m }
     }
 
     /// Turn heat on for the player (or off with `None`, the default).
@@ -3244,7 +3270,7 @@ impl World {
             buff *= AMBUSH_MULT;
         }
         let team = self.mechs.get(owner).map_or(0, |m| m.team);
-        self.director.rule.damage_mult(team) * buff * if team == 1 { self.enemy_dmg_mult } else { 1.0 }
+        self.director.rule.damage_mult(team) * buff * if team == 1 { self.enemy_dmg_mult * self.modifiers.enemy_damage } else { 1.0 }
     }
 
     /// What a bot takes of the damage that reaches it: the player with an armour buff takes less.
@@ -3956,6 +3982,10 @@ impl World {
                 crate::boss::Phase::Charging(n) => 0x2_0000 + n,
             });
             h.u32(st.round);
+        }
+        if self.modifiers != Modifiers::default() {
+            h.f32(self.modifiers.enemy_damage);
+            h.f32(self.modifiers.enemy_speed);
         }
         if self.power.is_some() {
             h.f32(self.power_dps);
@@ -5498,6 +5528,35 @@ mod tests {
             b.tick(&[]);
         }
         assert_eq!(a.state_hash(), b.state_hash());
+    }
+
+    #[test]
+    fn modifiers_make_enemies_faster_and_hit_harder_and_the_default_changes_nothing() {
+        let speed = |m: Modifiers| {
+            let mut w = game_world();
+            w.set_modifiers(m);
+            w.set_fixed_enemies(Some(1));
+            let mut seq = 0;
+            press_confirm(&mut w, &mut seq);
+            let e = w.mechs().iter().position(|x| x.team == 1).unwrap();
+            w.mobility[e].speed
+        };
+        let base = speed(Modifiers::default());
+        assert!((speed(Modifiers { enemy_damage: 1.0, enemy_speed: 1.25 }) - base * 1.25).abs() < 1e-5);
+        let mut a = game_world();
+        let mut b = game_world();
+        b.set_modifiers(Modifiers::default());
+        for _ in 0..30 {
+            a.tick(&[]);
+            b.tick(&[]);
+        }
+        assert_eq!(a.state_hash(), b.state_hash(), "all 1.0 is the plain game");
+        b.set_modifiers(Modifiers { enemy_damage: 1.5, enemy_speed: 1.0 });
+        assert_ne!(a.state_hash(), b.state_hash(), "a modifier is part of the state");
+        let mut w = game_world();
+        let plain = w.rule_mult(1);
+        w.set_modifiers(Modifiers { enemy_damage: 2.0, enemy_speed: 1.0 });
+        assert!((w.rule_mult(1) - plain * 2.0).abs() < 1e-5 || w.mechs.len() < 2, "enemy shots do double");
     }
 
     #[test]

@@ -12,6 +12,7 @@ mod codex;
 mod daily;
 mod crash;
 mod kpi;
+mod masochism;
 mod savever;
 mod tournament;
 mod enemies;
@@ -101,6 +102,8 @@ struct Args {
     power_scaling: bool,
     /// Heat (P3.6, docs/HEAT.md): a part whose guns make more heat than it can shed vents and falls silent for two seconds.
     heat: bool,
+    /// `--masochism N`: the first N opt-in difficulty steps (clamped to what the maker has unlocked; see masochism.rs).
+    masochism: u8,
     /// Every enemy component and tile Mythic, with a late wave's routing stock (the Heartwood testbed's opposition).
     mythic_enemies: bool,
     kpi_waves: u32,
@@ -264,7 +267,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -284,6 +287,7 @@ fn parse_args() -> Args {
             "--kpi-bench" => a.kpi_bench = true,
             "--power-scaling" => a.power_scaling = true,
             "--heat" => a.heat = true,
+            "--masochism" => a.masochism = it.next().and_then(|v| v.parse().ok()).unwrap_or(1).min(masochism::MAX_LEVEL),
             "--mythic-enemies" => a.mythic_enemies = true,
             "--kpi-waves" => a.kpi_waves = it.next().and_then(|v| v.parse().ok()).unwrap_or(10),
             "--calibrate" => a.calibrate = true,
@@ -1097,6 +1101,11 @@ impl App {
                 }
             }
             w.set_templates(templates);
+            if args.masochism > 0 {
+                let lv = masochism::level(args.masochism);
+                w.set_modifiers(pixbots_sim::Modifiers { enemy_damage: lv.enemy_damage, enemy_speed: lv.enemy_speed });
+                println!("[masochism] level {}: {}", args.masochism, masochism::names(args.masochism).join(", "));
+            }
             if args.power_scaling {
                 w.set_power_scaling(kpi::power_scaling(start_diff));
             }
@@ -1315,7 +1324,17 @@ impl App {
         if let Some(prev) = self.snd_phase.filter(|p| *p != phase) {
             match (prev, phase) {
                 (_, pixbots_sim::Phase::Fighting) => self.audio.sfx(Sfx::WaveStart, 0.0, None),
-                (pixbots_sim::Phase::Fighting, pixbots_sim::Phase::Cleared) => self.audio.sfx(Sfx::WaveClear, 0.0, None),
+                (pixbots_sim::Phase::Fighting, pixbots_sim::Phase::Cleared) => {
+                    self.audio.sfx(Sfx::WaveClear, 0.0, None);
+                    // clear level n at the act door (wave 25) to unlock n + 1 for the maker you started with
+                    if self.args.masochism > 0 && snap.game.wave == 25 {
+                        if let (Some(d), Some((maker, _))) = (warroom::data_dir(), load_pick()) {
+                            if masochism::record_clear(&d, maker, self.args.masochism) {
+                                self.toasts.push((format!("MASOCHISM {} CLEARED: LEVEL {} UNLOCKED", self.args.masochism, (self.args.masochism + 1).min(masochism::MAX_LEVEL)), 2, 0.0));
+                            }
+                        }
+                    }
+                }
                 (_, pixbots_sim::Phase::GameOver) if self.args.daily => {
                     if let Some(d) = warroom::data_dir() {
                         let fresh = daily::record(&d, daily::today(), snap.game.wave, snap.game.score);
@@ -1647,7 +1666,7 @@ impl App {
                 }
                 self.enemy_band = band;
             }
-            let base = if self.wave_curve { self.args.difficulty.curve_in_wave(next) } else if self.args.enemies > 0 { self.args.enemies } else { self.args.difficulty.enemies_in_wave(next) };
+            let base = if self.wave_curve { ((self.args.difficulty.curve_in_wave(next) as f32 * masochism::level(self.args.masochism).enemy_count).round() as usize).clamp(1, pixbots_sim::MAX_ENEMIES) } else if self.args.enemies > 0 { self.args.enemies } else { self.args.difficulty.enemies_in_wave(next) };
             let base_len = self.roster.base_len;
             let mut plan = match self.warroom.as_mut() {
                 Some(wr) => wr.plan_for(next, base, pixbots_sim::MAX_ENEMIES, &self.roster.templates[..base_len]),
@@ -3880,7 +3899,19 @@ fn main() {
             Err(e) => eprintln!("[save] migration failed: {e}"),
         }
     }
-    let args = parse_args();
+    let mut args = parse_args();
+    if args.masochism > 0 && std::env::var("PIXBOTS_MASOCHISM_FORCE").is_err() {
+        // a level is played only once the one below it is cleared with the maker you started with
+        if let (Some(d), Some((maker, _))) = (warroom::data_dir(), load_pick()) {
+            let max = masochism::unlocked(&d, maker);
+            if args.masochism > max {
+                eprintln!("[masochism] level {} is not unlocked for this maker yet: playing level {max}", args.masochism);
+                args.masochism = max;
+            }
+        } else {
+            args.masochism = 1;
+        }
+    }
     pixbots_build::modfs::init(&mod_roots());
     tournament::load_table();
     pixbots_sim::loot::set_loot_tuning(pixbots_build::tables::loot()); // the drop numbers, from config/tables/loot.json
