@@ -5,3 +5,5 @@
 --soft-damage
 --power-scaling
 --heat
+--vehicles
+--powerups
