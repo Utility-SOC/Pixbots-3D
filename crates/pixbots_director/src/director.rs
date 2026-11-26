@@ -53,6 +53,8 @@ pub struct Director {
     /// The active doctrine by name.
     pub active: String,
     pub waves_seen: u32,
+    /// How the player fights, and the lessons it teaches (`profile.rs`): the player's, used by every run and new game.
+    pub profile: crate::profile::PlayerProfile,
     #[serde(skip)]
     pub last_review: Option<WaveReview>,
     #[serde(skip)]
@@ -61,7 +63,7 @@ pub struct Director {
 
 impl Default for Director {
     fn default() -> Self {
-        Self { version: LEARNED_VERSION, model: PlayerModel::default(), pool: Pool::default(), custom: Vec::new(), active: "Balanced".into(), waves_seen: 0, last_review: None, last_plan: None }
+        Self { version: LEARNED_VERSION, model: PlayerModel::default(), pool: Pool::default(), custom: Vec::new(), active: "Balanced".into(), waves_seen: 0, profile: crate::profile::PlayerProfile::default(), last_review: None, last_plan: None }
     }
 }
 
@@ -197,6 +199,7 @@ impl Director {
     /// Learn from a finished wave.
     pub fn end_wave(&mut self, t: &WaveTelemetry) -> WaveReview {
         let ModelUpdate { shifted, dominance } = self.model.end_wave(t);
+        self.profile.observe(t, dominance);
         let fielded = self.pool.learn(t);
         self.waves_seen += 1;
         for d in self.custom.iter_mut() {
@@ -217,6 +220,9 @@ impl Director {
             None => "NOTHING LEARNED YET".to_string(),
         });
         v.push(format!("TIMES YOU SURPRISED IT {}", m.shift_count));
+        for l in self.profile.lessons().iter().take(3) {
+            v.push(format!("LEARNED: {} - {} ({:.0}% SURE)", l.noticed, l.answer, l.confidence * 100.0));
+        }
         let tactics: Vec<&str> = TACTICS.iter().filter(|t| t.unlock_pressure() <= m.pressure).map(|t| t.name()).collect();
         v.push(format!("TACTICS IN USE {}", tactics.join(", ")));
         v.push(if m.pressure >= 1.0 {
@@ -230,6 +236,7 @@ impl Director {
     /// Clean everything after loading from a file.
     pub fn sanitize(&mut self) {
         self.model.sanitize();
+        self.profile.sanitize();
         self.pool.sanitize();
         self.custom.truncate(MAX_CUSTOM);
         for d in self.custom.iter_mut() {

@@ -33,6 +33,8 @@ pub struct WaveTelemetry {
     /// The player was destroyed in this wave (the wave did not end in a clear).
     pub died: bool,
     pub enemies: Vec<EnemyRecord>,
+    /// How the player fought (range, strafing, retreats, the opening): what the AI learns the player from (`profile.rs`).
+    pub habits: crate::profile::WaveHabits,
 }
 
 impl WaveTelemetry {
