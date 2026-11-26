@@ -27,6 +27,10 @@ pub enum Outcome {
     Nothing,
     Resume,
     Quit,
+    /// Save the run now (`runsave`).
+    Save,
+    /// Load the saved run.
+    Load,
     /// The key table changed: save it.
     KeysChanged,
     /// A volume slider moved (`Menu::volumes`: master, music, effects): apply and save it.
@@ -53,6 +57,8 @@ pub struct Menu {
     pub volumes: [f32; 3],
     /// The feel switches, on by default.
     pub feel: [bool; 2],
+    /// Opened from the main menu on its Settings page: Esc there closes it instead of stepping back to the pause page.
+    pub from_title: bool,
 }
 
 /// What the HUD draws.
@@ -91,12 +97,17 @@ pub fn rebindable() -> Vec<Action> {
 
 impl Menu {
     pub fn new() -> Menu {
-        Menu { page: Page::Pause, sel: 0, rebinding: None, note: String::new(), volumes: [1.0; 3], feel: [true; 2] }
+        Menu { page: Page::Pause, sel: 0, rebinding: None, note: String::new(), volumes: [1.0; 3], feel: [true; 2], from_title: false }
+    }
+
+    /// The settings page on its own, for the main menu (Esc closes it).
+    pub fn settings_only() -> Menu {
+        Menu { page: Page::Settings, from_title: true, ..Menu::new() }
     }
 
     fn rows(&self) -> usize {
         match self.page {
-            Page::Pause => 4,
+            Page::Pause => 6,
             Page::Settings => 7, // sensitivity, three volumes, two feel switches, back
             Page::Keys => rebindable().len() + 2, // + reset, back
         }
@@ -108,7 +119,7 @@ impl Menu {
         match self.page {
             Page::Pause => {
                 v.title = "PAUSED".into();
-                for (i, l) in ["RESUME", "SETTINGS", "KEYS", "QUIT GAME"].iter().enumerate() {
+                for (i, l) in ["RESUME", "SAVE", "LOAD", "SETTINGS", "KEYS", "QUIT GAME"].iter().enumerate() {
                     v.rows.push((l.to_string(), String::new(), i == self.sel));
                 }
                 v.hint = "UP DOWN CHOOSE   ENTER PICK   ESC RESUME".into();
@@ -195,12 +206,16 @@ impl Menu {
             }
             Escape => match self.page {
                 Page::Pause => return Outcome::Resume,
+                Page::Settings if self.from_title => return Outcome::Resume,
+                Page::Keys if self.from_title => self.go(Page::Settings),
                 _ => self.go(Page::Pause),
             },
             Enter | Space => match (self.page, self.sel) {
                 (Page::Pause, 0) => return Outcome::Resume,
-                (Page::Pause, 1) => self.go(Page::Settings),
-                (Page::Pause, 2) => self.go(Page::Keys),
+                (Page::Pause, 1) => return Outcome::Save,
+                (Page::Pause, 2) => return Outcome::Load,
+                (Page::Pause, 3) => self.go(Page::Settings),
+                (Page::Pause, 4) => self.go(Page::Keys),
                 (Page::Pause, _) => return Outcome::Quit,
                 (Page::Settings, i @ 4..=5) => {
                     self.feel[i - 4] = !self.feel[i - 4];
@@ -252,17 +267,22 @@ mod tests {
         let (mut m, mut b, mut s) = (Menu::new(), Bindings::default(), 5.0);
         assert_eq!(press(&mut m, &mut b, &mut s, &[Enter]), Outcome::Resume, "the first row is resume");
         assert_eq!(press(&mut m, &mut b, &mut s, &[Escape]), Outcome::Resume);
+        assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, Enter]), Outcome::Save, "the second row saves");
+        assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, Enter]), Outcome::Load, "the third loads");
         assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, Enter]), Outcome::Nothing);
         assert_eq!(m.page, Page::Settings);
         assert_eq!(press(&mut m, &mut b, &mut s, &[Escape]), Outcome::Nothing);
         assert_eq!(m.page, Page::Pause);
         assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowUp, Enter]), Outcome::Quit, "up from the top wraps to quit");
+        // the settings page opened from the main menu closes on Esc instead of showing the pause page
+        let mut t = Menu::settings_only();
+        assert_eq!(press(&mut t, &mut b, &mut s, &[Escape]), Outcome::Resume);
     }
 
     #[test]
     fn sensitivity_steps_and_stops_at_its_limits() {
         let (mut m, mut b, mut s) = (Menu::new(), Bindings::default(), 1.5);
-        press(&mut m, &mut b, &mut s, &[ArrowDown, Enter, ArrowRight]);
+        press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowDown, ArrowDown, Enter, ArrowRight]); // past save and load to settings
         assert!((s - 1.6).abs() < 1e-5, "{s}");
         for _ in 0..100 {
             press(&mut m, &mut b, &mut s, &[ArrowRight]);
@@ -278,7 +298,7 @@ mod tests {
     fn the_volume_sliders_step_clamp_and_report(){
         let (mut m, mut b, mut s) = (Menu::new(), Bindings::default(), 1.5);
         m.volumes = [0.5, 1.0, 1.0];
-        press(&mut m, &mut b, &mut s, &[ArrowDown, Enter, ArrowDown]); // settings, the master slider
+        press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowDown, ArrowDown, Enter, ArrowDown]); // settings, the master slider
         assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowLeft]), Outcome::VolumesChanged);
         assert!((m.volumes[0] - 0.4).abs() < 1e-5, "{:?}", m.volumes);
         for _ in 0..20 {
@@ -305,7 +325,7 @@ mod tests {
     #[test]
     fn rebinding_takes_the_next_key_swaps_on_a_conflict_cancels_on_escape_and_resets() {
         let (mut m, mut b, mut s) = (Menu::new(), Bindings::default(), 5.0);
-        press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowDown, Enter]);
+        press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowDown, ArrowDown, ArrowDown, Enter]);
         assert_eq!(m.page, Page::Keys);
         let first = rebindable()[0];
         assert_eq!(first, Action::Forward);
