@@ -123,6 +123,8 @@ pub struct PowerDrop {
     pub kind: PowerKind,
     pub pos: [f32; 3],
     pub age: f32,
+    /// The player has been told the slots are full while standing on it.
+    pub told: bool,
 }
 
 /// What happened this tick (for toasts and sounds; never hashed).
