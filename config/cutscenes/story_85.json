@@ -124,14 +124,14 @@
    "cmd": "say",
    "actor": "rex",
    "name": "Rex",
-   "text": "I tweaked mine three waves ago. They tweaked theirs. They've got a tile I haven't seen yet.",
+   "text": "I copied it three waves ago. They've changed it since. There's a tile on it I haven't seen.",
    "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Funny thing. That arrangement was invented in this shop three waves ago. Now it's on two bots in the league.",
+   "text": "Funny thing. That layout was invented at this counter three waves ago. Now it's on two bots in the league.",
    "auto": 5.0
   },
   {
@@ -145,8 +145,8 @@
    "cmd": "say",
    "actor": "coach",
    "name": "Coach",
-   "text": "Rex! Copying is benching. Drop and give me ten laps. Around the table.",
-   "auto": 3.9
+   "text": "Rex! Copying is benching! Ten laps! Round the table! Hop to it!",
+   "auto": 3.5
   },
   {
    "cmd": "say",

@@ -75,8 +75,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Gentlemen. Welcome. Mind the cat.",
-   "auto": 2.3
+   "text": "Gentlemen. Welcome. Mind the pedal. Mind the cat.",
+   "auto": 2.7
   },
   {
    "cmd": "say",
@@ -89,8 +89,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Of course. View the register. It's very ordinary.",
-   "auto": 2.7
+   "text": "Of course. The register. It's very ordinary. It goes ding.",
+   "auto": 3.2
   },
   {
    "cmd": "say",
@@ -103,7 +103,7 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Tiles. Yes. Several.",
+   "text": "Tiles. Yes. Several. In a box. Boxed.",
    "auto": 2.3
   },
   {
@@ -117,22 +117,22 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "He's lucky. By policy.",
+   "text": "He's lucky. It's policy. He wrote it.",
    "auto": 2.3
   },
   {
    "cmd": "say",
    "actor": "inspector_b",
    "name": "Inspector",
-   "text": "You have a second chassis slot available. It is for your records.",
-   "auto": 3.6
+   "text": "You have been allotted a second chassis slot. It is for your records.",
+   "auto": 3.8
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Don't take the card. ...Actually, take the card.",
-   "auto": 2.6
+   "text": "Don't take the card. ...Actually, take the card. Use the tray.",
+   "auto": 3.4
   },
   {
    "cmd": "say",

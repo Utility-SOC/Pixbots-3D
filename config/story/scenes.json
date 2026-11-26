@@ -242,7 +242,7 @@
     [
      "say",
      "frank",
-     "Welcome in. The door's on the foot pedal, the bell's on the shelf, and nothing in here bites. The cat is off duty."
+     "Welcome in! Door's on the foot pedal, the counter's at bell height, and the cat is off duty. Mostly."
     ],
     [
      "in",
@@ -252,27 +252,27 @@
     [
      "say",
      "arthur",
-     "My father says this shop is 'quaint'. Is that good?"
+     "Father says this shop is 'quaint'. He says it the way he says 'public transport'."
     ],
     [
      "say",
      "frank",
-     "It's a word. Slide me your build across the tray. Just push; the tray does the rest."
+     "Quaint means the tray works. Nudge your build onto it. A hip, a shoulder, whatever you've got."
     ],
     [
      "say",
      "arthur",
-     "I don't push things. Someone pushes things for me."
+     "I don't nudge things. People nudge things for me."
     ],
     [
      "say",
      "frank",
-     "Today that someone is you. Build in the garage, press Enter, the table's yours. Come back when it breaks."
+     "Today you're people. Build in the garage, press Enter, and the table's yours. Come back when it breaks."
     ],
     [
      "say",
      "arthur",
-     "...When, not if. Noted."
+     "When, not if. Noted. I'll have someone note it."
     ],
     [
      "out",
@@ -309,17 +309,17 @@
     [
      "say",
      "parent_a",
-     "Mister Frank. Thank you for having her Tuesdays and Thursdays. It's so much quieter in here."
+     "Mister Frank. Thank you for having her Tuesdays and Thursdays. It's so quiet in here. You can hear yourself hum."
     ],
     [
      "say",
      "frank",
-     "Quiet is the house special. Beatrice, you've got the corner table."
+     "Quiet's the house special. Beatrice, you've got the corner table. The stool with the good back rest."
     ],
     [
      "say",
      "beatrice",
-     "I brought a notebook. And a second notebook for the first notebook's errors."
+     "I brought two notebooks. One for notes, one for the first one's mistakes. And my own page pedal."
     ],
     [
      "say",
@@ -329,7 +329,7 @@
     [
      "say",
      "frank",
-     "I understand it's a shop with a cat. Nothing out there gets past the pedal."
+     "I run a shop with a cat in it. Nothing gets past that pedal I haven't sold a mint to."
     ],
     [
      "say",
@@ -339,7 +339,7 @@
     [
      "say",
      "beatrice",
-     "I'm right here, you know."
+     "I'm standing right here. I'm a bell. I'm very hard to miss."
     ],
     [
      "out",
@@ -371,17 +371,17 @@
     [
      "say",
      "silas",
-     "Mister Frank. I'm told you have a jar. I'm told I could improve your jar."
+     "Mister Frank. Word is you have a jar. Word is your jar could be doing more."
     ],
     [
      "say",
      "frank",
-     "It's mints. Cartridge-shaped. Fresh Air Mints. Don't touch the jar."
+     "It's mints. Fresh Air Mints, cartridge-shaped, one per visit. The jar has a lid for a reason."
     ],
     [
      "say",
      "silas",
-     "They're fine. But I can get you a case at half price. Don't ask where. Oh, and I can do that thing for calculators."
+     "Half price by the case. Don't ask where. I also do a thing for calculators."
     ],
     [
      "say",
@@ -391,17 +391,17 @@
     [
      "say",
      "silas",
-     "Nothing. A thing nobody told you about. Anyway: Silas. Procurement. Ask me for anything."
+     "A thing nobody's told you about yet. Silas. Procurement. I can get anything through a slot this wide."
     ],
     [
      "say",
      "frank",
-     "I'm asking you to leave the jar."
+     "Get your window off my jar."
     ],
     [
      "say",
      "silas",
-     "You, pilot, if you ever need a part nobody sells, you know a guy. I'm the guy. First one's free. Well. First one's a mint."
+     "Pilot! You ever need a part nobody sells, you know a guy. I'm the guy. First one's free. Well. First one's a mint."
     ],
     [
      "out",
@@ -443,7 +443,7 @@
     [
      "say",
      "frank",
-     "New in the back: the paint shop. Pots in the rack, tongs on the stand. No hands needed, which is lucky for all of us."
+     "New in the back: the paint shop. Pots on the rack, tongs on the stand, brushes on springs. No hands needed, which is lucky for all of us."
     ],
     [
      "say",
@@ -453,22 +453,22 @@
     [
      "say",
      "frank",
-     "Paint dries at the speed paint dries. In the garage, pick a pot, pick a part, and the brush does the rest."
+     "Paint dries at the speed of paint. In the garage, pick a pot, pick a part, and the brush does the rest."
     ],
     [
      "say",
      "chloe",
-     "Can I paint my drones all the same colour?"
+     "Can my drones all match? Twelve of them. The same shade. Exactly the same."
     ],
     [
      "say",
      "frank",
-     "You can. Undo is free. Pots are not; they cost prize money, so choose a colour you can live with."
+     "Undo is free. Pots aren't: they cost prize money. Pick a colour you'll still like at wave fifty."
     ],
     [
      "say",
      "influencer",
-     "Okay, guys, smash that follow, this paint pot is unreal. Say hi to the pot."
+     "Okay chat, smash that follow! I'd point at the pot, but you know. Look where I'm leaning."
     ],
     [
      "say",
@@ -523,12 +523,12 @@
     [
      "say",
      "chloe",
-     "Is the bracket sheet up yet?"
+     "Is the bracket sheet up yet? I'm asking for twelve drones."
     ],
     [
      "say",
      "frank",
-     "Thursday. Out you go; it's closing time."
+     "Thursday. Out you go; it's closing time. Mind the pedal, it sticks."
     ],
     [
      "say",
@@ -560,7 +560,7 @@
     [
      "say",
      "frank",
-     "That one walking past. Taller than the usual. Doesn't stop. Doesn't look."
+     "That one walking past. Taller than the usual. Doesn't stop. Doesn't look in. Everybody looks in."
     ],
     [
      "say",
@@ -603,42 +603,42 @@
     [
      "say",
      "frank",
-     "I haven't noticed anything. I'm extremely unobservant."
+     "I haven't noticed anything. My window only faces forward."
     ],
     [
      "say",
      "silas",
-     "Welcome to the Glass Case. Officially it's 'returns pending inspection'. Here's how it works."
+     "Welcome to the Glass Case. Officially it's 'returns pending inspection'. Lean in. Don't fog the glass."
     ],
     [
      "say",
      "silas",
-     "The stock rotates every ten minutes. I don't say where it comes from. You pay with prize money."
+     "Stock turns over every ten minutes. You pay in prize money. Where it comes from is between me and the slot."
     ],
     [
      "say",
      "silas",
-     "Parts in here beat the shelf. Mostly. They come with drawbacks. Glitches. A bit cursed. A good part with a drawback is still a good part."
+     "These beat the shelf. Mostly. Some come with a drawback: a glitch, a bit of a curse. A good part with a curse is still a good part."
     ],
     [
      "say",
      "frank",
-     "'A bit cursed.' Nobody can say I didn't warn them. No warranty."
+     "'A bit cursed.' Put that on the tag. No warranty."
     ],
     [
      "say",
      "silas",
-     "And you can sell me spares. I pay fair. Fair for me."
+     "I buy spares too. I pay fair. Fair for me."
     ],
     [
      "say",
      "radio",
-     "League radio. Air quality: acceptable, as always."
+     "League radio. Air quality: acceptable, as always. Stay cheerful."
     ],
     [
      "say",
      "silas",
-     "...Nice jingle. Anyway. The case is open."
+     "...Catchy. Anyway. The case is open."
     ],
     [
      "out",
@@ -685,12 +685,12 @@
     [
      "say",
      "frank",
-     "Regional qualifier. Sixteen slots, single elimination. Sign by Friday. No takebacks."
+     "Regional qualifier. Sixteen slots, single elimination. Sign by Friday: lean on the sheet, the pen's on a chain."
     ],
     [
      "say",
      "arthur",
-     "I'll take the top seed. Father has already rung ahead."
+     "I'll take the top seed. Father has rung ahead."
     ],
     [
      "say",
@@ -700,12 +700,12 @@
     [
      "say",
      "grog",
-     "Grog fight everyone. No need seed."
+     "Grog fight everyone. Grog no need seed. Grog need snack."
     ],
     [
      "say",
      "arthur",
-     "Where is the new pilot on this? I'd like to know my path."
+     "And the new pilot? I'd like to know my path."
     ],
     [
      "say",
@@ -715,12 +715,12 @@
     [
      "say",
      "preppy",
-     "Hall monitor. Sign in at the sheet, please. No running. I am writing it down."
+     "Hall monitor! Sign in at the sheet, please. No running. No hopping in the queue. I am writing it down."
     ],
     [
      "say",
      "frank",
-     "Mind the new poster by the door, everyone. 'Stay inside, stay cheerful.' Nobody asked for it."
+     "Mind the new poster by the door. 'Stay inside, stay cheerful.' Nobody here asked for it."
     ],
     [
      "out",
@@ -762,17 +762,17 @@
     [
      "say",
      "frank",
-     "The makers sent sample kits. Body kits: smooth shells that fit over your build. Cosmetic only. They don't change one hit box."
+     "The makers sent sample kits. Smooth shells that fit over your build. Cosmetic only: they won't change a single hit."
     ],
     [
      "say",
      "rex",
-     "Can I take the Aegis one? Same as theirs?"
+     "Can I have the Aegis one? The same as theirs? Exactly the same?"
     ],
     [
      "say",
      "frank",
-     "In the garage, pick a kit and it fits itself over whatever you built. One kit at a time, for now. Try the lot; I'll sweep up the plumes."
+     "In the garage, pick a kit and it fits itself over whatever you built. Try them all. I'll sweep up the plumes."
     ],
     [
      "say",
@@ -782,12 +782,12 @@
     [
      "say",
      "frank",
-     "Third wave running. Doing nothing. Don't stare. ...Try the Heartwood one; it has leaves."
+     "Since the third wave. Doing nothing. Don't stare; it's rude to fog your window at people. ...Try the Heartwood one. It has leaves."
     ],
     [
      "say",
      "cosplayer",
-     "I made my own kit out of cardboard and duct tape. Is it screen accurate?"
+     "I made my own kit out of cardboard and tape. I put it on with my forehead. Is it screen accurate?"
     ],
     [
      "say",
@@ -837,7 +837,7 @@
     [
      "say",
      "frank",
-     "Gentlemen. Welcome. Mind the cat."
+     "Gentlemen. Welcome. Mind the pedal. Mind the cat."
     ],
     [
      "say",
@@ -847,7 +847,7 @@
     [
      "say",
      "frank",
-     "Of course. View the register. It's very ordinary."
+     "Of course. The register. It's very ordinary. It goes ding."
     ],
     [
      "say",
@@ -857,7 +857,7 @@
     [
      "say",
      "frank",
-     "Tiles. Yes. Several."
+     "Tiles. Yes. Several. In a box. Boxed."
     ],
     [
      "say",
@@ -867,17 +867,17 @@
     [
      "say",
      "frank",
-     "He's lucky. By policy."
+     "He's lucky. It's policy. He wrote it."
     ],
     [
      "say",
      "inspector_b",
-     "You have a second chassis slot available. It is for your records."
+     "You have been allotted a second chassis slot. It is for your records."
     ],
     [
      "say",
      "frank",
-     "Don't take the card. ...Actually, take the card."
+     "Don't take the card. ...Actually, take the card. Use the tray."
     ],
     [
      "say",
@@ -948,12 +948,12 @@
     [
      "say",
      "zane",
-     "Why does the radio read makers like football clubs?"
+     "Why does the radio read out makers like football clubs?"
     ],
     [
      "say",
      "maya",
-     "Because they are one. Look at the seeds: every bot out there wears a maker's colours."
+     "Because they are clubs. Look at the seeds: every bot out there wears a maker's colours."
     ],
     [
      "say",
@@ -968,7 +968,7 @@
     [
      "say",
      "chloe",
-     "I'll draw the bracket in swarms. Twelve drones a side."
+     "I'll draw my half in swarms. Twelve drones a side, all the same shade."
     ],
     [
      "say",
@@ -988,7 +988,7 @@
     [
      "say",
      "leo",
-     "They won't even see us coming."
+     "They won't even see us coming. We'll be very still."
     ],
     [
      "out",
@@ -1030,17 +1030,17 @@
     [
      "say",
      "frank",
-     "Back door's got a lock now. I've stopped using it. The new crate came through the front."
+     "Back door's got a lock now. I've stopped using it. The new crate came through the front, on the conveyor, like a guest."
     ],
     [
      "say",
      "beatrice",
-     "New tiles! Check your haul; they land in your inventory. Place them on your grid in the garage."
+     "New tiles! They land in your haul. Place them on your grid in the garage."
     ],
     [
      "say",
      "vance",
-     "Put a shield tile at the end of a line. I'll wait. I've got all day."
+     "Put a shield tile at the end of a line. I'll wait. I've got all day. I've got a stool."
     ],
     [
      "say",
@@ -1055,7 +1055,7 @@
     [
      "say",
      "tiny",
-     "Is there a tile for a really, really big bot?"
+     "Is there a tile for a really, really big bot? Like, me twice?"
     ],
     [
      "say",
@@ -1101,12 +1101,12 @@
     [
      "say",
      "dan",
-     "Cat's up on the shelf. He's playing with something laminated."
+     "Cat's up on the shelf. He's batting at something laminated."
     ],
     [
      "say",
      "frank",
-     "Cat. Cat! Give me that."
+     "Cat. Cat! Give me that. Drop it. On the tray. Good cat."
     ],
     [
      "shake",
@@ -1115,12 +1115,12 @@
     [
      "say",
      "dan",
-     "That's a Prime Circuits logo. 'Telemetry Division.' ...Is that you in the photo?"
+     "That's a Prime Circuits logo. 'Telemetry Division.' ...Is that you in the photo? The blue bell?"
     ],
     [
      "say",
      "frank",
-     "It's a face too small to read. I wrote their manual once. Nobody read that either."
+     "Every bell in that photo is blue. I wrote their manual once. Nobody read that either."
     ],
     [
      "say",
@@ -1130,12 +1130,12 @@
     [
      "say",
      "frank",
-     "That's from another life."
+     "That's from another life. I had a bigger window."
     ],
     [
      "say",
      "frank",
-     "Cat's been restless since someone started winning. Stay off the table, sir."
+     "Cat's been restless since someone started winning. Off the table, sir."
     ],
     [
      "out",
@@ -1197,12 +1197,12 @@
     [
      "say",
      "rex",
-     "I tweaked mine three waves ago. They tweaked theirs. They've got a tile I haven't seen yet."
+     "I copied it three waves ago. They've changed it since. There's a tile on it I haven't seen."
     ],
     [
      "say",
      "frank",
-     "Funny thing. That arrangement was invented in this shop three waves ago. Now it's on two bots in the league."
+     "Funny thing. That layout was invented at this counter three waves ago. Now it's on two bots in the league."
     ],
     [
      "say",
@@ -1212,7 +1212,7 @@
     [
      "say",
      "coach",
-     "Rex! Copying is benching. Drop and give me ten laps. Around the table."
+     "Rex! Copying is benching! Ten laps! Round the table! Hop to it!"
     ],
     [
      "say",
@@ -1259,17 +1259,17 @@
     [
      "say",
      "frank",
-     "He keeps himself busy. He's built a thing out of cans that shouldn't work."
+     "He keeps himself busy. He's built a thing out of cans that shouldn't work. It works."
     ],
     [
      "say",
      "parent_a",
-     "We've had an offer. The league's programme. Placement, a uniform, a stipend. Everyone says it's a very good programme."
+     "We've had an offer. The league's programme. Placement, a uniform, a stipend. Everyone says it's very good."
     ],
     [
      "say",
      "frank",
-     "The programme can send a brochure. Sammy's got a bracket on Thursday."
+     "The programme can send a brochure. Through the slot. Sammy's got a bracket on Thursday."
     ],
     [
      "say",
@@ -1284,7 +1284,7 @@
     [
      "say",
      "frank",
-     "When I was upstairs... in sales... we called that 'coverage'. Anyway. Go home; build a thing."
+     "When I was upstairs, in sales, we called that 'coverage'. ...Go home. Build a thing."
     ],
     [
      "out",
@@ -1336,7 +1336,7 @@
     [
      "say",
      "trainer",
-     "It is an excellent chart. The waves adapted. So did the pilot. We are very pleased."
+     "It is an excellent chart. The waves adapted. So did the pilot. Everyone is very pleased."
     ],
     [
      "say",
@@ -1346,7 +1346,7 @@
     [
      "say",
      "frank",
-     "...Turn that off, please."
+     "...Turn that off, please. The switch is on the back. Lean on it."
     ],
     [
      "say",
@@ -1360,7 +1360,7 @@
     [
      "say",
      "frank",
-     "Beatrice. Notebook. Closed."
+     "Beatrice. Notebook. Closed. Sit on it if you have to."
     ]
    ]
   },
@@ -1490,7 +1490,7 @@
     [
      "say",
      "silas",
-     "Arrows. Maker to maker to maker, and back to the same trust. It's free with purchase."
+     "Arrows. Maker to maker to maker, and back to the same trust. Free with purchase."
     ],
     [
      "say",
@@ -1510,7 +1510,7 @@
     [
      "say",
      "silas",
-     "It's a better job than candy. The case is yours. The stock still turns over every ten minutes; no warranty, no refunds."
+     "It beats candy. The case is yours. Stock still turns every ten minutes. No warranty, no refunds."
     ],
     [
      "say",
@@ -1567,7 +1567,7 @@
     [
      "say",
      "rep_velocity",
-     "Quick signing! Fast! The pen's right here!"
+     "Quick signing! Fast! The pen's on the tray! Lean, lean!"
     ],
     [
      "say",

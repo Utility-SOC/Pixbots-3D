@@ -96,8 +96,8 @@
    "cmd": "say",
    "actor": "trainer",
    "name": "Trainer",
-   "text": "It is an excellent chart. The waves adapted. So did the pilot. We are very pleased.",
-   "auto": 4.6
+   "text": "It is an excellent chart. The waves adapted. So did the pilot. Everyone is very pleased.",
+   "auto": 4.8
   },
   {
    "cmd": "say",
@@ -110,8 +110,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Turn that off, please.",
-   "auto": 2.3
+   "text": "...Turn that off, please. The switch is on the back. Lean on it.",
+   "auto": 3.5
   },
   {
    "cmd": "say",
@@ -133,8 +133,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Beatrice. Notebook. Closed.",
-   "auto": 2.3
+   "text": "Beatrice. Notebook. Closed. Sit on it if you have to.",
+   "auto": 2.9
   }
  ]
 }

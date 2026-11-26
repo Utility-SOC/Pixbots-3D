@@ -82,22 +82,22 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "He keeps himself busy. He's built a thing out of cans that shouldn't work.",
-   "auto": 4.1
+   "text": "He keeps himself busy. He's built a thing out of cans that shouldn't work. It works.",
+   "auto": 4.6
   },
   {
    "cmd": "say",
    "actor": "parent_a",
    "name": "Parent",
-   "text": "We've had an offer. The league's programme. Placement, a uniform, a stipend. Everyone says it's a very good programme.",
+   "text": "We've had an offer. The league's programme. Placement, a uniform, a stipend. Everyone says it's very good.",
    "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "The programme can send a brochure. Sammy's got a bracket on Thursday.",
-   "auto": 3.8
+   "text": "The programme can send a brochure. Through the slot. Sammy's got a bracket on Thursday.",
+   "auto": 4.8
   },
   {
    "cmd": "say",
@@ -117,8 +117,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "When I was upstairs... in sales... we called that 'coverage'. Anyway. Go home; build a thing.",
-   "auto": 5.0
+   "text": "When I was upstairs, in sales, we called that 'coverage'. ...Go home. Build a thing.",
+   "auto": 4.6
   },
   {
    "cmd": "exit",
