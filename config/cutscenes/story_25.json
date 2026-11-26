@@ -75,15 +75,15 @@
    "cmd": "say",
    "actor": "chloe",
    "name": "Chloe",
-   "text": "Is the bracket sheet up yet?",
-   "auto": 2.3
+   "text": "Is the bracket sheet up yet? I'm asking for twelve drones.",
+   "auto": 3.2
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Thursday. Out you go; it's closing time.",
-   "auto": 2.3
+   "text": "Thursday. Out you go; it's closing time. Mind the pedal, it sticks.",
+   "auto": 3.7
   },
   {
    "cmd": "say",
@@ -134,8 +134,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "That one walking past. Taller than the usual. Doesn't stop. Doesn't look.",
-   "auto": 4.0
+   "text": "That one walking past. Taller than the usual. Doesn't stop. Doesn't look in. Everybody looks in.",
+   "auto": 5.0
   },
   {
    "cmd": "say",

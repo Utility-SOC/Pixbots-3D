@@ -129,15 +129,15 @@
    "cmd": "say",
    "actor": "zane",
    "name": "Zane",
-   "text": "Why does the radio read makers like football clubs?",
-   "auto": 2.8
+   "text": "Why does the radio read out makers like football clubs?",
+   "auto": 3.0
   },
   {
    "cmd": "say",
    "actor": "maya",
    "name": "Maya",
-   "text": "Because they are one. Look at the seeds: every bot out there wears a maker's colours.",
-   "auto": 4.7
+   "text": "Because they are clubs. Look at the seeds: every bot out there wears a maker's colours.",
+   "auto": 4.8
   },
   {
    "cmd": "say",
@@ -157,8 +157,8 @@
    "cmd": "say",
    "actor": "chloe",
    "name": "Chloe",
-   "text": "I'll draw the bracket in swarms. Twelve drones a side.",
-   "auto": 3.0
+   "text": "I'll draw my half in swarms. Twelve drones a side, all the same shade.",
+   "auto": 3.9
   },
   {
    "cmd": "say",
@@ -185,8 +185,8 @@
    "cmd": "say",
    "actor": "leo",
    "name": "Leo",
-   "text": "They won't even see us coming.",
-   "auto": 2.3
+   "text": "They won't even see us coming. We'll be very still.",
+   "auto": 2.8
   },
   {
    "cmd": "exit",

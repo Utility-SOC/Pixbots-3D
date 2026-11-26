@@ -82,56 +82,56 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "I haven't noticed anything. I'm extremely unobservant.",
-   "auto": 3.0
+   "text": "I haven't noticed anything. My window only faces forward.",
+   "auto": 3.1
   },
   {
    "cmd": "say",
    "actor": "silas",
    "name": "Silas",
-   "text": "Welcome to the Glass Case. Officially it's 'returns pending inspection'. Here's how it works.",
+   "text": "Welcome to the Glass Case. Officially it's 'returns pending inspection'. Lean in. Don't fog the glass.",
    "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "silas",
    "name": "Silas",
-   "text": "The stock rotates every ten minutes. I don't say where it comes from. You pay with prize money.",
+   "text": "Stock turns over every ten minutes. You pay in prize money. Where it comes from is between me and the slot.",
    "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "silas",
    "name": "Silas",
-   "text": "Parts in here beat the shelf. Mostly. They come with drawbacks. Glitches. A bit cursed. A good part with a drawback is still a good part.",
+   "text": "These beat the shelf. Mostly. Some come with a drawback: a glitch, a bit of a curse. A good part with a curse is still a good part.",
    "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "'A bit cursed.' Nobody can say I didn't warn them. No warranty.",
-   "auto": 3.5
-  },
-  {
-   "cmd": "say",
-   "actor": "silas",
-   "name": "Silas",
-   "text": "And you can sell me spares. I pay fair. Fair for me.",
-   "auto": 2.9
-  },
-  {
-   "cmd": "say",
-   "actor": "radio",
-   "name": "Radio",
-   "text": "League radio. Air quality: acceptable, as always.",
+   "text": "'A bit cursed.' Put that on the tag. No warranty.",
    "auto": 2.7
   },
   {
    "cmd": "say",
    "actor": "silas",
    "name": "Silas",
-   "text": "...Nice jingle. Anyway. The case is open.",
+   "text": "I buy spares too. I pay fair. Fair for me.",
+   "auto": 2.3
+  },
+  {
+   "cmd": "say",
+   "actor": "radio",
+   "name": "Radio",
+   "text": "League radio. Air quality: acceptable, as always. Stay cheerful.",
+   "auto": 3.5
+  },
+  {
+   "cmd": "say",
+   "actor": "silas",
+   "name": "Silas",
+   "text": "...Catchy. Anyway. The case is open.",
    "auto": 2.3
   },
   {
