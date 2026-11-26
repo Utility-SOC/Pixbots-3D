@@ -27,6 +27,38 @@ about the first ten minutes**, and nothing in a later phase should start before 
 - Run the game: `target/release/pixbots` from the repo root (it reads `config/` relative to the working directory). Useful switches: `--build starter|mythic|heartwood_testbed`, `--garage`, `--wave` (start fighting), `--shot OUT.ppm` (screenshot after `--warmup N` frames; also mutes audio), `--terrain desert|forest|...`, `--new-game`, `--groups`, `--parts`, `--codex`. Convert screenshots with `python3 -c "from PIL import Image; Image.open('x.ppm').save('x.png')"` and look at them.
 - Benches: `target/release/pixbots --sim-bench --players 64 --ticks 20000` prints `ROOM_SUMMARY {...}` with `tick_mean_ms` and `state_hash`. `tools/perf_gate.py` compares with `perf/baseline.json` (tolerance 25%).
 
+## 0.5 Status on 2026-11-26 (after two overnight builds; nothing here has been played by a person)
+| Task | State |
+|---|---|
+| P1.1 session log | done and used (`tools/session_report.py`, now with first contact) |
+| P1.2 game bench | done (`--sim-bench --game-config`, in the perf gate) |
+| P1.3 starters fire | test done; the FIX ROUTING button is not |
+| P1.4 table flow | continuous waves with a breather, garage pause and exit are in; the NEXT WAVE ring is not |
+| P1.5 new game | one maker screen, Tab for the bot, four keys to start; Frank's first-garage scene not |
+| P1.6 sound | volume sliders, boss music, three stings; stereo, `--sound-test`, missile sounds not |
+| P1.7 first contact | first_contact in the log; retreat floor (no endless kiting); compass skipped (the radar does it) |
+| P1.8 tidy | validate.sh run end to end and fixed; warnings partly cleaned |
+| P2.1 KPI bench | done (`--kpi-bench`, `perf/kpi_baseline.json`) |
+| P2.2 / P2.3 | built behind `--soft-damage`, `--power-scaling` (the bench says the gap is enemy hit points, not a missing system) |
+| P2.4 roles | nine roles in `config/tables/enemy_roles.json` (scout, brute, support, jammer with sim support), unlocked one by one from wave 12; behind `--procedural-enemies` |
+| P2.13 procedural enemies | `enemydesign`, behind `--procedural-enemies` |
+| P3.1 act one | drafted (`docs/ACT1.md`), every choice marked as mine |
+| P3.2 bosses | built behind `--bosses`, every 10th wave, three telegraphed moves, scaling to 7x tall |
+| P3.3 puzzles | engine, solver and five lessons, `--puzzle N` |
+| P3.4 signature tiles | Heartwood Beacon (double rate); the other seven are not |
+| P3.5 missile rethink | open (your decision) |
+| P3.6 heat | built behind `--heat` (`docs/HEAT.md`) |
+| P3.7 feel pass | not started |
+| P3.8 ship basics | CI workflow, crash log, save versioning (CI not run) |
+| P3.9 playtests | `docs/PLAYTEST_SCRIPT.md` written |
+| P3.10 kits | tiers (Uncommon to champion) via `kit_tier`, kitted prize components via `kitted`; kits as `config/kits` files not |
+| P3.11 modtools | the full set: see `docs/MODTOOLS.md` |
+| P3.12 paint v2 | three channels recolour kits; schemes for characters |
+| P4.4 championships | playable with looks, intro scenes, kitted prizes; Grand Championship cast figure for Joe not |
+| P4.5 / P4.6 | Masochism levels (`--masochism N`), Daily run on the title with a local best |
+| P4.11 moddable game | mod folder, validate, pack, nine data tables; difficulty tiers, house rules, paint pots, kit geometry still code |
+| P4.1-4.3, 4.7-4.10, P5 | not started |
+
 ## 1. Rules for every task
 
 1. **Branch and push.** Work on `autonomy/world-2026-11`. Commit with
