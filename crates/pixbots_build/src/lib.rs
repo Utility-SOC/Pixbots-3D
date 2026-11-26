@@ -40,6 +40,7 @@ pub mod share;
 pub mod shield;
 pub mod shapes;
 pub mod story;
+pub mod terrainfile;
 pub mod testbed;
 pub mod model;
 
