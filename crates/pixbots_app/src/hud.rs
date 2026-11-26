@@ -1669,19 +1669,35 @@ impl Hud {
             }
         }
         if let Some(m) = &f.menu {
+            // UI motion (the report, item 22): the page eases in (ease-out over 250 ms, rising 24 px), the selected row pops from 0.95 in 60 ms
+            let ease = |t: f32| 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3);
+            let k = ease(m.age / 0.25);
             let mut veil = Batch::new(w, h);
             veil.rect(0.0, 0.0, w, h);
-            self.flush(gl, &veil, [0.02, 0.03, 0.07, 0.82]);
+            self.flush(gl, &veil, [0.02, 0.03, 0.07, 0.82 * k.max(0.35)]);
+            // one diagonal wipe of light across the screen as the page opens (350 ms)
+            if m.age < 0.35 {
+                let p = m.age / 0.35;
+                let mut wipe = Batch::new(w, h);
+                let bands = 24;
+                for b in 0..bands {
+                    let y0 = h * b as f32 / bands as f32;
+                    let x0 = (p * 1.6 - 0.3) * (w + h) - y0 * 0.6;
+                    wipe.rect(x0, y0, w * 0.08, h / bands as f32 + 1.0);
+                }
+                self.flush(gl, &wipe, [1.0, 0.85, 0.45, 0.10 * (1.0 - p)]);
+            }
             let (pw, row_h) = (560.0f32.min(w - 40.0), 30.0);
-            let (px, mut y) = ((w - pw) * 0.5, (h - (m.rows.len() as f32 * row_h + 130.0)).max(20.0) * 0.5);
+            let (px, mut y) = ((w - pw) * 0.5, (h - (m.rows.len() as f32 * row_h + 130.0)).max(20.0) * 0.5 + (1.0 - k) * 24.0);
             let mut t = Batch::new(w, h);
             t.text(w * 0.5 - Batch::text_width(&m.title, 22.0) * 0.5, y, 22.0, &m.title, 2.0);
-            self.flush(gl, &t, with(acc, 0.98));
+            self.flush(gl, &t, with(acc, 0.98 * k));
             y += 52.0;
             for (label, value, sel) in &m.rows {
+                let pop = if *sel && m.sel_age < 0.06 { 0.95 + 0.05 * m.sel_age / 0.06 } else { 1.0 };
                 let mut back = Batch::new(w, h);
-                back.rect(px, y, pw, row_h - 4.0);
-                self.flush(gl, &back, if *sel { [0.85, 0.62, 0.10, 0.95] } else { [0.08, 0.10, 0.18, 0.9] });
+                back.rect(px + pw * (1.0 - pop) * 0.5, y + (row_h - 4.0) * (1.0 - pop) * 0.5, pw * pop, (row_h - 4.0) * pop);
+                self.flush(gl, &back, if *sel { [0.85, 0.62, 0.10, 0.95 * k] } else { [0.08, 0.10, 0.18, 0.9 * k] });
                 let mut l = Batch::new(w, h);
                 l.text(px + 14.0, y + 7.0, 13.0, label, 1.0);
                 self.flush(gl, &l, if *sel { [0.05, 0.05, 0.08, 1.0] } else { [0.9, 0.93, 1.0, 0.95] });
