@@ -57,8 +57,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Frank! Champ! Where's my orange? Your shelf's a bit slow today. I love you, but it's slow.",
-   "auto": 4.7
+   "text": "Frank! Champ! Where's my orange? Your shelf's slow today. I love you, but it's slow.",
+   "auto": 4.4
   },
   {
    "cmd": "say",
@@ -71,8 +71,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Slow is a decision, champ. Trucks only stop where the shelf is fast.",
-   "auto": 3.6
+   "text": "Slow is a decision, champ! Trucks only stop where the shelf is fast. Big believer in fast.",
+   "auto": 4.7
   },
   {
    "cmd": "shake",
@@ -84,7 +84,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Our drivers have a timetable. Stops that don't move product get rerouted. Nobody's fault! Just physics.",
+   "text": "Our drivers have a timetable. Stops that don't move product get rerouted. Nobody's fault! Just physics!",
    "auto": 5.4
   },
   {
@@ -104,8 +104,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Two! Friday! Before Friday! Beat the clock, Frank, beat the clock!",
-   "auto": 3.5
+   "text": "Two! Friday! Before Friday! Beat the clock, Frank! Hop, hop, hop!",
+   "auto": 3.4
   },
   {
    "cmd": "shake",
@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 3.0
+   "text": "...He made me hop. I didn't mean to hop.",
+   "auto": 2.5
   },
   {
    "cmd": "exit",

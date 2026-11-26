@@ -57,8 +57,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Frank! Lovely shop. Lovely shelves. Where's Aegis?",
-   "auto": 3.1
+   "text": "Frank. Good day. A handsome shop. I find I cannot see Aegis anywhere in it.",
+   "auto": 4.7
   },
   {
    "cmd": "say",
@@ -71,8 +71,8 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Mm. A shelf is a promise, Frank. Ours is empty, so someone is breaking one.",
-   "auto": 4.7
+   "text": "I understand. Truly. But a shelf is a promise, and ours is empty, so somebody is breaking one.",
+   "auto": 5.5
   },
   {
    "cmd": "shake",
@@ -84,7 +84,7 @@
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "We'd hate for the shop to feel... unsupported. Lots of things fall over without a good frame.",
+   "text": "I would hate for the shop to feel unsupported. So many things fall over without a good frame. I have seen it.",
    "auto": 5.5
   },
   {
@@ -97,15 +97,15 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "I'll order a case.",
+   "text": "I'll send an order down the tube.",
    "auto": 2.5
   },
   {
    "cmd": "say",
    "actor": "rep",
    "name": "Rep",
-   "text": "Two. Friday. We'll be listening for the box.",
-   "auto": 2.7
+   "text": "Two cases, Friday. Forgive me. I take no pleasure in this part. I take a little.",
+   "auto": 5.0
   },
   {
    "cmd": "shake",
@@ -126,8 +126,8 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "...Put a little extra on the shelf this month. No reason.",
-   "auto": 3.5
+   "text": "...He bowed on the way out. The whole bell. I didn't like it.",
+   "auto": 3.8
   },
   {
    "cmd": "exit",
