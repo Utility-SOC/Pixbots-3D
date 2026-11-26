@@ -55,3 +55,9 @@ Written 2026-11-26. Each is a question you can answer in a word or a number. Und
 30. **Who runs the five outside playtests, and when?** Assumed: you, after you have played it yourself for an hour. Bias: I think the game needs your own pass before anyone else's.
 31. **Is it right that the tools may overwrite files in `config/` (with a `.bak`), or should the tools write only into a mod folder?** Assumed: config with `.bak`. Bias: simplest for you; riskier for a shared repo.
 32. **Gamepad and Steam Deck (P4.9) and LAN co-op: before or after the first outside playtest?** Assumed: after.
+
+## The AI learning the player (added 2026-11-25 evening, `docs/EXEC_PLAN.md` section 0.4)
+33. **Should lessons be kept per maker or build style, or one profile for you whatever you fly?** Assumed: one profile, split only where the evidence differs by build style. Bias: more data per lesson.
+34. **Should a new save (or a new player on the same machine) start from zero, or from the lessons already on disk?** Assumed: lessons belong to the save folder; a new save starts from zero, with an option to carry them over.
+35. **May wave 1 use what it learned at once, or should early waves hold back (one or two lessons) so a new run still starts gently?** Assumed: one or two lessons on waves 1 to 5, more as waves and difficulty rise. Bias: your "dumb early enemies fine".
+36. **Should the game tell you when it uses a lesson (a toast, the War Room), or should you have to work it out?** Assumed: say it the first time, and the War Room lists them all. Bias: G's "surprising the director is the visible win".

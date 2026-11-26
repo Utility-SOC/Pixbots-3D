@@ -27,6 +27,77 @@ about the first ten minutes**, and nothing in a later phase should start before 
 - Run the game: `target/release/pixbots` from the repo root (it reads `config/` relative to the working directory). Useful switches: `--build starter|mythic|heartwood_testbed`, `--garage`, `--wave` (start fighting), `--shot OUT.ppm` (screenshot after `--warmup N` frames; also mutes audio), `--terrain desert|forest|...`, `--new-game`, `--groups`, `--parts`, `--codex`. Convert screenshots with `python3 -c "from PIL import Image; Image.open('x.ppm').save('x.png')"` and look at them.
 - Benches: `target/release/pixbots --sim-bench --players 64 --ticks 20000` prints `ROOM_SUMMARY {...}` with `tick_mean_ms` and `state_hash`. `tools/perf_gate.py` compares with `perf/baseline.json` (tolerance 25%).
 
+## 0.4 Direction and order from here (Opus 5.5, 2026-11-25 evening): read this before section 0.5
+
+**Working mode (the user, 2026-11-25):** keep building without playtests, so unattended hours turn into progress. Skipping the Phase 1
+gate was the user's instruction, not a mistake. Flags are fine as long as the "all new systems" desktop shortcut turns every one of them on
+at once, so the user can play them together. Docs may carry the next day's date because of the timezone: that is expected.
+
+**What still needs fixing in how the work is done:**
+1. **The KPI bench does not measure the game.** It runs with `set_ai_smart(false)` (`kpi.rs:98`), and its wave time mostly measures how long
+   enemies take to arrive: multiplying enemy hit points by 110 moved the testbed's wave time from 6 s to 5 s, *faster*. Its balance
+   conclusions ("the gap is enemy hit points") are not supported yet.
+2. **The AI is the most important part of the game (the user, 2026-11-24) and has had the least work.** P2.5 to P2.9 and P4.1 have not
+   been started, and the War Room's learning is shallow (below).
+3. **Every new flag goes into the "all new systems" shortcut** (`~/Desktop/Pixbots3D-Overnight.desktop` and its Mythic twin) in the commit
+   that adds the flag, and `tools/play.sh` rebuilds before it runs, so the shortcut never plays a stale binary.
+
+### The AI learns the player, persistently (the user, 2026-11-25: binding)
+> The AI needs to learn specifically how the player plays, persistently, over time, write those lessons to disk and bring them out on
+> replays: wave 1 should be smarter every time I play it because it has lessons from how I play all the way through wave 150 or whatever.
+
+**What exists:** `pixbots_director` saves `learned.json` (in `warroom::data_dir()`) across runs: a `PlayerModel` (damage and kills by
+weapon *element*, recent and slow memories), a `Pool` (how well each enemy template and squad tactic did) and a `pressure` number (0 to 4)
+that unlocks tactics and adds bots. **What is missing:** it does not learn *how you play* (movement, range, targets, positions, habits). Its
+lessons only change which squad is picked and how many bots it has, not how a bot fights. Wave 1 is a single enemy, so nothing it knows
+can show up there.
+
+**L1. Record the player's habits (telemetry, cheap, between waves).** Per wave, add to `WaveTelemetry`: the range you fight at
+(a histogram), how much you strafe and in which direction, how you dodge (time spent moving while shot at), what you shoot first (role,
+nearest, weakest, the one shooting you), where on the table you stand (a coarse heat map: edges, cover, open, rings), when you retreat
+(your health share when you back off), your fire groups and bursts (sustained or alpha, your vent and heat habits), your shields and
+healing, how you open a wave (rush, hold, flank), what kills you and what you never get hit by. Plain counters added up at events, as
+in `LEARNING_WARROOM.md` rules 1 and 3.
+
+**L2. Turn habits into lessons, written to disk.** A `PlayerProfile` in `learned.json` (versioned, sanitised, capped like the rest):
+each lesson is a named counter-behaviour with an evidence count and a confidence, for example "holds 80 to 120 m → close inside 60 m",
+"strafes left → lead the aim left", "kills the healer first → the healer hides behind the brute", "camps the north-west corner →
+spawn on that flank", "retreats at 30% → chase at 30%", "alpha-strikes then vents → rush during the vent". Lessons come from the whole
+history (waves 1 to 150 and beyond, every run on this save), decay slowly, and are kept per maker and build style when the evidence
+differs. A lesson the player beats (it was used and the player won easily) loses confidence: the player can out-learn it.
+
+**L3. Bring the lessons out at every wave, including wave 1.** At wave start the director hands each bot the lessons that apply to its
+role (`AiParams` gains learned fields: engage range, aim lead, target priority, flank side, retreat and chase thresholds, opening move).
+Wave 1's lone enemy uses them too: it is still a Common bot with Common parts (learning changes behaviour, never raw stats, as in G), but
+it fights like something that has met you before. How many lessons a bot uses grows with the wave and the difficulty (the
+user's "dumb early enemies fine" and "possibly cruel" both hold: early bots use one or two lessons, late ones all of them).
+
+**L4. Show it.** The War Room's Pressure tab and P2.11's after-wave sentence name the lessons ("it learned you circle left"); the
+first time a lesson is used on wave 1 of a new run, a toast says so. Lessons can be exported and wiped like doctrines.
+
+**L5. Determinism and tests.** Lessons are read at wave start into the wave plan, so the sim stays deterministic and replays record the
+plan. Tests: a scripted player who always strafes left produces a "lead left" lesson; a new run's wave 1 bot gets it; the file
+round-trips; a corrupt file is set aside; with learning off the bench hashes do not move. Measure with the fixed KPI bench: the same
+scripted player takes more damage at wave 1 on run 5 than on run 1.
+
+### The order from here
+| # | Task | Acceptance |
+|---|---|---|
+| R1 | **Restore what fell out of play** (`docs/CODE_REVIEW_2026-11-25.md` section A): a terrain family per act with variety inside it; the skyline, farm and crypt rooms in real championships (fix the two "tournament" names); the wall ad boards earlier and in tournaments; extraction as a wave goal inside continuous play; Frank's scene the first time the garage opens. Each into the no-flags game unless it is new behaviour. | Screenshots of three tables, a tournament room and the ad boards from a normal run. |
+| R2 | **Fix the not-quite-right code** (review section B, items 1 to 4, 6, 7): tuning owned by `World` and hashed; serde-derived tables with defaults; channel tags on kit pieces; one enemy design function and the every-mount test at every band. Bench hashes unchanged except where tuning enters the hash (re-baseline once, on purpose). | Tests; hashes; lines removed. |
+| C1 | **Fix the KPI bench**: smart AI and `enable_game_systems` on; per-wave first contact, time to kill (first contact to clear), damage taken, deaths; the plain AI as `--kpi-plain`. Re-baseline both builds. Check that more enemy hit points make fights longer before drawing any conclusion. | Old and new tables side by side. |
+| C2 | **L1 to L5: the AI learns the player** (above). | The run-5-versus-run-1 test passes. |
+| C3 | **P2.5 to P2.9** (hazard sense, squads and tactics, cover and peek, rings, reinforcements): the behaviours the lessons need to steer. Each measured on C1's bench. | Phase 2 KPIs reported. |
+| C4 | **P4.1 cruel evolution** on top of the lessons (genomes for squads, the named nemesis). | Fitness rises across seeded runs. |
+| C5 | **Balance options with the real bench** (OPEN_QUESTIONS 9 to 12). | Present and stop. |
+| C6 | The starter's timeouts, the NEXT WAVE ring (P1.4), FIX ROUTING (P1.3), the element gate, signature tiles, the rest of the feel pass, missiles. | Per task. |
+
+**Rule for refactoring (review section C):** move a system out of `world.rs` or `main.rs` when a task touches it, not as a separate big-bang task.
+
+**Rules added to section 1:** 11. "Done" means the acceptance line passed; if it needs the user, say "built, waiting on the user".
+12. A bench number needs a sanity check: change the input and see that the output moves the expected way. 13. Every new flag goes into the
+all-systems shortcut in the same commit.
+
 ## 0.5 Status on 2026-11-26 (after two overnight builds; nothing here has been played by a person)
 | Task | State |
 |---|---|
