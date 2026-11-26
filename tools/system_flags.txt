@@ -1,0 +1,7 @@
+# Switches that turn a game system on (off by default until the user says so). Every one goes into both "all new systems" desktop
+# shortcuts (~/Desktop/Pixbots3D-Overnight.desktop and -Mythic), so the user can play them together. tools/check_rules.py checks it.
+--procedural-enemies
+--bosses
+--soft-damage
+--power-scaling
+--heat

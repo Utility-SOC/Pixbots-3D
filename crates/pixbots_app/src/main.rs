@@ -34,6 +34,9 @@ mod shotmodels;
 mod stage;
 mod stats;
 mod terrain_art;
+mod sandbox;
+mod scenario;
+mod shots;
 mod ticker;
 use effects::Effects;
 use hud::HudTheme;
@@ -262,6 +265,12 @@ struct Args {
     /// `--enemies N` was given (otherwise a normal run uses the game's wave sizes).
     enemies_set: bool,
     burst: u32,
+    /// Take the screenshot (or start the burst) once this many seconds of game time have run (`--shot-at`); None: about 0.6 s after launch.
+    shot_at: Option<f32>,
+    /// A scenario script (`--scenario "STEPS"` or a file): see `scenario.rs`.
+    scenario: Option<String>,
+    /// Space burst frames by game seconds instead of frames (`--burst-every`).
+    burst_every: Option<f32>,
     span: u32,
     free: Option<[f32; 3]>,
     aim_pitch: f32,
@@ -271,7 +280,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, power_scaling: false, heat: false, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -337,6 +346,7 @@ fn parse_args() -> Args {
             "--auto-waves" => a.auto_waves = true,
             "--packets" => a.packets = true,
             "--mute" => a.mute = true,
+            "--real-save" | "--copy-save" => {} // read by `sandbox` before anything else
             "--kit" => a.kit = it.next(),
             "--drones" => a.drones = it.next(),
             "--paint" => a.paint = it.next(),
@@ -453,6 +463,12 @@ fn parse_args() -> Args {
                 a.tables = (p.next().and_then(|x| x.parse().ok()).unwrap_or(1), p.next().and_then(|x| x.parse().ok()).unwrap_or(1));
             }
             "--burst" => a.burst = it.next().and_then(|v| v.parse().ok()).unwrap_or(3),
+            "--shot-at" => a.shot_at = it.next().and_then(|v| v.parse().ok()),
+            "--scenario" => {
+                a.scenario = it.next().map(|v| if std::path::Path::new(&v).is_file() { std::fs::read_to_string(&v).unwrap_or_default() } else { v });
+                a.wave = true; // a scenario is about the fight: start wave 1 (or --start-wave) by itself
+            }
+            "--burst-every" => a.burst_every = it.next().and_then(|v| v.parse().ok()),
             "--span" => a.span = it.next().and_then(|v| v.parse().ok()).unwrap_or(15),
             "--free" => {
                 let v: Vec<f32> = it.next().unwrap_or_default().split(',').filter_map(|x| x.parse().ok()).collect();
@@ -660,6 +676,14 @@ struct App {
     captured: bool,
     burst_frame: u32,
     burst_done: u32,
+    /// Game time (s) the next `--burst-every` frame is due.
+    burst_next: Option<f32>,
+    /// Said once: the shot was taken late because game time stood still.
+    shot_late: std::cell::Cell<bool>,
+    /// The scenario being played, the picture it wants this frame, and whether it has finished.
+    scenario: Option<scenario::Run>,
+    scenario_shot: Option<(String, bool)>,
+    scenario_finished: bool,
     pending_pitch: i16,
     cursor_mode: bool,
     /// Free cursor offset from the screen centre, in pixels (the reticle is locked to this).
@@ -982,6 +1006,7 @@ impl App {
         let start_zoomed = args.zoomed;
         let start_theme = args.hud_theme;
         let start_fire = args.fire;
+        let start_scenario = args.scenario.as_deref().and_then(|t| scenario::parse(t).ok()).map(scenario::Run::new);
         let start_jet = args.jet;
         let start_optics = args.optics;
         let (start_tables, map_l, enemies) = (args.tables, args.map_l, args.enemies);
@@ -1224,6 +1249,11 @@ impl App {
             captured: false,
             burst_frame: 0,
             burst_done: 0,
+            burst_next: None,
+            shot_late: std::cell::Cell::new(false),
+            scenario: start_scenario,
+            scenario_shot: None,
+            scenario_finished: false,
             pending_pitch: (start_aim_pitch * 1000.0) as i16,
             cursor_mode: false,
             cursor: [0.0, 0.0],
@@ -2880,6 +2910,7 @@ impl App {
 
     fn frame(&mut self, el: &ActiveEventLoop) {
         self.first_garage_welcome();
+        self.scenario_frame();
         if let Some(keys) = self.args.new_game_keys.take() {
             for tok in keys.split(',').map(str::trim) {
                 use winit::keyboard::KeyCode;
@@ -3323,10 +3354,27 @@ impl App {
             if let Some(path) = self.args.shot.clone() {
                 // Wait until the scene has really been drawn into the offscreen buffer (the first frames can precede the first sim snapshot).
                 // Burst mode: capture `burst` frames spread across `span` consecutive frames, as PPM files PATH_0.. (then exit).
-                let burst_active = self.args.burst > 0 && self.shot_fbo.is_some() && self.started.elapsed().as_secs_f32() > 0.6;
+                if self.scenario.is_some() || self.scenario_finished {
+                    if let (Some((file, append)), Some(fbo)) = (self.scenario_shot.take(), self.shot_fbo) {
+                        let _ = std::fs::write(&file, shots::read_ppm(&g.gl, Some(fbo), g.size));
+                        self.stamp_shot(&file, &format!("{}.txt", path.trim_end_matches(".ppm")), append);
+                    }
+                    if self.scenario_finished && self.scenario_shot.is_none() {
+                        println!("[scenario] done");
+                        self.done = true;
+                        el.exit();
+                        return;
+                    }
+                }
+                let ready = self.scenario.is_none() && !self.scenario_finished && self.shot_fbo.is_some() && self.shot_ready();
+                let burst_active = self.args.burst > 0 && ready;
                 if burst_active {
                     let step = (self.args.span / self.args.burst.max(1)).max(1);
-                    if self.burst_frame % step == 0 && self.burst_done < self.args.burst {
+                    let due = match self.args.burst_every {
+                        Some(_) => self.sim_seconds() >= *self.burst_next.get_or_insert(self.sim_seconds()),
+                        None => self.burst_frame % step == 0,
+                    };
+                    if due && self.burst_done < self.args.burst {
                         let (w, h) = (g.size.0 as usize, g.size.1 as usize);
                         let mut px = vec![0u8; w * h * 4];
                         unsafe {
@@ -3349,7 +3397,12 @@ impl App {
                             }
                         }
                         let base = path.trim_end_matches(".ppm");
-                        let _ = std::fs::write(format!("{base}_{}.ppm", self.burst_done), out);
+                        let file = format!("{base}_{}.ppm", self.burst_done);
+                        let _ = std::fs::write(&file, out);
+                        self.stamp_shot(&file, &format!("{base}.txt"), self.burst_done > 0);
+                        if let Some(e) = self.args.burst_every {
+                            self.burst_next = Some(self.sim_seconds() + e.max(0.0));
+                        }
                         self.burst_done += 1;
                     }
                     self.burst_frame += 1;
@@ -3358,7 +3411,7 @@ impl App {
                         el.exit();
                         return;
                     }
-                } else if self.args.burst == 0 && self.shot_fbo.is_some() && self.started.elapsed().as_secs_f32() > 0.6 {
+                } else if self.args.burst == 0 && ready {
                     // Save the back buffer as a binary PPM (convert with ImageMagick), then exit. Used for visual checks.
                     let (w, h) = (g.size.0 as usize, g.size.1 as usize);
                     let mut px = vec![0u8; w * h * 4];
@@ -3379,6 +3432,7 @@ impl App {
                         }
                     }
                     let _ = std::fs::write(&path, out);
+                    self.stamp_shot(&path, &format!("{}.txt", path.trim_end_matches(".ppm")), false);
                     self.done = true;
                     el.exit();
                     return;
@@ -4052,6 +4106,7 @@ fn mod_roots() -> Vec<std::path::PathBuf> {
 }
 
 fn main() {
+    sandbox::apply(&std::env::args().collect::<Vec<_>>()); // first: a test run must never write to the player's save
     crash::install(warroom::data_dir());
     if let Some(d) = warroom::data_dir() {
         match savever::migrate(&d) {
@@ -4061,6 +4116,18 @@ fn main() {
         }
     }
     let mut args = parse_args();
+    if let Some(text) = &args.scenario {
+        if let Err(e) = scenario::parse(text) {
+            eprintln!("[scenario] {e}");
+            std::process::exit(2);
+        }
+        if args.shot.is_none() {
+            let dir = std::env::temp_dir().join("pixbots-scenario");
+            let _ = std::fs::create_dir_all(&dir);
+            args.shot = Some(dir.join("s.ppm").display().to_string());
+        }
+        println!("[scenario] pictures: {}_NN_LABEL.ppm, what each shows: {}.txt", args.shot.as_deref().unwrap_or("").trim_end_matches(".ppm"), args.shot.as_deref().unwrap_or("").trim_end_matches(".ppm"));
+    }
     if args.masochism > 0 && std::env::var("PIXBOTS_MASOCHISM_FORCE").is_err() {
         // a level is played only once the one below it is cleared with the maker you started with
         if let (Some(d), Some((maker, _))) = (warroom::data_dir(), load_pick()) {
