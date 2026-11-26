@@ -742,6 +742,8 @@ struct App {
     juice: feel::Feel,
     /// Enemy chatter: the squads say what the War Room has them doing (chatter.rs).
     chatter: chatter::Chatter,
+    /// The menus' motion (menu.rs `MenuAnim`).
+    menu_anim: menu::MenuAnim,
     /// Money, paint pots and the paint scheme (`<data>/paint.txt`).
     paint: pixbots_build::paint::Shop,
     show_stats: bool,
@@ -1319,6 +1321,7 @@ impl App {
             kit_pick: start_kit,
             juice: feel::Feel::with(juice_shake, juice_numbers),
             chatter: chatter::Chatter::default(),
+            menu_anim: menu::MenuAnim::default(),
             paint: start_paint,
             show_stats: true,
             server,
@@ -3517,7 +3520,12 @@ impl App {
             }
             g.scene.set_flat(self.flat_layout.as_ref().map(|l| l.flat.clone()));
             g.scene.set_run_label(self.run_label.clone());
-            g.scene.set_menu(self.menu.as_ref().map(|m| m.view(&self.bindings, self.sens)).or_else(|| self.newgame.as_ref().and_then(|n| n.view())));
+            let mut mv = self.menu.as_ref().map(|m| m.view(&self.bindings, self.sens)).or_else(|| self.newgame.as_ref().and_then(|n| n.view()));
+            match mv.as_mut() {
+                Some(v) => self.menu_anim.stamp(v, dt.as_secs_f32()),
+                None => self.menu_anim.reset(),
+            }
+            g.scene.set_menu(mv);
             let names = self.enemy_names();
             g.scene.set_warroom(self.warroom.as_ref().filter(|w| w.open && flat).map(|w| w.hud(&names)));
             match self.session.as_ref() {
