@@ -69,6 +69,8 @@ pub enum Outcome {
     QuickStart,
     /// A pick was made: (maker, build).
     Start(usize, usize),
+    /// Today's seeded run: start the game again with `--daily`.
+    Daily,
     Quit,
 }
 
@@ -81,11 +83,13 @@ pub struct NewGame {
     pub last: Option<(usize, usize)>,
     /// The first bot, chosen on the maker screen with Tab (P1.5): index into `BUILDS`.
     pub build: usize,
+    /// Today's best daily result (wave, score), shown on the title.
+    pub daily_best: Option<(u32, u32)>,
 }
 
 impl NewGame {
     pub fn new(last: Option<(usize, usize)>) -> NewGame {
-        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)) }
+        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None }
     }
 
     /// Start at a later screen (screenshots: `--new-game-at maker` or `build`).
@@ -110,6 +114,7 @@ impl NewGame {
         if self.last.is_some() {
             r.push("QUICK START");
         }
+        r.push("DAILY RUN");
         r.push("QUIT GAME");
         r
     }
@@ -140,7 +145,11 @@ impl NewGame {
                 for (i, l) in self.title_rows().iter().enumerate() {
                     v.rows.push((l.to_string(), String::new(), i == self.sel));
                 }
-                v.note = "A TOY-TABLE WAR IN THE BACK OF A GAME SHOP".into();
+                v.note = match (self.daily_best, self.title_rows().get(self.sel).copied()) {
+                    (Some((w, sc)), Some("DAILY RUN")) => format!("TODAY'S TABLE FOR EVERYONE. YOUR BEST TODAY: WAVE {w}, {sc} POINTS"),
+                    (None, Some("DAILY RUN")) => "TODAY'S TABLE FOR EVERYONE: THE DATE PICKS THE SEED. NO RUN YET TODAY".to_string(),
+                    _ => "A TOY-TABLE WAR IN THE BACK OF A GAME SHOP".to_string(),
+                };
                 v.hint = "UP DOWN CHOOSE   ENTER PICK".into();
             }
             Stage::Intro => return None,
@@ -195,6 +204,7 @@ impl NewGame {
                         self.sel = self.last.map_or(1, |l| l.0);
                     }
                     "QUICK START" => return Outcome::QuickStart,
+                    "DAILY RUN" => return Outcome::Daily,
                     _ => return Outcome::Quit,
                 },
                 Stage::Maker => {
@@ -226,7 +236,7 @@ mod tests {
     #[test]
     fn the_flow_runs_title_intro_maker_build_and_esc_steps_back() {
         let mut g = NewGame::new(None);
-        assert_eq!(g.title_rows(), vec!["NEW GAME", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[Enter]), Outcome::Nothing, "NEW GAME goes straight to the one maker screen");
         assert_eq!(g.stage, Stage::Maker);
         assert_eq!(press(&mut g, &[Escape]), Outcome::Nothing);
@@ -241,7 +251,7 @@ mod tests {
         let mut g = NewGame::new(None);
         assert_eq!(press(&mut g, &[ArrowUp, Enter]), Outcome::Quit, "up from the top wraps to quit");
         let mut g = NewGame::new(Some((4, 1)));
-        assert_eq!(g.title_rows(), vec!["NEW GAME", "QUICK START", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["NEW GAME", "QUICK START", "DAILY RUN", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::QuickStart);
         // a new game remembers the last pick and starts the cursor there
         let mut g = NewGame::new(Some((4, 1)));

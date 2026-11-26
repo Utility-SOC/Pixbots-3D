@@ -1184,7 +1184,13 @@ impl App {
             flat_layout: None,
             flat_codex: args_codex,
             owned_shop: load_owned(),
-            newgame: if args_new_game { Some(newgame::NewGame::at(load_pick(), args_new_game_at.as_deref().unwrap_or("title"))) } else { None },
+            newgame: if args_new_game {
+                let mut n = newgame::NewGame::at(load_pick(), args_new_game_at.as_deref().unwrap_or("title"));
+                n.daily_best = warroom::data_dir().and_then(|d| daily::best(&d, daily::today()));
+                Some(n)
+            } else {
+                None
+            },
             flat_groups: args_groups,
             flat_weapons: args_weapons.then_some(0),
             weapons_dial: args_dial.map(flat::DialTarget::Weapon),
@@ -1310,6 +1316,12 @@ impl App {
             match (prev, phase) {
                 (_, pixbots_sim::Phase::Fighting) => self.audio.sfx(Sfx::WaveStart, 0.0, None),
                 (pixbots_sim::Phase::Fighting, pixbots_sim::Phase::Cleared) => self.audio.sfx(Sfx::WaveClear, 0.0, None),
+                (_, pixbots_sim::Phase::GameOver) if self.args.daily => {
+                    if let Some(d) = warroom::data_dir() {
+                        let fresh = daily::record(&d, daily::today(), snap.game.wave, snap.game.score);
+                        self.toasts.push((format!("DAILY: WAVE {}, {} POINTS{}", snap.game.wave, snap.game.score, if fresh { " (YOUR BEST TODAY)" } else { "" }), 2, 0.0));
+                    }
+                }
                 _ => {}
             }
         }
@@ -2260,6 +2272,17 @@ impl App {
                         if let Some(n) = self.newgame.as_mut() {
                             n.intro_done();
                         }
+                    }
+                }
+            }
+            newgame::Outcome::Daily => {
+                // today's seeded table: start the game again with --daily (the world is built from the seed at launch)
+                if let Ok(exe) = std::env::current_exe() {
+                    let mut args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--daily").collect();
+                    args.push("--daily".to_string());
+                    match std::process::Command::new(exe).args(args).spawn() {
+                        Ok(_) => self.finish(el),
+                        Err(e) => eprintln!("[daily] could not start today's run: {e}"),
                     }
                 }
             }
