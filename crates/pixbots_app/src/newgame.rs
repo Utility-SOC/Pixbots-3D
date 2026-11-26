@@ -84,7 +84,7 @@ pub enum Outcome {
     Start(usize, usize, usize),
     /// Today's seeded run: start the game again with `--daily`.
     Daily,
-    /// The saved run: start the game again with `--continue`.
+    /// Open the list of saved runs.
     Load,
     /// The settings page (the pause menu's, opened from the title).
     Settings,
@@ -102,15 +102,16 @@ pub struct NewGame {
     pub build: usize,
     /// Today's best daily result (wave, score), shown on the title.
     pub daily_best: Option<(u32, u32)>,
-    /// The saved run's next wave, if there is one (it makes LOAD the first row).
+    /// The newest saved run's next wave, if there is one (it makes LOAD the first row), and how many there are.
     pub saved: Option<u32>,
+    pub save_count: usize,
     /// The difficulty picked (or last picked): an index into `Difficulty::ALL`.
     pub difficulty: usize,
 }
 
 impl NewGame {
     pub fn new(last: Option<(usize, usize)>) -> NewGame {
-        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None, saved: None, difficulty: 1 }
+        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None, saved: None, save_count: 0, difficulty: 1 }
     }
 
     /// Start at a later screen (screenshots: `--new-game-at maker` or `build`).
@@ -176,7 +177,7 @@ impl NewGame {
                 v.note = match (self.daily_best, self.title_rows().get(self.sel).copied()) {
                     (Some((w, sc)), Some("DAILY RUN")) => format!("TODAY'S TABLE FOR EVERYONE. YOUR BEST TODAY: WAVE {w}, {sc} POINTS"),
                     (None, Some("DAILY RUN")) => "TODAY'S TABLE FOR EVERYONE: THE DATE PICKS THE SEED. NO RUN YET TODAY".to_string(),
-                    (_, Some("LOAD")) => format!("PICK UP YOUR SAVED RUN AT WAVE {}", self.saved.unwrap_or(1)),
+                    (_, Some("LOAD")) => format!("{} SAVED RUN{}: THE NEWEST PICKS UP AT WAVE {}", self.save_count.max(1), if self.save_count == 1 { "" } else { "S" }, self.saved.unwrap_or(1)),
                     _ => "A TOY-TABLE WAR IN THE BACK OF A GAME SHOP".to_string(),
                 };
                 v.hint = "UP DOWN CHOOSE   ENTER PICK".into();

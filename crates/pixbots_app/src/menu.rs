@@ -19,6 +19,8 @@ pub enum Page {
     Pause,
     Settings,
     Keys,
+    /// The saved runs, newest first (`Menu::saves`).
+    Load,
 }
 
 /// What a key press did that the game has to act on.
@@ -29,8 +31,10 @@ pub enum Outcome {
     Quit,
     /// Save the run now (`runsave`).
     Save,
-    /// Load the saved run.
-    Load,
+    /// Load saved run number N of `Menu::saves`.
+    LoadSlot(usize),
+    /// Delete saved run number N of `Menu::saves`.
+    DeleteSlot(usize),
     /// The key table changed: save it.
     KeysChanged,
     /// A volume slider moved (`Menu::volumes`: master, music, effects): apply and save it.
@@ -59,6 +63,10 @@ pub struct Menu {
     pub feel: [bool; 2],
     /// Opened from the main menu on its Settings page: Esc there closes it instead of stepping back to the pause page.
     pub from_title: bool,
+    /// The saved runs for the Load page: (slot name, label), newest first (the game fills it when it opens the menu).
+    pub saves: Vec<(String, String)>,
+    /// The slot name the last DELETE took off the list (the game deletes its files).
+    pub deleted: Option<String>,
 }
 
 /// What the HUD draws.
@@ -97,7 +105,12 @@ pub fn rebindable() -> Vec<Action> {
 
 impl Menu {
     pub fn new() -> Menu {
-        Menu { page: Page::Pause, sel: 0, rebinding: None, note: String::new(), volumes: [1.0; 3], feel: [true; 2], from_title: false }
+        Menu { page: Page::Pause, sel: 0, rebinding: None, note: String::new(), volumes: [1.0; 3], feel: [true; 2], from_title: false, saves: Vec::new(), deleted: None }
+    }
+
+    /// The saved runs on their own, for the main menu's LOAD (Esc and BACK close it).
+    pub fn load_only(saves: Vec<(String, String)>) -> Menu {
+        Menu { page: Page::Load, from_title: true, saves, ..Menu::new() }
     }
 
     /// The settings page on its own, for the main menu (Esc closes it).
@@ -110,6 +123,7 @@ impl Menu {
             Page::Pause => 6,
             Page::Settings => 7, // sensitivity, three volumes, two feel switches, back
             Page::Keys => rebindable().len() + 2, // + reset, back
+            Page::Load => self.saves.len() + 1, // + back
         }
     }
 
@@ -123,6 +137,17 @@ impl Menu {
                     v.rows.push((l.to_string(), String::new(), i == self.sel));
                 }
                 v.hint = "UP DOWN CHOOSE   ENTER PICK   ESC RESUME".into();
+            }
+            Page::Load => {
+                v.title = "LOAD A SAVED RUN".into();
+                for (i, (_, label)) in self.saves.iter().enumerate() {
+                    v.rows.push((label.clone(), String::new(), i == self.sel));
+                }
+                v.rows.push(("BACK".into(), String::new(), self.sel == self.saves.len()));
+                if self.saves.is_empty() {
+                    v.note = "NO SAVED RUNS YET: SAVE FROM THIS MENU, OR CLEAR A WAVE".into();
+                }
+                v.hint = "UP DOWN CHOOSE   ENTER LOAD   DELETE REMOVE   ESC BACK".into();
             }
             Page::Settings => {
                 v.title = "SETTINGS".into();
@@ -204,16 +229,25 @@ impl Menu {
                 self.feel[self.sel - 4] = !self.feel[self.sel - 4];
                 return Outcome::FeelChanged;
             }
+            Delete | Backspace if self.page == Page::Load && self.sel < self.saves.len() => {
+                let i = self.sel;
+                self.deleted = Some(self.saves.remove(i).0);
+                self.sel = self.sel.min(self.saves.len());
+                return Outcome::DeleteSlot(i);
+            }
             Escape => match self.page {
                 Page::Pause => return Outcome::Resume,
-                Page::Settings if self.from_title => return Outcome::Resume,
+                Page::Settings | Page::Load if self.from_title => return Outcome::Resume,
                 Page::Keys if self.from_title => self.go(Page::Settings),
                 _ => self.go(Page::Pause),
             },
             Enter | Space => match (self.page, self.sel) {
                 (Page::Pause, 0) => return Outcome::Resume,
                 (Page::Pause, 1) => return Outcome::Save,
-                (Page::Pause, 2) => return Outcome::Load,
+                (Page::Pause, 2) => self.go(Page::Load),
+                (Page::Load, i) if i < self.saves.len() => return Outcome::LoadSlot(i),
+                (Page::Load, _) if self.from_title => return Outcome::Resume,
+                (Page::Load, _) => self.go(Page::Pause),
                 (Page::Pause, 3) => self.go(Page::Settings),
                 (Page::Pause, 4) => self.go(Page::Keys),
                 (Page::Pause, _) => return Outcome::Quit,
@@ -268,8 +302,16 @@ mod tests {
         assert_eq!(press(&mut m, &mut b, &mut s, &[Enter]), Outcome::Resume, "the first row is resume");
         assert_eq!(press(&mut m, &mut b, &mut s, &[Escape]), Outcome::Resume);
         assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, Enter]), Outcome::Save, "the second row saves");
-        assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, Enter]), Outcome::Load, "the third loads");
-        assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, Enter]), Outcome::Nothing);
+        assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, Enter]), Outcome::Nothing, "the third opens the saves");
+        assert_eq!(m.page, Page::Load);
+        assert_eq!(press(&mut m, &mut b, &mut s, &[Enter]), Outcome::Nothing, "with no saves only BACK is there");
+        assert_eq!(m.page, Page::Pause);
+        m.saves = vec![("auto".into(), "AUTOSAVE".into()), ("save-1".into(), "SAVE".into())];
+        assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowDown, Enter, ArrowDown, Enter]), Outcome::LoadSlot(1));
+        assert_eq!(press(&mut m, &mut b, &mut s, &[Delete]), Outcome::DeleteSlot(1));
+        assert_eq!(m.saves.len(), 1);
+        press(&mut m, &mut b, &mut s, &[Escape]);
+        assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::Nothing);
         assert_eq!(m.page, Page::Settings);
         assert_eq!(press(&mut m, &mut b, &mut s, &[Escape]), Outcome::Nothing);
         assert_eq!(m.page, Page::Pause);
