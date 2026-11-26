@@ -3860,6 +3860,7 @@ fn main() {
     let args = parse_args();
     pixbots_build::modfs::init(&mod_roots());
     tournament::load_table();
+    pixbots_sim::loot::set_loot_tuning(pixbots_build::tables::loot()); // the drop numbers, from config/tables/loot.json
     pixbots_build::flow::set_flow_tuning(pixbots_build::tables::tiles()); // reactor power and rarity multipliers, from config/tables/tiles.json
     pixbots_build::shots::set_shot_tuning(pixbots_build::tables::shots()); // how a packet becomes a shot, from config/tables/shots.json
     pixbots_sim::set_tuning(pixbots_build::tables::weapons()); // the weapon numbers from config/tables/weapons.json
