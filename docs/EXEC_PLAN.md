@@ -451,14 +451,32 @@ QUESTIONS: any USER DECISION reached, with the options and a recommendation
 NEXT: the next task in order, and anything you noticed for later
 ```
 
-### Handoff at the break (2026-11-26, usage limit reached)
-- **Done and pushed today:** decisions for every open question (`docs/DECISIONS_2026-11-26.md`), `docs/VISION.md`, per-table ads and sponsor-only
-  tournament boards (data, game, modtools), the farm table on a new field surface, six champion kits, and the research report
-  `reports/AAA polish for mech arena.md` with its notes.
-- **Started, not wired in:** `crates/pixbots_sim/src/vehicle.rs` (tank, gunship, fighter-bomber; tested) and `powerup.rs` (six power-ups,
-  5-wave blocks, weakest first; tested). Next: wire both into `world.rs`. Plan: owner ids 255/254 for hostile and friendly vehicle shots with a
-  `team_of` helper; `step_vehicles` after `step_drones`; vehicle hits in the shot loop and `blast_vehicles` in `explode`; count tanks and gunships in
-  `enemies_left`; spawn per `wave_vehicles` in `begin_wave`; boss squadrons in `step_bosses`; drops on kills, with a pity timer; BTN_POWER (1<<16)
-  and BTN_POWER_NEXT (1<<17); snapshot and hash only when on. Then the app: `--vehicles` and `--powerups` flags (system_flags.txt and both
-  all-systems shortcuts), meshes, bomber warning lines, HUD slots and toasts.
-- **Then:** the report's top 25 (in its order), and a feature table toward a Steam release (the user asked for both).
+### Handoff, 2026-11-26 (afternoon)
+**Done and pushed:**
+- **Vehicles and power-ups** (`--vehicles`, `--powerups`; both in the two all-systems shortcuts): tanks, gunships and fighter-bombers with a
+  warning line, boss squadrons, six power-ups held for a five-wave block (G uses, 5 selects), drops with a pity timer, HUD slots and sounds.
+- **The research report's 25 items**, at least in part:
+  - the new lighting model (ambient, wrap, rim, top lift);
+  - hit flash, camera shake, contact shadows, hit-stop;
+  - death bursts, rubble and scorches;
+  - the post chain (bloom, tilt-shift, FXAA, grade, vignette, grain);
+  - the hurt overlay, fair cloaks, the hit marker;
+  - boss telegraphs, the wave tally, the boss bar and card;
+  - the sub layer and kill sting, damage numbers, camera bob and landing dip;
+  - enemy radio chatter, the death screen, cutscene timing, menu motion;
+  - baked AO and edge highlights.
+- **Settings:** SCREEN SHAKE, DAMAGE NUMBERS, BLOOM AND TILT-SHIFT. **Flags:** `--shake`, `--no-numbers`, `--no-post`, `--tilt`, `--bloom`.
+- **Feature table** toward Steam: `docs/FEATURE_TABLE.md`.
+- The game bench hash changed on purpose (fair cloaks): `41397d527b70f550`.
+
+**Not yet seen on screen** (the user was watching a movie: no windows):
+- The post chain, the lighting and the shadows. Check with screenshots first.
+- If anything looks wrong, `--no-post` or the Settings switch takes the post chain off.
+
+**Partial, from the report:**
+- no crate reveal or choice of three (14);
+- no low-angle boss intro camera (15);
+- no War Room level pips (19);
+- no GPU timer queries (7).
+
+**Next:** the screenshots; then C2 (the AI learns the player); then the feature table's next five steps.
