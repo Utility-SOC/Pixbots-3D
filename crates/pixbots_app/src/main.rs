@@ -929,7 +929,7 @@ impl App {
             let f = files.get(n.saturating_sub(1))?.clone();
             match std::fs::read_to_string(&f).map_err(|e| e.to_string()).and_then(|t| pixbots_build::puzzle::Puzzle::parse(&t)) {
                 Ok(p) => {
-                    let par = p.solve(4).map_or(0, |s| p.judge(&s).tiles_used);
+                    let par = p.best_answer().map_or(0, |s| p.judge(&s).tiles_used);
                     println!("[puzzle] {} of {}: {} (par {par})", n, files.len(), p.name);
                     Some((p, par, false))
                 }
