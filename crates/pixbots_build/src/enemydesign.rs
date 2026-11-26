@@ -34,61 +34,46 @@ pub fn recipe(role: &str) -> Recipe {
 /// The bot of `role` from `seed`: every part Common, never fewer than one powered mount.
 pub fn design_for(role: &str, seed: u32) -> Option<Build> {
     let r = recipe(role);
-    let slots = [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Backpack];
+    let stock = vec![StockItem::new("Weapon Mount", 0, r.mounts), StockItem::new("Reflector", 0, r.reflectors), StockItem::new("Amplifier", 0, r.amplifiers)];
+    assemble(&format!("{role} {seed}"), 0, r.maker, seed, |_| 0, &stock, r.elem)
+}
+
+/// The seven parts a design is made of, in order.
+const SLOTS: [BodySlot; 7] = [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Backpack];
+
+/// Build a bot the way every generated design is built: seven generated parts at `tier` by `maker` (each grown by `grow(slot)` extra hexes),
+/// only the torso's energy intake left open and the core reactor facing every way, then the player's auto-fill routes `stock` through it.
+fn assemble(name: &str, tier: u8, maker: usize, seed: u32, grow: impl Fn(BodySlot) -> usize, stock: &[StockItem], elem: Option<u8>) -> Option<Build> {
     let mut parts = Vec::new();
-    for (i, s) in slots.iter().enumerate() {
-        parts.push(generate(*s, 0, r.maker, seed.wrapping_mul(31).wrapping_add(i as u32 * 7 + 1))?);
+    for (i, s) in SLOTS.iter().enumerate() {
+        let part = generate(*s, tier, maker, seed.wrapping_mul(31).wrapping_add(i as u32 * 7 + 1))?;
+        let extra = grow(*s);
+        parts.push(if extra > 0 { crate::partgen::enlarge(&part, extra, maker, seed.wrapping_add(i as u32)) } else { part });
     }
-    // a limb's intake passes what the link hands it straight on (as in the authored designs); the generator's faces on it would make it a sink
     for p in parts.iter_mut().filter(|p| p.slot != BodySlot::Torso) {
         for t in p.tiles.iter_mut().filter(|t| t.tile_type == "Energy Intake") {
             t.faces.clear();
         }
     }
-    // the reactor names every face it could use (right arm, left arm, then the rest): a Common core uses the first, and each rarity the grading gives it opens another
     if let Some(core) = parts.iter_mut().flat_map(|p| p.tiles.iter_mut()).find(|t| t.tile_type == "Core Reactor") {
         core.faces = vec![0, 3, 5, 2, 1, 4];
     }
-    let build = Build { name: format!("{role} {seed}"), parts };
-    let stock = vec![StockItem::new("Weapon Mount", 0, r.mounts), StockItem::new("Reflector", 0, r.reflectors), StockItem::new("Amplifier", 0, r.amplifiers)];
-    Some(fill_build(&build, &stock, r.elem).build)
+    Some(fill_build(&Build { name: name.to_string(), parts }, stock, elem).build)
 }
 
-/// How tall a boss stands against the standard bot at `wave` (P3.2, the user 2026-11-25: at 150 a boss should *tower* over even a full-Mythic player).
 pub fn boss_scale(wave: u32) -> f32 {
     (1.0 + wave as f32 / 25.0).min(7.0)
 }
 
-/// How much tougher a boss's armour is than a regular enemy's at `wave`.
 pub fn boss_hp(wave: u32) -> f32 {
     4.0 + wave as f32 / 10.0
 }
 
-/// A boss design for `wave` (the user's answers 2026-11-25: more of everything, scaling past Mythic with enormous hex grids): every part at the wave's rarity
-/// tier (one step up per 25 waves, Mythic from wave 125) and then grown by hexes without limit of tier, so past Mythic a boss is only bigger: more room for
-/// amplifiers, more mounts, longer routes. Its parts are made by `maker` of the wave (one vendor after another) and it never drops its components.
 pub fn boss_for(wave: u32, seed: u32) -> Option<Build> {
     let tier = (wave / 25).saturating_sub(1).min(4) as u8;
     let maker = ((wave / 25) as usize + seed as usize) % crate::partgen::MAKER_NAMES.len();
-    let slots = [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Backpack];
-    let mut parts = Vec::new();
-    for (i, s) in slots.iter().enumerate() {
-        let part = generate(*s, tier, maker, seed.wrapping_mul(31).wrapping_add(i as u32 * 7 + 1))?;
-        let extra = if *s == BodySlot::Torso { 8 + wave as usize / 4 } else { 4 + wave as usize / 5 };
-        parts.push(crate::partgen::enlarge(&part, extra, maker, seed.wrapping_add(i as u32)));
-    }
-    for p in parts.iter_mut().filter(|p| p.slot != BodySlot::Torso) {
-        for t in p.tiles.iter_mut().filter(|t| t.tile_type == "Energy Intake") {
-            t.faces.clear();
-        }
-    }
-    if let Some(core) = parts.iter_mut().flat_map(|p| p.tiles.iter_mut()).find(|t| t.tile_type == "Core Reactor") {
-        core.faces = vec![0, 3, 5, 2, 1, 4];
-    }
-    let build = Build { name: format!("boss {wave}"), parts };
-    let w = wave as u32;
-    let stock = vec![StockItem::new("Weapon Mount", tier, 3 + w / 25), StockItem::new("Reflector", 0, 8 + w / 10), StockItem::new("Amplifier", tier, 4 + w / 10)];
-    Some(fill_build(&build, &stock, None).build)
+    let stock = vec![StockItem::new("Weapon Mount", tier, 3 + wave / 25), StockItem::new("Reflector", 0, 8 + wave / 10), StockItem::new("Amplifier", tier, 4 + wave / 10)];
+    assemble(&format!("boss {wave}"), tier, maker, seed, |s| if s == BodySlot::Torso { 8 + wave as usize / 4 } else { 4 + wave as usize / 5 }, &stock, None)
 }
 
 #[cfg(test)]
@@ -101,16 +86,23 @@ mod tests {
     }
 
     #[test]
-    fn every_role_makes_a_legal_bot_with_a_powered_mount() {
+    fn every_role_makes_a_legal_bot_whose_every_gun_fires_at_every_grade() {
+        use crate::enemygen::{graded, to_common};
+        let chassis = crate::Chassis::standard();
         for role in role_names() {
             for seed in [1u32, 2, 3] {
                 let b = design_for(role, seed).unwrap_or_else(|| panic!("{role} {seed}"));
                 assert_eq!(b.parts.len(), 7, "{role}");
                 assert!(b.parts.iter().all(|p| p.rarity == 0));
-                assert!(mounts(&b) >= 1, "{role} {seed}: a mount");
-                let chassis = crate::Chassis::standard();
-                let specs = crate::shots::mount_specs(&b, &chassis, &simulate_build(&b));
-                assert!(specs.iter().any(|m| m.damage > 0.0), "{role} {seed}: a mount that fires ({} mounts, {} specs)", mounts(&b), specs.len());
+                // the game grades a design up with the waves (Common at wave 1, Mythic later): every grade must fire every gun it has
+                for tier in 0..=4u8 {
+                    let g = if tier == 0 { to_common(&b) } else { graded(&to_common(&b), &SLOTS, tier) };
+                    let n = mounts(&g);
+                    assert!(n >= 1, "{role} {seed} grade {tier}: a mount");
+                    let specs = crate::shots::mount_specs(&g, &chassis, &simulate_build(&g));
+                    let firing = specs.iter().filter(|m| m.damage > 0.0).count();
+                    assert_eq!(firing, n, "{role} {seed} grade {tier}: {firing} of {n} guns fire");
+                }
             }
         }
     }
