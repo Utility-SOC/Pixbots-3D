@@ -385,12 +385,35 @@ pub fn check_kit_tiers(text: &str) -> Result<(), String> {
 
 const EMBEDDED_STAGES: &str = include_str!("../../../config/tables/stages.json");
 
-/// Which table is played when (`stages.json`): the wave plan the sim follows, and each tournament sponsor's table.
+/// The rooms a table can stand in, as the game names them (`scenery::Room::parse`): skyline is the city, farm the open fields under a big
+/// sky, crypt the stone hall of pillars.
+pub const ROOMS: [&str; 7] = ["shop", "rails", "corner", "skyline", "farm", "crypt", "none"];
+/// The table surfaces (`scenery::Theme::parse`).
+pub const SURFACES: [&str; 7] = ["mat", "felt", "dungeon", "gothic", "scifi", "city", "dust"];
+
+/// How a table looks: its room in play and at a tournament, and its surface (names from `ROOMS` and `SURFACES`; None keeps the game's own).
+#[derive(Clone, Debug, Default, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TableLook {
+    pub room: Option<String>,
+    pub tournament_room: Option<String>,
+    pub surface: Option<String>,
+}
+
+/// Which table is played when (`stages.json`): the wave plan the sim follows, each tournament sponsor's table, and how each table looks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stages {
     pub plan: pixbots_sim::recipes::TablePlan,
     /// (sponsor id or "grand", table).
     pub tournament: Vec<(String, pixbots_sim::recipes::Family)>,
+    pub looks: Vec<(pixbots_sim::recipes::Family, TableLook)>,
+}
+
+impl Stages {
+    /// How `family` looks, if the table says.
+    pub fn look(&self, family: pixbots_sim::recipes::Family) -> Option<&TableLook> {
+        self.looks.iter().find(|(f, _)| *f == family).map(|(_, l)| l)
+    }
 }
 
 impl Stages {
@@ -410,6 +433,8 @@ struct StagesFile {
     acts: Vec<ActTables>,
     #[serde(default)]
     tournament_tables: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    looks: std::collections::BTreeMap<String, TableLook>,
 }
 
 #[derive(serde::Deserialize)]
@@ -438,7 +463,19 @@ pub fn parse_stages(text: &str) -> Result<Stages, String> {
     }
     acts.sort_by_key(|a| a.0);
     let tournament = f.tournament_tables.iter().map(|(k, v)| family(v).map(|t| (k.clone(), t))).collect::<Result<Vec<_>, _>>()?;
-    Ok(Stages { plan: pixbots_sim::recipes::TablePlan { change_every: f.change_every, acts }, tournament })
+    let mut looks = Vec::new();
+    for (k, l) in f.looks {
+        let fam = family(&k)?;
+        for (what, v, names) in [("room", &l.room, &ROOMS), ("tournament_room", &l.tournament_room, &ROOMS), ("surface", &l.surface, &SURFACES)] {
+            if let Some(v) = v {
+                if !names.contains(&v.as_str()) {
+                    return Err(format!("{k}: {what} \"{v}\" is not one of {}", names.join(", ")));
+                }
+            }
+        }
+        looks.push((fam, l));
+    }
+    Ok(Stages { plan: pixbots_sim::recipes::TablePlan { change_every: f.change_every, acts }, tournament, looks })
 }
 
 /// The stages in force (read once, through the mod overlay; the built-in table if the file does not parse).
@@ -491,6 +528,9 @@ mod tests {
         assert!(parse_stages(r#"{"change_every": 5, "acts": [{"from_wave": 1, "tables": ["moon"]}]}"#).unwrap_err().contains("moon"));
         assert!(parse_stages(r#"{"change_every": 5, "acts": [], "colour": 1}"#).is_err(), "an unknown key is an error, not ignored");
         assert!(parse_stages(r#"{"change_every": 0, "acts": []}"#).is_err());
+        assert_eq!(s.look(Family::City).and_then(|l| l.tournament_room.as_deref()), Some("skyline"), "the city's tournaments are in the skyline room");
+        assert_eq!(s.looks.len(), 16, "every table has a look");
+        assert!(parse_stages(r#"{"change_every": 5, "acts": [], "looks": {"city": {"room": "moon"}}}"#).unwrap_err().contains("moon"));
     }
 
     #[test]
