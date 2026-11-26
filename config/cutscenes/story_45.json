@@ -93,21 +93,21 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "The makers sent sample kits. Body kits: smooth shells that fit over your build. Cosmetic only. They don't change one hit box.",
+   "text": "The makers sent sample kits. Smooth shells that fit over your build. Cosmetic only: they won't change a single hit.",
    "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "rex",
    "name": "Rex",
-   "text": "Can I take the Aegis one? Same as theirs?",
-   "auto": 2.3
+   "text": "Can I have the Aegis one? The same as theirs? Exactly the same?",
+   "auto": 3.5
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "In the garage, pick a kit and it fits itself over whatever you built. One kit at a time, for now. Try the lot; I'll sweep up the plumes.",
+   "text": "In the garage, pick a kit and it fits itself over whatever you built. Try them all. I'll sweep up the plumes.",
    "auto": 5.0
   },
   {
@@ -121,15 +121,15 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Third wave running. Doing nothing. Don't stare. ...Try the Heartwood one; it has leaves.",
-   "auto": 4.8
+   "text": "Since the third wave. Doing nothing. Don't stare; it's rude to fog your window at people. ...Try the Heartwood one. It has leaves.",
+   "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "cosplayer",
    "name": "Cosplayer",
-   "text": "I made my own kit out of cardboard and duct tape. Is it screen accurate?",
-   "auto": 4.0
+   "text": "I made my own kit out of cardboard and tape. I put it on with my forehead. Is it screen accurate?",
+   "auto": 5.0
   },
   {
    "cmd": "say",

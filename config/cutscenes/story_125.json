@@ -100,8 +100,8 @@
    "cmd": "say",
    "actor": "rep_velocity",
    "name": "Rep",
-   "text": "Quick signing! Fast! The pen's right here!",
-   "auto": 2.3
+   "text": "Quick signing! Fast! The pen's on the tray! Lean, lean!",
+   "auto": 3.0
   },
   {
    "cmd": "say",

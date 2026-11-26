@@ -74,15 +74,15 @@
    "cmd": "say",
    "actor": "dan",
    "name": "Dan",
-   "text": "Cat's up on the shelf. He's playing with something laminated.",
-   "auto": 3.4
+   "text": "Cat's up on the shelf. He's batting at something laminated.",
+   "auto": 3.2
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Cat. Cat! Give me that.",
-   "auto": 2.3
+   "text": "Cat. Cat! Give me that. Drop it. On the tray. Good cat.",
+   "auto": 3.0
   },
   {
    "cmd": "shake",
@@ -94,15 +94,15 @@
    "cmd": "say",
    "actor": "dan",
    "name": "Dan",
-   "text": "That's a Prime Circuits logo. 'Telemetry Division.' ...Is that you in the photo?",
-   "auto": 4.4
+   "text": "That's a Prime Circuits logo. 'Telemetry Division.' ...Is that you in the photo? The blue bell?",
+   "auto": 5.0
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "It's a face too small to read. I wrote their manual once. Nobody read that either.",
-   "auto": 4.5
+   "text": "Every bell in that photo is blue. I wrote their manual once. Nobody read that either.",
+   "auto": 4.7
   },
   {
    "cmd": "say",
@@ -115,15 +115,15 @@
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "That's from another life.",
-   "auto": 2.3
+   "text": "That's from another life. I had a bigger window.",
+   "auto": 2.6
   },
   {
    "cmd": "say",
    "actor": "frank",
    "name": "Frank",
-   "text": "Cat's been restless since someone started winning. Stay off the table, sir.",
-   "auto": 4.1
+   "text": "Cat's been restless since someone started winning. Off the table, sir.",
+   "auto": 3.9
   },
   {
    "cmd": "exit",
