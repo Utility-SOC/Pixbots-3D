@@ -388,7 +388,7 @@ impl KitSet {
     /// `heartwood` (every slot), or `torso=aegis,head=velocity,arms=prime` (named slots; `arms` and `legs` mean both; unknown names and kits are ignored).
     pub fn parse(text: &str) -> KitSet {
         let (text, tier) = match text.trim().rsplit_once('@') {
-            Some((t, n)) => (t.trim(), n.trim().parse::<u8>().unwrap_or(0).min(crate::kit_tier::CHAMPION)),
+            Some((t, n)) => (t.trim(), n.trim().parse::<u8>().unwrap_or(0).min(crate::kit_tier::MAX_TIER)),
             None => (text.trim(), 0),
         };
         let mut set = KitSet::parse_plain(text);
@@ -1370,7 +1370,7 @@ mod tests {
         assert_eq!(m.tier, 5);
         assert_eq!(KitSet::parse(&m.encode()), m);
         assert_eq!(KitSet::parse("aegis").tier, 0, "no tier is the plain kit");
-        assert_eq!(KitSet::parse("aegis@99").tier, 5, "past the champion kit is the champion kit");
+        assert_eq!(KitSet::parse("aegis@99").tier, crate::kit_tier::MAX_TIER, "past the Grand Championship's kit is that kit");
         let c = ctx();
         let mut plain: Vec<PartMesh> = vec![PartMesh { slot: BodySlot::Torso, verts: Vec::new(), joints: None }];
         let mut tiered = plain.clone();

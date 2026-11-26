@@ -8,7 +8,7 @@ use std::path::Path;
 pub const CURRENT: u32 = 1;
 
 /// The files the game keeps in its data folder that a migration may touch.
-const FILES: [&str; 9] = ["keys.txt", "paint.txt", "kit.txt", "volumes.txt", "newgame.txt", "shop.txt", "tournament_last.txt", "trophies.txt", "learned.json"];
+const FILES: [&str; 10] = ["keys.txt", "paint.txt", "kit.txt", "volumes.txt", "newgame.txt", "shop.txt", "tournament_last.txt", "trophies.txt", "learned.json", "champion_kits.txt"];
 
 /// What a migration step does to the folder `dir` (from `from` to `from + 1`). Version 0 to 1 changes nothing but the stamp: the formats were already stable.
 fn step(_dir: &Path, from: u32) -> Result<(), String> {

@@ -1677,6 +1677,16 @@ impl App {
                     self.toasts.push((d.label(), d.rarity(), 0.0));
                     self.world.debug_grant(d);
                 }
+                // first place: the league's champion kit is yours to keep, and you are wearing it as you leave the podium
+                if let Some(k) = tournament::champion_kit(&award, &run.info) {
+                    add_champion_kit(&k);
+                    self.kit_pick = k;
+                    save_kit(&self.kit_pick);
+                    for v in self.views.iter_mut().filter(|v| v.kind == 0) {
+                        v.dirty = true;
+                    }
+                    self.toasts.push(("WEARING IT NOW: CHANGE KITS IN THE GARAGE".to_string(), 4, 0.0));
+                }
                 if let Some(t) = trophy {
                     self.toasts.push((t.clone(), 4, 0.0));
                     if let Some(dir) = warroom::data_dir() {
@@ -1941,7 +1951,23 @@ impl App {
     }
 
     fn step_kit(&mut self, slot: Option<usize>) {
-        self.kit_pick.cycle(slot);
+        match slot {
+            // the whole bot: no kit, each maker's kit, then every champion kit you have won
+            None => {
+                let mut opts = vec![pixbots_build::kit::KitSet::default()];
+                opts.extend(pixbots_build::kit::kits().iter().map(|k| pixbots_build::kit::KitSet::all(k.id)));
+                opts.extend(champion_kits_owned());
+                let at = opts.iter().position(|o| o.encode() == self.kit_pick.encode());
+                self.kit_pick = opts[at.map_or(1, |i| (i + 1) % opts.len())];
+            }
+            // one part: a champion kit is won whole, so mixing parts goes back to the plain kits
+            Some(_) => {
+                if pixbots_build::kit_tier::league_of(self.kit_pick.tier).is_some() {
+                    self.kit_pick.tier = 0;
+                }
+                self.kit_pick.cycle(slot);
+            }
+        }
         save_kit(&self.kit_pick);
         for v in self.views.iter_mut().filter(|v| v.kind == 0) {
             v.dirty = true;
@@ -4196,6 +4222,26 @@ fn save_paint(shop: &pixbots_build::paint::Shop) {
 fn load_kit() -> pixbots_build::kit::KitSet {
     let Some(dir) = warroom::data_dir() else { return Default::default() };
     std::fs::read_to_string(dir.join("kit.txt")).map(|t| pixbots_build::kit::KitSet::parse(&t)).unwrap_or_default()
+}
+
+/// The champion kits the player has won (`<data>/champion_kits.txt`, one per line in `KitSet::encode` form), oldest first.
+fn champion_kits_owned() -> Vec<pixbots_build::kit::KitSet> {
+    let Some(dir) = warroom::data_dir() else { return Vec::new() };
+    let text = std::fs::read_to_string(dir.join("champion_kits.txt")).unwrap_or_default();
+    text.lines().filter(|l| !l.trim().is_empty()).map(pixbots_build::kit::KitSet::parse).filter(|k| pixbots_build::kit_tier::league_of(k.tier).is_some()).collect()
+}
+
+/// Keep a won champion kit (once each).
+fn add_champion_kit(k: &pixbots_build::kit::KitSet) {
+    let Some(dir) = warroom::data_dir() else { return };
+    if champion_kits_owned().iter().any(|o| o.encode() == k.encode()) {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("champion_kits.txt")) {
+        let _ = writeln!(f, "{}", k.encode());
+    }
 }
 
 /// Remember the picked kits (none removes the file). Failures are ignored: it is only a preference.

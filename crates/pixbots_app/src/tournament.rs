@@ -213,7 +213,8 @@ pub fn scheme_of(id: &str) -> [[f32; 3]; 3] {
 /// A character's look in a league of `rarity`: their role's kit at the league's tier (Arthur, the champion, wears the champion kit) and their own paint.
 pub fn look_of(id: &str, role: &str, rarity: u8) -> crate::enemies::Look {
     let mut kit = crate::enemies::role_kit(role);
-    kit.tier = if id == "arthur" { pixbots_build::kit_tier::CHAMPION } else { rarity.min(4) };
+    // Arthur is the reigning Grand Champion: he wears the crowned kit
+    kit.tier = if id == "arthur" { pixbots_build::kit_tier::champion_tier(pixbots_build::kit_tier::GRAND) } else { rarity.min(4) };
     crate::enemies::Look { kit, scheme: scheme_of(id) }
 }
 
@@ -364,6 +365,16 @@ impl Run {
     }
 }
 
+/// The champion kit a first place wins: the sponsor's kit on every slot in the league's metal (the Grand Championship's is crowned), or none for any
+/// other place.
+pub fn champion_kit(a: &Award, info: &TournamentInfo) -> Option<pixbots_build::kit::KitSet> {
+    let Prize::ChampionKit { sponsor, rarity } = a.prize else { return None };
+    let league = if info.grand { pixbots_build::kit_tier::GRAND } else { rarity.min(4) };
+    let mut k = pixbots_build::kit::KitSet::all(sponsor);
+    k.tier = pixbots_build::kit_tier::champion_tier(league);
+    Some(k)
+}
+
 /// The loot a prize turns into. A component comes as a part of the league's rarity built by the sponsor (its maker is carried in the seed), prefilled as its place
 /// earned (`ComponentDrop::kit`: empty, less kitted or partly built, kitted or fully built). The champion kit is not loot: it is returned as the trophy line.
 pub fn award_loot(a: &Award, info: &TournamentInfo, seed: u32) -> (Vec<LootDrop>, Option<String>) {
@@ -372,7 +383,10 @@ pub fn award_loot(a: &Award, info: &TournamentInfo, seed: u32) -> (Vec<LootDrop>
     let brand = BRANDS.iter().position(|b| *b == info.sponsor).unwrap_or(0) as u32;
     let comp = |slot: u8, n: u32, kit: u8| ComponentDrop { slot, rarity: info.rarity, seed: (brand << 16) | ((seed.wrapping_add(n)) & 0xffff), prefix: "Prize", kit };
     match a.prize {
-        Prize::ChampionKit { sponsor, rarity } => trophy = Some(format!("CHAMPION KIT: {} {}", sponsor.to_uppercase(), ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][rarity.min(4) as usize])),
+        Prize::ChampionKit { sponsor, .. } => {
+            let tier = champion_kit(a, info).map_or(pixbots_build::kit_tier::CHAMPION, |k| k.tier);
+            trophy = Some(format!("{} KIT: {}", pixbots_build::kit_tier::tier_name(tier), sponsor.to_uppercase()));
+        }
         Prize::Component { slot, fill: f, .. } => {
             let (n, slots): (u32, &[u8]) = match slot {
                 Slot::Backpack => (0, &[7]),
@@ -496,7 +510,10 @@ mod tests {
     fn a_prize_becomes_loot_and_the_champion_kit_becomes_a_trophy() {
         let i = info(2); // Uncommon, Aegis
         let (loot, trophy) = award_loot(&award_for(&i, 1, false, false), &i, 7);
-        assert!(trophy.is_some_and(|t| t.contains("AEGIS") && t.contains("UNCOMMON")));
+        assert!(trophy.is_some_and(|t| t.contains("AEGIS") && t.contains("SILVER CHAMPION")), "the Uncommon league's kit is silver");
+        let k = champion_kit(&award_for(&i, 1, false, false), &i).expect("first place wins the kit");
+        assert_eq!((k.slots[0], k.tier), (Some("aegis"), pixbots_build::kit_tier::champion_tier(1)));
+        assert!(champion_kit(&award_for(&i, 2, false, false), &i).is_none(), "only first place");
         assert!(loot.iter().any(|d| matches!(d, LootDrop::Tile(t) if t.tile_type == "Shield Generator")), "the sponsor's signature tile");
         let (loot, trophy) = award_loot(&award_for(&i, 2, false, false), &i, 7);
         assert!(trophy.is_none());
@@ -570,7 +587,7 @@ mod tests {
     fn characters_have_their_own_paint_and_kit_tier() {
         assert_eq!(scheme_of("luna"), scheme_of("luna"));
         assert_ne!(scheme_of("luna"), scheme_of("zane"));
-        assert_eq!(look_of("arthur", "gunner", 0).kit.tier, pixbots_build::kit_tier::CHAMPION);
+        assert_eq!(look_of("arthur", "gunner", 0).kit.tier, pixbots_build::kit_tier::MAX_TIER, "Arthur wears the Grand Champion's crown");
         assert_eq!(look_of("sammy", "gunner", 3).kit.tier, 3);
         assert!(!look_of("sammy", "gunner", 3).kit.is_bare(), "their role's kit");
     }
