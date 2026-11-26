@@ -158,6 +158,29 @@ vec3 floorColour(vec2 p, vec3 base){
         float lineY = roadY * band(p.y + 75.0, 150.0, 0.7) * step(fract(p.x / 14.0), 0.5);
         return mix(c, uAccent, max(lineX, lineY));
     }
+    if (uPattern == 7) {            // farm fields: a patchwork of ploughed earth, crop rows, wheat and pasture, hedgerows between
+        vec2 cell = floor(p / 180.0);
+        vec2 q = p - cell * 180.0;
+        float kind = hash21(cell);
+        float across = step(0.5, hash21(cell + 7.0));            // rows run along x or along y, field by field
+        float r = mix(q.y, q.x, across);
+        float n = vnoise(p / 6.0) * 0.12 + vnoise(p / 30.0) * 0.10;
+        vec3 earth = base * (0.85 + n);
+        vec3 c;
+        if (kind < 0.30) {                                        // ploughed: dark furrows
+            c = earth * (0.78 + 0.30 * band(r, 6.0, 2.2));
+        } else if (kind < 0.62) {                                 // crop rows: green on earth
+            c = mix(earth, uCol2 * (0.9 + n), band(r, 7.0, 3.4));
+        } else if (kind < 0.86) {                                 // wheat: gold, swaying shades
+            c = uAccent * (0.88 + n + 0.06 * sin(r * 0.9 + vnoise(p / 50.0) * 6.0));
+        } else {                                                  // pasture
+            c = uCol2 * (0.78 + n * 1.4);
+        }
+        vec2 e = min(q, 180.0 - q);                               // hedgerows along every field's edge
+        float hedge = 1.0 - smoothstep(3.5, 5.0, min(e.x, e.y));
+        c = mix(c, vec3(0.16, 0.30, 0.12) * (0.8 + n), hedge);
+        return c;
+    }
     if (uPattern == 6) {            // dust bowl: sand drifts and furrowed fields
         float n = vnoise(p / 40.0) * 0.6 + vnoise(p / 9.0) * 0.3 + vnoise(p / 2.5) * 0.1;
         vec3 c = mix(base, uCol2, n * 0.8);
