@@ -63,7 +63,24 @@ pub struct PowerScaling {
     /// What a starter bot makes: volley damage per second, and body health plus shield.
     pub ref_dps: f32,
     pub ref_ehp: f32,
+    /// The most the multipliers may reach (20 in the design; raise it to fight a build that is hundreds of times a starter).
+    pub ceiling: f32,
 }
+
+/// Heat (P3.6, `docs/HEAT.md`): the player's mounts make heat per shot, each part cools at one budget-second a second, and a part past 1.0 vents: its mounts stop for
+/// `VENT_TICKS` and it drops to `VENT_RESET`. The app works the budgets out from the build; the sim only counts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeatSpec {
+    /// For each mount (in `set_mounts` order): the part it sits on (an index into `budgets`).
+    pub part_of_mount: Vec<u8>,
+    /// Each part's budget in heat per second.
+    pub budgets: Vec<f32>,
+    /// Damage per second that one unit of heat stands for.
+    pub k: f32,
+}
+
+pub const VENT_TICKS: u32 = 120;
+pub const VENT_RESET: f32 = 0.3;
 
 /// One enemy's support systems (the enemy side of the player's shield, Heal Beacon and Jammer).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -582,6 +599,10 @@ pub struct World {
     power_dps: f32,
     power_ehp: f32,
     enemy_dmg_mult: f32,
+    /// Heat (P3.6): off unless set; each part's level (1.0 vents) and ticks left of its vent.
+    heat: Option<HeatSpec>,
+    heat_level: Vec<f32>,
+    heat_vent: Vec<u32>,
     /// Enemy shields, healers and jammers, per bot.
     esys: Vec<EnemySys>,
     /// Enemy Cloak Generators, per bot: (has one, cloaked, ticks since it last fired or was hit).
@@ -664,7 +685,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![[0; 3]; players], esys: vec![EnemySys::default(); players], retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![[0; 3]; players], esys: vec![EnemySys::default(); players], heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1434,6 +1455,39 @@ impl World {
         }
     }
 
+    /// Turn heat on for the player (or off with `None`, the default).
+    pub fn set_heat(&mut self, h: Option<HeatSpec>) {
+        let n = h.as_ref().map_or(0, |h| h.budgets.len());
+        self.heat = h;
+        self.heat_level = vec![0.0; n];
+        self.heat_vent = vec![0; n];
+    }
+
+    /// The part mount `k` of the player sits on, if heat is on.
+    fn heat_part(&self, k: usize) -> Option<usize> {
+        self.heat.as_ref().and_then(|h| h.part_of_mount.get(k)).map(|p| *p as usize).filter(|p| *p < self.heat_level.len())
+    }
+
+    /// A shot of `damage` from player mount `k` makes heat; a part that passes its threshold vents.
+    fn add_heat(&mut self, k: usize, damage: f32) {
+        let (Some(part), Some(h)) = (self.heat_part(k), self.heat.as_ref()) else { return };
+        let add = damage / (h.k * h.budgets[part].max(1.0));
+        self.heat_level[part] += add;
+        if self.heat_level[part] >= 1.0 {
+            self.heat_vent[part] = VENT_TICKS;
+            self.heat_level[part] = VENT_RESET;
+        }
+    }
+
+    fn step_heat(&mut self) {
+        for l in self.heat_level.iter_mut() {
+            *l = (*l - DT).max(0.0);
+        }
+        for v in self.heat_vent.iter_mut() {
+            *v = v.saturating_sub(1);
+        }
+    }
+
     /// Turn enemy power scaling on (or off with `None`, the default): see `PowerScaling`.
     pub fn set_power_scaling(&mut self, p: Option<PowerScaling>) {
         self.power = p;
@@ -1456,9 +1510,12 @@ impl World {
         // rising at once, falling at most 20% a wave
         self.power_dps = dps.max(self.power_dps * 0.8);
         self.power_ehp = ehp.max(self.power_ehp * 0.8);
-        let hp = (self.power_dps.max(1.0) / p.ref_dps.max(1.0) * p.factor).clamp(0.5, 20.0);
-        let dmg = (self.power_ehp.max(1.0) / p.ref_ehp.max(1.0) * p.factor).clamp(0.5, 20.0);
+        let hp = (self.power_dps.max(1.0) / p.ref_dps.max(1.0) * p.factor).clamp(0.5, p.ceiling.max(1.0));
+        let dmg = (self.power_ehp.max(1.0) / p.ref_ehp.max(1.0) * p.factor).clamp(0.5, p.ceiling.max(1.0));
         self.enemy_dmg_mult = dmg;
+        if std::env::var("PIXBOTS_POWER_DEBUG").is_ok() {
+            eprintln!("[power] dps {dps:.0} ehp {ehp:.0} -> enemy hp x{hp:.1}, damage x{dmg:.1} (ref {} {})", p.ref_dps, p.ref_ehp);
+        }
         (hp, dmg)
     }
 
@@ -2449,6 +2506,7 @@ impl World {
         self.step_enemy_cloaks();
         self.step_bosses();
         self.step_enemy_support();
+        self.step_heat();
         let confirm_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_CONFIRM != 0);
         let confirm_pressed = confirm_now && !self.confirm_prev;
         self.confirm_prev = confirm_now;
@@ -3039,11 +3097,17 @@ impl World {
         let (st_y, ct_y) = m.torso_yaw.sin_cos();
         for k in ready {
             let mount = self.mounts[i][k];
+            if i == 0 && self.heat_part(k).is_some_and(|p| self.heat_vent[p] > 0) {
+                continue; // venting: this part's guns are silent
+            }
             self.mount_cd[i][k] = mount.interval.max(DT);
             if let (Some((g, c)), Some(body)) = (mount.muzzle.mount, self.bodies[i].as_ref()) {
                 if !body.is_attached(g, c) {
                     continue; // the gun was shot off (or fell off with its arm)
                 }
+            }
+            if i == 0 {
+                self.add_heat(k, mount.damage);
             }
             let local = mount.muzzle.pos.map(|v| v * m.s());
             let pos = [m.pos[0] + local[0] * ct_y - local[2] * st_y, m.pos[1] + local[1] - m.drop, m.pos[2] + local[0] * st_y + local[2] * ct_y];
@@ -3803,7 +3867,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.continuous && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), in_match: self.match_mode && self.match_result.is_none(), match_won: self.match_result, jammed: (self.jam_on_player() * 100.0) as u8, boss_tell: self.bosses.iter().find_map(|(_, st)| st.tell()).map(|(m, p)| (m as u8, (p * 100.0) as u8)), boss_alive: self.mechs.iter().any(|m| m.team == 1 && !m.dead && self.director.templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.continuous && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), in_match: self.match_mode && self.match_result.is_none(), match_won: self.match_result, jammed: (self.jam_on_player() * 100.0) as u8, heat: { let mut a = [0u8; 8]; for (k, l) in self.heat_level.iter().take(8).enumerate() { a[k] = (l * 100.0).min(255.0) as u8; } a }, venting: self.heat_vent.iter().enumerate().fold(0u8, |m, (i, v)| if *v > 0 && i < 8 { m | (1 << i) } else { m }), boss_tell: self.bosses.iter().find_map(|(_, st)| st.tell()).map(|(m, p)| (m as u8, (p * 100.0) as u8)), boss_alive: self.mechs.iter().any(|m| m.team == 1 && !m.dead && self.director.templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -3872,6 +3936,12 @@ impl World {
         }
         if self.shield_max > 0.0 {
             h.f32(self.shield);
+        }
+        if self.heat.is_some() {
+            for (l, v) in self.heat_level.iter().zip(&self.heat_vent) {
+                h.f32(*l);
+                h.u32(*v);
+            }
         }
         for (j, e) in self.esys.iter().enumerate().filter(|(_, e)| e.active()) {
             h.u32(j as u32);
@@ -5348,14 +5418,14 @@ mod tests {
 
     #[test]
     fn enemy_power_follows_the_players_and_is_off_by_default() {
-        let scale = Some(PowerScaling { factor: 1.0, ref_dps: 400.0, ref_ehp: 1.0 });
+        let scale = Some(PowerScaling { factor: 1.0, ref_dps: 400.0, ref_ehp: 1.0, ceiling: 20.0 });
         let plain = first_enemy_hp(200.0, None);
         assert_eq!(first_enemy_hp(2000.0, None), plain, "off: the player's power changes nothing");
         let weak = first_enemy_hp(200.0, scale); // 400 dps against a reference of 400
         let strong = first_enemy_hp(2000.0, scale); // 4000 dps
         assert!(strong > weak * 8.0, "a ten times stronger build meets much tougher enemies ({weak} to {strong})");
         assert!(strong <= plain * 20.5, "never more than 20x");
-        let none = first_enemy_hp(0.0, Some(PowerScaling { factor: 1.0, ref_dps: 1.0e9, ref_ehp: 1.0 }));
+        let none = first_enemy_hp(0.0, Some(PowerScaling { factor: 1.0, ref_dps: 1.0e9, ref_ehp: 1.0, ceiling: 20.0 }));
         assert!(none >= plain * 0.5 - 1e-3, "never under half: {none} against {plain}");
         // the hash is unchanged while it is off and moves while it is on
         let hash = |s: Option<PowerScaling>| {
@@ -5381,7 +5451,7 @@ mod tests {
     #[test]
     fn a_weaker_build_lowers_enemy_power_by_at_most_a_fifth_a_wave() {
         let mut w = game_world();
-        w.set_power_scaling(Some(PowerScaling { factor: 1.0, ref_dps: 100.0, ref_ehp: 1.0 }));
+        w.set_power_scaling(Some(PowerScaling { factor: 1.0, ref_dps: 100.0, ref_ehp: 1.0, ceiling: 20.0 }));
         w.set_mounts(0, vec![gun(2000.0)]);
         let (hp0, _) = w.power_multipliers();
         w.set_mounts(0, vec![gun(20.0)]); // a junk swap before the next wave
@@ -5389,6 +5459,45 @@ mod tests {
         assert!(hp1 >= hp0 * 0.8 - 1e-3, "{hp0} to {hp1}: at most 20% down");
         let (hp2, _) = w.power_multipliers();
         assert!(hp2 < hp1 + 1e-3 && hp2 >= hp1 * 0.8 - 1e-3, "and again");
+    }
+
+    /// How many shots the player's single gun fires in `ticks` ticks of held fire with the given heat settings.
+    fn shots_fired(damage: f32, heat: Option<HeatSpec>, ticks: u32) -> (usize, World) {
+        let mut w = game_world();
+        w.set_mounts(0, vec![gun(damage)]);
+        w.set_heat(heat);
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        let mut n = 0;
+        for _ in 0..ticks {
+            seq += 1;
+            w.tick(&[PlayerCommand { player: 0, seq, buttons: BTN_FIRE_1, ..Default::default() }]);
+            n += w.snapshot().fired.len();
+        }
+        (n, w)
+    }
+
+    #[test]
+    fn a_starter_gun_never_overheats_and_a_huge_one_vents_and_falls_silent() {
+        let spec = Some(HeatSpec { part_of_mount: vec![0], budgets: vec![200.0], k: 7.25 });
+        let (cool_off, _) = shots_fired(150.0, None, 600);
+        let (cool_on, w) = shots_fired(150.0, spec.clone(), 600);
+        assert_eq!(cool_on, cool_off, "a starter-sized gun fires exactly as it did");
+        assert!(w.heat_vent[0] == 0 && w.snapshot().game.venting == 0);
+        let (hot_off, _) = shots_fired(60_000.0, None, 600);
+        let (hot_on, w2) = shots_fired(60_000.0, spec, 600);
+        assert!(hot_on < hot_off, "a huge gun vents and loses shots ({hot_on} against {hot_off})");
+        assert!(hot_on > 0, "but it does fire");
+        assert!(w2.heat_level.iter().all(|l| *l >= 0.0));
+        // heat off leaves the hash alone
+        let mut a = game_world();
+        let mut b = game_world();
+        b.set_heat(None);
+        for _ in 0..60 {
+            a.tick(&[]);
+            b.tick(&[]);
+        }
+        assert_eq!(a.state_hash(), b.state_hash());
     }
 
     #[test]
