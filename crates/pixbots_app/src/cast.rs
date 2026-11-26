@@ -255,12 +255,70 @@ pub fn build_custom(f: &pixbots_build::figure::Figure) -> Mesh {
     m.place([0.0; 3], 0.0);
     for p in &f.parts {
         match p.shape {
+            Shape::Box if p.roll != 0.0 => {
+                // tilt in the front face's plane first, then turn: the order `Mesh::cuboid_roll` under a placed yaw draws in
+                m.place(p.pos, p.yaw);
+                m.cuboid_roll([0.0; 3], p.size, p.roll, p.colour);
+                m.place([0.0; 3], 0.0);
+            }
             Shape::Box if p.yaw != 0.0 => m.cuboid_yaw(p.pos, p.size, p.yaw, p.colour),
             Shape::Box => m.cuboid(p.pos, p.size, p.colour),
             Shape::Frustum => m.frustum(p.pos, [p.size[0] * 0.5, p.size[2] * 0.5], [p.top[0] * 0.5, p.top[1] * 0.5], p.size[1], p.yaw, p.colour),
         }
     }
     m
+}
+
+/// Frank's suit colour (his sheet's and the scenes' placeholder).
+pub const FRANK_BLUE: [f32; 3] = [0.30, 0.55, 0.83];
+
+/// Every character drawn by code, by the id its figure file takes (`config/characters/<id>/figure.json`): Frank, the whole cast, and each
+/// maker's rep friendly and cold (`rep_<maker>`, `rep_<maker>_cold`).
+pub fn builtin_ids() -> Vec<String> {
+    let mut v = vec!["frank".to_string()];
+    v.extend(Person::ALL.iter().map(|p| p.id().to_string()));
+    for (name, ..) in crate::scenery::BRANDS {
+        let maker = name.split(' ').next().unwrap_or(name).to_lowercase();
+        v.push(format!("rep_{maker}"));
+        v.push(format!("rep_{maker}_cold"));
+    }
+    v
+}
+
+/// The id a scene actor's figure file would have: a cast member's, a rep's, or the actor's own (Frank is `frank`).
+pub fn figure_id(actor: &str, person: Option<Person>, rep: Option<(usize, bool)>) -> String {
+    if let Some(p) = person {
+        return p.id().to_string();
+    }
+    if let Some((b, cold)) = rep {
+        let maker = crate::scenery::BRANDS[b.min(7)].0.split(' ').next().unwrap_or("").to_lowercase();
+        return if cold { format!("rep_{maker}_cold") } else { format!("rep_{maker}") };
+    }
+    actor.to_string()
+}
+
+/// The code's own drawing of a built-in character (None for an id that is not one).
+pub fn build_builtin(id: &str) -> Option<Mesh> {
+    if id == "frank" {
+        return Some(crate::scenery::build_figure(FRANK_BLUE));
+    }
+    if let Some(p) = Person::ALL.into_iter().find(|p| p.id() == id) {
+        return Some(build_person(p));
+    }
+    let rest = id.strip_prefix("rep_")?;
+    let (maker, cold) = rest.strip_suffix("_cold").map_or((rest, false), |m| (m, true));
+    let b = crate::reps::parse(maker)?;
+    Some(crate::reps::build_rep_mood(b, if cold { crate::reps::Mood::Cold } else { crate::reps::Mood::Friendly }))
+}
+
+/// A built-in character as a figure the modtools can edit: the code's solids, written down as it draws them.
+pub fn export_builtin(id: &str) -> Option<pixbots_build::figure::Figure> {
+    let m = Mesh::recorded(|| build_builtin(id).unwrap_or_else(Mesh::new));
+    let parts: Vec<_> = m.rec?.into_iter().enumerate().map(|(i, mut p)| {
+        p.label = format!("part {}", i + 1);
+        p
+    }).collect();
+    (!parts.is_empty()).then(|| pixbots_build::figure::Figure { name: id.to_string(), parts })
 }
 
 /// `fig:<id>`: a figure made in the modtools (the id; the file is read when the mesh is built).
@@ -922,6 +980,76 @@ fn silas(m: &mut Mesh) {
     b(m, [5.0, 16.0, 8.7], [2.6, 1.0, 0.3], [0.6, 0.85, 0.6]);
     m.cuboid_roll([3.6, 31.4, 9.0], [4.4, 0.8, 0.4], 0.35, [0.1, 0.1, 0.1]); // one raised brow
     b(m, [-3.6, 30.6, 9.0], [4.4, 0.8, 0.4], [0.1, 0.1, 0.1]);
+    weathered(m, &sh, 0x5115);
+}
+
+/// A bell that has been knocked about for years (the user, 2026-11-25: Silas's "should have scratches and wear on it - bare metal and rust
+/// should be showing through the paint"): chipped edges with a ring of rust round the bare metal, scrapes across the front and sides, rust
+/// blooming along the bottom band where water sits, and rust streaks running down from the window's corners. Seeded, so it is the same bell
+/// every time; nothing covers the glass.
+fn weathered(m: &mut Mesh, sh: &Shell, seed: u32) {
+    const METAL: V3 = [0.70, 0.71, 0.74];
+    const SCRAPE: V3 = [0.80, 0.81, 0.84];
+    const RUST: V3 = [0.50, 0.25, 0.10];
+    const RUST_DARK: V3 = [0.33, 0.16, 0.07];
+    const RUST_LIGHT: V3 = [0.66, 0.36, 0.14];
+    let mut r = seed.wrapping_mul(2_654_435_761) | 1;
+    let mut rnd = move || {
+        r ^= r << 13;
+        r ^= r >> 17;
+        r ^= r << 5;
+        (r % 10_000) as f32 / 10_000.0
+    };
+    let (hw, top, fz) = (sh.w * 0.5, 4.0 + sh.h, 7.5);
+    let wy = sh.win_y();
+    let off_glass = |x: f32, y: f32| x.abs() > 8.2 || (y - wy).abs() > 6.2;
+    // chips: bare metal with rust round it, mostly at the front's edges and corners, where a bell gets knocked
+    for _ in 0..16 {
+        let edge = rnd() < 0.7;
+        let x = if edge { (hw - 0.4 - rnd() * 2.2) * if rnd() < 0.5 { -1.0 } else { 1.0 } } else { (rnd() - 0.5) * 2.0 * (hw - 1.0) };
+        let y = 6.0 + rnd() * (top - 8.0);
+        if !off_glass(x, y) {
+            continue;
+        }
+        let sz = 0.9 + rnd() * 1.4;
+        // the rust bleeds unevenly, mostly downward, so the metal is never framed in the middle of it
+        let (dx, dy) = ((rnd() - 0.5) * 0.7, -0.3 - rnd() * 0.6);
+        b(m, [x + dx, y + dy, fz + 0.22], [sz + 0.6 + rnd() * 1.2, sz * 0.8 + 0.6 + rnd() * 1.4, 0.3], if rnd() < 0.5 { RUST } else { RUST_DARK });
+        b(m, [x, y, fz + 0.36], [sz, sz * (0.5 + rnd() * 0.5), 0.3], METAL);
+    }
+    // scrapes: thin bright strips at a slant across the front, and long horizontal ones down the sides
+    for _ in 0..12 {
+        let (x, y) = ((rnd() - 0.5) * 2.0 * (hw - 2.0), 7.0 + rnd() * (top - 10.0));
+        if !off_glass(x, y) {
+            continue;
+        }
+        m.cuboid_roll([x, y, fz + 0.3], [2.5 + rnd() * 5.0, 0.32, 0.3], (rnd() - 0.5) * 1.1, SCRAPE);
+    }
+    for sx in [-1.0f32, 1.0] {
+        for _ in 0..5 {
+            let (y, z) = (7.0 + rnd() * (top - 10.0), (rnd() - 0.5) * 11.0);
+            b(m, [sx * (hw + 0.15), y, z], [0.3, 0.32, 2.5 + rnd() * 5.0], SCRAPE);
+        }
+        // a rust patch low on each side
+        for _ in 0..3 {
+            let (y, z, s) = (6.5 + rnd() * 5.0, (rnd() - 0.5) * 10.0, 1.2 + rnd() * 2.0);
+            b(m, [sx * (hw + 0.12), y, z], [0.3, s, s * 1.3], if rnd() < 0.5 { RUST } else { RUST_DARK });
+        }
+    }
+    // rust along the bottom band, where water sits: overlapping blotches in three tones
+    for _ in 0..14 {
+        let s = 1.0 + rnd() * 1.6;
+        let x = (rnd() - 0.5) * 2.0 * (hw + 0.7 - s * 0.7); // inside the band's ends
+        let col = [RUST, RUST_DARK, RUST_LIGHT][(rnd() * 2.99) as usize];
+        b(m, [x, 4.6 + s * 0.5 + rnd() * (2.6 - s).max(0.0), fz + 0.75], [s * 1.4, s, 0.3], col);
+    }
+    // streaks running down from the window's lower corners
+    for sx in [-1.0f32, 1.0] {
+        let x = sx * (hw - 1.1 - rnd() * 0.4); // outside the coat's pockets
+        let len = 4.0 + rnd() * 4.0;
+        b(m, [x, wy - 5.5 - len * 0.5, fz + 0.2], [0.9, len, 0.3], RUST_LIGHT);
+        b(m, [x + 0.25, wy - 5.5 - len * 0.35, fz + 0.28], [0.5, len * 0.7, 0.3], RUST);
+    }
 }
 
 /// The parents: bigger bells in coats and scarves; B wears a felt hat and carries a handbag.
@@ -1219,6 +1347,27 @@ fn radio(m: &mut Mesh) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_built_in_character_exports_to_a_figure_that_draws_the_same() {
+        for id in builtin_ids() {
+            let code = build_builtin(&id).unwrap_or_else(|| panic!("{id} builds"));
+            let fig = export_builtin(&id).unwrap_or_else(|| panic!("{id} exports"));
+            let text = fig.to_json().to_string();
+            let back = pixbots_build::figure::Figure::parse(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
+            let data = build_custom(&back);
+            let (a, b) = (bounds(&code), bounds(&data));
+            for k in 0..3 {
+                assert!((a.0[k] - b.0[k]).abs() < 0.06 && (a.1[k] - b.1[k]).abs() < 0.06, "{id}: bounds {a:?} drawn from data as {b:?}");
+            }
+            assert!(data.v.len() >= code.v.len(), "{id}: every solid comes back ({} vertices from data, {} from code)", data.v.len(), code.v.len());
+            let colours = |m: &Mesh| { let mut c: Vec<[i32; 3]> = m.v.iter().map(|v| [(v.color[0] * 1000.0) as i32, (v.color[1] * 1000.0) as i32, (v.color[2] * 1000.0) as i32]).collect(); c.sort(); c.dedup(); c };
+            assert_eq!(colours(&code), colours(&data), "{id}: the same colours");
+        }
+        assert_eq!(figure_id("chloe", Some(Person::Chloe), None), "chloe");
+        assert_eq!(figure_id("rep", None, Some((1, true))), "rep_aegis_cold");
+        assert_eq!(figure_id("frank", None, None), "frank");
+    }
 
     fn bounds(m: &Mesh) -> ([f32; 3], [f32; 3]) {
         let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
