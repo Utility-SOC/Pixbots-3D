@@ -4256,6 +4256,21 @@ impl World {
                 }
             }
             if pulse {
+                // vehicles in it are wrung too (2026-11-27, the user: the vortex did not hurt vehicles), ships included (they are only too heavy
+                // to drag): the same pulse a bot takes in all, on the hull
+                let base = if f.dmg > 0.0 { f.dmg } else { WeaponKind::Vortex.stats().damage };
+                let mult = self.rule_mult(f.owner as usize);
+                for i in 0..self.vehicles.len() {
+                    let v = self.vehicles[i];
+                    if !v.active() || v.team == team {
+                        continue;
+                    }
+                    let d = (((v.pos[0] - f.pos[0]).powi(2) + (v.pos[1] - f.pos[1]).powi(2) + (v.pos[2] - f.pos[2]).powi(2)).sqrt() - v.kind.stats().radius).max(0.0);
+                    if d < f.radius {
+                        let fall = 1.0 - d / f.radius;
+                        self.vehicle_struck(i, base * (0.5 + 0.5 * fall) * mult * VORTEX_SYSTEMIC, v.pos);
+                    }
+                }
                 self.vortex_collisions(&f, team);
             }
             self.fields[k].ttl -= DT;
@@ -6798,6 +6813,21 @@ mod tests {
         let hurt = cubes.iter().zip(&before).filter(|(&c, &b)| body.cube_hp(c) < b).count();
         assert!(hurt + 1 >= cubes.len().min(ARC_MAX_JUMPS + 1), "the arcs touched {hurt} of {} cubes", cubes.len());
         assert!(w.arcs.len() <= ARC_DRAWN, "only the first few are drawn");
+    }
+
+    #[test]
+    fn a_vortex_wrings_the_vehicles_in_it_ships_too() {
+        for kind in [crate::vehicle::VehicleKind::Tank, crate::vehicle::VehicleKind::Helicopter, crate::vehicle::VehicleKind::Frigate] {
+            let (mut w, _) = duel_world();
+            let v = w.spawn_vehicle(kind, 1, [0.0, -260.0], 0.0);
+            w.vehicles[v].wait = 0.0; // on the table now
+            let hp = w.vehicles[v].hp;
+            let at = w.vehicles[v].pos;
+            w.fields.push(Field { pos: at, radius: 48.0, ttl: tune().vortex_life, life: tune().vortex_life, owner: 0, dmg: 0.0 });
+            let mut seq = 0;
+            run_ticks(&mut w, 20, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
+            assert!(w.vehicles[v].hp < hp, "{kind:?} is hurt by the pulses");
+        }
     }
 
     #[test]
