@@ -40,6 +40,12 @@ pub const STREAK_DROP_RATE: f32 = 0.03;
 pub const BOOST_BASE: f32 = 0.08;
 pub const BOOST_PER_WAVE: f32 = 0.0015;
 pub const BOOST_MAX: f32 = 0.28;
+/// Splitters (the user, 2026-11-27: "I can't use any of them because I've got no splitters"; "higher level enemies should have more/higher level
+/// splitters because those are critical to making really mean builds"): every kill has its own chance to shed one, whatever the bot carried,
+/// growing with the wave to a ceiling; their rarity climbs with the wave too (`splitter_rarity`).
+pub const SPLITTER_DROP_CHANCE: f32 = 0.08;
+pub const SPLITTER_PER_WAVE: f32 = 0.002;
+pub const SPLITTER_MAX: f32 = 0.30;
 
 /// The loot numbers as one table (P4.11, `config/tables/loot.json`); the `pub const`s above are the defaults and `loot_tuning()` is what the code reads.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
@@ -61,6 +67,9 @@ pub struct LootTuning {
     pub boost_base: f32,
     pub boost_per_wave: f32,
     pub boost_max: f32,
+    pub splitter_drop_chance: f32,
+    pub splitter_per_wave: f32,
+    pub splitter_max: f32,
 }
 
 impl Default for LootTuning {
@@ -82,6 +91,9 @@ impl Default for LootTuning {
             boost_base: BOOST_BASE,
             boost_per_wave: BOOST_PER_WAVE,
             boost_max: BOOST_MAX,
+            splitter_drop_chance: SPLITTER_DROP_CHANCE,
+            splitter_per_wave: SPLITTER_PER_WAVE,
+            splitter_max: SPLITTER_MAX,
         }
     }
 }
@@ -195,6 +207,25 @@ pub fn mythic_rate(wave: u32) -> f32 {
 }
 
 /// Chance of a rarity roll improving a dropped tile (G `boosted_rarity`): a tier, rarely two. Pure.
+/// A kill's chance to shed a Splitter on `wave`.
+pub fn splitter_chance(wave: u32) -> f32 {
+    let t = loot_tuning();
+    (t.splitter_drop_chance + t.splitter_per_wave * wave as f32).clamp(0.0, t.splitter_max.max(t.splitter_drop_chance))
+}
+
+/// A dropped Splitter's rarity on `wave`: Common at first, Uncommon from wave 20, Rare from 50, Legendary from 100, Mythic from 150 (then the
+/// usual chance of a step up), and `bonus` steps more for a big kill (a battleship, a carrier, a boss).
+pub fn splitter_rarity(wave: u32, bonus: u8, r1: f32, r2: f32) -> u8 {
+    let base = match wave {
+        0..=19 => COMMON,
+        20..=49 => UNCOMMON,
+        50..=99 => RARE,
+        100..=149 => LEGENDARY,
+        _ => MYTHIC,
+    };
+    boosted_rarity((base + bonus).min(MYTHIC), wave, r1, r2)
+}
+
 pub fn boosted_rarity(rarity: u8, wave: u32, r1: f32, r2: f32) -> u8 {
     if rarity >= MYTHIC {
         return rarity;
@@ -309,6 +340,15 @@ impl LootState {
                 dropped_tile = true;
             }
         }
+        // a Splitter, whatever the bot carried: more often and finer as the waves climb; a boss always sheds one, a step finer
+        let roll = rng.next_f32();
+        if boss || roll < splitter_chance(wave) {
+            let (r1, r2) = (rng.next_f32(), rng.next_f32());
+            let rarity = splitter_rarity(wave, boss as u8, r1, r2);
+            self.note_dropped("Splitter");
+            out.push(Drop::Tile(LootTile::new("Splitter", rarity)));
+            dropped_tile = true;
+        }
         if !boss {
             self.drought = if dropped_tile { 0 } else { self.drought + 1 };
         }
@@ -335,6 +375,28 @@ pub fn procedural_component(rng: &mut Rng, rarity: u8, prefix: &'static str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn splitters_come_more_often_and_finer_as_the_waves_climb() {
+        assert!(splitter_chance(1) < splitter_chance(60) && splitter_chance(500) <= SPLITTER_MAX + 1e-6);
+        assert_eq!(splitter_rarity(5, 0, 0.99, 0.99), COMMON);
+        assert_eq!(splitter_rarity(30, 0, 0.99, 0.99), UNCOMMON);
+        assert_eq!(splitter_rarity(60, 0, 0.99, 0.99), RARE);
+        assert_eq!(splitter_rarity(120, 0, 0.99, 0.99), LEGENDARY);
+        assert_eq!(splitter_rarity(200, 0, 0.99, 0.99), MYTHIC);
+        assert_eq!(splitter_rarity(60, 2, 0.99, 0.99), MYTHIC, "a carrier's is two steps finer");
+        // a kill with no Splitter in its kit still sheds them
+        let count = |wave: u32| {
+            let mut st = LootState::default();
+            let mut rng = crate::rng::Rng::new(9);
+            let kit = vec![LootTile::new("Amplifier", COMMON)];
+            (0..2000).filter(|_| st.roll_kill(&mut rng, &kit, false, wave).iter().any(|d| matches!(d, Drop::Tile(t) if t.tile_type == "Splitter"))).count()
+        };
+        let (early, late) = (count(1), count(80));
+        assert!(early > 100 && late > early * 2, "Splitters in 2000 kills: wave 1 {early}, wave 80 {late}");
+        let mut rng = crate::rng::Rng::new(4);
+        assert!(LootState::default().roll_kill(&mut rng, &[], true, 30).iter().any(|d| matches!(d, Drop::Tile(t) if t.tile_type == "Splitter")), "a boss always sheds one");
+    }
 
     fn kit() -> Vec<LootTile> {
         vec![LootTile::new("Amplifier", RARE), LootTile::new("Core Reactor", COMMON), LootTile::new("Microcore", COMMON), LootTile::new("Splitter", COMMON)]
@@ -441,8 +503,11 @@ mod tests {
             let mut r = Rng::new(seed);
             let d = s.roll_kill(&mut r, &kit(), true, 25);
             let tiles: Vec<_> = d.iter().filter_map(|x| if let Drop::Tile(t) = x { Some(t) } else { None }).collect();
-            assert_eq!(tiles.len(), 1);
-            assert!(tiles[0].rarity >= RARE && !is_structural(&tiles[0].tile_type));
+            // one rare-or-better tile of its own, and (since 2026-11-27) the Splitter every boss sheds
+            let own: Vec<_> = tiles.iter().filter(|t| t.tile_type != "Splitter").collect();
+            assert_eq!(own.len(), 1, "{tiles:?}");
+            assert!(own[0].rarity >= RARE && !is_structural(&own[0].tile_type));
+            assert!(tiles.iter().any(|t| t.tile_type == "Splitter" && t.rarity >= RARE), "the boss's Splitter is a step finer than wave 25's: {tiles:?}");
             assert!(d.iter().any(|x| matches!(x, Drop::Component(c) if c.rarity == LEGENDARY)));
         }
     }

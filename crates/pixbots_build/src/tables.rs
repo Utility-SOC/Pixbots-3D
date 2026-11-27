@@ -307,7 +307,7 @@ const EMBEDDED_LOOT: &str = include_str!("../../../config/tables/loot.json");
 
 fn parse_loot(v: &Value) -> Result<pixbots_sim::loot::LootTuning, String> {
     let t: pixbots_sim::loot::LootTuning = numbers(v)?;
-    if [t.component_drop_chance, t.boss_tile_drop_chance, t.streak_drop_rate, t.mythic_max, t.boost_max, t.flood_factor, t.flood_min].iter().any(|c| *c > 1.0) {
+    if [t.component_drop_chance, t.boss_tile_drop_chance, t.streak_drop_rate, t.mythic_max, t.boost_max, t.flood_factor, t.flood_min, t.splitter_drop_chance, t.splitter_max].iter().any(|c| *c > 1.0) {
         return Err("the chances, the flood numbers and the ceilings are shares: at most 1".into());
     }
     Ok(t)

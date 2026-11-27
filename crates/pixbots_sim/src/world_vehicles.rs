@@ -30,6 +30,20 @@ pub fn wave_vehicles(wave: u32) -> [u32; 3] {
     [tanks, gunships, bombers]
 }
 
+/// What a destroyed enemy vehicle may leave: (power-up chance, Splitter chance, Splitter rarity steps above the wave's).
+pub fn vehicle_drops(kind: VehicleKind) -> (f32, f32, u8) {
+    match kind {
+        VehicleKind::Tank => (0.22, 0.25, 0),
+        VehicleKind::Helicopter => (0.22, 0.25, 0),
+        VehicleKind::Bomber => (0.30, 0.20, 0),
+        VehicleKind::Frigate => (0.30, 0.50, 0),
+        VehicleKind::Destroyer => (0.35, 0.60, 0),
+        VehicleKind::Cruiser => (0.40, 0.75, 1),
+        VehicleKind::Battleship => (0.50, 1.0, 1),
+        VehicleKind::Carrier => (0.50, 1.0, 2),
+    }
+}
+
 /// A coast table's fleet for `wave` (the table changes every five waves, so each wave of a coast's five brings the next flotilla): two frigates,
 /// a frigate and a destroyer, a destroyer and a cruiser, a cruiser and a battleship, and last a carrier group; a frigate more every 25 waves.
 pub fn wave_fleet(wave: u32) -> Vec<VehicleKind> {
@@ -346,8 +360,17 @@ impl World {
             if v.team != 0 {
                 self.director.kills += 1;
                 self.director.score = award_kill(self.director.score, self.director.wave);
-                let chance = [0.22, 0.22, 0.30][v.kind as usize];
-                self.roll_power_drop([v.pos[0], 0.0, v.pos[2]], chance);
+                // (a lookup by kind that only knew the first three: sinking a ship indexed past it and stopped the game)
+                let (power, splitter, bonus) = vehicle_drops(v.kind);
+                self.roll_power_drop([v.pos[0], 0.0, v.pos[2]], power);
+                // vehicles carry Splitters too (the user, 2026-11-27); the big ships always do, and finer ones
+                let wave = self.director.wave;
+                let r = self.rng.stream("loot");
+                let (roll, r1, r2) = (r.next_f32(), r.next_f32(), r.next_f32());
+                if roll < splitter && !self.match_mode {
+                    let rarity = crate::loot::splitter_rarity(wave, bonus, r1, r2);
+                    self.pickups.push(Pickup { pos: [v.pos[0], 0.0, v.pos[2]], drop: LootDrop::Tile(LootTile::new("Splitter", rarity)), age: 0.0 });
+                }
             }
         }
     }
@@ -569,6 +592,23 @@ mod tests {
         w.set_vehicles_enabled(true);
         assert!(!w.water.is_empty(), "a coast has a sea");
         w
+    }
+
+    #[test]
+    fn every_vehicle_can_be_destroyed_and_the_big_ships_always_leave_a_splitter() {
+        for kind in VehicleKind::ALL {
+            let mut w = world();
+            let i = w.spawn_vehicle(kind, 1, [0.0, -200.0], 0.0);
+            w.vehicles[i].wait = 0.0;
+            let at = w.vehicles[i].pos;
+            let hp = w.vehicles[i].hp;
+            w.vehicle_struck(i, hp + 1.0, at); // a ship's sinking used to index past a three-entry table and stop the game
+            assert!(!w.vehicles[i].alive, "{kind:?} went down");
+            let splitters = w.pickups.iter().filter(|p| matches!(&p.drop, LootDrop::Tile(t) if t.tile_type == "Splitter")).count();
+            if matches!(kind, VehicleKind::Battleship | VehicleKind::Carrier) {
+                assert_eq!(splitters, 1, "{kind:?} always leaves a Splitter");
+            }
+        }
     }
 
     #[test]
