@@ -45,6 +45,7 @@ pub enum Action {
     Weapon4,
     TipJar,
     Stamp,
+    PhotoMode,
     DebugLoot,
     DebugUp,
     DebugDown,
@@ -58,7 +59,7 @@ pub enum Action {
     DebugSlotNext,
 }
 
-pub const ALL_ACTIONS: [Action; 51] = [
+pub const ALL_ACTIONS: [Action; 52] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -99,6 +100,7 @@ pub const ALL_ACTIONS: [Action; 51] = [
     Action::Weapon4,
     Action::TipJar,
     Action::Stamp,
+    Action::PhotoMode,
     Action::DebugLoot,
     Action::DebugUp,
     Action::DebugDown,
@@ -155,6 +157,7 @@ impl Action {
             Action::Weapon4 => "Weapon 4: nuclear",
             Action::TipJar => "Tip jar: ask Frank for a tip",
             Action::Stamp => "\"I know this\" stamp: silence the last tip's topic",
+            Action::PhotoMode => "Photo mode (the game pauses; Enter saves a picture)",
             Action::DebugLoot => "Debug loot panel (grant tiles and parts)",
             Action::DebugUp => "Debug panel: previous tile type",
             Action::DebugDown => "Debug panel: next tile type",
@@ -220,6 +223,7 @@ impl Default for Bindings {
                 (Action::Weapon4, KeyCode::Digit4),
                 (Action::TipJar, KeyCode::KeyY),
                 (Action::Stamp, KeyCode::KeyU),
+                (Action::PhotoMode, KeyCode::F9),
                 (Action::DebugLoot, KeyCode::F4),
                 (Action::DebugUp, KeyCode::ArrowUp),
                 (Action::DebugDown, KeyCode::ArrowDown),

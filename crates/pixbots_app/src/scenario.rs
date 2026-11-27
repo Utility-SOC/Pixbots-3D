@@ -40,6 +40,8 @@ pub enum Step {
     Skip,
     Shot(String),
     Burst { n: u32, every: f32, label: String },
+    /// Photo mode: `on`, `off`, `save`, `tilt` (next strength), `orbit R` (radians round), `zoom L` (wheel lines in).
+    Photo(String, f32),
     Quit,
 }
 
@@ -84,6 +86,15 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
             "shot" => Step::Shot(label(1)),
             "burst" => Step::Burst { n: (num(1)? as u32).max(1), every: num(2)?, label: label(3) },
             "quit" => Step::Quit,
+            "photo" => {
+                let what = w.get(1).map(|s| s.to_ascii_lowercase()).unwrap_or_default();
+                let v = match what.as_str() {
+                    "on" | "off" | "save" | "tilt" => 0.0,
+                    "orbit" | "zoom" => w.get(2).and_then(|x| x.parse::<f32>().ok()).filter(|x| x.is_finite()).ok_or_else(|| format!("\"{line}\": a number is missing"))?,
+                    _ => return Err(format!("\"{line}\": photo on, off, save, tilt, orbit R or zoom L")),
+                };
+                Step::Photo(what, v)
+            }
             other => return Err(format!("\"{line}\": no step called {other}")),
         };
         out.push(step);
@@ -162,6 +173,37 @@ impl crate::App {
                 }
                 Step::Kill => {
                     self.world.debug_kill_enemies();
+                    true
+                }
+                Step::Photo(what, v) => {
+                    match what.as_str() {
+                        "on" if self.photo.is_none() => {
+                            let yaw = self.last_snap.as_ref().and_then(|s| s.mechs.first()).map_or(0.0, |m| m.leg_yaw);
+                            self.photo = Some(crate::photo::Photo::new(yaw, self.args.tilt));
+                        }
+                        "off" if self.photo.is_some() => self.leave_photo(),
+                        "save" => {
+                            if let Some(p) = self.photo.as_mut() {
+                                p.want = true;
+                            }
+                        }
+                        "tilt" => {
+                            if let Some(p) = self.photo.as_mut() {
+                                p.key(winit::keyboard::KeyCode::KeyT);
+                            }
+                        }
+                        "orbit" => {
+                            if let Some(p) = self.photo.as_mut() {
+                                p.yaw += *v;
+                            }
+                        }
+                        "zoom" => {
+                            if let Some(p) = self.photo.as_mut() {
+                                p.wheel(*v);
+                            }
+                        }
+                        _ => {}
+                    }
                     true
                 }
                 Step::Confirm => {
