@@ -80,6 +80,12 @@ impl VehicleKind {
     }
 
     /// A ship: it sails only on deep water.
+    /// Low observability (2026-11-27, the user: some vehicles should be stealthy and not subject to seeking weapons): seeking missiles never lock
+    /// on, but vampiric shots still chase it and lightning still bends onto it. The bomber is a stealth bomber.
+    pub fn stealthy(self) -> bool {
+        matches!(self, VehicleKind::Bomber)
+    }
+
     pub fn naval(self) -> bool {
         self as u8 >= VehicleKind::Frigate as u8
     }
