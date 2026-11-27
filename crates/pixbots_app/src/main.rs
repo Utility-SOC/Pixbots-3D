@@ -330,6 +330,11 @@ fn parse_args() -> Args {
             "--soft-damage" => pixbots_build::shots::SOFT_DAMAGE_K.store(800, std::sync::atomic::Ordering::Relaxed), // P2.2 option B (off until you have seen the KPI report)
             "--kpi-bench" => a.kpi_bench = true,
             "--kpi-counters" => a.kpi_counters = true,
+            "--ui-scale" => {
+                if let Some(x) = it.next().and_then(|v| v.parse::<f32>().ok()).filter(|x| x.is_finite()) {
+                    hud::UI_SCALE_USER.store(x.clamp(0.5, 2.5).to_bits(), std::sync::atomic::Ordering::Relaxed);
+                }
+            }
             "--fixed-fps" => a.fixed_fps = it.next().and_then(|v| v.parse::<u32>().ok()).filter(|f| (1..=240).contains(f)),
             "--size" => {
                 if let Some((w, h)) = it.next().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))) {
@@ -2074,7 +2079,7 @@ impl App {
     /// The hex under the garage cursor, as (part, hex).
     fn garage_target(&self) -> Option<garage::Target> {
         if self.flat2d {
-            return match self.flat_layout.as_ref().zip(self.gl.as_ref()).and_then(|(l, g)| l.at([g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]])) {
+            return match self.flat_layout.as_ref().and_then(|l| l.at(self.garage_point())) {
                 Some(flat::Hit::Hex(t)) => Some(t),
                 _ => None,
             };
@@ -2162,8 +2167,10 @@ impl App {
             self.garage_do(garage::GarageAction::Place);
             return;
         }
-        let Some(g) = self.gl.as_ref() else { return };
-        let at = [g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]];
+        if self.gl.is_none() {
+            return;
+        }
+        let at = self.garage_point();
         let hit = self.flat_layout.as_ref().and_then(|l| l.at(at));
         if let Some(s) = self.session.as_mut() {
             s.typing = matches!(hit, Some(flat::Hit::Search));
@@ -2373,10 +2380,10 @@ impl App {
 
     /// Point the weapon(s) under the dial: `Some(true)` at the cursor (a press or a drag on the disc), `Some(false)` back to automatic.
     fn dial_apply(&mut self, at_cursor: Option<bool>) {
-        let (Some(t), Some(g)) = (self.weapons_dial, self.gl.as_ref()) else { return };
+        let (Some(t), true) = (self.weapons_dial, self.gl.is_some()) else { return };
         let heading = if at_cursor == Some(true) {
             let Some(center) = self.flat_layout.as_ref().and_then(|l| l.flat.weapons.as_ref()).and_then(|w| w.dial.as_ref()).map(|d| d.center) else { return };
-            let at = [g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]];
+            let at = self.garage_point();
             Some(flat::dial_heading(center, at))
         } else {
             None
@@ -2408,8 +2415,10 @@ impl App {
 
     fn flat_release(&mut self) {
         let Some(drag) = self.flat_drag.take() else { return };
-        let Some(g) = self.gl.as_ref() else { return };
-        let at = [g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]];
+        if self.gl.is_none() {
+            return;
+        }
+        let at = self.garage_point();
         if let FlatDrag::Weapon(i) = drag {
             // a weapon dropped on a group box joins that group
             if let Some(flat::Hit::GroupBox(g)) = self.flat_layout.as_ref().and_then(|l| l.at(at)) {
@@ -3036,6 +3045,14 @@ impl App {
         }
     }
 
+    /// The garage cursor in the HUD's (scaled) space: where the flat garage screen is laid out and hit-tested.
+    fn garage_point(&self) -> [f32; 2] {
+        let Some(g) = self.gl.as_ref() else { return [0.0, 0.0] };
+        let (w, h) = (g.size.0 as f32, g.size.1 as f32);
+        let s = hud::ui_scale(h);
+        [(w * 0.5 + self.garage_cursor[0]) / s, (h * 0.5 + self.garage_cursor[1]) / s]
+    }
+
     /// Back from photo mode: the game's own tilt-shift again, and the game runs on.
     fn leave_photo(&mut self) {
         self.photo = None;
@@ -3595,8 +3612,10 @@ impl App {
         // The flat garage screen: laid out for this window and cursor, the hex under the cursor described.
         self.flat_layout = None;
         if let (true, Some(g), Some(s)) = (self.flat2d && self.editing(), self.gl.as_ref(), self.session.as_ref()) {
-            let size = (g.size.0 as f32, g.size.1 as f32);
-            let cursor = [size.0 * 0.5 + self.garage_cursor[0], size.1 * 0.5 + self.garage_cursor[1]];
+            // laid out where the HUD draws it: in the scaled-down HUD space (hud::logical_size), the cursor too
+            let (lw, lh, _) = hud::logical_size(g.size.0 as f32, g.size.1 as f32);
+            let size = (lw, lh);
+            let cursor = self.garage_point();
             // the next wave's house rule is told here too (the banner is hidden on this screen)
             let told = snap.as_ref().map(|sn| {
                 let mut parts: Vec<String> = Vec::new();
@@ -3662,7 +3681,7 @@ impl App {
             }
             let flat = self.garage_u >= 0.98 && self.cutscene.is_none();
             if self.flat2d && flat {
-                if let (Some(Some(flat::Hit::Hex(t))), Some(s)) = (self.flat_layout.as_ref().map(|l| l.at([g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]])), self.session.as_ref()) {
+                if let (Some(Some(flat::Hit::Hex(t))), Some(s)) = (self.flat_layout.as_ref().map(|l| l.at(self.garage_point())), self.session.as_ref()) {
                     text = s.describe(t, self.world.haul());
                 }
             }

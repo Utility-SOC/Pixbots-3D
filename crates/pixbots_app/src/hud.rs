@@ -381,6 +381,22 @@ pub fn rarity_rgb(r: u8) -> [f32; 3] {
     }
 }
 
+/// The player's own UI scale on top of the automatic one (Settings / `--ui-scale`), as f32 bits; 1.0 by default.
+pub static UI_SCALE_USER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// How big the HUD is drawn on a screen `h` pixels tall: it is laid out for a 720-pixel-tall screen and scaled up from there (2026-11-27: at
+/// 1080p and above it was drawn in fixed pixels and came out tiny), times the player's own setting.
+pub fn ui_scale(h: f32) -> f32 {
+    let user = f32::from_bits(UI_SCALE_USER.load(std::sync::atomic::Ordering::Relaxed));
+    ((h / 720.0).max(1.0) * user).clamp(0.75, 4.0)
+}
+
+/// The size the HUD lays itself out in for a real screen of w x h (the screen divided by `ui_scale`).
+pub fn logical_size(w: f32, h: f32) -> (f32, f32, f32) {
+    let s = ui_scale(h);
+    (w / s, h / s, s)
+}
+
 pub struct HudFrame {
     pub loot: LootHud,
     /// The fire groups in use (only when there are two or more): a line each, lit while that group's button is held.
@@ -1844,6 +1860,16 @@ impl Hud {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_hud_scales_up_from_720p_and_never_shrinks_below_it() {
+        assert_eq!(ui_scale(720.0), 1.0);
+        assert_eq!(ui_scale(600.0), 1.0, "small windows keep full size");
+        assert!((ui_scale(1080.0) - 1.5).abs() < 1e-6);
+        assert!((ui_scale(2160.0) - 3.0).abs() < 1e-6);
+        let (w, h, s) = logical_size(1920.0, 1080.0);
+        assert!((w - 1280.0).abs() < 1e-3 && (h - 720.0).abs() < 1e-3 && (s - 1.5).abs() < 1e-6, "1080p lays out like 720p");
+    }
 
     #[test]
     fn the_paper_doll_covers_every_region_once_and_colours_by_damage() {

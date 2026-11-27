@@ -41,7 +41,7 @@ first release. The fuller table of game features is `docs/FEATURE_TABLE.md`.
 |---|---|---|
 | Runs | native Linux build (glibc 2.35); Proton for the Windows build | have (to test on a Deck) |
 | Default controller config | needs gamepad support | build |
-| Text legible at 1280x800 | the HUD is drawn in fixed pixels and is small at 1080p; at 800p it is about right | build: a UI scale setting |
+| Text legible at 1280x800 | the HUD is laid out for 720p and scales with the screen (`--ui-scale` for more) | have (2026-11-27) |
 | No launcher, no keyboard needed | starts at the title screen; the garage needs the mouse | build |
 | Performance | made on an Intel HD 4000; the Deck has far more | have |
 | Target rating | "Playable" with partial controller support, "Verified" with full | – |
@@ -79,7 +79,7 @@ biggest single driver of clicks on Steam, though, so before Next Fest it is wort
 the shop dark behind it.
 
 ## Before the Steam page goes up (in order)
-1. **UI scale setting:** the HUD in fixed pixels is too small at 1080p and above. (S-M)
+1. ~~UI scale~~ done 2026-11-27: the HUD scales with the screen; `--ui-scale X` on top (a Settings slider is still to add). (S)
 2. **Windows build:** `sudo apt install mingw-w64` and `rustup target add x86_64-pc-windows-gnu`, then `tools/package_release.sh`. Or a GitHub
    Actions Windows runner. Then test on Windows. (S)
 3. **Steamworks:** app ID (the $100 fee), the SDK through the `steamworks` crate, Cloud on the save folder. (S-M)
