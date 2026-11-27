@@ -902,6 +902,8 @@ struct App {
     cat_seen: bool,
     frank_toppled: bool,
     frank_nuke_seen: bool,
+    /// The how-to-cloak tip was shown this session (the user didn't know how to use the cloak, 2026-11-27).
+    cloak_tip_seen: bool,
     run_time: f32,
     /// Loot: recent pickup toasts (text, rarity, age), the debug grant panel (open, selected tile type, rarity) and queued grants.
     toasts: Vec<(String, u8, f32)>,
@@ -1469,6 +1471,7 @@ impl App {
             cat_seen: false,
             frank_toppled: false,
             frank_nuke_seen: false,
+            cloak_tip_seen: false,
             toasts: Vec::new(),
             debug_open: false,
             debug_sel: (0, 2),
@@ -2635,6 +2638,10 @@ impl App {
             self.world.set_cloak(ck.map(|c| c.seconds));
             if let Some(c) = ck {
                 self.world.set_cloak_power(c.recharge, c.detect);
+                if !self.cloak_tip_seen {
+                    self.cloak_tip_seen = true;
+                    self.toasts.push(("CLOAK FITTED: B TO VANISH, B AGAIN TO SHOW. FIRING BREAKS IT; YOUR FIRST SHOTS OUT HIT 2.5X".to_string(), 3, 0.0));
+                }
             }
             self.world.set_jumpjets(0, Some(pixbots_build::jumpjet::spec(&b, &f)));
         }
