@@ -30,6 +30,27 @@ pub fn wave_vehicles(wave: u32) -> [u32; 3] {
     [tanks, gunships, bombers]
 }
 
+/// A coast table's fleet for `wave` (the table changes every five waves, so each wave of a coast's five brings the next flotilla): two frigates,
+/// a frigate and a destroyer, a destroyer and a cruiser, a cruiser and a battleship, and last a carrier group; a frigate more every 25 waves.
+pub fn wave_fleet(wave: u32) -> Vec<VehicleKind> {
+    use VehicleKind::*;
+    let mut f = match (wave.max(1) - 1) % 5 {
+        0 => vec![Frigate, Frigate],
+        1 => vec![Frigate, Destroyer],
+        2 => vec![Destroyer, Cruiser],
+        3 => vec![Cruiser, Battleship],
+        _ => vec![Carrier, Destroyer, Frigate],
+    };
+    for _ in 0..(wave / 25).min(4) {
+        f.push(Frigate);
+    }
+    f
+}
+
+fn in_boxes(boxes: &[crate::projectile::Pillar], x: f32, z: f32) -> bool {
+    boxes.iter().any(|b| (x - b.center[0]).abs() <= b.half[0] && (z - b.center[2]).abs() <= b.half[2])
+}
+
 fn d2(a: [f32; 3], b: [f32; 3]) -> f32 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
 }
@@ -133,6 +154,24 @@ impl World {
     pub(super) fn spawn_wave_vehicles(&mut self, hp_mult: f32) {
         if !self.vehicles_enabled || self.match_mode {
             return;
+        }
+        // a coast: the wave's fleet comes in on the water farthest from the player
+        if !self.water.is_empty() {
+            let power = self.enemy_ref_damage();
+            let hp = self.enemy_ref_hp(hp_mult);
+            let p = self.mechs[0].pos;
+            let mut tiles: Vec<[f32; 2]> = self.water.iter().map(|b| [b.center[0], b.center[2]]).collect();
+            tiles.sort_by(|a, b| ((b[0] - p[0]).hypot(b[1] - p[2])).total_cmp(&(a[0] - p[0]).hypot(a[1] - p[2])));
+            let fleet = wave_fleet(self.director.wave);
+            let room = MAX_HOSTILE.saturating_sub(self.vehicles.iter().filter(|v| v.alive && v.team != 0).count());
+            for (k, kind) in fleet.into_iter().take(room).enumerate() {
+                // every other tile down the far list, so the ships do not start on top of each other
+                if let Some(at) = tiles.get(k * 2).or(tiles.last()).copied() {
+                    let mut v = Vehicle::new(kind, 1, at, heading(p[0] - at[0], p[2] - at[1]), power, hp);
+                    v.yaw += std::f32::consts::FRAC_PI_2; // broadside to the beach as it arrives
+                    self.vehicles.push(v);
+                }
+            }
         }
         let [tanks, gunships, bombers] = wave_vehicles(self.director.wave);
         if tanks + gunships + bombers == 0 {
@@ -239,6 +278,11 @@ impl World {
         let mut foes: Vec<[f32; 3]> = self.mechs.iter().filter(|m| m.team != 0 && !m.dead && m.kind != SWARM_KIND).map(|m| m.pos).collect();
         foes.extend(self.vehicles.iter().filter(|v| v.team != 0 && v.active() && v.kind != VehicleKind::Bomber).map(|v| v.pos));
         let mut vs = std::mem::take(&mut self.vehicles);
+        let water = self.water.clone();
+        let sea = |x: f32, z: f32| in_boxes(&water, x, z);
+        let mut escorts = vs.iter().filter(|v| v.alive && v.escort).count();
+        let carriers = vs.iter().filter(|v| v.alive && v.kind == VehicleKind::Carrier).count();
+        let mut launched: Vec<Vehicle> = Vec::new();
         for v in vs.iter_mut() {
             let target = if v.team == 0 {
                 let from = player.unwrap_or(v.pos);
@@ -246,7 +290,19 @@ impl World {
             } else {
                 player
             };
-            let act = v.step(target, half);
+            let act = if v.kind.naval() { v.step_sea(target, half, &sea) } else { v.step(target, half) };
+            if act.launch && escorts < carriers * crate::vehicle::CARRIER_MAX_AIRCRAFT as usize {
+                // off the deck: gunships, and a fighter-bomber every third launch
+                v.passes = v.passes.wrapping_add(1);
+                let mut a = if v.passes % 3 == 0 {
+                    Vehicle::bomber_waiting(v.team, v.power, v.max_hp / v.kind.stats().hp, 1.8, v.passes)
+                } else {
+                    Vehicle::new(VehicleKind::Helicopter, v.team, [v.pos[0], v.pos[2]], v.yaw, v.power, v.max_hp / v.kind.stats().hp)
+                };
+                a.escort = true;
+                launched.push(a);
+                escorts += 1;
+            }
             if v.kind == VehicleKind::Tank && v.alive {
                 self.tank_clear(v);
             }
@@ -264,6 +320,7 @@ impl World {
             }
         }
         vs.retain(|v| v.alive);
+        vs.extend(launched);
         self.vehicles = vs;
     }
 
@@ -504,6 +561,66 @@ mod tests {
         };
         let shell = dealt(ENEMY_VEHICLE as usize);
         assert!(shell > 400.0 && shell <= 500.0 * 1.001, "a 500-damage shell deals 500 in all, not 500 a cube: {shell}");
+    }
+
+    fn coast_world() -> World {
+        let mut w = world();
+        w.set_terrain(crate::recipes::build(crate::recipes::Family::Coast, &w.layout.clone(), 3, 0));
+        w.set_vehicles_enabled(true);
+        assert!(!w.water.is_empty(), "a coast has a sea");
+        w
+    }
+
+    #[test]
+    fn a_coast_brings_every_ship_in_turn_ending_with_a_carrier_group() {
+        let all: Vec<VehicleKind> = (11..=15).flat_map(wave_fleet).collect();
+        for k in [VehicleKind::Frigate, VehicleKind::Destroyer, VehicleKind::Cruiser, VehicleKind::Battleship, VehicleKind::Carrier] {
+            assert!(all.contains(&k), "{k:?} sails in waves 11-15");
+        }
+        assert_eq!(wave_fleet(15)[0], VehicleKind::Carrier, "the last coast wave is the carrier group");
+        assert!(wave_fleet(76).len() > wave_fleet(1).len(), "later fleets are bigger");
+    }
+
+    #[test]
+    fn ships_never_leave_the_water_and_shell_the_beach() {
+        let mut w = coast_world();
+        let tiles: Vec<[f32; 2]> = w.water.iter().map(|b| [b.center[0], b.center[2]]).collect();
+        for (k, kind) in [VehicleKind::Frigate, VehicleKind::Destroyer, VehicleKind::Cruiser, VehicleKind::Battleship].into_iter().enumerate() {
+            let at = tiles[(k * 5) % tiles.len()];
+            w.spawn_vehicle(kind, 1, at, 0.0);
+        }
+        let mut shells = 0;
+        for _ in 0..60 * 40 {
+            w.tick(&[]);
+            shells += w.fired.iter().filter(|f| f.owner == ENEMY_VEHICLE).count();
+            for v in w.vehicles().iter().filter(|v| v.kind.naval()) {
+                assert!(in_boxes(&w.water, v.pos[0], v.pos[2]), "{:?} ran aground at ({:.0}, {:.0})", v.kind, v.pos[0], v.pos[2]);
+            }
+        }
+        assert!(w.vehicles().iter().filter(|v| v.kind.naval()).count() == 4, "all four still afloat");
+        assert!(shells >= 4, "the fleet shells the beach: {shells}");
+    }
+
+    #[test]
+    fn a_carrier_launches_its_wing_until_it_is_sunk() {
+        let mut w = coast_world();
+        let at = [w.water[0].center[0], w.water[0].center[2]];
+        let c = w.spawn_vehicle(VehicleKind::Carrier, 1, at, 0.0);
+        for _ in 0..60 * 30 {
+            w.tick(&[]);
+        }
+        let wing = w.vehicles().iter().filter(|v| v.escort && v.alive).count();
+        assert!(wing >= 2 && wing <= crate::vehicle::CARRIER_MAX_AIRCRAFT as usize, "aircraft off the deck: {wing}");
+        let i = w.vehicles().iter().position(|v| v.kind == VehicleKind::Carrier).expect("the carrier");
+        let _ = c;
+        w.vehicles[i].hp = 1.0;
+        w.vehicles[i].hurt(10.0);
+        let before = w.vehicles().iter().filter(|v| v.escort).count();
+        for _ in 0..60 * 30 {
+            w.tick(&[]);
+        }
+        assert!(w.vehicles().iter().all(|v| v.kind != VehicleKind::Carrier), "the carrier is gone");
+        assert!(w.vehicles().iter().filter(|v| v.escort).count() <= before, "no launches after it sinks");
     }
 
     #[test]
