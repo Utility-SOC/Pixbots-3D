@@ -52,6 +52,10 @@ pub enum Tweak {
     Lead(f32),
     /// Push in when the target's body is below this share.
     Chase(f32),
+    /// Strafe with the target (0..1), so its sidestep does not carry it out of their sights.
+    Mirror(f32),
+    /// Focus fire: when the target is this close (m) to one of them, the rest stop pausing and push in.
+    Focus(f32),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -150,6 +154,8 @@ impl PlayerProfile {
                 out.push(Lesson { id: "far", noticed: format!("YOU FIGHT FROM FAR AWAY ({:.0}% OF YOUR SHOTS FROM 200 M OUT)", far * 100.0), answer: "THEY CLOSE IN FAST".into(), confidence: ((far - 0.4) * 1.7).min(1.0) * ev, tweak: Tweak::Range(55.0) });
             } else if near >= 0.5 {
                 out.push(Lesson { id: "near", noticed: format!("YOU LIKE IT UP CLOSE ({:.0}% OF YOUR SHOTS INSIDE 60 M)", near * 100.0), answer: "THEY HOLD YOU AT ARM'S LENGTH".into(), confidence: ((near - 0.4) * 1.7).min(1.0) * ev, tweak: Tweak::Range(90.0) });
+                // a brawler picks bots off one at a time: the second answer is that the others come to help
+                out.push(Lesson { id: "brawl", noticed: format!("YOU PICK US OFF ONE AT A TIME, UP CLOSE ({:.0}%)", near * 100.0), answer: "WHEN YOU CLOSE ON ONE, THE REST OPEN UP".into(), confidence: ((near - 0.45) * 1.6).min(1.0) * ev, tweak: Tweak::Focus(70.0) });
             }
         }
         let strafing = self.strafe[0] + self.strafe[1];
@@ -157,6 +163,9 @@ impl PlayerProfile {
         if moving >= 0.35 {
             let side = if self.strafe[0] > self.strafe[1] * 1.5 { " LEFT" } else if self.strafe[1] > self.strafe[0] * 1.5 { " RIGHT" } else { "" };
             out.push(Lesson { id: "strafe", noticed: format!("YOU STRAFE{side} UNDER FIRE ({:.0}% OF THE TIME)", moving * 100.0), answer: "THEY LEAD THEIR SHOTS".into(), confidence: ((moving - 0.25) * 2.0).min(1.0) * sure(strafing, 900.0), tweak: Tweak::Lead(0.85) });
+            if moving >= 0.45 {
+                out.push(Lesson { id: "mirror", noticed: format!("YOU SIDESTEP OUT OF OUR SIGHTS ({:.0}% OF THE TIME)", moving * 100.0), answer: "THEY SLIDE WITH YOU".into(), confidence: ((moving - 0.35) * 1.8).min(1.0) * sure(strafing, 1200.0), tweak: Tweak::Mirror(0.6) });
+            }
         }
         // the opening: a player who charges in at the start of every wave is met by shots aimed where it will be
         if self.waves >= 2.0 {
@@ -224,12 +233,24 @@ mod tests {
             p.observe(&wave(WaveHabits { range: [10, 20, 30, 300, 120], strafe: [400, 120], still: 300, ..Default::default() }), 0.5);
         }
         let ids: Vec<&str> = p.lessons().iter().map(|l| l.id).collect();
-        assert!(ids.contains(&"far") && ids.contains(&"strafe"), "{ids:?}");
+        assert!(ids.contains(&"far") && ids.contains(&"strafe") && ids.contains(&"mirror"), "{ids:?}");
         assert!(p.lessons().iter().any(|l| l.noticed.contains("LEFT")), "it noticed which way");
         // wave 1 of a new run still gets the strongest one; later waves more
         assert_eq!(p.clone().field(1, 1).len(), 1);
-        assert_eq!(p.clone().field(30, 1).len(), 2);
+        assert_eq!(p.clone().field(30, 1).len(), 3);
         assert!(p.clone().field(1, 0).is_empty(), "Easy keeps the first waves plain");
+    }
+
+    #[test]
+    fn a_brawler_teaches_arms_length_and_focus_fire() {
+        let mut p = PlayerProfile::default();
+        for _ in 0..6 {
+            p.observe(&wave(WaveHabits { range: [500, 60, 20, 10, 0], still: 400, ..Default::default() }), 0.5);
+        }
+        let ls = p.lessons();
+        assert!(ls.iter().any(|l| l.id == "near" && l.tweak == Tweak::Range(90.0)), "{ls:?}");
+        assert!(ls.iter().any(|l| l.id == "brawl" && matches!(l.tweak, Tweak::Focus(r) if r > 0.0)), "{ls:?}");
+        assert!(!ls.iter().any(|l| l.id == "mirror"), "it stood still: nothing to mirror");
     }
 
     #[test]

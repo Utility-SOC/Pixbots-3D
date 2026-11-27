@@ -318,6 +318,9 @@ pub struct MechState {
     /// How big the bot is against the world (0 = never set = 1.0): its body is built at one size and the whole bot, hit boxes and all, is this many times that.
     /// The game shrinks bots to a 28 mm figure on the same big table (`STANDARD_BOT_SCALE`); tests and benches leave it at 1.
     pub scale: f32,
+    /// How high its torso's middle stands above its feet, in its own units (0 = not known: 10). Where the enemy AI aims; set from the body
+    /// when it is built. Not hashed: it follows from the body, which is.
+    pub aim_y: f32,
 }
 
 impl MechState {
@@ -791,8 +794,10 @@ impl World {
         if let Some(slot) = self.bodies.get_mut(player) {
             *slot = Some(Body::from_spec(spec));
         }
+        let mid = self.bodies.get(player).and_then(|b| b.as_ref()).and_then(|b| b.torso_middle());
         if let Some(m) = self.mechs.get_mut(player) {
             m.scale = self.bot_scale;
+            m.aim_y = mid.unwrap_or(0.0);
         }
     }
 
@@ -846,7 +851,11 @@ impl World {
         self.minds.push(crate::brain::Mind::default());
         self.last_fire.push(0);
         self.muzzles.push(muzzles);
-        self.bodies.push(Some(Body::from_spec(spec)));
+        let body = Body::from_spec(spec);
+        if let Some(m) = self.mechs.last_mut() {
+            m.aim_y = body.torso_middle().unwrap_or(0.0);
+        }
+        self.bodies.push(Some(body));
         self.jumpjets.push(None);
         self.ai.push(ai);
         self.ai_seq.push(0);
@@ -2185,6 +2194,12 @@ impl World {
         self.nav_field.dir_at(m.pos[0], m.pos[2]).or_else(|| self.nav.way_out(m.pos[0], m.pos[2]))
     }
 
+    /// Whether a piece of the table blocks the chest-high line between two bots (for benches and debugging).
+    pub fn sight_blocked(&self, a: usize, b: usize) -> bool {
+        let (m, t) = (self.mechs[a], self.mechs[b]);
+        env_hit([m.pos[0], 8.0, m.pos[2]], [t.pos[0], 8.0, t.pos[2]], &self.solid).is_some()
+    }
+
     /// Turn the smart enemy AI on (sight lines, memory, search): the game does; benches and tests leave it off.
     pub fn set_ai_smart(&mut self, on: bool) {
         self.ai_smart = on;
@@ -2598,7 +2613,9 @@ impl World {
                 }
                 if self.tick % 20 == (i as u32 * 7) % 20 {
                     let r = self.rng.stream("ai");
-                    self.ai_noise[i] = ((r.next_f32() - 0.5) * 2.0 * p.aim_noise, (r.next_f32() - 0.5) * p.aim_noise);
+                    // green on the first waves (the user: dumb early enemies are fine): their aim tightens to its own by wave GREEN_UNTIL
+                    let k = green_aim(self.director.wave);
+                    self.ai_noise[i] = ((r.next_f32() - 0.5) * 2.0 * p.aim_noise * k, (r.next_f32() - 0.5) * p.aim_noise * k);
                 }
                 self.ai_seq[i] += 1;
                 if self.ai_smart {
@@ -2959,6 +2976,28 @@ impl World {
         let dmg = self.bodies[j].as_mut().map(|b| b.damage(i, 1.0e6)).unwrap_or_default();
         self.after_damage(j, pos, dmg, true);
         true
+    }
+
+    /// Debug aid: what bot `i`'s aim ray hits (the table's pieces, a bot's body), metres.
+    pub fn aim_debug(&self, i: usize) -> (Option<f32>, Option<f32>, [f32; 3]) {
+        let m = self.mechs[i];
+        let (sy, cy) = m.aim_yaw.sin_cos();
+        let (sp, cp) = m.aim_pitch.sin_cos();
+        let dir = [sy * cp, sp, -cy * cp];
+        (ray_distance(m.eye, dir, MAX_CONVERGE, &self.pillars), self.ray_body_distance(i, m.eye, dir, MAX_CONVERGE), m.eye)
+    }
+
+    /// Debug aid: the pitches (radians, 0.01 steps) at which bot `i`'s aim ray, at its current yaw, meets an enemy body.
+    pub fn aim_scan(&self, i: usize) -> Vec<f32> {
+        let m = self.mechs[i];
+        let (sy, cy) = m.aim_yaw.sin_cos();
+        (-30..=30)
+            .map(|k| k as f32 * 0.01)
+            .filter(|p| {
+                let (sp, cp) = p.sin_cos();
+                self.ray_body_distance(i, m.eye, [sy * cp, sp, -cy * cp], MAX_CONVERGE).is_some()
+            })
+            .collect()
     }
 
     fn update_aim_ranges(&mut self) {
@@ -4384,7 +4423,17 @@ impl World {
 /// A swarm bot's bite (damage to one cube) every third of a second while it touches an enemy.
 const SWARM_BITE: f32 = 7.0;
 const SWARM_MOBILITY: Mobility = Mobility { speed: 1.25, accel: 1.6, turn: 2.2 };
-const SWARM_AI: AiParams = AiParams { preferred_range: 4.0, strafe: 0.0, aim_noise: 0.0, burst_on: 0, burst_off: 1, lead: 0.0, chase_below: 0.0 };
+/// Enemy aim error is this many times its own on wave 1, easing to 1 by `GREEN_UNTIL`.
+pub const GREEN_AIM: f32 = 2.5;
+pub const GREEN_UNTIL: u32 = 10;
+
+/// How much wider than its own an enemy's aim error is on `wave`.
+pub fn green_aim(wave: u32) -> f32 {
+    let t = (GREEN_UNTIL.saturating_sub(wave.max(1)) as f32 / (GREEN_UNTIL - 1) as f32).clamp(0.0, 1.0);
+    1.0 + (GREEN_AIM - 1.0) * t
+}
+
+const SWARM_AI: AiParams = AiParams { preferred_range: 4.0, strafe: 0.0, aim_noise: 0.0, burst_on: 0, burst_off: 1, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0 };
 
 /// A scarab: a low 2x1x2 body whose centre cube is the core. It has no muzzles; it charges and bites.
 fn swarm_spec() -> BodySpec {
@@ -5423,11 +5472,16 @@ mod tests {
         press_confirm(&mut w, &mut seq);
         assert_eq!(w.snapshot().game.wave, 3);
         assert!(w.snapshot().extraction.map_or(false, |e| e.marker.is_none()), "counting down");
+        // the enemies stand idle: the test is about the marker, and a bot standing still for the whole countdown would be shot to pieces
+        for a in w.ai.iter_mut().skip(1) {
+            *a = None;
+        }
         for _ in 0..(crate::extraction::COUNTDOWN_SECONDS * 60.0) as u32 + 2 {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
         }
-        let marker = w.snapshot().extraction.and_then(|e| e.marker).expect("the marker is up");
+        let s = w.snapshot();
+        let marker = s.extraction.and_then(|e| e.marker).unwrap_or_else(|| panic!("the marker is up: phase {:?}, player integrity {}, dead {}", s.game.phase, s.mechs[0].integrity, s.mechs[0].dead));
         assert_eq!(w.snapshot().game.phase, Phase::Fighting, "enemies alone do not end it");
         w.mechs[0].pos = [marker[0], 0.0, marker[1]];
         seq += 1;

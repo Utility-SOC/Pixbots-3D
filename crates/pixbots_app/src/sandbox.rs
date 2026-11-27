@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 /// Switches that make a run a test run (not play).
-pub const TEST_SWITCHES: [&str; 9] = ["--shot", "--burst", "--seconds", "--report", "--sim-bench", "--kpi-bench", "--kpi-learn", "--championship-auto", "--scenario"];
+pub const TEST_SWITCHES: [&str; 10] = ["--shot", "--burst", "--seconds", "--report", "--sim-bench", "--kpi-bench", "--kpi-learn", "--kpi-counters", "--championship-auto", "--scenario"];
 
 /// What a run does with the save: the player's own, or a throwaway one (empty, or a copy of the player's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
