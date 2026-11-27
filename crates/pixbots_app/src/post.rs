@@ -65,6 +65,12 @@ uniform float uTilt;
 uniform float uBloomK;
 uniform float uTime;
 uniform vec4 uNoTilt;   // a screen rectangle (uv) left sharp: the zoom lens
+// lenses (2026-11-27, the user: the vortex a black hole bending light toward it, the jammer a distortion field, the cloak a shroud):
+// centre (uv), radius (in screen heights), strength 0..1; kind 0 black hole, 1 jammer, 2 cloak
+uniform vec4 uLens[8];
+uniform float uLensKind[8];
+uniform int uLensN;
+uniform float uAspect;
 out vec4 o;
 float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
 // FXAA (the compact PC form of Lottes' FXAA): finds the edge direction from four diagonal neighbours and blends along it
@@ -88,8 +94,47 @@ vec3 fxaa(vec2 uv){
     return (lB < lMin || lB > lMax) ? a : b;
 }
 float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
+float sq(float x){ return x * x; }
+vec2 rot(vec2 v, float a){ float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
 void main(){
-    vec3 col = fxaa(vUV);
+    vec2 uv = vUV;
+    float dark = 1.0;
+    vec3 add = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+        if (i >= uLensN) break;
+        vec4 L = uLens[i];
+        vec2 asp = vec2(uAspect, 1.0);
+        vec2 d = (vUV - L.xy) * asp;
+        float r = length(d), R = L.z;
+        if (r >= R || R <= 0.0) continue;
+        float t = 1.0 - r / R;          // 1 at the centre, 0 at the edge
+        vec2 dir = r > 1e-5 ? d / r : vec2(0.0);
+        int k = int(uLensKind[i] + 0.5);
+        if (k == 0) {
+            // a black hole: light from round it bent inward (each pixel shows what lies further out), swirled by the spin, a dark core and a
+            // bright ring of trapped light at its rim
+            float push = L.w * R * R * 0.16 / max(r, R * 0.04) * smoothstep(0.0, 0.6, t);
+            vec2 src = rot(dir, L.w * t * t * 2.4 + uTime * 0.6 * t) * (r + push);
+            uv += (L.xy + src / asp) - vUV;
+            float core = 0.24 * R;
+            dark *= mix(1.0, smoothstep(core * 0.85, core * 1.25, r), L.w);
+            add += vec3(0.75, 0.55, 1.0) * exp(-sq((r - core * 1.3) / (R * 0.035))) * 0.9 * L.w;
+        } else if (k == 1) {
+            // a jammer: the air inside wobbles and crawls, a shimmering wall at its edge, a little violet static
+            float edge = exp(-sq((r / R - 0.93) / 0.05));
+            vec2 wob = vec2(sin(d.y * 70.0 + uTime * 9.0 + sin(d.x * 23.0 + uTime * 3.0) * 2.0), cos(d.x * 64.0 - uTime * 7.0)) * 0.0035;
+            uv += (wob * smoothstep(0.0, 0.2, t) + dir * edge * 0.006 * sin(uTime * 11.0 + r * 140.0)) / asp * L.w;
+            add += vec3(0.35, 0.15, 0.5) * (edge * 0.35 + 0.05 * hash(floor(vUV / uTexel / 3.0) + floor(uTime * 20.0))) * L.w;
+        } else {
+            // a cloak: a heat-haze shroud round the bot, rippling, with a cold glint at its rim
+            float edge = exp(-sq((r / R - 0.85) / 0.08));
+            vec2 wob = vec2(sin(d.y * 120.0 + uTime * 13.0), sin(d.x * 110.0 + uTime * 11.0)) * 0.0045 * t;
+            uv += (wob + dir * edge * 0.004) / asp * L.w;
+            add += vec3(0.3, 0.5, 0.75) * edge * 0.18 * L.w;
+        }
+    }
+    uv = clamp(uv, vec2(0.001), vec2(0.999));
+    vec3 col = fxaa(uv) * dark + add;
     // tilt-shift: sharp round the focus distance and the middle band of the screen, softer away from both
     if (uTilt > 0.0 && !(vUV.x > uNoTilt.x && vUV.x < uNoTilt.z && vUV.y > uNoTilt.y && vUV.y < uNoTilt.w)) {
         float d = texture(uDepth, vUV).r * 2.0 - 1.0;
@@ -116,7 +161,7 @@ void main(){
 }"#;
 
 /// The tunable strengths (set from the command line and the view).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct PostParams {
     pub near: f32,
     pub far: f32,
@@ -128,6 +173,26 @@ pub struct PostParams {
     pub time: f32,
     /// A screen rectangle in pixels (x, y from the top, w, h) kept sharp: the zoom lens.
     pub no_tilt: Option<[f32; 4]>,
+    /// Distortion lenses: the vortex's black hole, jammer fields, cloak shrouds (at most `MAX_LENSES`).
+    pub lenses: Vec<Lens>,
+}
+
+pub const MAX_LENSES: usize = 8;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LensKind {
+    BlackHole = 0,
+    Jammer = 1,
+    Cloak = 2,
+}
+
+/// One distortion on the screen: its centre in pixels (from the top left), radius in pixels and strength 0..1.
+#[derive(Clone, Copy, Debug)]
+pub struct Lens {
+    pub at: [f32; 2],
+    pub radius: f32,
+    pub strength: f32,
+    pub kind: LensKind,
 }
 
 struct Target {
@@ -319,6 +384,18 @@ impl Post {
                 [r[0] / w, 1.0 - (r[1] + r[3]) / h, (r[0] + r[2]) / w, 1.0 - r[1] / h]
             });
             gl.uniform_4_f32(loc("uNoTilt").as_ref(), nt[0], nt[1], nt[2], nt[3]);
+            let (w, h) = (full.0 as f32, full.1 as f32);
+            let mut lens = [0f32; 4 * MAX_LENSES];
+            let mut kinds = [0f32; MAX_LENSES];
+            let n = p.lenses.len().min(MAX_LENSES);
+            for (i, l) in p.lenses.iter().take(n).enumerate() {
+                lens[i * 4..i * 4 + 4].copy_from_slice(&[l.at[0] / w, 1.0 - l.at[1] / h, l.radius / h, l.strength.clamp(0.0, 1.0)]);
+                kinds[i] = l.kind as u8 as f32;
+            }
+            gl.uniform_4_f32_slice(loc("uLens").as_ref(), &lens);
+            gl.uniform_1_f32_slice(loc("uLensKind").as_ref(), &kinds);
+            gl.uniform_1_i32(loc("uLensN").as_ref(), n as i32);
+            gl.uniform_1_f32(loc("uAspect").as_ref(), w / h);
             gl.draw_arrays(glow::TRIANGLES, 0, 3);
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, None);

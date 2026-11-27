@@ -1452,6 +1452,45 @@ impl Renderer {
         }
     }
 
+    /// The screen's distortion lenses: a cloaked bot's shroud first, then vortices as black holes, then jammer fields (2026-11-27).
+    fn lenses(&self, snap: &Snapshot, vp: &Mat4, view: &Mat4, (w, h): (f32, f32)) -> Vec<crate::post::Lens> {
+        use crate::post::{Lens, LensKind};
+        let right = Vec3::new(view.x_axis.x, view.y_axis.x, view.z_axis.x);
+        let project = |p: Vec3| -> Option<[f32; 2]> {
+            let c = *vp * p.extend(1.0);
+            (c.w > 0.01).then(|| [(c.x / c.w * 0.5 + 0.5) * w, (1.0 - (c.y / c.w * 0.5 + 0.5)) * h])
+        };
+        let lens = |at: Vec3, radius: f32, strength: f32, kind: LensKind| -> Option<Lens> {
+            let a = project(at)?;
+            let b = project(at + right * radius)?;
+            let r = (b[0] - a[0]).hypot(b[1] - a[1]);
+            let on = a[0] > -r && a[0] < w + r && a[1] > -r && a[1] < h + r && r > 2.0;
+            on.then_some(Lens { at: a, radius: r.min(h * 0.9), strength, kind })
+        };
+        let mut out = Vec::new();
+        for m in snap.mechs.iter().filter(|m| !m.dead && m.stealth > 0.0) {
+            // the player always; an enemy only once it is close enough to be seen at all (it is drawn as a ghost from there)
+            let seen = m.team == 0 || snap.mechs.first().is_some_and(|me| (m.pos[0] - me.pos[0]).hypot(m.pos[2] - me.pos[2]) <= pixbots_sim::ai::detect_range(m));
+            if seen {
+                out.extend(lens(Vec3::new(m.pos[0], m.pos[1] + m.aim_y.max(4.0), m.pos[2]), 16.0 * m.s(), m.stealth.min(1.0), LensKind::Cloak));
+            }
+        }
+        for f in &snap.fields {
+            let age = (f.life - f.ttl).max(0.0);
+            let s = (age / 0.3).min(f.ttl / 0.6).clamp(0.0, 1.0);
+            out.extend(lens(Vec3::from(f.pos), f.radius * 0.6, s, LensKind::BlackHole));
+        }
+        for &(i, r) in &snap.jammers {
+            if let Some(m) = snap.mechs.get(i as usize) {
+                // the player's own field is fainter (it sits round the middle of the screen, where they aim)
+                let k = if i == 0 { 0.45 } else { 1.0 };
+                out.extend(lens(Vec3::new(m.pos[0], m.pos[1] + m.aim_y.max(4.0), m.pos[2]), r, k, LensKind::Jammer));
+            }
+        }
+        out.truncate(crate::post::MAX_LENSES);
+        out
+    }
+
     fn sync_scenery(&self, gl: &glow::Context, map: &MapLayout) {
         let (theme, room) = self.look.get();
         let q = self.shelves.get().map(|l| l.map(|x| (x.clamp(0.0, 1.0) * 16.0).round() as u8));
@@ -2287,7 +2326,8 @@ impl Renderer {
                     View::Free { .. } => tilt,
                     _ => 0.0,
                 };
-                p.finish(gl, out_fb, crate::post::PostParams { near: 1.0, far, focus: (pos - eye).length().max(10.0), tilt, bloom, time: snap.tick as f32 / pixbots_sim::TICK_HZ as f32, no_tilt: inset });
+                let lenses = if matches!(view_mode, View::Garage { .. }) { Vec::new() } else { self.lenses(snap, &vp_draw, &view, (w, h)) };
+                p.finish(gl, out_fb, crate::post::PostParams { near: 1.0, far, focus: (pos - eye).length().max(10.0), tilt, bloom, time: snap.tick as f32 / pixbots_sim::TICK_HZ as f32, no_tilt: inset, lenses });
             }
         }
         let frame = HudFrame {
