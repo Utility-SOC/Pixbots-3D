@@ -1453,8 +1453,10 @@ impl Renderer {
     }
 
     /// The screen's distortion lenses: a cloaked bot's shroud first, then vortices as black holes, then jammer fields (2026-11-27).
-    fn lenses(&self, snap: &Snapshot, vp: &Mat4, view: &Mat4, (w, h): (f32, f32)) -> Vec<crate::post::Lens> {
+    fn lenses(&self, snap: &Snapshot, vp: &Mat4, view: &Mat4, (w, h): (f32, f32)) -> (Vec<crate::post::Lens>, Option<crate::post::PlayerMask>) {
         use crate::post::{Lens, LensKind};
+        let depth_of = |p: Vec3| -(*view * p.extend(1.0)).z;
+        let me = snap.mechs.first().filter(|m| !m.dead).copied();
         let right = Vec3::new(view.x_axis.x, view.y_axis.x, view.z_axis.x);
         let project = |p: Vec3| -> Option<[f32; 2]> {
             let c = *vp * p.extend(1.0);
@@ -1465,7 +1467,9 @@ impl Renderer {
             let b = project(at + right * radius)?;
             let r = (b[0] - a[0]).hypot(b[1] - a[1]);
             let on = a[0] > -r && a[0] < w + r && a[1] > -r && a[1] < h + r && r > 2.0;
-            on.then_some(Lens { at: a, radius: r.min(h * 0.9), strength, kind })
+            // the player's bot is spared by any distortion it is not inside
+            let spare = me.map_or(false, |m| (m.pos[0] - at.x).hypot(m.pos[2] - at.z) > radius);
+            on.then_some(Lens { at: a, radius: r.min(h * 0.9), strength, kind, depth: depth_of(at), world_radius: radius, spare_player: spare })
         };
         let mut out = Vec::new();
         for m in snap.mechs.iter().filter(|m| !m.dead && m.stealth > 0.0) {
@@ -1478,7 +1482,7 @@ impl Renderer {
         for f in &snap.fields {
             let age = (f.life - f.ttl).max(0.0);
             let s = (age / 0.3).min(f.ttl / 0.6).clamp(0.0, 1.0);
-            out.extend(lens(Vec3::from(f.pos), f.radius * 0.6, s, LensKind::BlackHole));
+            out.extend(lens(Vec3::from(f.pos), f.radius * 0.7, s, LensKind::BlackHole));
         }
         for &(i, r) in &snap.jammers {
             if let Some(m) = snap.mechs.get(i as usize) {
@@ -1488,7 +1492,14 @@ impl Renderer {
             }
         }
         out.truncate(crate::post::MAX_LENSES);
-        out
+        let player = me.and_then(|m| {
+            let size = 12.0 * m.s();
+            let c = Vec3::new(m.pos[0], m.pos[1] + 8.0 * m.s() - m.drop, m.pos[2]);
+            let a = project(c)?;
+            let b = project(c + right * size)?;
+            Some(crate::post::PlayerMask { at: a, radius: (b[0] - a[0]).hypot(b[1] - a[1]) * 1.25, depth: depth_of(c), size })
+        });
+        (out, player)
     }
 
     fn sync_scenery(&self, gl: &glow::Context, map: &MapLayout) {
@@ -1998,14 +2009,14 @@ impl Renderer {
                 let c = Vec3::from(f.pos);
                 let fade = (f.ttl / 0.6).clamp(0.0, 1.0);
                 let spin = |t: f32| Mat4::from_rotation_y(time * t) * Mat4::from_rotation_z(time * t * 0.6);
-                self.draw_box(gl, Mat4::from_translation(c) * spin(2.0) * Mat4::from_scale(Vec3::splat(f.radius * 0.16 * fade)), [0.06, 0.02, 0.14], 3);
-                self.draw_box(gl, Mat4::from_translation(c) * spin(-1.3) * Mat4::from_scale(Vec3::splat(f.radius * 0.26 * fade)), [0.40, 0.25, 0.80], 0);
+                // a small dark core only (it used to be a box bigger than a bot, hiding whatever was behind it): the lens in the final pass draws the rest
+                self.draw_box(gl, Mat4::from_translation(c) * spin(2.0) * Mat4::from_scale(Vec3::splat(f.radius * 0.06 * fade)), [0.03, 0.01, 0.06], 3);
                 for n in 0..18u32 {
                     let k = n as f32 / 18.0;
                     let a = time * (1.6 + 1.4 * ((n * 7) % 5) as f32 / 5.0) + k * std::f32::consts::TAU * 3.0;
                     let r = f.radius * (0.3 + 0.7 * ((n * 11) % 18) as f32 / 18.0) * fade;
                     let y = ((n * 5) % 9) as f32 - 4.0;
-                    self.draw_box(gl, Mat4::from_translation(c + Vec3::new(a.cos() * r, y * 1.6, a.sin() * r)) * spin(5.0) * Mat4::from_scale(Vec3::splat(1.8 * fade)), [0.65, 0.45, 1.0], 3);
+                    self.draw_box(gl, Mat4::from_translation(c + Vec3::new(a.cos() * r, y * 1.6, a.sin() * r)) * spin(5.0) * Mat4::from_scale(Vec3::splat(0.9 * fade)), [0.65, 0.45, 1.0], 3);
                 }
             }
             // Mortar shells: a ring on the ground marking where each will land (it tightens and brightens as the shell comes down).
@@ -2326,8 +2337,8 @@ impl Renderer {
                     View::Free { .. } => tilt,
                     _ => 0.0,
                 };
-                let lenses = if matches!(view_mode, View::Garage { .. }) { Vec::new() } else { self.lenses(snap, &vp_draw, &view, (w, h)) };
-                p.finish(gl, out_fb, crate::post::PostParams { near: 1.0, far, focus: (pos - eye).length().max(10.0), tilt, bloom, time: snap.tick as f32 / pixbots_sim::TICK_HZ as f32, no_tilt: inset, lenses });
+                let (lenses, player) = if matches!(view_mode, View::Garage { .. }) { (Vec::new(), None) } else { self.lenses(snap, &vp_draw, &view, (w, h)) };
+                p.finish(gl, out_fb, crate::post::PostParams { near: 1.0, far, focus: (pos - eye).length().max(10.0), tilt, bloom, time: snap.tick as f32 / pixbots_sim::TICK_HZ as f32, no_tilt: inset, lenses, player });
             }
         }
         let frame = HudFrame {
