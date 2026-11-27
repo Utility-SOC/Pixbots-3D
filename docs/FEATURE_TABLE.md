@@ -37,7 +37,7 @@ M (days), L (weeks). **Priority**: A before the itch.io release, B before Steam,
 | Feature | Why it sells | Status | Effort | Pri |
 |---|---|---|---|---|
 | Paint, kits by tier, six champion kits, Masochism prestige trims | earned status as playground currency (OsloMet, Gorilla Tag) | done / partial | – | A |
-| End-of-wave tally; staged crate reveal with one sound per tier | the reward is an event (Vampire Survivors, Diablo) | tally done; crate reveal new | M | A |
+| End-of-wave tally; staged crate reveal with one sound per tier | the reward is an event (Vampire Survivors, Diablo) | done (2026-11-26) | – | A |
 | Choice of three after a boss (a part, a tile, a power-up) | meaningful picks (Slay the Spire, Brotato) | new | M | B |
 | Trophy cabinet in Frank's shop: a part from every rival beaten | showing off, memory of the run (Hades' house) | new | M | B |
 | Codex of every part, element, enemy and vehicle met | collectors (Pokédex) | partial (codex.rs) | M | B |
