@@ -1010,7 +1010,8 @@ mod tests {
         let t = std::time::Instant::now();
         let plan = autofill(&p, &stock(60, 10), &Options::new(Goal::Weapons));
         let ms = t.elapsed().as_millis();
-        assert!(plan.after > plan.before && ms < 2000, "{ms} ms");
+        // about 1.5 s on the dev laptop when idle; the bound has room for a busy machine (a game running beside the tests made it flaky at 2 s)
+        assert!(plan.after > plan.before && ms < 6000, "{ms} ms");
     }
 
     #[test]
