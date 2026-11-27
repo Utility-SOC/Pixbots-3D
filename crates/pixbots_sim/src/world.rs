@@ -63,6 +63,17 @@ const REVERSE_MAX: f32 = 0.4;
 const STRAFE_MAX: f32 = 0.5;
 /// Bots are solid: this is the radius (m) of the circle a bot occupies on the table. Pillars and other bots keep this far from its centre.
 pub const MECH_RADIUS: f32 = 5.0;
+/// Lightning runs on through a struck bot's cubes (up to this many jumps), all the jumps together dealing this many times the strike (the old
+/// four falling jumps dealt about 1.8); only the first few are drawn.
+pub const ARC_MAX_JUMPS: usize = 48;
+pub const ARC_TOTAL: f32 = 2.5;
+pub const ARC_DRAWN: usize = 12;
+/// A vortex pulse's damage shared by all of a bot's cubes (as a multiple of the old single-cube hit); a collision inside it (per pair, per pulse);
+/// how hard it drags vehicles (a share of its pull on bots); how far (bot-local units) round the point of impact a collision reaches.
+pub const VORTEX_SYSTEMIC: f32 = 1.5;
+pub const VORTEX_COLLIDE: f32 = 0.8;
+pub const VORTEX_VEHICLE_PULL: f32 = 0.6;
+pub const CONTACT_REACH: f32 = 7.0;
 /// How close the player must be to take a drop (a little more than the mech's own radius).
 pub const PICKUP_RADIUS: f32 = 11.0;
 /// How fast (m/s) a magnet reels loot in.
@@ -3930,24 +3941,30 @@ impl World {
         let m = self.mechs[j];
         let mut visited = vec![first];
         let (mut at, mut dmg, mut prev_world) = (first, damage, from_pos);
-        for _ in 0..tune().arc_jumps {
+        // (2026-11-27, the user: lightning should arc between cubes and hit them all) it runs on through the whole bot, the nearest cube next,
+        // leaping further when nothing is close. Together the jumps deal ARC_TOTAL times the strike, shared evenly (a big bot spreads it thinner,
+        // a small one feels each jump harder); the first jumps are drawn
+        let jumps = self.bodies[j].as_ref().map_or(0, |b| b.alive_cubes()).min(ARC_MAX_JUMPS);
+        for n in 0..jumps {
             let Some(body) = self.bodies[j].as_ref() else { return };
             let c = cell_centre(body.cube_cell(at).1);
             let mut best: Option<(f32, usize)> = None;
             for group in [GROUP_TORSO, GROUP_LEGS] {
-                for (idx, d) in body.cubes_within(group, c, tune().arc_range) {
+                for (idx, d) in body.cubes_within(group, c, f32::MAX) {
                     if !visited.contains(&idx) && best.map_or(true, |(bd, bi)| d < bd || (d == bd && idx < bi)) {
                         best = Some((d, idx));
                     }
                 }
             }
             let Some((_, next)) = best else { return };
-            dmg *= tune().arc_falloff;
+            dmg = damage * ARC_TOTAL / jumps as f32;
             let (group, cell) = body.cube_cell(next);
             let (s, cs) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
             let l = cell_centre(cell).map(|v| v * m.s());
             let world = [m.pos[0] + l[0] * cs - l[2] * s, m.pos[1] + l[1] - m.drop, m.pos[2] + l[0] * s + l[2] * cs];
-            self.arcs.push((prev_world, world));
+            if n < ARC_DRAWN {
+                self.arcs.push((prev_world, world));
+            }
             self.note_damage(owner, j, style, dmg);
             let through = self.soak(j, dmg);
             let dm = self.bodies[j].as_mut().map(|b| b.damage(next, through)).unwrap_or_default();
@@ -4042,6 +4059,98 @@ impl World {
         }
     }
 
+    /// `total` damage shared by every living cube of bot `j` (systemic: a vortex's wringing). One damage number and hit for it all.
+    fn systemic_damage(&mut self, owner: usize, j: usize, total: f32, style: u8, at: [f32; 3]) {
+        let Some(cubes) = self.bodies[j].as_ref().map(|b| b.living()) else { return };
+        if cubes.is_empty() || total <= 0.0 {
+            return;
+        }
+        self.note_damage(owner, j, style, total);
+        let through = self.soak(j, total);
+        let each = through / cubes.len() as f32;
+        let mut all = crate::body::Damage::default();
+        if let Some(b) = self.bodies[j].as_mut() {
+            for ci in cubes {
+                let d = b.damage(ci, each);
+                all.dealt += d.dealt;
+                all.destroyed = d.destroyed.or(all.destroyed);
+                all.detached.extend(d.detached);
+            }
+        }
+        self.after_damage(j, at, all, true);
+    }
+
+    /// Damage to the cubes of bot `j` on the side struck at world point `at` (a collision: never systemic).
+    fn contact_damage(&mut self, owner: usize, j: usize, at: [f32; 3], total: f32, style: u8) {
+        let m = self.mechs[j];
+        let Some(body) = self.bodies[j].as_ref() else { return };
+        let mut hit: Vec<usize> = Vec::new();
+        for (group, yaw) in [(GROUP_TORSO, m.torso_yaw), (GROUP_LEGS, m.leg_yaw)] {
+            hit.extend(body.cubes_within(group, Self::world_to_local(&m, yaw, at), CONTACT_REACH).into_iter().map(|(i, _)| i));
+        }
+        if hit.is_empty() {
+            return;
+        }
+        self.note_damage(owner, j, style, total);
+        let through = self.soak(j, total);
+        let each = through / hit.len() as f32;
+        let mut all = crate::body::Damage::default();
+        if let Some(b) = self.bodies[j].as_mut() {
+            for ci in hit {
+                let d = b.damage(ci, each);
+                all.dealt += d.dealt;
+                all.destroyed = d.destroyed.or(all.destroyed);
+                all.detached.extend(d.detached);
+            }
+        }
+        self.after_damage(j, at, all, true);
+    }
+
+    /// Inside a vortex, what is dragged together smashes together (2026-11-27, the user): on each pulse every pair of enemy bots and
+    /// vehicles in it that touch hurt each other where they meet. Bots take it on the struck cubes only; vehicles on their hull.
+    fn vortex_collisions(&mut self, f: &Field, team: u8) {
+        let base = if f.dmg > 0.0 { f.dmg } else { WeaponKind::Vortex.stats().damage };
+        let hurt = base * VORTEX_COLLIDE * self.rule_mult(f.owner as usize);
+        let style = classic_style(WeaponKind::Vortex);
+        let inside = |p: [f32; 3]| ((p[0] - f.pos[0]).powi(2) + (p[2] - f.pos[2]).powi(2)).sqrt() < f.radius;
+        // (position at torso height, touch radius, Ok(bot) or Err(vehicle))
+        let mut things: Vec<([f32; 3], f32, Result<usize, usize>)> = Vec::new();
+        for (j, m) in self.mechs.iter().enumerate() {
+            if !m.dead && m.team != team && self.bodies[j].is_some() && inside(m.pos) {
+                things.push(([m.pos[0], m.pos[1] + 8.0 * m.s() - m.drop, m.pos[2]], m.radius(), Ok(j)));
+            }
+        }
+        for (i, v) in self.vehicles.iter().enumerate() {
+            if v.alive && v.team != team && !v.kind.naval() && inside(v.pos) {
+                things.push((v.pos, v.kind.stats().radius, Err(i)));
+            }
+        }
+        let mut blows: Vec<(Result<usize, usize>, [f32; 3])> = Vec::new();
+        for a in 0..things.len() {
+            for b in (a + 1)..things.len() {
+                let (pa, ra, ka) = things[a];
+                let (pb, rb, kb) = things[b];
+                let d = ((pa[0] - pb[0]).powi(2) + (pa[1] - pb[1]).powi(2) + (pa[2] - pb[2]).powi(2)).sqrt();
+                if d > (ra + rb) * 1.15 {
+                    continue;
+                }
+                // where they meet: on each one's surface, toward the other
+                let toward = |p: [f32; 3], q: [f32; 3], r: f32| {
+                    let l = d.max(1e-3);
+                    [p[0] + (q[0] - p[0]) / l * r, p[1] + (q[1] - p[1]) / l * r, p[2] + (q[2] - p[2]) / l * r]
+                };
+                blows.push((ka, toward(pa, pb, ra)));
+                blows.push((kb, toward(pb, pa, rb)));
+            }
+        }
+        for (k, at) in blows {
+            match k {
+                Ok(j) => self.contact_damage(f.owner as usize, j, at, hurt, style),
+                Err(i) => self.vehicle_struck(i, hurt, at),
+            }
+        }
+    }
+
     fn step_fields(&mut self) {
         let mut k = 0;
         while k < self.fields.len() {
@@ -4067,16 +4176,25 @@ impl World {
                 self.mechs[j].pos[0] = on_map[0];
                 self.mechs[j].pos[2] = on_map[1];
                 if pulse {
-                    if let Some((ci, t)) = self.sweep_bot(j, f.pos, centre) {
-                        let at = [f.pos[0] + (centre[0] - f.pos[0]) * t, f.pos[1] + (centre[1] - f.pos[1]) * t, f.pos[2] + (centre[2] - f.pos[2]) * t];
-                        let base = if f.dmg > 0.0 { f.dmg } else { WeaponKind::Vortex.stats().damage };
-                        let dmg = base * (0.5 + 0.5 * fall) * self.rule_mult(f.owner as usize);
-                        self.note_damage(f.owner as usize, j, classic_style(WeaponKind::Vortex), dmg);
-                        let through = self.soak(j, dmg);
-                        let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, through)).unwrap_or_default();
-                        self.after_damage(j, at, dm, true);
-                    }
+                    // systemic (2026-11-27, the user): the pull wrings the whole bot, every living cube takes its share
+                    let base = if f.dmg > 0.0 { f.dmg } else { WeaponKind::Vortex.stats().damage };
+                    let dmg = base * (0.5 + 0.5 * fall) * self.rule_mult(f.owner as usize) * VORTEX_SYSTEMIC;
+                    self.systemic_damage(f.owner as usize, j, dmg, classic_style(WeaponKind::Vortex), centre);
                 }
+            }
+            // enemy vehicles are dragged in too (ships are too heavy)
+            for v in self.vehicles.iter_mut().filter(|v| v.alive && v.team != team && !v.kind.naval()) {
+                let d = ((v.pos[0] - f.pos[0]).powi(2) + (v.pos[1] - f.pos[1]).powi(2) + (v.pos[2] - f.pos[2]).powi(2)).sqrt();
+                if d < f.radius {
+                    let (dx, dz) = (f.pos[0] - v.pos[0], f.pos[2] - v.pos[2]);
+                    let len = dx.hypot(dz).max(1e-3);
+                    let step = (tune().vortex_pull * VORTEX_VEHICLE_PULL * (1.0 - d / f.radius) * DT).min(len);
+                    v.pos[0] += dx / len * step;
+                    v.pos[2] += dz / len * step;
+                }
+            }
+            if pulse {
+                self.vortex_collisions(&f, team);
             }
             self.fields[k].ttl -= DT;
             if self.fields[k].ttl <= 0.0 {
@@ -6591,6 +6709,61 @@ mod tests {
     }
 
     #[test]
+    fn a_vortex_wrings_every_cube_at_once() {
+        let (mut w, e) = duel_world();
+        let m = w.mechs()[e];
+        w.fields.push(Field { pos: [m.pos[0], 6.0, m.pos[2] - 10.0], radius: 48.0, ttl: tune().vortex_life, life: tune().vortex_life, owner: 0, dmg: 0.0 });
+        let body = w.body(e).unwrap();
+        let cubes = body.living();
+        let before: Vec<f32> = cubes.iter().map(|&c| body.cube_hp(c)).collect();
+        let mut seq = 0;
+        run_ticks(&mut w, 20, &mut seq, || PlayerCommand { player: 0, ..Default::default() }); // past the first pulse
+        let body = w.body(e).unwrap();
+        let hurt = cubes.iter().zip(&before).filter(|(&c, &b)| body.cube_hp(c) < b).count();
+        assert_eq!(hurt, cubes.len(), "every cube took its share of the pulse");
+    }
+
+    #[test]
+    fn lightning_runs_on_through_the_whole_bot() {
+        let (mut w, e) = duel_world();
+        let body = w.body(e).unwrap();
+        let cubes = body.living();
+        let before: Vec<f32> = cubes.iter().map(|&c| body.cube_hp(c)).collect();
+        let first = cubes[0];
+        let at = w.mechs()[e].pos;
+        w.lightning_arcs(0, e, first, 20.0, 0, at);
+        let body = w.body(e).unwrap();
+        let hurt = cubes.iter().zip(&before).filter(|(&c, &b)| body.cube_hp(c) < b).count();
+        assert!(hurt + 1 >= cubes.len().min(ARC_MAX_JUMPS + 1), "the arcs touched {hurt} of {} cubes", cubes.len());
+        assert!(w.arcs.len() <= ARC_DRAWN, "only the first few are drawn");
+    }
+
+    #[test]
+    fn bots_dragged_together_by_a_vortex_hurt_each_other_where_they_meet() {
+        let (mut w, e) = duel_world();
+        let m = w.mechs()[e];
+        let f = w.add_bot(1, [m.pos[0] + m.radius() * 1.6, 0.0, m.pos[2]], 0.0, &block_spec(), vec![], Mobility::default(), None, 1);
+        let field = Field { pos: [m.pos[0] + m.radius() * 0.8, 6.0, m.pos[2]], radius: 48.0, ttl: 1.0, life: 1.0, owner: 0, dmg: 0.0 };
+        let body = w.body(e).unwrap();
+        let cubes = body.living();
+        let before: Vec<f32> = cubes.iter().map(|&c| body.cube_hp(c)).collect();
+        w.vortex_collisions(&field, 0);
+        let body = w.body(e).unwrap();
+        let hurt = cubes.iter().zip(&before).filter(|(&c, &b)| body.cube_hp(c) < b).count();
+        assert!(hurt > 0 && hurt < cubes.len(), "only the struck side: {hurt} of {}", cubes.len());
+        assert!(w.mechs()[f].integrity < 1.0, "and the other bot too");
+        // a vehicle dragged into a bot takes the knock on its hull
+        let (mut w, e) = duel_world();
+        let m = w.mechs()[e];
+        let v = w.spawn_vehicle(crate::vehicle::VehicleKind::Tank, 1, [m.pos[0] + m.radius() + 4.0, m.pos[2]], 0.0);
+        let hp = w.vehicles[v].hp;
+        let vp = w.vehicles[v].pos;
+        w.vehicles[v].pos = [vp[0], m.pos[1] + 8.0 * m.s(), vp[2]];
+        w.vortex_collisions(&Field { pos: [m.pos[0], 6.0, m.pos[2]], radius: 48.0, ttl: 1.0, life: 1.0, owner: 0, dmg: 0.0 }, 0);
+        assert!(w.vehicles[v].hp < hp, "the tank is hurt too");
+    }
+
+    #[test]
     fn leg_hit_boxes_swing_with_the_legs() {
         // left leg column at x = -2 (foot, shin, shin, thigh, thigh), pelvis row linking it to the core
         let rig = LegRig { ankle: 2.0, knee: 6.0, hip: 10.0, pivot_z: 0.0, left_max_x: -1 };
@@ -7474,9 +7647,9 @@ mod tests {
         let (weak_hp, weak_tel) = hit_with(false);
         let (full_hp, full_tel) = hit_with(true);
         assert!(weak_hp < 1.0 && full_hp < weak_hp, "a full shot hurts more: weak {weak_hp}, full {full_hp}");
-        // a lightning bolt in front of a bot becomes a burst (tune().lightning_bolts at tune().lightning_share each) and each bolt arcs on (tune().arc_jumps jumps, tune().arc_falloff each):
+        // a lightning bolt in front of a bot becomes a burst (tune().lightning_bolts at tune().lightning_share each) and each bolt arcs on through every cube (ARC_TOTAL strikes' worth shared):
         // the damage is counted under lightning (3) all the same
-        let arcs: f32 = (1..=tune().arc_jumps as i32).map(|k| tune().arc_falloff.powi(k)).sum();
+        let arcs = ARC_TOTAL; // the jumps through the whole bot share this many strikes' worth
         let burst = tune().lightning_bolts as f32 * tune().lightning_share;
         let want = |d: f32| d * burst * (1.0 + arcs);
         assert!((weak_tel[3] - want(35.0)).abs() < 2.0 && (full_tel[3] - want(100.0)).abs() < 5.0, "counted under lightning (3): {weak_tel:?} {full_tel:?} (wanted {:.1} and {:.1})", want(35.0), want(100.0));
