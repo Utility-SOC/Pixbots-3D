@@ -324,6 +324,13 @@ fn parse_args() -> Args {
             "--soft-damage" => pixbots_build::shots::SOFT_DAMAGE_K.store(800, std::sync::atomic::Ordering::Relaxed), // P2.2 option B (off until you have seen the KPI report)
             "--kpi-bench" => a.kpi_bench = true,
             "--kpi-counters" => a.kpi_counters = true,
+            "--kpi-style" => {
+                let v = it.next().unwrap_or_default();
+                match kpi::STYLES.iter().position(|s| *s == v) {
+                    Some(k) => kpi::STYLE.store(k as u8, std::sync::atomic::Ordering::Relaxed),
+                    None => eprintln!("unknown --kpi-style {v:?}; use {}", kpi::STYLES.join(", ")),
+                }
+            }
             "--kpi-learn" => a.kpi_learn = it.next().and_then(|v| v.parse().ok()).unwrap_or(5),
             "--power-scaling" => a.power_scaling = true,
             "--heat" => a.heat = true,
