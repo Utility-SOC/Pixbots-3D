@@ -559,6 +559,68 @@ impl Hud {
         }
     }
 
+    /// The title screen (the feature table: "a title screen worth a trailer shot"): the scene stays clear on the right, where the camera
+    /// orbits the bot; a soft dark gradient on the left carries the logo, the tagline and the menu. Eases in like every page.
+    fn draw_splash(&self, gl: &glow::Context, w: f32, h: f32, m: &crate::menu::MenuView, acc: [f32; 3]) {
+        let with = |c: [f32; 3], a: f32| [c[0], c[1], c[2], a];
+        let ease = |t: f32| 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3);
+        let k = ease(m.age / 0.6);
+        // the left-hand shade: strips that fade out toward the middle of the screen
+        let strips = 96;
+        let shade_w = (w * 0.52).max(420.0);
+        for i in 0..strips {
+            // whole-pixel edges that meet exactly: overlapping strips would leave darker seams
+            let x0 = (shade_w * i as f32 / strips as f32).round();
+            let x1 = (shade_w * (i + 1) as f32 / strips as f32).round();
+            let a = 0.78 * (1.0 - i as f32 / strips as f32).powf(1.4);
+            let mut b = Batch::new(w, h);
+            b.rect(x0, 0.0, x1 - x0, h);
+            self.flush(gl, &b, [0.02, 0.03, 0.07, a * k]);
+        }
+        // a thin bar along the bottom for the hint, like a film's letterbox
+        let mut bar = Batch::new(w, h);
+        bar.rect(0.0, h - 34.0, w, 34.0);
+        self.flush(gl, &bar, [0.0, 0.0, 0.0, 0.55 * k]);
+        let x = (w * 0.07).max(36.0);
+        let logo_h = (h * 0.11).clamp(44.0, 96.0);
+        let y0 = h * 0.18 + (1.0 - k) * 30.0;
+        // the logo: a drop shadow, a warm glow behind (two wider, fainter passes), then the letters
+        for (dx, dy, thick, col) in [(4.0, 5.0, 6.0, [0.0, 0.0, 0.0, 0.6 * k]), (0.0, 0.0, 14.0, [1.0, 0.55, 0.10, 0.08 * k]), (0.0, 0.0, 9.0, [1.0, 0.65, 0.15, 0.20 * k]), (0.0, 0.0, 5.5, with(acc, k))] {
+            let mut t = Batch::new(w, h);
+            t.text(x + dx, y0 + dy, logo_h, &m.title, thick);
+            self.flush(gl, &t, col);
+        }
+        let tag = "A TOY-TABLE WAR IN THE BACK OF A GAME SHOP";
+        let mut tl = Batch::new(w, h);
+        tl.text(x + 4.0, y0 + logo_h * 1.25, (logo_h * 0.2).clamp(11.0, 16.0), tag, 1.0);
+        self.flush(gl, &tl, [0.85, 0.88, 0.95, 0.9 * k]);
+        // the menu: plain rows, the selected one marked by an amber bar and a nudge to the right
+        let (row_h, size) = (34.0, 15.0);
+        let mut y = y0 + logo_h * 1.25 + 56.0;
+        for (i, (label, _, sel)) in m.rows.iter().enumerate() {
+            let appear = ease((m.age - 0.15 - i as f32 * 0.06) / 0.3);
+            let nudge = if *sel { 14.0 * if m.sel_age < 0.12 { m.sel_age / 0.12 } else { 1.0 } } else { 0.0 };
+            if *sel {
+                let mut b = Batch::new(w, h);
+                b.rect(x, y + 4.0, 5.0, row_h - 10.0);
+                self.flush(gl, &b, with(acc, appear));
+            }
+            let mut l = Batch::new(w, h);
+            l.text(x + 16.0 + nudge - (1.0 - appear) * 20.0, y + 9.0, size, label, if *sel { 1.6 } else { 1.0 });
+            self.flush(gl, &l, if *sel { with(acc, appear) } else { [0.82, 0.86, 0.95, 0.85 * appear] });
+            y += row_h;
+        }
+        // the note for the selected row (the tagline already says what the game is)
+        if !m.note.is_empty() && m.note != tag {
+            let mut n = Batch::new(w, h);
+            n.text(x + 16.0, y + 12.0, 11.0, &m.note, 1.0);
+            self.flush(gl, &n, [0.6, 0.9, 0.6, 0.95 * k]);
+        }
+        let mut hint = Batch::new(w, h);
+        hint.text(x, h - 22.0, 10.0, &m.hint, 1.0);
+        self.flush(gl, &hint, [0.6, 0.66, 0.8, 0.9 * k]);
+    }
+
     pub fn draw(&self, gl: &glow::Context, w: f32, h: f32, f: &HudFrame) {
         let (acc, sec) = (f.theme.accent(), f.theme.secondary());
         let with = |c: [f32; 3], a: f32| [c[0], c[1], c[2], a];
@@ -897,7 +959,8 @@ impl Hud {
             }
             self.flush(gl, &ink, [0.16, 0.12, 0.06, *alpha]);
         }
-        if let Some((tiles, parts)) = f.loot.haul {
+        let splash = f.menu.as_ref().is_some_and(|m| m.splash);
+        if let Some((tiles, parts)) = f.loot.haul.filter(|_| !splash) {
             let label = format!("HAUL  {tiles} TILES  {parts} PARTS");
             let mut b = Batch::new(w, h);
             b.text(w - 24.0 - Batch::text_width(&label, 12.0), 22.0, 12.0, &label, 1.0);
@@ -1469,7 +1532,7 @@ impl Hud {
             c.ring(cx, cy, 1.5, 2.0, 10);
             self.flush(gl, &c, [1.0, 0.96, 0.55, 1.0]);
         }
-        if let Some(text) = &f.subtitle {
+        if let Some(text) = f.subtitle.as_ref().filter(|_| !f.menu.as_ref().is_some_and(|m| m.splash)) {
             let th = 14.0;
             let (tw, ty) = (Batch::text_width(text, th), h - 132.0);
             let mut back = Batch::new(w, h);
@@ -1669,7 +1732,9 @@ impl Hud {
                 self.flush(gl, &torso, with(sec, 0.85));
             }
         }
-        if let Some(m) = &f.menu {
+        if let Some(m) = f.menu.as_ref().filter(|m| m.splash) {
+            self.draw_splash(gl, w, h, m, acc);
+        } else if let Some(m) = &f.menu {
             // UI motion (the report, item 22): the page eases in (ease-out over 250 ms, rising 24 px), the selected row pops from 0.95 in 60 ms
             let ease = |t: f32| 1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3);
             let k = ease(m.age / 0.25);

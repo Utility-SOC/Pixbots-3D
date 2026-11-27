@@ -106,6 +106,7 @@ uniform float uGhost;   // a cloaked bot: how far it fades into a shimmer (0..1)
 uniform float uTime;    // seconds of play (the shimmer moves)
 uniform float uAlpha;   // kind 5: the disc's strongest opacity
 uniform vec3 uBlob;     // kind 5: the disc's centre (x, z) and radius
+uniform vec4 uNight;    // the shop at night (the title screen): a desk lamp's pool at (x, z), its radius, and how far into night (0 = day)
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oGlow;   // the glow target (post.rs): only emissive surfaces write colour here; ignored without post-processing
 float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -199,6 +200,14 @@ vec3 floorColour(vec2 p, vec3 base){
     float line = 1.0 - min(min(f.x, f.y), 1.0);
     return mix(base, uAccent, line * 0.7);
 }
+// night: the room drops to a cool dark blue and a warm desk lamp lights a pool round the bot; emissive signs and lights are left alone
+vec3 nightLit(vec3 c, vec3 w) {
+    if (uNight.w <= 0.0) return c;
+    float d = length(w.xz - uNight.xy) / max(uNight.z, 1.0);
+    float pool = exp(-d * d);
+    vec3 k = vec3(0.09, 0.11, 0.20) + vec3(1.30, 1.02, 0.70) * pool;
+    return mix(c, c * k, uNight.w);
+}
 void main(){
     oGlow = vec4(0.0, 0.0, 0.0, 1.0);
     if (uKind == 4) {               // static scenery: lit vertex colours; a channel above 1.0 marks an emissive surface
@@ -206,7 +215,12 @@ void main(){
         float m = max(vC.r, max(vC.g, vC.b));
         vec3 nn = normalize(vN);
         float k = max(dot(nn, normalize(vec3(0.15, 1.0, 0.25))), 0.0);
-        vec3 col = (m > 1.0) ? vC / m : vC * (0.55 + 0.6 * k);
+        vec3 col = (m > 1.0) ? vC / m : nightLit(vC * (0.55 + 0.6 * k), vW);
+        if (m > 1.0 && uNight.w > 0.0) {
+            // after hours the white ceiling panels are off (a faint glow left); the coloured signs and boards stay lit
+            float sat = (max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b))) / max(max(col.r, max(col.g, col.b)), 0.001);
+            col *= mix(1.0, mix(0.12, 1.0, smoothstep(0.15, 0.45, sat)), uNight.w);
+        }
         float fg = clamp(length(vW - uCam) / uFog.x, 0.0, 1.0);
         oColor = vec4(mix(col, uFogCol, fg * uFog.y), 1.0);
         if (m > 1.0) oGlow = vec4(col * 0.8 * (1.0 - fg * uFog.y), 1.0);
@@ -247,6 +261,7 @@ void main(){
             lit = mix(lit, uFogCol, 0.82 * uGhost) + vec3(0.22, 0.28, 0.4) * band * band * 0.35 * uGhost;
         }
     }
+    lit = nightLit(lit, vW);
     float fog = clamp(length(vW - uCam) / uFog.x, 0.0, 1.0);
     lit = mix(lit, uFogCol, fog * uFog.y);
     oColor = vec4(lit, 1.0);
@@ -425,6 +440,9 @@ pub struct Renderer {
     u_time: Option<glow::UniformLocation>,
     u_alpha: Option<glow::UniformLocation>,
     u_blob: Option<glow::UniformLocation>,
+    u_night: Option<glow::UniformLocation>,
+    /// The shop at night (`set_night`): the lamp's (x, z), its pool's radius, and how far into night (0 = day).
+    night: Cell<[f32; 4]>,
     /// The client's feel (`feel.rs`): the camera shake, scorch marks, damage numbers and where the player was hurt, set each frame.
     feel: RefCell<FeelView>,
     /// The post-processing chain (post.rs), made on first use and remade when the window size changes; whether it is on, its strengths
@@ -581,6 +599,8 @@ impl Renderer {
                 u_time: gl.get_uniform_location(prog, "uTime"),
                 u_alpha: gl.get_uniform_location(prog, "uAlpha"),
                 u_blob: gl.get_uniform_location(prog, "uBlob"),
+                u_night: gl.get_uniform_location(prog, "uNight"),
+                night: Cell::new([0.0; 4]),
                 feel: RefCell::new(FeelView::default()),
                 post: RefCell::new(None),
                 post_on: Cell::new(true),
@@ -666,6 +686,11 @@ impl Renderer {
 
     pub fn set_run_label(&self, l: Option<String>) {
         *self.run_label.borrow_mut() = l;
+    }
+
+    /// Night in the shop (the title screen): a desk lamp's pool at (x, z) with this radius, `amount` 0 (day) to 1.
+    pub fn set_night(&self, lamp: [f32; 2], radius: f32, amount: f32) {
+        self.night.set([lamp[0], lamp[1], radius, amount.clamp(0.0, 1.0)]);
     }
 
     pub fn set_menu(&self, menu: Option<crate::menu::MenuView>) {
@@ -1560,6 +1585,9 @@ impl Renderer {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
             let sky = if self.look.get().1 == Room::None { self.look.get().0.fog().0 } else { self.look.get().1.atmosphere().0 }; // the void takes the theme's fog colour (dusty, navy, grey...)
+            let night = self.night.get();
+            let dark = |c: [f32; 3]| { let k = 1.0 - 0.88 * night[3]; [c[0] * k, c[1] * k, c[2] * (k + 0.05 * night[3])] };
+            let sky = dark(sky);
             gl.clear_color(sky[0], sky[1], sky[2], 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
             if self.post_active.get() {
@@ -1580,8 +1608,10 @@ impl Renderer {
             gl.uniform_3_f32(self.u_accent.as_ref(), floor.accent[0], floor.accent[1], floor.accent[2]);
             // inside a room the air is clear: the walls, shelves and ceiling lights stay saturated and only the far corners soften
             let (fog_col, fog_dist, fog_amt) = if room == Room::None { theme.fog() } else { room.atmosphere() };
+            let fog_col = dark(fog_col);
             gl.uniform_3_f32(self.u_fog_col.as_ref(), fog_col[0], fog_col[1], fog_col[2]);
             gl.uniform_2_f32(self.u_fog.as_ref(), fog_dist, fog_amt);
+            gl.uniform_4_f32(self.u_night.as_ref(), night[0], night[1], night[2], night[3]);
             for r in rects {
                 let at = |y: f32, grow: f32| Mat4::from_translation(Vec3::new(r.centre[0], y, r.centre[1])) * Mat4::from_rotation_y(-r.yaw) * Mat4::from_scale(Vec3::new(r.half[0] * 2.0 + grow, 1.0, r.half[1] * 2.0 + grow));
                 self.draw_box(gl, at(-1.3, 4.0), [0.16, 0.18, 0.20], 0);
