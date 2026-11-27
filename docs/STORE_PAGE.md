@@ -49,7 +49,7 @@ with its own look.
   procedural.
 - **Cover:** `itch_cover.png` (630x500). **Screenshots:** the nine in `screenshots/`. **Trailer:** the one in `trailer/` (upload to YouTube and
   link it).
-- **Download:** `pixbots-0.1.0-alpha.1-linux-x86_64.zip`. Unzip it and run `pixbots`; `play-all-systems.sh` turns on everything new.
+- **Download:** `pixbots-0.1.0-alpha.1-linux-x86_64.zip`. Unzip it and run `pixbots`: everything is on. `play-classic.sh` plays without the newer systems.
 - **Development log, first post:** "Pixbots 0.1 alpha: the first build anyone outside the house has played. What's in it, what's next (Windows,
   gamepad, Steam), and how the War Room learns you."
 
