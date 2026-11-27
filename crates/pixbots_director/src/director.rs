@@ -29,6 +29,19 @@ pub struct WaveContext<'a> {
     pub max_count: usize,
     pub templates: &'a [TemplateInfo],
     pub seed: u64,
+    /// How hard it leans on what has worked against this player (`exploit_for`): 1 takes the pool's weights as they are, less flattens them
+    /// toward an even mix, more sharpens them.
+    pub exploit: f32,
+}
+
+/// How hard the director leans on what has worked, by difficulty tier (0 Easy, 1 the Mediums, 2 the Hards, 3 and up the top).
+pub fn exploit_for(tier: u8) -> f32 {
+    match tier {
+        0 => 0.4,
+        1 => 1.0,
+        2 => 1.3,
+        _ => 1.7,
+    }
 }
 
 /// What the director took from the last wave, for the War Room.
@@ -179,7 +192,7 @@ impl Director {
             for &t in &eligible {
                 for &tac in &tactics {
                     cands.push((t, tac));
-                    weights.push(self.pool.weight(t, tac) * tw[tac as usize]);
+                    weights.push(self.pool.weight(t, tac).powf(ctx.exploit.clamp(0.0, 3.0)) * tw[tac as usize]);
                 }
             }
             let pick = if rng.f32() < explore { rng.below(cands.len()) } else { rng.weighted(&weights) };
@@ -358,7 +371,7 @@ mod tests {
     }
 
     fn ctx<'a>(wave: u32, count: usize, t: &'a [TemplateInfo]) -> WaveContext<'a> {
-        WaveContext { wave, base_count: count, max_count: 12, templates: t, seed: 7 }
+        WaveContext { wave, base_count: count, max_count: 12, templates: t, seed: 7, exploit: 1.0 }
     }
 
     fn wave_result(wave: u32, taken: f32, recs: Vec<EnemyRecord>) -> WaveTelemetry {
@@ -366,6 +379,31 @@ mod tests {
         d[0] = 200.0;
         k[0] = 5;
         WaveTelemetry { wave, dmg_by_weapon: d, kills_by_weapon: k, taken, player_ehp: 1000.0, enemies: recs, ..Default::default() }
+    }
+
+    #[test]
+    fn harder_settings_lean_harder_on_what_has_worked() {
+        let ts = templates(4);
+        let mut d = Director::default();
+        // template 2 has proven itself against this player; the rest are poor
+        for (t, score) in [(0u16, 40.0f32), (1, 40.0), (2, 300.0), (3, 40.0)] {
+            for tac in 0..3u8 {
+                d.pool.entries.push(crate::pool::Entry { template: t, tactic: tac, trials: 9, score, last_wave: 1 });
+            }
+        }
+        let share = |exploit: f32| {
+            let mut d = d.clone();
+            let (mut hit, mut all) = (0u32, 0u32);
+            for seed in 0..200u64 {
+                let p = d.next_wave(&WaveContext { seed, exploit, ..ctx(3, 1, &ts) });
+                hit += p.squads.iter().filter(|q| q.template == 2).count() as u32;
+                all += p.squads.len() as u32;
+            }
+            hit as f32 / all as f32
+        };
+        let (easy, medium, top) = (share(exploit_for(0)), share(exploit_for(1)), share(exploit_for(3)));
+        assert!(easy < medium && medium < top, "easy {easy:.2} medium {medium:.2} top {top:.2}");
+        assert!(easy > 0.25 && top < 1.0, "easy still sends it, the top still sometimes tries others: {easy:.2} {top:.2}");
     }
 
     #[test]
