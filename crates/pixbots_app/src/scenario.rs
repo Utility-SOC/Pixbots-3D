@@ -42,6 +42,8 @@ pub enum Step {
     Burst { n: u32, every: f32, label: String },
     /// Photo mode: `on`, `off`, `save`, `tilt` (next strength), `orbit R` (radians round), `zoom L` (wheel lines in).
     Photo(String, f32),
+    /// Count sample loot of these rarities into the wave being fought (to show the crate reveal when it is cleared).
+    Loot(Vec<u8>),
     Quit,
 }
 
@@ -86,6 +88,7 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
             "shot" => Step::Shot(label(1)),
             "burst" => Step::Burst { n: (num(1)? as u32).max(1), every: num(2)?, label: label(3) },
             "quit" => Step::Quit,
+            "loot" => Step::Loot(w[1..].iter().filter_map(|x| x.parse::<u8>().ok()).map(|r| r.min(4)).collect()),
             "photo" => {
                 let what = w.get(1).map(|s| s.to_ascii_lowercase()).unwrap_or_default();
                 let v = match what.as_str() {
@@ -173,6 +176,13 @@ impl crate::App {
                 }
                 Step::Kill => {
                     self.world.debug_kill_enemies();
+                    true
+                }
+                Step::Loot(rs) => {
+                    const NAMES: [&str; 5] = ["Common Conduit", "Uncommon Splitter", "Rare Prism", "Legendary Amplifier", "Mythic Microcore"];
+                    for r in rs {
+                        self.juice.note_item(NAMES[*r as usize], *r);
+                    }
                     true
                 }
                 Step::Photo(what, v) => {

@@ -54,14 +54,29 @@ pub struct WaveTally {
     pub damage: f32,
     pub seconds: f32,
     pub score: u32,
-    /// Loot picked up, by rarity (Common to Mythic).
+    /// Loot picked up, by rarity (Common to Mythic), and each piece's name and rarity, for the reveal.
     pub loot: [u32; 5],
+    pub items: Vec<(String, u8)>,
     /// Seconds since the tally opened.
     pub age: f32,
 }
 
-/// How long the tally stays up (it never holds the game: the breather goes on under it).
+/// How long the tally stays up with nothing to reveal (it never holds the game: the breather goes on under it).
 pub const TALLY_SECONDS: f32 = 3.6;
+/// The crate reveal (the report, item 14: "the reward is an event"): at most this many cards, the best last; one card every `CARD_GAP` s,
+/// a longer breath before a Legendary or Mythic, and the cards stay this long after the last.
+pub const MAX_CARDS: usize = 6;
+pub const CARD_GAP: f32 = 0.3;
+pub const BIG_PAUSE: f32 = 0.35;
+pub const CARD_HOLD: f32 = 1.4;
+/// The reveal has to be over inside the breather between waves (about 5 s): the first card turns as the tally's lines count up.
+/// One card of the reveal: its name, rarity, and when it turns over (seconds into the tally).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Card {
+    pub label: String,
+    pub rarity: u8,
+    pub at: f32,
+}
 
 #[derive(Clone, Debug)]
 pub struct Feel {
@@ -92,6 +107,8 @@ pub struct Feel {
     start_kills: u32,
     cleared: bool,
     pub tally: Option<WaveTally>,
+    /// Rarities of reveal cards that just turned over: the game plays their sounds and empties this.
+    pub reveal_sounds: Vec<u8>,
     /// The boss on the table: its body left (0..1), the trailing chip (it lags to show the last blows), seconds since it last lost any, its
     /// name, and seconds since it arrived (the intro card).
     pub boss: Option<BossBar>,
@@ -125,7 +142,7 @@ pub const BOSS_CARD_SECONDS: f32 = 3.0;
 
 impl Default for Feel {
     fn default() -> Self {
-        Feel { flash: Vec::new(), trauma: 0.0, hitstop: 0, since_stop: HITSTOP_GAP, scorches: Vec::new(), numbers: Vec::new(), hurt: Vec::new(), hurt_flash: 0.0, integrity: 1.0, wave: 0, dead: Vec::new(), shake_scale: 1.0, numbers_on: true, time: 0.0, running: WaveTally::default(), start_tick: 0, start_score: 0, start_kills: 0, cleared: false, tally: None, boss: None, hurt_by: [0.0; 11], hurt_by_vehicles: 0.0, hurt_by_boss: 0.0, land: (0.0, 0.0), gait: (0.0, 0.0, 1.0), prev_y: 0.0, peak_y: 0.0, player_dead: false }
+        Feel { flash: Vec::new(), trauma: 0.0, hitstop: 0, since_stop: HITSTOP_GAP, scorches: Vec::new(), numbers: Vec::new(), hurt: Vec::new(), hurt_flash: 0.0, integrity: 1.0, wave: 0, dead: Vec::new(), shake_scale: 1.0, numbers_on: true, time: 0.0, running: WaveTally::default(), start_tick: 0, start_score: 0, start_kills: 0, cleared: false, tally: None, reveal_sounds: Vec::new(), boss: None, hurt_by: [0.0; 11], hurt_by_vehicles: 0.0, hurt_by_boss: 0.0, land: (0.0, 0.0), gait: (0.0, 0.0, 1.0), prev_y: 0.0, peak_y: 0.0, player_dead: false }
     }
 }
 
@@ -178,6 +195,7 @@ impl Feel {
         }
         for d in &snap.picked {
             self.running.loot[d.rarity().min(4) as usize] += 1;
+            self.running.items.push((d.label().to_uppercase(), d.rarity().min(4)));
         }
         let phase_cleared = snap.game.phase == pixbots_sim::Phase::Cleared;
         if phase_cleared && !self.cleared && snap.game.wave > 0 {
@@ -356,9 +374,22 @@ impl Feel {
             }
             b.chip = b.chip.max(b.hp);
         }
+        self.frame_tally(dt);
+    }
+
+    /// A piece of loot counted into the running wave as if picked up (scripted runs use it to show the reveal).
+    pub fn note_item(&mut self, label: &str, rarity: u8) {
+        self.running.loot[rarity.min(4) as usize] += 1;
+        self.running.items.push((label.to_uppercase(), rarity.min(4)));
+    }
+
+    /// The tally's clock: each reveal card that turns over now queues its sound (main.rs plays them), and the tally goes when it is done.
+    pub fn frame_tally(&mut self, dt: f32) {
         if let Some(t) = self.tally.as_mut() {
+            let before = t.age;
             t.age += dt;
-            if t.age > TALLY_SECONDS {
+            self.reveal_sounds.extend(t.cards().iter().filter(|c| c.at > before && c.at <= t.age).map(|c| c.rarity));
+            if t.age > t.duration() {
                 self.tally = None;
             }
         }
@@ -420,6 +451,58 @@ impl Feel {
 }
 
 impl WaveTally {
+    /// When the loot line comes in (after the four counted lines).
+    fn loot_at() -> f32 {
+        0.3 + 4.0 * 0.25
+    }
+
+    /// The reveal's cards, commonest first and the best last. With more than `MAX_CARDS` pieces, the commonest are folded into one card
+    /// ("+ 7 MORE") so the best still get their moment.
+    pub fn cards(&self) -> Vec<Card> {
+        let mut items = self.items.clone();
+        items.sort_by_key(|(_, r)| *r);
+        let mut shown: Vec<(String, u8)> = Vec::new();
+        if items.len() > MAX_CARDS {
+            let folded = items.len() - (MAX_CARDS - 1);
+            shown.push((format!("+ {folded} MORE"), items[folded - 1].1));
+            shown.extend(items.into_iter().skip(folded));
+        } else {
+            shown = items;
+        }
+        let mut at = 1.0;
+        let mut out = Vec::new();
+        let mut prev: Option<u8> = None;
+        for (label, rarity) in shown {
+            if let Some(p) = prev {
+                // a breath only as the tier steps up to Legendary or Mythic, not before every big card
+                at += CARD_GAP + if rarity >= 3 && rarity > p { BIG_PAUSE } else { 0.0 };
+            }
+            prev = Some(rarity);
+            out.push(Card { label, rarity, at });
+        }
+        out
+    }
+
+    /// How long the tally stays: longer when there is something to reveal.
+    pub fn duration(&self) -> f32 {
+        self.cards().last().map_or(TALLY_SECONDS, |c| (c.at + CARD_HOLD).max(TALLY_SECONDS))
+    }
+
+    /// Every card with how it looks now: (label, rarity, how far turned over 0..1 (0: not yet dealt), the flash of its arrival 1..0, fade).
+    /// All of them, dealt or not, so the row is laid out for its final size from the start and no card slides.
+    pub fn shown_cards(&self) -> Vec<(String, u8, f32, f32, f32)> {
+        let fade = ((self.duration() - self.age) / 0.5).clamp(0.0, 1.0);
+        self.cards()
+            .into_iter()
+            .map(|c| {
+                let turn = ((self.age - (c.at - 0.25)) / 0.25).clamp(0.0, 1.0);
+                let arrived = if self.age >= c.at { 1.0 } else { 0.0 };
+                let flash = (1.0 - (self.age - c.at) / if c.rarity >= 3 { 0.6 } else { 0.3 }).clamp(0.0, 1.0) * arrived;
+                (c.label, c.rarity, turn, flash, fade)
+            })
+            .collect()
+    }
+
     /// The lines to show now: (label, value so far, colour, alpha). Each line comes in 0.25 s after the one before and counts up over 0.5 s; the
     /// whole panel fades in its last half second.
     pub fn lines(&self) -> Vec<(String, String, [f32; 3], f32)> {
@@ -429,7 +512,7 @@ impl WaveTally {
             ("TIME", self.seconds, " S".to_string(), [0.75, 0.85, 1.0]),
             ("SCORE", self.score as f32, String::new(), [1.0, 0.9, 0.3]),
         ];
-        let fade = ((TALLY_SECONDS - self.age) / 0.5).clamp(0.0, 1.0);
+        let fade = ((self.duration() - self.age) / 0.5).clamp(0.0, 1.0);
         let mut out = Vec::new();
         for (k, (label, v, unit, col)) in rows.iter().enumerate() {
             let start = 0.3 + k as f32 * 0.25;
@@ -441,8 +524,9 @@ impl WaveTally {
             let text = if *label == "TIME" { format!("{shown:.0}{unit}") } else { short(shown) };
             out.push((label.to_string(), text, *col, fade * ((self.age - start) / 0.15).clamp(0.0, 1.0)));
         }
-        let loot_at = 0.3 + rows.len() as f32 * 0.25;
-        if self.age >= loot_at && self.loot.iter().any(|n| *n > 0) {
+        // the loot line only when there are no cards to show it (the reveal does it better)
+        let loot_at = Self::loot_at();
+        if self.age >= loot_at && self.items.is_empty() && self.loot.iter().any(|n| *n > 0) {
             let names = ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"];
             let best = (0..5).rev().find(|r| self.loot[*r] > 0).unwrap_or(0);
             let text = (0..5).filter(|r| self.loot[*r] > 0).map(|r| format!("{} {}", self.loot[r], names[r])).collect::<Vec<_>>().join("  ");
@@ -520,7 +604,7 @@ mod tests {
 
     #[test]
     fn the_tally_counts_up_line_by_line_then_goes() {
-        let t = WaveTally { wave: 3, kills: 12, damage: 5400.0, seconds: 41.0, score: 900, loot: [2, 0, 1, 0, 0], age: 0.0 };
+        let t = WaveTally { wave: 3, kills: 12, damage: 5400.0, seconds: 41.0, score: 900, loot: [2, 0, 1, 0, 0], items: Vec::new(), age: 0.0 };
         assert!(t.lines().is_empty(), "nothing in the first moment");
         let mid = WaveTally { age: 0.6, ..t.clone() };
         assert_eq!(mid.lines().len(), 2, "lines come in one after another");
@@ -531,6 +615,46 @@ mod tests {
         assert!(l[4].1.contains("2 COMMON") && l[4].1.contains("1 RARE"));
         let gone = WaveTally { age: TALLY_SECONDS, ..t };
         assert!(gone.lines().iter().all(|l| l.3 <= 0.0001), "it fades out");
+    }
+
+    #[test]
+    fn the_reveal_turns_the_best_over_last_with_a_breath_before_it() {
+        let item = |n: &str, r: u8| (n.to_string(), r);
+        let t = WaveTally { items: vec![item("LEGENDARY AMPLIFIER", 3), item("COMMON CONDUIT", 0), item("RARE PRISM", 2)], ..Default::default() };
+        let c = t.cards();
+        assert_eq!(c.iter().map(|c| c.rarity).collect::<Vec<_>>(), vec![0, 2, 3], "commonest first, best last");
+        assert!((c[1].at - c[0].at - CARD_GAP).abs() < 1e-4);
+        assert!((c[2].at - c[1].at - CARD_GAP - BIG_PAUSE).abs() < 1e-4, "a breath before the legendary");
+        assert!(t.duration() >= c[2].at + CARD_HOLD - 1e-4, "the tally stays until the last card has been seen");
+        // the sounds: one per card, as each turns over
+        let mut f = Feel::default();
+        f.tally = Some(t.clone());
+        let mut heard = Vec::new();
+        for _ in 0..400 {
+            f.frame_tally(0.02);
+            heard.append(&mut f.reveal_sounds);
+        }
+        assert_eq!(heard, vec![0, 2, 3]);
+        assert!(f.tally.is_none(), "and then it goes");
+    }
+
+    #[test]
+    fn even_the_biggest_reveal_is_over_inside_the_breather() {
+        let items: Vec<(String, u8)> = (0..12).map(|k| (format!("ITEM {k}"), (k % 5) as u8)).collect();
+        let t = WaveTally { items, ..Default::default() };
+        let last = t.cards().last().unwrap().at;
+        assert!(last <= 3.6, "the best card turns at {last} s");
+        assert!(t.duration() <= 5.0, "and the tally is gone by {} s", t.duration());
+    }
+
+    #[test]
+    fn a_big_haul_folds_the_commonest_into_one_card() {
+        let items: Vec<(String, u8)> = (0..9).map(|k| (format!("ITEM {k}"), if k == 8 { 4 } else { 0 })).collect();
+        let t = WaveTally { items, ..Default::default() };
+        let c = t.cards();
+        assert_eq!(c.len(), MAX_CARDS);
+        assert_eq!(c[0].label, "+ 4 MORE");
+        assert_eq!(c.last().unwrap().rarity, 4, "the mythic still gets the last card");
     }
 
     #[test]
