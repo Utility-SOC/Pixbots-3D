@@ -631,4 +631,9 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 - **The user:** "Carriers are MEAN! that is fine, but my goodness." Keep them; watch them in the balance pass.
 - **To do:** the cloak is not self-explaining (the user didn't know how to use it). A first-time tip, or a line in the garage when a
   Cloak Generator is placed.
+- **Vortex and lightning (2026-11-27, the user):** a vortex pulse is systemic (shared by every living cube, 1.5x the old single-cube hit);
+  bots and vehicles it drags together hurt each other on the struck cubes only (never systemic), and it drags non-naval vehicles too;
+  lightning arcs through every cube of the bot it strikes (all the jumps together 2.5 strikes' worth, was about 1.8). Balance: watch both.
+- **Black hole look:** no swirl; the area is squeezed toward the point; nothing in front of it is bent, and the player's own bot is never
+  bent by a distortion it is not inside. The vortex mesh is a small core now (it was a box bigger than a bot).
 

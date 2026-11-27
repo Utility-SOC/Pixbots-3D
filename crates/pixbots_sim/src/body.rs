@@ -196,6 +196,11 @@ impl Body {
         (0..self.cubes.len()).filter(|&i| Self::region_of(&self.cubes[i]) == region).collect()
     }
 
+    /// Every living cube (for systemic damage that reaches them all).
+    pub fn living(&self) -> Vec<usize> {
+        (0..self.cubes.len()).filter(|&i| self.cubes[i].alive).collect()
+    }
+
     pub fn cube_count(&self) -> usize {
         self.cubes.len()
     }
