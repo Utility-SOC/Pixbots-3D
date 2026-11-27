@@ -308,6 +308,8 @@ pub struct GameView {
     pub shield: Option<(u32, u32)>,
     /// The cloak, if any: (on, charge in milliseconds, full charge in milliseconds).
     pub cloak: Option<(bool, u32, u32)>,
+    /// The smoke grenade, if any: its charge in thousandths (1000: ready to drop).
+    pub smoke: Option<u16>,
     /// A boss template's enemy is alive (the music changes; cosmetic, not hashed).
     pub boss_alive: bool,
     /// A boss is telling its next move: (`boss::Move` index, share of the tell done 0 to 100). Cosmetic.

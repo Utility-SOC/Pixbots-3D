@@ -1,7 +1,7 @@
 //! The authoritative world. P0 holds only player mechs with decoupled legs/torso movement so the tick, commands,
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
-use crate::command::{PlayerCommand, BTN_FIRE_2, BTN_FIRE_MODE, BTN_GROUP_NEXT, BTN_GROUP_PREV, BTN_ORDERS, BTN_CLOAK, BTN_HEAL, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
+use crate::command::{PlayerCommand, BTN_SMOKE, BTN_FIRE_2, BTN_FIRE_MODE, BTN_GROUP_NEXT, BTN_GROUP_PREV, BTN_ORDERS, BTN_CLOAK, BTN_HEAL, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
 use crate::terrain::{Class as TerrainClass, NavField, NavGrid, Piece, Terrain, SWARM_KIND};
 use crate::loot::{Drop as LootDrop, LootState, LootTile};
 use crate::game::{GRACE_TICKS, LIMB_REBOOT_TICKS, REBOOT_TICKS, Difficulty, award_kill, award_wave, Director, EnemyTemplate, GameView, Phase, TableRule};
@@ -328,6 +328,8 @@ pub struct MechState {
     pub stealth: f32,
     /// While cloaked, how close (metres) a foe must be to notice it (0: the standard `ai::CLOAK_DETECT`). A better-powered cloak hides closer in.
     pub detect: f32,
+    /// Inside a smoke cloud: foes see it only close up (`smoke::SMOKE_DETECT`) and it takes less damage.
+    pub smoked: bool,
     /// How big the bot is against the world (0 = never set = 1.0): its body is built at one size and the whole bot, hit boxes and all, is this many times that.
     /// The game shrinks bots to a 28 mm figure on the same big table (`STANDARD_BOT_SCALE`); tests and benches leave it at 1.
     pub scale: f32,
@@ -437,6 +439,8 @@ pub struct Snapshot {
     pub statuses: Vec<crate::status::Status>,
     /// Jammer fields standing now: (bot index, radius in metres). The renderer warps the picture inside them.
     pub jammers: Vec<(u16, f32)>,
+    /// Smoke clouds on the table.
+    pub clouds: Vec<crate::smoke::SmokeCloud>,
 }
 
 /// A drop lying on the table.
@@ -674,6 +678,13 @@ pub struct World {
     /// went off (it recharges after a pause), the ambush window left, and the last tick's key.
     cloak: Option<f32>,
     cloak_charge: f32,
+    /// The Smoke Grenade: what it gives, its charge (0..1), the button last tick, and the clouds on the table.
+    smoke: Option<crate::smoke::SmokeSpec>,
+    smoke_charge: f32,
+    smoke_prev: bool,
+    clouds: Vec<crate::smoke::SmokeCloud>,
+    /// Damage being dealt now is a blast or a vortex's wringing, which smoke does not soften.
+    soak_unsmoked: bool,
     /// How fast the cloak refills (1 the standard) and how close a foe must come to see through it (metres): set from the power reaching it.
     cloak_recharge: f32,
     cloak_detect: f32,
@@ -787,7 +798,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), soak_unsmoked: false, cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1576,7 +1587,7 @@ impl World {
             }
         }
         let e = living.first().copied().unwrap_or(0);
-        let m = self.mechs[e];
+        let _m = self.mechs[e];
         match self.fx_demo & 0x7f {
             1 => {
                 if self.fields.is_empty() {
@@ -1599,6 +1610,12 @@ impl World {
                     if let Some(s) = self.esys.get_mut(j) {
                         s.jam = Some((30.0, 0.6));
                     }
+                }
+            }
+            5 => {
+                if self.clouds.is_empty() {
+                    let at = [p.pos[0] + s * 30.0, 0.0, p.pos[2] - c * 30.0];
+                    self.clouds.push(crate::smoke::SmokeCloud { pos: at, radius: 36.0, ttl: 60.0, life: 60.0 });
                 }
             }
             4 => {
@@ -1722,6 +1739,37 @@ impl World {
     /// The player's Cloak Generator: seconds of cloak in a full charge (None = no generator). The charge starts full.
     /// The cloak's power (2026-11-27, the user: more power in should mean a better cloak): its refill speed (1 the standard) and the range
     /// a foe must close to before it notices the cloaked bot (metres; 0 the standard).
+    /// Fit (or take off) the Smoke Grenade; it starts full.
+    pub fn set_smoke(&mut self, spec: Option<crate::smoke::SmokeSpec>) {
+        self.smoke = spec.filter(|s| s.recharge.is_finite() && s.radius.is_finite() && s.duration.is_finite());
+        self.smoke_charge = if self.smoke.is_some() { 1.0 } else { 0.0 };
+    }
+
+    /// The smoke clouds on the table now.
+    pub fn clouds(&self) -> &[crate::smoke::SmokeCloud] {
+        &self.clouds
+    }
+
+    /// Refill the grenade, drop one on the press when full, age the clouds, and mark who stands in smoke.
+    fn step_smoke(&mut self, pressed: bool) {
+        if let Some(spec) = self.smoke {
+            self.smoke_charge = (self.smoke_charge + DT / spec.recharge.max(0.5)).min(1.0);
+            if pressed && self.smoke_charge >= 1.0 && !self.mechs[0].dead {
+                self.smoke_charge = 0.0;
+                let p = self.mechs[0].pos;
+                self.clouds.push(crate::smoke::SmokeCloud { pos: [p[0], 0.0, p[2]], radius: spec.radius, ttl: spec.duration, life: spec.duration });
+            }
+        }
+        for c in &mut self.clouds {
+            c.ttl -= DT;
+        }
+        self.clouds.retain(|c| c.ttl > 0.0);
+        for k in 0..self.mechs.len() {
+            let p = self.mechs[k].pos;
+            self.mechs[k].smoked = !self.mechs[k].dead && self.clouds.iter().any(|c| c.covers(p));
+        }
+    }
+
     pub fn set_cloak_power(&mut self, recharge: f32, detect: f32) {
         self.cloak_recharge = if recharge.is_finite() { recharge.clamp(0.1, 10.0) } else { 1.0 };
         self.cloak_detect = if detect.is_finite() { detect.clamp(0.0, crate::ai::CLOAK_DETECT) } else { 0.0 };
@@ -1893,6 +1941,9 @@ impl World {
     /// Damage that gets through: armour first, then the player's shield soaks what it can (and a hit holds its recharge off).
     fn soak(&mut self, j: usize, amount: f32) -> f32 {
         let mut hit = amount * self.armor_for(j);
+        if self.mechs.get(j).is_some_and(|m| m.smoked) && !self.soak_unsmoked {
+            hit *= crate::smoke::SMOKE_DAMAGE; // smoke spoils the aim of what hits it
+        }
         if j == 0 && amount > 0.0 {
             self.break_cloak();
         }
@@ -2787,6 +2838,12 @@ impl World {
         let cloak_pressed = cloak_now && !self.cloak_prev;
         self.cloak_prev = cloak_now;
         self.step_cloak(cloak_pressed);
+        let smoke_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_SMOKE != 0);
+        let smoke_pressed = smoke_now && !self.smoke_prev;
+        self.smoke_prev = smoke_now;
+        if self.smoke.is_some() || !self.clouds.is_empty() {
+            self.step_smoke(smoke_pressed);
+        }
         self.step_enemy_cloaks();
         self.step_bosses();
         let power_now = commands.iter().any(|c| c.player == 0 && c.buttons & crate::command::BTN_POWER != 0);
@@ -4060,6 +4117,14 @@ impl World {
     }
 
     fn blast_cubes(&mut self, owner: usize, pos: [f32; 3], radius: f32, damage: f32, edge: f32, style: u8, blocked_by_structures: bool) {
+        // a blast's shrapnel goes through smoke (G: smoke stops line-of-sight weapons, not explosions)
+        let was = std::mem::replace(&mut self.soak_unsmoked, true);
+        self.blast_cubes_inner(owner, pos, radius, damage, edge, style, blocked_by_structures);
+        self.soak_unsmoked = was;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn blast_cubes_inner(&mut self, owner: usize, pos: [f32; 3], radius: f32, damage: f32, edge: f32, style: u8, blocked_by_structures: bool) {
         let team = self.team_of(owner);
         let mut hits: Vec<(usize, u8, usize, f32)> = Vec::new(); // (bot, group, cube, distance)
         for j in 0..self.mechs.len() {
@@ -4150,7 +4215,9 @@ impl World {
             return;
         }
         self.note_damage(owner, j, style, total);
+        let was = std::mem::replace(&mut self.soak_unsmoked, true); // a vortex wrings what hides in smoke all the same
         let through = self.soak(j, total);
+        self.soak_unsmoked = was;
         let each = through / cubes.len() as f32;
         let mut all = crate::body::Damage::default();
         if let Some(b) = self.bodies[j].as_mut() {
@@ -4451,7 +4518,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.match_mode && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), in_match: self.match_mode && self.match_result.is_none(), match_won: self.match_result, jammed: (self.jam_on_player() * 100.0) as u8, heat: { let mut a = [0u8; 8]; for (k, l) in self.heat_level.iter().take(8).enumerate() { a[k] = (l * 100.0).min(255.0) as u8; } a }, venting: self.heat_vent.iter().enumerate().fold(0u8, |m, (i, v)| if *v > 0 && i < 8 { m | (1 << i) } else { m }), boss_tell: self.bosses.iter().find_map(|(_, st)| st.tell()).map(|(m, p)| (m as u8, (p * 100.0) as u8)), boss_alive: self.mechs.iter().any(|m| m.team == 1 && !m.dead && self.director.templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), dealt: self.dealt.clone(), taken: self.taken.clone(), vehicles: self.vehicles.clone(), powers: self.powers.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone(), jammers: self.jammers_now() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.match_mode && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), in_match: self.match_mode && self.match_result.is_none(), match_won: self.match_result, jammed: (self.jam_on_player() * 100.0) as u8, heat: { let mut a = [0u8; 8]; for (k, l) in self.heat_level.iter().take(8).enumerate() { a[k] = (l * 100.0).min(255.0) as u8; } a }, venting: self.heat_vent.iter().enumerate().fold(0u8, |m, (i, v)| if *v > 0 && i < 8 { m | (1 << i) } else { m }), boss_tell: self.bosses.iter().find_map(|(_, st)| st.tell()).map(|(m, p)| (m as u8, (p * 100.0) as u8)), boss_alive: self.mechs.iter().any(|m| m.team == 1 && !m.dead && self.director.templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), smoke: self.smoke.map(|_| (self.smoke_charge * 1000.0) as u16), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), dealt: self.dealt.clone(), taken: self.taken.clone(), vehicles: self.vehicles.clone(), powers: self.powers.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone(), jammers: self.jammers_now(), clouds: self.clouds.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -6805,6 +6872,34 @@ mod tests {
         assert!(w.mechs()[e].integrity < 1.0, "and damaged");
         run_ticks(&mut w, 60 * 5, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
         assert!(w.snapshot().fields.is_empty(), "the vortex fades");
+    }
+
+    #[test]
+    fn a_smoke_grenade_drops_only_when_full_hides_the_bot_and_softens_hits_but_not_blasts() {
+        use crate::smoke::SmokeSpec;
+        let (mut w, _) = duel_world();
+        w.set_smoke(Some(SmokeSpec { recharge: 2.0, radius: 30.0, duration: 3.0 }));
+        let press = |w: &mut World, seq: u32, on: bool| w.tick(&[PlayerCommand { player: 0, seq, buttons: if on { BTN_SMOKE } else { 0 }, ..Default::default() }]);
+        press(&mut w, 1, true);
+        assert_eq!(w.clouds().len(), 1, "full: the press drops one");
+        press(&mut w, 2, false);
+        press(&mut w, 3, true);
+        assert_eq!(w.clouds().len(), 1, "empty: a second press does nothing until it refills");
+        let mut seq = 3;
+        run_ticks(&mut w, 30, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
+        assert!(w.mechs()[0].smoked, "the bot stands in its cloud");
+        // hidden from the foe 50 m off, seen close up
+        let me = w.mechs()[0];
+        assert!(crate::ai::hidden(&me) && 50.0 > crate::ai::detect_range(&me), "too far to see into the smoke");
+        // a hit inside smoke is halved; a blast is not
+        let soft = w.soak(0, 100.0);
+        w.soak_unsmoked = true;
+        let blast = w.soak(0, 100.0);
+        w.soak_unsmoked = false;
+        assert!((soft * 2.0 - blast).abs() < 1e-3, "smoke halves a hit ({soft}) but not a blast ({blast})");
+        // the cloud thins away
+        run_ticks(&mut w, 60 * 4, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
+        assert!(w.clouds().is_empty() && !w.mechs()[0].smoked);
     }
 
     #[test]

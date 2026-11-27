@@ -984,6 +984,13 @@ pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pix
             let j = pixbots_build::jammer::jammer(build, flow)?;
             format!("JAMMER FIELD {:.0} M  ENEMY AIM SPOILED {:.0}%\nALWAYS ON. MORE ENERGY IN: WIDER, STRONGER", j.radius, j.strength * 100.0)
         }
+        "Smoke Grenade" => {
+            let s = pixbots_build::smoke::smoke(build, flow)?;
+            format!(
+                "SMOKE CLOUD {:.0} M FOR {:.1} S  REFILLS IN {:.1} S\nCTRL DROPS IT WHEN FULL. INSIDE IT FOES SEE YOU ONLY CLOSE UP AND HITS DO HALF (NOT BLASTS)\nMORE ENERGY IN: A BIGGER, LONGER CLOUD, A FASTER REFILL",
+                s.radius, s.duration, s.recharge
+            )
+        }
         "Magnet" => format!("PULLS LOOT FROM {:.0} M FURTHER\nALWAYS ON. MORE ENERGY IN: A LONGER REACH", pixbots_build::magnet::extra_reach(build, flow)),
         "Shield Generator" => format!("SHIELD {:.0}% OF YOUR BODY\nSOAKS HITS FIRST, REFILLS AFTER A PAUSE. MORE ENERGY IN: A BIGGER SHIELD", pixbots_build::shield::pool_share(build, flow) * 100.0),
         "Heal Beacon" | "Heartwood Beacon" => {

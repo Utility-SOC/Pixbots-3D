@@ -52,7 +52,7 @@ pub struct Mind {
 /// Whether `me` has a clear line of sight to `o` (and `o` is not hidden by a cloak at that range).
 pub fn can_see(me: &MechState, o: &MechState, solid: &[Pillar]) -> bool {
     let d = (o.pos[0] - me.pos[0]).hypot(o.pos[2] - me.pos[2]);
-    if d > SIGHT_RANGE || (o.stealth > 0.0 && d > crate::ai::detect_range(o)) {
+    if d > SIGHT_RANGE || (crate::ai::hidden(o) && d > crate::ai::detect_range(o)) {
         return false;
     }
     let eye = |m: &MechState| [m.pos[0], m.pos[1] + 12.0 * m.s() - m.drop, m.pos[2]];

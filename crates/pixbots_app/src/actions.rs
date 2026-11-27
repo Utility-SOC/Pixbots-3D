@@ -33,6 +33,7 @@ pub enum Action {
     Confirm,
     HealPulse,
     Cloak,
+    Smoke,
     DroneOrders,
     UsePower,
     NextPower,
@@ -59,7 +60,7 @@ pub enum Action {
     DebugSlotNext,
 }
 
-pub const ALL_ACTIONS: [Action; 52] = [
+pub const ALL_ACTIONS: [Action; 53] = [
     Action::Forward,
     Action::Back,
     Action::StrafeLeft,
@@ -88,6 +89,7 @@ pub const ALL_ACTIONS: [Action; 52] = [
     Action::Confirm,
     Action::HealPulse,
     Action::Cloak,
+    Action::Smoke,
     Action::DroneOrders,
     Action::UsePower,
     Action::NextPower,
@@ -145,6 +147,7 @@ impl Action {
             Action::Confirm => "Confirm (start the next wave / restart)",
             Action::HealPulse => "Heal pulse (needs a Heal Beacon)",
             Action::Cloak => "Cloak on / off (needs a Cloak Generator)",
+            Action::Smoke => "Drop smoke (needs a Smoke Grenade)",
             Action::DroneOrders => "Drone orders: follow, guard here, attack",
             Action::UsePower => "Use the selected power-up",
             Action::NextPower => "Select the next power-up",
@@ -211,6 +214,7 @@ impl Default for Bindings {
                 (Action::Confirm, KeyCode::Enter),
                 (Action::HealPulse, KeyCode::KeyZ),
                 (Action::Cloak, KeyCode::KeyB),
+                (Action::Smoke, KeyCode::ControlLeft),
                 (Action::DroneOrders, KeyCode::KeyN),
                 (Action::UsePower, KeyCode::KeyG),
                 (Action::NextPower, KeyCode::Digit5),
