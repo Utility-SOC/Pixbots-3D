@@ -97,7 +97,8 @@ pub fn photo_dir() -> Option<PathBuf> {
     if std::env::var_os("PIXBOTS3D_DATA").is_some() {
         return crate::warroom::data_dir().map(|d| d.join("photos"));
     }
-    std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Pictures").join("Pixbots"))
+    let home = if cfg!(windows) { std::env::var_os("USERPROFILE") } else { std::env::var_os("HOME") };
+    home.map(|h| PathBuf::from(h).join("Pictures").join("Pixbots"))
 }
 
 /// A picture's file name from the time (seconds since 1970, UTC): `pixbots_YYYYMMDD_HHMMSS.png`.
