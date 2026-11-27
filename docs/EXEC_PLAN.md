@@ -636,4 +636,7 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   lightning arcs through every cube of the bot it strikes (all the jumps together 2.5 strikes' worth, was about 1.8). Balance: watch both.
 - **Black hole look:** no swirl; the area is squeezed toward the point; nothing in front of it is bent, and the player's own bot is never
   bent by a distortion it is not inside. The vortex mesh is a small core now (it was a box bigger than a bot).
+- **Vehicles as targets (2026-11-27, the user):** seeking missiles lock onto vehicles; stealthy ones (`VehicleKind::stealthy`, the bomber for
+  now) are invisible to them but vampiric shots still chase them and lightning still bends onto them. To do: more stealthy kinds
+  (a stealth gunship? a submarine?) and a look for them (a faint shimmer, no radar blip).
 
