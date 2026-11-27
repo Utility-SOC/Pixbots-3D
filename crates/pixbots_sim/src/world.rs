@@ -3779,7 +3779,13 @@ impl World {
 
     fn explode(&mut self, owner: usize, kind: WeaponKind, pos: [f32; 3], dmg: f32, style: u8) {
         let mut st = kind.stats();
-        if dmg > 0.0 {
+        let vehicle_shell = owner >= FRIENDLY_VEHICLE as usize;
+        if dmg > 0.0 && vehicle_shell {
+            // a vehicle's shell carries a share of a gun's damage (what one bot's gun puts into one cube): the burst keeps its base size and that
+            // damage is its total, shared among the cubes it reaches (`blast_cubes`), instead of all of it to every cube in reach (2026-11-27: one
+            // gunship's burst could deal ten times a starter bot's whole body)
+            st.damage = dmg;
+        } else if dmg > 0.0 {
             // a packet shell: its energy sets the damage, and the blast grows with the cube root of it (a bigger shell, a wider burst)
             st.radius *= (dmg / st.damage).powf(0.33).clamp(0.6, 2.5);
             st.damage = dmg;
@@ -3787,6 +3793,9 @@ impl World {
         if kind == WeaponKind::Nuclear {
             return self.explode_nuclear(owner, pos, st.damage, style);
         }
+        // blasts were sized for full-size bots: with bots shrunk to a miniature (`bot_scale`), an unscaled 24 m burst covered a whole bot and hit
+        // every cube of it at full strength (2026-11-27: one boss's gunship emptied three lives in 18 s). The burst shrinks with the bots.
+        st.radius *= self.bot_scale.clamp(0.2, 1.0);
         self.bank_nuke(owner, st.damage * self.rule_mult(owner), pos);
         self.blasts.push(Blast { pos, radius: st.radius, kind });
         self.ground.explosion_near([pos[0], pos[2]], st.radius);
@@ -3882,8 +3891,19 @@ impl World {
                 }
             }
         }
+        // a vehicle's shell deals `damage` in all to each bot it reaches, shared by its cubes (more to those nearer the impact); every other
+        // blast deals `damage` to each cube (falling off to `edge` at its rim)
+        let shared = owner >= FRIENDLY_VEHICLE as usize;
+        let weight = |d: f32| 1.0 - (1.0 - edge) * (d / radius).clamp(0.0, 1.0);
+        let mut totals: Vec<f32> = vec![0.0; self.mechs.len()];
+        if shared {
+            for (j, _, _, d) in &hits {
+                totals[*j] += weight(*d);
+            }
+        }
         for (j, group, idx, d) in hits {
-            let dmg = damage * (1.0 - (1.0 - edge) * (d / radius).clamp(0.0, 1.0)) * self.rule_mult(owner);
+            let share = if shared { 1.0 / totals[j].max(1e-6) } else { 1.0 };
+            let dmg = damage * weight(d) * share * self.rule_mult(owner);
             let cell = self.bodies[j].as_ref().map(|b| b.cube_cell(idx).1).unwrap_or([0, 0, 0]);
             let m = self.mechs[j];
             let (s, c) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
