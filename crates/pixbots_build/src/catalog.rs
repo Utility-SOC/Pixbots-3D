@@ -184,8 +184,28 @@ pub fn tagline(id: &str) -> &'static str {
 /// The Siege as a first bot's arms (the shop's Siege Arms, built for a Legendary bot, would start a new game at the shot cap): two amplifiers and a mount of
 /// the lowest rarities, each with an Uncommon Accumulator beside it charged to bank four volleys. Left arm, then right.
 pub fn starter_siege() -> Vec<Part> {
+    // two amplifiers and an infuser set to explosion feed each arm's gun: heavy, slow, bursting shells. No Accumulator and no banked volleys:
+    // banking energy is Prime Circuits' own (the user, 2026-11-27: free accumulators undermine the maker who does accumulators)
     let amp = || tile("Amplifier", 0);
-    [BodySlot::LeftArm, BodySlot::RightArm].into_iter().filter_map(|slot| arm(slot, 6, 0, &[amp(), amp()], Some((1, 4)))).collect()
+    let boom = || {
+        let mut t = tile("Elemental Infuser", 0);
+        t.syn = Some(6);
+        t
+    };
+    [BodySlot::LeftArm, BodySlot::RightArm]
+        .into_iter()
+        .filter_map(|slot| arm(slot, 6, 0, &[amp(), amp(), boom()], None))
+        .map(|mut part| {
+            // the gun is a Missile Rack set to AREA: its shell flies straight and goes off in a blast
+            if let Some(t) = part.tiles.iter_mut().find(|t| t.tile_type == "Weapon Mount") {
+                let mut rack = tile("Missile Rack", t.rarity);
+                rack.coord = t.coord;
+                rack.mode = 1;
+                *t = rack;
+            }
+            part
+        })
+        .collect()
 }
 
 /// Every item the shop sells.
