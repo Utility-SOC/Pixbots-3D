@@ -3,7 +3,6 @@
 //! Pure functions over plain data; the world owns the state and calls these once per tick. Off unless the world's `ai_smart` is set (benches and tests).
 
 use crate::projectile::{env_hit, Pillar};
-use crate::ai::CLOAK_DETECT;
 use crate::world::MechState;
 
 /// How far an enemy sees along a clear line (metres): the whole table.
@@ -53,7 +52,7 @@ pub struct Mind {
 /// Whether `me` has a clear line of sight to `o` (and `o` is not hidden by a cloak at that range).
 pub fn can_see(me: &MechState, o: &MechState, solid: &[Pillar]) -> bool {
     let d = (o.pos[0] - me.pos[0]).hypot(o.pos[2] - me.pos[2]);
-    if d > SIGHT_RANGE || (o.stealth > 0.0 && d > CLOAK_DETECT) {
+    if d > SIGHT_RANGE || (o.stealth > 0.0 && d > crate::ai::detect_range(o)) {
         return false;
     }
     let eye = |m: &MechState| [m.pos[0], m.pos[1] + 12.0 * m.s() - m.drop, m.pos[2]];
