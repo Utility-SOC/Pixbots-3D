@@ -229,7 +229,8 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.kind = 7;
             d.faces = faces;
         }
-        "Weapon Mount" | "Missile Rack" => d.kind = 8,
+        // a Lance Mount and an Orbiting Array take energy in on any face of their three hexes, like a mount
+        "Weapon Mount" | "Missile Rack" | "Lance Mount" | "Orbiting Array" => d.kind = 8,
         "Accessory Return" | "Energy Intake" => {
             d.kind = 10;
             d.faces = faces;
@@ -291,7 +292,7 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             }
         }
         _ => {
-            // Resonator at Mythic, Accumulator, Lance Mount, Orbiting Array and the armour and special tiles: their energy rules are not ported
+            // Resonator at Mythic, Accumulator and the armour and special tiles: their energy rules are not ported
             // (G falls back to its slow path for them too). They pass energy through so the rest of the grid still reads sensibly.
             d.kind = 0;
             fid = Fidelity::PassThrough;
@@ -322,6 +323,8 @@ pub struct Output {
     /// the energy came in by, which turns the shot.
     pub entry_dir: i64,
     pub lead: f64,
+    /// Every face fed: (the hex a packet came from, its direction), each once. A Lance Mount or Orbiting Array arms once enough are fed.
+    pub fed: Vec<(i64, i64, i64)>,
 }
 
 impl Output {
@@ -490,6 +493,12 @@ fn run_part_traced(part: &Part, start: Vec<Packet>, made: f64, trace: Option<&mu
     for (i, a) in anchors.iter().enumerate() {
         grid.insert(*a, i);
     }
+    // a three-hex tile's other hexes lead into the same tile (the hex sim's grid maps every occupied cell to its tile)
+    for (i, t) in part.tiles.iter().enumerate().filter(|(_, t)| crate::model::is_multi_hex(&t.tile_type)) {
+        for c in t.cells().into_iter().skip(1) {
+            grid.entry((c.q as i64, c.r as i64)).or_insert(i);
+        }
+    }
     let mut valid: HashMap<(i64, i64), bool> = HashMap::new();
     for h in &part.hexes {
         let k = (h.q as i64, h.r as i64);
@@ -522,22 +531,22 @@ fn run_part_traced(part: &Part, start: Vec<Packet>, made: f64, trace: Option<&mu
         let slot_target = t.target_slot.and_then(|s| BodySlot::from_index(s as i64));
         if descs[*i].kind == 9 {
             if let Some(target) = slot_target {
-                outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Link(target), magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude });
+                outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Link(target), magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude, fed: vec![(p.q, p.r, p.dir)] });
                 transfers.push((target, p.clone()));
             }
         } else {
-            outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Weapon, magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude });
+            outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Weapon, magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude, fed: vec![(p.q, p.r, p.dir)] });
         }
     }
     for (i, amount) in &res.outs.stores {
         let t = &part.tiles[*i];
         let mut syn = [0.0; SYN_COUNT];
         syn[0] = *amount;
-        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Store, magnitude: *amount, syn, entry_dir: 0, lead: *amount });
+        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Store, magnitude: *amount, syn, entry_dir: 0, lead: *amount, fed: Vec::new() });
     }
     for (i, p) in &res.outs.mech_merges {
         let t = &part.tiles[*i];
-        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Mobility, magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude });
+        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Mobility, magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude, fed: vec![(p.q, p.r, p.dir)] });
     }
     Run { flow, outputs, transfers }
 }
@@ -704,6 +713,11 @@ fn merge_outputs(all: Vec<Output>) -> Vec<Output> {
                 if o.lead > m.lead {
                     m.lead = o.lead;
                     m.entry_dir = o.entry_dir;
+                }
+                for f in o.fed {
+                    if !m.fed.contains(&f) {
+                        m.fed.push(f);
+                    }
                 }
             }
             None => merged.push(o),

@@ -241,7 +241,7 @@ impl Session {
     /// Where a weapon points, as a 15 degree step clockwise from straight ahead (0 to 23): its own heading if it has one, else what the entry face and aim steps
     /// make of it now (so stepping an old build's mount starts from where it already points).
     pub fn heading_of(&self, slot: BodySlot, hex: HexCoord) -> u8 {
-        let Some(t) = self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|t| t.coord == hex)) else { return 0 };
+        let Some(t) = self.editor.build.part(slot).and_then(|p| p.tile_index_at(hex).map(|i| &p.tiles[i])) else { return 0 };
         if let Some(h) = t.heading {
             return h;
         }
@@ -497,7 +497,8 @@ impl Session {
     }
 
     pub(crate) fn tile_at(&self, (slot, (q, r)): Target) -> Option<&Tile> {
-        self.editor.build.part(slot)?.tiles.iter().find(|t| t.coord == HexCoord::new(q, r))
+        let part = self.editor.build.part(slot)?;
+        part.tile_index_at(HexCoord::new(q, r)).map(|i| &part.tiles[i]) // any hex of a three-hex tile
     }
 
     /// Do one editor action. `target` is the hex the cursor (or the script line) points at.
@@ -663,7 +664,7 @@ impl Session {
             GarageAction::Upgrade => {
                 let Some(t) = target else { return self.say("point at a tile") };
                 let (slot, h) = hex(t);
-                let Some(tile) = self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|x| x.coord == h)).cloned() else { return self.say("nothing there") };
+                let Some(tile) = self.editor.build.part(slot).and_then(|p| p.tile_index_at(h).map(|i| p.tiles[i].clone())) else { return self.say("nothing there") };
                 let cost = pixbots_sim::upgrade_cost(tile.rarity, tile.level);
                 if haul.scrap < cost {
                     return self.say(format!("an upgrade costs {cost} scrap and you have {}", haul.scrap));
@@ -920,6 +921,15 @@ impl Session {
                 Some(c) if c > 1 => format!("CHARGE {c}X"),
                 _ if tile.tile_type == "Missile Rack" => "CHARGE OFF  C PACKS 2X, 4X, 8X OR 16X".to_string(),
                 _ => "CHARGE OFF  C NEEDS AN ACCUMULATOR".to_string(),
+            });
+        }
+        if let Some((fed, armed)) = pixbots_build::shots::arming(&self.editor.build, &self.flow, t.0, (tile.coord.q, tile.coord.r)) {
+            // a three-hex weapon arms once energy comes in on enough of its faces
+            let what = if tile.tile_type == "Lance Mount" { "A BEAM THROUGH EVERYTHING EVERY 10 S" } else { "THREE ORBS ROUND YOU EVERY 6 S" };
+            cfg.push(if armed {
+                format!("ARMED: {fed} FACES FED (NEEDS {})  {what}  R TURNS IT", pixbots_build::shots::ARM_FACES)
+            } else {
+                format!("NOT ARMED: {fed} OF {} FACES FED, FEED ENERGY IN ON MORE SIDES  R TURNS IT", pixbots_build::shots::ARM_FACES)
             });
         }
         if let Some(l) = tile.loadout.as_deref().filter(|_| tile.tile_type == "Drone Bay") {

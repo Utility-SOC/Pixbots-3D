@@ -648,11 +648,13 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   The Smoke Grenade had no rules: ported (`smoke.rs` in sim and build; Ctrl drops a cloud when full; inside it foes see you only within
   14 m and hits do half, blasts and vortex wringing excepted; rarity and energy set refill, radius and linger; drawn as a haze in the final
   pass). Still to do: the tiles whose energy rules are stand-ins ("RULES NOT PORTED" in the garage inspector), and enemies popping smoke.
-- **Roadmap, multi-hex tiles (corrected by the user 2026-11-27):** the Lance Mount is a line of three hexes and needs energy fed into at
-  least three of its faces overall; the Orbiting Array is a cluster of three hexes (a triangle). Needs multi-hex placement in the editor
-  (footprint, rotation, removal) and the flow rules.
-- **Roadmap, their looks:** the Lance is a giant beam weapon on the bot model where it sits; the Orbiting Array is a sphere on the component
-  it is fitted in.
+- **Three-hex tiles (done 2026-11-27):** the footprint comes from the tile type and its rotation (`model::footprint_cells`; no new save
+  field): a Lance Mount is a line of three from its anchor, an Orbiting Array its anchor and two touching neighbours. The editor places,
+  moves, turns (R, to the next way round that fits) and lifts them from any of their hexes; the flow maps all three hexes to the tile, and
+  each output lists the faces fed. They arm at three fed faces (`shots::ARM_FACES`; G asked six). The Lance fires an instant beam through
+  every enemy bot and vehicle in its line (6x the packet's shot, every 10 s); the Orbiting Array sends three orbs circling the bot for 14 s
+  that strike what they touch (every 6 s). On the model: a long beam barrel with a glowing emitter; a teal voxel sphere. The garage
+  inspector says how many faces are fed. To tune: their damage and cooldowns, and G's lingering beam residue (not ported).
 - **To fix later (the user, 2026-11-27):** the wave 35 cinematic stands everyone on top of everyone. Give each character a spot of their own
   on the stage, and pull the camera back (or frame by the group's bounds) so all of them are in shot.
 

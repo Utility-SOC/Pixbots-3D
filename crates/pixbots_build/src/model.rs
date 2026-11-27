@@ -88,6 +88,43 @@ pub struct Part {
     pub tiles: Vec<Tile>,
 }
 
+/// The hexes a tile of `tile_type` covers when anchored at `at` and turned `rotation` steps (2026-11-27, the user, from G's footprints):
+/// a **Lance Mount** is a line of three running from its anchor, an **Orbiting Array** a cluster of three (its anchor and the two neighbours
+/// at `rotation` and the step after, which touch each other). Every other tile covers its anchor alone.
+pub fn footprint_cells(tile_type: &str, rotation: u8, at: HexCoord) -> Vec<HexCoord> {
+    let d = (rotation % 6) as usize;
+    match tile_type {
+        "Lance Mount" => vec![at, at.neighbor(d), at.neighbor(d).neighbor(d)],
+        "Orbiting Array" => vec![at, at.neighbor(d), at.neighbor((d + 1) % 6)],
+        _ => vec![at],
+    }
+}
+
+/// Does a tile of this type cover more than one hex?
+pub fn is_multi_hex(tile_type: &str) -> bool {
+    matches!(tile_type, "Lance Mount" | "Orbiting Array")
+}
+
+impl Tile {
+    /// The hexes this tile covers (its anchor first).
+    pub fn cells(&self) -> Vec<HexCoord> {
+        footprint_cells(&self.tile_type, self.rotation, self.coord)
+    }
+}
+
+impl Part {
+    /// The tile covering `hex`: the one anchored there, or a multi-hex tile reaching over it.
+    pub fn tile_index_at(&self, hex: HexCoord) -> Option<usize> {
+        self.tiles.iter().position(|t| t.coord == hex).or_else(|| self.tiles.iter().position(|t| is_multi_hex(&t.tile_type) && t.cells().contains(&hex)))
+    }
+
+    /// Would a tile of `tile_type` turned `rotation` fit at `at`: every hex on the part and free (`ignore`: a tile index that may be in the way,
+    /// the one being moved or turned)?
+    pub fn fits(&self, tile_type: &str, rotation: u8, at: HexCoord, ignore: Option<usize>) -> bool {
+        footprint_cells(tile_type, rotation, at).iter().all(|h| self.hexes.contains(h) && self.tile_index_at(*h).map_or(true, |i| Some(i) == ignore))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Build {
     pub name: String,

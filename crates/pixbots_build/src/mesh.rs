@@ -1055,11 +1055,33 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                     }
                 }
             }
-            match part.tiles.iter().find(|t| t.coord == *h) {
+            // a three-hex tile's other hexes are part of it (drawn in its colour, without the anchor's details)
+            match part.tile_index_at(*h).map(|k| &part.tiles[k]) {
+                Some(t) if t.coord != *h => {
+                    cuboid_faces_ao(&mut verts, p, [inset, inset, inset], category_color(t), exposed(*c), *c, &occupied);
+                }
                 Some(t) => {
                     cuboid_faces_ao(&mut verts, p, [inset, inset, inset], category_color(t), exposed(*c), *c, &occupied);
                     module_details(&mut verts, p, *c, t, &occupied);
-                    if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") {
+                    if t.tile_type == "Lance Mount" {
+                        // a capital beam weapon (2026-11-27, the user: "the lance is a giant beam weapon"): a long heavy barrel, a cooling shroud,
+                        // and a glowing emitter at the muzzle
+                        let gun = [0.24, 0.26, 0.30];
+                        cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 2.6], [1.7, 1.7, HEX_FLAT * 4.2], gun);
+                        cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.4], [2.4, 2.4, 0.7], [0.36, 0.38, 0.44]);
+                        cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 3.0], [2.2, 2.2, 0.5], [0.36, 0.38, 0.44]);
+                        cuboid(&mut verts, [p[0], p[1] + 1.0, p[2] - HEX_FLAT * 2.2], [0.5, 0.5, HEX_FLAT * 2.6], [0.9, 0.28, 0.24]);
+                        cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 4.75], [1.3, 1.3, 0.4], [0.55, 0.95, 1.0]);
+                    } else if t.tile_type == "Orbiting Array" {
+                        // a sphere on the component (the user): a voxel ball of three crossed blocks round a core, in G's teal, with a bright band
+                        let c0 = [p[0], p[1] + HEX_FLAT * 0.9, p[2]];
+                        let teal = [0.1, 0.6, 0.8];
+                        cuboid(&mut verts, c0, [2.2, 2.2, 2.2], teal);
+                        cuboid(&mut verts, c0, [3.0, 1.5, 1.5], teal);
+                        cuboid(&mut verts, c0, [1.5, 3.0, 1.5], teal);
+                        cuboid(&mut verts, c0, [1.5, 1.5, 3.0], teal);
+                        cuboid(&mut verts, c0, [2.5, 0.35, 2.5], [0.6, 0.95, 1.0]);
+                    } else if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") {
                         cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.1], [0.9, 0.9, HEX_FLAT * 1.2], [0.55, 0.14, 0.12]);
                     }
                 }
@@ -1220,14 +1242,15 @@ pub fn weapon_muzzles(build: &Build, chassis: &Chassis) -> Vec<MountMuzzle> {
         let group = if part.slot.is_leg() { pixbots_sim::GROUP_LEGS } else { pixbots_sim::GROUP_TORSO };
         for (h, c) in &placed[i] {
             let Some(t) = part.tiles.iter().find(|t| t.coord == *h) else { continue };
-            if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") {
+            if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") || t.tile_type.contains("Lance") || t.tile_type == "Orbiting Array" {
                 let mut y = (c[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5;
                 if hand_y == Some(c[1]) {
                     y -= 0.5;
                 }
                 out.push(MountMuzzle {
                     muzzle: pixbots_sim::Muzzle {
-                        pos: [c[0] as f32 * HEX_FLAT, y, c[2] as f32 * HEX_FLAT - HEX_FLAT * 1.7], // barrel tip, 3.4 m ahead of the mount's centre
+                        // barrel tip: 3.4 m ahead of a mount's centre, at the end of a Lance's long barrel
+                        pos: [c[0] as f32 * HEX_FLAT, y, c[2] as f32 * HEX_FLAT - HEX_FLAT * if t.tile_type == "Lance Mount" { 4.9 } else { 1.7 }],
                         mount: Some((group, [c[0], c[1] - ymin, c[2]])),
                     },
                     slot: part.slot,
