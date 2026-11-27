@@ -12,7 +12,8 @@ pub const BASE_RADIUS: f32 = 60.0;
 pub const EXTRA_RADIUS: f32 = 160.0;
 /// Aim error multiplier at full strength, on top of 1.
 pub const MAX_BLUR: f32 = 6.0;
-pub const HALF_POWER: f64 = 500.0;
+// 120 (was 500): straight from a reactor a jammer barely worked; more energy still keeps making it better (2026-11-27)
+pub const HALF_POWER: f64 = 120.0;
 
 /// The field the build's jammers make.
 #[derive(Clone, Copy, Debug, PartialEq)]
