@@ -137,10 +137,10 @@ void main(){
             add += vec3(0.7, 0.55, 1.0) * exp(-sq((r - core * 1.5) / (R * 0.03))) * 0.35 * L.w;
         } else if (k == 1) {
             // a jammer: the air inside wobbles and crawls, a shimmering wall at its edge, a little violet static
-            float edge = exp(-sq((r / R - 0.93) / 0.05));
-            vec2 wob = vec2(sin(d.y * 70.0 + uTime * 9.0 + sin(d.x * 23.0 + uTime * 3.0) * 2.0), cos(d.x * 64.0 - uTime * 7.0)) * 0.0035;
-            uv += (wob * smoothstep(0.0, 0.2, t) + dir * edge * 0.006 * sin(uTime * 11.0 + r * 140.0)) / asp * L.w;
-            add += vec3(0.35, 0.15, 0.5) * (edge * 0.35 + 0.05 * hash(floor(vUV / uTexel / 3.0) + floor(uTime * 20.0))) * L.w;
+            float edge = exp(-sq((r / R - 0.95) / 0.025));
+            vec2 wob = vec2(sin(d.y * 70.0 + uTime * 9.0 + sin(d.x * 23.0 + uTime * 3.0) * 2.0), cos(d.x * 64.0 - uTime * 7.0)) * 0.002;
+            uv += (wob * smoothstep(0.0, 0.2, t) + dir * edge * 0.003 * sin(uTime * 11.0 + r * 140.0)) / asp * L.w;
+            add += vec3(0.35, 0.15, 0.5) * (edge * 0.12 + 0.025 * hash(floor(vUV / uTexel / 3.0) + floor(uTime * 20.0))) * L.w;
         } else {
             // a cloak: a heat-haze shroud round the bot, rippling, with a cold glint at its rim
             float edge = exp(-sq((r / R - 0.85) / 0.08));
