@@ -129,6 +129,28 @@ pub struct ShotPreview {
     pub rack: bool,
     pub mode: u8,
     pub seek: bool,
+    /// A three-hex weapon: `pixbots_sim::weapons::SPECIAL_LANCE` or `SPECIAL_ORBIT` (0 for a mount or rack).
+    pub special: u8,
+    /// Faces fed out of `ARM_FACES` (three-hex weapons only).
+    pub fed: usize,
+}
+
+/// A Lance Mount or Orbiting Array arms once energy comes in on at least this many of its faces (2026-11-27, the user: "at least three
+/// facets overall"; G asked for six). Its damage is the packet's shot times `LANCE_DAMAGE` or `ORB_DAMAGE` (per orb strike), on a cooldown.
+pub const ARM_FACES: usize = 3;
+pub const LANCE_DAMAGE: f64 = 6.0;
+pub const LANCE_COOLDOWN: f64 = 10.0;
+pub const ORB_DAMAGE: f64 = 0.8;
+pub const ORB_COOLDOWN: f64 = 6.0;
+
+/// A three-hex weapon's state for the inspector: (faces fed, armed).
+pub fn arming(build: &Build, flow: &BuildFlow, slot: BodySlot, coord: (i32, i32)) -> Option<(usize, bool)> {
+    let tile = build.part(slot)?.tiles.iter().find(|t| (t.coord.q, t.coord.r) == coord)?;
+    if !crate::model::is_multi_hex(&tile.tile_type) {
+        return None;
+    }
+    let fed = flow.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == slot && o.coord == coord).map_or(0, |o| o.fed.len());
+    Some((fed, fed >= ARM_FACES))
 }
 
 impl ShotPreview {
@@ -256,8 +278,14 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     }
     let part = build.part(o.part)?;
     let tile = part.tiles.iter().find(|t| (t.coord.q, t.coord.r) == o.coord)?;
-    if !matches!(tile.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
-        return None;
+    let special = match tile.tile_type.as_str() {
+        "Weapon Mount" | "Missile Rack" => 0,
+        "Lance Mount" => pixbots_sim::weapons::SPECIAL_LANCE,
+        "Orbiting Array" => pixbots_sim::weapons::SPECIAL_ORBIT,
+        _ => return None,
+    };
+    if special != 0 && o.fed.len() < ARM_FACES {
+        return None; // not armed: too few faces fed
     }
     let elem = o.dominant().unwrap_or(flow::SYN_KINETIC);
     let raw_single = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * shot_tuning().damage_per_energy).min(shot_tuning().max_shot_damage);
@@ -267,7 +295,12 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     let rack = tile.tile_type == "Missile Rack";
     // a rack packs exactly N times the damage into a volley N times as slow; a mount's banked blast gets a little extra
     let bonus = if rack { 1.0 } else { shot_tuning().banked_bonus };
-    let (damage, interval) = if charge > 1 { (soft((raw_single * charge as f64 * bonus).min(shot_tuning().max_shot_damage)), mount_interval(single) * charge as f64) } else { (single, mount_interval(single)) };
+    let (damage, interval) = match special {
+        pixbots_sim::weapons::SPECIAL_LANCE => (soft(raw_single * LANCE_DAMAGE), LANCE_COOLDOWN),
+        pixbots_sim::weapons::SPECIAL_ORBIT => (soft(raw_single * ORB_DAMAGE), ORB_COOLDOWN),
+        _ if charge > 1 => (soft((raw_single * charge as f64 * bonus).min(shot_tuning().max_shot_damage)), mount_interval(single) * charge as f64),
+        _ => (single, mount_interval(single)),
+    };
     let mut kind = if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) };
     // an AREA rack throws a shell that goes off in a blast whatever it is made of; a SEEKING one keeps its own kind and steers
     if rack && tile.mode == 1 && kind == WeaponKind::Kinetic {
@@ -275,7 +308,7 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     }
     let angle = tile_angle(tile, entry_angle(o.part, o.entry_dir));
     Some((
-        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, angle, charge, groups: tile.groups.max(1), rack, mode: tile.mode, seek: rack && tile.mode == 0 },
+        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, angle, charge, groups: tile.groups.max(1), rack, mode: tile.mode, seek: rack && tile.mode == 0, special, fed: o.fed.len() },
         angle,
     ))
 }
@@ -297,7 +330,7 @@ pub fn mount_specs_with_slots(build: &Build, chassis: &Chassis, flow: &BuildFlow
     for mm in weapon_muzzles(build, chassis) {
         let Some(o) = flow.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == mm.slot && o.coord == mm.coord) else { continue };
         let Some((p, angle)) = preview_for(build, o) else { continue };
-        out.push((MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups, seek: p.seek }, mm.slot));
+        out.push((MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups, seek: p.seek, special: p.special }, mm.slot));
     }
     out
 }

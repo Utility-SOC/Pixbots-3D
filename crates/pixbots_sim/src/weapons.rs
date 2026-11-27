@@ -195,6 +195,43 @@ pub struct MountSpec {
     pub groups: u8,
     /// A seeking missile: the shot steers onto the nearest enemy within `tune().seek_range`.
     pub seek: bool,
+    /// A three-hex weapon (G's capital tiles): 0 an ordinary mount, `SPECIAL_LANCE` a Lance Mount's beam, `SPECIAL_ORBIT` an Orbiting Array's orbs.
+    pub special: u8,
+}
+
+pub const SPECIAL_LANCE: u8 = 1;
+pub const SPECIAL_ORBIT: u8 = 2;
+/// The Lance's beam: how far it reaches (metres) and how long it is drawn (seconds).
+pub const LANCE_RANGE: f32 = 520.0;
+pub const LANCE_FX: f32 = 0.7;
+/// The Orbiting Array's orbs: three at a time, circling for `ORB_LIFE` seconds at `ORB_RADIUS` (metres at full bot scale) and `ORB_SPEED`
+/// radians a second; each hurts what it touches (within `ORB_REACH`) at most every `ORB_HIT_CD` seconds.
+pub const ORBS: usize = 3;
+pub const ORB_LIFE: f32 = 14.0;
+pub const ORB_RADIUS: f32 = 22.0;
+pub const ORB_SPEED: f32 = 2.4;
+pub const ORB_REACH: f32 = 6.0;
+pub const ORB_HIT_CD: f32 = 0.5;
+
+/// A Lance beam just fired (cosmetic): from, to and the seconds it has left on screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LanceFx {
+    pub from: [f32; 3],
+    pub to: [f32; 3],
+    pub ttl: f32,
+}
+
+/// One orb circling its bot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Orb {
+    pub owner: u8,
+    pub phase: f32,
+    pub age: f32,
+    pub dmg: f32,
+    pub elem: u8,
+    pub cd: f32,
+    /// Where it is now (set each tick).
+    pub pos: [f32; 3],
 }
 
 /// Lightning: it arcs on through a struck bot up to this many times, to a cube within this reach (bot-local units), each jump at this share of the last one's damage.

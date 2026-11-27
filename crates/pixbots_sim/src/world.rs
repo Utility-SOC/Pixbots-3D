@@ -441,6 +441,9 @@ pub struct Snapshot {
     pub jammers: Vec<(u16, f32)>,
     /// Smoke clouds on the table.
     pub clouds: Vec<crate::smoke::SmokeCloud>,
+    /// Lance beams on screen, and the orbs of Orbiting Arrays.
+    pub lances: Vec<crate::weapons::LanceFx>,
+    pub orbs: Vec<crate::weapons::Orb>,
 }
 
 /// A drop lying on the table.
@@ -683,6 +686,9 @@ pub struct World {
     smoke_charge: f32,
     smoke_prev: bool,
     clouds: Vec<crate::smoke::SmokeCloud>,
+    /// Lance beams on screen (cosmetic) and Orbiting Array orbs circling their bots.
+    lance_fx: Vec<crate::weapons::LanceFx>,
+    orbs: Vec<crate::weapons::Orb>,
     /// Damage being dealt now is a blast or a vortex's wringing, which smoke does not soften.
     soak_unsmoked: bool,
     /// How fast the cloak refills (1 the standard) and how close a foe must come to see through it (metres): set from the power reaching it.
@@ -798,7 +804,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), soak_unsmoked: false, cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), orbs: Vec::new(), soak_unsmoked: false, cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -3274,6 +3280,9 @@ impl World {
         self.step_drones();
         self.step_vehicles();
         self.step_mortars();
+        if !self.orbs.is_empty() || !self.lance_fx.is_empty() {
+            self.step_specials();
+        }
         let mut k = 0;
         while k < self.shots.len() {
             let mut sh = self.shots[k];
@@ -3581,6 +3590,17 @@ impl World {
             };
             self.flashes.push(pos);
             self.fired.push(Fired { pos, owner: i as u8, elem: mount.elem, kind: mount.kind as u8 });
+            match mount.special {
+                crate::weapons::SPECIAL_LANCE => {
+                    self.fire_lance(i, pos, d, dmg, mount.elem);
+                    continue;
+                }
+                crate::weapons::SPECIAL_ORBIT => {
+                    self.launch_orbs(i, dmg, mount.elem);
+                    continue;
+                }
+                _ => {}
+            }
             if mount.pattern == FirePattern::Mortar {
                 // a lobbed shell: it comes down on the ground where the aim ray meets it, after a flight time that grows with the range
                 let mut t = target;
@@ -3630,6 +3650,104 @@ impl World {
                 }
                 self.shots.push(Shot { pos, vel: [dd[0] / len * speed, dd[1] / len * speed, dd[2] / len * speed], ttl, owner: i as u8, kind, dmg: dmg * share, elem: mount.elem, mix: mount.mix, pierce, seek: mount.seek && mount.pattern != FirePattern::Radial, straight: mount.pattern == FirePattern::Radial });
             }
+        }
+    }
+
+    /// A Lance Mount's beam (G's `LanceBeam`): one instant line from the barrel along the aim, through everything, that hurts every enemy bot it
+    /// crosses (the cubes where it passes) and every enemy vehicle it touches.
+    fn fire_lance(&mut self, owner: usize, from: [f32; 3], dir: [f32; 3], dmg: f32, elem: u8) {
+        let len = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt().max(1e-3);
+        let u = [dir[0] / len, dir[1] / len, dir[2] / len];
+        let r = crate::weapons::LANCE_RANGE;
+        let to = [from[0] + u[0] * r, from[1] + u[1] * r, from[2] + u[2] * r];
+        let team = self.team_of(owner);
+        for j in 0..self.mechs.len() {
+            let m = self.mechs[j];
+            if m.dead || m.team == team || self.bodies[j].is_none() {
+                continue;
+            }
+            if let Some((_, t)) = self.sweep_bot(j, from, to) {
+                let at = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t];
+                self.contact_damage(owner, j, at, dmg, elem);
+            }
+        }
+        for vi in 0..self.vehicles.len() {
+            let v = self.vehicles[vi];
+            if !v.active() || v.team == team {
+                continue;
+            }
+            // the nearest point of the beam to the vehicle
+            let w = [v.pos[0] - from[0], v.pos[1] - from[1], v.pos[2] - from[2]];
+            let t = (w[0] * u[0] + w[1] * u[1] + w[2] * u[2]).clamp(0.0, r);
+            let near = [from[0] + u[0] * t, from[1] + u[1] * t, from[2] + u[2] * t];
+            if ((near[0] - v.pos[0]).powi(2) + (near[1] - v.pos[1]).powi(2) + (near[2] - v.pos[2]).powi(2)).sqrt() <= v.kind.stats().radius + 2.0 {
+                self.vehicle_struck(vi, dmg, near);
+            }
+        }
+        self.lance_fx.push(crate::weapons::LanceFx { from, to, ttl: crate::weapons::LANCE_FX });
+    }
+
+    /// An Orbiting Array's volley (G's `OrbitingProjectile`): three orbs spaced round the bot that circle it and hurt what they touch.
+    fn launch_orbs(&mut self, owner: usize, dmg: f32, elem: u8) {
+        let p = self.mechs[owner].pos;
+        for k in 0..crate::weapons::ORBS {
+            let phase = k as f32 * std::f32::consts::TAU / crate::weapons::ORBS as f32;
+            self.orbs.push(crate::weapons::Orb { owner: owner as u8, phase, age: 0.0, dmg, elem, cd: 0.0, pos: p });
+        }
+    }
+
+    /// Orbs circle and strike; Lance beams fade.
+    fn step_specials(&mut self) {
+        for f in &mut self.lance_fx {
+            f.ttl -= DT;
+        }
+        self.lance_fx.retain(|f| f.ttl > 0.0);
+        let mut k = 0;
+        while k < self.orbs.len() {
+            let mut o = self.orbs[k];
+            let Some(m) = self.mechs.get(o.owner as usize).copied() else {
+                self.orbs.swap_remove(k);
+                continue;
+            };
+            o.age += DT;
+            if m.dead || o.age >= crate::weapons::ORB_LIFE {
+                self.orbs.swap_remove(k);
+                continue;
+            }
+            let a = o.phase + o.age * crate::weapons::ORB_SPEED;
+            let rad = crate::weapons::ORB_RADIUS * m.s();
+            o.pos = [m.pos[0] + a.cos() * rad, m.pos[1] + 8.0 * m.s() - m.drop, m.pos[2] + a.sin() * rad];
+            o.cd -= DT;
+            if o.cd <= 0.0 {
+                let reach = crate::weapons::ORB_REACH * m.s();
+                let team = m.team;
+                let mut struck = false;
+                for j in 0..self.mechs.len() {
+                    let e = self.mechs[j];
+                    if e.dead || e.team == team || self.bodies[j].is_none() {
+                        continue;
+                    }
+                    if (e.pos[0] - o.pos[0]).hypot(e.pos[2] - o.pos[2]) <= reach + e.radius() && (e.pos[1] + 8.0 * e.s() - o.pos[1]).abs() < 14.0 * e.s() {
+                        // it strikes the side facing it: a point just inside the bot, between its middle and the orb
+                        let c = [e.pos[0], e.pos[1] + 8.0 * e.s() - e.drop, e.pos[2]];
+                        let at = [c[0] + (o.pos[0] - c[0]) * 0.3, c[1] + (o.pos[1] - c[1]) * 0.3, c[2] + (o.pos[2] - c[2]) * 0.3];
+                        self.contact_damage(o.owner as usize, j, at, o.dmg, o.elem);
+                        struck = true;
+                    }
+                }
+                for vi in 0..self.vehicles.len() {
+                    let v = self.vehicles[vi];
+                    if v.active() && v.team != team && ((v.pos[0] - o.pos[0]).powi(2) + (v.pos[1] - o.pos[1]).powi(2) + (v.pos[2] - o.pos[2]).powi(2)).sqrt() <= reach + v.kind.stats().radius {
+                        self.vehicle_struck(vi, o.dmg, o.pos);
+                        struck = true;
+                    }
+                }
+                if struck {
+                    o.cd = crate::weapons::ORB_HIT_CD;
+                }
+            }
+            self.orbs[k] = o;
+            k += 1;
         }
     }
 
@@ -4518,7 +4636,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.match_mode && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), in_match: self.match_mode && self.match_result.is_none(), match_won: self.match_result, jammed: (self.jam_on_player() * 100.0) as u8, heat: { let mut a = [0u8; 8]; for (k, l) in self.heat_level.iter().take(8).enumerate() { a[k] = (l * 100.0).min(255.0) as u8; } a }, venting: self.heat_vent.iter().enumerate().fold(0u8, |m, (i, v)| if *v > 0 && i < 8 { m | (1 << i) } else { m }), boss_tell: self.bosses.iter().find_map(|(_, st)| st.tell()).map(|(m, p)| (m as u8, (p * 100.0) as u8)), boss_alive: self.mechs.iter().any(|m| m.team == 1 && !m.dead && self.director.templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), smoke: self.smoke.map(|_| (self.smoke_charge * 1000.0) as u16), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), dealt: self.dealt.clone(), taken: self.taken.clone(), vehicles: self.vehicles.clone(), powers: self.powers.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone(), jammers: self.jammers_now(), clouds: self.clouds.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.match_mode && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), in_match: self.match_mode && self.match_result.is_none(), match_won: self.match_result, jammed: (self.jam_on_player() * 100.0) as u8, heat: { let mut a = [0u8; 8]; for (k, l) in self.heat_level.iter().take(8).enumerate() { a[k] = (l * 100.0).min(255.0) as u8; } a }, venting: self.heat_vent.iter().enumerate().fold(0u8, |m, (i, v)| if *v > 0 && i < 8 { m | (1 << i) } else { m }), boss_tell: self.bosses.iter().find_map(|(_, st)| st.tell()).map(|(m, p)| (m as u8, (p * 100.0) as u8)), boss_alive: self.mechs.iter().any(|m| m.team == 1 && !m.dead && self.director.templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), smoke: self.smoke.map(|_| (self.smoke_charge * 1000.0) as u16), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), dealt: self.dealt.clone(), taken: self.taken.clone(), vehicles: self.vehicles.clone(), powers: self.powers.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone(), jammers: self.jammers_now(), clouds: self.clouds.clone(), lances: self.lance_fx.clone(), orbs: self.orbs.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -6135,7 +6253,7 @@ mod tests {
     }
 
     fn gun(damage: f32) -> MountSpec {
-        MountSpec { muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None }, damage, kind: WeaponKind::Kinetic, elem: 7, angle: 0.0, interval: 0.5, mix: [0; crate::projectile::SYNERGIES], pattern: FirePattern::Normal, groups: 1, seek: false }
+        MountSpec { muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None }, damage, kind: WeaponKind::Kinetic, elem: 7, angle: 0.0, interval: 0.5, mix: [0; crate::projectile::SYNERGIES], pattern: FirePattern::Normal, groups: 1, seek: false, special: 0 }
     }
 
     /// The first enemy's hit points in a fresh wave 1 with the player carrying `damage` shots.
@@ -6265,7 +6383,7 @@ mod tests {
     #[test]
     fn an_autopilot_fights_a_wave_with_no_commands() {
         let mut w = game_world();
-        w.set_mounts(0, vec![MountSpec { muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None }, damage: 400.0, kind: WeaponKind::Kinetic, elem: 7, angle: 0.0, interval: 0.2, mix: [0; crate::projectile::SYNERGIES], pattern: FirePattern::Normal, groups: 1, seek: false }]);
+        w.set_mounts(0, vec![MountSpec { muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None }, damage: 400.0, kind: WeaponKind::Kinetic, elem: 7, angle: 0.0, interval: 0.2, mix: [0; crate::projectile::SYNERGIES], pattern: FirePattern::Normal, groups: 1, seek: false, special: 0 }]);
         w.set_autopilot(Some(AiParams::default()));
         w.set_fixed_enemies(Some(1));
         let mut seq = 0;
@@ -7199,7 +7317,7 @@ mod tests {
     }
 
     fn mount(damage: f32, kind: WeaponKind, elem: u8, angle: f32) -> MountSpec {
-        MountSpec { muzzle: [0.0f32, 10.0, -4.0].into(), damage, kind, elem, angle, interval: 0.14, mix: [0; crate::projectile::SYNERGIES], pattern: crate::weapons::FirePattern::Normal, groups: 1, seek: false }
+        MountSpec { muzzle: [0.0f32, 10.0, -4.0].into(), damage, kind, elem, angle, interval: 0.14, mix: [0; crate::projectile::SYNERGIES], pattern: crate::weapons::FirePattern::Normal, groups: 1, seek: false, special: 0 }
     }
 
     fn fire_cmd(seq: u32, held: bool) -> PlayerCommand {
@@ -7312,6 +7430,28 @@ mod tests {
         for s in 1..=ticks {
             w.tick(&[fire_cmd(s, s < 4)]);
         }
+    }
+
+    #[test]
+    fn a_lance_beam_runs_through_every_bot_in_its_line_and_orbs_circle_and_strike() {
+        // two bots one behind the other: the beam hurts both, where a plain shot stops at the first
+        let (mut w, ids) = flight_world((7, 255), 0.0, &[[0.0, 0.0, -100.0], [0.0, 0.0, -170.0]]);
+        let mut m = mount(400.0, WeaponKind::Kinetic, 7, 0.0);
+        m.special = crate::weapons::SPECIAL_LANCE;
+        m.interval = 10.0;
+        w.set_mounts(0, vec![m]);
+        volley(&mut w, 6);
+        assert!(w.body(ids[0]).unwrap().integrity() < 1.0 && w.body(ids[1]).unwrap().integrity() < 1.0, "both bots in the line are hurt");
+        assert!(!w.snapshot().lances.is_empty(), "the beam is drawn");
+        // orbs: an enemy standing on their circle (ORB_RADIUS out at this world's full bot scale) is struck as they come round
+        let (mut w, ids) = flight_world((7, 255), 0.0, &[[crate::weapons::ORB_RADIUS, 0.0, 0.0]]);
+        let mut m = mount(100.0, WeaponKind::Kinetic, 7, 0.0);
+        m.special = crate::weapons::SPECIAL_ORBIT;
+        m.interval = 6.0;
+        w.set_mounts(0, vec![m]);
+        volley(&mut w, 120);
+        assert_eq!(w.snapshot().orbs.len(), crate::weapons::ORBS, "three orbs circle");
+        assert!(w.body(ids[0]).unwrap().integrity() < 1.0, "the bot beside it was struck");
     }
 
     #[test]

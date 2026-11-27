@@ -2016,6 +2016,28 @@ impl Renderer {
                 self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 40.0, d.pos[2])) * Mat4::from_scale(Vec3::new(0.9, 70.0, 0.9)), c.map(|v| v * 0.7), 3);
             }
             // (smoke clouds are drawn as a haze in the final pass: `post.rs`, LensKind::Smoke)
+            // Lance beams: a white-hot core in a cyan sheath, thinning as they fade
+            for l in &snap.lances {
+                let (a, b) = (Vec3::from(l.from), Vec3::from(l.to));
+                let d = b - a;
+                let len = d.length();
+                if len < 1.0 {
+                    continue;
+                }
+                let k = (l.ttl / pixbots_sim::weapons::LANCE_FX).clamp(0.0, 1.0);
+                let turn = Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::Z, d / len));
+                let mid = Mat4::from_translation(a + d * 0.5) * turn;
+                self.draw_box(gl, mid * Mat4::from_scale(Vec3::new(3.2 * k, 3.2 * k, len)), [0.3 * k, 0.8 * k, 1.0 * k], 3);
+                self.draw_box(gl, mid * Mat4::from_scale(Vec3::new(1.2 * k + 0.2, 1.2 * k + 0.2, len)), [1.0, 1.0, 1.0], 3);
+            }
+            // Orbiting Array orbs: glowing balls in their element's colour, turning as they circle
+            for o in &snap.orbs {
+                let c = crate::garage::element_rgb(Some(o.elem));
+                let at = Vec3::from(o.pos);
+                let spin = Mat4::from_rotation_y(time * 4.0 + o.phase) * Mat4::from_rotation_x(time * 3.0);
+                self.draw_box(gl, Mat4::from_translation(at) * spin * Mat4::from_scale(Vec3::splat(2.4)), c, 3);
+                self.draw_box(gl, Mat4::from_translation(at) * Mat4::from_rotation_y(-time * 2.0) * Mat4::from_scale(Vec3::new(3.6, 0.5, 3.6)), [c[0] * 0.7, c[1] * 0.7, c[2] * 0.7], 3);
+            }
             // Standing vortices: a dark core, and motes spiralling in and round.
             for f in &snap.fields {
                 if !near(f.pos) {
