@@ -44,6 +44,10 @@ pub enum Step {
     Photo(String, f32),
     /// Count sample loot of these rarities into the wave being fought (to show the crate reveal when it is cleared).
     Loot(Vec<u8>),
+    /// The HUD off or on (clean screenshots).
+    Hud(bool),
+    /// The AI flies the player's bot (footage that has a fight in it), or hands it back.
+    Autopilot(bool),
     Quit,
 }
 
@@ -88,6 +92,8 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
             "shot" => Step::Shot(label(1)),
             "burst" => Step::Burst { n: (num(1)? as u32).max(1), every: num(2)?, label: label(3) },
             "quit" => Step::Quit,
+            "autopilot" => Step::Autopilot(!matches!(w.get(1).map(|s| s.to_ascii_lowercase()).as_deref(), Some("off"))),
+            "hud" => Step::Hud(!matches!(w.get(1).map(|s| s.to_ascii_lowercase()).as_deref(), Some("off"))),
             "loot" => Step::Loot(w[1..].iter().filter_map(|x| x.parse::<u8>().ok()).map(|r| r.min(4)).collect()),
             "photo" => {
                 let what = w.get(1).map(|s| s.to_ascii_lowercase()).unwrap_or_default();
@@ -178,8 +184,18 @@ impl crate::App {
                     self.world.debug_kill_enemies();
                     true
                 }
+                Step::Autopilot(on) => {
+                    self.autopilot = *on;
+                    // a brawler that closes in and keeps firing: the camera follows its aim, so the enemies are in the picture
+                    self.world.set_autopilot(on.then_some(pixbots_sim::AiParams { preferred_range: 45.0, strafe: 0.6, aim_noise: 0.02, burst_on: 1000, burst_off: 0, ..Default::default() }));
+                    true
+                }
+                Step::Hud(on) => {
+                    self.hud_on = *on;
+                    true
+                }
                 Step::Loot(rs) => {
-                    const NAMES: [&str; 5] = ["Common Conduit", "Uncommon Splitter", "Rare Prism", "Legendary Amplifier", "Mythic Microcore"];
+                    const NAMES: [&str; 5] = ["Common Directional Conduit", "Uncommon Splitter", "Rare Reflector", "Legendary Amplifier", "Mythic Microcore"];
                     for r in rs {
                         self.juice.note_item(NAMES[*r as usize], *r);
                     }
