@@ -77,9 +77,9 @@ impl VehicleKind {
 
     pub fn stats(self) -> VehicleStats {
         match self {
-            VehicleKind::Tank => VehicleStats { hp: 1.3, speed: 12.0, turn: 0.7, turret: 1.3, altitude: 5.0, radius: 11.0, interval: 3.2, burst: 1, gap: 0.0, damage: 1.6, shot_speed: 150.0, range: 320.0, standoff: 120.0 },
-            VehicleKind::Helicopter => VehicleStats { hp: 0.6, speed: 30.0, turn: 1.6, turret: 1.6, altitude: 46.0, radius: 9.0, interval: 4.2, burst: 4, gap: 0.2, damage: 0.45, shot_speed: 170.0, range: 270.0, standoff: 150.0 },
-            VehicleKind::Bomber => VehicleStats { hp: 0.35, speed: 140.0, turn: 0.0, turret: 0.0, altitude: 64.0, radius: 10.0, interval: 0.13, burst: 1, gap: 0.0, damage: 0.7, shot_speed: 0.0, range: 75.0, standoff: 0.0 },
+            VehicleKind::Tank => VehicleStats { hp: 1.3, speed: 12.0, turn: 0.7, turret: 1.3, altitude: 5.0, radius: 11.0, interval: 3.2, burst: 1, gap: 0.0, damage: 0.8, shot_speed: 150.0, range: 320.0, standoff: 120.0 },
+            VehicleKind::Helicopter => VehicleStats { hp: 0.6, speed: 30.0, turn: 1.6, turret: 1.6, altitude: 46.0, radius: 9.0, interval: 4.2, burst: 4, gap: 0.2, damage: 0.22, shot_speed: 170.0, range: 270.0, standoff: 150.0 },
+            VehicleKind::Bomber => VehicleStats { hp: 0.35, speed: 140.0, turn: 0.0, turret: 0.0, altitude: 64.0, radius: 10.0, interval: 0.13, burst: 1, gap: 0.0, damage: 0.45, shot_speed: 0.0, range: 75.0, standoff: 0.0 },
         }
     }
 }
