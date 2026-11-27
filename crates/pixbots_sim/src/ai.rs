@@ -51,11 +51,17 @@ pub const CLOAK_DETECT: f32 = 30.0;
 
 /// How close a foe must come to notice a cloaked bot: its own (a well-powered cloak hides closer in), else the standard.
 pub fn detect_range(m: &MechState) -> f32 {
-    if m.detect > 0.0 {
-        m.detect
-    } else {
-        CLOAK_DETECT
+    let cloak = if m.detect > 0.0 { m.detect } else { CLOAK_DETECT };
+    match (m.stealth > 0.0, m.smoked) {
+        (true, true) => cloak.min(crate::smoke::SMOKE_DETECT),
+        (false, true) => crate::smoke::SMOKE_DETECT,
+        _ => cloak,
     }
+}
+
+/// Hidden from foes further than `detect_range`: cloaked, or inside smoke.
+pub fn hidden(m: &MechState) -> bool {
+    m.stealth > 0.0 || m.smoked
 }
 
 /// Index of the nearest living bot on another team, if any. A cloaked bot (`stealth` > 0) is ignored beyond `CLOAK_DETECT`.
@@ -67,7 +73,7 @@ pub fn nearest_enemy(mechs: &[MechState], me: usize) -> Option<usize> {
             continue;
         }
         let d2 = (o.pos[0] - m.pos[0]).powi(2) + (o.pos[2] - m.pos[2]).powi(2);
-        if o.stealth > 0.0 && d2 > detect_range(&o).powi(2) {
+        if hidden(&o) && d2 > detect_range(&o).powi(2) {
             continue;
         }
         if best.map_or(true, |b| d2 < b.0) {

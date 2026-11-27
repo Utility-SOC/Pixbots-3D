@@ -28,6 +28,7 @@ pub mod terrain;
 pub mod recipes;
 pub mod rng;
 pub mod status;
+pub mod smoke;
 pub mod transport;
 pub mod vehicle;
 pub mod powerup;

@@ -642,9 +642,12 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 - **Found parts and selling (done 2026-11-27):** a found component stays yours once fitted (it was used up on fitting, so swapping away and
   back lost it: the user lost a Rare Farsight torso that way). Found parts sell from the parts browser (30/60/120/240/480 money by rarity,
   more if kitted); a worn part cannot be sold; the sale autosaves the run. To do: sell bought shop parts back (half price?).
-- **Roadmap, tile parity with Pixbots-G (the user, 2026-11-27: "every tile that is in -g should be in 3d"):** audit G's tile list against
-  `loot::TILE_TYPES` and the flow rules; port the missing ones (Jammer Module is not in the tile list at all, so it never drops and the
-  debug menu cannot give it) and the stand-ins marked "rules not ported".
+- **Tile parity with Pixbots-G (the user, 2026-11-27: "every tile that is in -g should be in 3d"):** done for the tile list. G's tiles
+  (scripts/tiles) against `loot::TILE_TYPES`: Cloak Generator, Heal Beacon, Elemental Infuser, Jammer Module and Status Resist had rules but
+  were missing from the list (so they never dropped and the debug menu could not give them): added. G's Reverse Accumulator is the Chopper.
+  The Smoke Grenade had no rules: ported (`smoke.rs` in sim and build; Ctrl drops a cloud when full; inside it foes see you only within
+  14 m and hits do half, blasts and vortex wringing excepted; rarity and energy set refill, radius and linger; drawn as a haze in the final
+  pass). Still to do: the tiles whose energy rules are stand-ins ("RULES NOT PORTED" in the garage inspector), and enemies popping smoke.
 - **Roadmap, multi-hex tiles (corrected by the user 2026-11-27):** the Lance Mount is a line of three hexes and needs energy fed into at
   least three of its faces overall; the Orbiting Array is a cluster of three hexes (a triangle). Needs multi-hex placement in the editor
   (footprint, rotation, removal) and the flow rules.
