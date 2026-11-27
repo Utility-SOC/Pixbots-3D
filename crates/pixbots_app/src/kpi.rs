@@ -89,30 +89,89 @@ pub fn power_scaling(d: Difficulty) -> Option<pixbots_sim::PowerScaling> {
 }
 
 /// Fly `build` through `waves` waves with the AI at the controls. A wave that has not ended in `limit_s` seconds counts as timed out and the bench goes on.
-pub fn run(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, power: bool, heat: bool) -> Vec<WaveKpi> {
-    run_with(build, roster, waves, difficulty, limit_s, power, heat, None)
+pub fn run(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, power: bool, heat: bool) -> Vec<WaveKpi> {
+    run_with(seed, build, roster, waves, difficulty, limit_s, power, heat, None)
+}
+
+/// One run of the learning test: damage is the body lost plus the shield lost (each 0..1, so 0..2), seconds the time spent fighting.
+#[derive(Clone, Debug, Default)]
+pub struct LearnRun {
+    pub wave1: f32,
+    pub mean: f32,
+    pub seconds: f32,
+    pub waves: usize,
+    pub lessons: Vec<String>,
+}
+
+fn damage(k: &WaveKpi) -> f32 {
+    (1.0 - k.min_integrity) + (1.0 - k.min_shield)
+}
+
+fn learn_run(ws: &[WaveKpi], lessons: Vec<String>) -> LearnRun {
+    LearnRun {
+        wave1: ws.first().map_or(0.0, damage),
+        mean: ws.iter().map(damage).sum::<f32>() / ws.len().max(1) as f32,
+        seconds: ws.iter().map(|k| k.seconds).sum(),
+        waves: ws.len(),
+        lessons,
+    }
 }
 
 /// The learning acceptance test (`docs/EXEC_PLAN.md` L5): the same autopilot plays `runs` runs of `waves` waves against one director that learns
-/// from every wave and hands its lessons to every wave, wave 1 of each new run too. Per run: the damage taken on wave 1 (1 - the lowest
-/// integrity), the mean over the run, and the lessons wave 1 used.
-pub fn run_learning(build: &pixbots_build::Build, roster: &crate::enemies::Roster, runs: u32, waves: u32, difficulty: Difficulty) -> Vec<(f32, f32, Vec<String>)> {
+/// from every wave and hands its lessons to every wave, wave 1 of each new run too. Run n is played on seed n, and so is a control run of
+/// that seed with no learning, so each learned run is read against its own control. Returns (control, learned) pairs.
+pub fn run_learning(build: &pixbots_build::Build, roster: &crate::enemies::Roster, runs: u32, waves: u32, difficulty: Difficulty) -> Vec<(LearnRun, LearnRun)> {
     let mut director = pixbots_director::Director::default();
     let mut out = Vec::new();
-    for _ in 0..runs {
+    for n in 0..runs as u64 {
+        let seed = 7 + n;
+        let control = learn_run(&run_with(seed, build, roster, waves, difficulty, 120.0, false, false, None), Vec::new());
         let mut first: Vec<String> = Vec::new();
-        let ws = run_with(build, roster, waves, difficulty, 120.0, false, false, Some((&mut director, &mut first)));
-        let w1 = ws.first().map_or(0.0, |k| 1.0 - k.min_integrity);
-        let mean = ws.iter().map(|k| 1.0 - k.min_integrity).sum::<f32>() / ws.len().max(1) as f32;
-        out.push((w1, mean, first));
+        let ws = run_with(seed, build, roster, waves, difficulty, 120.0, false, false, Some((&mut director, &mut first)));
+        out.push((control, learn_run(&ws, first)));
     }
     out
 }
 
+/// The mean of several runs (waves survived and seconds averaged too).
+pub fn mean_run(rs: &[LearnRun]) -> (f32, f32, f32) {
+    let n = rs.len().max(1) as f32;
+    (rs.iter().map(|r| r.waves as f32).sum::<f32>() / n, rs.iter().map(|r| r.mean).sum::<f32>() / n, rs.iter().map(|r| r.seconds).sum::<f32>() / n)
+}
+
+/// Each counter on its own (`--kpi-counters`): every enemy of every wave gets just that tweak, the same autopilot plays, and each run can be
+/// read against the first (no counter). Which counters actually trouble this player, before trusting the director to pick them.
+pub fn run_counters(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, seeds: u32) -> Vec<(&'static str, Vec<LearnRun>)> {
+    use pixbots_director::Tweak;
+    let counters: [(&str, Option<Tweak>); 10] = [
+        ("none", None),
+        ("range 55 (close in)", Some(Tweak::Range(55.0))),
+        ("range 90 (arm's length)", Some(Tweak::Range(90.0))),
+        ("lead 0.85", Some(Tweak::Lead(0.85))),
+        ("lead 1.0", Some(Tweak::Lead(1.0))),
+        ("chase below 0.5", Some(Tweak::Chase(0.5))),
+        ("mirror 0.3", Some(Tweak::Mirror(0.3))),
+        ("mirror 0.6", Some(Tweak::Mirror(0.6))),
+        ("mirror 1.0", Some(Tweak::Mirror(1.0))),
+        ("focus 70 m", Some(Tweak::Focus(70.0))),
+    ];
+    counters
+        .iter()
+        .map(|(name, tweak)| {
+            let mut r = roster.clone();
+            if let Some(tw) = tweak {
+                let l = pixbots_director::Lesson { id: "forced", noticed: String::new(), answer: String::new(), confidence: 1.0, tweak: *tw };
+                crate::enemies::apply_lessons(&mut r.templates, &[l]);
+            }
+            (*name, (0..seeds as u64).map(|n| learn_run(&run_with(7 + n, build, &r, waves, difficulty, 120.0, false, false, None), Vec::new())).collect())
+        })
+        .collect()
+}
+
 #[allow(clippy::too_many_arguments)]
-fn run_with(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, power: bool, heat: bool, mut learner: Option<(&mut pixbots_director::Director, &mut Vec<String>)>) -> Vec<WaveKpi> {
+fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, power: bool, heat: bool, mut learner: Option<(&mut pixbots_director::Director, &mut Vec<String>)>) -> Vec<WaveKpi> {
     let chassis = pixbots_build::Chassis::standard();
-    let mut w = World::new(7, 1);
+    let mut w = World::new(seed, 1);
     w.enable_game_systems(pixbots_sim::GameSystems { zones: true, continuous: false });
     // the autopilot has no eyes of its own: with the smart AI on, both sides would wander searching for each other (that is the first-contact question, P1.7,
     // not a pressure measure), so the bench runs the plain hunting AI on both sides
@@ -139,7 +198,7 @@ fn run_with(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves
     if heat {
         w.set_heat(heat_for(build));
     }
-    w.set_autopilot(Some(pixbots_sim::AiParams { preferred_range: 30.0, strafe: 0.4, aim_noise: 0.02, burst_on: 1000, burst_off: 0, lead: 0.0, chase_below: 0.0 }));
+    w.set_autopilot(Some(pixbots_sim::AiParams { preferred_range: 30.0, strafe: 0.4, aim_noise: 0.02, burst_on: 1000, burst_off: 0, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0 }));
     let mut out = Vec::new();
     let mut seq = 0u32;
     let confirm = |w: &mut World, seq: &mut u32| {
@@ -168,6 +227,7 @@ fn run_with(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves
         let mut lifetime: Vec<Option<u32>> = Vec::new();
         let limit = (limit_s * pixbots_sim::TICK_HZ as f32) as u32;
         let mut t = 0u32;
+        let (mut dbg_hits, mut dbg_dealt) = ([0u32; 2], [0f32; 2]);
         loop {
             seq += 1;
             w.tick(&[pixbots_sim::PlayerCommand { player: 0, seq, ..Default::default() }]);
@@ -192,9 +252,33 @@ fn run_with(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves
                     lifetime[i] = Some(t);
                 }
             }
+            for h in &snap.hits {
+                dbg_hits[(h.mech != 0) as usize] += 1;
+            }
+            for (b, hp, _) in &snap.dealt {
+                dbg_dealt[(*b != 0) as usize] += hp;
+            }
+            if std::env::var("KPI_DEBUG").is_ok() && t == 2 {
+                let kinds: Vec<(u16, f32)> = snap.mechs.iter().filter(|m| m.team == 1 && !m.dead).map(|m| (m.kind, m.scale)).collect();
+                eprintln!("[kpi] wave {} starts: enemies (kind, scale) {:?}", w.director().wave, kinds);
+            }
             if std::env::var("KPI_DEBUG").is_ok() && t % 300 == 0 {
+                eprintln!("[kpi]   last 5 s: hits on me {} ({:.0} hp), on them {} ({:.0} hp)", dbg_hits[0], dbg_dealt[0], dbg_hits[1], dbg_dealt[1]);
+                for sh in snap.shots.iter().take(4) {
+                    eprintln!("[kpi]   shot owner {} pos {:?} vel {:?} ttl {:.2}", sh.owner, sh.pos, sh.vel, sh.ttl);
+                }
+                dbg_hits = [0; 2];
+                dbg_dealt = [0.0; 2];
                 let e = snap.mechs.iter().skip(1).find(|m| m.team == 1 && !m.dead);
                 eprintln!("[kpi] t={t} me={:?} integrity {:.2} enemy={:?} shots={}", snap.mechs.first().map(|m| m.pos), snap.mechs.first().map_or(0.0, |m| m.integrity), e.map(|m| (m.pos, m.integrity)), snap.shots.len());
+                let ei = snap.mechs.iter().position(|m| m.team == 1 && !m.dead);
+                eprintln!("[kpi]   aim rays: me {:?} enemy {:?}", w.aim_debug(0), ei.map(|j| w.aim_debug(j)));
+                eprintln!("[kpi]   pitches that hit: me {:?} enemy {:?}", w.aim_scan(0), ei.map(|j| w.aim_scan(j)));
+                eprintln!("[kpi]   blocked {:?} me pitch {:.2}/{:.2} range {:.0} y {:.1} | enemy pitch {:.2}/{:.2} range {:.0} y {:.1} shield {:?}", ei.map(|j| w.sight_blocked(0, j)), snap.mechs[0].aim_pitch, snap.mechs[0].torso_pitch, snap.mechs[0].aim_range, snap.mechs[0].pos[1], ei.map_or(0.0, |j| snap.mechs[j].aim_pitch), ei.map_or(0.0, |j| snap.mechs[j].torso_pitch), ei.map_or(0.0, |j| snap.mechs[j].aim_range), ei.map_or(0.0, |j| snap.mechs[j].pos[1]), snap.game.shield);
+                if let (Some(me), Some(e)) = (snap.mechs.first(), e) {
+                    let bearing = |a: &pixbots_sim::MechState, b: &pixbots_sim::MechState| (b.pos[0] - a.pos[0]).atan2(-(b.pos[2] - a.pos[2]));
+                    eprintln!("[kpi]   me legs {:.2} torso {:.2} aim {:.2} to-enemy {:.2} vel {:?} | enemy legs {:.2} torso {:.2} aim {:.2} to-me {:.2} vel {:?}", me.leg_yaw, me.torso_yaw, me.aim_yaw, bearing(me, e), me.vel, e.leg_yaw, e.torso_yaw, e.aim_yaw, bearing(e, me), e.vel);
+                }
             }
             let over = snap.game.phase != pixbots_sim::Phase::Fighting && t > 5;
             if over || k.player_died || t >= limit {
@@ -254,8 +338,8 @@ mod tests {
         if roster.templates.is_empty() {
             return;
         }
-        let a = run(&b, &roster, 2, Difficulty::Medium, 40.0, false, false);
-        let c = run(&b, &roster, 2, Difficulty::Medium, 40.0, false, false);
+        let a = run(7, &b, &roster, 2, Difficulty::Medium, 40.0, false, false);
+        let c = run(7, &b, &roster, 2, Difficulty::Medium, 40.0, false, false);
         assert_eq!(a, c, "the same bench twice");
         assert!(!a.is_empty() && a[0].seconds > 0.0 && a[0].enemies >= 1);
     }

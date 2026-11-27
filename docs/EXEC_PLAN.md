@@ -490,3 +490,30 @@ NEXT: the next task in order, and anything you noticed for later
   not trivially won, and the War Room dossier with level pips.
 
 **Next:** the screenshots; then strengthen C2; then the feature table's next five steps.
+
+### Handoff, 2026-11-26 (evening): C2 counters, and an aim bug that broke every bench
+- **Found:** the enemy AI aimed with full-size heights (chest 12 m, target middle 10 m) on 0.43-scale bots. Its aim rays started at the real
+  chest and ran out at hip height, often between the legs, so its guns converged 120-170 m out and the wide-set barrels crossed behind
+  a target 40 m away. Up close, both sides of the bench mostly missed.
+  - **Every earlier KPI number was a stalemate:** the old `--kpi-bench` had 7 of 10 waves time out at 120 s, with median enemy life 120 s.
+    Now waves clear in a median 12-16 s. Any C1 balance conclusions from before this need redoing.
+  - **Fix:** the AI aims from its scaled chest at the target's real torso middle (`MechState.aim_y`, from `Body::torso_middle`).
+- **Green early aim (new):** enemy aim error is 2.5x on wave 1, easing to its own by wave 10 (`green_aim`). Even so, a brawling autopilot
+  can die to a wave-2 pyro on some seeds (seed 8). That's a fair matchup, but the human playtest should check that early waves feel right.
+- **New counters:**
+  - mirror: strafe the way the target slides; from the lesson "mirror", strength 0.6;
+  - focus fire: when the target is within 70 m of a teammate, stop pausing and push in; from the lesson "brawl".
+- **Benches:**
+  - `--kpi-learn N` now pairs each learned run with a no-learning control on the same seed.
+  - `--kpi-counters` forces each counter onto every enemy (seeds = `--kpi-learn N`).
+  - `--seed` seeds `--kpi-bench`.
+  - `KPI_DEBUG=1` prints aim rays, hit pitches and hits.
+- **Measured** (8 seeds, 20 waves, starter autopilot), by waves survived:
+  - none 5.9;
+  - mirror 1.0 gives 4.2, mirror 0.6 gives 4.8;
+  - range, lead, chase and focus are all within noise (about ±1 wave). Lead is useless at brawling range because shots are fast. Focus can't
+    matter while early waves send one bot at a time.
+  - Learning against paired control: 5.9 vs 6.0 waves survived. **Still no measurable effect.**
+- **Why:** the director ranks lessons by how sure it is of a habit, not by whether the counter works, and rarely fields mirror.
+- **Next for C2:** an efficacy-weighted choice (a bandit). Track damage dealt per lesson when fielded vs not, and prefer counters that hurt
+  this player. Multi-bot early waves so focus fire can matter. The War Room level pips.
