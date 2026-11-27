@@ -962,6 +962,11 @@ fn step_choice(cur: Option<usize>, n: usize, forward: bool) -> Option<usize> {
 }
 
 /// The component the debug panel grants: a chosen maker and slot, or whichever the seed gives. (Slots use the loot numbering: 0 torso, 1 and 2 arms, 3 and 4 legs, 5 head.)
+/// Two parts are the same component (the one worn and a library entry) when their name and hex pattern match; their tiles may differ.
+fn same_part(a: &pixbots_build::model::Part, b: &pixbots_build::model::Part) -> bool {
+    a.slot == b.slot && a.name == b.name && a.hexes == b.hexes
+}
+
 fn debug_component(seed: u32, rarity: u8, pick: (Option<usize>, Option<usize>)) -> pixbots_sim::ComponentDrop {
     let slot = pick.1.map_or([1, 2, 3, 4, 5, 0][(seed >> 8) as usize % 6], |s| DEBUG_SLOTS[s % DEBUG_SLOTS.len()]);
     let seed = pick.0.map_or(seed, |m| (seed & !0x0007_0000) | ((m as u32) << 16));
@@ -2259,18 +2264,44 @@ impl App {
                         self.flat_layout = None;
                         return;
                     }
-                    if let Some(found) = &choice.found {
-                        // a found component is used up when it is fitted
-                        let h = self.world.haul_mut();
-                        if let Some(at) = h.parts.iter().position(|p| p == found) {
-                            h.parts.remove(at);
-                        }
-                    }
+                    // a found component stays yours once fitted, like a bought one (2026-11-27, the user: it was used up on fitting, so swapping
+                    // to another part and back lost it for good): it stays in the list to refit whenever
                     s.use_part(choice.part, self.world.haul_mut());
                     self.refresh_player_build();
                 }
                 self.flat_parts = None;
                 self.flat_layout = None;
+            }
+            Some(flat::Hit::PartSell(i)) => {
+                let choice = match (self.flat_parts.as_ref(), self.session.as_ref()) {
+                    (Some(lib), Some(s)) => lib.iter().filter(|c| c.part.slot == s.tab).nth(i).cloned(),
+                    _ => None,
+                };
+                if let (Some(choice), Some(found)) = (choice.as_ref(), choice.as_ref().and_then(|c| c.found.clone())) {
+                    let worn = self.session.as_ref().and_then(|s| s.editor.build.part(choice.part.slot).cloned());
+                    if worn.as_ref().is_some_and(|w| same_part(w, &choice.part)) {
+                        if let Some(s) = self.session.as_mut() {
+                            s.message = Some(("you are wearing that part: fit another one first, then sell it".to_string(), 0.0));
+                        }
+                    } else {
+                        let h = self.world.haul_mut();
+                        if let Some(at) = h.parts.iter().position(|p| *p == found) {
+                            h.parts.remove(at);
+                            let price = found.sell_value();
+                            self.paint.money = self.paint.money.saturating_add(price);
+                            save_paint(&self.paint);
+                            // the sale is saved with the run at once, so quitting cannot undo it
+                            if self.saves_runs() && self.tournament.is_none() {
+                                let _ = self.save_run(true, Some(runsave::AUTO));
+                            }
+                            if let Some(s) = self.session.as_mut() {
+                                s.message = Some((format!("sold {} for {price} money ({} in the wallet)", choice.part.name, self.paint.money), 0.0));
+                            }
+                            self.flat_parts = Some(Self::read_library(self.world.haul(), &self.owned_shop));
+                            self.flat_layout = None;
+                        }
+                    }
+                }
             }
             Some(flat::Hit::GroupWeapon(i)) => self.flat_drag = Some(FlatDrag::Weapon(i)),
             Some(flat::Hit::GroupMember(g, i)) => {
@@ -3684,10 +3715,13 @@ impl App {
                 Some(FlatDrag::Dial) => None,
                 None => None,
             };
+            let mut parts_sell: Vec<Option<String>> = Vec::new();
             let parts = self.flat_parts.as_ref().map(|lib| {
                 let fits: Vec<&PartChoice> = lib.iter().filter(|c| c.part.slot == s.tab).collect();
                 let title = format!("PARTS FOR {}   WALLET {} MONEY", flat::slot_label(s.tab), self.paint.money);
                 let rows: Vec<String> = fits.iter().take(11).map(|c| c.label.clone()).collect();
+                let worn = s.editor.build.part(s.tab).cloned();
+                parts_sell = fits.iter().take(11).map(|c| c.found.as_ref().map(|d| if worn.as_ref().is_some_and(|w| same_part(w, &c.part)) { "WEARING IT".to_string() } else { format!("SELL {}", d.sell_value()) })).collect();
                 let note = if fits.len() > 11 { format!("{} MORE NOT SHOWN", fits.len() - 11) } else if fits.is_empty() { "NO SAVED OR STOCK PART FITS THIS SLOT YET: SAVE A BUILD (S) TO ADD ITS PARTS".to_string() } else { "THE OLD PART'S LOOSE TILES GO BACK TO THE HAUL".to_string() };
                 (title, rows, note)
             });
@@ -3702,7 +3736,7 @@ impl App {
                 });
                 flat::WeaponsUi { rows: Self::weapon_infos(s), tab, dial }
             });
-            let ui = flat::Ui { popup: self.flat_popup, element_pick: self.flat_element_pick && self.flat_popup.is_some(), drag, codex: self.flat_codex, parts, groups, weapons };
+            let ui = flat::Ui { popup: self.flat_popup, element_pick: self.flat_element_pick && self.flat_popup.is_some(), drag, codex: self.flat_codex, parts, parts_sell, groups, weapons };
             self.flat_layout = Some(flat::build(s, self.world.haul(), size, cursor, &start, &ui));
         }
         if self.flat_drag == Some(FlatDrag::Dial) {

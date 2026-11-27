@@ -180,6 +180,7 @@ pub struct GroupBox {
 pub struct PartsView {
     pub title: String,
     pub rows: Vec<FlatBtn>,
+    pub sells: Vec<FlatBtn>,
     pub note: String,
 }
 
@@ -206,6 +207,8 @@ pub struct Ui {
     pub codex: bool,
     /// The parts browser: (title, row labels, note) for the selected slot.
     pub parts: Option<(String, Vec<String>, String)>,
+    /// Beside each parts row: its sell button's label (a found part: "SELL 120", or "WEARING IT"), none for others.
+    pub parts_sell: Vec<Option<String>>,
     /// The fire groups panel: each weapon's label and its groups, when open.
     pub groups: Option<Vec<(String, u8)>>,
     /// The weapons screen, when open.
@@ -232,6 +235,8 @@ pub enum Hit {
     CodexClose,
     /// A row of the parts browser (an index into the rows shown).
     PartRow(usize),
+    /// Sell the found part on this row of the parts browser.
+    PartSell(usize),
     /// Any click outside the rows closes the browser.
     PartsClose,
     /// A weapon in the fire groups panel's list (drag it to a group).
@@ -567,11 +572,19 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     if let Some((title, rows, note)) = &ui.parts {
         let [rx, ry, rw, _] = flat.region;
         hits.push(Area { rect: [0.0, 0.0, w, h], hit: Hit::PartsClose, round: false });
-        let mut view = PartsView { title: title.clone(), note: note.clone(), rows: Vec::new() };
+        let mut view = PartsView { title: title.clone(), note: note.clone(), rows: Vec::new(), sells: Vec::new() };
+        const SELL_W: f32 = 150.0;
         for (k, label) in rows.iter().enumerate() {
-            let rect = [rx + 30.0, ry + 86.0 + k as f32 * 40.0, rw - 60.0, 34.0];
+            let y = ry + 86.0 + k as f32 * 40.0;
+            let sell = ui.parts_sell.get(k).cloned().flatten();
+            let rect = [rx + 30.0, y, rw - 60.0 - if sell.is_some() { SELL_W + 10.0 } else { 0.0 }, 34.0];
             view.rows.push(FlatBtn { label: label.clone(), rect, on: false, hover: inside(rect, cursor) });
             hits.push(Area { rect, hit: Hit::PartRow(k), round: false });
+            if let Some(sl) = sell {
+                let r = [rx + rw - 30.0 - SELL_W, y, SELL_W, 34.0];
+                view.sells.push(FlatBtn { label: sl, rect: r, on: false, hover: inside(r, cursor) });
+                hits.push(Area { rect: r, hit: Hit::PartSell(k), round: false });
+            }
         }
         flat.parts = Some(view);
     }
@@ -935,12 +948,14 @@ mod tests {
     #[test]
     fn the_parts_browser_lists_rows_and_any_other_click_closes_it() {
         let (s, h) = session();
-        let ui = Ui { parts: Some(("PARTS FOR MAIN CHASSIS".into(), vec!["A".into(), "B".into()], String::new())), ..Default::default() };
+        let ui = Ui { parts: Some(("PARTS FOR MAIN CHASSIS".into(), vec!["A".into(), "B".into()], String::new())), parts_sell: vec![None, Some("SELL 120".into())], ..Default::default() };
         let l = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &ui);
         let parts = l.flat.parts.as_ref().expect("open");
         assert_eq!(parts.rows.len(), 2);
         let mid = |r: [f32; 4]| [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5];
         assert_eq!(l.at(mid(parts.rows[1].rect)), Some(Hit::PartRow(1)));
+        assert_eq!(parts.sells.len(), 1, "only the found part has a sell button");
+        assert_eq!(l.at(mid(parts.sells[0].rect)), Some(Hit::PartSell(1)));
         assert_eq!(l.at([20.0, 690.0]), Some(Hit::PartsClose), "even over the action bar");
         let shut = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui::default());
         assert!(shut.flat.parts.is_none());
