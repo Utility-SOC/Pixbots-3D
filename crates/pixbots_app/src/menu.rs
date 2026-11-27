@@ -83,6 +83,8 @@ pub struct MenuView {
     /// Seconds since this page opened, and since the selection last moved (the UI motion: `MenuAnim`).
     pub age: f32,
     pub sel_age: f32,
+    /// The title screen's layout: the logo big, the menu down the left third, the scene left clear (no veil over the bot), no HUD.
+    pub splash: bool,
 }
 
 /// UI motion for menus (the research report, item 22): a page eases in over a quarter of a second, a new selection pops from 0.95 to full size
