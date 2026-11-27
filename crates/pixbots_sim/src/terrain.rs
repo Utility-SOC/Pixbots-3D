@@ -88,6 +88,8 @@ pub enum Class {
     Hazard,
     Spawner,
     Destructible,
+    /// Deep water (2026-11-27, the Coast tables): no walker can enter it, but it is flat, so shots and sight pass over it; ships sail on it.
+    Water,
 }
 
 impl Class {
@@ -99,15 +101,16 @@ impl Class {
             Class::Hazard => "hazard",
             Class::Spawner => "spawner",
             Class::Destructible => "destructible",
+            Class::Water => "water",
         }
     }
     /// Solid to bots (they cannot walk through it).
     pub fn solid(self) -> bool {
-        matches!(self, Class::Blocker | Class::Spawner | Class::Destructible)
+        matches!(self, Class::Blocker | Class::Spawner | Class::Destructible | Class::Water)
     }
-    /// Stops shots.
+    /// Stops shots (water is flat: shots fly over it).
     pub fn stops_shots(self) -> bool {
-        self.solid() || self == Class::Cover
+        matches!(self, Class::Blocker | Class::Spawner | Class::Destructible | Class::Cover)
     }
     pub fn damageable(self) -> bool {
         matches!(self, Class::Spawner | Class::Destructible)
@@ -148,6 +151,9 @@ impl Piece {
     pub fn spawner(art: u16, centre: [f32; 2], half: [f32; 3], hp: f32) -> Piece {
         Piece { hp, timer: SPAWN_PERIOD, ..Piece::base(Class::Spawner, art, centre, half) }
     }
+    pub fn water(art: u16, centre: [f32; 2], half: [f32; 3]) -> Piece {
+        Piece::base(Class::Water, art, centre, half)
+    }
     pub fn destructible(art: u16, centre: [f32; 2], half: [f32; 3], hp: f32) -> Piece {
         Piece { hp, ..Piece::base(Class::Destructible, art, centre, half) }
     }
@@ -180,6 +186,16 @@ impl Terrain {
     /// Today's table: only the pillar lattice, all plain blockers.
     pub fn from_pillars(pillars: &[Pillar]) -> Terrain {
         Terrain { pieces: pillars.iter().map(|p| Piece { class: Class::Blocker, centre: p.center, half: p.half, art: 0, hp: 0.0, param: 0.0, timer: 0.0 }).collect(), generation: 0 }
+    }
+
+    /// The deep water (Coast tables): where ships sail and walkers cannot go.
+    pub fn water_boxes(&self) -> Vec<Pillar> {
+        self.pieces.iter().filter(|p| p.class == Class::Water).map(Piece::as_box).collect()
+    }
+
+    /// Whether (x, z) is in deep water.
+    pub fn water_at(&self, x: f32, z: f32) -> bool {
+        self.pieces.iter().any(|p| p.class == Class::Water && p.covers(x, z, 0.0))
     }
 
     pub fn solid_boxes(&self) -> Vec<Pillar> {
