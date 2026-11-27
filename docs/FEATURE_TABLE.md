@@ -84,7 +84,7 @@ M (days), L (weeks). **Priority**: A before the itch.io release, B before Steam,
 | Feature | Why it sells | Status | Effort | Pri |
 |---|---|---|---|---|
 | Build share codes (`PXB1-`) | swap builds with friends | done | – | A |
-| Photo mode with tilt-shift and poses | screenshots on social media sell games (Tiny Glade) | new | M | A |
+| Photo mode with tilt-shift and poses | screenshots on social media sell games (Tiny Glade) | done (F9; PNGs to ~/Pictures/Pixbots); poses new | S | A |
 | "Save the last 10 seconds" replay (the deterministic sim re-simulates it) | clips for TikTok and YouTube (Content Warning, Peak) | new | M | B |
 | Modding: tables, figures, scenes, events; Steam Workshop later | long life (No Man's Sky style updates) | tools done; Workshop new | L | C |
 | Devlog and roadmap page; Discord; itch.io jam builds | community before launch | new | S | A |

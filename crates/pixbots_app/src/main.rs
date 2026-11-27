@@ -29,6 +29,7 @@ mod telemetry;
 mod hud;
 mod menu;
 mod newgame;
+mod photo;
 mod range;
 mod scenery;
 mod renderer;
@@ -807,6 +808,8 @@ struct App {
     owned_shop: std::collections::HashSet<String>,
     /// The title and first-bot pick (None once a game is under way, or when a switch skips it).
     newgame: Option<newgame::NewGame>,
+    /// Photo mode (F9, photo.rs): the game stands still and a camera orbits the bot.
+    photo: Option<photo::Photo>,
     flat_drag: Option<FlatDrag>,
     /// Frames left of a pressed Start button (it stands in for Enter).
     confirm_pulse: std::cell::Cell<u8>,
@@ -1362,6 +1365,7 @@ impl App {
             flat_layout: None,
             flat_codex: args_codex,
             owned_shop: load_owned(),
+            photo: None,
             newgame: if args_new_game {
                 let mut n = newgame::NewGame::at(load_pick(), args_new_game_at.as_deref().unwrap_or("title"));
                 n.daily_best = warroom::data_dir().and_then(|d| daily::best(&d, daily::today()));
@@ -2981,6 +2985,16 @@ impl App {
         }
     }
 
+    /// Back from photo mode: the game's own tilt-shift again, and the game runs on.
+    fn leave_photo(&mut self) {
+        self.photo = None;
+        self.held = Default::default();
+        if let Some(g) = &self.gl {
+            g.scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
+        }
+        println!("[photo] off");
+    }
+
     fn make_command(&mut self) -> PlayerCommand {
         self.seq += 1;
         if self.in_garage() {
@@ -3359,7 +3373,7 @@ impl App {
         // the garage open (Tab) stops the game: in the middle of a wave nothing shoots at you while you look at the build, and in the 5 s breather the countdown to
         // the next wave waits, so a wave never starts under an open garage
         let story_pause = self.last_snap.as_ref().is_some_and(|s| sim_paused(self.garage, self.cutscene.is_some(), s.game.phase, s.game.auto_next.is_some()));
-        if (self.menu.is_none() && !self.newgame_open() && !story_pause) || self.last_snap.is_none() {
+        if (self.menu.is_none() && !self.newgame_open() && !story_pause && self.photo.is_none()) || self.last_snap.is_none() {
             self.acc += dt.as_secs_f64().min(0.25);
         } else {
             self.acc = 0.0; // the pause menu: the game stands still
@@ -3485,6 +3499,15 @@ impl App {
             *age += dt.as_secs_f32();
         }
         self.chatter.frame(dt.as_secs_f32());
+        if let Some(p) = self.photo.as_mut() {
+            // only a captured mouse swings it (raw motion arrives even when the window is not in front); A D Q E work either way
+            if self.captured {
+                p.mouse(self.mouse_dx, self.mouse_dy);
+            }
+            p.frame(dt.as_secs_f32());
+            self.mouse_dx = 0.0;
+            self.mouse_dy = 0.0;
+        }
         if self.subtitle.as_ref().is_some_and(|(_, a)| *a > 2.0) {
             self.subtitle = None;
         }
@@ -3496,6 +3519,7 @@ impl App {
             g.scene.set_lineup(self.args.lineup, self.args.orbit);
             let hostile = self.last_snap.as_ref().and_then(|s| s.cat).is_some_and(|c| c.phase == pixbots_sim::cat::Phase::Hostile);
             g.scene.set_subtitle(match (&self.subtitle, hostile) {
+                _ if self.photo.is_some() => self.photo.as_ref().filter(|p| !p.want).map(|p| p.hint()),
                 (Some(_), _) if radio_waits => None,
                 (Some((t, _)), _) => Some(t.clone()),
                 (None, true) => Some("MAJOR TOM IS NOT HAPPY".to_string()),
@@ -3606,8 +3630,14 @@ impl App {
                     if !title {
                         g.scene.set_night([0.0, 0.0], 1.0, 0.0);
                     }
+                    g.scene.set_photo(self.photo.is_some());
+                    if let Some(p) = &self.photo {
+                        g.scene.set_post(self.args.post && self.feel[4], p.tilt_strength(), self.args.bloom);
+                    }
                     let view = if self.cutscene.is_some() {
                         View::Cutscene
+                    } else if let Some(p) = &self.photo {
+                        View::Free { yaw: p.yaw, pitch: p.pitch, dist: p.dist, focus: None }
                     } else if title {
                         // the title screen: a low camera swaying slowly round the bot's front three-quarter view, with the bot held in the right
                         // third so the menu has the left of the screen
@@ -3652,7 +3682,7 @@ impl App {
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
                     let bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s(), flash: self.juice.flash_of(i), ghost: if i != 0 && hidden_by_cloak(m, sn.mechs.first()) { 1.0 } else { 0.0 } }))).collect();
-                    g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on && !self.newgame_open(), self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
+                    g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on && !self.newgame_open() && self.photo.is_none(), self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
                 None => (0.0, 0.0),
@@ -3745,6 +3775,25 @@ impl App {
                 }
             }
             unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, None) };
+            if self.photo.as_ref().is_some_and(|p| p.want) {
+                let fbo = if self.args.shot.is_some() { self.shot_fbo } else { None };
+                let rgba = shots::read_rgba(&g.gl, fbo, g.size);
+                let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+                let note = match photo::photo_dir().ok_or_else(|| "NO HOME FOLDER".to_string()).and_then(|d| photo::encode_png(g.size.0, g.size.1, &rgba).and_then(|png| photo::save(&d, unix, &png))) {
+                    Ok(path) => {
+                        println!("[photo] saved {}", path.display());
+                        format!("SAVED {}", path.file_name().map_or(String::new(), |n| n.to_string_lossy().to_uppercase()))
+                    }
+                    Err(e) => {
+                        eprintln!("[photo] could not save: {e}");
+                        format!("COULD NOT SAVE: {}", e.to_uppercase())
+                    }
+                };
+                if let Some(p) = self.photo.as_mut() {
+                    p.want = false;
+                    p.note = Some((note, 0.0));
+                }
+            }
             let _ = g.surface.swap_buffers(&g.ctx);
             if self.show_stats && self.last_title.elapsed() > Duration::from_millis(500) {
                 let ms = self.stats.frame_ms.last().copied().unwrap_or(0.0);
@@ -3811,6 +3860,14 @@ impl ApplicationHandler for App {
                             self.newgame_outcome(el, o);
                         }
                         return; // the title and the pick own the keyboard while they are open
+                    }
+                    if self.photo.is_some() && self.menu.is_none() {
+                        if event.state == ElementState::Pressed && !event.repeat {
+                            if self.photo.as_mut().map(|p| p.key(code)) == Some(photo::Key::Exit) {
+                                self.leave_photo();
+                            }
+                        }
+                        return; // photo mode owns the keyboard
                     }
                     if self.menu.is_some() {
                         if event.state == ElementState::Pressed {
@@ -3944,6 +4001,12 @@ impl ApplicationHandler for App {
                                         self.held = Default::default();
                                     }
                                     Action::ToggleStats => self.show_stats = !self.show_stats,
+                                    Action::PhotoMode if self.cutscene.is_none() => {
+                                        let yaw = self.last_snap.as_ref().and_then(|s| s.mechs.first()).map_or(0.0, |m| m.leg_yaw);
+                                        self.photo = Some(photo::Photo::new(yaw, self.args.tilt));
+                                        self.held = Default::default();
+                                        println!("[photo] on: pictures go to {}", photo::photo_dir().map_or("(nowhere)".into(), |d| d.display().to_string()));
+                                    }
                                     Action::TipJar => {
                                         if let Some(frank) = self.frank.as_mut() {
                                             frank.cooldown = 0.0;
@@ -4092,6 +4155,10 @@ impl ApplicationHandler for App {
                     winit::event::MouseScrollDelta::LineDelta(_, y) => y,
                     winit::event::MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
                 };
+                if let Some(p) = self.photo.as_mut() {
+                    p.wheel(lines);
+                    return;
+                }
                 if self.editing() {
                     self.garage_do(if lines > 0.0 { garage::GarageAction::InvPrev } else { garage::GarageAction::InvNext });
                     return;

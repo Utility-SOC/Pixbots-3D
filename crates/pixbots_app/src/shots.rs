@@ -54,6 +54,22 @@ impl crate::App {
 }
 
 /// The offscreen picture as a binary PPM (rows flipped to top-down).
+/// The framebuffer's pixels as RGBA, bottom row first: an offscreen target's colour attachment, or the window's back buffer (`fbo` None,
+/// read before the swap).
+pub(crate) fn read_rgba(gl: &glow::Context, fbo: Option<glow::Framebuffer>, size: (u32, u32)) -> Vec<u8> {
+    use glow::HasContext;
+    let (w, h) = (size.0 as usize, size.1 as usize);
+    let mut px = vec![0u8; w * h * 4];
+    unsafe {
+        gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, fbo);
+        gl.read_buffer(if fbo.is_some() { glow::COLOR_ATTACHMENT0 } else { glow::BACK });
+        gl.read_pixels(0, 0, w as i32, h as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut px)));
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
+    }
+    px
+}
+
 pub(crate) fn read_ppm(gl: &glow::Context, fbo: Option<glow::Framebuffer>, size: (u32, u32)) -> Vec<u8> {
     use glow::HasContext;
     let (w, h) = (size.0 as usize, size.1 as usize);
