@@ -64,7 +64,6 @@ use stats::FrameStats;
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
 use winit::event::{DeviceEvent, DeviceId, ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
@@ -114,6 +113,10 @@ struct Args {
     kpi_learn: u32,
     /// `--kpi-counters`: each learned counter forced onto every enemy on its own, against the same autopilot (which counters bite).
     kpi_counters: bool,
+    /// `--size WxH`: the window's size (1280x720 by default; store captures use 1920x1080).
+    size: (u32, u32),
+    /// `--fixed-fps N`: each frame advances 1/N s of game time (trailer capture).
+    fixed_fps: Option<u32>,
     /// Enemy power follows the player's (P2.3). Off until you have seen the KPI report.
     power_scaling: bool,
     /// Heat (P3.6, docs/HEAT.md): a part whose guns make more heat than it can shed vents and falls silent for two seconds.
@@ -305,7 +308,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, power_scaling: false, heat: false, vehicles: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     let bare = a.new_game;
@@ -325,6 +328,12 @@ fn parse_args() -> Args {
             "--soft-damage" => pixbots_build::shots::SOFT_DAMAGE_K.store(800, std::sync::atomic::Ordering::Relaxed), // P2.2 option B (off until you have seen the KPI report)
             "--kpi-bench" => a.kpi_bench = true,
             "--kpi-counters" => a.kpi_counters = true,
+            "--fixed-fps" => a.fixed_fps = it.next().and_then(|v| v.parse::<u32>().ok()).filter(|f| (1..=240).contains(f)),
+            "--size" => {
+                if let Some((w, h)) = it.next().and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))) {
+                    a.size = (w.clamp(320, 7680), h.clamp(240, 4320));
+                }
+            }
             "--kpi-style" => {
                 let v = it.next().unwrap_or_default();
                 match kpi::STYLES.iter().position(|s| *s == v) {
@@ -810,6 +819,10 @@ struct App {
     newgame: Option<newgame::NewGame>,
     /// Photo mode (F9, photo.rs): the game stands still and a camera orbits the bot.
     photo: Option<photo::Photo>,
+    /// The AI flies the player's bot (the `autopilot` scenario step, for footage).
+    autopilot: bool,
+    /// Seconds of frames drawn (each frame's dt summed: with `--fixed-fps` it is footage time, not the wall clock).
+    clock: f32,
     flat_drag: Option<FlatDrag>,
     /// Frames left of a pressed Start button (it stands in for Enter).
     confirm_pulse: std::cell::Cell<u8>,
@@ -1366,6 +1379,8 @@ impl App {
             flat_codex: args_codex,
             owned_shop: load_owned(),
             photo: None,
+            autopilot: false,
+            clock: 0.0,
             newgame: if args_new_game {
                 let mut n = newgame::NewGame::at(load_pick(), args_new_game_at.as_deref().unwrap_or("title"));
                 n.daily_best = warroom::data_dir().and_then(|d| daily::best(&d, daily::today()));
@@ -3097,7 +3112,7 @@ impl App {
     }
 
     fn create_gl(&mut self, el: &ActiveEventLoop) -> Result<GlState, String> {
-        let attrs = Window::default_attributes().with_title("Pixbots-3D").with_inner_size(LogicalSize::new(1280.0, 720.0));
+        let attrs = Window::default_attributes().with_title("Pixbots").with_inner_size(winit::dpi::PhysicalSize::new(self.args.size.0, self.args.size.1));
         let template = ConfigTemplateBuilder::new().with_depth_size(24);
         let builder = DisplayBuilder::new().with_window_attributes(Some(attrs));
         let (window, config) = builder
@@ -3184,6 +3199,9 @@ impl App {
         }
         let now = Instant::now();
         let dt = now.duration_since(self.last);
+        // footage: every frame is the same slice of game time, however long it took to draw (a slow renderer still makes smooth video)
+        let dt = self.args.fixed_fps.map_or(dt, |f| std::time::Duration::from_secs_f64(1.0 / f as f64));
+        self.clock += dt.as_secs_f32();
         self.last = now;
         self.stats.push_frame(dt.as_secs_f32() * 1000.0);
         self.effects.update(dt.as_secs_f32().min(0.1));
@@ -3398,6 +3416,10 @@ impl App {
             self.client.send_command(c);
             self.cmd_buf.clear();
             self.server.drain_commands(&mut self.cmd_buf);
+            if self.autopilot {
+                // the AI flies the player's bot (scripted footage): its commands must not be overridden by an idle keyboard's
+                self.cmd_buf.retain(|c| c.player != 0 || c.buttons & pixbots_sim::command::BTN_CONFIRM != 0);
+            }
             let t0 = Instant::now();
             self.world.tick(&self.cmd_buf);
             for e in self.world.cat_events().to_vec() {
@@ -3635,7 +3657,7 @@ impl App {
                     if !title {
                         g.scene.set_night([0.0, 0.0], 1.0, 0.0);
                     }
-                    g.scene.set_photo(self.photo.is_some());
+                    g.scene.set_photo(self.photo.is_some() || !self.hud_on); // a clean screen: photo mode, or the HUD switched off (H)
                     if let Some(p) = &self.photo {
                         g.scene.set_post(self.args.post && self.feel[4], p.tilt_strength(), self.args.bloom);
                     }
@@ -3646,7 +3668,7 @@ impl App {
                     } else if title {
                         // the title screen: a low camera swaying slowly round the bot's front three-quarter view, with the bot held in the right
                         // third so the menu has the left of the screen
-                        let t = self.started.elapsed().as_secs_f32();
+                        let t = self.clock;
                         let m0 = sn.mechs[0];
                         let yaw = m0.leg_yaw + 0.55 + 0.45 * (t * 0.11).sin();
                         let (right, dist) = ([yaw.cos(), yaw.sin()], 19.0);
@@ -4580,7 +4602,23 @@ fn mod_roots() -> Vec<std::path::PathBuf> {
     r
 }
 
+/// A released copy is started by double-clicking it, from any folder: if the game's data (`config/`) is not where it was started but sits
+/// next to the program, work from there. Returns the folder moved to, if any.
+fn find_game_folder() -> Option<std::path::PathBuf> {
+    if std::path::Path::new("config/tables").is_dir() {
+        return None;
+    }
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    if dir.join("config/tables").is_dir() && std::env::set_current_dir(&dir).is_ok() {
+        return Some(dir);
+    }
+    None
+}
+
 fn main() {
+    if let Some(dir) = find_game_folder() {
+        println!("[start] working from {}", dir.display());
+    }
     sandbox::apply(&std::env::args().collect::<Vec<_>>()); // first: a test run must never write to the player's save
     crash::install(warroom::data_dir());
     if let Some(d) = warroom::data_dir() {
