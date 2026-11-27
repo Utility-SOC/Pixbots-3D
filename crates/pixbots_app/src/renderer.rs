@@ -443,6 +443,8 @@ pub struct Renderer {
     u_night: Option<glow::UniformLocation>,
     /// The shop at night (`set_night`): the lamp's (x, z), its pool's radius, and how far into night (0 = day).
     night: Cell<[f32; 4]>,
+    /// Photo mode is on: nothing of the HUD is drawn.
+    photo: Cell<bool>,
     /// The client's feel (`feel.rs`): the camera shake, scorch marks, damage numbers and where the player was hurt, set each frame.
     feel: RefCell<FeelView>,
     /// The post-processing chain (post.rs), made on first use and remade when the window size changes; whether it is on, its strengths
@@ -601,6 +603,7 @@ impl Renderer {
                 u_blob: gl.get_uniform_location(prog, "uBlob"),
                 u_night: gl.get_uniform_location(prog, "uNight"),
                 night: Cell::new([0.0; 4]),
+                photo: Cell::new(false),
                 feel: RefCell::new(FeelView::default()),
                 post: RefCell::new(None),
                 post_on: Cell::new(true),
@@ -691,6 +694,10 @@ impl Renderer {
     /// Night in the shop (the title screen): a desk lamp's pool at (x, z) with this radius, `amount` 0 (day) to 1.
     pub fn set_night(&self, lamp: [f32; 2], radius: f32, amount: f32) {
         self.night.set([lamp[0], lamp[1], radius, amount.clamp(0.0, 1.0)]);
+    }
+
+    pub fn set_photo(&self, on: bool) {
+        self.photo.set(on);
     }
 
     pub fn set_menu(&self, menu: Option<crate::menu::MenuView>) {
@@ -2231,7 +2238,14 @@ impl Renderer {
             }
         }
         let frame = HudFrame {
-            loot: self.loot_ui.borrow().clone(),
+            loot: {
+                // a clean picture: photo mode hides the haul counter too (it is drawn whatever the HUD switch says)
+                let mut l = self.loot_ui.borrow().clone();
+                if self.photo.get() {
+                    l.haul = None;
+                }
+                l
+            },
             fire_groups: self.fire_groups.borrow().clone(),
             hit_marker: self.hit_marker.get(),
             aim_px,
