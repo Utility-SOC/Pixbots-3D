@@ -39,6 +39,10 @@ pub fn data_dir() -> Option<PathBuf> {
     if let Some(d) = std::env::var_os("PIXBOTS3D_DATA") {
         return Some(PathBuf::from(d));
     }
+    // Windows has no HOME: the save goes where Windows programs keep theirs (%APPDATA%\Pixbots)
+    if cfg!(windows) {
+        return std::env::var_os("APPDATA").map(|a| Path::new(&a).join("Pixbots"));
+    }
     std::env::var_os("HOME").map(|h| Path::new(&h).join(".local/share/pixbots3d"))
 }
 
