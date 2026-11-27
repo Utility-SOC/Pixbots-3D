@@ -734,6 +734,8 @@ pub struct World {
     stuck_ticks: u32,
     stuck_from: [f32; 2],
     rescue: Option<Rescue>,
+    /// A staged effect for screenshots (`--fx-demo`): 1 vortex, 2 lightning, 3 jammer, 4 cloak; 0 off.
+    fx_demo: u8,
 }
 
 /// Seconds of trying to move without getting anywhere before the player is lifted out.
@@ -785,7 +787,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1552,6 +1554,63 @@ impl World {
     }
 
     /// The player's Jammer Module field: (radius in metres, strength 0..1). Enemy bots inside it have their aim error multiplied by up to 7.
+    /// Stage one effect every tick, for screenshots (`--fx-demo`): 1 a vortex among the nearest enemies, 2 lightning arcing through the
+    /// nearest enemy, 3 the player's jammer field and the nearest enemies' own, 4 the player cloaked. Never in a real game.
+    pub fn set_fx_demo(&mut self, kind: u8) {
+        self.fx_demo = kind;
+    }
+
+    fn step_fx_demo(&mut self) {
+        let p = self.mechs[0];
+        let (s, c) = p.torso_yaw.sin_cos();
+        let living: Vec<usize> = (1..self.mechs.len()).filter(|&j| !self.mechs[j].dead && self.mechs[j].team != p.team).collect();
+        // once they are on the table: the first three enemies stood in front of the player, about 45 m ahead, a little apart
+        if self.fx_demo & 0x80 == 0 && !living.is_empty() {
+            self.fx_demo |= 0x80;
+            let ahead = [p.pos[0] + s * 45.0, p.pos[2] - c * 45.0];
+            for (k, &j) in living.iter().enumerate().take(3) {
+                let side = [-12.0f32, 0.0, 12.0][k];
+                let back = [4.0f32, -6.0, 6.0][k];
+                self.mechs[j].pos[0] = ahead[0] + c * side + s * back;
+                self.mechs[j].pos[2] = ahead[1] + s * side - c * back;
+            }
+        }
+        let e = living.first().copied().unwrap_or(0);
+        let m = self.mechs[e];
+        match self.fx_demo & 0x7f {
+            1 => {
+                if self.fields.is_empty() {
+                    let at = [p.pos[0] + s * 42.0, 6.0 * p.s(), p.pos[2] - c * 42.0];
+                    self.fields.push(Field { pos: at, radius: WeaponKind::Vortex.stats().radius, ttl: 9.0, life: 9.0, owner: 0, dmg: 1.0 });
+                }
+                self.fields[0].ttl = self.fields[0].ttl.max(3.0);
+            }
+            2 => {
+                if e != 0 && self.tick % 5 == 0 {
+                    if let Some(first) = self.bodies[e].as_ref().and_then(|b| b.living().first().copied()) {
+                        let from = [p.pos[0], p.pos[1] + 10.0 * p.s(), p.pos[2]];
+                        self.lightning_arcs(0, e, first, 0.5, 3, from);
+                    }
+                }
+            }
+            3 => {
+                self.jam = Some((40.0, 0.6));
+                for j in 1..self.mechs.len().min(4) {
+                    if let Some(s) = self.esys.get_mut(j) {
+                        s.jam = Some((30.0, 0.6));
+                    }
+                }
+            }
+            4 => {
+                self.cloak = Some(99.0);
+                self.cloak_charge = 99.0;
+                self.cloaked = true;
+                self.mechs[0].stealth = 1.0;
+            }
+            _ => {}
+        }
+    }
+
     pub fn set_jammer(&mut self, field: Option<(f32, f32)>) {
         self.jam = field;
     }
@@ -2631,6 +2690,9 @@ impl World {
         self.fired.clear();
         self.impacts.clear();
         self.arcs.clear();
+        if self.fx_demo != 0 {
+            self.step_fx_demo();
+        }
         self.powers.events.clear();
         self.dealt.clear();
         self.taken.clear();
