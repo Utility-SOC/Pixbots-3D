@@ -1196,9 +1196,9 @@ impl Hud {
                 self.flush(gl, &veil, [0.03, 0.04, 0.09, 0.95]);
                 let mut head = Batch::new(w, h);
                 head.text(rx + 30.0, ry + 22.0, 16.0, &pv.title, 1.5);
-                head.text(rx + 30.0, ry + 48.0, 10.0, "CLICK A PART TO FIT IT   CLICK ANYWHERE ELSE TO CLOSE   Z UNDOES", 1.0);
+                head.text(rx + 30.0, ry + 48.0, 10.0, "CLICK A PART TO FIT IT   SELL A FOUND PART ON THE RIGHT   CLICK ANYWHERE ELSE TO CLOSE   Z UNDOES", 1.0);
                 self.flush(gl, &head, [1.0, 0.85, 0.3, 0.98]);
-                for b in &pv.rows {
+                for b in pv.rows.iter().chain(&pv.sells) {
                     button(self, b, 12.0);
                 }
                 let mut note = Batch::new(w, h);
