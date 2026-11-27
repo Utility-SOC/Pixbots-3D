@@ -786,6 +786,9 @@ impl Renderer {
         if k == 95 {
             return self.draw_studio_vehicles(gl, size, yaw);
         }
+        if k == 94 {
+            return self.draw_studio_fleet(gl, size, yaw);
+        }
         let stale = (k < 9 || k >= 100) && self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
         if stale {
             let mesh = match k {
@@ -894,6 +897,47 @@ impl Renderer {
                         let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
                         self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                     }
+                }
+            }
+            gl.enable(glow::CULL_FACE);
+        }
+    }
+
+    /// The fleet (`--lineup fleet`): frigate, destroyer, cruiser, battleship and carrier side by side on a strip of sea, the enemy's in front, the
+    /// player's colours behind, turrets turned toward the camera.
+    fn draw_studio_fleet(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
+        use pixbots_sim::vehicle::{Vehicle, VehicleKind};
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let (target, dist) = (Vec3::new(0.0, 0.0, -45.0), 640.0);
+        let eye = target + Vec3::new(yaw.sin() * dist, 240.0, yaw.cos() * dist);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let ships = [VehicleKind::Frigate, VehicleKind::Destroyer, VehicleKind::Cruiser, VehicleKind::Battleship, VehicleKind::Carrier];
+        unsafe {
+            gl.enable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.clear_color(0.10, 0.11, 0.14, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.bind_vertex_array(Some(self.vao));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.10, 0.11, 0.14);
+            gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
+            // the sea
+            self.draw_box(gl, Mat4::from_translation(Vec3::new(0.0, -6.0, -20.0)) * Mat4::from_scale(Vec3::new(560.0, 1.0, 240.0)), [0.08, 0.26, 0.44], 0);
+            for (row, team) in [(0.0f32, 1u8), (-95.0, 0)] {
+                let mut x = -235.0f32;
+                for kind in ships {
+                    let [hl, _] = kind.hull();
+                    // ships lie side on in a row, bows to the left
+                    let mut v = Vehicle::new(kind, team, [0.0, 0.0], 0.0, 10.0, 100.0);
+                    v.aim = v.yaw + 1.2; // turrets turned toward the camera
+                    let base = Mat4::from_translation(Vec3::new(x + hl, kind.stats().altitude - 6.0, row)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+                    for q in &crate::vehiclemodels::parts(&v, 0.35) {
+                        let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                        self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
+                    }
+                    x += hl * 2.0 + 14.0;
                 }
             }
             gl.enable(glow::CULL_FACE);
