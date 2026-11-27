@@ -175,7 +175,7 @@ impl World {
         } else if wave >= 25 {
             (0, 3, 0)
         } else {
-            (2, 0, 0)
+            (1, 0, 0) // an early boss calls one gunship (two killed a starter bot in seconds: 2026-11-27, every system on by default)
         };
         let mut add = Vec::new();
         let n = self.vehicles.len() as u16;
@@ -478,6 +478,32 @@ mod tests {
         let mut w = World::new(7, 1);
         w.set_bot_scale(1.0);
         w
+    }
+
+    #[test]
+    fn a_vehicle_shell_deals_its_damage_once_however_many_cubes_its_blast_covers() {
+        // a 6 x 6 x 6 block of sturdy cubes: a blast at its middle reaches dozens of them
+        let block = |w: &mut World| {
+            let mut cubes = Vec::new();
+            for x in -3..3 {
+                for y in 0..6 {
+                    for z in -3..3 {
+                        cubes.push(crate::body::CubeSpec { cell: [x, y, z], group: crate::body::GROUP_TORSO, hp: 1.0e6, core: x == 0 && y == 0 && z == 0, head: false });
+                    }
+                }
+            }
+            w.set_body(0, &crate::body::BodySpec { cubes, rig: None, arms: None });
+        };
+        let dealt = |owner: usize| {
+            let mut w = world();
+            block(&mut w);
+            let at = [w.mechs[0].pos[0], w.mechs[0].pos[1] + 6.0, w.mechs[0].pos[2]];
+            let before = w.tel.taken;
+            w.explode(owner, WeaponKind::Explosive, at, 500.0, EXPLOSION_STYLE);
+            w.tel.taken - before
+        };
+        let shell = dealt(ENEMY_VEHICLE as usize);
+        assert!(shell > 400.0 && shell <= 500.0 * 1.001, "a 500-damage shell deals 500 in all, not 500 a cube: {shell}");
     }
 
     #[test]
