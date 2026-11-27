@@ -517,3 +517,25 @@ NEXT: the next task in order, and anything you noticed for later
 - **Why:** the director ranks lessons by how sure it is of a habit, not by whether the counter works, and rarely fields mirror.
 - **Next for C2:** an efficacy-weighted choice (a bandit). Track damage dealt per lesson when fielded vs not, and prefer counters that hurt
   this player. Multi-bot early waves so focus fire can matter. The War Room level pips.
+- **Correction:** the `[learn] mean:` line had learned and control swapped (an unzip in the wrong order). The per-run lines were right.
+  Read correctly, the 8-seed result above was learned 6.0 vs control 5.9 waves.
+
+### Later the same evening: the director learns which counters work on you
+- **Pressure:** each wave scores the deepest the player's body fell (`WaveTelemetry.worst`), plus 0.5 for dying. This is compared with the
+  usual for that stage of a run (`usual`, in 5-wave stages). The difference is credited to the lessons fielded (`PlayerProfile.worth`,
+  slowly fading).
+- **Choice:** an upper-confidence bandit (`ranked`): proven effect plus `EXPLORE` × sqrt(ln N / tries), one lesson per kind of tweak.
+  Deterministic.
+- **Probes:** after 3 waves, counters no habit called for are tried too (mirror, focus, chase, close in), at 25% confidence. So a player
+  with no strong habit still teaches it something. The out-learning penalty now only lowers the confidence shown; it no longer deletes
+  lessons.
+- **Levels 1-3** (`level`, `escalate`): a counter that has worked is played harder (mirror +0.15 a level, focus +20 m, chase +0.08), capped
+  by difficulty (Easy 1, Medium 2, Hard and up 3). The War Room shows each lesson on two lines with `LEVEL ++-` or `STILL TESTING`.
+- **Bench:** `--kpi-learn` prints the paired difference (learned minus control, same seed) with a standard error, and what the director
+  knows after each run.
+- **Measured** (32 seeds, 20 waves): +0.00 ± 0.34 waves survived (+0.25 in the second half). **Still no effect.**
+  - Each counter's true effect is a few hundredths of pressure a wave, far below the wave-to-wave noise, so the bandit can't separate them.
+  - The bench player mostly dies to particular matchups (a wave-2 pyro, say) that no behaviour tweak touches.
+- **Conclusion:** the machinery is in place, but behaviour tweaks are too weak a lever. The next lever is **composition**: choosing which
+  enemy builds and roles to send against how you fight (C4 build evolution; the pool already scores squads). That, and stronger
+  behaviours (flank routes, squad timing), are what can make learning measurable.

@@ -4594,10 +4594,18 @@ fn main() {
         for (i, (c, r)) in pairs.iter().enumerate() {
             println!("[learn] run {} (seed {}): learned {:>2} waves, mean damage {:.3}, wave 1 {:.2} {:?} | control {:>2} waves, mean damage {:.3}", i + 1, 7 + i, r.waves, r.mean, r.wave1, r.lessons, c.waves, c.mean);
         }
-        let (runs, controls): (Vec<_>, Vec<_>) = pairs.iter().cloned().unzip();
+        let (controls, runs): (Vec<_>, Vec<_>) = pairs.iter().cloned().unzip();
         let (lw, lm, _) = kpi::mean_run(&runs);
         let (cw, cm, _) = kpi::mean_run(&controls);
         println!("[learn] mean: learned {lw:.1} waves survived, damage {lm:.3} | control {cw:.1} waves, damage {cm:.3}");
+        // the paired difference (learned minus control, same seed) and its standard error: the effect, and how sure the bench is of it
+        let d: Vec<f32> = pairs.iter().map(|(c, r)| r.waves as f32 - c.waves as f32).collect();
+        let n = d.len().max(1) as f32;
+        let mean = d.iter().sum::<f32>() / n;
+        let se = if d.len() > 1 { (d.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / (n - 1.0) / n).sqrt() } else { 0.0 };
+        let later = &d[d.len() / 2..];
+        let lmean = later.iter().sum::<f32>() / later.len().max(1) as f32;
+        println!("[learn] waves survived, learned minus control: {mean:+.2} +/- {se:.2} (all runs), {lmean:+.2} (second half, once it has learned)");
         let control = kpi::LearnRun { mean: cm, ..Default::default() };
         let w1: Vec<String> = runs.iter().map(|r| format!("{:.3}", r.wave1)).collect();
         let means: Vec<String> = runs.iter().map(|r| format!("{:.3}", r.mean)).collect();
