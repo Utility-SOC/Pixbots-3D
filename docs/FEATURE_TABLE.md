@@ -31,7 +31,7 @@ M (days), L (weeks). **Priority**: A before the itch.io release, B before Steam,
 | Quality tiers and a frame-time HUD (GPU timer queries) | runs on anything; Steam Deck | partial (switches in Settings) | M | B |
 | Adaptive music by situation (garage, combat, boss), stingers | mood and pacing (Hades) | partial | M | B |
 | Character voices as gibberish barks (Animal Crossing, Banjo) | personality with no reading or voice actors | new | M | B |
-| Signature title screen: the shop at night, camera orbiting the table | first impression and the trailer's first shot | new | S | A |
+| Signature title screen: the shop at night, camera orbiting the table | first impression and the trailer's first shot | done (2026-11-26): night lamp, low sway, logo | – | A |
 
 ## 3. Progression and reward (earned, never bought)
 | Feature | Why it sells | Status | Effort | Pri |
@@ -46,9 +46,9 @@ M (days), L (weeks). **Priority**: A before the itch.io release, B before Steam,
 ## 4. The AI that learns you (the game's signature)
 | Feature | Why it sells | Status | Effort | Pri |
 |---|---|---|---|---|
-| Lessons about how you play, saved, used from wave 1 on every replay | "it remembered me" stories (Nemesis, but our own) | planned (C2, binding) | L | A |
+| Lessons about how you play, saved, used from wave 1 on every replay | "it remembered me" stories (Nemesis, but our own) | done: measurable on the bench (-1.4 waves on Medium, 64 seeds) | – | A |
 | Enemy radio chatter about tactics and what it noticed | learning you can hear (Bungie, F.E.A.R.) | done | – | A |
-| War Room dossier with counters at levels 1-3 and each counter's weakness | fair, readable adaptation (MGS V) | partial | M | A |
+| War Room dossier with counters at levels 1-3 and each counter's weakness | fair, readable adaptation (MGS V) | levels done; weaknesses to write | S | A |
 | Named rivals who remember your record | personal stakes (Hades, Shadow of Mordor) | done (rivals.rs) | – | A |
 | Cruel evolution of enemy builds; a nemesis that returns | the top difficulty's promise | planned (C4) | L | B |
 | Opt-in shared AI profile for "Why Are You Doing This To Yourself?" | pro-level bots learned from every player (League's bots) | vision (3 years) | L | C |
