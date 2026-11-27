@@ -9,6 +9,11 @@
 //!   off the edge and comes back from another side after a pause, its line marked on the table for a moment first (a fair warning). A friendly
 //!   one (the air strike power-up) makes one pass along the player's aim and carpets the whole crossing.
 //!
+//! - **Ships** (the Coast tables, 2026-11-27): frigate, destroyer, cruiser and battleship sail only on deep water. Each keeps to a stand-off range
+//!   from its target, turning along the shore when the sea runs out ahead, and shells the beach from its deck guns (more guns, longer range and
+//!   bigger shells up the line). The **carrier** carries no guns of its own: it launches a gunship or a fighter-bomber from its deck every few
+//!   seconds until it is sunk.
+//!
 //! Like the drones, the layer is off unless a vehicle is on the table: nothing runs, is hashed or is sent. A step uses no random numbers (variety
 //! comes from each vehicle's phase and pass count), so a run replays exactly.
 
@@ -26,7 +31,16 @@ pub enum VehicleKind {
     Tank = 0,
     Helicopter = 1,
     Bomber = 2,
+    Frigate = 3,
+    Destroyer = 4,
+    Cruiser = 5,
+    Battleship = 6,
+    Carrier = 7,
 }
+
+/// Seconds between a carrier's launches, and how many of its aircraft may be up at once.
+pub const CARRIER_LAUNCH_EVERY: f32 = 9.0;
+pub const CARRIER_MAX_AIRCRAFT: u8 = 4;
 
 /// What a kind is: metres, seconds, radians and hit points.
 #[derive(Clone, Copy, Debug)]
@@ -55,14 +69,31 @@ pub struct VehicleStats {
 }
 
 impl VehicleKind {
-    pub const ALL: [VehicleKind; 3] = [VehicleKind::Tank, VehicleKind::Helicopter, VehicleKind::Bomber];
+    pub const ALL: [VehicleKind; 8] = [VehicleKind::Tank, VehicleKind::Helicopter, VehicleKind::Bomber, VehicleKind::Frigate, VehicleKind::Destroyer, VehicleKind::Cruiser, VehicleKind::Battleship, VehicleKind::Carrier];
 
     pub fn id(self) -> &'static str {
-        ["tank", "helicopter", "bomber"][self as usize]
+        ["tank", "helicopter", "bomber", "frigate", "destroyer", "cruiser", "battleship", "carrier"][self as usize]
     }
 
     pub fn name(self) -> &'static str {
-        ["TANK", "GUNSHIP", "FIGHTER-BOMBER"][self as usize]
+        ["TANK", "GUNSHIP", "FIGHTER-BOMBER", "FRIGATE", "DESTROYER", "CRUISER", "BATTLESHIP", "CARRIER"][self as usize]
+    }
+
+    /// A ship: it sails only on deep water.
+    pub fn naval(self) -> bool {
+        self as u8 >= VehicleKind::Frigate as u8
+    }
+
+    /// A ship's half length and half beam (metres), for drawing and for keeping it off the shore.
+    pub fn hull(self) -> [f32; 2] {
+        match self {
+            VehicleKind::Frigate => [22.0, 5.0],
+            VehicleKind::Destroyer => [28.0, 6.0],
+            VehicleKind::Cruiser => [36.0, 8.0],
+            VehicleKind::Battleship => [46.0, 10.0],
+            VehicleKind::Carrier => [52.0, 13.0],
+            _ => [self.stats().radius, self.stats().radius],
+        }
     }
 
     /// `tank`, `helicopter` (`heli`, `gunship`), `bomber` (`jet`, `plane`).
@@ -71,6 +102,11 @@ impl VehicleKind {
             "tank" => Some(VehicleKind::Tank),
             "helicopter" | "heli" | "gunship" | "chopper" => Some(VehicleKind::Helicopter),
             "bomber" | "jet" | "plane" | "fighter" => Some(VehicleKind::Bomber),
+            "frigate" => Some(VehicleKind::Frigate),
+            "destroyer" => Some(VehicleKind::Destroyer),
+            "cruiser" => Some(VehicleKind::Cruiser),
+            "battleship" => Some(VehicleKind::Battleship),
+            "carrier" => Some(VehicleKind::Carrier),
             _ => None,
         }
     }
@@ -80,6 +116,12 @@ impl VehicleKind {
             VehicleKind::Tank => VehicleStats { hp: 1.3, speed: 12.0, turn: 0.7, turret: 1.3, altitude: 5.0, radius: 11.0, interval: 3.2, burst: 1, gap: 0.0, damage: 0.8, shot_speed: 150.0, range: 320.0, standoff: 120.0 },
             VehicleKind::Helicopter => VehicleStats { hp: 0.6, speed: 30.0, turn: 1.6, turret: 1.6, altitude: 46.0, radius: 9.0, interval: 4.2, burst: 4, gap: 0.2, damage: 0.22, shot_speed: 170.0, range: 270.0, standoff: 150.0 },
             VehicleKind::Bomber => VehicleStats { hp: 0.35, speed: 140.0, turn: 0.0, turret: 0.0, altitude: 64.0, radius: 10.0, interval: 0.13, burst: 1, gap: 0.0, damage: 0.45, shot_speed: 0.0, range: 75.0, standoff: 0.0 },
+            // ships: up the line they are tougher and slower, with more guns, longer reach and bigger shells; the carrier fights with its aircraft
+            VehicleKind::Frigate => VehicleStats { hp: 1.2, speed: 20.0, turn: 0.35, turret: 0.9, altitude: 2.5, radius: 14.0, interval: 3.5, burst: 2, gap: 0.4, damage: 0.30, shot_speed: 160.0, range: 320.0, standoff: 220.0 },
+            VehicleKind::Destroyer => VehicleStats { hp: 1.8, speed: 24.0, turn: 0.30, turret: 0.9, altitude: 3.0, radius: 17.0, interval: 3.5, burst: 3, gap: 0.35, damage: 0.35, shot_speed: 165.0, range: 340.0, standoff: 240.0 },
+            VehicleKind::Cruiser => VehicleStats { hp: 2.8, speed: 15.0, turn: 0.22, turret: 0.8, altitude: 3.5, radius: 21.0, interval: 4.0, burst: 4, gap: 0.3, damage: 0.40, shot_speed: 160.0, range: 380.0, standoff: 280.0 },
+            VehicleKind::Battleship => VehicleStats { hp: 5.0, speed: 10.0, turn: 0.15, turret: 0.6, altitude: 4.0, radius: 26.0, interval: 6.0, burst: 3, gap: 0.6, damage: 0.90, shot_speed: 140.0, range: 460.0, standoff: 340.0 },
+            VehicleKind::Carrier => VehicleStats { hp: 4.0, speed: 9.0, turn: 0.14, turret: 0.0, altitude: 4.5, radius: 28.0, interval: CARRIER_LAUNCH_EVERY, burst: 0, gap: 0.0, damage: 0.0, shot_speed: 0.0, range: 0.0, standoff: 380.0 },
         }
     }
 }
@@ -112,6 +154,8 @@ pub struct Vehicle {
     pub alive: bool,
     /// Seconds since it was last hit (for the flash).
     pub hurt_age: f32,
+    /// Launched from a carrier's deck (the carrier counts its own aircraft up).
+    pub escort: bool,
 }
 
 /// What a vehicle did this step.
@@ -123,6 +167,8 @@ pub struct Act {
     pub bomb: Option<[f32; 3]>,
     /// It left the table for good (a finished air strike, a gunship whose time is up).
     pub gone: bool,
+    /// A carrier launches an aircraft from its deck now (the world makes it and counts it against the carrier's wing).
+    pub launch: bool,
 }
 
 /// The unit vector a heading faces (0 faces -z).
@@ -149,7 +195,7 @@ impl Vehicle {
     pub fn new(kind: VehicleKind, team: u8, pos: [f32; 2], yaw: f32, power: f32, ref_hp: f32) -> Vehicle {
         let st = kind.stats();
         let hp = st.hp * ref_hp.max(1.0);
-        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0 }
+        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false }
     }
 
     /// A fighter-bomber waiting off the table, `delay` seconds before its first pass.
@@ -187,6 +233,11 @@ impl Vehicle {
 
     /// One step toward `target` (its side's enemy to fight; None: it holds), on a table `half` metres from the centre each way.
     pub fn step(&mut self, target: Option<[f32; 3]>, half: [f32; 2]) -> Act {
+        self.step_sea(target, half, &|_, _| true)
+    }
+
+    /// `step`, with the sea: a ship sails only where `sea(x, z)` (deep water) holds.
+    pub fn step_sea(&mut self, target: Option<[f32; 3]>, half: [f32; 2], sea: &dyn Fn(f32, f32) -> bool) -> Act {
         let mut act = Act::default();
         if !self.alive {
             return act;
@@ -206,6 +257,7 @@ impl Vehicle {
             VehicleKind::Tank => self.step_tank(target, half, &mut act),
             VehicleKind::Helicopter => self.step_heli(target, half, &mut act),
             VehicleKind::Bomber => self.step_bomber(target, half, &mut act),
+            _ => self.step_ship(target, half, sea, &mut act),
         }
         act
     }
@@ -243,6 +295,70 @@ impl Vehicle {
             let from = [self.pos[0] + a[0] * 12.0, self.pos[1] + 5.0, self.pos[2] + a[1] * 12.0];
             act.fire = self.muzzle_shot(from, [t[0], t[1] + 10.0, t[2]]);
             self.cool = st.interval;
+        }
+    }
+
+    /// A ship: hold the stand-off range (close in, back off, or steam broadside along it, changing direction every twelve seconds), steering only
+    /// where the sea goes on ahead of the bow, turning in place when it does not; its guns lay themselves and fire in bursts on target; a carrier
+    /// launches instead.
+    fn step_ship(&mut self, target: Option<[f32; 3]>, half: [f32; 2], sea: &dyn Fn(f32, f32) -> bool, act: &mut Act) {
+        let st = self.kind.stats();
+        let hull = self.kind.hull();
+        self.pos[1] = st.altitude + (self.phase * 0.8).sin() * 0.3; // a slow swell
+        let Some(t) = target else { return };
+        let (dx, dz) = (t[0] - self.pos[0], t[2] - self.pos[2]);
+        let d = dx.hypot(dz);
+        let want = heading(dx, dz);
+        let side = if ((self.phase / 12.0) as i32) % 2 == 0 { 1.0 } else { -1.0 };
+        let goal = if d > st.standoff + 40.0 {
+            want
+        } else if d < st.standoff - 60.0 {
+            want + PI
+        } else {
+            want + FRAC_PI_2 * side
+        };
+        // open water on a heading: the bow's way on, and both sides of the hull a little ahead
+        let (px, pz) = (self.pos[0], self.pos[2]);
+        let clear = |yaw: f32| {
+            let f = forward(yaw);
+            let r = [-f[1], f[0]];
+            let reach = hull[0] + 12.0;
+            sea(px + f[0] * reach, pz + f[1] * reach) && sea(px + f[0] * hull[0] * 0.6 + r[0] * hull[1], pz + f[1] * hull[0] * 0.6 + r[1] * hull[1]) && sea(px + f[0] * hull[0] * 0.6 - r[0] * hull[1], pz + f[1] * hull[0] * 0.6 - r[1] * hull[1])
+        };
+        let heading_ok = [0.0f32, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8, -1.8, PI].iter().map(|k| goal + k).find(|y| clear(*y));
+        match heading_ok {
+            Some(y) => {
+                self.yaw = turn_toward(self.yaw, y, st.turn * DT);
+                if clear(self.yaw) {
+                    let v = st.speed * wrap(y - self.yaw).cos().max(0.2);
+                    let f = forward(self.yaw);
+                    self.pos[0] = (self.pos[0] + f[0] * v * DT).clamp(-half[0] + hull[1], half[0] - hull[1]);
+                    self.pos[2] = (self.pos[2] + f[1] * v * DT).clamp(-half[1] + hull[1], half[1] - hull[1]);
+                }
+            }
+            None => self.yaw = wrap(self.yaw + st.turn * DT), // hemmed in: come round on the spot
+        }
+        if self.kind == VehicleKind::Carrier {
+            if self.cool <= 0.0 {
+                act.launch = true;
+                self.cool = st.interval;
+            }
+            return;
+        }
+        // the guns: a turret lays itself, and a burst goes when it is on target and in range
+        self.aim = turn_toward(self.aim, want, st.turret * DT);
+        if self.cool <= 0.0 && d <= st.range && wrap(want - self.aim).abs() < 0.08 {
+            if self.burst_left == 0 {
+                self.burst_left = st.burst;
+            }
+            self.burst_left -= 1;
+            let a = forward(self.aim);
+            let k = self.burst_left as f32 - (st.burst as f32 - 1.0) * 0.5; // the turrets along the deck, fore to aft
+            let f = forward(self.yaw);
+            let from = [self.pos[0] + f[0] * k * hull[0] * 0.3 + a[0] * 4.0, self.pos[1] + 5.0, self.pos[2] + f[1] * k * hull[0] * 0.3 + a[1] * 4.0];
+            let spread = (self.phase * 5.1).sin() * 5.0;
+            act.fire = self.muzzle_shot(from, [t[0] - a[1] * spread, t[1] + 8.0, t[2] + a[0] * spread]);
+            self.cool = if self.burst_left > 0 { st.gap } else { st.interval };
         }
     }
 
