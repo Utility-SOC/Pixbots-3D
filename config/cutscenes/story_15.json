@@ -44,11 +44,11 @@
    "cmd": "enter",
    "actor": "silas",
    "from": [
-    1.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.72,
+    0.58,
     0.8
    ],
    "duration": 1.0
@@ -106,7 +106,7 @@
    "cmd": "exit",
    "actor": "silas",
    "to": [
-    1.1,
+    3.0,
     0.8
    ],
    "duration": 0.9

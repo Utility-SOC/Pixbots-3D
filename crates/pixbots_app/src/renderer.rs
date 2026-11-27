@@ -1345,7 +1345,17 @@ impl Renderer {
             }
         }
         // camera: on the shot (a cut), or moving to it when the step asked for a glide
-        let (want_eye, want_target, want_fov) = Self::shot_camera(&f.shot, f.elapsed);
+        let (mut want_eye, want_target, want_fov) = Self::shot_camera(&f.shot, f.elapsed);
+        if f.shot == "wide" {
+            // the wide shot keeps everyone on stage in frame (2026-11-27: five kids along the counter ran off its edge): it backs away
+            // along its line of sight until they fit. Actors still walking on from off stage (past 2.2) do not count.
+            let aspect = size.0 as f32 / size.1.max(1) as f32;
+            let spots: Vec<(f32, f32, f32)> = f.actors.iter().filter(|a| a.pos[0] >= -0.05 && a.pos[0] <= 2.2).map(|a| {
+                let (x, z, _) = stage_place(a.pos);
+                (x, z, a.scale)
+            }).collect();
+            want_eye = fit_wide(want_eye, want_target, want_fov, aspect, &spots);
+        }
         let ((eye, target, fov), last) = Self::cut_cam_step(self.cut_cam.get(), self.cut_last.get(), (want_eye, want_target, want_fov), f.elapsed, f.glide);
         self.cut_last.set(last);
         self.cut_cam.set((eye, target, fov));
@@ -2534,6 +2544,30 @@ fn blast_look(r: f32, cam: f32) -> (Option<f32>, Option<f32>) {
 /// about 50 degrees toward the camera the way stage actors play out to the house. A scene's x (0..1, along the old counter) becomes how far
 /// out from the counter a customer stands, deeper the further out, so a row of visitors staggers instead of hiding behind one another; off the
 /// ends (below 0, past 1) is off stage. Returns (x, z, yaw).
+/// Back the camera at `eye` (looking at `target`) away along its line of sight until every actor (stage x, z, scale) fits in the middle 88%
+/// of the frame, feet to head. Never closer than it was.
+pub fn fit_wide(eye: Vec3, target: Vec3, fov: f32, aspect: f32, actors: &[(f32, f32, f32)]) -> Vec3 {
+    let back = (eye - target).normalize_or_zero();
+    let fits = |e: Vec3| {
+        let vp = glam::camera::rh::proj::opengl::perspective(fov.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(e, target, Vec3::Y);
+        // each figure's corners: about 2.4 metres wide and 9 tall per unit of scale
+        actors.iter().all(|&(x, z, scale)| {
+            [(-2.4, 0.0), (2.4, 0.0), (-2.4, 9.0), (2.4, 9.0)].iter().all(|&(dx, h)| {
+                let c = vp * glam::Vec4::new(x + dx * scale, h * scale, z, 1.0);
+                c.w > 1.0 && (c.x / c.w).abs() <= 0.9 && (c.y / c.w).abs() <= 0.9
+            })
+        })
+    };
+    let mut e = eye;
+    for _ in 0..40 {
+        if fits(e) {
+            break;
+        }
+        e += back * 12.0;
+    }
+    e
+}
+
 pub fn stage_place(pos: [f32; 2]) -> (f32, f32, f32) {
     const CLEAR: f32 = 27.0; // half the counter (15) plus half a bell (11) and a little air
     const FACE: f32 = 0.9;
@@ -2551,6 +2585,23 @@ pub fn stage_place(pos: [f32; 2]) -> (f32, f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wide_shot_backs_away_until_a_crowd_fits_and_leaves_a_small_one_alone() {
+        let c = pixbots_build::tables::camera("wide");
+        let (eye, target) = (Vec3::from(c.eye), Vec3::from(c.target));
+        let place = |x: f32, y: f32| {
+            let (sx, sz, _) = stage_place([x, y]);
+            (sx, sz, 5.0)
+        };
+        let small = [place(0.95, 0.62), place(0.58, 0.8)];
+        assert_eq!(fit_wide(eye, target, c.fov, 16.0 / 9.0, &small), eye, "two people fit as the shot was");
+        let crowd = [place(0.95, 0.62), place(0.58, 0.8), place(0.74, 0.8), place(0.9, 0.8), place(1.06, 0.8), place(1.22, 0.8)];
+        assert_eq!(fit_wide(eye, target, c.fov, 16.0 / 9.0, &crowd), eye, "the five kids' spots and Frank fit the wide shot as it is");
+        let far = [place(0.95, 0.62), place(2.4, 0.8)];
+        let e = fit_wide(eye, target, c.fov, 16.0 / 9.0, &far);
+        assert!((e - target).length() > (eye - target).length(), "it backs away for someone further out");
+    }
 
     #[test]
     fn frank_and_the_customers_face_each_other_across_the_counter_and_never_stand_in_it() {

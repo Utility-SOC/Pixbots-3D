@@ -38,11 +38,11 @@
    "cmd": "enter",
    "actor": "arthur",
    "from": [
-    -0.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.14,
+    0.58,
     0.8
    ],
    "duration": 1.0
@@ -51,11 +51,11 @@
    "cmd": "enter",
    "actor": "beatrice",
    "from": [
-    -0.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.34,
+    0.82,
     0.8
    ],
    "duration": 1.0
@@ -64,11 +64,11 @@
    "cmd": "enter",
    "actor": "preppy",
    "from": [
-    1.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.52,
+    1.06,
     0.8
    ],
    "duration": 1.0
@@ -77,11 +77,11 @@
    "cmd": "enter",
    "actor": "grog",
    "from": [
-    1.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.74,
+    1.3,
     0.8
    ],
    "duration": 1.0

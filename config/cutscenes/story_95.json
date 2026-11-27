@@ -49,11 +49,11 @@
    "cmd": "enter",
    "actor": "parent_a",
    "from": [
-    1.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.6,
+    0.58,
     0.8
    ],
    "duration": 1.0
@@ -62,11 +62,11 @@
    "cmd": "enter",
    "actor": "sammy",
    "from": [
-    1.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.86,
+    0.82,
     0.8
    ],
    "duration": 1.0
@@ -124,7 +124,7 @@
    "cmd": "exit",
    "actor": "parent_a",
    "to": [
-    1.1,
+    3.0,
     0.8
    ],
    "duration": 0.9
