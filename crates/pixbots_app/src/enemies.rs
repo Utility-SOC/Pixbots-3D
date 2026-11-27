@@ -353,6 +353,8 @@ pub fn apply_lessons(templates: &mut [pixbots_sim::EnemyTemplate], lessons: &[pi
                 }
                 pixbots_director::Tweak::Lead(k) => t.ai.lead = k,
                 pixbots_director::Tweak::Chase(b) => t.ai.chase_below = b,
+                pixbots_director::Tweak::Mirror(k) => t.ai.mirror = k,
+                pixbots_director::Tweak::Focus(r) => t.ai.focus = r,
             }
         }
     }
