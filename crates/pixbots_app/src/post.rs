@@ -98,6 +98,10 @@ vec3 fxaa(vec2 uv){
 }
 float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
 float sq(float x){ return x * x; }
+// smooth value noise (bilinear between hashed corners): soft billows instead of blocks
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    float a = hash(i), b = hash(i + vec2(1.0, 0.0)), c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
 float linz(vec2 uv){ float d = texture(uDepth, uv).r * 2.0 - 1.0; float n = uNearFar.x, f = uNearFar.y; return 2.0 * n * f / (f + n - d * (f - n)); }
 // a pixel of the player's own bot (near its spot on the screen and at its depth): a distortion it is not inside leaves it alone
 bool isPlayer(vec2 uv){
@@ -109,6 +113,7 @@ vec2 rot(vec2 v, float a){ float c = cos(a), s = sin(a); return vec2(c * v.x - s
 void main(){
     vec2 uv = vUV;
     float dark = 1.0;
+    float haze = 0.0;
     vec3 add = vec3(0.0);
     for (int i = 0; i < 8; i++) {
         if (i >= uLensN) break;
@@ -123,7 +128,7 @@ void main(){
         vec4 Z = uLensZ[i];
         // what stands in front of a distortion is not seen through it; the player's bot is spared unless it is inside
         float here = linz(vUV);
-        if (here < Z.x - Z.y * 0.6) continue;
+        if (k != 3 && here < Z.x - Z.y * 0.6) continue;
         if (Z.z > 0.5 && isPlayer(vUV)) continue;
         if (k == 0) {
             // a black hole (2026-11-27, the user: "a large area becomes a point, strong lensing around the point"): each pixel shows what lies
@@ -141,6 +146,14 @@ void main(){
             vec2 wob = vec2(sin(d.y * 70.0 + uTime * 9.0 + sin(d.x * 23.0 + uTime * 3.0) * 2.0), cos(d.x * 64.0 - uTime * 7.0)) * 0.002;
             uv += (wob * smoothstep(0.0, 0.2, t) + dir * edge * 0.003 * sin(uTime * 11.0 + r * 140.0)) / asp * L.w;
             add += vec3(0.35, 0.15, 0.5) * (edge * 0.12 + 0.025 * hash(floor(vUV / uTexel / 3.0) + floor(uTime * 20.0))) * L.w;
+        } else if (k == 3) {
+            // smoke: a grey haze over everything behind the cloud's front, thick in the middle and ragged at the edge, drifting
+            vec2 q = d / max(R, 1e-3);
+            float n = 0.6 * vnoise(q * 3.0 + vec2(uTime * 0.12, uTime * 0.05)) + 0.4 * vnoise(q * 7.0 - vec2(uTime * 0.2, 0.0));
+            float body = smoothstep(0.0, 0.6, t) * (0.55 + 0.6 * n);
+            // fades in with depth through the cloud's front instead of stopping at a line; what stands well in front of it is clear
+            float deep = smoothstep(Z.x - Z.y * 1.1, Z.x - Z.y * 0.2, here);
+            haze = max(haze, clamp(body * deep * L.w, 0.0, 0.85));
         } else {
             // a cloak: a heat-haze shroud round the bot, rippling, with a cold glint at its rim
             float edge = exp(-sq((r / R - 0.85) / 0.08));
@@ -151,6 +164,7 @@ void main(){
     }
     uv = clamp(uv, vec2(0.001), vec2(0.999));
     vec3 col = fxaa(uv) * dark + add;
+    col = mix(col, vec3(0.78, 0.78, 0.76) + 0.05 * (vnoise(vUV / uTexel / 40.0 + vec2(uTime * 0.3, 0.0)) - 0.5), haze);
     // tilt-shift: sharp round the focus distance and the middle band of the screen, softer away from both
     if (uTilt > 0.0 && !(vUV.x > uNoTilt.x && vUV.x < uNoTilt.z && vUV.y > uNoTilt.y && vUV.y < uNoTilt.w)) {
         float d = texture(uDepth, vUV).r * 2.0 - 1.0;
@@ -211,6 +225,7 @@ pub enum LensKind {
     BlackHole = 0,
     Jammer = 1,
     Cloak = 2,
+    Smoke = 3,
 }
 
 /// One distortion on the screen: its centre in pixels (from the top left), radius in pixels and strength 0..1.
