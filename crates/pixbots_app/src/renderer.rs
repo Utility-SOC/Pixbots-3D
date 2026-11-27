@@ -1356,7 +1356,8 @@ impl Renderer {
             }
             gl.bind_vertex_array(Some(self.vao));
         }
-        self.hud.draw_cutscene(gl, size.0 as f32, size.1 as f32, f.line.as_ref().map(|(n, t, s, c)| (n.as_str(), t.as_str(), *s, *c)), f.elapsed);
+        let (lw, lh, _) = crate::hud::logical_size(size.0 as f32, size.1 as f32);
+        self.hud.draw_cutscene(gl, lw, lh, f.line.as_ref().map(|(n, t, s, c)| (n.as_str(), t.as_str(), *s, *c)), f.elapsed);
     }
 
     /// Choose the terrain theme and room (variants for approval; the default is the plain mat in the void).
@@ -2396,7 +2397,21 @@ impl Renderer {
                 None
             },
         };
-        self.hud.draw(gl, w, h, &frame);
+        // the HUD is laid out for a 720-pixel-tall screen and scaled up (ui_scale): positions given in real pixels come down with it
+        let (lw, lh, s) = crate::hud::logical_size(w, h);
+        let mut frame = frame;
+        let down = |p: [f32; 2]| [p[0] / s, p[1] / s];
+        frame.aim_px = frame.aim_px.map(down);
+        frame.torso_px = frame.torso_px.map(down);
+        frame.garage_cross = frame.garage_cross.map(down);
+        frame.inset = frame.inset.map(|r| [r[0] / s, r[1] / s, r[2] / s, r[3] / s]);
+        for n in frame.numbers.iter_mut() {
+            n.0 = down(n.0);
+        }
+        for a in frame.hurt.iter_mut() {
+            a.0 = down(a.0);
+        }
+        self.hud.draw(gl, lw, lh, &frame);
     }
 }
 
