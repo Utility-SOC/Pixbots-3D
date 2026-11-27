@@ -24,6 +24,8 @@ jobs:
         run: cargo test --workspace --release
       - name: the modtools check passes on the game's own data
         run: cargo run --release -p pixbots_tools -- check .
+      - name: the modtools GUI builds (it is behind a feature, so the tests above never compile it)
+        run: cargo build --release -p pixbots_tools --features gui
   build:
     needs: test
     strategy:
