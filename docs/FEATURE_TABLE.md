@@ -19,6 +19,7 @@ M (days), L (weeks). **Priority**: A before the itch.io release, B before Steam,
 | Weapon feel per element (sound layers, muzzle and impact per element) | each gun a toy of its own (Hades boons) | partial | M | A |
 | Parts that pop off, wrecks that tumble off the table edge | "find the toy, then amplify it" (Astro Bot) | partial (detach exists) | M | A |
 | Vehicles: tanks, gunships, fighter-bombers; bosses call squadrons | spectacle and variety without new mechs | done (`--vehicles`) | – | A |
+| Naval tables and a fleet: a beach or island table with deep water; carrier (launches aircraft), battleship, cruiser, destroyer, frigate | a new kind of table and a sea battle on a bath-mat-blue table (the user, 2026-11-27) | planned (docs/EXEC_PLAN.md, naval) | L | B |
 | Power-ups for a five-wave block (air strike, nuclear rounds, gunship...) | short-term choices, big moments (Vampire Survivors chests) | done (`--powerups`) | – | A |
 | Heat and venting, missiles, signature tiles, all eleven elements by wave 50 | depth for the optimisers | partial / planned | L | B |
 

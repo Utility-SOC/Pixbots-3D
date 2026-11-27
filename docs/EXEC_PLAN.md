@@ -573,3 +573,27 @@ NEXT: the next task in order, and anything you noticed for later
     flankers, or longer-range rangers.
   - stronger behaviours: flank routes, squad timing.
   - a human playtest of the Medium curve.
+
+### Roadmap: naval tables and a fleet (the user, 2026-11-27)
+The user asked: "Is there a beach table, or an island table? If so, could a carrier (spawns aircraft), a battleship, a destroyer, a cruiser and a
+frigate be added?"
+
+- **Today:**
+  - Desert has a "Beach" variant and Wetland has "Islands" (`recipes.rs`). Their water is shallow-water area pieces (`art::SHALLOWS`), rough
+    ground that bots wade through.
+  - There is no deep water, so there is nowhere a ship could sail. That is why this is on the roadmap rather than built.
+- **Plan, smallest first:**
+  1. **Deep water (S-M).** A new terrain class that blocks walkers and is drawn as a darker, moving surface. It's navigable only by ships, and
+     the nav grid gets a water layer. A new table family, "Coast": an island chain on a blue bath-mat sea, with a beach where the bots fight.
+  2. **Ships as vehicles (M).** `VehicleKind` gains Frigate, Destroyer, Cruiser, Battleship and Carrier. They move only on water and turn
+     slowly, and their guns fire at the beach from range (the bombardment arc reuses the mortar code). Hit points, as shares of the wave's
+     reference, rise from frigate to battleship. The armour faces the side.
+  3. **The carrier (S on top of 2).** It launches helicopters and fighter-bombers from its deck every N seconds, using the existing vehicle
+     spawns. Sinking it stops the launches: the boss-like target of a naval wave.
+  4. **Models (M).** Five voxel hulls in `vehiclemodels.rs`, with deck guns that turn, a wake, and a smoke trail when hurt. Check them with
+     `--lineup vehicles`.
+  5. **Waves (S).** On Coast tables, naval squadrons come in from the sea edge. A boss wave there is a carrier group. Player-side ships could
+     come as a power-up ("a destroyer escort"), like the bomber run.
+- **Proof:** a scenario on a Coast table, with screenshots, showing the carrier launching aircraft and a frigate stopped by the shore. Sim tests:
+  ships never leave water; the carrier's launches stop when it sinks.
+
