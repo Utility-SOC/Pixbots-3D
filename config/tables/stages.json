@@ -1,5 +1,5 @@
 {
- "_comment": "Which table is played when (R1, 2026-11-25). acts: from each from_wave on, the table steps through the act's list every change_every waves (repeating). Act one stays in the shop (the shop table, the workbench, the hobby case); later acts go out into the world. tournament_tables: the table each tournament sponsor holds its tournament on (every one in a specialist room: skyline, farm or crypt); grand is the Grand Championship. Table names: mat, farmland, industrial, gothic, desert, wetland, forest, cavern, hyper, city, fort, canyon, wizard, megacity, crash, aftermath. looks: each table's room in play and at a tournament (shop, rails, corner, skyline, farm, crypt, none: skyline is the city, farm the open fields under a big sky, crypt the stone hall of pillars) and its surface (mat, felt, dungeon, gothic, scifi, city, dust, field: farm fields); a table not listed keeps the game's own choice. ads: a table's own slogans, mixed into the wall boards while you play on it. sponsor_ads: at a tournament the boards show only its sponsor: its name and these slogans.",
+ "_comment": "Which table is played when (R1, 2026-11-25). acts: from each from_wave on, the table steps through the act's list every change_every waves (repeating). Act one stays in the shop (the shop table, the workbench, the hobby case); later acts go out into the world. tournament_tables: the table each tournament sponsor holds its tournament on (every one in a specialist room: skyline, farm or crypt); grand is the Grand Championship. Table names: mat, farmland, industrial, gothic, desert, wetland, forest, cavern, hyper, city, fort, canyon, wizard, megacity, crash, aftermath, coast. looks: each table's room in play and at a tournament (shop, rails, corner, skyline, farm, crypt, none: skyline is the city, farm the open fields under a big sky, crypt the stone hall of pillars) and its surface (mat, felt, dungeon, gothic, scifi, city, dust, field: farm fields); a table not listed keeps the game's own choice. ads: a table's own slogans, mixed into the wall boards while you play on it. sponsor_ads: at a tournament the boards show only its sponsor: its name and these slogans.",
  "change_every": 5,
  "acts": [
   {
@@ -7,6 +7,7 @@
    "tables": [
     "mat",
     "industrial",
+    "coast",
     "hyper"
    ]
   },
@@ -68,7 +69,8 @@
     "wizard",
     "megacity",
     "crash",
-    "aftermath"
+    "aftermath",
+    "coast"
    ]
   }
  ],
@@ -211,6 +213,15 @@
    "surface": "dust",
    "ads": [
     "THE CRASH SITE: WE DID NOT DO THIS"
+   ]
+  },
+  "coast": {
+   "room": "shop",
+   "tournament_room": "corner",
+   "surface": "dust",
+   "ads": [
+    "THE BEACH DIORAMA: NO SWIMMING AFTER CLOSING",
+    "SEA VIEWS. SALT NOT INCLUDED."
    ]
   }
  },
