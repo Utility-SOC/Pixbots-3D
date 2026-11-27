@@ -29,6 +29,8 @@ pub struct WaveTelemetry {
     /// Damage the player took, and the player's hit points when the wave began.
     pub taken: f32,
     pub player_ehp: f32,
+    /// The most of its body the player had lost at any moment of the wave (0..1): the director's measure of how hard the wave pushed.
+    pub worst: f32,
     pub ticks: u32,
     /// The player was destroyed in this wave (the wave did not end in a clear).
     pub died: bool,
