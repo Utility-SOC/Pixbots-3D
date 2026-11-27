@@ -564,6 +564,12 @@ NEXT: the next task in order, and anything you noticed for later
 - **Caveats:**
   - The autopilot never adapts. A human who changes build or style should out-learn it, because the pool's scores are moving averages.
   - Whether about two waves fewer on Medium is fun or cruel needs a human playtest.
-- **Next for C2/C4:** build evolution (mutate enemy builds toward what hurts you, not only pick among five roles), stronger behaviours
-  (flank routes, squad timing), and bench players of other styles (a kiter, a sniper) so the learning is shown to work on more than one
-  player.
+- **Other styles** (`--kpi-style brawler|kiter|sniper`), 64 seeds on Medium:
+  - kiter −2.67 ± 0.50 (it learned that pyros pressure it);
+  - sniper −0.17 ± 1.04: no effect yet, although the pool correctly learned that rangers are what hurt it (scores 140-155).
+  - So the learning works on two of three styles.
+- **Next for C2/C4:**
+  - build evolution: mutate enemy builds toward what hurts you, not only pick among five roles. That's the likely fix for snipers: faster
+    flankers, or longer-range rangers.
+  - stronger behaviours: flank routes, squad timing.
+  - a human playtest of the Medium curve.
