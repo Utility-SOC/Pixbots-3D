@@ -620,4 +620,9 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 - **To review: limb regrowth.** Lost arms and legs come back by themselves after 20 s (`LIMB_REBOOT_TICKS`). The user isn't sure it should.
 - **Noticed in the log:** wave 3's enemies hit at about 7,900 a volley while the player's guns, after soft damage, hit at 3,948. Early waves
   may be too hard with soft damage and power scaling on by default; a balance check is due.
+- **Splitters (done):** every kill has its own chance to shed one (8%, +0.2% a wave, up to 30%); rarity climbs with the wave (uncommon from 20,
+  rare 50, legendary 100, mythic 150); bosses always shed one a step finer; vehicles drop them, ships most, battleships and carriers always.
+- **To do (build evolution, C4):** enemy designs should carry more and finer Splitters as the waves rise. They are what make the meanest
+  builds, and enemies that use them will drop them naturally.
+- **The user:** "holy hell is it hard to shoot down a gunship (this is a good thing)". Keep gunships tough.
 
