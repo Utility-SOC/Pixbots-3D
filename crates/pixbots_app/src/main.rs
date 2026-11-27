@@ -3478,7 +3478,10 @@ impl App {
         let snap = self.last_snap.clone();
 
         self.learn_frame(dt.as_secs_f32());
-        if let Some((_, age)) = self.subtitle.as_mut() {
+        // the enemy radio is planned with the wave, while you are still in the garage: it keys up when the fight starts, not over the toolbar
+        let fighting = snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting);
+        let radio_waits = !fighting && self.subtitle.as_ref().is_some_and(|(t, _)| t.starts_with("ENEMY RADIO"));
+        if let Some((_, age)) = self.subtitle.as_mut().filter(|_| !radio_waits) {
             *age += dt.as_secs_f32();
         }
         self.chatter.frame(dt.as_secs_f32());
@@ -3493,6 +3496,7 @@ impl App {
             g.scene.set_lineup(self.args.lineup, self.args.orbit);
             let hostile = self.last_snap.as_ref().and_then(|s| s.cat).is_some_and(|c| c.phase == pixbots_sim::cat::Phase::Hostile);
             g.scene.set_subtitle(match (&self.subtitle, hostile) {
+                (Some(_), _) if radio_waits => None,
                 (Some((t, _)), _) => Some(t.clone()),
                 (None, true) => Some("MAJOR TOM IS NOT HAPPY".to_string()),
                 _ => None,
@@ -3598,8 +3602,22 @@ impl App {
                     if let Some(cs) = &self.cutscene {
                         g.scene.set_cutscene(Some(cutscene_frame(cs, self.window_sky())));
                     }
+                    let title = self.newgame.as_ref().is_some_and(|n| n.stage == newgame::Stage::Title) && self.menu.is_none();
+                    if !title {
+                        g.scene.set_night([0.0, 0.0], 1.0, 0.0);
+                    }
                     let view = if self.cutscene.is_some() {
                         View::Cutscene
+                    } else if title {
+                        // the title screen: a low camera swaying slowly round the bot's front three-quarter view, with the bot held in the right
+                        // third so the menu has the left of the screen
+                        let t = self.started.elapsed().as_secs_f32();
+                        let m0 = sn.mechs[0];
+                        let yaw = m0.leg_yaw + 0.55 + 0.45 * (t * 0.11).sin();
+                        let (right, dist) = ([yaw.cos(), yaw.sin()], 19.0);
+                        let side = 6.0;
+                        g.scene.set_night([m0.pos[0], m0.pos[2]], 45.0, 1.0);
+                        View::Free { yaw, pitch: 0.06, dist, focus: Some([m0.pos[0] - right[0] * side, m0.pos[1], m0.pos[2] - right[1] * side]) }
                     } else if self.in_garage() || self.garage_u > 0.001 {
                         View::Garage { orbit: self.orbit, unroll: if self.flat2d { 0.0 } else { self.garage_u }, fit: self.views.first().and_then(|v| v.gpu.as_ref()).map_or(0.0, Renderer::roll_radius) }
                     } else if let Some(c) = sn.cat.filter(|c| c.toy > 0) {

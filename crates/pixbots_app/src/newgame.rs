@@ -181,6 +181,7 @@ impl NewGame {
                     _ => "A TOY-TABLE WAR IN THE BACK OF A GAME SHOP".to_string(),
                 };
                 v.hint = "UP DOWN CHOOSE   ENTER PICK".into();
+                v.splash = true;
             }
             Stage::Intro => return None,
             Stage::Maker => {
