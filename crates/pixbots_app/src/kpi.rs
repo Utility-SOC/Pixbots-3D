@@ -128,6 +128,12 @@ pub fn run_learning(build: &pixbots_build::Build, roster: &crate::enemies::Roste
         let control = learn_run(&run_with(seed, build, roster, waves, difficulty, 120.0, false, false, None), Vec::new());
         let mut first: Vec<String> = Vec::new();
         let ws = run_with(seed, build, roster, waves, difficulty, 120.0, false, false, Some((&mut director, &mut first)));
+        let mut ranked = String::new();
+        for l in director.profile.ranked() {
+            let w = director.profile.worth.get(l.id).copied().unwrap_or_default();
+            ranked += &format!(" {}({:.0}% sure, tried {:.1}, adds {:+.3})", l.id, l.confidence * 100.0, w.tries, w.mean());
+        }
+        eprintln!("[learn]   after seed {seed}: knows{ranked}; usual {:?}", director.profile.usual.map(|u| (u * 100.0).round() / 100.0));
         out.push((control, learn_run(&ws, first)));
     }
     out

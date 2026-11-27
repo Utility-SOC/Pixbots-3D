@@ -20,6 +20,8 @@ impl World {
         if me.dead {
             return;
         }
+        // how deep the wave cut: the director's measure of whether a counter worked
+        self.tel.worst = self.tel.worst.max(1.0 - me.integrity);
         let mut best: Option<(f32, [f32; 2])> = None;
         for m in self.mechs.iter().skip(1).filter(|m| m.team != me.team && !m.dead && m.kind != SWARM_KIND) {
             let (dx, dz) = (m.pos[0] - me.pos[0], m.pos[2] - me.pos[2]);

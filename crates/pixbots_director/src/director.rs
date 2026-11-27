@@ -220,8 +220,12 @@ impl Director {
             None => "NOTHING LEARNED YET".to_string(),
         });
         v.push(format!("TIMES YOU SURPRISED IT {}", m.shift_count));
-        for l in self.profile.lessons().iter().take(3) {
-            v.push(format!("LEARNED: {} - {} ({:.0}% SURE)", l.noticed, l.answer, l.confidence * 100.0));
+        // in the order it would field them, each with its level against you (the pips: how well the counter has worked on you so far)
+        for l in self.profile.ranked().iter().take(3) {
+            let lv = self.profile.level_of(l.id) as usize;
+            let pips = if lv == 0 { "STILL TESTING".to_string() } else { format!("LEVEL {}{}", "+".repeat(lv), "-".repeat(3 - lv)) };
+            v.push(format!("LEARNED: {}", l.noticed));
+            v.push(format!("   SO {} ({:.0}% SURE, {pips})", l.answer, l.confidence * 100.0));
         }
         let tactics: Vec<&str> = TACTICS.iter().filter(|t| t.unlock_pressure() <= m.pressure).map(|t| t.name()).collect();
         v.push(format!("TACTICS IN USE {}", tactics.join(", ")));
@@ -330,6 +334,23 @@ pub fn style_name(k: usize) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_forecast_shows_each_counters_level() {
+        let mut d = Director::default();
+        let h = crate::profile::WaveHabits { range: [500, 60, 20, 10, 0], strafe: [400, 380], still: 200, ..Default::default() };
+        for w in 1..=4 {
+            d.profile.observe(&WaveTelemetry { wave: w, habits: h.clone(), worst: 0.05, ..Default::default() }, 0.5);
+        }
+        for w in 0..8 {
+            d.profile.fielded = vec!["mirror"];
+            d.profile.observe(&WaveTelemetry { wave: 2 + w % 3, habits: h.clone(), worst: 0.6, ..Default::default() }, 0.5);
+        }
+        let f = d.forecast().join(" | ");
+        assert!(f.contains("SLIDE WITH YOU") && f.contains("LEVEL +++"), "{f}");
+        assert!(f.contains("STILL TESTING"), "the untried ones say so: {f}");
+    }
+
     use crate::telemetry::EnemyRecord;
 
     fn templates(n: usize) -> Vec<TemplateInfo> {
