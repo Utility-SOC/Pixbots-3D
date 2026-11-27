@@ -354,6 +354,61 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
 mod tests {
     use super::*;
 
+    /// The user, 2026-11-27: "I got all my weapons blown off ... my limbs respawned but my weapons still weren't firing" (wave 3, medium,
+    /// every system on). The player's starter bot, game systems on, both arms blown off (and the cubes its guns hang on): do the guns fire?
+    /// Not reproduced here: the starter's guns hang on the torso and keep firing, heat or not. (This wave has no enemies, so it ends at once
+    /// and the limbs do not regrow: regrowth is not what this checks.)
+    fn guns_after_arms_regrow(heat: bool, shoulders: bool) -> (usize, (usize, usize), [f32; 6]) {
+        std::env::set_current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).ok();
+        let b = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let chassis = pixbots_build::Chassis::standard();
+        let mut w = World::new(7, 1);
+        w.enable_game_systems(pixbots_sim::GameSystems { zones: false, continuous: false });
+        w.set_body(0, &pixbots_build::body_spec(&b, &chassis));
+        let mz = pixbots_build::muzzles(&b, &chassis);
+        if !mz.is_empty() {
+            w.set_muzzles(0, mz);
+        }
+        let flow = pixbots_build::simulate_build(&b);
+        w.set_mounts(0, pixbots_build::shots::mount_specs(&b, &chassis, &flow));
+        if heat {
+            w.set_heat(heat_for(&b));
+        }
+        let mut seq = 0u32;
+        for bt in [pixbots_sim::command::BTN_CONFIRM, 0] {
+            seq += 1;
+            w.tick(&[pixbots_sim::PlayerCommand { player: 0, seq, buttons: bt, ..Default::default() }]);
+        }
+        w.debug_break_region(0, 2);
+        w.debug_break_region(0, 3);
+        if shoulders {
+            w.debug_break_mount_anchors(0);
+        }
+        // the limbs come back on their own (LIMB_REBOOT_TICKS) while the wave goes on
+        for _ in 0..pixbots_sim::game::LIMB_REBOOT_TICKS + 60 {
+            seq += 1;
+            w.tick(&[pixbots_sim::PlayerCommand { player: 0, seq, ..Default::default() }]);
+        }
+        let regions = w.snapshot().mechs[0].regions;
+        let mut shots = 0;
+        for _ in 0..240 {
+            seq += 1;
+            w.tick(&[pixbots_sim::PlayerCommand { player: 0, seq, buttons: pixbots_sim::command::BTN_FIRE_1, ..Default::default() }]);
+            shots += w.snapshot().fired.iter().filter(|f| f.owner == 0).count();
+        }
+        (shots, w.debug_mounts_attached(0), regions)
+    }
+
+    #[test]
+    fn the_starters_guns_keep_firing_with_both_arms_blown_off() {
+        for heat in [false, true] {
+            for shoulders in [false, true] {
+                let (shots, attached, regions) = guns_after_arms_regrow(heat, shoulders);
+                assert!(shots > 10, "heat {heat}, shoulders hit {shoulders}: {shots} shots; mounts attached {attached:?}, regions {regions:?}");
+            }
+        }
+    }
+
     #[test]
     fn the_summary_maths_on_a_toy_run() {
         let waves = vec![

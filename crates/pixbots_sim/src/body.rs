@@ -191,6 +191,11 @@ impl Body {
         self.cubes[idx].hp
     }
 
+    /// The cubes of a region (0 torso, 1 head, 2 left arm, 3 right arm, 4 left leg, 5 right leg), by index: for tests and debug aids.
+    pub fn region_cubes(&self, region: usize) -> Vec<usize> {
+        (0..self.cubes.len()).filter(|&i| Self::region_of(&self.cubes[i]) == region).collect()
+    }
+
     pub fn cube_count(&self) -> usize {
         self.cubes.len()
     }
