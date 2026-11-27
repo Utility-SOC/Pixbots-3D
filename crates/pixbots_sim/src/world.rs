@@ -2968,6 +2968,36 @@ impl World {
         }
     }
 
+    /// Debug aid: destroy every cube of one region of bot `j` (2 left arm, 3 right arm...), as a blast would: what falls off with it falls off.
+    pub fn debug_break_region(&mut self, j: usize, region: usize) {
+        let Some(cubes) = self.bodies.get(j).and_then(|b| b.as_ref()).map(|b| b.region_cubes(region)) else { return };
+        let pos = [self.mechs[j].pos[0], self.mechs[j].pos[1] + 6.0, self.mechs[j].pos[2]];
+        for i in cubes {
+            let dmg = self.bodies[j].as_mut().map(|b| b.damage(i, 1.0e9)).unwrap_or_default();
+            self.after_damage(j, pos, dmg, false);
+        }
+    }
+
+    /// Debug aid: break the cubes bot `j`'s guns are anchored to (a hit on the shoulder rather than the arm).
+    pub fn debug_break_mount_anchors(&mut self, j: usize) {
+        let anchors: Vec<(u8, Cell)> = self.mounts.get(j).map_or(Vec::new(), |ms| ms.iter().filter_map(|m| m.muzzle.mount).collect());
+        let pos = [self.mechs[j].pos[0], self.mechs[j].pos[1] + 6.0, self.mechs[j].pos[2]];
+        for (g, c) in anchors {
+            let idx = self.bodies.get(j).and_then(|b| b.as_ref()).and_then(|b| (0..b.cube_count()).find(|&i| b.cube_cell(i) == (g, c)));
+            if let Some(i) = idx {
+                let dmg = self.bodies[j].as_mut().map(|b| b.damage(i, 1.0e9)).unwrap_or_default();
+                self.after_damage(j, pos, dmg, false);
+            }
+        }
+    }
+
+    /// Debug aid: how many of bot `j`'s weapon mounts still have their gun attached (their anchor cube alive).
+    pub fn debug_mounts_attached(&self, j: usize) -> (usize, usize) {
+        let Some(body) = self.bodies.get(j).and_then(|b| b.as_ref()) else { return (0, 0) };
+        let ms = self.mounts.get(j).map_or(&[][..], |m| m.as_slice());
+        (ms.iter().filter(|m| m.muzzle.mount.map_or(true, |(g, c)| body.is_attached(g, c))).count(), ms.len())
+    }
+
     /// Debug aid: destroy a "spine" cube of bot `j` (a single cube whose loss topples it without killing it). Returns whether one was found.
     pub fn debug_cut_spine(&mut self, j: usize) -> bool {
         let Some(body) = self.bodies.get(j).and_then(|b| b.as_ref()) else { return false };

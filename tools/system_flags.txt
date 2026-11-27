@@ -1,4 +1,4 @@
-# The game systems. Since 2026-11-27 all are on by default in the game (the user: "turn all features on, by default"); --no-NAME turns one
+# The game systems. Since 2026-11-27 all but --heat are on by default in the game (the user: "turn all features on, by default"); --no-NAME turns one
 # off and --classic all; the benches start with them off. The switches stay accepted (no-ops in the game). Every one goes into both "all new systems" desktop
 # shortcuts (~/Desktop/Pixbots3D-Overnight.desktop and -Mythic), so the user can play them together. tools/check_rules.py checks it.
 --procedural-enemies
