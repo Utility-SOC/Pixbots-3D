@@ -222,7 +222,7 @@ struct Args {
     packets: bool,
     /// Debug: draw one character full-length at the player's spot (0 Frank, 1 to 7 the makers' reps in wall-ad order, 8 Major Tom, 9 Tom provoked, `all` for everyone in a row) for screenshots.
     lineup: Option<usize>,
-    /// `--fx-demo vortex|lightning|jammer|cloak`: stage one effect for screenshots.
+    /// `--fx-demo vortex|lightning|jammer|cloak|smoke`: stage one effect for screenshots.
     fx_demo: Option<u8>,
     /// A maker's decorative body kit on your bot / on every enemy: aegis, farsight, velocity, keeneye, prime, shadow, gridwork, heartwood (smooth shells, no effect on play).
     kit: Option<String>,
@@ -423,7 +423,7 @@ fn parse_args() -> Args {
             "--money" => a.money = it.next().and_then(|v| v.parse().ok()),
             "--paint-shop" => a.paint_shop = true,
             "--enemy-kit" => a.enemy_kit = it.next(),
-            "--fx-demo" => a.fx_demo = it.next().and_then(|v| match v.as_str() { "vortex" => Some(1), "lightning" => Some(2), "jammer" => Some(3), "cloak" => Some(4), _ => None }),
+            "--fx-demo" => a.fx_demo = it.next().and_then(|v| match v.as_str() { "vortex" => Some(1), "lightning" => Some(2), "jammer" => Some(3), "cloak" => Some(4), "smoke" => Some(5), _ => None }),
             "--lineup" => a.lineup = it.next().and_then(|v| if v == "all" { Some(99) } else if v == "cast" { Some(98) } else if v == "shots" { Some(97) } else if v == "drones" { Some(96) } else if v == "vehicles" { Some(95) } else if v == "fleet" { Some(94) } else if let Some(id) = v.strip_prefix("kid:") { cast::Person::parse(id).and_then(|p| cast::Person::ALL.iter().position(|q| *q == p)).map(|i| 100 + i) } else { v.parse().ok() }),
             "--warroom-tab" => {
                 a.warroom_tab = it.next().and_then(|v| v.parse::<usize>().ok()).map(|t| t.clamp(1, 3) - 1);
@@ -1288,6 +1288,7 @@ impl App {
                     w.set_shield(pixbots_build::shield::pool_share(b, &f));
                     w.set_magnet(pixbots_build::magnet::extra_reach(b, &f));
                     let ck = pixbots_build::cloak::cloak(b, &f);
+                    w.set_smoke(pixbots_build::smoke::smoke(b, &f));
                     w.set_cloak(ck.map(|c| c.seconds));
                     if let Some(c) = ck {
                         w.set_cloak_power(c.recharge, c.detect);
@@ -2672,6 +2673,7 @@ impl App {
         {
             let f = pixbots_build::simulate_build(&b);
             let ck = pixbots_build::cloak::cloak(&b, &f);
+            self.world.set_smoke(pixbots_build::smoke::smoke(&b, &f));
             self.world.set_cloak(ck.map(|c| c.seconds));
             if let Some(c) = ck {
                 self.world.set_cloak_power(c.recharge, c.detect);
@@ -3166,6 +3168,7 @@ impl App {
         if h.held(Action::Brake) { buttons |= BTN_BRAKE; }
         if h.held(Action::HealPulse) { buttons |= pixbots_sim::command::BTN_HEAL; }
         if h.held(Action::Cloak) { buttons |= pixbots_sim::command::BTN_CLOAK; }
+        if h.held(Action::Smoke) { buttons |= pixbots_sim::command::BTN_SMOKE; }
         if h.held(Action::DroneOrders) { buttons |= pixbots_sim::command::BTN_ORDERS; }
         if h.held(Action::UsePower) { buttons |= pixbots_sim::command::BTN_POWER; }
         if h.held(Action::NextPower) { buttons |= pixbots_sim::command::BTN_POWER_NEXT; }

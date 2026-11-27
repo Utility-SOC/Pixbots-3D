@@ -22,7 +22,7 @@ pub fn category_of(tile_type: &str) -> u8 {
     match tile_type {
         "Directional Conduit" | "Reflector" | "Structural Strut" => 0,
         "Amplifier" | "Elemental Infuser" | "Catalyst" | "Resonator" | "Filter" | "Prime Circuit" | "Accumulator" | "Magnet" => 1,
-        "Shield Generator" | "Anchor" | "Buffer Cell" | "Heal Beacon" | "Heartwood Beacon" | "Drone Bay" | "Cloak Generator" | "Jammer Module" => 2,
+        "Shield Generator" | "Anchor" | "Buffer Cell" | "Heal Beacon" | "Heartwood Beacon" | "Drone Bay" | "Cloak Generator" | "Jammer Module" | "Smoke Grenade" => 2,
         "Splitter" | "Energy Intake" | "Accessory Return" | "Torso Return" | "Component Link" => 3,
         "Core Reactor" | "Microcore" => 4,
         "Weapon Mount" | "Missile Rack" | "Lance Mount" | "Orbiting Array" | "Chopper" => 5,
@@ -234,7 +234,7 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.kind = 10;
             d.faces = faces;
         }
-        "Heal Beacon" | "Heartwood Beacon" | "Stun Guard" | "Shock Guard" | "Freeze Guard" | "Remediation Matrix" | "Jammer Module" | "Cloak Generator" => {
+        "Heal Beacon" | "Heartwood Beacon" | "Stun Guard" | "Shock Guard" | "Freeze Guard" | "Remediation Matrix" | "Jammer Module" | "Cloak Generator" | "Smoke Grenade" => {
             d.kind = 11;
             d.store_coef = 1.0 + t.rarity as f64 * 0.5;
         }

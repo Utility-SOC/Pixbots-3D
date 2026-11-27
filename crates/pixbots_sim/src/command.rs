@@ -29,6 +29,8 @@ pub const BTN_FIRE_MODE: u32 = 1 << 15;
 /// Power-ups (`powerup.rs`): use the selected one, and select the next (both act on the press).
 pub const BTN_POWER: u32 = 1 << 16;
 pub const BTN_POWER_NEXT: u32 = 1 << 17;
+/// Drop a smoke grenade (needs a Smoke Grenade tile and a full charge).
+pub const BTN_SMOKE: u32 = 1 << 18;
 
 /// `throttle`, `strafe`, `leg_turn` are -127..=127 (full deflection). `torso_turn` is the aim yaw change this tick in
 /// 1/1000 radian units (so a mouse delta is quantised before it ever reaches the sim).

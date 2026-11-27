@@ -1489,6 +1489,10 @@ impl Renderer {
                 out.extend(lens(Vec3::new(m.pos[0], m.pos[1] + m.aim_y.max(4.0), m.pos[2]), 16.0 * m.s(), m.stealth.min(1.0), LensKind::Cloak));
             }
         }
+        for c in &snap.clouds {
+            let fade = (c.ttl / 0.8).clamp(0.0, 1.0);
+            out.extend(lens(Vec3::new(c.pos[0], c.reach() * 0.3, c.pos[2]), c.reach(), fade, LensKind::Smoke));
+        }
         for f in &snap.fields {
             let age = (f.life - f.ttl).max(0.0);
             let s = (age / 0.3).min(f.ttl / 0.6).clamp(0.0, 1.0);
@@ -2011,6 +2015,7 @@ impl Renderer {
                 self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 7.0 + bob, d.pos[2])) * spin * Mat4::from_scale(Vec3::splat(2.6)), [1.0, 1.0, 1.0], 3);
                 self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 40.0, d.pos[2])) * Mat4::from_scale(Vec3::new(0.9, 70.0, 0.9)), c.map(|v| v * 0.7), 3);
             }
+            // (smoke clouds are drawn as a haze in the final pass: `post.rs`, LensKind::Smoke)
             // Standing vortices: a dark core, and motes spiralling in and round.
             for f in &snap.fields {
                 if !near(f.pos) {
@@ -2420,6 +2425,14 @@ impl Renderer {
                         c.push(("CLOAK READY  B".to_string(), [0.5, 0.45, 0.9], left, full));
                     } else {
                         c.push(("CLOAK CHARGING".to_string(), [0.35, 0.32, 0.6], left, full));
+                    }
+                }
+                if let Some(charge) = snap.game.smoke {
+                    let k = charge as f32 / 1000.0;
+                    if k >= 1.0 {
+                        c.push(("SMOKE READY  CTRL".to_string(), [0.75, 0.75, 0.7], 1.0, 1.0));
+                    } else {
+                        c.push(("SMOKE REFILLING".to_string(), [0.45, 0.45, 0.42], k, 1.0));
                     }
                 }
                 if let Some((left, total)) = snap.game.heal {
