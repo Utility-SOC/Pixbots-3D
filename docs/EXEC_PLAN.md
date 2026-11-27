@@ -650,4 +650,6 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   (footprint, rotation, removal) and the flow rules.
 - **Roadmap, their looks:** the Lance is a giant beam weapon on the bot model where it sits; the Orbiting Array is a sphere on the component
   it is fitted in.
+- **To fix later (the user, 2026-11-27):** the wave 35 cinematic stands everyone on top of everyone. Give each character a spot of their own
+  on the stage, and pull the camera back (or frame by the group's bounds) so all of them are in shot.
 
