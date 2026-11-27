@@ -392,7 +392,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         for (c, ux, uy) in pts {
             let (px, py) = (cx + ux * r, cy + uy * r);
             let target: Target = (part.slot, (c.q, c.r));
-            let tile = part.tiles.iter().find(|t| t.coord == c);
+            let tile = part.tile_index_at(c).map(|i| &part.tiles[i]); // a three-hex tile shows on all its hexes
             let sink = part.fixed_sinks.contains(&c);
             let tint = s.tint_for(part.slot, (c.q, c.r));
             let hover = (cursor[0] - px).powi(2) + (cursor[1] - py).powi(2) <= (r * 0.866).powi(2);

@@ -34,6 +34,8 @@ pub enum EditError {
     LastGroup,
     /// The tile is already at the top level.
     MaxLevel,
+    /// A three-hex tile (Lance Mount, Orbiting Array) has no way round that fits there.
+    NoRoom,
 }
 
 impl EditError {
@@ -53,6 +55,7 @@ impl EditError {
             EditError::NoAccumulator => "put an Accumulator beside the mount to let it charge",
             EditError::LastGroup => "a weapon stays in at least one fire group: add it to another first",
             EditError::MaxLevel => "that tile is at its top level",
+            EditError::NoRoom => "it takes three hexes: there is no way round that fits there",
         }
     }
 }
@@ -142,11 +145,16 @@ impl Editor {
             if !part.hexes.contains(&hex) {
                 return Err(EditError::OffPart);
             }
-            if part.tiles.iter().any(|t| t.coord == hex) {
+            if part.tile_index_at(hex).is_some() {
                 return Err(EditError::Occupied);
             }
             if flow::is_link(&tile.tile_type) && !part.fixed_sinks.contains(&hex) {
                 return Err(EditError::NeedsSink);
+            }
+            if crate::model::is_multi_hex(&tile.tile_type) {
+                // a three-hex tile takes the first turn from its own that fits
+                let r = (0..6).map(|k| (tile.rotation + k) % 6).find(|r| part.fits(&tile.tile_type, *r, hex, None)).ok_or(EditError::NoRoom)?;
+                tile.rotation = r;
             }
             tile.coord = hex;
             tile.target_slot = link_target(&tile.tile_type).map(|s| s as u8);
@@ -160,7 +168,7 @@ impl Editor {
     pub fn remove(&mut self, slot: BodySlot, hex: HexCoord) -> Result<Tile, EditError> {
         self.edit(&[slot], |b| {
             let part = b.parts.iter_mut().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
-            let i = part.tiles.iter().position(|t| t.coord == hex).ok_or(EditError::Empty)?;
+            let i = part.tile_index_at(hex).ok_or(EditError::Empty)?;
             if part.tiles[i].is_fixed {
                 return Err(EditError::Fixed);
             }
@@ -175,12 +183,17 @@ impl Editor {
             if !part.hexes.contains(&to) {
                 return Err(EditError::OffPart);
             }
-            if part.tiles.iter().any(|t| t.coord == to) {
+            let i = part.tile_index_at(from).ok_or(EditError::Empty)?;
+            if part.tile_index_at(to).is_some_and(|j| j != i) {
                 return Err(EditError::Occupied);
             }
-            let i = part.tiles.iter().position(|t| t.coord == from).ok_or(EditError::Empty)?;
             if part.tiles[i].is_fixed {
                 return Err(EditError::Fixed);
+            }
+            if crate::model::is_multi_hex(&part.tiles[i].tile_type) {
+                let t = &part.tiles[i];
+                let r = (0..6).map(|k| (t.rotation + k) % 6).find(|r| part.fits(&t.tile_type, *r, to, Some(i))).ok_or(EditError::NoRoom)?;
+                part.tiles[i].rotation = r;
             }
             if flow::is_link(&part.tiles[i].tile_type) && !part.fixed_sinks.contains(&to) {
                 return Err(EditError::NeedsSink);
@@ -193,6 +206,15 @@ impl Editor {
     /// Turn the tile one step (60 degrees clockwise): the rotation of a reflector or conduit, or every face of a core, splitter or router.
     pub fn rotate(&mut self, slot: BodySlot, hex: HexCoord) -> Result<(), EditError> {
         self.edit(&[slot], |b| {
+            let part = b.parts.iter().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+            if let Some(i) = part.tile_index_at(hex).filter(|i| crate::model::is_multi_hex(&part.tiles[*i].tile_type)) {
+                // a three-hex tile turns about its anchor to the next way round that fits
+                let t = &part.tiles[i];
+                let r = (1..6).map(|k| (t.rotation + k) % 6).find(|r| part.fits(&t.tile_type, *r, t.coord, Some(i))).ok_or(EditError::NoRoom)?;
+                let part = b.parts.iter_mut().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+                part.tiles[i].rotation = r;
+                return Ok(());
+            }
             let t = tile_mut(b, slot, hex)?;
             if flow::takes_rotation(&t.tile_type) {
                 t.rotation = (t.rotation + 1) % 6;
@@ -511,12 +533,72 @@ impl Editor {
 
 fn tile_mut(b: &mut Build, slot: BodySlot, hex: HexCoord) -> Result<&mut Tile, EditError> {
     let part = b.parts.iter_mut().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
-    part.tiles.iter_mut().find(|t| t.coord == hex).ok_or(EditError::Empty)
+    let i = part.tile_index_at(hex).ok_or(EditError::Empty)?;
+    Ok(&mut part.tiles[i])
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn three_hex_tiles_take_three_hexes_turn_to_fit_and_lift_from_any_of_them() {
+        use crate::model::Part;
+        // a strip two rows deep, five long
+        let hexes: Vec<HexCoord> = (0..5).flat_map(|q| [HexCoord::new(q, 0), HexCoord::new(q, 1)]).collect();
+        let part = Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![] };
+        let mut ed = Editor::new(Build { name: "b".into(), parts: vec![part] });
+        let mut lance = Tile::fresh("Lance Mount", 2);
+        lance.rotation = 0;
+        ed.place(BodySlot::Torso, HexCoord::new(0, 0), lance).unwrap();
+        let p = ed.build.part(BodySlot::Torso).unwrap();
+        assert_eq!(p.tiles[0].cells(), vec![HexCoord::new(0, 0), HexCoord::new(1, 0), HexCoord::new(2, 0)], "a line of three");
+        assert_eq!(ed.place(BodySlot::Torso, HexCoord::new(2, 0), Tile::fresh("Amplifier", 0)), Err(EditError::Occupied), "its far hex is taken");
+        // an Orbiting Array is a cluster: at the end of the strip only a turn that stays on it fits
+        ed.place(BodySlot::Torso, HexCoord::new(4, 0), Tile::fresh("Orbiting Array", 2)).unwrap();
+        let p = ed.build.part(BodySlot::Torso).unwrap();
+        let orb = p.tiles.iter().find(|t| t.tile_type == "Orbiting Array").unwrap();
+        assert_eq!(orb.cells().len(), 3);
+        assert!(orb.cells().iter().all(|c| p.hexes.contains(c)), "it turned to fit: {:?}", orb.cells());
+        assert!(orb.cells().iter().all(|c| c.distance(&orb.coord) <= 1), "a cluster round its anchor");
+        // lifting from the middle hex takes the whole lance off
+        let lifted = ed.remove(BodySlot::Torso, HexCoord::new(1, 0)).unwrap();
+        assert_eq!(lifted.tile_type, "Lance Mount");
+        assert!(ed.build.part(BodySlot::Torso).unwrap().tile_index_at(HexCoord::new(2, 0)).is_none(), "all three hexes are free again");
+        // no room at all: a lone hex
+        let tiny = Part { slot: BodySlot::Head, rarity: 0, name: "h".into(), hexes: vec![HexCoord::new(0, 0)], fixed_sinks: vec![], tiles: vec![] };
+        let mut ed = Editor::new(Build { name: "b".into(), parts: vec![tiny] });
+        assert_eq!(ed.place(BodySlot::Head, HexCoord::new(0, 0), Tile::fresh("Lance Mount", 0)), Err(EditError::NoRoom));
+    }
+
+    #[test]
+    fn a_lance_arms_once_energy_comes_in_on_three_faces() {
+        use crate::model::Part;
+        // reactors under each hex of a lance, each firing up into it: three faces fed. One reactor: one face, not armed.
+        let rig = |reactors: i32| {
+            let mut tiles = Vec::new();
+            let mut lance = Tile::fresh("Lance Mount", 2);
+            lance.coord = HexCoord::new(0, 0);
+            lance.rotation = 0;
+            tiles.push(lance);
+            for q in 0..reactors {
+                let mut core = Tile::fresh("Core Reactor", 3);
+                core.coord = HexCoord::new(q, 1);
+                core.faces = vec![4]; // toward (q, 0)
+                tiles.push(core);
+            }
+            let hexes: Vec<HexCoord> = (0..3).flat_map(|q| [HexCoord::new(q, 0), HexCoord::new(q, 1)]).collect();
+            Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles }] }
+        };
+        for (n, armed) in [(1, false), (3, true)] {
+            let b = rig(n);
+            let f = crate::flow::simulate_build(&b);
+            let (fed, is) = crate::shots::arming(&b, &f, BodySlot::Torso, (0, 0)).unwrap();
+            assert_eq!(is, armed, "{n} reactors: {fed} faces fed");
+            let fires = crate::shots::previews(&b, &f).iter().any(|p| p.special == pixbots_sim::weapons::SPECIAL_LANCE);
+            assert_eq!(fires, armed, "it fires only when armed");
+        }
+    }
     use crate::flow::OutputKind;
     use crate::model::Part;
 
