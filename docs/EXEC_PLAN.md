@@ -610,3 +610,14 @@ frigate be added?"
 - Ships in the `--lineup vehicles` studio.
 - The scale-cue pencils that lie across the water.
 
+### From the user's first playtest with everything on (2026-11-27)
+The user's report: "I got all my weapons blown off and couldn't fight back! I may need a melee option... my limbs respawned (which might need
+to not be a thing later) but my weapons still weren't firing, it was on round 3, medium, no flags... could be heat."
+
+- **Heat** is off by default again (`--heat` turns it on). Not proven as the cause: a test of the starter bot with both arms blown off fires
+  normally with heat on or off (its guns hang on the torso). Next time, look for the "OVERHEAT: GUNS VENTING" toast.
+- **To do: a melee option** (a shove or a punch with the arms, or a ram) so a disarmed bot can still fight back. Design question for the user.
+- **To review: limb regrowth.** Lost arms and legs come back by themselves after 20 s (`LIMB_REBOOT_TICKS`). The user isn't sure it should.
+- **Noticed in the log:** wave 3's enemies hit at about 7,900 a volley while the player's guns, after soft damage, hit at 3,948. Early waves
+  may be too hard with soft damage and power scaling on by default; a balance check is due.
+

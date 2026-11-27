@@ -13,7 +13,7 @@ Status: **early alpha** (0.1.0-alpha). itch.io first, then Steam ([store copy](d
 ## Play it
 **Download** a build from the [Releases](../../releases) page (Linux and Windows zips, made by CI from each version tag), or from the newest
 run's artifacts under [Actions](../../actions). Unzip and start `pixbots` (Linux) or `pixbots.exe` (Windows). Every system is on by default (vehicles,
-power-ups, bosses, heat and more). `play-classic.sh` / `.bat` (or `--classic`) turns them all off; `--no-vehicles` and the like turn one off. The zip's README.txt has the controls and where the save lives.
+power-ups, bosses and more; heat is experimental and off: `--heat`). `play-classic.sh` / `.bat` (or `--classic`) turns them all off; `--no-vehicles` and the like turn one off. The zip's README.txt has the controls and where the save lives.
 
 **Linux needs** glibc 2.35 or newer (Ubuntu 22.04, Mint 21, Fedora 36), OpenGL 3.3 and ALSA. **Windows needs** Windows 10 64-bit and
 OpenGL 3.3.
