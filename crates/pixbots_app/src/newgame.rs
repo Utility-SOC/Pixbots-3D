@@ -45,14 +45,25 @@ pub struct StartBuild {
 }
 
 pub const BUILDS: [StartBuild; 2] = [
-    StartBuild { name: "THE HUNTER", line: "A SEEKING GIANT ON THE LEFT AND A PIERCING MACHINE GUN ON THE RIGHT. IT FINDS THEM AND PUNCHES THROUGH.", siege: false },
-    StartBuild { name: "THE SIEGE", line: "TWO HEAVY ARMS, EACH WITH AN ACCUMULATOR: HOLD THE LINE, BANK FOUR VOLLEYS, FIRE ONE HUGE BLAST.", siege: true },
+    StartBuild { name: "THE HUNTER", line: "A SEEKING MISSILE ON THE LEFT THAT DRINKS WHAT IT HITS, A PIERCING MACHINE GUN ON THE RIGHT. IT FINDS THEM AND PUNCHES THROUGH.", siege: false },
+    StartBuild { name: "THE SIEGE", line: "TWO HEAVY ARMS LOBBING BURSTING SHELLS: SLOW, BIG, AND EVERYTHING NEARBY FEELS IT.", siege: true },
 ];
 
 /// The starting build for a pick: the starter chassis, with the Siege's arms swapped in for choice 1.
 pub fn starting_build(base: &Build, build: usize) -> Build {
     if !BUILDS.get(build).is_some_and(|b| b.siege) {
-        return base.clone();
+        // the Hunter: the starter, its left arm's gun a seeking Missile Rack (its amplifiers and vampiric infuser make it a draining homing shot)
+        let mut b = base.clone();
+        if let Some(arm) = b.parts.iter_mut().find(|p| p.slot == pixbots_build::BodySlot::LeftArm) {
+            if let Some(t) = arm.tiles.iter_mut().find(|t| t.tile_type == "Weapon Mount") {
+                let mut rack = pixbots_build::model::Tile::fresh("Missile Rack", t.rarity);
+                rack.coord = t.coord;
+                rack.mode = 0; // SEEKING
+                rack.groups = t.groups;
+                *t = rack;
+            }
+        }
+        return b;
     }
     let mut b = base.clone();
     for p in pixbots_build::catalog::starter_siege() {
@@ -332,8 +343,10 @@ mod tests {
         let base = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
         let hunter = starting_build(&base, 0);
         let siege = starting_build(&base, 1);
-        assert_eq!(hunter, base);
+        assert_ne!(hunter, base);
         assert_ne!(siege, base);
+        let left = hunter.part(pixbots_build::BodySlot::LeftArm).unwrap();
+        assert!(left.tiles.iter().any(|t| t.tile_type == "Missile Rack" && t.mode == 0), "the Hunter's left gun is a seeking missile, as its card says");
         for b in [&hunter, &siege] {
             let f = pixbots_build::simulate_build(b);
             for slot in [pixbots_build::BodySlot::LeftArm, pixbots_build::BodySlot::RightArm] {
@@ -341,7 +354,15 @@ mod tests {
                 assert!(got > 0.0, "{slot:?} is fed");
             }
         }
-        assert!(siege.parts.iter().any(|p| p.tiles.iter().any(|t| t.charge > 1)), "the Siege's mounts are charged");
+        // banking energy is Prime Circuits' own: neither first bot comes with an Accumulator or a banked charge (the user, 2026-11-27)
+        for b in [&hunter, &siege] {
+            assert!(!b.parts.iter().any(|p| p.tiles.iter().any(|t| t.tile_type == "Accumulator" || t.charge > 1)), "{}: no free Accumulators", b.name);
+        }
+        let sf = pixbots_build::simulate_build(&siege);
+        let sp = pixbots_build::shots::previews(&siege, &sf);
+        assert!(!sp.is_empty() && sp.iter().all(|p| p.kind == pixbots_sim::WeaponKind::Explosive), "the Siege's shells burst: {:?}", sp.iter().map(|p| (p.elem, p.kind)).collect::<Vec<_>>());
+        let specs = pixbots_build::shots::mount_specs(&siege, &pixbots_build::Chassis::standard(), &sf);
+        assert!(specs.iter().all(|m| m.kind == pixbots_sim::WeaponKind::Explosive && !m.seek), "and the sim is told so");
         // neither first bot starts at the shot cap: a new game is wave 1
         for b in [&hunter, &siege] {
             let f = pixbots_build::simulate_build(b);

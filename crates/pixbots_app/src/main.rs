@@ -3448,7 +3448,11 @@ impl App {
         // the garage open (Tab) stops the game: in the middle of a wave nothing shoots at you while you look at the build, and in the 5 s breather the countdown to
         // the next wave waits, so a wave never starts under an open garage
         let story_pause = self.last_snap.as_ref().is_some_and(|s| sim_paused(self.garage, self.cutscene.is_some(), s.game.phase, s.game.auto_next.is_some()));
-        if (self.menu.is_none() && !self.newgame_open() && !story_pause && self.photo.is_none()) || self.last_snap.is_none() {
+        // any garage stops the game, the one between waves too (the user, 2026-11-27: "if the simulation could just pause while I'm in the garage"):
+        // only a press of Start (Enter, or the garage's button) runs it, so that press reaches the table and the next wave begins
+        let starting = self.held.held(Action::Confirm) || self.confirm_pulse.get() > 0;
+        let garage_pause = self.in_garage() && self.tournament.is_none() && !starting;
+        if (self.menu.is_none() && !self.newgame_open() && !story_pause && !garage_pause && self.photo.is_none()) || self.last_snap.is_none() {
             self.acc += dt.as_secs_f64().min(0.25);
         } else {
             self.acc = 0.0; // the pause menu: the game stands still
