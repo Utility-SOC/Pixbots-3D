@@ -645,7 +645,9 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 - **Roadmap, tile parity with Pixbots-G (the user, 2026-11-27: "every tile that is in -g should be in 3d"):** audit G's tile list against
   `loot::TILE_TYPES` and the flow rules; port the missing ones (Jammer Module is not in the tile list at all, so it never drops and the
   debug menu cannot give it) and the stand-ins marked "rules not ported".
-- **Roadmap, multi-hex tiles:** the Lance Mount and the Orbiting Array take three hexes in a row; the Lance needs energy fed into at least
-  three of its faces overall. Needs multi-hex placement in the editor (footprint, rotation, removal) and the flow rule.
-- **Roadmap, the Lance's look:** a large weapon feature on the bot model where a Lance Mount sits.
+- **Roadmap, multi-hex tiles (corrected by the user 2026-11-27):** the Lance Mount is a line of three hexes and needs energy fed into at
+  least three of its faces overall; the Orbiting Array is a cluster of three hexes (a triangle). Needs multi-hex placement in the editor
+  (footprint, rotation, removal) and the flow rules.
+- **Roadmap, their looks:** the Lance is a giant beam weapon on the bot model where it sits; the Orbiting Array is a sphere on the component
+  it is fitted in.
 
