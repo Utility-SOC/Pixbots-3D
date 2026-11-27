@@ -145,6 +145,13 @@ pub struct ComponentDrop {
 impl ComponentDrop {
     /// The maker that built it, 0..8 in the shop's bay order (Farsight, Aegis, Shadow, Velocity, Keeneye, Prime, Gridwork, Heartwood). Taken from the seed, so the
     /// same drop always has the same maker and no extra random number is drawn. The maker decides the shape of its hex field (`pixbots_build::partgen`).
+    /// What selling it brings (2026-11-27, the user: sell parts for money to buy things later): by rarity, more for a kitted one. A wave pays
+    /// 20 + 5 a wave, so a Rare part is about a wave's pay at wave 20.
+    pub fn sell_value(&self) -> u32 {
+        let base = [30, 60, 120, 240, 480][self.rarity.min(4) as usize];
+        base + base / 2 * self.kit.min(2) as u32
+    }
+
     pub fn maker(&self) -> usize {
         ((self.seed >> 16) % 8) as usize
     }
