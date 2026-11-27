@@ -69,6 +69,9 @@ uniform vec4 uNoTilt;   // a screen rectangle (uv) left sharp: the zoom lens
 // centre (uv), radius (in screen heights), strength 0..1; kind 0 black hole, 1 jammer, 2 cloak
 uniform vec4 uLens[8];
 uniform float uLensKind[8];
+uniform vec4 uLensZ[8];   // the lens centre's distance from the camera (m), its radius (m), 1 to spare the player's bot
+uniform vec4 uPlayer;     // the player's bot on screen: centre (uv), radius (screen heights), distance (m); radius 0 when off
+uniform float uPlayerSize; // its size in metres (how deep its pixels reach)
 uniform int uLensN;
 uniform float uAspect;
 out vec4 o;
@@ -95,6 +98,13 @@ vec3 fxaa(vec2 uv){
 }
 float hash(vec2 p){ p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
 float sq(float x){ return x * x; }
+float linz(vec2 uv){ float d = texture(uDepth, uv).r * 2.0 - 1.0; float n = uNearFar.x, f = uNearFar.y; return 2.0 * n * f / (f + n - d * (f - n)); }
+// a pixel of the player's own bot (near its spot on the screen and at its depth): a distortion it is not inside leaves it alone
+bool isPlayer(vec2 uv){
+    if (uPlayer.z <= 0.0) return false;
+    vec2 d = (uv - uPlayer.xy) * vec2(uAspect, 1.0);
+    return length(d) < uPlayer.z && abs(linz(uv) - uPlayer.w) < uPlayerSize;
+}
 vec2 rot(vec2 v, float a){ float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
 void main(){
     vec2 uv = vUV;
@@ -110,15 +120,21 @@ void main(){
         float t = 1.0 - r / R;          // 1 at the centre, 0 at the edge
         vec2 dir = r > 1e-5 ? d / r : vec2(0.0);
         int k = int(uLensKind[i] + 0.5);
+        vec4 Z = uLensZ[i];
+        // what stands in front of a distortion is not seen through it; the player's bot is spared unless it is inside
+        float here = linz(vUV);
+        if (here < Z.x - Z.y * 0.6) continue;
+        if (Z.z > 0.5 && isPlayer(vUV)) continue;
         if (k == 0) {
-            // a black hole: light from round it bent inward (each pixel shows what lies further out), swirled by the spin, a dark core and a
-            // bright ring of trapped light at its rim
-            float push = L.w * R * R * 0.16 / max(r, R * 0.04) * smoothstep(0.0, 0.6, t);
-            vec2 src = rot(dir, L.w * t * t * 2.4 + uTime * 0.6 * t) * (r + push);
-            uv += (L.xy + src / asp) - vUV;
-            float core = 0.24 * R;
-            dark *= mix(1.0, smoothstep(core * 0.85, core * 1.25, r), L.w);
-            add += vec3(0.75, 0.55, 1.0) * exp(-sq((r - core * 1.3) / (R * 0.035))) * 0.9 * L.w;
+            // a black hole (2026-11-27, the user: "a large area becomes a point, strong lensing around the point"): each pixel shows what lies
+            // further out, so the whole area is squeezed toward the point (what is in it looks smaller) and the lensing is strongest close in;
+            // no swirl; a small dark core and a faint ring of trapped light
+            float push = L.w * R * R * 0.07 / max(r, R * 0.05) * smoothstep(0.0, 0.5, t);
+            vec2 src = L.xy + dir * (r + push) / asp;
+            if (!(Z.z > 0.5 && isPlayer(src))) uv += src - vUV;
+            float core = 0.11 * R;
+            dark *= mix(1.0, smoothstep(core * 0.8, core * 1.3, r), L.w);
+            add += vec3(0.7, 0.55, 1.0) * exp(-sq((r - core * 1.5) / (R * 0.03))) * 0.35 * L.w;
         } else if (k == 1) {
             // a jammer: the air inside wobbles and crawls, a shimmering wall at its edge, a little violet static
             float edge = exp(-sq((r / R - 0.93) / 0.05));
@@ -175,9 +191,20 @@ pub struct PostParams {
     pub no_tilt: Option<[f32; 4]>,
     /// Distortion lenses: the vortex's black hole, jammer fields, cloak shrouds (at most `MAX_LENSES`).
     pub lenses: Vec<Lens>,
+    pub player: Option<PlayerMask>,
 }
 
 pub const MAX_LENSES: usize = 8;
+
+/// The player's bot on the screen (centre in pixels, radius in pixels, distance from the camera and size in metres), so a distortion it
+/// is not inside can leave it alone.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PlayerMask {
+    pub at: [f32; 2],
+    pub radius: f32,
+    pub depth: f32,
+    pub size: f32,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum LensKind {
@@ -191,6 +218,10 @@ pub enum LensKind {
 pub struct Lens {
     pub at: [f32; 2],
     pub radius: f32,
+    /// Its centre's distance from the camera and its radius, in metres; whether the player's bot is outside it (and so spared).
+    pub depth: f32,
+    pub world_radius: f32,
+    pub spare_player: bool,
     pub strength: f32,
     pub kind: LensKind,
 }
@@ -387,11 +418,17 @@ impl Post {
             let (w, h) = (full.0 as f32, full.1 as f32);
             let mut lens = [0f32; 4 * MAX_LENSES];
             let mut kinds = [0f32; MAX_LENSES];
+            let mut zs = [0f32; 4 * MAX_LENSES];
             let n = p.lenses.len().min(MAX_LENSES);
             for (i, l) in p.lenses.iter().take(n).enumerate() {
                 lens[i * 4..i * 4 + 4].copy_from_slice(&[l.at[0] / w, 1.0 - l.at[1] / h, l.radius / h, l.strength.clamp(0.0, 1.0)]);
                 kinds[i] = l.kind as u8 as f32;
+                zs[i * 4..i * 4 + 4].copy_from_slice(&[l.depth, l.world_radius, l.spare_player as u8 as f32, 0.0]);
             }
+            gl.uniform_4_f32_slice(loc("uLensZ").as_ref(), &zs);
+            let pm = p.player.unwrap_or_default();
+            gl.uniform_4_f32(loc("uPlayer").as_ref(), pm.at[0] / w, 1.0 - pm.at[1] / h, pm.radius / h, pm.depth);
+            gl.uniform_1_f32(loc("uPlayerSize").as_ref(), pm.size);
             gl.uniform_4_f32_slice(loc("uLens").as_ref(), &lens);
             gl.uniform_1_f32_slice(loc("uLensKind").as_ref(), &kinds);
             gl.uniform_1_i32(loc("uLensN").as_ref(), n as i32);
