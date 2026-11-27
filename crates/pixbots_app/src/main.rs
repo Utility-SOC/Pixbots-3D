@@ -3052,6 +3052,22 @@ impl App {
         [(w * 0.5 + self.garage_cursor[0]) / s, (h * 0.5 + self.garage_cursor[1]) / s]
     }
 
+    /// The garage's mouse and A / D, read every frame (not every tick: the game is paused while the garage is open, 2026-11-27). `frames` is
+    /// this frame's length in 60ths of a second, so the turns keep the speed they had when they ran per tick.
+    fn garage_input(&mut self, frames: f32) {
+        if self.garage_u >= 0.98 && self.cutscene.is_none() {
+            // plates laid flat: the mouse is a cursor over them, and A / D swing the camera round
+            let (hw, hh) = self.gl.as_ref().map_or((600.0, 340.0), |g| (g.size.0 as f32 * 0.5, g.size.1 as f32 * 0.5));
+            self.garage_cursor[0] = (self.garage_cursor[0] + self.mouse_dx).clamp(-hw, hw);
+            self.garage_cursor[1] = (self.garage_cursor[1] + self.mouse_dy).clamp(-hh, hh);
+            self.orbit += (self.held.axis(Action::StrafeLeft, Action::StrafeRight) as f32 / 127.0 * 0.02 + if self.flat2d { 0.003 } else { 0.0 }) * frames;
+        } else {
+            self.orbit += self.mouse_dx * 0.005 + 0.004 * frames; // slow auto-turn so every side of the bot shows
+        }
+        self.mouse_dx = 0.0;
+        self.mouse_dy = 0.0;
+    }
+
     /// Back from photo mode: the game's own tilt-shift again, and the game runs on.
     fn leave_photo(&mut self) {
         self.photo = None;
@@ -3069,17 +3085,7 @@ impl App {
             if self.confirm_pulse.get() > 0 {
                 self.confirm_pulse.set(self.confirm_pulse.get() - 1);
             }
-            if self.garage_u >= 0.98 && self.cutscene.is_none() {
-                // plates laid flat: the mouse is a cursor over them, and A / D swing the camera round
-                let (hw, hh) = self.gl.as_ref().map_or((600.0, 340.0), |g| (g.size.0 as f32 * 0.5, g.size.1 as f32 * 0.5));
-                self.garage_cursor[0] = (self.garage_cursor[0] + self.mouse_dx).clamp(-hw, hw);
-                self.garage_cursor[1] = (self.garage_cursor[1] + self.mouse_dy).clamp(-hh, hh);
-                self.orbit += self.held.axis(Action::StrafeLeft, Action::StrafeRight) as f32 / 127.0 * 0.02 + if self.flat2d { 0.003 } else { 0.0 };
-                self.mouse_dy = 0.0;
-            } else {
-                self.orbit += self.mouse_dx * 0.005 + 0.004; // slow auto-turn so every side of the bot shows
-            }
-            self.mouse_dx = 0.0;
+            // (the mouse in the garage is read every frame, in `garage_input`: the game is paused there and does not tick)
             return PlayerCommand { player: 0, seq: self.seq, buttons: self.confirm_bits(), ..Default::default() };
         }
         let h = self.held;
@@ -3582,6 +3588,9 @@ impl App {
             *age += dt.as_secs_f32();
         }
         self.chatter.frame(dt.as_secs_f32());
+        if self.in_garage() && self.photo.is_none() {
+            self.garage_input((dt.as_secs_f32() * 60.0).min(6.0));
+        }
         if let Some(p) = self.photo.as_mut() {
             // only a captured mouse swings it (raw motion arrives even when the window is not in front); A D Q E work either way
             if self.captured {
