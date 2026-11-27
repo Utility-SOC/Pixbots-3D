@@ -93,6 +93,21 @@ pub fn run(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ros
     run_with(seed, build, roster, waves, difficulty, limit_s, power, heat, None)
 }
 
+/// The benches' player (`--kpi-style`): 0 a brawler (the default), 1 a kiter, 2 a sniper. Bench-only state, set once from the command line.
+pub static STYLE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub const STYLES: [&str; 3] = ["brawler", "kiter", "sniper"];
+
+/// The autopilot that plays the benches, in the chosen style: a brawler closes to 30 m; a kiter holds 150 m and strafes hard; a sniper holds
+/// 250 m and barely moves.
+pub fn autopilot() -> pixbots_sim::AiParams {
+    let base = pixbots_sim::AiParams { preferred_range: 30.0, strafe: 0.4, aim_noise: 0.02, burst_on: 1000, burst_off: 0, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0 };
+    match STYLE.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => pixbots_sim::AiParams { preferred_range: 150.0, strafe: 0.9, ..base },
+        2 => pixbots_sim::AiParams { preferred_range: 250.0, strafe: 0.05, aim_noise: 0.01, ..base },
+        _ => base,
+    }
+}
+
 /// One run of the learning test: damage is the body lost plus the shield lost (each 0..1, so 0..2), seconds the time spent fighting.
 #[derive(Clone, Debug, Default)]
 pub struct LearnRun {
@@ -210,7 +225,7 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
     if heat {
         w.set_heat(heat_for(build));
     }
-    w.set_autopilot(Some(pixbots_sim::AiParams { preferred_range: 30.0, strafe: 0.4, aim_noise: 0.02, burst_on: 1000, burst_off: 0, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0 }));
+    w.set_autopilot(Some(autopilot()));
     let mut out = Vec::new();
     let mut seq = 0u32;
     let confirm = |w: &mut World, seq: &mut u32| {
