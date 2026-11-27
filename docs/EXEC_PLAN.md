@@ -597,3 +597,16 @@ frigate be added?"
 - **Proof:** a scenario on a Coast table, with screenshots, showing the carrier launching aircraft and a frigate stopped by the shore. Sim tests:
   ships never leave water; the carrier's launches stop when it sinks.
 
+**Done the same day (the user: "water maps are a priority"):**
+- **Step 1:** deep water as a terrain class and the Coast table. It's in act one at waves 11-15.
+- **Step 2:** ships (frigate, destroyer, cruiser, battleship) that only sail on water and shell the beach.
+- **Step 3:** the carrier, launching gunships and fighter-bombers until sunk.
+- **Step 4:** models for all five.
+- **Step 5:** each coast wave brings a bigger flotilla, ending with a carrier group.
+
+**Still open:**
+- A player-side destroyer escort power-up.
+- Animated waves.
+- Ships in the `--lineup vehicles` studio.
+- The scale-cue pencils that lie across the water.
+

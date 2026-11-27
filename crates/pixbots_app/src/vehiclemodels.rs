@@ -7,6 +7,8 @@
 //! | tank | a low hull on two tracks, a turret that turns on its own and a long gun |
 //! | gunship | a fat cabin with a glass nose, a tail boom and fin, skids, rocket pods, a spinning two-blade rotor |
 //! | fighter-bomber | a long fuselage on swept wings, twin fins, a glowing engine |
+//! | frigate to battleship | a grey hull with a coloured stripe, a raked bow, a bridge with lit windows, funnels, deck turrets that turn on their own (two small on the frigate up to three heavy on the battleship), a wake |
+//! | carrier | a wide flight deck with a centre line and landing marks, an island with a mast on the starboard side, parked aircraft, a wake |
 
 use crate::shotmodels::Part;
 use pixbots_sim::vehicle::{Vehicle, VehicleKind};
@@ -26,6 +28,7 @@ pub fn parts(v: &Vehicle, t: f32) -> Vec<Part> {
     let glass: V3 = if enemy { [1.0, 0.45, 0.25] } else { [0.45, 0.85, 1.0] };
     let mut out = Vec::new();
     match v.kind {
+        VehicleKind::Frigate | VehicleKind::Destroyer | VehicleKind::Cruiser | VehicleKind::Battleship | VehicleKind::Carrier => ship(v, t, body, dark, trim, glass, &mut out),
         VehicleKind::Tank => {
             let base = -v.kind_altitude();
             // tracks and hull
@@ -105,7 +108,76 @@ pub fn radius(kind: VehicleKind) -> f32 {
         VehicleKind::Tank => 16.0,
         VehicleKind::Helicopter => 20.0,
         VehicleKind::Bomber => 16.0,
+        k => k.hull()[0] + 12.0,
     }
+}
+
+/// A ship in its own frame (bow toward -Z), its centre at the swell's height: the waterline sits `altitude` below it.
+fn ship(v: &Vehicle, t: f32, body: V3, dark: V3, trim: V3, glass: V3, out: &mut Vec<Part>) {
+    let kind = v.kind;
+    let [hl, hb] = kind.hull();
+    let wl = -kind.stats().altitude; // the waterline
+    let deck = wl + if kind == VehicleKind::Carrier { 9.0 } else { 5.0 };
+    let grey = [body[0] * 1.15, body[1] * 1.15, body[2] * 1.2];
+    // the hull: a long box to the deck, a narrower raked bow, a stripe along each side at the waterline
+    out.push(p([0.0, (wl + deck) * 0.5, hl * 0.12], [hb * 2.0, deck - wl, hl * 1.76], grey));
+    out.push(p([0.0, (wl + deck) * 0.5 + 0.5, -hl * 0.85], [hb * 1.2, deck - wl + 1.0, hl * 0.3], grey));
+    out.push(p([0.0, (wl + deck) * 0.5 + 1.0, -hl * 0.99], [hb * 0.5, deck - wl + 2.0, hl * 0.06], grey));
+    for s in [-1.0f32, 1.0] {
+        out.push(p([s * (hb + 0.05), wl + 1.2, hl * 0.1], [0.3, 1.2, hl * 1.7], trim));
+    }
+    // a wake behind it, longer the faster it is going
+    out.push(p([0.0, wl + 0.2, hl + 8.0], [hb * 1.6, 0.3, 16.0], [0.90, 0.94, 0.97]));
+    if kind == VehicleKind::Carrier {
+        // the flight deck, wider than the hull, its centre line and landing marks; the island to starboard; parked aircraft
+        out.push(p([0.0, deck + 0.6, 0.0], [hb * 2.6, 1.2, hl * 2.0], dark));
+        out.push(p([0.0, deck + 1.25, 0.0], [0.6, 0.1, hl * 1.8], [0.92, 0.92, 0.90]));
+        for k in 0..6 {
+            out.push(p([0.0, deck + 1.25, -hl * 0.8 + k as f32 * hl * 0.32], [hb * 0.9, 0.1, 0.8], [0.95, 0.85, 0.20]));
+        }
+        out.push(p([hb * 1.0, deck + 7.0, hl * 0.15], [hb * 0.45, 12.0, hl * 0.35], grey));
+        out.push(Part { c: [hb * 1.0 - hb * 0.23, deck + 10.0, hl * 0.15], size: [0.3, 1.6, hl * 0.3], roll: 0.0, yaw: 0.0, col: glass, glow: true });
+        out.push(p([hb * 1.0, deck + 16.0, hl * 0.15], [0.8, 8.0, 0.8], dark));
+        out.push(p([hb * 1.0, deck + 19.0, hl * 0.15], [4.0, 0.6, 0.6], trim));
+        for k in 0..4 {
+            let z = hl * 0.45 + k as f32 * 9.0 - 10.0;
+            out.push(p([-hb * 0.8, deck + 2.2, z], [3.0, 2.0, 8.0], body));
+            out.push(p([-hb * 0.8, deck + 2.0, z + 1.0], [9.0, 0.5, 2.5], body));
+        }
+        return;
+    }
+    // the bridge with lit windows, a mast, the funnels
+    let bz = -hl * 0.15;
+    out.push(p([0.0, deck + 4.0, bz], [hb * 1.3, 8.0, hl * 0.28], grey));
+    out.push(Part { c: [0.0, deck + 6.5, bz - hl * 0.14 - 0.2], size: [hb * 1.1, 1.4, 0.3], roll: 0.0, yaw: 0.0, col: glass, glow: true });
+    out.push(p([0.0, deck + 13.0, bz + 2.0], [0.7, 10.0, 0.7], dark));
+    out.push(p([0.0, deck + 16.0, bz + 2.0], [hb * 0.9, 0.5, 0.5], dark));
+    let funnels = if matches!(kind, VehicleKind::Battleship | VehicleKind::Cruiser) { 2 } else { 1 };
+    for f in 0..funnels {
+        let z = hl * 0.15 + f as f32 * hl * 0.2;
+        out.push(p([0.0, deck + 6.0, z], [hb * 0.7, 10.0, hl * 0.12], dark));
+        out.push(p([0.0, deck + 11.2, z], [hb * 0.72, 0.6, hl * 0.125], trim));
+    }
+    // the turrets: they lay themselves on the target (the guns' aim against the hull)
+    let (n, size): (usize, f32) = match kind {
+        VehicleKind::Frigate => (2, 0.8),
+        VehicleKind::Destroyer => (3, 0.9),
+        VehicleKind::Cruiser => (4, 1.0),
+        _ => (3, 1.5),
+    };
+    let r = v.aim - v.yaw;
+    let dir = [r.sin(), -r.cos()];
+    for k in 0..n {
+        // fore and aft of the bridge
+        let z = if k % 2 == 0 { -hl * 0.45 - (k / 2) as f32 * hl * 0.18 } else { hl * 0.45 + (k / 2) as f32 * hl * 0.18 };
+        let tc = [0.0, deck + 1.8 * size, z];
+        out.push(Part { c: tc, size: [hb * 0.9 * size.min(1.2), 3.2 * size, hb * 0.9 * size.min(1.2)], roll: 0.0, yaw: -r, col: body, glow: false });
+        for g in [-1.0f32, 1.0] {
+            let off = [-dir[1] * g * 0.9 * size, dir[0] * g * 0.9 * size];
+            out.push(Part { c: [tc[0] + dir[0] * 6.0 * size + off[0], tc[1] + 0.4, tc[2] + dir[1] * 6.0 * size + off[1]], size: [0.7 * size, 0.7 * size, 9.0 * size], roll: 0.0, yaw: -r, col: dark, glow: false });
+        }
+    }
+    let _ = t;
 }
 
 trait Altitude {
