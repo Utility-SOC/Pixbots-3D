@@ -3365,6 +3365,17 @@ impl World {
                 best = Some((dist, d));
             }
         }
+        // lightning bends onto vehicles too, stealthy or not
+        for v in self.vehicles.iter().filter(|v| v.active() && v.team != team) {
+            let d = [v.pos[0] - pos[0], v.pos[1] - pos[1], v.pos[2] - pos[2]];
+            let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
+            if dist > tune().lightning_range || (d[0] * aim[0] + d[1] * aim[1] + d[2] * aim[2]) / (dist * alen) < tune().lightning_cone.cos() {
+                continue;
+            }
+            if best.map_or(true, |(b, _)| dist < b) {
+                best = Some((dist, d));
+            }
+        }
         best.map(|b| b.1)
     }
 
@@ -3379,6 +3390,17 @@ impl World {
                 continue;
             }
             let d = [m.pos[0] - sh.pos[0], m.pos[1] + HOMING_HEIGHT * m.s() - sh.pos[1], m.pos[2] - sh.pos[2]];
+            let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            if dist > reach {
+                continue;
+            }
+            if best.map_or(true, |(b, _)| if far { dist > b } else { dist < b }) {
+                best = Some((dist, d));
+            }
+        }
+        // vehicles are prey too (2026-11-27, the user): a seeking missile never locks onto a stealthy one, a vampiric shot chases them all
+        for v in self.vehicles.iter().filter(|v| v.active() && v.team != team && !(sh.seek && v.kind.stealthy())) {
+            let d = [v.pos[0] - sh.pos[0], v.pos[1] - sh.pos[1], v.pos[2] - sh.pos[2]];
             let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             if dist > reach {
                 continue;
@@ -7211,6 +7233,25 @@ mod tests {
         let (mut again, _) = flight_world((9, 255), off, &[[0.0, 0.0, -100.0]]);
         volley(&mut again, 90);
         assert_eq!(seek.state_hash(), again.state_hash());
+    }
+
+    #[test]
+    fn seekers_lock_onto_vehicles_but_not_stealthy_ones_which_vampiric_shots_and_lightning_still_find() {
+        use crate::vehicle::VehicleKind;
+        let shot = |seek: bool, pos: [f32; 3]| Shot { pos, vel: [0.0, 0.0, -300.0], ttl: 2.0, owner: 0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek, straight: false };
+        let vampiric = crate::flight::Shares { vampiric: 1.0, ..Default::default() };
+        let plain = crate::flight::Shares::default();
+        for (kind, stealthy) in [(VehicleKind::Tank, false), (VehicleKind::Helicopter, false), (VehicleKind::Bomber, true)] {
+            let mut w = World::new(1, 1);
+            let v = w.spawn_vehicle(kind, 1, [10.0, -80.0], 0.0);
+            w.vehicles[v].wait = 0.0;
+            let at = w.vehicles[v].pos;
+            let near = [at[0], at[1] - 15.0, at[2] + 30.0]; // a shot in flight close by it
+            assert_eq!(w.homing_vector(&shot(true, near), &plain).is_some(), !stealthy, "{kind:?}: a seeking missile locks on unless it is stealthy");
+            assert!(w.homing_vector(&shot(false, near), &vampiric).is_some(), "{kind:?}: a vampiric shot chases it");
+            let aim = [at[0] - near[0], at[1] - near[1], at[2] - near[2]];
+            assert!(w.lightning_lock(0, near, aim).is_some(), "{kind:?}: lightning bends onto it");
+        }
     }
 
     #[test]
