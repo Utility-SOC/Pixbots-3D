@@ -41,11 +41,11 @@
    "cmd": "enter",
    "actor": "hrothgar",
    "from": [
-    -0.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.18,
+    0.58,
     0.8
    ],
    "duration": 1.0
@@ -54,11 +54,11 @@
    "cmd": "enter",
    "actor": "dan",
    "from": [
-    -0.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.42,
+    0.82,
     0.8
    ],
    "duration": 1.0
@@ -67,11 +67,11 @@
    "cmd": "enter",
    "actor": "evan",
    "from": [
-    1.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.7,
+    1.06,
     0.8
    ],
    "duration": 1.0
@@ -142,7 +142,7 @@
    "cmd": "exit",
    "actor": "evan",
    "to": [
-    1.1,
+    3.0,
     0.8
    ],
    "duration": 0.9

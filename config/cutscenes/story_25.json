@@ -49,11 +49,11 @@
    "cmd": "enter",
    "actor": "chloe",
    "from": [
-    1.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.62,
+    0.58,
     0.8
    ],
    "duration": 1.0
@@ -62,11 +62,11 @@
    "cmd": "enter",
    "actor": "zane",
    "from": [
-    1.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.86,
+    0.82,
     0.8
    ],
    "duration": 1.0
@@ -96,7 +96,7 @@
    "cmd": "exit",
    "actor": "zane",
    "to": [
-    1.1,
+    3.0,
     0.8
    ],
    "duration": 0.9
@@ -105,7 +105,7 @@
    "cmd": "exit",
    "actor": "chloe",
    "to": [
-    1.1,
+    3.0,
     0.8
    ],
    "duration": 0.9
