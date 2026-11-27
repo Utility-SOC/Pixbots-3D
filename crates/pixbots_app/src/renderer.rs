@@ -65,7 +65,7 @@ struct StaticMesh {
 }
 
 struct Scenery {
-    key: (MapLayout, Theme, Room, Option<[u8; 8]>),
+    key: (MapLayout, Theme, Room, Option<[u8; 8]>, bool),
     dressing: Option<StaticMesh>,
     room: Option<StaticMesh>,
 }
@@ -463,6 +463,8 @@ pub struct Renderer {
     scenery: RefCell<Option<Scenery>>,
     /// The terrain pieces' static mesh, with the (generation, piece count) it was built for.
     terrain_mesh: RefCell<Option<((u32, usize), Option<StaticMesh>)>>,
+    /// A generated table (recipe pieces) is on the board: the old pillar lattice is gone, so it is not dressed.
+    recipe_terrain: Cell<bool>,
     /// The scrolling ad tape: its text, mesh and length (None until the story turns the boards on).
     ticker: RefCell<Option<(String, Option<StaticMesh>, f32)>>,
     ticker_text: RefCell<Option<String>>,
@@ -615,6 +617,7 @@ impl Renderer {
                 shelves: Cell::new(None),
                 scenery: RefCell::new(None),
                 terrain_mesh: RefCell::new(None),
+                recipe_terrain: Cell::new(false),
                 ticker: RefCell::new(None),
                 ticker_text: RefCell::new(None),
                 tom: RefCell::new(None),
@@ -1435,6 +1438,7 @@ impl Renderer {
     /// Rebuild the themed dressing and the room when the map, theme or room changed.
     /// Rebuild the terrain mesh when the set of pieces changed (a new recipe, or a piece broke). Plain pillar tables draw the old way.
     fn sync_terrain(&self, gl: &glow::Context, snap: &Snapshot) {
+        self.recipe_terrain.set(snap.terrain.iter().any(|p| p.art != 0));
         let key = (snap.terrain_gen, snap.terrain.len());
         if self.terrain_mesh.borrow().as_ref().map_or(false, |(k, _)| *k == key) {
             return;
@@ -1451,11 +1455,14 @@ impl Renderer {
     fn sync_scenery(&self, gl: &glow::Context, map: &MapLayout) {
         let (theme, room) = self.look.get();
         let q = self.shelves.get().map(|l| l.map(|x| (x.clamp(0.0, 1.0) * 16.0).round() as u8));
-        let key = (map.clone(), theme, room, q);
+        let recipe = self.recipe_terrain.get();
+        let key = (map.clone(), theme, room, q, recipe);
         if self.scenery.borrow().as_ref().map_or(false, |s| s.key == key) {
             return;
         }
-        let pillars = map.pillars();
+        // the theme dresses the pillar lattice (farm buildings, towers, trees...), but only where the lattice really stands: on a generated
+        // table it is gone, and dressing it anyway left phantom buildings that shots pass through (2026-11-27: houses standing in the sea)
+        let pillars = if recipe { Vec::new() } else { map.pillars() };
         let dressing = scenery::build_dressing(theme, map, &pillars);
         let levels = q.map(|l| l.map(|k| k as f32 / 16.0));
         let room_mesh = scenery::build_room_stocked(room, map, levels.as_ref());
