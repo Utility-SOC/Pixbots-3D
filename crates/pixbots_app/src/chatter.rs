@@ -30,17 +30,48 @@ const NOTICED: [&str; 10] = [
     "THEY HEAL OFF US. MAKE IT QUICK.",
 ];
 
+/// A role scores at least this (100 is a typical result) on enough trials before the radio says it is being sent because it works.
+pub const PROVEN_SCORE: f32 = 180.0;
+pub const PROVEN_TRIALS: u32 = 3;
+
 #[derive(Clone, Debug, Default)]
 pub struct Chatter {
     used: [bool; 3],
     since: f32,
     noticed: Option<usize>,
     said: u32,
+    /// Roles already announced as working on you (once each per session).
+    proven: Vec<String>,
+}
+
+/// What the radio says when it sends a role that has worked on you: the composition learning, out loud.
+fn proven_line(role: &str, times: f32) -> String {
+    let what = match role {
+        "pyro" => "THE PYROS COOKED THEM LAST TIME. SEND THE PYROS.",
+        "ranger" => "THEY CAN'T CATCH THE RANGERS. MORE RANGERS.",
+        "assassin" => "THE ASSASSINS GOT THROUGH. DO THAT AGAIN.",
+        "warden" => "THEY BOUNCE OFF THE WARDENS. WARDENS UP FRONT.",
+        "gunner" => "THE GUNNERS WORE THEM DOWN. KEEP THE GUNNERS COMING.",
+        _ => "THAT LOT HURT THEM LAST TIME. SAME AGAIN.",
+    };
+    format!("ENEMY RADIO: {what}  ({times:.1}X AS HARD ON YOU AS USUAL)")
 }
 
 impl Chatter {
     pub fn frame(&mut self, dt: f32) {
         self.since += dt;
+    }
+
+    /// A wave sends a role that has proven itself against you (its pool score, 100 typical, and trials): say so the first time, ahead of
+    /// anything else (it is the learning players most need to hear about: what you face is chosen because of how you fight).
+    pub fn proven_role(&mut self, role: &str, score: f32, trials: u32) -> Option<String> {
+        if score < PROVEN_SCORE || trials < PROVEN_TRIALS || self.proven.iter().any(|r| r == role) {
+            return None;
+        }
+        self.proven.push(role.to_string());
+        self.since = 0.0;
+        self.said += 1;
+        Some(proven_line(role, score / 100.0))
     }
 
     /// A wave starts with these tactics, and the director's read on you (style, share): the line to say, if any.
@@ -80,6 +111,17 @@ mod tests {
         assert!(c.wave_start(3, &[Tactic::Pincer], None).unwrap().contains("RADIO"), "a new tactic speaks at once");
         c.frame(COOLDOWN + 1.0);
         assert!(c.wave_start(4, &[Tactic::Swarm], None).is_some(), "after the cooldown it may speak again");
+    }
+
+    #[test]
+    fn a_role_that_works_on_you_is_announced_once() {
+        let mut c = Chatter::default();
+        assert!(c.proven_role("pyro", 150.0, 9).is_none(), "not proven enough");
+        assert!(c.proven_role("pyro", 300.0, 2).is_none(), "too few trials");
+        let l = c.proven_role("pyro", 300.0, 5).unwrap();
+        assert!(l.contains("PYROS") && l.contains("3.0X"), "{l}");
+        assert!(c.proven_role("pyro", 400.0, 9).is_none(), "once a session");
+        assert!(c.proven_role("ranger", 200.0, 4).unwrap().contains("RANGERS"));
     }
 
     #[test]

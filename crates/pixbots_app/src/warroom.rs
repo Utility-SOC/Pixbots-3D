@@ -76,9 +76,10 @@ impl WarRoom {
     }
 
     /// The plan for `wave` (the wave about to be played).
-    pub fn plan_for(&mut self, wave: u32, base_count: usize, max_count: usize, templates: &[pixbots_sim::EnemyTemplate]) -> WavePlan {
+    /// `exploit`: how hard it leans on what has worked against you (`pixbots_director::exploit_for` the difficulty).
+    pub fn plan_for(&mut self, wave: u32, base_count: usize, max_count: usize, templates: &[pixbots_sim::EnemyTemplate], exploit: f32) -> WavePlan {
         let infos: Vec<TemplateInfo> = templates.iter().map(|t| TemplateInfo { boss: t.boss }).collect();
-        self.director.next_wave(&WaveContext { wave, base_count, max_count, templates: &infos, seed: self.seed })
+        self.director.next_wave(&WaveContext { wave, base_count, max_count, templates: &infos, seed: self.seed, exploit })
     }
 
     /// A wave ended: learn from it (between waves, never in the tick) and save. Returns a line for the log.

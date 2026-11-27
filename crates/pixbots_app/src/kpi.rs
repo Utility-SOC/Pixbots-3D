@@ -118,14 +118,18 @@ fn learn_run(ws: &[WaveKpi], lessons: Vec<String>) -> LearnRun {
 }
 
 /// The learning acceptance test (`docs/EXEC_PLAN.md` L5): the same autopilot plays `runs` runs of `waves` waves against one director that learns
-/// from every wave and hands its lessons to every wave, wave 1 of each new run too. Run n is played on seed n, and so is a control run of
-/// that seed with no learning, so each learned run is read against its own control. Returns (control, learned) pairs.
+/// from every wave and hands its lessons and its wave plans to every wave, wave 1 of each new run too. Run n is played on seed n, and so is
+/// a control run of that seed by a fresh director (one that has never met the player), so each run measures what remembering the player
+/// across runs adds. Returns (control, learned) pairs.
 pub fn run_learning(build: &pixbots_build::Build, roster: &crate::enemies::Roster, runs: u32, waves: u32, difficulty: Difficulty) -> Vec<(LearnRun, LearnRun)> {
     let mut director = pixbots_director::Director::default();
     let mut out = Vec::new();
     for n in 0..runs as u64 {
         let seed = 7 + n;
-        let control = learn_run(&run_with(seed, build, roster, waves, difficulty, 120.0, false, false, None), Vec::new());
+        // the control is a director that has never met this player: it plans and learns within the run, as a fresh install would
+        let mut fresh = pixbots_director::Director::default();
+        let mut cfirst: Vec<String> = Vec::new();
+        let control = learn_run(&run_with(seed, build, roster, waves, difficulty, 120.0, false, false, Some((&mut fresh, &mut cfirst))), cfirst);
         let mut first: Vec<String> = Vec::new();
         let ws = run_with(seed, build, roster, waves, difficulty, 120.0, false, false, Some((&mut director, &mut first)));
         let mut ranked = String::new();
@@ -133,7 +137,9 @@ pub fn run_learning(build: &pixbots_build::Build, roster: &crate::enemies::Roste
             let w = director.profile.worth.get(l.id).copied().unwrap_or_default();
             ranked += &format!(" {}({:.0}% sure, tried {:.1}, adds {:+.3})", l.id, l.confidence * 100.0, w.tries, w.mean());
         }
-        eprintln!("[learn]   after seed {seed}: knows{ranked}; usual {:?}", director.profile.usual.map(|u| (u * 100.0).round() / 100.0));
+        let mut pool: Vec<String> = director.pool.entries.iter().filter(|e| e.trials > 0).map(|e| format!("{}/{}:{:.0}x{}", roster.roles.get(e.template as usize).copied().unwrap_or("?"), e.tactic, e.score, e.trials)).collect();
+        pool.sort();
+        eprintln!("[learn]   after seed {seed}: knows{ranked}; usual {:?}; pool {}", director.profile.usual.map(|u| (u * 100.0).round() / 100.0), pool.join(" "));
         out.push((control, learn_run(&ws, first)));
     }
     out
@@ -224,6 +230,20 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
             let mut t = roster.templates.clone();
             crate::enemies::apply_lessons(&mut t, &lessons);
             w.set_templates(t);
+            // and the director composes the wave as the game's War Room does: which roles, how many, which tactic (the pool learns what hurt
+            // this player); a role not unlocked yet is played by the gunner, as in the game
+            let base_len = roster.base_len.min(roster.templates.len());
+            let infos: Vec<pixbots_director::TemplateInfo> = roster.templates[..base_len].iter().map(|t| pixbots_director::TemplateInfo { boss: t.boss }).collect();
+            let mut plan = d.next_wave(&pixbots_director::WaveContext { wave: next, base_count: difficulty.curve_in_wave(next), max_count: pixbots_sim::MAX_ENEMIES, templates: &infos, seed, exploit: pixbots_director::exploit_for(crate::enemies::lesson_tier(difficulty)) });
+            for sq in plan.squads.iter_mut() {
+                if roster.roles.get(sq.template as usize).is_some_and(|r| !crate::enemies::unlocked(r, next)) {
+                    sq.template = 1;
+                }
+            }
+            if std::env::var("KPI_DEBUG").is_ok() {
+                eprintln!("[kpi] plan wave {next}: {}", plan.squads.iter().map(|q| format!("{}x {} {}", q.count, roster.roles.get(q.template as usize).copied().unwrap_or("?"), q.tactic.name())).collect::<Vec<_>>().join(", "));
+            }
+            w.set_wave_plan(if plan.squads.is_empty() { None } else { Some(plan) });
         }
         // start the next wave
         confirm(&mut w, &mut seq);

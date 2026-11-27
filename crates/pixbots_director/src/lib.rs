@@ -9,7 +9,7 @@ pub mod pool;
 pub mod profile;
 pub mod telemetry;
 
-pub use director::{style_name, Director, TemplateInfo, WaveContext, WaveReview};
+pub use director::{exploit_for, style_name, Director, TemplateInfo, WaveContext, WaveReview};
 pub use doctrine::Doctrine;
 pub use model::PlayerModel;
 pub use plan::{SquadPlan, Tactic, WavePlan, TACTICS};
