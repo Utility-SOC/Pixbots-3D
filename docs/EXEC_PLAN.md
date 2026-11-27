@@ -539,3 +539,31 @@ NEXT: the next task in order, and anything you noticed for later
 - **Conclusion:** the machinery is in place, but behaviour tweaks are too weak a lever. The next lever is **composition**: choosing which
   enemy builds and roles to send against how you fight (C4 build evolution; the pool already scores squads). That, and stronger
   behaviours (flank routes, squad timing), are what can make learning measurable.
+
+### Later still: composition is the lever, and learning is now measurable (C2 acceptance met on the bench)
+- **Found:** the learning bench never planned waves. Without a plan the sim picked enemies itself, so the director's fitness pool, which
+  the game does use (War Room `plan_for`, saved in `learned.json`), was never tested.
+  - The bench now plans every wave through `Director::next_wave`, with the game's role-unlock rule.
+  - The control is a fresh director each run (one that has never met the player), so each pair measures what remembering the player across
+    runs adds. That's the binding requirement.
+- **Exploitation by difficulty** (`exploit_for`, `WaveContext.exploit`): the pool weights are raised to 0.4 on Easy, 1.0 on Medium, 1.3 on
+  Hard and 1.7 on the top difficulty.
+- **The radio says it:** the first time a wave sends a role scoring at least 180 (100 typical) on 3 or more trials, the enemy radio says so.
+  For example: "THE PYROS COOKED THEM LAST TIME. SEND THE PYROS. (3.0X AS HARD ON YOU AS USUAL)" (`Chatter::proven_role`).
+- **Measured** (64 seeds, 20 waves, starter brawler autopilot), waves survived, remembered minus fresh director, all runs and second half:
+
+  | Difficulty | All runs | Second half |
+  |---|---|---|
+  | Easy (0.35 exploit) | +0.16 ± 0.45 | −0.28 |
+  | Medium | −1.38 ± 0.49 | −2.28 ± 0.60 |
+  | Hard | −1.41 ± 0.48 | −2.75 ± 0.60 |
+  | Why | −2.20 ± 0.38 | −2.94 ± 0.56 |
+
+  - The Easy row was measured at 0.35, before Easy became 0.4.
+  - The pool learned that pyros wreck this brawler (scores 250-400) and that gunners do nothing to it (0). Waves stay mixed, not pyro spam.
+- **Caveats:**
+  - The autopilot never adapts. A human who changes build or style should out-learn it, because the pool's scores are moving averages.
+  - Whether about two waves fewer on Medium is fun or cruel needs a human playtest.
+- **Next for C2/C4:** build evolution (mutate enemy builds toward what hurts you, not only pick among five roles), stronger behaviours
+  (flank routes, squad timing), and bench players of other styles (a kiter, a sniper) so the learning is shown to work on more than one
+  player.

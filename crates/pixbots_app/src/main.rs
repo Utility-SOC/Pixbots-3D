@@ -1885,7 +1885,7 @@ impl App {
             let base = if self.wave_curve { ((self.args.difficulty.curve_in_wave(next) as f32 * masochism::level(self.args.masochism).enemy_count).round() as usize).clamp(1, pixbots_sim::MAX_ENEMIES) } else if self.args.enemies > 0 { self.args.enemies } else { self.args.difficulty.enemies_in_wave(next) };
             let base_len = self.roster.base_len;
             let mut plan = match self.warroom.as_mut() {
-                Some(wr) => wr.plan_for(next, base, pixbots_sim::MAX_ENEMIES, &self.roster.templates[..base_len]),
+                Some(wr) => wr.plan_for(next, base, pixbots_sim::MAX_ENEMIES, &self.roster.templates[..base_len], pixbots_director::exploit_for(enemies::lesson_tier(self.args.difficulty))),
                 None => fallback_plan(next, base, base_len),
             };
             // a role that is not unlocked yet (docs/ACT1.md: one new role every second wave from 12) is played by the gunner
@@ -1900,7 +1900,14 @@ impl App {
             if self.warroom.is_some() && self.tournament.is_none() {
                 let tactics: Vec<pixbots_director::Tactic> = plan.squads.iter().map(|s| s.tactic).collect();
                 let top = self.warroom.as_ref().and_then(|w| w.director.model.top_style());
-                if let Some(line) = self.chatter.wave_start(next, &tactics, top) {
+                // a role sent because it has hurt you before is said first (the composition learning, out loud)
+                let proven = self.warroom.as_ref().and_then(|wr| {
+                    plan.squads.iter().filter_map(|sq| wr.director.pool.get(sq.template, sq.tactic).map(|e| (sq.template, e.score, e.trials))).max_by(|a, b| a.1.total_cmp(&b.1))
+                });
+                let said = proven.and_then(|(t, score, trials)| self.roster.roles.get(t as usize).and_then(|r| self.chatter.proven_role(r, score, trials)));
+                if let Some(line) = said {
+                    self.subtitle = Some((line, -2.5));
+                } else if let Some(line) = self.chatter.wave_start(next, &tactics, top) {
                     self.subtitle = Some((line, -2.5)); // a radio line stays up four and a half seconds
                 }
             }
@@ -4604,8 +4611,10 @@ fn main() {
         let mean = d.iter().sum::<f32>() / n;
         let se = if d.len() > 1 { (d.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / (n - 1.0) / n).sqrt() } else { 0.0 };
         let later = &d[d.len() / 2..];
-        let lmean = later.iter().sum::<f32>() / later.len().max(1) as f32;
-        println!("[learn] waves survived, learned minus control: {mean:+.2} +/- {se:.2} (all runs), {lmean:+.2} (second half, once it has learned)");
+        let ln = later.len().max(1) as f32;
+        let lmean = later.iter().sum::<f32>() / ln;
+        let lse = if later.len() > 1 { (later.iter().map(|x| (x - lmean).powi(2)).sum::<f32>() / (ln - 1.0) / ln).sqrt() } else { 0.0 };
+        println!("[learn] waves survived, learned minus control: {mean:+.2} +/- {se:.2} (all runs), {lmean:+.2} +/- {lse:.2} (second half, once it has learned)");
         let control = kpi::LearnRun { mean: cm, ..Default::default() };
         let w1: Vec<String> = runs.iter().map(|r| format!("{:.3}", r.wave1)).collect();
         let means: Vec<String> = runs.iter().map(|r| format!("{:.3}", r.mean)).collect();
