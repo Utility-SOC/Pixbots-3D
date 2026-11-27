@@ -27,6 +27,8 @@ pub enum Family {
     Megacity,
     Crash,
     Aftermath,
+    /// A beach and a sea along one long edge, rocky islands offshore (2026-11-27: the user's water maps, where ships will sail).
+    Coast,
 }
 
 /// Which table is played at each wave: each act (from its first wave) has a list of families, and inside an act the table moves to the next
@@ -45,7 +47,7 @@ impl TablePlan {
         TablePlan {
             change_every: 5,
             acts: vec![
-                (1, vec![Mat, Industrial, Hyper]),
+                (1, vec![Mat, Industrial, Coast, Hyper]),
                 (26, vec![Farmland, Forest, Wetland]),
                 (51, vec![Desert, Canyon, Fort]),
                 (76, vec![Gothic, Wizard, Cavern]),
@@ -65,7 +67,7 @@ impl TablePlan {
 }
 
 impl Family {
-    pub const ALL: [Family; 16] = [Family::Mat, Family::Farmland, Family::Industrial, Family::Gothic, Family::Desert, Family::Wetland, Family::Forest, Family::Cavern, Family::Hyper, Family::City, Family::Fort, Family::Canyon, Family::Wizard, Family::Megacity, Family::Crash, Family::Aftermath];
+    pub const ALL: [Family; 17] = [Family::Mat, Family::Farmland, Family::Industrial, Family::Gothic, Family::Desert, Family::Wetland, Family::Forest, Family::Cavern, Family::Hyper, Family::City, Family::Fort, Family::Canyon, Family::Wizard, Family::Megacity, Family::Crash, Family::Aftermath, Family::Coast];
 
     pub fn parse(s: &str) -> Option<Family> {
         Family::ALL.into_iter().find(|f| f.id() == s.to_ascii_lowercase())
@@ -89,6 +91,7 @@ impl Family {
             Family::Megacity => "megacity",
             Family::Crash => "crash",
             Family::Aftermath => "aftermath",
+            Family::Coast => "coast",
         }
     }
 
@@ -111,6 +114,42 @@ impl Family {
             Family::Megacity => "Blade Runner style: a giant lit pyramid and ad towers",
             Family::Crash => "crashed spaceships and naval hulls",
             Family::Aftermath => "a battlefield just after the fight: wrecks, craters, burning hulks",
+            Family::Coast => "Beach, Islands: deep water along one edge, a lighthouse, palms and rocky islets",
+        }
+    }
+}
+
+/// Deep water along a table's far long edge (+z, away from the spawn): columns of water tiles, each column reaching a different way inland so
+/// the shore is ragged, with inlets here and there and rocky islets left standing in the open sea. The tiles touch, so ships have one sea.
+pub const SEA_TILE: [f32; 2] = [80.0, 60.0];
+fn coast_sea(pieces: &mut Vec<Piece>, layout: &MapLayout, rect: &crate::map::TableRect, r: &mut Rng) {
+    let (tw, td) = (SEA_TILE[0], SEA_TILE[1]);
+    let cols = ((rect.half[0] * 2.0 - 24.0) / tw).floor().max(1.0) as i32;
+    let x0 = -(cols as f32) * tw * 0.5 + tw * 0.5;
+    let far = rect.half[1] - 12.0 - td * 0.5; // the outermost row's centre (local z), inside the table's inset
+    for c in 0..cols {
+        let lx = x0 + c as f32 * tw;
+        // two rows of sea (120 m); an inlet now and then reaches a row further in, never in front of the spawn
+        let rows = 2 + (r.next_f32() < 0.4 && lx.abs() > 140.0) as i32;
+        for k in 0..rows {
+            let lz = far - k as f32 * td;
+            let w = rect.to_world(lx, lz);
+            // an islet stands in the open sea (the outer row) now and then
+            let id = if k == 0 && r.next_f32() < 0.12 { art::ISLAND } else { art::WATER };
+            let mut p = piece(id, w[0], w[1]);
+            if id == art::WATER {
+                p.half = [tw * 0.5, p.half[1], td * 0.5];
+            }
+            if fits(pieces, layout, &p, 0.0) {
+                pieces.push(p);
+            } else if id == art::ISLAND {
+                // no room for the islet: open sea there instead
+                let mut wp = piece(art::WATER, w[0], w[1]);
+                wp.half = [tw * 0.5, wp.half[1], td * 0.5];
+                if fits(pieces, layout, &wp, 0.0) {
+                    pieces.push(wp);
+                }
+            }
         }
     }
 }
@@ -183,6 +222,11 @@ pub mod art {
     pub const DRAGON_NECK: u16 = 101;
     pub const DRAGON_HEAD: u16 = 102;
     pub const DRAGON_TAIL: u16 = 103;
+    pub const WATER: u16 = 170;
+    pub const ISLAND: u16 = 171;
+    pub const LIGHTHOUSE: u16 = 172;
+    pub const PALM: u16 = 173;
+    pub const BEACH_HUT: u16 = 174;
 }
 
 /// One model: its name, class and default half extents (x, y, z) in metres. The renderer builds the model to fit the piece's actual box.
@@ -268,6 +312,11 @@ pub const ART: &[Art] = &[
     a!(art::DRAGON_NECK, "dragon neck", Class::Blocker, [7.0, 26.0, 7.0], 0.0),
     a!(art::DRAGON_HEAD, "dragon head", Class::Blocker, [10.0, 10.0, 12.0], 0.0),
     a!(art::DRAGON_TAIL, "dragon tail", Class::Cover, [20.0, 4.0, 5.0], 0.0),
+    a!(art::WATER, "deep water", Class::Water, [40.0, 0.4, 30.0], 0.0),
+    a!(art::ISLAND, "rocky islet", Class::Blocker, [26.0, 10.0, 20.0], 0.0),
+    a!(art::LIGHTHOUSE, "lighthouse", Class::Blocker, [8.0, 46.0, 8.0], 0.0),
+    a!(art::PALM, "palm tree", Class::Blocker, [4.0, 24.0, 4.0], 0.0),
+    a!(art::BEACH_HUT, "beach hut", Class::Blocker, [12.0, 9.0, 9.0], 0.0),
 ];
 
 pub fn art_info(id: u16) -> Option<&'static Art> {
@@ -285,6 +334,7 @@ pub fn piece(id: u16, x: f32, z: f32) -> Piece {
         Class::Hazard => Piece::hazard(id, c, a.half, a.param),
         Class::Spawner => Piece::spawner(id, c, a.half, a.param),
         Class::Destructible => Piece::destructible(id, c, a.half, a.param),
+        Class::Water => Piece::water(id, c, a.half),
     }
 }
 
@@ -318,6 +368,7 @@ fn palette(f: Family) -> Palette {
         Family::Megacity => Palette { centre: &[PYRAMID, SKYSCRAPER, AD_TOWER], blockers: &[AD_TOWER, SKYSCRAPER, PYLON, MONOLITH], cover: &[JERSEY, BARRICADE], area: &[OIL_POOL, RUBBLE_FIELD], destructibles: &[CRYSTALS, FUEL_TANK], nests: &[SCARAB_PILLAR] },
         Family::Crash => Palette { centre: &[CRASHED_SHIP, WRECKED_HULL], blockers: &[CRASHED_SHIP, WRECKED_HULL, BOULDER], cover: &[WRECK, BARRICADE], area: &[SHIP_SCAR, CRATER, RUBBLE_FIELD], destructibles: &[FUEL_TANK, CRATES], nests: &[] },
         Family::Aftermath => Palette { centre: &[WRECKED_HULL, CRASHED_SHIP], blockers: &[CONTAINERS, WRECKED_HULL, BOULDER], cover: &[WRECK, WRECK, SANDBAGS], area: &[CRATER, CRATER, BURNING_WRECK, RUBBLE_FIELD], destructibles: &[FUEL_TANK, CRATES], nests: &[] },
+        Family::Coast => Palette { centre: &[LIGHTHOUSE, WRECKED_HULL], blockers: &[PALM, BEACH_HUT, PALM, BOULDER], cover: &[SANDBAGS, BARRICADE, SANDBAGS], area: &[SAND_DRIFT, SHALLOWS], destructibles: &[CRATES, FUEL_TANK], nests: &[SCARAB_PILLAR] },
         Family::Hyper => Palette { centre: &[FLOATING_ARCH, PYLON], blockers: &[PYLON, MONOLITH, FLOATING_ARCH], cover: &[JERSEY, BARRICADE], area: &[OIL_POOL, RUBBLE_FIELD], destructibles: &[CRYSTALS, FUEL_TANK], nests: &[SCARAB_PILLAR] },
     }
 }
@@ -357,7 +408,8 @@ fn fits(pieces: &[Piece], layout: &MapLayout, p: &Piece, gap: f32) -> bool {
     }
     !pieces.iter().any(|o| {
         let both_flat = matches!(o.class, Class::Rough | Class::Hazard) && matches!(p.class, Class::Rough | Class::Hazard);
-        let g = if both_flat { 4.0 } else { gap };
+        // the sea is laid in tiles that touch; the shore keeps a small strip of beach between the water and anything else
+        let g = if o.class == Class::Water && p.class == Class::Water { -0.01 } else if o.class == Class::Water || p.class == Class::Water { 2.0 } else if both_flat { 4.0 } else { gap };
         (x - o.centre[0]).abs() < p.half[0] + o.half[0] + g && (z - o.centre[2]).abs() < p.half[2] + o.half[2] + g
     })
 }
@@ -419,6 +471,10 @@ pub fn build_with(family: Family, layout: &MapLayout, seed: u64, nests: usize, b
             }
             false
         };
+        // 0. a coast: the sea first, along the table's far long edge, then the land is built around it
+        if family == Family::Coast {
+            coast_sea(&mut pieces, layout, rect, &mut r);
+        }
         // 1. the centrepiece: the one colossus (a dragon, on some gothic, forest and desert maps) or a big line-of-sight blocker
         let mut centre_pos = rect.to_world(0.0, 100.0);
         let mut placed_centre = false;
@@ -497,18 +553,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_coast_has_one_sea_along_its_far_edge_and_open_land_around_the_spawn() {
+        let layout = MapLayout::single();
+        for seed in 1..6u64 {
+            let ps = build(Family::Coast, &layout, seed, 1);
+            let water: Vec<&Piece> = ps.iter().filter(|p| p.class == Class::Water).collect();
+            assert!(water.len() >= 20, "seed {seed}: a real sea, {} tiles", water.len());
+            assert!(water.iter().all(|p| p.centre[2] > 60.0), "seed {seed}: the sea stays away from the spawn");
+            assert!(ps.iter().any(|p| p.art == art::LIGHTHOUSE || p.art == art::WRECKED_HULL), "seed {seed}: a coast centrepiece");
+            // the tiles touch: from any tile, the others are reachable tile to tile (one sea, for ships)
+            let mut seen = vec![false; water.len()];
+            let mut stack = vec![0usize];
+            seen[0] = true;
+            while let Some(i) = stack.pop() {
+                for j in 0..water.len() {
+                    let (a, b) = (water[i], water[j]);
+                    let touch = (a.centre[0] - b.centre[0]).abs() <= a.half[0] + b.half[0] + 0.5 && (a.centre[2] - b.centre[2]).abs() <= a.half[2] + b.half[2] + 0.5;
+                    if !seen[j] && touch {
+                        seen[j] = true;
+                        stack.push(j);
+                    }
+                }
+            }
+            assert!(seen.iter().all(|s| *s), "seed {seed}: one connected sea");
+            let t = Terrain { pieces: ps.clone(), generation: 0 };
+            assert!(t.water_at(water[0].centre[0], water[0].centre[2]) && !t.water_at(0.0, 0.0));
+        }
+    }
+
+    #[test]
     fn the_table_plan_steps_through_each_act() {
         let p = TablePlan::standard();
         assert_eq!(p.family_at(1), Family::Mat);
         assert_eq!(p.family_at(5), Family::Mat);
         assert_eq!(p.family_at(6), Family::Industrial);
-        assert_eq!(p.family_at(11), Family::Hyper);
-        assert_eq!(p.family_at(16), Family::Mat, "the list repeats inside the act");
+        assert_eq!(p.family_at(11), Family::Coast, "the water table comes in act one (the user, 2026-11-27)");
+        assert_eq!(p.family_at(16), Family::Hyper);
+        assert_eq!(p.family_at(21), Family::Mat, "the list repeats inside the act");
         assert_eq!(p.family_at(26), Family::Farmland, "a new act starts its own list");
         assert_eq!(p.family_at(0), Family::Mat);
         assert_eq!(TablePlan { change_every: 5, acts: vec![] }.family_at(40), Family::Mat);
-        let late: std::collections::BTreeSet<_> = (151..151 + 16 * 5).map(|w| p.family_at(w).id()).collect();
-        assert_eq!(late.len(), 16, "after the story every table comes round");
+        let late: std::collections::BTreeSet<_> = (151..151 + 17 * 5).map(|w| p.family_at(w).id()).collect();
+        assert_eq!(late.len(), 17, "after the story every table comes round");
     }
 
     #[test]

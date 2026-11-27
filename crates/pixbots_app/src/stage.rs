@@ -42,6 +42,7 @@ pub fn of(family: Family) -> Stage {
         Family::City => ("The City Board", Theme::City, Room::Rails, Room::Skyline),
         Family::Megacity => ("The Megacity Board", Theme::City, Room::Rails, Room::Skyline),
         Family::Crash => ("The Crash Site", Theme::Dust, Room::Corner, Room::Skyline),
+        Family::Coast => ("The Beach Diorama", Theme::Dust, Room::Shop, Room::Corner),
     };
     let mut st = Stage { name, family, theme, room, tournament };
     // the table's look as data (`config/tables/stages.json` looks, edited in the modtools' Tables & ads tab) wins over the choice above

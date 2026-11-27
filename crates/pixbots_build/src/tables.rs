@@ -586,7 +586,7 @@ mod tests {
         assert!(parse_stages(r#"{"change_every": 5, "acts": [], "colour": 1}"#).is_err(), "an unknown key is an error, not ignored");
         assert!(parse_stages(r#"{"change_every": 0, "acts": []}"#).is_err());
         assert_eq!(s.look(Family::City).and_then(|l| l.tournament_room.as_deref()), Some("skyline"), "the city's tournaments are in the skyline room");
-        assert_eq!(s.looks.len(), 16, "every table has a look");
+        assert_eq!(s.looks.len(), Family::ALL.len(), "every table has a look");
         assert!(parse_stages(r#"{"change_every": 5, "acts": [], "looks": {"city": {"room": "moon"}}}"#).unwrap_err().contains("moon"));
         assert!(parse_stages(r#"{"change_every": 5, "acts": [], "looks": {"city": {"ads": ["WHAT?"]}}}"#).unwrap_err().contains("'?'"), "the board font is checked");
         assert!(s.look(Family::Farmland).and_then(|l| l.ads.as_ref()).is_some_and(|a| !a.is_empty()), "tables carry their own ads");

@@ -31,7 +31,7 @@ fn mark(m: &mut Mesh, p: &Piece) {
         Class::Hazard => [1.9, 0.75, 0.15],
         Class::Spawner => [1.1, 0.45, 1.7],
         Class::Destructible => [0.25, 0.80, 0.78],
-        Class::Blocker => return,
+        Class::Blocker | Class::Water => return,
     };
     let (x, z, hx, hz) = (p.centre[0], p.centre[2], p.half[0], p.half[2]);
     let t = 0.8;
@@ -45,10 +45,62 @@ pub fn build(pieces: &[Piece]) -> Mesh {
     let mut m = Mesh::new();
     m.place([0.0; 3], 0.0);
     for p in pieces {
+        if p.class == Class::Water {
+            water(&mut m, p, pieces);
+            continue;
+        }
         model(&mut m, p);
         mark(&mut m, p);
     }
     m
+}
+
+/// A tile of deep water (the Coast tables): a dark sea a little above the table, lighter wave crests on it, and white surf along every edge
+/// that meets land (an edge against another water tile stays open, so the tiles read as one sea).
+fn water(m: &mut Mesh, p: &Piece, pieces: &[Piece]) {
+    let (x, z, hx, hz) = (p.centre[0], p.centre[2], p.half[0], p.half[2]);
+    let deep = [0.08, 0.26, 0.44];
+    bx(m, [x, z], 0.0, [hx * 2.0, 0.7, hz * 2.0], deep);
+    for k in 0..7 {
+        let (fx, fz) = (hash(p, k) - 0.5, hash(p, k + 40) - 0.5);
+        let len = hx * (0.25 + hash(p, k + 9) * 0.35);
+        bx(m, [x + fx * hx * 1.5, z + fz * hz * 1.6], 0.7, [len, 0.12, 1.2], [0.30, 0.55, 0.74]);
+    }
+    let water_at = |wx: f32, wz: f32| pieces.iter().any(|o| o.class == Class::Water && o.covers(wx, wz, 0.0));
+    let surf = [0.93, 0.96, 0.98];
+    let t = 2.2;
+    for (dx, dz) in [(0.0f32, -1.0f32), (0.0, 1.0), (-1.0, 0.0), (1.0, 0.0)] {
+        let probe = [x + dx * (hx + 3.0), z + dz * (hz + 3.0)];
+        if water_at(probe[0], probe[1]) {
+            continue;
+        }
+        if dz != 0.0 {
+            bx(m, [x, z + dz * (hz - t * 0.5)], 0.7, [hx * 2.0, 0.18, t], surf);
+            bx(m, [x, z + dz * (hz + 2.5)], 0.0, [hx * 2.0, 0.12, 5.0], [0.86, 0.78, 0.58]); // the wet sand
+        } else {
+            bx(m, [x + dx * (hx - t * 0.5), z], 0.7, [t, 0.18, hz * 2.0], surf);
+            bx(m, [x + dx * (hx + 2.5), z], 0.0, [5.0, 0.12, hz * 2.0], [0.86, 0.78, 0.58]);
+        }
+    }
+}
+
+/// A palm tree: a leaning trunk of segments and a crown of fronds.
+fn palm(m: &mut Mesh, at: [f32; 2], h: f32, lean: f32) {
+    let segs = 6;
+    let tilt = (lean - 0.5) * 0.5;
+    for k in 0..segs {
+        let y0 = k as f32 * h * 0.85 / segs as f32;
+        let off = tilt * y0 * 0.35;
+        let w = 1.6 - k as f32 * 0.12;
+        m.frustum([at[0] + off, y0, at[1]], [w, w], [w * 0.9, w * 0.9], h * 0.85 / segs as f32, k as f32 * 0.3, mul([0.50, 0.36, 0.22], 0.85 + 0.05 * (k % 2) as f32));
+    }
+    let top = [at[0] + tilt * h * 0.85 * 0.35, h * 0.85, at[1]];
+    for k in 0..7 {
+        let a = k as f32 * std::f32::consts::TAU / 7.0 + lean;
+        let (dx, dz) = (a.cos(), a.sin());
+        m.cuboid_yaw([top[0] + dx * 4.5, top[1] - 0.8, top[2] + dz * 4.5], [9.0, 0.5, 2.2], -a, [0.20, 0.55, 0.22]);
+    }
+    m.cuboid(top, [2.4, 2.0, 2.4], [0.35, 0.28, 0.15]); // coconuts
 }
 
 fn model(m: &mut Mesh, p: &Piece) {
@@ -436,6 +488,41 @@ fn model(m: &mut Mesh, p: &Piece) {
             bx(m, [x - hx * 0.2, z], h * 0.8, [hx * 0.5, h * 0.4, hz * 0.8], [0.62, 0.62, 0.64]); // the bridge
             bx(m, [x - hx * 0.2, z], h * 1.2, [1.0, h * 0.5, 1.0], [0.30, 0.30, 0.32]); // a funnel
             bx(m, [x + hx * 0.3, z + hz * 0.5], h * 0.8, [3.0, 3.0, 3.0], [1.8, 0.6, 0.2]); // a fire
+        }
+        art::ISLAND => {
+            // a rocky islet: a ring of sand, stacked rocks, a palm
+            bx(m, c, 0.0, [hx * 2.0, 1.0, hz * 2.0], [0.82, 0.74, 0.52]);
+            for k in 0..5 {
+                let (fx, fz) = (hash(p, k) - 0.5, hash(p, k + 30) - 0.5);
+                let s = [hx * (0.5 + hash(p, k + 7) * 0.4), h * (0.4 + hash(p, k + 3) * 0.6), hz * (0.5 + hash(p, k + 5) * 0.4)];
+                m.frustum([x + fx * hx, 0.8, z + fz * hz], [s[0] * 0.5, s[2] * 0.5], [s[0] * 0.25, s[2] * 0.25], s[1], hash(p, k + 11), mul([0.46, 0.43, 0.40], 0.8 + hash(p, k) * 0.4));
+            }
+            palm(m, [x + hx * 0.35, z - hz * 0.2], h * 1.6, hash(p, 77));
+        }
+        art::LIGHTHOUSE => {
+            // a striped tower on a rock, a gallery and a lamp that glows
+            bx(m, c, 0.0, [hx * 2.4, 3.0, hz * 2.4], [0.46, 0.43, 0.40]);
+            let bands = 6;
+            for b in 0..bands {
+                let (y0, bh) = (3.0 + b as f32 * (h - 12.0) / bands as f32, (h - 12.0) / bands as f32);
+                let k0 = 1.0 - 0.35 * b as f32 / bands as f32;
+                let k1 = 1.0 - 0.35 * (b + 1) as f32 / bands as f32;
+                let col = if b % 2 == 0 { [0.95, 0.95, 0.93] } else { [0.80, 0.14, 0.14] };
+                m.frustum([x, y0, z], [hx * k0, hz * k0], [hx * k1, hz * k1], bh, 0.0, col);
+            }
+            bx(m, c, h - 9.0, [hx * 1.8, 1.0, hz * 1.8], dark); // the gallery
+            bx(m, c, h - 8.0, [hx * 1.1, 4.5, hz * 1.1], [2.2, 1.9, 0.9]); // the lamp
+            m.frustum([x, h - 3.5, z], [hx * 0.8, hz * 0.8], [0.2, 0.2], 3.5, 0.0, [0.80, 0.14, 0.14]); // the cap
+        }
+        art::PALM => palm(m, c, h, hash(p, 3)),
+        art::BEACH_HUT => {
+            // a striped beach hut with a pitched roof and a door
+            for k in 0..5 {
+                let col = if k % 2 == 0 { [0.25, 0.55, 0.85] } else { [0.95, 0.95, 0.93] };
+                bx(m, [x - hx + hx * 0.4 * (k as f32 + 0.5), z], 0.0, [hx * 0.4, h * 0.7, hz * 2.0], col);
+            }
+            m.frustum([x, h * 0.7, z], [hx * 1.1, hz * 1.1], [hx * 1.1, 0.4], h * 0.3, 0.0, [0.85, 0.30, 0.22]);
+            bx(m, [x, z - hz - 0.1], 0.0, [hx * 0.5, h * 0.5, 0.3], [0.30, 0.20, 0.14]);
         }
         art::CRATER => {
             bx(m, c, 0.0, [hx * 2.0, 0.4, hz * 2.0], [0.30, 0.26, 0.20]);
