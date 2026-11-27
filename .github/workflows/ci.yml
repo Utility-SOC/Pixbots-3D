@@ -1,5 +1,5 @@
 # CI (P3.8): the whole test suite on a clean machine (no Pixbots-G checkout needed), then release zips for Linux and Windows, packed like
-# tools/package_release.sh does locally: the game, config/, README.txt and an all-systems launcher. Pushing a tag like v0.1.0-alpha.1 also makes a
+# tools/package_release.sh does locally: the game, config/, README.txt and a play-classic launcher. Pushing a tag like v0.1.0-alpha.1 also makes a
 # GitHub Release with both zips attached (itch.io and testers download from there).
 #
 # .cargo/config.toml links Linux builds with mold (fast on the dev laptop): the Linux jobs install it, so CI builds exactly as the laptop does.
@@ -57,15 +57,14 @@ jobs:
           cp "target/release/${{ matrix.exe }}" "dist/$dir/"
           cp -r config "dist/$dir/"
           cp tools/release/README.txt "dist/$dir/README.txt"
-          flags="$(grep -v '^#' tools/system_flags.txt | grep -v '^$' | tr '\n' ' ')"
           if [[ "${{ runner.os }}" == Windows ]]; then
-            printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" pixbots.exe %s\r\n' "$flags" > "dist/$dir/play-all-systems.bat"
+            printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" pixbots.exe --classic\r\n' > "dist/$dir/play-classic.bat"
             sed -i 's/$/\r/' "dist/$dir/README.txt"
             (cd dist && 7z a -bd "$dir.zip" "$dir" > /dev/null)
           else
             strip "dist/$dir/pixbots" || true
-            printf '#!/usr/bin/env bash\ncd "$(dirname "$0")" && exec ./pixbots %s "$@"\n' "$flags" > "dist/$dir/play-all-systems.sh"
-            chmod +x "dist/$dir/play-all-systems.sh" "dist/$dir/pixbots"
+            printf '#!/usr/bin/env bash\ncd "$(dirname "$0")" && exec ./pixbots --classic "$@"\n' > "dist/$dir/play-classic.sh"
+            chmod +x "dist/$dir/play-classic.sh" "dist/$dir/pixbots"
             (cd dist && zip -qr "$dir.zip" "$dir")
           fi
           echo "ZIP=dist/$dir.zip" >> "$GITHUB_ENV"

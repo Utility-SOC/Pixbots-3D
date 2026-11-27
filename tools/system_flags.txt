@@ -1,4 +1,5 @@
-# Switches that turn a game system on (off by default until the user says so). Every one goes into both "all new systems" desktop
+# The game systems. Since 2026-11-27 all are on by default in the game (the user: "turn all features on, by default"); --no-NAME turns one
+# off and --classic all; the benches start with them off. The switches stay accepted (no-ops in the game). Every one goes into both "all new systems" desktop
 # shortcuts (~/Desktop/Pixbots3D-Overnight.desktop and -Mythic), so the user can play them together. tools/check_rules.py checks it.
 --procedural-enemies
 --bosses
