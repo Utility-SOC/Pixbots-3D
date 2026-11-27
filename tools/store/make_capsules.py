@@ -25,6 +25,7 @@ SIZES = [
     ("steam_vertical_capsule", 748, 896, 0.64, "top"),
     ("steam_library_capsule", 600, 900, 0.64, "top"),
     ("itch_cover", 630, 500, 0.62, "top"),
+    ("trailer_end_card", 1920, 1080, 0.52, "left"),
 ]
 
 
