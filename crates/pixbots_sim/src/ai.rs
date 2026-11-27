@@ -22,11 +22,17 @@ pub struct AiParams {
     /// which the bot pushes in to half its range (it has seen the player back off when hurt).
     pub lead: f32,
     pub chase_below: f32,
+    /// 0..1: strafe the way the target is sliding (seen from this bot), so a strafing player stays in its sights instead of walking out of
+    /// them (0 keeps the old back-and-forth weave).
+    pub mirror: f32,
+    /// Focus fire (metres, 0 off): when the target is this close to one of this bot's teammates, it stops pausing between bursts and pushes in
+    /// to two thirds of its range: the player who closes on one bot is met by all of them.
+    pub focus: f32,
 }
 
 impl Default for AiParams {
     fn default() -> Self {
-        AiParams { preferred_range: 120.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50, lead: 0.0, chase_below: 0.0 }
+        AiParams { preferred_range: 120.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0 }
     }
 }
 
@@ -120,7 +126,15 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
     cmd.leg_turn = (wrap(walk_bearing - m.leg_yaw) * 3.0).clamp(-1.0, 1.0).mul_add(127.0, 0.0) as i8;
     let band = 15.0;
     // a learned lesson: the player backs off when hurt, so a hurt target is chased in close
-    let range = if params.chase_below > 0.0 && t.integrity < params.chase_below { params.preferred_range * 0.5 } else { params.preferred_range };
+    let mut range = if params.chase_below > 0.0 && t.integrity < params.chase_below { params.preferred_range * 0.5 } else { params.preferred_range };
+    // a learned lesson: the target is brawling one of us, so everyone else piles in
+    let focused = params.focus > 0.0
+        && mechs.iter().enumerate().any(|(j, o)| {
+            j != me && j != ti && !o.dead && o.team == m.team && ((o.pos[0] - t.pos[0]).powi(2) + (o.pos[2] - t.pos[2]).powi(2)).sqrt() < params.focus
+        });
+    if focused {
+        range = range.min(params.preferred_range * 0.67);
+    }
     let params = &AiParams { preferred_range: range, ..*params };
     cmd.throttle = if dist > params.preferred_range + band {
         127
@@ -135,7 +149,13 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
     }
     let phase = (tick / (70 + (me as u32 * 37) % 60)) % 2;
     let side = if phase == 0 { 1.0 } else { -1.0 };
-    if cmd.throttle == 0 && (dist - params.preferred_range).abs() < 60.0 {
+    // the target's sideways speed as this bot sees it (positive: sliding to this bot's right)
+    let across = t.vel[0] * bearing.cos() + t.vel[1] * bearing.sin();
+    if params.mirror > 0.0 && across.abs() > 3.0 {
+        // a learned lesson: slide with the target so the angle between us barely changes
+        let s = across.signum() * (params.strafe.max(0.5) * params.mirror).min(1.0);
+        cmd.strafe = (s * 127.0) as i8;
+    } else if cmd.throttle == 0 && (dist - params.preferred_range).abs() < 60.0 {
         cmd.strafe = (side * params.strafe * 127.0) as i8;
     } else {
         // while closing in or backing off, weave a little: it dodges fire and slides a bot off a pillar it is pushing against
@@ -145,7 +165,8 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
     }
 
     // Aim at the target's centre (with noise) using the aim-point controls: deltas toward the wanted yaw / pitch.
-    let chest_y = m.pos[1] + 12.0;
+    // heights scale with the bot (a 0.43-scale bot's chest is 5 m up, not 12): aim from its real chest at the target's real middle
+    let chest_y = m.pos[1] + 12.0 * m.s() - m.drop;
     // a learned lesson: lead a strafing player (aim where it will be when the shot arrives)
     let aim_bearing = if params.lead > 0.0 {
         let tt = dist / crate::projectile::SHOT_SPEED * params.lead;
@@ -154,14 +175,15 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
         bearing
     };
     let want_yaw = aim_bearing + noise.0;
-    let want_pitch = ((t.pos[1] + 10.0 - chest_y).atan2(dist) + noise.1).clamp(-0.45, 0.70);
+    let mid = if t.aim_y > 0.0 { t.aim_y } else { 10.0 };
+    let want_pitch = ((t.pos[1] + mid * t.s() - t.drop - chest_y).atan2(dist) + noise.1).clamp(-0.45, 0.70);
     cmd.torso_turn = (wrap(want_yaw - m.aim_yaw) * 1000.0).clamp(-50.0, 50.0) as i16;
     cmd.torso_pitch = ((want_pitch - m.aim_pitch) * 1000.0).clamp(-40.0, 40.0) as i16;
 
     // Fire in bursts when the torso roughly faces the target and it is within range.
     let aligned = wrap(aim_bearing - m.torso_yaw).abs() < 0.10;
     let cycle = (params.burst_on + params.burst_off).max(1);
-    let burst = (tick + me as u32 * 17) % cycle < params.burst_on;
+    let burst = focused || (tick + me as u32 * 17) % cycle < params.burst_on;
     if aligned && burst && dist < MAX_WEAPON_RANGE * 0.85 {
         cmd.buttons |= BTN_FIRE_1;
     }
@@ -219,6 +241,38 @@ mod tests {
         hurt.integrity = 0.3;
         assert_eq!(command_for(&[me, hurt], 0, &plain, 0, (0.0, 0.0), 1, None).throttle, 0);
         assert!(command_for(&[me, hurt], 0, &AiParams { chase_below: 0.4, ..plain }, 0, (0.0, 0.0), 1, None).throttle > 0);
+    }
+
+    #[test]
+    fn a_bot_that_learned_to_mirror_slides_the_way_the_target_slides() {
+        let me = mech(0.0, 0.0, 1); // the target is straight ahead (-z): this bot's right is +x
+        for (vx, sign) in [(20.0f32, 1i32), (-20.0, -1)] {
+            let mut t = mech(0.0, -120.0, 0);
+            t.vel = [vx, 0.0];
+            let c = command_for(&[me, t], 0, &AiParams { mirror: 1.0, ..AiParams::default() }, 0, (0.0, 0.0), 1, None);
+            assert_eq!((c.strafe as i32).signum(), sign, "target sliding {vx}: strafe {}", c.strafe);
+            for tick in [0u32, 200, 400] {
+                let c = command_for(&[me, t], 0, &AiParams { mirror: 1.0, ..AiParams::default() }, tick, (0.0, 0.0), 1, None);
+                assert_eq!((c.strafe as i32).signum(), sign, "it keeps sliding with it at tick {tick}");
+            }
+        }
+    }
+
+    #[test]
+    fn focus_fire_piles_in_when_the_target_is_on_a_teammate() {
+        let p = AiParams { focus: 70.0, ..AiParams::default() };
+        let me = mech(0.0, 0.0, 1);
+        let target = mech(0.0, -120.0, 0);
+        let mate = mech(10.0, -150.0, 1); // 31 m from the target
+        let far_mate = mech(300.0, 0.0, 1);
+        // a pause tick of the burst cycle for bot 0 (cycle 90, on for 40)
+        let tick = 60;
+        let alone = command_for(&[me, target, far_mate], 0, &p, tick, (0.0, 0.0), 1, None);
+        assert_eq!(alone.throttle, 0, "no teammate near the target: it holds its range");
+        assert_eq!(alone.buttons & BTN_FIRE_1, 0, "and pauses between bursts");
+        let piled = command_for(&[me, target, mate], 0, &p, tick, (0.0, 0.0), 1, None);
+        assert!(piled.throttle > 0, "a teammate is brawling the target: it pushes in");
+        assert_ne!(piled.buttons & BTN_FIRE_1, 0, "and fires without a pause");
     }
 
     #[test]

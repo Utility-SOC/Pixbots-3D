@@ -195,6 +195,13 @@ impl Body {
         self.cubes.len()
     }
 
+    /// Half-way up the torso (arms left out), in the body's own units above its feet: where a shooter aims for the middle of it.
+    pub fn torso_middle(&self) -> Option<f32> {
+        let ys = self.cubes.iter().filter(|c| c.alive && c.group == GROUP_TORSO && c.arm == 0).map(|c| cell_centre(c.cell)[1]);
+        let (lo, hi) = ys.fold((f32::MAX, f32::MIN), |(lo, hi), y| (lo.min(y), hi.max(y)));
+        (lo <= hi).then_some((lo + hi) * 0.5)
+    }
+
     pub fn alive_cubes(&self) -> usize {
         self.alive
     }
