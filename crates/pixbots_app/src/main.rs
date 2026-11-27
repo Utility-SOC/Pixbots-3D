@@ -568,7 +568,6 @@ fn parse_args() -> Args {
         }
         a.bosses |= on("bosses");
         a.power_scaling |= on("power-scaling");
-        a.heat |= on("heat");
         a.vehicles |= on("vehicles");
         a.powerups |= on("powerups");
     }
@@ -578,7 +577,6 @@ fn parse_args() -> Args {
             "soft-damage" => pixbots_build::shots::SOFT_DAMAGE_K.store(0, std::sync::atomic::Ordering::Relaxed),
             "bosses" => a.bosses = false,
             "power-scaling" => a.power_scaling = false,
-            "heat" => a.heat = false,
             "vehicles" => a.vehicles = false,
             "powerups" => a.powerups = false,
             _ => {}
@@ -601,7 +599,8 @@ fn parse_args() -> Args {
 
 /// The game systems a player gets by default (`tools/system_flags.txt`): each has its `--NAME` switch (kept, now a no-op in the game) and a
 /// `--no-NAME` to turn it off; `--classic` turns them all off. Benches start with them off.
-const DEFAULT_SYSTEMS: [&str; 7] = ["procedural-enemies", "bosses", "soft-damage", "power-scaling", "heat", "vehicles", "powerups"];
+// heat is left off: the user, 2026-11-27, after a fight where the guns would not fire: "heat might be too buggy to use right now" (`--heat` turns it on)
+const DEFAULT_SYSTEMS: [&str; 6] = ["procedural-enemies", "bosses", "soft-damage", "power-scaling", "vehicles", "powerups"];
 
 /// Headless sim benchmark: no window, no GPU. Prints one ROOM_SUMMARY line.
 /// `wave`: the one-player scenario that goes through the director (zones on, wave 10 started): enemies, rules, loot, capture rings. The plain bench
