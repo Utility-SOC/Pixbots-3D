@@ -3637,14 +3637,28 @@ impl World {
         self.garage_hold = true;
     }
 
+    /// A way-out marker stands where the bot can walk to it: off the water and out of the pieces (2026-11-27: one landed in the sea and the
+    /// player could not get out). The nav grid already counts both as closed.
+    fn marker_on_ground(&self, m: [f32; 2]) -> [f32; 2] {
+        let closed = self.terrain.water_at(m[0], m[1]) || self.terrain.pieces.iter().any(|p| p.class.solid() && p.covers(m[0], m[1], crate::extraction::MARKER_RADIUS * 0.5));
+        if !closed {
+            return m;
+        }
+        self.nav.nearest_open(m[0], m[1], 40).unwrap_or(m)
+    }
+
     fn step_extraction(&mut self) {
         if self.director.phase != Phase::Fighting {
             return;
         }
         let Some(mut e) = self.extraction else { return };
-        let p = &self.mechs[0];
+        let p = self.mechs[0];
         let at = [p.pos[0], p.pos[2]];
+        let had = e.marker.is_some();
         e.step(DT, &self.layout, self.rng.stream("extract"), at);
+        if !had {
+            e.marker = e.marker.map(|m| self.marker_on_ground(m));
+        }
         let done = !p.dead && e.reached(at);
         self.extraction = Some(e);
         if done {
@@ -3672,7 +3686,8 @@ impl World {
             }
             if wave % GARAGE_EVERY == 0 {
                 let from = [self.mechs[0].pos[0], self.mechs[0].pos[2]];
-                self.exit_marker = Some(crate::extraction::pick_marker(&self.layout, self.rng.stream("extract"), from));
+                let m = crate::extraction::pick_marker(&self.layout, self.rng.stream("extract"), from);
+                self.exit_marker = Some(self.marker_on_ground(m));
                 self.exit_expires = wave + 1;
             }
         }
@@ -5520,6 +5535,19 @@ mod tests {
         w.mechs[0].dead = true;
         idle(&mut w, 1);
         assert_eq!(w.snapshot().game.phase, Phase::GameOver, "the last life ends the run");
+    }
+
+    #[test]
+    fn a_way_out_never_stands_in_the_sea() {
+        let mut w = game_world();
+        w.set_terrain(crate::recipes::build(crate::recipes::Family::Coast, &w.layout.clone(), 5, 0));
+        let water = w.terrain.water_boxes();
+        let wet = water[water.len() / 2].center;
+        let m = w.marker_on_ground([wet[0], wet[2]]);
+        assert!(!w.terrain.water_at(m[0], m[1]), "moved ashore: {m:?}");
+        assert!((m[0] - wet[0]).hypot(m[1] - wet[2]) < 200.0, "to the nearest shore, not anywhere: {m:?}");
+        let dry = [0.0, -60.0];
+        assert_eq!(w.marker_on_ground(dry), dry, "a dry spot stays where it is");
     }
 
     #[test]

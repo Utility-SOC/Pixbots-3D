@@ -625,4 +625,10 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 - **To do (build evolution, C4):** enemy designs should carry more and finer Splitters as the waves rise. They are what make the meanest
   builds, and enemies that use them will drop them naturally.
 - **The user:** "holy hell is it hard to shoot down a gunship (this is a good thing)". Keep gunships tough.
+- **Phantom buildings (fixed):** the theme dressed the old pillar lattice even on generated tables, so houses, towers and trees stood where
+  nothing was (in the sea on the coast) and shots passed through them. Now only a real lattice is dressed.
+- **Way-out markers (fixed):** they are moved to the nearest walkable ground, so never into the sea or inside a piece.
+- **The user:** "Carriers are MEAN! that is fine, but my goodness." Keep them; watch them in the balance pass.
+- **To do:** the cloak is not self-explaining (the user didn't know how to use it). A first-time tip, or a line in the garage when a
+  Cloak Generator is placed.
 
