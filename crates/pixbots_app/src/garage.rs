@@ -936,6 +936,11 @@ impl Session {
                 cfg.push(format!("FIRES {:.0} DAMAGE {} {:.1} PER SECOND", p.damage, SYN_NAMES[p.elem as usize % SYN_NAMES.len()].to_uppercase(), p.rate));
             }
         }
+        // accessories: what the energy reaching them buys (2026-11-27, the user: more power in, a better accessory), and how to use them
+        let mut lines: Vec<String> = Vec::new();
+        if let Some(a) = accessory_lines(&tile.tile_type, &self.editor.build, &self.flow) {
+            lines.push(a);
+        }
         if let Some(cf) = self.flow.part(t.0).and_then(|p| p.cell(t.1)) {
             cfg.push(format!("CARRIED {:.0}", cf.energy));
             if cf.stand_in {
@@ -945,6 +950,7 @@ impl Session {
         if !cfg.is_empty() {
             parts.push(cfg.join("  "));
         }
+        parts.extend(lines);
         if let Some(sc) = self.scrub.as_ref().filter(|sc| sc.slot == t.0) {
             let n = sc.trace[..=sc.step].iter().flat_map(|st| st.iter()).filter(|p| p.coord == t.1).count();
             parts.push(format!("REPLAY STEP {} OF {}: ENTERED OR LEFT {} TIME{} SO FAR", sc.step + 1, sc.trace.len(), n, if n == 1 { "" } else { "S" }));
@@ -954,6 +960,38 @@ impl Session {
         }
         Some((tile.tile_type.to_uppercase(), parts.join("\n")))
     }
+}
+
+/// The inspector's lines for an accessory tile: the whole build's figure for it (several tiles add up) and how to use it.
+pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pixbots_build::BuildFlow) -> Option<String> {
+    Some(match tile_type {
+        "Cloak Generator" => {
+            let c = pixbots_build::cloak::cloak(build, flow)?;
+            format!(
+                "CLOAK {:.1} S  REFILLS {:.1}X  SEEN FROM {:.0} M (NORMALLY {:.0})\nB CLOAKS ONCE CHARGED, B AGAIN DROPS IT. FIRING OR A HIT BREAKS IT; YOUR FIRST SHOTS OUT HIT 2.5X\nIT REFILLS 2 S AFTER IT DROPS. MORE ENERGY IN: LONGER, FASTER REFILL, HARDER TO SPOT",
+                c.seconds, c.recharge, c.detect, pixbots_build::cloak::DETECT
+            )
+        }
+        "Jumpjet" => {
+            let base = pixbots_sim::JumpjetSpec::BASE;
+            let j = pixbots_build::jumpjet::spec(build, flow);
+            format!(
+                "JETS: FUEL LASTS {:.1} S (BASIC {:.1})  REFILL {:.1}X  PUSH {:.0} (BASIC {:.0})\nHOLD SHIFT TO FLY. MORE JUMPJET TILES (UP TO 6) AND MORE ENERGY: LONGER, FASTER REFILL",
+                1.0 / j.burn, 1.0 / base.burn, j.regen_ground / base.regen_ground, j.thrust, base.thrust
+            )
+        }
+        "Jammer Module" => {
+            let j = pixbots_build::jammer::jammer(build, flow)?;
+            format!("JAMMER FIELD {:.0} M  ENEMY AIM SPOILED {:.0}%\nALWAYS ON. MORE ENERGY IN: WIDER, STRONGER", j.radius, j.strength * 100.0)
+        }
+        "Magnet" => format!("PULLS LOOT FROM {:.0} M FURTHER\nALWAYS ON. MORE ENERGY IN: A LONGER REACH", pixbots_build::magnet::extra_reach(build, flow)),
+        "Shield Generator" => format!("SHIELD {:.0}% OF YOUR BODY\nSOAKS HITS FIRST, REFILLS AFTER A PAUSE. MORE ENERGY IN: A BIGGER SHIELD", pixbots_build::shield::pool_share(build, flow) * 100.0),
+        "Heal Beacon" | "Heartwood Beacon" => {
+            let b = pixbots_build::heal::beacon(build, flow)?;
+            format!("HEALS {:.0}% OF YOUR BODY EVERY {:.1} S\nPRESS Z TO HEAL. MORE ENERGY IN: A BIGGER HEAL", b.share * 100.0, b.interval)
+        }
+        _ => return None,
+    })
 }
 
 #[derive(Clone)]
@@ -1815,5 +1853,28 @@ mod tests {
         assert!(s.unsaved && s.message.as_ref().is_some_and(|m| m.0.starts_with("fitted")));
         s.apply(GarageAction::Undo, None, &mut haul);
         assert_ne!(s.editor.build.part(BodySlot::LeftArm).unwrap(), &arm, "undo puts the old arm back");
+    }
+}
+
+#[cfg(test)]
+mod accessory_tests {
+    use super::accessory_lines;
+    use pixbots_build::model::Part;
+    use pixbots_build::{BodySlot, Build, HexCoord, Tile};
+
+    #[test]
+    fn the_inspector_says_what_an_accessory_does_and_how_to_use_it() {
+        let mut core = Tile::fresh("Core Reactor", 2);
+        core.coord = HexCoord::new(0, 0);
+        core.faces = vec![0];
+        let mut cloak = Tile::fresh("Cloak Generator", 1);
+        cloak.coord = HexCoord::new(1, 0);
+        let hexes: Vec<HexCoord> = (0..4).map(|q| HexCoord::new(q, 0)).collect();
+        let b = Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core, cloak] }] };
+        let f = pixbots_build::simulate_build(&b);
+        let text = accessory_lines("Cloak Generator", &b, &f).expect("a cloak line");
+        assert!(text.contains("B CLOAKS") && text.contains("SEEN FROM"), "{text}");
+        assert!(accessory_lines("Jumpjet", &b, &f).unwrap().contains("HOLD SHIFT"));
+        assert!(accessory_lines("Amplifier", &b, &f).is_none());
     }
 }
