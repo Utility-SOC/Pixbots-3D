@@ -1277,7 +1277,12 @@ impl App {
                     w.set_heal_beacon(pixbots_build::heal::beacon(b, &f).map(|p| (p.share, p.interval)));
                     w.set_shield(pixbots_build::shield::pool_share(b, &f));
                     w.set_magnet(pixbots_build::magnet::extra_reach(b, &f));
-                    w.set_cloak(pixbots_build::cloak::cloak(b, &f).map(|c| c.seconds));
+                    let ck = pixbots_build::cloak::cloak(b, &f);
+                    w.set_cloak(ck.map(|c| c.seconds));
+                    if let Some(c) = ck {
+                        w.set_cloak_power(c.recharge, c.detect);
+                    }
+                    w.set_jumpjets(0, Some(pixbots_build::jumpjet::spec(b, &f)));
                     w.set_jammer(pixbots_build::jammer::jammer(b, &f).map(|j| (j.radius, j.strength)));
                 }
                 if packets {
@@ -2624,7 +2629,15 @@ impl App {
         self.world.set_heal_beacon(pixbots_build::heal::beacon(&b, &pixbots_build::simulate_build(&b)).map(|p| (p.share, p.interval)));
         self.world.set_shield(pixbots_build::shield::pool_share(&b, &pixbots_build::simulate_build(&b)));
         self.world.set_magnet(pixbots_build::magnet::extra_reach(&b, &pixbots_build::simulate_build(&b)));
-        self.world.set_cloak(pixbots_build::cloak::cloak(&b, &pixbots_build::simulate_build(&b)).map(|c| c.seconds));
+        {
+            let f = pixbots_build::simulate_build(&b);
+            let ck = pixbots_build::cloak::cloak(&b, &f);
+            self.world.set_cloak(ck.map(|c| c.seconds));
+            if let Some(c) = ck {
+                self.world.set_cloak_power(c.recharge, c.detect);
+            }
+            self.world.set_jumpjets(0, Some(pixbots_build::jumpjet::spec(&b, &f)));
+        }
         self.world.set_jammer(pixbots_build::jammer::jammer(&b, &pixbots_build::simulate_build(&b)).map(|j| (j.radius, j.strength)));
         if self.args.packets {
             self.world.set_mounts(0, pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)));
