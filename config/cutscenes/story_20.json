@@ -54,11 +54,11 @@
    "cmd": "enter",
    "actor": "zane",
    "from": [
-    -0.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.46,
+    0.58,
     0.8
    ],
    "duration": 1.0
@@ -67,11 +67,11 @@
    "cmd": "enter",
    "actor": "chloe",
    "from": [
-    1.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.68,
+    0.82,
     0.8
    ],
    "duration": 1.0
@@ -80,11 +80,11 @@
    "cmd": "enter",
    "actor": "influencer",
    "from": [
-    1.1,
+    3.0,
     0.8
    ],
    "to": [
-    0.9,
+    1.06,
     0.8
    ],
    "duration": 1.0
@@ -149,7 +149,7 @@
    "cmd": "exit",
    "actor": "zane",
    "to": [
-    -0.1,
+    3.0,
     0.8
    ],
    "duration": 0.9
@@ -158,7 +158,7 @@
    "cmd": "exit",
    "actor": "chloe",
    "to": [
-    1.1,
+    3.0,
     0.8
    ],
    "duration": 0.9
@@ -167,7 +167,7 @@
    "cmd": "exit",
    "actor": "influencer",
    "to": [
-    1.1,
+    3.0,
     0.8
    ],
    "duration": 0.9
