@@ -380,6 +380,7 @@ pub struct FeelView {
     pub low_pulse: f32,
     /// The end-of-wave tally while it shows: its title and lines.
     pub tally: Option<(String, Vec<(String, String, [f32; 3], f32)>)>,
+    pub reveal: Vec<(String, u8, f32, f32, f32)>,
     /// The boss bar: name, body left, trailing chip, and the intro card's alpha.
     pub boss: Option<(String, f32, f32, f32)>,
     /// How far the camera sits below (metres): the landing dip and the walk's bob (drawn view only, like the shake).
@@ -2279,6 +2280,7 @@ impl Renderer {
             hurt_edge: self.feel.borrow().hurt_flash,
             low_pulse: self.feel.borrow().low_pulse,
             tally: self.feel.borrow().tally.clone(),
+            reveal: self.feel.borrow().reveal.clone(),
             boss: self.feel.borrow().boss.clone(),
             down: self.feel.borrow().down.clone(),
             powers: snap.powers.on.then(|| {

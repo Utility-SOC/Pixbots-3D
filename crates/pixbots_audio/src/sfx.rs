@@ -41,9 +41,16 @@ pub enum Sfx {
     Sub,
     /// A kill's own sting: a bright, falling chime over a thump, different from every other sound.
     KillSting,
+    /// The crate reveal (the report, item 14: one sound per tier): a soft tick for Common, rising chimes for Uncommon and Rare, a fanfare
+    /// over a thump for Legendary, a whole chord swelling with sparkle for Mythic.
+    RevealCommon,
+    RevealUncommon,
+    RevealRare,
+    RevealLegendary,
+    RevealMythic,
 }
 
-pub const ALL: [Sfx; 27] = [
+pub const ALL: [Sfx; 32] = [
     Sfx::Kinetic,
     Sfx::Pierce,
     Sfx::Fire,
@@ -71,9 +78,19 @@ pub const ALL: [Sfx; 27] = [
     Sfx::CloakHum,
     Sfx::Sub,
     Sfx::KillSting,
+    Sfx::RevealCommon,
+    Sfx::RevealUncommon,
+    Sfx::RevealRare,
+    Sfx::RevealLegendary,
+    Sfx::RevealMythic,
 ];
 
 impl Sfx {
+    /// The crate reveal's sound for a rarity (0 Common .. 4 Mythic).
+    pub fn reveal(rarity: u8) -> Sfx {
+        [Sfx::RevealCommon, Sfx::RevealUncommon, Sfx::RevealRare, Sfx::RevealLegendary, Sfx::RevealMythic][rarity.min(4) as usize]
+    }
+
     pub fn index(self) -> usize {
         ALL.iter().position(|s| *s == self).unwrap_or(0)
     }
@@ -107,6 +124,11 @@ impl Sfx {
             Sfx::CloakHum => "cloak_hum",
             Sfx::Sub => "sub",
             Sfx::KillSting => "kill_sting",
+            Sfx::RevealCommon => "reveal_common",
+            Sfx::RevealUncommon => "reveal_uncommon",
+            Sfx::RevealRare => "reveal_rare",
+            Sfx::RevealLegendary => "reveal_legendary",
+            Sfx::RevealMythic => "reveal_mythic",
         }
     }
 
@@ -147,6 +169,8 @@ impl Sfx {
             Sfx::CloakHum => 0.4,
             Sfx::Sub => 0.12,
             Sfx::KillSting => 0.15,
+            Sfx::RevealCommon | Sfx::RevealUncommon | Sfx::RevealRare => 0.1,
+            Sfx::RevealLegendary | Sfx::RevealMythic => 0.5,
         }
     }
 
@@ -166,6 +190,10 @@ impl Sfx {
             Sfx::CloakHum => -9.0,
             Sfx::Sub => -3.0,
             Sfx::KillSting => -6.0,
+            Sfx::RevealCommon => -12.0,
+            Sfx::RevealUncommon => -9.0,
+            Sfx::RevealRare => -7.0,
+            Sfx::RevealLegendary | Sfx::RevealMythic => -4.0,
             _ => -7.0,
         }
     }
@@ -422,6 +450,51 @@ impl Synth {
         b
     }
 
+    /// The crate reveal, one per tier (0 Common .. 4 Mythic): each tier adds notes and weight to the one below, so the ear learns the ladder.
+    fn reveal(&mut self, tier: u8) -> Vec<f32> {
+        // C major, rising: C6 E6 G6 C7 E7
+        const NOTES: [f32; 5] = [1047.0, 1319.0, 1568.0, 2093.0, 2637.0];
+        match tier {
+            0 => {
+                let mut b = buf(0.18);
+                partial(&mut b, 880.0, 0.5, 0.05, 0.0);
+                self.noise(&mut b, 0.15, 0.001, 0.02, 3000.0, 0.0, 3000.0);
+                b
+            }
+            1 | 2 => {
+                let n = tier as usize + 1;
+                let mut b = buf(0.25 + 0.07 * n as f32);
+                for (k, f) in NOTES.iter().take(n).enumerate() {
+                    partial(&mut b, *f, 0.45, 0.14, k as f32 * 0.07);
+                    partial(&mut b, *f * 2.0, 0.12, 0.08, k as f32 * 0.07);
+                }
+                b
+            }
+            3 => {
+                let mut b = buf(0.9);
+                sweep(&mut b, 120.0, 50.0, 0.7, 0.002, 0.12, 0.0);
+                for (k, f) in NOTES.iter().take(4).enumerate() {
+                    partial(&mut b, *f, 0.4, 0.3, 0.04 + k as f32 * 0.06);
+                }
+                partial(&mut b, NOTES[3], 0.35, 0.45, 0.3);
+                b
+            }
+            _ => {
+                let mut b = buf(1.6);
+                sweep(&mut b, 90.0, 40.0, 0.8, 0.002, 0.25, 0.0);
+                self.noise(&mut b, 0.25, 0.3, 0.5, 6000.0, 0.0, 12000.0);
+                for (k, f) in NOTES.iter().enumerate() {
+                    partial(&mut b, *f, 0.35, 0.7, 0.05 + k as f32 * 0.05);
+                    partial(&mut b, *f * 0.5, 0.2, 0.9, 0.05 + k as f32 * 0.05);
+                }
+                for k in 0..8 {
+                    partial(&mut b, NOTES[4] * (1.0 + 0.12 * (k % 3) as f32), 0.12, 0.06, 0.45 + k as f32 * 0.09);
+                }
+                b
+            }
+        }
+    }
+
     fn charge(&mut self) -> Vec<f32> {
         let mut b = buf(0.35);
         sweep(&mut b, 200.0, 900.0, 0.5, 0.02, 0.4, 0.0);
@@ -460,6 +533,11 @@ pub fn render(id: Sfx) -> Vec<f32> {
         Sfx::CloakHum => s.cloak_hum(),
         Sfx::Sub => s.sub(),
         Sfx::KillSting => s.kill_sting(),
+        Sfx::RevealCommon => s.reveal(0),
+        Sfx::RevealUncommon => s.reveal(1),
+        Sfx::RevealRare => s.reveal(2),
+        Sfx::RevealLegendary => s.reveal(3),
+        Sfx::RevealMythic => s.reveal(4),
     };
     finish(b)
 }

@@ -425,6 +425,8 @@ pub struct HudFrame {
     pub low_pulse: f32,
     /// The end-of-wave tally: title and lines (label, value, colour, alpha).
     pub tally: Option<(String, Vec<(String, String, [f32; 3], f32)>)>,
+    /// The crate reveal under the tally: (label, rarity, turned over 0..1, arrival flash 1..0, fade).
+    pub reveal: Vec<(String, u8, f32, f32, f32)>,
     /// The boss: name, body left (0..1), the trailing chip, and the intro card's alpha.
     pub boss: Option<(String, f32, f32, f32)>,
     /// The bot is down: what hurt it most (label, share), for the death screen.
@@ -1666,6 +1668,52 @@ impl Hud {
                 let th = if label == "LOOT" { 11.0 } else { 14.0 };
                 v.text(px + pw - 18.0 - Batch::text_width(value, th), y - 1.0, th, value, 1.3);
                 self.flush(gl, &v, [col[0], col[1], col[2], *al]);
+            }
+            // the crate reveal: a row of cards under the panel, each turning over in turn (a flip: it grows from a sliver), the best last;
+            // a card lands with a flash of its rarity's colour, a big one for a Legendary or Mythic
+            let n = f.reveal.len();
+            if n > 0 {
+                let (cw, ch, gap) = (150.0f32, 66.0f32, 12.0f32);
+                let total = n as f32 * (cw + gap) - gap;
+                let x0 = w * 0.5 - total * 0.5;
+                let cy = py + 58.0 + lines.len().max(4) as f32 * 26.0;
+                for (k, (label, rarity, turn, flash, fade)) in f.reveal.iter().enumerate() {
+                    let (turn, flash, fade) = (*turn, *flash, *fade);
+                    if turn <= 0.0 {
+                        continue; // not dealt yet: its slot stays empty
+                    }
+                    let col = rarity_rgb(*rarity);
+                    let cx = x0 + k as f32 * (cw + gap) + cw * 0.5;
+                    let half = cw * 0.5 * (turn * turn * (3.0 - 2.0 * turn)).max(0.04);
+                    if flash > 0.0 {
+                        let grow = if *rarity >= 3 { 26.0 } else { 10.0 } * flash;
+                        let mut burst = Batch::new(w, h);
+                        burst.rect(cx - half - grow, cy - grow, 2.0 * (half + grow), ch + 2.0 * grow);
+                        self.flush(gl, &burst, [col[0], col[1], col[2], (if *rarity >= 3 { 0.55 } else { 0.35 }) * flash * fade]);
+                    }
+                    let mut back = Batch::new(w, h);
+                    back.rect(cx - half, cy, 2.0 * half, ch);
+                    self.flush(gl, &back, [0.04, 0.05, 0.10, 0.92 * fade]);
+                    let mut band = Batch::new(w, h);
+                    band.rect(cx - half, cy, 2.0 * half, 5.0);
+                    band.rect(cx - half, cy + ch - 3.0, 2.0 * half, 3.0);
+                    self.flush(gl, &band, [col[0], col[1], col[2], fade]);
+                    if turn >= 1.0 {
+                        // the name over two lines: the rarity, then what it is
+                        let (first, rest) = label.split_once(' ').unwrap_or((label.as_str(), ""));
+                        for (i, (line, size)) in [(first, 10.0f32), (rest, 11.0f32)].iter().enumerate() {
+                            let size = if Batch::text_width(line, *size) > cw - 14.0 { *size * (cw - 14.0) / Batch::text_width(line, *size) } else { *size };
+                            let mut t = Batch::new(w, h);
+                            t.text(cx - Batch::text_width(line, size) * 0.5, cy + 17.0 + i as f32 * 20.0, size, line, if i == 1 { 1.2 } else { 1.0 });
+                            self.flush(gl, &t, if i == 0 { [col[0], col[1], col[2], fade] } else { [0.95, 0.96, 1.0, fade] });
+                        }
+                        if flash > 0.0 {
+                            let mut white = Batch::new(w, h);
+                            white.rect(cx - half, cy, 2.0 * half, ch);
+                            self.flush(gl, &white, [1.0, 1.0, 1.0, 0.6 * flash * fade]);
+                        }
+                    }
+                }
             }
         }
         if let (true, Some((slots, note))) = (f.show_reticle, &f.powers) {

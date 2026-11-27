@@ -3331,6 +3331,10 @@ impl App {
             }
             g.scene.set_hit_marker(if self.hit_kill { (self.hit_t / 0.45).min(1.0) } else { (self.hit_t / 0.2).min(1.0) }, self.hit_kill);
             self.juice.frame(dt.as_secs_f32().min(0.1));
+            // the crate reveal: each card's sound as it turns over, one per rarity tier
+            for r in std::mem::take(&mut self.juice.reveal_sounds) {
+                self.audio.sfx(pixbots_audio::sfx::Sfx::reveal(r), 0.0, None);
+            }
             g.scene.set_feel(renderer::FeelView {
                 shake: self.juice.shake(),
                 scorches: self.juice.scorches.clone(),
@@ -3342,6 +3346,7 @@ impl App {
                 hurt_flash: self.juice.hurt_flash,
                 low_pulse: self.juice.low_pulse(),
                 tally: self.juice.tally.as_ref().map(|t| ("HOW IT WENT".to_string(), t.lines())),
+                reveal: self.juice.tally.as_ref().map_or(Vec::new(), |t| t.shown_cards()),
                 bob: self.juice.bob(),
                 down: self.last_snap.as_ref().filter(|s| s.mechs.first().is_some_and(|m| m.dead)).map(|_| self.juice.hurt_report()).filter(|r| !r.is_empty()),
                 boss: self.juice.boss.as_ref().map(|b| {
