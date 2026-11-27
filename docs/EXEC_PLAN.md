@@ -639,4 +639,13 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 - **Vehicles as targets (2026-11-27, the user):** seeking missiles lock onto vehicles; stealthy ones (`VehicleKind::stealthy`, the bomber for
   now) are invisible to them but vampiric shots still chase them and lightning still bends onto them. To do: more stealthy kinds
   (a stealth gunship? a submarine?) and a look for them (a faint shimmer, no radar blip).
+- **Found parts and selling (done 2026-11-27):** a found component stays yours once fitted (it was used up on fitting, so swapping away and
+  back lost it: the user lost a Rare Farsight torso that way). Found parts sell from the parts browser (30/60/120/240/480 money by rarity,
+  more if kitted); a worn part cannot be sold; the sale autosaves the run. To do: sell bought shop parts back (half price?).
+- **Roadmap, tile parity with Pixbots-G (the user, 2026-11-27: "every tile that is in -g should be in 3d"):** audit G's tile list against
+  `loot::TILE_TYPES` and the flow rules; port the missing ones (Jammer Module is not in the tile list at all, so it never drops and the
+  debug menu cannot give it) and the stand-ins marked "rules not ported".
+- **Roadmap, multi-hex tiles:** the Lance Mount and the Orbiting Array take three hexes in a row; the Lance needs energy fed into at least
+  three of its faces overall. Needs multi-hex placement in the editor (footprint, rotation, removal) and the flow rule.
+- **Roadmap, the Lance's look:** a large weapon feature on the bot model where a Lance Mount sits.
 
