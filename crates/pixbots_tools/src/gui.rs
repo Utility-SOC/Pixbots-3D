@@ -1391,6 +1391,7 @@ impl App {
                 pixbots_sim::terrain::Class::Hazard => egui::Color32::from_rgb(190, 80, 60),
                 pixbots_sim::terrain::Class::Spawner => egui::Color32::from_rgb(170, 60, 170),
                 pixbots_sim::terrain::Class::Destructible => egui::Color32::from_rgb(190, 160, 70),
+                pixbots_sim::terrain::Class::Water => egui::Color32::from_rgb(40, 110, 190),
             };
             for (i, p) in self.terr.pieces.iter().enumerate() {
                 let Some(a) = pixbots_sim::recipes::art_info(p.art) else { continue };
