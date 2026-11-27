@@ -10,7 +10,8 @@ use crate::model::Build;
 /// The longest reach a magnet can add, in metres.
 pub const MAX_EXTRA: f32 = 160.0;
 /// Power at which the reach is half of `MAX_EXTRA`.
-pub const HALF_POWER: f64 = 300.0;
+// 120 (was 300): the pull should be felt from a plain reactor, and grow with every amplifier (2026-11-27)
+pub const HALF_POWER: f64 = 120.0;
 
 /// Extra pickup reach (metres) from the build's magnets; 0 with none.
 pub fn extra_reach(build: &Build, flow: &BuildFlow) -> f32 {
