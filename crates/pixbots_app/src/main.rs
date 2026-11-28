@@ -1289,6 +1289,7 @@ impl App {
                     w.set_magnet(pixbots_build::magnet::extra_reach(b, &f));
                     let ck = pixbots_build::cloak::cloak(b, &f);
                     w.set_smoke(pixbots_build::smoke::smoke(b, &f));
+                    w.set_utility(pixbots_build::utility::agility(b, &f), pixbots_build::utility::anchor(b, &f), pixbots_build::utility::reactive(b), pixbots_build::utility::phase(b, &f));
                     w.set_cloak(ck.map(|c| c.seconds));
                     if let Some(c) = ck {
                         w.set_cloak_power(c.recharge, c.detect);
@@ -2674,6 +2675,7 @@ impl App {
             let f = pixbots_build::simulate_build(&b);
             let ck = pixbots_build::cloak::cloak(&b, &f);
             self.world.set_smoke(pixbots_build::smoke::smoke(&b, &f));
+            self.world.set_utility(pixbots_build::utility::agility(&b, &f), pixbots_build::utility::anchor(&b, &f), pixbots_build::utility::reactive(&b), pixbots_build::utility::phase(&b, &f));
             self.world.set_cloak(ck.map(|c| c.seconds));
             if let Some(c) = ck {
                 self.world.set_cloak_power(c.recharge, c.detect);
