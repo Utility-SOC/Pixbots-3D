@@ -65,6 +65,8 @@ const STRAFE_MAX: f32 = 0.5;
 pub const MECH_RADIUS: f32 = 5.0;
 /// Reactive Plating answers a hit from within this many metres (at full bot scale, plus the attacker's own radius).
 pub const REACTIVE_RANGE: f32 = 30.0;
+/// Seconds between an enemy's smoke clouds.
+pub const ENEMY_SMOKE_EVERY: f32 = 15.0;
 /// A disarmed bot's shove: reach beyond touching (m at full bot scale), damage, seconds between shoves, and how far it knocks the target.
 pub const MELEE_REACH: f32 = 6.0;
 pub const MELEE_DAMAGE: f32 = 150.0;
@@ -147,6 +149,9 @@ pub struct EnemySys {
     /// (share of max hp per pulse, ticks between pulses, radius in metres).
     pub heal: Option<(f32, u32, f32)>,
     pub heal_cd: u32,
+    /// A Smoke Grenade (from the template), and seconds until it can drop another cloud.
+    pub smoke: bool,
+    pub smoke_cd: f32,
     /// (radius, strength).
     pub jam: Option<(f32, f32)>,
 }
@@ -1897,6 +1902,21 @@ impl World {
         }
     }
 
+    /// Enemies with a Smoke Grenade pop it when hurt below half (once every `ENEMY_SMOKE_EVERY` seconds) and fight from inside the cloud.
+    fn step_enemy_smoke(&mut self) {
+        for j in 1..self.mechs.len().min(self.esys.len()) {
+            if !self.esys[j].smoke {
+                continue;
+            }
+            self.esys[j].smoke_cd = (self.esys[j].smoke_cd - DT).max(0.0);
+            let m = self.mechs[j];
+            if !m.dead && m.integrity < 0.5 && self.esys[j].smoke_cd <= 0.0 && self.director.phase == Phase::Fighting {
+                self.esys[j].smoke_cd = ENEMY_SMOKE_EVERY;
+                self.clouds.push(crate::smoke::SmokeCloud { pos: [m.pos[0], 0.0, m.pos[2]], radius: 30.0 * m.s().max(0.3), ttl: 5.0, life: 5.0 });
+            }
+        }
+    }
+
     /// One tick of the new tiles: the Capacitor primes between waves, the decoy comes and goes, the point-defence turret shoots down a shot
     /// that comes close, and the tractor beam pulls the enemy in the aim.
     fn step_gadgets(&mut self) {
@@ -2191,7 +2211,7 @@ impl World {
     /// An enemy's support systems from its template: the shield pool is a share of its (scaled) hit points.
     fn enemy_sys(t: &EnemyTemplate, hp: f32) -> EnemySys {
         let shield_max = hp * t.shield.max(0.0);
-        EnemySys { shield: shield_max, shield_max, idle: 0, heal: t.heal.map(|(s, i, r)| (s, (i * TICK_HZ as f32).round().max(1.0) as u32, r)), heal_cd: 0, jam: t.jam }
+        EnemySys { shield: shield_max, shield_max, idle: 0, heal: t.heal.map(|(s, i, r)| (s, (i * TICK_HZ as f32).round().max(1.0) as u32, r)), heal_cd: 0, jam: t.jam, smoke: t.smoke, smoke_cd: 0.0 }
     }
 
     /// How far the nearest living enemy jammer has the player's aim fouled, 0 to 1 (strength, fading to nothing at the edge of its radius).
@@ -3511,6 +3531,7 @@ impl World {
             self.step_reactive();
         }
         self.step_gadgets();
+        self.step_enemy_smoke();
         let mut k = 0;
         while k < self.shots.len() {
             let mut sh = self.shots[k];
@@ -5675,7 +5696,7 @@ mod tests {
     fn game_world() -> World {
         let mut w = World::new(3, 1);
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
         w
     }
 
@@ -5938,7 +5959,7 @@ mod tests {
         for seed in [1u64, 2, 3] {
             let mut w = World::new(seed, 1);
             w.set_body(0, &block_spec());
-            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None }]);
+            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
             w.set_fixed_enemies(Some(2));
             w.set_ai_smart(true);
             let mut seq = 0;
@@ -6033,7 +6054,7 @@ mod tests {
                 for seed in [1u64] {
                     let mut w = World::with_layout(seed, 1, layout.clone());
                     w.set_body(0, &block_spec());
-                    w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None }]);
+                    w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
                     w.set_fixed_enemies(Some(12));
                     w.set_terrain(build(family, &layout, seed, 1));
                     let mut seq = 0;
@@ -6144,7 +6165,7 @@ mod tests {
         let mut w = World::with_layout(seed, 1, layout.clone());
         w.set_body(0, &block_spec());
         let kit: Vec<LootTile> = (0..8).map(|i| LootTile::new(["Amplifier", "Splitter", "Core Reactor", "Microcore"][i % 4], (i % 3) as u8)).collect();
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit, mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit, mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
         w.set_terrain(build(family, &layout, seed, 1));
         w.set_difficulty(Difficulty::Hard, 3.0);
         let mut seq = 0;
@@ -6903,7 +6924,7 @@ mod tests {
         let table = |seed: u64| {
             let mut w = World::new(seed, 1);
             w.set_body(0, &block_spec());
-            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None }]);
+            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
             w.set_zones_enabled(true);
             w.set_vents_enabled(true);
             w.set_ground_enabled(true);
@@ -6921,7 +6942,7 @@ mod tests {
         for seed in [3u64, 11, 99] {
             let mut w = World::new(seed, 1);
             w.set_body(0, &block_spec());
-            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None }]);
+            w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
             let mut seq = 0;
             assert_eq!(w.snapshot().game.next_rule, TableRule::Plain, "wave 1 is always plain");
             assert!(!w.snapshot().game.next_extraction, "extraction is off unless the game turns it on");
@@ -7143,7 +7164,7 @@ mod tests {
     fn enemies_spawn_on_the_l_and_a_fixed_count_holds_every_wave() {
         let mut w = World::with_layout(3, 1, MapLayout::l_shape());
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
         w.set_fixed_enemies(Some(1));
         let mut seq = 0;
         for wave in 1..=6u32 {
@@ -7469,6 +7490,18 @@ mod tests {
     }
 
     #[test]
+    fn a_hurt_enemy_with_a_smoke_grenade_pops_it_once() {
+        let (mut w, e) = duel_world();
+        w.esys[e].smoke = true;
+        w.director.phase = Phase::Fighting;
+        w.mechs[e].integrity = 0.4;
+        w.step_enemy_smoke();
+        assert_eq!(w.clouds().len(), 1, "it popped smoke");
+        w.step_enemy_smoke();
+        assert_eq!(w.clouds().len(), 1, "not again until its grenade refills");
+    }
+
+    #[test]
     fn a_vortex_wrings_every_cube_at_once() {
         let (mut w, e) = duel_world();
         let m = w.mechs()[e];
@@ -7653,7 +7686,7 @@ mod tests {
     fn plan_world(seed: u64) -> World {
         let mut w = World::new(seed, 1);
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None }]);
+        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
         w
     }
 
