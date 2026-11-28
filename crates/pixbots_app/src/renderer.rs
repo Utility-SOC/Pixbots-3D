@@ -1971,6 +1971,43 @@ impl Renderer {
                     let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
                     self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                 }
+                // how hurt it is (2026-11-28, the user: no way to tell how damaged a carrier is): weak spots pulse amber, smoke rises from a
+                // damaged one and fire from a wrecked one, and a bar over it shows what is left
+                if v.team != 0 {
+                    let pulse = 0.55 + 0.45 * (time * 5.0 + v.phase).sin().abs();
+                    for (c, r) in v.weak_points() {
+                        let size = (r * 0.55).clamp(1.2, 5.0);
+                        self.draw_box(gl, Mat4::from_translation(Vec3::from(c)) * Mat4::from_rotation_y(time * 2.0) * Mat4::from_scale(Vec3::splat(size)), [1.0 * pulse, 0.62 * pulse, 0.12 * pulse], 3);
+                    }
+                }
+                let frac = if v.max_hp > 0.0 { (v.hp / v.max_hp).clamp(0.0, 1.0) } else { 1.0 };
+                let top = v.pos[1] + if v.kind.naval() { 18.0 } else { 7.0 };
+                let span = if v.kind.naval() { v.kind.hull()[0] * 0.5 } else { v.kind.stats().radius };
+                if frac < 0.6 {
+                    let n = if frac < 0.3 { 8 } else { 5 };
+                    for k in 0..n {
+                        let ph = (time * 0.45 + k as f32 / n as f32 + v.phase).fract();
+                        let off = ((k as f32 * 2.3).sin() * span * 0.5, (k as f32 * 1.7).cos() * span * 0.3);
+                        let at = Vec3::new(v.pos[0] + off.0, top + ph * 22.0, v.pos[2] + off.1);
+                        let g = 0.18 + 0.2 * ph;
+                        self.draw_box(gl, Mat4::from_translation(at) * Mat4::from_rotation_y(ph * 3.0) * Mat4::from_scale(Vec3::splat(2.0 + ph * 6.0)), [g, g, g], 0);
+                    }
+                }
+                if frac < 0.3 {
+                    for k in 0..4 {
+                        let fl = 0.6 + 0.4 * (time * 17.0 + k as f32 * 1.9).sin().abs();
+                        let at = Vec3::new(v.pos[0] + (k as f32 * 2.9).sin() * span * 0.4, top - 2.0 + fl * 2.0, v.pos[2] + (k as f32 * 1.3).cos() * span * 0.3);
+                        self.draw_box(gl, Mat4::from_translation(at) * Mat4::from_scale(Vec3::new(2.2, 3.5 * fl, 2.2)), [1.0, 0.45 * fl, 0.08], 3);
+                    }
+                }
+                if v.team != 0 && frac < 0.999 {
+                    let face = (eye.x - v.pos[0]).atan2(eye.z - v.pos[2]);
+                    let w = (span * 1.2).clamp(10.0, 40.0);
+                    let bar = Mat4::from_translation(Vec3::new(v.pos[0], top + 8.0, v.pos[2])) * Mat4::from_rotation_y(face);
+                    self.draw_box(gl, bar * Mat4::from_scale(Vec3::new(w + 0.8, 1.6, 0.4)), [0.08, 0.08, 0.1], 3);
+                    let col = if frac > 0.6 { [0.3, 1.0, 0.4] } else if frac > 0.3 { [1.0, 0.85, 0.2] } else { [1.0, 0.25, 0.15] };
+                    self.draw_box(gl, bar * Mat4::from_translation(Vec3::new(-w * 0.5 * (1.0 - frac), 0.0, 0.25)) * Mat4::from_scale(Vec3::new(w * frac, 1.0, 0.4)), col, 3);
+                }
             }
             // A fighter-bomber's line, from a moment before it comes until it has gone: flashing dashes along the table (red: the enemy's, blue: yours)
             for v in snap.vehicles.iter().filter(|v| v.kind == pixbots_sim::vehicle::VehicleKind::Bomber && v.alive && (v.warning() || v.active())) {
