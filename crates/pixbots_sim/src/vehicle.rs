@@ -161,6 +161,8 @@ pub struct Vehicle {
     /// Seconds since it was last hit (for the flash).
     pub hurt_age: f32,
     /// Launched from a carrier's deck (the carrier counts its own aircraft up).
+    /// A low-observable build of its kind (later waves): seeking shots cannot lock it, it wears a shimmer.
+    pub stealth: bool,
     pub escort: bool,
 }
 
@@ -217,11 +219,16 @@ fn turn_toward(from: f32, to: f32, max: f32) -> f32 {
 }
 
 impl Vehicle {
+    /// Hidden from seeking shots: a bomber, or a low-observable build of another kind.
+    pub fn stealthy(&self) -> bool {
+        self.kind.stealthy() || self.stealth
+    }
+
     /// `ref_hp`: an ordinary enemy bot's hit points this wave (a kind's `hp` is a share of it).
     pub fn new(kind: VehicleKind, team: u8, pos: [f32; 2], yaw: f32, power: f32, ref_hp: f32) -> Vehicle {
         let st = kind.stats();
         let hp = st.hp * ref_hp.max(1.0);
-        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false }
+        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false }
     }
 
     /// A fighter-bomber waiting off the table, `delay` seconds before its first pass.
