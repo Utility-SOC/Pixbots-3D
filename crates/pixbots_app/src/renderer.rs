@@ -1345,7 +1345,7 @@ impl Renderer {
             }
         }
         // camera: on the shot (a cut), or moving to it when the step asked for a glide
-        let (mut want_eye, want_target, want_fov) = Self::shot_camera(&f.shot, f.elapsed);
+        let (mut want_eye, mut want_target, want_fov) = Self::shot_camera(&f.shot, f.elapsed);
         if f.shot == "wide" {
             // the wide shot keeps everyone on stage in frame (2026-11-27: five kids along the counter ran off its edge): it backs away
             // along its line of sight until they fit. Actors still walking on from off stage (past 2.2) do not count.
@@ -1354,7 +1354,7 @@ impl Renderer {
                 let (x, z, _) = stage_place(a.pos);
                 (x, z, a.scale)
             }).collect();
-            want_eye = fit_wide(want_eye, want_target, want_fov, aspect, &spots);
+            (want_eye, want_target) = fit_wide(want_eye, want_target, want_fov, aspect, &spots);
         }
         let ((eye, target, fov), last) = Self::cut_cam_step(self.cut_cam.get(), self.cut_last.get(), (want_eye, want_target, want_fov), f.elapsed, f.glide);
         self.cut_last.set(last);
@@ -2579,9 +2579,26 @@ fn blast_look(r: f32, cam: f32) -> (Option<f32>, Option<f32>) {
 /// about 50 degrees toward the camera the way stage actors play out to the house. A scene's x (0..1, along the old counter) becomes how far
 /// out from the counter a customer stands, deeper the further out, so a row of visitors staggers instead of hiding behind one another; off the
 /// ends (below 0, past 1) is off stage. Returns (x, z, yaw).
-/// Back the camera at `eye` (looking at `target`) away along its line of sight until every actor (stage x, z, scale) fits in the middle 88%
-/// of the frame, feet to head. Never closer than it was.
-pub fn fit_wide(eye: Vec3, target: Vec3, fov: f32, aspect: f32, actors: &[(f32, f32, f32)]) -> Vec3 {
+/// Frame the wide shot on the people in it: first pan sideways so the group sits in the middle (2026-11-28, the user: not a straight zoom out;
+/// no dead space behind Frank and the counter), then back the camera away along its line of sight until every actor (stage x, z, scale) fits in
+/// the middle 90% of the frame, feet to head. It never comes closer than the shot was.
+/// Returns the new eye and target.
+pub fn fit_wide(eye: Vec3, target: Vec3, fov: f32, aspect: f32, actors: &[(f32, f32, f32)]) -> (Vec3, Vec3) {
+    let (eye, target) = fit_pan(eye, target, fov, aspect, actors);
+    (fit_back(eye, target, fov, aspect, actors), target)
+}
+
+fn fit_pan(eye: Vec3, target: Vec3, fov: f32, aspect: f32, actors: &[(f32, f32, f32)]) -> (Vec3, Vec3) {
+    if actors.is_empty() {
+        return (eye, target);
+    }
+    let lo = actors.iter().map(|a| a.0 - 2.4 * a.2).fold(f32::MAX, f32::min);
+    let hi = actors.iter().map(|a| a.0 + 2.4 * a.2).fold(f32::MIN, f32::max);
+    let shift = Vec3::new((lo + hi) * 0.5 - target.x, 0.0, 0.0);
+    (eye + shift, target + shift)
+}
+
+fn fit_back(eye: Vec3, target: Vec3, fov: f32, aspect: f32, actors: &[(f32, f32, f32)]) -> Vec3 {
     let back = (eye - target).normalize_or_zero();
     let fits = |e: Vec3| {
         let vp = glam::camera::rh::proj::opengl::perspective(fov.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(e, target, Vec3::Y);
@@ -2630,12 +2647,15 @@ mod tests {
             (sx, sz, 5.0)
         };
         let small = [place(0.95, 0.62), place(0.58, 0.8)];
-        assert_eq!(fit_wide(eye, target, c.fov, 16.0 / 9.0, &small), eye, "two people fit as the shot was");
+        let (e, t) = fit_wide(eye, target, c.fov, 16.0 / 9.0, &small);
+        assert!(((e - t).length() - (eye - target).length()).abs() < 1e-3, "two people: it only pans, no step back");
         let crowd = [place(0.95, 0.62), place(0.58, 0.8), place(0.74, 0.8), place(0.9, 0.8), place(1.06, 0.8), place(1.22, 0.8)];
-        assert_eq!(fit_wide(eye, target, c.fov, 16.0 / 9.0, &crowd), eye, "the five kids' spots and Frank fit the wide shot as it is");
+        let (_, t) = fit_wide(eye, target, c.fov, 16.0 / 9.0, &crowd);
+        assert!(t.x > target.x + 20.0, "a crowd to the right of the counter pans the shot that way: {}", t.x);
         let far = [place(0.95, 0.62), place(2.4, 0.8)];
-        let e = fit_wide(eye, target, c.fov, 16.0 / 9.0, &far);
-        assert!((e - target).length() > (eye - target).length(), "it backs away for someone further out");
+        let (e, t) = fit_wide(eye, target, c.fov, 16.0 / 9.0, &far);
+        assert!(t.x > target.x, "it pans toward someone further out");
+        assert!((e - t).length() >= (eye - target).length(), "and backs away only as far as it must");
     }
 
     #[test]
