@@ -5091,6 +5091,7 @@ fn main() {
         return;
     }
     if args.kpi_learn > 0 {
+        kpi::EVOLVE.store(args.evolve, std::sync::atomic::Ordering::Relaxed);
         let name = args.build.clone().unwrap_or_else(|| "starter".to_string());
         let Some(b) = resolve_build(Some(&name)) else {
             eprintln!("[kpi] no build {name}");
