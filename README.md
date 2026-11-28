@@ -97,8 +97,8 @@ parts.
 | Weapon Mount | Fires the packet that reaches it, on your fire groups. |
 | Missile Rack | Fires missiles: SEEKING (they steer onto an enemy, vehicles included unless stealthy) or AREA (a shell that bursts). |
 | Accumulator | Beside a mount, lets it charge: it banks several volleys and fires them as one big blast. |
-| Chopper | Beside a mount, makes it fire faster. |
-| Lance Mount | Three hexes in a line. Armed once energy comes in on three of its faces: an instant beam through everything in its line, every 10 s. A giant beam weapon on your bot. |
+| Chopper | Beside a mount, makes it fire faster. At Mythic, N splits the mount's shot into 2, 4, 8 or 16 smaller ones. |
+| Lance Mount | Three hexes in a line. Armed once energy comes in on three of its faces: an instant beam through everything in its line, every 10 s, whose line keeps burning for a few seconds. A giant beam weapon on your bot. |
 | Orbiting Array | Three hexes in a cluster. Armed at three fed faces, it builds a dome of small orbs round your bot, one at a time, faster than ordinary fire. Each orb stops an enemy shot (a shell bursts out there, not on you), or strikes an enemy you touch. A sphere on your bot. |
 | Spotter Uplink | Your seeking missiles and homing shots go for a vehicle's weak spots. |
 | Drone Bay | Launches a drone built on the bay's own little hex field (B in the garage opens it). N gives orders: follow, guard, attack. |
@@ -115,7 +115,7 @@ parts.
 | Magnet | Pulls loot to you from further away. |
 | Jumpjet | Hold Shift to fly. Every bot has basic jets; Jumpjet tiles make them last longer, refill faster and push harder. |
 | Maneuvering Thruster | Quicker to start, stop and turn. |
-| Actuator | A higher top speed. |
+| Actuator | A higher top speed. At Mythic, you can ram, and N picks the style: velocity (faster, softer rams), ember (slower, rams burn) or balanced (a big knock back). |
 | Anchor | Holds you against an enemy vortex's pull, and softens its wringing. |
 | Reactive Plating | A hit from close by is answered with a share of its damage. Needs no energy. |
 | Freeze Guard, Shock Guard, Stun Guard | Cut how long ice slows you, or lightning locks you. |

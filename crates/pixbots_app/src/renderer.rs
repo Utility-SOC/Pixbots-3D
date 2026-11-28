@@ -2134,6 +2134,18 @@ impl Renderer {
                 self.draw_box(gl, mid * Mat4::from_scale(Vec3::new(3.2 * k, 3.2 * k, len)), [0.3 * k, 0.8 * k, 1.0 * k], 3);
                 self.draw_box(gl, mid * Mat4::from_scale(Vec3::new(1.2 * k + 0.2, 1.2 * k + 0.2, len)), [1.0, 1.0, 1.0], 3);
             }
+            // a Lance's residue: a faint cyan seam along the beam's line, fading
+            for (a, b, left) in &snap.residue {
+                let (a, b) = (Vec3::from(*a), Vec3::from(*b));
+                let d = b - a;
+                if d.length() < 1.0 {
+                    continue;
+                }
+                let k = (left / pixbots_sim::weapons::RESIDUE_SECONDS).clamp(0.0, 1.0);
+                let turn = Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::Z, d.normalize()));
+                let w = 0.5 + 0.3 * (time * 9.0).sin().abs() * k;
+                self.draw_box(gl, Mat4::from_translation(a + d * 0.5) * turn * Mat4::from_scale(Vec3::new(w, w, d.length())), [0.15 * k + 0.05, 0.45 * k + 0.05, 0.6 * k + 0.08], 3);
+            }
             // an Orbiting Array's dome: small, dull pellets (lit, never glowing) faintly tinted by their element, so a full dome stays out of the way
             for o in &snap.orbs {
                 let c = crate::garage::element_rgb(Some(o.elem));
