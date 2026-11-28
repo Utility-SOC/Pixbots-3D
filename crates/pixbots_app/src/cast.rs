@@ -1260,7 +1260,7 @@ fn influencer(m: &mut Mesh) {
     // a scrunchie
     b(m, [8.0, 39.0, 0.0], [3.0, 3.0, 3.0], [0.98, 0.40, 0.60]);
     // the selfie stick: from her hand at the side, up and out and a little forward, in short segments
-    let (hand, tip) = ([11.0f32, 20.0f32, 6.0f32], [24.0f32, 50.0f32, 14.0f32]);
+    let (hand, tip) = ([11.0f32, 20.0f32, 6.0f32], [23.0f32, 40.0f32, 13.0f32]);
     b(m, hand, [3.0, 3.4, 3.0], [0.20, 0.20, 0.22]); // the grip
     for k in 0..=12 {
         let s = k as f32 / 12.0;
@@ -1277,7 +1277,7 @@ fn influencer(m: &mut Mesh) {
         b(m, [ph[0] + a.cos() * 8.0, ph[1] + a.sin() * 8.0, ph[2] - 0.4], [2.0, 2.0, 1.4], glow([1.0, 0.98, 0.9]));
     }
     // a couple of hearts floating up from the phone (the likes)
-    for (x, y) in [(ph[0] - 6.0, ph[1] + 12.0), (ph[0] + 2.0, ph[1] + 15.0)] {
+    for (x, y) in [(ph[0] - 6.0, ph[1] + 10.0), (ph[0] + 2.0, ph[1] + 12.0)] {
         b(m, [x, y, ph[2]], [1.8, 1.8, 0.4], glow([1.0, 0.3, 0.5]));
     }
     for (x, y) in [(-6.0f32, 15.0f32), (6.0, 13.0), (0.0, 10.0)] {
