@@ -46,8 +46,9 @@ pub enum Outcome {
 /// The feel switches (P3.7: every one has an off switch in Settings).
 /// The feel switches (settings): the first two from P3.7, the last three from the research report's polish pass (2026-11-26), so a slow machine
 /// or a player who dislikes them can turn the shake, the numbers or the post-processing off.
-pub const FEEL: usize = 5;
-pub const FEEL_NAMES: [&str; FEEL] = ["HIT MARKER", "KILL CONFIRM SOUND", "SCREEN SHAKE", "DAMAGE NUMBERS", "BLOOM AND TILT-SHIFT"];
+/// The last three (2026-11-28, the user): the miniature bases under your bot, under enemy bots and under vehicles, each on its own.
+pub const FEEL: usize = 8;
+pub const FEEL_NAMES: [&str; FEEL] = ["HIT MARKER", "KILL CONFIRM SOUND", "SCREEN SHAKE", "DAMAGE NUMBERS", "BLOOM AND TILT-SHIFT", "BASE UNDER YOUR BOT", "BASES UNDER ENEMY BOTS", "BASES UNDER VEHICLES"];
 
 /// A volume slider's step (a tenth of full).
 pub const VOLUME_STEP: f32 = 0.1;
@@ -403,7 +404,7 @@ mod tests {
         // the feel switches toggle with Left, Right or Enter
         press(&mut m, &mut b, &mut s, &[ArrowDown]); // the effects slider, then the first feel switch
         assert_eq!(press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowRight]), Outcome::FeelChanged);
-        assert_eq!(m.feel, [false, true, true, true, true]);
+        assert_eq!(m.feel, [false, true, true, true, true, true, true, true]);
         assert_eq!(press(&mut m, &mut b, &mut s, &[Enter]), Outcome::FeelChanged);
         assert_eq!(m.feel, [true; FEEL]);
         let mut keys = vec![ArrowDown; FEEL];
