@@ -3526,6 +3526,11 @@ impl App {
         } else {
             self.acc = 0.0; // the pause menu: the game stands still
         }
+        // debug grants (F4 panel) land at once, paused or not: they used to wait for a sim tick, and the garage now stops the sim, so a tile or
+        // part granted in the garage never arrived (2026-11-28)
+        for d in std::mem::take(&mut self.debug_grants) {
+            self.world.debug_grant(d);
+        }
         let step = 1.0 / TICK_HZ as f64;
         while self.acc >= step {
             // hit-stop (feel.rs): the world holds still for a few frames after a kill; it runs on after, nothing is lost
@@ -3533,9 +3538,6 @@ impl App {
                 self.juice.hitstop -= 1;
                 self.acc -= step;
                 continue;
-            }
-            for d in std::mem::take(&mut self.debug_grants) {
-                self.world.debug_grant(d);
             }
             let c = self.make_command();
             self.client.send_command(c);
