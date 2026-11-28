@@ -10,10 +10,194 @@ on 2026-11-24. This repo builds on its own.
 Status: **early alpha** (0.1.0-alpha). itch.io first, then Steam ([store copy](docs/STORE_PAGE.md),
 [Steam feature grid](docs/STEAM_FEATURE_GRID.md)).
 
+- [How a run goes](#how-a-run-goes)
+- [The garage: energy and tiles](#the-garage-energy-and-tiles)
+- [Every tile](#every-tile)
+- [Elements](#elements)
+- [The fight](#the-fight)
+- [Controls](#controls)
+- [Play it](#play-it) / [Build it](#build-it) / [Release it](#release-it) / [For development](#for-development)
+
+## How a run goes
+
+1. **New game.** Pick one of the eight makers (Farsight, Aegis, Shadow, Velocity, Keeneye, Prime, Gridwork, Heartwood) and a starter build.
+   The maker sets your kit's look and a signature tile in your haul.
+2. **The garage.** Your bot is a set of parts (main chassis, two arms, two legs, a sensor head and a backpack), each a grid of hexes. Lay
+   tiles on the hexes to route energy from your reactor to your weapons and gadgets. The game stands still while you are in the garage.
+3. **The table.** Press Enter and a wave of enemy bots drops onto the tabletop. Kill them, pick up what they drop, and the next wave
+   comes after a short breather. Every fifth wave, a garage exit is offered: walk to the marker to go back and rebuild.
+4. **The haul.** Enemies drop the tiles they were built from, whole parts (chassis, arms, legs...) and power-ups. Splitters drop on their
+   own, more often and finer as the waves climb; vehicles drop them too, and the big ships always do.
+5. **Growing stronger.** Spend scrap to raise tiles a level, swap in better parts, and fit what you have found. Sell the found parts you do
+   not need for money. Earn paint and kits along the way.
+6. **The story.** Every fifth wave is a short scene in the shop: Frank, the kids at the counter, the makers' reps, Major Tom the cat, and a
+   world outside the window that is slowly not quite right. Every 25 waves a championship bracket is fought against named rivals.
+
+Runs save at every cleared wave; LOAD picks up from the start of a wave. Difficulty runs from easy to masochism levels; a daily run gives
+everyone the same seed.
+
+## The garage: energy and tiles
+
+**Energy flows as packets.** A Core Reactor (or a Microcore) makes energy and sends it out of the faces you switch on. Each packet travels
+hex to hex in a straight line until a tile turns, changes, splits, stores or uses it. A packet crossing an empty hex loses a little. Links
+carry energy between parts (the chassis feeds the arms, legs, head and backpack); returns bring it back.
+
+**What decides how good a tile is:** its **rarity** (common, uncommon, rare, legendary, mythic), its **level** (raised with scrap), and
+for weapons and accessories, **how much energy reaches it**. Every accessory gets better with more power: six amplifiers between your
+reactor and a cloak make a far better cloak than the reactor alone.
+
+**Weapons fire what their packet is made of.** A Weapon Mount turns the packet into a shot: its size is the damage, its element the
+effect, and the face the packet came in by turns the barrel (head-on fires straight). Mounts belong to fire groups (up to six); the weapons
+screen sets each one's aim, pattern (normal, shotgun, radial burst, beam, mortar) and charge.
+
+**Garage tools:** click to place, right-click to lift, R to turn, 1 to 6 for faces, T for a tile's element. The energy view and the step
+buttons replay how the packets moved. Auto-fill lays out a part for you, the inspector (hover a hex) tells you what a tile is doing and
+what it needs, Z and X undo and redo, S saves the build. The parts browser fits found parts, saved parts and shop parts, and sells found
+parts.
+
+## Every tile
+
+**Power**
+
+| Tile | What it does |
+|---|---|
+| Core Reactor | Makes energy and sends it out of the faces you switch on. Its element setting tints what it makes. |
+| Microcore | A small reactor: less power, fits anywhere. |
+
+**Routing**
+
+| Tile | What it does |
+|---|---|
+| Reflector | Turns a packet (R sets the angle). |
+| Weak Mirror | Turns a packet like a Reflector, without the Reflector's extras. |
+| Directional Conduit | Carries energy one way (R sets which). |
+| Structural Strut | Plain conduit: energy passes straight through. |
+| Splitter | Splits a packet across its faces. Critical for strong builds, and it drops on its own. |
+| Passive Tap | Passes energy straight on and sends a full copy out a second face (R turns it): a second branch for free. |
+| Buffer Cell | Holds a packet for one step: timing, no power. |
+| Component Link, Head Link, arm, leg and backpack links | Carry energy from the chassis to another part. |
+| Energy Intake, Accessory Return, Torso Return | Where energy enters a part, and where it comes back. |
+
+**Changing the packet**
+
+| Tile | What it does |
+|---|---|
+| Amplifier | Makes the packet bigger. |
+| Elemental Infuser | Adds an element to the packet (T picks which). |
+| Catalyst | Converts part of the packet to its target element, and boosts it. |
+| Filter | Lets one element through. |
+| Resonator | Boosts packets that pass through it; at Mythic, a Sync that lends one path's element to the other two. |
+| Prime Circuit | A maker's circuit: amplifies and converts in one. |
+
+**Weapons**
+
+| Tile | What it does |
+|---|---|
+| Weapon Mount | Fires the packet that reaches it, on your fire groups. |
+| Missile Rack | Fires missiles: SEEKING (they steer onto an enemy, vehicles included unless stealthy) or AREA (a shell that bursts). |
+| Accumulator | Beside a mount, lets it charge: it banks several volleys and fires them as one big blast. |
+| Chopper | Beside a mount, makes it fire faster. |
+| Lance Mount | Three hexes in a line. Armed once energy comes in on three of its faces: an instant beam through everything in its line, every 10 s. A giant beam weapon on your bot. |
+| Orbiting Array | Three hexes in a cluster. Armed at three fed faces, it builds a dome of small orbs round your bot, one at a time, faster than ordinary fire. Each orb stops an enemy shot (a shell bursts out there, not on you), or strikes an enemy you touch. A sphere on your bot. |
+| Drone Bay | Launches a drone built on the bay's own little hex field (B in the garage opens it). N gives orders: follow, guard, attack. |
+
+**Defence and gadgets** (all of them better with more energy)
+
+| Tile | What it does |
+|---|---|
+| Shield Generator | A shield that soaks hits first and refills after a pause. |
+| Heal Beacon | Z heals a share of your bot, on a cooldown. |
+| Cloak Generator | B cloaks you once charged: foes only see you close up. Firing or a hit breaks it, and your first shots out hit 2.5x. Power makes it last longer, refill faster and hide you closer in. |
+| Smoke Grenade | Ctrl drops a smoke cloud when full: inside it foes only see you close up, and hits do half (not blasts). |
+| Jammer Module | A field round you that spoils enemy aim. |
+| Magnet | Pulls loot to you from further away. |
+| Jumpjet | Hold Shift to fly. Every bot has basic jets; Jumpjet tiles make them last longer, refill faster and push harder. |
+| Maneuvering Thruster | Quicker to start, stop and turn. |
+| Actuator | A higher top speed. |
+| Anchor | Holds you against an enemy vortex's pull, and softens its wringing. |
+| Reactive Plating | A hit from close by is answered with a share of its damage. Needs no energy. |
+| Freeze Guard, Shock Guard, Stun Guard | Cut how long ice slows you, or lightning locks you. |
+| Status Resist | Cuts burning and poison, and the others a little. |
+| Remediation Matrix | Mythic: guards against every status, but needs a lot of energy. |
+| Phase Shifter | Mythic, and only with energy: walk through the table's pieces (not water). Inside them it drains all your power (weapons, jets, shield, cloak, heals) until you are clear. |
+
+## Elements
+
+Every packet is a mix of elements; the biggest share decides what a shot does.
+
+| Element | Effect |
+|---|---|
+| Raw | Plain damage. |
+| Fire | Burns for 3 s; lights oil slicks it lands near. |
+| Ice | Slows the target 60% for 2.5 s. |
+| Lightning | Locks the target for 0.4 s; bends onto a bot (or vehicle) in front of it and arcs on through every cube of the bot it strikes. |
+| Vortex | A black hole that drags enemies (and vehicles) in, wrings every cube at once, and smashes what it pulls together. |
+| Poison | Damage over 7 s and a slow. |
+| Explosion | A shell that bursts in an area. |
+| Kinetic | Heavy plain damage. |
+| Pierce | Passes through bots. |
+| Vampiric | Homes onto enemies, stealthy vehicles included. |
+| Nuclear | A warhead in three shells of blast, the outer one through cover. Needs a lot of energy. |
+
+## The fight
+
+- **Enemies learn you.** The War Room remembers how you play across runs and builds waves to counter it, from wave 1. The bots are
+  generated from the same tiles you use, and get tougher and better kitted as the waves climb; some carry cloaks, jammers or shields.
+- **Tables.** The table changes with the waves: the plain shop mat, dioramas, a city, a dungeon, a desert, the beach with its sea, and more.
+  Pieces block bots and shots and can be broken.
+- **Bosses** come with their own moves, told before they strike.
+- **Vehicles.** Tanks, gunships, fighter-bombers, and on the beach a fleet: frigates, destroyers, cruisers, battleships and carriers that
+  launch their own aircraft. A hurt vehicle shows a health bar, smokes, then burns, and works worse as it goes. Its amber weak spots
+  (engine decks, rotors, bridges, a carrier's island) take triple damage. The bomber is stealthy: seeking missiles cannot lock on.
+- **Power-ups** drop from kills: G uses the selected one, 5 picks the next.
+- **Lives.** You have three; losing your core costs one and the bot reboots.
+- **Frank** gives tips when asked (Y); U stamps a topic "I know this" so he stops. Major Tom the cat sometimes wanders onto the table.
+- **Money and paint.** Every cleared wave pays (more as the waves climb), and found parts sell for more by rarity. The paint shop opens
+  at wave 20; the game shop sells backpacks and arm packs.
+
+Systems on by default: procedural enemies, bosses, soft damage, power scaling, vehicles, power-ups. Heat is experimental and off
+(`--heat`). `--no-NAME` turns one off; `--classic` (or `play-classic.sh` / `.bat`) turns them all off.
+
+## Controls
+All rebindable in Settings (Esc).
+
+| Key | Does |
+|---|---|
+| W / S | Engine power (throttle) |
+| A / D | Strafe |
+| Q / E | Turn the legs |
+| Mouse | Aim the torso |
+| Space or left click | Fire the active group |
+| F | Alpha strike: every weapon |
+| [ / ] | Previous / next fire group |
+| \ | Single, chain or group fire |
+| Right click | Zoom |
+| Shift | Jumpjets |
+| X | Brake |
+| T | Torso lock |
+| Z | Heal pulse |
+| B | Cloak |
+| Ctrl | Drop smoke |
+| N | Drone orders |
+| G / 5 | Use / pick a power-up |
+| Tab | Garage |
+| Enter | Start the next wave |
+| K | Next camera |
+| F1 | Free camera |
+| F2 | Capture / release the mouse |
+| H | Hide the HUD |
+| C | HUD colour |
+| F3 | Stats |
+| F9 | Photo mode |
+| Y | Ask Frank for a tip |
+| U | "I know this" stamp |
+| F4 | Debug loot panel: arrows pick a tile and rarity, Insert grants it; Page Up/Down and Home/End pick a maker and slot, Backspace grants a part |
+| Esc | Pause menu |
+
 ## Play it
 **Download** a build from the [Releases](../../releases) page (Linux and Windows zips, made by CI from each version tag), or from the newest
-run's artifacts under [Actions](../../actions). Unzip and start `pixbots` (Linux) or `pixbots.exe` (Windows). Every system is on by default (vehicles,
-power-ups, bosses and more; heat is experimental and off: `--heat`). `play-classic.sh` / `.bat` (or `--classic`) turns them all off; `--no-vehicles` and the like turn one off. The zip's README.txt has the controls and where the save lives.
+run's artifacts under [Actions](../../actions). Unzip and start `pixbots` (Linux) or `pixbots.exe` (Windows). The zip's README.txt has the
+controls and where the save lives.
 
 **Linux needs** glibc 2.35 or newer (Ubuntu 22.04, Mint 21, Fedora 36), OpenGL 3.3 and ALSA. **Windows needs** Windows 10 64-bit and
 OpenGL 3.3.
@@ -22,6 +206,7 @@ OpenGL 3.3.
     cargo build --release -p pixbots_app
     target/release/pixbots                 # a player's launch: the title screen
     tools/play.sh                          # the same, rebuilding first if the source changed (the desktop shortcuts use it)
+    tools/modtools.sh                      # the modtools: scenes, characters, figures, kits, terrain, cameras, tables, builds, mods
 
 Linux packages: `clang mold libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev`. `.cargo/config.toml` links with mold.
 Delete that file if you don't have mold. Windows: a stable Rust toolchain is enough (MSVC).
@@ -38,16 +223,11 @@ Delete that file if you don't have mold. Windows: a stable Rust toolchain is eno
 - **Store art:** `tools/store/make_capsules.py` (Steam capsules and the itch.io cover from the game's key art), `tools/trailer/capture.sh` (trailer
   footage from scripted runs), `cargo run --release -p pixbots_audio --example export_wav -- OUT` (every sound and three music loops as WAV).
 
-## Controls (all rebindable in Settings, Esc)
-**W/S** engine power, **A/D** strafe, **Q/E** turn the legs, **mouse** aims the torso, **left click** fire, **F** second fire group, **[ ]**
-switch fire group, **right click** zoom, **Shift** jumpjets, **Tab** garage, **Enter** start the next wave, **G / 5** use / pick a power-up,
-**K** next camera, **H** hide the HUD, **F1** free camera, **F2** mouse capture, **F3** stats, **F9** photo mode, **Y** ask Frank for a tip,
-**U** the "I know this" stamp, **Esc** pause menu.
-
 ## For development
     tools/check.sh                         # unit tests and the determinism / perf gate
     python3 -I tools/perf_gate.py 0 --hash-only
     target/release/pixbots --scenario "until fighting; kill; until cleared; shot cleared" --shot /tmp/s.ppm   # drive the real game and photograph it
+    target/release/pixbots --fx-demo vortex                                          # stage one effect: vortex, lightning, jammer, cloak, smoke, dome, vehicles
     target/release/pixbots --kpi-learn 64 --kpi-waves 20                           # does the AI that learns you actually bite? (paired seeds)
 
 Test switches (`--shot`, `--scenario`, the benches) always play on a throwaway save. The plan and the queue are in
@@ -59,6 +239,7 @@ roadmap in [docs/ROADMAP.md](docs/ROADMAP.md).
 - `crates/pixbots_build`: builds, the hex garage, energy flow, meshes and tables.
 - `crates/pixbots_audio`: procedural sound effects and music (no audio files).
 - `crates/pixbots_app`: window, input, renderer, HUD, menus.
-- `config/`: the game's data, moddable (`tools/modtools.sh`).
+- `crates/pixbots_tools`: the modtools and the data checker.
+- `config/`: the game's data, moddable.
 
 Everything here is the author's; no licence is granted yet (all rights reserved).
