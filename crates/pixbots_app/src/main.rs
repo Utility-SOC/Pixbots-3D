@@ -10,6 +10,7 @@ mod audio;
 mod cast;
 mod codex;
 mod daily;
+mod draft;
 mod gamepad;
 mod archenemy;
 mod crash;
@@ -134,6 +135,8 @@ struct Args {
     vehicles: bool,
     /// Enemies take cover behind pieces and peek out (a game system).
     cover: bool,
+    /// The per-run draft (`--draft`, a game system): after each wave cleared, keep one of three tiles (draft.rs).
+    draft: bool,
     /// `--powerups`: enemies drop power-ups, held until the end of each five-wave block (G uses one, 5 picks the next).
     powerups: bool,
     /// `--masochism N`: the first N opt-in difficulty steps (clamped to what the maker has unlocked; see masochism.rs).
@@ -314,7 +317,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, cover: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, cover: false, draft: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
@@ -359,6 +362,7 @@ fn parse_args() -> Args {
             "--heat" => a.heat = true,
             "--vehicles" => a.vehicles = true,
             "--cover" => a.cover = true,
+            "--draft" => a.draft = true,
             "--shake" => a.shake = it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0).clamp(0.0, 1.0),
             "--no-numbers" => a.numbers = false,
             "--no-post" => a.post = false,
@@ -578,6 +582,7 @@ fn parse_args() -> Args {
         a.power_scaling |= on("power-scaling");
         a.vehicles |= on("vehicles");
         a.cover |= on("cover");
+        a.draft |= on("draft");
         a.powerups |= on("powerups");
     }
     for name in &systems_off {
@@ -588,6 +593,7 @@ fn parse_args() -> Args {
             "power-scaling" => a.power_scaling = false,
             "vehicles" => a.vehicles = false,
             "cover" => a.cover = false,
+            "draft" => a.draft = false,
             "powerups" => a.powerups = false,
             _ => {}
         }
@@ -610,7 +616,7 @@ fn parse_args() -> Args {
 /// The game systems a player gets by default (`tools/system_flags.txt`): each has its `--NAME` switch (kept, now a no-op in the game) and a
 /// `--no-NAME` to turn it off; `--classic` turns them all off. Benches start with them off.
 // heat is left off: the user, 2026-11-27, after a fight where the guns would not fire: "heat might be too buggy to use right now" (`--heat` turns it on)
-const DEFAULT_SYSTEMS: [&str; 7] = ["procedural-enemies", "bosses", "soft-damage", "power-scaling", "vehicles", "powerups", "cover"];
+const DEFAULT_SYSTEMS: [&str; 8] = ["procedural-enemies", "bosses", "soft-damage", "power-scaling", "vehicles", "powerups", "cover", "draft"];
 
 /// Headless sim benchmark: no window, no GPU. Prints one ROOM_SUMMARY line.
 /// `wave`: the one-player scenario that goes through the director (zones on, wave 10 started): enemies, rules, loot, capture rings. The plain bench
@@ -924,6 +930,9 @@ struct App {
     run_time: f32,
     /// Loot: recent pickup toasts (text, rarity, age), the debug grant panel (open, selected tile type, rarity) and queued grants.
     toasts: Vec<(String, u8, f32)>,
+    /// The draft on offer (the wave it came from, its three tiles) and the run's draft salt (the daily run shares one).
+    draft_offer: Option<(u32, [pixbots_sim::LootTile; 3])>,
+    draft_salt: u64,
     debug_open: bool,
     debug_sel: (usize, u8),
     /// The maker and the slot the debug panel's part grant will use (None = any, picked from the seed).
@@ -1173,6 +1182,8 @@ impl App {
         let args_new_game_at = args.new_game_at.clone();
         let day = daily::today();
         let run_seed = if args.daily { daily::seed_for(day) } else { args.seed.unwrap_or(1) };
+        // the draft's offers: the daily run's are everyone's; any other run gets its own
+        let draft_salt = if args.daily { run_seed } else { run_seed ^ std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64) };
         let run_label = if args.daily { Some(format!("DAILY {}", daily::date_label(day))) } else { args.seed.filter(|s| *s != 1).map(|s| format!("SEED {s}")) };
         if let Some(l) = &run_label {
             println!("[run] {l} (seed {run_seed})");
@@ -1509,6 +1520,8 @@ impl App {
             frank_nuke_seen: false,
             cloak_tip_seen: false,
             toasts: Vec::new(),
+            draft_offer: None,
+            draft_salt,
             debug_open: false,
             debug_sel: (0, 2),
             debug_part: (None, None),
@@ -2989,6 +3002,26 @@ impl App {
         Ok(wave)
     }
 
+    /// Whether the draft's cards are up: an offer waiting, on the table between waves, nothing else open.
+    fn draft_open(&self) -> bool {
+        self.draft_offer.is_some()
+            && !self.garage
+            && self.cutscene.is_none()
+            && self.menu.is_none()
+            && self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Cleared)
+    }
+
+    /// Keep card `k` of the draft: the tile goes in the haul.
+    fn draft_pick(&mut self, k: usize) {
+        if let Some((wave, tiles)) = self.draft_offer.take() {
+            let t = tiles[k.min(2)].clone();
+            self.toasts.push((format!("DRAFTED: {} {}", pixbots_sim::loot::RARITY_NAMES[t.rarity.min(4) as usize], t.tile_type).to_uppercase(), t.rarity, 0.0));
+            println!("[draft] wave {wave}: kept {} ({})", t.tile_type, t.rarity);
+            self.world.haul_mut().give(t);
+            self.audio.sfx(pixbots_audio::sfx::Sfx::WaveClear, 0.0, None);
+        }
+    }
+
     /// Start the run with the pick: the maker's body kit and house livery on the chosen first build, and the maker's signature tile in the haul.
     /// A build named on the command line (a shortcut's testbed) is kept: the pick then brings the maker's kit, livery and tile.
     fn apply_pick(&mut self, maker: usize, build: usize) {
@@ -3507,6 +3540,10 @@ impl App {
         if let Some((phase, wave, auto)) = self.last_snap.as_ref().map(|sn| (sn.game.phase, sn.game.wave, sn.game.auto_next.is_some())) {
             if self.frank_phase != Some(phase) {
                 if phase == pixbots_sim::Phase::Cleared {
+                    // the draft: three tiles to choose from (an unpicked one waits for this breather instead of being replaced)
+                    if self.args.draft && self.game_enabled && self.tournament.is_none() && self.draft_offer.is_none() && wave > 0 {
+                        self.draft_offer = Some((wave, draft::offer(self.draft_salt, wave)));
+                    }
                     if let Some((data, state)) = self.story.as_mut() {
                         state.on_wave_cleared(data, wave);
                         self.story_wave = self.story_wave.max(wave);
@@ -3654,7 +3691,7 @@ impl App {
                     (b.name.to_string(), b.hp, b.chip, card)
                 }),
             });
-            g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug });
+            g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug, draft: if self.draft_open() { self.draft_offer.as_ref().map(|d| draft::lines(&d.1)).unwrap_or_default() } else { Vec::new() } });
             let alpha = self.frank_note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));
             g.scene.set_note(alpha.map(|(a, t)| (t, a)));
         }
@@ -4362,6 +4399,14 @@ impl ApplicationHandler for App {
                                             frank.silence(topic);
                                             self.frank_note = Some(("Noted. I'll stop mentioning that one.".to_string(), FRANK_NOTE_SECONDS - 3.0, None));
                                         }
+                                    }
+                                    Action::Weapon1 | Action::Weapon2 | Action::Weapon3 if self.draft_open() => {
+                                        let k = match action {
+                                            Action::Weapon1 => 0,
+                                            Action::Weapon2 => 1,
+                                            _ => 2,
+                                        };
+                                        self.draft_pick(k);
                                     }
                                     Action::Weapon1 => self.weapon_req = 1,
                                     Action::Weapon2 => self.weapon_req = 2,
