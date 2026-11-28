@@ -396,7 +396,7 @@ pub enum View {
     /// Garage turntable: bot shown with straight legs and torso, camera orbiting by `orbit` radians.
     /// A cutscene: the frame comes from `Renderer::set_cutscene`.
     Cutscene,
-    Garage { orbit: f32, unroll: f32, /** radius of the flat layout (m), so the camera frames it */ fit: f32 },
+    Garage { orbit: f32, unroll: f32, /** radius of the flat layout (m), so the camera frames it */ fit: f32, /** the flat screen: the bot large behind the grid */ flat: bool },
     /// Free camera: orbit the bot by yaw/pitch (radians) at `dist` metres; the torso is not steered by the mouse.
     Free { yaw: f32, pitch: f32, dist: f32, focus: Option<[f32; 3]> },
 }
@@ -2389,7 +2389,16 @@ impl Renderer {
             }
             View::Cutscene => (Vec3::ZERO, Vec3::NEG_Z),
             // the camera rises and looks down as the parts lay out flat, so the whole grid layout is in frame
-            View::Garage { orbit, unroll, fit } => {
+            View::Garage { orbit, flat: true, .. } => {
+                // the flat garage screen (P4.7): the bot, large, turning slowly behind the half see-through hex grid, which sits left of centre
+                let s = ps / 0.43;
+                let (yaw, pitch, dist) = (orbit + 0.6, 0.10f32, 24.0 * s);
+                let back = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
+                let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+                let focus = pos + Vec3::new(0.0, 4.5 * s, 0.0) + right * (5.5 * s);
+                (focus + back * dist, focus)
+            }
+            View::Garage { orbit, unroll, fit, .. } => {
                 let r = fit.max(18.0);
                 let (down, back) = (1.39 * r, 0.8 * r); // about 60 degrees down, far enough that the layout's radius fits the frame
                 let gs = ps + (1.0 - ps) * unroll; // the folded bot is small, the plates lie flat at full size
