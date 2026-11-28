@@ -155,7 +155,7 @@ Every packet is a mix of elements; the biggest share decides what a shot does.
 - **Bosses** come with their own moves, told before they strike.
 - **Vehicles.** Tanks, gunships, fighter-bombers, and on the beach a fleet: frigates, destroyers, cruisers, battleships and carriers that
   launch their own aircraft. A hurt vehicle shows a health bar, smokes, then burns, and works worse as it goes. Its amber weak spots
-  (engine decks, rotors, bridges, a carrier's island) take triple damage. The bomber is stealthy: seeking missiles cannot lock on.
+  (engine decks, rotors, bridges, a carrier's island) take triple damage. The bomber is stealthy: seeking missiles cannot lock on. Later waves bring stealth builds of the others too (every other gunship from wave 40, a fleet's first frigate from 50, a tank from 60), shimmering like the bomber.
 - **Power-ups** drop from kills: G uses the selected one, 5 picks the next.
 - **Lives.** You have three; losing your core costs one and the bot reboots. Lost arms and legs stay lost until then (no repairs
   mid-match); with every gun shot off, the fire key shoves the enemy in front of you instead.

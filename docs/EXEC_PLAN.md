@@ -733,3 +733,5 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 
 - **Which pieces count as cover (2026-11-28):** on terrain tables a bot hides only behind Cover pieces (liked best), blockers, then
   destructibles (liked least, they break); never behind spawners or the sea. Test.
+- **More stealthy vehicles (2026-11-28):** `Vehicle.stealth`, a low-observable build of any kind: every other gunship from wave 40, a
+  fleet's first frigate from wave 50, a group's first tank from wave 60 (`stealth_build`). Seekers skip them, they shimmer. Tests.
