@@ -69,6 +69,9 @@ impl Default for SquadPlan {
 pub struct WavePlan {
     pub wave: u32,
     pub squads: Vec<SquadPlan>,
+    /// The bosses' tuning from what earlier bosses learned (`bosses.rs`): a weight per move (ring, charge, summon) and a pace factor on the
+    /// idle between moves. None: the fixed move order.
+    pub boss: Option<[f32; 4]>,
 }
 
 impl WavePlan {
