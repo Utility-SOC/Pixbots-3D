@@ -657,4 +657,10 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   inspector says how many faces are fed. To tune: their damage and cooldowns, and G's lingering beam residue (not ported).
 - **To fix later (the user, 2026-11-27):** the wave 35 cinematic stands everyone on top of everyone. Give each character a spot of their own
   on the stage, and pull the camera back (or frame by the group's bounds) so all of them are in shot.
+- **Lore (the user, 2026-11-28):** parts sold to the shop are repacked by a special 3D printer and shelved with that vendor's other
+  components; one that does not resell in time is bought back by its maker at the price Frank paid. Possible post-150 content: a shelf
+  of the player's own resold parts, makers' buy-back visits, prices that move.
+- **Lore (the user, 2026-11-28):** the bells hover over their wearers; nobody carries a bell. To do: check every cast figure reads that way
+  (a visible gap and a glow or shadow under the bell, the wearer's body below it) and adjust the cast models and CAST.md.
+- **Modtools:** a Reload files button re-reads everything from disk, keeping what is open (refused while a scene has unsaved changes).
 
