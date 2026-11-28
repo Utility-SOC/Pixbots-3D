@@ -14,7 +14,8 @@ def build(wave, sc, cast):
         d = {"scale": c["scale"], "placeholder_color": c["colour"]}
         if "figure" in c: d["figure"] = c["figure"]
         actors[a] = d
-    front = {a for a in used if cast[a].get("figure", "").startswith("kid:") and a not in ("trainer", "radio")}
+    # in front of the counter: the kids, and visiting makers' reps (they are guests; on Frank's side they stood in front of him: 2026-11-28)
+    front = {a for a in used if (cast[a].get("figure", "").startswith("kid:") or cast[a].get("figure", "").startswith("rep:")) and a not in ("trainer", "radio")}
     # the kids in front of the counter keep the scene's left-to-right order but each gets a spot of its own: on the customers' side the stage
     # only spreads people out from 0.55 on (stage_place), so spots below that all landed on one point (2026-11-27, the user: in the wave 35
     # scene "everyone standing on top of everyone"). Spots start at FRONT_FIRST and are FRONT_GAP apart; they come and go from OFF.

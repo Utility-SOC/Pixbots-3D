@@ -2728,9 +2728,14 @@ pub fn stage_place(pos: [f32; 2]) -> (f32, f32, f32) {
     const CLEAR: f32 = 27.0; // half the counter (15) plus half a bell (11) and a little air
     const FACE: f32 = 0.9;
     if pos[1] <= 0.62 + 1e-3 {
-        // the shop's side: Frank and anyone behind the counter, along its left flank
-        let x = (-CLEAR + (pos[0] - 0.3) * 110.0).min(-CLEAR);
-        (x, -28.0 + (pos[0] - 0.3).max(0.0) * 40.0, FACE)
+        // the shop's side: Frank and anyone behind the counter, along its left flank. Past Frank's spot (0.3) the others step back and to
+        // the left of him, a staggered row behind him (they used to stand in front of him, and hid him from the camera: 2026-11-28)
+        if pos[0] <= 0.3 {
+            ((-CLEAR + (pos[0] - 0.3) * 110.0).min(-CLEAR), -28.0, FACE)
+        } else {
+            let k = pos[0] - 0.3;
+            (-CLEAR - k * 60.0, -28.0 - k * 30.0, FACE)
+        }
     } else {
         // the customers' side: further along the old counter is further out and a little deeper
         let x = (CLEAR + (pos[0] - 0.55) * 120.0).max(CLEAR);
