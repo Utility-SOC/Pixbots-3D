@@ -680,6 +680,9 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   Turret (shoots down enemy shots near the bot), Tractor Beam (Mythic only, the user: pulls the aimed-at enemy in; the Magnet already pulls
   loot), Overclock (a hot amplifier; runs heat up), Spotter Uplink (homing shots go for weak spots). `gadgets.rs` in build; tests.
 - **Decisions (the user, 2026-11-28):** limb regrowth goes (a tabletop match never repairs a mech mid-game; it hurts the simulation's
-  believability). Multiplayer: players host their own servers and advertise to a server browser the user runs on a small VPS; LAN too.
+  believability). Multiplayer, Counter-Strike style: players run the game servers; the user's small VPS runs only the central server browser (the
+  lobby list); players can type in another browser's URL, so a mod group can run its own list. LAN too.
   Verdict Could. The road map with its dropdowns is the claude.ai doc "Pixbots-3D: road to a great game" (Pending section).
+- **Miniature bases (2026-11-28):** a dark stepped disc with a side-coloured rim under every bot; tanks on bases, aircraft on clear flight
+  stands, ships none. Three Settings switches (the user): your bot, enemy bots, vehicles.
 

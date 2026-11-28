@@ -452,6 +452,8 @@ pub struct Renderer {
     /// (tilt-shift, bloom), and whether the scene is being drawn into it right now.
     post: RefCell<Option<crate::post::Post>>,
     post_on: Cell<bool>,
+    /// Miniature bases: under the player's bot, under enemy bots, under vehicles (Settings).
+    bases: Cell<[bool; 3]>,
     post_k: Cell<(f32, f32)>,
     post_active: Cell<bool>,
     /// A boss's charge lane, locked 0.4 s before it charges (so the warning never chases a dodging player at the last moment).
@@ -610,6 +612,7 @@ impl Renderer {
                 feel: RefCell::new(FeelView::default()),
                 post: RefCell::new(None),
                 post_on: Cell::new(true),
+                bases: Cell::new([true; 3]),
                 post_k: Cell::new((0.7, 0.35)),
                 post_active: Cell::new(false),
                 charge_lock: Cell::new(None),
@@ -718,6 +721,11 @@ impl Renderer {
     }
 
     /// Post-processing on or off, and the tilt-shift and bloom strengths.
+    /// Which miniature bases are drawn: [the player's bot, enemy bots, vehicles].
+    pub fn set_bases(&self, on: [bool; 3]) {
+        self.bases.set(on);
+    }
+
     pub fn set_post(&self, on: bool, tilt: f32, bloom: f32) {
         self.post_on.set(on);
         self.post_k.set((tilt, bloom));
@@ -1783,7 +1791,8 @@ impl Renderer {
 
             // a miniature's base under every bot (2026-11-28, from the road map: "a base under every mini"): a dark round slab glued to its feet,
             // with a rim in its side's colour (blue yours, red theirs, grey a wreck); a ghost (cloaked, hidden or a decoy) has none
-            for b in bots.iter().filter(|b| !(garage && b.is_player) && b.ghost < 0.5 && (b.pos[0] - eye.x).powi(2) + (b.pos[2] - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE) {
+            let bases = self.bases.get();
+            for b in bots.iter().filter(|b| !(garage && b.is_player) && b.ghost < 0.5 && if b.is_player { bases[0] } else { bases[1] } && (b.pos[0] - eye.x).powi(2) + (b.pos[2] - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE) {
                 let (r, h) = (9.5 * b.scale, 1.0 * b.scale);
                 let rim = if b.dead { [0.32, 0.32, 0.34] } else if b.is_player { [0.20, 0.42, 0.86] } else { [0.74, 0.16, 0.12] };
                 let y = b.pos[1] - b.drop.min(0.0);
@@ -1797,6 +1806,31 @@ impl Renderer {
                         let len = 2.0 * (rad * rad - x * x).max(0.0).sqrt();
                         let at = Mat4::from_translation(Vec3::new(b.pos[0], y + lift, b.pos[2])) * turn * Mat4::from_translation(Vec3::new(x, 0.0, 0.0));
                         self.draw_box(gl, at * Mat4::from_scale(Vec3::new(w * 1.02, hh, len)), col, 0);
+                    }
+                }
+            }
+            // vehicles' bases: a tank on a base like a bot's; a gunship or bomber on a clear flight stand from a base on the table (the way a
+            // flying miniature is mounted); ships float, and have none
+            if bases[2] {
+                for v in snap.vehicles.iter().filter(|v| v.active() && !v.kind.naval() && (v.pos[0] - eye.x).powi(2) + (v.pos[2] - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE) {
+                    let r = crate::vehiclemodels::radius(v.kind) * 0.75;
+                    let h = 1.2;
+                    const N: usize = 9;
+                    let turn = Mat4::from_rotation_y(-v.yaw);
+                    let rim = if v.team == 0 { [0.20, 0.42, 0.86] } else { [0.74, 0.16, 0.12] };
+                    for (rad, lift, hh, col) in [(r * 1.07, -h * 0.15, h * 0.6, rim), (r, h * 0.15, h, [0.13, 0.14, 0.16])] {
+                        let w = 2.0 * rad / N as f32;
+                        for k in 0..N {
+                            let x = -rad + w * (k as f32 + 0.5);
+                            let len = 2.0 * (rad * rad - x * x).max(0.0).sqrt();
+                            let at = Mat4::from_translation(Vec3::new(v.pos[0], lift, v.pos[2])) * turn * Mat4::from_translation(Vec3::new(x, 0.0, 0.0));
+                            self.draw_box(gl, at * Mat4::from_scale(Vec3::new(w * 1.02, hh, len)), col, 0);
+                        }
+                    }
+                    if v.pos[1] > 12.0 {
+                        // the flight stand: a slim pale post from the base to the aircraft's belly
+                        let top = v.pos[1] - 3.0;
+                        self.draw_box(gl, Mat4::from_translation(Vec3::new(v.pos[0], top * 0.5, v.pos[2])) * Mat4::from_scale(Vec3::new(0.8, top, 0.8)), [0.80, 0.86, 0.90], 0);
                     }
                 }
             }
