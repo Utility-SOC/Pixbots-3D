@@ -32,6 +32,8 @@ pub struct WarRoom {
     /// Set when `learned.json` existed but could not be read: it is left alone (renamed aside) and a fresh director starts.
     pub load_note: Option<String>,
     pub seed: u64,
+    /// Field and breed the squads' genomes (`--evolve`, a game system).
+    pub evolve: bool,
 }
 
 /// `<data>/` for exports: `$PIXBOTS3D_DATA` or `~/.local/share/pixbots3d`.
@@ -63,7 +65,7 @@ impl WarRoom {
             }
             None => (Director::default(), None),
         };
-        Self { director, path, open: false, tab: 0, sel: 0, message: None, load_note, seed }
+        Self { director, path, open: false, tab: 0, sel: 0, message: None, load_note, seed, evolve: false }
     }
 
     fn say(&mut self, s: impl Into<String>) {
@@ -83,7 +85,7 @@ impl WarRoom {
     /// `exploit`: how hard it leans on what has worked against you (`pixbots_director::exploit_for` the difficulty).
     pub fn plan_for(&mut self, wave: u32, base_count: usize, max_count: usize, templates: &[pixbots_sim::EnemyTemplate], exploit: f32) -> WavePlan {
         let infos: Vec<TemplateInfo> = templates.iter().map(|t| TemplateInfo { boss: t.boss }).collect();
-        self.director.next_wave(&WaveContext { wave, base_count, max_count, templates: &infos, seed: self.seed, exploit })
+        self.director.next_wave(&WaveContext { wave, base_count, max_count, templates: &infos, seed: self.seed, exploit, evolve: self.evolve })
     }
 
     /// A wave ended: learn from it (between waves, never in the tick) and save. Returns a line for the log.

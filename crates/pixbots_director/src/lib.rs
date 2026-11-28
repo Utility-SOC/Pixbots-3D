@@ -3,6 +3,7 @@
 
 pub mod director;
 pub mod doctrine;
+pub mod genes;
 pub mod model;
 pub mod plan;
 pub mod pool;
@@ -11,6 +12,7 @@ pub mod telemetry;
 
 pub use director::{exploit_for, style_name, Director, TemplateInfo, WaveContext, WaveReview};
 pub use doctrine::Doctrine;
+pub use genes::{GenePool, Genome};
 pub use model::PlayerModel;
 pub use plan::{SquadPlan, Tactic, WavePlan, TACTICS};
 pub use pool::{Entry, Evidence, Pool};
