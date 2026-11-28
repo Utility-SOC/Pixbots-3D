@@ -743,6 +743,22 @@ fn enemy_kit_for(arg: Option<&str>, real_run: bool, role: &str) -> pixbots_build
 }
 
 /// A plan with no War Room behind it: one bot a squad, a role each in turn, spread evenly round the player.
+/// The enemy radio for a squad on a proven genome: where it comes from and how far back it stays, in the enemy's words.
+fn evolved_line(g: &pixbots_director::Genome) -> String {
+    let from = match g.approach() {
+        "FROM BEHIND YOU" => "Go in behind it. It never checks its back.",
+        "ON YOUR LEFT" => "Swing to its left. It turns slow that way.",
+        "ON YOUR RIGHT" => "Take its right side. It never covers it.",
+        _ => "Straight at it. It folds when you don't blink.",
+    };
+    let range = match g.distance() {
+        "HANGING BACK" => " Stay out of its reach.",
+        "UP CLOSE" => " Get in its face.",
+        _ => "",
+    };
+    format!("{from}{range}")
+}
+
 fn fallback_plan(wave: u32, bots: usize, kinds: usize) -> pixbots_director::WavePlan {
     let squads = (0..bots).map(|i| pixbots_director::SquadPlan { template: (i % kinds.max(1)) as u16, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: i as f32 * std::f32::consts::TAU / bots.max(1) as f32, spread: 14.0, per_bot: Vec::new(), ..Default::default() }).collect();
     pixbots_director::WavePlan { wave, squads, boss: None }
@@ -2034,7 +2050,13 @@ impl App {
                     plan.squads.iter().filter_map(|sq| wr.director.pool.get(sq.template, sq.tactic).map(|e| (sq.template, e.score, e.trials))).max_by(|a, b| a.1.total_cmp(&b.1))
                 });
                 let said = proven.and_then(|(t, score, trials)| self.roster.roles.get(t as usize).and_then(|r| self.chatter.proven_role(r, score, trials)));
+                // a squad on a genome that has proven itself against you says so (the evolution, out loud; every other wave at most)
+                let evolved = self.warroom.as_ref().filter(|_| next % 2 == 0).and_then(|wr| {
+                    plan.squads.iter().filter_map(|sq| sq.genome).filter_map(|g| wr.director.genes.genomes.get(g as usize)).filter(|g| g.trials >= pixbots_director::genes::PROVEN && g.fitness >= 130.0).max_by(|a, b| a.fitness.total_cmp(&b.fitness)).map(evolved_line)
+                });
                 if let Some(line) = said {
+                    self.subtitle = Some((line, -2.5));
+                } else if let Some(line) = evolved {
                     self.subtitle = Some((line, -2.5));
                 } else if let Some(line) = self.chatter.wave_start(next, &tactics, top) {
                     self.subtitle = Some((line, -2.5)); // a radio line stays up four and a half seconds
@@ -4721,6 +4743,14 @@ fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
 
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_proven_genome_tells_its_squad_where_to_go() {
+        let g = |bearing: f32, range: f32| pixbots_director::Genome { bearing, range, ..Default::default() };
+        assert!(evolved_line(&g(3.0, 1.4)).starts_with("Go in behind it") && evolved_line(&g(3.0, 1.4)).ends_with("Stay out of its reach."));
+        assert!(evolved_line(&g(-1.5, 1.0)).contains("left") && !evolved_line(&g(-1.5, 1.0)).contains("reach"));
+        assert!(evolved_line(&g(0.1, 0.7)).ends_with("Get in its face."));
+    }
 
     #[test]
     fn a_tournaments_boards_show_only_its_sponsor() {
