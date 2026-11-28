@@ -574,10 +574,15 @@ impl Session {
                     self.editor.group_part_like(slot, h).map(|n| format!("{} other mount{} moved into the same fire groups", n, if n == 1 { "" } else { "s" }))
                 } else if a == GarageAction::Charge {
                     self.editor.cycle_charge(slot, h).map(|c| if c == 1 { "charge off: it fires every volley".to_string() } else { format!("charge {c}x: it banks {c} volleys and fires one blast") })
-                } else if a == GarageAction::Pattern && self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|t| t.coord == h)).is_some_and(|t| t.tile_type == "Missile Rack") {
-                    // on a missile rack the same key flips its warhead
-                    let now = self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|t| t.coord == h)).map_or(0, |t| t.mode);
-                    self.editor.set_mode(slot, h, 1 - now.min(1)).map(|m| if m == 0 { "missile rack: SEEKING, the missiles steer onto the nearest enemy".to_string() } else { "missile rack: AREA, the missiles fly straight and go off in a blast".to_string() })
+                } else if a == GarageAction::Pattern && self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|t| t.coord == h)).is_some_and(|t| pixbots_build::editor::mode_count(t) > 0) {
+                    // the same key steps a tile's mode: a rack's warhead, a Mythic Chopper's split, a Mythic Actuator's ramming style
+                    let tile = self.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|t| t.coord == h)).cloned().unwrap();
+                    self.editor.set_mode(slot, h, tile.mode + 1).map(|m| match tile.tile_type.as_str() {
+                        "Missile Rack" if m == 0 => "missile rack: SEEKING, the missiles steer onto the nearest enemy".to_string(),
+                        "Missile Rack" => "missile rack: AREA, the missiles fly straight and go off in a blast".to_string(),
+                        "Chopper" => format!("chopper: the mount beside it fires {} smaller shots at once", pixbots_build::shots::SPLITS[m as usize % 4]),
+                        _ => ["actuator: VELOCITY, faster, rams hit softer", "actuator: EMBER, slower, rams hit harder and set the target burning", "actuator: BALANCED, rams knock the target back hard"][m as usize % 3].to_string(),
+                    })
                 } else if a == GarageAction::Pattern {
                     self.editor.cycle_pattern(slot, h).map(|p| format!("firing pattern: {}", pixbots_sim::FirePattern::from_index(p as usize).name().to_lowercase()))
                 } else {
