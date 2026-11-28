@@ -8,3 +8,4 @@
 --heat
 --vehicles
 --powerups
+--cover
