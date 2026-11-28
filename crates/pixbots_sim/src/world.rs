@@ -675,6 +675,10 @@ pub struct World {
     powers: crate::powerup::Powers,
     power_prev: (bool, bool),
     boss_air: u32,
+    /// The bosses' learned tuning this wave (from the plan), each boss's last move (for crediting its damage) and the scouts summoned. Not hashed.
+    boss_tune: Option<[f32; 4]>,
+    boss_move: Vec<(usize, u8)>,
+    boss_summoned: Vec<usize>,
     /// Mortar shells in the air (empty unless a Mythic mount fires them).
     mortars: Vec<crate::weapons::Mortar>,
     zone_state: crate::zones::Zones,
@@ -879,7 +883,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, squad_of: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, squad_of: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1118,7 +1122,10 @@ impl World {
         // keeps waves winnable; the default tier has the cap at 1, so the default game is unchanged)
         let hp_mult = self.difficulty.wave_hp_multiplier(self.director.wave).min(self.hp_cap) * self.power_multipliers().0;
         self.spawn_wave_vehicles(hp_mult);
+        self.boss_move.clear();
+        self.boss_summoned.clear();
         if let Some(plan) = self.plan.take() {
+            self.boss_tune = plan.boss;
             self.spawn_plan(&plan, &templates, hp_mult, player_pos);
             return;
         }
@@ -1274,6 +1281,11 @@ impl World {
             self.tel.taken += amount;
             if let Some(r) = self.tel.enemies.get_mut(owner - 1) {
                 r.dealt += amount;
+            }
+            if let Some(&(_, m)) = self.boss_move.iter().find(|b| b.0 == owner) {
+                self.tel.boss_moves[m as usize].0 += amount;
+            } else if self.boss_summoned.contains(&owner) {
+                self.tel.boss_moves[crate::boss::Move::Summon as usize].0 += amount;
             }
         }
     }
@@ -2076,7 +2088,11 @@ impl World {
             if self.mechs.get(*idx).map_or(true, |m| m.dead) {
                 continue;
             }
-            if let Some(e) = st.step(wave) {
+            let e = match self.boss_tune {
+                Some(t) => st.step_tuned(wave, self.rng.stream("boss").next_f32(), Some(t)),
+                None => st.step(wave),
+            };
+            if let Some(e) = e {
                 events.push((*idx, e));
             }
         }
@@ -2101,6 +2117,10 @@ impl World {
         for (idx, e) in events {
             let crate::boss::Event::Fire(mv) = e else { continue };
             let pos = self.mechs[idx].pos;
+            // what the move does to the player is credited to it until the boss's next move (the War Room's bosses learn from it)
+            self.tel.boss_moves[mv as usize].1 += 1;
+            self.boss_move.retain(|b| b.0 != idx);
+            self.boss_move.push((idx, mv as u8));
             // every other move, a boss calls in a squadron (vehicles on)
             self.boss_air += 1;
             if self.vehicles_enabled && self.boss_air % 2 == 1 {
@@ -2123,6 +2143,7 @@ impl World {
                         let at = self.layout.clamp_inset(pos[0] + side * 30.0 * self.mechs[idx].s().min(3.0), pos[2], self.edge_margin);
                         let j = self.add_bot(1, [at[0], 0.0, at[1]], self.mechs[idx].leg_yaw, &t.spec, t.muzzles.clone(), t.mobility, Some(t.ai), 1);
                         self.set_mounts(j, t.mounts.clone());
+                        self.boss_summoned.push(j);
                     }
                 }
                 crate::boss::Move::Charge => {}
@@ -6802,6 +6823,37 @@ mod tests {
     }
 
     #[test]
+    fn a_taught_boss_leans_on_the_move_that_hurt_and_its_damage_is_credited_to_it() {
+        let mut w = game_world();
+        let mut t = w.director().templates[0].clone();
+        t.boss = true;
+        t.mounts = vec![gun(200.0)];
+        w.set_templates(vec![t]);
+        w.set_fixed_enemies(Some(1));
+        // taught: only the charge, at a quick pace
+        w.set_wave_plan(Some(WavePlan { wave: 1, squads: vec![pixbots_director::SquadPlan { template: 0, count: 1, ..Default::default() }], boss: Some([0.0, 1.0, 0.0, 0.6]) }));
+        let mut seq = 0;
+        press_confirm(&mut w, &mut seq);
+        assert_eq!(w.bosses.len(), 1);
+        let mut tells = Vec::new();
+        for _ in 0..1500 {
+            w.tick(&[]);
+            if let Some(t) = w.snapshot().game.boss_tell {
+                if tells.last() != Some(&t.0) {
+                    tells.push(t.0);
+                }
+            }
+            if w.mechs()[0].dead {
+                break;
+            }
+        }
+        assert!(!tells.is_empty() && tells.iter().all(|m| *m == 1), "every tell is the charge: {tells:?}");
+        assert!(w.tel.boss_moves[1].1 >= 2, "two charges or more at the quick pace: {:?}", w.tel.boss_moves);
+        assert_eq!(w.tel.boss_moves[0].1, 0);
+        assert!(w.tel.boss_moves[0].0 == 0.0 && w.tel.boss_moves[2].0 == 0.0, "nothing credited to moves it never made");
+    }
+
+    #[test]
     fn the_snapshot_says_when_a_boss_is_alive() {
         let mut w = game_world();
         let mut t = w.director().templates[0].clone();
@@ -8020,7 +8072,7 @@ mod tests {
     }
 
     fn plan_of(squads: Vec<pixbots_director::SquadPlan>) -> WavePlan {
-        WavePlan { wave: 1, squads }
+        WavePlan { wave: 1, squads, boss: None }
     }
 
     fn squad(count: u8, tactic: Tactic, bearing: f32) -> pixbots_director::SquadPlan {

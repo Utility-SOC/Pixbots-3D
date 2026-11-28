@@ -745,7 +745,7 @@ fn enemy_kit_for(arg: Option<&str>, real_run: bool, role: &str) -> pixbots_build
 /// A plan with no War Room behind it: one bot a squad, a role each in turn, spread evenly round the player.
 fn fallback_plan(wave: u32, bots: usize, kinds: usize) -> pixbots_director::WavePlan {
     let squads = (0..bots).map(|i| pixbots_director::SquadPlan { template: (i % kinds.max(1)) as u16, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: i as f32 * std::f32::consts::TAU / bots.max(1) as f32, spread: 14.0, per_bot: Vec::new(), ..Default::default() }).collect();
-    pixbots_director::WavePlan { wave, squads }
+    pixbots_director::WavePlan { wave, squads, boss: None }
 }
 
 struct GlState {

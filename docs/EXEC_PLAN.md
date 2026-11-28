@@ -747,4 +747,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   bred every wave (the worst proven one replaced by a blended, mutated child of two tournament-picked parents; bearings blend the short way
   round). Saved in learned.json, shown on the pressure tab. `--evolve`, a game system (in the flags list and both shortcuts); the benches
   and the KPI bench keep it off, so the hashes stand. Not done: genes for role mix, burst timing and target priority; evolved bosses (P4.2).
+- **P4.2 evolved bosses (2026-11-28):** `pixbots_director::bosses`: each boss move's damage to the player per use (a summon's scouts count
+  for it) is learned across fights; the plan carries a weight per move and a pace (0.6 to 1.0 of the idle, quicker after a fight that did
+  less than usual); the tell stays one second. Credited in `WaveTelemetry.boss_moves`; behind `--evolve`. Tests.
+- **P4.10 enemies use fire groups: not needed as written.** Every enemy mount sits in group 1, so enemies already fire all their weapons.
 

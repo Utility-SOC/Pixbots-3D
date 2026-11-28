@@ -250,7 +250,7 @@ mod tests {
     }
 
     fn plan(counts: &[(u16, u8)]) -> WavePlan {
-        WavePlan { wave: 0, squads: counts.iter().map(|(t, c)| SquadPlan { template: *t, count: *c, tactic: Tactic::Swarm, bearing: 0.0, spread: 10.0, per_bot: Vec::new(), ..Default::default() }).collect() }
+        WavePlan { boss: None, wave: 0, squads: counts.iter().map(|(t, c)| SquadPlan { template: *t, count: *c, tactic: Tactic::Swarm, bearing: 0.0, spread: 10.0, per_bot: Vec::new(), ..Default::default() }).collect() }
     }
 
     #[test]

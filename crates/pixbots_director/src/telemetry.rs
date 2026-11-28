@@ -37,6 +37,8 @@ pub struct WaveTelemetry {
     pub enemies: Vec<EnemyRecord>,
     /// How the player fought (range, strafing, retreats, the opening): what the AI learns the player from (`profile.rs`).
     pub habits: crate::profile::WaveHabits,
+    /// Each boss move's damage to the player and its uses this wave (ring, charge, summon; a summon's scouts count for it).
+    pub boss_moves: [(f32, u32); 3],
 }
 
 impl WaveTelemetry {
