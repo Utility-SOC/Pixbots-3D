@@ -11,7 +11,7 @@ mod cast;
 mod codex;
 mod daily;
 mod gamepad;
-mod nemesis;
+mod archenemy;
 mod crash;
 mod kpi;
 mod masochism;
@@ -819,13 +819,13 @@ struct App {
     menu_anim: menu::MenuAnim,
     /// Lessons already announced this run (each says so once).
     lessons_told: std::collections::HashSet<&'static str>,
-    /// The nemesis (`nemesis.rs`): the bot that took a life and is coming back; who last hurt the player, and the lives last frame.
-    nemesis: Option<nemesis::Nemesis>,
+    /// The arch-enemy (`arch-enemy.rs`): the bot that took a life and is coming back; who last hurt the player, and the lives last frame.
+    arch_enemy: Option<archenemy::ArchEnemy>,
     /// The gamepad, and the actions it held last frame (released when it lets go).
     pad: gamepad::Pad,
     pad_held: Vec<Action>,
-    nem_hurt: Option<usize>,
-    nem_lives: u32,
+    arch_hurt: Option<usize>,
+    arch_lives: u32,
     /// Money, paint pots and the paint scheme (`<data>/paint.txt`).
     paint: pixbots_build::paint::Shop,
     show_stats: bool,
@@ -1433,11 +1433,11 @@ impl App {
             chatter: chatter::Chatter::default(),
             menu_anim: menu::MenuAnim::default(),
             lessons_told: std::collections::HashSet::new(),
-            nemesis: None,
+            arch_enemy: None,
             pad: gamepad::Pad::new(),
             pad_held: Vec::new(),
-            nem_hurt: None,
-            nem_lives: 0,
+            arch_hurt: None,
+            arch_lives: 0,
             paint: start_paint,
             show_stats: true,
             server,
@@ -2038,8 +2038,8 @@ impl App {
                 self.add_boss(next, &mut plan);
             }
             // it comes on its wave, and again on a later one if it lived through it (the player extracted, or the wave ended another way)
-            if self.nemesis.as_ref().is_some_and(|n| n.due <= next && (n.on_table.is_none() || next > n.due)) && self.tournament.is_none() {
-                self.add_nemesis(next, &mut plan);
+            if self.arch_enemy.as_ref().is_some_and(|n| n.due <= next && (n.on_table.is_none() || next > n.due)) && self.tournament.is_none() {
+                self.add_arch_enemy(next, &mut plan);
             }
             self.field_lessons(next);
             self.world.set_wave_plan(if plan.squads.is_empty() { None } else { Some(plan) });
@@ -2134,12 +2134,12 @@ impl App {
         }
     }
 
-    /// The nemesis comes back on this wave: its design, boosted for every life it has taken, as a template of its own, one bot in the plan.
-    fn add_nemesis(&mut self, wave: u32, plan: &mut pixbots_director::WavePlan) {
-        let Some(n) = self.nemesis.as_mut() else { return };
+    /// The arch-enemy comes back on this wave: its design, boosted for every life it has taken, as a template of its own, one bot in the plan.
+    fn add_arch_enemy(&mut self, wave: u32, plan: &mut pixbots_director::WavePlan) {
+        let Some(n) = self.arch_enemy.as_mut() else { return };
         let base = n.template as usize;
         let (Some(mut t), Some(b)) = (self.roster.templates.get(base).cloned(), self.roster.builds.get(base).cloned()) else { return };
-        nemesis::boost(&mut t, n.level);
+        archenemy::boost(&mut t, n.level);
         let k = self.roster.templates.len() as u16;
         self.roster.builds.push(b);
         self.roster.templates.push(t);
@@ -2151,8 +2151,8 @@ impl App {
         plan.squads.push(pixbots_director::SquadPlan { template: k, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: std::f32::consts::PI, spread: 6.0, per_bot: Vec::new() });
         n.on_table = Some(k);
         n.due = wave;
-        let msg = format!("NEMESIS: {} IS BACK. IT TOOK A LIFE ON WAVE {}", n.full_name(), n.took_wave);
-        println!("[nemesis] wave {wave}: {msg}");
+        let msg = format!("ARCH-ENEMY: {} IS BACK. IT TOOK A LIFE ON WAVE {}", n.full_name(), n.took_wave);
+        println!("[arch-enemy] wave {wave}: {msg}");
         self.toasts.push((msg, 1, 0.0));
         self.world.set_templates(self.roster.templates.clone());
         self.mesh_cache.clear();
@@ -2161,9 +2161,9 @@ impl App {
         }
     }
 
-    /// Who last hurt the player; a life lost to an enemy bot makes it the nemesis (or a step up if it already was); the nemesis destroyed is
+    /// Who last hurt the player; a life lost to an enemy bot makes it the arch-enemy (or a step up if it already was); the arch-enemy destroyed is
     /// gone, with a fine Splitter for the haul.
-    fn nemesis_frame(&mut self) {
+    fn arch_enemy_frame(&mut self) {
         if self.tournament.is_some() || !self.game_enabled {
             return;
         }
@@ -2171,16 +2171,16 @@ impl App {
         for (who, _, hp) in &snap.taken {
             let j = *who as usize;
             if *hp > 0.0 && j != 0 && snap.mechs.get(j).is_some_and(|m| m.team == 1 && m.kind > 0) {
-                self.nem_hurt = Some(j);
+                self.arch_hurt = Some(j);
             }
         }
         let (lives, wave) = (snap.game.lives, snap.game.wave);
-        let lost = self.nem_lives > 0 && lives < self.nem_lives;
-        self.nem_lives = lives;
+        let lost = self.arch_lives > 0 && lives < self.arch_lives;
+        self.arch_lives = lives;
         if lost {
-            if let Some(j) = self.nem_hurt.take() {
+            if let Some(j) = self.arch_hurt.take() {
                 let kind = snap.mechs[j].kind;
-                match self.nemesis.as_mut() {
+                match self.arch_enemy.as_mut() {
                     Some(n) if n.on_table == Some(kind - 1) => {
                         n.struck_again(wave);
                         let msg = format!("{} GOT YOU AGAIN. IT WILL BE BACK STRONGER", n.full_name());
@@ -2189,23 +2189,23 @@ impl App {
                     Some(_) => {}
                     None => {
                         let base = self.roster.base_of.get(kind as usize - 1).copied().unwrap_or(0);
-                        let n = nemesis::Nemesis::new(self.run_seed as u32, wave, base);
+                        let n = archenemy::ArchEnemy::new(self.run_seed as u32, wave, base);
                         self.toasts.push((format!("{} TOOK A LIFE. IT WILL BE BACK", n.full_name()), 1, 0.0));
-                        println!("[nemesis] wave {wave}: {} took a life (design {base})", n.name);
-                        self.nemesis = Some(n);
+                        println!("[arch-enemy] wave {wave}: {} took a life (design {base})", n.name);
+                        self.arch_enemy = Some(n);
                     }
                 }
             }
         }
         // destroyed on the table: gone, and a fine Splitter for the haul
-        if let Some(k) = self.nemesis.as_ref().and_then(|n| n.on_table) {
+        if let Some(k) = self.arch_enemy.as_ref().and_then(|n| n.on_table) {
             let mine: Vec<&pixbots_sim::MechState> = snap.mechs.iter().filter(|m| m.kind == k + 1).collect();
             if !mine.is_empty() && mine.iter().all(|m| m.dead) {
-                let n = self.nemesis.take().unwrap();
+                let n = self.arch_enemy.take().unwrap();
                 let rarity = pixbots_sim::loot::splitter_rarity(wave, 1, 0.5, 0.5);
                 self.world.haul_mut().give(pixbots_sim::LootTile::new("Splitter", rarity));
-                self.toasts.push((format!("NEMESIS DOWN: {}. IT LEFT A SPLITTER", n.full_name()), 3, 0.0));
-                println!("[nemesis] {} destroyed on wave {wave}", n.name);
+                self.toasts.push((format!("ARCH-ENEMY DOWN: {}. IT LEFT A SPLITTER", n.full_name()), 3, 0.0));
+                println!("[arch-enemy] {} destroyed on wave {wave}", n.name);
             }
         }
     }
@@ -3801,7 +3801,7 @@ impl App {
             self.last_snap = Some(n);
         }
         self.telemetry_frame();
-        self.nemesis_frame();
+        self.arch_enemy_frame();
         self.tournament_frame();
         self.puzzle_frame();
         self.music_frame();
