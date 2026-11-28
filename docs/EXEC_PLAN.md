@@ -735,3 +735,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   destructibles (liked least, they break); never behind spawners or the sea. Test.
 - **More stealthy vehicles (2026-11-28):** `Vehicle.stealth`, a low-observable build of any kind: every other gunship from wave 40, a
   fleet's first frigate from wave 50, a group's first tank from wave 60 (`stealth_build`). Seekers skip them, they shimmer. Tests.
+- **P4.3 the per-run draft (2026-11-28):** `--draft`, a game system (on in the game, in both all-systems shortcuts): at each wave cleared
+  three different non-plumbing tiles at the wave's rarity band (the Splitter bands, plus the usual step up; a Tractor Beam only at Mythic)
+  are shown as cards on the table; 1, 2 or 3 keeps one into the haul. An unpicked offer waits. The daily run's offers are shared, others
+  salted per run. Scenario step `draft N`. Not done: the per-league loadout budget. Test; checked on screen.
+
