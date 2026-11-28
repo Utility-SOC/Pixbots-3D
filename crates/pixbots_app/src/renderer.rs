@@ -1497,6 +1497,10 @@ impl Renderer {
                 out.extend(lens(Vec3::new(m.pos[0], m.pos[1] + m.aim_y.max(4.0), m.pos[2]), 16.0 * m.s(), m.stealth.min(1.0), LensKind::Cloak));
             }
         }
+        // a stealthy vehicle (the bomber) wears the cloak's shroud: the eye can see it, a seeking missile cannot
+        for v in snap.vehicles.iter().filter(|v| v.active() && v.kind.stealthy()) {
+            out.extend(lens(Vec3::from(v.pos), v.kind.stats().radius * 1.6, 0.7, LensKind::Cloak));
+        }
         for c in &snap.clouds {
             let fade = (c.ttl / 0.8).clamp(0.0, 1.0);
             out.extend(lens(Vec3::new(c.pos[0], c.reach() * 0.3, c.pos[2]), c.reach(), fade, LensKind::Smoke));
