@@ -727,4 +727,7 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   in G's styles (N: velocity faster and softer, ember slower and burning, balanced a big knock back). Tests.
 - **The coast (2026-11-28):** the sea moves (pale crests drift across every water tile); on a coast the Gunship power-up also brings a
   friendly escort frigate on the nearest water, gone when the power-up ends. Test.
+- **Squad tactics on cover (2026-11-28):** with `--cover` on, a squad of two or more pins and flanks: its first living bot holds cover and
+  peeks often; the rest swing a quarter turn round the target from the pinner's line (alternating sides) at their own range, then fight
+  in the open. Per-bot squad membership is kept outside the hash. Test.
 
