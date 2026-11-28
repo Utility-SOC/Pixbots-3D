@@ -17,6 +17,11 @@ use std::collections::HashMap;
 pub const SYN_NAMES: [&str; SYN_COUNT] = ["raw", "fire", "ice", "lightning", "vortex", "poison", "explosion", "kinetic", "pierce", "vampiric", "nuclear"];
 pub const SYN_KINETIC: u8 = 7;
 
+/// Only a Legendary or Mythic tile can make or turn energy nuclear.
+pub fn nuclear_allowed(rarity: u8) -> bool {
+    rarity >= 3
+}
+
 /// How much harder an Overclock pushes than an Amplifier of the same rarity and level.
 pub const OVERCLOCK_PUSH: f64 = 1.5;
 
@@ -195,7 +200,12 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
     let mult = power_multiplier(t.rarity, t.level);
     let mut d = blank_desc(rarity);
     let faces: Vec<i64> = t.faces.iter().map(|f| (*f % 6) as i64).collect();
-    let syn = t.syn.unwrap_or(1).min(SYN_COUNT as u8 - 1) as usize;
+    let mut syn = t.syn.unwrap_or(1).min(SYN_COUNT as u8 - 1) as usize;
+    // nuclear only from a Legendary or Mythic tile (2026-11-28, the user: nukes are busted, and rare); a lower tile set to it (an old save,
+    // an enemy design) makes kinetic instead
+    if syn == crate::shots::NUCLEAR && !nuclear_allowed(t.rarity) {
+        syn = SYN_KINETIC as usize;
+    }
     let mythic = t.rarity >= 4;
     let mut fid = Fidelity::Exact;
     match t.tile_type.as_str() {
