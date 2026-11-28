@@ -144,6 +144,16 @@ pub const ORB_DAMAGE: f64 = 0.8;
 /// The dome grows faster than the same energy would fire as shots: an orb every this share of a mount's interval.
 pub const ORB_PACE: f64 = 0.5;
 
+/// How much faster a mount fires for the Choppers beside it (G's `get_charge_discount`: 0.15 each, times its power).
+pub fn chopper_discount(part: &crate::model::Part, mount: &crate::model::Tile) -> f64 {
+    (0..6)
+        .map(|d| mount.coord.neighbor(d))
+        .filter_map(|h| part.tiles.iter().find(|t| t.coord == h && t.tile_type == "Chopper"))
+        .map(|t| 0.15 * flow::power_multiplier(t.rarity, t.level))
+        .sum::<f64>()
+        .min(0.6)
+}
+
 /// A three-hex weapon's state for the inspector: (faces fed, armed).
 pub fn arming(build: &Build, flow: &BuildFlow, slot: BodySlot, coord: (i32, i32)) -> Option<(usize, bool)> {
     let tile = build.part(slot)?.tiles.iter().find(|t| (t.coord.q, t.coord.r) == coord)?;
@@ -302,6 +312,8 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
         _ if charge > 1 => (soft((raw_single * charge as f64 * bonus).min(shot_tuning().max_shot_damage)), mount_interval(single) * charge as f64),
         _ => (single, mount_interval(single)),
     };
+    // a Chopper beside a mount (G's Reverse Accumulator) shaves its charge time: 15% a Chopper, by its power, never past 60%
+    let interval = if special == 0 { interval * (1.0 - chopper_discount(part, tile)).max(0.4) } else { interval };
     let mut kind = if is_nuclear(&o.syn) { WeaponKind::Nuclear } else { kind_for(elem, damage) };
     // an AREA rack throws a shell that goes off in a blast whatever it is made of; a SEEKING one keeps its own kind and steers
     if rack && tile.mode == 1 && kind == WeaponKind::Kinetic {
@@ -371,6 +383,16 @@ mod tests {
         syn[7] = 90.0;
         assert!(!is_nuclear(&syn), "a trace of nuclear in a kinetic packet is not a warhead");
         assert_eq!(kind_for(10, 1.0), WeaponKind::Nuclear);
+    }
+
+    #[test]
+    fn a_chopper_beside_a_mount_makes_it_fire_faster() {
+        let mut core = at("Core Reactor", 3, 0);
+        core.faces = vec![0];
+        let plain = torso(vec![core.clone(), at("Weapon Mount", 1, 1)], 3);
+        let chopped = torso(vec![core, at("Weapon Mount", 1, 1), at("Chopper", 2, 2)], 3);
+        let rate = |b: &Build| previews(b, &flow::simulate_build(b)).first().map_or(0.0, |p| p.rate);
+        assert!(rate(&chopped) > rate(&plain) * 1.1, "{} vs {}", rate(&chopped), rate(&plain));
     }
 
     #[test]

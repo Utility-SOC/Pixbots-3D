@@ -54,7 +54,7 @@ pub fn max_faces(tile_type: &str, rarity: u8) -> usize {
 
 /// Does the tile take a rotation (G's `rotation_steps`)?
 pub fn takes_rotation(tile_type: &str) -> bool {
-    matches!(tile_type, "Reflector" | "Directional Conduit")
+    matches!(tile_type, "Reflector" | "Directional Conduit" | "Weak Mirror" | "Passive Tap")
 }
 
 /// Does the tile have an element setting, and what is it called?
@@ -205,9 +205,28 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.weights = vec![1.0; faces.len()];
             d.faces = faces;
         }
-        "Reflector" => {
+        // a Weak Mirror redirects exactly as a Reflector does (G: it differs only in not being the prized disable target)
+        "Reflector" | "Weak Mirror" => {
             d.kind = 3;
             d.rotation = t.rotation as i64;
+        }
+        "Passive Tap" => {
+            d.kind = 23;
+            d.rotation = t.rotation.clamp(1, 5) as i64;
+        }
+        // the flow is read for a whole volley, so these pass it on as they are: a Buffer Cell's one-step delay moves no energy, an
+        // Accumulator's banking and a Chopper's discount are the mount's business (`shots`), and Reactive Plating takes no energy at all (G)
+        "Buffer Cell" | "Accumulator" | "Chopper" | "Reactive Plating" => d.kind = 0,
+        // a Phase Shifter is a terminal: what reaches it powers it
+        "Phase Shifter" => {
+            d.kind = 11;
+            d.store_coef = 1.0;
+        }
+        "Resonator" if mythic => {
+            // G's Resonator Sync: a non-raw packet through one path leaves a residue that the other two paths pick up for three passes
+            d.kind = 19;
+            d.sync_dropoff = [3, 3, 3];
+            d.post_amp = 1.0 + 0.15 * mult;
         }
         "Directional Conduit" => {
             d.kind = 4;
@@ -235,7 +254,7 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.kind = 10;
             d.faces = faces;
         }
-        "Heal Beacon" | "Heartwood Beacon" | "Stun Guard" | "Shock Guard" | "Freeze Guard" | "Remediation Matrix" | "Jammer Module" | "Cloak Generator" | "Smoke Grenade" => {
+        "Heal Beacon" | "Heartwood Beacon" | "Stun Guard" | "Shock Guard" | "Freeze Guard" | "Status Resist" | "Remediation Matrix" | "Jammer Module" | "Cloak Generator" | "Smoke Grenade" => {
             d.kind = 11;
             d.store_coef = 1.0 + t.rarity as f64 * 0.5;
         }
@@ -746,6 +765,26 @@ mod tests {
     }
 
     #[test]
+    fn a_passive_tap_feeds_a_second_branch_without_starving_the_first() {
+        use pixbots_core::hex::HexCoord;
+        // reactor -> mount straight on; then the same with a tap in the line copying down a side branch to a second mount
+        let mut core = tile("Core Reactor", 0, 0);
+        core.rarity = 3;
+        core.faces = vec![0];
+        let straight = line_part(BodySlot::Torso, 3, vec![core.clone(), tile("Weapon Mount", 2, 0)]);
+        let plain = simulate_build(&Build { name: "a".into(), parts: vec![straight] });
+        let mut tap = tile("Passive Tap", 1, 0);
+        tap.rotation = 1; // the copy leaves toward (1, 1)
+        let mut part = line_part(BodySlot::Torso, 3, vec![core, tap, tile("Weapon Mount", 2, 0), tile("Weapon Mount", 1, 1)]);
+        part.hexes.push(HexCoord::new(1, 1));
+        let tapped = simulate_build(&Build { name: "b".into(), parts: vec![part] });
+        let main = tapped.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.coord == (2, 0)).map_or(0.0, |o| o.magnitude);
+        let side = tapped.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.coord == (1, 1)).map_or(0.0, |o| o.magnitude);
+        assert!(main >= weapons(&plain) - 1e-6, "the main line loses nothing to the tap: {main} vs {} without it", weapons(&plain));
+        assert!((side - main).abs() < 1e-6, "the branch gets a full copy: {side}");
+    }
+
+    #[test]
     fn a_reactor_feeds_a_mount_through_empty_hexes_with_five_percent_loss_each() {
         let part = line_part(BodySlot::Torso, 4, vec![tile("Core Reactor", 0, 0), tile("Weapon Mount", 4, 0)]);
         let f = simulate_build(&Build { name: "t".into(), parts: vec![part] });
@@ -909,11 +948,17 @@ mod tests {
     }
 
     #[test]
-    fn unported_tiles_pass_energy_through_and_say_so() {
+    fn every_tile_has_its_own_rules_and_an_accumulator_passes_energy_on() {
+        // tile parity with G (2026-11-28): no tile in the game falls back to a stand-in, at any rarity
+        for t in pixbots_sim::loot::TILE_TYPES {
+            for r in 0..=4u8 {
+                assert_eq!(desc_for(&Tile::fresh(t, r)).1, Fidelity::Exact, "{t} at rarity {r} has its rules");
+            }
+        }
         let part = line_part(BodySlot::Torso, 2, vec![tile("Core Reactor", 0, 0), tile("Accumulator", 1, 0), tile("Weapon Mount", 2, 0)]);
         let f = simulate_build(&Build { name: "u".into(), parts: vec![part] });
         assert!(weapons(&f) > 9.0);
-        assert!(f.parts[0].cell((1, 0)).unwrap().stand_in);
+        assert!(!f.parts[0].cell((1, 0)).unwrap().stand_in);
     }
 
     #[test]
