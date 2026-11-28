@@ -10,6 +10,7 @@ mod audio;
 mod cast;
 mod codex;
 mod daily;
+mod nemesis;
 mod crash;
 mod kpi;
 mod masochism;
@@ -812,6 +813,10 @@ struct App {
     menu_anim: menu::MenuAnim,
     /// Lessons already announced this run (each says so once).
     lessons_told: std::collections::HashSet<&'static str>,
+    /// The nemesis (`nemesis.rs`): the bot that took a life and is coming back; who last hurt the player, and the lives last frame.
+    nemesis: Option<nemesis::Nemesis>,
+    nem_hurt: Option<usize>,
+    nem_lives: u32,
     /// Money, paint pots and the paint scheme (`<data>/paint.txt`).
     paint: pixbots_build::paint::Shop,
     show_stats: bool,
@@ -1416,6 +1421,9 @@ impl App {
             chatter: chatter::Chatter::default(),
             menu_anim: menu::MenuAnim::default(),
             lessons_told: std::collections::HashSet::new(),
+            nemesis: None,
+            nem_hurt: None,
+            nem_lives: 0,
             paint: start_paint,
             show_stats: true,
             server,
@@ -2015,6 +2023,10 @@ impl App {
             if self.args.bosses && next % 10 == 0 && self.tournament.is_none() {
                 self.add_boss(next, &mut plan);
             }
+            // it comes on its wave, and again on a later one if it lived through it (the player extracted, or the wave ended another way)
+            if self.nemesis.as_ref().is_some_and(|n| n.due <= next && (n.on_table.is_none() || next > n.due)) && self.tournament.is_none() {
+                self.add_nemesis(next, &mut plan);
+            }
             self.field_lessons(next);
             self.world.set_wave_plan(if plan.squads.is_empty() { None } else { Some(plan) });
             self.plan_armed = true;
@@ -2076,6 +2088,82 @@ impl App {
             v.dirty = true;
         }
         println!("[boss] wave {wave}: a boss {:.1}x tall with {} support bot(s), made in {} ms", pixbots_build::enemydesign::boss_scale(wave), supports, t0.elapsed().as_millis());
+    }
+
+    /// The nemesis comes back on this wave: its design, boosted for every life it has taken, as a template of its own, one bot in the plan.
+    fn add_nemesis(&mut self, wave: u32, plan: &mut pixbots_director::WavePlan) {
+        let Some(n) = self.nemesis.as_mut() else { return };
+        let base = n.template as usize;
+        let (Some(mut t), Some(b)) = (self.roster.templates.get(base).cloned(), self.roster.builds.get(base).cloned()) else { return };
+        nemesis::boost(&mut t, n.level);
+        let k = self.roster.templates.len() as u16;
+        self.roster.builds.push(b);
+        self.roster.templates.push(t);
+        let role = self.roster.roles.get(base).copied().unwrap_or("warden");
+        self.roster.roles.push(role);
+        let bo = self.roster.base_of.get(base).copied().unwrap_or(base as u16);
+        self.roster.base_of.push(bo);
+        self.roster.looks.resize(k as usize + 1, None);
+        plan.squads.push(pixbots_director::SquadPlan { template: k, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: std::f32::consts::PI, spread: 6.0, per_bot: Vec::new() });
+        n.on_table = Some(k);
+        n.due = wave;
+        let msg = format!("NEMESIS: {} IS BACK. IT TOOK A LIFE ON WAVE {}", n.full_name(), n.took_wave);
+        println!("[nemesis] wave {wave}: {msg}");
+        self.toasts.push((msg, 1, 0.0));
+        self.world.set_templates(self.roster.templates.clone());
+        self.mesh_cache.clear();
+        for v in self.views.iter_mut().filter(|v| v.kind != 0) {
+            v.dirty = true;
+        }
+    }
+
+    /// Who last hurt the player; a life lost to an enemy bot makes it the nemesis (or a step up if it already was); the nemesis destroyed is
+    /// gone, with a fine Splitter for the haul.
+    fn nemesis_frame(&mut self) {
+        if self.tournament.is_some() || !self.game_enabled {
+            return;
+        }
+        let Some(snap) = self.last_snap.as_ref() else { return };
+        for (who, _, hp) in &snap.taken {
+            let j = *who as usize;
+            if *hp > 0.0 && j != 0 && snap.mechs.get(j).is_some_and(|m| m.team == 1 && m.kind > 0) {
+                self.nem_hurt = Some(j);
+            }
+        }
+        let (lives, wave) = (snap.game.lives, snap.game.wave);
+        let lost = self.nem_lives > 0 && lives < self.nem_lives;
+        self.nem_lives = lives;
+        if lost {
+            if let Some(j) = self.nem_hurt.take() {
+                let kind = snap.mechs[j].kind;
+                match self.nemesis.as_mut() {
+                    Some(n) if n.on_table == Some(kind - 1) => {
+                        n.struck_again(wave);
+                        let msg = format!("{} GOT YOU AGAIN. IT WILL BE BACK STRONGER", n.full_name());
+                        self.toasts.push((msg, 1, 0.0));
+                    }
+                    Some(_) => {}
+                    None => {
+                        let base = self.roster.base_of.get(kind as usize - 1).copied().unwrap_or(0);
+                        let n = nemesis::Nemesis::new(self.run_seed as u32, wave, base);
+                        self.toasts.push((format!("{} TOOK A LIFE. IT WILL BE BACK", n.full_name()), 1, 0.0));
+                        println!("[nemesis] wave {wave}: {} took a life (design {base})", n.name);
+                        self.nemesis = Some(n);
+                    }
+                }
+            }
+        }
+        // destroyed on the table: gone, and a fine Splitter for the haul
+        if let Some(k) = self.nemesis.as_ref().and_then(|n| n.on_table) {
+            let mine: Vec<&pixbots_sim::MechState> = snap.mechs.iter().filter(|m| m.kind == k + 1).collect();
+            if !mine.is_empty() && mine.iter().all(|m| m.dead) {
+                let n = self.nemesis.take().unwrap();
+                let rarity = pixbots_sim::loot::splitter_rarity(wave, 1, 0.5, 0.5);
+                self.world.haul_mut().give(pixbots_sim::LootTile::new("Splitter", rarity));
+                self.toasts.push((format!("NEMESIS DOWN: {}. IT LEFT A SPLITTER", n.full_name()), 3, 0.0));
+                println!("[nemesis] {} destroyed on wave {wave}", n.name);
+            }
+        }
     }
 
     /// A routing puzzle in play (P3.3): when the part is solved with legal tiles, say so once, with how many tiles it took against par.
@@ -3648,6 +3736,7 @@ impl App {
             self.last_snap = Some(n);
         }
         self.telemetry_frame();
+        self.nemesis_frame();
         self.tournament_frame();
         self.puzzle_frame();
         self.music_frame();

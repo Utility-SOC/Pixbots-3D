@@ -697,4 +697,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   each swap kept only if the simulator scores more weapon damage per second (two half shots beat one big one: heavier shots fire slower
   and damage is softened). About 2 s a roster, on the background roster thread. Auto-fill itself still does not place Splitters.
   The unupgraded starter build in the bench now dies at wave 16 on medium (it never loots or upgrades).
+- **The nemesis (2026-11-28, road map "make the AI's learning visible"):** an enemy bot that costs the player a life gets a name (from the
+  run seed) and returns three waves later, bigger, harder-hitting, shielded and announced; another life taken earns it a title and a
+  stronger return; destroyed, it leaves a fine Splitter. In-run only for now (not saved, not across runs). The "THEY REMEMBER" toasts and
+  ENEMY RADIO lines already said what the War Room learned. To do: show its name over it, keep it across runs.
 
