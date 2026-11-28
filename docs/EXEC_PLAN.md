@@ -88,7 +88,7 @@ scripted player takes more damage at wave 1 on run 5 than on run 1.
 | C1 | **Fix the KPI bench**: smart AI and `enable_game_systems` on; per-wave first contact, time to kill (first contact to clear), damage taken, deaths; the plain AI as `--kpi-plain`. Re-baseline both builds. Check that more enemy hit points make fights longer before drawing any conclusion. | Old and new tables side by side. |
 | C2 | **L1 to L5: the AI learns the player** (above). | The run-5-versus-run-1 test passes. |
 | C3 | **P2.5 to P2.9** (hazard sense, squads and tactics, cover and peek, rings, reinforcements): the behaviours the lessons need to steer. Each measured on C1's bench. | Phase 2 KPIs reported. |
-| C4 | **P4.1 cruel evolution** on top of the lessons (genomes for squads, the named nemesis). | Fitness rises across seeded runs. |
+| C4 | **P4.1 cruel evolution** on top of the lessons (genomes for squads, the named arch-enemy). | Fitness rises across seeded runs. |
 | C5 | **Balance options with the real bench** (OPEN_QUESTIONS 9 to 12). | Present and stop. |
 | C6 | The starter's timeouts, the NEXT WAVE ring (P1.4), FIX ROUTING (P1.3), the element gate, signature tiles, the rest of the feel pass, missiles. | Per task. |
 
@@ -105,7 +105,7 @@ Decisions: `docs/DECISIONS_2026-11-26.md`. Research: `reports/AAA polish for mec
 3. **Readability:** role silhouettes, enemy colour language, wind-up telegraphs and ground warnings, a fair cloak (shimmer, hum, forced reveal), boss intro, health bar and phase cues.
 4. **Loop pacing:** wave-length targets, loot reveal moments, an end-of-wave tally, the NEXT WAVE ring, a death screen that says what killed you and a fast retry.
 5. **Elements** from weakest to strongest (nuclear at 50) with the picker lock and first-sighting toasts.
-6. **The AI learns the player** (L1-L5) with a War Room dossier; then P2.5-P2.9, cruel evolution and the named nemesis.
+6. **The AI learns the player** (L1-L5) with a War Room dossier; then P2.5-P2.9, cruel evolution and the named arch-enemy.
 7. **Content:** signature tiles, missiles (a), kit tiers in the shop, Masochism prestige, the puzzles menu, garage discovery, Joe's figure, the wave-135 rewrite, story lines that react to rivals.
 8. **Measure and tune (needs the bench, then play):** C1 bench fix, then the balance defaults (power scaling ceiling 200, soft damage, heat from act 3), the starter's early waves.
 9. **Playtest-dependent, last:** sound levels by ear, outside playtests, release builds.
@@ -408,7 +408,7 @@ Hit-stop (2 to 4 frames on big hits, never in benches), camera kick scaled by da
 
 ## 5. Phase 4: depth and return visits (six to twelve months)
 
-- **P4.1 Cruel evolution (War Room stages C and D).** The user: "please invest in those, I want the AI to evolve in a possibly cruel way." Port the shape of G's `TacticGenome.gd`, `GenePool.gd`, `SquadTemplateMutator.gd`, `TemplateEvolution.gd`: squad templates carry a genome (role mix, tactic, ranges, burst timing, target priority); fitness = damage dealt to the player + survival time (it needs P2.1's KPIs to be non-zero, or it learns nothing); selection and mutation between waves; persisted in the War Room data. A **named nemesis**: a squad that survives and hurts the player gets a name, paint and a line when it returns (G's `RivalProfile.gd`, `WarRoomNames.gd`).
+- **P4.1 Cruel evolution (War Room stages C and D).** The user: "please invest in those, I want the AI to evolve in a possibly cruel way." Port the shape of G's `TacticGenome.gd`, `GenePool.gd`, `SquadTemplateMutator.gd`, `TemplateEvolution.gd`: squad templates carry a genome (role mix, tactic, ranges, burst timing, target priority); fitness = damage dealt to the player + survival time (it needs P2.1's KPIs to be non-zero, or it learns nothing); selection and mutation between waves; persisted in the War Room data. A **named arch-enemy**: a squad that survives and hurts the player gets a name, paint and a line when it returns (G's `RivalProfile.gd`, `WarRoomNames.gd`).
 - **P4.2 Evolved bosses** from the hand-built seeds (G's `BossEvolution.gd`).
 - **P4.3 Per-run draft and loadout budget:** pick one of three tiles after each wave; a budget per league so a Mythic hoard does not trivialise early waves.
 - **P4.4 Leagues and championships** (the user, 2026-11-24 and 2026-11-25; the design and its answers are in `docs/CHAMPIONSHIPS.md`: read it first, then answer its open list before building). Eight tournaments one per brand in the maker screen's order (Farsight, Aegis, Shadow, Velocity, Keeneye, Prime, Gridwork, Heartwood last) at waves 25 to 200: Common, Uncommon, Rare, Legendary, Mythic, two bonus Mythic ones, then the Grand Championship at wave 200 (everyone in every tournament, the Grand Championship's own five only in the Grand Championship), a tournament every 25 waves that does not advance the wave number, all the named characters in a three-bracket triple-elimination bracket (winners', losers', loser-loser), seeded from the last tournament, matches that are a wave of one named character against the player, a shop board that shows the bracket, prizes by final placement (1st the champion kit of that tournament (one per tournament: its sponsor's brand, the league's rarity); 2nd to 4th a built, partly built and empty backpack; 5th to 10th a kitted then less kitted arm, leg and head; 11th to 13th an empty arm, leg and head; 14th and below hex tiles only; everyone the tournament sponsor's signature tile; each tournament sponsored by one of the eight brands, Heartwood last; whoever loses every match nothing), the first tournament seeded randomly with Arthur on top, no match time limit, the player entered automatically and playing at least three matches. Continues after wave 150. Build order is in the doc.
@@ -697,7 +697,7 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   each swap kept only if the simulator scores more weapon damage per second (two half shots beat one big one: heavier shots fire slower
   and damage is softened). About 2 s a roster, on the background roster thread. Auto-fill itself still does not place Splitters.
   The unupgraded starter build in the bench now dies at wave 16 on medium (it never loots or upgrades).
-- **The nemesis (2026-11-28, road map "make the AI's learning visible"):** an enemy bot that costs the player a life gets a name (from the
+- **The arch-enemy (2026-11-28, renamed from "arch-enemy" at the user's request to stay clear of others' trademarks; road map "make the AI's learning visible"):** an enemy bot that costs the player a life gets a name (from the
   run seed) and returns three waves later, bigger, harder-hitting, shielded and announced; another life taken earns it a title and a
   stronger return; destroyed, it leaves a fine Splitter. In-run only for now (not saved, not across runs). The "THEY REMEMBER" toasts and
   ENEMY RADIO lines already said what the War Room learned. To do: show its name over it, keep it across runs.
@@ -718,4 +718,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   and peeks out sideways to fire, in turn (defensive bots hide longer). A game system: `--cover`, on in the game, off in the benches (the
   game bench hash would change otherwise); in system_flags.txt and both all-systems shortcuts. Still to do: squad tactics that use it
   (one pins while one flanks), and only some kinds of piece counting as cover.
+- **Decisions (the user, 2026-11-28, later):** the bells hovering over their wearers is lore only (no change to the figures). "Nemesis"
+  is renamed "arch-enemy" everywhere (no stepping on anyone's intellectual property). Nukes stay busted (a nuclear shell still hits every
+  cube in reach in full) and rare: only a Legendary or Mythic tile can make energy nuclear (`flow::nuclear_allowed`; a lower tile set to
+  it makes kinetic, and the element picker skips it). Roadmap: with LAN, bigger maps and capture the flag.
 
