@@ -731,3 +731,5 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   peeks often; the rest swing a quarter turn round the target from the pinner's line (alternating sides) at their own range, then fight
   in the open. Per-bot squad membership is kept outside the hash. Test.
 
+- **Which pieces count as cover (2026-11-28):** on terrain tables a bot hides only behind Cover pieces (liked best), blockers, then
+  destructibles (liked least, they break); never behind spawners or the sea. Test.
