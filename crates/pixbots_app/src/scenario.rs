@@ -38,6 +38,8 @@ pub enum Step {
     Hold(Action, bool),
     Garage,
     Skip,
+    /// Keep card N (1 to 3) of the draft on offer.
+    Draft(u8),
     Shot(String),
     Burst { n: u32, every: f32, label: String },
     /// Photo mode: `on`, `off`, `save`, `tilt` (next strength), `orbit R` (radians round), `zoom L` (wheel lines in).
@@ -88,6 +90,7 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
                 Step::Hold(action_named(name).ok_or_else(|| format!("\"{line}\": no action called {name}"))?, w[0].eq_ignore_ascii_case("hold"))
             }
             "garage" => Step::Garage,
+            "draft" => Step::Draft((num(1)? as u8).clamp(1, 3)),
             "skip" => Step::Skip,
             "shot" => Step::Shot(label(1)),
             "burst" => Step::Burst { n: (num(1)? as u32).max(1), every: num(2)?, label: label(3) },
@@ -238,6 +241,10 @@ impl crate::App {
                 }
                 Step::Hold(a, on) => {
                     self.held.set(*a, *on);
+                    true
+                }
+                Step::Draft(k) => {
+                    self.draft_pick(*k as usize - 1);
                     true
                 }
                 Step::Garage => {

@@ -368,6 +368,8 @@ pub struct LootHud {
     pub toasts: Vec<(String, u8, f32)>,
     /// Debug panel lines: (text, selected). Empty when closed.
     pub debug: Vec<(String, bool)>,
+    /// The draft's three cards (text, rarity) while they are up; empty otherwise.
+    pub draft: Vec<(String, u8)>,
 }
 
 /// Rarity colours (shared by the HUD and the pickups on the table): grey, green, blue, gold, magenta.
@@ -997,6 +999,40 @@ impl Hud {
             let mut b = Batch::new(w, h);
             b.text(x, y, th, text, 1.0);
             self.flush(gl, &b, [0.95, 0.96, 0.98, 0.95 * fade]);
+        }
+        // the draft: three cards across the middle, each with its rarity's colour bar, and the keys under them
+        if !f.loot.draft.is_empty() && !splash {
+            let (cw, ch, gap) = (250.0f32, 74.0f32, 22.0f32);
+            let n = f.loot.draft.len() as f32;
+            let x0 = (w - (cw * n + gap * (n - 1.0))) * 0.5;
+            let y0 = h * 0.48; // under the wave report, over the WAVE CLEARED banner
+            let mut title = Batch::new(w, h);
+            let head = "KEEP ONE: PRESS 1, 2 OR 3";
+            title.text((w - Batch::text_width(head, 16.0)) * 0.5, y0 - 30.0, 16.0, head, 1.2);
+            self.flush(gl, &title, with(acc, 0.98));
+            for (i, (line, rarity)) in f.loot.draft.iter().enumerate() {
+                let x = x0 + i as f32 * (cw + gap);
+                let mut card = Batch::new(w, h);
+                card.rect(x, y0, cw, ch);
+                self.flush(gl, &card, [0.05, 0.07, 0.14, 0.90]);
+                let c = rarity_rgb(*rarity);
+                let mut bar = Batch::new(w, h);
+                bar.rect(x, y0, cw, 6.0);
+                self.flush(gl, &bar, [c[0], c[1], c[2], 0.95]);
+                // "1  RARE AMPLIFIER": the key big, the rarity and the tile under it
+                let (key, rest) = line.split_once("  ").unwrap_or(("", line.as_str()));
+                let mut k = Batch::new(w, h);
+                k.text(x + 14.0, y0 + 18.0, 24.0, key, 1.4);
+                self.flush(gl, &k, [c[0], c[1], c[2], 0.98]);
+                let (rar, kind) = rest.split_once(' ').unwrap_or(("", rest));
+                let mut b = Batch::new(w, h);
+                b.text(x + 52.0, y0 + 18.0, 11.0, rar, 1.0);
+                self.flush(gl, &b, [c[0], c[1], c[2], 0.95]);
+                let size = if Batch::text_width(kind, 14.0) > cw - 64.0 { 11.0 } else { 14.0 };
+                let mut t = Batch::new(w, h);
+                t.text(x + 52.0, y0 + 38.0, size, kind, 1.0);
+                self.flush(gl, &t, [0.95, 0.96, 0.98, 0.98]);
+            }
         }
         if !f.loot.debug.is_empty() {
             let (px, py, pw) = (24.0, 70.0, 390.0);
