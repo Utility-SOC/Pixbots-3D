@@ -3901,7 +3901,7 @@ impl World {
         }
         // vehicles are prey too (2026-11-27, the user): a seeking missile never locks onto a stealthy one, a vampiric shot chases them all
         let spot = sh.owner == 0 && self.gadgets.uplink;
-        for v in self.vehicles.iter().filter(|v| v.active() && v.team != team && !(sh.seek && v.kind.stealthy())) {
+        for v in self.vehicles.iter().filter(|v| v.active() && v.team != team && !(sh.seek && v.stealthy())) {
             // a Spotter Uplink steers the player's homing shots onto the nearest weak spot
             let aim_at = if spot { v.weak_points().into_iter().map(|(c, _)| c).min_by(|a, b| { let da = (a[0] - sh.pos[0]).powi(2) + (a[2] - sh.pos[2]).powi(2); let db = (b[0] - sh.pos[0]).powi(2) + (b[2] - sh.pos[2]).powi(2); da.total_cmp(&db) }).unwrap_or(v.pos) } else { v.pos };
             let d = [aim_at[0] - sh.pos[0], aim_at[1] - sh.pos[1], aim_at[2] - sh.pos[2]];
@@ -8304,10 +8304,12 @@ mod tests {
         let shot = |seek: bool, pos: [f32; 3]| Shot { pos, vel: [0.0, 0.0, -300.0], ttl: 2.0, owner: 0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek, straight: false };
         let vampiric = crate::flight::Shares { vampiric: 1.0, ..Default::default() };
         let plain = crate::flight::Shares::default();
-        for (kind, stealthy) in [(VehicleKind::Tank, false), (VehicleKind::Helicopter, false), (VehicleKind::Bomber, true)] {
+        // (kind, low-observable build, stealthy): a bomber always; a tank or gunship only as its stealth build
+        for (kind, build, stealthy) in [(VehicleKind::Tank, false, false), (VehicleKind::Helicopter, false, false), (VehicleKind::Bomber, false, true), (VehicleKind::Tank, true, true), (VehicleKind::Helicopter, true, true)] {
             let mut w = World::new(1, 1);
             let v = w.spawn_vehicle(kind, 1, [10.0, -80.0], 0.0);
             w.vehicles[v].wait = 0.0;
+            w.vehicles[v].stealth = build;
             let at = w.vehicles[v].pos;
             let near = [at[0], at[1] - 15.0, at[2] + 30.0]; // a shot in flight close by it
             assert_eq!(w.homing_vector(&shot(true, near), &plain).is_some(), !stealthy, "{kind:?}: a seeking missile locks on unless it is stealthy");
