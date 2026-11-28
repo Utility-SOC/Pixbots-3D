@@ -1050,7 +1050,7 @@ impl Hud {
             // the flat garage: a dim veil over the 3D bot, then the tabs, the grid, the action bar
             let mut veil = Batch::new(w, h);
             veil.rect(fl.region[0], fl.region[1], fl.region[2], fl.region[3]);
-            self.flush(gl, &veil, [0.03, 0.04, 0.08, 0.62]);
+            self.flush(gl, &veil, [0.03, 0.04, 0.08, 0.50]); // a 50% panel (the user's spec, P4.7)
             let button = |this: &Self, b: &crate::flat::FlatBtn, size: f32| {
                 let [x, y, bw, bh] = b.rect;
                 let mut back = Batch::new(w, h);
@@ -1076,7 +1076,8 @@ impl Hud {
                 let (cx, cy) = (hx.c[0], hx.c[1]);
                 let mut fill = Batch::new(w, h);
                 fill.hex(cx, cy, hx.r);
-                self.flush(gl, &fill, [hx.fill[0], hx.fill[1], hx.fill[2], if hx.empty { 0.78 } else { 0.96 }]);
+                // half see-through (the user's garage spec, P4.7): the bot turns slowly behind the grid
+                self.flush(gl, &fill, [hx.fill[0], hx.fill[1], hx.fill[2], if hx.empty { 0.28 } else { 0.42 }]);
                 let mut rim = Batch::new(w, h);
                 rim.hex_outline(cx, cy, hx.r, if hx.hover { 4.0 } else if hx.empty { 1.5 } else { 3.0 });
                 self.flush(gl, &rim, if hx.hover { [1.0, 1.0, 1.0, 1.0] } else { [hx.rim[0], hx.rim[1], hx.rim[2], 0.95] });

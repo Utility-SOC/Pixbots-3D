@@ -740,3 +740,5 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   are shown as cards on the table; 1, 2 or 3 keeps one into the haul. An unpicked offer waits. The daily run's offers are shared, others
   salted per run. Scenario step `draft N`. Not done: the per-league loadout budget. Test; checked on screen.
 
+- **P4.7 the garage background, partly (2026-11-28):** the flat screen's veil is 50%, the hexes about 40%, and the camera frames the bot
+  large behind the grid, turning slowly (`View::Garage { flat }`). Not done: the flattened 3D plates as a middle layer. Checked on screen.

@@ -4023,7 +4023,7 @@ impl App {
                         g.scene.set_night([m0.pos[0], m0.pos[2]], 45.0, 1.0);
                         View::Free { yaw, pitch: 0.06, dist, focus: Some([m0.pos[0] - right[0] * side, m0.pos[1], m0.pos[2] - right[1] * side]) }
                     } else if self.in_garage() || self.garage_u > 0.001 {
-                        View::Garage { orbit: self.orbit, unroll: if self.flat2d { 0.0 } else { self.garage_u }, fit: self.views.first().and_then(|v| v.gpu.as_ref()).map_or(0.0, Renderer::roll_radius) }
+                        View::Garage { orbit: self.orbit, unroll: if self.flat2d { 0.0 } else { self.garage_u }, fit: self.views.first().and_then(|v| v.gpu.as_ref()).map_or(0.0, Renderer::roll_radius), flat: self.flat2d }
                     } else if let Some(c) = sn.cat.filter(|c| c.toy > 0) {
                         // a murder scene: the camera swings round Major Tom and his toy (and gives the view back when he is bored)
                         let mid = [(c.pos[0] + c.toy_p[0]) * 0.5, 0.0, (c.pos[1] + c.toy_p[2]) * 0.5];
