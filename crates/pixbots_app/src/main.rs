@@ -10,6 +10,7 @@ mod audio;
 mod cast;
 mod codex;
 mod daily;
+mod gamepad;
 mod nemesis;
 mod crash;
 mod kpi;
@@ -815,6 +816,9 @@ struct App {
     lessons_told: std::collections::HashSet<&'static str>,
     /// The nemesis (`nemesis.rs`): the bot that took a life and is coming back; who last hurt the player, and the lives last frame.
     nemesis: Option<nemesis::Nemesis>,
+    /// The gamepad, and the actions it held last frame (released when it lets go).
+    pad: gamepad::Pad,
+    pad_held: Vec<Action>,
     nem_hurt: Option<usize>,
     nem_lives: u32,
     /// Money, paint pots and the paint scheme (`<data>/paint.txt`).
@@ -1422,6 +1426,8 @@ impl App {
             menu_anim: menu::MenuAnim::default(),
             lessons_told: std::collections::HashSet::new(),
             nemesis: None,
+            pad: gamepad::Pad::new(),
+            pad_held: Vec::new(),
             nem_hurt: None,
             nem_lives: 0,
             paint: start_paint,
@@ -2088,6 +2094,36 @@ impl App {
             v.dirty = true;
         }
         println!("[boss] wave {wave}: a boss {:.1}x tall with {} support bot(s), made in {} ms", pixbots_build::enemydesign::boss_scale(wave), supports, t0.elapsed().as_millis());
+    }
+
+    /// The gamepad, once a frame: what it holds is held (and let go when it lets go), its right stick moves the aim like the mouse, Back
+    /// switches the garage.
+    fn pad_frame(&mut self) {
+        let f = self.pad.poll();
+        for a in self.pad_held.iter().filter(|a| !f.held.contains(a)) {
+            self.held.set(*a, false);
+        }
+        for a in &f.held {
+            self.held.set(*a, true);
+        }
+        self.pad_held = f.held;
+        if f.look != (0.0, 0.0) {
+            self.mouse_dx += f.look.0;
+            self.mouse_dy += f.look.1;
+            if self.cursor_mode && !self.freecam && !self.in_garage() {
+                if let Some(g) = &self.gl {
+                    let (hx, hy) = (g.size.0 as f32 * 0.42, g.size.1 as f32 * 0.38);
+                    self.cursor[0] = (self.cursor[0] + f.look.0).clamp(-hx, hx);
+                    self.cursor[1] = (self.cursor[1] + f.look.1).clamp(-hy, hy);
+                }
+            }
+        }
+        if f.garage && self.cutscene.is_none() && self.tournament.is_none() {
+            self.garage = !self.garage;
+            if self.garage {
+                self.world.note_garage_visit();
+            }
+        }
     }
 
     /// The nemesis comes back on this wave: its design, boosted for every life it has taken, as a template of its own, one bot in the plan.
@@ -3614,6 +3650,7 @@ impl App {
         // the garage open (Tab) stops the game: in the middle of a wave nothing shoots at you while you look at the build, and in the 5 s breather the countdown to
         // the next wave waits, so a wave never starts under an open garage
         let story_pause = self.last_snap.as_ref().is_some_and(|s| sim_paused(self.garage, self.cutscene.is_some(), s.game.phase, s.game.auto_next.is_some()));
+        self.pad_frame();
         // any garage stops the game, the one between waves too (the user, 2026-11-27: "if the simulation could just pause while I'm in the garage"):
         // only a press of Start (Enter, or the garage's button) runs it, so that press reaches the table and the next wave begins
         let starting = self.held.held(Action::Confirm) || self.confirm_pulse.get() > 0;

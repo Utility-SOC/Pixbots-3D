@@ -18,7 +18,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: rui314/setup-mold@v1
       - name: system libraries (audio and windowing)
-        run: sudo apt-get update && sudo apt-get install -y clang libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+        run: sudo apt-get update && sudo apt-get install -y clang libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev libudev-dev
       - uses: Swatinem/rust-cache@v2
       - name: tests
         run: cargo test --workspace --release
@@ -46,7 +46,7 @@ jobs:
         if: runner.os == 'Linux'
       - name: system libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y clang libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+        run: sudo apt-get update && sudo apt-get install -y clang libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev libudev-dev
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p pixbots_app
       - name: package
