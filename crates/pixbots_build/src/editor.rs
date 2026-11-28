@@ -308,7 +308,12 @@ impl Editor {
             if flow::element_label(&t.tile_type).is_none() {
                 return Err(EditError::NoElement);
             }
-            let to = syn % flow::element_count(&t.tile_type);
+            let n = flow::element_count(&t.tile_type);
+            let mut to = syn % n;
+            // below Legendary, nuclear is skipped (on to the next element)
+            if to as usize == crate::shots::NUCLEAR && !flow::nuclear_allowed(t.rarity) {
+                to = (to + 1) % n;
+            }
             t.syn = Some(to);
             Ok(to)
         })
@@ -540,6 +545,19 @@ fn tile_mut(b: &mut Build, slot: BodySlot, hex: HexCoord) -> Result<&mut Tile, E
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nuclear_comes_only_from_a_legendary_or_mythic_tile() {
+        use crate::model::Part;
+        for (rarity, nuclear) in [(2u8, false), (3, true), (4, true)] {
+            let mut core = Tile::fresh("Core Reactor", rarity);
+            core.coord = HexCoord::new(0, 0);
+            let part = Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes: vec![HexCoord::new(0, 0)], fixed_sinks: vec![], tiles: vec![core] };
+            let mut ed = Editor::new(Build { name: "b".into(), parts: vec![part] });
+            let got = ed.set_element(BodySlot::Torso, HexCoord::new(0, 0), crate::shots::NUCLEAR as u8).unwrap();
+            assert_eq!(got as usize == crate::shots::NUCLEAR, nuclear, "rarity {rarity}");
+        }
+    }
 
     #[test]
     fn three_hex_tiles_take_three_hexes_turn_to_fit_and_lift_from_any_of_them() {

@@ -1,4 +1,4 @@
-//! The nemesis (from the road map, 2026-11-28: "make the AI's learning visible: a named nemesis"; after Shadow of Mordor's). An enemy bot
+//! The arch-enemy (from the road map, 2026-11-28: make the AI's learning visible with a named arch-enemy). An enemy bot
 //! that costs the player a life gets a name and comes back `RETURN_AFTER` waves later, bigger, harder-hitting and shielded, announced. If it
 //! gets the player again it gains a title and comes back stronger still; destroyed, it is gone and leaves a fine Splitter behind.
 //! The name is a pure function of the run seed and the wave it struck, so it replays.
@@ -10,7 +10,7 @@ const LAST: [&str; 12] = ["jaw", "fang", "gauge", "spark", "saw", "bolt", "grind
 const TITLES: [&str; 5] = ["", " the Persistent", " the Unkind", " the Inevitable", " the Last Thing You See"];
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Nemesis {
+pub struct ArchEnemy {
     pub name: String,
     /// The roster design it is built on (a base template index).
     pub template: u16,
@@ -23,11 +23,11 @@ pub struct Nemesis {
     pub on_table: Option<u16>,
 }
 
-impl Nemesis {
-    pub fn new(seed: u32, wave: u32, template: u16) -> Nemesis {
+impl ArchEnemy {
+    pub fn new(seed: u32, wave: u32, template: u16) -> ArchEnemy {
         let h = seed.wrapping_mul(2654435761) ^ wave.wrapping_mul(40503) ^ (template as u32).wrapping_mul(97);
         let name = format!("{}{}", FIRST[(h % 12) as usize], LAST[((h / 12) % 12) as usize]);
-        Nemesis { name, template, level: 1, took_wave: wave, due: wave + RETURN_AFTER, on_table: None }
+        ArchEnemy { name, template, level: 1, took_wave: wave, due: wave + RETURN_AFTER, on_table: None }
     }
 
     /// Its name with the title it has earned.
@@ -43,7 +43,7 @@ impl Nemesis {
     }
 }
 
-/// Make a template the nemesis: bigger, its guns harder, a shield, a steadier aim, more of each with every life it has taken.
+/// Make a template the arch-enemy: bigger, its guns harder, a shield, a steadier aim, more of each with every life it has taken.
 pub fn boost(t: &mut EnemyTemplate, level: u8) {
     let l = level.max(1) as f32;
     t.scale *= 1.1 + 0.08 * l;
@@ -59,15 +59,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_nemesis_has_a_steady_name_and_grows_with_each_life_it_takes() {
-        let n = Nemesis::new(7, 12, 2);
-        assert_eq!(n, Nemesis::new(7, 12, 2), "the same run gives the same name");
+    fn an_arch_enemy_has_a_steady_name_and_grows_with_each_life_it_takes() {
+        let n = ArchEnemy::new(7, 12, 2);
+        assert_eq!(n, ArchEnemy::new(7, 12, 2), "the same run gives the same name");
         assert_eq!(n.due, 12 + RETURN_AFTER);
         let mut m = n.clone();
         m.struck_again(16);
         assert_eq!((m.level, m.due), (2, 16 + RETURN_AFTER));
         assert!(m.full_name().ends_with("THE PERSISTENT"), "{}", m.full_name());
-        let base = crate::enemies::Roster::load(0, true, 1, false).templates[0].clone();
+        let base = crate::enemies::Roster::load_with(7, 0, true, 1, true).templates[0].clone();
         let (mut a, mut b) = (base.clone(), base.clone());
         boost(&mut a, 1);
         boost(&mut b, 3);
