@@ -764,6 +764,8 @@ pub struct World {
     cover: Vec<(Option<[f32; 2]>, u32)>,
     /// Cover and peek is a game system (`--cover`, on in the game, off in the benches so their records hold).
     cover_enabled: bool,
+    /// Each enemy bot's squad and its place in it (from the wave plan), for squad tactics. Not hashed.
+    squad_of: Vec<Option<(u8, u8)>>,
     /// How fast the cloak refills (1 the standard) and how close a foe must come to see through it (metres): set from the power reaching it.
     cloak_recharge: f32,
     cloak_detect: f32,
@@ -877,7 +879,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, squad_of: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1208,6 +1210,10 @@ impl World {
                     self.mechs[j].scale *= t.scale;
                 }
                 self.tel.enemies.push(EnemyRecord { template: k as u16, squad: si as u8, tactic: sq.tactic as u8, hp, ..Default::default() });
+                if self.squad_of.len() <= j {
+                    self.squad_of.resize(j + 1, None);
+                }
+                self.squad_of[j] = Some((si as u8, m as u8));
                 if sq.tactic == Tactic::SyncStrike {
                     sync.push((j, (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]), (MAX_SPEED * t.mobility.speed).max(1.0)));
                 }
@@ -2687,6 +2693,35 @@ impl World {
         }
     }
 
+    /// The bot of `i`'s squad that pins (its first living member), when the squad still has two or more standing.
+    fn pinner_of(&self, i: usize) -> Option<usize> {
+        let (sq, _) = (*self.squad_of.get(i)?)?;
+        let mut alive: Vec<(u8, usize)> = (1..self.mechs.len()).filter(|&j| !self.mechs[j].dead && self.squad_of.get(j).copied().flatten().is_some_and(|(s, _)| s == sq)).map(|j| (self.squad_of[j].unwrap().1, j)).collect();
+        if alive.len() < 2 {
+            return None;
+        }
+        alive.sort();
+        Some(alive[0].1)
+    }
+
+    /// A flanker: to a point a quarter turn round the target from its pinner's line (left or right by its place in the squad), at its own
+    /// range; once there it fights in the open (None).
+    fn flank_command(&mut self, i: usize, t: usize, pin: usize, p: &AiParams, noise: (f32, f32)) -> Option<PlayerCommand> {
+        let (m, e, k) = (self.mechs[i], self.mechs[t], self.mechs[pin]);
+        let (vx, vz) = (k.pos[0] - e.pos[0], k.pos[2] - e.pos[2]);
+        let l = vx.hypot(vz).max(1e-3);
+        let side = if self.squad_of.get(i).copied().flatten().map_or(0, |(_, n)| n) % 2 == 0 { 1.0 } else { -1.0 };
+        let r = p.preferred_range.clamp(40.0, 160.0);
+        let goal = self.layout.clamp(e.pos[0] - vz / l * side * r, e.pos[2] + vx / l * side * r);
+        let (dx, dz) = (goal[0] - m.pos[0], goal[1] - m.pos[2]);
+        let d = dx.hypot(dz);
+        if d < m.radius() * 3.0 {
+            return None;
+        }
+        let view = self.ai_view();
+        Some(crate::ai::command_vs_floor(&view, i, t, p, self.tick, noise, self.ai_seq[i], Some([dx / d, dz / d]), self.retreat_floor))
+    }
+
     /// The nearest spot behind a piece that hides bot `i` from bot `t`: a solid piece (not water) at least chest-high, within `COVER_REACH`,
     /// with the spot on its far side from `t` and the line from there to `t` blocked. None on an open table.
     pub fn find_cover(&self, i: usize, t: usize) -> Option<[f32; 2]> {
@@ -2721,6 +2756,14 @@ impl World {
         if !self.cover_enabled || stance == Stance::Aggressive || (!self.terrain_active && self.solid.len() < 2) {
             return None;
         }
+        // squad tactics (docs/AI_DISCUSSION.md): in a squad of two or more, its first living bot pins the target from cover while the rest
+        // swing round to its flank
+        let pinner = self.pinner_of(i);
+        if let Some(pin) = pinner.filter(|&k| k != i) {
+            if let Some(cmd) = self.flank_command(i, t, pin, p, noise) {
+                return Some(cmd);
+            }
+        }
         if self.cover.len() <= i {
             self.cover.resize(i + 1, (None, 0));
         }
@@ -2736,7 +2779,14 @@ impl World {
             // on the way to cover: walk there, still aiming and firing when the shot lines up
             return Some(crate::ai::command_vs_floor(&view, i, t, p, self.tick, noise, self.ai_seq[i], Some([dx / d, dz / d]), self.retreat_floor));
         }
-        let (hide, peek) = if stance == Stance::Defensive { (COVER_HIDE * 3 / 2, COVER_PEEK) } else { (COVER_HIDE, COVER_PEEK) };
+        // a pinner peeks often (it keeps the target busy); a defensive bot hides longer
+        let (hide, peek) = if pinner == Some(i) {
+            (COVER_HIDE / 2, COVER_PEEK * 3 / 2)
+        } else if stance == Stance::Defensive {
+            (COVER_HIDE * 3 / 2, COVER_PEEK)
+        } else {
+            (COVER_HIDE, COVER_PEEK)
+        };
         let phase = (self.tick + i as u32 * 37) % (hide + peek);
         if phase < hide {
             // hiding: still, aiming at where the target is, not firing
@@ -7728,6 +7778,24 @@ mod tests {
         assert!(w.body(e).unwrap().integrity() < hp, "the line burned it");
         run_ticks(&mut w, 60 * 7, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
         assert!(w.snapshot().residue.is_empty(), "and fades");
+    }
+
+    #[test]
+    fn a_squad_pins_with_its_first_bot_and_flanks_with_the_rest() {
+        let (mut w, e) = duel_world();
+        let f = w.add_bot(1, [-50.0, 0.0, -150.0], 0.0, &block_spec(), vec![], Mobility::default(), None, 1);
+        w.squad_of = vec![None; w.mechs.len()];
+        w.squad_of[e] = Some((0, 0));
+        w.squad_of[f] = Some((0, 1));
+        assert_eq!(w.pinner_of(f), Some(e), "the first bot pins");
+        assert_eq!(w.pinner_of(e), Some(e));
+        // the flanker heads a quarter turn round the player from the pinner's line
+        let p = AiParams { preferred_range: 120.0, ..AiParams::default() };
+        let cmd = w.flank_command(f, 0, e, &p, (0.0, 0.0)).expect("it moves to flank");
+        assert!(cmd.throttle > 0, "on its way");
+        // with the pinner gone the squad has no pinner
+        w.mechs[e].dead = true;
+        assert_eq!(w.pinner_of(f), None);
     }
 
     #[test]
