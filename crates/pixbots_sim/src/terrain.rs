@@ -202,6 +202,20 @@ impl Terrain {
         self.pieces.iter().filter(|p| p.class.solid()).map(Piece::as_box).collect()
     }
 
+    /// What a bot may hide behind, with how much it likes it (a factor on the walk there, lower is better): low walls and sandbags (Cover)
+    /// best, solid blockers next, destructible pieces last (they break). Spawners and the sea never count.
+    pub fn cover_boxes(&self) -> Vec<(Pillar, f32)> {
+        self.pieces
+            .iter()
+            .filter_map(|p| match p.class {
+                Class::Cover => Some((p.as_box(), 0.8)),
+                Class::Blocker => Some((p.as_box(), 1.0)),
+                Class::Destructible => Some((p.as_box(), 1.6)),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn shot_boxes(&self) -> Vec<Pillar> {
         self.pieces.iter().filter(|p| p.class.stops_shots()).map(Piece::as_box).collect()
     }
