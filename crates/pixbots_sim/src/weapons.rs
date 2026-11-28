@@ -197,6 +197,8 @@ pub struct MountSpec {
     pub seek: bool,
     /// A three-hex weapon (G's capital tiles): 0 an ordinary mount, `SPECIAL_LANCE` a Lance Mount's beam, `SPECIAL_ORBIT` an Orbiting Array's orbs.
     pub special: u8,
+    /// One shot goes out as this many smaller ones, the same total (a Mythic Chopper beside the mount); 1 is off.
+    pub split: u8,
 }
 
 /// The new tiles' effects for the player's bot (`pixbots_build::gadgets`): a Ram Plate's damage per full-speed ram, a Capacitor's first-volley
@@ -211,11 +213,13 @@ pub struct Gadgets {
     pub tractor: Option<(f32, f32)>,
     pub overclock_heat: f32,
     pub uplink: bool,
+    /// A Mythic Actuator's ramming style (G's schools): 0 velocity (rams softer), 1 ember (harder, and they burn), 2 balanced (a big knock back).
+    pub ram_school: Option<u8>,
 }
 
 impl Default for Gadgets {
     fn default() -> Self {
-        Gadgets { ram: None, capacitor: None, decoy: None, point_defence: None, tractor: None, overclock_heat: 1.0, uplink: false }
+        Gadgets { ram: None, capacitor: None, decoy: None, point_defence: None, tractor: None, overclock_heat: 1.0, uplink: false, ram_school: None }
     }
 }
 
@@ -224,6 +228,12 @@ pub const SPECIAL_ORBIT: u8 = 2;
 /// The Lance's beam: how far it reaches (metres) and how long it is drawn (seconds).
 pub const LANCE_RANGE: f32 = 520.0;
 pub const LANCE_FX: f32 = 0.7;
+/// The Lance's residue (G's): its line lingers `RESIDUE_SECONDS`, hurting enemies within `RESIDUE_REACH` metres (full bot scale) of it
+/// every `RESIDUE_PULSE` seconds, `RESIDUE_SHARE` of the beam's damage in all.
+pub const RESIDUE_SECONDS: f32 = 6.0;
+pub const RESIDUE_PULSE: f32 = 0.5;
+pub const RESIDUE_REACH: f32 = 3.0;
+pub const RESIDUE_SHARE: f32 = 0.6;
 /// The Orbiting Array's dome (2026-11-28, the user: "a dome of weaponsfire projectiles, slowly, around my bot"): while a fight is on it adds one
 /// small orb at a time, faster than ordinary fire, up to `DOME_MAX`, each on its own spot of a slowly turning hemisphere `DOME_RADIUS` out
 /// (metres at full bot scale). An orb stays until it is spent: on an enemy it touches (within `ORB_REACH`), on a structure it brushes, or on
