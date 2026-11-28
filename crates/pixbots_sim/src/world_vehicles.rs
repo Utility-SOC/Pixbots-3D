@@ -30,6 +30,17 @@ pub fn wave_vehicles(wave: u32) -> [u32; 3] {
     [tanks, gunships, bombers]
 }
 
+/// Whether the `k`th enemy vehicle of a kind this wave comes as its low-observable build (seekers cannot lock it): every other gunship from
+/// wave 40, the first tank of a group from wave 60, a fleet's first frigate (a stealth hull) from wave 50. Bombers always are.
+pub fn stealth_build(kind: VehicleKind, wave: u32, k: u32) -> bool {
+    match kind {
+        VehicleKind::Helicopter => wave >= 40 && k % 2 == 0,
+        VehicleKind::Tank => wave >= 60 && k == 0,
+        VehicleKind::Frigate => wave >= 50 && k == 0,
+        _ => false,
+    }
+}
+
 /// What a destroyed enemy vehicle may leave: (power-up chance, Splitter chance, Splitter rarity steps above the wave's).
 pub fn vehicle_drops(kind: VehicleKind) -> (f32, f32, u8) {
     match kind {
@@ -182,6 +193,7 @@ impl World {
                 // every other tile down the far list, so the ships do not start on top of each other
                 if let Some(at) = tiles.get(k * 2).or(tiles.last()).copied() {
                     let mut v = Vehicle::new(kind, 1, at, heading(p[0] - at[0], p[2] - at[1]), power, hp);
+                    v.stealth = stealth_build(kind, self.director.wave, k as u32);
                     v.yaw += std::f32::consts::FRAC_PI_2; // broadside to the beach as it arrives
                     self.vehicles.push(v);
                 }
@@ -200,13 +212,17 @@ impl World {
         for k in 0..tanks {
             let z = ((k as f32 + 0.5) / tanks as f32 * 2.0 - 1.0) * (half[1] - 60.0);
             let at = self.open_near([far * (half[0] - 50.0), z]);
-            self.vehicles.push(Vehicle::new(VehicleKind::Tank, 1, at, heading(p[0] - at[0], p[2] - at[1]), power, hp));
+            let mut v = Vehicle::new(VehicleKind::Tank, 1, at, heading(p[0] - at[0], p[2] - at[1]), power, hp);
+            v.stealth = stealth_build(VehicleKind::Tank, self.director.wave, k);
+            self.vehicles.push(v);
         }
         // gunships come in over the corners
         for k in 0..gunships {
             let c = [if k % 2 == 0 { far } else { -far }, if (k / 2) % 2 == 0 { -1.0 } else { 1.0 }];
             let at = [c[0] * (half[0] - 30.0), c[1] * (half[1] - 30.0)];
-            self.vehicles.push(Vehicle::new(VehicleKind::Helicopter, 1, at, heading(p[0] - at[0], p[2] - at[1]), power, hp));
+            let mut v = Vehicle::new(VehicleKind::Helicopter, 1, at, heading(p[0] - at[0], p[2] - at[1]), power, hp);
+            v.stealth = stealth_build(VehicleKind::Helicopter, self.director.wave, k);
+            self.vehicles.push(v);
         }
         // fighter-bombers wait off the table and make their first passes a few seconds in, one after another
         for k in 0..bombers {
@@ -548,7 +564,7 @@ impl World {
         if !self.vehicles.is_empty() {
             h.u32(self.vehicles.len() as u32);
             for v in &self.vehicles {
-                h.u32(v.kind as u32 | (v.team as u32) << 8 | (v.alive as u32) << 16);
+                h.u32(v.kind as u32 | (v.team as u32) << 8 | (v.alive as u32) << 16 | (v.stealth as u32) << 17);
                 for c in v.pos {
                     h.f32(c);
                 }
@@ -689,6 +705,13 @@ mod tests {
         let mut w = world();
         w.apply_power(PowerKind::Gunship);
         assert!(w.vehicles.iter().all(|v| v.kind != VehicleKind::Frigate));
+    }
+
+    #[test]
+    fn low_observable_builds_turn_up_only_in_later_waves() {
+        assert!(!stealth_build(VehicleKind::Helicopter, 39, 0) && stealth_build(VehicleKind::Helicopter, 40, 0) && !stealth_build(VehicleKind::Helicopter, 40, 1));
+        assert!(!stealth_build(VehicleKind::Tank, 59, 0) && stealth_build(VehicleKind::Tank, 60, 0) && !stealth_build(VehicleKind::Tank, 60, 1));
+        assert!(stealth_build(VehicleKind::Frigate, 50, 0) && !stealth_build(VehicleKind::Destroyer, 99, 0));
     }
 
     #[test]
