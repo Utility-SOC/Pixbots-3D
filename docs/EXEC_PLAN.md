@@ -685,4 +685,11 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   Verdict Could. The road map with its dropdowns is the claude.ai doc "Pixbots-3D: road to a great game" (Pending section).
 - **Miniature bases (2026-11-28):** a dark stepped disc with a side-coloured rim under every bot; tanks on bases, aircraft on clear flight
   stands, ships none. Three Settings switches (the user): your bot, enemy bots, vehicles.
+- **Balance pass, part 1 (2026-11-28): the blast bug.** The KPI bench (starter build, systems on) died at wave 7 on every difficulty with
+  no hit landing: a bot's explosive shell dealt its full damage to EVERY cube in reach (thousands from one shell); vehicle shells had
+  been fixed on 27 Nov, bot blasts had not. Now every blast shares its damage among the cubes it reaches: a vehicle's 1x, any other
+  `BLAST_TOTAL` 3x a bot; nuclear shells keep the full rule. Likely behind "weapons blown off on round 3" and the overpowered Siege.
+  After (15 waves): easy and medium survive (damage taken under 0.07 a wave until 13, medium 0.30 at 14), hard dies at 14.
+  `KPI_DEBUG=1` now logs big hits by source, the player's statuses and what is near at each integrity drop. Still to do in this pass:
+  early waves are near-harmless to the autopilot (one enemy a wave in the bench); vortex and lightning totals; carriers; Lance and dome.
 
