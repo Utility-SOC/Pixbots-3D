@@ -119,6 +119,17 @@ impl Effects {
                 self.sparks.push(Spark { pos: *p, vel: [ang.cos() * speed * (1.0 - up * 0.5), up * speed, ang.sin() * speed * (1.0 - up * 0.5)], age: 0.0 });
             }
         }
+        for p in &snap.crits {
+            // a critical hit on a vehicle's weak spot: a big flash and a fountain of sparks, twice an ordinary hit
+            self.flashes.push(Flash { pos: *p, age: 0.0, size: 11.0 });
+            for k in 0..26u32 {
+                let (u, v, sp) = (hash01(p[0], p[2], k * 3 + 400), hash01(p[2], p[0], k * 3 + 401), hash01(p[1], p[0], k * 3 + 402));
+                let ang = u * std::f32::consts::TAU;
+                let up = 0.3 + 0.7 * v;
+                let speed = 40.0 + 70.0 * sp;
+                self.sparks.push(Spark { pos: *p, vel: [ang.cos() * speed * (1.0 - up * 0.5), up * speed, ang.sin() * speed * (1.0 - up * 0.5)], age: 0.0 });
+            }
+        }
         for m in snap.mechs.iter().filter(|m| m.jetting) {
             // jumpjet flame: sparks streaming down from both feet while thrusting
             let (st, ct) = m.leg_yaw.sin_cos();
@@ -236,7 +247,7 @@ mod tests {
     use pixbots_sim::{GameView, Phase, Snapshot};
 
     fn snap(flashes: Vec<[f32; 3]>, impacts: Vec<[f32; 3]>) -> Snapshot {
-        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, fired: vec![], impacts, arcs: vec![], hits: vec![], detached: vec![], game: GameView { wave: 0, phase: Phase::Ready, score: 0, enemies_left: 0, kills: 0, rule: pixbots_sim::TableRule::Plain, next_rule: pixbots_sim::TableRule::Plain, next_extraction: false, lives: 0, reboot: 0, heal: None, shield: None, cloak: None, smoke: None, orders: None, auto_next: None, exit_open: false, in_match: false, match_won: None, boss_alive: false, boss_tell: None, jammed: 0, heat: [0; 8], venting: 0 }, extents: [1.0, 1.0], map: pixbots_sim::MapLayout::single(), fields: vec![], blasts: vec![], cat: None, cat_events: vec![], ground: Default::default(), terrain: vec![], terrain_gen: 0, pickups: vec![], picked: vec![], haul: (0, 0), drones: vec![], dealt: vec![], taken: vec![], vehicles: vec![], powers: Default::default(), mortars: vec![], zones: vec![], buffs: vec![], extraction: None, vents: vec![], statuses: vec![], jammers: vec![], clouds: vec![], lances: vec![], orbs: vec![] }
+        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, fired: vec![], impacts, arcs: vec![], hits: vec![], detached: vec![], game: GameView { wave: 0, phase: Phase::Ready, score: 0, enemies_left: 0, kills: 0, rule: pixbots_sim::TableRule::Plain, next_rule: pixbots_sim::TableRule::Plain, next_extraction: false, lives: 0, reboot: 0, heal: None, shield: None, cloak: None, smoke: None, orders: None, auto_next: None, exit_open: false, in_match: false, match_won: None, boss_alive: false, boss_tell: None, jammed: 0, heat: [0; 8], venting: 0 }, extents: [1.0, 1.0], map: pixbots_sim::MapLayout::single(), fields: vec![], blasts: vec![], cat: None, cat_events: vec![], ground: Default::default(), terrain: vec![], terrain_gen: 0, pickups: vec![], picked: vec![], haul: (0, 0), drones: vec![], dealt: vec![], taken: vec![], vehicles: vec![], powers: Default::default(), mortars: vec![], zones: vec![], buffs: vec![], extraction: None, vents: vec![], statuses: vec![], jammers: vec![], clouds: vec![], lances: vec![], crits: vec![], orbs: vec![] }
     }
 
     #[test]
