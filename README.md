@@ -203,6 +203,10 @@ All rebindable in Settings (Esc).
 | F4 | Debug loot panel: arrows pick a tile and rarity, Insert grants it; Page Up/Down and Home/End pick a maker and slot, Backspace grants a part |
 | Esc | Pause menu |
 
+**Gamepad:** left stick throttle and strafe, right stick aims, right trigger fires, left trigger is the alpha strike, bumpers switch fire
+groups, A jumpjets, B brakes, X heals, Y cloaks, clicking the left stick drops smoke and the right uses a power-up, the d-pad turns the legs
+(left, right), picks a power-up (up) and gives drone orders (down), Start starts the wave and Back opens the garage.
+
 ## Play it
 **Download** a build from the [Releases](../../releases) page (Linux and Windows zips, made by CI from each version tag), or from the newest
 run's artifacts under [Actions](../../actions). Unzip and start `pixbots` (Linux) or `pixbots.exe` (Windows). The zip's README.txt has the
