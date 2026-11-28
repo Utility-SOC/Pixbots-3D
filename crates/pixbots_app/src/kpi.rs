@@ -249,7 +249,7 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
             // this player); a role not unlocked yet is played by the gunner, as in the game
             let base_len = roster.base_len.min(roster.templates.len());
             let infos: Vec<pixbots_director::TemplateInfo> = roster.templates[..base_len].iter().map(|t| pixbots_director::TemplateInfo { boss: t.boss }).collect();
-            let mut plan = d.next_wave(&pixbots_director::WaveContext { wave: next, base_count: difficulty.curve_in_wave(next), max_count: pixbots_sim::MAX_ENEMIES, templates: &infos, seed, exploit: pixbots_director::exploit_for(crate::enemies::lesson_tier(difficulty)) });
+            let mut plan = d.next_wave(&pixbots_director::WaveContext { wave: next, base_count: difficulty.curve_in_wave(next), max_count: pixbots_sim::MAX_ENEMIES, templates: &infos, seed, exploit: pixbots_director::exploit_for(crate::enemies::lesson_tier(difficulty)), evolve: false });
             for sq in plan.squads.iter_mut() {
                 if roster.roles.get(sq.template as usize).is_some_and(|r| !crate::enemies::unlocked(r, next)) {
                     sq.template = 1;

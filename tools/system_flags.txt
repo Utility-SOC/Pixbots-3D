@@ -10,3 +10,4 @@
 --powerups
 --cover
 --draft
+--evolve
