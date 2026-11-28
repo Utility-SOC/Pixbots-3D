@@ -2145,6 +2145,9 @@ impl App {
     fn apply_feel(&mut self) {
         self.juice.shake_scale = if self.feel[2] { self.args.shake } else { 0.0 };
         self.juice.numbers_on = self.feel[3] && self.args.numbers;
+        if let Some(g) = self.gl.as_ref() {
+            g.scene.set_bases([self.feel[5], self.feel[6], self.feel[7]]);
+        }
         if let Some(g) = &self.gl {
             g.scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
         }
@@ -3140,6 +3143,7 @@ impl App {
         self.held = Default::default();
         if let Some(g) = &self.gl {
             g.scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
+            g.scene.set_bases([self.feel[5], self.feel[6], self.feel[7]]);
         }
         println!("[photo] off");
     }
@@ -3267,6 +3271,7 @@ impl App {
         let (theme, room) = self.look();
         scene.set_look(theme, room);
         scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
+        scene.set_bases([self.feel[5], self.feel[6], self.feel[7]]);
         if let Some(b) = &self.build {
             scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::shaped(&self.args.shape, self.args.look));
         }
