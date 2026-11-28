@@ -84,9 +84,32 @@ impl BossState {
 
     /// One tick at `wave`.
     pub fn step(&mut self, wave: u32) -> Option<Event> {
+        self.step_tuned(wave, 0.0, None)
+    }
+
+    /// One tick, tuned by what earlier bosses learned (`tune`: a weight per move and a pace factor on the idle; `r` in 0..1 picks the move).
+    /// The tell is never shortened. A summon is only picked from wave 50, as in the fixed order.
+    pub fn step_tuned(&mut self, wave: u32, r: f32, tune: Option<[f32; 4]>) -> Option<Event> {
+        let idle = tune.map_or(IDLE_TICKS, |t| (IDLE_TICKS as f32 * t[3].clamp(0.5, 1.0)) as u32);
         match self.phase {
             Phase::Idle(0) => {
-                let m = move_for(self.round, wave);
+                let m = match tune {
+                    Some(t) => {
+                        let w = [t[0].max(0.0), t[1].max(0.0), if wave >= 50 { t[2].max(0.0) } else { 0.0 }];
+                        let total: f32 = w.iter().sum();
+                        let mut x = r * total;
+                        let mut pick = Move::Ring;
+                        for (k, v) in w.iter().enumerate() {
+                            if x < *v {
+                                pick = Move::from_index(k as u8).unwrap_or(Move::Ring);
+                                break;
+                            }
+                            x -= v;
+                        }
+                        if total <= 0.0 { move_for(self.round, wave) } else { pick }
+                    }
+                    None => move_for(self.round, wave),
+                };
                 self.phase = Phase::Tell(m, TELL_TICKS);
                 Some(Event::Telegraph(m))
             }
@@ -96,7 +119,7 @@ impl BossState {
             }
             Phase::Tell(m, 0) => {
                 self.round += 1;
-                self.phase = if m == Move::Charge { Phase::Charging(CHARGE_TICKS) } else { Phase::Idle(IDLE_TICKS) };
+                self.phase = if m == Move::Charge { Phase::Charging(CHARGE_TICKS) } else { Phase::Idle(idle) };
                 Some(Event::Fire(m))
             }
             Phase::Tell(m, n) => {
@@ -104,7 +127,7 @@ impl BossState {
                 None
             }
             Phase::Charging(0) => {
-                self.phase = Phase::Idle(IDLE_TICKS);
+                self.phase = Phase::Idle(idle);
                 None
             }
             Phase::Charging(n) => {

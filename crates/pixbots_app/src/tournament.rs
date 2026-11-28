@@ -425,7 +425,7 @@ pub fn bot_locked(d: pixbots_sim::Difficulty) -> bool {
 
 /// The plan for one match: a single named bot (template `k` of the roster) a little way off.
 pub fn match_plan(wave: u32, k: u16) -> WavePlan {
-    WavePlan { wave, squads: vec![SquadPlan { template: k, count: 1, tactic: Tactic::Swarm, bearing: std::f32::consts::PI * 0.5, spread: 4.0, per_bot: Vec::new(), ..Default::default() }] }
+    WavePlan { boss: None, wave, squads: vec![SquadPlan { template: k, count: 1, tactic: Tactic::Swarm, bearing: std::f32::consts::PI * 0.5, spread: 4.0, per_bot: Vec::new(), ..Default::default() }] }
 }
 
 /// The text of the shop board: three columns (winners', losers', loser-loser) of the names still in, and the last round's results.

@@ -72,6 +72,8 @@ pub struct Director {
     pub profile: crate::profile::PlayerProfile,
     /// The squads' evolving genomes (P4.1).
     pub genes: crate::genes::GenePool,
+    /// What the bosses have learned (P4.2).
+    pub bosses: crate::bosses::BossLearning,
     #[serde(skip)]
     pub last_review: Option<WaveReview>,
     #[serde(skip)]
@@ -80,7 +82,7 @@ pub struct Director {
 
 impl Default for Director {
     fn default() -> Self {
-        Self { version: LEARNED_VERSION, model: PlayerModel::default(), pool: Pool::default(), custom: Vec::new(), active: "Balanced".into(), waves_seen: 0, profile: crate::profile::PlayerProfile::default(), genes: crate::genes::GenePool::default(), last_review: None, last_plan: None }
+        Self { version: LEARNED_VERSION, model: PlayerModel::default(), pool: Pool::default(), custom: Vec::new(), active: "Balanced".into(), waves_seen: 0, profile: crate::profile::PlayerProfile::default(), genes: crate::genes::GenePool::default(), bosses: crate::bosses::BossLearning::default(), last_review: None, last_plan: None }
     }
 }
 
@@ -170,7 +172,7 @@ impl Director {
     pub fn next_wave(&mut self, ctx: &WaveContext) -> WavePlan {
         let doc = self.active_doctrine();
         let eligible: Vec<u16> = ctx.templates.iter().enumerate().filter(|(_, t)| !t.boss).map(|(i, _)| i as u16).collect();
-        let mut plan = WavePlan { wave: ctx.wave, squads: Vec::new() };
+        let mut plan = WavePlan { wave: ctx.wave, squads: Vec::new(), boss: ctx.evolve.then(|| self.bosses.tune()) };
         if eligible.is_empty() || ctx.base_count == 0 {
             self.last_plan = Some(plan.clone());
             return plan;
@@ -233,6 +235,7 @@ impl Director {
         let ModelUpdate { shifted, dominance } = self.model.end_wave(t);
         self.profile.observe(t, dominance);
         let fielded = self.pool.learn(t);
+        self.bosses.learn(&t.boss_moves);
         // score each fielded genome by its squad's bots (par-normalised like the pool), then breed one generation
         if let Some(plan) = self.last_plan.as_ref() {
             let par = self.pool.par.max(1e-3);
@@ -286,6 +289,9 @@ impl Director {
             v.push(format!("EVOLVING: GENERATION {}", self.genes.generation));
             v.push(format!("   ITS BEST SQUADS COME {}, {}", best.approach(), best.distance()));
         }
+        if let Some(m) = self.bosses.favourite() {
+            v.push(format!("BOSSES REMEMBER: THEIR {m} HURTS YOU MOST"));
+        }
         let tactics: Vec<&str> = TACTICS.iter().filter(|t| t.unlock_pressure() <= m.pressure).map(|t| t.name()).collect();
         v.push(format!("TACTICS IN USE {}", tactics.join(", ")));
         v.push(if m.pressure >= 1.0 {
@@ -302,6 +308,7 @@ impl Director {
         self.profile.sanitize();
         self.pool.sanitize();
         self.genes.sanitize();
+        self.bosses.sanitize();
         self.custom.truncate(MAX_CUSTOM);
         for d in self.custom.iter_mut() {
             d.sanitize();
