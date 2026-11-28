@@ -2134,6 +2134,23 @@ impl Renderer {
                 self.draw_box(gl, mid * Mat4::from_scale(Vec3::new(3.2 * k, 3.2 * k, len)), [0.3 * k, 0.8 * k, 1.0 * k], 3);
                 self.draw_box(gl, mid * Mat4::from_scale(Vec3::new(1.2 * k + 0.2, 1.2 * k + 0.2, len)), [1.0, 1.0, 1.0], 3);
             }
+            // the sea moves: pale wave crests drift across every water tile with the swell and wrap round inside it (the painted ones stay)
+            for (n, w) in snap.terrain.iter().filter(|p| p.class == pixbots_sim::terrain::Class::Water).enumerate() {
+                if (w.centre[0] - eye.x).powi(2) + (w.centre[2] - eye.z).powi(2) > VIEW_DISTANCE * VIEW_DISTANCE {
+                    continue;
+                }
+                let (hx, hz) = (w.half[0], w.half[2]);
+                for k in 0..4u32 {
+                    let seed = ((n as u32).wrapping_mul(2654435761) ^ k.wrapping_mul(40503)) % 1000;
+                    let f = seed as f32 / 1000.0;
+                    let len = hx * (0.18 + 0.2 * f);
+                    let run = (hx * 2.0 - len).max(1.0);
+                    let x = w.centre[0] - hx + len * 0.5 + ((time * (3.0 + 2.0 * f) + f * run) % run);
+                    let z = w.centre[2] - hz * 0.85 + (k as f32 + 0.5) / 4.0 * hz * 1.7;
+                    let bob = 0.05 * (time * 1.7 + f * 6.0).sin();
+                    self.draw_box(gl, Mat4::from_translation(Vec3::new(x, 0.78 + bob, z)) * Mat4::from_scale(Vec3::new(len, 0.1, 0.9)), [0.72, 0.86, 0.94], 0);
+                }
+            }
             // a Lance's residue: a faint cyan seam along the beam's line, fading
             for (a, b, left) in &snap.residue {
                 let (a, b) = (Vec3::from(*a), Vec3::from(*b));
