@@ -69,6 +69,12 @@ pub fn gadgets(build: &Build, flow: &BuildFlow) -> Gadgets {
     g.overclock_heat = 1.0 + OVERCLOCK_HEAT * n as f32;
     let (_, n, _) = fed(build, flow, "Spotter Uplink");
     g.uplink = n > 0;
+    // a Mythic Actuator rams in its style (G's schools), with or without a Ram Plate
+    g.ram_school = build.parts.iter().flat_map(|p| p.tiles.iter()).find(|t| t.tile_type == "Actuator" && t.rarity >= 4).map(|t| t.mode % 3);
+    if let Some(school) = g.ram_school {
+        let base = g.ram.unwrap_or(RAM_DAMAGE);
+        g.ram = Some(base * [0.7, 1.5, 1.0][school as usize]);
+    }
     g
 }
 
@@ -97,6 +103,25 @@ mod tests {
 
     fn of(b: &Build) -> Gadgets {
         gadgets(b, &crate::flow::simulate_build(b))
+    }
+
+    #[test]
+    fn a_mythic_actuator_rams_in_its_style_and_a_mythic_chopper_splits_its_mount() {
+        let mut b = rig(0, "Actuator", 4);
+        assert_eq!(of(&b).ram_school, Some(0), "VELOCITY by default");
+        let soft = of(&b).ram.unwrap();
+        for t in b.parts[0].tiles.iter_mut().filter(|t| t.tile_type == "Actuator") {
+            t.mode = 1;
+        }
+        assert!(of(&b).ram.unwrap() > soft, "EMBER rams harder");
+        assert!(of(&rig(0, "Actuator", 3)).ram.is_none(), "below Mythic: no ramming without a plate");
+        let mut mount = Tile::fresh("Weapon Mount", 2);
+        mount.coord = HexCoord::new(5, 5);
+        let mut chop = Tile::fresh("Chopper", 4);
+        chop.coord = HexCoord::new(6, 5);
+        chop.mode = 2;
+        let part = Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes: vec![mount.coord, chop.coord], fixed_sinks: vec![], tiles: vec![mount.clone(), chop] };
+        assert_eq!(crate::shots::chopper_split(&part, &mount), 8);
     }
 
     #[test]
