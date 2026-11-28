@@ -17,12 +17,15 @@ use std::collections::HashMap;
 pub const SYN_NAMES: [&str; SYN_COUNT] = ["raw", "fire", "ice", "lightning", "vortex", "poison", "explosion", "kinetic", "pierce", "vampiric", "nuclear"];
 pub const SYN_KINETIC: u8 = 7;
 
+/// How much harder an Overclock pushes than an Amplifier of the same rarity and level.
+pub const OVERCLOCK_PUSH: f64 = 1.5;
+
 /// G's `HexTile.TileCategory`: 0 conduit, 1 processor, 2 storage, 3 router, 4 converter, 5 output, 6 special.
 pub fn category_of(tile_type: &str) -> u8 {
     match tile_type {
         "Directional Conduit" | "Reflector" | "Structural Strut" => 0,
-        "Amplifier" | "Elemental Infuser" | "Catalyst" | "Resonator" | "Filter" | "Prime Circuit" | "Accumulator" | "Magnet" => 1,
-        "Shield Generator" | "Anchor" | "Buffer Cell" | "Heal Beacon" | "Heartwood Beacon" | "Drone Bay" | "Cloak Generator" | "Jammer Module" | "Smoke Grenade" => 2,
+        "Amplifier" | "Elemental Infuser" | "Catalyst" | "Resonator" | "Filter" | "Prime Circuit" | "Accumulator" | "Magnet" | "Overclock" => 1,
+        "Shield Generator" | "Anchor" | "Buffer Cell" | "Heal Beacon" | "Heartwood Beacon" | "Drone Bay" | "Cloak Generator" | "Jammer Module" | "Smoke Grenade" | "Ram Plate" | "Capacitor" | "Decoy Projector" | "Point-Defence Turret" | "Tractor Beam" | "Spotter Uplink" => 2,
         "Splitter" | "Energy Intake" | "Accessory Return" | "Torso Return" | "Component Link" => 3,
         "Core Reactor" | "Microcore" => 4,
         "Weapon Mount" | "Missile Rack" | "Lance Mount" | "Orbiting Array" | "Chopper" => 5,
@@ -210,6 +213,11 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.kind = 3;
             d.rotation = t.rotation as i64;
         }
+        // Overclock (2026-11-28): a hot amplifier, half again an Amplifier's push; it runs the bot's heat up faster (`gadgets`)
+        "Overclock" => {
+            d.kind = 1;
+            d.amp_mult = flow_tuning().amplifier_base * mult * OVERCLOCK_PUSH;
+        }
         "Passive Tap" => {
             d.kind = 23;
             d.rotation = t.rotation.clamp(1, 5) as i64;
@@ -254,7 +262,7 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.kind = 10;
             d.faces = faces;
         }
-        "Heal Beacon" | "Heartwood Beacon" | "Stun Guard" | "Shock Guard" | "Freeze Guard" | "Status Resist" | "Remediation Matrix" | "Jammer Module" | "Cloak Generator" | "Smoke Grenade" => {
+        "Heal Beacon" | "Heartwood Beacon" | "Stun Guard" | "Shock Guard" | "Freeze Guard" | "Status Resist" | "Remediation Matrix" | "Jammer Module" | "Cloak Generator" | "Smoke Grenade" | "Ram Plate" | "Capacitor" | "Decoy Projector" | "Point-Defence Turret" | "Tractor Beam" | "Spotter Uplink" => {
             d.kind = 11;
             d.store_coef = 1.0 + t.rarity as f64 * 0.5;
         }
