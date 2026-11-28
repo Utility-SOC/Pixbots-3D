@@ -1199,7 +1199,12 @@ impl World {
                         c.hp *= hp_mult;
                     }
                 }
-                let j = self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), self.faster(t.mobility), Some(t.ai), (k + 1) as u16);
+                // an evolved squad fights at its genome's range
+                let mut ai = t.ai;
+                if sq.range != 1.0 {
+                    ai.preferred_range *= sq.range;
+                }
+                let j = self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), self.faster(t.mobility), Some(ai), (k + 1) as u16);
                 self.set_mounts(j, t.mounts.clone());
                 self.ecloak[j] = EnemyCloak { has: t.cloak, ..Default::default() };
                 self.esys[j] = Self::enemy_sys(t, hp);
@@ -8019,7 +8024,7 @@ mod tests {
     }
 
     fn squad(count: u8, tactic: Tactic, bearing: f32) -> pixbots_director::SquadPlan {
-        pixbots_director::SquadPlan { template: 0, count, tactic, bearing, spread: 14.0, per_bot: Vec::new() }
+        pixbots_director::SquadPlan { template: 0, count, tactic, bearing, spread: 14.0, per_bot: Vec::new(), ..Default::default() }
     }
 
     #[test]

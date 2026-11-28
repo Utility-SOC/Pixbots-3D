@@ -742,3 +742,9 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 
 - **P4.7 the garage background, partly (2026-11-28):** the flat screen's veil is 50%, the hexes about 40%, and the camera frames the bot
   large behind the grid, turning slowly (`View::Garage { flat }`). Not done: the flattened 3D plates as a middle layer. Checked on screen.
+- **P4.1 cruel evolution, first part (2026-11-28):** `pixbots_director::genes`: a pool of 10 squad genomes (approach bearing relative to
+  the player's facing, a range factor, a spread factor), scored after each wave by their squad's par-normalised damage per second alive,
+  bred every wave (the worst proven one replaced by a blended, mutated child of two tournament-picked parents; bearings blend the short way
+  round). Saved in learned.json, shown on the pressure tab. `--evolve`, a game system (in the flags list and both shortcuts); the benches
+  and the KPI bench keep it off, so the hashes stand. Not done: genes for role mix, burst timing and target priority; evolved bosses (P4.2).
+

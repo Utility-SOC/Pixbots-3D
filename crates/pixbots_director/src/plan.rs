@@ -53,6 +53,16 @@ pub struct SquadPlan {
     pub spread: f32,
     /// The template of each bot of the squad when they differ (graded variants of one design: the app lists them here); empty means every bot is `template`.
     pub per_bot: Vec<u16>,
+    /// A factor on its bots' preferred range (1: their own); the evolved genome's.
+    pub range: f32,
+    /// The gene pool genome it carries (`genes.rs`), when the director evolves.
+    pub genome: Option<u8>,
+}
+
+impl Default for SquadPlan {
+    fn default() -> Self {
+        Self { template: 0, count: 1, tactic: Tactic::Swarm, bearing: 0.0, spread: 10.0, per_bot: Vec::new(), range: 1.0, genome: None }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
