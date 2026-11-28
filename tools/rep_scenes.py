@@ -12,7 +12,9 @@ def build(maker, m, scene):
               "rep": {"scale": 5, "figure": f"rep:{maker}" + (":cold" if cold else ""), "placeholder_color": "#101018"}}
     steps = [{"cmd": "shot", "name": "window"}, {"cmd": "wait", "duration": 2.0}, {"cmd": "shot", "name": "two"},
              {"cmd": "enter", "actor": "frank", "from": [-0.08, 0.62], "to": [0.3, 0.62], "duration": 1.0},
-             {"cmd": "enter", "actor": "rep", "from": [1.1, 0.5], "to": [0.68, 0.5], "duration": st["enter"]}]
+             # the rep is a visitor: across the counter on the customers' side, facing Frank (at y 0.5 it stood on Frank's side, right in
+             # front of him, and hid him from the camera: 2026-11-28)
+             {"cmd": "enter", "actor": "rep", "from": [2.0, 0.8], "to": [0.62, 0.8], "duration": st["enter"]}]
     def say(l):
         n = max(2.5, min(5.5, len(l["text"]) * 0.062 * st["pace"]))
         return {"cmd": "say", "actor": l["who"], "name": "Rep" if l["who"] == "rep" else "Frank", "text": l["text"], "auto": round(n, 1)}
@@ -20,7 +22,7 @@ def build(maker, m, scene):
         steps.append(say(l))
         if l.get("shake") and st["shake"] > 0:
             steps.append({"cmd": "shake", "actor": "rep", "duration": 0.15, "strength": st["shake"]})
-    steps.append({"cmd": "exit", "actor": "rep", "to": [1.1, 0.5], "duration": st["enter"]})
+    steps.append({"cmd": "exit", "actor": "rep", "to": [2.0, 0.8], "duration": st["enter"]})
     steps.append(say(lines[-1]))
     steps.append({"cmd": "exit", "actor": "frank", "to": [-0.1, 0.62], "duration": 0.9})
     note = {"friendly": "Friendly: his bay is healthy, so the visit is warm on top and the squeeze shows only in what he lets slip.",

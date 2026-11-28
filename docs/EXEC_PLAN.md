@@ -708,4 +708,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 - **Three small ones (2026-11-28):** bought shop parts sell back for half their cost (not while worn); enemies carry Smoke Grenades by
   role (`smoke_from_wave`: assassin 10, scout 12, jammer 18) and pop one when hurt below half, every 15 s at most; the stealthy bomber
   wears the cloak's heat-haze shroud.
+- **Frank's side of the stage (2026-11-28):** the 24 rep scenes stood the rep on Frank's side, in front of him, hiding him; reps now visit
+  from the customers' side (rep scenes and story scenes, e.g. wave 125's three sponsors). Anyone else on Frank's side past his spot
+  (the radio, Tom, the trainer) steps back and to his left. Open: Tom has no story figure of his own (a plain stand-in shows), and the
+  bells-hover-over-wearers lore needs the user's picture of the wearer before the shared figure body changes.
 
