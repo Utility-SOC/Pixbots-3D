@@ -65,6 +65,22 @@ const STRAFE_MAX: f32 = 0.5;
 pub const MECH_RADIUS: f32 = 5.0;
 /// Reactive Plating answers a hit from within this many metres (at full bot scale, plus the attacker's own radius).
 pub const REACTIVE_RANGE: f32 = 30.0;
+/// Cover (docs/AI_DISCUSSION.md): a bot holding at most this range rushes in and never covers; at least this range it holds cover. It looks
+/// for cover within `COVER_REACH` metres every `COVER_EVERY` ticks; behind it, it hides `COVER_HIDE` ticks and peeks out `COVER_PEEK`.
+pub const AGGRESSIVE_RANGE: f32 = 40.0;
+pub const DEFENSIVE_RANGE: f32 = 150.0;
+pub const COVER_REACH: f32 = 90.0;
+pub const COVER_EVERY: u32 = 60;
+pub const COVER_HIDE: u32 = 110;
+pub const COVER_PEEK: u32 = 80;
+
+/// How a bot fights (`World::stance_of`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stance {
+    Aggressive,
+    Cautious,
+    Defensive,
+}
 /// Seconds between an enemy's smoke clouds.
 pub const ENEMY_SMOKE_EVERY: f32 = 15.0;
 /// A disarmed bot's shove: reach beyond touching (m at full bot scale), damage, seconds between shoves, and how far it knocks the target.
@@ -740,6 +756,10 @@ pub struct World {
     blast_full: bool,
     /// Seconds until a disarmed bot can shove again.
     melee_cd: f32,
+    /// Each bot's cover (`cover_command`): the spot it holds behind a piece, and the tick it next looks for one.
+    cover: Vec<(Option<[f32; 2]>, u32)>,
+    /// Cover and peek is a game system (`--cover`, on in the game, off in the benches so their records hold).
+    cover_enabled: bool,
     /// How fast the cloak refills (1 the standard) and how close a foe must come to see through it (metres): set from the power reaching it.
     cloak_recharge: f32,
     cloak_detect: f32,
@@ -853,7 +873,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1881,6 +1901,11 @@ impl World {
         1.0 - self.phase_drain
     }
 
+    /// Enemies take cover and peek (`cover_command`).
+    pub fn set_cover_enabled(&mut self, on: bool) {
+        self.cover_enabled = on;
+    }
+
     /// The player's new tiles (`pixbots_build::gadgets`).
     pub fn set_gadgets(&mut self, g: crate::weapons::Gadgets) {
         self.gadgets = g;
@@ -2645,6 +2670,87 @@ impl World {
         }
     }
 
+    /// A bot's stance (docs/AI_DISCUSSION.md, the user: every role with three tactics, aggressive, cautious and defensive; enemies use cover and
+    /// peek): a close-range fighter rushes in and never looks for cover; a long-range one holds cover; the rest are cautious, and turn
+    /// defensive once hurt below half.
+    pub fn stance_of(p: &AiParams, integrity: f32) -> Stance {
+        if p.preferred_range <= AGGRESSIVE_RANGE {
+            Stance::Aggressive
+        } else if p.preferred_range >= DEFENSIVE_RANGE || integrity < 0.5 {
+            Stance::Defensive
+        } else {
+            Stance::Cautious
+        }
+    }
+
+    /// The nearest spot behind a piece that hides bot `i` from bot `t`: a solid piece (not water) at least chest-high, within `COVER_REACH`,
+    /// with the spot on its far side from `t` and the line from there to `t` blocked. None on an open table.
+    pub fn find_cover(&self, i: usize, t: usize) -> Option<[f32; 2]> {
+        let (m, e) = (self.mechs[i], self.mechs[t]);
+        let chest = 10.0 * m.s();
+        let mut best: Option<(f32, [f32; 2])> = None;
+        for b in self.solid.iter().filter(|b| !self.water.contains(b) && b.center[1] + b.half[1] >= chest) {
+            let (dx, dz) = (b.center[0] - e.pos[0], b.center[2] - e.pos[2]);
+            let l = dx.hypot(dz).max(1e-3);
+            let off = b.half[0].max(b.half[2]) + m.radius() * 1.3 + 1.0;
+            let spot = [b.center[0] + dx / l * off, b.center[2] + dz / l * off];
+            let d = (spot[0] - m.pos[0]).hypot(spot[1] - m.pos[2]);
+            if d > COVER_REACH || !self.layout.contains(spot[0], spot[1]) {
+                continue;
+            }
+            let from = [spot[0], m.pos[1] + chest, spot[1]];
+            let to = [e.pos[0], e.pos[1] + 8.0 * e.s(), e.pos[2]];
+            if env_hit(from, to, std::slice::from_ref(b)).is_none() {
+                continue;
+            }
+            if best.map_or(true, |(bd, _)| d < bd) {
+                best = Some((d, spot));
+            }
+        }
+        best.map(|b| b.1)
+    }
+
+    /// A cautious or defensive bot in a fight with a piece to hide behind: it goes there, then hides (aiming, not firing) and peeks out to the
+    /// side to fire, in turn. It looks for cover about once a second (staggered), never while rushing in. None: fight in the open.
+    fn cover_command(&mut self, i: usize, t: usize, p: &AiParams, noise: (f32, f32)) -> Option<PlayerCommand> {
+        let stance = Self::stance_of(p, self.mechs[i].integrity);
+        if !self.cover_enabled || stance == Stance::Aggressive || (!self.terrain_active && self.solid.len() < 2) {
+            return None;
+        }
+        if self.cover.len() <= i {
+            self.cover.resize(i + 1, (None, 0));
+        }
+        if self.tick >= self.cover[i].1 {
+            self.cover[i] = (self.find_cover(i, t), self.tick + COVER_EVERY + (i as u32 * 7) % 30);
+        }
+        let spot = self.cover[i].0?;
+        let m = self.mechs[i];
+        let (dx, dz) = (spot[0] - m.pos[0], spot[1] - m.pos[2]);
+        let d = dx.hypot(dz);
+        let view = self.ai_view();
+        if d > m.radius() * 1.5 {
+            // on the way to cover: walk there, still aiming and firing when the shot lines up
+            return Some(crate::ai::command_vs_floor(&view, i, t, p, self.tick, noise, self.ai_seq[i], Some([dx / d, dz / d]), self.retreat_floor));
+        }
+        let (hide, peek) = if stance == Stance::Defensive { (COVER_HIDE * 3 / 2, COVER_PEEK) } else { (COVER_HIDE, COVER_PEEK) };
+        let phase = (self.tick + i as u32 * 37) % (hide + peek);
+        if phase < hide {
+            // hiding: still, aiming at where the target is, not firing
+            let mut cmd = crate::ai::command_vs_floor(&view, i, t, p, self.tick, noise, self.ai_seq[i], None, self.retreat_floor);
+            cmd.throttle = 0;
+            cmd.strafe = 0;
+            cmd.buttons &= !(BTN_FIRE_1 | BTN_FIRE_2);
+            return Some(cmd);
+        }
+        // peeking: a step out to the side (alternating), firing
+        let e = view[t];
+        let (ex, ez) = (e.pos[0] - m.pos[0], e.pos[2] - m.pos[2]);
+        let el = ex.hypot(ez).max(1e-3);
+        let side = if (self.tick / (hide + peek) + i as u32) % 2 == 0 { 1.0 } else { -1.0 };
+        let out = [-ez / el * side, ex / el * side];
+        Some(crate::ai::command_vs_floor(&view, i, t, p, self.tick, noise, self.ai_seq[i], Some(out), self.retreat_floor))
+    }
+
     /// One tick of a smart enemy's controller: fight what it sees, else walk to where it is heading.
     fn smart_command(&mut self, i: usize, p: &AiParams) -> PlayerCommand {
         let mind = self.minds[i];
@@ -2652,6 +2758,9 @@ impl World {
         let noise = (self.ai_noise[i].0 * k, self.ai_noise[i].1 * k);
         if let (crate::brain::Mode::Fight, Some(t)) = (mind.mode, mind.target) {
             if !self.mechs[t].dead {
+                if let Some(cmd) = self.cover_command(i, t, p, noise) {
+                    return cmd;
+                }
                 let (m, tm) = (self.mechs[i], self.mechs[t]);
                 let blocked = (self.terrain_active || self.solid.len() >= 2) && self.walk_blocked([m.pos[0], m.pos[2]], [tm.pos[0], tm.pos[2]]);
                 let nav = if blocked { self.goal_dir(i, [tm.pos[0], tm.pos[2]]) } else { None };
@@ -7499,6 +7608,28 @@ mod tests {
         assert_eq!(w.clouds().len(), 1, "it popped smoke");
         w.step_enemy_smoke();
         assert_eq!(w.clouds().len(), 1, "not again until its grenade refills");
+    }
+
+    #[test]
+    fn bots_pick_a_stance_by_range_and_find_cover_behind_a_piece() {
+        let p = |r: f32| AiParams { preferred_range: r, ..AiParams::default() };
+        assert_eq!(World::stance_of(&p(25.0), 1.0), Stance::Aggressive, "a brawler rushes in");
+        assert_eq!(World::stance_of(&p(120.0), 1.0), Stance::Cautious);
+        assert_eq!(World::stance_of(&p(120.0), 0.4), Stance::Defensive, "hurt, it hides");
+        assert_eq!(World::stance_of(&p(230.0), 1.0), Stance::Defensive, "a sniper holds cover");
+        let (mut w, e) = duel_world();
+        w.set_terrain(Vec::new());
+        assert!(w.find_cover(e, 0).is_none(), "an open table has no cover");
+        // a pillar between the enemy and the player: the spot is on the enemy's side of it, and hidden from the player
+        let (me, en) = (w.mechs()[0].pos, w.mechs()[e].pos);
+        let mid = [(me[0] + en[0]) * 0.5 + (en[0] - me[0]) * 0.3, 15.0, (me[2] + en[2]) * 0.5 + (en[2] - me[2]) * 0.3];
+        w.solid.push(Pillar { center: mid, half: [6.0, 15.0, 6.0] });
+        let spot = w.find_cover(e, 0).expect("cover behind the pillar");
+        let from = [spot[0], 10.0, spot[1]];
+        let to = [me[0], 8.0, me[2]];
+        assert!(env_hit(from, to, &w.solid).is_some(), "the player cannot see the spot");
+        let (ds, dp) = ((spot[0] - me[0]).hypot(spot[1] - me[2]), (mid[0] - me[0]).hypot(mid[2] - me[2]));
+        assert!(ds > dp, "it is on the far side of the pillar from the player");
     }
 
     #[test]
