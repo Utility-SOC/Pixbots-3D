@@ -35,7 +35,7 @@
   },
   {
    "cmd": "shot",
-   "name": "two"
+   "name": "wide"
   },
   {
    "cmd": "enter",
@@ -54,12 +54,12 @@
    "cmd": "enter",
    "actor": "rep_aegis",
    "from": [
-    1.1,
-    0.62
+    3.0,
+    0.8
    ],
    "to": [
-    0.5,
-    0.62
+    0.58,
+    0.8
    ],
    "duration": 1.0
   },
@@ -67,12 +67,12 @@
    "cmd": "enter",
    "actor": "rep_velocity",
    "from": [
-    1.1,
-    0.62
+    3.0,
+    0.8
    ],
    "to": [
-    0.7,
-    0.62
+    0.82,
+    0.8
    ],
    "duration": 1.0
   },
@@ -80,12 +80,12 @@
    "cmd": "enter",
    "actor": "rep_heartwood",
    "from": [
-    1.1,
-    0.62
+    3.0,
+    0.8
    ],
    "to": [
-    0.9,
-    0.62
+    1.06,
+    0.8
    ],
    "duration": 1.0
   },
@@ -142,8 +142,8 @@
    "cmd": "exit",
    "actor": "rep_aegis",
    "to": [
-    1.1,
-    0.62
+    3.0,
+    0.8
    ],
    "duration": 0.9
   },
@@ -151,8 +151,8 @@
    "cmd": "exit",
    "actor": "rep_velocity",
    "to": [
-    1.1,
-    0.62
+    3.0,
+    0.8
    ],
    "duration": 0.9
   },
@@ -160,8 +160,8 @@
    "cmd": "exit",
    "actor": "rep_heartwood",
    "to": [
-    1.1,
-    0.62
+    3.0,
+    0.8
    ],
    "duration": 0.9
   }
