@@ -141,7 +141,8 @@ pub const ARM_FACES: usize = 3;
 pub const LANCE_DAMAGE: f64 = 6.0;
 pub const LANCE_COOLDOWN: f64 = 10.0;
 pub const ORB_DAMAGE: f64 = 0.8;
-pub const ORB_COOLDOWN: f64 = 6.0;
+/// The dome grows faster than the same energy would fire as shots: an orb every this share of a mount's interval.
+pub const ORB_PACE: f64 = 0.5;
 
 /// A three-hex weapon's state for the inspector: (faces fed, armed).
 pub fn arming(build: &Build, flow: &BuildFlow, slot: BodySlot, coord: (i32, i32)) -> Option<(usize, bool)> {
@@ -297,7 +298,7 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     let bonus = if rack { 1.0 } else { shot_tuning().banked_bonus };
     let (damage, interval) = match special {
         pixbots_sim::weapons::SPECIAL_LANCE => (soft(raw_single * LANCE_DAMAGE), LANCE_COOLDOWN),
-        pixbots_sim::weapons::SPECIAL_ORBIT => (soft(raw_single * ORB_DAMAGE), ORB_COOLDOWN),
+        pixbots_sim::weapons::SPECIAL_ORBIT => (soft(raw_single * ORB_DAMAGE), mount_interval(single) * ORB_PACE),
         _ if charge > 1 => (soft((raw_single * charge as f64 * bonus).min(shot_tuning().max_shot_damage)), mount_interval(single) * charge as f64),
         _ => (single, mount_interval(single)),
     };
