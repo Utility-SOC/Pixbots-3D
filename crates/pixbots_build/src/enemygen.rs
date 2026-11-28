@@ -35,7 +35,80 @@ pub fn enemy_for_wave(base: &Build, wave: u32) -> Build {
     if band == 0 {
         return base.clone();
     }
-    rebuild(base, None, &stock_for_band(band), None).build
+    let routed = rebuild(base, None, &stock_for_band(band), None).build;
+    // from the second band on, Splitters come in: more of them and finer as the waves climb (2026-11-28, the user: "higher level enemies
+    // should have more/higher level splitters because those are critical to making really mean builds")
+    let (n, rarity) = splitters_for_band(band);
+    if n == 0 {
+        return routed;
+    }
+    with_splitters(&routed, n, rarity)
+}
+
+/// How many Splitters an enemy may fit in a band, and their rarity (the same ladder as the Splitters that drop: uncommon from wave 20, rare
+/// from 50, legendary from 100, mythic from 150).
+pub fn splitters_for_band(band: u32) -> (usize, u8) {
+    if band < 2 {
+        return (0, 0);
+    }
+    let wave = FIRST_WAVE + (band - 1) * BAND;
+    let rarity = match wave {
+        0..=19 => 0,
+        20..=49 => 1,
+        50..=99 => 2,
+        100..=149 => 3,
+        _ => 4,
+    };
+    (((band / 2) as usize).min(6), rarity)
+}
+
+/// The damage a build's weapons deal per second (every mount at full strength): what the Splitter search maximises.
+pub fn weapon_dps(build: &Build) -> f64 {
+    let f = crate::flow::simulate_build(build);
+    crate::shots::previews(build, &f).iter().map(|p| p.damage as f64 * p.rate as f64).sum()
+}
+
+/// Turn up to `n` of the build's Reflectors into Splitters of `rarity`, one at a time, each with the pair of output faces that most raises
+/// the weapons' damage per second as the real simulator scores it (two half-size shots out-damage one big one: heavier shots fire slower
+/// and damage is softened); a swap that does not help is not made, so the result is never weaker. Deterministic.
+pub fn with_splitters(build: &Build, n: usize, rarity: u8) -> Build {
+    let mut best = build.clone();
+    let mut score = weapon_dps(&best);
+    for _ in 0..n {
+        let mut pick: Option<(f64, Build)> = None;
+        // only a Reflector the energy really runs through can split it
+        let flow = crate::flow::simulate_build(&best);
+        for (pi, part) in best.parts.iter().enumerate() {
+            let fed = |q: i32, r: i32| flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (q, r))).is_some_and(|c| c.energy > 0.0);
+            for (ti, t) in part.tiles.iter().enumerate() {
+                if t.tile_type != "Reflector" || t.is_fixed || !fed(t.coord.q, t.coord.r) {
+                    continue;
+                }
+                for a in 0..6u8 {
+                    for b in (a + 1)..6u8 {
+                        let mut cand = best.clone();
+                        let tile = &mut cand.parts[pi].tiles[ti];
+                        let coord = tile.coord;
+                        *tile = crate::model::Tile::fresh("Splitter", rarity);
+                        tile.coord = coord;
+                        tile.faces = vec![a, b];
+                        let s = weapon_dps(&cand);
+                        if s > score * 1.03 && pick.as_ref().map_or(true, |(ps, _)| s > *ps) {
+                            pick = Some((s, cand));
+                        }
+                    }
+                }
+            }
+        }
+        match pick {
+            Some((s, b)) => {
+                score = s;
+                best = b;
+            }
+            None => break,
+        }
+    }
+    best
 }
 
 
@@ -103,6 +176,22 @@ pub fn graded(base: &Build, slots: &[BodySlot], grade: u8) -> Build {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn later_enemies_carry_more_and_finer_splitters_and_never_get_weaker_for_them() {
+        assert_eq!(splitters_for_band(1), (0, 0));
+        assert!(splitters_for_band(4).0 > splitters_for_band(2).0);
+        assert!(splitters_for_band(30).1 > splitters_for_band(2).1);
+        let mut any = 0;
+        for name in crate::enemydesign::role_names() {
+            let Some(base) = crate::enemydesign::design_for(name, 1) else { continue };
+            let routed = rebuild(&base, None, &stock_for_band(8), None).build;
+            let split = with_splitters(&routed, 4, 2);
+            assert!(weapon_dps(&split) >= weapon_dps(&routed) - 1e-6, "{name}: never weaker");
+            any += split.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| t.tile_type == "Splitter").count();
+        }
+        assert!(any > 0, "some designs find a use for Splitters");
+    }
     use crate::{flow, shots, Chassis};
 
     fn roster() -> Vec<(String, Build)> {
