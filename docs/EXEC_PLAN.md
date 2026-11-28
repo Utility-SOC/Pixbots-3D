@@ -722,4 +722,7 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   is renamed "arch-enemy" everywhere (no stepping on anyone's intellectual property). Nukes stay busted (a nuclear shell still hits every
   cube in reach in full) and rare: only a Legendary or Mythic tile can make energy nuclear (`flow::nuclear_allowed`; a lower tile set to
   it makes kinetic, and the element picker skips it). Roadmap: with LAN, bigger maps and capture the flag.
+- **G's Mythic extras (2026-11-28):** the Lance's residue (its line burns for 6 s, 60% of the beam in all, drawn as a faint seam); a Mythic
+  Chopper splits the mount beside it into 2, 4, 8 or 16 shots (N; the same total); a Mythic Actuator rams with or without a Ram Plate
+  in G's styles (N: velocity faster and softer, ember slower and burning, balanced a big knock back). Tests.
 

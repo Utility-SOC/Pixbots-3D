@@ -40,7 +40,14 @@ pub fn agility(build: &Build, flow: &BuildFlow) -> (f32, f32, f32) {
     let (ae, an, _) = fed(build, flow, "Actuator");
     let kt = if tn > 0 { k(te) } else { 0.0 };
     let ka = if an > 0 { k(ae) } else { 0.0 };
-    (1.0 + THRUSTER_ACCEL * kt, 1.0 + THRUSTER_TURN * kt, 1.0 + ACTUATOR_SPEED * ka)
+    // a Mythic Actuator's style: VELOCITY runs faster, EMBER slower
+    let school = build.parts.iter().flat_map(|p| p.tiles.iter()).find(|t| t.tile_type == "Actuator" && t.rarity >= 4).map(|t| t.mode % 3);
+    let style = match school {
+        Some(0) => 1.15,
+        Some(1) => 0.9,
+        _ => 1.0,
+    };
+    (1.0 + THRUSTER_ACCEL * kt, 1.0 + THRUSTER_TURN * kt, (1.0 + ACTUATOR_SPEED * ka) * style)
 }
 
 /// How much of an enemy vortex's pull the bot ignores (half of that comes off its wringing too); 0 with no Anchor.

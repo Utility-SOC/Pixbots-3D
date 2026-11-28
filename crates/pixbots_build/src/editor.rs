@@ -343,14 +343,16 @@ impl Editor {
         })
     }
 
-    /// Set a Missile Rack's warhead mode: 0 seeking, 1 area.
+    /// Set a tile's mode: a Missile Rack's warhead (0 seeking, 1 area); a Mythic Chopper's split (0..3: 2, 4, 8 or 16 shots, G's quanta); a
+    /// Mythic Actuator's ramming style (0 velocity, 1 ember, 2 balanced, G's schools). Wraps round.
     pub fn set_mode(&mut self, slot: BodySlot, hex: HexCoord, mode: u8) -> Result<u8, EditError> {
         self.edit(&[slot], |b| {
             let t = tile_mut(b, slot, hex)?;
-            if t.tile_type != "Missile Rack" {
+            let n = mode_count(t);
+            if n == 0 {
                 return Err(EditError::NoPattern);
             }
-            t.mode = mode.min(1);
+            t.mode = mode % n;
             Ok(t.mode)
         })
     }
@@ -533,6 +535,16 @@ impl Editor {
     /// The energy flow of the build as it stands.
     pub fn flow(&self) -> BuildFlow {
         flow::simulate_build(&self.build)
+    }
+}
+
+/// How many modes a tile has (0: none).
+pub fn mode_count(t: &Tile) -> u8 {
+    match t.tile_type.as_str() {
+        "Missile Rack" => 2,
+        "Chopper" if t.rarity >= 4 => 4,
+        "Actuator" if t.rarity >= 4 => 3,
+        _ => 0,
     }
 }
 
