@@ -1659,6 +1659,15 @@ impl World {
                     }
                 }
             }
+            8 => {
+                // the Lance's real beam at the nearest enemy, every 1.5 s
+                if e != 0 && self.tick % 90 == 10 {
+                    let from = [p.pos[0], p.pos[1] + 11.0 * p.s(), p.pos[2]];
+                    let to = self.mechs[e].pos;
+                    let d = [to[0] - from[0], to[1] + 8.0 * self.mechs[e].s() - from[1], to[2] - from[2]];
+                    self.fire_lance(0, from, d, 400.0, 8);
+                }
+            }
             7 => {
                 // a half-dead tank and a burning gunship ahead, holding still
                 if self.vehicles.is_empty() {
