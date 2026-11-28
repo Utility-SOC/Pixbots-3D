@@ -61,6 +61,7 @@ pub fn template(name: &str, design: &Build, rarity_bonus: u8, packets: bool, wav
     let b = if packets { enemy_for_wave(&b, wave) } else { b };
     let (b, mut t) = finish(name, b, packets);
     t.cloak = cloaks(name, wave);
+    t.smoke = smokes(name, wave);
     (b, t)
 }
 
@@ -94,6 +95,11 @@ pub fn boss_template(wave: u32, seed: u32, packets: bool) -> Option<(Build, Enem
 }
 
 /// Assassins carry a Cloak Generator from wave 8 (the user, 2026-11-25: enemies need true stealth): they close in unseen and show themselves to strike.
+/// Some roles carry a Smoke Grenade from a wave on (`smoke_from_wave` in `config/tables/enemy_roles.json`).
+pub fn smokes(role: &str, wave: u32) -> bool {
+    pixbots_build::tables::role(role).is_some_and(|r| r.smoke_from_wave > 0 && wave >= r.smoke_from_wave)
+}
+
 pub fn cloaks(role: &str, wave: u32) -> bool {
     pixbots_build::tables::role(role).is_some_and(|r| r.cloak_from_wave > 0 && wave >= r.cloak_from_wave)
 }
@@ -123,6 +129,7 @@ pub fn finish(name: &str, b: Build, packets: bool) -> (Build, EnemyTemplate) {
         shield: role_systems(name).0,
         heal: role_systems(name).1,
         jam: role_systems(name).2,
+        smoke: false,
     };
     (b, t)
 }
@@ -190,6 +197,7 @@ impl Roster {
         let routed = self.routed.get(base)?;
         let (b, mut t) = finish(self.roles[base], graded(routed, slots, grade), self.packets);
         t.cloak = cloaks(self.roles[base], self.wave);
+        t.smoke = smokes(self.roles[base], self.wave);
         Some((b, t))
     }
 

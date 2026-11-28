@@ -705,4 +705,7 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   packet gun shot off, fire shoves the enemy in front (150 damage on the struck cubes, a knock back, every 0.7 s). Tests.
 - **Gamepad (2026-11-28):** gilrs; the first pad drives the keyboard's actions (layout in `gamepad.rs` and the README); CI installs
   libudev-dev for it. Not tried with a real pad yet. To do: rebinding pad buttons, the garage and menus by pad.
+- **Three small ones (2026-11-28):** bought shop parts sell back for half their cost (not while worn); enemies carry Smoke Grenades by
+  role (`smoke_from_wave`: assassin 10, scout 12, jammer 18) and pop one when hurt below half, every 15 s at most; the stealthy bomber
+  wears the cloak's heat-haze shroud.
 

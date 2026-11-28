@@ -2407,7 +2407,27 @@ impl App {
                     (Some(lib), Some(s)) => lib.iter().filter(|c| c.part.slot == s.tab).nth(i).cloned(),
                     _ => None,
                 };
-                if let (Some(choice), Some(found)) = (choice.as_ref(), choice.as_ref().and_then(|c| c.found.clone())) {
+                // a bought shop part: back to the shop for half its price (not while any of its parts is worn)
+                if let (Some(choice), Some(buy)) = (choice.as_ref(), choice.as_ref().and_then(|c| c.shop.clone())) {
+                    let worn_any = self.session.as_ref().is_some_and(|s| buy.parts.iter().any(|p| s.editor.build.part(p.slot).is_some_and(|w| same_part(w, p))));
+                    if !(buy.owned || self.owned_shop.contains(buy.id)) {
+                    } else if worn_any {
+                        if let Some(s) = self.session.as_mut() {
+                            s.message = Some(("you are wearing that part: fit another one first, then sell it back".to_string(), 0.0));
+                        }
+                    } else {
+                        self.owned_shop.remove(buy.id);
+                        save_owned(&self.owned_shop);
+                        let price = buy.cost / 2;
+                        self.paint.money = self.paint.money.saturating_add(price);
+                        save_paint(&self.paint);
+                        if let Some(s) = self.session.as_mut() {
+                            s.message = Some((format!("sold {} back for {price} money ({} in the wallet)", choice.part.name, self.paint.money), 0.0));
+                        }
+                        self.flat_parts = Some(Self::read_library(self.world.haul(), &self.owned_shop));
+                        self.flat_layout = None;
+                    }
+                } else if let (Some(choice), Some(found)) = (choice.as_ref(), choice.as_ref().and_then(|c| c.found.clone())) {
                     let worn = self.session.as_ref().and_then(|s| s.editor.build.part(choice.part.slot).cloned());
                     if worn.as_ref().is_some_and(|w| same_part(w, &choice.part)) {
                         if let Some(s) = self.session.as_mut() {
@@ -3861,7 +3881,19 @@ impl App {
                 let title = format!("PARTS FOR {}   WALLET {} MONEY", flat::slot_label(s.tab), self.paint.money);
                 let rows: Vec<String> = fits.iter().take(11).map(|c| c.label.clone()).collect();
                 let worn = s.editor.build.part(s.tab).cloned();
-                parts_sell = fits.iter().take(11).map(|c| c.found.as_ref().map(|d| if worn.as_ref().is_some_and(|w| same_part(w, &c.part)) { "WEARING IT".to_string() } else { format!("SELL {}", d.sell_value()) })).collect();
+                // found parts sell by rarity; a bought shop part sells back for half what it cost (2026-11-28); never the one worn
+                parts_sell = fits
+                    .iter()
+                    .take(11)
+                    .map(|c| {
+                        let wearing = worn.as_ref().is_some_and(|w| same_part(w, &c.part));
+                        match (&c.found, &c.shop) {
+                            (Some(d), _) => Some(if wearing { "WEARING IT".to_string() } else { format!("SELL {}", d.sell_value()) }),
+                            (None, Some(b)) if b.owned || self.owned_shop.contains(b.id) => Some(if wearing { "WEARING IT".to_string() } else { format!("SELL BACK {}", b.cost / 2) }),
+                            _ => None,
+                        }
+                    })
+                    .collect();
                 let note = if fits.len() > 11 { format!("{} MORE NOT SHOWN", fits.len() - 11) } else if fits.is_empty() { "NO SAVED OR STOCK PART FITS THIS SLOT YET: SAVE A BUILD (S) TO ADD ITS PARTS".to_string() } else { "THE OLD PART'S LOOSE TILES GO BACK TO THE HAUL".to_string() };
                 (title, rows, note)
             });
