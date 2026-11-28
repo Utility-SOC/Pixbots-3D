@@ -1781,6 +1781,25 @@ impl Renderer {
             self.draw_ticker(gl, snap, eye, snap.tick as f32 / pixbots_sim::TICK_HZ as f32);
             self.draw_cat(gl, snap);
 
+            // a miniature's base under every bot (2026-11-28, from the road map: "a base under every mini"): a dark round slab glued to its feet,
+            // with a rim in its side's colour (blue yours, red theirs, grey a wreck); a ghost (cloaked, hidden or a decoy) has none
+            for b in bots.iter().filter(|b| !(garage && b.is_player) && b.ghost < 0.5 && (b.pos[0] - eye.x).powi(2) + (b.pos[2] - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE) {
+                let (r, h) = (9.5 * b.scale, 1.0 * b.scale);
+                let rim = if b.dead { [0.32, 0.32, 0.34] } else if b.is_player { [0.20, 0.42, 0.86] } else { [0.74, 0.16, 0.12] };
+                let y = b.pos[1] - b.drop.min(0.0);
+                let turn = Mat4::from_rotation_y(b.leg_yaw);
+                // a stepped disc of nine slices (the voxel look); the rim is the same a little wider and lower
+                const N: usize = 9;
+                for (rad, lift, hh, col) in [(r * 1.07, -h * 0.15, h * 0.6, rim), (r, h * 0.15, h, [0.13, 0.14, 0.16])] {
+                    let w = 2.0 * rad / N as f32;
+                    for k in 0..N {
+                        let x = -rad + w * (k as f32 + 0.5);
+                        let len = 2.0 * (rad * rad - x * x).max(0.0).sqrt();
+                        let at = Mat4::from_translation(Vec3::new(b.pos[0], y + lift, b.pos[2])) * turn * Mat4::from_translation(Vec3::new(x, 0.0, 0.0));
+                        self.draw_box(gl, at * Mat4::from_scale(Vec3::new(w * 1.02, hh, len)), col, 0);
+                    }
+                }
+            }
             // Scorch marks where blasts went off (kept for the wave), and a soft contact shadow under every bot, vehicle and drone, fading
             // as it rises (the report, items 4 and 6): blended discs on the table, no shadow map.
             gl.enable(glow::BLEND);
