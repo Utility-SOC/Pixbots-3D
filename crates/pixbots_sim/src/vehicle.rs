@@ -182,6 +182,26 @@ pub fn forward(yaw: f32) -> [f32; 2] {
     [yaw.sin(), -yaw.cos()]
 }
 
+/// A vehicle at the end of its hit points works this well (speed, turning, reloading).
+pub const WORN: f32 = 0.55;
+/// A hit on a weak spot does this many times its damage.
+pub const CRIT: f32 = 3.0;
+
+/// Each vehicle's weak spots (2026-11-28, the user: "smallish spots I can hit for critical damage"), in its own frame (x to starboard, y up,
+/// z astern) with their radii, matching what the models show: a tank's engine deck, a gunship's tail rotor and rotor hub, a bomber's glowing
+/// engine, a warship's bridge windows and funnel top, a carrier's island and radar mast.
+pub fn weak_spots(kind: VehicleKind) -> Vec<([f32; 3], f32)> {
+    let [hl, hb] = kind.hull();
+    let deck = -kind.stats().altitude + if kind == VehicleKind::Carrier { 9.0 } else { 5.0 };
+    match kind {
+        VehicleKind::Tank => vec![([0.0, 3.0, 10.0], 3.5)],
+        VehicleKind::Helicopter => vec![([1.0, 2.8, 18.5], 3.0), ([0.0, 4.5, 0.0], 2.5)],
+        VehicleKind::Bomber => vec![([0.0, 0.0, 13.4], 2.6)],
+        VehicleKind::Carrier => vec![([hb, deck + 10.0, hl * 0.15], hb * 0.5), ([hb, deck + 19.0, hl * 0.15], 3.0)],
+        _ => vec![([0.0, deck + 6.5, -hl * 0.29], hb * 0.7), ([0.0, deck + 10.5, hl * 0.15], hb * 0.6)],
+    }
+}
+
 /// The heading that faces along (dx, dz).
 pub fn heading(dx: f32, dz: f32) -> f32 {
     dx.atan2(-dz)
@@ -219,6 +239,44 @@ impl Vehicle {
     }
 
     /// On the table and in the fight (a waiting fighter-bomber is not).
+    /// How well it still works (2026-11-28, the user: a vehicle's performance should degrade as it is hurt): 1 whole, down to `WORN` at the end.
+    pub fn perf(&self) -> f32 {
+        let k = if self.max_hp > 0.0 { (self.hp / self.max_hp).clamp(0.0, 1.0) } else { 1.0 };
+        WORN + (1.0 - WORN) * k
+    }
+
+    /// Its stats as it is now: slower to move, turn and lay its guns the more it is hurt.
+    pub fn stats_now(&self) -> VehicleStats {
+        let mut st = self.kind.stats();
+        let k = self.perf();
+        st.speed *= k;
+        st.turn *= k;
+        st.turret *= k;
+        st
+    }
+
+    /// A point in its own frame (x to starboard, y up, z astern) in the world.
+    pub fn to_world(&self, l: [f32; 3]) -> [f32; 3] {
+        let (s, c) = self.yaw.sin_cos();
+        [self.pos[0] + l[0] * c - l[2] * s, self.pos[1] + l[1], self.pos[2] + l[0] * s + l[2] * c]
+    }
+
+    /// The spheres a shot can hit: one for a tank or an aircraft; for a ship, three along its hull, so its bow and stern are not ghosts.
+    pub fn hit_spheres(&self) -> Vec<([f32; 3], f32)> {
+        let r = self.kind.stats().radius;
+        if !self.kind.naval() {
+            return vec![(self.pos, r)];
+        }
+        let [hl, hb] = self.kind.hull();
+        let rr = (hb * 1.9).max(hl * 0.42);
+        [-0.62f32, 0.0, 0.62].iter().map(|z| (self.to_world([0.0, 0.0, z * hl]), rr)).collect()
+    }
+
+    /// Its weak spots in the world, with their radii (`weak_spots`).
+    pub fn weak_points(&self) -> Vec<([f32; 3], f32)> {
+        weak_spots(self.kind).into_iter().map(|(l, r)| (self.to_world(l), r)).collect()
+    }
+
     pub fn active(&self) -> bool {
         self.alive && self.wait <= 0.0
     }
@@ -250,7 +308,7 @@ impl Vehicle {
         }
         self.phase += DT;
         self.hurt_age += DT;
-        self.cool = (self.cool - DT).max(0.0);
+        self.cool = (self.cool - DT * self.perf()).max(0.0); // a battered vehicle reloads slower
         if self.life > 0.0 {
             self.life -= DT;
             if self.life <= 0.0 {
@@ -275,7 +333,7 @@ impl Vehicle {
     }
 
     fn step_tank(&mut self, target: Option<[f32; 3]>, half: [f32; 2], act: &mut Act) {
-        let st = self.kind.stats();
+        let st = self.stats_now();
         let Some(t) = target else { return };
         let (dx, dz) = (t[0] - self.pos[0], t[2] - self.pos[2]);
         let d = dx.hypot(dz);
@@ -308,7 +366,7 @@ impl Vehicle {
     /// where the sea goes on ahead of the bow, turning in place when it does not; its guns lay themselves and fire in bursts on target; a carrier
     /// launches instead.
     fn step_ship(&mut self, target: Option<[f32; 3]>, half: [f32; 2], sea: &dyn Fn(f32, f32) -> bool, act: &mut Act) {
-        let st = self.kind.stats();
+        let st = self.stats_now();
         let hull = self.kind.hull();
         self.pos[1] = st.altitude + (self.phase * 0.8).sin() * 0.3; // a slow swell
         let Some(t) = target else { return };
@@ -369,7 +427,7 @@ impl Vehicle {
     }
 
     fn step_heli(&mut self, target: Option<[f32; 3]>, half: [f32; 2], act: &mut Act) {
-        let st = self.kind.stats();
+        let st = self.stats_now();
         let bob = (self.phase * 1.3).sin() * 2.0;
         self.pos[1] = st.altitude + bob;
         let Some(t) = target else { return };
@@ -415,7 +473,7 @@ impl Vehicle {
     }
 
     fn step_bomber(&mut self, target: Option<[f32; 3]>, half: [f32; 2], act: &mut Act) {
-        let st = self.kind.stats();
+        let st = self.stats_now();
         if self.wait > 0.0 {
             let before = self.wait;
             self.wait -= DT;
