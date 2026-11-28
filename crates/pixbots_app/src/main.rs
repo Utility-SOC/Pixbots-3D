@@ -137,6 +137,8 @@ struct Args {
     cover: bool,
     /// The per-run draft (`--draft`, a game system): after each wave cleared, keep one of three tiles (draft.rs).
     draft: bool,
+    /// Cruel evolution (`--evolve`, a game system): the director breeds squad genomes (where they come from, their range) against you.
+    evolve: bool,
     /// `--powerups`: enemies drop power-ups, held until the end of each five-wave block (G uses one, 5 picks the next).
     powerups: bool,
     /// `--masochism N`: the first N opt-in difficulty steps (clamped to what the maker has unlocked; see masochism.rs).
@@ -317,7 +319,7 @@ struct Args {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, cover: false, draft: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
@@ -363,6 +365,7 @@ fn parse_args() -> Args {
             "--vehicles" => a.vehicles = true,
             "--cover" => a.cover = true,
             "--draft" => a.draft = true,
+            "--evolve" => a.evolve = true,
             "--shake" => a.shake = it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0).clamp(0.0, 1.0),
             "--no-numbers" => a.numbers = false,
             "--no-post" => a.post = false,
@@ -583,6 +586,7 @@ fn parse_args() -> Args {
         a.vehicles |= on("vehicles");
         a.cover |= on("cover");
         a.draft |= on("draft");
+        a.evolve |= on("evolve");
         a.powerups |= on("powerups");
     }
     for name in &systems_off {
@@ -594,6 +598,7 @@ fn parse_args() -> Args {
             "vehicles" => a.vehicles = false,
             "cover" => a.cover = false,
             "draft" => a.draft = false,
+            "evolve" => a.evolve = false,
             "powerups" => a.powerups = false,
             _ => {}
         }
@@ -616,7 +621,7 @@ fn parse_args() -> Args {
 /// The game systems a player gets by default (`tools/system_flags.txt`): each has its `--NAME` switch (kept, now a no-op in the game) and a
 /// `--no-NAME` to turn it off; `--classic` turns them all off. Benches start with them off.
 // heat is left off: the user, 2026-11-27, after a fight where the guns would not fire: "heat might be too buggy to use right now" (`--heat` turns it on)
-const DEFAULT_SYSTEMS: [&str; 8] = ["procedural-enemies", "bosses", "soft-damage", "power-scaling", "vehicles", "powerups", "cover", "draft"];
+const DEFAULT_SYSTEMS: [&str; 9] = ["procedural-enemies", "bosses", "soft-damage", "power-scaling", "vehicles", "powerups", "cover", "draft", "evolve"];
 
 /// Headless sim benchmark: no window, no GPU. Prints one ROOM_SUMMARY line.
 /// `wave`: the one-player scenario that goes through the director (zones on, wave 10 started): enemies, rules, loot, capture rings. The plain bench
@@ -739,7 +744,7 @@ fn enemy_kit_for(arg: Option<&str>, real_run: bool, role: &str) -> pixbots_build
 
 /// A plan with no War Room behind it: one bot a squad, a role each in turn, spread evenly round the player.
 fn fallback_plan(wave: u32, bots: usize, kinds: usize) -> pixbots_director::WavePlan {
-    let squads = (0..bots).map(|i| pixbots_director::SquadPlan { template: (i % kinds.max(1)) as u16, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: i as f32 * std::f32::consts::TAU / bots.max(1) as f32, spread: 14.0, per_bot: Vec::new() }).collect();
+    let squads = (0..bots).map(|i| pixbots_director::SquadPlan { template: (i % kinds.max(1)) as u16, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: i as f32 * std::f32::consts::TAU / bots.max(1) as f32, spread: 14.0, per_bot: Vec::new(), ..Default::default() }).collect();
     pixbots_director::WavePlan { wave, squads }
 }
 
@@ -1103,6 +1108,7 @@ impl App {
                 eprintln!("[warroom] {n}");
             }
             let mut w = w;
+            w.evolve = args.evolve;
             if let Some(t) = args.warroom_tab {
                 w.open = true;
                 w.tab = t;
@@ -2108,7 +2114,7 @@ impl App {
             kept.push(sq.clone());
         }
         plan.squads = kept;
-        plan.squads.insert(0, pixbots_director::SquadPlan { template: k, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: 0.0, spread: 4.0, per_bot: Vec::new() });
+        plan.squads.insert(0, pixbots_director::SquadPlan { template: k, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: 0.0, spread: 4.0, per_bot: Vec::new(), ..Default::default() });
         self.world.set_templates(self.roster.templates.clone());
         self.mesh_cache.clear();
         for v in self.views.iter_mut().filter(|v| v.kind != 0) {
@@ -2161,7 +2167,7 @@ impl App {
         let bo = self.roster.base_of.get(base).copied().unwrap_or(base as u16);
         self.roster.base_of.push(bo);
         self.roster.looks.resize(k as usize + 1, None);
-        plan.squads.push(pixbots_director::SquadPlan { template: k, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: std::f32::consts::PI, spread: 6.0, per_bot: Vec::new() });
+        plan.squads.push(pixbots_director::SquadPlan { template: k, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: std::f32::consts::PI, spread: 6.0, per_bot: Vec::new(), ..Default::default() });
         n.on_table = Some(k);
         n.due = wave;
         let msg = format!("ARCH-ENEMY: {} IS BACK. IT TOOK A LIFE ON WAVE {}", n.full_name(), n.took_wave);
