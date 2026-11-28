@@ -342,18 +342,34 @@ impl World {
     pub(super) fn vehicle_hit_by(&self, p0: [f32; 3], p1: [f32; 3], team: u8) -> Option<(usize, f32)> {
         let mut best: Option<(usize, f32)> = None;
         for (i, v) in self.vehicles.iter().enumerate().filter(|(_, v)| v.active() && v.team != team) {
-            if let Some(t) = crate::vehicle::segment_sphere(p0, p1, v.pos, v.kind.stats().radius) {
-                if best.map_or(true, |b| t < b.1) {
-                    best = Some((i, t));
+            for (c, r) in v.hit_spheres().into_iter().chain(v.weak_points()) {
+                if let Some(t) = crate::vehicle::segment_sphere(p0, p1, c, r) {
+                    if best.map_or(true, |b| t < b.1) {
+                        best = Some((i, t));
+                    }
                 }
             }
         }
         best
     }
 
+    /// Where the segment p0 -> p1 crosses one of vehicle `i`'s weak spots, if it does (the spot's centre: the hit lands on it).
+    pub(super) fn vehicle_weak_hit(&self, i: usize, p0: [f32; 3], p1: [f32; 3]) -> Option<[f32; 3]> {
+        let v = self.vehicles.get(i)?;
+        v.weak_points().into_iter().find(|(c, r)| crate::vehicle::segment_sphere(p0, p1, *c, *r).is_some()).map(|(c, _)| c)
+    }
+
     /// A vehicle takes `damage`; destroyed, it bursts, scores like a bot and may drop a power-up.
     pub(super) fn vehicle_struck(&mut self, i: usize, damage: f32, at: [f32; 3]) {
         self.impacts.push(at);
+        // a hit on a weak spot is critical
+        let crit = self.vehicles[i].weak_points().iter().any(|(c, r)| ((at[0] - c[0]).powi(2) + (at[1] - c[1]).powi(2) + (at[2] - c[2]).powi(2)).sqrt() <= r * 1.05);
+        let damage = if crit {
+            self.crits.push(at);
+            damage * crate::vehicle::CRIT
+        } else {
+            damage
+        };
         if self.vehicles[i].hurt(damage) {
             let v = self.vehicles[i];
             self.blasts.push(Blast { pos: v.pos, radius: v.kind.stats().radius * 2.2, kind: WeaponKind::Explosive });
@@ -592,6 +608,35 @@ mod tests {
         w.set_vehicles_enabled(true);
         assert!(!w.water.is_empty(), "a coast has a sea");
         w
+    }
+
+    #[test]
+    fn weak_spots_take_triple_damage_ships_are_hit_end_to_end_and_wear_slows_a_vehicle() {
+        let mut w = world();
+        let i = w.spawn_vehicle(VehicleKind::Tank, 1, [0.0, -200.0], 0.0);
+        w.vehicles[i].wait = 0.0;
+        let v = w.vehicles[i];
+        let hp = v.hp;
+        // an ordinary hit on the hull, then one on the engine deck
+        w.vehicle_struck(i, 10.0, [v.pos[0], v.pos[1], v.pos[2] - 8.0]);
+        let plain = hp - w.vehicles[i].hp;
+        let (spot, _) = v.weak_points()[0];
+        w.vehicle_struck(i, 10.0, spot);
+        let crit = hp - plain - w.vehicles[i].hp;
+        assert!((crit - plain * crate::vehicle::CRIT).abs() < 1e-3, "a weak spot takes {} times: {plain} then {crit}", crate::vehicle::CRIT);
+        assert_eq!(w.crits.len(), 1, "and the crit is shown");
+        // a shot through the engine deck lands on it
+        let (p0, p1) = ([spot[0], spot[1] + 30.0, spot[2]], [spot[0], spot[1] - 30.0, spot[2]]);
+        assert_eq!(w.vehicle_weak_hit(i, p0, p1), Some(spot));
+        // a battleship's bow is a target, not a ghost
+        let b = w.spawn_vehicle(VehicleKind::Battleship, 1, [0.0, -400.0], 0.0);
+        w.vehicles[b].wait = 0.0;
+        let bow = w.vehicles[b].to_world([0.0, 0.0, -VehicleKind::Battleship.hull()[0] * 0.9]);
+        assert!(w.vehicle_hit_by([bow[0] - 40.0, bow[1], bow[2]], [bow[0] + 40.0, bow[1], bow[2]], 0).is_some_and(|(k, _)| k == b), "a shot across the bow hits it");
+        // hurt, it is slower to move and turn
+        let whole = w.vehicles[i].kind.stats().speed;
+        w.vehicles[i].hp = w.vehicles[i].max_hp * 0.1;
+        assert!(w.vehicles[i].stats_now().speed < whole * 0.7, "worn down, it slows");
     }
 
     #[test]

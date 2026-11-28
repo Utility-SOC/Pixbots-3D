@@ -664,4 +664,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 - **Lore (the user, 2026-11-28):** the bells hover over their wearers; nobody carries a bell. To do: check every cast figure reads that way
   (a visible gap and a glow or shadow under the bell, the wearer's body below it) and adjust the cast models and CAST.md.
 - **Modtools:** a Reload files button re-reads everything from disk, keeping what is open (refused while a scene has unsaved changes).
+- **Vehicle fights (2026-11-28, the user: slugging at a carrier with no idea how hurt it is was demoralising):** a bar over a hurt enemy
+  vehicle, smoke under 60%, fire under 30%; it works worse as it is hurt (speed, turning, gun laying and reloading down to 55%); weak spots
+  that pulse amber take 3x (`vehicle::weak_spots`: tank engine deck, gunship tail rotor and hub, bomber engine, warship bridge and funnel,
+  carrier island and mast) with a big spark burst; ships are hit as three spheres along the hull (their bow and stern were not hittable).
 
