@@ -157,7 +157,9 @@ Every packet is a mix of elements; the biggest share decides what a shot does.
   launch their own aircraft. A hurt vehicle shows a health bar, smokes, then burns, and works worse as it goes. Its amber weak spots
   (engine decks, rotors, bridges, a carrier's island) take triple damage. The bomber is stealthy: seeking missiles cannot lock on.
 - **Power-ups** drop from kills: G uses the selected one, 5 picks the next.
-- **Lives.** You have three; losing your core costs one and the bot reboots.
+- **Lives.** You have three; losing your core costs one and the bot reboots. Lost arms and legs stay lost until then (no repairs
+  mid-match); with every gun shot off, the fire key shoves the enemy in front of you instead.
+- **Nemesis.** An enemy that takes a life gets a name and comes back three waves later, stronger; destroy it for a fine Splitter.
 - **Frank** gives tips when asked (Y); U stamps a topic "I know this" so he stops. Major Tom the cat sometimes wanders onto the table.
 - **Money and paint.** Every cleared wave pays (more as the waves climb), and found parts sell for more by rarity. The paint shop opens
   at wave 20; the game shop sells backpacks and arm packs.
