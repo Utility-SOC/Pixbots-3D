@@ -136,6 +136,9 @@ fn learn_run(ws: &[WaveKpi], lessons: Vec<String>) -> LearnRun {
 /// from every wave and hands its lessons and its wave plans to every wave, wave 1 of each new run too. Run n is played on seed n, and so is
 /// a control run of that seed by a fresh director (one that has never met the player), so each run measures what remembering the player
 /// across runs adds. Returns (control, learned) pairs.
+/// The learning bench fields evolving genomes too (`--kpi-learn N --evolve`); off by default so its numbers stay comparable.
+pub static EVOLVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn run_learning(build: &pixbots_build::Build, roster: &crate::enemies::Roster, runs: u32, waves: u32, difficulty: Difficulty) -> Vec<(LearnRun, LearnRun)> {
     let mut director = pixbots_director::Director::default();
     let mut out = Vec::new();
@@ -154,6 +157,9 @@ pub fn run_learning(build: &pixbots_build::Build, roster: &crate::enemies::Roste
         }
         let mut pool: Vec<String> = director.pool.entries.iter().filter(|e| e.trials > 0).map(|e| format!("{}/{}:{:.0}x{}", roster.roles.get(e.template as usize).copied().unwrap_or("?"), e.tactic, e.score, e.trials)).collect();
         pool.sort();
+        if let Some(b) = director.genes.best() {
+            eprintln!("[learn]   genes: generation {}, best {} {} (fitness {:.0}, bearing {:.2}, range {:.2})", director.genes.generation, b.approach(), b.distance(), b.fitness, b.bearing, b.range);
+        }
         eprintln!("[learn]   after seed {seed}: knows{ranked}; usual {:?}; pool {}", director.profile.usual.map(|u| (u * 100.0).round() / 100.0), pool.join(" "));
         out.push((control, learn_run(&ws, first)));
     }
@@ -249,7 +255,7 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
             // this player); a role not unlocked yet is played by the gunner, as in the game
             let base_len = roster.base_len.min(roster.templates.len());
             let infos: Vec<pixbots_director::TemplateInfo> = roster.templates[..base_len].iter().map(|t| pixbots_director::TemplateInfo { boss: t.boss }).collect();
-            let mut plan = d.next_wave(&pixbots_director::WaveContext { wave: next, base_count: difficulty.curve_in_wave(next), max_count: pixbots_sim::MAX_ENEMIES, templates: &infos, seed, exploit: pixbots_director::exploit_for(crate::enemies::lesson_tier(difficulty)), evolve: false });
+            let mut plan = d.next_wave(&pixbots_director::WaveContext { wave: next, base_count: difficulty.curve_in_wave(next), max_count: pixbots_sim::MAX_ENEMIES, templates: &infos, seed, exploit: pixbots_director::exploit_for(crate::enemies::lesson_tier(difficulty)), evolve: EVOLVE.load(std::sync::atomic::Ordering::Relaxed) });
             for sq in plan.squads.iter_mut() {
                 if roster.roles.get(sq.template as usize).is_some_and(|r| !crate::enemies::unlocked(r, next)) {
                     sq.template = 1;
