@@ -679,4 +679,7 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   hits several times as hard), Decoy Projector (a hologram the enemies chase and shoot; the AI sees the player at the decoy), Point-Defence
   Turret (shoots down enemy shots near the bot), Tractor Beam (Mythic only, the user: pulls the aimed-at enemy in; the Magnet already pulls
   loot), Overclock (a hot amplifier; runs heat up), Spotter Uplink (homing shots go for weak spots). `gadgets.rs` in build; tests.
+- **Decisions (the user, 2026-11-28):** limb regrowth goes (a tabletop match never repairs a mech mid-game; it hurts the simulation's
+  believability). Multiplayer: players host their own servers and advertise to a server browser the user runs on a small VPS; LAN too.
+  Verdict Could. The road map with its dropdowns is the claude.ai doc "Pixbots-3D: road to a great game" (Pending section).
 
