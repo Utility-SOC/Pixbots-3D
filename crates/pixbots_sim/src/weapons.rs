@@ -204,14 +204,15 @@ pub const SPECIAL_ORBIT: u8 = 2;
 /// The Lance's beam: how far it reaches (metres) and how long it is drawn (seconds).
 pub const LANCE_RANGE: f32 = 520.0;
 pub const LANCE_FX: f32 = 0.7;
-/// The Orbiting Array's orbs: three at a time, circling for `ORB_LIFE` seconds at `ORB_RADIUS` (metres at full bot scale) and `ORB_SPEED`
-/// radians a second; each hurts what it touches (within `ORB_REACH`) at most every `ORB_HIT_CD` seconds.
-pub const ORBS: usize = 3;
-pub const ORB_LIFE: f32 = 14.0;
-pub const ORB_RADIUS: f32 = 22.0;
-pub const ORB_SPEED: f32 = 2.4;
-pub const ORB_REACH: f32 = 6.0;
-pub const ORB_HIT_CD: f32 = 0.5;
+/// The Orbiting Array's dome (2026-11-28, the user: "a dome of weaponsfire projectiles, slowly, around my bot"): while a fight is on it adds one
+/// small orb at a time, faster than ordinary fire, up to `DOME_MAX`, each on its own spot of a slowly turning hemisphere `DOME_RADIUS` out
+/// (metres at full bot scale). An orb stays until it is spent: on an enemy it touches (within `ORB_REACH`), on a structure it brushes, or on
+/// an enemy projectile it meets (within `ORB_CATCH`), which it destroys; a shell bursts out there instead of on the bot.
+pub const DOME_MAX: usize = 40;
+pub const DOME_RADIUS: f32 = 15.0;
+pub const DOME_TURN: f32 = 0.3;
+pub const ORB_REACH: f32 = 4.0;
+pub const ORB_CATCH: f32 = 3.5;
 
 /// A Lance beam just fired (cosmetic): from, to and the seconds it has left on screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -221,17 +222,26 @@ pub struct LanceFx {
     pub ttl: f32,
 }
 
-/// One orb circling its bot.
+/// One orb of a bot's dome.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Orb {
     pub owner: u8,
-    pub phase: f32,
+    /// Its spot on the dome (0 is the top).
+    pub slot: u16,
     pub age: f32,
     pub dmg: f32,
     pub elem: u8,
-    pub cd: f32,
     /// Where it is now (set each tick).
     pub pos: [f32; 3],
+}
+
+/// Spot `slot` of a dome round a bot at `centre` (radius `r`): a golden-angle spiral down a hemisphere, turned `turn` radians.
+pub fn dome_spot(centre: [f32; 3], r: f32, slot: u16, turn: f32) -> [f32; 3] {
+    let n = DOME_MAX as f32;
+    let h = 1.0 - (slot as f32 + 0.5) / n; // from the top down to the rim
+    let ring = (1.0 - h * h).max(0.0).sqrt();
+    let a = slot as f32 * 2.399_963 + turn;
+    [centre[0] + a.cos() * ring * r, centre[1] + h * r * 0.85, centre[2] + a.sin() * ring * r]
 }
 
 /// Lightning: it arcs on through a struck bot up to this many times, to a cube within this reach (bot-local units), each jump at this share of the last one's damage.
