@@ -32,6 +32,8 @@ pub struct WaveContext<'a> {
     /// How hard it leans on what has worked against this player (`exploit_for`): 1 takes the pool's weights as they are, less flattens them
     /// toward an even mix, more sharpens them.
     pub exploit: f32,
+    /// Breed and field squad genomes (cruel evolution, `genes.rs`); off keeps the plan as it was (the benches).
+    pub evolve: bool,
 }
 
 /// How hard the director leans on what has worked, by difficulty tier (0 Easy, 1 the Mediums, 2 the Hards, 3 and up the top).
@@ -68,6 +70,8 @@ pub struct Director {
     pub waves_seen: u32,
     /// How the player fights, and the lessons it teaches (`profile.rs`): the player's, used by every run and new game.
     pub profile: crate::profile::PlayerProfile,
+    /// The squads' evolving genomes (P4.1).
+    pub genes: crate::genes::GenePool,
     #[serde(skip)]
     pub last_review: Option<WaveReview>,
     #[serde(skip)]
@@ -76,7 +80,7 @@ pub struct Director {
 
 impl Default for Director {
     fn default() -> Self {
-        Self { version: LEARNED_VERSION, model: PlayerModel::default(), pool: Pool::default(), custom: Vec::new(), active: "Balanced".into(), waves_seen: 0, profile: crate::profile::PlayerProfile::default(), last_review: None, last_plan: None }
+        Self { version: LEARNED_VERSION, model: PlayerModel::default(), pool: Pool::default(), custom: Vec::new(), active: "Balanced".into(), waves_seen: 0, profile: crate::profile::PlayerProfile::default(), genes: crate::genes::GenePool::default(), last_review: None, last_plan: None }
     }
 }
 
@@ -179,6 +183,10 @@ impl Director {
         let tw = doc.effective_weights();
         let explore = (doc.explore + 0.05 * pressure).clamp(0.0, 0.6);
         let base_bearing = (rng.f32() - 0.5) * std::f32::consts::TAU;
+        if ctx.evolve && self.genes.genomes.is_empty() {
+            let mut r = || rng.f32();
+            self.genes.seed(&mut r);
+        }
         let mut left = total;
         for k in 0..squads {
             let size = if k + 1 == squads { left } else { (total / squads).max(1).min(left) };
@@ -203,7 +211,18 @@ impl Director {
                 Tactic::Pincer => 14.0,
                 Tactic::SyncStrike => 10.0,
             };
-            plan.squads.push(SquadPlan { template, count: size as u8, tactic, bearing, spread, per_bot: Vec::new() });
+            let mut sq = SquadPlan { template, count: size as u8, tactic, bearing, spread, per_bot: Vec::new(), ..Default::default() };
+            // an evolved squad comes in where its genome says, at its range, as loose as it says
+            if ctx.evolve && !self.genes.genomes.is_empty() {
+                let mut r = || rng.f32();
+                let g = self.genes.pick(&mut r, ctx.exploit);
+                let gn = &self.genes.genomes[g];
+                sq.bearing = wrap(gn.bearing + (rng.f32() - 0.5) * 0.3);
+                sq.spread *= gn.spread;
+                sq.range = gn.range;
+                sq.genome = Some(g as u8);
+            }
+            plan.squads.push(sq);
         }
         self.last_plan = Some(plan.clone());
         plan
@@ -214,6 +233,29 @@ impl Director {
         let ModelUpdate { shifted, dominance } = self.model.end_wave(t);
         self.profile.observe(t, dominance);
         let fielded = self.pool.learn(t);
+        // score each fielded genome by its squad's bots (par-normalised like the pool), then breed one generation
+        if let Some(plan) = self.last_plan.as_ref() {
+            let par = self.pool.par.max(1e-3);
+            let mut scored = false;
+            for (si, sq) in plan.squads.iter().enumerate() {
+                let Some(g) = sq.genome else { continue };
+                let bots: Vec<f32> = t.enemies.iter().filter(|e| e.squad as usize == si).map(crate::pool::efficacy).collect();
+                if bots.is_empty() {
+                    continue;
+                }
+                let mean = bots.iter().sum::<f32>() / bots.len() as f32;
+                self.genes.score(g as usize, 100.0 * mean / par);
+                scored = true;
+            }
+            if scored {
+                let mut s = (t.wave as u64).wrapping_mul(0x2545_F491_4F6C_DD1D) ^ self.genes.generation as u64 ^ 0x9E37;
+                let mut r = move || {
+                    s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    ((s >> 40) as f32) / 16_777_216.0
+                };
+                self.genes.breed(&mut r);
+            }
+        }
         self.waves_seen += 1;
         for d in self.custom.iter_mut() {
             d.probation = d.probation.saturating_sub(1);
@@ -240,6 +282,10 @@ impl Director {
             v.push(format!("LEARNED: {}", l.noticed));
             v.push(format!("   SO {} ({:.0}% SURE, {pips})", l.answer, l.confidence * 100.0));
         }
+        if let Some(best) = self.genes.best() {
+            v.push(format!("EVOLVING: GENERATION {}", self.genes.generation));
+            v.push(format!("   ITS BEST SQUADS COME {}, {}", best.approach(), best.distance()));
+        }
         let tactics: Vec<&str> = TACTICS.iter().filter(|t| t.unlock_pressure() <= m.pressure).map(|t| t.name()).collect();
         v.push(format!("TACTICS IN USE {}", tactics.join(", ")));
         v.push(if m.pressure >= 1.0 {
@@ -255,6 +301,7 @@ impl Director {
         self.model.sanitize();
         self.profile.sanitize();
         self.pool.sanitize();
+        self.genes.sanitize();
         self.custom.truncate(MAX_CUSTOM);
         for d in self.custom.iter_mut() {
             d.sanitize();
@@ -349,6 +396,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_evolving_director_fields_genomes_scores_them_and_breeds_and_off_changes_nothing() {
+        use crate::telemetry::EnemyRecord;
+        let ts = [TemplateInfo { boss: false }, TemplateInfo { boss: false }];
+        let mut plain = Director::default();
+        let before = plain.next_wave(&ctx(4, 6, &ts));
+        assert!(before.squads.iter().all(|s| s.genome.is_none() && s.range == 1.0), "off: no genomes");
+        assert!(plain.genes.genomes.is_empty());
+        let mut d = Director::default();
+        for w in 1..=40u32 {
+            let plan = d.next_wave(&WaveContext { evolve: true, wave: w, ..ctx(w, 6, &ts) });
+            assert!(plan.squads.iter().all(|s| s.genome.is_some()));
+            // the player is hurt only by squads that come from behind
+            let enemies: Vec<EnemyRecord> = plan
+                .squads
+                .iter()
+                .enumerate()
+                .flat_map(|(si, s)| {
+                    let dealt = if s.bearing.abs() > 2.0 { 40.0 } else { 2.0 };
+                    (0..s.count).map(move |_| EnemyRecord { template: s.template, squad: si as u8, tactic: s.tactic as u8, dealt, alive_ticks: 600, ..Default::default() })
+                })
+                .collect();
+            d.end_wave(&WaveTelemetry { wave: w, enemies, ..Default::default() });
+        }
+        assert!(d.genes.generation > 3, "it bred: generation {}", d.genes.generation);
+        assert_eq!(d.genes.best().unwrap().approach(), "FROM BEHIND YOU");
+        assert!(d.forecast().iter().any(|l| l.contains("EVOLVING")));
+        // saved and loaded
+        let back = Director::from_json(&d.to_json()).unwrap();
+        assert_eq!(back.genes, d.genes);
+    }
+
+    #[test]
     fn the_forecast_shows_each_counters_level() {
         let mut d = Director::default();
         let h = crate::profile::WaveHabits { range: [500, 60, 20, 10, 0], strafe: [400, 380], still: 200, ..Default::default() };
@@ -371,7 +450,7 @@ mod tests {
     }
 
     fn ctx<'a>(wave: u32, count: usize, t: &'a [TemplateInfo]) -> WaveContext<'a> {
-        WaveContext { wave, base_count: count, max_count: 12, templates: t, seed: 7, exploit: 1.0 }
+        WaveContext { wave, base_count: count, max_count: 12, templates: t, seed: 7, exploit: 1.0, evolve: false }
     }
 
     fn wave_result(wave: u32, taken: f32, recs: Vec<EnemyRecord>) -> WaveTelemetry {

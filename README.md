@@ -150,6 +150,10 @@ Every packet is a mix of elements; the biggest share decides what a shot does.
 
 - **Enemies learn you.** The War Room remembers how you play across runs and builds waves to counter it, from wave 1. The bots are
   generated from the same tiles you use, and get tougher and better kitted as the waves climb; some carry cloaks, jammers or shields.
+- **Squads evolve.** Each squad carries a genome: where it comes in from relative to where you face, how far back it fights and how
+  loosely it moves. Genomes that hurt you breed, the rest are replaced, so over time the squads drift toward what you cannot answer.
+  The War Room's pressure tab shows the generation and what its best squads do. Squads pin you from cover while the rest flank.
+  `--no-evolve` turns the evolution off.
 - **Tables.** The table changes with the waves: the plain shop mat, dioramas, a city, a dungeon, a desert, the beach with its sea, and more.
   Pieces block bots and shots and can be broken.
 - **Bosses** come with their own moves, told before they strike.
