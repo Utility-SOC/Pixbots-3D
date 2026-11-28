@@ -404,7 +404,7 @@ mod tests {
         if shoulders {
             w.debug_break_mount_anchors(0);
         }
-        // the limbs come back on their own (LIMB_REBOOT_TICKS) while the wave goes on
+        // as long as the limbs used to take to come back (they no longer do)
         for _ in 0..pixbots_sim::game::LIMB_REBOOT_TICKS + 60 {
             seq += 1;
             w.tick(&[pixbots_sim::PlayerCommand { player: 0, seq, ..Default::default() }]);
@@ -420,11 +420,12 @@ mod tests {
     }
 
     #[test]
-    fn the_starters_guns_keep_firing_with_both_arms_blown_off() {
+    fn the_starters_arms_stay_lost_and_its_guns_with_them() {
+        // limbs no longer grow back mid-wave (2026-11-28, the user); a disarmed bot shoves instead (`World::melee`, tested in the sim)
         for heat in [false, true] {
             for shoulders in [false, true] {
                 let (shots, attached, regions) = guns_after_arms_regrow(heat, shoulders);
-                assert!(shots > 10, "heat {heat}, shoulders hit {shoulders}: {shots} shots; mounts attached {attached:?}, regions {regions:?}");
+                assert!(shots == 0 && regions[2] == 0.0 && regions[3] == 0.0, "heat {heat}, shoulders hit {shoulders}: {shots} shots; mounts attached {attached:?}, regions {regions:?}");
             }
         }
     }
