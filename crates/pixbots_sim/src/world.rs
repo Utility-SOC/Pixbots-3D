@@ -1618,6 +1618,11 @@ impl World {
                     }
                 }
             }
+            6 => {
+                if self.tick % 6 == 0 {
+                    self.add_dome_orb(0, 50.0, 7);
+                }
+            }
             5 => {
                 if self.clouds.is_empty() {
                     let at = [p.pos[0] + s * 30.0, 0.0, p.pos[2] - c * 30.0];
@@ -3524,13 +3529,32 @@ impl World {
         for c in self.mount_cd[i].iter_mut() {
             *c = (*c - DT).max(0.0);
         }
+        // an Orbiting Array builds its dome by itself while there is anyone to fight, trigger or not
+        if !self.mechs[i].dead && self.mounts[i].iter().any(|m| m.special == crate::weapons::SPECIAL_ORBIT) {
+            let team = self.mechs[i].team;
+            if self.mechs.iter().any(|e| !e.dead && e.team != team) {
+                for k in 0..self.mounts[i].len() {
+                    let mount = self.mounts[i][k];
+                    if mount.special != crate::weapons::SPECIAL_ORBIT || self.mount_cd[i][k] > 0.0 {
+                        continue;
+                    }
+                    if let (Some((g, c)), Some(body)) = (mount.muzzle.mount, self.bodies[i].as_ref()) {
+                        if !body.is_attached(g, c) {
+                            continue; // shot off
+                        }
+                    }
+                    self.mount_cd[i][k] = mount.interval;
+                    self.add_dome_orb(i, mount.damage, mount.elem);
+                }
+            }
+        }
         if !held {
             return;
         }
         // the weapons that may fire: the active group's (every weapon, for an alpha strike) that are ready
         let bit = 1u8 << fc.active.min(GROUP_COUNT as u8 - 1);
         let n = self.mounts[i].len();
-        let ready_all: Vec<usize> = (0..n).filter(|k| self.mount_cd[i][*k] <= 0.0 && (fc.alpha || self.mounts[i][*k].groups & bit != 0)).collect();
+        let ready_all: Vec<usize> = (0..n).filter(|k| self.mount_cd[i][*k] <= 0.0 && self.mounts[i][*k].special != crate::weapons::SPECIAL_ORBIT && (fc.alpha || self.mounts[i][*k].groups & bit != 0)).collect();
         let ready: Vec<usize> = if fc.alpha || fc.mode() == FireMode::All {
             ready_all
         } else {
@@ -3595,10 +3619,7 @@ impl World {
                     self.fire_lance(i, pos, d, dmg, mount.elem);
                     continue;
                 }
-                crate::weapons::SPECIAL_ORBIT => {
-                    self.launch_orbs(i, dmg, mount.elem);
-                    continue;
-                }
+                crate::weapons::SPECIAL_ORBIT => continue, // the dome builds by itself (below, before the trigger)
                 _ => {}
             }
             if mount.pattern == FirePattern::Mortar {
@@ -3687,21 +3708,22 @@ impl World {
         self.lance_fx.push(crate::weapons::LanceFx { from, to, ttl: crate::weapons::LANCE_FX });
     }
 
-    /// An Orbiting Array's volley (G's `OrbitingProjectile`): three orbs spaced round the bot that circle it and hurt what they touch.
-    fn launch_orbs(&mut self, owner: usize, dmg: f32, elem: u8) {
+    /// An Orbiting Array adds one orb to its bot's dome, in the first free spot (none past `DOME_MAX`).
+    fn add_dome_orb(&mut self, owner: usize, dmg: f32, elem: u8) {
+        let taken: Vec<u16> = self.orbs.iter().filter(|o| o.owner as usize == owner).map(|o| o.slot).collect();
+        let Some(slot) = (0..crate::weapons::DOME_MAX as u16).find(|s| !taken.contains(s)) else { return };
         let p = self.mechs[owner].pos;
-        for k in 0..crate::weapons::ORBS {
-            let phase = k as f32 * std::f32::consts::TAU / crate::weapons::ORBS as f32;
-            self.orbs.push(crate::weapons::Orb { owner: owner as u8, phase, age: 0.0, dmg, elem, cd: 0.0, pos: p });
-        }
+        self.orbs.push(crate::weapons::Orb { owner: owner as u8, slot, age: 0.0, dmg, elem, pos: p });
     }
 
-    /// Orbs circle and strike; Lance beams fade.
+    /// The domes ride with their bots and are spent on what they meet; Lance beams fade.
     fn step_specials(&mut self) {
+        use crate::weapons::{dome_spot, DOME_RADIUS, DOME_TURN, ORB_CATCH, ORB_REACH};
         for f in &mut self.lance_fx {
             f.ttl -= DT;
         }
         self.lance_fx.retain(|f| f.ttl > 0.0);
+        let turn = self.tick as f32 * DT * DOME_TURN;
         let mut k = 0;
         while k < self.orbs.len() {
             let mut o = self.orbs[k];
@@ -3709,42 +3731,65 @@ impl World {
                 self.orbs.swap_remove(k);
                 continue;
             };
-            o.age += DT;
-            if m.dead || o.age >= crate::weapons::ORB_LIFE {
+            if m.dead {
                 self.orbs.swap_remove(k);
                 continue;
             }
-            let a = o.phase + o.age * crate::weapons::ORB_SPEED;
-            let rad = crate::weapons::ORB_RADIUS * m.s();
-            o.pos = [m.pos[0] + a.cos() * rad, m.pos[1] + 8.0 * m.s() - m.drop, m.pos[2] + a.sin() * rad];
-            o.cd -= DT;
-            if o.cd <= 0.0 {
-                let reach = crate::weapons::ORB_REACH * m.s();
-                let team = m.team;
-                let mut struck = false;
-                for j in 0..self.mechs.len() {
-                    let e = self.mechs[j];
-                    if e.dead || e.team == team || self.bodies[j].is_none() {
-                        continue;
-                    }
-                    if (e.pos[0] - o.pos[0]).hypot(e.pos[2] - o.pos[2]) <= reach + e.radius() && (e.pos[1] + 8.0 * e.s() - o.pos[1]).abs() < 14.0 * e.s() {
-                        // it strikes the side facing it: a point just inside the bot, between its middle and the orb
-                        let c = [e.pos[0], e.pos[1] + 8.0 * e.s() - e.drop, e.pos[2]];
-                        let at = [c[0] + (o.pos[0] - c[0]) * 0.3, c[1] + (o.pos[1] - c[1]) * 0.3, c[2] + (o.pos[2] - c[2]) * 0.3];
-                        self.contact_damage(o.owner as usize, j, at, o.dmg, o.elem);
-                        struck = true;
-                    }
+            o.age += DT;
+            let centre = [m.pos[0], m.pos[1] + 2.0 * m.s() - m.drop, m.pos[2]];
+            o.pos = dome_spot(centre, DOME_RADIUS * m.s(), o.slot, turn);
+            let team = m.team;
+            let mut spent = false;
+            // an enemy it touches (the bot ramming or passing close)
+            for j in 0..self.mechs.len() {
+                let e = self.mechs[j];
+                if e.dead || e.team == team || self.bodies[j].is_none() {
+                    continue;
                 }
+                if (e.pos[0] - o.pos[0]).hypot(e.pos[2] - o.pos[2]) <= ORB_REACH * m.s() + e.radius() && (e.pos[1] + 8.0 * e.s() - o.pos[1]).abs() < 12.0 * e.s() {
+                    let c = [e.pos[0], e.pos[1] + 8.0 * e.s() - e.drop, e.pos[2]];
+                    let at = [c[0] + (o.pos[0] - c[0]) * 0.3, c[1] + (o.pos[1] - c[1]) * 0.3, c[2] + (o.pos[2] - c[2]) * 0.3];
+                    self.contact_damage(o.owner as usize, j, at, o.dmg, o.elem);
+                    spent = true;
+                    break;
+                }
+            }
+            if !spent {
                 for vi in 0..self.vehicles.len() {
                     let v = self.vehicles[vi];
-                    if v.active() && v.team != team && ((v.pos[0] - o.pos[0]).powi(2) + (v.pos[1] - o.pos[1]).powi(2) + (v.pos[2] - o.pos[2]).powi(2)).sqrt() <= reach + v.kind.stats().radius {
+                    if v.active() && v.team != team && ((v.pos[0] - o.pos[0]).powi(2) + (v.pos[1] - o.pos[1]).powi(2) + (v.pos[2] - o.pos[2]).powi(2)).sqrt() <= ORB_REACH * m.s() + v.kind.stats().radius {
                         self.vehicle_struck(vi, o.dmg, o.pos);
-                        struck = true;
+                        spent = true;
+                        break;
                     }
                 }
-                if struck {
-                    o.cd = crate::weapons::ORB_HIT_CD;
+            }
+            // an enemy projectile it meets: both are gone, and a shell bursts out here instead of on the bot
+            if !spent {
+                let catch = ORB_CATCH * m.s().max(0.5);
+                if let Some(si) = self.shots.iter().position(|sh| self.team_of(sh.owner as usize) != team && ((sh.pos[0] - o.pos[0]).powi(2) + (sh.pos[1] - o.pos[1]).powi(2) + (sh.pos[2] - o.pos[2]).powi(2)).sqrt() <= catch) {
+                    let sh = self.shots.swap_remove(si);
+                    let kind = WeaponKind::from_index(sh.kind as usize);
+                    if matches!(kind, WeaponKind::Explosive | WeaponKind::Nuclear) {
+                        let dmg = if sh.dmg > 0.0 { sh.dmg } else { kind.stats().damage };
+                        self.explode(sh.owner as usize, kind, o.pos, dmg, sh.elem);
+                    } else {
+                        self.impacts.push(o.pos);
+                    }
+                    spent = true;
                 }
+            }
+            // a structure it brushes
+            if !spent && self.solid.iter().any(|b| (0..3).all(|a| (o.pos[a] - b.center[a]).abs() <= b.half[a])) {
+                if self.terrain_active && self.terrain.hit_at(o.pos, o.dmg) {
+                    self.rebuild_terrain_boxes();
+                }
+                self.impacts.push(o.pos);
+                spent = true;
+            }
+            if spent {
+                self.orbs.swap_remove(k);
+                continue;
             }
             self.orbs[k] = o;
             k += 1;
@@ -7443,15 +7488,38 @@ mod tests {
         volley(&mut w, 6);
         assert!(w.body(ids[0]).unwrap().integrity() < 1.0 && w.body(ids[1]).unwrap().integrity() < 1.0, "both bots in the line are hurt");
         assert!(!w.snapshot().lances.is_empty(), "the beam is drawn");
-        // orbs: an enemy standing on their circle (ORB_RADIUS out at this world's full bot scale) is struck as they come round
-        let (mut w, ids) = flight_world((7, 255), 0.0, &[[crate::weapons::ORB_RADIUS, 0.0, 0.0]]);
+        // the dome: it starts with one orb and grows while there is a fight, trigger or not
+        let (mut w, ids) = flight_world((7, 255), 0.0, &[[0.0, 0.0, -200.0]]);
         let mut m = mount(100.0, WeaponKind::Kinetic, 7, 0.0);
         m.special = crate::weapons::SPECIAL_ORBIT;
-        m.interval = 6.0;
+        m.interval = 0.25;
         w.set_mounts(0, vec![m]);
-        volley(&mut w, 120);
-        assert_eq!(w.snapshot().orbs.len(), crate::weapons::ORBS, "three orbs circle");
-        assert!(w.body(ids[0]).unwrap().integrity() < 1.0, "the bot beside it was struck");
+        w.tick(&[PlayerCommand { player: 0, seq: 1, ..Default::default() }]);
+        assert_eq!(w.snapshot().orbs.len(), 1, "it starts with one");
+        let mut seq = 1;
+        run_ticks(&mut w, 60, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
+        let n = w.snapshot().orbs.len();
+        assert!(n > 3 && n <= crate::weapons::DOME_MAX, "and grows: {n}");
+        run_ticks(&mut w, 60 * 10, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
+        assert_eq!(w.snapshot().orbs.len(), crate::weapons::DOME_MAX, "a full dome, and no more");
+        // an enemy shot flying in through the dome meets an orb and is spent there, with it: the bot is not hit
+        let me = w.mechs()[0].pos;
+        let o = w.snapshot().orbs[7].pos;
+        let centre = [me[0], me[1] + 2.0, me[2]];
+        let d = [o[0] - centre[0], o[1] - centre[1], o[2] - centre[2]];
+        let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        let u = [d[0] / l, d[1] / l, d[2] / l];
+        w.shots.push(Shot { pos: [o[0] + u[0] * 30.0, o[1] + u[1] * 30.0, o[2] + u[2] * 30.0], vel: [-u[0] * 200.0, -u[1] * 200.0, -u[2] * 200.0], ttl: 2.0, owner: ids[0] as u8, kind: 0, dmg: 50.0, elem: 7, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true });
+        let hp = w.mechs()[0].integrity;
+        run_ticks(&mut w, 20, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
+        assert!(w.shots.iter().all(|s| s.owner != ids[0] as u8), "the shot is gone");
+        assert_eq!(w.mechs()[0].integrity, hp, "the bot was not hit");
+        // an enemy that comes close takes the orbs it touches
+        let e = ids[0];
+        w.mechs[e].pos = [me[0] + 6.0, 0.0, me[2]];
+        let ehp = w.body(e).unwrap().integrity();
+        run_ticks(&mut w, 2, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
+        assert!(w.body(e).unwrap().integrity() < ehp, "the orbs struck it");
     }
 
     #[test]
