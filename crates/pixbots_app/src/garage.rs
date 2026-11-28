@@ -1014,6 +1014,28 @@ pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pix
                 "DOES NOTHING YET: IT MUST BE MYTHIC AND GET ENERGY".to_string()
             }
         }
+        "Ram Plate" | "Capacitor" | "Decoy Projector" | "Point-Defence Turret" | "Tractor Beam" | "Overclock" | "Spotter Uplink" => {
+            let g = pixbots_build::gadgets::gadgets(build, flow);
+            let s = pixbots_sim::STANDARD_BOT_SCALE;
+            match tile_type {
+                "Ram Plate" => format!("RUN INTO AN ENEMY TO HIT IT FOR UP TO {:.0}\nFASTER HITS HARDER. MORE ENERGY IN: HARDER", g.ram.unwrap_or(0.0) * 1.5),
+                "Capacitor" => format!("THE FIRST VOLLEY OF EACH WAVE HITS {:.1}X\nIT CHARGES BETWEEN WAVES. MORE ENERGY IN: A BIGGER FIRST VOLLEY", g.capacitor.unwrap_or(1.0)),
+                "Decoy Projector" => {
+                    let (every, lasts) = g.decoy.unwrap_or((0.0, 0.0));
+                    format!("EVERY {every:.0} S A HOLOGRAM OF YOU STAYS BEHIND FOR {lasts:.1} S\nENEMIES CHASE AND SHOOT IT. MORE ENERGY IN: MORE OFTEN, LONGER")
+                }
+                "Point-Defence Turret" => {
+                    let (reach, every) = g.point_defence.unwrap_or((0.0, 0.0));
+                    format!("SHOOTS DOWN AN ENEMY SHOT WITHIN {:.0} M EVERY {every:.1} S\nALWAYS ON. MORE ENERGY IN: FURTHER, FASTER", reach * s)
+                }
+                "Tractor Beam" => match g.tractor {
+                    Some((reach, pull)) => format!("PULLS THE ENEMY YOU AIM AT TOWARD YOU ({:.0} M A SECOND, FROM {:.0} M)\nMORE ENERGY IN: FURTHER, STRONGER", pull * s, reach * s),
+                    None => "DOES NOTHING BELOW MYTHIC".to_string(),
+                },
+                "Overclock" => format!("PUSHES ENERGY {:.1}X HARDER THAN AN AMPLIFIER\nWITH HEAT ON, EACH ONE RUNS YOUR GUNS 25% HOTTER", pixbots_build::flow::OVERCLOCK_PUSH),
+                _ => "YOUR SEEKING MISSILES AND HOMING SHOTS GO FOR A VEHICLE'S WEAK SPOTS".to_string(),
+            }
+        }
         "Passive Tap" => "PASSES ENERGY STRAIGHT ON AND SENDS A FULL COPY OUT A SECOND FACE\nR TURNS THE COPY'S FACE".to_string(),
         "Remediation Matrix" => "GUARDS AGAINST EVERY STATUS (UP TO 70%)\nNEEDS A LOT OF ENERGY".to_string(),
         "Magnet" => format!("PULLS LOOT FROM {:.0} M FURTHER\nALWAYS ON. MORE ENERGY IN: A LONGER REACH", pixbots_build::magnet::extra_reach(build, flow)),

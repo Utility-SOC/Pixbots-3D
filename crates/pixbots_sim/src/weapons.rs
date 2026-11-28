@@ -199,6 +199,26 @@ pub struct MountSpec {
     pub special: u8,
 }
 
+/// The new tiles' effects for the player's bot (`pixbots_build::gadgets`): a Ram Plate's damage per full-speed ram, a Capacitor's first-volley
+/// multiplier, a Decoy Projector's (seconds between decoys, seconds each lasts), a Point-Defence Turret's (reach in metres at full bot scale,
+/// seconds between shots), a Mythic Tractor Beam's (reach, pull in metres a second), the Overclocks' heat multiplier and a Spotter Uplink.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gadgets {
+    pub ram: Option<f32>,
+    pub capacitor: Option<f32>,
+    pub decoy: Option<(f32, f32)>,
+    pub point_defence: Option<(f32, f32)>,
+    pub tractor: Option<(f32, f32)>,
+    pub overclock_heat: f32,
+    pub uplink: bool,
+}
+
+impl Default for Gadgets {
+    fn default() -> Self {
+        Gadgets { ram: None, capacitor: None, decoy: None, point_defence: None, tractor: None, overclock_heat: 1.0, uplink: false }
+    }
+}
+
 pub const SPECIAL_LANCE: u8 = 1;
 pub const SPECIAL_ORBIT: u8 = 2;
 /// The Lance's beam: how far it reaches (metres) and how long it is drawn (seconds).
