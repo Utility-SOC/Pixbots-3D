@@ -2053,6 +2053,16 @@ impl Renderer {
                 self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 40.0, d.pos[2])) * Mat4::from_scale(Vec3::new(0.9, 70.0, 0.9)), c.map(|v| v * 0.7), 3);
             }
             // (smoke clouds are drawn as a haze in the final pass: `post.rs`, LensKind::Smoke)
+            // a Mythic Tractor Beam's line to the bot it is drawing in: a thin violet ray
+            if let Some((a, b)) = snap.tractor {
+                let (a, b) = (Vec3::from(a), Vec3::from(b));
+                let d = b - a;
+                if d.length() > 1.0 {
+                    let turn = Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::Z, d.normalize()));
+                    let w = 0.6 + 0.25 * (time * 18.0).sin().abs();
+                    self.draw_box(gl, Mat4::from_translation(a + d * 0.5) * turn * Mat4::from_scale(Vec3::new(w, w, d.length())), [0.6, 0.35, 1.0], 3);
+                }
+            }
             // Lance beams: a white-hot core in a cyan sheath, thinning as they fade
             for l in &snap.lances {
                 let (a, b) = (Vec3::from(l.from), Vec3::from(l.to));

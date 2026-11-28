@@ -1,0 +1,116 @@
+//! Seven tiles new in 3D (2026-11-28; the user: "add them"). Each reads the energy the flow carries into its tiles and, like every accessory,
+//! gets better with more (`k = e / (e + HALF_ENERGY)`).
+//! - **Ram Plate**: running into an enemy bot hurts it, harder the faster you go and the more energy the plates get.
+//! - **Capacitor**: banks energy between waves; the first volley of each wave hits `1 + CAPACITOR_MAX * k` times as hard.
+//! - **Decoy Projector**: now and then leaves a hologram of the bot where it stands; enemies chase and shoot it while it lasts.
+//! - **Point-Defence Turret**: shoots down enemy shots that come near the bot, one at a time on a short cooldown.
+//! - **Tractor Beam** (Mythic only, the user): pulls the enemy bot in the aim toward you. (The Magnet pulls loot.)
+//! - **Overclock**: a hot amplifier (`flow::OVERCLOCK_PUSH`); with heat on, the bot runs hotter for each one.
+//! - **Spotter Uplink**: the player's seeking missiles and homing shots go for a vehicle's weak spots.
+use crate::flow::BuildFlow;
+use crate::model::Build;
+use pixbots_sim::Gadgets;
+
+pub const HALF_ENERGY: f64 = 60.0;
+pub const RAM_DAMAGE: f32 = 120.0;
+pub const CAPACITOR_MAX: f32 = 3.0;
+pub const DECOY_EVERY: f32 = 14.0;
+pub const DECOY_LASTS: f32 = 3.0;
+pub const PD_RANGE: f32 = 40.0;
+pub const PD_EVERY: f32 = 1.2;
+pub const TRACTOR_RANGE: f32 = 160.0;
+pub const TRACTOR_PULL: f32 = 18.0;
+pub const OVERCLOCK_HEAT: f32 = 0.25;
+
+/// Energy into every tile of `kind`, how many there are, and the best rarity.
+fn fed(build: &Build, flow: &BuildFlow, kind: &str) -> (f64, usize, u8) {
+    let (mut e, mut n, mut best) = (0.0, 0, 0u8);
+    for part in &build.parts {
+        for t in part.tiles.iter().filter(|t| t.tile_type == kind) {
+            n += 1;
+            best = best.max(t.rarity);
+            e += flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r))).map_or(0.0, |c| c.energy);
+        }
+    }
+    (e, n, best)
+}
+
+fn k(e: f64) -> f32 {
+    (e / (e + HALF_ENERGY)) as f32
+}
+
+/// What the build's new tiles give the sim (nothing set where the build has none).
+pub fn gadgets(build: &Build, flow: &BuildFlow) -> Gadgets {
+    let mut g = Gadgets::default();
+    let (e, n, _) = fed(build, flow, "Ram Plate");
+    if n > 0 {
+        g.ram = Some(RAM_DAMAGE * (1.0 + 2.0 * k(e)));
+    }
+    let (e, n, _) = fed(build, flow, "Capacitor");
+    if n > 0 {
+        g.capacitor = Some(1.0 + CAPACITOR_MAX * k(e));
+    }
+    let (e, n, _) = fed(build, flow, "Decoy Projector");
+    if n > 0 {
+        let kk = k(e);
+        g.decoy = Some((DECOY_EVERY / (1.0 + kk), DECOY_LASTS * (1.0 + kk)));
+    }
+    let (e, n, _) = fed(build, flow, "Point-Defence Turret");
+    if n > 0 {
+        let kk = k(e);
+        g.point_defence = Some((PD_RANGE * (1.0 + 0.5 * kk), PD_EVERY / (1.0 + 1.5 * kk)));
+    }
+    let (e, n, best) = fed(build, flow, "Tractor Beam");
+    if n > 0 && best >= 4 {
+        let kk = k(e);
+        g.tractor = Some((TRACTOR_RANGE * (1.0 + 0.5 * kk), TRACTOR_PULL * (1.0 + kk)));
+    }
+    let (_, n, _) = fed(build, flow, "Overclock");
+    g.overclock_heat = 1.0 + OVERCLOCK_HEAT * n as f32;
+    let (_, n, _) = fed(build, flow, "Spotter Uplink");
+    g.uplink = n > 0;
+    g
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{BodySlot, Part, Tile};
+    use pixbots_core::hex::HexCoord;
+
+    fn rig(amps: usize, tile: &str, rarity: u8) -> Build {
+        let mut core = Tile::fresh("Core Reactor", 2);
+        core.coord = HexCoord::new(0, 0);
+        core.faces = vec![0];
+        let mut tiles = vec![core];
+        for q in 0..amps {
+            let mut a = Tile::fresh("Amplifier", 1);
+            a.coord = HexCoord::new(q as i32 + 1, 0);
+            tiles.push(a);
+        }
+        let mut t = Tile::fresh(tile, rarity);
+        t.coord = HexCoord::new(amps as i32 + 1, 0);
+        tiles.push(t);
+        let hexes: Vec<HexCoord> = (0..10).map(|q| HexCoord::new(q, 0)).collect();
+        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles }] }
+    }
+
+    fn of(b: &Build) -> Gadgets {
+        gadgets(b, &crate::flow::simulate_build(b))
+    }
+
+    #[test]
+    fn each_new_tile_turns_up_and_more_energy_makes_it_better() {
+        assert_eq!(of(&rig(0, "Amplifier", 1)), Gadgets { overclock_heat: 1.0, ..Default::default() }, "none of them: nothing set");
+        assert!(of(&rig(6, "Ram Plate", 1)).ram > of(&rig(0, "Ram Plate", 1)).ram);
+        assert!(of(&rig(6, "Capacitor", 1)).capacitor > of(&rig(0, "Capacitor", 1)).capacitor);
+        let (slow, fast) = (of(&rig(0, "Decoy Projector", 1)).decoy.unwrap(), of(&rig(6, "Decoy Projector", 1)).decoy.unwrap());
+        assert!(fast.0 < slow.0 && fast.1 > slow.1, "more often, longer");
+        let (a, b) = (of(&rig(0, "Point-Defence Turret", 1)).point_defence.unwrap(), of(&rig(6, "Point-Defence Turret", 1)).point_defence.unwrap());
+        assert!(b.0 > a.0 && b.1 < a.1, "further, faster");
+        assert!(of(&rig(2, "Tractor Beam", 3)).tractor.is_none(), "a tractor beam works only at Mythic");
+        assert!(of(&rig(2, "Tractor Beam", 4)).tractor.is_some());
+        assert!(of(&rig(0, "Overclock", 1)).overclock_heat > 1.0);
+        assert!(of(&rig(0, "Spotter Uplink", 1)).uplink);
+    }
+}
