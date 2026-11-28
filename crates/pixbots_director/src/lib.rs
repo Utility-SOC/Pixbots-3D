@@ -1,6 +1,7 @@
 //! The wave director and the War Room's learning (see `docs/LEARNING_WARROOM.md`). Pure data and arithmetic: no GL, no clock, nothing from the sim
 //! except plain numbers handed in. The sim depends on this crate (for `WavePlan` and `WaveTelemetry`), never the other way round.
 
+pub mod bosses;
 pub mod director;
 pub mod doctrine;
 pub mod genes;
