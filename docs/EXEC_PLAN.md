@@ -668,4 +668,11 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   vehicle, smoke under 60%, fire under 30%; it works worse as it is hurt (speed, turning, gun laying and reloading down to 55%); weak spots
   that pulse amber take 3x (`vehicle::weak_spots`: tank engine deck, gunship tail rotor and hub, bomber engine, warship bridge and funnel,
   carrier island and mast) with a big spark burst; ships are hit as three spheres along the hull (their bow and stern were not hittable).
+- **Every tile has its rules (2026-11-28):** no tile falls back to a stand-in (a test checks every type at every rarity). Weak Mirror
+  redirects like a Reflector; Passive Tap passes straight on and sends a full copy out a turnable second face (hex sim kind 23); Buffer
+  Cell, Accumulator, Chopper and Reactive Plating pass energy on (the volley flow is unchanged by a delay; the Accumulator banks and the
+  Chopper speeds the mount beside it in `shots`); Mythic Resonator is G's Sync; Phase Shifter and Status Resist store energy. In a fight
+  (`utility.rs`): thrusters (pick-up, turning), actuators (top speed), Anchor (hold against an enemy vortex), Reactive Plating (answers a
+  close hit), Phase Shifter (Mythic, fed: walk through pieces; inside them it drains every system: weapons, jets, shield, cloak, heals),
+  Remediation Matrix (every status, 70% cap). Not ported: G's Mythic ramming schools (no ramming yet) and the Chopper's Mythic split fire.
 

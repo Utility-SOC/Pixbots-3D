@@ -701,6 +701,13 @@ pub fn process_energy(
             out.mech_merges.push((tile_idx, p.clone()));
             vec![]
         }
+        23 => {
+            // a Passive Tap (G's `PassiveTapTile`): the line passes straight on untouched, and a full copy leaves by a second face
+            // `rotation` steps round from it (a duplicate, not a split: the main line loses nothing)
+            let mut tap = p.clone();
+            tap.dir = (p.dir + tile.rotation.clamp(1, 5)).rem_euclid(6);
+            vec![p, tap]
+        }
         _ => vec![p],
     }
 }

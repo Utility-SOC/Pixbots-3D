@@ -41,6 +41,7 @@ pub mod save;
 pub mod share;
 pub mod shield;
 pub mod smoke;
+pub mod utility;
 pub mod shapes;
 pub mod story;
 pub mod terrainfile;

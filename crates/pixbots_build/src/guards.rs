@@ -36,6 +36,14 @@ pub fn resists(build: &Build, flow: &BuildFlow) -> Resists {
             match t.tile_type.as_str() {
                 "Freeze Guard" => out.freeze = stack(out.freeze, s),
                 "Shock Guard" | "Stun Guard" => out.paralyse = stack(out.paralyse, s),
+                // the Mythic all-rounder (G's `RemediationMatrixTile`): every status, but it needs six times the energy and tops out at 70%
+                "Remediation Matrix" => {
+                    let s = 0.70 * (arrived / (arrived + HALF_ENERGY * 6.0)) as f32;
+                    out.burn = stack(out.burn, s);
+                    out.poison = stack(out.poison, s);
+                    out.freeze = stack(out.freeze, s);
+                    out.paralyse = stack(out.paralyse, s);
+                }
                 "Status Resist" => {
                     out.burn = stack(out.burn, s);
                     out.poison = stack(out.poison, s);

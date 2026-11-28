@@ -1001,6 +1001,21 @@ pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pix
                 s.radius, s.duration, s.recharge
             )
         }
+        "Maneuvering Thruster" | "Actuator" => {
+            let (a, t, s) = pixbots_build::utility::agility(build, flow);
+            format!("PICK-UP {:.0}%  TURNING {:.0}%  TOP SPEED {:.0}%\nALWAYS ON. THRUSTERS: QUICKER TO START, STOP AND TURN; ACTUATORS: FASTER. MORE ENERGY IN: MORE", a * 100.0, t * 100.0, s * 100.0)
+        }
+        "Anchor" => format!("HOLDS {:.0}% AGAINST AN ENEMY VORTEX'S PULL, {:.0}% OFF ITS WRINGING\nALWAYS ON. MORE ENERGY IN: A FIRMER HOLD", pixbots_build::utility::anchor(build, flow) * 100.0, pixbots_build::utility::anchor(build, flow) * 50.0),
+        "Reactive Plating" => format!("A HIT FROM CLOSE BY ({:.0} M) IS ANSWERED WITH {:.0}% OF IT\nNEEDS NO ENERGY. THE BEST PLATE COUNTS", pixbots_sim::world::REACTIVE_RANGE * pixbots_sim::STANDARD_BOT_SCALE, pixbots_build::utility::reactive(build).unwrap_or(0.0) * 100.0),
+        "Phase Shifter" => {
+            if pixbots_build::utility::phase(build, flow) {
+                "WALK THROUGH THE TABLE'S PIECES (NOT WATER)\nINSIDE THEM IT DRAINS ALL YOUR POWER: WEAPONS, JETS, SHIELD, CLOAK, HEALS. IT COMES BACK ONCE YOU ARE CLEAR".to_string()
+            } else {
+                "DOES NOTHING YET: IT MUST BE MYTHIC AND GET ENERGY".to_string()
+            }
+        }
+        "Passive Tap" => "PASSES ENERGY STRAIGHT ON AND SENDS A FULL COPY OUT A SECOND FACE\nR TURNS THE COPY'S FACE".to_string(),
+        "Remediation Matrix" => "GUARDS AGAINST EVERY STATUS (UP TO 70%)\nNEEDS A LOT OF ENERGY".to_string(),
         "Magnet" => format!("PULLS LOOT FROM {:.0} M FURTHER\nALWAYS ON. MORE ENERGY IN: A LONGER REACH", pixbots_build::magnet::extra_reach(build, flow)),
         "Shield Generator" => format!("SHIELD {:.0}% OF YOUR BODY\nSOAKS HITS FIRST, REFILLS AFTER A PAUSE. MORE ENERGY IN: A BIGGER SHIELD", pixbots_build::shield::pool_share(build, flow) * 100.0),
         "Heal Beacon" | "Heartwood Beacon" => {
