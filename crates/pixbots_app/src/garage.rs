@@ -925,7 +925,7 @@ impl Session {
         }
         if let Some((fed, armed)) = pixbots_build::shots::arming(&self.editor.build, &self.flow, t.0, (tile.coord.q, tile.coord.r)) {
             // a three-hex weapon arms once energy comes in on enough of its faces
-            let what = if tile.tile_type == "Lance Mount" { "A BEAM THROUGH EVERYTHING EVERY 10 S" } else { "THREE ORBS ROUND YOU EVERY 6 S" };
+            let what = if tile.tile_type == "Lance Mount" { "A BEAM THROUGH EVERYTHING EVERY 10 S" } else { "BUILDS A DOME OF ORBS ROUND YOU: EACH STOPS A SHOT OR STRIKES WHAT IT TOUCHES" };
             cfg.push(if armed {
                 format!("ARMED: {fed} FACES FED (NEEDS {})  {what}  R TURNS IT", pixbots_build::shots::ARM_FACES)
             } else {

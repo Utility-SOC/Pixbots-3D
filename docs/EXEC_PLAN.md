@@ -652,8 +652,9 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   field): a Lance Mount is a line of three from its anchor, an Orbiting Array its anchor and two touching neighbours. The editor places,
   moves, turns (R, to the next way round that fits) and lifts them from any of their hexes; the flow maps all three hexes to the tile, and
   each output lists the faces fed. They arm at three fed faces (`shots::ARM_FACES`; G asked six). The Lance fires an instant beam through
-  every enemy bot and vehicle in its line (6x the packet's shot, every 10 s); the Orbiting Array sends three orbs circling the bot for 14 s
-  that strike what they touch (every 6 s). On the model: a long beam barrel with a glowing emitter; a teal voxel sphere. The garage
+  every enemy bot and vehicle in its line (6x the packet's shot, every 10 s); the Orbiting Array builds a dome (2026-11-28, the user's design): one small dull orb at a time at
+  twice its fire rate, up to 40 on a slowly turning hemisphere; each is spent on an enemy it touches, a structure it brushes, or an enemy
+  projectile it meets (destroying it; a shell bursts out there). On the model: a long beam barrel with a glowing emitter; a teal voxel sphere. The garage
   inspector says how many faces are fed. To tune: their damage and cooldowns, and G's lingering beam residue (not ported).
 - **To fix later (the user, 2026-11-27):** the wave 35 cinematic stands everyone on top of everyone. Give each character a spot of their own
   on the stage, and pull the camera back (or frame by the group's bounds) so all of them are in shot.
