@@ -2728,7 +2728,9 @@ impl World {
         let (m, e) = (self.mechs[i], self.mechs[t]);
         let chest = 10.0 * m.s();
         let mut best: Option<(f32, [f32; 2])> = None;
-        for b in self.solid.iter().filter(|b| !self.water.contains(b) && b.center[1] + b.half[1] >= chest) {
+        // only some pieces count (terrain tables): Cover first, then blockers, destructibles last; never spawners or the sea
+        let list: Vec<(Pillar, f32)> = if self.terrain_active { self.terrain.cover_boxes() } else { self.solid.iter().filter(|b| !self.water.contains(b)).map(|b| (*b, 1.0)).collect() };
+        for (b, like) in list.iter().filter(|(b, _)| b.center[1] + b.half[1] >= chest) {
             let (dx, dz) = (b.center[0] - e.pos[0], b.center[2] - e.pos[2]);
             let l = dx.hypot(dz).max(1e-3);
             let off = b.half[0].max(b.half[2]) + m.radius() * 1.3 + 1.0;
@@ -2742,8 +2744,9 @@ impl World {
             if env_hit(from, to, std::slice::from_ref(b)).is_none() {
                 continue;
             }
-            if best.map_or(true, |(bd, _)| d < bd) {
-                best = Some((d, spot));
+            let score = d * like;
+            if best.map_or(true, |(bd, _)| score < bd) {
+                best = Some((score, spot));
             }
         }
         best.map(|b| b.1)
@@ -7753,6 +7756,30 @@ mod tests {
         assert!(env_hit(from, to, &w.solid).is_some(), "the player cannot see the spot");
         let (ds, dp) = ((spot[0] - me[0]).hypot(spot[1] - me[2]), (mid[0] - me[0]).hypot(mid[2] - me[2]));
         assert!(ds > dp, "it is on the far side of the pillar from the player");
+    }
+
+    #[test]
+    fn only_some_pieces_count_as_cover_and_a_low_wall_is_liked_best() {
+        use crate::terrain::Piece;
+        let (mut w, e) = duel_world();
+        let (me, en) = (w.mechs()[0].pos, w.mechs()[e].pos);
+        let at = |k: f32| [(me[0] + en[0]) * 0.5 + (en[0] - me[0]) * k, (me[2] + en[2]) * 0.5 + (en[2] - me[2]) * k];
+        // a spawner alone between them: not cover
+        w.set_terrain(vec![Piece::spawner(0, at(0.3), [6.0, 15.0, 6.0], 100.0)]);
+        assert!(w.find_cover(e, 0).is_none(), "nobody hides behind a spawner");
+        // a destructible a little nearer and a cover wall a little farther: the wall wins
+        // the same distance from the enemy, a wall on the line and a destructible off to the side: the wall; swap the wall for a spawner and
+        // the destructible is all there is
+        let gap = (en[0] - me[0]).hypot(en[2] - me[2]);
+        let k = 0.5 - 20.0 / gap;
+        let side = [-(en[2] - me[2]) / gap * 15.0, (en[0] - me[0]) / gap * 15.0];
+        let (wall, wreck) = (at(k), [at(k)[0] + side[0], at(k)[1] + side[1]]);
+        w.set_terrain(vec![Piece::destructible(0, wreck, [6.0, 15.0, 6.0], 100.0), Piece::cover(0, wall, [6.0, 15.0, 6.0])]);
+        let spot = w.find_cover(e, 0).expect("cover");
+        assert!((spot[0] - wall[0]).hypot(spot[1] - wall[1]) < (spot[0] - wreck[0]).hypot(spot[1] - wreck[1]), "behind the wall");
+        w.set_terrain(vec![Piece::destructible(0, wreck, [6.0, 15.0, 6.0], 100.0), Piece::spawner(0, wall, [6.0, 15.0, 6.0], 100.0)]);
+        let spot = w.find_cover(e, 0).expect("cover");
+        assert!((spot[0] - wreck[0]).hypot(spot[1] - wreck[1]) < (spot[0] - wall[0]).hypot(spot[1] - wall[1]), "behind the destructible");
     }
 
     #[test]
