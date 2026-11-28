@@ -528,6 +528,15 @@ impl World {
                 let mut v = Vehicle::new(VehicleKind::Helicopter, 0, [p[0] + 30.0, p[2] + 30.0], self.mechs[0].torso_yaw, self.player_ref_damage() * 1.5, self.enemy_ref_hp(1.0) * 2.0);
                 v.life = k.seconds();
                 self.vehicles.push(v);
+                // on a coast an escort comes too: a friendly frigate on the water nearest the player (from the road map: escort ships)
+                if !self.water.is_empty() {
+                    let near = self.water.iter().map(|b| [b.center[0], b.center[2]]).min_by(|a, b| (a[0] - p[0]).hypot(a[1] - p[2]).total_cmp(&(b[0] - p[0]).hypot(b[1] - p[2])));
+                    if let Some(at) = near {
+                        let mut f = Vehicle::new(VehicleKind::Frigate, 0, at, self.mechs[0].torso_yaw, self.player_ref_damage(), self.enemy_ref_hp(1.0) * 3.0);
+                        f.life = k.seconds();
+                        self.vehicles.push(f);
+                    }
+                }
             }
             // timed: `Powers::active` carries them, and `rule_mult`, `armor_for` and `bank_nuke` read it
             PowerKind::Overdrive | PowerKind::Bubble | PowerKind::NukeRounds => {}
@@ -664,6 +673,22 @@ mod tests {
         }
         assert_eq!(wave_fleet(15)[0], VehicleKind::Carrier, "the last coast wave is the carrier group");
         assert!(wave_fleet(76).len() > wave_fleet(1).len(), "later fleets are bigger");
+    }
+
+    #[test]
+    fn on_a_coast_the_gunship_power_brings_an_escort_frigate_that_leaves_with_it() {
+        let mut w = coast_world();
+        w.apply_power(PowerKind::Gunship);
+        let escort = w.vehicles.iter().position(|v| v.kind == VehicleKind::Frigate && v.team == 0).expect("a friendly frigate");
+        assert!(w.terrain.water_at(w.vehicles[escort].pos[0], w.vehicles[escort].pos[2]), "on the water");
+        for _ in 0..((PowerKind::Gunship.seconds() + 1.0) * 60.0) as u32 {
+            w.tick(&[]);
+        }
+        assert!(!w.vehicles.iter().any(|v| v.kind == VehicleKind::Frigate && v.team == 0 && v.alive), "and it leaves when the power-up ends");
+        // inland, no escort
+        let mut w = world();
+        w.apply_power(PowerKind::Gunship);
+        assert!(w.vehicles.iter().all(|v| v.kind != VehicleKind::Frigate));
     }
 
     #[test]

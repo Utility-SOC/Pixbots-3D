@@ -725,4 +725,6 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 - **G's Mythic extras (2026-11-28):** the Lance's residue (its line burns for 6 s, 60% of the beam in all, drawn as a faint seam); a Mythic
   Chopper splits the mount beside it into 2, 4, 8 or 16 shots (N; the same total); a Mythic Actuator rams with or without a Ram Plate
   in G's styles (N: velocity faster and softer, ember slower and burning, balanced a big knock back). Tests.
+- **The coast (2026-11-28):** the sea moves (pale crests drift across every water tile); on a coast the Gunship power-up also brings a
+  friendly escort frigate on the nearest water, gone when the power-up ends. Test.
 
