@@ -701,4 +701,6 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   run seed) and returns three waves later, bigger, harder-hitting, shielded and announced; another life taken earns it a title and a
   stronger return; destroyed, it leaves a fine Splitter. In-run only for now (not saved, not across runs). The "THEY REMEMBER" toasts and
   ENEMY RADIO lines already said what the War Room learned. To do: show its name over it, keep it across runs.
+- **No limb regrowth; a shove (2026-11-28, the user's decision):** lost arms and legs stay lost until a reboot or the garage; with every
+  packet gun shot off, fire shoves the enemy in front (150 damage on the struck cubes, a knock back, every 0.7 s). Tests.
 
