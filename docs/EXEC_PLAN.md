@@ -675,4 +675,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   (`utility.rs`): thrusters (pick-up, turning), actuators (top speed), Anchor (hold against an enemy vortex), Reactive Plating (answers a
   close hit), Phase Shifter (Mythic, fed: walk through pieces; inside them it drains every system: weapons, jets, shield, cloak, heals),
   Remediation Matrix (every status, 70% cap). Not ported: G's Mythic ramming schools (no ramming yet) and the Chopper's Mythic split fire.
+- **Seven new tiles (2026-11-28, the user: "add them"):** Ram Plate (running into an enemy hurts it), Capacitor (the first volley of each wave
+  hits several times as hard), Decoy Projector (a hologram the enemies chase and shoot; the AI sees the player at the decoy), Point-Defence
+  Turret (shoots down enemy shots near the bot), Tractor Beam (Mythic only, the user: pulls the aimed-at enemy in; the Magnet already pulls
+  loot), Overclock (a hot amplifier; runs heat up), Spotter Uplink (homing shots go for weak spots). `gadgets.rs` in build; tests.
 
