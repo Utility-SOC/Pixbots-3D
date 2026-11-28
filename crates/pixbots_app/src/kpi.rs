@@ -299,6 +299,26 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
             for (b, hp, _) in &snap.dealt {
                 dbg_dealt[(*b != 0) as usize] += hp;
             }
+            if std::env::var("KPI_DEBUG").is_ok() {
+                if let Some(me) = snap.mechs.first() {
+                    if me.integrity < k.min_integrity + 1e-6 && me.integrity < 0.999 && (k.min_integrity - me.integrity).abs() < 1e-6 {
+                        let blasts: Vec<_> = snap.blasts.iter().map(|b| (((b.pos[0] - me.pos[0]).hypot(b.pos[2] - me.pos[2])) as i32, b.radius as i32, b.kind as u8)).collect();
+                        eprintln!("[kpi]   t={t} integrity {:.3} blasts(dist,r,kind) {:?} vents {} cat {:?} fields {} mortars {} zones {} hits {} statuses {}", me.integrity, blasts, snap.vents.len(), snap.cat.map(|c| c.phase), snap.fields.len(), snap.mortars.len(), snap.zones.len(), snap.hits.len(), snap.statuses.first().map_or(false, |s| s.any()));
+                    }
+                }
+            }
+            if std::env::var("KPI_DEBUG").is_ok() && t % 60 == 0 {
+                if let Some(st) = snap.statuses.first() {
+                    eprintln!("[kpi]   status t={t}: {st:?} integrity {:.2}", snap.mechs[0].integrity);
+                }
+            }
+            if std::env::var("KPI_DEBUG").is_ok() {
+                for (who, style, hp) in &snap.taken {
+                    if *hp > 50.0 {
+                        eprintln!("[kpi]   took {hp:.0} from {who} style {style} at t={t}");
+                    }
+                }
+            }
             if std::env::var("KPI_DEBUG").is_ok() && t == 2 {
                 let kinds: Vec<(u16, f32)> = snap.mechs.iter().filter(|m| m.team == 1 && !m.dead).map(|m| (m.kind, m.scale)).collect();
                 eprintln!("[kpi] wave {} starts: enemies (kind, scale) {:?}", w.director().wave, kinds);
