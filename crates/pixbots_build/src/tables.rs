@@ -47,6 +47,8 @@ pub struct Role {
     pub heal: Option<(f32, f32, f32)>,
     pub jam: Option<(f32, f32)>,
     pub cloak_from_wave: u32,
+    /// The first wave its bots carry a Smoke Grenade (0: never).
+    pub smoke_from_wave: u32,
     /// The first wave the role may appear in (0 from the start).
     pub unlock_wave: u32,
 }
@@ -75,6 +77,7 @@ fn parse_role(v: &Value) -> Result<Role, String> {
         heal: triple("heal").filter(|t| t.len() >= 3).map(|t| (t[0], t[1], t[2])),
         jam: triple("jam").map(|t| (t[0], t[1])),
         cloak_from_wave: v.get("cloak_from_wave").and_then(|c| c.as_u64()).unwrap_or(0) as u32,
+        smoke_from_wave: v.get("smoke_from_wave").and_then(|c| c.as_u64()).unwrap_or(0) as u32,
         unlock_wave: v.get("unlock_wave").and_then(|c| c.as_u64()).unwrap_or(0) as u32,
         name,
     })

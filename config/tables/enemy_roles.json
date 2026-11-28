@@ -1,5 +1,5 @@
 {
- "_comment": "Every enemy role in one table (P4.11): how the generator builds it (maker 0-7 in the shop's bay order, mounts, reflectors, amplifiers, favoured element), how it fights (ai: preferred range in metres, strafe 0-1, aim noise in radians, burst on and off in ticks), what it wears (kit: a maker or slot=maker pairs), its support systems (shield as a share of body hit points, heal [share per pulse, seconds between pulses, radius], jam [radius, strength]) and the wave a cloak comes from (0: never). The first five are the authored designs in config/enemies. unlock_wave: the first wave a role may appear in (0: from the start); until then the War Room's squads of it are played by the gunner.",
+ "_comment": "Every enemy role in one table (P4.11): how the generator builds it (maker 0-7 in the shop's bay order, mounts, reflectors, amplifiers, favoured element), how it fights (ai: preferred range in metres, strafe 0-1, aim noise in radians, burst on and off in ticks), what it wears (kit: a maker or slot=maker pairs), its support systems (shield as a share of body hit points, heal [share per pulse, seconds between pulses, radius], jam [radius, strength]) and the wave a cloak comes from (0: never). The first five are the authored designs in config/enemies. unlock_wave: the first wave a role may appear in (0: from the start); until then the War Room's squads of it are played by the gunner. smoke_from_wave: from that wave its bots carry a Smoke Grenade and pop it when hurt below half (0 never).",
  "roles": [
   {
    "name": "assassin",
@@ -20,7 +20,8 @@
    "kit": "torso=velocity,arms=velocity,legs=velocity,head=shadow",
    "shield": 0,
    "cloak_from_wave": 8,
-   "unlock_wave": 0
+   "unlock_wave": 0,
+   "smoke_from_wave": 10
   },
   {
    "name": "gunner",
@@ -41,7 +42,8 @@
    "kit": "aegis",
    "shield": 0,
    "cloak_from_wave": 0,
-   "unlock_wave": 0
+   "unlock_wave": 0,
+   "smoke_from_wave": 0
   },
   {
    "name": "pyro",
@@ -62,7 +64,8 @@
    "kit": "prime",
    "shield": 0,
    "cloak_from_wave": 0,
-   "unlock_wave": 0
+   "unlock_wave": 0,
+   "smoke_from_wave": 0
   },
   {
    "name": "ranger",
@@ -83,7 +86,8 @@
    "kit": "farsight",
    "shield": 0,
    "cloak_from_wave": 0,
-   "unlock_wave": 0
+   "unlock_wave": 0,
+   "smoke_from_wave": 0
   },
   {
    "name": "warden",
@@ -104,7 +108,8 @@
    "kit": "torso=heartwood,head=heartwood,legs=heartwood,arms=aegis,pack=keeneye",
    "shield": 0,
    "cloak_from_wave": 0,
-   "unlock_wave": 0
+   "unlock_wave": 0,
+   "smoke_from_wave": 0
   },
   {
    "name": "scout",
@@ -125,7 +130,8 @@
    "kit": "torso=velocity,head=velocity,legs=velocity",
    "shield": 0,
    "cloak_from_wave": 0,
-   "unlock_wave": 12
+   "unlock_wave": 12,
+   "smoke_from_wave": 12
   },
   {
    "name": "brute",
@@ -146,7 +152,8 @@
    "kit": "torso=aegis,arms=aegis,head=prime,legs=aegis",
    "shield": 0.3,
    "cloak_from_wave": 0,
-   "unlock_wave": 14
+   "unlock_wave": 14,
+   "smoke_from_wave": 0
   },
   {
    "name": "support",
@@ -172,7 +179,8 @@
     100.0
    ],
    "cloak_from_wave": 0,
-   "unlock_wave": 16
+   "unlock_wave": 16,
+   "smoke_from_wave": 0
   },
   {
    "name": "jammer",
@@ -197,7 +205,8 @@
     1.0
    ],
    "cloak_from_wave": 0,
-   "unlock_wave": 18
+   "unlock_wave": 18,
+   "smoke_from_wave": 18
   }
  ]
 }

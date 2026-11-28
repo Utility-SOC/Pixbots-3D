@@ -92,6 +92,8 @@ pub struct EnemyTemplate {
     pub shield: f32,
     pub heal: Option<(f32, f32, f32)>,
     pub jam: Option<(f32, f32)>,
+    /// It carries a Smoke Grenade: hurt below half, it drops a cloud and fights from inside it (G's grunts: "pop smoke and run").
+    pub smoke: bool,
 }
 
 #[derive(Clone, Debug)]
