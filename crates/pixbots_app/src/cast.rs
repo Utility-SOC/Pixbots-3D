@@ -133,7 +133,7 @@ impl Person {
             Person::Coach => "coach: a red tracksuit with white stripes, a cap, a whistle on a lanyard, a clipboard and a stopwatch, a moustache",
             Person::Preppy => "preppy hall monitor: a navy blazer with a crest, a striped tie, a plaid hem, an orange HALL MONITOR sash, neat hair, round glasses, a clipboard",
             Person::BandKid => "marching-band ska kid: a checkered lower half, a braided band jacket, a plumed shako with a checker band, a trumpet hovering beside his head",
-            Person::Influencer => "influencer: a pastel pink bell with a phone held up over the face (a glowing screen with hearts and a REC dot), a ring light on a selfie stick",
+            Person::Influencer => "influencer: a pastel pink bell holding a selfie stick up and out, the phone and a ring light at its end (her face showing)",
             Person::TinyKid => "a tiny kid with a huge bot: a small bell with a controller, and a giant chunky robot towering behind",
             Person::Trainer => "the Trainer: a floating cyan screen with a status bar",
             Person::Radio => "the league radio: a speaker grille, a dial and an antenna",
@@ -1250,30 +1250,35 @@ fn band_kid(m: &mut Mesh) {
     }
 }
 
-/// The influencer: a pastel pink bell, a phone held up over the face (a bright screen with a REC dot, hearts and a like count), a ring light on a selfie stick,
-/// a scrunchie. They see the world through the phone.
+/// The influencer: a pastel pink bell with her own face showing, holding a selfie stick up and out to one side; at its end the phone (its back to us,
+/// a lens and a REC light) inside a ring light, so she films herself (2026-11-28, the user: the phone was blocking her face). A scrunchie, hearts.
+
 fn influencer(m: &mut Mesh) {
     let pink = [0.95, 0.65, 0.78];
-    let mut sh = Shell::new(pink);
-    sh.eyes = false;
-    sh.plate = false;
-    sh.lamp = false;
+    let sh = Shell::new(pink);
     sh.draw(m);
-    // the phone covers the face: a dark slab with a glowing screen
-    b(m, [0.0, 28.0, 10.0], [10.0, 16.0, 1.4], [0.08, 0.08, 0.10]);
-    b(m, [0.0, 28.0, 10.8], [8.8, 14.4, 0.4], glow([0.55, 0.95, 1.0]));
-    b(m, [0.0, 34.2, 11.1], [2.0, 0.6, 0.3], [0.10, 0.10, 0.12]); // the notch
-    b(m, [-3.2, 22.6, 11.2], [1.4, 1.4, 0.3], glow([1.0, 0.15, 0.15])); // REC
-    for (x, y) in [(2.2f32, 24.0f32), (3.4, 22.0)] {
-        b(m, [x, y, 11.2], [1.6, 1.6, 0.3], glow([1.0, 0.3, 0.5])); // hearts (the likes)
-    }
-    b(m, [0.0, 29.0, 11.2], [3.0, 3.0, 0.3], [0.1, 0.1, 0.12]); // a camera lens dot
-    // a scrunchie and a ring light on a selfie stick held at the side
+    // a scrunchie
     b(m, [8.0, 39.0, 0.0], [3.0, 3.0, 3.0], [0.98, 0.40, 0.60]);
-    b(m, [17.0, 20.0, 3.0], [1.0, 34.0, 1.0], [0.20, 0.20, 0.22]);
-    for k in 0..12 {
-        let a = k as f32 * std::f32::consts::TAU / 12.0;
-        b(m, [17.0 + a.cos() * 7.0, 42.0 + a.sin() * 7.0, 3.0], [2.0, 2.0, 1.6], glow([1.0, 0.98, 0.9])); // the ring
+    // the selfie stick: from her hand at the side, up and out and a little forward, in short segments
+    let (hand, tip) = ([11.0f32, 20.0f32, 6.0f32], [24.0f32, 50.0f32, 14.0f32]);
+    b(m, hand, [3.0, 3.4, 3.0], [0.20, 0.20, 0.22]); // the grip
+    for k in 0..=12 {
+        let s = k as f32 / 12.0;
+        b(m, [hand[0] + (tip[0] - hand[0]) * s, hand[1] + (tip[1] - hand[1]) * s, hand[2] + (tip[2] - hand[2]) * s], [1.0, 2.8, 1.0], [0.62, 0.64, 0.68]);
+    }
+    // the phone at the end, its back to us (she watches its screen): a dark slab, a lens and a REC light
+    let ph = [tip[0], tip[1] + 3.0, tip[2]];
+    b(m, ph, [6.0, 10.0, 1.2], [0.08, 0.08, 0.10]);
+    b(m, [ph[0] - 1.4, ph[1] + 3.2, ph[2] + 0.7], [1.8, 1.8, 0.3], [0.15, 0.15, 0.18]); // the lens
+    b(m, [ph[0] + 1.6, ph[1] + 3.4, ph[2] + 0.7], [0.9, 0.9, 0.3], glow([1.0, 0.15, 0.15])); // REC
+    // the ring light round the phone
+    for k in 0..14 {
+        let a = k as f32 * std::f32::consts::TAU / 14.0;
+        b(m, [ph[0] + a.cos() * 8.0, ph[1] + a.sin() * 8.0, ph[2] - 0.4], [2.0, 2.0, 1.4], glow([1.0, 0.98, 0.9]));
+    }
+    // a couple of hearts floating up from the phone (the likes)
+    for (x, y) in [(ph[0] - 6.0, ph[1] + 12.0), (ph[0] + 2.0, ph[1] + 15.0)] {
+        b(m, [x, y, ph[2]], [1.8, 1.8, 0.4], glow([1.0, 0.3, 0.5]));
     }
     for (x, y) in [(-6.0f32, 15.0f32), (6.0, 13.0), (0.0, 10.0)] {
         b(m, [x, y, 7.9], [1.6, 1.6, 0.4], [1.0, 0.95, 0.4]); // sticker stars

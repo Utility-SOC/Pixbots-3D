@@ -1339,7 +1339,9 @@ pub fn build_shop_counter_set_sky(sky: &WindowSky) -> Mesh {
     m.cuboid([cx + 12.0, cy + 3.0, cz + 0.5], [8.0, 8.0, 8.0], [0.92, 0.55, 0.18]);
     m.frustum([cx + 10.5, cy + 7.0, cz - 2.2], [1.2, 1.2], [0.0, 0.0], 3.0, 0.0, [0.92, 0.55, 0.18]);
     m.frustum([cx + 10.5, cy + 7.0, cz + 3.2], [1.2, 1.2], [0.0, 0.0], 3.0, 0.0, [0.92, 0.55, 0.18]);
-    m.cuboid_yaw([cx - 13.0, cy + 2.0, cz + 4.0], [12.0, 2.4, 2.4], 0.5, [0.88, 0.50, 0.14]);
+    // the tail curls along his far side on the counter (it stuck out toward Frank at head height and crossed his face, 2026-11-28)
+    m.cuboid([cx - 4.0, cy - 2.6, cz - 6.2], [14.0, 2.4, 2.4], [0.88, 0.50, 0.14]);
+    m.cuboid([cx + 4.2, cy - 2.6, cz - 5.0], [3.0, 2.4, 3.6], [0.88, 0.50, 0.14]);
     for k in 0..4 {
         m.cuboid([cx - 6.0 + k as f32 * 4.0, cy + 4.6, cz], [1.2, 0.5, 9.2], [0.55, 0.28, 0.08]);
     }
