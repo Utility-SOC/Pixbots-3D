@@ -712,4 +712,10 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   from the customers' side (rep scenes and story scenes, e.g. wave 125's three sponsors). Anyone else on Frank's side past his spot
   (the radio, Tom, the trainer) steps back and to his left. Open: Tom has no story figure of his own (a plain stand-in shows), and the
   bells-hover-over-wearers lore needs the user's picture of the wearer before the shared figure body changes.
+- **Cover and peek (2026-11-28, docs/AI_DISCUSSION.md answers 6, 7, 13):** a stance by range (aggressive at 40 m or less never covers;
+  defensive at 150 m or more, or any bot below half; the rest cautious); a non-aggressive bot looks for cover about once a second
+  (staggered): a solid piece at least chest-high within 90 m whose far side hides it from its target; there it hides (aiming, not firing)
+  and peeks out sideways to fire, in turn (defensive bots hide longer). A game system: `--cover`, on in the game, off in the benches (the
+  game bench hash would change otherwise); in system_flags.txt and both all-systems shortcuts. Still to do: squad tactics that use it
+  (one pins while one flanks), and only some kinds of piece counting as cover.
 
