@@ -88,6 +88,7 @@ parts.
 | Filter | Lets one element through. |
 | Resonator | Boosts packets that pass through it; at Mythic, a Sync that lends one path's element to the other two. |
 | Prime Circuit | A maker's circuit: amplifies and converts in one. |
+| Overclock | A hot amplifier: half again an Amplifier's push. With heat on, each one runs your guns hotter. |
 
 **Weapons**
 
@@ -99,6 +100,7 @@ parts.
 | Chopper | Beside a mount, makes it fire faster. |
 | Lance Mount | Three hexes in a line. Armed once energy comes in on three of its faces: an instant beam through everything in its line, every 10 s. A giant beam weapon on your bot. |
 | Orbiting Array | Three hexes in a cluster. Armed at three fed faces, it builds a dome of small orbs round your bot, one at a time, faster than ordinary fire. Each orb stops an enemy shot (a shell bursts out there, not on you), or strikes an enemy you touch. A sphere on your bot. |
+| Spotter Uplink | Your seeking missiles and homing shots go for a vehicle's weak spots. |
 | Drone Bay | Launches a drone built on the bay's own little hex field (B in the garage opens it). N gives orders: follow, guard, attack. |
 
 **Defence and gadgets** (all of them better with more energy)
@@ -119,6 +121,11 @@ parts.
 | Freeze Guard, Shock Guard, Stun Guard | Cut how long ice slows you, or lightning locks you. |
 | Status Resist | Cuts burning and poison, and the others a little. |
 | Remediation Matrix | Mythic: guards against every status, but needs a lot of energy. |
+| Ram Plate | Run into an enemy to hit it: harder the faster you go. |
+| Capacitor | Charges between waves; the first volley of each wave hits several times as hard. |
+| Decoy Projector | Now and then leaves a hologram of you behind; enemies chase and shoot it while it lasts. |
+| Point-Defence Turret | Shoots down enemy shots that come near you, one at a time. |
+| Tractor Beam | Mythic only: pulls the enemy you aim at toward you. (The Magnet pulls loot.) |
 | Phase Shifter | Mythic, and only with energy: walk through the table's pieces (not water). Inside them it drains all your power (weapons, jets, shield, cloak, heals) until you are clear. |
 
 ## Elements

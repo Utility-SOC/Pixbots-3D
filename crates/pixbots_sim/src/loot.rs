@@ -110,13 +110,15 @@ pub fn loot_tuning() -> &'static LootTuning {
 }
 
 /// Every tile type G knows, for the debug grant list (and a place to hang display names). Structural plumbing last.
-pub const TILE_TYPES: [&str; 43] = [
+pub const TILE_TYPES: [&str; 50] = [
     "Accumulator", "Actuator", "Amplifier", "Anchor", "Buffer Cell", "Catalyst", "Chopper", "Component Link", "Directional Conduit", "Drone Bay", "Filter",
     "Freeze Guard", "Jumpjet", "Lance Mount", "Magnet", "Maneuvering Thruster", "Microcore", "Missile Rack", "Orbiting Array", "Passive Tap", "Phase Shifter",
     "Reactive Plating", "Reflector", "Remediation Matrix", "Resonator", "Shield Generator", "Shock Guard", "Splitter", "Structural Strut", "Stun Guard",
     "Weak Mirror", "Weapon Mount", "Core Reactor", "Accessory Return", "Torso Return", "Energy Intake", "Head Link",
     // the rest of G's tiles (the user, 2026-11-27: "every tile that is in -g should be in 3d"); G's Reverse Accumulator is the Chopper above
     "Cloak Generator", "Heal Beacon", "Elemental Infuser", "Jammer Module", "Status Resist", "Smoke Grenade",
+    // new in 3D (2026-11-28, the user: "add them")
+    "Ram Plate", "Capacitor", "Decoy Projector", "Point-Defence Turret", "Tractor Beam", "Overclock", "Spotter Uplink",
 ];
 
 /// One tile an enemy carries (its loot table entry).
