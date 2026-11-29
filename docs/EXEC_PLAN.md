@@ -846,3 +846,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   **The Mythic arena:** closed mazes, larger but less frequent cover, and multi-level terrain first ("land on a building"). See
   `docs/CHAMPIONSHIPS.md`.
 
+- **Modtools (2026-11-29):** the figure editor says whether a figure is an unedited export (a newer game drawing wins) or edited (the
+  file wins), with **Refresh from the game** for unedited ones (runs `pixbots --export-cast --refresh --only ID`); the Scenes tab has
+  **Regenerate story scenes** (runs `tools/story_scenes.py` and `tools/rep_scenes.py`; scenes edited in the modtools are kept). New
+  cinematics were already made in the Events tab and edited in the Scenes tab; they render live in the game, so edited figures show
+  in every scene with no regenerating.
