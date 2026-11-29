@@ -5317,8 +5317,10 @@ fn main() {
         // that matches the code now, which gets its stamp)
         let force = std::env::args().any(|a| a == "--force");
         let refresh = std::env::args().any(|a| a == "--refresh");
+        // --only ID: just that character (the modtools' refresh button)
+        let only: Option<String> = std::env::args().skip_while(|a| a != "--only").nth(1);
         let (mut wrote, mut kept) = (0, 0);
-        for id in cast::builtin_ids() {
+        for id in cast::builtin_ids().into_iter().filter(|i| only.as_ref().map_or(true, |o| o == i)) {
             let path = std::path::Path::new("config/characters").join(&id).join("figure.json");
             let Some(f) = cast::export_builtin(&id) else { continue };
             if path.exists() && !force {
