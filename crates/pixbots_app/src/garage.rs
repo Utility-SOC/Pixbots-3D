@@ -1063,7 +1063,7 @@ pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pix
         }
         "Passive Tap" => "PASSES ENERGY STRAIGHT ON AND SENDS A FULL COPY OUT A SECOND FACE\nR TURNS THE COPY'S FACE".to_string(),
         "Buffer Cell" => "HOLDS ENERGY ONE STEP, THEN PASSES IT STRAIGHT ON (STACK THEM FOR LONGER)\nIT DECIDES WHICH STREAM REACHES A RESONATOR FIRST".to_string(),
-        "Resonator" => "BOOSTS ENERGY; THE FIRST STREAM THROUGH LEAVES AN ECHO OF ITS ELEMENTS, EVERY STREAM AFTER\nPICKS IT UP AND IS BOOSTED HARD (A BUFFER CELL SETS THE ORDER). MYTHIC: SYNC, ITS HITS SHARE STATUSES".to_string(),
+        "Resonator" => "BOOSTS ENERGY; EACH STREAM PAYS 15% OF ITS ELEMENTS AS AN ECHO, AND EVERY STREAM AFTER\nPICKS IT UP AND IS BOOSTED HARD (A BUFFER CELL SETS THE ORDER). MYTHIC: SYNC, ITS HITS SHARE STATUSES".to_string(),
         "Remediation Matrix" => "GUARDS AGAINST EVERY STATUS (UP TO 70%)\nNEEDS A LOT OF ENERGY".to_string(),
         "Magnet" => format!("PULLS LOOT FROM {:.0} M FURTHER\nALWAYS ON. MORE ENERGY IN: A LONGER REACH", pixbots_build::magnet::extra_reach(build, flow)),
         "Shield Generator" => format!("SHIELD {:.0}% OF YOUR BODY\nSOAKS HITS FIRST, REFILLS AFTER A PAUSE. MORE ENERGY IN: A BIGGER SHIELD", pixbots_build::shield::pool_share(build, flow) * 100.0),
