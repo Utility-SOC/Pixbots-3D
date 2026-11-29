@@ -162,6 +162,11 @@ Every packet is a mix of elements; the biggest share decides what a shot does.
 - **Vehicles.** Tanks, gunships, fighter-bombers, and on the beach a fleet: frigates, destroyers, cruisers, battleships and carriers that
   launch their own aircraft. A hurt vehicle shows a health bar, smokes, then burns, and works worse as it goes. Its amber weak spots
   (engine decks, rotors, bridges, a carrier's island) take triple damage. The bomber is stealthy: seeking missiles cannot lock on. Later waves bring stealth builds of the others too (every other gunship from wave 40, a fleet's first frigate from 50, a tank from 60), shimmering like the bomber.
+- **Training.** TRAINING on the title menu: 23 short lessons in seven chapters (driving, shooting, the garage, routing, elements, the
+  battlefield, the run). Frank teaches the first three chapters, then the regulars take over: Beatrice the routing puzzles, Professor P.
+  the elements, Maya the battlefield, Grog the Lance, Silas loot and the draft. Each lesson checks its goal; a finished chapter pays
+  paint money. In a run, the first time something new shows up (a vehicle, a status effect, a Lance in your haul), a toast says
+  Training has a lesson on it, once, and nothing pauses. Lessons are data in `config/training/lessons.json`.
 - **The draft.** After each wave cleared, three tiles are offered on the table: 1, 2 or 3 keeps one (it goes in the haul). They get rarer
   with the waves (Uncommon from 20, Rare from 50, Legendary from 100, Mythic from 150). Unpicked, the offer waits for the next breather.
   `--no-draft` turns it off.

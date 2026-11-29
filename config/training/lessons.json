@@ -1,0 +1,460 @@
+{
+ "chapters": [
+  {
+   "n": 1,
+   "name": "DRIVING",
+   "teacher": "Frank",
+   "reward": 100
+  },
+  {
+   "n": 2,
+   "name": "SHOOTING",
+   "teacher": "Frank",
+   "reward": 100
+  },
+  {
+   "n": 3,
+   "name": "THE GARAGE",
+   "teacher": "Frank",
+   "reward": 100
+  },
+  {
+   "n": 4,
+   "name": "ROUTING ENERGY",
+   "teacher": "Beatrice",
+   "reward": 150
+  },
+  {
+   "n": 5,
+   "name": "ELEMENTS",
+   "teacher": "Professor P.",
+   "reward": 150
+  },
+  {
+   "n": 6,
+   "name": "THE BATTLEFIELD",
+   "teacher": "Maya",
+   "reward": 150
+  },
+  {
+   "n": 7,
+   "name": "THE RUN",
+   "teacher": "Silas",
+   "reward": 200
+  }
+ ],
+ "lessons": [
+  {
+   "id": "walk",
+   "chapter": 1,
+   "title": "WALKING",
+   "say": [
+    "Back room's quiet. Good place to learn.",
+    "{Forward} and {Back} set your engine. {TurnLegsLeft} and {TurnLegsRight} swing the legs.",
+    "Walk me a lap. A hundred and fifty, give or take."
+   ],
+   "goal": {
+    "kind": "walk",
+    "n": 150
+   },
+   "done": "There you go. Most kids fall over first."
+  },
+  {
+   "id": "torso",
+   "chapter": 1,
+   "title": "LEGS AND TORSO",
+   "say": [
+    "Your legs and your guns don't have to agree.",
+    "Walk one way and aim the mouse another. The torso follows the mouse.",
+    "Twist it well round."
+   ],
+   "goal": {
+    "kind": "twist"
+   },
+   "done": "That's the trick. Walk away, shoot back."
+  },
+  {
+   "id": "jets",
+   "chapter": 1,
+   "title": "JUMPJETS",
+   "say": [
+    "Hold {Jumpjet} to fire the jumpjets. They burn fuel, the bar on the left.",
+    "Get some air."
+   ],
+   "goal": {
+    "kind": "jet",
+    "n": 8
+   },
+   "done": "Land soft. The table remembers."
+  },
+  {
+   "id": "shoot",
+   "chapter": 2,
+   "title": "FIRST SHOTS",
+   "say": [
+    "Left click fires. Right click zooms.",
+    "There's one practice bot on the table. Put it down."
+   ],
+   "args": [
+    "--enemies",
+    "1"
+   ],
+   "goal": {
+    "kind": "kill",
+    "n": 1
+   },
+   "done": "Clean. I'll sweep the bits up later."
+  },
+  {
+   "id": "groups",
+   "chapter": 2,
+   "title": "FIRE GROUPS",
+   "say": [
+    "Your guns sit in fire groups, top right. They all start in group 1.",
+    "In the garage ({ToggleGarage}) point at a gun and press O: it moves to group 2.",
+    "Back on the table, {GroupNext} and {GroupPrev} change which group the trigger fires. Step to group 2."
+   ],
+   "goal": {
+    "kind": "group"
+   },
+   "done": "Put the big guns in their own group. Saves ammo and nerves."
+  },
+  {
+   "id": "modes",
+   "chapter": 2,
+   "title": "FIRE MODES",
+   "say": [
+    "{FireMode} cycles how a group fires: one gun, the guns in turn, or all at once.",
+    "Change it."
+   ],
+   "goal": {
+    "kind": "mode"
+   },
+   "done": "Chain fire for steady, all at once for a statement."
+  },
+  {
+   "id": "wave",
+   "chapter": 2,
+   "title": "A WHOLE WAVE",
+   "say": [
+    "Three of them this time. They'll come at you together.",
+    "Keep moving. Standing still is how minis get chipped."
+   ],
+   "args": [
+    "--enemies",
+    "3"
+   ],
+   "goal": {
+    "kind": "clear"
+   },
+   "done": "That's a wave. The real thing has a few more."
+  },
+  {
+   "id": "garage",
+   "chapter": 3,
+   "title": "INTO THE GARAGE",
+   "say": [
+    "{ToggleGarage} opens the garage. Every part of your bot is a grid of hex tiles.",
+    "Click to place a tile from the haul, right click to lift one. Lift and place a few."
+   ],
+   "args": [
+    "--garage"
+   ],
+   "goal": {
+    "kind": "edits",
+    "n": 3
+   },
+   "done": "Z undoes anything. Nobody here judges."
+  },
+  {
+   "id": "energy",
+   "chapter": 3,
+   "title": "WHERE THE ENERGY GOES",
+   "say": [
+    "The reactor makes energy. Tiles pass it along to the guns.",
+    "Press F for the energy view, then try AUTO-FILL on a part and watch what it does."
+   ],
+   "args": [
+    "--garage"
+   ],
+   "goal": {
+    "kind": "edits",
+    "n": 1
+   },
+   "done": "If a gun's dark, the energy never got there. That's most bugs."
+  },
+  {
+   "id": "p1",
+   "chapter": 4,
+   "title": "AMPLIFY",
+   "teacher": "Beatrice",
+   "say": [
+    "I've done this one four hundred times. Your turn.",
+    "Amplifiers make the packet bigger. Get it from the reactor to the mount."
+   ],
+   "args": [
+    "--puzzle",
+    "1"
+   ],
+   "goal": {
+    "kind": "puzzle"
+   },
+   "done": "Good. Write it down. I write everything down."
+  },
+  {
+   "id": "p2",
+   "chapter": 4,
+   "title": "REFLECT",
+   "teacher": "Beatrice",
+   "say": [
+    "Reflectors bend the line. R turns a tile.",
+    "Bend it round to the mount."
+   ],
+   "args": [
+    "--puzzle",
+    "2"
+   ],
+   "goal": {
+    "kind": "puzzle"
+   },
+   "done": "Corners are just straight lines that changed their mind."
+  },
+  {
+   "id": "p3",
+   "chapter": 4,
+   "title": "INFUSE",
+   "teacher": "Beatrice",
+   "say": [
+    "An infuser gives the packet an element.",
+    "Route it through one."
+   ],
+   "args": [
+    "--puzzle",
+    "3"
+   ],
+   "goal": {
+    "kind": "puzzle"
+   },
+   "done": "Fire, ice, the rest. Professor P. will bore you about those."
+  },
+  {
+   "id": "p4",
+   "chapter": 4,
+   "title": "BANK IT",
+   "teacher": "Beatrice",
+   "say": [
+    "An accumulator beside a mount banks volleys and lets them go at once.",
+    "Hold fire to charge."
+   ],
+   "args": [
+    "--puzzle",
+    "4"
+   ],
+   "goal": {
+    "kind": "puzzle"
+   },
+   "done": "Patience is a weapon. I haven't slept in a while."
+  },
+  {
+   "id": "p5",
+   "chapter": 4,
+   "title": "TWO GUNS",
+   "teacher": "Beatrice",
+   "say": [
+    "A splitter sends the packet two ways.",
+    "Feed both mounts."
+   ],
+   "args": [
+    "--puzzle",
+    "5"
+   ],
+   "goal": {
+    "kind": "puzzle"
+   },
+   "done": "Halves add up. Mostly."
+  },
+  {
+   "id": "p6",
+   "chapter": 4,
+   "title": "THE LONG WAY",
+   "teacher": "Beatrice",
+   "say": [
+    "Sometimes the short way is blocked.",
+    "Go round."
+   ],
+   "args": [
+    "--puzzle",
+    "6"
+   ],
+   "goal": {
+    "kind": "puzzle"
+   },
+   "done": "The long way is still a way."
+  },
+  {
+   "id": "p7",
+   "chapter": 4,
+   "title": "EVERY FACE",
+   "teacher": "Beatrice",
+   "say": [
+    "Faces are the sides a tile sends out of. 1 to 6 set them.",
+    "Use every one."
+   ],
+   "args": [
+    "--puzzle",
+    "7"
+   ],
+   "goal": {
+    "kind": "puzzle"
+   },
+   "done": "That's the whole of routing. The rest is taste."
+  },
+  {
+   "id": "elements",
+   "chapter": 5,
+   "title": "PICK AN ELEMENT",
+   "teacher": "Professor P.",
+   "say": [
+    "Ten elements, ten ways to ruin a mini's afternoon.",
+    "In the garage, T on an infuser changes its element. Change one."
+   ],
+   "args": [
+    "--garage"
+   ],
+   "goal": {
+    "kind": "element"
+   },
+   "done": "Fire burns, ice slows, vampiric heals you. Read the codex for the rest."
+  },
+  {
+   "id": "status",
+   "chapter": 5,
+   "title": "STATUS EFFECTS",
+   "teacher": "Professor P.",
+   "say": [
+    "Some elements leave something behind: a burn, a chill, a shock.",
+    "Hit the bots until one wears an effect."
+   ],
+   "args": [
+    "--build",
+    "config/builds/mythic.json",
+    "--enemies",
+    "2"
+   ],
+   "goal": {
+    "kind": "status"
+   },
+   "done": "See the icon over it? That's chemistry doing your job."
+  },
+  {
+   "id": "weakspots",
+   "chapter": 6,
+   "title": "WEAK SPOTS",
+   "teacher": "Maya",
+   "say": [
+    "Vehicles have amber marks. Rotors, engine decks.",
+    "Hit those. Three times the damage."
+   ],
+   "args": [
+    "--fx-demo",
+    "vehicles"
+   ],
+   "goal": {
+    "kind": "weak",
+    "n": 3
+   },
+   "done": "Don't shoot the armour. Shoot the thing that keeps it moving."
+  },
+  {
+   "id": "smoke",
+   "chapter": 6,
+   "title": "SMOKE",
+   "teacher": "Maya",
+   "say": [
+    "There's a smoke grenade in your haul.",
+    "Put it on your bot in the garage ({ToggleGarage}), then pop it with {Smoke}."
+   ],
+   "args": [
+    "--garage",
+    "--garage-script",
+    "grant Smoke_Grenade 1"
+   ],
+   "goal": {
+    "kind": "smoke"
+   },
+   "done": "In smoke they guess. Guessing misses."
+  },
+  {
+   "id": "lance",
+   "chapter": 6,
+   "title": "THE LANCE",
+   "teacher": "Grog",
+   "say": [
+    "Big gun. Biggest you'll carry. Grog likes it.",
+    "A Lance Mount takes three hexes in a row. Feed energy into all three or it stays cold.",
+    "It's in your haul. Put it on in the garage ({ToggleGarage}), feed it, and fire. It goes through everything, and the line keeps burning."
+   ],
+   "args": [
+    "--garage",
+    "--garage-script",
+    "grant Lance_Mount 3"
+   ],
+   "goal": {
+    "kind": "lance"
+   },
+   "done": "HA. Ten seconds to load again. Don't stand there, move."
+  },
+  {
+   "id": "loot",
+   "chapter": 7,
+   "title": "THE HAUL",
+   "teacher": "Silas",
+   "say": [
+    "Stuff falls off what you break. Walk over it, it's yours.",
+    "Pick something up."
+   ],
+   "args": [
+    "--loot-demo"
+   ],
+   "goal": {
+    "kind": "pickup"
+   },
+   "done": "Anything you don't need, I'll take off your hands. For a fee."
+  },
+  {
+   "id": "draft",
+   "chapter": 7,
+   "title": "THE DRAFT",
+   "teacher": "Silas",
+   "say": [
+    "Clear a wave and you get three tiles to choose from.",
+    "Clear this one, then press 1, 2 or 3."
+   ],
+   "args": [
+    "--enemies",
+    "1"
+   ],
+   "goal": {
+    "kind": "draft"
+   },
+   "done": "Pick what your bot needs, not what's shiny. Unless it's very shiny."
+  },
+  {
+   "id": "warroom",
+   "chapter": 7,
+   "title": "THE WAR ROOM",
+   "teacher": "Silas",
+   "say": [
+    "The other side keeps notes on you. I've seen them.",
+    "In the garage, V opens the War Room."
+   ],
+   "args": [
+    "--garage"
+   ],
+   "goal": {
+    "kind": "warroom"
+   },
+   "done": "It learns how you fight. So change how you fight."
+  }
+ ]
+}

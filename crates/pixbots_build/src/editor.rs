@@ -91,6 +91,11 @@ impl Editor {
         Self { build, budget: None, undo: Vec::new(), redo: Vec::new() }
     }
 
+    /// How many changes are on the undo list (a lesson counts the garage's edits by it).
+    pub fn edits(&self) -> usize {
+        self.undo.len()
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
