@@ -72,6 +72,8 @@ pub enum GarageAction {
     TogglePaths,
     /// Sell every tile of rarity up to this (0 common, 1 uncommon, 2 rare) for scrap.
     SellUpTo(u8),
+    /// Sell the one haul tile that is selected for scrap.
+    SellOne,
     /// Spend scrap to raise the tile under the cursor one level.
     Upgrade,
     /// Open or close the Synergy Codex (handled by the app: it owns the overlay).
@@ -127,6 +129,7 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
         KeyCode::KeyE => GarageAction::TabNext,
         KeyCode::KeyQ => GarageAction::TabPrev,
         KeyCode::Backquote => GarageAction::ToggleFlat,
+        KeyCode::Delete => GarageAction::SellOne,
         _ => return None,
     })
 }
@@ -605,6 +608,16 @@ impl Session {
             GarageAction::AutoFillAll => self.auto_fill(None, haul),
             GarageAction::Rebuild => self.rebuild(target.map(|t| t.0), haul),
             GarageAction::RebuildAll => self.rebuild(None, haul),
+            GarageAction::SellOne => {
+                let Some(t) = self.selected(haul) else { return self.say("pick a tile in the haul list to sell") };
+                match haul.sell_one(&t) {
+                    Some(v) => {
+                        self.inv_sel = self.inv_sel.min(self.view(haul).len().saturating_sub(1));
+                        self.say(format!("sold a {} {} for {v} scrap ({} in all)", pixbots_sim::loot::RARITY_NAMES[t.rarity.min(4) as usize].to_lowercase(), t.tile_type.to_lowercase(), haul.scrap));
+                    }
+                    None => self.say("none of that left to sell"),
+                }
+            }
             GarageAction::SellUpTo(max) => {
                 let (n, gained) = haul.sell_up_to(max);
                 self.inv_sel = self.inv_sel.min(self.view(haul).len().saturating_sub(1));

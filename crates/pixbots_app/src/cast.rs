@@ -1261,14 +1261,17 @@ fn influencer(m: &mut Mesh) {
     b(m, [8.0, 39.0, 0.0], [3.0, 3.0, 3.0], [0.98, 0.40, 0.60]);
     // the selfie stick: from her hand at the side, up and out and a little forward, in short segments
     let (hand, tip) = ([11.0f32, 20.0f32, 6.0f32], [23.0f32, 40.0f32, 13.0f32]);
-    b(m, hand, [3.0, 3.4, 3.0], [0.20, 0.20, 0.22]); // the grip
+    // (thick and bright enough to read at the cutscene camera's distance: thinner, it vanished and left the ring light floating by her
+    // head, which read as the old phone-over-the-face model; the user, 2026-11-29)
+    b(m, hand, [3.6, 4.0, 3.6], [0.20, 0.20, 0.22]); // the grip
     for k in 0..=12 {
         let s = k as f32 / 12.0;
-        b(m, [hand[0] + (tip[0] - hand[0]) * s, hand[1] + (tip[1] - hand[1]) * s, hand[2] + (tip[2] - hand[2]) * s], [1.0, 2.8, 1.0], [0.62, 0.64, 0.68]);
+        b(m, [hand[0] + (tip[0] - hand[0]) * s, hand[1] + (tip[1] - hand[1]) * s, hand[2] + (tip[2] - hand[2]) * s], [2.0, 3.2, 2.0], [0.86, 0.88, 0.92]);
     }
-    // the phone at the end, its back to us (she watches its screen): a dark slab, a lens and a REC light
+    // the phone at the end, its back to us (she watches its screen): a dark slab with a pink case rim, a lens and a REC light
     let ph = [tip[0], tip[1] + 3.0, tip[2]];
-    b(m, ph, [6.0, 10.0, 1.2], [0.08, 0.08, 0.10]);
+    b(m, ph, [8.0, 12.0, 1.6], [0.98, 0.45, 0.70]); // the case
+    b(m, [ph[0], ph[1], ph[2] + 0.3], [6.6, 10.6, 1.4], [0.08, 0.08, 0.10]);
     b(m, [ph[0] - 1.4, ph[1] + 3.2, ph[2] + 0.7], [1.8, 1.8, 0.3], [0.15, 0.15, 0.18]); // the lens
     b(m, [ph[0] + 1.6, ph[1] + 3.4, ph[2] + 0.7], [0.9, 0.9, 0.3], glow([1.0, 0.15, 0.15])); // REC
     // the ring light round the phone

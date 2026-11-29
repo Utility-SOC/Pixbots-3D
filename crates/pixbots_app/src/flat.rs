@@ -495,7 +495,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
 
     // the action bar
     let (sell0, sell1, sell2, scrap) = ("SELL <=COMMON".to_string(), "SELL <=UNCOMMON".to_string(), "SELL <=RARE".to_string(), format!("SCRAP {}", haul.scrap));
-    let acts: [(&str, GarageAction, bool); 23] = [
+    let acts: [(&str, GarageAction, bool); 24] = [
         ("ENERGY FLOW", GarageAction::Flow, s.show_flow),
         ("AUTO-FILL", GarageAction::AutoFill, false),
         ("FILL ALL", GarageAction::AutoFillAll, false),
@@ -515,6 +515,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         ("TEST RANGE", GarageAction::TestRange, false),
         ("CLEAR GRID", GarageAction::ClearGrid, false),
         ("AUTO-UPGRADE", GarageAction::AutoUpgrade, false),
+        ("SELL ONE", GarageAction::SellOne, false),
         (&sell0, GarageAction::SellUpTo(0), false),
         (&sell1, GarageAction::SellUpTo(1), false),
         (&sell2, GarageAction::SellUpTo(2), false),
