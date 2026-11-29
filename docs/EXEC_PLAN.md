@@ -816,3 +816,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   in with the tournaments' displacement budget), mass, mobility and hit boxes from the shape (the sim already builds bodies from cubes:
   `BodySpec`), save and share format, how the AI designs the denizens' bots (the procedural generator, P2.13), and balance guards so a
   degenerate shape (one hex wide, all armour) does not break the game.
+- **2026-11-29, more:** sell one haul tile for scrap (SELL ONE, Delete); links, returns and the energy intake are scrap when picked up
+  (`loot::is_plumbing`); the wave-20 influencer drew her old phone-over-the-face model because `config/characters/influencer/figure.json`
+  (exported 26 Nov) overrides the code: re-exported (`pixbots --export-cast` after deleting the stale file). **Watch for this:** a change
+  to a character's drawing in `cast.rs` does nothing while its figure file exists; re-export that one character after such a change.
+
