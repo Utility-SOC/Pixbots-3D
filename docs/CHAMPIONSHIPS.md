@@ -84,7 +84,15 @@ Below 13th the tile's quality follows the bracket the competitor ended in, as th
 
 ## Still open (the user's to answer)
 1. **After wave 200: ANSWERED (yes).** The eight sponsors repeat in the same order with the leagues pinned at Mythic, and the Grand Championship returns every eighth tournament.
-2. **The story's wave-135 "finals draw"** (Hrothgar and Dan discuss it, Evan is "evaluating the venue"): with the Grand Championship at wave 200, should that scene be about the coming Grand Championship, or be moved?
+2. **The story's wave-135 "finals draw": ANSWERED (2026-11-28).** Move it closer to wave 200. It is not awful if the Grand five show up
+   earlier anyway: they play a tabletop game with Frank after the shop closes.
+3. **Locked build: ANSWERED (2026-11-28).** Yes: the bot is locked for the tournament on Hard and up; on the lower difficulties the
+   garage is allowed between matches.
+4. **League entry by displacement: ANSWERED (2026-11-28).** A **displacement budget** per tournament keeps full Mythic bots out of the
+   early tournaments (a bot's volume must fit its league's budget). The numbers are to be proposed and shown to the user.
+5. **The Mythic arena: ANSWERED (2026-11-28).** A different skybox, larger tables, more elaborate maps.
+6. **Friendly standings tables: ANSWERED (2026-11-28).** A side game between waves, started from the garage: meet criteria to earn
+   opponents, who then scrimmage with you, to validate your build.
 
 ## Fighting styles (the user, 2026-11-25)
 - The Grand five have their own archetypes over a role design: **Dan the barbarian** (brute+: warden design, 1.5x armour, close and relentless), **Hrothgar the wizard** (pyro design, a different element per mount, every other mount a fireball), **Evan the rogue** (assassin design, 1.3x speed, circles close, short accurate bursts; true stealth for enemies is not built), **Frank the wildcard** (warden design, the default all-rounder AI), **Joe the ranger** (the ranger role).

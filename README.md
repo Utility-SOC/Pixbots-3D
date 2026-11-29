@@ -33,7 +33,7 @@ Status: **early alpha** (0.1.0-alpha). itch.io first, then Steam ([store copy](d
 6. **The story.** Every fifth wave is a short scene in the shop: Frank, the kids at the counter, the makers' reps, Major Tom the cat, and a
    world outside the window that is slowly not quite right. Every 25 waves a championship bracket is fought against named rivals.
 
-Runs save at every cleared wave; LOAD picks up from the start of a wave. Difficulty runs from easy to masochism levels; a daily run gives
+Runs save at every cleared wave; LOAD picks up from the start of a wave. Difficulty runs from easy to masochism levels (the sixth, ON A BUDGET, is a point buy: each tile costs points by rarity and the garage keeps the bot within a budget that grows with the waves); a daily run gives
 everyone the same seed.
 
 ## The garage: energy and tiles

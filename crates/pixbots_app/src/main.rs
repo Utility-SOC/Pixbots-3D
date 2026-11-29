@@ -3548,6 +3548,13 @@ impl App {
         self.last = now;
         self.stats.push_frame(dt.as_secs_f32() * 1000.0);
         self.effects.update(dt.as_secs_f32().min(0.1));
+        // masochism's ON A BUDGET: the garage keeps the bot within the coming wave's point budget
+        if masochism::level(self.args.masochism).budget {
+            let next = self.world.director().wave + 1;
+            if let Some(s) = self.session.as_mut() {
+                s.editor.budget = Some(pixbots_build::budget::budget(next));
+            }
+        }
         // The garage roll: plates roll up into the mech when the garage closes, and unroll when it opens (about 1.6 s).
         let (open, step) = (self.in_garage(), dt.as_secs_f32().min(0.1) / GARAGE_ROLL_SECONDS);
         self.garage_u = match self.args.garage_u {
