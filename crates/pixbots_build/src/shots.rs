@@ -135,6 +135,8 @@ pub struct ShotPreview {
     pub fed: usize,
     /// How many smaller shots one shot is split into by a Mythic Chopper beside the mount (1: none).
     pub split: u8,
+    /// Elements whose status the shot also leaves (a Mythic Resonator's Sync), a bit each.
+    pub procs: u16,
 }
 
 /// A Mythic Chopper's split modes (G's quanta, trimmed: 2, 4, 8 or 16 shots, the same total damage).
@@ -336,7 +338,7 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     }
     let angle = tile_angle(tile, entry_angle(o.part, o.entry_dir));
     Some((
-        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, angle, charge, groups: tile.groups.max(1), rack, mode: tile.mode, seek: rack && tile.mode == 0, special, fed: o.fed.len(), split: if special == 0 { chopper_split(part, tile) } else { 1 } },
+        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, angle, charge, groups: tile.groups.max(1), rack, mode: tile.mode, seek: rack && tile.mode == 0, special, fed: o.fed.len(), split: if special == 0 { chopper_split(part, tile) } else { 1 }, procs: o.procs },
         angle,
     ))
 }
@@ -358,7 +360,7 @@ pub fn mount_specs_with_slots(build: &Build, chassis: &Chassis, flow: &BuildFlow
     for mm in weapon_muzzles(build, chassis) {
         let Some(o) = flow.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == mm.slot && o.coord == mm.coord) else { continue };
         let Some((p, angle)) = preview_for(build, o) else { continue };
-        out.push((MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups, seek: p.seek, special: p.special, split: p.split }, mm.slot));
+        out.push((MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups, seek: p.seek, special: p.special, split: p.split, procs: p.procs }, mm.slot));
     }
     out
 }

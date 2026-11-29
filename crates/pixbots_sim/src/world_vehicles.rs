@@ -338,7 +338,7 @@ impl World {
             }
             let owner = if v.team == 0 { FRIENDLY_VEHICLE } else { ENEMY_VEHICLE };
             let st = v.kind.stats();
-            let shot = |pos: [f32; 3], vel: [f32; 3], ttl: f32| Shot { pos, vel, ttl, owner, kind: WeaponKind::Explosive as u8, dmg: v.power * st.damage, elem: EXPLOSION_STYLE, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true };
+            let shot = |pos: [f32; 3], vel: [f32; 3], ttl: f32| Shot { pos, vel, ttl, owner, kind: WeaponKind::Explosive as u8, dmg: v.power * st.damage, elem: EXPLOSION_STYLE, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true, procs: 0 };
             if let Some((from, dir)) = act.fire {
                 self.push_shot(shot(from, dir.map(|c| c * st.shot_speed), 3.0));
                 self.flashes.push(from);
@@ -789,7 +789,7 @@ mod tests {
         let from = [0.0, v.pos[1], -20.0];
         let dir = [0.0, 0.0, -1.0];
         let before = w.vehicles()[i].hp;
-        w.shots.push(Shot { pos: from, vel: dir.map(|c| c * crate::projectile::SHOT_SPEED), ttl: 2.0, owner: 0, kind: 0, dmg: before * 2.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true });
+        w.shots.push(Shot { pos: from, vel: dir.map(|c| c * crate::projectile::SHOT_SPEED), ttl: 2.0, owner: 0, kind: 0, dmg: before * 2.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true, procs: 0 });
         for _ in 0..30 {
             w.tick(&[]);
         }
