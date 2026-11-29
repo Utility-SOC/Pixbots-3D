@@ -754,3 +754,10 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 
 - **Reviewed by the user (2026-11-28):** the War Room evolution lines, draft cards, garage background, stealth shimmer and Lance residue
   all look good. Road map: the draft cards want art eventually (a picture of each tile on its card).
+- **Answers (the user, 2026-11-28):** power scaling is enough for the normal game; a **point buy for masochism** (built: the sixth
+  step ON A BUDGET, `pixbots_build::budget`: Common 1 to Mythic 16 points a tile, 30 points at wave 1 and 2 more a wave, so the starter
+  (22) fits and a full Mythic bot (224) waits until about wave 100; the garage refuses a change past it and shows POINTS N OF M).
+  Tournaments get a **displacement budget** (numbers to propose); the **Mythic arena** is a different skybox, larger tables and more
+  elaborate maps; **friendly standings tables** are a garage-started side game where earned opponents scrimmage with you. The rest
+  is in `docs/CHAMPIONSHIPS.md`.
+

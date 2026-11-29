@@ -36,6 +36,8 @@ pub enum EditError {
     MaxLevel,
     /// A three-hex tile (Lance Mount, Orbiting Array) has no way round that fits there.
     NoRoom,
+    /// The change would take the bot over its point budget (masochism's ON A BUDGET).
+    OverBudget,
 }
 
 impl EditError {
@@ -56,6 +58,7 @@ impl EditError {
             EditError::LastGroup => "a weapon stays in at least one fire group: add it to another first",
             EditError::MaxLevel => "that tile is at its top level",
             EditError::NoRoom => "it takes three hexes: there is no way round that fits there",
+            EditError::OverBudget => "over the point budget (ON A BUDGET): the budget grows with the waves",
         }
     }
 }
@@ -77,13 +80,15 @@ pub fn link_target(tile_type: &str) -> Option<BodySlot> {
 #[derive(Clone, Debug)]
 pub struct Editor {
     pub build: Build,
+    /// The point budget (masochism's ON A BUDGET, `budget.rs`): a change that raises the bot's points past it is refused. None: no limit.
+    pub budget: Option<u32>,
     undo: Vec<Vec<(BodySlot, Part)>>,
     redo: Vec<Vec<(BodySlot, Part)>>,
 }
 
 impl Editor {
     pub fn new(build: Build) -> Self {
-        Self { build, undo: Vec::new(), redo: Vec::new() }
+        Self { build, budget: None, undo: Vec::new(), redo: Vec::new() }
     }
 
     pub fn can_undo(&self) -> bool {
@@ -111,7 +116,15 @@ impl Editor {
     /// Run an edit that touches `slots`; on success it becomes one undo step, on failure nothing changes.
     fn edit<T>(&mut self, slots: &[BodySlot], f: impl FnOnce(&mut Build) -> Result<T, EditError>) -> Result<T, EditError> {
         let before = self.snapshot(slots);
-        let r = f(&mut self.build);
+        let was = self.budget.map(|_| crate::budget::points(&self.build));
+        let mut r = f(&mut self.build);
+        // over budget: refused, unless it does not add points (lifting or rearranging a bot that is already over stays possible)
+        if let (Some(cap), Some(was), true) = (self.budget, was, r.is_ok()) {
+            let now = crate::budget::points(&self.build);
+            if now > cap && now > was {
+                r = Err(EditError::OverBudget);
+            }
+        }
         if r.is_ok() {
             self.undo.push(before);
             self.redo.clear();
@@ -631,6 +644,21 @@ mod tests {
     }
     use crate::flow::OutputKind;
     use crate::model::Part;
+
+    #[test]
+    fn on_a_budget_a_change_past_the_points_is_refused_and_lifting_still_works() {
+        let mut e = base();
+        let start = crate::budget::points(&e.build);
+        e.budget = Some(start + 6);
+        assert!(e.place(BodySlot::Torso, HexCoord::new(1, 0), Tile::fresh("Amplifier", 2)).is_ok(), "a Rare costs 4: fits");
+        assert_eq!(e.place(BodySlot::Torso, HexCoord::new(2, 0), Tile::fresh("Amplifier", 2)), Err(EditError::OverBudget), "another 4 does not");
+        assert!(e.build.part(BodySlot::Torso).unwrap().tiles.iter().all(|t| t.coord != HexCoord::new(2, 0)), "and nothing was placed");
+        assert!(e.place(BodySlot::Torso, HexCoord::new(2, 0), Tile::fresh("Amplifier", 0)).is_ok(), "a Common (1) still fits");
+        // the budget drops below the bot: it can still be lifted, but nothing added
+        e.budget = Some(start);
+        assert_eq!(e.place(BodySlot::Torso, HexCoord::new(3, 0), Tile::fresh("Amplifier", 0)), Err(EditError::OverBudget));
+        assert!(e.remove(BodySlot::Torso, HexCoord::new(1, 0)).is_ok());
+    }
 
     fn hexes(n: i32) -> Vec<HexCoord> {
         (0..=n).map(|q| HexCoord::new(q, 0)).collect()
