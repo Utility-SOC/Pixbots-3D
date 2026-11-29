@@ -111,6 +111,34 @@ pub struct App {
 const SLOTS: [(BodySlot, &str); 7] = [(BodySlot::Torso, "Torso"), (BodySlot::Head, "Head"), (BodySlot::LeftArm, "Left arm"), (BodySlot::RightArm, "Right arm"), (BodySlot::LeftLeg, "Left leg"), (BodySlot::RightLeg, "Right leg"), (BodySlot::Backpack, "Backpack")];
 
 /// Save a figure the safe way (checked by the game's parser, the old file kept as `.bak`).
+/// Run the scene generators (`tools/story_scenes.py`, `tools/rep_scenes.py`); the status line says what they wrote and kept.
+fn regenerate_scenes(root: &std::path::Path) -> String {
+    let mut out = Vec::new();
+    for tool in ["tools/story_scenes.py", "tools/rep_scenes.py"] {
+        match std::process::Command::new("python3").args(["-I", tool]).current_dir(root).output() {
+            Ok(o) if o.status.success() => {
+                let text = String::from_utf8_lossy(&o.stdout);
+                let kept = text.lines().filter(|l| l.starts_with("kept")).count();
+                out.push(format!("{}: {}{}", tool.trim_start_matches("tools/"), text.lines().last().unwrap_or("done"), if kept > 0 { format!(", {kept} edited kept") } else { String::new() }));
+            }
+            Ok(o) => out.push(format!("{tool} failed: {}", String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or(""))),
+            Err(e) => out.push(format!("could not run {tool}: {e}")),
+        }
+    }
+    out.join("; ")
+}
+
+/// Re-export one character from the game's own drawing (`pixbots --export-cast --refresh --only ID`); the status line.
+fn refresh_figure(root: &std::path::Path, id: &str) -> String {
+    let bin = ["target/release/pixbots", "target/debug/pixbots"].iter().map(|b| root.join(b)).find(|p| p.exists());
+    let Some(bin) = bin else { return "The game is not built here: run cargo build --release first.".into() };
+    match std::process::Command::new(&bin).args(["--export-cast", "--refresh", "--only", id]).current_dir(root).output() {
+        Ok(o) if o.status.success() => format!("Refreshed {id} from the game's drawing. {}", String::from_utf8_lossy(&o.stdout).lines().last().unwrap_or("")),
+        Ok(o) => format!("Refresh failed: {}", String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("")),
+        Err(e) => format!("Could not run the game: {e}"),
+    }
+}
+
 fn save_figure(path: &Path, f: &pixbots_build::figure::Figure) -> Result<(), String> {
     let text = serde_json::to_string_pretty(&f.to_json()).map_err(|e| e.to_string())?;
     pixbots_build::figure::Figure::parse(&text).map_err(|e| format!("refusing to save: {e}"))?;
@@ -294,6 +322,12 @@ impl App {
     fn scenes_ui(&mut self, ui: &mut egui::Ui) {
         egui::Panel::left("scene_list").default_size(220.0).show_inside(ui, |ui| {
             ui.heading("Scenes");
+            // rebuild the story's scenes and the reps' visits from their sources (config/story/scenes.json and the reps' data); a scene
+            // edited here is kept as it is (the generators skip any file not marked GENERATED)
+            if ui.button("Regenerate story scenes").on_hover_text("Rewrites the generated scenes from config/story/scenes.json; scenes you edited here are kept").clicked() {
+                self.status = regenerate_scenes(&self.root);
+                self.scene_files = list(&self.root.join("config/cutscenes"), true);
+            }
             egui::ScrollArea::vertical().show(ui, |ui| {
                 for p in self.scene_files.clone() {
                     let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
@@ -1221,6 +1255,27 @@ impl App {
                 }
                 if ui.button("Render in the game").clicked() {
                     render = true;
+                }
+            });
+            // where this figure stands against the game's own drawing (the _from_code stamp, 2026-11-29)
+            let stamped = pixbots_build::figure::load_stamped(&id).ok().and_then(|(file, stamp)| stamp.map(|s| file.fingerprint() == s));
+            ui.horizontal(|ui| {
+                match stamped {
+                    Some(true) => {
+                        ui.label("An unedited export of the game's drawing: a newer drawing in the game wins until you edit and save this.");
+                        if ui.button("Refresh from the game").clicked() {
+                            self.status = refresh_figure(&self.root, &id);
+                            if let Ok(f) = pixbots_build::figure::load(&id) {
+                                *fig = f;
+                            }
+                        }
+                    }
+                    Some(false) => {
+                        ui.label("Edited: this file is what the game draws, whatever the game's own drawing does.");
+                    }
+                    None => {
+                        ui.label("Saved here (or made here): this file is what the game draws.");
+                    }
                 }
             });
             ui.horizontal(|ui| {
