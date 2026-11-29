@@ -940,6 +940,17 @@ impl World {
     }
 
     /// Give an existing mech a body (cubes with hit points), e.g. the player's.
+    /// Stand bot `i` at `pos` facing `yaw` (forward is (sin yaw, -cos yaw)), on `team`. LAN games put every player on a side of their own.
+    pub fn place_bot(&mut self, i: usize, pos: [f32; 3], yaw: f32, team: u8) {
+        if let Some(m) = self.mechs.get_mut(i) {
+            m.pos = pos;
+            m.leg_yaw = yaw;
+            m.torso_yaw = yaw;
+            m.aim_yaw = yaw;
+            m.team = team;
+        }
+    }
+
     pub fn set_body(&mut self, player: usize, spec: &BodySpec) {
         if let Some(slot) = self.bodies.get_mut(player) {
             *slot = Some(Body::from_spec(spec));
