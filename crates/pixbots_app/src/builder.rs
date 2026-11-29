@@ -133,7 +133,7 @@ impl Builder {
             }
         }
         let left: Vec<[i32; 3]> = self.blocks.iter().copied().filter(|b| !gone.contains(b)).collect();
-        if !connected(&left) {
+        if !connected(&left, self.seed_len) {
             self.message = "THAT WOULD SPLIT THE PART IN TWO".into();
             return false;
         }
@@ -197,14 +197,15 @@ fn slot_name(s: BodySlot) -> &'static str {
     }
 }
 
-/// Every block face-joined to the first.
-fn connected(blocks: &[[i32; 3]]) -> bool {
+/// Every block face-joined, through the others, to one of the first `roots` (the plumbing's blocks, which may stand apart: the torso's
+/// reactor and links sit where the stock torso has them).
+fn connected(blocks: &[[i32; 3]], roots: usize) -> bool {
     if blocks.is_empty() {
         return true;
     }
     let set: std::collections::HashSet<[i32; 3]> = blocks.iter().copied().collect();
     let mut seen = std::collections::HashSet::new();
-    let mut stack = vec![blocks[0]];
+    let mut stack: Vec<[i32; 3]> = blocks[..roots.clamp(1, blocks.len())].to_vec();
     while let Some(c) = stack.pop() {
         if !seen.insert(c) {
             continue;
@@ -278,6 +279,26 @@ mod tests {
         assert!(b.place());
         assert_eq!(b.blocks.len(), n0 + 2, "and its mirror image");
         assert!(b.finish().is_ok());
+    }
+
+    #[test]
+    fn a_torso_block_can_be_taken_away_though_its_plumbing_stands_apart() {
+        let mut b = Builder::new(BodySlot::Torso, None, 2).unwrap();
+        b.mirror = false;
+        assert!(!connected(&b.blocks, 1), "the torso's plumbing blocks stand apart");
+        let n0 = b.blocks.len();
+        b.hover = Some((0, [0, 1, 0]));
+        assert!(b.place());
+        b.hover = Some((n0, [0, 1, 0]));
+        assert!(b.remove(), "{}", b.message);
+        // a chain off two separate roots: taking out its middle strands the end
+        let chain = [[0, 0, 0], [10, 0, 0], [0, 1, 0], [0, 2, 0], [0, 3, 0]];
+        assert!(connected(&chain, 2));
+        assert!(!connected(&[chain[0], chain[1], chain[2], chain[4]], 2));
+        b.blocks = chain.to_vec();
+        b.seed_len = 2;
+        b.hover = Some((3, [0, 1, 0]));
+        assert!(!b.remove() && b.message.contains("SPLIT"));
     }
 
     #[test]

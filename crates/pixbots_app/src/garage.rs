@@ -1576,7 +1576,7 @@ mod tests {
     fn part_build() -> Build {
         let mut core = Tile::fresh("Core Reactor", 0);
         core.coord = HexCoord::new(0, 0);
-        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=5).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![core] };
+        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=5).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![core], blocks: None };
         Build { name: "t".into(), parts: vec![torso] }
     }
 
@@ -1741,7 +1741,7 @@ mod tests {
     fn b_opens_a_bays_own_field_and_closing_writes_the_edit_back_and_saving_is_refused_meanwhile() {
         let mut bay = Tile::fresh("Drone Bay", 1);
         bay.coord = HexCoord::new(2, 0);
-        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=5).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![bay] };
+        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=5).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![bay], blocks: None };
         let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
         let mut haul = Haul::default();
         let t = Some((BodySlot::Torso, (2, 0)));

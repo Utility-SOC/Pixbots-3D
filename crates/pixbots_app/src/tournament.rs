@@ -256,8 +256,16 @@ pub fn match_bot(roster: &Roster, id: &str, league_rarity: u8, wave: u32, packet
     let role = role_of(id);
     let base = roster.designs.iter().position(|(n, _)| *n == role)?;
     let skill = pixbots_tournament::roster::all().iter().find(|c| c.id == id).map_or(0.5, |c| c.skill);
-    let _ = (wave, packets);
     let (b, mut t) = roster.graded_template(base, &ALL_SLOTS, league_rarity)?;
+    let (b, mut t) = match handbuilt(&b, id, league_rarity, wave) {
+        // the shop's regulars build their own from wave 100 too (the user, 2026-11-29): one part of theirs is block-built
+        Some(b2) => {
+            let (b2, mut t2) = crate::enemies::finish(role, b2, packets);
+            (t2.cloak, t2.smoke) = (t.cloak, t.smoke);
+            (b2, t2)
+        }
+        None => (b, t),
+    };
     let k = h4x(skill);
     for c in t.spec.cubes.iter_mut() {
         c.hp *= k;
@@ -270,6 +278,39 @@ pub fn match_bot(roster: &Roster, id: &str, league_rarity: u8, wave: u32, packet
         apply_archetype(a, &mut t);
     }
     Some((b, t, role))
+}
+
+/// From wave 100 (the expert kit), a regular's bot with one part built block by block: their head or their backpack (the same one each time,
+/// shaped the same each time), as big as the largest of the league's rarity, its old tiles laid back on it by the fill. None before wave 100,
+/// or when the fill cannot lay the part (the bot is left as it was).
+pub fn handbuilt(b: &pixbots_build::Build, id: &str, league_rarity: u8, wave: u32) -> Option<pixbots_build::Build> {
+    let cap = pixbots_build::diy::kit_for(wave)?;
+    let h = id.bytes().fold(2166136261u32, |a, c| (a ^ c as u32).wrapping_mul(16777619));
+    let slot = if h % 2 == 0 { BodySlot::Head } else { BodySlot::Backpack };
+    let old = b.part(slot)?;
+    let mut fresh = pixbots_build::diy::built_like(old, h, cap.min(league_rarity.max(old.rarity)))?;
+    fresh.rarity = fresh.rarity.max(old.rarity.min(cap));
+    let stock: Vec<pixbots_build::autofill::StockItem> = old
+        .tiles
+        .iter()
+        .filter(|t| !fresh.tiles.iter().any(|f| f.coord == t.coord && f.tile_type == t.tile_type))
+        .map(|t| pixbots_build::autofill::StockItem::new(&t.tile_type, t.rarity, 1))
+        .collect();
+    let mut out = b.clone();
+    *out.parts.iter_mut().find(|p| p.slot == slot)? = fresh;
+    match pixbots_build::autofill::fill_slot(&out, slot, &stock, None) {
+        Some(plan) => *out.parts.iter_mut().find(|p| p.slot == slot)? = plan.part,
+        None => {
+            // nothing to route (no energy reaches it): the old tiles go back where they were, where the built part has those hexes free
+            let p = out.parts.iter_mut().find(|p| p.slot == slot)?;
+            for t in &old.tiles {
+                if p.hexes.contains(&t.coord) && !p.tiles.iter().any(|f| f.coord == t.coord) {
+                    p.tiles.push(t.clone());
+                }
+            }
+        }
+    }
+    Some(out)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -466,6 +507,23 @@ pub fn _info(n: u32) -> TournamentInfo {
 mod tests {
     use super::*;
     use pixbots_tournament::roster::all;
+
+    #[test]
+    fn from_wave_100_a_regular_has_one_hand_built_part_with_its_tiles_back_on() {
+        let b = pixbots_build::load::parse_build(include_str!("../../../config/builds/starter.json")).unwrap();
+        assert!(handbuilt(&b, "frank", 2, 99).is_none(), "no DIY before the expert kit");
+        for id in ["frank", "grog", "maya"] {
+            let h = handbuilt(&b, id, 2, 105).expect(id);
+            let built: Vec<_> = h.parts.iter().filter(|p| p.blocks.is_some()).collect();
+            assert_eq!(built.len(), 1, "{id}: one part built");
+            let p = built[0];
+            assert_eq!(p.blocks.as_ref().unwrap().len(), p.hexes.len(), "{id}: the fill kept a block a hex");
+            let old = b.part(p.slot).unwrap();
+            assert!(p.tiles.len() >= old.tiles.len().min(pixbots_build::diy::seed(p.slot).unwrap().tiles.len()), "{id}: the plumbing kept");
+            assert!(p.hexes.len() >= old.hexes.len(), "{id}: no smaller than the stock part");
+            assert_eq!(h, handbuilt(&b, id, 2, 105).unwrap(), "{id}: the same each time");
+        }
+    }
 
     #[test]
     fn every_character_fights_with_a_role_of_the_roster() {
