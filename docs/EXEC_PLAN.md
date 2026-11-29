@@ -857,4 +857,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   enemy bots stand down and the wave never ends, so killing one no longer opens the garage mid-lesson or sends the vehicles home); the
   haul lesson lays three tiles ahead (`World::place_pickup`; its loot demo needed three enemies and opened a debug panel). The laptop
   throttles itself when hot (kidle_inject): checks then time out; rerun them when it is quiet.
+- **Tournament displacement budget, built (2026-11-29):** see `docs/CHAMPIONSHIPS.md` item 4. Checked in the game with
+  `--championship 1` (the Mythic testbed is saddled with the spares, displacement 8 of 8, and the bracket opens). Not checked in play:
+  the player's own bot coming back at the tournament's end. Note: scripted runs never get tournaments (they count as screenshot runs);
+  use `--championship N` (N is the tournament's number, wave 25 x N).
 

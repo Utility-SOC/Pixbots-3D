@@ -91,7 +91,12 @@ Below 13th the tile's quality follows the bracket the competitor ended in, as th
 4. **League entry by displacement: ANSWERED (2026-11-28; the numbers 2026-11-29).** A **displacement budget** per tournament keeps full
    Mythic bots out of the early tournaments. The rule for the numbers: **each tournament's budget fits a bot whose every part is the
    league's rarity, with the torso (chassis) one rarity higher**: the first (Common) fits all Common plus an Uncommon chassis; the second
-   (Uncommon) all Uncommon plus a Rare chassis; and so on (the Mythic leagues: all Mythic).
+   (Uncommon) all Uncommon plus a Rare chassis; and so on (the Mythic leagues: all Mythic). **Built 2026-11-29**
+   (`pixbots_build::displacement`): physical volume barely follows rarity (the all-Mythic testbed is 178 cubes, the starter 183), so
+   displacement is a class per part doubling with rarity (1, 2, 4, 8, 16) and the budget is six at the league's rarity plus one a step
+   up; the step-up part may be any part, not only the torso (to confirm with the user). A bot over budget waits in the garage to swap a
+   part down; a player who cannot make it fit from what they own (or presses Enter) is **saddled with the spares** (the user's rule):
+   a random set of components from different makers that fits, for that tournament only; their own bot comes back after.
 5. **The Mythic arena: ANSWERED (2026-11-28, more 2026-11-29).** A different skybox, larger tables, more elaborate maps: **closed mazes**,
    **larger but less frequent cover**, and **multi-level terrain shows up here first** ("if I could just land on a building that'd be
    cool": buildings you can jumpjet onto and fight from).
