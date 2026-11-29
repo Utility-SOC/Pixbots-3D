@@ -65,7 +65,7 @@ use pixbots_sim::command::{BTN_FIRE_1, BTN_FIRE_2, BTN_FIRE_MODE, BTN_GROUP_NEXT
 use pixbots_sim::transport::{local_pair, ClientTransport, LocalClient, LocalServer, ServerTransport};
 use pixbots_sim::{PlayerCommand, World, TICK_HZ};
 use renderer::{BotDraw, CamMode, GpuBot, Renderer, View};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use stats::FrameStats;
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
@@ -1014,6 +1014,8 @@ struct App {
     /// A LAN session (lan.rs): joining, waiting for a match, or in one; and the view kind of each bot of the match.
     lan: Option<lan::Lan>,
     lan_kinds: Vec<u16>,
+    /// Each other LAN player's look, by their view kind: (kit, paint).
+    lan_looks: HashMap<u16, (pixbots_build::kit::KitSet, Option<pixbots_build::Palette>)>,
     lan_tried: bool,
     /// The LAN server this game hosts (`--host`).
     lan_server: Option<pixbots_net::server::Handle>,
@@ -1644,6 +1646,7 @@ impl App {
             builder: None,
             lan: None,
             lan_kinds: Vec::new(),
+            lan_looks: HashMap::new(),
             lan_tried: false,
             lan_server: None,
             diy_announced: 0,
@@ -3453,7 +3456,9 @@ impl App {
                 self.lan_tried = true;
                 let name = self.args.player_name.clone().unwrap_or_else(|| "Player".to_string());
                 let build = self.build.as_ref().map(pixbots_build::save::to_json).unwrap_or_default();
-                match lan::Lan::connect(&target, &name, &build) {
+                let p = self.paint.palette();
+                let look = pixbots_net::msg::Look { kit: self.kit_pick.to_text(), paint: Some([p.primary, p.secondary, p.accent]) };
+                match lan::Lan::connect(&target, &name, &build, look) {
                     Ok(l) => {
                         println!("[lan] connected to {}", l.addr);
                         self.toasts.push((format!("LAN: JOINING {}", l.addr), 1, 0.0));
@@ -3477,6 +3482,7 @@ impl App {
                     println!("[lan] the match begins: {} (you are bot {you}, seed {seed})", entrants.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "));
                     // the others' bots: their builds join the roster's, and their view kind points at them (the remap draws you first)
                     self.roster.builds.truncate(self.roster.base_len);
+                    self.lan_looks.clear();
                     self.lan_kinds = entrants
                         .iter()
                         .enumerate()
@@ -3485,7 +3491,10 @@ impl App {
                                 0
                             } else {
                                 self.roster.builds.push(pixbots_build::load::parse_build(&e.build).unwrap_or_else(|_| pixbots_net::setup::starter()));
-                                self.roster.builds.len() as u16
+                                let kind = self.roster.builds.len() as u16;
+                                let paint = e.look.paint.map(|p| pixbots_build::Palette { primary: p[0], secondary: p[1], accent: p[2] });
+                                self.lan_looks.insert(kind, (pixbots_build::kit::KitSet::parse(&e.look.kit), paint));
+                                kind
                             }
                         })
                         .collect();
@@ -3821,6 +3830,13 @@ impl App {
             // an enemy wears the body kit of its role (a real run), or the --enemy-kit if one was given
             let chassis = if v.kind == 0 {
                 player_chassis.clone()
+            } else if let Some((kit, paint)) = self.lan_looks.get(&v.kind) {
+                // another LAN player: their own kit and paint
+                let c = kitted(pixbots_build::Chassis::standard(), kit);
+                match paint {
+                    Some(p) => c.with_palette(*p),
+                    None => c,
+                }
             } else if let Some(l) = self.roster.look_of(v.kind as usize - 1) {
                 // a named character: their own kit, its tier and their paint
                 let p = pixbots_build::Palette { primary: l.scheme[0], secondary: l.scheme[1], accent: l.scheme[2] };
