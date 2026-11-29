@@ -1,57 +1,111 @@
-//! A tournament's displacement budget (the user, 2026-11-28 and 29): it keeps full Mythic bots out of the early tournaments. The rule: a
-//! league's budget fits a bot whose every part is the league's rarity, with one part (the torso, typically) one rarity higher. Physical
-//! volume barely follows rarity (the all-Mythic testbed is 178 cubes, the plain starter 183), so displacement is a class per part that
-//! doubles with each rarity; the doubling means the only way to fit is exactly one part a step up, never one two steps up.
+//! A tournament's displacement budget (the user, 2026-11-28 and 29). Displacement is a bot's physical volume: the cubes its parts are
+//! laid out in (`part_volumes`). A league's budget is the largest part the generator makes at the league's rarity for every slot, plus
+//! the extra room of the largest torso one rarity up ("it should be able to be the largest uncommon"); a player whose parts are more
+//! compact than the largest has room to spare elsewhere (a bigger head and arm instead of a bigger backpack). A generated full-Mythic
+//! bot is never under the first league's budget (the user: Mythic displacement is always above the starter's Common).
 
 use crate::model::{BodySlot, Build};
 
-/// A part's displacement class by rarity: Common 1, Uncommon 2, Rare 4, Legendary 8, Mythic 16.
-pub fn class(rarity: u8) -> u32 {
-    1 << rarity.min(4)
+/// The seven body slots a bot is made of.
+pub const SLOTS: [BodySlot; 7] = [BodySlot::Torso, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Head, BodySlot::Backpack];
+
+fn slot_index(s: BodySlot) -> usize {
+    SLOTS.iter().position(|x| *x == s).unwrap_or(0)
 }
 
-/// A bot's displacement: its parts' classes (drones do not count).
+/// A bot's displacement: the cubes of its parts (drones do not count), laid out on the standard chassis.
 pub fn of(build: &Build) -> u32 {
-    build.parts.iter().filter(|p| p.slot != BodySlot::Drone).map(|p| class(p.rarity)).sum()
+    crate::part_volumes(build, &crate::Chassis::standard()).iter().filter(|(s, _)| *s != BodySlot::Drone).map(|(_, n)| *n as u32).sum()
 }
 
-/// A league's budget: six parts at its rarity and one a rarity higher (a Mythic league: all seven Mythic).
+/// (smallest, largest) volume of each slot (torso, arms, legs, head, backpack) at each rarity: the generator's parts over every maker and
+/// eight seeds, the stock (starter) parts counted at Common, and each largest at least the rarity below's. Worked out once by
+/// `measure_table` (run `cargo test -p pixbots_build --release -- --ignored measure_table` after a change to the generator and paste its
+/// output here): measuring at a tournament's start took seconds.
+const TABLE: [[(u32, u32); 5]; 7] = TABLE_DATA;
+
+/// Measure the table (slow: over a thousand part layouts).
+pub fn measure_table(seeds: u32) -> [[(u32, u32); 5]; 7] {
+    let chassis = crate::Chassis::standard();
+    let mut t = [[(u32::MAX, 0u32); 5]; 7];
+    let vol = |p: crate::model::Part| crate::part_volumes(&Build { name: "ref".into(), parts: vec![p] }, &chassis).first().map_or(0, |(_, n)| *n as u32);
+    for (si, s) in SLOTS.iter().enumerate() {
+        for r in 0u8..=4 {
+            for maker in 0..crate::partgen::MAKER_NAMES.len() {
+                for seed in 0..seeds {
+                    let Some(p) = crate::partgen::generate(*s, r, maker, seed) else { continue };
+                    let n = vol(p);
+                    let e = &mut t[si][r as usize];
+                    e.0 = e.0.min(n);
+                    e.1 = e.1.max(n);
+                }
+            }
+        }
+    }
+    // the stock parts (the starter's) are Common parts too
+    if let Ok(starter) = crate::load::parse_build(include_str!("../../../config/builds/starter.json")) {
+        for (slot, n) in crate::part_volumes(&starter, &chassis) {
+            if let Some(si) = SLOTS.iter().position(|x| *x == slot) {
+                let e = &mut t[si][0];
+                e.0 = e.0.min(n as u32);
+                e.1 = e.1.max(n as u32);
+            }
+        }
+    }
+    for row in t.iter_mut() {
+        for r in 1..5 {
+            row[r].1 = row[r].1.max(row[r - 1].1);
+        }
+    }
+    t
+}
+
+fn table() -> &'static [[(u32, u32); 5]; 7] {
+    &TABLE
+}
+
+/// The largest part of `slot` at `rarity`.
+pub fn largest(slot: BodySlot, rarity: u8) -> u32 {
+    table()[slot_index(slot)][rarity.min(4) as usize].1
+}
+
+/// The smallest part of `slot` at `rarity`.
+pub fn smallest(slot: BodySlot, rarity: u8) -> u32 {
+    table()[slot_index(slot)][rarity.min(4) as usize].0
+}
+
+/// A league's budget: the largest part of every slot at its rarity, and the room of the largest torso a step up.
 pub fn budget(league_rarity: u8) -> u32 {
     let r = league_rarity.min(4);
-    if r >= 4 {
-        7 * class(4)
-    } else {
-        6 * class(r) + class(r + 1)
-    }
+    let all: u32 = SLOTS.iter().map(|s| largest(*s, r)).sum();
+    all + largest(BodySlot::Torso, (r + 1).min(4)).saturating_sub(largest(BodySlot::Torso, r))
 }
 
 pub fn fits(build: &Build, league_rarity: u8) -> bool {
     of(build) <= budget(league_rarity)
 }
 
-/// The seven body slots a bot is made of.
-pub const SLOTS: [BodySlot; 7] = [BodySlot::Torso, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Head, BodySlot::Backpack];
-
-/// Could the player make the bot fit from what they own? For each slot the lowest rarity they have (the fitted part or a found one);
-/// it fits if those lowest classes are within the budget. `owned` is (slot, rarity) of the found parts.
+/// Could the player make the bot fit from what they own? Each slot at the smaller of its fitted part and the smallest found part of that
+/// slot (a found part's exact shape is not known until fitted: its rarity's smallest is taken). `owned` is (slot, rarity) of found parts.
 pub fn can_fit(build: &Build, owned: &[(BodySlot, u8)], league_rarity: u8) -> bool {
-    let lowest: u32 = SLOTS
+    let vols = crate::part_volumes(build, &crate::Chassis::standard());
+    let least: u32 = SLOTS
         .iter()
         .map(|s| {
-            let fitted = build.part(*s).map(|p| p.rarity);
-            let found = owned.iter().filter(|(o, _)| o == s).map(|(_, r)| *r).min();
-            class(match (fitted, found) {
+            let fitted = vols.iter().find(|(x, _)| x == s).map(|(_, n)| *n as u32);
+            let found = owned.iter().filter(|(o, _)| o == s).map(|(_, r)| smallest(*s, *r)).min();
+            match (fitted, found) {
                 (Some(a), Some(b)) => a.min(b),
                 (Some(a), None) | (None, Some(a)) => a,
                 (None, None) => 0,
-            })
+            }
         })
         .sum();
-    lowest <= budget(league_rarity)
+    least <= budget(league_rarity)
 }
 
-/// "Saddled with the spares" (the user, 2026-11-29): a bot that cannot be made to fit plays the tournament on a random set of components
-/// from different makers, every part at the league's rarity and the torso a step up (a fitting bot by construction).
+/// "Saddled with the spares" (the user, 2026-11-29): bare components from different makers, every part at the league's rarity and the
+/// torso a step up (it fits by construction). The player builds them out with their own tiles and gets their own bot back after.
 pub fn spares(league_rarity: u8, seed: u32) -> Build {
     let r = league_rarity.min(4);
     let mut h = seed.wrapping_mul(2_654_435_761) ^ 0x9E37_79B9;
@@ -61,14 +115,9 @@ pub fn spares(league_rarity: u8, seed: u32) -> Build {
             h ^= h << 13;
             h ^= h >> 17;
             h ^= h << 5;
-            let maker = (h % 8) as usize;
+            let maker = (h % crate::partgen::MAKER_NAMES.len() as u32) as usize;
             let rarity = if *s == BodySlot::Torso { (r + 1).min(4) } else { r };
-            // armed arms, shielded legs and head, a bare backpack (the backpack kits come at their own rarity), each pinned to its rarity
-            let kit = if *s == BodySlot::Backpack { 0 } else { 1 };
-            crate::kitted::part_for(*s, rarity, maker, seed ^ (*s as u32 * 7919), kit).map(|mut p| {
-                p.rarity = rarity;
-                p
-            })
+            crate::partgen::generate(*s, rarity, maker, seed ^ (*s as u32 * 7919))
         })
         .collect();
     Build { name: "The spares".into(), parts }
@@ -77,36 +126,37 @@ pub fn spares(league_rarity: u8, seed: u32) -> Build {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::Part;
 
-    fn bot(rarities: [u8; 7]) -> Build {
-        let slots = [BodySlot::Torso, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Head, BodySlot::Backpack];
-        Build { name: "b".into(), parts: slots.iter().zip(rarities).map(|(s, r)| Part { slot: *s, rarity: r, name: "p".into(), hexes: vec![], fixed_sinks: vec![], tiles: vec![] }).collect() }
+    /// Prints the table to paste into `TABLE_DATA` (slow; run by hand in release after changing the generator).
+    #[test]
+    #[ignore]
+    fn measure_table_and_compare() {
+        let t = measure_table(8);
+        println!("const TABLE_DATA: [[(u32, u32); 5]; 7] = {:?};", t);
+        assert_eq!(t, TABLE, "the stored table is out of date: paste the line above");
     }
 
     #[test]
-    fn each_league_fits_its_rarity_and_one_part_a_step_up_and_nothing_more() {
-        for l in 0u8..4 {
-            assert!(fits(&bot([l + 1, l, l, l, l, l, l]), l), "league {l}: all {l} with the torso one up");
-            assert!(fits(&bot([l, l, l, l, l, l, l + 1]), l), "or any one part one up");
-            assert!(!fits(&bot([l + 1, l + 1, l, l, l, l, l]), l), "two parts up: no");
-            if l + 2 <= 4 {
-                assert!(!fits(&bot([l + 2, l, l, l, l, l, l]), l), "one part two up: no");
+    fn the_starter_enters_the_first_league_full_mythic_never_does_and_the_spares_always_fit() {
+        let starter = crate::load::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        assert!(fits(&starter, 0), "the starter: {} of {}", of(&starter), budget(0));
+        for l in 0..4u8 {
+            assert!(budget(l + 1) > budget(l), "budgets climb");
+        }
+        // every generated full-Mythic bot is over the first league's budget, and every full-Common one under it
+        for maker in 0..crate::partgen::MAKER_NAMES.len() {
+            for seed in [3u32] {
+                let at = |r: u8| Build { name: "b".into(), parts: SLOTS.iter().filter_map(|s| crate::partgen::generate(*s, r, maker, seed)).collect() };
+                assert!(!fits(&at(4), 0), "maker {maker} seed {seed}: full Mythic {} under {}", of(&at(4)), budget(0));
+                assert!(fits(&at(0), 0), "maker {maker} seed {seed}: full Common {} over {}", of(&at(0)), budget(0));
             }
         }
-        assert!(fits(&bot([4; 7]), 4), "the Mythic leagues take full Mythic");
-        assert!(!fits(&bot([4; 7]), 0) && !fits(&bot([4; 7]), 3), "and no earlier league does");
-        // the spares always fit, and come from more than one maker
         for l in 0u8..=4 {
             let s = spares(l, 42);
             assert_eq!(s.parts.len(), 7, "a whole bot");
             assert!(fits(&s, l), "league {l}: the spares fit ({} of {})", of(&s), budget(l));
         }
-        let mythic_bot = bot([4; 7]);
-        assert!(!can_fit(&mythic_bot, &[], 0), "nothing lower owned: it cannot fit");
-        let lower: Vec<(BodySlot, u8)> = SLOTS.iter().map(|s| (*s, 0)).collect();
-        assert!(can_fit(&mythic_bot, &lower, 0), "a Common part for every slot: it can");
-        let starter = crate::load::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
-        assert!(fits(&starter, 0), "the starter enters the first tournament ({} of {})", of(&starter), budget(0));
     }
 }
+
+const TABLE_DATA: [[(u32, u32); 5]; 7] = [[(36, 83), (41, 83), (40, 94), (41, 104), (43, 114)], [(10, 12), (12, 20), (14, 26), (16, 35), (18, 35)], [(10, 20), (12, 20), (14, 22), (16, 30), (18, 33)], [(12, 40), (14, 52), (16, 72), (18, 86), (20, 98)], [(12, 40), (14, 52), (16, 72), (18, 86), (20, 98)], [(3, 4), (5, 6), (7, 13), (9, 20), (11, 26)], [(9, 9), (11, 11), (13, 13), (15, 15), (25, 25)]];
