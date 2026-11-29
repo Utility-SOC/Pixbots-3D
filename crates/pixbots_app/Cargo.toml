@@ -17,6 +17,7 @@ serde_json = "1"
 pixbots_build = { path = "../pixbots_build" }
 pixbots3d_core = { path = "../pixbots3d_core" }
 pixbots_audio = { path = "../pixbots_audio" }
+pixbots_net = { path = "../pixbots_net" }
 # The audio device (ALSA on Linux, WASAPI on Windows, CoreAudio on macOS). 0.15.3 released 2024.
 cpal = "=0.15.3"
 # Version pins from docs/RESEARCH.md: egui 0.37 needs glow 0.17 and winit 0.30, so do not float these.
