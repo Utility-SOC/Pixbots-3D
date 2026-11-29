@@ -3160,6 +3160,32 @@ impl App {
                     }
                 }
             }
+            newgame::Outcome::LanTyped => {
+                let typed = self.newgame.as_ref().map(|n| n.typed.clone()).unwrap_or_default();
+                let addr = lan::resolve(&typed).unwrap_or(typed);
+                if addr.ends_with(&format!(":{}", pixbots_net::LOBBY_PORT)) {
+                    // a lobby: its games join the list
+                    let listed = pixbots_net::lobby::list(&addr);
+                    if let Some(n) = self.newgame.as_mut() {
+                        match listed {
+                            Ok(v) => {
+                                for l in v {
+                                    let i = &l.info;
+                                    n.servers.push((l.addr.clone(), i.name.to_uppercase(), format!("{}/{}{}  LEAGUE {}  BUDGET {}", i.players, i.max_players, if i.playing { " PLAYING" } else { "" }, ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][i.league.min(4) as usize], i.budget)));
+                                }
+                                n.typed = format!("{addr}: LISTED");
+                            }
+                            Err(e) => n.typed = format!("{addr}: {}", e.to_string().to_uppercase()),
+                        }
+                    }
+                } else {
+                    let build = warroom::data_dir().and_then(|d| runsave::read(&d)).map(|(_, b)| b.to_string_lossy().to_string());
+                    match build {
+                        Some(b) => self.relaunch_with(&["--connect", &addr, "--build", &b], el),
+                        None => self.relaunch_with(&["--connect", &addr], el),
+                    }
+                }
+            }
             newgame::Outcome::LanHost => {
                 let build = warroom::data_dir().and_then(|d| runsave::read(&d)).map(|(_, b)| b.to_string_lossy().to_string());
                 match build {
