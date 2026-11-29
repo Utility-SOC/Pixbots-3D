@@ -44,6 +44,10 @@ pub enum Step {
     Solve,
     /// Open the War Room (as V does in the garage).
     WarRoom,
+    /// The DIY builder: open it on the part shown, add N blocks (a mirrored column out of the front), fit the part.
+    Diy,
+    DiyGrow(u32),
+    DiyDone,
     Shot(String),
     Burst { n: u32, every: f32, label: String },
     /// Photo mode: `on`, `off`, `save`, `tilt` (next strength), `orbit R` (radians round), `zoom L` (wheel lines in).
@@ -97,6 +101,9 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
             "draft" => Step::Draft((num(1)? as u8).clamp(1, 3)),
             "solve" => Step::Solve,
             "warroom" => Step::WarRoom,
+            "diy" => Step::Diy,
+            "diygrow" => Step::DiyGrow(num(1)? as u32),
+            "diydone" => Step::DiyDone,
             "skip" => Step::Skip,
             "shot" => Step::Shot(label(1)),
             "burst" => Step::Burst { n: (num(1)? as u32).max(1), every: num(2)?, label: label(3) },
@@ -262,6 +269,25 @@ impl crate::App {
                         }
                         _ => eprintln!("[scenario] solve: no puzzle or no garage"),
                     }
+                    true
+                }
+                Step::Diy => {
+                    self.garage_do(crate::garage::GarageAction::Diy);
+                    true
+                }
+                Step::DiyGrow(n) => {
+                    if let Some(b) = self.builder.as_mut() {
+                        for _ in 0..*n {
+                            // out of the front of the front-most block, then its mirror image
+                            let (i, _) = b.blocks.iter().enumerate().max_by_key(|(_, c)| (c[2], -(c[0] - b.blocks[0][0]).abs(), c[1])).map(|(i, c)| (i, *c)).unwrap_or((0, [0; 3]));
+                            b.hover = Some((i, [0, 0, 1]));
+                            b.place();
+                        }
+                    }
+                    true
+                }
+                Step::DiyDone => {
+                    self.builder_finish();
                     true
                 }
                 Step::WarRoom => {
