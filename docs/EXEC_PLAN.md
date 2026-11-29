@@ -801,5 +801,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
     the infuser's element (40% at Common, +15% a rarity step, +5% a level, capped at 100%: a Mythic converts all of it); then a flat amount
     of that element is added (2 at Common, x1.5 per rarity step, +10% a level), so it matters most on a small stream; energy that already
     has an element is untouched, so a second infuser of another element adds little; set to raw it is a plain pipe.
+    **Decided (the user, 2026-11-29): the Mythic infuser gets five settings** (N cycles them in the garage, like the other Mythic modes),
+    converting into its element: setting 1: 20% of raw, 0% of every other element; 2: 40% / 0%; 3: 60% / 20%; 4: 80% / 40%;
+    5: 100% / 60%. (Read as: "everything else" is the packet's other elements, converted into the infuser's; to confirm when built.)
   - Every change to these needs the garage's face ticks and tooltips, the codex text, the README tile table and the routing puzzles
     re-checked (`puzzle.rs` solves them with the rules; the shipped puzzles must stay solvable).
