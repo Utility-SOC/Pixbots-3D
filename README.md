@@ -233,6 +233,26 @@ controls and where the save lives.
 **Linux needs** glibc 2.35 or newer (Ubuntu 22.04, Mint 21, Fedora 36), OpenGL 3.3 and ALSA. **Windows needs** Windows 10 64-bit and
 OpenGL 3.3.
 
+## Play on a LAN
+
+A free-for-all between players' own bots, last bot standing (at the time limit, the one with the most of itself left). Everyone runs the
+same world in lockstep; only the commands cross the network, and the server checks every client's world against its own.
+
+- **Run a server** (no window): `pixbots --server --name "Back room" --league rare --budget 400`. Options: `--port` (47810),
+  `--league common|uncommon|rare|legendary|mythic` (the rarest part allowed, as in the tournaments), `--budget N` (the displacement
+  budget; 0 or left out: the league's own), `--tile-cap RARITY` (cap tiles too; plumbing never counts), `--min-players` (2: a match
+  starts when this many are seated and ready), `--max-players` (8), `--time-limit SECONDS` (300; 0 for none), `--lobby HOST:PORT`
+  (register with a lobby server), `--no-discovery` (do not answer LAN probes).
+- **Join**: `pixbots --connect lan` (the first server found on the LAN) or `pixbots --connect HOST[:PORT]`, with `--player-name NAME`.
+  Your current bot goes in; a bot over the league or the budget is turned away with the reason. You are ready as you sit down, and the
+  next match starts by itself after each one ends.
+- **Lobby server** (the server browser's list; meant for a small VPS, and any group can run their own): `pixbots --lobby-server
+  [--port 47800]`. `pixbots --lan-list [--lobby HOST:PORT]` prints the servers on the LAN and on a lobby.
+- Both sides need the same version of the game and the same tables and mods: the server compares the sim's fingerprint
+  (`pixbots --lan-fingerprint` prints it) and turns a different one away.
+- In a match there is no garage, no pause and no hit-stop (the world is shared). Ports: TCP 47810 (game), TCP 47800 (lobby), UDP 47811
+  (LAN discovery).
+
 ## Build it
     cargo build --release -p pixbots_app
     target/release/pixbots                 # a player's launch: the title screen
