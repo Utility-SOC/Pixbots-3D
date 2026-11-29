@@ -327,6 +327,8 @@ struct Args {
     connect: Option<String>,
     /// `--player-name NAME`: the name other players see.
     player_name: Option<String>,
+    /// `--host`: run a LAN server inside the game and join it (the server options of `--server` apply).
+    host: bool,
 }
 
 /// Where a lesson's counts started (the first frame of the lesson).
@@ -355,7 +357,7 @@ fn with_lesson_args(argv: Vec<String>) -> Vec<String> {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
@@ -405,6 +407,7 @@ fn parse_args() -> Args {
             "--lesson" => a.lesson = it.next(),
             "--connect" => a.connect = it.next(),
             "--player-name" => a.player_name = it.next(),
+            "--host" => a.host = true,
             "--training" => {
                 a.training = true;
                 a.new_game = true;
@@ -1012,6 +1015,8 @@ struct App {
     lan: Option<lan::Lan>,
     lan_kinds: Vec<u16>,
     lan_tried: bool,
+    /// The LAN server this game hosts (`--host`).
+    lan_server: Option<pixbots_net::server::Handle>,
     /// The highest DIY kit announced this session (0: none yet).
     diy_announced: u8,
     /// The wave a tournament's displacement refusal was last said on (said once).
@@ -1640,6 +1645,7 @@ impl App {
             lan: None,
             lan_kinds: Vec::new(),
             lan_tried: false,
+            lan_server: None,
             diy_announced: 0,
             displacement_told: 0,
             spares_backup: None,
@@ -3131,6 +3137,33 @@ impl App {
             },
             // today's seeded table: start the game again with --daily (the world is built from the seed at launch)
             newgame::Outcome::Daily => self.relaunch("--daily", el),
+            newgame::Outcome::LanLook => {
+                let found = pixbots_net::discover::discover(std::time::Duration::from_millis(700));
+                if let Some(n) = self.newgame.as_mut() {
+                    n.servers = found
+                        .iter()
+                        .map(|(a, i)| (a.to_string(), i.name.to_uppercase(), format!("{}/{}{}  LEAGUE {}  BUDGET {}", i.players, i.max_players, if i.playing { " PLAYING" } else { "" }, ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][i.league.min(4) as usize], i.budget)))
+                        .collect();
+                    n.sel = n.sel.min(n.servers.len() + 1);
+                }
+            }
+            newgame::Outcome::LanJoin(i) => {
+                if let Some(addr) = self.newgame.as_ref().and_then(|n| n.servers.get(i)).map(|s| s.0.clone()) {
+                    // your newest saved bot goes in (or the starter, with no save)
+                    let build = warroom::data_dir().and_then(|d| runsave::read(&d)).map(|(_, b)| b.to_string_lossy().to_string());
+                    match build {
+                        Some(b) => self.relaunch_with(&["--connect", &addr, "--build", &b], el),
+                        None => self.relaunch_with(&["--connect", &addr], el),
+                    }
+                }
+            }
+            newgame::Outcome::LanHost => {
+                let build = warroom::data_dir().and_then(|d| runsave::read(&d)).map(|(_, b)| b.to_string_lossy().to_string());
+                match build {
+                    Some(b) => self.relaunch_with(&["--host", "--build", &b], el),
+                    None => self.relaunch_with(&["--host"], el),
+                }
+            }
             newgame::Outcome::Lesson(i) => {
                 if let Some(id) = self.course.lessons.get(i).map(|l| l.id.clone()) {
                     self.relaunch_with(&["--lesson", &id], el);
@@ -3170,7 +3203,7 @@ impl App {
         let mut it = std::env::args().skip(1);
         while let Some(a) = it.next() {
             match a.as_str() {
-                "--daily" | "--continue" | "--new-game" | "--training" => {}
+                "--daily" | "--continue" | "--new-game" | "--training" | "--host" => {}
                 "--load" | "--lesson" | "--connect" => {
                     it.next();
                 }
@@ -3400,6 +3433,21 @@ impl App {
     /// The LAN session's frame (lan.rs): connect once (`--connect`), then act on what the server says: seats, the start of a match (the
     /// world is replaced by the match's, and the other players' bots get their own models), its end, and the connection going.
     fn lan_frame(&mut self) {
+        if self.args.host && self.lan_server.is_none() && !self.lan_tried {
+            // host: a server inside this game (answering LAN probes), then join it like anyone else
+            let settings = lan::server_settings(&std::env::args().collect::<Vec<_>>()).unwrap_or_default();
+            match pixbots_net::server::spawn(settings, Some(pixbots_net::DISCOVERY_PORT), |s| println!("{s}")) {
+                Ok(h) => {
+                    self.args.connect = Some(format!("127.0.0.1:{}", h.port));
+                    self.toasts.push((format!("LAN: HOSTING ON PORT {}. OTHERS FIND YOU UNDER LAN GAME", h.port), 1, 0.0));
+                    self.lan_server = Some(h);
+                }
+                Err(e) => {
+                    self.lan_tried = true;
+                    self.toasts.push((format!("LAN: COULD NOT HOST: {}", e.to_string().to_uppercase()), 3, 0.0));
+                }
+            }
+        }
         if self.lan.is_none() && !self.lan_tried {
             if let Some(target) = self.args.connect.clone() {
                 self.lan_tried = true;
