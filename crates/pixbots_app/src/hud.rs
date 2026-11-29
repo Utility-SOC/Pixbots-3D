@@ -370,6 +370,19 @@ pub struct LootHud {
     pub debug: Vec<(String, bool)>,
     /// The draft's three cards (text, rarity) while they are up; empty otherwise.
     pub draft: Vec<(String, u8)>,
+    /// The Training lesson in play (training.rs).
+    pub lesson: Option<LessonHud>,
+}
+
+/// The lesson panel: the teacher's lines, the goal with a bar, and what to press when it is done.
+#[derive(Clone, Debug, Default)]
+pub struct LessonHud {
+    pub teacher: String,
+    pub title: String,
+    pub lines: Vec<String>,
+    pub goal: String,
+    pub progress: f32,
+    pub done: Option<String>,
 }
 
 /// Rarity colours (shared by the HUD and the pickups on the table): grey, green, blue, gold, magenta.
@@ -999,6 +1012,54 @@ impl Hud {
             let mut b = Batch::new(w, h);
             b.text(x, y, th, text, 1.0);
             self.flush(gl, &b, [0.95, 0.96, 0.98, 0.95 * fade]);
+        }
+        // the Training lesson: a panel on the left under the health bar, the teacher's words, the goal and its bar
+        if let Some(ls) = f.loot.lesson.as_ref().filter(|_| !splash) {
+            // on the table: left, under the health bar; in the garage: the free space under the haul panel on the right
+            let (px, py, pw) = if f.flat.is_some() { (w - 365.0, 470.0f32, 341.0f32) } else { (24.0f32, 64.0f32, 560.0f32) };
+            let th = if f.flat.is_some() { 11.0 } else { 13.0 };
+            // wrap each line to the panel
+            let mut rows: Vec<String> = Vec::new();
+            for l in &ls.lines {
+                let mut row = String::new();
+                for word in l.split_whitespace() {
+                    let next = if row.is_empty() { word.to_string() } else { format!("{row} {word}") };
+                    if Batch::text_width(&next.to_uppercase(), th) > pw - 28.0 && !row.is_empty() {
+                        rows.push(std::mem::take(&mut row));
+                        row = word.to_string();
+                    } else {
+                        row = next;
+                    }
+                }
+                rows.push(row);
+            }
+            let ph = 40.0 + rows.len() as f32 * th * 1.5 + 44.0 + if ls.done.is_some() { 22.0 } else { 0.0 };
+            let mut back = Batch::new(w, h);
+            back.rect(px, py, pw, ph);
+            self.flush(gl, &back, [0.05, 0.07, 0.14, 0.88]);
+            let mut head = Batch::new(w, h);
+            head.text(px + 14.0, py + 10.0, 14.0, &format!("{}: {}", ls.teacher, ls.title), 1.1);
+            self.flush(gl, &head, with(acc, 0.98));
+            for (i, r) in rows.iter().enumerate() {
+                let mut b = Batch::new(w, h);
+                b.text(px + 14.0, py + 34.0 + i as f32 * th * 1.5, th, &r.to_uppercase(), 1.0);
+                self.flush(gl, &b, [0.92, 0.94, 0.98, 0.95]);
+            }
+            let gy = py + 40.0 + rows.len() as f32 * th * 1.5 + 4.0;
+            let mut goal = Batch::new(w, h);
+            goal.text(px + 14.0, gy, 12.0, &ls.goal, 1.0);
+            self.flush(gl, &goal, if ls.done.is_some() { [0.40, 1.0, 0.50, 0.98] } else { with(sec, 0.95) });
+            let mut bar = Batch::new(w, h);
+            bar.rect(px + 14.0, gy + 20.0, pw - 28.0, 6.0);
+            self.flush(gl, &bar, [0.20, 0.24, 0.34, 0.9]);
+            let mut fill = Batch::new(w, h);
+            fill.rect(px + 14.0, gy + 20.0, (pw - 28.0) * ls.progress.clamp(0.0, 1.0), 6.0);
+            self.flush(gl, &fill, [0.40, 1.0, 0.50, 0.95]);
+            if let Some(d) = &ls.done {
+                let mut b = Batch::new(w, h);
+                b.text(px + 14.0, gy + 34.0, 12.0, d, 1.0);
+                self.flush(gl, &b, with(acc, 0.98));
+            }
         }
         // the draft: three cards across the middle, each with its rarity's colour bar, and the keys under them
         if !f.loot.draft.is_empty() && !splash {

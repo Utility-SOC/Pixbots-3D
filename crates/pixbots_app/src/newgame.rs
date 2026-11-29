@@ -81,6 +81,8 @@ pub enum Stage {
     /// After the maker: how hard (`pixbots_sim::Difficulty::ALL`).
     Difficulty,
     Build,
+    /// The Training list (training.rs): one row a lesson.
+    Training,
 }
 
 /// What a key press did that the game has to act on.
@@ -99,6 +101,8 @@ pub enum Outcome {
     Load,
     /// The settings page (the pause menu's, opened from the title).
     Settings,
+    /// Play Training lesson n (an index into the course's lessons).
+    Lesson(usize),
     Quit,
 }
 
@@ -118,11 +122,13 @@ pub struct NewGame {
     pub save_count: usize,
     /// The difficulty picked (or last picked): an index into `Difficulty::ALL`.
     pub difficulty: usize,
+    /// The Training list: (row text, its right-hand note, the teacher's line for the note below).
+    pub lessons: Vec<(String, String, String)>,
 }
 
 impl NewGame {
     pub fn new(last: Option<(usize, usize)>) -> NewGame {
-        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None, saved: None, save_count: 0, difficulty: 1 }
+        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None, saved: None, save_count: 0, difficulty: 1, lessons: Vec::new() }
     }
 
     /// Start at a later screen (screenshots: `--new-game-at maker` or `build`).
@@ -137,6 +143,7 @@ impl NewGame {
                 g.stage = Stage::Build;
                 g.maker = 1;
             }
+            "training" => g.stage = Stage::Training,
             _ => {}
         }
         g
@@ -153,6 +160,7 @@ impl NewGame {
         }
         r.push("NEW GAME");
         r.push("DAILY RUN");
+        r.push("TRAINING");
         r.push("SETTINGS");
         r.push("QUIT GAME");
         r
@@ -165,6 +173,7 @@ impl NewGame {
             Stage::Maker => MAKERS.len(),
             Stage::Difficulty => Difficulty::ALL.len(),
             Stage::Build => BUILDS.len(),
+            Stage::Training => self.lessons.len(),
         }
     }
 
@@ -188,6 +197,7 @@ impl NewGame {
                 v.note = match (self.daily_best, self.title_rows().get(self.sel).copied()) {
                     (Some((w, sc)), Some("DAILY RUN")) => format!("TODAY'S TABLE FOR EVERYONE. YOUR BEST TODAY: WAVE {w}, {sc} POINTS"),
                     (None, Some("DAILY RUN")) => "TODAY'S TABLE FOR EVERYONE: THE DATE PICKS THE SEED. NO RUN YET TODAY".to_string(),
+                    (_, Some("TRAINING")) => "SHORT LESSONS ON EVERYTHING: FRANK FIRST, THEN THE REGULARS. A FINISHED CHAPTER PAYS PAINT MONEY".to_string(),
                     (_, Some("LOAD")) => format!("{} SAVED RUN{}: THE NEWEST PICKS UP AT WAVE {}", self.save_count.max(1), if self.save_count == 1 { "" } else { "S" }, self.saved.unwrap_or(1)),
                     _ => "A TOY-TABLE WAR IN THE BACK OF A GAME SHOP".to_string(),
                 };
@@ -212,6 +222,16 @@ impl NewGame {
                 }
                 v.note = DIFFICULTY_NOTES[self.sel.min(DIFFICULTY_NOTES.len() - 1)].into();
                 v.hint = "UP DOWN CHOOSE   ENTER START   ESC BACK".into();
+            }
+            Stage::Training => {
+                v.title = "TRAINING".into();
+                // a window of rows round the selection (the list is longer than the overlay)
+                let first = self.sel.saturating_sub(6).min(self.lessons.len().saturating_sub(13));
+                for (i, (row, right, _)) in self.lessons.iter().enumerate().skip(first).take(13) {
+                    v.rows.push((row.clone(), right.clone(), i == self.sel));
+                }
+                v.note = self.lessons.get(self.sel).map_or(String::new(), |l| l.2.clone());
+                v.hint = "UP DOWN CHOOSE   ENTER PLAY   ESC BACK".into();
             }
             Stage::Build => {
                 v.title = format!("{}: PICK YOUR FIRST BOT", MAKERS[self.maker].name);
@@ -248,6 +268,10 @@ impl NewGame {
                     self.stage = Stage::Maker;
                     self.sel = self.maker;
                 }
+                Stage::Training => {
+                    self.stage = Stage::Title;
+                    self.sel = self.title_rows().iter().position(|r| *r == "TRAINING").unwrap_or(0);
+                }
                 _ => {}
             },
             Enter | Space => match self.stage {
@@ -261,6 +285,10 @@ impl NewGame {
                     "LOAD" => return Outcome::Load,
                     "DAILY RUN" => return Outcome::Daily,
                     "SETTINGS" => return Outcome::Settings,
+                    "TRAINING" => {
+                        self.stage = Stage::Training;
+                        self.sel = 0;
+                    }
                     _ => return Outcome::Quit,
                 },
                 Stage::Maker => {
@@ -273,6 +301,7 @@ impl NewGame {
                     return Outcome::Start(self.maker, self.build, self.difficulty);
                 }
                 Stage::Build => return Outcome::Start(self.maker, self.sel, self.difficulty),
+                Stage::Training => return Outcome::Lesson(self.sel),
                 Stage::Intro => {}
             },
             _ => {}
@@ -297,7 +326,7 @@ mod tests {
     #[test]
     fn the_flow_runs_title_intro_maker_build_and_esc_steps_back() {
         let mut g = NewGame::new(None);
-        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "SETTINGS", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "TRAINING", "SETTINGS", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[Enter]), Outcome::Nothing, "NEW GAME goes straight to the one maker screen");
         assert_eq!(g.stage, Stage::Maker);
         assert_eq!(press(&mut g, &[Escape]), Outcome::Nothing);
@@ -312,15 +341,27 @@ mod tests {
     }
 
     #[test]
+    fn training_lists_the_lessons_and_esc_comes_back() {
+        let mut g = NewGame::new(None);
+        g.lessons = vec![("1  WALKING".into(), String::new(), "x".into()), ("1  JETS".into(), "DONE".into(), "y".into())];
+        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, Enter]), Outcome::Nothing);
+        assert_eq!(g.stage, Stage::Training);
+        assert_eq!(g.view().unwrap().rows.len(), 2);
+        assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::Lesson(1));
+        press(&mut g, &[Escape]);
+        assert_eq!((g.stage, g.title_rows()[g.sel]), (Stage::Title, "TRAINING"));
+    }
+
+    #[test]
     fn quit_wraps_and_quick_start_only_appears_after_a_first_pick() {
         let mut g = NewGame::new(None);
         assert_eq!(press(&mut g, &[ArrowUp, Enter]), Outcome::Quit, "up from the top wraps to quit");
         let mut g = NewGame::new(Some((4, 1)));
-        assert_eq!(g.title_rows(), vec!["QUICK START", "NEW GAME", "DAILY RUN", "SETTINGS", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["QUICK START", "NEW GAME", "DAILY RUN", "TRAINING", "SETTINGS", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[Enter]), Outcome::QuickStart);
         let mut g = NewGame::new(Some((4, 1)));
         g.saved = Some(12);
-        assert_eq!(g.title_rows(), vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "SETTINGS", "QUIT GAME"], "a saved run puts LOAD first");
+        assert_eq!(g.title_rows(), vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "TRAINING", "SETTINGS", "QUIT GAME"], "a saved run puts LOAD first");
         assert_eq!(press(&mut g, &[Enter]), Outcome::Load);
         assert_eq!(press(&mut g, &[ArrowUp, ArrowUp, Enter]), Outcome::Settings);
         // a new game remembers the last pick and starts the cursor there

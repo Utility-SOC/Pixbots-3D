@@ -11,6 +11,7 @@ mod cast;
 mod codex;
 mod daily;
 mod draft;
+mod training;
 mod gamepad;
 mod archenemy;
 mod crash;
@@ -316,16 +317,45 @@ struct Args {
     hud_theme: HudTheme,
     players: usize,
     ticks: u32,
+    /// `--lesson ID`: play that Training lesson (training.rs); its switches are spliced in after it.
+    lesson: Option<String>,
+    /// `--training`: open the title at the Training list.
+    training: bool,
+}
+
+/// Where a lesson's counts started (the first frame of the lesson).
+struct LessonBase {
+    kills: u32,
+    fire: (u8, pixbots_sim::weapons::FireMode),
+    edits: usize,
+    last: [f32; 3],
+    build: Option<pixbots_build::model::Build>,
+}
+
+/// Splice a lesson's own switches in after `--lesson ID` (and keep the story out of it).
+fn with_lesson_args(argv: Vec<String>) -> Vec<String> {
+    let Some(i) = argv.iter().position(|a| a == "--lesson") else { return argv };
+    let Some(id) = argv.get(i + 1).cloned() else { return argv };
+    let course = training::Course::load();
+    let Some(l) = course.lesson(&id) else {
+        eprintln!("[training] no lesson called {id}");
+        return argv;
+    };
+    let mut out = argv[..i + 2].to_vec();
+    out.push("--no-story".into());
+    out.extend(l.args.iter().cloned());
+    out.extend(argv[i + 2..].iter().cloned());
+    out
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000 };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
     let mut systems_off: Vec<String> = Vec::new();
     let bare = a.new_game;
-    let mut it = std::env::args().skip(1);
+    let mut it = with_lesson_args(std::env::args().skip(1).collect()).into_iter();
     while let Some(s) = it.next() {
         match s.as_str() {
             "--seconds" => a.seconds = it.next().and_then(|v| v.parse().ok()),
@@ -365,6 +395,11 @@ fn parse_args() -> Args {
             "--vehicles" => a.vehicles = true,
             "--cover" => a.cover = true,
             "--draft" => a.draft = true,
+            "--lesson" => a.lesson = it.next(),
+            "--training" => {
+                a.training = true;
+                a.new_game = true;
+            }
             "--evolve" => a.evolve = true,
             "--shake" => a.shake = it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0).clamp(0.0, 1.0),
             "--no-numbers" => a.numbers = false,
@@ -954,6 +989,12 @@ struct App {
     /// The draft on offer (the wave it came from, its three tiles) and the run's draft salt (the daily run shares one).
     draft_offer: Option<(u32, [pixbots_sim::LootTile; 3])>,
     draft_salt: u64,
+    /// Training (training.rs): the course, what is done, the lesson in play (`--lesson`), and where the lesson's counts started.
+    course: training::Course,
+    train_progress: training::Progress,
+    lesson: Option<training::Run>,
+    lesson_base: Option<LessonBase>,
+    drafted: bool,
     debug_open: bool,
     debug_sel: (usize, u8),
     /// The maker and the slot the debug panel's part grant will use (None = any, picked from the seed).
@@ -1201,7 +1242,8 @@ impl App {
         let args_no_telemetry = args.shot.is_some() || args.seconds.is_some() || args.report.is_some() || args.sim_bench;
         let args_build_name = args.build.clone().unwrap_or_else(|| "default".to_string());
         let (args_diff, args_terrain) = (format!("{:?}", args.difficulty), args.terrain.id());
-        let args_new_game_at = args.new_game_at.clone();
+        let args_new_game_at = if args.training { Some("training".to_string()) } else { args.new_game_at.clone() };
+        let args_lesson = args.lesson.clone();
         let day = daily::today();
         let run_seed = if args.daily { daily::seed_for(day) } else { args.seed.unwrap_or(1) };
         // the draft's offers: the daily run's are everyone's; any other run gets its own
@@ -1503,6 +1545,18 @@ impl App {
                 n.saved = warroom::data_dir().and_then(|d| runsave::read(&d)).map(|(r, _)| r.wave);
                 n.save_count = warroom::data_dir().map_or(0, |d| runsave::list(&d).len());
                 n.difficulty = load_pick_difficulty().unwrap_or(1);
+                // the Training list: chapter and title, a tick when done, the teacher's name; the note is who teaches and what
+                let course = training::Course::load();
+                let done = warroom::data_dir().map(|d| training::Progress::load(&d)).unwrap_or_default().done;
+                n.lessons = course
+                    .lessons
+                    .iter()
+                    .map(|l| {
+                        let ch = course.chapters.iter().find(|c| c.n == l.chapter).map_or(String::new(), |c| c.name.clone());
+                        let tick = if done.contains(&l.id) { "DONE" } else { "" };
+                        (format!("{}  {}", l.chapter, l.title), tick.to_string(), format!("{ch}: {} TEACHES. {}", course.teacher_of(l).to_uppercase(), training::goal_line(&l.goal, &training::Signals::default()).split("  (").next().unwrap_or("")))
+                    })
+                    .collect();
                 Some(n)
             } else {
                 None
@@ -1544,6 +1598,11 @@ impl App {
             toasts: Vec::new(),
             draft_offer: None,
             draft_salt,
+            course: training::Course::load(),
+            train_progress: warroom::data_dir().map(|d| training::Progress::load(&d)).unwrap_or_default(),
+            lesson: args_lesson.as_deref().and_then(|id| training::Run::new(&training::Course::load(), id)),
+            lesson_base: None,
+            drafted: false,
             debug_open: false,
             debug_sel: (0, 2),
             debug_part: (None, None),
@@ -1983,7 +2042,8 @@ impl App {
                     e.template = *base;
                 }
             }
-            if let Some(wr) = self.warroom.as_mut() {
+            // (a Training lesson teaches the player, not the War Room: it learns nothing from it)
+            if let Some(wr) = self.warroom.as_mut().filter(|_| self.lesson.is_none()) {
                 println!("{}", wr.after_wave(&tel));
             }
             self.plan_armed = false;
@@ -2950,6 +3010,11 @@ impl App {
             },
             // today's seeded table: start the game again with --daily (the world is built from the seed at launch)
             newgame::Outcome::Daily => self.relaunch("--daily", el),
+            newgame::Outcome::Lesson(i) => {
+                if let Some(id) = self.course.lessons.get(i).map(|l| l.id.clone()) {
+                    self.relaunch_with(&["--lesson", &id], el);
+                }
+            }
             newgame::Outcome::Load => self.menu = Some(menu::Menu::load_only(save_list())),
             newgame::Outcome::Settings => {
                 let mut m = menu::Menu::settings_only();
@@ -2984,8 +3049,8 @@ impl App {
         let mut it = std::env::args().skip(1);
         while let Some(a) = it.next() {
             match a.as_str() {
-                "--daily" | "--continue" | "--new-game" => {}
-                "--load" => {
+                "--daily" | "--continue" | "--new-game" | "--training" => {}
+                "--load" | "--lesson" => {
                     it.next();
                 }
                 _ => args.push(a),
@@ -3012,7 +3077,7 @@ impl App {
 
     /// Runs that are saved: a player's run (not a daily, a puzzle, a tournament test, a lineup or a screenshot).
     fn saves_runs(&self) -> bool {
-        self.game_enabled && self.wave_curve && !self.args.daily && self.args.puzzle.is_none() && self.args.championship.is_none() && self.args.lineup.is_none()
+        self.game_enabled && self.wave_curve && !self.args.daily && self.args.lesson.is_none() && self.args.puzzle.is_none() && self.args.championship.is_none() && self.args.lineup.is_none()
     }
 
     /// Write the run (`runsave`): the wave it picks up at (the next after a clear, else this one again), the score, lives, stash, bot, difficulty,
@@ -3028,6 +3093,119 @@ impl App {
         let name = slot.map(str::to_string).unwrap_or_else(|| runsave::new_name(&dir));
         runsave::write_slot(&dir, &name, &r, &build)?;
         Ok(wave)
+    }
+
+    /// Training: count what the lesson asks for and check its goal; in a normal run, offer each new thing's lesson once (a toast).
+    fn training_frame(&mut self) {
+        let Some(snap) = self.last_snap.as_ref() else { return };
+        let Some(me) = snap.mechs.first().copied() else { return };
+        if self.lesson.is_none() {
+            // first-time offers (never in the title, a tournament or a test of nothing)
+            if !self.game_enabled || self.newgame_open() || self.tournament.is_some() {
+                return;
+            }
+            let mut topics: Vec<&str> = Vec::new();
+            if snap.vehicles.iter().any(|v| v.active() && v.team != 0) {
+                topics.push("vehicle");
+            }
+            if !snap.statuses.is_empty() {
+                topics.push("status");
+            }
+            if self.draft_offer.is_some() {
+                topics.push("draft");
+            }
+            if !snap.clouds.is_empty() {
+                topics.push("smoke");
+            }
+            if !snap.picked.is_empty() {
+                topics.push("loot");
+            }
+            // the Lance turns up: in the haul or on the bot (Grog's lesson)
+            let lance = |t: &str| t == "Lance Mount";
+            if self.world.haul().tiles.iter().any(|(t, _)| lance(&t.tile_type)) || self.session.as_ref().is_some_and(|s| s.editor.build.parts.iter().any(|p| p.tiles.iter().any(|t| lance(&t.tile_type)))) {
+                topics.push("lance");
+            }
+            let mut changed = false;
+            for t in topics {
+                if let Some(l) = self.course.lesson_for_topic(t) {
+                    if !self.train_progress.done.contains(&l.id) && self.train_progress.offer(t) {
+                        self.toasts.push((format!("NEW: {}. TRAINING HAS A LESSON ON IT (TITLE MENU)", l.title), 1, 0.0));
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                if let Some(d) = warroom::data_dir() {
+                    self.train_progress.save(&d);
+                }
+            }
+            return;
+        }
+        let fire = self.world.fire_state(0);
+        let edits = self.session.as_ref().map_or(0, |s| s.editor.edits());
+        let base = self.lesson_base.get_or_insert_with(|| LessonBase { kills: snap.game.kills, fire, edits, last: me.pos, build: self.session.as_ref().map(|s| s.editor.build.clone()) });
+        if base.build.is_none() {
+            base.build = self.session.as_ref().map(|s| s.editor.build.clone()); // the garage opened after the lesson began
+        }
+        let mut sig = self.lesson.as_ref().map(|l| l.signals.clone()).unwrap_or_default();
+        let step = (me.pos[0] - base.last[0]).hypot(me.pos[2] - base.last[2]);
+        if step < 30.0 {
+            sig.walked += step;
+        }
+        base.last = me.pos;
+        let twist = (me.torso_yaw - me.leg_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        sig.twisted |= twist.abs() > 0.9;
+        sig.height = sig.height.max(me.pos[1]);
+        sig.kills = snap.game.kills.saturating_sub(base.kills);
+        sig.group_changed |= fire.0 != base.fire.0;
+        sig.mode_changed |= fire.1 != base.fire.1;
+        sig.cleared |= snap.game.phase == pixbots_sim::Phase::Cleared;
+        sig.edits = edits.saturating_sub(base.edits) as u32;
+        if let (Some(b0), Some(s)) = (base.build.as_ref(), self.session.as_ref()) {
+            let elem = |b: &pixbots_build::model::Build| -> Vec<(u8, i32, i32, Option<u8>)> { b.parts.iter().flat_map(|p| p.tiles.iter().map(move |t| (p.slot as u8, t.coord.q, t.coord.r, t.syn))).collect() };
+            let before = elem(b0);
+            sig.elements_changed = elem(&s.editor.build).iter().filter(|t| before.iter().any(|b| b.0 == t.0 && b.1 == t.1 && b.2 == t.2 && b.3 != t.3)).count() as u32;
+        }
+        sig.puzzle_solved |= self.puzzle.as_ref().is_some_and(|p| p.2);
+        sig.status_seen |= !snap.statuses.is_empty();
+        sig.weak_hits += snap.crits.len() as u32;
+        sig.smoked |= !snap.clouds.is_empty();
+        sig.picked_up += snap.picked.len() as u32;
+        sig.drafted |= self.drafted;
+        sig.warroom |= self.warroom.as_ref().is_some_and(|w| w.open);
+        sig.lanced |= !snap.lances.is_empty();
+        let Some(run) = self.lesson.as_mut() else { return };
+        run.signals = sig;
+        if run.check() {
+            let id = run.lesson.id.clone();
+            println!("[training] lesson {id} done");
+            self.audio.sfx(pixbots_audio::sfx::Sfx::WaveClear, 0.0, None);
+            if let Some(d) = warroom::data_dir() {
+                if let Some((ch, reward)) = self.train_progress.finish(&self.course, &id) {
+                    self.paint.money = self.paint.money.saturating_add(reward);
+                    save_paint(&self.paint);
+                    let name = self.course.chapters.iter().find(|c| c.n == ch).map_or(String::new(), |c| c.name.clone());
+                    self.toasts.push((format!("CHAPTER {ch} DONE: {name}. +{reward} PAINT MONEY"), 3, 0.0));
+                }
+                self.train_progress.save(&d);
+            }
+        }
+    }
+
+    /// The lesson panel: who teaches, what to do, how far along, and what to press once it is done.
+    fn lesson_hud(&self) -> Option<hud::LessonHud> {
+        let run = self.lesson.as_ref()?;
+        let key = |name: &str| scenario::action_named(name).and_then(|a| self.bindings.key_for(a)).map(menu::key_name);
+        let lines: Vec<String> = if run.done { vec![training::with_keys(&run.lesson.done, &key)] } else { run.lesson.say.iter().map(|l| training::with_keys(l, &key)).collect() };
+        let last = self.course.next_after(&run.lesson.id).is_none();
+        Some(hud::LessonHud {
+            teacher: run.teacher.to_uppercase(),
+            title: run.lesson.title.clone(),
+            lines,
+            goal: training::goal_line(&run.lesson.goal, &run.signals),
+            progress: training::progress(&run.lesson.goal, &run.signals),
+            done: run.done.then(|| if last { "DONE.  ENTER: BACK TO TRAINING".to_string() } else { "DONE.  ENTER: NEXT LESSON    ESC, QUIT: BACK TO TRAINING".to_string() }),
+        })
     }
 
     /// Whether the draft's cards are up: an offer waiting, on the table between waves, nothing else open.
@@ -3046,6 +3224,7 @@ impl App {
             self.toasts.push((format!("DRAFTED: {} {}", pixbots_sim::loot::RARITY_NAMES[t.rarity.min(4) as usize], t.tile_type).to_uppercase(), t.rarity, 0.0));
             println!("[draft] wave {wave}: kept {} ({})", t.tile_type, t.rarity);
             self.world.haul_mut().give(t);
+            self.drafted = true;
             self.audio.sfx(pixbots_audio::sfx::Sfx::WaveClear, 0.0, None);
         }
     }
@@ -3583,7 +3762,8 @@ impl App {
                         state.on_wave_cleared(data, wave);
                         self.story_wave = self.story_wave.max(wave);
                     }
-                    let (was_open, earned) = (self.paint.open, self.paint.on_wave_cleared(wave));
+                    // (a Training lesson's waves pay nothing: the lessons pay by chapter)
+                    let (was_open, earned) = (self.paint.open, if self.lesson.is_none() { self.paint.on_wave_cleared(wave) } else { 0 });
                     save_paint(&self.paint);
                     println!("[paint] wave {} cleared: +{earned} money ({} in the wallet){}", wave, self.paint.money, if self.paint.open && !was_open { ", the paint shop is open" } else { "" });
                     // the run is saved at every wave cleared (not during a tournament: its matches are not waves of the run)
@@ -3726,7 +3906,7 @@ impl App {
                     (b.name.to_string(), b.hp, b.chip, card)
                 }),
             });
-            g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug, draft: if self.draft_open() { self.draft_offer.as_ref().map(|d| draft::lines(&d.1)).unwrap_or_default() } else { Vec::new() } });
+            g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug, lesson: self.lesson_hud(), draft: if self.draft_open() { self.draft_offer.as_ref().map(|d| draft::lines(&d.1)).unwrap_or_default() } else { Vec::new() } });
             let alpha = self.frank_note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));
             g.scene.set_note(alpha.map(|(a, t)| (t, a)));
         }
@@ -3876,6 +4056,7 @@ impl App {
         self.arch_enemy_frame();
         self.tournament_frame();
         self.puzzle_frame();
+        self.training_frame();
         self.music_frame();
 
         let snap = self.last_snap.clone();
@@ -4290,6 +4471,10 @@ impl ApplicationHandler for App {
                                     self.menu = None;
                                     save_keys(&self.bindings, self.sens);
                                 }
+                                menu::Outcome::Quit if self.lesson.is_some() => {
+                                    save_keys(&self.bindings, self.sens);
+                                    self.relaunch("--training", el);
+                                }
                                 menu::Outcome::Quit => {
                                     save_keys(&self.bindings, self.sens);
                                     self.finish(el);
@@ -4391,6 +4576,15 @@ impl ApplicationHandler for App {
                                     Action::Quit if self.cutscene.is_some() => {
                                         if let Some(cs) = self.cutscene.as_mut() {
                                             cs.skip(); // Esc skips the scene instead of quitting
+                                        }
+                                    }
+                                    Action::Confirm if self.lesson.as_ref().is_some_and(|l| l.done) && self.cutscene.is_none() => {
+                                        // a finished lesson: Enter goes on to the next one (or back to the list after the last)
+                                        self.held.set(action, false);
+                                        let next = self.lesson.as_ref().and_then(|l| self.course.next_after(&l.lesson.id)).map(|l| l.id.clone());
+                                        match next {
+                                            Some(id) => self.relaunch_with(&["--lesson", &id], el),
+                                            None => self.relaunch("--training", el),
                                         }
                                     }
                                     Action::Confirm if self.tournament.is_some() && self.cutscene.is_none() => {

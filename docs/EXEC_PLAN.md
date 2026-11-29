@@ -760,4 +760,13 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   Tournaments get a **displacement budget** (numbers to propose); the **Mythic arena** is a different skybox, larger tables and more
   elaborate maps; **friendly standings tables** are a garage-started side game where earned opponents scrimmage with you. The rest
   is in `docs/CHAMPIONSHIPS.md`.
+- **Training, the optional tutorial (the user, 2026-11-28/29: "a much deeper optional tutorial"; Frank first, then peer learning; offer
+  once in a run and never interrupt; small rewards; "Grog should teach about the lance when it shows up"):** `training.rs` and
+  `config/training/lessons.json` (moddable): 7 chapters, 23 lessons; each is a relaunch with `--lesson ID` (its switches spliced in,
+  no story, no run save, no War Room learning, no wave pay), a teacher's panel (left on the table, right in the garage), 17 checkable
+  goal kinds, Enter for the next lesson, QUIT back to the list (`--training`). Chapter rewards in paint money (100 to 200). First-time
+  offers in runs for vehicles, status effects, the draft, smoke, loot and the Lance (Grog). Progress in `<data>/training.txt`. Checked by
+  script: walk, torso, jets, shoot, groups (after moving a gun to group 2), modes, draft, lance. Not script-checked: the puzzles, smoke,
+  status, weak spots, pickup, War Room (their signals are the game's own). Road map: more lessons (vehicles of each kind, heat, lives,
+  selling, paint, tournaments, masochism) and voice for the peers.
 
