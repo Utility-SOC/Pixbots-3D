@@ -40,6 +40,10 @@ pub enum Step {
     Skip,
     /// Keep card N (1 to 3) of the draft on offer.
     Draft(u8),
+    /// Put the routing puzzle's solver answer on the part (lesson checks).
+    Solve,
+    /// Open the War Room (as V does in the garage).
+    WarRoom,
     Shot(String),
     Burst { n: u32, every: f32, label: String },
     /// Photo mode: `on`, `off`, `save`, `tilt` (next strength), `orbit R` (radians round), `zoom L` (wheel lines in).
@@ -91,6 +95,8 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
             }
             "garage" => Step::Garage,
             "draft" => Step::Draft((num(1)? as u8).clamp(1, 3)),
+            "solve" => Step::Solve,
+            "warroom" => Step::WarRoom,
             "skip" => Step::Skip,
             "shot" => Step::Shot(label(1)),
             "burst" => Step::Burst { n: (num(1)? as u32).max(1), every: num(2)?, label: label(3) },
@@ -245,6 +251,23 @@ impl crate::App {
                 }
                 Step::Draft(k) => {
                     self.draft_pick(*k as usize - 1);
+                    true
+                }
+                Step::Solve => {
+                    let answer = self.puzzle.as_ref().and_then(|p| p.0.best_answer());
+                    match (answer, self.session.as_mut()) {
+                        (Some(part), Some(s)) => {
+                            let _ = s.editor.replace_part(part);
+                            s.flow = s.editor.flow();
+                        }
+                        _ => eprintln!("[scenario] solve: no puzzle or no garage"),
+                    }
+                    true
+                }
+                Step::WarRoom => {
+                    if let Some(w) = self.warroom.as_mut() {
+                        w.open = true;
+                    }
                     true
                 }
                 Step::Garage => {
