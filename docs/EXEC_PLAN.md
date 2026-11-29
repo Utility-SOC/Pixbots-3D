@@ -784,3 +784,17 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 - **Road map, parked (the user, 2026-11-29): Android.** "I want to be able to play on my phone." Not started. When it comes up: winit and
   glow already run on Android (GLES 3), so the work is touch controls (twin sticks, fire and garage gestures), the HUD and garage at phone
   size, packaging (cargo-apk or xbuild), and performance on a phone GPU.
+- **Routing tiles rework (the user, 2026-11-29; notes for later, not started).**
+  - **Reflector:** stays as it is: it turns packets relative to the side they came in on (`hexgrid_sim` kind 3: out = entry + 3 +
+    rotation), so packets from different sides scatter different ways. The user likes this.
+  - **Weak Mirror:** today a copy of the Reflector (`flow.rs`: "redirects exactly as a Reflector does"). Wanted: one **input** face and
+    one **output** face. Only energy that enters on the input side goes out the output; every other stream passes through it untouched,
+    as if the tile were not there.
+  - **Directional Conduit:** today it passes a packet straight on, and as a valve it drops anything not entering on its forward face
+    (kind 4). Wanted: it **gathers energy from every side and sends it all out the one exit face** it is set to.
+  - **Resonator, and "offset" energy:** to think through with the user before building. The aim: get mixed effects from a second stream
+    (its element, its bonuses) without diverting a power stream into it. Today the Resonator is kind 18 (a baseline boost plus a
+    remnant boost) and, at Mythic, kind 19 (Resonator Sync: a non-raw packet through one path leaves a residue the other two paths pick
+    up for three passes), which is the closest thing to it.
+  - Every change to these needs the garage's face ticks and tooltips, the codex text, the README tile table and the routing puzzles
+    re-checked (`puzzle.rs` solves them with the rules; the shipped puzzles must stay solvable).
