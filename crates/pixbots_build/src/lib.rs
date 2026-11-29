@@ -1,6 +1,7 @@
 //! Bot builds for Pixbots-3D: the data model, a loader for Pixbots-G's JSON (saves and loadouts, format v6), the chassis
 //! placement table, and the mesh builder that turns every hex tile into a visible 3D block (the "hex mirror").
 
+pub mod displacement;
 pub mod budget;
 pub mod autofill;
 pub mod bay;
