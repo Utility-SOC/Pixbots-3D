@@ -807,3 +807,12 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
     (`flow::MYTHIC_INFUSION`, `TileDesc.infuse_other`; mode 0 is setting 5, so the Mythic test build now makes four nuclear shots).
   - Every change to these needs the garage's face ticks and tooltips, the codex text, the README tile table and the routing puzzles
     re-checked (`puzzle.rs` solves them with the rules; the shipped puzzles must stay solvable).
+- **Road map, a big one (the user, 2026-11-29; not started): build your own bot, block by block, in 3D.** From wave 100, with the
+  **expert kit**, the player can assemble a bot's body from cubes in 3D, and what they build becomes the hex grids they route energy on
+  (the geometry decides each part's hex field: its size, its shape, where its links and sinks can go). At the same point the other kids
+  and shop regulars get the same ability, so their bots change too. The aim is to let players min-max their bot's geometry from scratch.
+  To design with the user before building: the editor (a 3D cube placer in the garage, symmetry, undo, copy a limb), how cubes map to
+  hexes (per part: a footprint or a projection; what counts as a hex), limits (a displacement or cube budget by rarity and league; ties
+  in with the tournaments' displacement budget), mass, mobility and hit boxes from the shape (the sim already builds bodies from cubes:
+  `BodySpec`), save and share format, how the AI designs the denizens' bots (the procedural generator, P2.13), and balance guards so a
+  degenerate shape (one hex wide, all armour) does not break the game.
