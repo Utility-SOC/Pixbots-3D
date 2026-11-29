@@ -439,7 +439,7 @@ impl Server {
             s.tick = tick;
         }
         if let Some(w) = over {
-            let name = w.map_or("nobody".to_string(), |k| names[k].clone());
+            let name = w.map_or("nobody (a draw)".to_string(), |k| names[k].clone());
             (self.log)(&format!("[server] the match is over at tick {tick}: {name} wins"));
             self.broadcast(&Frame::Control(Control::Over { winner: w.map(|k| k as u8), name: name.clone() }));
             for c in self.conns.values_mut() {
@@ -464,9 +464,24 @@ pub fn decide(w: &pixbots_sim::World, tick: u32, time_limit: u32) -> Option<Opti
         return Some(alive.first().copied());
     }
     if time_limit > 0 && tick >= time_limit * pixbots_sim::world::TICK_HZ {
-        return Some(alive.iter().copied().max_by(|a, b| m[*a].integrity.total_cmp(&m[*b].integrity)));
+        // the most of itself left wins; a tie for the most is a draw
+        let best = alive.iter().map(|&i| m[i].integrity).fold(f32::MIN, f32::max);
+        let top: Vec<usize> = alive.iter().copied().filter(|&i| m[i].integrity >= best - 1e-4).collect();
+        return Some(if top.len() == 1 { Some(top[0]) } else { None });
     }
     None
+}
+
+#[cfg(test)]
+mod decide_tests {
+    use super::*;
+
+    #[test]
+    fn untouched_bots_at_the_time_limit_draw() {
+        let w = crate::setup::world_of(3, &[crate::setup::starter(), crate::setup::starter()]);
+        assert_eq!(decide(&w, 10, 1), None, "not yet");
+        assert_eq!(decide(&w, 60, 1), Some(None), "a draw");
+    }
 }
 
 #[cfg(test)]
