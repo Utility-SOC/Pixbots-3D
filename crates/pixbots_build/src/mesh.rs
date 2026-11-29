@@ -1201,6 +1201,12 @@ fn head_face(out: &mut Vec<Vertex>, cells: &[(HexCoord, Cell)], occupied: &std::
     fb([0.74, -0.62], [0.26, 0.26], 0.42, glow); // sensor lens
 }
 
+/// Each part's cube count in the laid-out bot (its displacement: armour fill and struts included), with its slot.
+pub fn part_volumes(build: &Build, chassis: &Chassis) -> Vec<(BodySlot, usize)> {
+    let (placed, _) = fold_layout(build, &chassis.style);
+    build.parts.iter().zip(placed.iter()).map(|(p, cells)| (p.slot, cells.len())).collect()
+}
+
 /// Total cube count of the laid-out bot (armour fill and struts included): the "mass" the torso has to carry.
 pub fn bot_mass(build: &Build, chassis: &Chassis) -> usize {
     fold_layout(build, &chassis.style).1.len()

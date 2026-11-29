@@ -861,4 +861,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   `--championship 1` (the Mythic testbed is saddled with the spares, displacement 8 of 8, and the bracket opens). Not checked in play:
   the player's own bot coming back at the tournament's end. Note: scripted runs never get tournaments (they count as screenshot runs);
   use `--championship N` (N is the tournament's number, wave 25 x N).
+- **Displacement revised (the user, 2026-11-29):** physical volume, not rarity classes; the spares are bare and the player builds them out
+  with copies of their own tiles (back afterwards). See `docs/CHAMPIONSHIPS.md` item 4. Checked in the game (`--championship 1 --build
+  config/builds/heartwood_testbed.json`): saddled, the garage with the tiles in the haul, then the bracket. Not checked in play: the
+  return at the tournament's end.
 
