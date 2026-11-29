@@ -1334,8 +1334,8 @@ impl Renderer {
             let key = (a.colour, a.rep, a.person, a.custom.clone());
             let has = self.stage.borrow().as_ref().map_or(false, |st| st.figures.iter().any(|(c, _)| *c == key));
             if !has {
-                let custom = a.custom.as_deref().and_then(|id| match pixbots_build::figure::load(id) {
-                    Ok(f) => Some(crate::cast::build_custom(&f)),
+                let custom = a.custom.as_deref().and_then(|id| match crate::cast::figure_mesh(id) {
+                    Ok(m) => m,
                     Err(e) => {
                         eprintln!("[figure] {e}");
                         None

@@ -312,6 +312,24 @@ pub fn build_builtin(id: &str) -> Option<Mesh> {
 }
 
 /// A built-in character as a figure the modtools can edit: the code's solids, written down as it draws them.
+/// The stage mesh for a character with a figure file: the file's, or None to draw it from the code (an unedited export whose code drawing
+/// has changed since: logged once per character).
+pub fn figure_mesh(id: &str) -> Result<Option<Mesh>, String> {
+    let (f, stamp) = pixbots_build::figure::load_stamped(id)?;
+    let code = export_builtin(id).map(|c| c.fingerprint());
+    if pixbots_build::figure::file_wins(&f, stamp.as_deref(), code.as_deref()) {
+        return Ok(Some(build_custom(&f)));
+    }
+    static TOLD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    if let Ok(mut t) = TOLD.lock() {
+        if !t.contains(&id.to_string()) {
+            t.push(id.to_string());
+            println!("[figure] {id}: its file is an unedited export and the game's drawing has changed since: drawing it from the code (run pixbots --export-cast --refresh to update the file)");
+        }
+    }
+    Ok(None)
+}
+
 pub fn export_builtin(id: &str) -> Option<pixbots_build::figure::Figure> {
     let m = Mesh::recorded(|| build_builtin(id).unwrap_or_else(Mesh::new));
     let parts: Vec<_> = m.rec?.into_iter().enumerate().map(|(i, mut p)| {
@@ -1476,5 +1494,18 @@ mod tests {
         assert!(boxes(&m(Person::Chloe), |v| dist(v.color, [0.97, 0.95, 0.92]) < 0.02) >= 20, "lace");
         assert!(bounds(&m(Person::Chloe)).1[0] > 14.0, "a flared skirt");
         assert!(boxes(&m(Person::InspectorA), |v| v.color.iter().any(|c| *c > 1.0)) >= 1, "a glowing visor slit");
+    }
+
+    #[test]
+    fn no_shipped_figure_file_is_a_stale_unedited_export() {
+        // a code change to a character must be re-exported (or the file must have been edited on purpose): the stamp says which
+        std::env::set_current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).ok();
+        for id in builtin_ids() {
+            let Ok((file, stamp)) = pixbots_build::figure::load_stamped(&id) else { continue };
+            let code = export_builtin(&id).map(|f| f.fingerprint());
+            // (no stamp, or edited since export: the file is someone's on purpose and wins; nothing to check)
+            let Some(stamp) = stamp.filter(|s| file.fingerprint() == *s) else { continue };
+            assert_eq!(code.as_deref(), Some(stamp.as_str()), "{id}: the drawing in cast.rs changed since its figure file was exported: run pixbots --export-cast --refresh");
+        }
     }
 }

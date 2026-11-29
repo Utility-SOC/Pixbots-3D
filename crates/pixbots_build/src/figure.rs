@@ -181,6 +181,42 @@ impl Figure {
 }
 
 /// Load `config/characters/<id>/figure.json` through the mod overlay.
+impl Figure {
+    /// A fingerprint of the figure's parts (their shapes, places and colours; not the labels' formatting or the file's layout).
+    pub fn fingerprint(&self) -> String {
+        let text = self.to_json().get("parts").map(|p| p.to_string()).unwrap_or_default();
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in text.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        format!("{h:016x}")
+    }
+}
+
+/// The key an exported figure carries: the fingerprint of the code drawing it was exported from (`pixbots --export-cast`). While the file's
+/// own parts still have that fingerprint it is unedited, and if the code's drawing has changed since, the game draws from the code
+/// (2026-11-29: a stale export hid the influencer's new selfie stick). A file saved in the modtools loses the stamp and always wins.
+pub const FROM_CODE: &str = "_from_code";
+
+/// A figure file and its export stamp, if it has one.
+pub fn load_stamped(id: &str) -> Result<(Figure, Option<String>), String> {
+    let rel = format!("config/characters/{id}/figure.json");
+    let text = crate::modfs::read_to_string(&rel).map_err(|e| format!("{rel}: {e}"))?;
+    let f = Figure::parse(&text).map_err(|e| format!("{rel}: {e}"))?;
+    let stamp = serde_json::from_str::<Value>(&text).ok().and_then(|v| v.get(FROM_CODE).and_then(|s| s.as_str()).map(str::to_string));
+    Ok((f, stamp))
+}
+
+/// Which drawing to use for a character with a figure file: the file, unless it is an unedited export of a code drawing that has changed
+/// since (then the code: `false`). `code` is the fingerprint of the code's drawing now (None: the character is not drawn by code).
+pub fn file_wins(file: &Figure, stamp: Option<&str>, code: Option<&str>) -> bool {
+    match (stamp, code) {
+        (Some(s), Some(c)) => file.fingerprint() != s || s == c,
+        _ => true,
+    }
+}
+
 pub fn load(id: &str) -> Result<Figure, String> {
     let rel = format!("config/characters/{id}/figure.json");
     let text = crate::modfs::read_to_string(&rel).map_err(|e| format!("{rel}: {e}"))?;
@@ -190,6 +226,22 @@ pub fn load(id: &str) -> Result<Figure, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unedited_export_gives_way_to_a_newer_code_drawing_and_an_edited_file_never_does() {
+        let fig = |x: f32| Figure::parse(&format!(r#"{{"name":"t","parts":[{{"shape":"box","pos":[{x},0,0],"size":[1,1,1],"colour":[1,0,0]}}]}}"#)).unwrap();
+        let exported = fig(1.0);
+        let stamp = exported.fingerprint();
+        let code_same = stamp.clone();
+        let code_new = fig(2.0).fingerprint();
+        assert!(file_wins(&exported, Some(&stamp), Some(&code_same)), "unedited, code unchanged: the file (it is the same)");
+        assert!(!file_wins(&exported, Some(&stamp), Some(&code_new)), "unedited, code changed: the code");
+        let edited = fig(5.0);
+        assert!(file_wins(&edited, Some(&stamp), Some(&code_new)), "edited: the file, whatever the code did");
+        assert!(file_wins(&exported, None, Some(&code_new)), "no stamp (saved in the modtools, or old): the file");
+        assert!(file_wins(&exported, Some(&stamp), None), "not a code character: the file");
+        assert_eq!(fig(1.0).fingerprint(), stamp, "the same parts, the same fingerprint");
+    }
 
     #[test]
     fn corners_follow_the_turn_the_tilt_and_the_taper() {
