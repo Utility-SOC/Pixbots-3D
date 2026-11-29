@@ -88,7 +88,7 @@ parts.
 | Elemental Infuser | Turns part of the packet's raw energy into its element and adds a little more of it (T picks which). At Mythic, N picks a setting: 1 to 5 turn 20, 40, 60, 80 or 100% of the raw into its element, and settings 3 to 5 also turn 20, 40 or 60% of every other element into it. |
 | Catalyst | Converts part of the packet to its target element, and boosts it. |
 | Filter | Lets one element through. |
-| Resonator | Boosts energy. The first stream through leaves an echo of its elements; every stream after picks the echo up and is boosted hard (use a Buffer Cell to choose the order). At Mythic, a Sync: a stream's element lends its effect to streams on the other two lines through the tile, and their hits leave its status at half strength. |
+| Resonator | Boosts energy. Every stream through leaves 15% of its elements behind as an echo (that energy is taken from it); every stream after picks the echo up and is boosted hard (use a Buffer Cell to choose the order). At Mythic, a Sync: a stream's element lends its effect to streams on the other two lines through the tile, and their hits leave its status at half strength. |
 | Prime Circuit | A maker's circuit: amplifies and converts in one. |
 | Overclock | A hot amplifier: half again an Amplifier's push. With heat on, each one runs your guns hotter. |
 
