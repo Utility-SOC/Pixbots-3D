@@ -781,3 +781,6 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   a click that retook the mouse was swallowed, and a focus loss echoing the grab released it again, so no click reached the trigger.
   Fixed both (the retaking click fires; a focus loss within 0.5 s of a grab is ignored). A guns-silent diagnostic logs the sim's and
   app's state if fire is held 2 s with nothing going out. Also F11 fullscreen (remembered), `--fullscreen`.
+- **Road map, parked (the user, 2026-11-29): Android.** "I want to be able to play on my phone." Not started. When it comes up: winit and
+  glow already run on Android (GLES 3), so the work is touch controls (twin sticks, fire and garage gestures), the HUD and garage at phone
+  size, packaging (cargo-apk or xbuild), and performance on a phone GPU.
