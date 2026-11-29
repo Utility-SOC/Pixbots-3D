@@ -436,7 +436,9 @@ mod tests {
         let m = mount_specs(&b, &Chassis::standard(), &f);
         assert_eq!(m.len(), 5, "a mount, a rack in the arm, three racks on the back");
         assert!(m.iter().all(|s| s.damage > 1500.0 && s.damage <= shot_tuning().max_shot_damage as f32), "all well past the old 1500 cap: {:?}", m.iter().map(|s| s.damage).collect::<Vec<_>>());
-        assert_eq!(m.iter().filter(|s| s.kind == WeaponKind::Nuclear).count(), 3);
+        // three backpack racks went nuclear; since the Mythic infuser's settings (2026-11-29) its default, setting 5, also turns 60% of
+        // the other elements into its own, which carries the arm's rack over the threshold too
+        assert_eq!(m.iter().filter(|s| s.kind == WeaponKind::Nuclear).count(), 4);
         assert!(b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| !is_link_tile(t)).all(|t| t.rarity == 4), "every tile is Mythic");
         let pack = b.part(BodySlot::Backpack).unwrap();
         assert!(pack.hexes.len() >= 25, "the Mythic build's backpack is as big as a generated Mythic one: {}", pack.hexes.len());

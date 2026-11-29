@@ -83,7 +83,7 @@ parts.
 | Tile | What it does |
 |---|---|
 | Amplifier | Makes the packet bigger. |
-| Elemental Infuser | Adds an element to the packet (T picks which). |
+| Elemental Infuser | Turns part of the packet's raw energy into its element and adds a little more of it (T picks which). At Mythic, N picks a setting: 1 to 5 turn 20, 40, 60, 80 or 100% of the raw into its element, and settings 3 to 5 also turn 20, 40 or 60% of every other element into it. |
 | Catalyst | Converts part of the packet to its target element, and boosts it. |
 | Filter | Lets one element through. |
 | Resonator | Boosts packets that pass through it; at Mythic, a Sync that lends one path's element to the other two. |

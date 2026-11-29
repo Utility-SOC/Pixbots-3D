@@ -278,6 +278,8 @@ pub struct TileDesc {
     pub post_amp: f64,
     pub infuse_syn: usize,
     pub conv_rate: f64,
+    /// A Mythic infuser's share of every other element it also converts into its own (0: raw only, G's rule).
+    pub infuse_other: f64,
     pub infuse_amount: f64,
     pub catalyst_target: usize,
     pub catalyst_mult: f64,
@@ -439,6 +441,13 @@ pub fn process_energy(
                 return vec![p];
             }
             p.convert_synergy(SYN_RAW, tile.infuse_syn, tile.conv_rate);
+            if tile.infuse_other > 0.0 {
+                for s in 0..SYN_COUNT {
+                    if s != SYN_RAW && s != tile.infuse_syn {
+                        p.convert_synergy(s, tile.infuse_syn, tile.infuse_other);
+                    }
+                }
+            }
             p.add_synergy(tile.infuse_syn, tile.infuse_amount);
             p.dir = (entry_dir + 3).rem_euclid(6);
             vec![p]
