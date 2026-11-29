@@ -833,3 +833,7 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   second). Measured, not yet decided by the user: the regular Resonator's crossing boost is large (x2.45 Common, x5.35 Legendary for
   every stream after the first, and the echo is free energy). `sync_adjustment` (G's random ±1/±2 step trait) changes a counter nothing
   reads in 3D; left alone. Tests for all three.
+- **The Resonator's echo costs its stream (the user, 2026-11-29):** each stream through gives up the 15% of its elements it leaves as the
+  echo (`hexgrid_sim::RESONATOR_ECHO`; G copied it for free). The boost for later streams is unchanged. Three streams of 10 at Common now
+  come out at 9.8, 23.7 and 27.8 (were 11.5, 27.9, 32.7); at Legendary 12.3, 53.4, 79.7 (were 14.5, 62.8, 93.8). Test.
+
