@@ -776,3 +776,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   (`homing_lead`, test `seekers_lead_and_turn_hard_enough_to_hit_a_small_dodging_bot`); (3) the Lance's beam was bent by the way its
   energy entered it, so it missed the crosshair: it now fires exactly where you aim (it was already instant); (4) no Heavyweights house
   rule before wave 6. All game-only switches; the benches keep their hashes. Tests.
+- **Guns stopped firing (the user, 2026-11-29, wave 9, mouse only, plain launch):** not reproduced in the sim (the user's own build
+  fires after every reboot, heat or not; test `the_guns_fire_after_every_reboot`). The log ended in a run of "released / captured":
+  a click that retook the mouse was swallowed, and a focus loss echoing the grab released it again, so no click reached the trigger.
+  Fixed both (the retaking click fires; a focus loss within 0.5 s of a grab is ignored). A guns-silent diagnostic logs the sim's and
+  app's state if fire is held 2 s with nothing going out. Also F11 fullscreen (remembered), `--fullscreen`.
