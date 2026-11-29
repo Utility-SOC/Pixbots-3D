@@ -1,5 +1,7 @@
 # Handoff: where we are (read this first in a new session)
 
+**Newest: `docs/HANDOFF_2026-11-29.md`** (what changed since, how to work now, the open list). This file is the older map of the repo.
+
 - **Repo:** `/home/utility/pixbots/Pixbots-3D`. Work branch `autonomy/world-2026-11`; `origin/main` is pushed from it with `tools/push_main.sh autonomy/world-2026-11` (runs the tests, fast-forwards main, pushes). Pixbots-G is reference and stays read-only EXCEPT for the one edit the user approved on 2026-11-22: adding the NUCLEAR synergy (see below). Do not make other changes there.
 - **Check everything:** `tools/validate.sh` (add `--quick` to skip the GL steps). Close any running `pixbots` window first. Regenerate story docs with `python3 -I tools/story_table.py` after editing `config/story/beats.json`.
 - **Garage editor (new):** `target/release/pixbots --editor --garage` then F4 to grant tiles; keys and rules in `GARAGE_EDITOR.md`. Headless: `--garage-script "grant Weapon_Mount 0; select Weapon_Mount 0; place torso -1 -1; flow on" --garage-u 1 --shot out.ppm`.
