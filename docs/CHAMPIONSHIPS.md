@@ -88,9 +88,13 @@ Below 13th the tile's quality follows the bracket the competitor ended in, as th
    earlier anyway: they play a tabletop game with Frank after the shop closes.
 3. **Locked build: ANSWERED (2026-11-28).** Yes: the bot is locked for the tournament on Hard and up; on the lower difficulties the
    garage is allowed between matches.
-4. **League entry by displacement: ANSWERED (2026-11-28).** A **displacement budget** per tournament keeps full Mythic bots out of the
-   early tournaments (a bot's volume must fit its league's budget). The numbers are to be proposed and shown to the user.
-5. **The Mythic arena: ANSWERED (2026-11-28).** A different skybox, larger tables, more elaborate maps.
+4. **League entry by displacement: ANSWERED (2026-11-28; the numbers 2026-11-29).** A **displacement budget** per tournament keeps full
+   Mythic bots out of the early tournaments. The rule for the numbers: **each tournament's budget fits a bot whose every part is the
+   league's rarity, with the torso (chassis) one rarity higher**: the first (Common) fits all Common plus an Uncommon chassis; the second
+   (Uncommon) all Uncommon plus a Rare chassis; and so on (the Mythic leagues: all Mythic).
+5. **The Mythic arena: ANSWERED (2026-11-28, more 2026-11-29).** A different skybox, larger tables, more elaborate maps: **closed mazes**,
+   **larger but less frequent cover**, and **multi-level terrain shows up here first** ("if I could just land on a building that'd be
+   cool": buildings you can jumpjet onto and fight from).
 6. **Friendly standings tables: ANSWERED (2026-11-28).** A side game between waves, started from the garage: meet criteria to earn
    opponents, who then scrimmage with you, to validate your build.
 
