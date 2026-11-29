@@ -1,5 +1,6 @@
 {
-  "_comment": "professor: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)); while this file exists the game draws professor from it. Delete it to go back to the code's drawing.",
+  "_comment": "professor: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)): once edited, the game draws professor from this file. While it is unedited (its parts still match the _from_code stamp), a newer drawing in the game's code wins. Delete it to go back to the code's drawing.",
+  "_from_code": "34176bd237363132",
   "name": "professor",
   "parts": [
     {

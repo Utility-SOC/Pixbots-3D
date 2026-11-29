@@ -5313,24 +5313,35 @@ fn main() {
     }
     if std::env::args().any(|a| a == "--export-cast") {
         // every character drawn by code, written out as a figure the modtools can edit; the game draws a character from its file once it exists
+        // --force rewrites every file; --refresh rewrites only the unedited exports (their parts still match their stamp, or an unstamped file
+        // that matches the code now, which gets its stamp)
         let force = std::env::args().any(|a| a == "--force");
+        let refresh = std::env::args().any(|a| a == "--refresh");
         let (mut wrote, mut kept) = (0, 0);
         for id in cast::builtin_ids() {
             let path = std::path::Path::new("config/characters").join(&id).join("figure.json");
-            if path.exists() && !force {
-                kept += 1;
-                continue;
-            }
             let Some(f) = cast::export_builtin(&id) else { continue };
+            if path.exists() && !force {
+                let unedited = refresh
+                    && pixbots_build::figure::load_stamped(&id).is_ok_and(|(file, stamp)| match stamp {
+                        Some(s) => file.fingerprint() == s,
+                        None => file.fingerprint() == f.fingerprint(),
+                    });
+                if !unedited {
+                    kept += 1;
+                    continue;
+                }
+            }
             let mut v = f.to_json();
-            v["_comment"] = serde_json::Value::from(format!("{id}: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)); while this file exists the game draws {id} from it. Delete it to go back to the code's drawing."));
+            v[pixbots_build::figure::FROM_CODE] = serde_json::Value::from(f.fingerprint());
+            v["_comment"] = serde_json::Value::from(format!("{id}: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)): once edited, the game draws {id} from this file. While it is unedited (its parts still match the _from_code stamp), a newer drawing in the game's code wins. Delete it to go back to the code's drawing."));
             let _ = std::fs::create_dir_all(path.parent().unwrap());
             match std::fs::write(&path, serde_json::to_string_pretty(&v).unwrap_or_default() + "\n") {
                 Ok(_) => wrote += 1,
                 Err(e) => eprintln!("[export] {}: {e}", path.display()),
             }
         }
-        println!("[export] wrote {wrote} figure(s), kept {kept} that already exist (--force rewrites them)");
+        println!("[export] wrote {wrote} figure(s), kept {kept} (edited or not asked for; --refresh rewrites unedited exports, --force all)");
         return;
     }
     let mut args = parse_args();

@@ -820,4 +820,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   (`loot::is_plumbing`); the wave-20 influencer drew her old phone-over-the-face model because `config/characters/influencer/figure.json`
   (exported 26 Nov) overrides the code: re-exported (`pixbots --export-cast` after deleting the stale file). **Watch for this:** a change
   to a character's drawing in `cast.rs` does nothing while its figure file exists; re-export that one character after such a change.
+- **Figure fingerprints (the user said yes, 2026-11-29):** exported figures carry `_from_code` (`figure::Figure::fingerprint`); an
+  unedited export whose code drawing changed gives way to the code (`cast::figure_mesh`, logged); edited or modtools-saved files win.
+  `pixbots --export-cast --refresh` re-exports only unedited files; all 48 cast figures stamped. Tests for the rule and a guard against
+  shipping a stale unedited export. The Resonator design talk waits for the user.
 
