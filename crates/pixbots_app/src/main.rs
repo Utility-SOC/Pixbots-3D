@@ -395,6 +395,7 @@ fn parse_args() -> Args {
             "--vehicles" => a.vehicles = true,
             "--cover" => a.cover = true,
             "--draft" => a.draft = true,
+            "--fullscreen" => {} // read when the window opens
             "--lesson" => a.lesson = it.next(),
             "--training" => {
                 a.training = true;
@@ -845,6 +846,8 @@ struct App {
     /// The player wants the mouse captured (F2 toggles); `captured` is whether it is grabbed right now (released while unfocused).
     want_capture: bool,
     captured: bool,
+    /// When the mouse was last captured: a focus loss straight after a grab is the grab's own echo on some window managers, not the player leaving.
+    captured_at: Option<Instant>,
     burst_frame: u32,
     burst_done: u32,
     /// Game time (s) the next `--burst-every` frame is due.
@@ -1489,6 +1492,7 @@ impl App {
             game_enabled,
             want_capture: true,
             captured: false,
+            captured_at: None,
             burst_frame: 0,
             burst_done: 0,
             burst_next: None,
@@ -3520,6 +3524,19 @@ impl App {
         }
     }
 
+    /// Borderless fullscreen on the current screen, or back to a window; the choice is kept in `<data>/fullscreen.txt`.
+    fn toggle_fullscreen(&mut self) {
+        let Some(g) = &self.gl else { return };
+        let on = g.window.fullscreen().is_none();
+        g.window.set_fullscreen(on.then_some(winit::window::Fullscreen::Borderless(None)));
+        self.captured_at = Some(Instant::now()); // the switch can echo a focus loss: do not let it drop the mouse
+        if let Some(d) = warroom::data_dir() {
+            let _ = std::fs::create_dir_all(&d);
+            let _ = std::fs::write(d.join("fullscreen.txt"), if on { "1\n" } else { "0\n" });
+        }
+        println!("[window] fullscreen {}", if on { "on" } else { "off" });
+    }
+
     /// Grab and hide the OS cursor (the reticle is the only cursor while playing), or release it. X11 has no relative "locked" grab, so
     /// fall back to confining the cursor to the window; mouse motion comes from raw device deltas either way.
     fn set_capture(&mut self, on: bool) {
@@ -3528,6 +3545,7 @@ impl App {
             let res = g.window.set_cursor_grab(CursorGrabMode::Locked).or_else(|_| g.window.set_cursor_grab(CursorGrabMode::Confined));
             g.window.set_cursor_visible(false);
             self.captured = res.is_ok();
+            self.captured_at = Some(Instant::now());
             println!("[mouse] captured: {}", if res.is_ok() { "yes" } else { "no (grab refused; cursor hidden only)" });
         } else {
             let _ = g.window.set_cursor_grab(CursorGrabMode::None);
@@ -4460,6 +4478,14 @@ impl ApplicationHandler for App {
                 self.last = Instant::now();
                 if self.args.shot.is_none() && self.args.seconds.is_none() {
                     self.set_capture(true);
+                    // start fullscreen if that was the last choice (F11), or with --fullscreen
+                    let remembered = warroom::data_dir().and_then(|d| std::fs::read_to_string(d.join("fullscreen.txt")).ok()).is_some_and(|t| t.trim() == "1");
+                    if remembered || std::env::args().any(|a| a == "--fullscreen") {
+                        if let Some(g) = &self.gl {
+                            g.window.set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
+                            self.captured_at = Some(Instant::now());
+                        }
+                    }
                 }
             }
             Err(e) => {
@@ -4481,6 +4507,13 @@ impl ApplicationHandler for App {
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
+                    // F11 (or Alt+Enter style keyboards' F11): fullscreen on and off, anywhere, remembered for the next launch
+                    if code == winit::keyboard::KeyCode::F11 {
+                        if event.state == ElementState::Pressed && !event.repeat {
+                            self.toggle_fullscreen();
+                        }
+                        return;
+                    }
                     if self.newgame_open() && self.menu.is_none() {
                         if event.state == ElementState::Pressed && !event.repeat {
                             let o = self.newgame.as_mut().map(|n| n.key(code)).unwrap_or(newgame::Outcome::Nothing);
@@ -4770,11 +4803,27 @@ impl ApplicationHandler for App {
                 if focused && self.want_capture && !self.captured {
                     self.set_capture(true);
                 } else if !focused && self.captured {
-                    self.set_capture(false);
+                    // (a focus loss within half a second of the grab is the grab's echo: releasing on it made every click retake the mouse
+                    // and never fire, the user's guns "stopped firing", 2026-11-29)
+                    if self.captured_at.is_some_and(|t| t.elapsed().as_secs_f32() < 0.5) {
+                        println!("[mouse] focus lost right after the grab: kept");
+                    } else {
+                        self.set_capture(false);
+                    }
                 }
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, .. } if self.want_capture && !self.captured && self.args.shot.is_none() => {
-                self.set_capture(true); // a click takes the mouse back after it was released
+            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.want_capture && !self.captured && self.args.shot.is_none() => {
+                // a click takes the mouse back after it was released, and still does what a click does on the table (it used to be swallowed:
+                // with the mouse lost again and again, no click ever reached the trigger)
+                self.set_capture(true);
+                if !self.editing() && self.menu.is_none() {
+                    match button {
+                        winit::event::MouseButton::Left => self.held.set(Action::Fire1, true),
+                        winit::event::MouseButton::Right => self.zoom_held = true,
+                        winit::event::MouseButton::Middle => self.held.set(Action::Fire2, true),
+                        _ => {}
+                    }
+                }
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } => {
                 if state == ElementState::Pressed && self.editing() {
