@@ -827,7 +827,7 @@ mod tests {
     }
 
     fn line_part(slot: BodySlot, len: i32, tiles: Vec<Tile>) -> Part {
-        Part { slot, rarity: 0, name: "test".into(), hexes: (0..=len).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles }
+        Part { slot, rarity: 0, name: "test".into(), hexes: (0..=len).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles, blocks: None }
     }
 
     fn weapons(f: &BuildFlow) -> f64 {
@@ -931,8 +931,7 @@ mod tests {
             name: "t".into(),
             hexes: vec![HexCoord::new(0, 0), HexCoord::new(1, 0), HexCoord::new(2, 0), HexCoord::new(1, 1)],
             fixed_sinks: vec![],
-            tiles: vec![tile("Core Reactor", 0, 0), sp, tile("Weapon Mount", 2, 0), tile("Weapon Mount", 1, 1)],
-        };
+            tiles: vec![tile("Core Reactor", 0, 0), sp, tile("Weapon Mount", 2, 0), tile("Weapon Mount", 1, 1)], blocks: None };
         let f = simulate_build(&Build { name: "s".into(), parts: vec![part] });
         let mounts: Vec<f64> = f.outputs.iter().filter(|o| o.kind == OutputKind::Weapon).map(|o| o.magnitude).collect();
         assert_eq!(mounts.len(), 2, "both mounts fed: {mounts:?}");
@@ -983,8 +982,7 @@ mod tests {
                 name: "t".into(),
                 hexes: vec![HexCoord::new(0, 0), HexCoord::new(1, 0), HexCoord::new(1, 1)],
                 fixed_sinks: vec![],
-                tiles: vec![tile("Core Reactor", 0, 0), rf, tile("Weapon Mount", 1, 1)],
-            };
+                tiles: vec![tile("Core Reactor", 0, 0), rf, tile("Weapon Mount", 1, 1)], blocks: None };
             let f = simulate_build(&Build { name: "r".into(), parts: vec![part] });
             if weapons(&f) > 5.0 {
                 best = Some(rot);
@@ -998,9 +996,9 @@ mod tests {
         let mut link = tile("Left Arm Link", 1, 0);
         link.is_fixed = true;
         link.target_slot = Some(BodySlot::LeftArm as u8);
-        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: vec![HexCoord::new(0, 0), HexCoord::new(1, 0)], fixed_sinks: vec![], tiles: vec![tile("Core Reactor", 0, 0), link] };
+        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: vec![HexCoord::new(0, 0), HexCoord::new(1, 0)], fixed_sinks: vec![], tiles: vec![tile("Core Reactor", 0, 0), link], blocks: None };
         // the arm: energy enters from the west of the origin heading east
-        let arm = Part { slot: BodySlot::LeftArm, rarity: 0, name: "arm".into(), hexes: (-1..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![tile("Weapon Mount", 2, 0)] };
+        let arm = Part { slot: BodySlot::LeftArm, rarity: 0, name: "arm".into(), hexes: (-1..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![tile("Weapon Mount", 2, 0)], blocks: None };
         let f = simulate_build(&Build { name: "a".into(), parts: vec![torso, arm] });
         assert!(f.delivered(OutputKind::Link(BodySlot::LeftArm)) > 9.0, "the link took the packet");
         let w = f.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == BodySlot::LeftArm);
@@ -1012,7 +1010,7 @@ mod tests {
         let make = |rarity: u8, faces: Vec<u8>| {
             let mut c = Tile::fresh("Core Reactor", rarity);
             c.faces = faces;
-            let part = Part { slot: BodySlot::Torso, rarity: 0, name: "t".into(), hexes: vec![HexCoord::new(0, 0)], fixed_sinks: vec![], tiles: vec![c] };
+            let part = Part { slot: BodySlot::Torso, rarity: 0, name: "t".into(), hexes: vec![HexCoord::new(0, 0)], fixed_sinks: vec![], tiles: vec![c], blocks: None };
             made_energy(&part)
         };
         let one = make(4, vec![0]);
@@ -1092,7 +1090,7 @@ mod tests {
         let mut mount = Tile::fresh("Weapon Mount", 1);
         mount.coord = pixbots_core::hex::HexCoord::new(2, 0);
         let hexes: Vec<_> = (-2..=2).map(|q| pixbots_core::hex::HexCoord::new(q, 0)).collect();
-        let part = Part { slot: BodySlot::Torso, rarity: 2, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount] };
+        let part = Part { slot: BodySlot::Torso, rarity: 2, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount], blocks: None };
         let steps = trace_part(&part, Vec::new());
         assert!(steps.len() >= 4, "{} steps", steps.len());
         let at: Vec<(i32, i32)> = steps.iter().take(4).map(|s| s[0].coord).collect();

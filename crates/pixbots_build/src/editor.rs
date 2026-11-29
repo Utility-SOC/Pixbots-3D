@@ -584,7 +584,7 @@ mod tests {
         for (rarity, nuclear) in [(2u8, false), (3, true), (4, true)] {
             let mut core = Tile::fresh("Core Reactor", rarity);
             core.coord = HexCoord::new(0, 0);
-            let part = Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes: vec![HexCoord::new(0, 0)], fixed_sinks: vec![], tiles: vec![core] };
+            let part = Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes: vec![HexCoord::new(0, 0)], fixed_sinks: vec![], tiles: vec![core], blocks: None };
             let mut ed = Editor::new(Build { name: "b".into(), parts: vec![part] });
             let got = ed.set_element(BodySlot::Torso, HexCoord::new(0, 0), crate::shots::NUCLEAR as u8).unwrap();
             assert_eq!(got as usize == crate::shots::NUCLEAR, nuclear, "rarity {rarity}");
@@ -596,7 +596,7 @@ mod tests {
         use crate::model::Part;
         // a strip two rows deep, five long
         let hexes: Vec<HexCoord> = (0..5).flat_map(|q| [HexCoord::new(q, 0), HexCoord::new(q, 1)]).collect();
-        let part = Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![] };
+        let part = Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![], blocks: None };
         let mut ed = Editor::new(Build { name: "b".into(), parts: vec![part] });
         let mut lance = Tile::fresh("Lance Mount", 2);
         lance.rotation = 0;
@@ -616,7 +616,7 @@ mod tests {
         assert_eq!(lifted.tile_type, "Lance Mount");
         assert!(ed.build.part(BodySlot::Torso).unwrap().tile_index_at(HexCoord::new(2, 0)).is_none(), "all three hexes are free again");
         // no room at all: a lone hex
-        let tiny = Part { slot: BodySlot::Head, rarity: 0, name: "h".into(), hexes: vec![HexCoord::new(0, 0)], fixed_sinks: vec![], tiles: vec![] };
+        let tiny = Part { slot: BodySlot::Head, rarity: 0, name: "h".into(), hexes: vec![HexCoord::new(0, 0)], fixed_sinks: vec![], tiles: vec![], blocks: None };
         let mut ed = Editor::new(Build { name: "b".into(), parts: vec![tiny] });
         assert_eq!(ed.place(BodySlot::Head, HexCoord::new(0, 0), Tile::fresh("Lance Mount", 0)), Err(EditError::NoRoom));
     }
@@ -638,7 +638,7 @@ mod tests {
                 tiles.push(core);
             }
             let hexes: Vec<HexCoord> = (0..3).flat_map(|q| [HexCoord::new(q, 0), HexCoord::new(q, 1)]).collect();
-            Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles }] }
+            Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }] }
         };
         for (n, armed) in [(1, false), (3, true)] {
             let b = rig(n);
@@ -698,7 +698,7 @@ mod tests {
         link.coord = HexCoord::new(6, 0);
         link.is_fixed = true;
         link.target_slot = Some(BodySlot::LeftArm as u8);
-        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: hexes(6), fixed_sinks: vec![HexCoord::new(6, 0)], tiles: vec![core, link] };
+        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: hexes(6), fixed_sinks: vec![HexCoord::new(6, 0)], tiles: vec![core, link], blocks: None };
         Editor::new(Build { name: "t".into(), parts: vec![torso] })
     }
 
