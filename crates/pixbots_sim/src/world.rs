@@ -44,6 +44,18 @@ pub const NUKE_OUTER_SHARE: f32 = 0.5;
 pub const DT: f32 = 1.0 / TICK_HZ as f32;
 /// How far above a bot's ground position a homing shot aims (metres): about the middle of its body.
 const HOMING_HEIGHT: f32 = 10.0;
+/// The furthest ahead (seconds) a homing shot leads its target.
+const HOMING_LEAD_MAX: f32 = 2.0;
+/// The first wave the Heavyweights house rule may turn up on.
+pub const HEAVYWEIGHTS_FROM: u32 = 6;
+
+/// The gentler start's strafe factor on `wave`: 0.3 on wave 1, full by wave 11.
+pub fn gentle_strafe(wave: u32) -> f32 {
+    (0.3 + 0.07 * wave.saturating_sub(1) as f32).min(1.0)
+}
+/// In the game a seeking missile turns this much harder (with the lead, it hits a small dodging bot 8 to 10 times in 10 instead of 1 to 2:
+/// measured by `seekers_lead_and_turn_hard_enough_to_hit_a_small_dodging_bot`).
+const SEEK_TURN_GAME: f32 = 2.0;
 
 // Units: 1 world unit = 1 metre. A mech is ~11 m tall (a 28 mm figure at 1 table-mm = 0.4 m).
 pub const MAX_SPEED: f32 = 28.0; // m/s
@@ -768,6 +780,10 @@ pub struct World {
     cover: Vec<(Option<[f32; 2]>, u32)>,
     /// Cover and peek is a game system (`--cover`, on in the game, off in the benches so their records hold).
     cover_enabled: bool,
+    /// Homing shots lead their target (the game; off in the benches so their hashes stand).
+    homing_lead: bool,
+    /// The game's gentler start: enemies strafe less in the first waves (full by wave 11) and change side irregularly. Off in the benches.
+    gentle_start: bool,
     /// Each enemy bot's squad and its place in it (from the wave plan), for squad tactics. Not hashed.
     squad_of: Vec<Option<(u8, u8)>>,
     /// How fast the cloak refills (1 the standard) and how close a foe must come to see through it (metres): set from the power reaching it.
@@ -883,7 +899,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, squad_of: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, gentle_start: false, squad_of: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1066,6 +1082,10 @@ impl World {
         }
         // a house rule for this wave (wave 1 is always plain); drawn from its own seeded stream so replays agree
         self.director.rule = if self.director.wave <= 1 { TableRule::Plain } else { TableRule::ALL[self.rng.stream("rule").below(TableRule::ALL.len() as u32) as usize] };
+        // no tough paint (Heavyweights) in the first five waves (the game; the user, 2026-11-29)
+        if self.gentle_start && self.director.rule == TableRule::Heavyweights && self.director.wave < HEAVYWEIGHTS_FROM {
+            self.director.rule = TableRule::Plain;
+        }
         self.mechs.truncate(1);
         self.mobility.truncate(1);
         self.fire_cd.truncate(1);
@@ -1150,9 +1170,9 @@ impl World {
                 for c in spec.cubes.iter_mut() {
                     c.hp *= hp_mult;
                 }
-                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), self.faster(t.mobility), Some(t.ai), (k + 1) as u16)
+                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), self.faster(t.mobility), Some(self.gentle_ai(t.ai, self.director.wave)), (k + 1) as u16)
             } else {
-                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), self.faster(t.mobility), Some(t.ai), (k + 1) as u16)
+                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), self.faster(t.mobility), Some(self.gentle_ai(t.ai, self.director.wave)), (k + 1) as u16)
             };
             self.set_mounts(j, t.mounts.clone());
             self.ecloak[j] = EnemyCloak { has: t.cloak, ..Default::default() };
@@ -1207,7 +1227,7 @@ impl World {
                     }
                 }
                 // an evolved squad fights at its genome's range
-                let mut ai = t.ai;
+                let mut ai = self.gentle_ai(t.ai, self.director.wave);
                 if sq.range != 1.0 {
                     ai.preferred_range *= sq.range;
                 }
@@ -1944,6 +1964,26 @@ impl World {
     }
 
     /// Enemies take cover and peek (`cover_command`).
+    /// Homing shots lead their target (on in the game).
+    pub fn set_homing_lead(&mut self, on: bool) {
+        self.homing_lead = on;
+    }
+
+    /// The gentler start (on in the game): see `gentle_ai`.
+    pub fn set_gentle_start(&mut self, on: bool) {
+        self.gentle_start = on;
+    }
+
+    /// An enemy's AI as spawned on `wave`: with the gentler start, it strafes at 30% on wave 1 rising to full by wave 11, and changes side
+    /// at irregular moments (the user, 2026-11-29: the first waves' bots dodged too much, and predictably).
+    pub fn gentle_ai(&self, mut ai: AiParams, wave: u32) -> AiParams {
+        if self.gentle_start {
+            ai.strafe *= gentle_strafe(wave);
+            ai.irregular = true;
+        }
+        ai
+    }
+
     pub fn set_cover_enabled(&mut self, on: bool) {
         self.cover_enabled = on;
     }
@@ -3302,6 +3342,10 @@ impl World {
         if self.director.phase != Phase::Fighting {
             // peek at the next wave's house rule: a copy of the stream, so the real draw at the wave's start is unchanged
             self.next_rule = if self.director.wave + 1 <= 1 { TableRule::Plain } else { TableRule::ALL[self.rng.stream("rule").clone().below(TableRule::ALL.len() as u32) as usize] };
+            // no tough paint (Heavyweights) in the first five waves: halved damage there was no fun (the user, 2026-11-29)
+            if self.gentle_start && self.next_rule == TableRule::Heavyweights && self.director.wave + 1 < HEAVYWEIGHTS_FROM {
+                self.next_rule = TableRule::Plain;
+            }
         }
         self.step_pickups();
         if self.terrain_active {
@@ -3771,7 +3815,7 @@ impl World {
                 }
                 if sh.seek {
                     // a rack's seeking missile steers like a vampiric shot, whatever it is made of (and never hunts the furthest bot)
-                    fs.vampiric = fs.vampiric.max(tune().seek_turn_share);
+                    fs.vampiric = fs.vampiric.max(tune().seek_turn_share * if self.homing_lead { SEEK_TURN_GAME } else { 1.0 });
                     fs.kinetic = 0.0;
                 }
                 if fs.any() {
@@ -3927,14 +3971,21 @@ impl World {
         let reach = if sh.seek { tune().seek_range.max(crate::flight::homing_range(fs)) } else { crate::flight::homing_range(fs) };
         let far = fs.hunts_far();
         let mut best: Option<(f32, [f32; 3])> = None;
+        let shot_speed = (sh.vel[0] * sh.vel[0] + sh.vel[1] * sh.vel[1] + sh.vel[2] * sh.vel[2]).sqrt().max(1.0);
         for m in &self.mechs {
             if m.dead || m.team == team {
                 continue;
             }
-            let d = [m.pos[0] - sh.pos[0], m.pos[1] + HOMING_HEIGHT * m.s() - sh.pos[1], m.pos[2] - sh.pos[2]];
+            let mut d = [m.pos[0] - sh.pos[0], m.pos[1] + HOMING_HEIGHT * m.s() - sh.pos[1], m.pos[2] - sh.pos[2]];
             let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             if dist > reach {
                 continue;
+            }
+            // lead it: aim where it will be when the shot gets there (a dodging bot is never where it was; the user, 2026-11-29)
+            if self.homing_lead {
+                let t = (dist / shot_speed).min(HOMING_LEAD_MAX);
+                d[0] += m.vel[0] * t;
+                d[2] += m.vel[1] * t;
             }
             if best.map_or(true, |(b, _)| if far { dist > b } else { dist < b }) {
                 best = Some((dist, d));
@@ -4092,8 +4143,9 @@ impl World {
             let local = mount.muzzle.pos.map(|v| v * m.s());
             let pos = [m.pos[0] + local[0] * ct_y - local[2] * st_y, m.pos[1] + local[1] - m.drop, m.pos[2] + local[0] * st_y + local[2] * ct_y];
             let mut d = [target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]];
-            if mount.angle != 0.0 {
-                // turn the shot about the vertical axis: the way the packet entered the mount bends its aim
+            if mount.angle != 0.0 && mount.special != crate::weapons::SPECIAL_LANCE {
+                // turn the shot about the vertical axis: the way the packet entered the mount bends its aim (not a Lance: its beam goes
+                // exactly where you aim, the user, 2026-11-29: "lance should be hitscan")
                 let (sa, ca) = mount.angle.sin_cos();
                 d = [d[0] * ca - d[2] * sa, d[1], d[0] * sa + d[2] * ca];
             }
@@ -5562,7 +5614,7 @@ pub fn green_aim(wave: u32) -> f32 {
     1.0 + (GREEN_AIM - 1.0) * t
 }
 
-const SWARM_AI: AiParams = AiParams { preferred_range: 4.0, strafe: 0.0, aim_noise: 0.0, burst_on: 0, burst_off: 1, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0 };
+const SWARM_AI: AiParams = AiParams { preferred_range: 4.0, strafe: 0.0, aim_noise: 0.0, burst_on: 0, burst_off: 1, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false };
 
 /// A scarab: a low 2x1x2 body whose centre cube is the core. It has no muzzles; it charges and bites.
 fn swarm_spec() -> BodySpec {
@@ -8307,6 +8359,92 @@ mod tests {
         for s in 1..=ticks {
             w.tick(&[fire_cmd(s, s < 4)]);
         }
+    }
+
+    /// Seeking missiles against a small bot sliding sideways, as in play (the user, 2026-11-29: "the vampiric seeking projectiles seem to
+    /// never actually be hitting"). Returns (missiles fired, missiles that hit).
+    fn seek_vs_strafer(speed: f32, dist: f32, scale: f32, lead: bool) -> (u32, u32) {
+        let (mut w, ids) = flight_world((9, 255), 0.0, &[[0.0, 0.0, -dist]]);
+        w.set_homing_lead(lead);
+        let e = ids[0];
+        w.mechs[0].scale = scale;
+        w.mechs[e].scale = scale;
+        let mut m = mount(50.0, WeaponKind::Kinetic, 9, 0.0);
+        m.seek = true;
+        m.interval = 0.8;
+        w.set_mounts(0, vec![m]);
+        let (mut fired, mut hits) = (0, 0);
+        for s in 1..=60 * 8u32 {
+            // slide side to side, two seconds each way, as the AI does
+            let dir = if (s / 120) % 2 == 0 { 1.0 } else { -1.0 };
+            w.mechs[e].pos[0] += dir * speed / 60.0;
+            w.mechs[e].vel = [dir * speed, 0.0];
+            w.tick(&[fire_cmd(s, true)]);
+            fired += w.fired.iter().filter(|f| f.owner == 0).count() as u32;
+            hits += w.hits.iter().filter(|h| h.mech as usize == e).count().min(1) as u32;
+        }
+        (fired, hits)
+    }
+
+    #[test]
+    fn no_heavyweights_in_the_first_five_waves() {
+        let mut heavy_late = false;
+        for seed in 1..40u64 {
+            let mut w = game_world();
+            w.rng = SimRng::new(seed);
+            w.set_gentle_start(true);
+            let mut seq = 0;
+            for _ in 0..8 {
+                press_confirm(&mut w, &mut seq);
+                let wave = w.director().wave;
+                if wave <= 5 {
+                    assert_ne!(w.next_rule, TableRule::Heavyweights, "seed {seed} wave {wave}: tough paint planned too early");
+                    assert_ne!(w.director().rule, TableRule::Heavyweights, "seed {seed} wave {wave}");
+                } else {
+                    heavy_late |= w.director().rule == TableRule::Heavyweights;
+                }
+                w.debug_kill_enemies();
+                pass(&mut w, &mut seq, 5);
+            }
+        }
+        assert!(heavy_late, "it still turns up later");
+    }
+
+    #[test]
+    fn the_game_starts_gentle_and_a_lance_beam_goes_where_you_aim() {
+        // strafing: 30% on wave 1, full by wave 11; only with the gentle start, which also makes the side changes irregular
+        assert!((gentle_strafe(1) - 0.3).abs() < 1e-6 && gentle_strafe(11) == 1.0 && gentle_strafe(40) == 1.0);
+        let mut w = World::new(1, 1);
+        let base = AiParams { strafe: 0.8, ..AiParams::default() };
+        assert_eq!(w.gentle_ai(base, 1), base, "off (the benches): untouched");
+        w.set_gentle_start(true);
+        let g = w.gentle_ai(base, 1);
+        assert!(g.irregular && (g.strafe - 0.24).abs() < 1e-5);
+        // irregular: over a minute the side changes neither on a steady beat nor hardly ever
+        let sides: Vec<f32> = (0..3600).step_by(45).map(|t| super::super::ai::irregular_side_for_test(t, 3)).collect();
+        let flips = sides.windows(2).filter(|p| p[0] != p[1]).count();
+        assert!(flips > 10 && flips < sides.len() - 10, "{flips} of {}", sides.len());
+        // a Lance whose packet came in at an angle still fires straight at the crosshair
+        let (mut w, ids) = flight_world((7, 255), 0.6, &[[0.0, 0.0, -150.0]]);
+        let mut m = mount(400.0, WeaponKind::Kinetic, 7, 0.6);
+        m.special = crate::weapons::SPECIAL_LANCE;
+        m.interval = 10.0;
+        w.set_mounts(0, vec![m]);
+        let hp = w.body(ids[0]).unwrap().integrity();
+        volley(&mut w, 5);
+        assert!(w.body(ids[0]).unwrap().integrity() < hp, "the beam hit what was under the crosshair");
+    }
+
+    #[test]
+    fn seekers_lead_and_turn_hard_enough_to_hit_a_small_dodging_bot() {
+        // the game's seekers (lead on, the harder turn): most missiles land on a small bot sliding side to side, near or far
+        for (speed, dist) in [(0.0, 150.0), (15.0, 150.0), (25.0, 150.0), (25.0, 250.0)] {
+            let (fired, hits) = seek_vs_strafer(speed, dist, 0.43, true);
+            assert!(hits * 10 >= fired * 7, "{speed} m/s at {dist} m: {hits} of {fired}");
+        }
+        // the benches' (off): as before, which is how they keep their hashes
+        let (fired, hits) = seek_vs_strafer(25.0, 150.0, 0.43, false);
+        assert!(hits * 10 <= fired * 3, "{hits} of {fired}");
     }
 
     #[test]
