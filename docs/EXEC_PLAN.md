@@ -884,3 +884,14 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   from any plumbing block, mirror, orbit, readout; Enter fits, old tiles to the haul). A toast announces each kit. Tournament regulars get
   one hand-built head or backpack from wave 100 (`tournament::handbuilt`). Scenario steps `diy`, `diygrow N`, `diydone`. The user's save
   `wave105-diy` (their wave-39 bot and stash, moved to wave 105) is in their saves folder and is the newest, so Continue opens it.
+
+- **Built 2026-11-29 (night, the user asleep): LAN, first version.** `pixbots_net`: lockstep with the server keeping time (clients send one
+  command a tick; the server queues them, one a tick per player, holds the last without its turn when none waits, merges overflow so no
+  aim is lost); the server runs the world too (authoritative hashes every 60 ticks, desyncs reported; the winner); seats checked against
+  the league (parts) and the displacement budget, optional tile cap; protocol version and a sim fingerprint (the hash of a short scripted
+  match, so tables and mods are covered); lobby server (register every 15 s, forgotten after 45 s, 8 a address); UDP discovery.
+  Found on the way: the headless server ran with the built-in tables while the game loads `config/tables` (fingerprints differed; the
+  headless commands now start after the tables and mods are in), and the game's own frame code changes its world (pauses, garage), so a
+  match's world lives inside the LAN session and only it is ticked. Each client draws its own bot first (a snapshot remap, visual only).
+  Not yet: a server browser and Host button in the menus (it is all command line), co-op waves, the single-player systems that are world
+  wide (shield, cloak, gadgets, drones) for LAN players, paint and kits of the other players (they wear the default enemy kit).

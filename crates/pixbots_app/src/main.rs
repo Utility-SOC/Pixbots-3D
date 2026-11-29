@@ -12,6 +12,7 @@ mod codex;
 mod daily;
 mod draft;
 mod builder;
+mod lan;
 mod training;
 mod gamepad;
 mod archenemy;
@@ -322,6 +323,10 @@ struct Args {
     lesson: Option<String>,
     /// `--training`: open the title at the Training list.
     training: bool,
+    /// `--connect HOST[:PORT]` or `--connect lan`: play a LAN match (lan.rs).
+    connect: Option<String>,
+    /// `--player-name NAME`: the name other players see.
+    player_name: Option<String>,
 }
 
 /// Where a lesson's counts started (the first frame of the lesson).
@@ -350,7 +355,7 @@ fn with_lesson_args(argv: Vec<String>) -> Vec<String> {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
@@ -398,6 +403,8 @@ fn parse_args() -> Args {
             "--draft" => a.draft = true,
             "--fullscreen" => {} // read when the window opens
             "--lesson" => a.lesson = it.next(),
+            "--connect" => a.connect = it.next(),
+            "--player-name" => a.player_name = it.next(),
             "--training" => {
                 a.training = true;
                 a.new_game = true;
@@ -1001,6 +1008,10 @@ struct App {
     drafted: bool,
     /// The DIY builder while it is open (builder.rs).
     builder: Option<builder::Builder>,
+    /// A LAN session (lan.rs): joining, waiting for a match, or in one; and the view kind of each bot of the match.
+    lan: Option<lan::Lan>,
+    lan_kinds: Vec<u16>,
+    lan_tried: bool,
     /// The highest DIY kit announced this session (0: none yet).
     diy_announced: u8,
     /// The wave a tournament's displacement refusal was last said on (said once).
@@ -1626,6 +1637,9 @@ impl App {
             lesson_base: None,
             drafted: false,
             builder: None,
+            lan: None,
+            lan_kinds: Vec::new(),
+            lan_tried: false,
             diy_announced: 0,
             displacement_told: 0,
             spares_backup: None,
@@ -3157,7 +3171,7 @@ impl App {
         while let Some(a) = it.next() {
             match a.as_str() {
                 "--daily" | "--continue" | "--new-game" | "--training" => {}
-                "--load" | "--lesson" => {
+                "--load" | "--lesson" | "--connect" => {
                     it.next();
                 }
                 _ => args.push(a),
@@ -3383,6 +3397,74 @@ impl App {
         println!("[tournament] wave {wave}: saddled with the spares (displacement {})", pixbots_build::displacement::of(self.build.as_ref().unwrap_or(&pixbots_build::Build { name: String::new(), parts: Vec::new() })));
     }
 
+    /// The LAN session's frame (lan.rs): connect once (`--connect`), then act on what the server says: seats, the start of a match (the
+    /// world is replaced by the match's, and the other players' bots get their own models), its end, and the connection going.
+    fn lan_frame(&mut self) {
+        if self.lan.is_none() && !self.lan_tried {
+            if let Some(target) = self.args.connect.clone() {
+                self.lan_tried = true;
+                let name = self.args.player_name.clone().unwrap_or_else(|| "Player".to_string());
+                let build = self.build.as_ref().map(pixbots_build::save::to_json).unwrap_or_default();
+                match lan::Lan::connect(&target, &name, &build) {
+                    Ok(l) => {
+                        println!("[lan] connected to {}", l.addr);
+                        self.toasts.push((format!("LAN: JOINING {}", l.addr), 1, 0.0));
+                        self.lan = Some(l);
+                    }
+                    Err(e) => {
+                        println!("[lan] {e}");
+                        self.toasts.push((format!("LAN: {}", e.to_uppercase()), 3, 0.0));
+                    }
+                }
+            }
+        }
+        let Some(l) = self.lan.as_mut() else { return };
+        for h in l.poll() {
+            match h {
+                lan::Happening::Say(t) => {
+                    println!("[lan] {t}");
+                    self.toasts.push((t, 1, 0.0));
+                }
+                lan::Happening::Start { seed, entrants, you } => {
+                    println!("[lan] the match begins: {} (you are bot {you}, seed {seed})", entrants.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "));
+                    // the others' bots: their builds join the roster's, and their view kind points at them (the remap draws you first)
+                    self.roster.builds.truncate(self.roster.base_len);
+                    self.lan_kinds = entrants
+                        .iter()
+                        .enumerate()
+                        .map(|(j, e)| {
+                            if j == you as usize {
+                                0
+                            } else {
+                                self.roster.builds.push(pixbots_build::load::parse_build(&e.build).unwrap_or_else(|_| pixbots_net::setup::starter()));
+                                self.roster.builds.len() as u16
+                            }
+                        })
+                        .collect();
+                    if let Some(g) = self.gl.as_ref() {
+                        for v in self.views.drain(..) {
+                            if let Some(old) = v.gpu {
+                                g.scene.free_bot(&g.gl, old);
+                            }
+                        }
+                    }
+                    self.garage = false;
+                    self.toasts.push((format!("LAN: FIGHT! {} BOTS, LAST ONE STANDING WINS", entrants.len()), 2, 0.0));
+                }
+                lan::Happening::Over(name) => {
+                    println!("[lan] the match is over: {name} wins");
+                    self.toasts.push((format!("LAN: {} WINS. NEXT MATCH IN A MOMENT", name.to_uppercase()), 3, 0.0));
+                }
+                lan::Happening::Closed(r) => {
+                    println!("[lan] {r}");
+                    self.toasts.push((format!("LAN: {r}"), 3, 0.0));
+                    self.lan = None;
+                    return;
+                }
+            }
+        }
+    }
+
     /// A key in the DIY builder: turn the camera, mirror, fit the part (Enter) or put the builder away (Esc).
     fn builder_key(&mut self, code: winit::keyboard::KeyCode) {
         use winit::keyboard::KeyCode as K;
@@ -3573,6 +3655,10 @@ impl App {
 
     /// The garage view is shown in the pauses between waves (and by Tab).
     fn in_garage(&self) -> bool {
+        // a LAN match has no waves and no garage: the world is shared, nobody rebuilds mid-match
+        if self.lan.as_ref().is_some_and(|l| l.playing()) {
+            return false;
+        }
         // (while the title or the first-bot pick is up the table is just the stage behind it: no garage, no HUD)
         // (a wave cleared in continuous mode is a breather on the table, not the garage)
         !self.newgame_open() && (self.garage || (self.game_enabled && self.tournament.is_none() && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting && s.game.auto_next.is_none()).unwrap_or(true)))
@@ -4195,9 +4281,15 @@ impl App {
             self.world.debug_grant(d);
         }
         let step = 1.0 / TICK_HZ as f64;
+        // a LAN match: the server keeps time, so every tick that has arrived runs now (no pause, garage or hit-stop: the world is shared)
+        self.lan_frame();
+        let lan_you = self.lan.as_ref().and_then(|l| l.you);
+        if lan_you.is_some() {
+            self.acc = self.lan.as_ref().map_or(0, |l| l.waiting_ticks()) as f64 * step + step * 0.5;
+        }
         while self.acc >= step {
             // hit-stop (feel.rs): the world holds still for a few frames after a kill; it runs on after, nothing is lost
-            if self.juice.hitstop > 0 {
+            if self.juice.hitstop > 0 && lan_you.is_none() {
                 self.juice.hitstop -= 1;
                 self.acc -= step;
                 continue;
@@ -4211,7 +4303,15 @@ impl App {
                 self.cmd_buf.retain(|c| c.player != 0 || c.buttons & pixbots_sim::command::BTN_CONFIRM != 0);
             }
             let t0 = Instant::now();
-            self.world.tick(&self.cmd_buf);
+            // a LAN match runs its own world (lan.rs); the game's own stands still meanwhile
+            let lan_snap = if lan_you.is_some() { self.lan.as_mut().and_then(|l| l.run_tick(c, &self.lan_kinds)) } else { None };
+            if lan_you.is_some() && lan_snap.is_none() {
+                self.acc -= step;
+                continue;
+            }
+            if lan_snap.is_none() {
+                self.world.tick(&self.cmd_buf);
+            }
             for e in self.world.cat_events().to_vec() {
                 self.on_cat_event(e);
             }
@@ -4248,7 +4348,7 @@ impl App {
                 }
                 self.topple_done = true;
             }
-            let snap = self.world.snapshot();
+            let snap = lan_snap.unwrap_or_else(|| self.world.snapshot());
             for d in &snap.picked {
                 match d {
                     pixbots_sim::LootDrop::Tile(t) if pixbots_sim::loot::is_plumbing(&t.tile_type) => {
@@ -5716,6 +5816,11 @@ fn main() {
         println!("[save] loading the saved run: wave {}, score {}, {} lives", r.wave, r.score, r.lives);
     } else if args.continue_run {
         eprintln!("[save] there is no saved run to load");
+    }
+    // LAN servers run without a window (lan.rs). Here, after the tables and mods are in: a server must play by the same numbers as its
+    // clients (the sim's fingerprint, which the server checks, covers them)
+    if lan::headless(&std::env::args().collect::<Vec<_>>()) {
+        return;
     }
     let el = EventLoop::new().expect("event loop");
     el.set_control_flow(ControlFlow::Poll);
