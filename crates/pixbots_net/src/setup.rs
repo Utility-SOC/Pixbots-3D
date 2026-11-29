@@ -67,7 +67,7 @@ mod tests {
 
     #[test]
     fn the_same_seats_make_the_same_world_and_it_stays_the_same() {
-        let e: Vec<Entrant> = (0..3u8).map(|i| Entrant { slot: i, name: format!("p{i}"), build: pixbots_build::save::to_json(&starter()) }).collect();
+        let e: Vec<Entrant> = (0..3u8).map(|i| Entrant { slot: i, name: format!("p{i}"), build: pixbots_build::save::to_json(&starter()), look: Default::default() }).collect();
         let (mut a, mut b) = (world(9, &e), world(9, &e));
         for t in 0..300u32 {
             let cmds: Vec<PlayerCommand> = (0..3u8).map(|p| PlayerCommand { player: p, seq: t, throttle: 80, torso_turn: (p as i16 - 1) * 7, buttons: pixbots_sim::command::BTN_FIRE_1, ..Default::default() }).collect();
