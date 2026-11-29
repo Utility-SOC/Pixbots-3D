@@ -344,13 +344,25 @@ pub fn resonator_baseline(p: &mut Packet, tile: &TileDesc, state: &mut TileState
         mult += tile.res_remnant_boost;
     }
     p.amplify(mult);
+    // the echo it leaves is taken from it (3D, the user 2026-11-29: "make the echo cost the stream that leaves it"; G copied it for free)
+    let mut left = 0.0;
     for k in 0..SYN_COUNT {
         if p.syn_present[k] {
-            state.remnant[k] = p.syn[k] * 0.15;
+            let echo = p.syn[k] * RESONATOR_ECHO;
+            state.remnant[k] = echo;
             state.remnant_present[k] = true;
+            p.syn[k] -= echo;
+            left += echo;
         }
     }
+    if left > 0.0 {
+        p.set_magnitude((p.magnitude - left).max(0.0));
+        p.sync_synergies();
+    }
 }
+
+/// The share of each element a stream leaves in a Resonator as its echo (and pays for).
+pub const RESONATOR_ECHO: f64 = 0.15;
 
 #[allow(clippy::too_many_arguments)]
 pub fn process_energy(
@@ -1011,6 +1023,20 @@ mod tests {
         let held = run(&[(1, TileDesc { kind: 24, ..TileDesc::default() }), (2, mount())], 2, packet_at(0, 0, 0, 100.0));
         assert!(held.outs.captures[0].1.magnitude >= plain.outs.captures[0].1.magnitude - 1e-6);
         assert!(held.steps > plain.steps, "a step later: {} vs {}", held.steps, plain.steps);
+    }
+
+    #[test]
+    fn a_resonators_echo_is_paid_for_by_the_stream_that_leaves_it() {
+        let res = TileDesc { kind: 18, res_baseline_mult: 1.15, res_remnant_boost: 1.3, post_amp: 1.0, ..TileDesc::default() };
+        let mut state = TileState::default();
+        let mut fire = Packet { magnitude: 10.0, active: true, ..Default::default() };
+        fire.syn[1] = 10.0;
+        fire.syn_present[1] = true;
+        resonator_baseline(&mut fire, &res, &mut state);
+        // boosted to 11.5, then 15% of that (1.725) left behind as the echo
+        assert!((fire.magnitude - 11.5 * (1.0 - RESONATOR_ECHO)).abs() < 1e-9, "{}", fire.magnitude);
+        assert!((fire.syn[1] - fire.magnitude).abs() < 1e-9);
+        assert!((state.remnant[1] - 11.5 * RESONATOR_ECHO).abs() < 1e-9, "the echo is what it paid");
     }
 
     #[test]
