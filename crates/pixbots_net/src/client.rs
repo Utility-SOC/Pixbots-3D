@@ -34,6 +34,11 @@ pub fn fingerprint() -> u64 {
 impl Client {
     /// Connect and ask for a seat with this name and bot (its JSON). The answer (Welcome or Reject) arrives as an event.
     pub fn connect(addr: &str, name: &str, build_json: &str) -> io::Result<Client> {
+        Self::connect_with(addr, name, build_json, crate::msg::Look::default())
+    }
+
+    /// The same, with how the bot looks to the others.
+    pub fn connect_with(addr: &str, name: &str, build_json: &str, look: crate::msg::Look) -> io::Result<Client> {
         let a = addr.to_socket_addrs()?.next().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no address for {addr}")))?;
         let stream = TcpStream::connect_timeout(&a, Duration::from_secs(4))?;
         stream.set_nodelay(true)?;
@@ -60,7 +65,7 @@ impl Client {
             }
         });
         let mut c = Client { stream, rx, addr: a, closed: false };
-        c.send(&Frame::Control(Control::Hello { version: crate::NET_VERSION, fingerprint: fingerprint(), name: name.chars().take(24).collect(), build: build_json.to_string() }));
+        c.send(&Frame::Control(Control::Hello { version: crate::NET_VERSION, fingerprint: fingerprint(), name: name.chars().take(24).collect(), build: build_json.to_string(), look }));
         Ok(c)
     }
 

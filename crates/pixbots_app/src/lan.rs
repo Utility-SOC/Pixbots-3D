@@ -134,9 +134,9 @@ pub struct Lan {
 }
 
 impl Lan {
-    pub fn connect(target: &str, name: &str, build_json: &str) -> Result<Lan, String> {
+    pub fn connect(target: &str, name: &str, build_json: &str, look: pixbots_net::msg::Look) -> Result<Lan, String> {
         let addr = resolve(target)?;
-        let client = Client::connect(&addr, name, build_json).map_err(|e| format!("{addr}: {e}"))?;
+        let client = Client::connect_with(&addr, name, build_json, look).map_err(|e| format!("{addr}: {e}"))?;
         Ok(Lan { client, addr, settings: None, seats: Vec::new(), you: None, names: Vec::new(), ticks: VecDeque::new(), last_tick: None, world: None })
     }
 
@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn each_client_draws_its_own_bot_first() {
-        let e: Vec<Entrant> = (0..3u8).map(|i| Entrant { slot: i, name: format!("p{i}"), build: pixbots_build::save::to_json(&pixbots_net::setup::starter()) }).collect();
+        let e: Vec<Entrant> = (0..3u8).map(|i| Entrant { slot: i, name: format!("p{i}"), build: pixbots_build::save::to_json(&pixbots_net::setup::starter()), look: Default::default() }).collect();
         let w = pixbots_net::setup::world(5, &e);
         let mut s = w.snapshot();
         let p2 = s.mechs[2].pos;

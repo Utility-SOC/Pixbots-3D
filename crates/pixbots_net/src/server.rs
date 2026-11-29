@@ -27,6 +27,7 @@ struct Conn {
     seat: Option<u8>,
     name: String,
     build: String,
+    look: crate::msg::Look,
     displacement: u32,
     ready: bool,
     /// Commands waiting, one used per tick (a client sends one per tick it runs, so the rates match); the last one used is repeated,
@@ -228,7 +229,7 @@ impl Server {
                     }
                 }
             });
-            self.conns.insert(id, Conn { stream, from, seat: None, name: String::new(), build: String::new(), displacement: 0, ready: false, queue: VecDeque::new(), last_cmd: PlayerCommand::default() });
+            self.conns.insert(id, Conn { stream, from, seat: None, name: String::new(), build: String::new(), look: Default::default(), displacement: 0, ready: false, queue: VecDeque::new(), last_cmd: PlayerCommand::default() });
         }
     }
 
@@ -289,7 +290,7 @@ impl Server {
             return;
         };
         match f {
-            Frame::Control(Control::Hello { version, fingerprint, name, build }) => self.hello(id, version, fingerprint, name, build),
+            Frame::Control(Control::Hello { version, fingerprint, name, build, look }) => self.hello(id, version, fingerprint, name, build, look),
             Frame::Control(Control::Ready { ready }) => {
                 if let Some(c) = self.conns.get_mut(&id).filter(|c| c.seat.is_some()) {
                     c.ready = ready;
@@ -306,7 +307,7 @@ impl Server {
         }
     }
 
-    fn hello(&mut self, id: u32, version: u32, fingerprint: u64, name: String, build: String) {
+    fn hello(&mut self, id: u32, version: u32, fingerprint: u64, name: String, build: String, look: crate::msg::Look) {
         if self.conns.get(&id).is_some_and(|c| c.seat.is_some()) {
             return;
         }
@@ -342,6 +343,7 @@ impl Server {
             c.seat = Some(slot);
             c.name = name.clone();
             c.build = build;
+            c.look = crate::msg::Look { kit: look.kit.chars().take(200).collect(), paint: look.paint.map(|p| p.map(|c| c.map(|x| if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 }))) };
             c.displacement = d;
             c.ready = false;
         }
@@ -388,7 +390,7 @@ impl Server {
     fn start(&mut self) {
         let mut seated: Vec<(u8, u32)> = self.conns.iter().filter_map(|(id, c)| c.seat.map(|s| (s, *id))).collect();
         seated.sort();
-        let entrants: Vec<Entrant> = seated.iter().enumerate().map(|(i, (_, id))| Entrant { slot: i as u8, name: self.conns[id].name.clone(), build: self.conns[id].build.clone() }).collect();
+        let entrants: Vec<Entrant> = seated.iter().enumerate().map(|(i, (_, id))| Entrant { slot: i as u8, name: self.conns[id].name.clone(), build: self.conns[id].build.clone(), look: self.conns[id].look.clone() }).collect();
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) | 1;
         for (i, (_, id)) in seated.iter().enumerate() {
             if let Some(c) = self.conns.get_mut(id) {
@@ -496,7 +498,7 @@ mod tests {
             (a, l.accept().unwrap())
         };
         let from = a.local_addr().unwrap();
-        let mut c = Conn { stream: a, from, seat: Some(0), name: String::new(), build: String::new(), displacement: 0, ready: true, queue: VecDeque::new(), last_cmd: PlayerCommand::default() };
+        let mut c = Conn { stream: a, from, seat: Some(0), name: String::new(), build: String::new(), look: Default::default(), displacement: 0, ready: true, queue: VecDeque::new(), last_cmd: PlayerCommand::default() };
         for k in 0..10 {
             c.push(PlayerCommand { torso_turn: 10, throttle: k, ..Default::default() });
         }
