@@ -435,7 +435,7 @@ fn parse_args() -> Args {
             "--money" => a.money = it.next().and_then(|v| v.parse().ok()),
             "--paint-shop" => a.paint_shop = true,
             "--enemy-kit" => a.enemy_kit = it.next(),
-            "--fx-demo" => a.fx_demo = it.next().and_then(|v| match v.as_str() { "vortex" => Some(1), "lightning" => Some(2), "jammer" => Some(3), "cloak" => Some(4), "smoke" => Some(5), "dome" => Some(6), "vehicles" => Some(7), "lance" => Some(8), _ => None }),
+            "--fx-demo" => a.fx_demo = it.next().and_then(|v| match v.as_str() { "vortex" => Some(1), "lightning" => Some(2), "jammer" => Some(3), "cloak" => Some(4), "smoke" => Some(5), "dome" => Some(6), "vehicles" => Some(7), "lance" => Some(8), "stealth" => Some(9), _ => None }),
             "--lineup" => a.lineup = it.next().and_then(|v| if v == "all" { Some(99) } else if v == "cast" { Some(98) } else if v == "shots" { Some(97) } else if v == "drones" { Some(96) } else if v == "vehicles" { Some(95) } else if v == "fleet" { Some(94) } else if let Some(id) = v.strip_prefix("kid:") { cast::Person::parse(id).and_then(|p| cast::Person::ALL.iter().position(|q| *q == p)).map(|i| 100 + i) } else { v.parse().ok() }),
             "--warroom-tab" => {
                 a.warroom_tab = it.next().and_then(|v| v.parse::<usize>().ok()).map(|t| t.clamp(1, 3) - 1);

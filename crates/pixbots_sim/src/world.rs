@@ -1746,6 +1746,21 @@ impl World {
                     v.cool = 5.0; // they hold fire for the picture
                 }
             }
+            9 => {
+                // the stealth builds: a gunship and a tank ahead, holding still, wearing the shimmer
+                if self.vehicles.is_empty() {
+                    let (s, c) = p.torso_yaw.sin_cos();
+                    for (kind, ahead, side) in [(crate::vehicle::VehicleKind::Tank, 60.0f32, -16.0f32), (crate::vehicle::VehicleKind::Helicopter, 80.0, 16.0)] {
+                        let at = [p.pos[0] + s * ahead + c * side, p.pos[2] - c * ahead + s * side];
+                        let i = self.spawn_vehicle(kind, 1, at, p.torso_yaw + 2.6);
+                        self.vehicles[i].wait = 0.0;
+                        self.vehicles[i].stealth = true;
+                    }
+                }
+                for v in &mut self.vehicles {
+                    v.cool = 5.0;
+                }
+            }
             6 => {
                 if self.tick % 6 == 0 {
                     self.add_dome_orb(0, 50.0, 7);
