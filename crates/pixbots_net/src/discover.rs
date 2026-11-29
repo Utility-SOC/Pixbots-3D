@@ -56,14 +56,39 @@ pub fn discover_on(port: u16, wait: Duration) -> Vec<(SocketAddr, ServerInfo)> {
     while Instant::now() < end {
         if let Ok((n, from)) = s.recv_from(&mut buf) {
             if let Ok(info) = serde_json::from_slice::<ServerInfo>(&buf[..n]) {
-                let addr = SocketAddr::new(from.ip(), info.port);
-                if !out.iter().any(|(a, _)| *a == addr) {
-                    out.push((addr, info));
-                }
+                add(&mut out, SocketAddr::new(from.ip(), info.port), info);
             }
         }
     }
     out
+}
+
+/// Add an answer to the list. A server on this machine answers twice (the broadcast and the loopback probe): one answer from the same
+/// port with the same description is the same server, kept under its LAN address (the one other players can reach).
+fn add(out: &mut Vec<(SocketAddr, ServerInfo)>, addr: SocketAddr, info: ServerInfo) {
+    if let Some(k) = out.iter().position(|(a, i)| *a == addr || (a.port() == addr.port() && *i == info && (a.ip().is_loopback() || addr.ip().is_loopback()))) {
+        if out[k].0.ip().is_loopback() && !addr.ip().is_loopback() {
+            out[k].0 = addr;
+        }
+        return;
+    }
+    out.push((addr, info));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_server_answering_twice_is_listed_once_under_its_lan_address() {
+        let info = ServerInfo { name: "Back room".into(), port: 47810, ..Default::default() };
+        let mut out = Vec::new();
+        add(&mut out, "127.0.0.1:47810".parse().unwrap(), info.clone());
+        add(&mut out, "192.168.1.41:47810".parse().unwrap(), info.clone());
+        add(&mut out, "192.168.1.50:47810".parse().unwrap(), info.clone()); // another machine with the same name: its own row
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].0.to_string(), "192.168.1.41:47810");
+    }
 }
 
 pub fn discover(wait: Duration) -> Vec<(SocketAddr, ServerInfo)> {

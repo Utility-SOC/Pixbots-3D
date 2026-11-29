@@ -81,7 +81,9 @@ fn two_players_play_a_match_in_lockstep_and_the_server_names_a_winner() {
         std::thread::sleep(Duration::from_millis(2));
     }
     assert!(over.iter().all(|o| matches!(o, Some(Control::Over { .. }))), "{over:?}");
-    assert_eq!((bots[0].you, bots[1].you), (0, 1));
+    let mut seats = [bots[0].you, bots[1].you];
+    seats.sort();
+    assert_eq!(seats, [0, 1], "each client its own bot (whoever said hello first sits first)");
     assert!(bots[0].ticks >= 4 * 60 - 1, "{} ticks", bots[0].ticks);
     // both clients ended in the very same world
     let (ha, hb) = (bots[0].world.as_ref().unwrap().state_hash(), bots[1].world.as_ref().unwrap().state_hash());

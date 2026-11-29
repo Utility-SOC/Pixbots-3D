@@ -243,6 +243,9 @@ same world in lockstep; only the commands cross the network, and the server chec
   budget; 0 or left out: the league's own), `--tile-cap RARITY` (cap tiles too; plumbing never counts), `--min-players` (2: a match
   starts when this many are seated and ready), `--max-players` (8), `--time-limit SECONDS` (300; 0 for none), `--lobby HOST:PORT`
   (register with a lobby server), `--no-discovery` (do not answer LAN probes).
+- **From the title screen**: LAN GAME lists the games found on this network (join one with your newest saved bot) and offers HOST A
+  GAME HERE (the game runs a server inside itself, answering LAN probes, and you join it; `pixbots --host` does the same, with the
+  server options below).
 - **Join**: `pixbots --connect lan` (the first server found on the LAN) or `pixbots --connect HOST[:PORT]`, with `--player-name NAME`.
   Your current bot goes in; a bot over the league or the budget is turned away with the reason. You are ready as you sit down, and the
   next match starts by itself after each one ends.
