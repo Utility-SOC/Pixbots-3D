@@ -581,6 +581,10 @@ impl Session {
                         "Missile Rack" if m == 0 => "missile rack: SEEKING, the missiles steer onto the nearest enemy".to_string(),
                         "Missile Rack" => "missile rack: AREA, the missiles fly straight and go off in a blast".to_string(),
                         "Chopper" => format!("chopper: the mount beside it fires {} smaller shots at once", pixbots_build::shots::SPLITS[m as usize % 4]),
+                        "Elemental Infuser" => {
+                            let (raw, other) = pixbots_build::flow::mythic_infusion(m);
+                            format!("infuser setting {} of 5: turns {:.0}% of raw and {:.0}% of every other element into its own", pixbots_build::flow::infusion_setting(m), raw * 100.0, other * 100.0)
+                        }
                         _ => ["actuator: VELOCITY, faster, rams hit softer", "actuator: EMBER, slower, rams hit harder and set the target burning", "actuator: BALANCED, rams knock the target back hard"][m as usize % 3].to_string(),
                     })
                 } else if a == GarageAction::Pattern {

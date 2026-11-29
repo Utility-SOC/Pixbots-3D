@@ -562,6 +562,7 @@ pub fn mode_count(t: &Tile) -> u8 {
         "Missile Rack" => 2,
         "Chopper" if t.rarity >= 4 => 4,
         "Actuator" if t.rarity >= 4 => 3,
+        "Elemental Infuser" if t.rarity >= 4 => 5,
         _ => 0,
     }
 }
