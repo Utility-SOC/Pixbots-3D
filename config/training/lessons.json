@@ -155,10 +155,12 @@
    "title": "INTO THE GARAGE",
    "say": [
     "{ToggleGarage} opens the garage. Every part of your bot is a grid of hex tiles.",
-    "Click to place a tile from the haul, right click to lift one. Lift and place a few."
+    "There are a few spare tiles in your haul. Click to place one, right click to lift one. Lift and place a few."
    ],
    "args": [
-    "--garage"
+    "--garage",
+    "--garage-script",
+    "grant Amplifier 0 3; grant Reflector 0 2"
    ],
    "goal": {
     "kind": "edits",
@@ -175,7 +177,9 @@
     "Press F for the energy view, then try AUTO-FILL on a part and watch what it does."
    ],
    "args": [
-    "--garage"
+    "--garage",
+    "--garage-script",
+    "grant Amplifier 0 3; grant Reflector 0 2"
    ],
    "goal": {
     "kind": "edits",
