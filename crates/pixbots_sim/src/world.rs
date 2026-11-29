@@ -1969,6 +1969,24 @@ impl World {
         self.homing_lead = on;
     }
 
+    /// Why the player's guns are not firing, as far as the sim can tell (for the "guns silent" log; the user, 2026-11-27 and 2026-11-29:
+    /// guns stopped firing and looked intact, not reproduced).
+    pub fn guns_report(&self) -> String {
+        let fc = self.fire[0];
+        let n = self.mounts[0].len();
+        let attached = self.mounts[0].iter().filter(|m| match (m.muzzle.mount, self.bodies[0].as_ref()) {
+            (Some((g, c)), Some(b)) => b.is_attached(g, c),
+            _ => true,
+        }).count();
+        let bit = 1u8 << fc.active.min(GROUP_COUNT as u8 - 1);
+        let in_group = self.mounts[0].iter().filter(|m| m.groups & bit != 0).count();
+        let cds: Vec<String> = self.mount_cd[0].iter().map(|c| format!("{c:.1}")).collect();
+        format!(
+            "mounts {n}, attached {attached}, active group {} ({in_group} in it), mode {:?}, trigger {}, alpha {}, cooldowns [{}], venting {:?}, dead {}, reboot {}, grace {}, cloaked {}, phase {:?}, melee cd {:.1}",
+            fc.active + 1, fc.mode(), fc.trigger, fc.alpha, cds.join(" "), self.heat_vent, self.mechs[0].dead, self.reboot, self.grace, self.cloaked, self.director.phase, self.melee_cd
+        )
+    }
+
     /// The gentler start (on in the game): see `gentle_ai`.
     pub fn set_gentle_start(&mut self, on: bool) {
         self.gentle_start = on;

@@ -425,6 +425,78 @@ mod tests {
         (shots, w.debug_mounts_attached(0), regions)
     }
 
+    /// The user, 2026-11-29: wave 9, destroyed twice in a few seconds by the arch-enemy, then the guns would not fire although they looked
+    /// intact (a repair kit did not help). PROBE_BUILD names the build to try (default: the starter).
+    #[test]
+    fn the_guns_fire_after_every_reboot() {
+        std::env::set_current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).ok();
+        let path = std::env::var("PROBE_BUILD").unwrap_or_else(|_| "config/builds/starter.json".into());
+        let b = pixbots_build::load_build(&path).unwrap();
+        let chassis = pixbots_build::Chassis::standard();
+        let roster = crate::enemies::Roster::load_with(7, 0, true, 9, true);
+        let mut w = World::new(11, 1);
+        w.enable_game_systems(pixbots_sim::GameSystems { zones: true, continuous: true });
+        w.set_difficulty(Difficulty::Easy, 1.0);
+        w.set_templates(roster.templates.clone());
+        w.set_wave_curve(true);
+        w.set_lives_enabled(true);
+        w.set_homing_lead(true);
+        w.set_gentle_start(true);
+        w.set_body(0, &pixbots_build::body_spec(&b, &chassis));
+        let mz = pixbots_build::muzzles(&b, &chassis);
+        if !mz.is_empty() {
+            w.set_muzzles(0, mz);
+        }
+        let flow = pixbots_build::simulate_build(&b);
+        w.set_shield(pixbots_build::shield::pool_share(&b, &flow));
+        w.set_mounts(0, pixbots_build::shots::mount_specs(&b, &chassis, &flow));
+        w.set_start_wave(9);
+        if std::env::var("PROBE_HEAT").is_ok() {
+            w.set_heat(heat_for(&b));
+        }
+        let mut seq = 0u32;
+        let mut tick = |w: &mut World, buttons: u32| {
+            seq += 1;
+            w.tick(&[pixbots_sim::PlayerCommand { player: 0, seq, buttons, ..Default::default() }]);
+        };
+        let shots = |w: &mut World, tick: &mut dyn FnMut(&mut World, u32)| {
+            let mut n = 0;
+            for _ in 0..240 {
+                tick(w, pixbots_sim::command::BTN_FIRE_1);
+                n += w.snapshot().fired.iter().filter(|f| f.owner == 0).count();
+            }
+            n
+        };
+        for bt in [pixbots_sim::command::BTN_CONFIRM, 0] {
+            tick(&mut w, bt);
+        }
+        let first = shots(&mut w, &mut tick);
+        assert!(first > 0, "the guns fire to start with");
+        // (PROBE_HEAT: hold fire for 40 s and print the shots every 4 s, heat on)
+        if std::env::var("PROBE_HEAT").is_ok() {
+            for k in 0..10 {
+                let n = shots(&mut w, &mut tick);
+                eprintln!("PROBE held fire {}-{} s: {n} shots, venting {:?}", k * 4, k * 4 + 4, w.snapshot().game.venting);
+            }
+        }
+        // stand still and let them kill it, twice
+        for life in 0..2 {
+            let mut t = 0;
+            while !w.snapshot().mechs[0].dead && t < 60 * 120 {
+                tick(&mut w, 0);
+                t += 1;
+            }
+            eprintln!("PROBE death {life} after {:.1} s, wave {}, phase {:?}", t as f32 / 60.0, w.director().wave, w.director().phase);
+            for _ in 0..(pixbots_sim::game::REBOOT_TICKS + pixbots_sim::game::GRACE_TICKS + 30) {
+                tick(&mut w, 0);
+            }
+            let sn = w.snapshot();
+            eprintln!("PROBE after reboot {life}: dead {}, regions {:?}, mounts attached {:?}, fire state {:?}, phase {:?}", sn.mechs[0].dead, sn.mechs[0].regions, w.debug_mounts_attached(0), w.fire_state(0), w.director().phase);
+            let n = shots(&mut w, &mut tick);
+            assert!(n * 2 >= first, "after reboot {life}: {n} shots against {first} at the start; {}", w.guns_report());
+        }
+    }
+
     #[test]
     fn the_starters_arms_stay_lost_and_its_guns_with_them() {
         // limbs no longer grow back mid-wave (2026-11-28, the user); a disarmed bot shoves instead (`World::melee`, tested in the sim)

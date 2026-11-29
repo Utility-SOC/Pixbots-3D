@@ -995,6 +995,9 @@ struct App {
     lesson: Option<training::Run>,
     lesson_base: Option<LessonBase>,
     drafted: bool,
+    /// Seconds fire has been held with no shot of ours going out (the guns-silent log).
+    silent_for: f32,
+    silent_told: bool,
     debug_open: bool,
     debug_sel: (usize, u8),
     /// The maker and the slot the debug panel's part grant will use (None = any, picked from the seed).
@@ -1607,6 +1610,8 @@ impl App {
             lesson: args_lesson.as_deref().and_then(|id| training::Run::new(&training::Course::load(), id)),
             lesson_base: None,
             drafted: false,
+            silent_for: 0.0,
+            silent_told: false,
             debug_open: false,
             debug_sel: (0, 2),
             debug_part: (None, None),
@@ -3212,6 +3217,29 @@ impl App {
         })
     }
 
+    /// Fire held two seconds in a fight and nothing of ours went out: log why (the sim's view and the app's), once until a shot goes out,
+    /// and say it on screen. A bug report that cannot be reproduced gets its evidence here (2026-11-29).
+    fn guns_silent_frame(&mut self, dt: f32) {
+        let Some(sn) = self.last_snap.as_ref() else { return };
+        let fighting = sn.game.phase == pixbots_sim::Phase::Fighting && !sn.mechs.first().is_some_and(|m| m.dead);
+        let held = self.held.held(Action::Fire1) || self.held.held(Action::Fire2);
+        if sn.fired.iter().any(|f| f.owner == 0) || !fighting || !held || self.menu.is_some() {
+            if sn.fired.iter().any(|f| f.owner == 0) {
+                self.silent_told = false;
+            }
+            self.silent_for = 0.0;
+            return;
+        }
+        self.silent_for += dt.min(0.1);
+        if self.silent_for >= 2.0 && !self.silent_told {
+            self.silent_told = true;
+            let app = format!("in garage {}, cutscene {}, photo {}, freecam {}, cursor {}, lesson {}", self.in_garage(), self.cutscene.is_some(), self.photo.is_some(), self.freecam, self.cursor_mode, self.lesson.is_some());
+            let sim = self.world.guns_report();
+            println!("[guns] fire held 2 s and nothing went out. sim: {sim}. app: {app}");
+            self.toasts.push(("YOUR GUNS ARE NOT FIRING: THE REASON IS IN THE LOG (~/pixbots3d.log)".to_string(), 1, 0.0));
+        }
+    }
+
     /// Whether the draft's cards are up: an offer waiting, on the table between waves, nothing else open.
     fn draft_open(&self) -> bool {
         self.draft_offer.is_some()
@@ -4061,6 +4089,7 @@ impl App {
         self.tournament_frame();
         self.puzzle_frame();
         self.training_frame();
+        self.guns_silent_frame(dt.as_secs_f32());
         self.music_frame();
 
         let snap = self.last_snap.clone();
