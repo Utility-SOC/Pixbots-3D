@@ -770,3 +770,9 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   status, weak spots, pickup, War Room (their signals are the game's own). Road map: more lessons (vehicles of each kind, heat, lives,
   selling, paint, tournaments, masochism) and voice for the peers.
 
+- **Playtest fixes (the user, 2026-11-29):** (1) early bots dodged too much, predictably: in the game they strafe at 30% on wave 1 rising
+  to full by wave 11 and change side at irregular moments (`gentle_start`, `AiParams.irregular`); (2) vampiric seeking missiles hit a
+  small dodging bot 1 to 2 times in 10 (measured): homing shots now lead their target and seekers turn twice as hard, 8 to 10 in 10
+  (`homing_lead`, test `seekers_lead_and_turn_hard_enough_to_hit_a_small_dodging_bot`); (3) the Lance's beam was bent by the way its
+  energy entered it, so it missed the crosshair: it now fires exactly where you aim (it was already instant); (4) no Heavyweights house
+  rule before wave 6. All game-only switches; the benches keep their hashes. Tests.
