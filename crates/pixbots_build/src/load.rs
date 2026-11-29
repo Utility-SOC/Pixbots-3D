@@ -85,6 +85,9 @@ struct RawComp {
     fixed_sinks: Vec<RawHex>,
     #[serde(default)]
     tiles: Vec<RawTile>,
+    /// A part built block by block: one [x, y, z] per hex, in `valid_hexes` order; only this game writes it.
+    #[serde(default)]
+    diy_blocks: Option<Vec<[i32; 3]>>,
 }
 
 #[derive(Deserialize, Default)]
@@ -113,6 +116,7 @@ pub fn parse_build(json: &str) -> Result<Build, String> {
 /// One component into a part. A Drone Bay's `drone_loadout` is read one level deep (a bay inside a drone is plain), and a bay without one gets the starter.
 fn part_of(c: RawComp, depth: u8) -> Option<Part> {
     let slot = BodySlot::from_index(c.slot_type)?;
+    let (diy, n_hexes) = (c.diy_blocks.clone(), c.valid_hexes.len());
     Some(Part {
         slot,
         rarity: c.rarity.min(4),
@@ -160,6 +164,7 @@ fn part_of(c: RawComp, depth: u8) -> Option<Part> {
                 }
             })
             .collect(),
+        blocks: diy.filter(|b| b.len() == n_hexes),
     })
 }
 

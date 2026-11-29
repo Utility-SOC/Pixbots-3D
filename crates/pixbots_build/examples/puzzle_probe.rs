@@ -19,7 +19,7 @@ fn report(name: &str, part: Part) {
 fn main() {
     let mut core = at("Core Reactor", 0, 0, 0);
     core.faces = vec![0];
-    let mk = |tiles: Vec<Tile>, hexes: Vec<HexCoord>| Part { slot: BodySlot::Torso, rarity: 0, name: "p".into(), hexes, fixed_sinks: vec![], tiles };
+    let mk = |tiles: Vec<Tile>, hexes: Vec<HexCoord>| Part { slot: BodySlot::Torso, rarity: 0, name: "p".into(), hexes, fixed_sinks: vec![], tiles, blocks: None };
     report("straight 4", mk(vec![core.clone(), at("Weapon Mount", 0, 4, 0)], line(4)));
     report("straight 4 + 3 amps", mk(vec![core.clone(), at("Amplifier", 0, 1, 0), at("Amplifier", 0, 2, 0), at("Amplifier", 0, 3, 0), at("Weapon Mount", 0, 4, 0)], line(4)));
     let mut inf = at("Elemental Infuser", 0, 2, 0);

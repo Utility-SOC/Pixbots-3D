@@ -58,7 +58,7 @@ pub fn starter_loadout(rarity: u8) -> Part {
     let mut jet = Tile::fresh("Jumpjet", r);
     jet.coord = HexCoord::new(-1, 0);
     jet.is_fixed = true;
-    Part { slot: BodySlot::Torso, rarity: r, name: "Drone".into(), hexes: all, fixed_sinks: vec![origin, jet.coord], tiles: vec![core, mount, jet] }
+    Part { slot: BodySlot::Torso, rarity: r, name: "Drone".into(), hexes: all, fixed_sinks: vec![origin, jet.coord], tiles: vec![core, mount, jet], blocks: None }
 }
 
 /// What a drone's own hex field fires: the field is run like a one-part bot, every weapon mount that gets energy adds its damage to one shot, the shot's
@@ -119,7 +119,7 @@ mod tests {
             tiles.push(t);
         }
         let hexes: Vec<HexCoord> = (0..8).map(|q| HexCoord::new(q, 0)).collect();
-        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles }] }
+        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }] }
     }
 
     #[test]

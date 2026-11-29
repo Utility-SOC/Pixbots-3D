@@ -86,6 +86,9 @@ pub struct Part {
     pub hexes: Vec<HexCoord>,
     pub fixed_sinks: Vec<HexCoord>,
     pub tiles: Vec<Tile>,
+    /// A part built block by block (the DIY builder, from wave 100): one block per hex, `blocks[i]` the 3D cell of `hexes[i]`, in the
+    /// part's own frame (y up). None: an ordinary part, its cubes folded from its hexes.
+    pub blocks: Option<Vec<[i32; 3]>>,
 }
 
 /// The hexes a tile of `tile_type` covers when anchored at `at` and turned `rotation` steps (2026-11-27, the user, from G's footprints):
@@ -165,7 +168,7 @@ mod tests {
         t.coord = HexCoord::new(0, 0);
         let mut m = Tile::fresh("Weapon Mount", 4);
         m.coord = HexCoord::new(1, 0);
-        let b = Build { name: "x".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 1, name: "t".into(), hexes: vec![], fixed_sinks: vec![], tiles: vec![t, m] }] };
+        let b = Build { name: "x".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 1, name: "t".into(), hexes: vec![], fixed_sinks: vec![], tiles: vec![t, m], blocks: None }] };
         let s = b.with_rarity_bonus(1);
         assert_eq!((s.parts[0].rarity, s.parts[0].tiles[0].rarity, s.parts[0].tiles[1].rarity), (2, 4, 4), "capped at Mythic");
         assert_eq!(b.with_rarity_bonus(0), b, "no bonus, no change");

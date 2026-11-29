@@ -98,7 +98,7 @@ mod tests {
         t.coord = HexCoord::new(amps as i32 + 1, 0);
         tiles.push(t);
         let hexes: Vec<HexCoord> = (0..10).map(|q| HexCoord::new(q, 0)).collect();
-        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles }] }
+        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }] }
     }
 
     fn of(b: &Build) -> Gadgets {
@@ -120,7 +120,7 @@ mod tests {
         let mut chop = Tile::fresh("Chopper", 4);
         chop.coord = HexCoord::new(6, 5);
         chop.mode = 2;
-        let part = Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes: vec![mount.coord, chop.coord], fixed_sinks: vec![], tiles: vec![mount.clone(), chop] };
+        let part = Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes: vec![mount.coord, chop.coord], fixed_sinks: vec![], tiles: vec![mount.clone(), chop], blocks: None };
         assert_eq!(crate::shots::chopper_split(&part, &mount), 8);
     }
 

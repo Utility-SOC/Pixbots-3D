@@ -57,7 +57,7 @@ mod tests {
             tiles.push(j);
         }
         let hexes: Vec<HexCoord> = (0..14).map(|q| HexCoord::new(q, 0)).collect();
-        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles }] }
+        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }] }
     }
 
     fn of(b: &Build) -> JumpjetSpec {
