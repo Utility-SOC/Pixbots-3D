@@ -473,6 +473,8 @@ pub struct Renderer {
     /// Major Tom: the happy body, the crouched body and the tail (each uploaded once).
     tom: RefCell<Option<[Option<StaticMesh>; 4]>>,
     cut: RefCell<Option<CutsceneFrame>>,
+    /// The DIY builder's scene while it is open (builder.rs).
+    builder: RefCell<Option<crate::builder::BuilderFrame>>,
     /// The garage inspector: what the crosshair is over (title, detail), or None.
     inspector: RefCell<Option<(String, String)>>,
     garage_cursor: Cell<Option<[f32; 2]>>,
@@ -625,6 +627,7 @@ impl Renderer {
                 ticker_text: RefCell::new(None),
                 tom: RefCell::new(None),
                 cut: RefCell::new(None),
+                builder: RefCell::new(None),
                 inspector: RefCell::new(None),
                 garage_cursor: Cell::new(None),
                 note: RefCell::new(None),
@@ -1279,6 +1282,50 @@ impl Renderer {
     }
 
     /// Set (or clear) the cutscene to draw when the view is `View::Cutscene`.
+    pub fn set_builder(&self, frame: Option<crate::builder::BuilderFrame>) {
+        *self.builder.borrow_mut() = frame;
+    }
+
+    /// The DIY builder: the part's blocks on a plain backdrop with a floor grid, the block a click would place as a faint ghost, and the
+    /// builder's text over it.
+    fn draw_builder(&self, gl: &glow::Context, size: (u32, u32), f: &crate::builder::BuilderFrame) {
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let (eye, target) = (Vec3::from(f.eye), Vec3::from(f.target));
+        let vp = glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let b = crate::builder::BLOCK;
+        unsafe {
+            gl.viewport(0, 0, size.0 as i32, size.1 as i32);
+            gl.enable(glow::DEPTH_TEST);
+            gl.enable(glow::CULL_FACE);
+            gl.clear_color(0.16, 0.18, 0.24, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.16, 0.18, 0.24);
+            gl.uniform_2_f32(self.u_fog.as_ref(), 5000.0, 0.0);
+            gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
+            gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
+            gl.bind_vertex_array(Some(self.vao));
+            // a floor grid under the part
+            let floor = f.blocks.iter().map(|(c, _)| c[1]).fold(f32::MAX, f32::min) - b * 0.5 - 0.2;
+            for k in -12..=12 {
+                let x = target.x + k as f32 * b;
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(x, floor, target.z)) * Mat4::from_scale(Vec3::new(0.15, 0.1, b * 24.0)), [0.30, 0.34, 0.44], 3);
+                let z = target.z + k as f32 * b;
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(target.x, floor, z)) * Mat4::from_scale(Vec3::new(b * 24.0, 0.1, 0.15)), [0.30, 0.34, 0.44], 3);
+            }
+            for (c, col) in &f.blocks {
+                self.draw_box(gl, Mat4::from_translation(Vec3::from(*c)) * Mat4::from_scale(Vec3::splat(b * 0.96)), *col, 0);
+            }
+            if let Some(g) = f.ghost {
+                self.draw_box(gl, Mat4::from_translation(Vec3::from(g)) * Mat4::from_scale(Vec3::splat(b * 0.6)), [0.55, 0.95, 0.65], 3);
+            }
+        }
+        let s = crate::hud::ui_scale(size.1 as f32);
+        self.hud.draw_lines(gl, size.0 as f32 / s, size.1 as f32 / s, &f.lines);
+    }
+
     pub fn set_cutscene(&self, frame: Option<CutsceneFrame>) {
         if frame.is_none() {
             // no scene is playing: the next one starts from its own first shot, not from where the last one left the camera
@@ -2331,6 +2378,10 @@ impl Renderer {
     pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bots: &[BotDraw], view_mode: View, hud_on: bool, zoom: f32, magnification: f32, theme: HudTheme, cruise: bool, fx: &Effects, cursor: Option<[f32; 2]>) {
         if let Some(k) = self.lineup.get() {
             self.draw_studio(gl, size, k, self.lineup_yaw.get());
+            return;
+        }
+        if let Some(f) = self.builder.borrow().as_ref() {
+            self.draw_builder(gl, size, f);
             return;
         }
         if let View::Cutscene = view_mode {
