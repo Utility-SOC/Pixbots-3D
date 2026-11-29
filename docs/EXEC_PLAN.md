@@ -876,3 +876,11 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   Legendary at 200; Mythic at 250); Mythic stock parts still arrive before 250; a 3D builder, then the part's 2D grid in the garage; the
   shop's kids get it at 100 too; a save at wave 105 for the user. After that, LAN with game servers, clients and a lobby server, where
   server runners set league and displacement budgets.
+
+- **Built 2026-11-29: build it yourself.** `pixbots_build::diy` (kits by wave, seed plumbing blocks, `make`: one hex per block, hexes laid
+  first along lines joining the centre to every plumbing hex and sink, then ring by ring; rarity from the displacement table's bands,
+  capped by the kit; `grow`/`built_like` for the regulars). `Part::blocks` (saved as `diy_blocks`); the layout draws a built part exactly
+  as its blocks (no fills, stretch or ornaments). The builder screen is `pixbots_app::builder` (place, remove with a no-split rule counted
+  from any plumbing block, mirror, orbit, readout; Enter fits, old tiles to the haul). A toast announces each kit. Tournament regulars get
+  one hand-built head or backpack from wave 100 (`tournament::handbuilt`). Scenario steps `diy`, `diygrow N`, `diydone`. The user's save
+  `wave105-diy` (their wave-39 bot and stash, moved to wave 105) is in their saves folder and is the newest, so Continue opens it.

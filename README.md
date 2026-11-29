@@ -30,6 +30,7 @@ Status: **early alpha** (0.1.0-alpha). itch.io first, then Steam ([store copy](d
    own, more often and finer as the waves climb; vehicles drop them too, and the big ships always do.
 5. **Growing stronger.** Spend scrap to raise tiles a level, swap in better parts, and fit what you have found. Sell the found parts you do
    not need for money, and turn tiles into scrap: one at a time (SELL ONE, or Delete on the selected haul tile) or a whole rarity at once.
+   **Build it yourself (from wave 100):** BUILD IT YOURSELF in the garage opens a 3D block builder on the part shown. Every block is a hex; the part's plumbing (reactor and links, or the energy intake) sits on starting blocks you cannot remove. Left click places a block, right click removes one (never one that would split the part), M mirrors left and right, A D W S or the arrows turn, the wheel zooms, Enter fits the part (its old tiles go to the haul) and Esc cancels. A built part's rarity comes from its size, capped by your kit: Expert (Rare) at wave 100, Master (Legendary) at 200, Grandmaster (Mythic) at 250. You then route it on its hex grid like any other part. From wave 100, the tournament regulars bring one hand-built part of their own.
    Loose links, returns and energy intakes are scrap the moment you pick them up (your bot's own come with its parts). Earn paint and kits
    along the way.
 6. **The story.** Every fifth wave is a short scene in the shop: Frank, the kids at the counter, the makers' reps, Major Tom the cat, and a
