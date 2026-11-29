@@ -208,6 +208,7 @@ All rebindable in Settings (Esc).
 | K | Next camera |
 | F1 | Free camera |
 | F2 | Capture / release the mouse |
+| F11 | Fullscreen on and off (remembered next launch; `--fullscreen` starts that way) |
 | H | Hide the HUD |
 | C | HUD colour |
 | F3 | Stats |
