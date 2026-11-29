@@ -29,7 +29,9 @@ Status: **early alpha** (0.1.0-alpha). itch.io first, then Steam ([store copy](d
 4. **The haul.** Enemies drop the tiles they were built from, whole parts (chassis, arms, legs...) and power-ups. Splitters drop on their
    own, more often and finer as the waves climb; vehicles drop them too, and the big ships always do.
 5. **Growing stronger.** Spend scrap to raise tiles a level, swap in better parts, and fit what you have found. Sell the found parts you do
-   not need for money. Earn paint and kits along the way.
+   not need for money, and turn tiles into scrap: one at a time (SELL ONE, or Delete on the selected haul tile) or a whole rarity at once.
+   Loose links, returns and energy intakes are scrap the moment you pick them up (your bot's own come with its parts). Earn paint and kits
+   along the way.
 6. **The story.** Every fifth wave is a short scene in the shop: Frank, the kids at the counter, the makers' reps, Major Tom the cat, and a
    world outside the window that is slowly not quite right. Every 25 waves a championship bracket is fought against named rivals.
 

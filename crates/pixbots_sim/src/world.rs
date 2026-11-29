@@ -544,6 +544,8 @@ pub fn upgrade_cost(rarity: u8, level: u8) -> u32 {
 impl Haul {
     pub fn add(&mut self, d: LootDrop) {
         match d {
+            // loose plumbing is no use: it is scrap the moment it is picked up
+            LootDrop::Tile(t) if crate::loot::is_plumbing(&t.tile_type) => self.scrap += scrap_value(t.rarity),
             LootDrop::Tile(t) => match self.tiles.iter_mut().find(|(x, _)| *x == t) {
                 Some((_, n)) => *n += 1,
                 None => self.tiles.push((t, 1)),
@@ -563,6 +565,16 @@ impl Haul {
         }
         true
     }
+    /// Sell one tile of the haul for scrap (the garage's SELL ONE); its scrap, or None if there is none of it.
+    pub fn sell_one(&mut self, t: &LootTile) -> Option<u32> {
+        if !self.take(t) {
+            return None;
+        }
+        let v = scrap_value(t.rarity);
+        self.scrap += v;
+        Some(v)
+    }
+
     /// Sell every tile of rarity up to `max_rarity` for scrap (G's "Sell Common / <= Uncommon / <= Rare"); returns (tiles sold, scrap gained).
     pub fn sell_up_to(&mut self, max_rarity: u8) -> (u32, u32) {
         let (mut n, mut gained) = (0, 0);
@@ -8402,6 +8414,23 @@ mod tests {
             hits += w.hits.iter().filter(|h| h.mech as usize == e).count().min(1) as u32;
         }
         (fired, hits)
+    }
+
+    #[test]
+    fn loose_plumbing_is_scrap_and_one_tile_sells_on_its_own() {
+        let mut h = Haul::default();
+        h.add(LootDrop::Tile(LootTile::new("Left Arm Link", 2)));
+        h.add(LootDrop::Tile(LootTile::new("Torso Return", 0)));
+        h.add(LootDrop::Tile(LootTile::new("Energy Intake", 1)));
+        assert_eq!(h.tile_total(), 0, "no plumbing in the haul");
+        assert_eq!(h.scrap, scrap_value(2) + scrap_value(0) + scrap_value(1));
+        assert!(!crate::loot::is_plumbing("Core Reactor") && !crate::loot::is_plumbing("Actuator") && !crate::loot::is_plumbing("Microcore"), "useful structure stays a tile");
+        h.add(LootDrop::Tile(LootTile::new("Amplifier", 3)));
+        h.add(LootDrop::Tile(LootTile::new("Amplifier", 3)));
+        let before = h.scrap;
+        assert_eq!(h.sell_one(&LootTile::new("Amplifier", 3)), Some(scrap_value(3)));
+        assert_eq!((h.tile_total(), h.scrap), (1, before + scrap_value(3)), "one sold, one kept");
+        assert_eq!(h.sell_one(&LootTile::new("Splitter", 0)), None);
     }
 
     #[test]

@@ -4051,7 +4051,12 @@ impl App {
             }
             let snap = self.world.snapshot();
             for d in &snap.picked {
-                self.toasts.push((d.label(), d.rarity(), 0.0));
+                match d {
+                    pixbots_sim::LootDrop::Tile(t) if pixbots_sim::loot::is_plumbing(&t.tile_type) => {
+                        self.toasts.push((format!("+{} SCRAP ({})", pixbots_sim::world::scrap_value(t.rarity), t.tile_type.to_uppercase()), d.rarity(), 0.0));
+                    }
+                    _ => self.toasts.push((d.label(), d.rarity(), 0.0)),
+                }
             }
             for e in &snap.powers.events {
                 use pixbots_sim::powerup::PowerEvent as P;
