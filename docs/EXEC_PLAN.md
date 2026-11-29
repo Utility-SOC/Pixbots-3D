@@ -803,6 +803,7 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
     has an element is untouched, so a second infuser of another element adds little; set to raw it is a plain pipe.
     **Decided (the user, 2026-11-29): the Mythic infuser gets five settings** (N cycles them in the garage, like the other Mythic modes),
     converting into its element: setting 1: 20% of raw, 0% of every other element; 2: 40% / 0%; 3: 60% / 20%; 4: 80% / 40%;
-    5: 100% / 60%. (Read as: "everything else" is the packet's other elements, converted into the infuser's; to confirm when built.)
+    5: 100% / 60%. The other elements are converted into the infuser's (confirmed); the flat bonus stays as it is. **Built 2026-11-29**
+    (`flow::MYTHIC_INFUSION`, `TileDesc.infuse_other`; mode 0 is setting 5, so the Mythic test build now makes four nuclear shots).
   - Every change to these needs the garage's face ticks and tooltips, the codex text, the README tile table and the routing puzzles
     re-checked (`puzzle.rs` solves them with the rules; the shipped puzzles must stay solvable).
