@@ -1,5 +1,6 @@
 {
-  "_comment": "parent_b: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)); while this file exists the game draws parent_b from it. Delete it to go back to the code's drawing.",
+  "_comment": "parent_b: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)): once edited, the game draws parent_b from this file. While it is unedited (its parts still match the _from_code stamp), a newer drawing in the game's code wins. Delete it to go back to the code's drawing.",
+  "_from_code": "5d02b6b4f37f21a9",
   "name": "parent_b",
   "parts": [
     {
