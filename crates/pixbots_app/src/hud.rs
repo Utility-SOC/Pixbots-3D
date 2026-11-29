@@ -531,6 +531,29 @@ impl Hud {
     }
 
     /// The cutscene overlay: letterbox bars, the dialogue box with its typewriter text, and a skip hint.
+    /// A panel of text lines at the top left (the DIY builder's readout): the first line large, the rest smaller, an empty line skipped.
+    pub fn draw_lines(&self, gl: &glow::Context, w: f32, h: f32, lines: &[String]) {
+        unsafe {
+            gl.disable(glow::DEPTH_TEST);
+            gl.disable(glow::CULL_FACE);
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+            gl.use_program(Some(self.prog));
+            gl.bind_vertex_array(Some(self.vao));
+        }
+        let rows: Vec<&String> = lines.iter().filter(|l| !l.is_empty()).collect();
+        let (px, py, pw) = (20.0f32, 20.0f32, 620.0f32);
+        let ph = 18.0 + rows.len() as f32 * 20.0;
+        let mut panel = Batch::new(w, h);
+        panel.rect(px, py, pw, ph);
+        self.flush(gl, &panel, [0.05, 0.07, 0.14, 0.85]);
+        for (i, l) in rows.iter().enumerate() {
+            let mut b = Batch::new(w, h);
+            b.text(px + 14.0, py + 10.0 + i as f32 * 20.0, if i == 0 { 15.0 } else { 11.0 }, l, 1.0);
+            self.flush(gl, &b, if i == 0 { [0.70, 0.95, 1.0, 1.0] } else if i + 1 == rows.len() && lines.last().is_some_and(|x| !x.is_empty()) && !l.starts_with("ENTER") { [1.0, 0.75, 0.40, 1.0] } else { [0.88, 0.90, 0.96, 0.95] });
+        }
+    }
+
     pub fn draw_cutscene(&self, gl: &glow::Context, w: f32, h: f32, line: Option<(&str, &str, usize, bool)>, t: f32) {
         unsafe {
             gl.disable(glow::DEPTH_TEST);
