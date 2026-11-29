@@ -563,6 +563,7 @@ pub fn mode_count(t: &Tile) -> u8 {
         "Chopper" if t.rarity >= 4 => 4,
         "Actuator" if t.rarity >= 4 => 3,
         "Elemental Infuser" if t.rarity >= 4 => 5,
+        "Directional Conduit" => 2,
         _ => 0,
     }
 }
@@ -650,6 +651,26 @@ mod tests {
     }
     use crate::flow::OutputKind;
     use crate::model::Part;
+
+    #[test]
+    fn modes_above_one_survive_a_save_and_a_reload_and_old_conduits_stay_pipes() {
+        let mut e = base();
+        let mut chop = Tile::fresh("Chopper", 4);
+        chop.mode = 3;
+        e.place(BodySlot::Torso, HexCoord::new(1, 0), chop).unwrap();
+        let mut conduit = Tile::fresh("Directional Conduit", 0);
+        assert_eq!(conduit.mode, 1, "a new conduit gathers");
+        conduit.coord = HexCoord::new(2, 0);
+        e.place(BodySlot::Torso, HexCoord::new(2, 0), conduit).unwrap();
+        let back = crate::load::parse_build(&crate::save::to_json(&e.build)).unwrap();
+        let mode_at = |q: i32| back.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord == HexCoord::new(q, 0)).unwrap().mode;
+        assert_eq!(mode_at(1), 3, "the Chopper's 8-way split kept (it used to come back as 1)");
+        assert_eq!(mode_at(2), 1, "the conduit still gathers");
+        // a conduit saved before modes (no mode in the file) loads as the plain pipe it was
+        let old = crate::save::to_json(&e.build).replace("\"rack_mode\": 1", "\"rack_mode\": 0");
+        let back = crate::load::parse_build(&old).unwrap();
+        assert_eq!(back.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.tile_type == "Directional Conduit").unwrap().mode, 0);
+    }
 
     #[test]
     fn on_a_budget_a_change_past_the_points_is_refused_and_lifting_still_works() {

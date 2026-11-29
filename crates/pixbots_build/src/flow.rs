@@ -56,6 +56,8 @@ pub fn max_faces(tile_type: &str, rarity: u8) -> usize {
         "Microcore" => [2, 2, 3, 4, 6][r],
         "Splitter" => [2, 2, 3, 5, 6][r],
         "Accessory Return" | "Energy Intake" => 3,
+        // a Weak Mirror's one output face (its input face is its rotation)
+        "Weak Mirror" => 1,
         _ => 0,
     }
 }
@@ -110,8 +112,14 @@ pub fn apply_defaults(t: &mut Tile) {
     t.faces = match t.tile_type.as_str() {
         "Core Reactor" | "Microcore" | "Accessory Return" | "Energy Intake" => vec![0],
         "Splitter" => vec![1, 5],
+        // in on its rotation's face (1), out a 120 degree turn away (3): a mirror until it is set otherwise
+        "Weak Mirror" => vec![3],
         _ => Vec::new(),
     };
+    // a new Directional Conduit gathers (mode 1); conduits in builds saved before 2026-11-29 load as mode 0, the plain pipe they were
+    if t.tile_type == "Directional Conduit" {
+        t.mode = 1;
+    }
     t.faces.truncate(n.max(1).min(t.faces.len()));
     t.syn = match t.tile_type.as_str() {
         // G: a Core Reactor starts kinetic, a Microcore's faces start RAW (`MicrocoreTile.get_face_output` falls back to RAW)
@@ -232,10 +240,16 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.weights = vec![1.0; faces.len()];
             d.faces = faces;
         }
-        // a Weak Mirror redirects exactly as a Reflector does (G: it differs only in not being the prized disable target)
-        "Reflector" | "Weak Mirror" => {
+        "Reflector" => {
             d.kind = 3;
             d.rotation = t.rotation as i64;
+        }
+        // a Weak Mirror (the user, 2026-11-29): energy that enters on its input face (its rotation) leaves by its output face; every other
+        // stream passes straight through it as if it were not there
+        "Weak Mirror" => {
+            d.kind = 25;
+            d.rotation = t.rotation as i64 % 6;
+            d.faces = vec![t.faces.first().copied().unwrap_or(3) as i64 % 6];
         }
         // Overclock (2026-11-28): a hot amplifier, half again an Amplifier's push; it runs the bot's heat up faster (`gadgets`)
         "Overclock" => {
@@ -263,6 +277,12 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.kind = 19;
             d.sync_dropoff = [3, 3, 3];
             d.post_amp = 1.0 + 0.15 * mult;
+        }
+        // a Directional Conduit (the user, 2026-11-29): GATHER (mode 1) sends energy from every side out its exit face (its rotation); PIPE
+        // (mode 0, the conduits of older builds) passes energy straight through
+        "Directional Conduit" if t.mode == 1 => {
+            d.kind = 26;
+            d.rotation = t.rotation as i64 % 6;
         }
         "Directional Conduit" => {
             d.kind = 4;

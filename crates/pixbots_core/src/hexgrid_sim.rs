@@ -680,6 +680,21 @@ pub fn process_energy(
             }
             vec![p]
         }
+        // Weak Mirror (3D): in on its input face (`rotation`), out its output face (`faces[0]`); anything else straight through, untouched
+        25 => {
+            if tile.disabled || entry_dir.rem_euclid(6) != tile.rotation.rem_euclid(6) {
+                p.dir = (entry_dir + 3).rem_euclid(6);
+            } else {
+                p.dir = tile.faces.first().copied().unwrap_or((tile.rotation + 2).rem_euclid(6)).rem_euclid(6);
+            }
+            vec![p]
+        }
+        // Directional Conduit, gathering (3D): whatever side energy comes in on, it goes out the exit face (`rotation`)
+        26 => {
+            out.conduit_dominant.insert(tile_idx, p.dominant_synergy());
+            p.dir = if tile.disabled { (entry_dir + 3).rem_euclid(6) } else { tile.rotation.rem_euclid(6) };
+            vec![p]
+        }
         // Buffer Cell (3D): straight through, a step late (stack them for longer); it moves no energy. The timing tool for tiles that
         // care what arrives first (the Resonator's echo goes to whatever comes through after).
         24 => {
@@ -1037,6 +1052,33 @@ mod tests {
         assert!((fire.magnitude - 11.5 * (1.0 - RESONATOR_ECHO)).abs() < 1e-9, "{}", fire.magnitude);
         assert!((fire.syn[1] - fire.magnitude).abs() < 1e-9);
         assert!((state.remnant[1] - 11.5 * RESONATOR_ECHO).abs() < 1e-9, "the echo is what it paid");
+    }
+
+    #[test]
+    fn a_weak_mirror_turns_only_its_input_stream_and_a_gathering_conduit_sends_everything_out_its_exit() {
+        // the crossing: A comes in from the west (it enters on face 3), B from the north (it enters on face 4)
+        let (a, b) = (packet_at(-2, 0, 0, 10.0), packet_at(0, -2, 1, 10.0));
+        // a Weak Mirror whose input is face 3 and output face 1: A turns to face 1 (south-east, onto B's mount); B passes straight on
+        let mirror = TileDesc { kind: 25, rotation: 3, faces: vec![1], ..TileDesc::default() };
+        let mut descs = vec![mirror, mount(), mount()];
+        let anchors = vec![(0, 0), (1, 0), (0, 1)];
+        let grid: HashMap<(i64, i64), usize> = anchors.iter().enumerate().map(|(i, a)| (*a, i)).collect();
+        let valid: HashMap<(i64, i64), bool> = [(-1, 0), (0, -1)].into_iter().map(|h| (h, true)).collect();
+        let mut states = vec![TileState::default(); descs.len()];
+        let r = simulate(&descs, &mut states, &anchors, &grid, &valid, vec![a.clone(), b.clone()]);
+        let at = |r: &SimResult, i: usize| r.outs.captures.iter().filter(|c| c.0 == i).map(|c| c.1.magnitude).sum::<f64>();
+        assert!(at(&r, 1) == 0.0, "nothing went east: A turned, B was not touched");
+        assert!(at(&r, 2) > 18.0, "both reached the south-east mount: {}", at(&r, 2));
+        // the same mirror with its input on face 0 (nothing comes in there): both streams pass straight through it
+        descs[0] = TileDesc { kind: 25, rotation: 0, faces: vec![1], ..TileDesc::default() };
+        let mut states = vec![TileState::default(); descs.len()];
+        let r = simulate(&descs, &mut states, &anchors, &grid, &valid, vec![a.clone(), b.clone()]);
+        assert!(at(&r, 1) > 9.0 && at(&r, 2) > 9.0, "each went its own way: {} {}", at(&r, 1), at(&r, 2));
+        // a gathering conduit with its exit east (face 0): both streams go east
+        descs[0] = TileDesc { kind: 26, rotation: 0, ..TileDesc::default() };
+        let mut states = vec![TileState::default(); descs.len()];
+        let r = simulate(&descs, &mut states, &anchors, &grid, &valid, vec![a, b]);
+        assert!(at(&r, 1) > 18.0 && at(&r, 2) == 0.0, "everything out the exit: {} {}", at(&r, 1), at(&r, 2));
     }
 
     #[test]

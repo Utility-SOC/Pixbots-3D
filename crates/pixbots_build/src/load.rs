@@ -60,7 +60,8 @@ struct RawTile {
     /// A weapon's absolute heading in 15 degree steps; only this game writes it.
     #[serde(default)]
     mount_heading: Option<i64>,
-    /// A Missile Rack's mode (0 seeking, 1 area); only this game writes it.
+    /// A tile's mode (a Missile Rack's warhead, a Mythic Chopper's split, an Actuator's ram style, a Mythic infuser's setting, a Directional
+    /// Conduit's pipe or gather); only this game writes it.
     #[serde(default)]
     rack_mode: Option<i64>,
     /// A weapon mount's fire groups as a bit mask (bit 0 is group 1); only this game writes it. `fire_group` (a single group 0 to 3) is the first version's.
@@ -148,7 +149,8 @@ fn part_of(c: RawComp, depth: u8) -> Option<Part> {
                     aim: t.mythic_aim_direction.unwrap_or(0).rem_euclid(6) as u8,
                     charge: t.mythic_frame_multiplier.unwrap_or(1).clamp(1, 256) as u16,
                     heading: t.mount_heading.map(|h| h.rem_euclid(24) as u8),
-                    mode: t.rack_mode.unwrap_or(0).clamp(0, 1) as u8,
+                    // (clamped to 0 or 1 until 2026-11-29, which lost every mode above 1 on a reload: the editor's `mode_count` keeps it valid)
+                    mode: t.rack_mode.unwrap_or(0).clamp(0, 15) as u8,
                     groups: match (t.fire_groups, t.fire_group) {
                         (Some(m), _) => (m & 0b11_1111) as u8,
                         (None, Some(g)) => 1u8 << g.clamp(0, 5),
