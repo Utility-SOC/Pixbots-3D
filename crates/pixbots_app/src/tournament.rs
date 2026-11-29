@@ -156,7 +156,7 @@ fn apply_archetype(arch: &str, t: &mut EnemyTemplate) {
             for m in t.mounts.iter_mut() {
                 m.damage *= 1.15;
             }
-            t.ai = pixbots_sim::AiParams { preferred_range: 28.0, strafe: 0.15, aim_noise: 0.05, burst_on: 90, burst_off: 15, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0 };
+            t.ai = pixbots_sim::AiParams { preferred_range: 28.0, strafe: 0.15, aim_noise: 0.05, burst_on: 90, burst_off: 15, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false };
         }
         // wizard: each mount a different element in turn, every other one a fireball (an explosive shell), and it stays back casting
         "wizard" => {
@@ -167,14 +167,14 @@ fn apply_archetype(arch: &str, t: &mut EnemyTemplate) {
                     m.elem = 2; // fire
                 }
             }
-            t.ai = pixbots_sim::AiParams { preferred_range: 110.0, strafe: 0.5, aim_noise: 0.03, burst_on: 45, burst_off: 45, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0 };
+            t.ai = pixbots_sim::AiParams { preferred_range: 110.0, strafe: 0.5, aim_noise: 0.03, burst_on: 45, burst_off: 45, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false };
         }
         // rogue: quick, circling close, an accurate short burst then gone
         "rogue" => {
             t.cloak = true;
             t.mobility.speed *= 1.3;
             t.mobility.accel *= 1.3;
-            t.ai = pixbots_sim::AiParams { preferred_range: 35.0, strafe: 1.0, aim_noise: 0.015, burst_on: 18, burst_off: 45, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0 };
+            t.ai = pixbots_sim::AiParams { preferred_range: 35.0, strafe: 1.0, aim_noise: 0.015, burst_on: 18, burst_off: 45, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false };
         }
         // wildcard: the all-rounder, the middle of everything
         "wildcard" => t.ai = pixbots_sim::AiParams::default(),
