@@ -362,6 +362,13 @@ struct FoldFrame {
 }
 
 fn fold_frame(part: &Part) -> FoldFrame {
+    // a part built block by block: its cubes are the blocks, block i being hex i, in the part's frame relative to its attach block
+    if let Some(blocks) = part.blocks.as_ref().filter(|b| b.len() == part.hexes.len() && !b.is_empty()) {
+        let ai = part.hexes.iter().position(|h| *h == attach_hex(part)).unwrap_or(0);
+        let a = blocks[ai];
+        let rel = |c: [i32; 3]| -> Cell { [c[0] - a[0], c[1] - a[1], c[2] - a[2]] };
+        return FoldFrame { cells: part.hexes.iter().zip(blocks).map(|(h, c)| (*h, rel(*c))).collect(), attach: [0, 0, 0] };
+    }
     let n = part.hexes.len().max(1) as f32;
     let (mut cx, mut cy) = (0.0, 0.0);
     for h in &part.hexes {
@@ -571,7 +578,7 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
         occupied.extend(frames[ti].cells.iter().map(|(_, c)| *c));
         // Free armour in the torso's centre so the body reads thick (never burying a module's last exposed face).
         let tile_cells: HashSet<Cell> = frames[ti].cells.iter().filter(|(h, _)| build.parts[ti].tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
-        let k = style.torso_core;
+        let k = if build.parts[ti].blocks.is_some() { -1 } else { style.torso_core };
         for x in -k..=k {
             for y in -k..=k {
                 for z in -k..=k {
@@ -584,7 +591,7 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
             }
         }
         // Broad chest: the upper rows of the torso across its full width, with a narrower waist below.
-        if style.chest {
+        if style.chest && build.parts[ti].blocks.is_none() {
             let (tmin, tmax) = (frames[ti].cells.iter().map(|(_, c)| c[1]).min().unwrap_or(0), frames[ti].cells.iter().map(|(_, c)| c[1]).max().unwrap_or(0));
             let top_rows_from = (tmin + tmax) / 2; // upper half
             let (xlo, xhi) = (frames[ti].cells.iter().map(|(_, c)| c[0]).min().unwrap_or(0), frames[ti].cells.iter().map(|(_, c)| c[0]).max().unwrap_or(0));
@@ -725,7 +732,10 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
         }
         // Legs: stretch the shank (rows below the middle drop by `leg_stretch`, the gap is filled with copies of the middle row), then give
         // the leg a thigh (top row filled across) and a foot (bottom row filled across plus a toe forward). The lowest cube is the new ground.
-        let shaped_leg = style.leg_stretch > 0 && part.slot.is_leg();
+        // (a part built block by block is exactly its blocks: no stretching, filling or ornaments; only the strut that joins it and the
+        // pelvis between the legs)
+        let built = part.blocks.is_some();
+        let shaped_leg = style.leg_stretch > 0 && part.slot.is_leg() && !built;
         let mut leg_rows: Option<(i32, i32)> = None;
         if shaped_leg {
             // the leg's own cubes (not the connecting strut, which runs up to the torso)
@@ -763,7 +773,7 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
             }
         }
         // Chunky limbs and head: fill the part's bounding box with free armour (arms keep clear of the legs).
-        if style.fill_limbs && !shaped_leg && (is_limb(part.slot) || part.slot == BodySlot::Head) {
+        if style.fill_limbs && !shaped_leg && !built && (is_limb(part.slot) || part.slot == BodySlot::Head) {
             let real: Vec<Cell> = placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| *c).collect();
             let tile_cells_here: HashSet<Cell> = placed[i].iter().filter(|(h, _)| part.tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
             // each row (a height) fills across its own extent, so the limb's outline is the layout's, row by row, not one block
@@ -787,7 +797,7 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
                 placed[i].push((tag, c));
             }
         };
-        if is_arm && style.pauldron > 0 {
+        if is_arm && style.pauldron > 0 && !built {
             let ymax = placed[i].iter().map(|(_, c)| c[1]).max().unwrap_or(0);
             let top: Vec<Cell> = placed[i].iter().filter(|(_, c)| c[1] == ymax).map(|(_, c)| *c).collect();
             let out = if part.slot == BodySlot::LeftArm { -1 } else { 1 };
@@ -823,7 +833,7 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
                 }
             }
         }
-        if part.slot == BodySlot::Head && style.head != crate::chassis::HeadKind::Plain {
+        if part.slot == BodySlot::Head && style.head != crate::chassis::HeadKind::Plain && !built {
             use crate::chassis::HeadKind;
             let real: Vec<Cell> = placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| *c).collect();
             if let Some(&ytop) = real.iter().map(|c| &c[1]).max() {

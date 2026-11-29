@@ -54,6 +54,11 @@ pub fn slot_of_drop(slot: u8) -> Option<BodySlot> {
     })
 }
 
+/// The stock part of a slot (the starter's): the plumbing every part of that slot keeps.
+pub fn stock(slot: BodySlot) -> Option<Part> {
+    template(slot)
+}
+
 fn template(slot: BodySlot) -> Option<Part> {
     crate::load::parse_build(TEMPLATE).ok()?.parts.into_iter().find(|p| p.slot == slot)
 }
@@ -355,7 +360,7 @@ fn generate_one(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<P
         }
         core.faces = order.into_iter().take(crate::flow::max_faces("Core Reactor", core.rarity).max(1)).collect();
         tiles.push(core);
-        return Some(Part { slot, rarity, name: format!("{} {}", MAKER_NAMES[maker], slot_word(slot)), hexes: field, fixed_sinks: sinks, tiles });
+        return Some(Part { slot, rarity, name: format!("{} {}", MAKER_NAMES[maker], slot_word(slot)), hexes: field, fixed_sinks: sinks, tiles, blocks: None });
     }
     let sinks = base.fixed_sinks.clone();
     // the plumbing hexes and a skeleton that joins them
@@ -403,7 +408,7 @@ fn generate_one(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<P
         m.coord = HexCoord::new(sign * ray_len, 0);
         tiles.push(m);
     }
-    Some(Part { slot, rarity, name: format!("{} {}", MAKER_NAMES[maker], slot_word(slot)), hexes: set, fixed_sinks: sinks, tiles })
+    Some(Part { slot, rarity, name: format!("{} {}", MAKER_NAMES[maker], slot_word(slot)), hexes: set, fixed_sinks: sinks, tiles, blocks: None })
 }
 
 fn core_hex() -> HexCoord {

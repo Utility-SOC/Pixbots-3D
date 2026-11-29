@@ -74,7 +74,7 @@ mod tests {
             tiles.push(t);
         }
         let hexes: Vec<HexCoord> = (0..8).map(|q| HexCoord::new(q, 0)).collect();
-        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "torso".into(), hexes, fixed_sinks: vec![], tiles }] }
+        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }] }
     }
 
     #[test]

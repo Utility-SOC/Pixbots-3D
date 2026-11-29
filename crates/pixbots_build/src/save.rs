@@ -89,7 +89,11 @@ fn component(p: &Part) -> Value {
             .collect();
         let hexes: Vec<Value> = p.hexes.iter().map(|h| json!({"q": h.q, "r": h.r})).collect();
         let sinks: Vec<Value> = p.fixed_sinks.iter().map(|h| json!({"q": h.q, "r": h.r})).collect();
-        json!({"slot_type": p.slot as u8, "rarity": p.rarity, "component_name": p.name, "valid_hexes": hexes, "fixed_sinks": sinks, "tiles": tiles})
+        let mut c = json!({"slot_type": p.slot as u8, "rarity": p.rarity, "component_name": p.name, "valid_hexes": hexes, "fixed_sinks": sinks, "tiles": tiles});
+        if let Some(b) = &p.blocks {
+            c["diy_blocks"] = json!(b);
+        }
+        c
     }
 }
 
@@ -136,7 +140,7 @@ mod tests {
         link.coord = HexCoord::new(3, 0);
         link.is_fixed = true;
         link.target_slot = Some(BodySlot::LeftArm as u8);
-        let torso = Part { slot: BodySlot::Torso, rarity: 1, name: "Torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![HexCoord::new(3, 0)], tiles: vec![core, inf, rf, link] };
+        let torso = Part { slot: BodySlot::Torso, rarity: 1, name: "Torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![HexCoord::new(3, 0)], tiles: vec![core, inf, rf, link], blocks: None };
         Build { name: "round trip".into(), parts: vec![torso] }
     }
 
