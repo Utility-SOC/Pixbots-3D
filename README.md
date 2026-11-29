@@ -247,7 +247,7 @@ same world in lockstep; only the commands cross the network, and the server chec
   GAME HERE (the game runs a server inside itself, answering LAN probes, and you join it; `pixbots --host` does the same, with the
   server options below).
 - **Join**: `pixbots --connect lan` (the first server found on the LAN) or `pixbots --connect HOST[:PORT]`, with `--player-name NAME`.
-  Your current bot goes in; a bot over the league or the budget is turned away with the reason. You are ready as you sit down, and the
+  Your current bot goes in, in your paint and body kit; a bot over the league or the budget is turned away with the reason. You are ready as you sit down, and the
   next match starts by itself after each one ends.
 - **Lobby server** (the server browser's list; meant for a small VPS, and any group can run their own): `pixbots --lobby-server
   [--port 47800]`. `pixbots --lan-list [--lobby HOST:PORT]` prints the servers on the LAN and on a lobby.
