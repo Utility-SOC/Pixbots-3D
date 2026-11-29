@@ -96,7 +96,7 @@ impl Puzzle {
         let g = v.get("goal").ok_or("a puzzle needs a \"goal\"")?;
         let element = g.get("element").and_then(|e| e.as_array()).and_then(|e| Some((e.first()?.as_u64()? as usize, e.get(1)?.as_f64()?)));
         let goal = Goal { energy: g.get("energy").and_then(|e| e.as_f64()).unwrap_or(0.0), mounts: g.get("mounts").and_then(|m| m.as_u64()).unwrap_or(1) as usize, element, charge: g.get("charge").and_then(|c| c.as_u64()).unwrap_or(1) as u16 };
-        let start = Part { slot: BodySlot::Torso, rarity: 0, name: name.clone(), hexes, fixed_sinks: Vec::new(), tiles };
+        let start = Part { slot: BodySlot::Torso, rarity: 0, name: name.clone(), hexes, fixed_sinks: Vec::new(), tiles, blocks: None };
         Ok(Puzzle { name, lesson: v.get("lesson").and_then(|l| l.as_str()).unwrap_or("").to_string(), start, stock, goal, faces_free: v.get("faces_free").and_then(|f| f.as_bool()).unwrap_or(false) })
     }
 

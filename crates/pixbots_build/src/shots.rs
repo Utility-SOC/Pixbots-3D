@@ -373,7 +373,7 @@ mod tests {
     use crate::HexCoord;
 
     fn torso(tiles: Vec<Tile>, n: i32) -> Build {
-        Build { name: "t".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=n).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles }] }
+        Build { name: "t".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=n).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles, blocks: None }] }
     }
 
     fn at(kind: &str, rarity: u8, q: i32) -> Tile {
@@ -644,7 +644,7 @@ mod charge_tests {
             tiles.push(at("Accumulator", r, 1));
         }
         tiles.push(at("Weapon Mount", mount, 2));
-        Build { name: "c".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles }] }
+        Build { name: "c".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles, blocks: None }] }
     }
 
     fn the_mount(b: &Build) -> ShotPreview {
@@ -655,7 +655,7 @@ mod charge_tests {
         let mut rack = at("Missile Rack", 1, 2);
         rack.mode = mode;
         rack.charge = charge;
-        Build { name: "r".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![at("Core Reactor", 0, 0), rack] }] }
+        Build { name: "r".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![at("Core Reactor", 0, 0), rack], blocks: None }] }
     }
 
     fn the_rack(b: &Build) -> ShotPreview {
@@ -791,7 +791,7 @@ mod charge_tests {
         m2.coord = HexCoord::new(2, 0);
         tiles.push(m1);
         tiles.push(m2);
-        let mut e = Editor::new(Build { name: "g".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles }] });
+        let mut e = Editor::new(Build { name: "g".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles, blocks: None }] });
         let (a, b) = (HexCoord::new(1, 0), HexCoord::new(2, 0));
         assert_eq!(e.build.parts[0].tiles[1].groups, 1, "group 1 alone to start");
         assert_eq!(e.cycle_group(BodySlot::Torso, a), Ok(1));
