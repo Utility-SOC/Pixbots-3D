@@ -894,4 +894,4 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   headless commands now start after the tables and mods are in), and the game's own frame code changes its world (pauses, garage), so a
   match's world lives inside the LAN session and only it is ticked. Each client draws its own bot first (a snapshot remap, visual only).
   Not yet: a server browser and Host button in the menus (it is all command line), co-op waves, the single-player systems that are world
-  wide (shield, cloak, gadgets, drones) for LAN players, paint and kits of the other players (they wear the default enemy kit).
+  wide (shield, cloak, gadgets, drones) for LAN players, paint and kits of the other players (done the same night: they travel with the bot, protocol version 2).
