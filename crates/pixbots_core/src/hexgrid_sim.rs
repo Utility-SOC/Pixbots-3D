@@ -117,6 +117,8 @@ pub struct Packet {
     pub range_mult: f64,
     pub auto_dump_threshold: f64,
     pub trigger: i64, // 0 = "None", 1..3 = keys (EnergyPacket.trigger_key)
+    /// Steps left to wait where it is (a Buffer Cell holds a packet one step: 3D's timing tile, 2026-11-29).
+    pub wait: i64,
     // True for the excess a non-Mythic tile bounced back (overload reflection). Used only so the
     // overload marker lands on the choke tile and not on the tile the excess flows back into.
     pub reflected: bool,
@@ -666,6 +668,13 @@ pub fn process_energy(
             }
             vec![p]
         }
+        // Buffer Cell (3D): straight through, a step late (stack them for longer); it moves no energy. The timing tool for tiles that
+        // care what arrives first (the Resonator's echo goes to whatever comes through after).
+        24 => {
+            p.dir = (entry_dir + 3).rem_euclid(6);
+            p.wait = 1;
+            vec![p]
+        }
         20 => {
             p.amplify(tile.amp_mult);
             if tile.infuse_syn != SYN_RAW {
@@ -799,6 +808,13 @@ pub fn simulate_traced(
                 if !p0.active {
                     continue;
                 }
+                if p0.wait > 0 {
+                    // held on a Buffer Cell: it stays a step, then goes on the way it was going
+                    let mut held = p0.clone();
+                    held.wait -= 1;
+                    next.push(held);
+                    continue;
+                }
                 let mut p = p0.clone();
                 let dir = p.dir;
                 let npos = neighbor(p.q, p.r, dir);
@@ -863,7 +879,7 @@ pub fn simulate_traced(
                 if !p.active {
                     continue;
                 }
-                let key = ((p.q + 4096) * 8192 + (p.r + 4096)) * 8 + p.dir;
+                let key = (((p.q + 4096) * 8192 + (p.r + 4096)) * 8 + p.dir) * 4 + p.wait.clamp(0, 3);
                 match merged.get_mut(&key) {
                     Some(existing) => existing.merge(&p),
                     None => {
@@ -956,6 +972,58 @@ mod tests {
 
     fn mount() -> TileDesc {
         TileDesc { kind: 8, range_mult_stamp: 1.0, ..TileDesc::default() }
+    }
+
+    /// Two streams crossing at (0,0): A from the west (along q), B from the north (along r), each to its own mount; `buffer_on_a` puts a
+    /// Buffer Cell on A's way in. Returns (what A's mount got, what B's mount got).
+    fn crossing(centre: TileDesc, buffer_on_a: bool, a: Packet, b: Packet) -> (Packet, Packet) {
+        let mut descs = vec![centre, mount(), mount()];
+        let mut anchors = vec![(0, 0), (1, 0), (0, 1)];
+        if buffer_on_a {
+            descs.push(TileDesc { kind: 24, ..TileDesc::default() });
+            anchors.push((-1, 0));
+        }
+        let grid: HashMap<(i64, i64), usize> = anchors.iter().enumerate().map(|(i, a)| (*a, i)).collect();
+        let mut valid = HashMap::new();
+        for h in [(-1, 0), (0, -1), (-2, 0), (0, -2)] {
+            if !grid.contains_key(&h) {
+                valid.insert(h, true);
+            }
+        }
+        let mut states = vec![TileState::default(); descs.len()];
+        let r = simulate(&descs, &mut states, &anchors, &grid, &valid, vec![a, b]);
+        let got = |i: usize| r.outs.captures.iter().find(|c| c.0 == i).map(|c| c.1.clone()).expect("the mount got its stream");
+        (got(1), got(2))
+    }
+
+    #[test]
+    fn a_buffer_cell_holds_a_stream_a_step_so_the_other_reaches_the_resonator_first() {
+        let res = TileDesc { kind: 18, res_baseline_mult: 1.15, res_remnant_boost: 1.3, post_amp: 1.0, ..TileDesc::default() };
+        let (a, b) = (packet_at(-2, 0, 0, 10.0), packet_at(0, -2, 1, 10.0));
+        // level: A goes first (it is first in line) and gets the small boost; B comes second and gets the echo and the big one
+        let (a0, b0) = crossing(res.clone(), false, a.clone(), b.clone());
+        assert!(b0.magnitude > a0.magnitude * 1.5, "B second: A {} B {}", a0.magnitude, b0.magnitude);
+        // a Buffer Cell on A's way: B reaches it first, and A gets the echo and the big boost
+        let (a1, b1) = crossing(res, true, a, b);
+        assert!(a1.magnitude > b1.magnitude * 1.5, "A held a step, second: A {} B {}", a1.magnitude, b1.magnitude);
+        // and the Buffer Cell itself moved no energy: alone on a line it delivers what a bare hex would, a step later
+        let plain = run(&[(2, mount())], 2, packet_at(0, 0, 0, 100.0));
+        let held = run(&[(1, TileDesc { kind: 24, ..TileDesc::default() }), (2, mount())], 2, packet_at(0, 0, 0, 100.0));
+        assert!(held.outs.captures[0].1.magnitude >= plain.outs.captures[0].1.magnitude - 1e-6);
+        assert!(held.steps > plain.steps, "a step later: {} vs {}", held.steps, plain.steps);
+    }
+
+    #[test]
+    fn a_mythic_resonator_syncs_one_streams_element_onto_the_other_as_a_proc() {
+        let sync = TileDesc { kind: 19, sync_dropoff: [3, 3, 3], post_amp: 1.0, rarity: MYTHIC_RARITY, ..TileDesc::default() };
+        let mut fire = packet_at(-2, 0, 0, 10.0);
+        fire.syn = [0.0; SYN_COUNT];
+        fire.syn_present = [false; SYN_COUNT];
+        fire.syn[1] = 10.0;
+        fire.syn_present[1] = true;
+        let (_, b) = crossing(sync, false, fire, packet_at(0, -2, 1, 10.0));
+        assert!(b.proc_present[1] && b.proc_syn[1] > 0.0, "the raw stream carries fire's effect as a proc");
+        assert!(b.syn[1] == 0.0, "but no fire energy");
     }
 
     #[test]

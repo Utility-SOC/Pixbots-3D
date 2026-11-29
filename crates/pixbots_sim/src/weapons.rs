@@ -199,6 +199,8 @@ pub struct MountSpec {
     pub special: u8,
     /// One shot goes out as this many smaller ones, the same total (a Mythic Chopper beside the mount); 1 is off.
     pub split: u8,
+    /// Elements whose status its shots also leave at half strength (a Mythic Resonator's Sync procs), a bit each.
+    pub procs: u16,
 }
 
 /// The new tiles' effects for the player's bot (`pixbots_build::gadgets`): a Ram Plate's damage per full-speed ram, a Capacitor's first-volley
