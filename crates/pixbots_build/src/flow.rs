@@ -66,6 +66,20 @@ pub fn takes_rotation(tile_type: &str) -> bool {
 }
 
 /// Does the tile have an element setting, and what is it called?
+/// A Mythic Elemental Infuser's five settings (the user, 2026-11-29): (share of raw, share of every other element) turned into its
+/// element. Setting 5 (100% raw, 60% the rest) is mode 0, so infusers made before the settings keep converting all their raw; N steps
+/// down through 4, 3, 2 and 1.
+pub const MYTHIC_INFUSION: [(f64, f64); 5] = [(0.2, 0.0), (0.4, 0.0), (0.6, 0.2), (0.8, 0.4), (1.0, 0.6)];
+
+/// The setting (1 to 5) of a Mythic infuser's mode.
+pub fn infusion_setting(mode: u8) -> usize {
+    5 - (mode as usize % 5)
+}
+
+pub fn mythic_infusion(mode: u8) -> (f64, f64) {
+    MYTHIC_INFUSION[infusion_setting(mode) - 1]
+}
+
 pub fn element_label(tile_type: &str) -> Option<&'static str> {
     match tile_type {
         "Core Reactor" | "Microcore" => Some("output element"),
@@ -256,6 +270,12 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             let ft = flow_tuning();
             d.conv_rate = (ft.infuser_conversion[0] + t.rarity as f64 * ft.infuser_conversion[1] + (t.level.max(1) as f64 - 1.0) * ft.infuser_conversion[2]).min(1.0);
             d.infuse_amount = ft.infuser_amount[0] * (1.0 + t.rarity as f64 * ft.infuser_amount[1]) * (1.0 + (t.level.max(1) as f64 - 1.0) * ft.level_step);
+            // a Mythic infuser's setting (the user, 2026-11-29): how much raw, and how much of every other element, becomes its element
+            if mythic {
+                let (raw, other) = mythic_infusion(t.mode);
+                d.conv_rate = raw;
+                d.infuse_other = other;
+            }
         }
         "Catalyst" => {
             d.kind = 6;
@@ -834,6 +854,38 @@ mod tests {
         let o = f.outputs.iter().find(|o| o.kind == OutputKind::Weapon).unwrap();
         assert!(o.syn[1] >= 5.9 && o.syn[1] >= o.syn[0] - 1e-9, "fire should now match the raw left: {:?}", o.syn);
         assert_eq!(o.syn[7], 0.0, "no kinetic was made");
+    }
+
+    #[test]
+    fn a_mythic_infusers_five_settings_take_raw_then_the_other_elements_too() {
+        // a raw reactor, a Common ice infuser (some raw becomes ice), then a Mythic fire infuser at each setting, then the mount
+        let at = |mode: u8| {
+            let mut core = tile("Core Reactor", 0, 0);
+            core.syn = Some(0);
+            let mut ice = tile("Elemental Infuser", 1, 0);
+            ice.syn = Some(2);
+            let mut fire = Tile::fresh("Elemental Infuser", 4);
+            fire.coord = HexCoord::new(2, 0);
+            fire.syn = Some(1);
+            fire.mode = mode;
+            let part = line_part(BodySlot::Torso, 3, vec![core, ice, fire, tile("Weapon Mount", 3, 0)]);
+            let f = simulate_build(&Build { name: "i".into(), parts: vec![part] });
+            f.outputs.iter().find(|o| o.kind == OutputKind::Weapon).unwrap().syn
+        };
+        // the setting a mode means: 0 is setting 5, then down
+        assert_eq!((infusion_setting(0), infusion_setting(1), infusion_setting(4)), (5, 4, 1));
+        let (s1, s3, s5) = (at(4), at(2), at(0));
+        let raw_in = s1[0] / 0.8; // setting 1 takes 20% of the raw
+        assert!((s3[0] - raw_in * 0.4).abs() < 1e-6, "setting 3 leaves 40% of the raw: {:?}", s3);
+        assert!(s5[0].abs() < 1e-9, "setting 5 takes all of it: {:?}", s5);
+        let ice_in = s1[2]; // setting 1 leaves the other elements alone
+        assert!(ice_in > 0.0);
+        assert!((s3[2] - ice_in * 0.8).abs() < 1e-6, "setting 3 takes 20% of the ice: {} of {ice_in}", s3[2]);
+        assert!((s5[2] - ice_in * 0.4).abs() < 1e-6, "setting 5 takes 60%: {} of {ice_in}", s5[2]);
+        assert!(s5[1] > s3[1] && s3[1] > s1[1], "more fire at each step up");
+        // the total is unchanged: conversion moves energy, it does not make it (the flat bonus is the same at every setting)
+        let sum = |v: &[f64]| v.iter().sum::<f64>();
+        assert!((sum(&s1) - sum(&s5)).abs() < 1e-6);
     }
 
     #[test]
