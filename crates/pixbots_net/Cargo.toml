@@ -1,0 +1,13 @@
+[package]
+name = "pixbots_net"
+edition.workspace = true
+version.workspace = true
+
+# LAN play (the user, 2026-11-29): game servers, clients and a lobby server. Plain std networking (TCP for the game and the lobby, UDP
+# broadcast to find servers on the LAN); no new dependencies.
+[dependencies]
+pixbots_sim = { path = "../pixbots_sim" }
+pixbots_build = { path = "../pixbots_build" }
+pixbots3d_core = { path = "../pixbots3d_core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
