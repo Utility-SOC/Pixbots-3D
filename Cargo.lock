@@ -2093,6 +2093,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pixbots_net"
+version = "0.0.1"
+dependencies = [
+ "pixbots3d_core",
+ "pixbots_build",
+ "pixbots_sim",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pixbots_sim"
 version = "0.0.1"
 dependencies = [

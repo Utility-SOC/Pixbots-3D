@@ -1,0 +1,440 @@
+//! The game server. Players connect and ask for a seat with their bot; the server checks it against the league and the displacement
+//! budget its runner set. When enough are seated and all are ready, the match starts: the server sends everyone the seed and the bots,
+//! then keeps time at 60 ticks a second, sending each tick the commands of every player (each player's newest). It runs the same world
+//! itself: it compares the hashes clients report, and it decides the winner (the last bot standing; at the time limit, the one with the
+//! most of itself left). Then the seats wait for the next match. It answers LAN discovery probes and registers with a lobby if given one.
+
+use crate::discover::{self, ServerInfo};
+use crate::msg::{check_bot, Control, Entrant, Seat, Settings, HASH_EVERY};
+use crate::wire::{read_frame, write_frame, Frame};
+use pixbots_sim::command::{PlayerCommand, BTN_CONFIRM};
+use std::collections::{HashMap, VecDeque};
+use std::io;
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Buttons a client may not press in a LAN match (they drive the single-player director: starting waves and the like).
+const BLOCKED: u32 = BTN_CONFIRM;
+/// Seconds between a match's end and the seats waiting for the next.
+const OVER_SECONDS: f32 = 5.0;
+
+struct Conn {
+    stream: TcpStream,
+    from: SocketAddr,
+    seat: Option<u8>,
+    name: String,
+    build: String,
+    displacement: u32,
+    ready: bool,
+    last_cmd: PlayerCommand,
+}
+
+enum Phase {
+    Waiting,
+    Playing(Box<Match>),
+    Over(Instant),
+}
+
+struct Match {
+    world: pixbots_sim::World,
+    /// The connection of each bot (index = the bot's index in the world); None once they have left.
+    conns: Vec<Option<u32>>,
+    names: Vec<String>,
+    tick: u32,
+    start: Instant,
+    hashes: VecDeque<(u32, u64)>,
+    desynced: Vec<bool>,
+}
+
+/// What the server is doing, for its log and the tests.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Status {
+    pub seated: u8,
+    pub playing: bool,
+    pub tick: u32,
+    pub matches: u32,
+    pub last_winner: Option<String>,
+    pub desyncs: u32,
+}
+
+pub struct Handle {
+    pub port: u16,
+    pub status: Arc<Mutex<Status>>,
+    stop: Arc<AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Handle {
+    pub fn stop(mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+    pub fn wait(mut self) {
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+    pub fn status(&self) -> Status {
+        self.status.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+}
+
+/// Start a server (port 0 in the settings: any free port; the handle says which). `discovery`: the UDP port to answer LAN probes on.
+pub fn spawn(settings: Settings, discovery: Option<u16>, log: fn(&str)) -> io::Result<Handle> {
+    let listener = TcpListener::bind(("0.0.0.0", settings.port))?;
+    let port = listener.local_addr()?.port();
+    listener.set_nonblocking(true)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let status = Arc::new(Mutex::new(Status::default()));
+    let (s2, st2) = (stop.clone(), status.clone());
+    let mut settings = settings;
+    settings.port = port;
+    settings.max_players = settings.max_players.clamp(2, 16);
+    settings.min_players = settings.min_players.clamp(1, settings.max_players);
+    let udp = discovery.and_then(discover::listen);
+    log(&format!(
+        "[server] \"{}\" on port {port}: league {}, displacement budget {}, {} to {} players{}",
+        settings.name,
+        settings.league,
+        settings.budget_in_force(),
+        settings.min_players,
+        settings.max_players,
+        if udp.is_some() { ", answering LAN probes" } else { "" }
+    ));
+    let thread = std::thread::spawn(move || Server::new(settings, listener, udp, s2, st2, log).run());
+    Ok(Handle { port, status, stop, thread: Some(thread) })
+}
+
+struct Server {
+    settings: Settings,
+    listener: TcpListener,
+    udp: Option<std::net::UdpSocket>,
+    stop: Arc<AtomicBool>,
+    status: Arc<Mutex<Status>>,
+    log: fn(&str),
+    conns: HashMap<u32, Conn>,
+    next_id: u32,
+    tx: Sender<(u32, Option<Frame>)>,
+    rx: Receiver<(u32, Option<Frame>)>,
+    phase: Phase,
+    last_lobby: Option<Instant>,
+}
+
+impl Server {
+    fn new(settings: Settings, listener: TcpListener, udp: Option<std::net::UdpSocket>, stop: Arc<AtomicBool>, status: Arc<Mutex<Status>>, log: fn(&str)) -> Server {
+        let (tx, rx) = channel();
+        Server { settings, listener, udp, stop, status, log, conns: HashMap::new(), next_id: 1, tx, rx, phase: Phase::Waiting, last_lobby: None }
+    }
+
+    fn run(mut self) {
+        while !self.stop.load(Ordering::Relaxed) {
+            self.accept();
+            while let Ok((id, f)) = self.rx.try_recv() {
+                self.on_frame(id, f);
+            }
+            self.step();
+            if let Some(u) = &self.udp {
+                discover::answer(u, &self.info());
+            }
+            self.lobby();
+            std::thread::sleep(Duration::from_millis(if matches!(self.phase, Phase::Playing(_)) { 1 } else { 10 }));
+        }
+    }
+
+    fn info(&self) -> ServerInfo {
+        ServerInfo {
+            name: self.settings.name.clone(),
+            port: self.settings.port,
+            players: self.seated().len() as u8,
+            max_players: self.settings.max_players,
+            league: self.settings.league,
+            budget: self.settings.budget_in_force(),
+            playing: matches!(self.phase, Phase::Playing(_)),
+        }
+    }
+
+    fn lobby(&mut self) {
+        let Some(lobby) = self.settings.lobby.clone() else { return };
+        if self.last_lobby.is_some_and(|t| t.elapsed().as_secs() < crate::lobby::REGISTER_EVERY) {
+            return;
+        }
+        self.last_lobby = Some(Instant::now());
+        let (info, log) = (self.info(), self.log);
+        std::thread::spawn(move || {
+            if let Err(e) = crate::lobby::register(&lobby, &info) {
+                log(&format!("[server] could not reach the lobby {lobby}: {e}"));
+            }
+        });
+    }
+
+    fn accept(&mut self) {
+        while let Ok((stream, from)) = self.listener.accept() {
+            let _ = stream.set_nonblocking(false);
+            let _ = stream.set_nodelay(true);
+            let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+            let id = self.next_id;
+            self.next_id += 1;
+            let (tx, mut reader) = (self.tx.clone(), match stream.try_clone() {
+                Ok(r) => r,
+                Err(_) => continue,
+            });
+            std::thread::spawn(move || loop {
+                match read_frame(&mut reader) {
+                    Ok(f) => {
+                        if tx.send((id, Some(f))).is_err() {
+                            return;
+                        }
+                    }
+                    Err(_) => {
+                        let _ = tx.send((id, None));
+                        return;
+                    }
+                }
+            });
+            self.conns.insert(id, Conn { stream, from, seat: None, name: String::new(), build: String::new(), displacement: 0, ready: false, last_cmd: PlayerCommand::default() });
+        }
+    }
+
+    fn send(&mut self, id: u32, f: &Frame) {
+        let failed = self.conns.get_mut(&id).is_some_and(|c| write_frame(&mut c.stream, f).is_err());
+        if failed {
+            self.drop_conn(id);
+        }
+    }
+
+    fn broadcast(&mut self, f: &Frame) {
+        let bytes = crate::wire::encode(f);
+        let mut failed = Vec::new();
+        for (id, c) in self.conns.iter_mut().filter(|(_, c)| c.seat.is_some()) {
+            if io::Write::write_all(&mut c.stream, &bytes).is_err() {
+                failed.push(*id);
+            }
+        }
+        for id in failed {
+            self.drop_conn(id);
+        }
+    }
+
+    fn seated(&self) -> Vec<Seat> {
+        let mut v: Vec<Seat> = self.conns.values().filter_map(|c| c.seat.map(|s| Seat { slot: s, name: c.name.clone(), ready: c.ready, displacement: c.displacement })).collect();
+        v.sort_by_key(|s| s.slot);
+        v
+    }
+
+    fn seats_changed(&mut self) {
+        let seats = self.seated();
+        if let Ok(mut s) = self.status.lock() {
+            s.seated = seats.len() as u8;
+        }
+        self.broadcast(&Frame::Control(Control::Seats { seats }));
+    }
+
+    fn drop_conn(&mut self, id: u32) {
+        let Some(c) = self.conns.remove(&id) else { return };
+        let _ = c.stream.shutdown(std::net::Shutdown::Both);
+        if c.seat.is_some() {
+            (self.log)(&format!("[server] {} left", c.name));
+            if let Phase::Playing(m) = &mut self.phase {
+                for k in m.conns.iter_mut() {
+                    if *k == Some(id) {
+                        *k = None; // their bot stands where it is
+                    }
+                }
+            }
+            self.broadcast(&Frame::Control(Control::Note { text: format!("{} left", c.name) }));
+            self.seats_changed();
+        }
+    }
+
+    fn on_frame(&mut self, id: u32, f: Option<Frame>) {
+        let Some(f) = f else {
+            self.drop_conn(id);
+            return;
+        };
+        match f {
+            Frame::Control(Control::Hello { version, fingerprint, name, build }) => self.hello(id, version, fingerprint, name, build),
+            Frame::Control(Control::Ready { ready }) => {
+                if let Some(c) = self.conns.get_mut(&id).filter(|c| c.seat.is_some()) {
+                    c.ready = ready;
+                    self.seats_changed();
+                }
+            }
+            Frame::Control(Control::Hash { tick, hash }) => self.check_hash(id, tick, hash),
+            Frame::Cmd { cmd, .. } => {
+                if let Some(c) = self.conns.get_mut(&id) {
+                    c.last_cmd = cmd;
+                }
+            }
+            _ => {} // a client sends nothing else; ignore what it should not send
+        }
+    }
+
+    fn hello(&mut self, id: u32, version: u32, fingerprint: u64, name: String, build: String) {
+        if self.conns.get(&id).is_some_and(|c| c.seat.is_some()) {
+            return;
+        }
+        let reject = |s: &mut Self, reason: String| {
+            (s.log)(&format!("[server] turned away {}: {reason}", s.conns.get(&id).map_or(String::new(), |c| c.from.to_string())));
+            s.send(id, &Frame::Control(Control::Reject { reason }));
+            s.drop_conn(id);
+        };
+        if version != crate::NET_VERSION {
+            return reject(self, format!("this server speaks version {} of the protocol, you {version}: update the game", crate::NET_VERSION));
+        }
+        if fingerprint != crate::client::fingerprint() {
+            return reject(self, "this server runs a different version of the game: both sides need the same one".into());
+        }
+        if matches!(self.phase, Phase::Playing(_)) {
+            return reject(self, "a match is being played: try again in a minute".into());
+        }
+        let taken: Vec<u8> = self.seated().iter().map(|s| s.slot).collect();
+        if taken.len() >= self.settings.max_players as usize {
+            return reject(self, format!("the server is full ({} players)", self.settings.max_players));
+        }
+        let (_, d) = match check_bot(&build, &self.settings) {
+            Ok(x) => x,
+            Err(e) => return reject(self, e),
+        };
+        let slot = (0..=255u8).find(|s| !taken.contains(s)).unwrap_or(0);
+        let mut name: String = name.chars().filter(|c| !c.is_control()).take(24).collect();
+        if name.trim().is_empty() {
+            name = format!("Player {}", slot + 1);
+        }
+        if let Some(c) = self.conns.get_mut(&id) {
+            c.seat = Some(slot);
+            c.name = name.clone();
+            c.build = build;
+            c.displacement = d;
+            c.ready = false;
+        }
+        (self.log)(&format!("[server] {name} sat down (seat {}, displacement {d})", slot + 1));
+        let settings = self.settings.clone();
+        self.send(id, &Frame::Control(Control::Welcome { slot, settings }));
+        self.broadcast(&Frame::Control(Control::Note { text: format!("{name} sat down") }));
+        self.seats_changed();
+    }
+
+    fn check_hash(&mut self, id: u32, tick: u32, hash: u64) {
+        let Phase::Playing(m) = &mut self.phase else { return };
+        let Some(k) = m.conns.iter().position(|c| *c == Some(id)) else { return };
+        let Some(&(_, mine)) = m.hashes.iter().find(|(t, _)| *t == tick) else { return };
+        if mine != hash && !m.desynced[k] {
+            m.desynced[k] = true;
+            let name = m.names[k].clone();
+            (self.log)(&format!("[server] DESYNC: {name}'s world differs from the server's at tick {tick}"));
+            if let Ok(mut s) = self.status.lock() {
+                s.desyncs += 1;
+            }
+            self.broadcast(&Frame::Control(Control::Desync { tick, slot: k as u8 }));
+        }
+    }
+
+    fn step(&mut self) {
+        match &self.phase {
+            Phase::Waiting => {
+                let seats = self.seated();
+                if seats.len() >= self.settings.min_players as usize && seats.iter().all(|s| s.ready) {
+                    self.start();
+                }
+            }
+            Phase::Over(t) => {
+                if t.elapsed().as_secs_f32() >= OVER_SECONDS {
+                    self.phase = Phase::Waiting;
+                    self.seats_changed();
+                }
+            }
+            Phase::Playing(_) => self.play(),
+        }
+    }
+
+    fn start(&mut self) {
+        let mut seated: Vec<(u8, u32)> = self.conns.iter().filter_map(|(id, c)| c.seat.map(|s| (s, *id))).collect();
+        seated.sort();
+        let entrants: Vec<Entrant> = seated.iter().enumerate().map(|(i, (_, id))| Entrant { slot: i as u8, name: self.conns[id].name.clone(), build: self.conns[id].build.clone() }).collect();
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) | 1;
+        for (i, (_, id)) in seated.iter().enumerate() {
+            if let Some(c) = self.conns.get_mut(id) {
+                c.last_cmd = PlayerCommand::default();
+            }
+            self.send(*id, &Frame::Control(Control::Start { seed, entrants: entrants.clone(), you: i as u8 }));
+        }
+        let names: Vec<String> = entrants.iter().map(|e| e.name.clone()).collect();
+        (self.log)(&format!("[server] the match begins: {}", names.join(", ")));
+        let n = entrants.len();
+        self.phase = Phase::Playing(Box::new(Match { world: crate::setup::world(seed, &entrants), conns: seated.iter().map(|(_, id)| Some(*id)).collect(), names, tick: 0, start: Instant::now(), hashes: VecDeque::new(), desynced: vec![false; n] }));
+        if let Ok(mut s) = self.status.lock() {
+            s.playing = true;
+        }
+    }
+
+    fn play(&mut self) {
+        let Phase::Playing(m) = &mut self.phase else { return };
+        let due = (m.start.elapsed().as_secs_f64() * pixbots_sim::world::TICK_HZ as f64) as u32;
+        let mut frames = Vec::new();
+        let mut over: Option<Option<usize>> = None;
+        while m.tick < due && over.is_none() {
+            let cmds: Vec<PlayerCommand> = m
+                .conns
+                .iter()
+                .enumerate()
+                .map(|(i, id)| {
+                    let mut c = id.and_then(|id| self.conns.get(&id)).map_or(PlayerCommand::default(), |c| c.last_cmd);
+                    c.player = i as u8;
+                    c.seq = m.tick + 1;
+                    c.buttons &= !BLOCKED;
+                    c
+                })
+                .collect();
+            m.world.tick(&cmds);
+            frames.push(Frame::Tick { tick: m.tick, cmds });
+            if (m.tick + 1) % HASH_EVERY == 0 {
+                m.hashes.push_back((m.tick, m.world.state_hash()));
+                if m.hashes.len() > 64 {
+                    m.hashes.pop_front();
+                }
+            }
+            m.tick += 1;
+            over = decide(&m.world, m.tick, self.settings.time_limit);
+        }
+        let (tick, names) = (m.tick, m.names.clone());
+        for f in &frames {
+            self.broadcast(f);
+        }
+        if let Ok(mut s) = self.status.lock() {
+            s.tick = tick;
+        }
+        if let Some(w) = over {
+            let name = w.map_or("nobody".to_string(), |k| names[k].clone());
+            (self.log)(&format!("[server] the match is over at tick {tick}: {name} wins"));
+            self.broadcast(&Frame::Control(Control::Over { winner: w.map(|k| k as u8), name: name.clone() }));
+            for c in self.conns.values_mut() {
+                c.ready = false;
+            }
+            if let Ok(mut s) = self.status.lock() {
+                s.playing = false;
+                s.matches += 1;
+                s.last_winner = Some(name);
+            }
+            self.phase = Phase::Over(Instant::now());
+        }
+    }
+}
+
+/// Whether the match is over after `tick`: Some(winner) when one bot (or none) is left standing of two or more, or at the time limit the
+/// one with the most of itself left.
+pub fn decide(w: &pixbots_sim::World, tick: u32, time_limit: u32) -> Option<Option<usize>> {
+    let m = w.mechs();
+    let alive: Vec<usize> = (0..m.len()).filter(|&i| !m[i].dead).collect();
+    if m.len() >= 2 && alive.len() <= 1 {
+        return Some(alive.first().copied());
+    }
+    if time_limit > 0 && tick >= time_limit * pixbots_sim::world::TICK_HZ {
+        return Some(alive.iter().copied().max_by(|a, b| m[*a].integrity.total_cmp(&m[*b].integrity)));
+    }
+    None
+}
