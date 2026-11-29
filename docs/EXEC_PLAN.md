@@ -836,4 +836,13 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
 - **The Resonator's echo costs its stream (the user, 2026-11-29):** each stream through gives up the 15% of its elements it leaves as the
   echo (`hexgrid_sim::RESONATOR_ECHO`; G copied it for free). The boost for later streams is unchanged. Three streams of 10 at Common now
   come out at 9.8, 23.7 and 27.8 (were 11.5, 27.9, 32.7); at Legendary 12.3, 53.4, 79.7 (were 14.5, 62.8, 93.8). Test.
+- **Routing tiles, built (2026-11-29):** the Weak Mirror has one input face (rotation) and one output face (`faces[0]`, keys 1-6); only
+  energy entering the input turns, every other stream passes straight through (`hexgrid_sim` kind 25). The Directional Conduit GATHERS:
+  energy from every side goes out its exit (rotation; kind 26); N switches it to PIPE (kind 4, the old behaviour), and conduits saved
+  before today (the five enemy designs, players' bots) load as pipes, so nothing already built breaks. **Save bug found and fixed:** a
+  tile's mode was only written for mounts and racks and clamped to 0-1 on load, so Mythic Chopper splits, Actuator ram styles and
+  infuser settings were lost on every save. Tests. **The Resonator stays overpowered** (the user: a reward for complicated streams).
+- **Tournament displacement budget, the user's rule (2026-11-29):** every part at the league's rarity plus the torso one rarity higher.
+  **The Mythic arena:** closed mazes, larger but less frequent cover, and multi-level terrain first ("land on a building"). See
+  `docs/CHAMPIONSHIPS.md`.
 
