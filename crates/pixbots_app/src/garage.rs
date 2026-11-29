@@ -814,6 +814,9 @@ impl Session {
             .collect();
         let mut summary = Vec::new();
         summary.push(format!("MADE {:.0}   TO WEAPONS {:.0}", self.flow.generated, self.flow.delivered(OutputKind::Weapon)));
+        if let Some(cap) = self.editor.budget {
+            summary.push(format!("POINTS {} OF {}  (ON A BUDGET)", pixbots_build::budget::points(&self.editor.build), cap));
+        }
         summary.push(format!("BANKS {:.0}   MOVEMENT {:.0}   LOST {:.0}", self.flow.delivered(OutputKind::Store), self.flow.delivered(OutputKind::Mobility), self.flow.lost()));
         // one line each, naming the parts: the stock builds carry loops of their own, and a line per tile would bury the panel
         let loops: Vec<String> = self.flow.parts.iter().filter(|p| p.saturated || p.cells.iter().any(|c| c.looping)).filter_map(|p| p.slot).map(|s| format!("{s:?}").to_uppercase()).collect();

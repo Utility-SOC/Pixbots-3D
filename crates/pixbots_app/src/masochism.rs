@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-pub const MAX_LEVEL: u8 = 5;
+pub const MAX_LEVEL: u8 = 6;
 
 /// What a level asks of the game.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -13,10 +13,13 @@ pub struct Level {
     pub enemy_count: f32,
     pub enemy_speed: f32,
     pub enemy_damage: f32,
+    /// ON A BUDGET: the bot's tiles cost points and the garage keeps it within the wave's budget (the point buy).
+    pub budget: bool,
 }
 
 /// The five steps: more enemies, then quicker, then harder-hitting, then more again, then everything harder still.
-pub const STEPS: [(&str, f32, f32, f32); 5] = [("SWARM", 1.25, 1.0, 1.0), ("QUICK", 1.0, 1.15, 1.0), ("BRUTAL", 1.0, 1.0, 1.3), ("CROWDED", 1.2, 1.0, 1.0), ("NO MERCY", 1.0, 1.1, 1.4)];
+/// Then ON A BUDGET (the user, 2026-11-28): the point buy, `pixbots_build::budget`.
+pub const STEPS: [(&str, f32, f32, f32); 6] = [("SWARM", 1.25, 1.0, 1.0), ("QUICK", 1.0, 1.15, 1.0), ("BRUTAL", 1.0, 1.0, 1.3), ("CROWDED", 1.2, 1.0, 1.0), ("NO MERCY", 1.0, 1.1, 1.4), ("ON A BUDGET", 1.0, 1.0, 1.0)];
 
 pub fn names(level: u8) -> Vec<&'static str> {
     STEPS.iter().take(level.min(MAX_LEVEL) as usize).map(|s| s.0).collect()
@@ -24,7 +27,7 @@ pub fn names(level: u8) -> Vec<&'static str> {
 
 /// What level `n` does (level 0 is the plain game).
 pub fn level(n: u8) -> Level {
-    let mut l = Level { enemy_count: 1.0, enemy_speed: 1.0, enemy_damage: 1.0 };
+    let mut l = Level { enemy_count: 1.0, enemy_speed: 1.0, enemy_damage: 1.0, budget: n >= 6 };
     for s in STEPS.iter().take(n.min(MAX_LEVEL) as usize) {
         l.enemy_count *= s.1;
         l.enemy_speed *= s.2;
@@ -67,12 +70,13 @@ mod tests {
 
     #[test]
     fn levels_stack_and_level_zero_is_the_plain_game() {
-        assert_eq!(level(0), Level { enemy_count: 1.0, enemy_speed: 1.0, enemy_damage: 1.0 });
+        assert_eq!(level(0), Level { enemy_count: 1.0, enemy_speed: 1.0, enemy_damage: 1.0, budget: false });
+        assert!(level(6).budget && !level(5).budget);
         assert!(level(1).enemy_count > 1.0 && level(1).enemy_speed == 1.0);
         assert!(level(3).enemy_speed > 1.0 && level(3).enemy_damage > 1.0 && level(3).enemy_count >= level(1).enemy_count);
         assert!(level(5).enemy_damage > level(3).enemy_damage);
         assert_eq!(names(2), vec!["SWARM", "QUICK"]);
-        assert_eq!(level(99), level(5));
+        assert_eq!(level(99), level(6));
     }
 
     #[test]
