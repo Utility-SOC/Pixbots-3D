@@ -819,7 +819,7 @@ mod tests {
     }
 
     fn torso(radius: i32, tiles: Vec<Tile>) -> Part {
-        Part { slot: BodySlot::Torso, rarity: 2, name: "t".into(), hexes: disc(radius), fixed_sinks: vec![], tiles }
+        Part { slot: BodySlot::Torso, rarity: 2, name: "t".into(), hexes: disc(radius), fixed_sinks: vec![], tiles, blocks: None }
     }
 
     fn stock(amps: u32, reflectors: u32) -> Vec<StockItem> {
@@ -909,7 +909,7 @@ mod tests {
         let mut ret = Tile::fresh("Torso Return", 0);
         ret.coord = HexCoord::new(-1, 3);
         ret.target_slot = Some(BodySlot::Torso as u8);
-        let part = Part { slot: BodySlot::Backpack, rarity: 2, name: "pack".into(), hexes: disc(3), fixed_sinks: vec![HexCoord::new(-1, 3)], tiles: vec![ret] };
+        let part = Part { slot: BodySlot::Backpack, rarity: 2, name: "pack".into(), hexes: disc(3), fixed_sinks: vec![HexCoord::new(-1, 3)], tiles: vec![ret], blocks: None };
         let mut incoming = flow::probe_packet(100.0, 0); // raw energy: an infuser converts it
         incoming.dir = 0;
         let mut o = Options::new(Goal::Returns);
@@ -935,11 +935,11 @@ mod tests {
             l.target_slot = Some(BodySlot::Backpack as u8);
             l.is_fixed = true;
             l
-        }] };
+        }], blocks: None };
         let mut ret = Tile::fresh("Torso Return", 0);
         ret.coord = HexCoord::new(-1, 3);
         ret.target_slot = Some(BodySlot::Torso as u8);
-        let pack = Part { slot: BodySlot::Backpack, rarity: 2, name: "pack".into(), hexes: disc(3), fixed_sinks: vec![HexCoord::new(-1, 3)], tiles: vec![ret] };
+        let pack = Part { slot: BodySlot::Backpack, rarity: 2, name: "pack".into(), hexes: disc(3), fixed_sinks: vec![HexCoord::new(-1, 3)], tiles: vec![ret], blocks: None };
         let b = Build { name: "b".into(), parts: vec![torso, pack] };
         assert_eq!(goal_for(&b.parts[1]), Goal::Returns);
         assert_eq!(goal_for(&b.parts[0]), Goal::Weapons);

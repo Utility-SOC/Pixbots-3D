@@ -1769,7 +1769,7 @@ mod tests {
         let mut mount = Tile::fresh("Weapon Mount", 1);
         mount.coord = HexCoord::new(0, -3);
         let hexes: Vec<HexCoord> = (-3..=3).flat_map(|q| (-3..=3).map(move |r| HexCoord::new(q, r))).filter(|h| (h.q + h.r).abs() <= 3).collect();
-        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount] };
+        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount], blocks: None };
         let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
         let mut haul = Haul::default();
         for _ in 0..30 {
@@ -1811,7 +1811,7 @@ mod tests {
         r.coord = HexCoord::new(2, 0);
         tiles.push(r);
         let hexes: Vec<HexCoord> = (-3..=3).flat_map(|q| (-3..=3).map(move |r| HexCoord::new(q, r))).filter(|h| (h.q + h.r).abs() <= 3).collect();
-        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles };
+        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None };
         let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
         let mut haul = Haul::default();
         for _ in 0..3 {
@@ -1838,7 +1838,7 @@ mod tests {
         let mut mount = Tile::fresh("Weapon Mount", 1);
         mount.coord = HexCoord::new(3, 0);
         let hexes: Vec<HexCoord> = (-3..=3).flat_map(|q| (-3..=3).map(move |r| HexCoord::new(q, r))).filter(|h| (h.q + h.r).abs() <= 3).collect();
-        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount] };
+        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount], blocks: None };
         let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
         let mut haul = Haul::default();
         haul.give(LootTile::new("Amplifier", 1));
@@ -1892,7 +1892,7 @@ mod tests {
         let mut mount = Tile::fresh("Weapon Mount", 1);
         mount.coord = HexCoord::new(3, 0);
         let hexes: Vec<HexCoord> = (-3..=3).flat_map(|q| (-3..=3).map(move |r| HexCoord::new(q, r))).filter(|h| (h.q + h.r).abs() <= 3).collect();
-        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount] };
+        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles: vec![core, mount], blocks: None };
         let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
         let mut haul = Haul::default();
         let roll = pixbots_build::build_roll(&s.editor.build, &pixbots_build::Chassis::standard());
@@ -1955,7 +1955,7 @@ mod accessory_tests {
         let mut cloak = Tile::fresh("Cloak Generator", 1);
         cloak.coord = HexCoord::new(1, 0);
         let hexes: Vec<HexCoord> = (0..4).map(|q| HexCoord::new(q, 0)).collect();
-        let b = Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core, cloak] }] };
+        let b = Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core, cloak], blocks: None }] };
         let f = pixbots_build::simulate_build(&b);
         let text = accessory_lines("Cloak Generator", &b, &f).expect("a cloak line");
         assert!(text.contains("B CLOAKS") && text.contains("SEEN FROM"), "{text}");
