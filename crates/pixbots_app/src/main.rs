@@ -1001,6 +1001,8 @@ struct App {
     drafted: bool,
     /// The DIY builder while it is open (builder.rs).
     builder: Option<builder::Builder>,
+    /// The highest DIY kit announced this session (0: none yet).
+    diy_announced: u8,
     /// The wave a tournament's displacement refusal was last said on (said once).
     displacement_told: u32,
     /// The player's own bot while they play a tournament on the spares (given back when it ends), and the copies of its tiles put in
@@ -1624,6 +1626,7 @@ impl App {
             lesson_base: None,
             drafted: false,
             builder: None,
+            diy_announced: 0,
             displacement_told: 0,
             spares_backup: None,
             spares_copies: Vec::new(),
@@ -3228,6 +3231,13 @@ impl App {
             let lance = |t: &str| t == "Lance Mount";
             if self.world.haul().tiles.iter().any(|(t, _)| lance(&t.tile_type)) || self.session.as_ref().is_some_and(|s| s.editor.build.parts.iter().any(|p| p.tiles.iter().any(|t| lance(&t.tile_type)))) {
                 topics.push("lance");
+            }
+            // a DIY kit arrives (waves 100, 200 and 250): say so once, with where to find it
+            if let Some(cap) = pixbots_build::diy::kit_for(snap.game.wave) {
+                if cap > self.diy_announced {
+                    self.diy_announced = cap;
+                    self.toasts.push((format!("{} UNLOCKED: BUILD IT YOURSELF IN THE GARAGE", pixbots_build::diy::kit_name(cap)), 1, 0.0));
+                }
             }
             let mut changed = false;
             for t in topics {
