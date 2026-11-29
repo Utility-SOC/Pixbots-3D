@@ -42,6 +42,15 @@ impl Settings {
     }
 }
 
+/// How a player's bot looks to the others: its body kit (`KitSet::to_text`) and its paint (primary, secondary, accent). Only drawn,
+/// never part of the world.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Look {
+    pub kit: String,
+    pub paint: Option<[[f32; 3]; 3]>,
+}
+
 /// A seat at the table.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Seat {
@@ -58,6 +67,8 @@ pub struct Entrant {
     pub slot: u8,
     pub name: String,
     pub build: String,
+    #[serde(default)]
+    pub look: Look,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -65,7 +76,7 @@ pub struct Entrant {
 pub enum Control {
     // client to server
     /// Join: the protocol version, the sim's fingerprint (`setup::fingerprint`, so only identical sims play together), a name and the bot.
-    Hello { version: u32, fingerprint: u64, name: String, build: String },
+    Hello { version: u32, fingerprint: u64, name: String, build: String, #[serde(default)] look: Look },
     Ready { ready: bool },
     /// The client's world hash after `tick` (sent every [`HASH_EVERY`] ticks).
     Hash { tick: u32, hash: u64 },

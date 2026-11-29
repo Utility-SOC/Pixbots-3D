@@ -381,6 +381,12 @@ impl KitSet {
         KitSet { slots: [k; 8], tier: 0 }
     }
 
+    /// The text `parse` reads back: `torso=aegis,larm=prime,...@tier` (bare slots left out).
+    pub fn to_text(&self) -> String {
+        let parts: Vec<String> = self.slots.iter().enumerate().filter_map(|(i, s)| s.map(|k| format!("{}={k}", SLOT_KEYS[i]))).collect();
+        format!("{}@{}", parts.join(","), self.tier)
+    }
+
     pub fn is_bare(&self) -> bool {
         self.slots.iter().all(|s| s.is_none())
     }
@@ -1118,6 +1124,14 @@ pub fn bounds_of(cells: &[[i32; 3]], ymin: i32) -> Option<Bounds> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_kit_set_reads_back_from_its_text() {
+        let k = KitSet::parse("torso=aegis,head=velocity,arms=prime@3");
+        assert_eq!(KitSet::parse(&k.to_text()), k);
+        assert_eq!(KitSet::parse(&KitSet::default().to_text()), KitSet::default());
+    }
+
     use super::*;
 
     #[test]

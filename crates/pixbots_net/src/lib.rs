@@ -23,7 +23,7 @@ pub mod setup;
 pub mod wire;
 
 /// Bumped whenever the protocol changes.
-pub const NET_VERSION: u32 = 1;
+pub const NET_VERSION: u32 = 2;
 /// The game server's TCP port, the lobby's, and the UDP port servers listen on for LAN discovery.
 pub const GAME_PORT: u16 = 47810;
 pub const LOBBY_PORT: u16 = 47800;
