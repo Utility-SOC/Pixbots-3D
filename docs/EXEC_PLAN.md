@@ -866,3 +866,13 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   config/builds/heartwood_testbed.json`): saddled, the garage with the tiles in the haul, then the bracket. Not checked in play: the
   return at the tournament's end.
 
+- **Every maker's rarer part is bigger (the user, 2026-11-29, per maker):** `partgen::generate` builds each rarity on the one below
+  (its hexes kept, never past a torso link) and adds a hex at a time until the part is bigger in cubes than the rarity below (the chest
+  fill follows the shape, so more hexes did not always mean more cubes: an Aegis torso went 50 to 41). Results cached; one shared
+  measure (`partgen::volume_of`, a limb on the stock torso: alone it took 120 ms). Checked over every slot, maker and six seeds (ignored
+  test `every_makers_rarer_part_is_bigger`). The displacement table re-measured.
+- **Next (the user, 2026-11-29): build it yourself from blocks, then LAN.** Decided: every block is a hex; built by part (mix with stock
+  and found parts); a built part's rarity comes from its size, capped by the DIY kit unlocked (Rare at wave 100, the expert kit;
+  Legendary at 200; Mythic at 250); Mythic stock parts still arrive before 250; a 3D builder, then the part's 2D grid in the garage; the
+  shop's kids get it at 100 too; a save at wave 105 for the user. After that, LAN with game servers, clients and a lobby server, where
+  server runners set league and displacement budgets.

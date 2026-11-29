@@ -247,7 +247,79 @@ fn chassis(base: &Part, n: usize, maker: usize, seed: u32) -> (Vec<HexCoord>, Ve
 }
 
 /// A part for `slot` made by `maker` (an index into `MAKER_NAMES`) at `rarity` from `seed`. `None` for a slot without a template.
+/// A part a rarity up from the same maker and seed always takes in the one below it, hex for hex, and adds to it (the user, 2026-11-29:
+/// "every single rarer part should be bigger than the rarity below it", per maker): each rarity's own layout, joined with the last's.
 pub fn generate(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<Part> {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    static MEMO: Mutex<Option<HashMap<(u8, u8, usize, u32), Option<Part>>>> = Mutex::new(None);
+    let key = (slot as u8, rarity.min(4), maker % MAKERS, seed);
+    if let Some(hit) = MEMO.lock().ok().and_then(|m| m.as_ref().and_then(|m| m.get(&key).cloned())) {
+        return hit;
+    }
+    let made = grown(slot, rarity.min(4), maker % MAKERS, seed);
+    if let Ok(mut m) = MEMO.lock() {
+        m.get_or_insert_with(HashMap::new).insert(key, made.clone());
+    }
+    made
+}
+
+/// One part's volume in cubes on the standard chassis (a limb hung on the stock torso): the measure the displacement budget and the
+/// growth rule share.
+pub fn volume_of(p: &Part) -> usize {
+    // a limb is measured on the stock torso: laid out alone, with nothing to hang from, it took over a hundred times as long
+    let mut parts = Vec::new();
+    if p.slot != BodySlot::Torso {
+        if let Some(t) = template(BodySlot::Torso) {
+            parts.push(t);
+        }
+    }
+    parts.push(p.clone());
+    crate::part_volumes(&crate::model::Build { name: "v".into(), parts }, &crate::Chassis::standard()).into_iter().find(|(s, _)| *s == p.slot).map_or(0, |(_, n)| n)
+}
+
+fn grown(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<Part> {
+    let mut p = generate_one(slot, rarity, maker, seed)?;
+    if rarity == 0 {
+        return Some(p);
+    }
+    let Some(below) = generate(slot, rarity - 1, maker, seed) else { return Some(p) };
+    // a torso's links stay on the far end of their lines (the limbs hang there): nothing is kept or added beyond one
+    let beyond: Vec<HexCoord> = if slot == BodySlot::Torso {
+        p.tiles
+            .iter()
+            .filter(|t| crate::flow::is_link(&t.tile_type))
+            .flat_map(|t| {
+                let (d, k0) = (dir_of(t.coord), t.coord.q.abs().max(t.coord.r.abs()).max((t.coord.q + t.coord.r).abs()));
+                (1..=12).map(move |k| ray_hex(d, k0 + k))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    for h in &below.hexes {
+        if !p.hexes.contains(h) && !beyond.contains(h) {
+            p.hexes.push(*h);
+        }
+    }
+    // the cubes do not always follow the hexes (the chest fill follows the shape), so add a hex at a time, at the top first, until it is
+    // bigger than the rarity below
+    let need = volume_of(&below);
+    for _ in 0..40 {
+        if volume_of(&p) > need {
+            break;
+        }
+        let mut free: Vec<HexCoord> = p.hexes.iter().flat_map(|h| (0..6).map(move |d| h.neighbor(d))).filter(|n| !p.hexes.contains(n) && !beyond.contains(n)).collect();
+        free.sort_by_key(|h| (h.r, h.q.abs(), h.q));
+        free.dedup();
+        let Some(h) = free.first().copied() else { break };
+        p.hexes.push(h);
+    }
+    Some(p)
+}
+
+/// One rarity's part on its own (its field may not hold the rarity below's: `generate` joins them).
+fn generate_one(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<Part> {
     let base = template(slot)?;
     let maker = maker % MAKERS;
     let rarity = rarity.min(4);
@@ -519,7 +591,8 @@ mod tests {
             let size = |slot, r| generate(slot, r, maker, 9).unwrap().hexes.len();
             assert!(size(BodySlot::Backpack, 4) >= size(BodySlot::Backpack, 3) + MYTHIC_BACKPACK_BONUS, "maker {maker}: {} vs {}", size(BodySlot::Backpack, 4), size(BodySlot::Backpack, 3));
             assert!(size(BodySlot::Backpack, 4) > 2 * template(BodySlot::Backpack).unwrap().hexes.len() - 4);
-            assert!(size(BodySlot::LeftArm, 4) <= size(BodySlot::LeftArm, 3) + HEXES_PER_RARITY, "arms grow as before");
+            // (arms grow by at least two hexes a step, and more where that is what it takes to be bigger: 2026-11-29)
+            assert!(size(BodySlot::LeftArm, 4) >= size(BodySlot::LeftArm, 3) + HEXES_PER_RARITY, "arms grow");
         }
     }
 

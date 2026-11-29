@@ -15,7 +15,8 @@ fn slot_index(s: BodySlot) -> usize {
 
 /// A bot's displacement: the cubes of its parts (drones do not count), laid out on the standard chassis.
 pub fn of(build: &Build) -> u32 {
-    crate::part_volumes(build, &crate::Chassis::standard()).iter().filter(|(s, _)| *s != BodySlot::Drone).map(|(_, n)| *n as u32).sum()
+    // each part measured the way the size table is (`partgen::volume_of`: a limb on the stock torso), so the budget compares like with like
+    build.parts.iter().filter(|p| p.slot != BodySlot::Drone).map(|p| crate::partgen::volume_of(p) as u32).sum()
 }
 
 /// (smallest, largest) volume of each slot (torso, arms, legs, head, backpack) at each rarity: the generator's parts over every maker and
@@ -26,9 +27,8 @@ const TABLE: [[(u32, u32); 5]; 7] = TABLE_DATA;
 
 /// Measure the table (slow: over a thousand part layouts).
 pub fn measure_table(seeds: u32) -> [[(u32, u32); 5]; 7] {
-    let chassis = crate::Chassis::standard();
     let mut t = [[(u32::MAX, 0u32); 5]; 7];
-    let vol = |p: crate::model::Part| crate::part_volumes(&Build { name: "ref".into(), parts: vec![p] }, &chassis).first().map_or(0, |(_, n)| *n as u32);
+    let vol = |p: crate::model::Part| crate::partgen::volume_of(&p) as u32;
     for (si, s) in SLOTS.iter().enumerate() {
         for r in 0u8..=4 {
             for maker in 0..crate::partgen::MAKER_NAMES.len() {
@@ -44,7 +44,7 @@ pub fn measure_table(seeds: u32) -> [[(u32, u32); 5]; 7] {
     }
     // the stock parts (the starter's) are Common parts too
     if let Ok(starter) = crate::load::parse_build(include_str!("../../../config/builds/starter.json")) {
-        for (slot, n) in crate::part_volumes(&starter, &chassis) {
+        for (slot, n) in starter.parts.iter().map(|p| (p.slot, crate::partgen::volume_of(p))) {
             if let Some(si) = SLOTS.iter().position(|x| *x == slot) {
                 let e = &mut t[si][0];
                 e.0 = e.0.min(n as u32);
@@ -88,11 +88,10 @@ pub fn fits(build: &Build, league_rarity: u8) -> bool {
 /// Could the player make the bot fit from what they own? Each slot at the smaller of its fitted part and the smallest found part of that
 /// slot (a found part's exact shape is not known until fitted: its rarity's smallest is taken). `owned` is (slot, rarity) of found parts.
 pub fn can_fit(build: &Build, owned: &[(BodySlot, u8)], league_rarity: u8) -> bool {
-    let vols = crate::part_volumes(build, &crate::Chassis::standard());
     let least: u32 = SLOTS
         .iter()
         .map(|s| {
-            let fitted = vols.iter().find(|(x, _)| x == s).map(|(_, n)| *n as u32);
+            let fitted = build.part(*s).map(|p| crate::partgen::volume_of(p) as u32);
             let found = owned.iter().filter(|(o, _)| o == s).map(|(_, r)| smallest(*s, *r)).min();
             match (fitted, found) {
                 (Some(a), Some(b)) => a.min(b),
@@ -159,4 +158,29 @@ mod tests {
     }
 }
 
-const TABLE_DATA: [[(u32, u32); 5]; 7] = [[(36, 83), (41, 83), (40, 94), (41, 104), (43, 114)], [(10, 12), (12, 20), (14, 26), (16, 35), (18, 35)], [(10, 20), (12, 20), (14, 22), (16, 30), (18, 33)], [(12, 40), (14, 52), (16, 72), (18, 86), (20, 98)], [(12, 40), (14, 52), (16, 72), (18, 86), (20, 98)], [(3, 4), (5, 6), (7, 13), (9, 20), (11, 26)], [(9, 9), (11, 11), (13, 13), (15, 15), (25, 25)]];
+const TABLE_DATA: [[(u32, u32); 5]; 7] = [[(36, 83), (41, 83), (43, 94), (44, 104), (46, 114)], [(10, 12), (12, 20), (15, 28), (16, 35), (20, 48)], [(10, 20), (12, 20), (14, 30), (16, 35), (19, 44)], [(14, 43), (16, 55), (18, 74), (20, 88), (22, 102)], [(14, 42), (16, 54), (18, 76), (20, 90), (22, 102)], [(3, 4), (5, 6), (7, 13), (9, 20), (11, 26)], [(9, 9), (11, 11), (13, 13), (15, 15), (25, 25)]];
+
+#[cfg(test)]
+mod per_maker {
+    use super::*;
+    /// The user (2026-11-29): a maker's rarer part is always bigger than that maker's part a rarity below (per maker, not across makers).
+    /// Slow (every slot, maker and seed laid out): run by hand in release after changing the generator.
+    #[test]
+    #[ignore]
+    fn every_makers_rarer_part_is_bigger() {
+        let vol = |p: crate::model::Part| crate::partgen::volume_of(&p);
+        let mut bad = 0;
+        for s in SLOTS {
+            for maker in 0..crate::partgen::MAKER_NAMES.len() {
+                for seed in 0..6u32 {
+                    let v: Vec<usize> = (0u8..=4).map(|r| crate::partgen::generate(s, r, maker, seed).map_or(0, vol)).collect();
+                    if v.windows(2).any(|w| w[1] <= w[0]) {
+                        bad += 1;
+                        println!("NOT GROWING {:?} maker {maker} seed {seed}: {:?}", s, v);
+                    }
+                }
+            }
+        }
+        assert_eq!(bad, 0, "parts that did not grow");
+    }
+}
