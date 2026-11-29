@@ -158,6 +158,8 @@
     "There are a few spare tiles in your haul. Click to place one, right click to lift one. Lift and place a few."
    ],
    "args": [
+    "--build",
+    "config/builds/starter.json",
     "--garage",
     "--garage-script",
     "grant Amplifier 0 3; grant Reflector 0 2"
@@ -177,6 +179,8 @@
     "Press F for the energy view, then try AUTO-FILL on a part and watch what it does."
    ],
    "args": [
+    "--build",
+    "config/builds/starter.json",
     "--garage",
     "--garage-script",
     "grant Amplifier 0 3; grant Reflector 0 2"
@@ -323,6 +327,8 @@
     "In the garage, T on an infuser changes its element. Change one."
    ],
    "args": [
+    "--build",
+    "config/builds/starter.json",
     "--garage"
    ],
    "goal": {
@@ -379,6 +385,8 @@
     "Put it on your bot in the garage ({ToggleGarage}), then pop it with {Smoke}."
    ],
    "args": [
+    "--build",
+    "config/builds/starter.json",
     "--garage",
     "--garage-script",
     "grant Smoke_Grenade 1"
@@ -399,6 +407,8 @@
     "It's in your haul. Put it on in the garage ({ToggleGarage}), feed it, and fire. It goes through everything, and the line keeps burning."
    ],
    "args": [
+    "--build",
+    "config/builds/starter.json",
     "--garage",
     "--garage-script",
     "grant Lance_Mount 3"
@@ -414,12 +424,10 @@
    "title": "THE HAUL",
    "teacher": "Silas",
    "say": [
-    "Stuff falls off what you break. Walk over it, it's yours.",
-    "Pick something up."
+    "Stuff falls off what you break. Walk over it and it's yours.",
+    "Somebody left a few tiles lying out ahead of you. Go and get one."
    ],
-   "args": [
-    "--loot-demo"
-   ],
+   "args": [],
    "goal": {
     "kind": "pickup"
    },

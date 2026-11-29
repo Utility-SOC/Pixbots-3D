@@ -3156,6 +3156,19 @@ impl App {
         }
         let fire = self.world.fire_state(0);
         let edits = self.session.as_ref().map_or(0, |s| s.editor.edits());
+        // a quiet lesson (it asked for no enemies): stand them down and keep the wave open, so nothing interrupts it; the haul lesson
+        // lays three tiles on the table ahead to walk over
+        if snap.game.phase == pixbots_sim::Phase::Fighting && !self.args.enemies_set && snap.game.enemies_left > 0 {
+            self.world.quiet_lesson();
+        }
+        if self.lesson_base.is_none() && self.lesson.as_ref().is_some_and(|l| l.lesson.goal.kind == "pickup") {
+            let (s, c) = me.torso_yaw.sin_cos();
+            for (k, (kind, rarity)) in [("Amplifier", 1u8), ("Reflector", 2), ("Splitter", 1)].into_iter().enumerate() {
+                let d = 25.0 + 15.0 * k as f32;
+                self.world.place_pickup([me.pos[0] + s * d, 0.0, me.pos[2] - c * d], pixbots_sim::LootDrop::Tile(pixbots_sim::LootTile::new(kind, rarity)));
+            }
+        }
+        let snap = self.last_snap.as_ref().unwrap();
         let base = self.lesson_base.get_or_insert_with(|| LessonBase { kills: snap.game.kills, fire, edits, last: me.pos, build: self.session.as_ref().map(|s| s.editor.build.clone()) });
         if base.build.is_none() {
             base.build = self.session.as_ref().map(|s| s.editor.build.clone()); // the garage opened after the lesson began

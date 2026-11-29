@@ -851,3 +851,10 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   **Regenerate story scenes** (runs `tools/story_scenes.py` and `tools/rep_scenes.py`; scenes edited in the modtools are kept). New
   cinematics were already made in the Events tab and edited in the Scenes tab; they render live in the game, so edited figures show
   in every scene with no regenerating.
+- **Training lessons checked (2026-11-29):** 22 of 23 pass by script (`tools/check_lessons.sh`); weak spots needs a person. Real bugs
+  found and fixed: the garage, energy, elements, smoke and Lance lessons now use the starter bot (the default Testbed has a full torso
+  and no infusers, so the elements lesson could not be done); lessons that do not ask for enemies are quiet (`World::quiet_lesson`: the
+  enemy bots stand down and the wave never ends, so killing one no longer opens the garage mid-lesson or sends the vehicles home); the
+  haul lesson lays three tiles ahead (`World::place_pickup`; its loot demo needed three enemies and opened a debug panel). The laptop
+  throttles itself when hot (kidle_inject): checks then time out; rerun them when it is quiet.
+
