@@ -1,8 +1,8 @@
 //! LAN play (the user, 2026-11-29: "LAN/Multiplayer with server/client/lobby server"; "server runners will be able to set
 //! league/displacement budgets").
 //!
-//! The sim is deterministic, so a game is played in **lockstep with the server keeping time**: every client sends its own commands; the
-//! server, 60 times a second, sends everyone the commands of every player for the next tick; each client and the server run the very same
+//! The sim is deterministic, so a game is played in **lockstep with the server keeping time**: every client sends one command for each
+//! tick it runs; the server, 60 times a second, takes one waiting command a player and sends everyone the commands of every player; each client and the server run the very same
 //! world on them. Only commands cross the wire (a few bytes a player a tick). The server's own world is the authority: clients report a
 //! state hash now and then, and a mismatch is reported as a desync. The server also decides the winner (the last bot standing).
 //!

@@ -29,7 +29,39 @@ struct Conn {
     build: String,
     displacement: u32,
     ready: bool,
+    /// Commands waiting, one used per tick (a client sends one per tick it runs, so the rates match); the last one used is repeated,
+    /// without its turn, when none is waiting.
+    queue: VecDeque<PlayerCommand>,
     last_cmd: PlayerCommand,
+}
+
+/// The most commands kept waiting for a player; beyond it the oldest is merged into the next (its turn kept, so no aim is lost).
+const QUEUE_MAX: usize = 6;
+
+impl Conn {
+    fn push(&mut self, c: PlayerCommand) {
+        self.queue.push_back(c);
+        while self.queue.len() > QUEUE_MAX {
+            if let Some(old) = self.queue.pop_front() {
+                if let Some(next) = self.queue.front_mut() {
+                    next.torso_turn = next.torso_turn.saturating_add(old.torso_turn);
+                    next.torso_pitch = next.torso_pitch.saturating_add(old.torso_pitch);
+                    next.buttons |= old.buttons & (pixbots_sim::command::BTN_JUMPJET | pixbots_sim::command::BTN_FIRE_1);
+                }
+            }
+        }
+    }
+
+    /// The command for the next tick.
+    fn take(&mut self) -> PlayerCommand {
+        match self.queue.pop_front() {
+            Some(c) => {
+                self.last_cmd = c;
+                c
+            }
+            None => PlayerCommand { torso_turn: 0, torso_pitch: 0, ..self.last_cmd },
+        }
+    }
 }
 
 enum Phase {
@@ -196,7 +228,7 @@ impl Server {
                     }
                 }
             });
-            self.conns.insert(id, Conn { stream, from, seat: None, name: String::new(), build: String::new(), displacement: 0, ready: false, last_cmd: PlayerCommand::default() });
+            self.conns.insert(id, Conn { stream, from, seat: None, name: String::new(), build: String::new(), displacement: 0, ready: false, queue: VecDeque::new(), last_cmd: PlayerCommand::default() });
         }
     }
 
@@ -267,7 +299,7 @@ impl Server {
             Frame::Control(Control::Hash { tick, hash }) => self.check_hash(id, tick, hash),
             Frame::Cmd { cmd, .. } => {
                 if let Some(c) = self.conns.get_mut(&id) {
-                    c.last_cmd = cmd;
+                    c.push(cmd);
                 }
             }
             _ => {} // a client sends nothing else; ignore what it should not send
@@ -287,6 +319,7 @@ impl Server {
             return reject(self, format!("this server speaks version {} of the protocol, you {version}: update the game", crate::NET_VERSION));
         }
         if fingerprint != crate::client::fingerprint() {
+            (self.log)(&format!("[server] fingerprints: theirs {fingerprint:016x}, ours {:016x}", crate::client::fingerprint()));
             return reject(self, "this server runs a different version of the game: both sides need the same one".into());
         }
         if matches!(self.phase, Phase::Playing(_)) {
@@ -360,6 +393,7 @@ impl Server {
         for (i, (_, id)) in seated.iter().enumerate() {
             if let Some(c) = self.conns.get_mut(id) {
                 c.last_cmd = PlayerCommand::default();
+                c.queue.clear();
             }
             self.send(*id, &Frame::Control(Control::Start { seed, entrants: entrants.clone(), you: i as u8 }));
         }
@@ -378,18 +412,14 @@ impl Server {
         let mut frames = Vec::new();
         let mut over: Option<Option<usize>> = None;
         while m.tick < due && over.is_none() {
-            let cmds: Vec<PlayerCommand> = m
-                .conns
-                .iter()
-                .enumerate()
-                .map(|(i, id)| {
-                    let mut c = id.and_then(|id| self.conns.get(&id)).map_or(PlayerCommand::default(), |c| c.last_cmd);
-                    c.player = i as u8;
-                    c.seq = m.tick + 1;
-                    c.buttons &= !BLOCKED;
-                    c
-                })
-                .collect();
+            let mut cmds: Vec<PlayerCommand> = Vec::with_capacity(m.conns.len());
+            for (i, id) in m.conns.iter().enumerate() {
+                let mut c = id.and_then(|id| self.conns.get_mut(&id)).map_or(PlayerCommand::default(), |c| c.take());
+                c.player = i as u8;
+                c.seq = m.tick + 1;
+                c.buttons &= !BLOCKED;
+                cmds.push(c);
+            }
             m.world.tick(&cmds);
             frames.push(Frame::Tick { tick: m.tick, cmds });
             if (m.tick + 1) % HASH_EVERY == 0 {
@@ -437,4 +467,35 @@ pub fn decide(w: &pixbots_sim::World, tick: u32, time_limit: u32) -> Option<Opti
         return Some(alive.iter().copied().max_by(|a, b| m[*a].integrity.total_cmp(&m[*b].integrity)));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_player_s_commands_are_used_one_a_tick_and_no_turn_is_lost() {
+        let (a, _b) = {
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            let a = TcpStream::connect(l.local_addr().unwrap()).unwrap();
+            (a, l.accept().unwrap())
+        };
+        let from = a.local_addr().unwrap();
+        let mut c = Conn { stream: a, from, seat: Some(0), name: String::new(), build: String::new(), displacement: 0, ready: true, queue: VecDeque::new(), last_cmd: PlayerCommand::default() };
+        for k in 0..10 {
+            c.push(PlayerCommand { torso_turn: 10, throttle: k, ..Default::default() });
+        }
+        assert_eq!(c.queue.len(), QUEUE_MAX);
+        let mut turned = 0;
+        let mut last = PlayerCommand::default();
+        for _ in 0..QUEUE_MAX {
+            last = c.take();
+            turned += last.torso_turn as i32;
+        }
+        assert_eq!(turned, 100, "every turn arrives");
+        assert_eq!(last.throttle, 9);
+        // none waiting: the last is held, without turning again
+        let held = c.take();
+        assert_eq!((held.throttle, held.torso_turn), (9, 0));
+    }
 }
