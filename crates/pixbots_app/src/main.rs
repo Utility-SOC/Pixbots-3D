@@ -998,6 +998,10 @@ struct App {
     lesson: Option<training::Run>,
     lesson_base: Option<LessonBase>,
     drafted: bool,
+    /// The wave a tournament's displacement refusal was last said on (said once).
+    displacement_told: u32,
+    /// The player's own bot while they play a tournament on the spares (given back when it ends).
+    spares_backup: Option<pixbots_build::Build>,
     /// Seconds fire has been held with no shot of ours going out (the guns-silent log).
     silent_for: f32,
     silent_told: bool,
@@ -1614,6 +1618,8 @@ impl App {
             lesson: args_lesson.as_deref().and_then(|id| training::Run::new(&training::Course::load(), id)),
             lesson_base: None,
             drafted: false,
+            displacement_told: 0,
+            spares_backup: None,
             silent_for: 0.0,
             silent_told: false,
             debug_open: false,
@@ -1905,6 +1911,43 @@ impl App {
         if self.tournament.is_none() {
             // only in a real run (not a screenshot, a timed run or a bench), after a wave cleared, once for each 25th wave
             if self.wave_curve && wave > 0 && wave % 25 == 0 && phase == pixbots_sim::Phase::Cleared && self.tournament_wave_done != wave && self.cutscene.is_none() {
+                // the league's displacement budget (the user, 2026-11-29): a bot over it waits in the garage until a part is swapped down; a
+                // player who cannot make it fit from what they own (or presses Enter) is saddled with the spares for this tournament
+                if let (Some(info), Some(b)) = (pixbots_tournament::tournament_after_wave(wave), self.build.clone()) {
+                    let (have, cap) = (pixbots_build::displacement::of(&b), pixbots_build::displacement::budget(info.rarity));
+                    if have > cap {
+                        let slot_of = |s: u8| match s {
+                            0 => Some(pixbots_build::BodySlot::Torso),
+                            1 => Some(pixbots_build::BodySlot::LeftArm),
+                            2 => Some(pixbots_build::BodySlot::RightArm),
+                            3 => Some(pixbots_build::BodySlot::LeftLeg),
+                            4 => Some(pixbots_build::BodySlot::RightLeg),
+                            5 => Some(pixbots_build::BodySlot::Head),
+                            7 => Some(pixbots_build::BodySlot::Backpack),
+                            _ => None,
+                        };
+                        let owned: Vec<(pixbots_build::BodySlot, u8)> = self.world.haul().parts.iter().filter_map(|p| slot_of(p.slot).map(|s| (s, p.rarity))).collect();
+                        let can = pixbots_build::displacement::can_fit(&b, &owned, info.rarity);
+                        let enter = self.displacement_told == wave && (self.held.held(Action::Confirm) || self.confirm_pulse.get() > 0);
+                        if !can || enter {
+                            self.saddle_with_spares(info.rarity, wave);
+                        } else {
+                            self.world.set_wave_hold(true);
+                            if !self.garage {
+                                self.garage = true;
+                                self.world.note_garage_visit();
+                            }
+                            if self.displacement_told != wave {
+                                self.displacement_told = wave;
+                                let league = pixbots_tournament::schedule::league_name(&info);
+                                self.toasts.push((format!("TOURNAMENT ENTRY: YOUR BOT'S DISPLACEMENT IS {have}, THE {} ALLOWS {cap}", league.to_uppercase()), 1, 0.0));
+                                self.toasts.push(("SWAP A PART DOWN IN THE GARAGE (PARTS): EVERY PART AT THE LEAGUE'S RARITY, ONE A STEP UP. ENTER PLAYS IT ON THE SPARES".to_string(), 1, 0.0));
+                                println!("[tournament] wave {wave}: displacement {have} over the {league}'s {cap}: waiting in the garage");
+                            }
+                            return;
+                        }
+                    }
+                }
                 self.tournament_wave_done = wave;
                 if let Some(run) = tournament::Run::start(wave, self.run_seed ^ wave as u64, &self.last_result, 0.5) {
                     println!("[tournament] {} after wave {wave}: {} entrants, sponsored by {}", pixbots_tournament::schedule::league_name(&run.info), run.t.entries.len(), run.info.sponsor);
@@ -1988,6 +2031,14 @@ impl App {
                     let _ = std::fs::write(dir.join("tournament_last.txt"), self.last_result.join("\n"));
                 }
                 self.tournament = None;
+                if let Some(own) = self.spares_backup.take() {
+                    // the spares go back on the shelf: the player's own bot again
+                    if let Some(s) = self.session.as_mut() {
+                        s.editor = pixbots_build::editor::Editor::new(own);
+                    }
+                    self.refresh_player_build();
+                    self.toasts.push(("THE SPARES GO BACK ON THE SHELF: YOUR OWN BOT AGAIN".to_string(), 2, 0.0));
+                }
                 self.world.set_table_override(None); // back to the run's own table
                 self.plan_armed = false;
                 self.world.set_wave_hold(false); // the breather runs and the next wave (the one after the 25th) follows
@@ -3255,6 +3306,23 @@ impl App {
             println!("[guns] fire held 2 s and nothing went out. sim: {sim}. app: {app}");
             self.toasts.push(("YOUR GUNS ARE NOT FIRING: THE REASON IS IN THE LOG (~/pixbots3d.log)".to_string(), 1, 0.0));
         }
+    }
+
+    /// "Saddled with the spares" (the user, 2026-11-29): for this tournament the player's bot is a random set of components from different
+    /// makers that fits the league; their own bot is kept aside and comes back when the tournament ends.
+    fn saddle_with_spares(&mut self, league_rarity: u8, wave: u32) {
+        let spares = pixbots_build::displacement::spares(league_rarity, (self.run_seed as u32) ^ wave);
+        if self.spares_backup.is_none() {
+            self.spares_backup = self.build.clone();
+        }
+        if let Some(s) = self.session.as_mut() {
+            s.editor = pixbots_build::editor::Editor::new(spares);
+        }
+        self.refresh_player_build();
+        self.garage = false;
+        self.world.set_wave_hold(false);
+        self.toasts.push(("SADDLED WITH THE SPARES: A BOT OF ODD PARTS FROM EVERY MAKER, FOR THIS TOURNAMENT".to_string(), 3, 0.0));
+        println!("[tournament] wave {wave}: saddled with the spares (displacement {})", pixbots_build::displacement::of(self.build.as_ref().unwrap_or(&pixbots_build::Build { name: String::new(), parts: Vec::new() })));
     }
 
     /// Whether the draft's cards are up: an offer waiting, on the table between waves, nothing else open.
