@@ -404,15 +404,29 @@ mod tests {
     }
 
     #[test]
+    fn lan_game_looks_then_joins_hosts_or_looks_again() {
+        let mut g = NewGame::new(None);
+        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::LanLook);
+        assert_eq!(g.stage, Stage::Lan);
+        g.servers = vec![("10.0.0.2:47810".into(), "BACK ROOM".into(), String::new())];
+        assert_eq!(g.view().unwrap().rows.len(), 3);
+        assert_eq!(press(&mut g, &[Enter]), Outcome::LanJoin(0));
+        assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::LanHost);
+        assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::LanLook);
+        press(&mut g, &[Escape]);
+        assert_eq!((g.stage, g.title_rows()[g.sel]), (Stage::Title, "LAN GAME"));
+    }
+
+    #[test]
     fn quit_wraps_and_quick_start_only_appears_after_a_first_pick() {
         let mut g = NewGame::new(None);
         assert_eq!(press(&mut g, &[ArrowUp, Enter]), Outcome::Quit, "up from the top wraps to quit");
         let mut g = NewGame::new(Some((4, 1)));
-        assert_eq!(g.title_rows(), vec!["QUICK START", "NEW GAME", "DAILY RUN", "TRAINING", "SETTINGS", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["QUICK START", "NEW GAME", "DAILY RUN", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[Enter]), Outcome::QuickStart);
         let mut g = NewGame::new(Some((4, 1)));
         g.saved = Some(12);
-        assert_eq!(g.title_rows(), vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "TRAINING", "SETTINGS", "QUIT GAME"], "a saved run puts LOAD first");
+        assert_eq!(g.title_rows(), vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"], "a saved run puts LOAD first");
         assert_eq!(press(&mut g, &[Enter]), Outcome::Load);
         assert_eq!(press(&mut g, &[ArrowUp, ArrowUp, Enter]), Outcome::Settings);
         // a new game remembers the last pick and starts the cursor there
