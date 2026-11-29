@@ -111,6 +111,8 @@ pub enum Outcome {
     LanJoin(usize),
     /// Host a LAN game here and join it.
     LanHost,
+    /// The address typed in `typed`: join it (or, on the lobby's port, list the lobby's games).
+    LanTyped,
     Quit,
 }
 
@@ -134,11 +136,14 @@ pub struct NewGame {
     pub lessons: Vec<(String, String, String)>,
     /// The LAN games found: (address, row text, its right-hand note).
     pub servers: Vec<(String, String, String)>,
+    /// An address being typed on the LAN list (Some while typing), and the last one typed.
+    pub typing: bool,
+    pub typed: String,
 }
 
 impl NewGame {
     pub fn new(last: Option<(usize, usize)>) -> NewGame {
-        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None, saved: None, save_count: 0, difficulty: 1, lessons: Vec::new(), servers: Vec::new() }
+        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None, saved: None, save_count: 0, difficulty: 1, lessons: Vec::new(), servers: Vec::new(), typing: false, typed: String::new() }
     }
 
     /// Start at a later screen (screenshots: `--new-game-at maker` or `build`).
@@ -185,7 +190,7 @@ impl NewGame {
             Stage::Difficulty => Difficulty::ALL.len(),
             Stage::Build => BUILDS.len(),
             Stage::Training => self.lessons.len(),
-            Stage::Lan => self.servers.len() + 2,
+            Stage::Lan => self.servers.len() + 3,
         }
     }
 
@@ -253,8 +258,14 @@ impl NewGame {
                 }
                 let n = self.servers.len();
                 v.rows.push(("HOST A GAME HERE".into(), "OTHERS JOIN YOU".into(), self.sel == n));
-                v.rows.push(("LOOK AGAIN".into(), String::new(), self.sel == n + 1));
-                v.note = if self.sel < n {
+                let typed = if self.typing { format!("{}_", self.typed) } else { self.typed.clone() };
+                v.rows.push(("TYPE AN ADDRESS".into(), typed, self.sel == n + 1));
+                v.rows.push(("LOOK AGAIN".into(), String::new(), self.sel == n + 2));
+                v.note = if self.typing {
+                    "LETTERS, DIGITS, DOT AND DASH; SEMICOLON FOR A COLON (HOST:PORT). ENTER GO, ESC STOP. ON THE LOBBY'S PORT (47800) IT LISTS THAT LOBBY'S GAMES".into()
+                } else if self.sel == n + 1 {
+                    "A GAME THE NETWORK SEARCH DOES NOT FIND (ANOTHER SUBNET, A VPN), OR A LOBBY SERVER (HOST:47800)".into()
+                } else if self.sel < n {
                     format!("JOIN WITH YOUR NEWEST SAVED BOT ({})", self.servers[self.sel].0)
                 } else if self.sel == n {
                     "A FREE-FOR-ALL: LAST BOT STANDING. ANY BOT, ANY RARITY (A SERVER STARTED WITH PIXBOTS --SERVER CAN SET A LEAGUE AND A BUDGET)".into()
@@ -279,6 +290,38 @@ impl NewGame {
 
     pub fn key(&mut self, code: KeyCode) -> Outcome {
         use KeyCode::*;
+        if self.stage == Stage::Lan && self.typing {
+            // typing an address: the keys are its characters
+            let ch = match code {
+                Enter | NumpadEnter => {
+                    self.typing = false;
+                    return if self.typed.is_empty() { Outcome::Nothing } else { Outcome::LanTyped };
+                }
+                Escape => {
+                    self.typing = false;
+                    return Outcome::Nothing;
+                }
+                Backspace => {
+                    self.typed.pop();
+                    return Outcome::Nothing;
+                }
+                Period | NumpadDecimal => '.',
+                Minus | NumpadSubtract => '-',
+                Semicolon => ':',
+                c => {
+                    let name = format!("{c:?}");
+                    match (name.strip_prefix("Digit").or(name.strip_prefix("Numpad")), name.strip_prefix("Key")) {
+                        (Some(d), _) if d.len() == 1 => d.chars().next().unwrap_or(' '),
+                        (_, Some(k)) if k.len() == 1 => k.to_ascii_lowercase().chars().next().unwrap_or(' '),
+                        _ => return Outcome::Nothing,
+                    }
+                }
+            };
+            if self.typed.len() < 64 {
+                self.typed.push(ch);
+            }
+            return Outcome::Nothing;
+        }
         let n = self.rows();
         if n == 0 {
             return Outcome::Nothing;
@@ -338,6 +381,9 @@ impl NewGame {
                         Outcome::LanJoin(self.sel)
                     } else if self.sel == n {
                         Outcome::LanHost
+                    } else if self.sel == n + 1 {
+                        self.typing = true;
+                        Outcome::Nothing
                     } else {
                         Outcome::LanLook
                     };
@@ -409,9 +455,14 @@ mod tests {
         assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::LanLook);
         assert_eq!(g.stage, Stage::Lan);
         g.servers = vec![("10.0.0.2:47810".into(), "BACK ROOM".into(), String::new())];
-        assert_eq!(g.view().unwrap().rows.len(), 3);
+        assert_eq!(g.view().unwrap().rows.len(), 4);
         assert_eq!(press(&mut g, &[Enter]), Outcome::LanJoin(0));
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::LanHost);
+        // typing an address: letters, digits, dots, a colon from the semicolon; backspace mends, enter goes
+        assert_eq!(press(&mut g, &[ArrowDown, Enter, Digit1, Digit0, Period, Digit0, Period, Digit0, Period, Digit9, Semicolon, Digit4, Digit7, Digit8, Digit0, Digit1, Backspace, Digit0]), Outcome::Nothing);
+        assert_eq!(g.typed, "10.0.0.9:47800");
+        assert_eq!(press(&mut g, &[Enter]), Outcome::LanTyped);
+        assert!(!g.typing);
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::LanLook);
         press(&mut g, &[Escape]);
         assert_eq!((g.stage, g.title_rows()[g.sel]), (Stage::Title, "LAN GAME"));
