@@ -1,4 +1,6 @@
 {
+  "_comment": "evan: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)): once edited, the game draws evan from this file. While it is unedited (its parts still match the _from_code stamp), a newer drawing in the game's code wins. Delete it to go back to the code's drawing.",
+  "_from_code": "91f402537a2a8c21",
   "name": "evan",
   "parts": [
     {

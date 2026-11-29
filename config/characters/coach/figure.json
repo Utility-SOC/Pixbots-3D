@@ -1,5 +1,6 @@
 {
-  "_comment": "coach: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)); while this file exists the game draws coach from it. Delete it to go back to the code's drawing.",
+  "_comment": "coach: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)): once edited, the game draws coach from this file. While it is unedited (its parts still match the _from_code stamp), a newer drawing in the game's code wins. Delete it to go back to the code's drawing.",
+  "_from_code": "c338ca032072475b",
   "name": "coach",
   "parts": [
     {

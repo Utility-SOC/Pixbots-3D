@@ -1,5 +1,6 @@
 {
-  "_comment": "hrothgar: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)); while this file exists the game draws hrothgar from it. Delete it to go back to the code's drawing.",
+  "_comment": "hrothgar: exported from the game's built-in drawing (pixbots --export-cast). Edit it in the modtools (Characters (figures)): once edited, the game draws hrothgar from this file. While it is unedited (its parts still match the _from_code stamp), a newer drawing in the game's code wins. Delete it to go back to the code's drawing.",
+  "_from_code": "4aa1c00e6ccde9a7",
   "name": "hrothgar",
   "parts": [
     {
