@@ -28,12 +28,29 @@ pub struct AiParams {
     /// Focus fire (metres, 0 off): when the target is this close to one of this bot's teammates, it stops pausing between bursts and pushes in
     /// to two thirds of its range: the player who closes on one bot is met by all of them.
     pub focus: f32,
+    /// Change strafing side at irregular moments instead of on a steady beat (the game; the user, 2026-11-29: the early bots were
+    /// "predictable AND very successfully evasive"). False keeps the old beat exactly (the benches).
+    pub irregular: bool,
 }
 
 impl Default for AiParams {
     fn default() -> Self {
-        AiParams { preferred_range: 120.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0 }
+        AiParams { preferred_range: 120.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false }
     }
+}
+
+#[cfg(test)]
+pub(crate) fn irregular_side_for_test(tick: u32, me: usize) -> f32 {
+    irregular_side(tick, me, 45)
+}
+
+/// A side (+1 or -1) for this bot that changes at irregular moments: every `block` ticks it is drawn afresh, so it sometimes holds and
+/// sometimes switches, and no two bots keep time.
+fn irregular_side(tick: u32, me: usize, block: u32) -> f32 {
+    let b = (tick + me as u32 * 97) / block.max(1);
+    let mut h = (b as u64 ^ (me as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= h >> 31;
+    if h & 1 == 0 { 1.0 } else { -1.0 }
 }
 
 fn wrap(mut a: f32) -> f32 {
@@ -163,7 +180,7 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
         cmd.throttle = 127;
     }
     let phase = (tick / (70 + (me as u32 * 37) % 60)) % 2;
-    let side = if phase == 0 { 1.0 } else { -1.0 };
+    let side = if params.irregular { irregular_side(tick, me, 45) } else if phase == 0 { 1.0 } else { -1.0 };
     // the target's sideways speed as this bot sees it (positive: sliding to this bot's right)
     let across = t.vel[0] * bearing.cos() + t.vel[1] * bearing.sin();
     if params.mirror > 0.0 && across.abs() > 3.0 {
@@ -176,7 +193,8 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
         // while closing in or backing off, weave a little: it dodges fire and slides a bot off a pillar it is pushing against
         // (a slow weave, a few seconds each way: long enough to carry a bot clear of a pillar's width)
         let slow = ((tick + me as u32 * 53) / 300) % 2;
-        cmd.strafe = ((if slow == 0 { 1.0 } else { -1.0 }) * params.strafe * 0.7 * 127.0) as i8;
+        let way = if params.irregular { irregular_side(tick, me + 7, 120) } else if slow == 0 { 1.0 } else { -1.0 };
+        cmd.strafe = (way * params.strafe * 0.7 * 127.0) as i8;
     }
 
     // Aim at the target's centre (with noise) using the aim-point controls: deltas toward the wanted yaw / pitch.
