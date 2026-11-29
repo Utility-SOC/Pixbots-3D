@@ -83,6 +83,8 @@ pub enum Stage {
     Build,
     /// The Training list (training.rs): one row a lesson.
     Training,
+    /// LAN games (lan.rs): the servers found, then host one here, then look again.
+    Lan,
 }
 
 /// What a key press did that the game has to act on.
@@ -103,6 +105,12 @@ pub enum Outcome {
     Settings,
     /// Play Training lesson n (an index into the course's lessons).
     Lesson(usize),
+    /// Look for LAN games (fill `servers`).
+    LanLook,
+    /// Join the LAN game `servers[n]`.
+    LanJoin(usize),
+    /// Host a LAN game here and join it.
+    LanHost,
     Quit,
 }
 
@@ -124,11 +132,13 @@ pub struct NewGame {
     pub difficulty: usize,
     /// The Training list: (row text, its right-hand note, the teacher's line for the note below).
     pub lessons: Vec<(String, String, String)>,
+    /// The LAN games found: (address, row text, its right-hand note).
+    pub servers: Vec<(String, String, String)>,
 }
 
 impl NewGame {
     pub fn new(last: Option<(usize, usize)>) -> NewGame {
-        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None, saved: None, save_count: 0, difficulty: 1, lessons: Vec::new() }
+        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None, saved: None, save_count: 0, difficulty: 1, lessons: Vec::new(), servers: Vec::new() }
     }
 
     /// Start at a later screen (screenshots: `--new-game-at maker` or `build`).
@@ -161,6 +171,7 @@ impl NewGame {
         r.push("NEW GAME");
         r.push("DAILY RUN");
         r.push("TRAINING");
+        r.push("LAN GAME");
         r.push("SETTINGS");
         r.push("QUIT GAME");
         r
@@ -174,6 +185,7 @@ impl NewGame {
             Stage::Difficulty => Difficulty::ALL.len(),
             Stage::Build => BUILDS.len(),
             Stage::Training => self.lessons.len(),
+            Stage::Lan => self.servers.len() + 2,
         }
     }
 
@@ -197,6 +209,7 @@ impl NewGame {
                 v.note = match (self.daily_best, self.title_rows().get(self.sel).copied()) {
                     (Some((w, sc)), Some("DAILY RUN")) => format!("TODAY'S TABLE FOR EVERYONE. YOUR BEST TODAY: WAVE {w}, {sc} POINTS"),
                     (None, Some("DAILY RUN")) => "TODAY'S TABLE FOR EVERYONE: THE DATE PICKS THE SEED. NO RUN YET TODAY".to_string(),
+                    (_, Some("LAN GAME")) => "PLAY YOUR BOT AGAINST FRIENDS ON THE SAME NETWORK: JOIN A GAME OR HOST ONE".to_string(),
                     (_, Some("TRAINING")) => "SHORT LESSONS ON EVERYTHING: FRANK FIRST, THEN THE REGULARS. A FINISHED CHAPTER PAYS PAINT MONEY".to_string(),
                     (_, Some("LOAD")) => format!("{} SAVED RUN{}: THE NEWEST PICKS UP AT WAVE {}", self.save_count.max(1), if self.save_count == 1 { "" } else { "S" }, self.saved.unwrap_or(1)),
                     _ => "A TOY-TABLE WAR IN THE BACK OF A GAME SHOP".to_string(),
@@ -232,6 +245,25 @@ impl NewGame {
                 }
                 v.note = self.lessons.get(self.sel).map_or(String::new(), |l| l.2.clone());
                 v.hint = "UP DOWN CHOOSE   ENTER PLAY   ESC BACK".into();
+            }
+            Stage::Lan => {
+                v.title = "LAN GAME".into();
+                for (i, (_, row, right)) in self.servers.iter().enumerate().take(11) {
+                    v.rows.push((row.clone(), right.clone(), i == self.sel));
+                }
+                let n = self.servers.len();
+                v.rows.push(("HOST A GAME HERE".into(), "OTHERS JOIN YOU".into(), self.sel == n));
+                v.rows.push(("LOOK AGAIN".into(), String::new(), self.sel == n + 1));
+                v.note = if self.sel < n {
+                    format!("JOIN WITH YOUR NEWEST SAVED BOT ({})", self.servers[self.sel].0)
+                } else if self.sel == n {
+                    "A FREE-FOR-ALL: LAST BOT STANDING. ANY BOT, ANY RARITY (A SERVER STARTED WITH PIXBOTS --SERVER CAN SET A LEAGUE AND A BUDGET)".into()
+                } else if n == 0 {
+                    "NO GAMES FOUND ON THIS NETWORK".into()
+                } else {
+                    String::new()
+                };
+                v.hint = "UP DOWN CHOOSE   ENTER PICK   ESC BACK".into();
             }
             Stage::Build => {
                 v.title = format!("{}: PICK YOUR FIRST BOT", MAKERS[self.maker].name);
@@ -272,6 +304,10 @@ impl NewGame {
                     self.stage = Stage::Title;
                     self.sel = self.title_rows().iter().position(|r| *r == "TRAINING").unwrap_or(0);
                 }
+                Stage::Lan => {
+                    self.stage = Stage::Title;
+                    self.sel = self.title_rows().iter().position(|r| *r == "LAN GAME").unwrap_or(0);
+                }
                 _ => {}
             },
             Enter | Space => match self.stage {
@@ -289,8 +325,23 @@ impl NewGame {
                         self.stage = Stage::Training;
                         self.sel = 0;
                     }
+                    "LAN GAME" => {
+                        self.stage = Stage::Lan;
+                        self.sel = 0;
+                        return Outcome::LanLook;
+                    }
                     _ => return Outcome::Quit,
                 },
+                Stage::Lan => {
+                    let n = self.servers.len();
+                    return if self.sel < n {
+                        Outcome::LanJoin(self.sel)
+                    } else if self.sel == n {
+                        Outcome::LanHost
+                    } else {
+                        Outcome::LanLook
+                    };
+                }
                 Stage::Maker => {
                     self.maker = self.sel;
                     self.stage = Stage::Difficulty;
@@ -326,7 +377,7 @@ mod tests {
     #[test]
     fn the_flow_runs_title_intro_maker_build_and_esc_steps_back() {
         let mut g = NewGame::new(None);
-        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "TRAINING", "SETTINGS", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[Enter]), Outcome::Nothing, "NEW GAME goes straight to the one maker screen");
         assert_eq!(g.stage, Stage::Maker);
         assert_eq!(press(&mut g, &[Escape]), Outcome::Nothing);
