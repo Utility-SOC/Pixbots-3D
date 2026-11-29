@@ -73,8 +73,12 @@ pub fn make(slot: BodySlot, blocks: &[[i32; 3]], cap: u8) -> Result<Part, String
         return Err(format!("{} blocks: your kit allows a {} of {} at most", blocks.len(), slot_word(slot), most));
     }
     let centre = p.tiles.iter().find(|t| matches!(t.tile_type.as_str(), "Core Reactor" | "Energy Intake" | "Torso Return" | "Accessory Return")).map_or(p.hexes[0], |t| t.coord);
+    // first the hexes joining the centre to every plumbing hex and sink (a straight hex line each, nearest first), so routes can reach them;
+    // then ring by ring round the centre
+    let mut ends: Vec<HexCoord> = p.hexes.clone();
+    ends.sort_by_key(|h| hex_dist(centre, *h));
+    let mut queue: Vec<HexCoord> = ends.iter().flat_map(|e| line(centre, *e)).collect();
     let mut ring = 1;
-    let mut queue: Vec<HexCoord> = Vec::new();
     while p.hexes.len() < blocks.len() {
         if queue.is_empty() {
             queue = ring_of(centre, ring);
@@ -91,6 +95,76 @@ pub fn make(slot: BodySlot, blocks: &[[i32; 3]], cap: u8) -> Result<Part, String
         t.rarity = p.rarity;
     }
     Ok(p)
+}
+
+/// Blocks a builder of the shop (a tournament regular, from wave 100) would put together: the slot's starting blocks, then `n` in all,
+/// each new one on a face of one already there, mirrored left and right where it can be, picked by `seed` (the same seed, the same part).
+pub fn grow(slot: BodySlot, n: usize, seed: u32) -> Vec<[i32; 3]> {
+    let mut blocks = seed_blocks(slot);
+    let x0 = blocks.first().map_or(0, |b| b[0]);
+    let mut rng = seed.wrapping_mul(2654435761).max(1);
+    let mut next = || {
+        rng ^= rng << 13;
+        rng ^= rng >> 17;
+        rng ^= rng << 5;
+        rng
+    };
+    let faces = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+    let mut tries = 0;
+    while blocks.len() < n && tries < 20_000 {
+        tries += 1;
+        let from = blocks[next() as usize % blocks.len()];
+        let f = faces[next() as usize % 6];
+        let c = [from[0] + f[0], from[1] + f[1], from[2] + f[2]];
+        if blocks.contains(&c) {
+            continue;
+        }
+        blocks.push(c);
+        let m = [2 * x0 - c[0], c[1], c[2]];
+        if blocks.len() < n && !blocks.contains(&m) {
+            blocks.push(m);
+        }
+    }
+    blocks
+}
+
+fn seed_blocks(slot: BodySlot) -> Vec<[i32; 3]> {
+    seed(slot).and_then(|p| p.blocks).unwrap_or_else(|| vec![[0, 0, 0]])
+}
+
+/// A built version of `old` as big as the largest stock part of its rarity (capped by `cap`), shaped by `seed`, carrying only its plumbing:
+/// the caller lays the old part's tiles back on it (autofill).
+pub fn built_like(old: &Part, seed: u32, cap: u8) -> Option<Part> {
+    let r = old.rarity.min(cap);
+    let n = max_blocks(old.slot, r).max(seed_len(old.slot));
+    let mut p = make(old.slot, &grow(old.slot, n, seed), cap).ok()?;
+    p.name = format!("Hand-built {}", slot_word(old.slot));
+    Some(p)
+}
+
+fn hex_dist(a: HexCoord, b: HexCoord) -> i32 {
+    let (dq, dr) = (a.q - b.q, a.r - b.r);
+    dq.abs().max(dr.abs()).max((dq + dr).abs())
+}
+
+/// The hexes on the straight line from `a` to `b` (both ends included), by rounding cube coordinates.
+fn line(a: HexCoord, b: HexCoord) -> Vec<HexCoord> {
+    let n = hex_dist(a, b);
+    (0..=n)
+        .map(|i| {
+            let t = if n == 0 { 0.0 } else { i as f32 / n as f32 } ;
+            let (q, r) = (a.q as f32 + (b.q - a.q) as f32 * t + 1e-4, a.r as f32 + (b.r - a.r) as f32 * t + 1e-4);
+            let s = -q - r;
+            let (mut rq, mut rr, rs) = (q.round(), r.round(), s.round());
+            let (dq, dr, ds) = ((rq - q).abs(), (rr - r).abs(), (rs - s).abs());
+            if dq > dr && dq > ds {
+                rq = -rr - rs;
+            } else if dr > ds {
+                rr = -rq - rs;
+            }
+            HexCoord::new(rq as i32, rr as i32)
+        })
+        .collect()
 }
 
 /// The hexes `k` steps from `c`, in a fixed order.
@@ -164,6 +238,34 @@ mod tests {
         let back = crate::load::parse_build(&crate::save::to_json(&b)).unwrap();
         assert_eq!(back.parts[0].blocks, b.parts[0].blocks);
         assert_eq!(back.parts[0].hexes, b.parts[0].hexes);
+        // a shop regular's built part: as big as the largest of its rarity, the same each time for the same seed, its blocks touching
+        for slot in crate::displacement::SLOTS {
+            let a = grow(slot, 40, 7);
+            assert_eq!(a, grow(slot, 40, 7));
+            assert_eq!(a.len(), 40.max(seed_len(slot)));
+            let old = crate::partgen::generate(slot, 2, 0, 3).unwrap();
+            let p = built_like(&old, 11, 2).unwrap();
+            assert_eq!(p.hexes.len(), max_blocks(slot, 2), "{slot:?}");
+            assert_eq!(p.rarity, 2);
+        }
+        // a built part's hexes are one piece on the grid (every sink and plumbing hex reachable from the centre), so routes can reach them
+        for slot in crate::displacement::SLOTS {
+            let p = make(slot, &grow(slot, max_blocks(slot, 0).max(seed_len(slot)), 3), 2).unwrap();
+            let set: std::collections::HashSet<HexCoord> = p.hexes.iter().copied().collect();
+            let mut seen = std::collections::HashSet::new();
+            let mut stack = vec![p.hexes[0]];
+            while let Some(h) = stack.pop() {
+                if seen.insert(h) {
+                    for d in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, -1), (-1, 1)] {
+                        let n = HexCoord::new(h.q + d.0, h.r + d.1);
+                        if set.contains(&n) {
+                            stack.push(n);
+                        }
+                    }
+                }
+            }
+            assert!(p.fixed_sinks.iter().all(|s| seen.contains(s)), "{slot:?}: every sink joined to the centre");
+        }
         // bigger is rarer
         assert!(rarity_for(BodySlot::Torso, 200) > rarity_for(BodySlot::Torso, 30));
     }
