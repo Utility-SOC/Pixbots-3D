@@ -1000,8 +1000,10 @@ struct App {
     drafted: bool,
     /// The wave a tournament's displacement refusal was last said on (said once).
     displacement_told: u32,
-    /// The player's own bot while they play a tournament on the spares (given back when it ends).
+    /// The player's own bot while they play a tournament on the spares (given back when it ends), and the copies of its tiles put in
+    /// the haul for building the spares out (taken back out when it ends).
     spares_backup: Option<pixbots_build::Build>,
+    spares_copies: Vec<pixbots_sim::LootTile>,
     /// Seconds fire has been held with no shot of ours going out (the guns-silent log).
     silent_for: f32,
     silent_told: bool,
@@ -1620,6 +1622,7 @@ impl App {
             drafted: false,
             displacement_told: 0,
             spares_backup: None,
+            spares_copies: Vec::new(),
             silent_for: 0.0,
             silent_told: false,
             debug_open: false,
@@ -1913,6 +1916,10 @@ impl App {
             if self.wave_curve && wave > 0 && wave % 25 == 0 && phase == pixbots_sim::Phase::Cleared && self.tournament_wave_done != wave && self.cutscene.is_none() {
                 // the league's displacement budget (the user, 2026-11-29): a bot over it waits in the garage until a part is swapped down; a
                 // player who cannot make it fit from what they own (or presses Enter) is saddled with the spares for this tournament
+                // building out the spares: the tournament waits until the garage is closed
+                if self.spares_backup.is_some() && self.garage {
+                    return;
+                }
                 if let (Some(info), Some(b)) = (pixbots_tournament::tournament_after_wave(wave), self.build.clone()) {
                     let (have, cap) = (pixbots_build::displacement::of(&b), pixbots_build::displacement::budget(info.rarity));
                     if have > cap {
@@ -1931,6 +1938,7 @@ impl App {
                         let enter = self.displacement_told == wave && (self.held.held(Action::Confirm) || self.confirm_pulse.get() > 0);
                         if !can || enter {
                             self.saddle_with_spares(info.rarity, wave);
+                            return;
                         } else {
                             self.world.set_wave_hold(true);
                             if !self.garage {
@@ -2032,7 +2040,18 @@ impl App {
                 }
                 self.tournament = None;
                 if let Some(own) = self.spares_backup.take() {
-                    // the spares go back on the shelf: the player's own bot again
+                    // the spares go back on the shelf: the tiles on them return to the haul, the copies made for them come back out (a copy
+                    // sold meanwhile is paid back from the scrap), and the player's own bot is theirs again
+                    let on_spares: Vec<pixbots_sim::LootTile> = self.build.as_ref().map(|b| b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| !t.is_fixed && !pixbots_sim::loot::is_plumbing(&t.tile_type) && t.tile_type != "Core Reactor").map(|t| pixbots_sim::LootTile::new(&t.tile_type, t.rarity)).collect()).unwrap_or_default();
+                    for t in on_spares {
+                        self.world.haul_mut().give(t);
+                    }
+                    for t in std::mem::take(&mut self.spares_copies) {
+                        let h = self.world.haul_mut();
+                        if !h.take(&t) {
+                            h.scrap = h.scrap.saturating_sub(pixbots_sim::scrap_value(t.rarity));
+                        }
+                    }
                     if let Some(s) = self.session.as_mut() {
                         s.editor = pixbots_build::editor::Editor::new(own);
                     }
@@ -3314,14 +3333,22 @@ impl App {
         let spares = pixbots_build::displacement::spares(league_rarity, (self.run_seed as u32) ^ wave);
         if self.spares_backup.is_none() {
             self.spares_backup = self.build.clone();
+            // the player keeps their hexes: a copy of every movable tile on their bot goes into the haul to build the spares out with
+            self.spares_copies = self.build.as_ref().map(|b| b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| !t.is_fixed && !pixbots_sim::loot::is_plumbing(&t.tile_type) && t.tile_type != "Core Reactor").map(|t| pixbots_sim::LootTile::new(&t.tile_type, t.rarity)).collect()).unwrap_or_default();
+            for t in self.spares_copies.clone() {
+                self.world.haul_mut().give(t);
+            }
         }
         if let Some(s) = self.session.as_mut() {
             s.editor = pixbots_build::editor::Editor::new(spares);
         }
         self.refresh_player_build();
-        self.garage = false;
-        self.world.set_wave_hold(false);
-        self.toasts.push(("SADDLED WITH THE SPARES: A BOT OF ODD PARTS FROM EVERY MAKER, FOR THIS TOURNAMENT".to_string(), 3, 0.0));
+        // into the garage to build them out; the tournament starts when it is closed
+        self.garage = true;
+        self.world.note_garage_visit();
+        self.world.set_wave_hold(true);
+        self.toasts.push(("SADDLED WITH THE SPARES: ODD PARTS FROM EVERY MAKER FOR THIS TOURNAMENT".to_string(), 3, 0.0));
+        self.toasts.push(("YOUR TILES ARE IN YOUR HAUL: BUILD THE SPARES OUT, THEN LEAVE THE GARAGE. YOU GET EVERYTHING BACK AFTER".to_string(), 3, 0.0));
         println!("[tournament] wave {wave}: saddled with the spares (displacement {})", pixbots_build::displacement::of(self.build.as_ref().unwrap_or(&pixbots_build::Build { name: String::new(), parts: Vec::new() })));
     }
 
