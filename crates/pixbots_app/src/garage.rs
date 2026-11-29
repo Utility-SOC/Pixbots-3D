@@ -584,6 +584,8 @@ impl Session {
                         "Missile Rack" if m == 0 => "missile rack: SEEKING, the missiles steer onto the nearest enemy".to_string(),
                         "Missile Rack" => "missile rack: AREA, the missiles fly straight and go off in a blast".to_string(),
                         "Chopper" => format!("chopper: the mount beside it fires {} smaller shots at once", pixbots_build::shots::SPLITS[m as usize % 4]),
+                        "Directional Conduit" if m == 1 => "conduit: GATHER, energy from every side goes out its exit face (R turns the exit)".to_string(),
+                        "Directional Conduit" => "conduit: PIPE, energy passes straight through it".to_string(),
                         "Elemental Infuser" => {
                             let (raw, other) = pixbots_build::flow::mythic_infusion(m);
                             format!("infuser setting {} of 5: turns {:.0}% of raw and {:.0}% of every other element into its own", pixbots_build::flow::infusion_setting(m), raw * 100.0, other * 100.0)
@@ -1062,6 +1064,8 @@ pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pix
             }
         }
         "Passive Tap" => "PASSES ENERGY STRAIGHT ON AND SENDS A FULL COPY OUT A SECOND FACE\nR TURNS THE COPY'S FACE".to_string(),
+        "Weak Mirror" => "ENERGY IN ON ITS INPUT FACE (R TURNS IT) LEAVES BY ITS OUTPUT FACE (1-6 SET IT)\nEVERY OTHER STREAM PASSES STRAIGHT THROUGH, UNTOUCHED".to_string(),
+        "Directional Conduit" => "GATHER: ENERGY FROM EVERY SIDE GOES OUT ITS EXIT FACE (R TURNS IT)\nN SWITCHES TO PIPE: ENERGY PASSES STRAIGHT THROUGH".to_string(),
         "Buffer Cell" => "HOLDS ENERGY ONE STEP, THEN PASSES IT STRAIGHT ON (STACK THEM FOR LONGER)\nIT DECIDES WHICH STREAM REACHES A RESONATOR FIRST".to_string(),
         "Resonator" => "BOOSTS ENERGY; EACH STREAM PAYS 15% OF ITS ELEMENTS AS AN ECHO, AND EVERY STREAM AFTER\nPICKS IT UP AND IS BOOSTED HARD (A BUFFER CELL SETS THE ORDER). MYTHIC: SYNC, ITS HITS SHARE STATUSES".to_string(),
         "Remediation Matrix" => "GUARDS AGAINST EVERY STATUS (UP TO 70%)\nNEEDS A LOT OF ENERGY".to_string(),

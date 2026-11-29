@@ -59,6 +59,11 @@ fn component(p: &Part) -> Value {
                         _ => {}
                     }
                 }
+                // any tile's mode (a rack's warhead, a Mythic Chopper's split, an Actuator's ram style, a Mythic infuser's setting, a conduit's
+                // pipe or gather): until 2026-11-29 only mounts and racks wrote it, so every other tile's mode was lost on a save
+                if t.mode != 0 {
+                    o.insert("rack_mode".into(), json!(t.mode));
+                }
                 if matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
                     if t.pattern > 0 {
                         o.insert("mythic_pattern".into(), json!(t.pattern));
@@ -68,9 +73,6 @@ fn component(p: &Part) -> Value {
                     }
                     if let Some(h) = t.heading {
                         o.insert("mount_heading".into(), json!(h));
-                    }
-                    if t.mode != 0 {
-                        o.insert("rack_mode".into(), json!(t.mode));
                     }
                     if t.charge > 1 {
                         o.insert("mythic_frame_multiplier".into(), json!(t.charge));

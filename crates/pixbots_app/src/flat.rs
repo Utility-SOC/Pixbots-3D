@@ -399,8 +399,11 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
             let (mut fill, rim, label, empty, mut ticks) = match tile {
                 Some(t) => {
                     let mut ticks: Vec<u8> = t.faces.clone();
-                    if ticks.is_empty() && matches!(t.tile_type.as_str(), "Reflector" | "Directional Conduit") {
-                        ticks.push(t.rotation % 6);
+                    if ticks.is_empty() && (t.tile_type == "Reflector" || (t.tile_type == "Directional Conduit" && t.mode == 1)) {
+                        ticks.push(t.rotation % 6); // a gathering conduit's exit
+                    }
+                    if t.tile_type == "Weak Mirror" {
+                        ticks.push(t.rotation % 6); // its input, beside its output face
                     }
                     ([0.07, 0.08, 0.11], crate::hud::rarity_rgb(t.rarity), String::new(), false, ticks)
                 }
