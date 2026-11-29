@@ -11,6 +11,7 @@ mod cast;
 mod codex;
 mod daily;
 mod draft;
+mod builder;
 mod training;
 mod gamepad;
 mod archenemy;
@@ -998,6 +999,8 @@ struct App {
     lesson: Option<training::Run>,
     lesson_base: Option<LessonBase>,
     drafted: bool,
+    /// The DIY builder while it is open (builder.rs).
+    builder: Option<builder::Builder>,
     /// The wave a tournament's displacement refusal was last said on (said once).
     displacement_told: u32,
     /// The player's own bot while they play a tournament on the spares (given back when it ends), and the copies of its tiles put in
@@ -1620,6 +1623,7 @@ impl App {
             lesson: args_lesson.as_deref().and_then(|id| training::Run::new(&training::Course::load(), id)),
             lesson_base: None,
             drafted: false,
+            builder: None,
             displacement_told: 0,
             spares_backup: None,
             spares_copies: Vec::new(),
@@ -2877,6 +2881,23 @@ impl App {
             self.flat_layout = None;
             return;
         }
+        if a == garage::GarageAction::Diy {
+            // the DIY builder on the part shown: from wave 100 (the expert kit), Legendary from 200, Mythic from 250
+            let wave = self.world.director().wave;
+            match (pixbots_build::diy::kit_for(wave), self.session.as_ref().map(|s| s.tab)) {
+                (Some(cap), Some(slot)) => {
+                    let existing = self.session.as_ref().and_then(|s| s.editor.build.part(slot).cloned());
+                    self.builder = builder::Builder::new(slot, existing.as_ref(), cap);
+                }
+                (None, _) => {
+                    if let Some(s) = self.session.as_mut() {
+                        s.message = Some(("build it yourself comes with the expert kit, at wave 100".to_string(), 0.0));
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
         if a == garage::GarageAction::Codex {
             self.flat_codex = !self.flat_codex;
             self.flat_layout = None;
@@ -3350,6 +3371,66 @@ impl App {
         self.toasts.push(("SADDLED WITH THE SPARES: ODD PARTS FROM EVERY MAKER FOR THIS TOURNAMENT".to_string(), 3, 0.0));
         self.toasts.push(("YOUR TILES ARE IN YOUR HAUL: BUILD THE SPARES OUT, THEN LEAVE THE GARAGE. YOU GET EVERYTHING BACK AFTER".to_string(), 3, 0.0));
         println!("[tournament] wave {wave}: saddled with the spares (displacement {})", pixbots_build::displacement::of(self.build.as_ref().unwrap_or(&pixbots_build::Build { name: String::new(), parts: Vec::new() })));
+    }
+
+    /// A key in the DIY builder: turn the camera, mirror, fit the part (Enter) or put the builder away (Esc).
+    fn builder_key(&mut self, code: winit::keyboard::KeyCode) {
+        use winit::keyboard::KeyCode as K;
+        let Some(b) = self.builder.as_mut() else { return };
+        match code {
+            K::ArrowLeft | K::KeyA => b.yaw -= 0.15,
+            K::ArrowRight | K::KeyD => b.yaw += 0.15,
+            K::ArrowUp | K::KeyW => b.pitch = (b.pitch + 0.1).min(1.4),
+            K::ArrowDown | K::KeyS => b.pitch = (b.pitch - 0.1).max(-1.2),
+            K::KeyM => b.mirror = !b.mirror,
+            K::Escape => {
+                self.builder = None;
+                if let Some(g) = &self.gl {
+                    g.scene.set_builder(None);
+                }
+            }
+            K::Enter | K::NumpadEnter => self.builder_finish(),
+            _ => {}
+        }
+    }
+
+    /// Fit the built part to the bot: it replaces the part in its slot, whose tiles go to the haul, and the garage's grid takes it from here.
+    fn builder_finish(&mut self) {
+        let Some(b) = self.builder.as_ref() else { return };
+        let part = match b.finish() {
+            Ok(p) => p,
+            Err(e) => {
+                if let Some(b) = self.builder.as_mut() {
+                    b.message = e.to_uppercase();
+                }
+                return;
+            }
+        };
+        let (slot, rarity, n) = (part.slot, part.rarity, part.hexes.len());
+        let result = self.session.as_mut().map(|s| s.editor.replace_part(part));
+        match result {
+            Some(Ok(displaced)) => {
+                for t in displaced {
+                    self.world.haul_mut().give(pixbots_sim::LootTile::new(&t.tile_type, t.rarity));
+                }
+                self.builder = None;
+                if let Some(g) = &self.gl {
+                    g.scene.set_builder(None);
+                }
+                self.refresh_player_build();
+                if let Some(s) = self.session.as_mut() {
+                    s.flow = s.editor.flow();
+                    s.message = Some((format!("your built {:?} is on: {n} hexes, {}. Its old tiles are in the haul", slot, pixbots_sim::loot::RARITY_NAMES[rarity.min(4) as usize].to_lowercase()), 0.0));
+                }
+                println!("[diy] fitted a built {slot:?}: {n} blocks, rarity {rarity}");
+            }
+            Some(Err(e)) => {
+                if let Some(b) = self.builder.as_mut() {
+                    b.message = e.say().to_uppercase();
+                }
+            }
+            None => {}
+        }
     }
 
     /// Whether the draft's cards are up: an offer waiting, on the table between waves, nothing else open.
@@ -4220,6 +4301,13 @@ impl App {
         self.tournament_frame();
         self.puzzle_frame();
         self.training_frame();
+        if let Some(g) = &self.gl {
+            let px = [g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]];
+            if let Some(b) = self.builder.as_mut() {
+                b.pick(px, g.size);
+                g.scene.set_builder(Some(b.frame()));
+            }
+        }
         self.guns_silent_frame(dt.as_secs_f32());
         self.music_frame();
 
@@ -4627,6 +4715,13 @@ impl ApplicationHandler for App {
                         }
                         return;
                     }
+                    // the DIY builder owns the keyboard while it is open
+                    if self.builder.is_some() {
+                        if event.state == ElementState::Pressed {
+                            self.builder_key(code);
+                        }
+                        return;
+                    }
                     if self.newgame_open() && self.menu.is_none() {
                         if event.state == ElementState::Pressed && !event.repeat {
                             let o = self.newgame.as_mut().map(|n| n.key(code)).unwrap_or(newgame::Outcome::Nothing);
@@ -4925,6 +5020,19 @@ impl ApplicationHandler for App {
                     }
                 }
             }
+            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.builder.is_some() => {
+                if let Some(b) = self.builder.as_mut() {
+                    match button {
+                        winit::event::MouseButton::Left => {
+                            b.place();
+                        }
+                        winit::event::MouseButton::Right => {
+                            b.remove();
+                        }
+                        _ => {}
+                    }
+                }
+            }
             WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.want_capture && !self.captured && self.args.shot.is_none() => {
                 // a click takes the mouse back after it was released, and still does what a click does on the table (it used to be swallowed:
                 // with the mouse lost again and again, no click ever reached the trigger)
@@ -4965,6 +5073,10 @@ impl ApplicationHandler for App {
                     winit::event::MouseScrollDelta::LineDelta(_, y) => y,
                     winit::event::MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
                 };
+                if let Some(b) = self.builder.as_mut() {
+                    b.dist = (b.dist * (1.0 - lines * 0.1)).clamp(30.0, 600.0);
+                    return;
+                }
                 if let Some(p) = self.photo.as_mut() {
                     p.wheel(lines);
                     return;

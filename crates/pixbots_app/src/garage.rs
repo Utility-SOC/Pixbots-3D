@@ -74,6 +74,8 @@ pub enum GarageAction {
     SellUpTo(u8),
     /// Sell the one haul tile that is selected for scrap.
     SellOne,
+    /// Open the DIY builder on the part shown (from wave 100).
+    Diy,
     /// Spend scrap to raise the tile under the cursor one level.
     Upgrade,
     /// Open or close the Synergy Codex (handled by the app: it owns the overlay).
@@ -629,7 +631,7 @@ impl Session {
                     self.say(format!("sold {n} tile{} for {gained} scrap ({} in all)", if n == 1 { "" } else { "s" }, haul.scrap));
                 }
             }
-            GarageAction::TestRange | GarageAction::Codex | GarageAction::Parts | GarageAction::Groups | GarageAction::Weapons => {} // the app handles these
+            GarageAction::TestRange | GarageAction::Codex | GarageAction::Parts | GarageAction::Groups | GarageAction::Weapons | GarageAction::Diy => {} // the app handles these
             GarageAction::ClearGrid => {
                 let slot = target.map(|t| t.0).unwrap_or(self.tab);
                 let Some(part) = self.editor.build.part(slot) else { return self.say("no such part") };
