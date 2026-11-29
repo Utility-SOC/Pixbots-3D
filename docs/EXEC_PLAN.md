@@ -752,3 +752,5 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   less than usual); the tell stays one second. Credited in `WaveTelemetry.boss_moves`; behind `--evolve`. Tests.
 - **P4.10 enemies use fire groups: not needed as written.** Every enemy mount sits in group 1, so enemies already fire all their weapons.
 
+- **Reviewed by the user (2026-11-28):** the War Room evolution lines, draft cards, garage background, stealth shimmer and Lance residue
+  all look good. Road map: the draft cards want art eventually (a picture of each tile on its card).
