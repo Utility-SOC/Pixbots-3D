@@ -196,6 +196,12 @@ pub fn slot_name(slot: u8) -> &'static str {
     }
 }
 
+/// The chassis' plumbing (links, returns, the energy intake): a bot's own come with its parts, so a loose one is no use. Picked up, one is
+/// scrap at its rarity's value instead of a tile (the user, 2026-11-29: "maybe I could just get scrap for those").
+pub fn is_plumbing(tile_type: &str) -> bool {
+    tile_type.ends_with(" Link") || tile_type.ends_with(" Return") || tile_type == "Energy Intake"
+}
+
 pub fn is_structural(tile_type: &str) -> bool {
     STRUCTURAL_TILE_TYPES.contains(&tile_type) || tile_type == "Microcore"
 }
