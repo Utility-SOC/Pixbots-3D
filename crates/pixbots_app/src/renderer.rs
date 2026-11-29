@@ -2662,7 +2662,7 @@ impl Renderer {
             menu: self.menu.borrow().clone(),
             run_label: self.run_label.borrow().clone(),
             board: self.board.borrow().clone(),
-            warroom: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.warroom.borrow().clone() } else { None },
+            warroom: if matches!(view_mode, View::Garage { unroll, flat, .. } if unroll > 0.9 || flat || self.flat.borrow().is_some()) { self.warroom.borrow().clone() } else { None },
             note: self.note.borrow().clone(),
             garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_cursor.get() } else { None },
             game: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {
