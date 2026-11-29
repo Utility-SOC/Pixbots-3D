@@ -796,5 +796,10 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
     (its element, its bonuses) without diverting a power stream into it. Today the Resonator is kind 18 (a baseline boost plus a
     remnant boost) and, at Mythic, kind 19 (Resonator Sync: a non-raw packet through one path leaves a residue the other two paths pick
     up for three passes), which is the closest thing to it.
+  - **Elemental Infuser:** to revisit, and the user wants a specific understanding of it first. Today (`hexgrid_sim` kind 5, numbers in
+    `config/tables/tiles.json`): the packet always goes straight through (rotation does nothing); a share of its **raw** energy turns into
+    the infuser's element (40% at Common, +15% a rarity step, +5% a level, capped at 100%: a Mythic converts all of it); then a flat amount
+    of that element is added (2 at Common, x1.5 per rarity step, +10% a level), so it matters most on a small stream; energy that already
+    has an element is untouched, so a second infuser of another element adds little; set to raw it is a plain pipe.
   - Every change to these needs the garage's face ticks and tooltips, the codex text, the README tile table and the routing puzzles
     re-checked (`puzzle.rs` solves them with the rules; the shipped puzzles must stay solvable).
