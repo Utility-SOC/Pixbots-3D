@@ -1,0 +1,30 @@
+//! LAN play (the user, 2026-11-29: "LAN/Multiplayer with server/client/lobby server"; "server runners will be able to set
+//! league/displacement budgets").
+//!
+//! The sim is deterministic, so a game is played in **lockstep with the server keeping time**: every client sends its own commands; the
+//! server, 60 times a second, sends everyone the commands of every player for the next tick; each client and the server run the very same
+//! world on them. Only commands cross the wire (a few bytes a player a tick). The server's own world is the authority: clients report a
+//! state hash now and then, and a mismatch is reported as a desync. The server also decides the winner (the last bot standing).
+//!
+//! - [`server`]: the game server (`pixbots --server`): seats players, checks each bot against the league's rarity and the displacement
+//!   budget the server runner set, starts the match when everyone is ready, keeps time, and answers LAN discovery.
+//! - [`client`]: what the game uses to join.
+//! - [`lobby`]: the lobby server (`pixbots --lobby-server`): the list of game servers that registered with it, for the server browser. The
+//!   user's VPS is meant to run only this; any group can run their own.
+//! - [`discover`]: finding game servers on the LAN without a lobby (a UDP broadcast).
+//! - [`setup`]: the world every side builds from the seats (it must be the same everywhere).
+
+pub mod client;
+pub mod discover;
+pub mod lobby;
+pub mod msg;
+pub mod server;
+pub mod setup;
+pub mod wire;
+
+/// Bumped whenever the protocol changes.
+pub const NET_VERSION: u32 = 1;
+/// The game server's TCP port, the lobby's, and the UDP port servers listen on for LAN discovery.
+pub const GAME_PORT: u16 = 47810;
+pub const LOBBY_PORT: u16 = 47800;
+pub const DISCOVERY_PORT: u16 = 47811;
