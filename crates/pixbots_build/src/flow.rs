@@ -248,7 +248,11 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
         }
         // the flow is read for a whole volley, so these pass it on as they are: a Buffer Cell's one-step delay moves no energy, an
         // Accumulator's banking and a Chopper's discount are the mount's business (`shots`), and Reactive Plating takes no energy at all (G)
-        "Buffer Cell" | "Accumulator" | "Chopper" | "Reactive Plating" => d.kind = 0,
+        // a Buffer Cell holds a packet one step (kind 24): it moves no energy, it changes what arrives first (2026-11-29)
+        "Buffer Cell" => {
+            d.kind = 24;
+        }
+        "Accumulator" | "Chopper" | "Reactive Plating" => d.kind = 0,
         // a Phase Shifter is a terminal: what reaches it powers it
         "Phase Shifter" => {
             d.kind = 11;
@@ -382,6 +386,8 @@ pub struct Output {
     pub lead: f64,
     /// Every face fed: (the hex a packet came from, its direction), each once. A Lance Mount or Orbiting Array arms once enough are fed.
     pub fed: Vec<(i64, i64, i64)>,
+    /// Elements whose effect rides on the shot without being in its energy (a Mythic Resonator's Sync procs), a bit each by element.
+    pub procs: u16,
 }
 
 impl Output {
@@ -588,22 +594,22 @@ fn run_part_traced(part: &Part, start: Vec<Packet>, made: f64, trace: Option<&mu
         let slot_target = t.target_slot.and_then(|s| BodySlot::from_index(s as i64));
         if descs[*i].kind == 9 {
             if let Some(target) = slot_target {
-                outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Link(target), magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude, fed: vec![(p.q, p.r, p.dir)] });
+                outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Link(target), magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude, fed: vec![(p.q, p.r, p.dir)], procs: 0 });
                 transfers.push((target, p.clone()));
             }
         } else {
-            outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Weapon, magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude, fed: vec![(p.q, p.r, p.dir)] });
+            outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Weapon, magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude, fed: vec![(p.q, p.r, p.dir)], procs: proc_bits(p) });
         }
     }
     for (i, amount) in &res.outs.stores {
         let t = &part.tiles[*i];
         let mut syn = [0.0; SYN_COUNT];
         syn[0] = *amount;
-        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Store, magnitude: *amount, syn, entry_dir: 0, lead: *amount, fed: Vec::new() });
+        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Store, magnitude: *amount, syn, entry_dir: 0, lead: *amount, fed: Vec::new(), procs: 0 });
     }
     for (i, p) in &res.outs.mech_merges {
         let t = &part.tiles[*i];
-        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Mobility, magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude, fed: vec![(p.q, p.r, p.dir)] });
+        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Mobility, magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude, fed: vec![(p.q, p.r, p.dir)], procs: 0 });
     }
     Run { flow, outputs, transfers }
 }
@@ -757,6 +763,11 @@ pub fn simulate_build(build: &Build) -> BuildFlow {
     out
 }
 
+/// The elements a packet carries as procs (G: an on-hit effect without the energy), as bits.
+fn proc_bits(p: &Packet) -> u16 {
+    (0..SYN_COUNT).filter(|&k| p.proc_present[k] && p.proc_syn[k] > 0.0).fold(0u16, |b, k| b | (1 << k))
+}
+
 /// A tile that captures energy on many steps (or in a second pass) is one output: G sums its pending packets.
 fn merge_outputs(all: Vec<Output>) -> Vec<Output> {
     let mut merged: Vec<Output> = Vec::new();
@@ -767,6 +778,7 @@ fn merge_outputs(all: Vec<Output>) -> Vec<Output> {
                 for k in 0..SYN_COUNT {
                     m.syn[k] += o.syn[k];
                 }
+                m.procs |= o.procs;
                 if o.lead > m.lead {
                     m.lead = o.lead;
                     m.entry_dir = o.entry_dir;

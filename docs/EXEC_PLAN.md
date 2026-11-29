@@ -825,3 +825,11 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   `pixbots --export-cast --refresh` re-exports only unedited files; all 48 cast figures stamped. Tests for the rule and a guard against
   shipping a stale unedited export. The Resonator design talk waits for the user.
 
+- **Resonator and Buffer Cell (2026-11-29):** found by tracing for the user: the Mythic Resonator's Sync handed out procs that nothing
+  outside the energy sim read, so its ability did nothing in 3D. Fixed: procs ride the output (`Output.procs`), the mount
+  (`MountSpec.procs`) and each shot (`Shot.procs`), and a hit leaves each proc element's status at half strength (`PROC_STRENGTH`, G's
+  0.5). The Buffer Cell was a plain pipe ("not worth the space", the user); now it holds energy one step (`hexgrid_sim` kind 24,
+  `Packet.wait`), so it sets which stream reaches a Resonator first (the regular Resonator's echo and big boost go to whoever comes
+  second). Measured, not yet decided by the user: the regular Resonator's crossing boost is large (x2.45 Common, x5.35 Legendary for
+  every stream after the first, and the echo is free energy). `sync_adjustment` (G's random ±1/±2 step trait) changes a counter nothing
+  reads in 3D; left alone. Tests for all three.
