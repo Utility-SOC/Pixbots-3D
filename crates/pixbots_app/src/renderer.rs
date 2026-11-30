@@ -1323,7 +1323,11 @@ impl Renderer {
             }
         }
         let s = crate::hud::ui_scale(size.1 as f32);
-        self.hud.draw_lines(gl, size.0 as f32 / s, size.1 as f32 / s, &f.lines);
+        let (lw, lh) = (size.0 as f32 / s, size.1 as f32 / s);
+        self.hud.draw_lines(gl, lw, lh, &f.lines);
+        if let Some([cx, cy]) = self.garage_cursor.get() {
+            self.hud.draw_garage_cross(gl, lw, lh, [cx / s, cy / s]);
+        }
     }
 
     pub fn set_cutscene(&self, frame: Option<CutsceneFrame>) {

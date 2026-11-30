@@ -193,6 +193,8 @@ pub struct Session {
     /// The static path arrows on the flat screen (G's "Show Static Paths").
     pub show_paths: bool,
     paths_cache: std::cell::RefCell<Option<((BodySlot, u64, usize, u64), Vec<((i32, i32), u8)>)>>,
+    /// A chassis link lifted into the player's hand to be moved: (original slot, original hex, tile). Must be placed before switching tiles or returns on close.
+    pub held_link: Option<(BodySlot, HexCoord, Tile)>,
 }
 
 /// How the haul list is ordered on the flat screen.
@@ -257,7 +259,15 @@ impl Session {
     pub fn new(build: Build) -> Self {
         let editor = Editor::new(build);
         let flow = editor.flow();
-        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None, scrub: None, delta_cache: std::cell::RefCell::new(None), tab: BodySlot::Torso, search: String::new(), sort: SortMode::Name, kind: None, typing: false, show_paths: true, paths_cache: std::cell::RefCell::new(None) }
+        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None, scrub: None, delta_cache: std::cell::RefCell::new(None), tab: BodySlot::Torso, search: String::new(), sort: SortMode::Name, kind: None, typing: false, show_paths: true, paths_cache: std::cell::RefCell::new(None), held_link: None }
+    }
+
+    /// Return a held chassis link back to its original hex (when closing the garage or cancelling).
+    pub fn return_held_link(&mut self) {
+        if let Some((slot, _, tile)) = self.held_link.take() {
+            self.editor.restore_link(slot, tile);
+            self.edited();
+        }
     }
 
     /// Auto-fill one part (`slot`) or every part (`None`) from the haul: the tiles that were needed leave the haul, the edit is one undo step per part.
@@ -487,6 +497,9 @@ impl Session {
     }
 
     pub fn selected(&self, haul: &Haul) -> Option<LootTile> {
+        if let Some((_, _, ref t)) = self.held_link {
+            return Some(LootTile::new(&t.tile_type, t.rarity));
+        }
         self.view(haul).get(self.inv_sel).map(|(t, _)| t.clone())
     }
 
@@ -509,6 +522,31 @@ impl Session {
     /// Do one editor action. `target` is the hex the cursor (or the script line) points at.
     pub fn apply(&mut self, a: GarageAction, target: Option<Target>, haul: &mut Haul) {
         let hex = |t: Target| (t.0, HexCoord::new((t.1).0, (t.1).1));
+        if self.held_link.is_some()
+            && matches!(
+                a,
+                GarageAction::InvPrev
+                    | GarageAction::InvNext
+                    | GarageAction::TabNext
+                    | GarageAction::TabPrev
+                    | GarageAction::SortNext
+                    | GarageAction::FilterNext
+                    | GarageAction::SellOne
+                    | GarageAction::SellUpTo(_)
+                    | GarageAction::AutoFill
+                    | GarageAction::AutoFillAll
+                    | GarageAction::Rebuild
+                    | GarageAction::RebuildAll
+                    | GarageAction::Undo
+                    | GarageAction::Redo
+                    | GarageAction::Remove
+                    | GarageAction::ClearGrid
+                    | GarageAction::Save
+                    | GarageAction::Drone
+            )
+        {
+            return self.say("place the link on the chassis first");
+        }
         match a {
             GarageAction::InvPrev | GarageAction::InvNext => {
                 let n = self.view(haul).len();
@@ -710,6 +748,33 @@ impl Session {
             GarageAction::Kit | GarageAction::KitAll | GarageAction::Paint(_) | GarageAction::QuickPaint => {} // the app handles these (it owns the kit choice and the wallet)
             GarageAction::Place => {
                 let Some(t) = target else { return self.say("point at a hex") };
+                let (slot, h) = hex(t);
+                if let Some((orig_slot, orig_hex, tile)) = self.held_link.take() {
+                    if slot != orig_slot {
+                        self.held_link = Some((orig_slot, orig_hex, tile));
+                        return self.say("links belong on the chassis");
+                    }
+                    let name = tile.tile_type.to_lowercase();
+                    if h == orig_hex {
+                        self.editor.restore_link(orig_slot, tile);
+                        self.edited();
+                        return self.say(format!("{name} returned"));
+                    }
+                    let ok_empty = self.editor.build.part(orig_slot).is_some_and(|p| p.hexes.contains(&h) && p.tile_index_at(h).is_none());
+                    if !ok_empty {
+                        self.held_link = Some((orig_slot, orig_hex, tile));
+                        return self.say("that hex is occupied or off the chassis");
+                    }
+                    self.editor.restore_link(orig_slot, tile);
+                    match self.editor.move_link(orig_slot, orig_hex, h) {
+                        Ok(()) => {
+                            self.edited();
+                            self.say(format!("moved {name}"));
+                        }
+                        Err(e) => self.say(e.say()),
+                    }
+                    return;
+                }
                 let Some(item) = self.selected(haul) else { return self.say("the haul is empty (F4 grants tiles while testing)") };
                 if haul.count(&item) == 0 {
                     return self.say("none of that left");
@@ -717,7 +782,6 @@ impl Session {
                 if self.in_drone() && item.tile_type == "Drone Bay" {
                     return self.say("no drone bay inside a drone");
                 }
-                let (slot, h) = hex(t);
                 match self.editor.place(slot, h, Tile::fresh(&item.tile_type, item.rarity)) {
                     Ok(()) => {
                         haul.take(&item);
@@ -732,6 +796,18 @@ impl Session {
             GarageAction::Remove => {
                 let Some(t) = target else { return self.say("point at a tile") };
                 let (slot, h) = hex(t);
+                if slot == BodySlot::Torso && self.tile_at(t).is_some_and(|tile| pixbots_build::flow::is_link(&tile.tile_type)) {
+                    match self.editor.lift_link(slot, h) {
+                        Ok(tile) => {
+                            let name = tile.tile_type.to_lowercase();
+                            self.held_link = Some((slot, h, tile));
+                            self.edited();
+                            self.say(format!("holding {name} — click a chassis hex to place it"));
+                        }
+                        Err(e) => self.say(e.say()),
+                    }
+                    return;
+                }
                 match self.editor.remove(slot, h) {
                     Ok(tile) => {
                         haul.give(LootTile::new(&tile.tile_type, tile.rarity));
@@ -905,6 +981,13 @@ impl Session {
                 None
             } else {
                 ed.remove(slot, h).ok().map(|x| format!("LIFTING IT OFF: {}", x.tile_type.to_uppercase()))
+            }
+        } else if let Some((orig_slot, orig_hex, ref link)) = self.held_link {
+            if slot == orig_slot {
+                ed.restore_link(orig_slot, link.clone());
+                ed.move_link(orig_slot, orig_hex, h).ok().map(|_| format!("PLACING {} HERE", link.tile_type.to_uppercase()))
+            } else {
+                None
             }
         } else {
             self.selected(haul).filter(|i| haul.count(i) > 0).and_then(|item| ed.place(slot, h, Tile::fresh(&item.tile_type, item.rarity)).ok().map(|_| format!("PLACING {} HERE", item.tile_type.to_uppercase())))
@@ -1940,6 +2023,46 @@ mod tests {
         assert!(s.unsaved && s.message.as_ref().is_some_and(|m| m.0.starts_with("fitted")));
         s.apply(GarageAction::Undo, None, &mut haul);
         assert_ne!(s.editor.build.part(BodySlot::LeftArm).unwrap(), &arm, "undo puts the old arm back");
+    }
+
+    #[test]
+    fn moving_a_chassis_link_holds_it_in_hand_blocks_switching_and_returns_on_close() {
+        let mine = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
+        let torso = mine.part(BodySlot::Torso).unwrap();
+        let link = torso.tiles.iter().find(|t| pixbots_build::flow::is_link(&t.tile_type)).unwrap().clone();
+        let orig = (link.coord.q, link.coord.r);
+        let empty = torso.hexes.iter().find(|h| torso.tile_index_at(**h).is_none()).copied().unwrap();
+        let mut s = Session::new(mine);
+        let mut haul = Haul::default();
+        haul.give(LootTile::new("Amplifier", 0));
+        haul.give(LootTile::new("Reflector", 0));
+
+        // right-click lifts the link into hand
+        s.apply(GarageAction::Remove, Some((BodySlot::Torso, orig)), &mut haul);
+        assert!(s.held_link.is_some());
+        assert_eq!(s.selected(&haul).unwrap().tile_type, link.tile_type);
+        assert!(s.tile_at((BodySlot::Torso, orig)).is_none());
+
+        // cannot switch held tiles while holding the link
+        let sel_before = s.inv_sel;
+        s.apply(GarageAction::InvNext, None, &mut haul);
+        assert_eq!(s.inv_sel, sel_before);
+
+        // closing the garage while holding returns it to its original hex
+        s.return_held_link();
+        assert!(s.held_link.is_none());
+        assert_eq!(s.tile_at((BodySlot::Torso, orig)).unwrap().tile_type, link.tile_type);
+
+        // lift again and place on an empty chassis hex
+        s.apply(GarageAction::Remove, Some((BodySlot::Torso, orig)), &mut haul);
+        s.apply(GarageAction::Place, Some((BodySlot::Torso, (empty.q, empty.r))), &mut haul);
+        assert!(s.held_link.is_none());
+        assert_eq!(s.tile_at((BodySlot::Torso, (empty.q, empty.r))).unwrap().tile_type, link.tile_type);
+        assert!(s.tile_at((BodySlot::Torso, orig)).is_none());
+
+        // undo moves it back to orig
+        s.apply(GarageAction::Undo, None, &mut haul);
+        assert_eq!(s.tile_at((BodySlot::Torso, orig)).unwrap().tile_type, link.tile_type);
     }
 }
 

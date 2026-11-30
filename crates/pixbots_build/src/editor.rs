@@ -221,6 +221,47 @@ impl Editor {
         })
     }
 
+    /// Temporarily lift a link tile from `slot` (without recording an undo step) so the garage can hold it in hand until placed or returned.
+    pub fn lift_link(&mut self, slot: BodySlot, hex: HexCoord) -> Result<Tile, EditError> {
+        let part = self.build.parts.iter_mut().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+        let i = part.tile_index_at(hex).ok_or(EditError::Empty)?;
+        if !flow::is_link(&part.tiles[i].tile_type) {
+            return Err(EditError::Fixed);
+        }
+        Ok(part.tiles.remove(i))
+    }
+
+    /// Put a previously lifted link tile back at its `tile.coord` (no undo step).
+    pub fn restore_link(&mut self, slot: BodySlot, tile: Tile) {
+        if let Some(part) = self.build.parts.iter_mut().find(|p| p.slot == slot) {
+            if part.tile_index_at(tile.coord).is_none() {
+                part.tiles.push(tile);
+            }
+        }
+    }
+
+    /// Move a link tile from `from` to an empty hex `to` on `slot` as a single undoable step, updating `fixed_sinks` if present.
+    pub fn move_link(&mut self, slot: BodySlot, from: HexCoord, to: HexCoord) -> Result<(), EditError> {
+        self.edit(&[slot], |b| {
+            let part = b.parts.iter_mut().find(|p| p.slot == slot).ok_or(EditError::NoSuchPart)?;
+            if !part.hexes.contains(&to) {
+                return Err(EditError::OffPart);
+            }
+            let i = part.tile_index_at(from).ok_or(EditError::Empty)?;
+            if !flow::is_link(&part.tiles[i].tile_type) {
+                return Err(EditError::Fixed);
+            }
+            if part.tile_index_at(to).is_some_and(|j| j != i) {
+                return Err(EditError::Occupied);
+            }
+            part.tiles[i].coord = to;
+            if let Some(s) = part.fixed_sinks.iter_mut().find(|s| **s == from) {
+                *s = to;
+            }
+            Ok(())
+        })
+    }
+
     /// Turn the tile one step (60 degrees clockwise): the rotation of a reflector or conduit, or every face of a core, splitter or router.
     pub fn rotate(&mut self, slot: BodySlot, hex: HexCoord) -> Result<(), EditError> {
         self.edit(&[slot], |b| {
