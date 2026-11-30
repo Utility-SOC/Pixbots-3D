@@ -268,6 +268,13 @@ const TOPPLED_TURN: f32 = 0.6;
 /// Jumpjets: held thrust against gravity while fuel lasts; fuel refills on the ground (slowly in the air).
 const GRAVITY: f32 = 30.0;
 const LAUNCH_FUEL: f32 = 0.15;
+/// A bot climbs after a target on a roof once it is this close to the building (metres, standard size), and takes off only with this much
+/// fuel (so a hop that starts reaches the top).
+pub const CLIMB_REACH: f32 = 45.0;
+pub const CLIMB_FUEL: f32 = 0.6;
+/// A bot without jets heads for a building's stairs once it is this close (metres), looking for a flight's foot within `STAIR_RUN` of it.
+pub const STAIRS_REACH: f32 = 160.0;
+pub const STAIR_RUN: f32 = 90.0;
 /// The Mythic arena's table: this many tables across and deep (the user: "larger tables").
 pub const ARENA_TABLES: (u32, u32) = (2, 1);
 /// The highest step a bot walks up (metres, at standard size): the arena's steps are 3 m.
@@ -2782,6 +2789,10 @@ impl World {
         }
         let ti = crate::ai::nearest_enemy(&self.mechs, i)?;
         let (m, t) = (self.mechs[i], self.mechs[ti]);
+        if !self.floors.is_empty() && m.pos[1] > 0.5 {
+            // up on a roof (the arena): the route map is for the table, and the building under it is no wall: it fights from up here
+            return None;
+        }
         let blocked = self.walk_blocked([m.pos[0], m.pos[2]], [t.pos[0], t.pos[2]]);
         if !blocked {
             return None;
@@ -3349,15 +3360,20 @@ impl World {
                 }
                 self.ai_seq[i] += 1;
                 if self.ai_smart {
-                    let cmd = self.smart_command(i, &p);
+                    let mut cmd = self.smart_command(i, &p);
+                    self.climb(i, &mut cmd);
+                    self.ledge_guard(i, &mut cmd);
                     ai_cmds.push(cmd);
                     continue;
                 }
                 let nav = self.nav_dir_for(i);
-                ai_cmds.push({
+                let mut cmd = {
                     let k = self.jam_blur(i);
                     crate::ai::command_for_floor(&self.ai_view(), i, &p, self.tick, (self.ai_noise[i].0 * k, self.ai_noise[i].1 * k), self.ai_seq[i], nav, self.retreat_floor)
-                });
+                };
+                self.climb(i, &mut cmd);
+                self.ledge_guard(i, &mut cmd);
+                ai_cmds.push(cmd);
             }
         }
         let mut used = [false; 64];
@@ -3552,6 +3568,97 @@ impl World {
         me.vel = [0.0, 0.0];
         me.vel_y = 0.0;
         self.stuck_from = to;
+    }
+
+    /// A bot of the AI's whose target stands on a roof above it goes up after it (the Mythic arena: walking is planned on the flat, so
+    /// without this a bot would hug the building's wall). Near the building it turns to the target and drives at it, and it fires its
+    /// jumpjets, from a good tank of fuel, until it clears the roof; then it lets go and lands. Out of fuel on the way, it drops, refuels
+    /// and tries again. Nothing changes on a table without walkable tops.
+    fn climb(&self, i: usize, cmd: &mut PlayerCommand) {
+        if self.floors.is_empty() {
+            return;
+        }
+        let m = self.mechs[i];
+        if m.dead || m.toppled {
+            return;
+        }
+        let Some(ti) = crate::ai::nearest_enemy(&self.mechs, i) else { return };
+        let t = self.mechs[ti];
+        let s = m.s();
+        // above what we stand on (in mid-air, what is under us: a hop toward a roof stays a climb until we are over it)
+        let ground = Self::floor_under(&self.floors, m.pos[0], m.pos[2], m.pos[1] + 0.01, 0.0);
+        if t.pos[1] <= ground + STEP_UP * s {
+            return; // not above us (or only a step up, which is walked)
+        }
+        let under = |f: &&Pillar, p: [f32; 3]| (p[0] - f.center[0]).abs() <= f.half[0] + 0.5 && (p[2] - f.center[2]).abs() <= f.half[2] + 0.5;
+        let top_of = |f: &Pillar| f.center[1] + f.half[1];
+        let gap_to = |f: &Pillar| ((m.pos[0] - f.center[0]).abs() - f.half[0]).max(0.0).hypot(((m.pos[2] - f.center[2]).abs() - f.half[2]).max(0.0));
+        let steer = |cmd: &mut PlayerCommand, to: [f32; 2], hurry: i8| {
+            let off = crate::vehicle::wrap((to[0] - m.pos[0]).atan2(-(to[1] - m.pos[2])) - m.leg_yaw);
+            cmd.leg_turn = (off * 3.0).clamp(-1.0, 1.0).mul_add(127.0, 0.0) as i8;
+            cmd.throttle = if off.abs() < 0.6 { hurry } else { 30 };
+            cmd.strafe = 0;
+        };
+        let has_jets = self.jumpjets.get(i).is_some_and(|j| j.is_some());
+        if has_jets {
+            // jets: near the building, drive at the target and burn until clear of the roof it stands on
+            let Some(roof) = self.floors.iter().filter(|f| under(f, t.pos) && top_of(f) <= t.pos[1] + 0.5).max_by(|a, b| top_of(a).total_cmp(&top_of(b))) else { return };
+            if gap_to(roof) > CLIMB_REACH * s {
+                return; // still on the way: the ordinary approach brings it closer
+            }
+            steer(cmd, [t.pos[0], t.pos[2]], 127);
+            // burn until clear of the roof's top, and keep a little height until actually over it (or the bot falls short at the edge)
+            let over = (m.pos[0] - roof.center[0]).abs() <= roof.half[0] && (m.pos[2] - roof.center[2]).abs() <= roof.half[2];
+            let want = m.pos[1] < top_of(roof) + 2.0 * s || (!over && m.pos[1] < top_of(roof) + 10.0 * s);
+            if (m.jetting || m.fuel >= CLIMB_FUEL) && want && m.fuel > 0.02 {
+                cmd.buttons |= BTN_JUMPJET;
+            }
+            return;
+        }
+        // no jets: the stairs. The building is the lowest walkable top under the target above step height (a tier on it has no
+        // stairs: from the building's roof the bot shoots up at it)
+        let Some(block) = self.floors.iter().filter(|f| under(f, t.pos) && top_of(f) > STEP_UP * s + 0.01 && top_of(f) <= t.pos[1] + 0.5).min_by(|a, b| top_of(a).total_cmp(&top_of(b))) else { return };
+        if m.pos[1] >= top_of(block) - 0.1 || gap_to(block) > STAIRS_REACH * s {
+            return; // up already, or still far off
+        }
+        if m.pos[1] > 0.5 {
+            steer(cmd, [block.center[0], block.center[2]], 127); // on the stairs: on up
+            return;
+        }
+        // the foot of this building's nearest flight: the step at step height closest to us among those near the building
+        let near_block = |f: &Pillar| ((f.center[0] - block.center[0]).abs() - f.half[0] - block.half[0]).max(0.0).hypot(((f.center[2] - block.center[2]).abs() - f.half[2] - block.half[2]).max(0.0)) < STAIR_RUN;
+        let Some(foot) = self.floors.iter().filter(|f| top_of(f) <= STEP_UP * s + 0.01 && near_block(f)).min_by(|a, b| gap_to(a).total_cmp(&gap_to(b))) else { return };
+        steer(cmd, [foot.center[0], foot.center[2]], 127);
+    }
+
+    /// An AI bot standing up on something (a roof, a stair) does not walk, back or strafe off a drop of more than a step, unless its target
+    /// is down there: holding its range from up high, it stands its ground at the edge. Nothing changes on a table without walkable tops.
+    fn ledge_guard(&self, i: usize, cmd: &mut PlayerCommand) {
+        if self.floors.is_empty() {
+            return;
+        }
+        let m = self.mechs[i];
+        if m.pos[1] < 0.5 || m.dead {
+            return;
+        }
+        if let Some(ti) = crate::ai::nearest_enemy(&self.mechs, i) {
+            if self.mechs[ti].pos[1] < m.pos[1] - STEP_UP * m.s() {
+                return; // the target is below: going down is the point
+            }
+        }
+        let (sy, cy) = m.leg_yaw.sin_cos();
+        let (fwd, right) = ([sy, -cy], [cy, sy]);
+        let look = 8.0 * m.s();
+        let drops = |dir: [f32; 2]| {
+            let (x, z) = (m.pos[0] + dir[0] * look, m.pos[2] + dir[1] * look);
+            Self::floor_under(&self.floors, x, z, m.pos[1] + STEP_UP * m.s(), 0.0) < m.pos[1] - STEP_UP * m.s()
+        };
+        if cmd.throttle != 0 && drops([fwd[0] * cmd.throttle.signum() as f32, fwd[1] * cmd.throttle.signum() as f32]) {
+            cmd.throttle = 0;
+        }
+        if cmd.strafe != 0 && drops([right[0] * cmd.strafe.signum() as f32, right[1] * cmd.strafe.signum() as f32]) {
+            cmd.strafe = 0;
+        }
     }
 
     /// The highest walkable top under (x, z), its footprint grown by `grow`, that is no higher than `reach` (0, the table, if none).
@@ -9922,6 +10029,51 @@ mod floor_tests {
         tick(&mut w, PlayerCommand { player: 0, throttle: 40, ..Default::default() }, 240);
         let m = w.mechs()[0];
         assert!((m.pos[1] - 14.0).abs() < 0.01 && (m.pos[2] + 100.0).abs() < 26.0, "landed on the roof and stayed: {:?}", m.pos);
+    }
+
+    #[test]
+    fn an_enemy_goes_up_after_a_player_on_a_roof() {
+        let mut w = yard();
+        w.place_bot(0, [0.0, 14.0, -100.0], 0.0, 0); // the player on the roof
+        let spec = crate::body::BodySpec::default();
+        let e = w.add_bot(1, [40.0, 0.0, -180.0], 0.0, &spec, vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), Some(crate::ai::AiParams { preferred_range: 60.0, ..Default::default() }), 1);
+        let mut top = 0.0f32;
+        for s in 1..=(60 * 20) {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+            top = top.max(w.mechs()[e].pos[1]);
+        }
+        let m = w.mechs()[e];
+        assert!(top >= 14.0 - 0.01, "it got up to the roof by the stairs (reached {top})");
+        // it holds its range from up there: on the roof, or on the top steps of its stairs (12 m), never back down on the table
+        assert!(m.pos[1] >= 12.0 - 0.01, "and stays up on the building: {:?}", m.pos);
+    }
+
+    #[test]
+    fn an_enemy_with_jets_hops_onto_the_roof_and_one_in_the_open_is_left_alone() {
+        let mut w = yard();
+        w.place_bot(0, [0.0, 14.0, -100.0], 0.0, 0);
+        let spec = crate::body::BodySpec::default();
+        let ai = Some(crate::ai::AiParams { preferred_range: 60.0, ..Default::default() });
+        // north of the building, away from its stairs: the jets are the way up
+        let e = w.add_bot(1, [10.0, 0.0, -20.0], std::f32::consts::PI, &spec, vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), ai, 1);
+        w.set_jumpjets(e, Some(JumpjetSpec::BASE));
+        let mut jetted = false;
+        for s in 1..=(60 * 12) {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+            jetted |= w.mechs()[e].jetting;
+        }
+        let m = w.mechs()[e];
+        assert!(jetted && m.pos[1] >= 12.0 - 0.01, "it jetted up and stays up on the building (roof or top step): {:?}", m.pos);
+        // with the player on the ground, nobody climbs anything
+        let mut w = yard();
+        let e = w.add_bot(1, [10.0, 0.0, -20.0], 0.0, &spec, vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), ai, 1);
+        w.set_jumpjets(e, Some(JumpjetSpec::BASE));
+        let mut jetted = false;
+        for s in 1..=(60 * 5) {
+            w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
+            jetted |= w.mechs()[e].jetting;
+        }
+        assert!(!jetted);
     }
 
     #[test]
