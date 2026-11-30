@@ -1996,7 +1996,7 @@ impl App {
                     // the Mythic league (and the Grand Championship) is fought in the Mythic arena: the maze, the buildings, the stadium
                     let table = if run.info.rarity >= 4 || run.info.grand { pixbots_sim::recipes::Family::Arena } else { pixbots_build::tables::stages().tournament_table(run.info.sponsor, run.info.grand) };
                     self.world.set_table_override(Some(table));
-                    self.garage = false;
+                    self.close_garage();
                     self.toasts.push((format!("TOURNAMENT: {}", pixbots_tournament::schedule::league_name(&run.info)), 4, 0.0));
                     self.tournament = Some(run);
                 }
@@ -2121,6 +2121,9 @@ impl App {
                             self.mesh_cache.clear();
                             for v in self.views.iter_mut().filter(|v| v.kind != 0) {
                                 v.dirty = true;
+                            }
+                            if let Some(s) = self.session.as_mut() {
+                                s.return_held_link();
                             }
                             self.garage = false;
                             self.world.start_match();
@@ -2346,8 +2349,10 @@ impl App {
             }
         }
         if f.garage && self.cutscene.is_none() && self.tournament.is_none() {
-            self.garage = !self.garage;
             if self.garage {
+                self.close_garage();
+            } else {
+                self.garage = true;
                 self.world.note_garage_visit();
             }
         }
@@ -2559,13 +2564,21 @@ impl App {
         };
         match hit {
             Some(flat::Hit::Tab(slot)) => {
-                self.flat_popup = None;
                 if let Some(s) = self.session.as_mut() {
+                    if s.held_link.is_some() {
+                        s.message = Some(("place the link on the chassis first".to_string(), 0.0));
+                        return;
+                    }
+                    self.flat_popup = None;
                     s.tab = slot;
                 }
             }
             Some(flat::Hit::Row(i)) => {
                 if let Some(s) = self.session.as_mut() {
+                    if s.held_link.is_some() {
+                        s.message = Some(("place the link on the chassis first".to_string(), 0.0));
+                        return;
+                    }
                     s.inv_sel = i;
                 }
                 self.flat_drag = Some(FlatDrag::Row(i));
@@ -2728,17 +2741,18 @@ impl App {
             }
             Some(flat::Hit::Deploy) => {
                 if self.tournament.is_some() {
-                    self.garage = false;
+                    self.close_garage();
                     self.tournament_confirm();
                 } else if self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting) {
-                    self.garage = false;
+                    self.close_garage();
                 } else if self.cutscene.is_none() && !self.story_gate() {
                     self.confirm_pulse.set(4);
                 }
             }
             Some(flat::Hit::Hex(t)) => {
+                let holding_link = self.session.as_ref().is_some_and(|s| s.held_link.is_some());
                 let occupied = self.session.as_ref().is_some_and(|s| s.tile_at(t).is_some());
-                if occupied {
+                if occupied && !holding_link {
                     // a press on a tile may start a drag; the release decides: on the same hex it opens the settings, on another it moves the tile
                     self.flat_drag = Some(FlatDrag::Hex(t));
                 } else {
@@ -2894,6 +2908,17 @@ impl App {
         if matches!(a, garage::GarageAction::Paint(_) | garage::GarageAction::QuickPaint) {
             self.paint_do(a);
             return;
+        }
+        if let Some(s) = self.session.as_mut() {
+            if s.held_link.is_some()
+                && matches!(
+                    a,
+                    garage::GarageAction::Parts | garage::GarageAction::Groups | garage::GarageAction::Weapons | garage::GarageAction::Diy
+                )
+            {
+                s.message = Some(("place the link on the chassis first".to_string(), 0.0));
+                return;
+            }
         }
         if a == garage::GarageAction::Parts {
             self.flat_parts = if self.flat_parts.is_some() { None } else { Some(Self::read_library(self.world.haul(), &self.owned_shop)) };
@@ -3536,7 +3561,7 @@ impl App {
                             }
                         }
                     }
-                    self.garage = false;
+                    self.close_garage();
                     self.toasts.push((format!("LAN: FIGHT! {} BOTS, LAST ONE STANDING WINS", entrants.len()), 2, 0.0));
                 }
                 lan::Happening::Over(name) => {
@@ -3587,12 +3612,14 @@ impl App {
             }
         };
         let (slot, rarity, n) = (part.slot, part.rarity, part.hexes.len());
+        let saved_part = part.clone();
         let result = self.session.as_mut().map(|s| s.editor.replace_part(part));
         match result {
             Some(Ok(displaced)) => {
                 for t in displaced {
                     self.world.haul_mut().give(pixbots_sim::LootTile::new(&t.tile_type, t.rarity));
                 }
+                Self::save_diy_part(&saved_part);
                 self.builder = None;
                 if let Some(g) = &self.gl {
                     g.scene.set_builder(None);
@@ -3668,6 +3695,41 @@ impl App {
         }
         self.newgame = None;
         println!("[newgame] {} / {}: kit, livery and a {} in the haul", m.name, newgame::BUILDS[build.min(1)].name, m.tile);
+    }
+
+    /// Save a DIY-built part to the user's parts library so it stays selectable in the Parts browser (and unsellable, like saved parts).
+    fn save_diy_part(part: &pixbots_build::model::Part) {
+        let Some(dir) = pixbots_build::save::user_dir() else { return };
+        let existing = pixbots_build::library::scan(&[dir.as_path()]);
+        if existing.iter().any(|e| e.part == *part) {
+            return;
+        }
+        let tag = format!("{:?}", part.slot).to_lowercase();
+        let mut idx = 1u32;
+        let path = loop {
+            let candidate = dir.join(format!("diy_{tag}_{idx}.json"));
+            if !candidate.exists() {
+                break candidate;
+            }
+            idx += 1;
+        };
+        let build = pixbots_build::model::Build { name: part.name.clone(), parts: vec![part.clone()] };
+        if let Err(e) = pixbots_build::save::save_build(&build, &path) {
+            eprintln!("[diy] could not save part to {}: {e}", path.display());
+        }
+    }
+
+    /// Close the garage, returning any chassis link held in hand back to its original hex first.
+    fn close_garage(&mut self) {
+        let returned = self.session.as_mut().is_some_and(|s| {
+            let had = s.held_link.is_some();
+            s.return_held_link();
+            had
+        });
+        if returned {
+            self.refresh_player_build();
+        }
+        self.garage = false;
     }
 
     /// Every part of the player's saved builds and the game's stock builds, for the parts browser.
@@ -4591,7 +4653,7 @@ impl App {
                 Some(FlatDrag::Hex(t)) => s.tile_at(t).map(|t| t.tile_type.to_uppercase()),
                 Some(FlatDrag::Weapon(i)) => weapon_list.get(i).map(|w| w.0.clone()),
                 Some(FlatDrag::Dial) => None,
-                None => None,
+                None => s.held_link.as_ref().map(|(_, _, t)| t.tile_type.to_uppercase()),
             };
             let mut parts_sell: Vec<Option<String>> = Vec::new();
             let parts = self.flat_parts.as_ref().map(|lib| {
@@ -5124,8 +5186,13 @@ impl ApplicationHandler for App {
                                         self.toasts.push(("YOUR BOT IS LOCKED FOR THE WHOLE TOURNAMENT".to_string(), 3, 0.0));
                                     }
                                     Action::ToggleGarage => {
-                                        self.garage = !self.garage;
                                         if self.garage {
+                                            if let Some(s) = self.session.as_mut() {
+                                s.return_held_link();
+                            }
+                            self.garage = false;
+                                        } else {
+                                            self.garage = true;
                                             self.world.note_garage_visit();
                                         }
                                     }
@@ -5156,7 +5223,10 @@ impl ApplicationHandler for App {
                                         // Choosing a camera view leaves the free camera and the garage view (they override the drive views).
                                         if self.freecam || self.garage {
                                             self.freecam = false;
-                                            self.garage = false;
+                                            if let Some(s) = self.session.as_mut() {
+                                s.return_held_link();
+                            }
+                            self.garage = false;
                                         } else {
                                             self.cam = self.cam.next();
                                         }

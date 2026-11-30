@@ -554,6 +554,26 @@ impl Hud {
         }
     }
 
+    /// Draw the garage crosshair at `pos` (in logical HUD coordinates).
+    pub fn draw_garage_cross(&self, gl: &glow::Context, w: f32, h: f32, [cx, cy]: [f32; 2]) {
+        // A dark outline under a bright core so it reads on any plate colour: a ring, a cross with a gap in the middle, and a dot.
+        let (arm, gap) = (16.0, 5.0);
+        let mut shade = Batch::new(w, h);
+        shade.ring(cx, cy, 11.0, 5.0, 28);
+        for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+            shade.line(cx + dx * gap, cy + dy * gap, cx + dx * arm, cy + dy * arm, 5.0);
+        }
+        shade.ring(cx, cy, 1.5, 4.0, 10);
+        self.flush(gl, &shade, [0.0, 0.0, 0.0, 0.85]);
+        let mut c = Batch::new(w, h);
+        c.ring(cx, cy, 11.0, 2.0, 28);
+        for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+            c.line(cx + dx * gap, cy + dy * gap, cx + dx * arm, cy + dy * arm, 2.0);
+        }
+        c.ring(cx, cy, 1.5, 2.0, 10);
+        self.flush(gl, &c, [1.0, 0.96, 0.55, 1.0]);
+    }
+
     pub fn draw_cutscene(&self, gl: &glow::Context, w: f32, h: f32, line: Option<(&str, &str, usize, bool)>, t: f32) {
         unsafe {
             gl.disable(glow::DEPTH_TEST);
@@ -1653,23 +1673,8 @@ impl Hud {
             }
         }
         // drawn last, over the tiles and panels, or the hexes would hide it
-        if let Some([cx, cy]) = f.garage_cross {
-            // A dark outline under a bright core so it reads on any plate colour: a ring, a cross with a gap in the middle, and a dot.
-            let (arm, gap) = (16.0, 5.0);
-            let mut shade = Batch::new(w, h);
-            shade.ring(cx, cy, 11.0, 5.0, 28);
-            for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-                shade.line(cx + dx * gap, cy + dy * gap, cx + dx * arm, cy + dy * arm, 5.0);
-            }
-            shade.ring(cx, cy, 1.5, 4.0, 10);
-            self.flush(gl, &shade, [0.0, 0.0, 0.0, 0.85]);
-            let mut c = Batch::new(w, h);
-            c.ring(cx, cy, 11.0, 2.0, 28);
-            for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-                c.line(cx + dx * gap, cy + dy * gap, cx + dx * arm, cy + dy * arm, 2.0);
-            }
-            c.ring(cx, cy, 1.5, 2.0, 10);
-            self.flush(gl, &c, [1.0, 0.96, 0.55, 1.0]);
+        if let Some(pos) = f.garage_cross {
+            self.draw_garage_cross(gl, w, h, pos);
         }
         if let Some(text) = f.subtitle.as_ref().filter(|_| !f.menu.as_ref().is_some_and(|m| m.splash)) {
             let th = 14.0;
