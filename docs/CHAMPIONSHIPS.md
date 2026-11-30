@@ -103,7 +103,12 @@ Below 13th the tile's quality follows the bracket the competitor ended in, as th
    their own bot comes back, the copies leave the haul (a sold copy is paid back from the scrap) and prizes stay.
 5. **The Mythic arena: ANSWERED (2026-11-28, more 2026-11-29).** A different skybox, larger tables, more elaborate maps: **closed mazes**,
    **larger but less frequent cover**, and **multi-level terrain shows up here first** ("if I could just land on a building that'd be
-   cool": buildings you can jumpjet onto and fight from).
+   cool": buildings you can jumpjet onto and fight from). **Built 2026-11-30:** the Mythic league (and the Grand Championship) is
+   fought in the arena: `recipes::arena` (a closed maze at each table's outer end, open in two places toward the middle; buildings with a
+   second tier, reached by stairs of 3 m steps or a jumpjet hop; one central building; three or four large shield walls), on two tables
+   pushed together (`ARENA_TABLES`; the run's own table comes back after), in the arena room (a stadium at night: stands full of a
+   crowd, light towers, two big screens, stars). Standing on things is new in the sim: walkable tops (`recipes::walkable`, the arena's
+   buildings and steps only so far), a step up of 3.5 m, falling off edges.
 6. **Friendly standings tables: ANSWERED (2026-11-28).** A side game between waves, started from the garage: meet criteria to earn
    opponents, who then scrimmage with you, to validate your build.
 

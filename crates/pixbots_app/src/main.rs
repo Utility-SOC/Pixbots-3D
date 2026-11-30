@@ -1378,6 +1378,9 @@ impl App {
                 w.set_terrain_budget(args.terrain_budget);
             }
             w.set_table_plan(plan, start_terrain, start_nests);
+            if start_terrain == pixbots_sim::recipes::Family::Arena {
+                w.set_table_override(Some(pixbots_sim::recipes::Family::Arena)); // the arena comes with its larger table
+            }
             if let Some(path) = &args.terrain_file {
                 match std::fs::read_to_string(pixbots_build::modfs::resolve(path)).map_err(|e| e.to_string()).and_then(|t| pixbots_build::terrainfile::TerrainFile::parse(&t, layout.half_extents())) {
                     Ok(f) => {
@@ -1990,7 +1993,9 @@ impl App {
                 if let Some(run) = tournament::Run::start(wave, self.run_seed ^ wave as u64, &self.last_result, 0.5) {
                     println!("[tournament] {} after wave {wave}: {} entrants, sponsored by {}", pixbots_tournament::schedule::league_name(&run.info), run.t.entries.len(), run.info.sponsor);
                     self.world.set_wave_hold(true);
-                    self.world.set_table_override(Some(pixbots_build::tables::stages().tournament_table(run.info.sponsor, run.info.grand)));
+                    // the Mythic league (and the Grand Championship) is fought in the Mythic arena: the maze, the buildings, the stadium
+                    let table = if run.info.rarity >= 4 || run.info.grand { pixbots_sim::recipes::Family::Arena } else { pixbots_build::tables::stages().tournament_table(run.info.sponsor, run.info.grand) };
+                    self.world.set_table_override(Some(table));
                     self.garage = false;
                     self.toasts.push((format!("TOURNAMENT: {}", pixbots_tournament::schedule::league_name(&run.info)), 4, 0.0));
                     self.tournament = Some(run);
