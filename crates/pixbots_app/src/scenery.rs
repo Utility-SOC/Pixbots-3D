@@ -43,6 +43,9 @@ pub enum Room {
     Farm,
     /// A crypt: dark stone walls, arches and torches under a vault.
     Crypt,
+    /// The Mythic arena (the user, 2026-11-28: "a different skybox"): a stadium at night, stands full of a crowd all round, light towers,
+    /// two big screens, and stars overhead.
+    Arena,
 }
 
 pub struct Floor {
@@ -127,7 +130,7 @@ impl Theme {
 }
 
 impl Room {
-    pub const ALL: [Room; 7] = [Room::None, Room::Shop, Room::Rails, Room::Corner, Room::Skyline, Room::Farm, Room::Crypt];
+    pub const ALL: [Room; 8] = [Room::None, Room::Shop, Room::Rails, Room::Corner, Room::Skyline, Room::Farm, Room::Crypt, Room::Arena];
 
     pub fn parse(s: &str) -> Option<Room> {
         Some(match s.to_ascii_lowercase().as_str() {
@@ -138,6 +141,7 @@ impl Room {
             "skyline" | "r4" => Room::Skyline,
             "farm" | "r5" => Room::Farm,
             "crypt" | "r6" => Room::Crypt,
+            "arena" | "r7" => Room::Arena,
             _ => return None,
         })
     }
@@ -149,6 +153,7 @@ impl Room {
             Room::Skyline => ([0.66, 0.76, 0.90], 5200.0, 0.55),
             Room::Farm => ([0.90, 0.80, 0.60], 4200.0, 0.60),
             Room::Crypt => ([0.10, 0.09, 0.11], 3800.0, 0.55),
+            Room::Arena => ([0.04, 0.05, 0.12], 7000.0, 0.40),
             _ => ([0.86, 0.87, 0.90], 6000.0, 0.30),
         }
     }
@@ -162,6 +167,7 @@ impl Room {
             Room::Skyline => "R4",
             Room::Farm => "R5",
             Room::Crypt => "R6",
+            Room::Arena => "R7",
         }
     }
 
@@ -174,6 +180,7 @@ impl Room {
             Room::Skyline => "skyline",
             Room::Farm => "farm",
             Room::Crypt => "crypt",
+            Room::Arena => "arena",
         }
     }
 }
@@ -712,6 +719,103 @@ fn build_outdoor(room: Room, layout: &MapLayout) -> Mesh {
     m
 }
 
+/// The Mythic arena's stadium: a night-dark bowl round the table. Stands rise in tiers on all four sides, a crowd in every tier (blocks in
+/// team colours, some holding up lit signs), a light tower at each corner with a bank of lamps, two big screens over the long sides, the
+/// table on its legs in the middle of the floor, and stars overhead.
+fn build_arena(layout: &MapLayout) -> Mesh {
+    let mut m = Mesh::new();
+    m.place([0.0; 3], 0.0);
+    let b = bounds(layout);
+    let (cx, cz) = ((b[0] + b[1]) * 0.5, (b[2] + b[3]) * 0.5);
+    let (hx, hz) = ((b[1] - b[0]) * 0.5 + 500.0, (b[3] - b[2]) * 0.5 + 500.0);
+    let floor = -TABLE_TOP_TO_FLOOR;
+    m.cuboid([cx, floor - 2.0, cz], [hx * 6.0, 4.0, hz * 6.0], [0.07, 0.08, 0.10]);
+    // the arena floor round the table: a lit ring of light panels
+    m.cuboid([cx, floor + 0.5, cz], [hx * 2.0, 1.0, hz * 2.0], [0.12, 0.13, 0.18]);
+    for k in 0..40 {
+        let t = k as f32 / 40.0 * std::f32::consts::TAU;
+        m.cuboid([cx + t.cos() * hx * 0.92, floor + 1.2, cz + t.sin() * hz * 0.92], [40.0, 1.0, 40.0], glow([0.45, 0.25, 0.95]));
+    }
+    // the stands: on each side, tiers rising away from the table; a crowd on each
+    let crowd = [[0.85, 0.20, 0.22], [0.20, 0.40, 0.85], [0.92, 0.80, 0.25], [0.88, 0.88, 0.90], [0.30, 0.70, 0.40], [0.55, 0.30, 0.75]];
+    let tiers = 9;
+    for side in 0..4 {
+        // side 0: -z, 1: +z, 2: -x, 3: +x. Along: the stand's length; out: away from the table
+        let (len, dist) = if side < 2 { (hx * 2.0 + 600.0, hz) } else { (hz * 2.0 + 600.0, hx) };
+        let yaw = match side {
+            0 => 0.0,
+            1 => std::f32::consts::PI,
+            2 => std::f32::consts::FRAC_PI_2,
+            _ => -std::f32::consts::FRAC_PI_2,
+        };
+        let centre = match side {
+            0 => [cx, cz - dist],
+            1 => [cx, cz + dist],
+            2 => [cx - dist, cz],
+            _ => [cx + dist, cz],
+        };
+        m.place([centre[0], floor, centre[1]], yaw);
+        for t in 0..tiers {
+            let (out, h) = (-(t as f32) * 70.0, 60.0 + t as f32 * 55.0);
+            m.cuboid([0.0, h * 0.5, out], [len, h, 70.0], [0.20, 0.21, 0.25]);
+            // the crowd on this tier: blocks a person wide, here and there a lit sign held up
+            let n = (len / 34.0) as i32;
+            for p in 0..n {
+                let hsh = hash(side * 1000 + t * 100 + p, 3, 91);
+                if hsh < 0.18 {
+                    continue; // an empty seat
+                }
+                let x = -len * 0.5 + (p as f32 + 0.5) * len / n as f32;
+                let col = crowd[(hash(side * 1000 + t * 100 + p, 4, 91) * crowd.len() as f32) as usize % crowd.len()];
+                m.cuboid([x, h + 14.0, out + 10.0], [16.0, 28.0, 14.0], col);
+                if hsh > 0.93 {
+                    m.cuboid([x, h + 44.0, out + 4.0], [24.0, 14.0, 2.0], glow(col));
+                }
+            }
+        }
+        // a roof lip over the top tier
+        m.cuboid([0.0, 60.0 + tiers as f32 * 55.0 + 40.0, -(tiers as f32) * 70.0 + 120.0], [len, 16.0, 300.0], [0.14, 0.15, 0.18]);
+        // a big screen over the long sides
+        if side < 2 {
+            let y = 60.0 + tiers as f32 * 55.0 + 260.0;
+            m.cuboid([0.0, y, -(tiers as f32) * 35.0], [620.0, 340.0, 16.0], [0.06, 0.06, 0.08]);
+            m.cuboid([0.0, y, -(tiers as f32) * 35.0 + 9.0], [580.0, 300.0, 2.0], glow([0.30, 0.45, 0.95]));
+            m.cuboid([0.0, y - 20.0, -(tiers as f32) * 35.0 + 10.5], [520.0, 60.0, 1.0], glow([1.0, 0.85, 0.30]));
+            m.cuboid([0.0, y - 260.0, -(tiers as f32) * 35.0], [30.0, 200.0, 30.0], [0.20, 0.20, 0.22]);
+        }
+    }
+    // the light towers at the corners: a mast and a bank of lamps tilted at the table
+    for (sx, sz) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+        let (x, z) = (cx + sx * (hx + 300.0), cz + sz * (hz + 300.0));
+        m.place([x, floor, z], 0.0);
+        m.cuboid([0.0, 700.0, 0.0], [40.0, 1400.0, 40.0], [0.30, 0.31, 0.34]);
+        for row in 0..3 {
+            for col in 0..5 {
+                m.cuboid([(col as f32 - 2.0) * 44.0, 1400.0 + row as f32 * 44.0, -sz * 20.0], [36.0, 36.0, 12.0], glow([1.0, 0.98, 0.88]));
+            }
+        }
+    }
+    // stars
+    m.place([0.0; 3], 0.0);
+    for k in 0..260 {
+        let a = hash(k, 7, 93) * std::f32::consts::TAU;
+        let r = 3800.0 + hash(k, 8, 93) * 2500.0;
+        let y = 1900.0 + hash(k, 9, 93) * 2200.0;
+        let s = 6.0 + hash(k, 10, 93) * 10.0;
+        m.cuboid([cx + a.cos() * r, y, cz + a.sin() * r], [s, s, s], glow([0.95, 0.95, 1.0]));
+    }
+    // the table on its legs in the middle of the floor
+    for r in &layout.rects {
+        m.place([r.centre[0], 0.0, r.centre[1]], -r.yaw);
+        for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            m.cuboid([sx * (r.half[0] - 24.0), -TABLE_TOP_TO_FLOOR * 0.5 - 10.0, sz * (r.half[1] - 24.0)], [22.0, TABLE_TOP_TO_FLOOR - 20.0, 22.0], [0.24, 0.24, 0.28]);
+        }
+        m.cuboid([0.0, -14.0, 0.0], [r.half[0] * 2.0 - 8.0, 26.0, r.half[1] * 2.0 - 8.0], [0.16, 0.16, 0.20]);
+        m.cuboid([0.0, -2.0, 0.0], [r.half[0] * 2.0 + 2.0, 3.0, r.half[1] * 2.0 + 2.0], glow([0.55, 0.30, 1.0])); // a lit edge
+    }
+    m
+}
+
 /// Where the makers' bays (and, without the bays, their wall ads) sit along the back wall (makers 0..4) and the left wall (makers 4..8): centres, wall-local x.
 const BAY_SLOTS: [f32; 4] = [-1320.0, -440.0, 440.0, 1320.0];
 /// Half the width the bays take of a wall (the outer bay's edge plus a margin): plain shelving fills the wall beyond it, and the other two walls are all plain shelving.
@@ -725,6 +829,9 @@ pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
 pub fn build_room_stocked(room: Room, layout: &MapLayout, levels: Option<&[f32; 8]>) -> Mesh {
     if matches!(room, Room::Skyline | Room::Farm | Room::Crypt) {
         return build_outdoor(room, layout);
+    }
+    if room == Room::Arena {
+        return build_arena(layout);
     }
     let mut m = Mesh::new();
     if room == Room::None {

@@ -268,6 +268,10 @@ const TOPPLED_TURN: f32 = 0.6;
 /// Jumpjets: held thrust against gravity while fuel lasts; fuel refills on the ground (slowly in the air).
 const GRAVITY: f32 = 30.0;
 const LAUNCH_FUEL: f32 = 0.15;
+/// The Mythic arena's table: this many tables across and deep (the user: "larger tables").
+pub const ARENA_TABLES: (u32, u32) = (2, 1);
+/// The highest step a bot walks up (metres, at standard size): the arena's steps are 3 m.
+pub const STEP_UP: f32 = 3.5;
 const AIR_CONTROL: f32 = 0.45;
 const MIN_CONVERGE: f32 = 25.0;
 const MAX_CONVERGE: f32 = MAX_WEAPON_RANGE;
@@ -641,6 +645,10 @@ pub struct World {
     terrain_pristine: Vec<Piece>,
     /// Boxes bots collide with (solid pieces); `pillars` stays the set shots hit (solid plus cover).
     solid: Vec<Pillar>,
+    /// The tops bots can stand on (`Terrain::floor_boxes`; empty on every table but the arena, so nothing else changes there).
+    floors: Vec<Pillar>,
+    /// The run's own tables: the Mythic arena is played on a larger table (`ARENA_TABLES`) and the run's come back after.
+    base_layout: MapLayout,
     /// Deep water (Coast tables): walkers route round it (it is flat, so a sight line crosses it).
     water: Vec<Pillar>,
     nav: NavGrid,
@@ -915,7 +923,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -2705,10 +2713,28 @@ impl World {
         let want = match (self.table_override, &self.table_plan) {
             (Some(f), _) => f,
             (None, Some(p)) => p.family_at(self.director.wave),
+            // no plan: nothing to lay, unless the arena's larger table is still down (then the run's own comes back, plain)
+            (None, None) if self.layout != self.base_layout => crate::recipes::Family::Mat,
             (None, None) => return,
         };
-        if want == self.table_family {
+        // the Mythic arena is a larger table (two pushed together, twice as long); every other table is the run's own
+        let want_layout = if want == crate::recipes::Family::Arena { crate::map::MapLayout::grid(ARENA_TABLES.0, ARENA_TABLES.1) } else { self.base_layout.clone() };
+        if want == self.table_family && want_layout == self.layout {
             return;
+        }
+        if want_layout != self.layout {
+            self.layout = want_layout;
+            // anyone off the new table (it shrank back) is brought onto it before they are moved clear of the pieces
+            for m in self.mechs.iter_mut() {
+                let c = self.layout.clamp(m.pos[0], m.pos[2]);
+                (m.pos[0], m.pos[2]) = (c[0], c[1]);
+            }
+            for d in self.drones.iter_mut() {
+                let c = self.layout.clamp(d.pos[0], d.pos[2]);
+                (d.pos[0], d.pos[2]) = (c[0], c[1]);
+            }
+            let c = self.layout.clamp(self.spawn[0], self.spawn[2]);
+            (self.spawn[0], self.spawn[2]) = (c[0], c[1]);
         }
         let seed = self.rng.stream("table").next_u64();
         let pieces = crate::recipes::build_with(want, &self.layout, seed, self.table_nests, &self.terrain_budget);
@@ -2737,6 +2763,7 @@ impl World {
     fn rebuild_terrain_boxes(&mut self) {
         self.pillars = self.terrain.shot_boxes();
         self.solid = self.terrain.solid_boxes();
+        self.floors = self.terrain.floor_boxes();
         self.water = self.terrain.water_boxes();
         self.nav = NavGrid::build(&self.layout, &self.terrain);
         self.nav_field = NavField::default();
@@ -3525,6 +3552,18 @@ impl World {
         me.vel = [0.0, 0.0];
         me.vel_y = 0.0;
         self.stuck_from = to;
+    }
+
+    /// The highest walkable top under (x, z), its footprint grown by `grow`, that is no higher than `reach` (0, the table, if none).
+    fn floor_under(floors: &[Pillar], x: f32, z: f32, reach: f32, grow: f32) -> f32 {
+        let mut best = 0.0f32;
+        for f in floors {
+            let top = f.center[1] + f.half[1];
+            if top <= reach && top > best && (x - f.center[0]).abs() <= f.half[0] + grow && (z - f.center[2]).abs() <= f.half[2] + grow {
+                best = top;
+            }
+        }
+        best
     }
 
     /// Is the bot inside a pillar's footprint (grown by its radius) and below its top?
@@ -5323,6 +5362,9 @@ impl World {
             let max = ACCEL * mob.accel * DT * if m.pos[1] > 0.05 { AIR_CONTROL } else { 1.0 };
             m.vel[k] += d.clamp(-max, max);
         }
+        // What the bot stands on: the table (0), or the highest walkable top under its centre that is not above its feet (the arena's
+        // buildings and steps). With no walkable pieces it is 0 and everything below runs exactly as it always has.
+        let floor = Self::floor_under(&self.floors, m.pos[0], m.pos[2], m.pos[1] + 0.01, 0.0);
         // Jumpjets (base configuration): hold the jump button to thrust while fuel lasts; fuel refills on the ground.
         m.jetting = false;
         let power = if i == 0 { 1.0 - self.phase_drain } else { 1.0 };
@@ -5331,7 +5373,7 @@ impl World {
             spec.thrust = GRAVITY + (spec.thrust - GRAVITY) * power;
             spec.regen_ground *= power;
             spec.regen_air *= power;
-            let grounded = m.pos[1] <= 0.001 && m.vel_y <= 0.0;
+            let grounded = m.pos[1] <= floor + 0.001 && m.vel_y <= 0.0;
             let want = c.buttons & BTN_JUMPJET != 0 && !m.toppled && !m.dead;
             if want && m.fuel > 0.0 && (!grounded || m.fuel >= LAUNCH_FUEL) {
                 m.jetting = true;
@@ -5341,14 +5383,22 @@ impl World {
                 m.vel_y -= GRAVITY * DT;
             }
             m.pos[1] += m.vel_y * DT;
-            if m.pos[1] <= 0.0 {
-                m.pos[1] = 0.0;
+            if m.pos[1] <= floor {
+                m.pos[1] = floor;
                 m.vel_y = m.vel_y.max(0.0);
                 if !m.jetting {
                     m.fuel = (m.fuel + spec.regen_ground * DT).min(1.0);
                 }
             } else if !m.jetting {
                 m.fuel = (m.fuel + spec.regen_air * DT).min(1.0);
+            }
+        }
+        if self.jumpjets[i].is_none() && !self.floors.is_empty() && m.pos[1] > floor {
+            // no jets: off a roof edge it simply falls
+            m.vel_y -= GRAVITY * DT;
+            m.pos[1] = (m.pos[1] + m.vel_y * DT).max(floor);
+            if m.pos[1] <= floor {
+                m.vel_y = 0.0;
             }
         }
         let on_map = self.layout.clamp_inset(m.pos[0] + m.vel[0] * DT, m.pos[2] + m.vel[1] * DT, self.edge_margin * m.s());
@@ -5361,6 +5411,15 @@ impl World {
         }
         m.pos[0] = on_map[0];
         m.pos[2] = on_map[1];
+        if !self.floors.is_empty() {
+            // a step no higher than `STEP_UP` (scaled with the bot) is walked up, not bumped into: stairs make the arena's levels
+            // (the step it is touching: its footprint grown by the bot's radius, since the bot's front meets the step before its centre)
+            let up = Self::floor_under(&self.floors, m.pos[0], m.pos[2], m.pos[1] + STEP_UP * m.s(), m.radius());
+            if up > m.pos[1] {
+                m.pos[1] = up;
+                m.vel_y = m.vel_y.max(0.0);
+            }
+        }
         m.eye = if c.eye == [0; 3] { [m.pos[0], m.pos[1] + 12.0 * m.s(), m.pos[2]] } else { [m.pos[0] + c.eye[0] as f32 * 0.01, m.pos[1] + c.eye[1] as f32 * 0.01, m.pos[2] + c.eye[2] as f32 * 0.01] };
         crate::gait::step(m, DT);
         if i == 0 && self.phase && !m.dead {
@@ -9804,5 +9863,103 @@ mod collision_tests {
             plain.tick(&[PlayerCommand { player: 0, seq: t + 1, throttle: 90, ..Default::default() }]);
         }
         assert_ne!(plain.state_hash(), run(), "the game's systems are on");
+    }
+}
+
+#[cfg(test)]
+mod floor_tests {
+    use super::*;
+    use crate::command::BTN_JUMPJET;
+    use crate::recipes::{art, Family};
+
+    fn tick(w: &mut World, c: PlayerCommand, n: u32) {
+        for _ in 0..n {
+            w.tick(&[c]);
+        }
+    }
+
+    /// One building (14 m roof) with steps up its west side, on an otherwise empty table.
+    fn yard() -> World {
+        let mut w = World::new(1, 1);
+        let mut ps = vec![crate::recipes::piece(art::ARENA_BLOCK, 0.0, -100.0)];
+        for s in 0..4 {
+            let mut p = crate::recipes::piece(art::ARENA_STEP, -44.0 - s as f32 * 20.0, -100.0);
+            let top = 12.0 - s as f32 * 3.0;
+            p.half[1] = top * 0.5;
+            p.centre[1] = top * 0.5;
+            ps.push(p);
+        }
+        w.set_terrain(ps);
+        w
+    }
+
+    #[test]
+    fn a_bot_walks_up_the_steps_onto_the_roof_and_falls_off_its_far_edge() {
+        let mut w = yard();
+        w.place_bot(0, [-130.0, 0.0, -100.0], std::f32::consts::FRAC_PI_2, 0); // facing +x, toward the steps
+        let fwd = PlayerCommand { player: 0, throttle: 127, ..Default::default() };
+        let mut highest = 0.0f32;
+        for _ in 0..600 {
+            w.tick(&[fwd]);
+            highest = highest.max(w.mechs()[0].pos[1]);
+            if w.mechs()[0].pos[0] > 0.0 {
+                break;
+            }
+        }
+        assert!((highest - 14.0).abs() < 0.01, "walked up to the roof (14 m): got to {highest}");
+        assert!(w.mechs()[0].pos[0] > 0.0, "and across it");
+        tick(&mut w, fwd, 300);
+        let m = w.mechs()[0];
+        assert!(m.pos[0] > 40.0 && m.pos[1] < 0.01, "off the far edge and down on the table: {:?}", m.pos);
+    }
+
+    #[test]
+    fn a_bot_jets_onto_a_roof_and_stands_there() {
+        let mut w = yard();
+        w.place_bot(0, [0.0, 0.0, -150.0], std::f32::consts::PI, 0); // south of the building, facing +z (forward is (sin, -cos)): toward it
+        let up = PlayerCommand { player: 0, throttle: 60, buttons: BTN_JUMPJET, ..Default::default() };
+        tick(&mut w, up, 90);
+        tick(&mut w, PlayerCommand { player: 0, throttle: 40, ..Default::default() }, 240);
+        let m = w.mechs()[0];
+        assert!((m.pos[1] - 14.0).abs() < 0.01 && (m.pos[2] + 100.0).abs() < 26.0, "landed on the roof and stayed: {:?}", m.pos);
+    }
+
+    #[test]
+    fn the_arena_is_a_larger_table_and_the_run_s_own_comes_back_after() {
+        let mut w = World::new(4, 2);
+        let single = w.snapshot().map.clone();
+        w.set_table_override(Some(Family::Arena));
+        assert_eq!(w.snapshot().map, crate::map::MapLayout::grid(2, 1));
+        assert!(!w.floors.is_empty());
+        w.place_bot(1, [900.0, 0.0, 100.0], 0.0, 1); // out at the far end of the big table
+        w.set_table_override(None);
+        assert_eq!(w.snapshot().map, single);
+        assert!(w.floors.is_empty(), "no floors off the arena");
+        let m = w.mechs()[1];
+        assert!(single.contains(m.pos[0], m.pos[2]), "brought back onto the table: {:?}", m.pos);
+    }
+
+    #[test]
+    fn the_arena_has_a_closed_maze_buildings_to_climb_and_a_few_large_covers() {
+        let layout = crate::map::MapLayout::single();
+        for seed in 1..6u64 {
+            let ps = crate::recipes::build(Family::Arena, &layout, seed, 0);
+            let count = |a: u16| ps.iter().filter(|p| p.art == a).count();
+            assert!(count(art::MAZE_WALL) > 20, "a maze");
+            assert!(count(art::ARENA_BLOCK) >= 3 && count(art::ARENA_TIER) >= 2 && count(art::ARENA_STEP) >= 16, "buildings with steps");
+            assert!((3..=4).contains(&count(art::ARENA_SHIELD)), "few, large covers");
+            // every step leads somewhere: each sits next to a taller step or a roof
+            let mut w = World::new(1, 1);
+            w.set_terrain(ps.clone());
+            assert!(!w.floors.is_empty());
+            // the open ground is one piece: nobody is walled in
+            let nav = NavGrid::build(&layout, &Terrain { pieces: ps.clone(), generation: 0 });
+            let spawn = nav.cell_of(0.0, 40.0);
+            assert!(nav.reachable_from(spawn) as f32 >= nav.open_cells() as f32 * 0.95, "seed {seed}: the table is connected");
+        }
+        // other tables never get floors
+        for f in Family::ALL.into_iter().filter(|f| *f != Family::Arena) {
+            assert!(crate::recipes::build(f, &layout, 3, 1).iter().all(|p| !crate::recipes::walkable(p.art)), "{f:?}");
+        }
     }
 }

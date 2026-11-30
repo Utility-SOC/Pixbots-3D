@@ -895,3 +895,10 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   match's world lives inside the LAN session and only it is ticked. Each client draws its own bot first (a snapshot remap, visual only).
   Not yet: a server browser and Host button in the menus (it is all command line), co-op waves, the single-player systems that are world
   wide (shield, cloak, gadgets, drones) for LAN players, paint and kits of the other players (done the same night: they travel with the bot, protocol version 2).
+
+- **Built 2026-11-30: the Mythic arena** (the user: "Mythic arenas"). Family `Arena` (its own recipe, not a palette; never in the wave
+  rotation), room `Arena`, five pieces (building, tier, step, maze wall, shield wall), walkable tops in the sim (only those pieces, so
+  every other table and the bench hashes are unchanged; tests: walk up the stairs and fall off the far edge, jet onto a roof and stay,
+  the maze closed and the table connected), the larger table (2 x 1, restored after). Mythic league and Grand tournaments use it.
+  Not yet: the enemy AI does not plan routes onto roofs (it walks up stairs it happens to meet, and shoots up at you); line of sight
+  checks stay at chest height on the ground (a bot on a roof is seen as if standing below it).

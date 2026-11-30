@@ -480,7 +480,7 @@ impl App {
             self.beats_json = read(&self.root, "config/story/beats.json");
         }
         ui.heading("Tables");
-        ui.label("Each table's room while you play on it, its room when a tournament is held on it, and its surface. Rooms: shop, rails and corner are the shop; skyline is the city; farm is the open fields under a big sky; crypt is the stone hall of pillars; none is the void.");
+        ui.label("Each table's room while you play on it, its room when a tournament is held on it, and its surface. Rooms: shop, rails and corner are the shop; skyline is the city; farm is the open fields under a big sky; crypt is the stone hall of pillars; arena is the Mythic arena's stadium at night; none is the void.");
         fn pick(ui: &mut egui::Ui, id: String, v: &mut Value, options: &[&str]) {
             let cur = v.as_str().unwrap_or("(game's choice)").to_string();
             let mut new = cur.clone();
