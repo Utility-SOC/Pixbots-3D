@@ -113,6 +113,43 @@ fn model(m: &mut Mesh, p: &Piece) {
     let _ = hy;
     match p.art {
         0 => bx(m, c, 0.0, [hx * 2.0, h, hz * 2.0], [0.55, 0.57, 0.62]),
+        // the Mythic arena: pieces can sit on others (a tier on a roof), so each starts from its own base
+        art::ARENA_BLOCK | art::ARENA_TIER => {
+            let y0 = p.centre[1] - p.half[1];
+            let wall = if p.art == art::ARENA_BLOCK { [0.30, 0.32, 0.40] } else { [0.36, 0.30, 0.46] };
+            bx(m, c, y0, [hx * 2.0, h - 0.6, hz * 2.0], wall);
+            // the roof: a pad with a lit rim, so it reads as somewhere to stand
+            bx(m, c, y0 + h - 0.6, [hx * 2.0, 0.6, hz * 2.0], [0.20, 0.21, 0.26]);
+            for (dx, dz, sx, sz) in [(0.0, hz, hx * 2.0, 0.8), (0.0, -hz, hx * 2.0, 0.8), (hx, 0.0, 0.8, hz * 2.0), (-hx, 0.0, 0.8, hz * 2.0)] {
+                bx(m, [x + dx, z + dz], y0 + h - 0.2, [sx, 0.6, sz], crate::scenery::glow([0.55, 0.30, 1.0]));
+            }
+            // windows: lit bands round the walls
+            let bands = ((h / 5.0) as i32).max(1);
+            for k in 0..bands {
+                let y = y0 + 2.0 + k as f32 * 5.0;
+                bx(m, [x, z + hz + 0.15], y, [hx * 1.6, 1.4, 0.3], crate::scenery::glow([0.95, 0.80, 0.45]));
+                bx(m, [x, z - hz - 0.15], y, [hx * 1.6, 1.4, 0.3], crate::scenery::glow([0.95, 0.80, 0.45]));
+            }
+        }
+        art::ARENA_STEP => {
+            let y0 = p.centre[1] - p.half[1];
+            bx(m, c, y0, [hx * 2.0, h - 0.4, hz * 2.0], [0.42, 0.42, 0.48]);
+            bx(m, c, y0 + h - 0.4, [hx * 2.0, 0.4, hz * 2.0], [0.62, 0.60, 0.66]); // a pale tread
+        }
+        art::MAZE_WALL => {
+            bx(m, c, 0.0, [hx * 2.0, h, hz * 2.0], [0.14, 0.15, 0.20]);
+            // a neon strip along each face, at bot height, and a capping line
+            let (sx, sz) = if hx > hz { (hx * 2.0, hz * 2.0 + 0.3) } else { (hx * 2.0 + 0.3, hz * 2.0) };
+            bx(m, c, 9.0, [sx, 0.8, sz], crate::scenery::glow([0.30, 0.85, 1.0]));
+            bx(m, c, h - 0.4, [sx, 0.4, sz], crate::scenery::glow([0.55, 0.30, 1.0]));
+        }
+        art::ARENA_SHIELD => {
+            // a heavy shield wall: a thick slab on a footing, with a lit visor slit
+            bx(m, c, 0.0, [hx * 2.0 + 2.0, 1.2, hz * 2.0 + 2.0], dark);
+            bx(m, c, 1.2, [hx * 2.0, h - 1.2, hz * 2.0], [0.48, 0.50, 0.56]);
+            let (sx, sz) = if hx > hz { (hx * 1.6, hz * 2.0 + 0.3) } else { (hx * 2.0 + 0.3, hz * 1.6) };
+            bx(m, c, h * 0.7, [sx, 0.9, sz], crate::scenery::glow([1.0, 0.45, 0.20]));
+        }
         ART_RUBBLE => {
             bx(m, c, 0.0, [hx * 2.0, 0.6, hz * 2.0], [0.42, 0.40, 0.38]);
             for k in 0..7 {

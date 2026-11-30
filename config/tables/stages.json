@@ -223,6 +223,15 @@
     "THE BEACH DIORAMA: NO SWIMMING AFTER CLOSING",
     "SEA VIEWS. SALT NOT INCLUDED."
    ]
+  },
+  "arena": {
+   "room": "arena",
+   "tournament_room": "arena",
+   "surface": "scifi",
+   "ads": [
+    "THE MYTHIC ARENA: ONLY THE BEST PLAY HERE",
+    "MIND THE MAZE. MIND THE ROOFS."
+   ]
   }
  },
  "sponsor_ads": {

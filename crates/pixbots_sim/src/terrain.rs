@@ -202,6 +202,11 @@ impl Terrain {
         self.pieces.iter().filter(|p| p.class.solid()).map(Piece::as_box).collect()
     }
 
+    /// The boxes whose tops bots can stand on (`recipes::walkable`: the arena's buildings and steps).
+    pub fn floor_boxes(&self) -> Vec<Pillar> {
+        self.pieces.iter().filter(|p| p.class.solid() && crate::recipes::walkable(p.art)).map(Piece::as_box).collect()
+    }
+
     /// What a bot may hide behind, with how much it likes it (a factor on the walk there, lower is better): low walls and sandbags (Cover)
     /// best, solid blockers next, destructible pieces last (they break). Spawners and the sea never count.
     pub fn cover_boxes(&self) -> Vec<(Pillar, f32)> {

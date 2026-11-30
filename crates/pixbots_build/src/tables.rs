@@ -418,7 +418,7 @@ const EMBEDDED_STAGES: &str = include_str!("../../../config/tables/stages.json")
 
 /// The rooms a table can stand in, as the game names them (`scenery::Room::parse`): skyline is the city, farm the open fields under a big
 /// sky, crypt the stone hall of pillars.
-pub const ROOMS: [&str; 7] = ["shop", "rails", "corner", "skyline", "farm", "crypt", "none"];
+pub const ROOMS: [&str; 8] = ["shop", "rails", "corner", "skyline", "farm", "crypt", "arena", "none"];
 /// The table surfaces (`scenery::Theme::parse`).
 pub const SURFACES: [&str; 8] = ["mat", "felt", "dungeon", "gothic", "scifi", "city", "dust", "field"];
 
