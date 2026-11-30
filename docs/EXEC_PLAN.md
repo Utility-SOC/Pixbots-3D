@@ -900,5 +900,8 @@ to not be a thing later) but my weapons still weren't firing, it was on round 3,
   rotation), room `Arena`, five pieces (building, tier, step, maze wall, shield wall), walkable tops in the sim (only those pieces, so
   every other table and the bench hashes are unchanged; tests: walk up the stairs and fall off the far edge, jet onto a roof and stay,
   the maze closed and the table connected), the larger table (2 x 1, restored after). Mythic league and Grand tournaments use it.
-  Not yet: the enemy AI does not plan routes onto roofs (it walks up stairs it happens to meet, and shoots up at you); line of sight
-  checks stay at chest height on the ground (a bot on a roof is seen as if standing below it).
+- **Arena AI (2026-11-30):** a bot whose target is on a roof above it goes after it (`World::climb`): with jets it drives at the target
+  and burns until over the roof; without, it walks to the foot of the building's nearest stairs and up them (a second tier has no
+  stairs: it shoots up from the roof). A bot up on a building ignores the flat route map and does not walk, back or strafe off a drop
+  unless its target is below (`ledge_guard`), so it holds its range from the roof or its top step. Sight was already eye to eye (the
+  brain's `can_see`). Tests for each; nothing runs on tables without walkable tops.
