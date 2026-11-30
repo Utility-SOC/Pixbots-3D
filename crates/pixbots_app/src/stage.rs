@@ -43,6 +43,7 @@ pub fn of(family: Family) -> Stage {
         Family::Megacity => ("The Megacity Board", Theme::City, Room::Rails, Room::Skyline),
         Family::Crash => ("The Crash Site", Theme::Dust, Room::Corner, Room::Skyline),
         Family::Coast => ("The Beach Diorama", Theme::Dust, Room::Shop, Room::Corner),
+        Family::Arena => ("The Mythic Arena", Theme::Scifi, Room::Arena, Room::Arena),
     };
     let mut st = Stage { name, family, theme, room, tournament };
     // the table's look as data (`config/tables/stages.json` looks, edited in the modtools' Tables & ads tab) wins over the choice above
@@ -94,7 +95,8 @@ mod tests {
         assert_eq!(all.len(), Family::ALL.len());
         // the rooms are data now (stages.json looks): the farm table plays outdoors by choice (the user, 2026-11-26); nothing plays in the void
         assert!(all.iter().all(|s| s.room != Room::None), "no ordinary stage is the void");
-        assert!(all.iter().filter(|s| !shop(s.room)).all(|s| s.family == Family::Farmland), "only the farm table leaves the shop: {:?}", all.iter().filter(|s| !shop(s.room)).map(|s| s.name).collect::<Vec<_>>());
+        // (and the Mythic arena, which is never ordinary play: only the Mythic league's tournaments are fought there)
+        assert!(all.iter().filter(|s| !shop(s.room)).all(|s| matches!(s.family, Family::Farmland | Family::Arena)), "only the farm table and the arena leave the shop: {:?}", all.iter().filter(|s| !shop(s.room)).map(|s| s.name).collect::<Vec<_>>());
         let mut names: Vec<&str> = all.iter().map(|s| s.name).collect();
         names.sort();
         names.dedup();

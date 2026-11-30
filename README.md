@@ -233,6 +233,13 @@ controls and where the save lives.
 **Linux needs** glibc 2.35 or newer (Ubuntu 22.04, Mint 21, Fedora 36), OpenGL 3.3 and ALSA. **Windows needs** Windows 10 64-bit and
 OpenGL 3.3.
 
+## The Mythic arena
+
+The Mythic league's tournaments (from wave 125) and the Grand Championship are fought in the Mythic arena: a stadium at night round a
+table twice the usual length. Each end is a closed maze (two ways in, from the middle); between them stand buildings you can climb by
+their stairs or reach with a jumpjet hop and fight from (roofs at 14 m, some with a second tier at 26 m), and a few large shield walls.
+Walk off a roof and you drop. `--terrain arena` plays it outside a tournament.
+
 ## Play on a LAN
 
 A free-for-all between players' own bots, last bot standing (at the time limit, the one with the most of itself left). Everyone runs the

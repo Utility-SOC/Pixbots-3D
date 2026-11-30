@@ -29,6 +29,9 @@ pub enum Family {
     Aftermath,
     /// A beach and a sea along one long edge, rocky islands offshore (2026-11-27: the user's water maps, where ships will sail).
     Coast,
+    /// The Mythic arena (the user, 2026-11-28 and 29): a closed maze, buildings you can climb or jet onto and fight from (the first
+    /// multi-level terrain), and a few large pieces of cover rather than many small ones. Its own recipe (`arena`), not the palette's.
+    Arena,
 }
 
 /// Which table is played at each wave: each act (from its first wave) has a list of families, and inside an act the table moves to the next
@@ -53,7 +56,8 @@ impl TablePlan {
                 (76, vec![Gothic, Wizard, Cavern]),
                 (101, vec![City, Megacity, Crash]),
                 (126, vec![Aftermath, Crash, Megacity]),
-                (151, Family::ALL.to_vec()),
+                // everything but the Mythic arena, which is kept for the Mythic league's tournaments
+                (151, Family::ALL.into_iter().filter(|f| *f != Arena).collect()),
             ],
         }
     }
@@ -67,7 +71,7 @@ impl TablePlan {
 }
 
 impl Family {
-    pub const ALL: [Family; 17] = [Family::Mat, Family::Farmland, Family::Industrial, Family::Gothic, Family::Desert, Family::Wetland, Family::Forest, Family::Cavern, Family::Hyper, Family::City, Family::Fort, Family::Canyon, Family::Wizard, Family::Megacity, Family::Crash, Family::Aftermath, Family::Coast];
+    pub const ALL: [Family; 18] = [Family::Mat, Family::Farmland, Family::Industrial, Family::Gothic, Family::Desert, Family::Wetland, Family::Forest, Family::Cavern, Family::Hyper, Family::City, Family::Fort, Family::Canyon, Family::Wizard, Family::Megacity, Family::Crash, Family::Aftermath, Family::Coast, Family::Arena];
 
     pub fn parse(s: &str) -> Option<Family> {
         Family::ALL.into_iter().find(|f| f.id() == s.to_ascii_lowercase())
@@ -92,6 +96,7 @@ impl Family {
             Family::Crash => "crash",
             Family::Aftermath => "aftermath",
             Family::Coast => "coast",
+            Family::Arena => "arena",
         }
     }
 
@@ -115,6 +120,7 @@ impl Family {
             Family::Crash => "crashed spaceships and naval hulls",
             Family::Aftermath => "a battlefield just after the fight: wrecks, craters, burning hulks",
             Family::Coast => "Beach, Islands: deep water along one edge, a lighthouse, palms and rocky islets",
+            Family::Arena => "the Mythic arena: a closed maze, climbable buildings, large sparse cover",
         }
     }
 }
@@ -227,6 +233,12 @@ pub mod art {
     pub const LIGHTHOUSE: u16 = 172;
     pub const PALM: u16 = 173;
     pub const BEACH_HUT: u16 = 174;
+    // the Mythic arena (`arena`): the first pieces whose tops can be stood on (`walkable`)
+    pub const ARENA_BLOCK: u16 = 180;
+    pub const ARENA_TIER: u16 = 181;
+    pub const ARENA_STEP: u16 = 182;
+    pub const MAZE_WALL: u16 = 183;
+    pub const ARENA_SHIELD: u16 = 184;
 }
 
 /// One model: its name, class and default half extents (x, y, z) in metres. The renderer builds the model to fit the piece's actual box.
@@ -317,7 +329,171 @@ pub const ART: &[Art] = &[
     a!(art::LIGHTHOUSE, "lighthouse", Class::Blocker, [8.0, 46.0, 8.0], 0.0),
     a!(art::PALM, "palm tree", Class::Blocker, [4.0, 24.0, 4.0], 0.0),
     a!(art::BEACH_HUT, "beach hut", Class::Blocker, [12.0, 9.0, 9.0], 0.0),
+    a!(art::ARENA_BLOCK, "arena building", Class::Blocker, [34.0, 7.0, 26.0], 0.0),
+    a!(art::ARENA_TIER, "arena tier", Class::Blocker, [16.0, 6.0, 13.0], 0.0),
+    a!(art::ARENA_STEP, "arena step", Class::Blocker, [10.0, 1.5, 7.0], 0.0),
+    a!(art::MAZE_WALL, "maze wall", Class::Blocker, [28.0, 14.0, 2.0], 0.0),
+    a!(art::ARENA_SHIELD, "arena shield wall", Class::Cover, [26.0, 8.0, 4.0], 0.0),
 ];
+
+/// Whether a piece's top can be stood on (bots step up onto it, land on it with their jumpjets, and fall off its edge). Only the arena's
+/// buildings and steps so far: every other table plays as it always has.
+pub fn walkable(art: u16) -> bool {
+    matches!(art, art::ARENA_BLOCK | art::ARENA_TIER | art::ARENA_STEP)
+}
+
+/// A walkable box at (x, z): its footprint `half` in x and z, its top at `top` (it stands on whatever is below, from `base`).
+fn slab(art: u16, x: f32, z: f32, hx: f32, hz: f32, base: f32, top: f32) -> Piece {
+    let mut p = Piece::blocker(art, [x, z], [hx, (top - base) * 0.5, hz]);
+    p.centre[1] = (base + top) * 0.5;
+    p
+}
+
+/// The Mythic arena. On each table, from its left end: a closed maze (a perfect maze carved by a seeded depth-first walk, walled all
+/// round, opening toward the middle in two places), then the open middle with a few large shield walls and one central building, then a
+/// block of buildings: some with a second tier on the roof, each reached by a flight of steps (3 m each, walkable) or a jumpjet hop.
+/// Mirrored left to right by the seed.
+pub fn arena(layout: &MapLayout, seed: u64) -> Vec<Piece> {
+    use art::*;
+    let mut r = Rng::new(seed ^ 0xa7e4_a000_0000_0001);
+    let mut pieces: Vec<Piece> = Vec::new();
+    for rect in &layout.rects {
+        // the maze goes at the table's outer end (away from the spawn in the middle of the layout); a lone table picks a side by the seed
+        let coin = r.next_f32() < 0.5;
+        let flip = if rect.centre[0] > 1.0 { -1.0 } else if rect.centre[0] < -1.0 { 1.0 } else if coin { -1.0 } else { 1.0 };
+        let at = |lx: f32, lz: f32| rect.to_world(lx * flip, lz);
+        let (hx, hz) = (rect.half[0], rect.half[1]);
+        // 1. the maze: cells of 56 m from x = -hx + 30, 5 across and as many down as fit
+        let cell = 56.0;
+        let cols = 5usize;
+        let rows = (((hz - 25.0) * 2.0) / cell).floor().max(3.0) as usize;
+        let x0 = -hx + 30.0;
+        let z0 = -(rows as f32) * cell * 0.5;
+        // walls[k]: true while standing. Horizontal walls h[(row, col)] between row-1 and row (row 0..=rows); vertical v[(row, col)] between
+        // col-1 and col (col 0..=cols)
+        let mut hw = vec![vec![true; cols]; rows + 1];
+        let mut vw = vec![vec![true; cols + 1]; rows];
+        let mut seen = vec![vec![false; cols]; rows];
+        let start = (r.next_f32() * rows as f32) as usize % rows;
+        let mut st: Vec<(usize, usize)> = vec![(start, 0)];
+        seen[start][0] = true;
+        while let Some(&(cr, cc)) = st.last() {
+            let mut next: Vec<(usize, usize, u8)> = Vec::new();
+            if cr > 0 && !seen[cr - 1][cc] {
+                next.push((cr - 1, cc, 0));
+            }
+            if cr + 1 < rows && !seen[cr + 1][cc] {
+                next.push((cr + 1, cc, 1));
+            }
+            if cc > 0 && !seen[cr][cc - 1] {
+                next.push((cr, cc - 1, 2));
+            }
+            if cc + 1 < cols && !seen[cr][cc + 1] {
+                next.push((cr, cc + 1, 3));
+            }
+            if next.is_empty() {
+                st.pop();
+                continue;
+            }
+            let (nr, nc, d) = next[(r.next_f32() * next.len() as f32) as usize % next.len()];
+            match d {
+                0 => hw[cr][cc] = false,
+                1 => hw[cr + 1][cc] = false,
+                2 => vw[cr][cc] = false,
+                _ => vw[cr][cc + 1] = false,
+            }
+            seen[nr][nc] = true;
+            st.push((nr, nc));
+        }
+        // two ways in, on the side facing the middle (the maze is closed otherwise)
+        let a = (r.next_f32() * rows as f32) as usize % rows;
+        let b = (a + rows / 2) % rows;
+        vw[a][cols] = false;
+        vw[b][cols] = false;
+        let (wh, th) = (14.0, 2.0);
+        for (row, line) in hw.iter().enumerate() {
+            for (col, up) in line.iter().enumerate() {
+                if *up {
+                    let c = at(x0 + (col as f32 + 0.5) * cell, z0 + row as f32 * cell);
+                    pieces.push(Piece::blocker(MAZE_WALL, c, [cell * 0.5 + th, wh, th]));
+                }
+            }
+        }
+        for (row, line) in vw.iter().enumerate() {
+            for (col, up) in line.iter().enumerate() {
+                if *up {
+                    let c = at(x0 + col as f32 * cell, z0 + (row as f32 + 0.5) * cell);
+                    pieces.push(Piece::blocker(MAZE_WALL, c, [th, wh, cell * 0.5 + th]));
+                }
+            }
+        }
+        // 3. the buildings: the far end, two or three blocks (the first with a tier, others maybe), each with a flight of steps toward the
+        // middle (3, 6, 9 and 12 m, then the roof at 14), placed whole by seeded tries where they fit
+        let blocks = 2 + (r.next_f32() < 0.5) as usize;
+        let span = 2.0 * hz - 80.0;
+        for k in 0..blocks {
+            let tier = k == 0 || r.next_f32() < 0.4;
+            for _ in 0..30 {
+                let lx = hx - 90.0 - r.next_f32() * 110.0;
+                let lz = -span * 0.5 + (k as f32 + 0.2 + r.next_f32() * 0.6) * span / blocks as f32;
+                let (bx, bz, top) = (34.0, 26.0, 14.0);
+                let c = at(lx, lz);
+                let mut group = vec![slab(ARENA_BLOCK, c[0], c[1], bx, bz, 0.0, top)];
+                if tier {
+                    group.push(slab(ARENA_TIER, c[0], c[1], 16.0, 13.0, top, top + 12.0));
+                }
+                for st in 0..4 {
+                    let sc = at(lx - bx - 10.0 - st as f32 * 20.0, lz);
+                    group.push(slab(ARENA_STEP, sc[0], sc[1], 10.0, 7.0, 0.0, 12.0 - st as f32 * 3.0));
+                }
+                if group.iter().all(|g| fits(&pieces, layout, g, 6.0)) {
+                    pieces.extend(group);
+                    break;
+                }
+            }
+        }
+        // 2. the open middle (from the maze's mouth to the buildings): one central building (a block, a tier and steps both ways) and
+        // three or four large shield walls, each placed by seeded tries where it fits (clear of the spawn and of each other)
+        let mid = x0 + cols as f32 * cell + 40.0;
+        let far = hx - 230.0;
+        let mut central: Vec<Piece> = Vec::new();
+        for _ in 0..60 {
+            let lx = mid + 40.0 + r.next_f32() * (far - mid - 80.0).max(1.0);
+            let lz = (r.next_f32() - 0.5) * 2.0 * (hz - 110.0);
+            let c = at(lx, lz);
+            let mut group = vec![slab(ARENA_BLOCK, c[0], c[1], 30.0, 22.0, 0.0, 14.0), slab(ARENA_TIER, c[0], c[1], 14.0, 10.0, 14.0, 24.0)];
+            for side in [-1.0f32, 1.0] {
+                for k in 0..4 {
+                    group.push(slab(ARENA_STEP, c[0], c[1] + side * (22.0 + 7.0 + k as f32 * 14.0), 10.0, 7.0, 0.0, 12.0 - k as f32 * 3.0));
+                }
+            }
+            if group.iter().all(|g| fits(&pieces, layout, g, 6.0)) {
+                central = group;
+                break;
+            }
+        }
+        pieces.extend(central);
+        let shields = 3 + (r.next_f32() < 0.5) as usize;
+        let mut placed = 0;
+        for _ in 0..200 {
+            if placed == shields {
+                break;
+            }
+            let lx = mid + 20.0 + r.next_f32() * (far - mid);
+            let lz = (r.next_f32() - 0.5) * 2.0 * (hz - 40.0);
+            let c = at(lx, lz);
+            let half = if r.next_f32() < 0.5 { [26.0, 8.0, 4.0] } else { [4.0, 8.0, 26.0] };
+            let p = Piece::cover(ARENA_SHIELD, c, half);
+            if fits(&pieces, layout, &p, 40.0) {
+                pieces.push(p);
+                placed += 1;
+            }
+        }
+    }
+    // maze walls stay on the table and clear of the spawn (on an L of tables a maze can still reach the middle: those walls go, opening it there)
+    pieces.retain(|p| p.art != MAZE_WALL || (layout.contains(p.centre[0], p.centre[2]) && (p.centre[0].abs() - p.half[0]).max(0.0).hypot((p.centre[2].abs() - p.half[2]).max(0.0)) >= SPAWN_CLEAR));
+    pieces
+}
 
 pub fn art_info(id: u16) -> Option<&'static Art> {
     ART.iter().find(|a| a.id == id)
@@ -353,7 +529,7 @@ const GENERIC_COVER: &[u16] = &[art::BARRICADE, art::SANDBAGS, art::CRATES];
 fn palette(f: Family) -> Palette {
     use art::*;
     match f {
-        Family::Mat => Palette { centre: &[], blockers: &[], cover: &[], area: &[], destructibles: &[], nests: &[] },
+        Family::Mat | Family::Arena => Palette { centre: &[], blockers: &[], cover: &[], area: &[], destructibles: &[], nests: &[] },
         Family::Farmland => Palette { centre: &[BARN, WINDMILL], blockers: &[BARN, WINDMILL, CRATES], cover: &[HEDGE, HEDGE, BARRICADE], area: &[MUD, RUBBLE_FIELD], destructibles: &[HAYSTACK, HAYSTACK, FUEL_TANK], nests: &[SCARAB_PILLAR] },
         Family::Industrial => Palette { centre: &[COOLING_TOWER, CONTAINERS], blockers: &[CONTAINERS, COOLING_TOWER, CRATES], cover: &[JERSEY, SANDBAGS, BARRICADE], area: &[OIL_POOL, RUBBLE_FIELD], destructibles: &[FUEL_TANK, FUEL_TANK, CRATES], nests: &[SCARAB_PILLAR] },
         Family::Gothic => Palette { centre: &[THRONE_PLINTH, RUIN_SHELL, SPIRE], blockers: &[RUIN_SHELL, SPIRE, COLUMN], cover: &[BARRICADE, SANDBAGS], area: &[GRAVES, RUBBLE_FIELD], destructibles: &[COLUMN, COLUMN], nests: &[SCARAB_PILLAR] },
@@ -450,6 +626,9 @@ pub fn build(family: Family, layout: &MapLayout, seed: u64, nests: usize) -> Vec
 pub fn build_with(family: Family, layout: &MapLayout, seed: u64, nests: usize, budget: &crate::terrain::Budget) -> Vec<Piece> {
     if family == Family::Mat {
         return Terrain::from_pillars(&layout.pillars()).pieces;
+    }
+    if family == Family::Arena {
+        return arena(layout, seed);
     }
     let pal = palette(family);
     let mut r = Rng::new(seed ^ 0x7e44_a11e_0000_0000 ^ (family as u64) << 32);
@@ -639,7 +818,8 @@ mod tests {
                 for seed in 0..4u64 {
                     let pieces = build(f, &layout, seed, 1);
                     assert!(pieces.len() >= 10, "{f:?} seed {seed}: only {} pieces", pieces.len());
-                    assert!(pieces.len() <= (PIECES_PER_TABLE + 8) * layout.rects.len(), "{f:?}: {} pieces", pieces.len());
+                    // (the arena's maze is many wall segments: it is a built map, not a scatter, and has no piece budget)
+                    assert!(f == Family::Arena || pieces.len() <= (PIECES_PER_TABLE + 8) * layout.rects.len(), "{f:?}: {} pieces", pieces.len());
                     for p in &pieces {
                         if p.class.solid() {
                             let d = (p.centre[0].abs() - p.half[0]).max(0.0).hypot((p.centre[2].abs() - p.half[2]).max(0.0));
@@ -668,7 +848,8 @@ mod tests {
                 }
             }
             for c in [Class::Blocker, Class::Cover, Class::Rough, Class::Destructible] {
-                assert!(seen.contains(&(c as u32)) || matches!(f, Family::Hyper), "{f:?} never produced {:?}", c);
+                // (the arena is walls, buildings and a few large covers, by design: no rough ground or destructibles)
+                assert!(seen.contains(&(c as u32)) || matches!(f, Family::Hyper) || (f == Family::Arena && matches!(c, Class::Rough | Class::Destructible)), "{f:?} never produced {:?}", c);
             }
         }
     }
