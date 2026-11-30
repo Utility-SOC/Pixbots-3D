@@ -304,9 +304,15 @@ impl World {
             return;
         }
         let half = self.layout.half_extents();
-        let player = self.mechs.first().filter(|m| !m.dead).map(|m| m.pos);
-        let mut foes: Vec<[f32; 3]> = self.mechs.iter().filter(|m| m.team != 0 && !m.dead && m.kind != SWARM_KIND).map(|m| m.pos).collect();
-        foes.extend(self.vehicles.iter().filter(|v| v.team != 0 && v.active() && v.kind != VehicleKind::Bomber).map(|v| v.pos));
+        let player_mech = self.mechs.first().filter(|m| !m.dead).copied();
+        let player = player_mech.map(|m| m.pos);
+        let mut foes: Vec<([f32; 3], Option<f32>)> = self
+            .mechs
+            .iter()
+            .filter(|m| m.team != 0 && !m.dead && m.kind != SWARM_KIND)
+            .map(|m| (m.pos, crate::ai::hidden(m).then(|| crate::ai::detect_range(m).powi(2))))
+            .collect();
+        foes.extend(self.vehicles.iter().filter(|v| v.team != 0 && v.active() && v.kind != VehicleKind::Bomber).map(|v| (v.pos, None)));
         let mut vs = std::mem::take(&mut self.vehicles);
         let water = self.water.clone();
         let sea = |x: f32, z: f32| in_boxes(&water, x, z);
@@ -316,9 +322,16 @@ impl World {
         for v in vs.iter_mut() {
             let target = if v.team == 0 {
                 let from = player.unwrap_or(v.pos);
-                foes.iter().copied().min_by(|a, b| d2(*a, from).total_cmp(&d2(*b, from)))
+                foes.iter()
+                    .filter(|(p, lim)| lim.map_or(true, |r2| d2(*p, v.pos) <= r2))
+                    .map(|(p, _)| *p)
+                    .min_by(|a, b| d2(*a, from).total_cmp(&d2(*b, from)))
+            } else if let Some((at, _)) = self.decoy.filter(|_| v.decoy_fooled && player_mech.is_some()) {
+                Some(at)
             } else {
-                player
+                player_mech
+                    .filter(|m| !crate::ai::hidden(m) || d2(m.pos, v.pos) <= crate::ai::detect_range(m).powi(2))
+                    .map(|m| m.pos)
             };
             let act = if v.kind.naval() { v.step_sea(target, half, &sea) } else { v.step(target, half) };
             if act.launch && escorts < carriers * crate::vehicle::CARRIER_MAX_AIRCRAFT as usize {
@@ -846,5 +859,42 @@ mod tests {
         // not for anyone else's hits
         w.bank_nuke(3, 100.0, [0.0; 3]);
         assert_eq!(w.powers().nuke_bank, 0.0);
+    }
+
+    #[test]
+    fn vehicles_cannot_see_a_cloaked_player_beyond_detect_range() {
+        let mut w = world();
+        w.set_cloak(Some(20.0));
+        w.cloak_charge = 20.0;
+        let p = w.mechs[0].pos;
+        // tank well outside CLOAK_DETECT (30m)
+        w.spawn_vehicle(VehicleKind::Tank, 1, [p[0], p[2] - 140.0], 0.0);
+        let mut shells = 0;
+        for seq in 1..=60 * 6 {
+            w.tick(&[PlayerCommand { seq, buttons: crate::command::BTN_CLOAK, ..Default::default() }]);
+            shells += w.fired.iter().filter(|f| f.owner == ENEMY_VEHICLE).count();
+        }
+        assert_eq!(shells, 0, "a tank beyond detect_range must not fire at a cloaked player");
+    }
+
+    #[test]
+    fn decoy_fools_about_three_quarters_of_vehicles_when_spawned() {
+        let mut w = world();
+        let enemy_body = crate::body::BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None, arms: None };
+        w.add_bot(1, [50.0, 0.0, -150.0], 0.0, &enemy_body, vec![], Mobility::default(), None, 1);
+        w.set_gadgets(crate::weapons::Gadgets { decoy: Some((10.0, 5.0)), ..Default::default() });
+        let p = w.mechs[0].pos;
+        for k in 0..80 {
+            w.spawn_vehicle(VehicleKind::Tank, 1, [p[0] + (k as f32 - 40.0) * 5.0, p[2] - 120.0], 0.0);
+        }
+        w.tick(&[]);
+        assert!(w.decoy.is_some(), "decoy spawned");
+        let fooled: Vec<bool> = w.vehicles().iter().map(|v| v.decoy_fooled).collect();
+        let count = fooled.iter().filter(|&&f| f).count();
+        assert!((45..=75).contains(&count), "expected ~75% of 80 vehicles fooled, got {count}");
+        // the one-time roll stays fixed on subsequent ticks while the decoy is active
+        w.tick(&[]);
+        let fooled_after: Vec<bool> = w.vehicles().iter().map(|v| v.decoy_fooled).collect();
+        assert_eq!(fooled, fooled_after);
     }
 }

@@ -2117,6 +2117,10 @@ impl World {
             if self.decoy_cd <= 0.0 && enemies && !me.dead {
                 self.decoy = Some((me.pos, lasts));
                 self.decoy_cd = every;
+                let rng = self.rng.stream("decoy");
+                for v in &mut self.vehicles {
+                    v.decoy_fooled = v.team != 0 && rng.next_f32() < 0.75;
+                }
             }
         }
         // point defence: the nearest enemy shot inside its reach is shot down
