@@ -1,0 +1,16 @@
+[workspace]
+
+[package]
+name = "pixbots_modes"
+version = "0.1.0"
+edition = "2021"
+description = "Standalone game-mode plugins and CPU-bot solo runner for Pixbots-3D (zero core code changes)."
+
+[dependencies]
+pixbots3d_core = { path = "../../crates/pixbots3d_core" }
+pixbots_sim = { path = "../../crates/pixbots_sim" }
+pixbots_build = { path = "../../crates/pixbots_build" }
+pixbots_director = { path = "../../crates/pixbots_director" }
+pixbots_tournament = { path = "../../crates/pixbots_tournament" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

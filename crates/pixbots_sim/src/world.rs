@@ -116,6 +116,12 @@ pub const PHASE_RECOVER: f32 = 2.0;
 pub const ARC_MAX_JUMPS: usize = 48;
 pub const ARC_TOTAL: f32 = 2.5;
 pub const ARC_DRAWN: usize = 12;
+/// Enemy-to-enemy branching lightning: reach per hop (scales with strike damage), branches per struck bot, per-hop falloff, and floor.
+pub const CHAIN_BASE_RANGE: f32 = 65.0;
+pub const CHAIN_BRANCHES: usize = 2;
+pub const CHAIN_FALLOFF: f32 = 0.72;
+pub const CHAIN_MIN_DAMAGE: f32 = 0.5;
+pub const CHAIN_MAX_ARCS_DRAWN: usize = 48;
 /// A vortex pulse's damage shared by all of a bot's cubes (as a multiple of the old single-cube hit); a collision inside it (per pair, per pulse);
 /// how hard it drags vehicles (a share of its pull on bots); how far (bot-local units) round the point of impact a collision reaches.
 pub const VORTEX_SYSTEMIC: f32 = 1.5;
@@ -4912,6 +4918,7 @@ impl World {
                     self.after_damage(j, pos, dm, true);
                     if dmg > 0.0 && elem == crate::status::LIGHTNING {
                         self.lightning_arcs(owner, j, ci, damage, style, pos);
+                        self.lightning_chain(owner, j, damage, style, pos);
                     }
                 }
                 None => self.impacts.push(pos),
@@ -5103,6 +5110,67 @@ impl World {
             visited.push(next);
             at = next;
             prev_world = world;
+        }
+    }
+
+    /// Branching lightning from a struck bot `first_bot` to nearby opposing bots (up to `CHAIN_BRANCHES` per node,
+    /// unbounded hops across the map while unvisited enemies remain within range and `dmg >= CHAIN_MIN_DAMAGE`).
+    fn lightning_chain(&mut self, owner: usize, first_bot: usize, damage: f32, style: u8, from_pos: [f32; 3]) {
+        let owner_team = self.team_of(owner);
+        let reach = CHAIN_BASE_RANGE * (damage / 20.0).max(0.1).powf(0.25).clamp(0.85, 2.0);
+        let reach2 = reach * reach;
+        let mut visited = vec![false; self.mechs.len()];
+        if first_bot < visited.len() {
+            visited[first_bot] = true;
+        }
+        let mut queue = std::collections::VecDeque::new();
+        queue.push_back((from_pos, damage));
+        while let Some((src_pos, src_dmg)) = queue.pop_front() {
+            let next_dmg = src_dmg * CHAIN_FALLOFF;
+            if next_dmg < CHAIN_MIN_DAMAGE {
+                continue;
+            }
+            let mut candidates: Vec<(f32, usize)> = self
+                .mechs
+                .iter()
+                .enumerate()
+                .filter(|(k, m)| !visited[*k] && !m.dead && m.team != owner_team)
+                .filter_map(|(k, m)| {
+                    let dx = m.pos[0] - src_pos[0];
+                    let dz = m.pos[2] - src_pos[2];
+                    let d2 = dx * dx + dz * dz;
+                    (d2 <= reach2).then_some((d2, k))
+                })
+                .collect();
+            candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            for (_, k) in candidates.into_iter().take(CHAIN_BRANCHES) {
+                visited[k] = true;
+                let m = self.mechs[k];
+                let Some(ci) = self.bodies[k].as_ref().and_then(|b| {
+                    b.cubes_within(GROUP_TORSO, [0.0, 0.0, 0.0], f32::MAX)
+                        .into_iter()
+                        .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
+                        .map(|(idx, _)| idx)
+                }) else {
+                    continue;
+                };
+                let (group, cell) = self.bodies[k].as_ref().unwrap().cube_cell(ci);
+                let (s, cs) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
+                let l = cell_centre(cell).map(|v| v * m.s());
+                let hit_pos = [m.pos[0] + l[0] * cs - l[2] * s, m.pos[1] + l[1] - m.drop, m.pos[2] + l[0] * s + l[2] * cs];
+                if self.arcs.len() < CHAIN_MAX_ARCS_DRAWN {
+                    self.arcs.push((src_pos, hit_pos));
+                }
+                if self.status_enabled {
+                    self.give_status(k, crate::status::LIGHTNING, next_dmg);
+                }
+                self.note_damage(owner, k, style, next_dmg);
+                let through = self.soak(k, next_dmg);
+                let dm = self.bodies[k].as_mut().map(|b| b.damage(ci, through)).unwrap_or_default();
+                self.after_damage(k, hit_pos, dm, false);
+                self.lightning_arcs(owner, k, ci, next_dmg, style, hit_pos);
+                queue.push_back((hit_pos, next_dmg));
+            }
         }
     }
 
@@ -8213,6 +8281,26 @@ mod tests {
         let hurt = cubes.iter().zip(&before).filter(|(&c, &b)| body.cube_hp(c) < b).count();
         assert!(hurt + 1 >= cubes.len().min(ARC_MAX_JUMPS + 1), "the arcs touched {hurt} of {} cubes", cubes.len());
         assert!(w.arcs.len() <= ARC_DRAWN, "only the first few are drawn");
+    }
+
+    #[test]
+    fn lightning_branches_and_chains_across_many_enemies() {
+        let (mut w, first_e) = duel_world();
+        // Lay out a branching chain of enemies stretching 300m across the map (50m apart)
+        let mut ids = vec![first_e];
+        for k in 1..=6 {
+            let e = w.add_bot(1, [50.0 + k as f32 * 50.0, 0.0, -150.0], 0.0, &block_spec(), vec![], Mobility::default(), None, 1);
+            ids.push(e);
+        }
+        // Plus a side branch off enemy 2
+        let side = w.add_bot(1, [150.0, 0.0, -100.0], 0.0, &block_spec(), vec![], Mobility::default(), None, 1);
+        ids.push(side);
+        let at = w.mechs()[first_e].pos;
+        w.lightning_chain(0, first_e, 100.0, crate::status::LIGHTNING, at);
+        for &id in &ids[1..] {
+            assert!(w.mechs()[id].integrity < 1.0, "chained enemy {id} took lightning damage");
+        }
+        assert!(w.arcs.len() > ARC_DRAWN, "cross-enemy arcs were recorded: {}", w.arcs.len());
     }
 
     #[test]
