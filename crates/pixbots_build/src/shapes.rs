@@ -86,6 +86,13 @@ pub fn all() -> Vec<Shape> {
             blurb: "A wide stance, big flared shoulders, a crest. Purple body, teal legs, gold trim.",
             style: Style { hip_rise: 1, leg_stretch: 2, stance: 1, pauldron: 2, head: HeadKind::Crest, palette: Palette { primary: p(0.52, 0.28, 0.78), secondary: p(0.12, 0.58, 0.62), accent: p(0.96, 0.78, 0.20) }, ..s },
         },
+        Shape {
+            id: "pyro",
+            name: "Pyro",
+            nod: "heavy flame-tanker with wide fuel shoulders and a domed visor",
+            blurb: "Broad chest, flared heavy pauldrons, sturdy legs, domed helmet. Crimson body, charcoal legs, flame-amber trim.",
+            style: Style { torso_core: 1, hip_rise: 1, leg_stretch: 2, stance: 1, pauldron: 3, head: HeadKind::Dome, palette: Palette { primary: p(0.76, 0.16, 0.12), secondary: p(0.18, 0.18, 0.22), accent: p(0.98, 0.58, 0.10) }, ..s },
+        },
     ]
 }
 
@@ -98,7 +105,7 @@ impl Shape {
             "aegis" => 1.1,
             "skirmisher" => 1.3,
             "grunt" => 0.95,
-            "brawler" => 0.8,
+            "brawler" | "pyro" => 0.8,
             "nova" => 0.85,
             _ => 0.65, // hulk
         }
