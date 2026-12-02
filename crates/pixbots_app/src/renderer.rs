@@ -2256,12 +2256,13 @@ impl Renderer {
             }
             // Capture rings: a ring of posts on the ground in the buff's colour, brighter round the part already held, and a light beam above.
             for z in snap.zones.iter().filter(|z| near([z.centre[0], 0.0, z.centre[1]])) {
-                let col = zone_rgb(z.buff);
+                let col = if z.owner == pixbots_sim::zones::ZoneOwner::Enemy { [1.0, 0.2, 0.18] } else { zone_rgb(z.buff) };
+                let p = if z.owner == pixbots_sim::zones::ZoneOwner::Enemy { 1.0 } else { z.progress.max(z.enemy_progress) };
                 let n = 40u32;
                 for k in 0..n {
                     let f = k as f32 / n as f32;
                     let a = f * std::f32::consts::TAU;
-                    let lit = if f < z.progress { 1.0 } else { 0.62 };
+                    let lit = if f < p { 1.0 } else { 0.62 };
                     self.draw_box(gl, Mat4::from_translation(Vec3::new(z.centre[0] + a.cos() * z.radius, 0.8, z.centre[1] + a.sin() * z.radius)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(2.4, 1.0 + 3.0 * lit, 6.0)), [col[0] * lit, col[1] * lit, col[2] * lit], 3);
                 }
                 let beam = 0.8 + 0.2 * (time * 2.0).sin();
@@ -2682,7 +2683,11 @@ impl Renderer {
                     half: snap.extents,
                     player: [m.pos[0], m.pos[2], m.torso_yaw],
                     enemies: snap.mechs.iter().filter(|e| e.team != m.team && !e.dead && !(e.stealth > 0.0 && (e.pos[0] - m.pos[0]).hypot(e.pos[2] - m.pos[2]) > pixbots_sim::ai::CLOAK_DETECT)).map(|e| [e.pos[0], e.pos[2]]).collect(),
-                    zones: snap.zones.iter().map(|z| (z.centre, z.radius, zone_rgb(z.buff), z.progress)).collect(),
+                    zones: snap.zones.iter().map(|z| {
+                        let enemy = z.owner == pixbots_sim::zones::ZoneOwner::Enemy;
+                        let col = if enemy { [1.0, 0.2, 0.18] } else { zone_rgb(z.buff) };
+                        (z.centre, z.radius, col, if enemy { 1.0 } else { z.progress })
+                    }).collect(),
                     marker: snap.extraction.and_then(|e| e.marker),
                     vents: snap.vents.iter().map(|v| (v.pos, v.kind == pixbots_sim::vents::VentKind::Lava, v.phase != pixbots_sim::vents::Phase::Idle)).collect(),
                 })
@@ -2713,7 +2718,11 @@ impl Renderer {
                 }),
                 _ => None,
             },
-            capture: snap.zones.iter().find(|z| (m.pos[0] - z.centre[0]).hypot(m.pos[2] - z.centre[1]) <= z.radius).map(|z| (format!("CAPTURING {}", z.buff.label()), zone_rgb(z.buff), z.progress)),
+            capture: snap.zones.iter().find(|z| (m.pos[0] - z.centre[0]).hypot(m.pos[2] - z.centre[1]) <= z.radius).map(|z| {
+                let verb = if z.owner == pixbots_sim::zones::ZoneOwner::Enemy { "RECAPTURING" } else { "CAPTURING" };
+                let col = if z.owner == pixbots_sim::zones::ZoneOwner::Enemy { [1.0, 0.2, 0.18] } else { zone_rgb(z.buff) };
+                (format!("{verb} {}", z.buff.label()), col, z.progress)
+            }),
             menu: self.menu.borrow().clone(),
             run_label: self.run_label.borrow().clone(),
             board: self.board.borrow().clone(),
