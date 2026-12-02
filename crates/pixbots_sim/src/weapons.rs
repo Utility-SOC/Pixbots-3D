@@ -250,10 +250,10 @@ pub const RESIDUE_SHARE: f32 = 0.6;
 /// (metres at full bot scale). An orb stays until it is spent: on an enemy it touches (within `ORB_REACH`), on a structure it brushes, or on
 /// an enemy projectile it meets (within `ORB_CATCH`), which it destroys; a shell bursts out there instead of on the bot.
 pub const DOME_MAX: usize = 40;
-pub const DOME_RADIUS: f32 = 15.0;
+pub const DOME_RADIUS: f32 = 26.0;
 pub const DOME_TURN: f32 = 0.3;
-pub const ORB_REACH: f32 = 4.0;
-pub const ORB_CATCH: f32 = 3.5;
+pub const ORB_REACH: f32 = 5.0;
+pub const ORB_CATCH: f32 = 5.5;
 
 /// A Lance beam just fired (cosmetic): from, to and the seconds it has left on screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -279,7 +279,7 @@ pub struct Orb {
 /// Spot `slot` of a dome round a bot at `centre` (radius `r`): a golden-angle spiral down a hemisphere, turned `turn` radians.
 pub fn dome_spot(centre: [f32; 3], r: f32, slot: u16, turn: f32) -> [f32; 3] {
     let n = DOME_MAX as f32;
-    let h = 1.0 - (slot as f32 + 0.5) / n; // from the top down to the rim
+    let h = 1.0 - (slot as f32 + 0.5) / n * 1.35; // from the top down past the equator to guard the legs
     let ring = (1.0 - h * h).max(0.0).sqrt();
     let a = slot as f32 * 2.399_963 + turn;
     [centre[0] + a.cos() * ring * r, centre[1] + h * r * 0.85, centre[2] + a.sin() * ring * r]
