@@ -3,7 +3,7 @@
 
 use crate::doctrine::{Doctrine, MAX_CUSTOM};
 use crate::model::{ModelUpdate, PlayerModel};
-use crate::plan::{SquadPlan, Tactic, WavePlan, TACTICS};
+use crate::plan::{SquadPlan, SquadTactic, Tactic, WavePlan, TACTICS};
 use crate::pool::Pool;
 use crate::telemetry::WaveTelemetry;
 use serde::{Deserialize, Serialize};
@@ -213,7 +213,12 @@ impl Director {
                 Tactic::Pincer => 14.0,
                 Tactic::SyncStrike => 10.0,
             };
-            let mut sq = SquadPlan { template, count: size as u8, tactic, bearing, spread, per_bot: Vec::new(), ..Default::default() };
+            let stance = Some(match tactic {
+                Tactic::Swarm => match rng.below(10) { 0..=5 => SquadTactic::Aggressive, 6..=7 => SquadTactic::Cautious, _ => SquadTactic::Defensive },
+                Tactic::Pincer => match rng.below(10) { 0..=4 => SquadTactic::Cautious, 5..=7 => SquadTactic::Aggressive, _ => SquadTactic::Defensive },
+                Tactic::SyncStrike => match rng.below(10) { 0..=4 => SquadTactic::Defensive, 5..=7 => SquadTactic::Cautious, _ => SquadTactic::Aggressive },
+            });
+            let mut sq = SquadPlan { template, count: size as u8, tactic, stance, bearing, spread, per_bot: Vec::new(), ..Default::default() };
             // an evolved squad comes in where its genome says, at its range, as loose as it says
             if ctx.evolve && !self.genes.genomes.is_empty() {
                 let mut r = || rng.f32();
@@ -266,6 +271,30 @@ impl Director {
         let r = WaveReview { wave: t.wave, shifted, dominance, pressure: self.model.pressure, fielded };
         self.last_review = Some(r.clone());
         r
+    }
+
+    /// One-sentence Trainer summary of what the War Room saw this wave and what it changes next (P2.11).
+    pub fn trainer_line(&self, t: &WaveTelemetry) -> String {
+        const ELEMS: [&str; 12] = ["kinetic", "kinetic", "fire", "ice", "lightning", "poison", "explosive", "plasma", "beam", "vampire", "nuclear", "kinetic"];
+        let top_elem = t.dmg_by_weapon.iter().enumerate().skip(1).max_by(|a, b| a.1.total_cmp(b.1)).filter(|(_, v)| **v > 1.0).map(|(i, _)| ELEMS[i.min(11)]);
+        let total_kills: u32 = t.kills_by_weapon.iter().sum();
+        let seen = if let Some(el) = top_elem {
+            format!("heavy {el} pressure")
+        } else if total_kills > 0 {
+            format!("{total_kills} kills in {:.0}s", t.ticks as f32 / 60.0)
+        } else {
+            format!("wave {} cleared", t.wave)
+        };
+        let adapt = if (self.profile.strafe[0] + self.profile.strafe[1]) > 0.25 {
+            "leading your strafes"
+        } else if self.profile.retreat_hp > 0.25 {
+            "pushing in when you hurt"
+        } else if self.model.pressure >= 2.0 {
+            "tighter squads and pincers"
+        } else {
+            "adjusting squad mix"
+        };
+        format!("WAR ROOM: {seen} -> next wave: {adapt}")
     }
 
     /// Short lines for the War Room's pressure tab: what the director believes and what it will do about it.

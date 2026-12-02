@@ -12,6 +12,15 @@ use crate::vehicle::{forward, heading, Vehicle, VehicleKind};
 
 /// Hostile vehicles on the table at once, at most: a boss's squadrons stop here.
 const MAX_HOSTILE: usize = 24;
+/// Carrier RTS economy constants.
+pub const RTS_RESOURCE_CAP: f32 = 300.0;
+pub const RTS_COST_HELI: f32 = 60.0;
+pub const RTS_COST_BOMBER: f32 = 90.0;
+pub const RTS_COST_FRIGATE: f32 = 50.0;
+pub const RTS_COST_SQUAD: f32 = 45.0;
+pub const RTS_CIRCLE_REWARD: f32 = 60.0;
+pub const RTS_CIRCLE_HOLD: f32 = 6.0;
+pub const RTS_CIRCLE_RADIUS: f32 = 30.0;
 /// How near the bot's centre a power-up is picked up (the magnet adds to it).
 const POWER_REACH: f32 = 18.0;
 /// The chance an enemy bot drops a power-up when destroyed (a boss always drops two).
@@ -89,11 +98,15 @@ impl World {
         }
     }
 
-    /// Carrier RTS mode: the player commands a Carrier in top-down strategic view, launching and directing Helicopters and Fighter-Bombers.
+    /// Carrier RTS mode: the player commands a Carrier in top-down strategic view, launching and directing Helicopters, Fighter-Bombers, and Capture Frigates/Squads.
     pub fn set_carrier_mode(&mut self, on: bool) {
         self.carrier_mode = on;
         if on {
             self.set_vehicles_enabled(true);
+            self.rts_resources = [120.0, 120.0];
+            if self.rts_circles.is_empty() {
+                self.init_rts_circles();
+            }
             let has_carrier = self.vehicles.iter().any(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier);
             if !has_carrier {
                 let spot = self.water.first().map(|w| [w.center[0], w.center[2]]).unwrap_or([0.0, 220.0]);
@@ -108,39 +121,116 @@ impl World {
         }
     }
 
+    /// Story / tournament Carrier Duel: both the player and an opponent have a Carrier, resource economy, and small bot squad.
+    pub fn set_carrier_duel(&mut self, on: bool) {
+        self.carrier_duel = on;
+        if on {
+            self.set_carrier_mode(true);
+            if !self.vehicles.iter().any(|v| v.team == 1 && v.alive && v.kind == VehicleKind::Carrier) {
+                let c = self.spawn_vehicle(VehicleKind::Carrier, 1, [0.0, -220.0], std::f32::consts::PI);
+                self.vehicles[c].cool = 2.0;
+            }
+            // Small bot squad on each side to contest land resource circles
+            let spec = crate::body::BodySpec {
+                cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 120.0, core: true, head: true }],
+                ..Default::default()
+            };
+            let ai = AiParams { preferred_range: 60.0, ..Default::default() };
+            for dx in [-30.0f32, 30.0] {
+                self.add_bot(0, [dx, 0.0, 160.0], 0.0, &spec, vec![], Mobility::default(), Some(ai), 0);
+                self.add_bot(1, [dx, 0.0, -160.0], std::f32::consts::PI, &spec, vec![], Mobility::default(), Some(ai), 1);
+            }
+        }
+    }
+
     pub fn carrier_mode(&self) -> bool {
         self.carrier_mode
     }
 
-    /// Launch a Helicopter or Fighter-Bomber from the player's Carrier (Carrier RTS mode).
-    pub fn launch_carrier_aircraft(&mut self, kind: VehicleKind) -> Result<usize, &'static str> {
-        if !matches!(kind, VehicleKind::Helicopter | VehicleKind::Bomber) {
-            return Err("carrier only launches helicopters or bombers");
+    pub fn rts_resources(&self) -> [f32; 2] {
+        self.rts_resources
+    }
+
+    pub fn rts_circles(&self) -> &[RtsCircle] {
+        &self.rts_circles
+    }
+
+    fn init_rts_circles(&mut self) {
+        self.rts_circles.clear();
+        for k in 0..3usize {
+            let water = k == 2 && !self.water.is_empty();
+            let pos = self.pick_rts_circle_spot(water);
+            self.rts_circles.push(RtsCircle { pos, water, progress: [0.0, 0.0] });
         }
+    }
+
+    fn pick_rts_circle_spot(&mut self, water: bool) -> [f32; 2] {
+        if water {
+            if let Some(w) = self.water.first() {
+                let r = self.rng.stream("rts_circle");
+                return [w.center[0] + (r.next_f32() - 0.5) * w.half[0], w.center[2] + (r.next_f32() - 0.5) * w.half[2]];
+            }
+        }
+        self.layout.random_spot(self.rng.stream("rts_circle"))
+    }
+
+    /// Launch a Helicopter, Fighter-Bomber, or Capture Frigate from the player's Carrier (spending resources).
+    pub fn launch_carrier_aircraft(&mut self, kind: VehicleKind) -> Result<usize, &'static str> {
+        let cost = match kind {
+            VehicleKind::Helicopter => RTS_COST_HELI,
+            VehicleKind::Bomber => RTS_COST_BOMBER,
+            VehicleKind::Frigate => RTS_COST_FRIGATE,
+            _ => return Err("carrier only launches helicopters, bombers, or capture frigates"),
+        };
         let Some(ci) = self.vehicles.iter().position(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier) else {
             return Err("no active friendly carrier");
         };
-        let active_air = self.vehicles.iter().filter(|v| v.team == 0 && v.alive && matches!(v.kind, VehicleKind::Helicopter | VehicleKind::Bomber)).count();
-        if active_air >= 6 {
-            return Err("air wing full (6/6)");
+        if kind != VehicleKind::Frigate {
+            let active_air = self.vehicles.iter().filter(|v| v.team == 0 && v.alive && matches!(v.kind, VehicleKind::Helicopter | VehicleKind::Bomber)).count();
+            if active_air >= 6 {
+                return Err("air wing full (6/6)");
+            }
+        }
+        if self.rts_resources[0] < cost {
+            return Err("not enough resources");
         }
         if self.vehicles[ci].cool > 0.0 {
             return Err("launch deck reloading");
         }
+        self.rts_resources[0] -= cost;
         let (pos, yaw, power, ref_hp, passes) = {
             let c = &mut self.vehicles[ci];
             c.cool = 3.0;
             c.passes = c.passes.wrapping_add(1);
             (c.pos, c.yaw, c.power, c.max_hp / c.kind.stats().hp, c.passes)
         };
-        let mut a = if kind == VehicleKind::Bomber {
-            Vehicle::bomber_waiting(0, power, ref_hp, 1.2, passes)
-        } else {
-            Vehicle::new(VehicleKind::Helicopter, 0, [pos[0], pos[2]], yaw, power, ref_hp)
+        let mut a = match kind {
+            VehicleKind::Bomber => Vehicle::bomber_waiting(0, power, ref_hp, 1.2, passes),
+            VehicleKind::Frigate => Vehicle::new(VehicleKind::Frigate, 0, [pos[0] + 24.0, pos[2]], yaw, power, ref_hp),
+            _ => Vehicle::new(VehicleKind::Helicopter, 0, [pos[0], pos[2]], yaw, power, ref_hp),
         };
         a.escort = true;
         self.vehicles.push(a);
         Ok(self.vehicles.len() - 1)
+    }
+
+    /// Deploy a small friendly bot squad on land to capture resource circles (spending `RTS_COST_SQUAD`).
+    pub fn launch_capture_squad(&mut self) -> Result<usize, &'static str> {
+        if self.rts_resources[0] < RTS_COST_SQUAD {
+            return Err("not enough resources");
+        }
+        let Some(ci) = self.vehicles.iter().position(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier) else {
+            return Err("no active friendly carrier");
+        };
+        self.rts_resources[0] -= RTS_COST_SQUAD;
+        let cpos = self.vehicles[ci].pos;
+        let spec = crate::body::BodySpec {
+            cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 120.0, core: true, head: true }],
+            ..Default::default()
+        };
+        let ai = AiParams { preferred_range: 60.0, ..Default::default() };
+        let j = self.add_bot(0, [cpos[0], 0.0, cpos[2] - 30.0], 0.0, &spec, vec![], Mobility::default(), Some(ai), 0);
+        Ok(j)
     }
 
     /// Issue an RTS waypoint/target order `[x, z]` to friendly vehicle `idx`.
@@ -440,6 +530,7 @@ impl World {
         vs.extend(launched);
         self.vehicles = vs;
         if self.carrier_mode {
+            self.step_carrier_rts();
             if let Some(c) = self.vehicles.iter().find(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier) {
                 if let Some(m) = self.mechs.first_mut() {
                     m.pos = [c.pos[0], c.pos[1] + 5.0, c.pos[2]];
@@ -448,6 +539,50 @@ impl World {
             } else if let Some(m) = self.mechs.first_mut() {
                 m.dead = true;
                 m.integrity = 0.0;
+            }
+            if self.carrier_duel && !self.vehicles.iter().any(|v| v.team == 1 && v.alive && v.kind == VehicleKind::Carrier) {
+                self.match_result = Some(true);
+            }
+        }
+    }
+
+    fn step_carrier_rts(&mut self) {
+        for r in &mut self.rts_resources {
+            *r = (*r + 2.0 * DT).min(RTS_RESOURCE_CAP);
+        }
+        let mut moved = Vec::new();
+        for (ci, c) in self.rts_circles.iter_mut().enumerate() {
+            let mut in_team = [false; 2];
+            if c.water {
+                for v in &self.vehicles {
+                    if v.alive && v.kind == VehicleKind::Frigate && (v.pos[0] - c.pos[0]).hypot(v.pos[2] - c.pos[1]) <= RTS_CIRCLE_RADIUS + 4.0 {
+                        in_team[(v.team != 0) as usize] = true;
+                    }
+                }
+            } else {
+                for (j, m) in self.mechs.iter().enumerate() {
+                    if j > 0 && !m.dead && (m.pos[0] - c.pos[0]).hypot(m.pos[2] - c.pos[1]) <= RTS_CIRCLE_RADIUS {
+                        in_team[(m.team != 0) as usize] = true;
+                    }
+                }
+            }
+            for t in 0..2usize {
+                if in_team[t] && !in_team[1 - t] {
+                    c.progress[t] = (c.progress[t] + DT / RTS_CIRCLE_HOLD).min(1.0);
+                    if c.progress[t] >= 1.0 {
+                        self.rts_resources[t] = (self.rts_resources[t] + RTS_CIRCLE_REWARD).min(RTS_RESOURCE_CAP);
+                        moved.push((ci, c.water));
+                    }
+                } else {
+                    c.progress[t] = (c.progress[t] - DT / RTS_CIRCLE_HOLD * 0.5).max(0.0);
+                }
+            }
+        }
+        for (ci, water) in moved {
+            let spot = self.pick_rts_circle_spot(water);
+            if let Some(c) = self.rts_circles.get_mut(ci) {
+                c.pos = spot;
+                c.progress = [0.0, 0.0];
             }
         }
     }
@@ -1009,5 +1144,39 @@ mod tests {
         }
         assert!(w.vehicles()[1].pos[0] > h_start[0] + 10.0, "helicopter flew toward RTS order");
         assert!(w.vehicles()[0].pos[0] < 0.0, "carrier sailed toward RTS order");
+    }
+
+    #[test]
+    fn carrier_rts_economy_capture_circles_and_duel() {
+        let mut w = world();
+        w.set_carrier_duel(true);
+        assert_eq!(w.rts_circles().len(), 3);
+        let r0 = w.rts_resources()[0];
+        assert!(r0 >= 120.0);
+
+        // Deploy a land capture squad (45) and place it on the first land circle
+        let bot = w.launch_capture_squad().expect("deploy capture squad");
+        let c0_pos = w.rts_circles()[0].pos;
+        w.mechs[bot].pos = [c0_pos[0], 0.0, c0_pos[1]];
+        let r_after_deploy = w.rts_resources()[0];
+        assert!((r_after_deploy - (r0 - RTS_COST_SQUAD)).abs() < 1e-3);
+
+        // Hold circle for RTS_CIRCLE_HOLD (6s = 360 ticks) -> resource reward + circle moves
+        for _ in 0..370 {
+            w.mechs[bot].pos = [c0_pos[0], 0.0, c0_pos[1]];
+            w.tick(&[]);
+        }
+        assert!(w.rts_resources()[0] > r_after_deploy + 40.0, "capture circle granted resource reward");
+        assert!(w.rts_resources()[0] <= RTS_RESOURCE_CAP, "resource cap enforced");
+        assert_ne!(w.rts_circles()[0].pos, c0_pos, "captured circle regenerated at a new spot");
+
+        // Destroying opponent carrier wins the duel
+        for v in w.vehicles.iter_mut() {
+            if v.team == 1 && v.kind == VehicleKind::Carrier {
+                v.alive = false;
+            }
+        }
+        w.tick(&[]);
+        assert_eq!(w.match_result, Some(true));
     }
 }

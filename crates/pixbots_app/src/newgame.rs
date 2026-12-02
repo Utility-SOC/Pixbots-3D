@@ -123,6 +123,8 @@ pub enum Outcome {
     Start(usize, usize, usize),
     /// Today's seeded run: start the game again with `--daily`.
     Daily,
+    /// Carrier strategic RTS mode (`--carrier-mode`).
+    CarrierMode,
     /// Open the list of saved runs.
     Load,
     /// The settings page (the pause menu's, opened from the title).
@@ -199,6 +201,7 @@ impl NewGame {
         }
         r.push("NEW GAME");
         r.push("DAILY RUN");
+        r.push("CARRIER RTS");
         r.push("TRAINING");
         r.push("LAN GAME");
         r.push("SETTINGS");
@@ -387,6 +390,7 @@ impl NewGame {
                     "QUICK START" => return Outcome::QuickStart,
                     "LOAD" => return Outcome::Load,
                     "DAILY RUN" => return Outcome::Daily,
+                    "CARRIER RTS" => return Outcome::CarrierMode,
                     "SETTINGS" => return Outcome::Settings,
                     "TRAINING" => {
                         self.stage = Stage::Training;
@@ -465,7 +469,7 @@ mod tests {
     #[test]
     fn the_flow_runs_title_intro_maker_build_and_esc_steps_back() {
         let mut g = NewGame::new(None);
-        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "CARRIER RTS", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[Enter]), Outcome::Nothing, "NEW GAME goes straight to the one maker screen");
         assert_eq!(g.stage, Stage::Maker);
         assert_eq!(press(&mut g, &[Escape]), Outcome::Nothing);
@@ -483,7 +487,7 @@ mod tests {
     fn training_lists_the_lessons_and_esc_comes_back() {
         let mut g = NewGame::new(None);
         g.lessons = vec![("1  WALKING".into(), String::new(), "x".into()), ("1  JETS".into(), "DONE".into(), "y".into())];
-        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, Enter]), Outcome::Nothing);
+        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::Nothing);
         assert_eq!(g.stage, Stage::Training);
         assert_eq!(g.view().unwrap().rows.len(), 2);
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::Lesson(1));
@@ -494,7 +498,7 @@ mod tests {
     #[test]
     fn lan_game_looks_then_joins_hosts_or_looks_again() {
         let mut g = NewGame::new(None);
-        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::LanLook);
+        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::LanLook);
         assert_eq!(g.stage, Stage::Lan);
         g.servers = vec![("10.0.0.2:47810".into(), "BACK ROOM".into(), String::new())];
         assert_eq!(g.view().unwrap().rows.len(), 4);
@@ -515,11 +519,11 @@ mod tests {
         let mut g = NewGame::new(None);
         assert_eq!(press(&mut g, &[ArrowUp, Enter]), Outcome::Quit, "up from the top wraps to quit");
         let mut g = NewGame::new(Some((4, 1)));
-        assert_eq!(g.title_rows(), vec!["QUICK START", "NEW GAME", "DAILY RUN", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["QUICK START", "NEW GAME", "DAILY RUN", "CARRIER RTS", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[Enter]), Outcome::QuickStart);
         let mut g = NewGame::new(Some((4, 1)));
         g.saved = Some(12);
-        assert_eq!(g.title_rows(), vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"], "a saved run puts LOAD first");
+        assert_eq!(g.title_rows(), vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "CARRIER RTS", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"], "a saved run puts LOAD first");
         assert_eq!(press(&mut g, &[Enter]), Outcome::Load);
         assert_eq!(press(&mut g, &[ArrowUp, ArrowUp, Enter]), Outcome::Settings);
         // a new game remembers the last pick and starts the cursor there

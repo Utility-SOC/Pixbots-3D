@@ -43,7 +43,7 @@ pub fn world_with(seed: u64, entrants: &[Entrant], game_type: GameType, map_type
 pub fn world_with_settings(seed: u64, entrants: &[Entrant], settings: &Settings) -> World {
     let builds: Vec<Build> = entrants.iter().map(|e| pixbots_build::load::parse_build(&e.build).unwrap_or_else(|_| starter())).collect();
     let teams: Vec<u8> = entrants.iter().enumerate().map(|(i, e)| match settings.game_type {
-        GameType::Ffa => i as u8,
+        GameType::Ffa | GameType::Carrier => i as u8,
         GameType::Teams => e.team,
         GameType::Coop => 0,
     }).collect();
@@ -57,7 +57,7 @@ pub fn world_of(seed: u64, builds: &[Build]) -> World {
 pub fn world_of_with(seed: u64, builds: &[Build], game_type: GameType, map_type: &str) -> World {
     let s = Settings { game_type, map_type: map_type.to_string(), ..Settings::default() };
     let teams: Vec<u8> = (0..builds.len()).map(|i| match game_type {
-        GameType::Ffa => i as u8,
+        GameType::Ffa | GameType::Carrier => i as u8,
         GameType::Teams => (i % 2) as u8,
         GameType::Coop => 0,
     }).collect();
@@ -105,6 +105,19 @@ pub fn world_of_settings(seed: u64, builds: &[Build], teams: &[u8], settings: &S
         w.set_resists(i, pixbots_build::guards::resists(b, &flow));
         w.set_jumpjets(i, Some(pixbots_build::jumpjet::spec(b, &flow)));
         w.set_mounts(i, pixbots_build::shots::mount_specs(b, &chassis, &flow));
+    }
+    if settings.game_type == GameType::Carrier {
+        w.set_vehicles_enabled(true);
+        for i in 0..n {
+            let a = i as f32 / n as f32 * std::f32::consts::TAU;
+            let pos = [r * a.sin(), r * a.cos()];
+            let yaw = (-pos[0]).atan2(pos[1]);
+            let team = teams.get(i).copied().unwrap_or(i as u8);
+            w.spawn_vehicle(pixbots_sim::vehicle::VehicleKind::Carrier, team, pos, yaw);
+            for d in [-24.0f32, 24.0] {
+                w.spawn_vehicle(pixbots_sim::vehicle::VehicleKind::Helicopter, team, [pos[0] + d, pos[1]], yaw);
+            }
+        }
     }
     if settings.game_type == GameType::Coop {
         let st = starter();

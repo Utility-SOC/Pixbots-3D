@@ -515,7 +515,7 @@ pub fn decide(w: &pixbots_sim::World, tick: u32, time_limit: u32, game_type: Gam
     let m = w.mechs();
     let alive: Vec<usize> = (0..m.len()).filter(|&i| !m[i].dead).collect();
     match game_type {
-        GameType::Ffa => {
+        GameType::Ffa | GameType::Carrier => {
             if m.len() >= 2 && alive.len() <= 1 {
                 return Some(alive.first().copied());
             }
