@@ -387,10 +387,17 @@ fn fold_frame(part: &Part) -> FoldFrame {
         })
         .copied()
         .unwrap_or(HexCoord::new(0, 0));
+    let flat = crate::partgen::is_generated(part);
     let c0 = fold_cell(centre);
     let rel = |h: HexCoord| -> Cell {
-        let c = fold_cell(h);
-        [c[0] - c0[0], c[1] - c0[1], c[2] - c0[2]]
+        if flat {
+            let dq = h.q - centre.q;
+            let dr = h.r - centre.r;
+            [dq + dr.div_euclid(2), -dr, 0]
+        } else {
+            let c = fold_cell(h);
+            [c[0] - c0[0], c[1] - c0[1], c[2] - c0[2]]
+        }
     };
     let (mut lo, mut hi) = ([i32::MAX; 3], [i32::MIN; 3]);
     for h in &part.hexes {
@@ -577,8 +584,10 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
         placed[ti] = frames[ti].cells.clone();
         occupied.extend(frames[ti].cells.iter().map(|(_, c)| *c));
         // Free armour in the torso's centre so the body reads thick (never burying a module's last exposed face).
+        // Generated maker parts keep their own 2D silhouette instead of filling a solid core or rectangular chest slab.
+        let torso_gen = crate::partgen::is_generated(&build.parts[ti]);
         let tile_cells: HashSet<Cell> = frames[ti].cells.iter().filter(|(h, _)| build.parts[ti].tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
-        let k = if build.parts[ti].blocks.is_some() { -1 } else { style.torso_core };
+        let k = if build.parts[ti].blocks.is_some() || torso_gen { -1 } else { style.torso_core };
         for x in -k..=k {
             for y in -k..=k {
                 for z in -k..=k {
@@ -591,7 +600,7 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
             }
         }
         // Broad chest: the upper rows of the torso across its full width, with a narrower waist below.
-        if style.chest && build.parts[ti].blocks.is_none() {
+        if style.chest && build.parts[ti].blocks.is_none() && !torso_gen {
             let (tmin, tmax) = (frames[ti].cells.iter().map(|(_, c)| c[1]).min().unwrap_or(0), frames[ti].cells.iter().map(|(_, c)| c[1]).max().unwrap_or(0));
             let top_rows_from = (tmin + tmax) / 2; // upper half
             let (xlo, xhi) = (frames[ti].cells.iter().map(|(_, c)| c[0]).min().unwrap_or(0), frames[ti].cells.iter().map(|(_, c)| c[0]).max().unwrap_or(0));
@@ -611,6 +620,16 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
                             placed[ti].push((HexCoord::new(i32::MAX, i32::MAX), c));
                         }
                     }
+                }
+            }
+        } else if torso_gen && build.parts[ti].blocks.is_none() {
+            // Extrude the 2D silhouette 1 cube deep in -Z without bridging any holes or spokes.
+            let base: Vec<Cell> = frames[ti].cells.iter().map(|(_, c)| *c).collect();
+            for c in base {
+                let back = [c[0], c[1], c[2] - 1];
+                if !occupied.contains(&back) && !would_bury_tile(back, &tile_cells, &occupied) {
+                    occupied.insert(back);
+                    placed[ti].push((HexCoord::new(i32::MAX, i32::MAX), back));
                 }
             }
         }
@@ -776,9 +795,17 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
         if style.fill_limbs && !shaped_leg && !built && (is_limb(part.slot) || part.slot == BodySlot::Head) {
             let real: Vec<Cell> = placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| *c).collect();
             let tile_cells_here: HashSet<Cell> = placed[i].iter().filter(|(h, _)| part.tiles.iter().any(|t| t.coord == *h)).map(|(_, c)| *c).collect();
-            // each row (a height) fills across its own extent, so the limb's outline is the layout's, row by row, not one block
-            {
-                for (y, rx0, rx1, rz0, rz1) in fill_rows(&real, crate::partgen::is_generated(part)) {
+            if crate::partgen::is_generated(part) {
+                for c in real {
+                    let back = [c[0], c[1], c[2] - 1];
+                    if !occupied.contains(&back) && !leg_neighbourhood.contains(&back) && !would_bury_tile(back, &tile_cells_here, &occupied) {
+                        occupied.insert(back);
+                        placed[i].push((HexCoord::new(i32::MAX, i32::MAX), back));
+                    }
+                }
+            } else {
+                // each row (a height) fills across its own extent, so the limb's outline is the layout's, row by row, not one block
+                for (y, rx0, rx1, rz0, rz1) in fill_rows(&real, false) {
                     for x in rx0..=rx1 {
                         for z in rz0..=rz1 {
                             let c = [x, y, z];

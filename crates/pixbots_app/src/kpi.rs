@@ -4,6 +4,9 @@
 
 use pixbots_sim::{Difficulty, World};
 
+/// Whether the KPI bench uses the game's smart AI (`true` by default, `false` with `--kpi-plain`).
+pub static SMART_AI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
 /// What one wave looked like.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WaveKpi {
@@ -11,6 +14,10 @@ pub struct WaveKpi {
     pub enemies: u32,
     /// Seconds from the wave's start to its last enemy's death (or to the timeout or the player's death).
     pub seconds: f32,
+    /// Seconds from the wave's start to first combat contact (first shot fired or hit landed), if any.
+    pub first_contact_s: Option<f32>,
+    /// Seconds from first contact to wave end (or `seconds` if no contact).
+    pub time_to_kill_s: f32,
     /// The lowest the player's body integrity got (1 untouched, 0 dead): damage taken is `1 - this`.
     pub min_integrity: f32,
     /// The lowest the shield pool got, as a share of full (1 untouched; 1 too with no shield).
@@ -34,14 +41,18 @@ pub fn median(v: &[f32]) -> f32 {
 /// finding), the damage taken per wave, and how many waves ended with the player dead or timed out.
 pub fn summary_json(name: &str, difficulty: &str, waves: &[WaveKpi]) -> String {
     let lengths: Vec<f32> = waves.iter().map(|w| w.seconds).collect();
+    let contacts: Vec<f32> = waves.iter().filter_map(|w| w.first_contact_s).collect();
+    let ttks: Vec<f32> = waves.iter().map(|w| w.time_to_kill_s).collect();
     let lives: Vec<f32> = waves.iter().flat_map(|w| w.lifetimes.iter().copied()).collect();
     let quick = if lives.is_empty() { 0.0 } else { lives.iter().filter(|l| **l < 5.0).count() as f32 / lives.len() as f32 };
     let taken: Vec<String> = waves.iter().map(|w| format!("{:.2}", 1.0 - w.min_integrity)).collect();
     let shield: Vec<String> = waves.iter().map(|w| format!("{:.2}", 1.0 - w.min_shield)).collect();
     format!(
-        "{{\"build\":\"{name}\",\"difficulty\":\"{difficulty}\",\"waves\":{},\"wave_seconds_median\":{:.1},\"enemy_lifetime_median\":{:.1},\"share_dead_under_5s\":{:.2},\"damage_taken_per_wave\":[{}],\"shield_lost_per_wave\":[{}],\"player_deaths\":{},\"timeouts\":{}}}",
+        "{{\"build\":\"{name}\",\"difficulty\":\"{difficulty}\",\"waves\":{},\"wave_seconds_median\":{:.1},\"first_contact_median\":{:.1},\"time_to_kill_median\":{:.1},\"enemy_lifetime_median\":{:.1},\"share_dead_under_5s\":{:.2},\"damage_taken_per_wave\":[{}],\"shield_lost_per_wave\":[{}],\"player_deaths\":{},\"timeouts\":{}}}",
         waves.len(),
         median(&lengths),
+        median(&contacts),
+        median(&ttks),
         median(&lives),
         quick,
         taken.join(","),
@@ -206,9 +217,10 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
     let chassis = pixbots_build::Chassis::standard();
     let mut w = World::new(seed, 1);
     w.enable_game_systems(pixbots_sim::GameSystems { zones: true, continuous: false });
-    // the autopilot has no eyes of its own: with the smart AI on, both sides would wander searching for each other (that is the first-contact question, P1.7,
-    // not a pressure measure), so the bench runs the plain hunting AI on both sides
-    w.set_ai_smart(false);
+    let smart = SMART_AI.load(std::sync::atomic::Ordering::Relaxed);
+    w.set_ai_smart(smart);
+    w.set_cover_enabled(smart);
+    w.set_homing_lead(smart);
     w.set_difficulty(difficulty, 1.0);
     w.set_templates(roster.templates.clone());
     w.set_wave_curve(true);
@@ -305,6 +317,9 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
             for (b, hp, _) in &snap.dealt {
                 dbg_dealt[(*b != 0) as usize] += hp;
             }
+            if k.first_contact_s.is_none() && (!snap.shots.is_empty() || !snap.hits.is_empty() || !snap.dealt.is_empty()) {
+                k.first_contact_s = Some(t as f32 / pixbots_sim::TICK_HZ as f32);
+            }
             if std::env::var("KPI_DEBUG").is_ok() {
                 if let Some(me) = snap.mechs.first() {
                     if me.integrity < k.min_integrity + 1e-6 && me.integrity < 0.999 && (k.min_integrity - me.integrity).abs() < 1e-6 {
@@ -355,6 +370,7 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
         }
         let _ = start;
         k.seconds = t as f32 / pixbots_sim::TICK_HZ as f32;
+        k.time_to_kill_s = (k.seconds - k.first_contact_s.unwrap_or(0.0)).max(0.0);
         k.enemies = born.iter().flatten().count() as u32;
         k.lifetimes = born.iter().zip(&lifetime).filter_map(|(b, l)| b.map(|b| (l.unwrap_or(t) - b.min(t)) as f32 / pixbots_sim::TICK_HZ as f32)).collect();
         let dead = k.player_died;

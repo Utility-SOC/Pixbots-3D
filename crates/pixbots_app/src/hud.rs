@@ -697,6 +697,38 @@ impl Hud {
         self.flush(gl, &hint, [0.6, 0.66, 0.8, 0.9 * k]);
     }
 
+    /// Hit-test a `MenuView` in logical HUD coordinates (`w`, `h`), returning `(row_index, x_fraction)` if over a row.
+    pub fn menu_hit(w: f32, h: f32, m: &crate::menu::MenuView, [mx, my]: [f32; 2]) -> Option<(usize, f32)> {
+        if m.rows.is_empty() {
+            return None;
+        }
+        if m.splash {
+            let x = (w * 0.07).max(36.0);
+            let rw = (w * 0.45).max(360.0);
+            let logo_h = (h * 0.11).clamp(44.0, 96.0);
+            let y_start = h * 0.18 + logo_h * 1.25 + 56.0;
+            let row_h = 34.0;
+            if mx >= x && mx <= x + rw && my >= y_start {
+                let idx = ((my - y_start) / row_h) as usize;
+                if idx < m.rows.len() {
+                    return Some((idx, ((mx - x) / rw).clamp(0.0, 1.0)));
+                }
+            }
+            None
+        } else {
+            let (pw, row_h) = (560.0f32.min(w - 40.0), 30.0);
+            let px = (w - pw) * 0.5;
+            let y_start = (h - (m.rows.len() as f32 * row_h + 130.0)).max(20.0) * 0.5 + 52.0;
+            if mx >= px && mx <= px + pw && my >= y_start {
+                let idx = ((my - y_start) / row_h) as usize;
+                if idx < m.rows.len() {
+                    return Some((idx, ((mx - px) / pw).clamp(0.0, 1.0)));
+                }
+            }
+            None
+        }
+    }
+
     pub fn draw(&self, gl: &glow::Context, w: f32, h: f32, f: &HudFrame) {
         let (acc, sec) = (f.theme.accent(), f.theme.secondary());
         let with = |c: [f32; 3], a: f32| [c[0], c[1], c[2], a];

@@ -336,10 +336,36 @@ pub const ART: &[Art] = &[
     a!(art::ARENA_SHIELD, "arena shield wall", Class::Cover, [26.0, 8.0, 4.0], 0.0),
 ];
 
-/// Whether a piece's top can be stood on (bots step up onto it, land on it with their jumpjets, and fall off its edge). Only the arena's
-/// buildings and steps so far: every other table plays as it always has.
+/// Whether a piece's top can be stood on (bots land on it with their jumpjets and fall off its edge; on the Mythic arena they also step up stairs).
+/// Covers flat-topped buildings, bunkers, mesas, crates, containers, and arena blocks/tiers/steps across all maps.
 pub fn walkable(art: u16) -> bool {
-    matches!(art, art::ARENA_BLOCK | art::ARENA_TIER | art::ARENA_STEP)
+    matches!(
+        art,
+        art::ARENA_BLOCK
+            | art::ARENA_TIER
+            | art::ARENA_STEP
+            | art::CRATES
+            | art::BARN
+            | art::CONTAINERS
+            | art::COOLING_TOWER
+            | art::RUIN_SHELL
+            | art::THRONE_PLINTH
+            | art::SANDSTONE
+            | art::BOULDER
+            | art::SKYSCRAPER
+            | art::TWIN_TOWER
+            | art::BOMBED_BLOCK
+            | art::STAR_BASTION
+            | art::BUNKER
+            | art::RADAR_DOME
+            | art::HANGAR
+            | art::MESA
+            | art::STANDING_STONES
+            | art::CRASHED_SHIP
+            | art::WRECKED_HULL
+            | art::ISLAND
+            | art::BEACH_HUT
+    )
 }
 
 /// A walkable box at (x, z): its footprint `half` in x and z, its top at `top` (it stands on whatever is below, from `base`).

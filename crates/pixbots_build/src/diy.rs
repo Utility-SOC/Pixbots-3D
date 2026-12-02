@@ -73,18 +73,45 @@ pub fn make(slot: BodySlot, blocks: &[[i32; 3]], cap: u8) -> Result<Part, String
         return Err(format!("{} blocks: your kit allows a {} of {} at most", blocks.len(), slot_word(slot), most));
     }
     let centre = p.tiles.iter().find(|t| matches!(t.tile_type.as_str(), "Core Reactor" | "Energy Intake" | "Torso Return" | "Accessory Return")).map_or(p.hexes[0], |t| t.coord);
-    // first the hexes joining the centre to every plumbing hex and sink (a straight hex line each, nearest first), so routes can reach them;
-    // then ring by ring round the centre
+    // first ensure every plumbing hex and sink is connected to the centre;
+    // then project each sculpted 3D block into 2D (E/W = +-X, NE/SW = +-Y, NW/SE = +-Z), resolving collisions to the nearest free connected hex
     let mut ends: Vec<HexCoord> = p.hexes.clone();
     ends.sort_by_key(|h| hex_dist(centre, *h));
-    let mut queue: Vec<HexCoord> = ends.iter().flat_map(|e| line(centre, *e)).collect();
-    let mut ring = 1;
+    let mut bridge: Vec<HexCoord> = ends.iter().flat_map(|e| line(centre, *e)).filter(|h| !p.hexes.contains(h)).collect();
+    bridge.dedup();
+    let b0 = blocks[0];
+    let mut bi = k;
     while p.hexes.len() < blocks.len() {
-        if queue.is_empty() {
-            queue = ring_of(centre, ring);
-            ring += 1;
-        }
-        let h = queue.remove(0);
+        let h = if !bridge.is_empty() {
+            let next = bridge.remove(0);
+            if p.hexes.contains(&next) {
+                continue;
+            }
+            next
+        } else {
+            let b = blocks[bi];
+            bi += 1;
+            let target = HexCoord::new(
+                centre.q + (b[0] - b0[0]) + (b[1] - b0[1]),
+                centre.r - (b[1] - b0[1]) + (b[2] - b0[2]),
+            );
+            let mut best: Option<HexCoord> = None;
+            let mut best_key = (i32::MAX, i32::MAX, i32::MAX, i32::MAX);
+            for &existing in &p.hexes {
+                for d in pixbots_core::hex::DIRECTIONS {
+                    let cand = HexCoord::new(existing.q + d.q, existing.r + d.r);
+                    if p.hexes.contains(&cand) {
+                        continue;
+                    }
+                    let key = (hex_dist(cand, target), hex_dist(cand, centre), cand.q, cand.r);
+                    if best.is_none() || key < best_key {
+                        best = Some(cand);
+                        best_key = key;
+                    }
+                }
+            }
+            best.unwrap_or(target)
+        };
         if !p.hexes.contains(&h) {
             p.hexes.push(h);
         }
@@ -168,6 +195,7 @@ fn line(a: HexCoord, b: HexCoord) -> Vec<HexCoord> {
 }
 
 /// The hexes `k` steps from `c`, in a fixed order.
+#[allow(dead_code)]
 fn ring_of(c: HexCoord, k: i32) -> Vec<HexCoord> {
     let mut out = Vec::new();
     for q in -k..=k {
@@ -268,5 +296,29 @@ mod tests {
         }
         // bigger is rarer
         assert!(rarity_for(BodySlot::Torso, 200) > rarity_for(BodySlot::Torso, 30));
+    }
+
+    #[test]
+    fn sculpted_shape_projects_into_matching_2d_hex_silhouette() {
+        let s = seed(BodySlot::Torso).unwrap();
+        let mut wide = s.blocks.clone().unwrap();
+        let b0 = wide[0];
+        for dx in 1..=12 {
+            wide.push([b0[0] + dx, b0[1], b0[2]]);
+            wide.push([b0[0] - dx, b0[1], b0[2]]);
+        }
+        let pw = make(BodySlot::Torso, &wide, 4).unwrap();
+
+        let mut tall = s.blocks.clone().unwrap();
+        for dy in 1..=12 {
+            tall.push([b0[0], b0[1] + dy, b0[2]]);
+            tall.push([b0[0], b0[1] - dy, b0[2]]);
+        }
+        let pt = make(BodySlot::Torso, &tall, 4).unwrap();
+
+        let span_r = |p: &Part| p.hexes.iter().map(|h| h.r).max().unwrap() - p.hexes.iter().map(|h| h.r).min().unwrap();
+        let span_q = |p: &Part| p.hexes.iter().map(|h| h.q).max().unwrap() - p.hexes.iter().map(|h| h.q).min().unwrap();
+        assert!(span_q(&pw) > span_r(&pw), "wide 3D sculpt should be wider along q than r: q={} r={}", span_q(&pw), span_r(&pw));
+        assert!(span_r(&pt) > span_r(&pw), "tall 3D sculpt should span more along r than wide sculpt: tall={} wide={}", span_r(&pt), span_r(&pw));
     }
 }

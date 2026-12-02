@@ -817,6 +817,8 @@ pub struct World {
     cover_enabled: bool,
     /// Homing shots lead their target (the game; off in the benches so their hashes stand).
     homing_lead: bool,
+    /// Friendly fire enabled (e.g. LAN teams mode when toggled on by the host).
+    friendly_fire: bool,
     /// The game's gentler start: enemies strafe less in the first waves (full by wave 11) and change side irregularly. Off in the benches.
     gentle_start: bool,
     /// The wave never clears (a quiet Training lesson: no enemy bots, nothing ends it). Not hashed.
@@ -936,7 +938,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, friendly_fire: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -958,6 +960,10 @@ impl World {
 
     pub fn bot_scale(&self) -> f32 {
         self.bot_scale
+    }
+
+    pub fn set_friendly_fire(&mut self, on: bool) {
+        self.friendly_fire = on;
     }
 
     /// Give an existing mech a body (cubes with hit points), e.g. the player's.
@@ -1134,28 +1140,29 @@ impl World {
         if self.gentle_start && self.director.rule == TableRule::Heavyweights && self.director.wave < HEAVYWEIGHTS_FROM {
             self.director.rule = TableRule::Plain;
         }
-        self.mechs.truncate(1);
-        self.mobility.truncate(1);
-        self.fire_cd.truncate(1);
-        self.weapons.truncate(1);
-        self.fire_held.truncate(1);
-        self.fire.truncate(1);
-        self.minds.truncate(1);
-        self.last_fire.truncate(1);
+        let keep = self.ai.iter().take_while(|a| a.is_none()).count().max(1);
+        self.mechs.truncate(keep);
+        self.mobility.truncate(keep);
+        self.fire_cd.truncate(keep);
+        self.weapons.truncate(keep);
+        self.fire_held.truncate(keep);
+        self.fire.truncate(keep);
+        self.minds.truncate(keep);
+        self.last_fire.truncate(keep);
         self.goal_fields.clear();
-        self.muzzles.truncate(1);
-        self.bodies.truncate(1);
-        self.jumpjets.truncate(1);
-        self.ai.truncate(1);
-        self.ai_seq.truncate(1);
-        self.ai_noise.truncate(1);
-        self.last_seq.truncate(1);
-        self.mounts.truncate(1);
-        self.charge_idle.truncate(1);
-        self.mount_cd.truncate(1);
-        self.scored.truncate(1);
-        self.ecloak.truncate(1);
-        self.esys.truncate(1);
+        self.muzzles.truncate(keep);
+        self.bodies.truncate(keep);
+        self.jumpjets.truncate(keep);
+        self.ai.truncate(keep);
+        self.ai_seq.truncate(keep);
+        self.ai_noise.truncate(keep);
+        self.last_seq.truncate(keep);
+        self.mounts.truncate(keep);
+        self.charge_idle.truncate(keep);
+        self.mount_cd.truncate(keep);
+        self.scored.truncate(keep);
+        self.ecloak.truncate(keep);
+        self.esys.truncate(keep);
         self.shots.clear();
         self.fields.clear();
         if let Some(b) = self.bodies[0].as_mut() {
@@ -2993,11 +3000,54 @@ impl World {
         Some(crate::ai::command_vs_floor(&view, i, t, p, self.tick, noise, self.ai_seq[i], Some(out), self.retreat_floor))
     }
 
-    /// One tick of a smart enemy's controller: fight what it sees, else walk to where it is heading.
+    /// Unit vector pointing away from the nearest active hazard (mortar telegraph, vortex field, burning slick, lit ordnance), if bot `i` is inside its danger radius.
+    fn hazard_evade(&self, i: usize) -> Option<[f32; 2]> {
+        let m = self.mechs.get(i)?;
+        let (x, z) = (m.pos[0], m.pos[2]);
+        let mut nearest: Option<(f32, [f32; 2])> = None;
+        let mut consider = |cx: f32, cz: f32, r: f32| {
+            let (dx, dz) = (x - cx, z - cz);
+            let d = dx.hypot(dz);
+            if d < r && nearest.map_or(true, |(best, _)| d < best) {
+                let dir = if d > 1e-3 { [dx / d, dz / d] } else { [1.0, 0.0] };
+                nearest = Some((d, dir));
+            }
+        };
+        for mt in &self.mortars {
+            if mt.owner as usize != i {
+                consider(mt.target[0], mt.target[2], 36.0);
+            }
+        }
+        for f in &self.fields {
+            if f.owner as usize != i {
+                consider(f.pos[0], f.pos[2], f.radius + 6.0);
+            }
+        }
+        for s in &self.ground.slicks {
+            if s.burning > 0.0 {
+                consider(s.pos[0], s.pos[1], 22.0);
+            }
+        }
+        for o in &self.ground.ordnance {
+            if o.fuse >= 0.0 && !o.exploded {
+                consider(o.pos[0], o.pos[1], 34.0);
+            }
+        }
+        nearest.map(|(_, dir)| dir)
+    }
+
+    /// One tick of a smart enemy's controller: evade active hazards, fight what it sees, contest capture rings, else walk to where it is heading.
     fn smart_command(&mut self, i: usize, p: &AiParams) -> PlayerCommand {
         let mind = self.minds[i];
         let k = self.jam_blur(i);
         let noise = (self.ai_noise[i].0 * k, self.ai_noise[i].1 * k);
+        if let Some(evade) = self.hazard_evade(i) {
+            if let Some(t) = mind.target.filter(|&t| !self.mechs[t].dead) {
+                return crate::ai::command_vs_floor(&self.ai_view(), i, t, p, self.tick, noise, self.ai_seq[i], Some(evade), self.retreat_floor);
+            }
+            let m = self.mechs[i];
+            return crate::ai::command_walk(&self.mechs, i, [m.pos[0] + evade[0] * 30.0, m.pos[2] + evade[1] * 30.0], 127, self.ai_seq[i], Some(evade));
+        }
         if let (crate::brain::Mode::Fight, Some(t)) = (mind.mode, mind.target) {
             if !self.mechs[t].dead {
                 if let Some(cmd) = self.cover_command(i, t, p, noise) {
@@ -3009,7 +3059,12 @@ impl World {
                 return crate::ai::command_vs_floor(&self.ai_view(), i, t, p, self.tick, noise, self.ai_seq[i], nav, self.retreat_floor);
             }
         }
-        let Some(goal) = mind.goal() else { return PlayerCommand { player: i as u8, seq: self.ai_seq[i], ..Default::default() } };
+        let goal = if self.zones_enabled {
+            self.zone_state.zones.iter().find(|z| z.progress > 0.05).map(|z| z.centre).or_else(|| mind.goal())
+        } else {
+            mind.goal()
+        };
+        let Some(goal) = goal else { return PlayerCommand { player: i as u8, seq: self.ai_seq[i], ..Default::default() } };
         let m = self.mechs[i];
         let blocked = (self.terrain_active || self.solid.len() >= 2) && self.walk_blocked([m.pos[0], m.pos[2]], goal);
         let nav = if blocked { self.goal_dir(i, goal) } else { None };
@@ -3799,7 +3854,7 @@ impl World {
         let mut best: Option<f32> = None;
         for j in 0..self.mechs.len() {
             let m = self.mechs[j];
-            if j == shooter || m.dead || m.team == team {
+            if j == shooter || m.dead || (!self.friendly_fire && m.team == team) {
                 continue;
             }
             let Some(body) = &self.bodies[j] else { continue };
@@ -4045,7 +4100,9 @@ impl World {
             // passes or hits around (the user, 2026-11-25). The pull and reach scale with the vortex share of the shot (a classic vortex orb is all vortex).
             let vshare = if sh.kind == WeaponKind::Vortex as u8 { 1.0 } else if sh.mix != [0; crate::projectile::SYNERGIES] { crate::flight::shares(&sh.mix).vortex } else { 0.0 };
             if vshare >= tune().vortex_flight_min {
-                self.vortex_pull(sh.owner as usize, p1, WeaponKind::Vortex.stats().radius * (0.5 + 0.5 * vshare), tune().vortex_flight_pull * vshare);
+                let energy_scale = if sh.dmg > 200.0 { (sh.dmg / 200.0).powf(0.25).clamp(1.0, 6.0) } else { 1.0 };
+                let radius = (WeaponKind::Vortex.stats().radius * (0.5 + 0.5 * vshare) * energy_scale).min(self.layout.half_extents()[0].max(self.layout.half_extents()[1]));
+                self.vortex_pull(sh.owner as usize, p1, radius, tune().vortex_flight_pull * vshare * energy_scale);
             }
             let env_t = match (env_hit(p0, p1, &self.pillars), self.table_wall_hit(p0, p1)) {
                 (Some(a), Some(b)) => Some(a.min(b)),
@@ -4462,7 +4519,7 @@ impl World {
         let team = self.team_of(owner);
         for j in 0..self.mechs.len() {
             let m = self.mechs[j];
-            if m.dead || m.team == team || self.bodies[j].is_none() {
+            if m.dead || (j == owner) || (!self.friendly_fire && m.team == team) || self.bodies[j].is_none() {
                 continue;
             }
             if let Some((_, t)) = self.sweep_bot(j, from, to) {
@@ -4504,7 +4561,7 @@ impl World {
             let len2 = (dx * dx + dy * dy + dz * dz).max(1e-3);
             for j in 0..self.mechs.len() {
                 let m = self.mechs[j];
-                if m.dead || m.team == team || self.bodies[j].is_none() {
+                if m.dead || (j == *owner as usize) || (!self.friendly_fire && m.team == team) || self.bodies[j].is_none() {
                     continue;
                 }
                 let c = [m.pos[0], m.pos[1] + 8.0 * m.s() - m.drop, m.pos[2]];
@@ -5187,7 +5244,7 @@ impl World {
         let mut hits: Vec<(usize, u8, usize, f32)> = Vec::new(); // (bot, group, cube, distance)
         for j in 0..self.mechs.len() {
             let m = self.mechs[j];
-            if m.dead || m.team == team {
+            if m.dead || (j == owner) || (!self.friendly_fire && m.team == team) {
                 continue;
             }
             let Some(body) = &self.bodies[j] else { continue };
@@ -5237,7 +5294,7 @@ impl World {
         let team = self.team_of(owner);
         for j in 0..self.mechs.len() {
             let m = self.mechs[j];
-            if m.dead || m.team == team || j == owner {
+            if m.dead || (!self.friendly_fire && m.team == team) || j == owner {
                 continue;
             }
             let c = [m.pos[0], m.pos[1] + 8.0 * m.s() - m.drop, m.pos[2]];
@@ -5370,7 +5427,7 @@ impl World {
             let team = self.mechs.get(f.owner as usize).map(|m| m.team).unwrap_or(0);
             for j in 0..self.mechs.len() {
                 let m = self.mechs[j];
-                if m.dead || m.team == team || self.bodies[j].is_none() {
+                if m.dead || (j == f.owner as usize) || (!self.friendly_fire && m.team == team) || self.bodies[j].is_none() {
                     continue;
                 }
                 let centre = [m.pos[0], m.pos[1] + 8.0 - m.drop, m.pos[2]];
@@ -10178,7 +10235,6 @@ mod floor_tests {
         w.place_bot(1, [900.0, 0.0, 100.0], 0.0, 1); // out at the far end of the big table
         w.set_table_override(None);
         assert_eq!(w.snapshot().map, single);
-        assert!(w.floors.is_empty(), "no floors off the arena");
         let m = w.mechs()[1];
         assert!(single.contains(m.pos[0], m.pos[2]), "brought back onto the table: {:?}", m.pos);
     }
@@ -10201,9 +10257,37 @@ mod floor_tests {
             let spawn = nav.cell_of(0.0, 40.0);
             assert!(nav.reachable_from(spawn) as f32 >= nav.open_cells() as f32 * 0.95, "seed {seed}: the table is connected");
         }
-        // other tables never get floors
-        for f in Family::ALL.into_iter().filter(|f| *f != Family::Arena) {
-            assert!(crate::recipes::build(f, &layout, 3, 1).iter().all(|p| !crate::recipes::walkable(p.art)), "{f:?}");
+        // non-arena maps with buildings/blocks also expose walkable roofs (no stairs, landable with jumpjets)
+        for f in [Family::Fort, Family::City, Family::Industrial, Family::Canyon] {
+            assert!(crate::recipes::build(f, &layout, 3, 1).iter().any(|p| crate::recipes::walkable(p.art)), "{f:?} has walkable tops");
         }
+        // a bot placed above a building on a non-arena map lands and stands on its roof
+        let mut w = World::new(1, 1);
+        let fort = crate::recipes::build(Family::Fort, &layout, 3, 1);
+        let roof = fort.iter().find(|p| crate::recipes::walkable(p.art)).expect("fort building").clone();
+        let top = roof.centre[1] + roof.half[1];
+        w.set_terrain(fort);
+        w.place_bot(0, [roof.centre[0], top + 5.0, roof.centre[2]], 0.0, 0);
+        for seq in 1..=60 {
+            w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        }
+        assert!((w.mechs()[0].pos[1] - top).abs() < 0.1, "landed on building top {top}, got {}", w.mechs()[0].pos[1]);
+    }
+
+    #[test]
+    fn smart_ai_evades_active_hazards() {
+        let mut w = World::new(7, 1);
+        w.set_ai_smart(true);
+        w.set_terrain(Vec::new());
+        let spec = crate::body::BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: true }], ..Default::default() };
+        w.set_body(0, &spec);
+        let e = w.add_bot(1, [40.0, 0.0, 0.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams::default()), 1);
+        w.mortars.push(crate::weapons::Mortar { target: [35.0, 0.0, 0.0], left: 2.0, total: 2.0, owner: 0, dmg: 100.0, elem: 1 });
+        let evade = w.hazard_evade(e).expect("bot inside mortar blast radius detects hazard");
+        assert!(evade[0] > 0.5, "evade vector points away from mortar at x=35: {:?}", evade);
+        for seq in 1..=60 {
+            w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
+        }
+        assert!(w.mechs()[e].pos[0] > 42.0, "bot walked away from mortar: x={}", w.mechs()[e].pos[0]);
     }
 }
