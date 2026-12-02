@@ -640,7 +640,8 @@ pub struct World {
     /// The tick each bot last fired (0 = never), for enemies that hear it.
     last_fire: Vec<u32>,
     /// Flow fields toward where enemies are heading, shared between bots going to the same place: (cell goal, tick made, field).
-    goal_fields: Vec<((i32, i32), u32, crate::terrain::NavField)>,
+    goal_fields: Vec<((i32, i32), bool, u32, crate::terrain::NavField)>,
+    ai_wary: Vec<bool>,
     /// Muzzle positions per mech in bot-local metres (set from the build's weapon mounts).
     muzzles: Vec<Vec<Muzzle>>,
     pillars: Vec<Pillar>,
@@ -829,6 +830,8 @@ pub struct World {
     hold_open: bool,
     /// Each enemy bot's squad and its place in it (from the wave plan), for squad tactics. Not hashed.
     squad_of: Vec<Option<(u8, u8)>>,
+    squad_stance: Vec<Option<pixbots_director::plan::SquadTactic>>,
+    squad_anchor: Vec<[f32; 2]>,
     /// How fast the cloak refills (1 the standard) and how close a foe must come to see through it (metres): set from the power reaching it.
     cloak_recharge: f32,
     cloak_detect: f32,
@@ -942,7 +945,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, carrier_mode: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, extract_reinf_cd: 0.0, extract_reinf_squads: 0, extract_reinf_interval: crate::extraction::REINFORCEMENT_SECONDS, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, friendly_fire: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], ai_wary: vec![false; players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, carrier_mode: false, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, extract_reinf_cd: 0.0, extract_reinf_squads: 0, extract_reinf_interval: crate::extraction::REINFORCEMENT_SECONDS, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoy_cd: 0.0, pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, friendly_fire: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), squad_stance: Vec::new(), squad_anchor: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1052,6 +1055,10 @@ impl World {
         self.ai.push(ai);
         self.ai_seq.push(0);
         self.ai_noise.push((0.0, 0.0));
+        let wary = ai.is_some_and(|a| self.rng.stream("wary").next_f32() < a.wariness);
+        self.ai_wary.push(wary);
+        self.squad_stance.push(None);
+        self.squad_anchor.push([pos[0], pos[2]]);
         self.last_seq.push(0);
         self.mounts.push(Vec::new());
         self.charge_idle.push(0.0);
@@ -1162,6 +1169,9 @@ impl World {
         self.ai.truncate(keep);
         self.ai_seq.truncate(keep);
         self.ai_noise.truncate(keep);
+        self.ai_wary.truncate(keep);
+        self.squad_stance.truncate(keep);
+        self.squad_anchor.truncate(keep);
         self.last_seq.truncate(keep);
         self.mounts.truncate(keep);
         self.charge_idle.truncate(keep);
@@ -1307,6 +1317,9 @@ impl World {
                     self.squad_of.resize(j + 1, None);
                 }
                 self.squad_of[j] = Some((si as u8, m as u8));
+                if let Some(st) = sq.stance {
+                    self.set_squad_tactic(j, st, [spot[0], spot[1]]);
+                }
                 if sq.tactic == Tactic::SyncStrike {
                     sync.push((j, (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]), (MAX_SPEED * t.mobility.speed).max(1.0)));
                 }
@@ -3061,13 +3074,50 @@ impl World {
         }
         if let (crate::brain::Mode::Fight, Some(t)) = (mind.mode, mind.target) {
             if !self.mechs[t].dead {
-                if let Some(cmd) = self.cover_command(i, t, p, noise) {
-                    return cmd;
+                use pixbots_director::plan::SquadTactic;
+                let stance = self.squad_stance.get(i).copied().flatten();
+                let mut p_eff = *p;
+                let mut floor = self.retreat_floor;
+                match stance {
+                    Some(SquadTactic::Aggressive) => {
+                        p_eff.preferred_range *= 0.6;
+                    }
+                    Some(SquadTactic::Cautious) => {
+                        p_eff.preferred_range *= 1.2;
+                        if self.mechs[i].integrity < 0.40 {
+                            if let Some(cmd) = self.cover_command(i, t, &p_eff, noise) {
+                                return cmd;
+                            }
+                            floor = 0.0;
+                            p_eff.preferred_range = p_eff.preferred_range.max(240.0);
+                        } else if let Some(cmd) = self.cover_command(i, t, &p_eff, noise) {
+                            return cmd;
+                        }
+                    }
+                    Some(SquadTactic::Defensive) => {
+                        let anchor = self.extraction.and_then(|e| e.marker)
+                            .or_else(|| if self.zones_enabled { self.zone_state.zones.first().map(|z| z.centre) } else { None })
+                            .unwrap_or_else(|| self.squad_anchor.get(i).copied().unwrap_or([self.mechs[i].pos[0], self.mechs[i].pos[2]]));
+                        let tm = self.mechs[t];
+                        let dist_anchor = (tm.pos[0] - anchor[0]).hypot(tm.pos[2] - anchor[1]);
+                        if dist_anchor > p.preferred_range + 50.0 {
+                            let nav = self.goal_dir(i, anchor);
+                            return crate::ai::command_walk(&self.mechs, i, anchor, 100, self.ai_seq[i], nav);
+                        }
+                        if let Some(cmd) = self.cover_command(i, t, &p_eff, noise) {
+                            return cmd;
+                        }
+                    }
+                    None => {
+                        if let Some(cmd) = self.cover_command(i, t, p, noise) {
+                            return cmd;
+                        }
+                    }
                 }
                 let (m, tm) = (self.mechs[i], self.mechs[t]);
                 let blocked = (self.terrain_active || self.solid.len() >= 2) && self.walk_blocked([m.pos[0], m.pos[2]], [tm.pos[0], tm.pos[2]]);
                 let nav = if blocked { self.goal_dir(i, [tm.pos[0], tm.pos[2]]) } else { None };
-                return crate::ai::command_vs_floor(&self.ai_view(), i, t, p, self.tick, noise, self.ai_seq[i], nav, self.retreat_floor);
+                return crate::ai::command_vs_floor(&self.ai_view(), i, t, &p_eff, self.tick, noise, self.ai_seq[i], nav, floor);
             }
         }
         let goal = if self.zones_enabled {
@@ -3081,30 +3131,98 @@ impl World {
         };
         let Some(goal) = goal else { return PlayerCommand { player: i as u8, seq: self.ai_seq[i], ..Default::default() } };
         let m = self.mechs[i];
-        let blocked = (self.terrain_active || self.solid.len() >= 2) && self.walk_blocked([m.pos[0], m.pos[2]], goal);
+        let wary = self.is_wary(i);
+        let hazard_blocked = wary && Self::line_hits_hazard([m.pos[0], m.pos[2]], goal, &self.active_hazard_circles());
+        let blocked = hazard_blocked || ((self.terrain_active || self.solid.len() >= 2) && self.walk_blocked([m.pos[0], m.pos[2]], goal));
         let nav = if blocked { self.goal_dir(i, goal) } else { None };
         let hurry = if mind.mode == crate::brain::Mode::Chase { 127 } else { 80 };
         crate::ai::command_walk(&self.mechs, i, goal, hurry, self.ai_seq[i], nav)
     }
 
+    pub fn is_wary(&self, i: usize) -> bool {
+        self.ai_wary.get(i).copied().unwrap_or(false)
+    }
+
+    pub fn set_wary(&mut self, i: usize, wary: bool) {
+        if let Some(w) = self.ai_wary.get_mut(i) {
+            *w = wary;
+        }
+    }
+
+    /// Assign a P2.6 squad stance (Aggressive, Cautious, Defensive) and anchor `[x, z]` to bot `i`.
+    pub fn set_squad_tactic(&mut self, i: usize, tactic: pixbots_director::plan::SquadTactic, anchor: [f32; 2]) {
+        if self.squad_stance.len() <= i {
+            self.squad_stance.resize(i + 1, None);
+        }
+        if self.squad_anchor.len() <= i {
+            self.squad_anchor.resize(i + 1, anchor);
+        }
+        self.squad_stance[i] = Some(tactic);
+        self.squad_anchor[i] = anchor;
+    }
+
+    /// Active hazard circles `(x, z, radius)` for wary flow-field routing (P2.5): vents warning/bursting, burning slicks, lit ordnance, mortars, and Hazard terrain.
+    fn active_hazard_circles(&self) -> Vec<(f32, f32, f32)> {
+        let mut out = Vec::new();
+        for v in &self.vent_state.list {
+            if v.phase != crate::vents::Phase::Idle {
+                out.push((v.pos[0], v.pos[1], v.kind.radius() + 6.0));
+            }
+        }
+        for s in &self.ground.slicks {
+            if s.burning > 0.0 {
+                out.push((s.pos[0], s.pos[1], 24.0));
+            }
+        }
+        for o in &self.ground.ordnance {
+            if o.fuse >= 0.0 && !o.exploded {
+                out.push((o.pos[0], o.pos[1], 36.0));
+            }
+        }
+        for mt in &self.mortars {
+            out.push((mt.target[0], mt.target[2], 36.0));
+        }
+        for p in &self.terrain.pieces {
+            if p.class == crate::terrain::Class::Hazard {
+                out.push((p.centre[0], p.centre[2], p.half[0].max(p.half[2]) + 6.0));
+            }
+        }
+        out
+    }
+
+    fn line_hits_hazard(a: [f32; 2], b: [f32; 2], hazards: &[(f32, f32, f32)]) -> bool {
+        let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+        let l2 = dx * dx + dz * dz;
+        if l2 < 1e-4 {
+            return false;
+        }
+        hazards.iter().any(|&(hx, hz, r)| {
+            let t = (((hx - a[0]) * dx + (hz - a[1]) * dz) / l2).clamp(0.0, 1.0);
+            (a[0] + dx * t - hx).hypot(a[1] + dz * t - hz) <= r
+        })
+    }
+
     /// The flow field's step for bot `i` toward `goal`, with fields shared between bots heading for the same cell and renewed every couple of seconds.
     fn goal_dir(&mut self, i: usize, goal: [f32; 2]) -> Option<[f32; 2]> {
+        let wary = self.is_wary(i);
         let cell = ((goal[0] / 30.0).floor() as i32, (goal[1] / 30.0).floor() as i32);
         let tick = self.tick;
-        self.goal_fields.retain(|g| tick.saturating_sub(g.1) < 120);
-        let at = match self.goal_fields.iter().position(|g| g.0 == cell) {
+        let ttl = if wary { 30 } else { 120 };
+        self.goal_fields.retain(|g| tick.saturating_sub(g.2) < 120);
+        let at = match self.goal_fields.iter().position(|g| g.0 == cell && g.1 == wary && tick.saturating_sub(g.2) < ttl) {
             Some(k) => k,
             None => {
-                if self.goal_fields.len() >= 6 {
+                if self.goal_fields.len() >= 8 {
                     self.goal_fields.remove(0);
                 }
-                let f = self.nav.field_to(goal[0], goal[1]);
-                self.goal_fields.push((cell, tick, f));
+                let hazards = if wary { self.active_hazard_circles() } else { Vec::new() };
+                let f = self.nav.field_to_avoiding(goal[0], goal[1], &hazards);
+                self.goal_fields.push((cell, wary, tick, f));
                 self.goal_fields.len() - 1
             }
         };
         let p = self.mechs[i].pos;
-        self.goal_fields[at].2.dir_at(p[0], p[2]).or_else(|| self.nav.way_out(p[0], p[2]))
+        self.goal_fields[at].3.dir_at(p[0], p[2]).or_else(|| self.nav.way_out(p[0], p[2]))
     }
 
     /// Refresh the flow field toward the player a few times a second.
@@ -6064,7 +6182,7 @@ pub fn green_aim(wave: u32) -> f32 {
     1.0 + (GREEN_AIM - 1.0) * t
 }
 
-const SWARM_AI: AiParams = AiParams { preferred_range: 4.0, strafe: 0.0, aim_noise: 0.0, burst_on: 0, burst_off: 1, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false };
+const SWARM_AI: AiParams = AiParams { preferred_range: 4.0, strafe: 0.0, aim_noise: 0.0, burst_on: 0, burst_off: 1, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false, wariness: 0.0 };
 
 /// A scarab: a low 2x1x2 body whose centre cube is the core. It has no muzzles; it charges and bites.
 fn swarm_spec() -> BodySpec {
@@ -10443,5 +10561,84 @@ mod floor_tests {
             w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
         }
         assert!(w.mechs()[e].pos[0] > 42.0, "bot walked away from mortar: x={}", w.mechs()[e].pos[0]);
+    }
+
+    #[test]
+    fn wary_bot_routes_around_hazard_while_unwary_walks_through() {
+        let mut w = World::new(7, 1);
+        w.set_ai_smart(true);
+        w.set_terrain(vec![crate::terrain::Piece {
+            centre: [0.0, 0.0, 0.0],
+            half: [24.0, 2.0, 24.0],
+            class: crate::terrain::Class::Hazard,
+            art: 0,
+            hp: 0.0,
+            param: 0.0,
+            timer: 0.0,
+        }]);
+        let spec = crate::body::BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: true }], ..Default::default() };
+        w.set_body(0, &spec);
+        let wary = w.add_bot(1, [0.0, 0.0, -38.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams::default()), 1);
+        w.set_wary(wary, true);
+        w.minds[wary] = crate::brain::Mind::briefed([0.0, 90.0]);
+        let nav = w.goal_dir(wary, [0.0, 90.0]).expect("wary bot gets detour flow direction");
+        assert!(nav[0].abs() > 0.2, "wary bot routes sideways around hazard at origin: {:?}", nav);
+
+        let unwary = w.add_bot(1, [0.0, 0.0, -38.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams::default()), 1);
+        w.set_wary(unwary, false);
+        w.minds[unwary] = crate::brain::Mind::briefed([0.0, 90.0]);
+        let straight = w.goal_dir(unwary, [0.0, 90.0]).expect("unwary bot gets straight flow direction");
+        assert!(straight[0].abs() < 0.2 && straight[1] > 0.5, "unwary bot walks straight through: {:?}", straight);
+    }
+
+    #[test]
+    fn scouts_are_wary_more_often_than_brutes_over_100_seeded_bots() {
+        let mut w = World::new(19, 1);
+        let spec = crate::body::BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: true }], ..Default::default() };
+        let mut scout_wary = 0u32;
+        let mut brute_wary = 0u32;
+        for k in 0..100 {
+            let s = w.add_bot(1, [k as f32, 0.0, 0.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams { wariness: 0.85, ..Default::default() }), 1);
+            if w.is_wary(s) { scout_wary += 1; }
+            let b = w.add_bot(1, [k as f32, 0.0, 10.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams { wariness: 0.25, ..Default::default() }), 1);
+            if w.is_wary(b) { brute_wary += 1; }
+        }
+        assert!(scout_wary > brute_wary + 20, "scouts ({scout_wary}) should be wary much more often than brutes ({brute_wary})");
+    }
+
+    #[test]
+    fn squad_tactics_aggressive_cautious_defensive_rules() {
+        use pixbots_director::plan::SquadTactic;
+        let mut w = World::new(5, 1);
+        w.set_ai_smart(true);
+        w.set_terrain(Vec::new());
+        let spec = crate::body::BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: true }], ..Default::default() };
+        w.set_body(0, &spec);
+        let base_p = AiParams { preferred_range: 100.0, ..Default::default() };
+
+        // Aggressive closes inside 0.6x (60 m) even at 90 m
+        let agg = w.add_bot(1, [0.0, 0.0, 90.0], 0.0, &spec, vec![], Mobility::default(), Some(base_p), 1);
+        w.set_squad_tactic(agg, SquadTactic::Aggressive, [0.0, 90.0]);
+        w.minds[agg] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(0), ..Default::default() };
+        let cmd_a = w.smart_command(agg, &base_p);
+        assert!(cmd_a.throttle > 0, "aggressive closes in at 90m (0.6x range = 60m), throttle={}", cmd_a.throttle);
+
+        // Cautious backs away at 100 m (1.2x range = 120 m) and retreats when < 40% integrity
+        let cau = w.add_bot(1, [0.0, 0.0, 100.0], 0.0, &spec, vec![], Mobility::default(), Some(base_p), 1);
+        w.set_squad_tactic(cau, SquadTactic::Cautious, [0.0, 100.0]);
+        w.minds[cau] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(0), ..Default::default() };
+        let cmd_c = w.smart_command(cau, &base_p);
+        assert!(cmd_c.throttle < 0, "cautious holds 1.2x range (120m), backs off at 100m: throttle={}", cmd_c.throttle);
+        w.mechs[cau].integrity = 0.3;
+        w.mechs[cau].pos = [0.0, 0.0, 180.0];
+        let cmd_retreat = w.smart_command(cau, &base_p);
+        assert!(cmd_retreat.throttle < 0, "cautious retreats below 40% integrity: throttle={}", cmd_retreat.throttle);
+
+        // Defensive does not chase when target is > preferred_range + 50m from anchor
+        let def = w.add_bot(1, [0.0, 0.0, 200.0], 0.0, &spec, vec![], Mobility::default(), Some(base_p), 1);
+        w.set_squad_tactic(def, SquadTactic::Defensive, [0.0, 200.0]);
+        w.minds[def] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(0), ..Default::default() };
+        let cmd_d = w.smart_command(def, &base_p);
+        assert_eq!(cmd_d.buttons & crate::command::BTN_FIRE_1, 0, "defensive holds anchor instead of chasing past 50m");
     }
 }
