@@ -166,6 +166,8 @@ pub struct Vehicle {
     pub escort: bool,
     /// One-time roll when a decoy spawns: whether this vehicle locked onto the decoy instead of the player.
     pub decoy_fooled: bool,
+    /// Player-issued RTS waypoint/target `[x, z]` (Carrier RTS mode).
+    pub order_pos: Option<[f32; 2]>,
 }
 
 /// What a vehicle did this step.
@@ -230,7 +232,7 @@ impl Vehicle {
     pub fn new(kind: VehicleKind, team: u8, pos: [f32; 2], yaw: f32, power: f32, ref_hp: f32) -> Vehicle {
         let st = kind.stats();
         let hp = st.hp * ref_hp.max(1.0);
-        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false }
+        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false, order_pos: None }
     }
 
     /// A fighter-bomber waiting off the table, `delay` seconds before its first pass.
@@ -378,6 +380,40 @@ impl Vehicle {
         let st = self.stats_now();
         let hull = self.kind.hull();
         self.pos[1] = st.altitude + (self.phase * 0.8).sin() * 0.3; // a slow swell
+        if let Some([ox, oz]) = self.order_pos {
+            let (dx, dz) = (ox - self.pos[0], oz - self.pos[2]);
+            let d = dx.hypot(dz);
+            if d > 25.0 {
+                let goal = heading(dx, dz);
+                let (px, pz) = (self.pos[0], self.pos[2]);
+                let clear = |yaw: f32| {
+                    let f = forward(yaw);
+                    let r = [-f[1], f[0]];
+                    let reach = hull[0] + 12.0;
+                    sea(px + f[0] * reach, pz + f[1] * reach)
+                        && sea(px + f[0] * hull[0] * 0.6 + r[0] * hull[1], pz + f[1] * hull[0] * 0.6 + r[1] * hull[1])
+                        && sea(px + f[0] * hull[0] * 0.6 - r[0] * hull[1], pz + f[1] * hull[0] * 0.6 - r[1] * hull[1])
+                };
+                if let Some(y) = [0.0f32, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, PI].iter().map(|k| goal + k).find(|y| clear(*y)) {
+                    self.yaw = turn_toward(self.yaw, y, st.turn * DT);
+                    if clear(self.yaw) {
+                        let v = st.speed * wrap(y - self.yaw).cos().max(0.2);
+                        let f = forward(self.yaw);
+                        self.pos[0] = (self.pos[0] + f[0] * v * DT).clamp(-half[0] + hull[1], half[0] - hull[1]);
+                        self.pos[2] = (self.pos[2] + f[1] * v * DT).clamp(-half[1] + hull[1], half[1] - hull[1]);
+                    }
+                }
+            } else {
+                self.order_pos = None;
+            }
+            if self.kind == VehicleKind::Carrier {
+                if self.cool <= 0.0 {
+                    act.launch = true;
+                    self.cool = st.interval;
+                }
+                return;
+            }
+        }
         let Some(t) = target else { return };
         let (dx, dz) = (t[0] - self.pos[0], t[2] - self.pos[2]);
         let d = dx.hypot(dz);
@@ -439,11 +475,12 @@ impl Vehicle {
         let st = self.stats_now();
         let bob = (self.phase * 1.3).sin() * 2.0;
         self.pos[1] = st.altitude + bob;
-        let Some(t) = target else { return };
-        // circle the target at the stand-off range: aim for a point on the ring a little ahead of where it is now
-        let around = heading(self.pos[0] - t[0], self.pos[2] - t[2]) + 0.12;
+        let focus = self.order_pos.map(|o| [o[0], 0.0, o[1]]).or(target);
+        let Some(f_pos) = focus else { return };
+        let orbit_r = if self.order_pos.is_some() { 50.0 } else { st.standoff };
+        let around = heading(self.pos[0] - f_pos[0], self.pos[2] - f_pos[2]) + 0.12;
         let ring = forward(around);
-        let goal = [t[0] + ring[0] * st.standoff, t[2] + ring[1] * st.standoff];
+        let goal = [f_pos[0] + ring[0] * orbit_r, f_pos[2] + ring[1] * orbit_r];
         let (gx, gz) = (goal[0] - self.pos[0], goal[1] - self.pos[2]);
         let gd = gx.hypot(gz);
         if gd > 0.5 {
@@ -451,6 +488,12 @@ impl Vehicle {
             self.pos[0] = (self.pos[0] + gx / gd * step).clamp(-half[0], half[0]);
             self.pos[2] = (self.pos[2] + gz / gd * step).clamp(-half[1], half[1]);
         }
+        let Some(t) = target else {
+            let want = heading(f_pos[0] - self.pos[0], f_pos[2] - self.pos[2]);
+            self.yaw = turn_toward(self.yaw, want, st.turn * DT);
+            self.aim = self.yaw;
+            return;
+        };
         let (dx, dz) = (t[0] - self.pos[0], t[2] - self.pos[2]);
         let d = dx.hypot(dz);
         let want = heading(dx, dz);
@@ -483,12 +526,13 @@ impl Vehicle {
 
     fn step_bomber(&mut self, target: Option<[f32; 3]>, half: [f32; 2], act: &mut Act) {
         let st = self.stats_now();
+        let aim_target = self.order_pos.map(|o| [o[0], 0.0, o[1]]).or(target);
         if self.wait > 0.0 {
             let before = self.wait;
             self.wait -= DT;
             // the line is set (and shown) a moment before it comes
             if before > WARN_SECONDS && self.wait <= WARN_SECONDS {
-                let t = target.unwrap_or([0.0, 0.0, 0.0]);
+                let t = aim_target.unwrap_or([0.0, 0.0, 0.0]);
                 self.plan_pass(t, half);
             }
             return;
@@ -498,7 +542,7 @@ impl Vehicle {
         self.pos[2] += f[1] * st.speed * DT;
         let on_table = self.pos[0].abs() < half[0] && self.pos[2].abs() < half[1];
         // bombs: a friendly strike carpets the crossing; an enemy drops its stick only either side of its target
-        let over = match target {
+        let over = match aim_target {
             _ if self.one_pass => on_table,
             Some(t) => on_table && ((self.pos[0] - t[0]) * f[0] + (self.pos[2] - t[2]) * f[1]).abs() < st.range,
             None => false,

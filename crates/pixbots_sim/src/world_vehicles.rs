@@ -89,6 +89,79 @@ impl World {
         }
     }
 
+    /// Carrier RTS mode: the player commands a Carrier in top-down strategic view, launching and directing Helicopters and Fighter-Bombers.
+    pub fn set_carrier_mode(&mut self, on: bool) {
+        self.carrier_mode = on;
+        if on {
+            self.set_vehicles_enabled(true);
+            let has_carrier = self.vehicles.iter().any(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier);
+            if !has_carrier {
+                let spot = self.water.first().map(|w| [w.center[0], w.center[2]]).unwrap_or([0.0, 220.0]);
+                let c = self.spawn_vehicle(VehicleKind::Carrier, 0, spot, 0.0);
+                self.vehicles[c].cool = 0.0;
+                // Start with 2 escort gunships ready to command
+                for dx in [-24.0f32, 24.0] {
+                    let h = self.spawn_vehicle(VehicleKind::Helicopter, 0, [spot[0] + dx, spot[1] - 20.0], 0.0);
+                    self.vehicles[h].escort = true;
+                }
+            }
+        }
+    }
+
+    pub fn carrier_mode(&self) -> bool {
+        self.carrier_mode
+    }
+
+    /// Launch a Helicopter or Fighter-Bomber from the player's Carrier (Carrier RTS mode).
+    pub fn launch_carrier_aircraft(&mut self, kind: VehicleKind) -> Result<usize, &'static str> {
+        if !matches!(kind, VehicleKind::Helicopter | VehicleKind::Bomber) {
+            return Err("carrier only launches helicopters or bombers");
+        }
+        let Some(ci) = self.vehicles.iter().position(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier) else {
+            return Err("no active friendly carrier");
+        };
+        let active_air = self.vehicles.iter().filter(|v| v.team == 0 && v.alive && matches!(v.kind, VehicleKind::Helicopter | VehicleKind::Bomber)).count();
+        if active_air >= 6 {
+            return Err("air wing full (6/6)");
+        }
+        if self.vehicles[ci].cool > 0.0 {
+            return Err("launch deck reloading");
+        }
+        let (pos, yaw, power, ref_hp, passes) = {
+            let c = &mut self.vehicles[ci];
+            c.cool = 3.0;
+            c.passes = c.passes.wrapping_add(1);
+            (c.pos, c.yaw, c.power, c.max_hp / c.kind.stats().hp, c.passes)
+        };
+        let mut a = if kind == VehicleKind::Bomber {
+            Vehicle::bomber_waiting(0, power, ref_hp, 1.2, passes)
+        } else {
+            Vehicle::new(VehicleKind::Helicopter, 0, [pos[0], pos[2]], yaw, power, ref_hp)
+        };
+        a.escort = true;
+        self.vehicles.push(a);
+        Ok(self.vehicles.len() - 1)
+    }
+
+    /// Issue an RTS waypoint/target order `[x, z]` to friendly vehicle `idx`.
+    pub fn order_vehicle(&mut self, idx: usize, target: [f32; 2]) -> bool {
+        if let Some(v) = self.vehicles.get_mut(idx).filter(|v| v.team == 0 && v.alive) {
+            v.order_pos = Some(target);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Issue an RTS waypoint/target order `[x, z]` to all friendly aircraft.
+    pub fn order_all_aircraft(&mut self, target: [f32; 2]) {
+        for v in self.vehicles.iter_mut() {
+            if v.team == 0 && v.alive && matches!(v.kind, VehicleKind::Helicopter | VehicleKind::Bomber) {
+                v.order_pos = Some(target);
+            }
+        }
+    }
+
     /// Enemies drop power-ups and the power-up keys work. Off by default.
     pub fn set_powerups_enabled(&mut self, on: bool) {
         self.powers = Powers { on, block: crate::powerup::block_of(self.director.wave), ..Default::default() };
@@ -315,13 +388,13 @@ impl World {
         foes.extend(self.vehicles.iter().filter(|v| v.team != 0 && v.active() && v.kind != VehicleKind::Bomber).map(|v| (v.pos, None)));
         let mut vs = std::mem::take(&mut self.vehicles);
         let water = self.water.clone();
-        let sea = |x: f32, z: f32| in_boxes(&water, x, z);
+        let sea = |x: f32, z: f32| water.is_empty() || in_boxes(&water, x, z);
         let mut escorts = vs.iter().filter(|v| v.alive && v.escort).count();
         let carriers = vs.iter().filter(|v| v.alive && v.kind == VehicleKind::Carrier).count();
         let mut launched: Vec<Vehicle> = Vec::new();
         for v in vs.iter_mut() {
             let target = if v.team == 0 {
-                let from = player.unwrap_or(v.pos);
+                let from = v.order_pos.map(|o| [o[0], 0.0, o[1]]).or(player).unwrap_or(v.pos);
                 foes.iter()
                     .filter(|(p, lim)| lim.map_or(true, |r2| d2(*p, v.pos) <= r2))
                     .map(|(p, _)| *p)
@@ -334,7 +407,8 @@ impl World {
                     .map(|m| m.pos)
             };
             let act = if v.kind.naval() { v.step_sea(target, half, &sea) } else { v.step(target, half) };
-            if act.launch && escorts < carriers * crate::vehicle::CARRIER_MAX_AIRCRAFT as usize {
+            let auto_launch = act.launch && !(self.carrier_mode && v.team == 0);
+            if auto_launch && escorts < carriers * crate::vehicle::CARRIER_MAX_AIRCRAFT as usize {
                 // off the deck: gunships, and a fighter-bomber every third launch
                 v.passes = v.passes.wrapping_add(1);
                 let mut a = if v.passes % 3 == 0 {
@@ -365,6 +439,17 @@ impl World {
         vs.retain(|v| v.alive);
         vs.extend(launched);
         self.vehicles = vs;
+        if self.carrier_mode {
+            if let Some(c) = self.vehicles.iter().find(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier) {
+                if let Some(m) = self.mechs.first_mut() {
+                    m.pos = [c.pos[0], c.pos[1] + 5.0, c.pos[2]];
+                    m.integrity = (c.hp / c.max_hp).clamp(0.0, 1.0);
+                }
+            } else if let Some(m) = self.mechs.first_mut() {
+                m.dead = true;
+                m.integrity = 0.0;
+            }
+        }
     }
 
     /// The first vehicle in the fight, not of `team`, that the segment crosses: (index, fraction).
@@ -896,5 +981,33 @@ mod tests {
         w.tick(&[]);
         let fooled_after: Vec<bool> = w.vehicles().iter().map(|v| v.decoy_fooled).collect();
         assert_eq!(fooled, fooled_after);
+    }
+
+    #[test]
+    fn carrier_rts_mode_launches_and_orders_aircraft() {
+        let mut w = world();
+        w.set_carrier_mode(true);
+        assert!(w.carrier_mode());
+        assert_eq!(w.vehicles().len(), 3, "carrier + 2 initial escort helicopters");
+        assert_eq!(w.vehicles()[0].kind, VehicleKind::Carrier);
+
+        // Launch a bomber; immediate second launch hits deck reload cooldown
+        let b = w.launch_carrier_aircraft(VehicleKind::Bomber).expect("launch bomber");
+        assert_eq!(w.vehicles()[b].kind, VehicleKind::Bomber);
+        assert!(w.launch_carrier_aircraft(VehicleKind::Helicopter).is_err(), "deck reloading");
+
+        // Order all aircraft to [120, -140] and the carrier to [-60, 100]
+        w.order_all_aircraft([120.0, -140.0]);
+        assert!(w.order_vehicle(0, [-60.0, 100.0]));
+        assert_eq!(w.vehicles()[1].order_pos, Some([120.0, -140.0]));
+        assert_eq!(w.vehicles()[b].order_pos, Some([120.0, -140.0]));
+        assert_eq!(w.vehicles()[0].order_pos, Some([-60.0, 100.0]));
+
+        let h_start = w.vehicles()[1].pos;
+        for _ in 0..120 {
+            w.tick(&[]);
+        }
+        assert!(w.vehicles()[1].pos[0] > h_start[0] + 10.0, "helicopter flew toward RTS order");
+        assert!(w.vehicles()[0].pos[0] < 0.0, "carrier sailed toward RTS order");
     }
 }

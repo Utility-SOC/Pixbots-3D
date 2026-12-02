@@ -136,6 +136,8 @@ struct Args {
     bloom: f32,
     /// `--vehicles`: tanks, gunships and fighter-bombers join the waves and bosses call in squadrons (the user, 2026-11-26).
     vehicles: bool,
+    /// `--carrier-mode`: play as a Carrier in top-down strategic RTS view, launching and directing helicopters and fighter-bombers.
+    carrier_mode: bool,
     /// Enemies take cover behind pieces and peek out (a game system).
     cover: bool,
     /// The per-run draft (`--draft`, a game system): after each wave cleared, keep one of three tiles (draft.rs).
@@ -357,7 +359,7 @@ fn with_lesson_args(argv: Vec<String>) -> Vec<String> {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
@@ -402,6 +404,10 @@ fn parse_args() -> Args {
             "--power-scaling" => a.power_scaling = true,
             "--heat" => a.heat = true,
             "--vehicles" => a.vehicles = true,
+            "--carrier-mode" | "--carrier" => {
+                a.carrier_mode = true;
+                a.vehicles = true;
+            }
             "--cover" => a.cover = true,
             "--draft" => a.draft = true,
             "--fullscreen" => {} // read when the window opens
@@ -880,6 +886,10 @@ struct App {
     cam_yaw: f32,
     cam_pitch: f32,
     cam_dist: f32,
+    rts_pan: [f32; 2],
+    rts_zoom: f32,
+    rts_selected: Vec<usize>,
+    rts_pan_keys: [bool; 4],
     build: Option<pixbots_build::Build>,
     garage: bool,
     orbit: f32,
@@ -1442,6 +1452,9 @@ impl App {
             if args.vehicles {
                 w.set_vehicles_enabled(true);
             }
+            if args.carrier_mode {
+                w.set_carrier_mode(true);
+            }
             if args.cover {
                 w.set_cover_enabled(true);
             }
@@ -1481,6 +1494,7 @@ impl App {
             }
             w
         };
+        let carrier_mode = args.carrier_mode;
         Self {
             args,
             gl: None,
@@ -1524,7 +1538,7 @@ impl App {
             views: Vec::new(),
             roster,
             game_enabled,
-            want_capture: true,
+            want_capture: !carrier_mode,
             mouse_px: [0.0, 0.0],
             captured: false,
             captured_at: None,
@@ -1543,6 +1557,10 @@ impl App {
             cam_yaw: start_free.map(|f| f[0]).unwrap_or(0.0),
             cam_pitch: start_free.map(|f| f[1]).unwrap_or(0.35),
             cam_dist: start_free.map(|f| f[2]).unwrap_or(85.0),
+            rts_pan: [0.0, 40.0],
+            rts_zoom: 480.0,
+            rts_selected: Vec::new(),
+            rts_pan_keys: [false; 4],
             build,
             garage: start_garage,
             orbit: start_orbit,
@@ -1585,7 +1603,7 @@ impl App {
             photo: None,
             autopilot: false,
             clock: 0.0,
-            newgame: if args_new_game {
+            newgame: if args_new_game && !carrier_mode {
                 let mut n = newgame::NewGame::at(load_pick(), args_new_game_at.as_deref().unwrap_or("title"));
                 n.daily_best = warroom::data_dir().and_then(|d| daily::best(&d, daily::today()));
                 n.saved = warroom::data_dir().and_then(|d| runsave::read(&d)).map(|(r, _)| r.wave);
@@ -1641,7 +1659,11 @@ impl App {
             frank_toppled: false,
             frank_nuke_seen: false,
             cloak_tip_seen: false,
-            toasts: Vec::new(),
+            toasts: if carrier_mode {
+                vec![("CARRIER RTS: L-CLICK SELECT, R-CLICK ORDER, 1 HELI, 2 BOMBER, F AIR, C CARRIER, ENTER WAVE".to_string(), 3, 0.0)]
+            } else {
+                Vec::new()
+            },
             draft_offer: None,
             draft_salt,
             course: training::Course::load(),
@@ -3889,6 +3911,9 @@ impl App {
         if self.lan.as_ref().is_some_and(|l| l.playing()) {
             return false;
         }
+        if self.args.carrier_mode {
+            return self.garage;
+        }
         // (while the title or the first-bot pick is up the table is just the stage behind it: no garage, no HUD)
         // (a wave cleared in continuous mode is a breather on the table, not the garage)
         !self.newgame_open() && (self.garage || (self.game_enabled && self.tournament.is_none() && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting && s.game.auto_next.is_none()).unwrap_or(true)))
@@ -4683,6 +4708,13 @@ impl App {
             self.mouse_dx = 0.0;
             self.mouse_dy = 0.0;
         }
+        if self.args.carrier_mode {
+            let spd = self.rts_zoom * 0.75 * dt.as_secs_f32();
+            if self.rts_pan_keys[0] { self.rts_pan[1] -= spd; }
+            if self.rts_pan_keys[1] { self.rts_pan[1] += spd; }
+            if self.rts_pan_keys[2] { self.rts_pan[0] -= spd; }
+            if self.rts_pan_keys[3] { self.rts_pan[0] += spd; }
+        }
         if self.subtitle.as_ref().is_some_and(|(_, a)| *a > 2.0) {
             self.subtitle = None;
         }
@@ -4846,6 +4878,9 @@ impl App {
                         // a murder scene: the camera swings round Major Tom and his toy (and gives the view back when he is bored)
                         let mid = [(c.pos[0] + c.toy_p[0]) * 0.5, 0.0, (c.pos[1] + c.toy_p[2]) * 0.5];
                         View::Free { yaw: 0.6 + sn.tick as f32 * 0.011, pitch: 0.38, dist: 115.0, focus: Some(mid) }
+                    } else if self.args.carrier_mode {
+                        g.scene.set_rts_selected(&self.rts_selected);
+                        View::Strategic { pan: self.rts_pan, zoom: self.rts_zoom }
                     } else if self.freecam {
                         View::Free { yaw: self.cam_yaw, pitch: self.cam_pitch, dist: self.cam_dist, focus: if self.args.look_enemy { sn.mechs.get(1).map(|m| m.pos) } else { None } }
                     } else {
@@ -5165,6 +5200,51 @@ impl ApplicationHandler for App {
                             }
                         }
                     }
+                    if self.args.carrier_mode {
+                        let down = event.state == ElementState::Pressed;
+                        match code {
+                            winit::keyboard::KeyCode::KeyW | winit::keyboard::KeyCode::ArrowUp => { self.rts_pan_keys[0] = down; return; }
+                            winit::keyboard::KeyCode::KeyS | winit::keyboard::KeyCode::ArrowDown => { self.rts_pan_keys[1] = down; return; }
+                            winit::keyboard::KeyCode::KeyA | winit::keyboard::KeyCode::ArrowLeft => { self.rts_pan_keys[2] = down; return; }
+                            winit::keyboard::KeyCode::KeyD | winit::keyboard::KeyCode::ArrowRight => { self.rts_pan_keys[3] = down; return; }
+                            winit::keyboard::KeyCode::Digit1 if down && !event.repeat => {
+                                match self.world.launch_carrier_aircraft(pixbots_sim::vehicle::VehicleKind::Helicopter) {
+                                    Ok(idx) => {
+                                        self.rts_selected = vec![idx];
+                                        self.toasts.push(("CARRIER: LAUNCHED ATTACK HELICOPTER".to_string(), 2, 0.0));
+                                    }
+                                    Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
+                                }
+                                return;
+                            }
+                            winit::keyboard::KeyCode::Digit2 if down && !event.repeat => {
+                                match self.world.launch_carrier_aircraft(pixbots_sim::vehicle::VehicleKind::Bomber) {
+                                    Ok(idx) => {
+                                        self.rts_selected = vec![idx];
+                                        self.toasts.push(("CARRIER: LAUNCHED FIGHTER-BOMBER".to_string(), 2, 0.0));
+                                    }
+                                    Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
+                                }
+                                return;
+                            }
+                            winit::keyboard::KeyCode::KeyC if down && !event.repeat => {
+                                self.rts_selected = self.world.vehicles().iter().enumerate()
+                                    .filter(|(_, v)| v.team == 0 && v.alive && v.kind == pixbots_sim::vehicle::VehicleKind::Carrier)
+                                    .map(|(i, _)| i)
+                                    .collect();
+                                return;
+                            }
+                            winit::keyboard::KeyCode::KeyF if down && !event.repeat => {
+                                self.rts_selected = self.world.vehicles().iter().enumerate()
+                                    .filter(|(_, v)| v.team == 0 && v.alive && matches!(v.kind, pixbots_sim::vehicle::VehicleKind::Helicopter | pixbots_sim::vehicle::VehicleKind::Bomber))
+                                    .map(|(i, _)| i)
+                                    .collect();
+                                self.toasts.push((format!("CARRIER: SELECTED {} AIRCRAFT", self.rts_selected.len()), 2, 0.0));
+                                return;
+                            }
+                            _ => {}
+                        }
+                    }
                     if let Some(action) = self.bindings.action_for(code) {
                         let down = event.state == ElementState::Pressed;
                         if !event.repeat {
@@ -5425,14 +5505,34 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } => {
-                if state == ElementState::Pressed && self.editing() {
+                if state == ElementState::Pressed && self.args.carrier_mode {
+                    if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
+                        if self.rts_selected.is_empty() {
+                            self.world.order_all_aircraft(pos);
+                        } else {
+                            for &idx in &self.rts_selected {
+                                self.world.order_vehicle(idx, pos);
+                            }
+                        }
+                    }
+                } else if state == ElementState::Pressed && self.editing() {
                     self.garage_do(garage::GarageAction::Remove);
                 } else {
                     self.zoom_held = state == ElementState::Pressed;
                 }
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Left, .. } => {
-                if state == ElementState::Pressed && self.editing() {
+                if state == ElementState::Pressed && self.args.carrier_mode {
+                    if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
+                        let best = self.world.vehicles().iter().enumerate()
+                            .filter(|(_, v)| v.team == 0 && v.alive)
+                            .map(|(i, v)| (i, (v.pos[0] - pos[0]).hypot(v.pos[2] - pos[1])))
+                            .filter(|(_, d)| *d <= 45.0)
+                            .min_by(|a, b| a.1.total_cmp(&b.1))
+                            .map(|(i, _)| i);
+                        self.rts_selected = best.into_iter().collect();
+                    }
+                } else if state == ElementState::Pressed && self.editing() {
                     self.flat_click();
                 } else if state == ElementState::Released && self.flat_drag.is_some() {
                     self.flat_release();
@@ -5461,6 +5561,10 @@ impl ApplicationHandler for App {
                 }
                 if self.editing() {
                     self.garage_do(if lines > 0.0 { garage::GarageAction::InvPrev } else { garage::GarageAction::InvNext });
+                    return;
+                }
+                if self.args.carrier_mode {
+                    self.rts_zoom = (self.rts_zoom * (1.0 - lines * 0.1)).clamp(160.0, 900.0);
                     return;
                 }
                 self.cam_dist = (self.cam_dist * (1.0 - lines * 0.08)).clamp(25.0, 400.0);
