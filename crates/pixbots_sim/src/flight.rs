@@ -110,7 +110,8 @@ pub fn steer(vel: [f32; 3], to_target: Option<[f32; 3]>, s: &Shares, kind_speed:
     }
     if let (true, Some(t)) = (s.homes(), to_target) {
         let (want, _) = norm(t);
-        let k = (TURN_RATE * s.vampiric / (1.0 + 3.0 * s.ice) * dt).min(1.0);
+        let sharp = 1.0 + 3.0 * s.kinetic;
+        let k = (TURN_RATE * s.vampiric * sharp / (1.0 + 3.0 * s.ice) * dt).min(1.0);
         let (d, _) = norm([dir[0] + (want[0] - dir[0]) * k, dir[1] + (want[1] - dir[1]) * k, dir[2] + (want[2] - dir[2]) * k]);
         if d != [0.0; 3] {
             dir = d;

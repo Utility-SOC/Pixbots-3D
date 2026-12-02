@@ -228,6 +228,8 @@ pub enum Hit {
     PopElement,
     /// An element chosen in the picker.
     PickElement(u8),
+    /// A decoy sync target chosen in the picker (`None` = even spread).
+    PickDecoySync(Option<(BodySlot, i32, i32)>),
     PopLift,
     PopUpgrade,
     PopClose,
@@ -468,6 +470,13 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                     element = Some((buttons.len(), cur));
                     add(&label, Hit::PopElement, ui.element_pick, &mut buttons, &mut hits);
                 }
+                if let Some(x) = tile.filter(|x| x.tile_type == "Decoy Projector") {
+                    let label = match x.decoy_sync {
+                        None => "SYNC: EVEN SPREAD".to_string(),
+                        Some((sl, _, _)) => format!("SYNC: {}", crate::garage::slot_short(sl)),
+                    };
+                    add(&label, Hit::PopElement, ui.element_pick, &mut buttons, &mut hits);
+                }
                 if let Some(t) = tile {
                     let cost = pixbots_sim::upgrade_cost(t.rarity, t.level);
                     let label = if t.level.max(1) >= pixbots_sim::MAX_TILE_LEVEL { format!("LEVEL {} TOP", t.level) } else { format!("UPGRADE {cost}") };
@@ -488,6 +497,26 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                         let rect = [x0 + (i % cols) as f32 * (cw + 4.0), y0 + (i / cols) as f32 * (ch + 4.0), cw, ch];
                         picker.push((FlatBtn { label: pixbots_build::flow::element_name(&x.tile_type, i as u8).to_uppercase(), rect, on: x.syn.unwrap_or(0) as usize == i, hover: inside(rect, cursor) }, i as u8));
                         hits.push(Area { rect, hit: Hit::PickElement(i as u8), round: false });
+                    }
+                } else if let (true, Some(x)) = (ui.element_pick, tile.filter(|x| x.tile_type == "Decoy Projector")) {
+                    let mut opts: Vec<(String, Option<(BodySlot, i32, i32)>)> = vec![("EVEN SPREAD".to_string(), None)];
+                    for p in &s.editor.build.parts {
+                        for t2 in p.tiles.iter().filter(|t2| t2.tile_type == "Decoy Projector") {
+                            if (p.slot, t2.coord.q, t2.coord.r) == (part.slot, (t.1).0, (t.1).1) {
+                                continue;
+                            }
+                            let e: f64 = s.flow.outputs.iter().filter(|o| o.part == p.slot && o.coord == (t2.coord.q, t2.coord.r)).map(|o| o.magnitude).sum();
+                            opts.push((format!("{} ({:.0}E)", crate::garage::slot_short(p.slot), e), Some((p.slot, t2.coord.q, t2.coord.r))));
+                        }
+                    }
+                    let (cw, ch) = (156.0f32, 26.0f32);
+                    let x0 = (fh.c[0] - 150.0).max(8.0).min(left - cw - 8.0);
+                    let below = by + 36.0;
+                    let y0 = if below + opts.len() as f32 * (ch + 4.0) > h - bar_h - 6.0 { by - opts.len() as f32 * (ch + 4.0) - 6.0 } else { below };
+                    for (i, (label, target)) in opts.into_iter().enumerate() {
+                        let rect = [x0, y0 + i as f32 * (ch + 4.0), cw, ch];
+                        picker.push((FlatBtn { label, rect, on: x.decoy_sync == target, hover: inside(rect, cursor) }, 0));
+                        hits.push(Area { rect, hit: Hit::PickDecoySync(target), round: false });
                     }
                 }
                 flat.popup = Some(Popup { title: tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase()), faces, buttons, element, picker });

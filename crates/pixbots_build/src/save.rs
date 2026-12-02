@@ -64,6 +64,9 @@ fn component(p: &Part) -> Value {
                 if t.mode != 0 {
                     o.insert("rack_mode".into(), json!(t.mode));
                 }
+                if let Some((slot, q, r)) = t.decoy_sync {
+                    o.insert("decoy_sync".into(), json!([slot as u8, q, r]));
+                }
                 if matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") {
                     if t.pattern > 0 {
                         o.insert("mythic_pattern".into(), json!(t.pattern));
