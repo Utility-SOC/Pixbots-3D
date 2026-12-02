@@ -31,11 +31,13 @@ pub struct AiParams {
     /// Change strafing side at irregular moments instead of on a steady beat (the game; the user, 2026-11-29: the early bots were
     /// "predictable AND very successfully evasive"). False keeps the old beat exactly (the benches).
     pub irregular: bool,
+    /// 0..1 chance this bot is wary of hazards at spawn (P2.5): wary bots route around vents, slicks, shells and hazard terrain.
+    pub wariness: f32,
 }
 
 impl Default for AiParams {
     fn default() -> Self {
-        AiParams { preferred_range: 120.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false }
+        AiParams { preferred_range: 120.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false, wariness: 0.5 }
     }
 }
 

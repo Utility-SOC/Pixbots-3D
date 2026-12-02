@@ -395,10 +395,30 @@ impl NavGrid {
 
     /// Flow field toward the open cell nearest (x, z): one step per cell, row by row.
     pub fn field_to(&self, x: f32, z: f32) -> NavField {
+        self.field_to_avoiding(x, z, &[])
+    }
+
+    /// Flow field toward `(x, z)` avoiding extra hazard circles `(hx, hz, radius)` (P2.5).
+    pub fn field_to_avoiding(&self, x: f32, z: f32, hazards: &[(f32, f32, f32)]) -> NavField {
         let (tx, tz) = self.cell_of(x, z);
         let mut dirs = vec![(0i8, 0i8); (self.w * self.h) as usize];
         if let Some((cx, cz)) = self.open_near(tx, tz) {
-            let grid = FlowGrid::new(self.solid.clone(), self.w, self.h);
+            let mut solid = self.solid.clone();
+            if !hazards.is_empty() {
+                for gz in 0..self.h {
+                    let wz = self.z0 + (gz as f32 + 0.5) * self.cell;
+                    for gx in 0..self.w {
+                        if (gx, gz) == (cx, cz) {
+                            continue;
+                        }
+                        let wx = self.x0 + (gx as f32 + 0.5) * self.cell;
+                        if hazards.iter().any(|&(hx, hz, r)| (wx - hx).hypot(wz - hz) <= r) {
+                            solid[(gz * self.w + gx) as usize] = 1;
+                        }
+                    }
+                }
+            }
+            let grid = FlowGrid::new(solid, self.w, self.h);
             for ((gx, gz), (dx, dz)) in grid.rebuild(cx, cz, self.w.max(self.h)) {
                 dirs[(gz * self.w + gx) as usize] = (dx as i8, dz as i8);
             }
