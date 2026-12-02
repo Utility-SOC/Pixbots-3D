@@ -203,6 +203,14 @@ pub struct MountSpec {
     pub procs: u16,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DecoyGenSpec {
+    pub interval: f32,
+    pub duration: f32,
+    pub phase: f32,
+    pub group: u8,
+}
+
 /// The new tiles' effects for the player's bot (`pixbots_build::gadgets`): a Ram Plate's damage per full-speed ram, a Capacitor's first-volley
 /// multiplier, a Decoy Projector's (seconds between decoys, seconds each lasts), a Point-Defence Turret's (reach in metres at full bot scale,
 /// seconds between shots), a Mythic Tractor Beam's (reach, pull in metres a second), the Overclocks' heat multiplier and a Spotter Uplink.
@@ -211,6 +219,7 @@ pub struct Gadgets {
     pub ram: Option<f32>,
     pub capacitor: Option<f32>,
     pub decoy: Option<(f32, f32)>,
+    pub decoy_gens: [Option<DecoyGenSpec>; 8],
     pub point_defence: Option<(f32, f32)>,
     pub tractor: Option<(f32, f32)>,
     pub overclock_heat: f32,
@@ -221,7 +230,7 @@ pub struct Gadgets {
 
 impl Default for Gadgets {
     fn default() -> Self {
-        Gadgets { ram: None, capacitor: None, decoy: None, point_defence: None, tractor: None, overclock_heat: 1.0, uplink: false, ram_school: None }
+        Gadgets { ram: None, capacitor: None, decoy: None, decoy_gens: [None; 8], point_defence: None, tractor: None, overclock_heat: 1.0, uplink: false, ram_school: None }
     }
 }
 

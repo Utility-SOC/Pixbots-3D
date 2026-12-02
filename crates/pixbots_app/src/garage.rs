@@ -136,7 +136,7 @@ pub fn key_action(code: KeyCode) -> Option<GarageAction> {
     })
 }
 
-fn slot_short(s: BodySlot) -> &'static str {
+pub(crate) fn slot_short(s: BodySlot) -> &'static str {
     match s {
         BodySlot::Torso => "TORSO",
         BodySlot::LeftArm => "L ARM",
@@ -416,6 +416,17 @@ impl Session {
                 self.say(format!("now {name}"));
             }
             Err(e) => self.say(e.say()),
+        }
+    }
+
+    pub fn set_decoy_sync(&mut self, at: Target, target: Option<(BodySlot, i32, i32)>) {
+        if let Some(t) = self.editor.build.parts.iter_mut().find(|p| p.slot == at.0).and_then(|p| p.tiles.iter_mut().find(|t| (t.coord.q, t.coord.r) == at.1)) {
+            t.decoy_sync = target;
+            self.edited();
+            self.say(match target {
+                None => "sync: even spread".to_string(),
+                Some((sl, _, _)) => format!("synced to {}", slot_short(sl).to_lowercase()),
+            });
         }
     }
 
@@ -927,9 +938,14 @@ impl Session {
         if !self.editor.build.parts.iter().any(|p| p.tiles.iter().any(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack"))) {
             summary.push("! NO WEAPON MOUNTS".to_string());
         }
+        let previews = pixbots_build::shots::previews(&self.editor.build, &self.flow);
+        if !previews.is_empty() {
+            let dps: f32 = previews.iter().map(|p| p.damage * p.rate).sum();
+            let volley: f32 = previews.iter().map(|p| p.damage).sum();
+            summary.push(format!("FIREPOWER: {:.0} DPS   {:.0} VOLLEY ({} MOUNTS)", dps, volley, previews.len()));
+        }
         let mut shots = Vec::new();
         if self.show_shots {
-            let previews = pixbots_build::shots::previews(&self.editor.build, &self.flow);
             for p in &previews {
                 shots.push(format!("{} {:.0} DMG {:.1} PER S {}", slot_short(p.slot), p.damage, p.rate, SYN_NAMES[p.elem as usize % SYN_NAMES.len()].to_uppercase()));
             }
@@ -937,8 +953,9 @@ impl Session {
                 shots.push("NO MOUNT IS FED, NOTHING FIRES".to_string());
             } else {
                 let weak: f32 = previews.iter().map(|p| p.damage * pixbots_sim::tune().weak_shot * p.rate).sum();
+                let dps: f32 = previews.iter().map(|p| p.damage * p.rate).sum();
                 let full: f32 = previews.iter().map(|p| p.damage).sum();
-                shots.push(format!("HOLD FIRE {:.0} PER S   CHARGED VOLLEY {:.0}", weak, full));
+                shots.push(format!("HOLD {:.0}/S   CHARGED {:.0}/S   VOLLEY {:.0}", weak, dps, full));
             }
         }
         Panel {
