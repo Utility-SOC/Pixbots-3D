@@ -2065,17 +2065,46 @@ impl World {
     pub fn guns_report(&self) -> String {
         let fc = self.fire[0];
         let n = self.mounts[0].len();
-        let attached = self.mounts[0].iter().filter(|m| match (m.muzzle.mount, self.bodies[0].as_ref()) {
+        let is_attached = |m: &MountSpec| match (m.muzzle.mount, self.bodies[0].as_ref()) {
             (Some((g, c)), Some(b)) => b.is_attached(g, c),
             _ => true,
-        }).count();
+        };
+        let attached = self.mounts[0].iter().filter(|m| is_attached(m)).count();
         let bit = 1u8 << fc.active.min(GROUP_COUNT as u8 - 1);
         let in_group = self.mounts[0].iter().filter(|m| m.groups & bit != 0).count();
+        let in_group_attached = self.mounts[0].iter().filter(|m| m.groups & bit != 0 && is_attached(m)).count();
         let cds: Vec<String> = self.mount_cd[0].iter().map(|c| format!("{c:.1}")).collect();
         format!(
-            "mounts {n}, attached {attached}, active group {} ({in_group} in it), mode {:?}, trigger {}, alpha {}, cooldowns [{}], venting {:?}, dead {}, reboot {}, grace {}, cloaked {}, phase {:?}, melee cd {:.1}",
+            "mounts {n}, attached {attached}, active group {} ({in_group} in it, {in_group_attached} attached), mode {:?}, trigger {}, alpha {}, cooldowns [{}], venting {:?}, dead {}, reboot {}, grace {}, cloaked {}, phase {:?}, melee cd {:.1}",
             fc.active + 1, fc.mode(), fc.trigger, fc.alpha, cds.join(" "), self.heat_vent, self.mechs[0].dead, self.reboot, self.grace, self.cloaked, self.director.phase, self.melee_cd
         )
+    }
+
+    /// Plain-language reason why player 0's guns are silent while the trigger is held, if known.
+    pub fn guns_silent_hint(&self) -> Option<String> {
+        let fc = self.fire[0];
+        let is_attached = |m: &MountSpec| match (m.muzzle.mount, self.bodies[0].as_ref()) {
+            (Some((g, c)), Some(b)) => b.is_attached(g, c),
+            _ => true,
+        };
+        let non_orbit_attached = self.mounts[0].iter().filter(|m| m.special != crate::weapons::SPECIAL_ORBIT && is_attached(m)).count();
+        if !self.mounts[0].is_empty() && non_orbit_attached == 0 {
+            return Some("ALL WEAPONS SHOT OFF — CLOSE IN TO MELEE".to_string());
+        }
+        let bit = 1u8 << fc.active.min(GROUP_COUNT as u8 - 1);
+        let active_attached: Vec<usize> = (0..self.mounts[0].len())
+            .filter(|&k| {
+                let m = &self.mounts[0][k];
+                m.special != crate::weapons::SPECIAL_ORBIT && (fc.alpha || m.groups & bit != 0) && is_attached(m)
+            })
+            .collect();
+        if !fc.alpha && active_attached.is_empty() {
+            return Some(format!("GROUP {} WEAPONS SHOT OFF — SWITCH GROUP OR ALPHA STRIKE", fc.active + 1));
+        }
+        if !active_attached.is_empty() && active_attached.iter().all(|&k| self.heat_part(k).is_some_and(|p| self.heat_vent[p] > 0)) {
+            return Some("WEAPONS VENTING HEAT — WAIT FOR COOL DOWN".to_string());
+        }
+        None
     }
 
     /// A quiet Training lesson: the enemy bots stand down (no score, no loot) and the wave stays open.
@@ -4555,7 +4584,13 @@ impl World {
         // the weapons that may fire: the active group's (every weapon, for an alpha strike) that are ready
         let bit = 1u8 << fc.active.min(GROUP_COUNT as u8 - 1);
         let n = self.mounts[i].len();
-        let ready_all: Vec<usize> = (0..n).filter(|k| self.mount_cd[i][*k] <= 0.0 && self.mounts[i][*k].special != crate::weapons::SPECIAL_ORBIT && (fc.alpha || self.mounts[i][*k].groups & bit != 0)).collect();
+        let is_attached = |k: usize| match (self.mounts[i][k].muzzle.mount, self.bodies[i].as_ref()) {
+            (Some((g, c)), Some(b)) => b.is_attached(g, c),
+            _ => true,
+        };
+        let ready_all: Vec<usize> = (0..n)
+            .filter(|&k| self.mount_cd[i][k] <= 0.0 && self.mounts[i][k].special != crate::weapons::SPECIAL_ORBIT && (fc.alpha || self.mounts[i][k].groups & bit != 0) && is_attached(k))
+            .collect();
         let ready: Vec<usize> = if fc.alpha || fc.mode() == FireMode::All {
             ready_all
         } else {
@@ -9586,6 +9621,28 @@ mod tests {
         assert_eq!(w.group_modes(0)[..2], [FireMode::Chain, FireMode::Single], "and its own mode is single now, group 1 untouched");
         fired(&mut w, &mut seq, BTN_GROUP_PREV, 1);
         assert_eq!(w.fire_state(0), (0, FireMode::Chain), "going back finds group 1 as it was left");
+    }
+
+    #[test]
+    fn shot_off_active_group_skips_cooldown_and_explains_silence() {
+        use crate::command::{BTN_FIRE_1, BTN_GROUP_NEXT};
+        let mut w = groups_world(&[(0b01, 100.0), (0b10, 200.0)]);
+        w.mounts[0][0].muzzle.mount = Some((0, [99, 99, 99])); // shot off
+        let mut seq = 0;
+        let out = fired(&mut w, &mut seq, BTN_FIRE_1, 2);
+        assert!(out.is_empty(), "group 1 is shot off so nothing fires");
+        assert_eq!(w.mount_cd[0][0], 0.0, "shot-off mount does not cycle cooldown");
+        assert_eq!(
+            w.guns_silent_hint().as_deref(),
+            Some("GROUP 1 WEAPONS SHOT OFF — SWITCH GROUP OR ALPHA STRIKE")
+        );
+        let out2 = fired(&mut w, &mut seq, BTN_GROUP_NEXT | BTN_FIRE_1, 2);
+        assert_eq!(out2, vec![200], "switching to group 2 fires the remaining mount");
+        w.mounts[0][1].muzzle.mount = Some((0, [99, 99, 99])); // all shot off
+        assert_eq!(
+            w.guns_silent_hint().as_deref(),
+            Some("ALL WEAPONS SHOT OFF — CLOSE IN TO MELEE")
+        );
     }
 
     fn groups_world(masks: &[(u8, f32)]) -> World {
