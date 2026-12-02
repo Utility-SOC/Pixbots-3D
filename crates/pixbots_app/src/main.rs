@@ -3592,7 +3592,8 @@ impl App {
             let app = format!("in garage {}, cutscene {}, photo {}, freecam {}, cursor {}, lesson {}", self.in_garage(), self.cutscene.is_some(), self.photo.is_some(), self.freecam, self.cursor_mode, self.lesson.is_some());
             let sim = self.world.guns_report();
             println!("[guns] fire held 2 s and nothing went out. sim: {sim}. app: {app}");
-            self.toasts.push(("YOUR GUNS ARE NOT FIRING: THE REASON IS IN THE LOG (~/pixbots3d.log)".to_string(), 1, 0.0));
+            let toast = self.world.guns_silent_hint().unwrap_or_else(|| "YOUR GUNS ARE NOT FIRING: THE REASON IS IN THE LOG (~/pixbots3d.log)".to_string());
+            self.toasts.push((toast, 1, 0.0));
         }
     }
 
