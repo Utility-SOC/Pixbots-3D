@@ -138,6 +138,7 @@ struct Args {
     vehicles: bool,
     /// `--carrier-mode`: play as a Carrier in top-down strategic RTS view, launching and directing helicopters and fighter-bombers.
     carrier_mode: bool,
+    carrier_duel: bool,
     /// Enemies take cover behind pieces and peek out (a game system).
     cover: bool,
     /// The per-run draft (`--draft`, a game system): after each wave cleared, keep one of three tiles (draft.rs).
@@ -359,7 +360,7 @@ fn with_lesson_args(argv: Vec<String>) -> Vec<String> {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
@@ -406,6 +407,11 @@ fn parse_args() -> Args {
             "--vehicles" => a.vehicles = true,
             "--carrier-mode" | "--carrier" => {
                 a.carrier_mode = true;
+                a.vehicles = true;
+            }
+            "--carrier-duel" => {
+                a.carrier_mode = true;
+                a.carrier_duel = true;
                 a.vehicles = true;
             }
             "--cover" => a.cover = true,
@@ -732,6 +738,18 @@ struct BotView {
 }
 
 /// Enemy AI settings by stock build: how close it wants to fight, how much it strafes, how well it aims.
+fn role_shape(role: &str) -> &'static str {
+    match role.to_ascii_lowercase().as_str() {
+        "gunner" | "pyro" | "brute" => "hulk",
+        "assassin" | "skirmisher" => "skirmisher",
+        "ranger" | "sniper" => "knight",
+        "scout" => "grunt",
+        "warden" | "support" => "brawler",
+        "jammer" => "titan",
+        _ => "standard",
+    }
+}
+
 fn ai_for(name: &str) -> pixbots_sim::AiParams {
     // a role's fighting numbers come from `config/tables/enemy_roles.json` (the warden's are the default for any other name)
     let r = pixbots_build::tables::role(name).or_else(|| pixbots_build::tables::role("warden"));
@@ -1366,8 +1384,9 @@ impl App {
         // Mesh every enemy kind now, while the garage is open, so the first wave never stalls on it.
         let mut warm_cache = std::collections::HashMap::new();
         for (i, b) in roster.builds.iter().enumerate() {
-            let kit = enemy_kit_for(args.enemy_kit.as_deref(), wave_curve, roster.roles[i]);
-            warm_cache.insert((i as u16 + 1, pixbots_build::MeshMode::Fold as u8), pixbots_build::build_meshes(b, &kitted(pixbots_build::Chassis::standard(), &kit), pixbots_build::MeshMode::Fold));
+            let role = roster.roles.get(i).copied().unwrap_or("");
+            let kit = enemy_kit_for(args.enemy_kit.as_deref(), wave_curve, role);
+            warm_cache.insert((i as u16 + 1, pixbots_build::MeshMode::Fold as u8), pixbots_build::build_meshes(b, &kitted(pixbots_build::Chassis::shaped(role_shape(role), pixbots_build::Look::Plain), &kit), pixbots_build::MeshMode::Fold));
         }
         let game_enabled = !templates.is_empty();
         let world = {
@@ -1457,7 +1476,9 @@ impl App {
             if args.vehicles {
                 w.set_vehicles_enabled(true);
             }
-            if args.carrier_mode {
+            if args.carrier_duel {
+                w.set_carrier_duel(true);
+            } else if args.carrier_mode {
                 w.set_carrier_mode(true);
             }
             if args.cover {
@@ -2196,6 +2217,7 @@ impl App {
             // (a Training lesson teaches the player, not the War Room: it learns nothing from it)
             if let Some(wr) = self.warroom.as_mut().filter(|_| self.lesson.is_none()) {
                 println!("{}", wr.after_wave(&tel));
+                self.toasts.push((wr.director.trainer_line(&tel).to_uppercase(), 2, 0.0));
             }
             self.plan_armed = false;
         }
@@ -3261,6 +3283,7 @@ impl App {
             },
             // today's seeded table: start the game again with --daily (the world is built from the seed at launch)
             newgame::Outcome::Daily => self.relaunch("--daily", el),
+            newgame::Outcome::CarrierMode => self.relaunch("--carrier-mode", el),
             newgame::Outcome::LanLook => {
                 let found = pixbots_net::discover::discover(std::time::Duration::from_millis(700));
                 if let Some(n) = self.newgame.as_mut() {
@@ -3665,6 +3688,7 @@ impl App {
                         pixbots_net::msg::GameType::Ffa => "LAST ONE STANDING WINS",
                         pixbots_net::msg::GameType::Teams => "2-TEAM MATCH: LAST TEAM STANDING WINS",
                         pixbots_net::msg::GameType::Coop => if settings.boss_run { "CO-OP BOSS RUN: SURVIVE THE WAVES" } else { "CO-OP: SURVIVE THE WAVES" },
+                        pixbots_net::msg::GameType::Carrier => "CARRIER RTS: COMMAND YOUR FLEET AND AIR WING",
                     };
                     self.toasts.push((format!("LAN: FIGHT! {} BOTS, {goal}", entrants.len()), 2, 0.0));
                 }
@@ -4045,7 +4069,8 @@ impl App {
                 let p = pixbots_build::Palette { primary: l.scheme[0], secondary: l.scheme[1], accent: l.scheme[2] };
                 kitted(pixbots_build::Chassis::standard(), &l.kit).with_palette(p)
             } else {
-                kitted(pixbots_build::Chassis::standard(), &enemy_kit_for(self.args.enemy_kit.as_deref(), self.wave_curve, self.roster.roles.get(v.kind as usize - 1).copied().unwrap_or("")))
+                let role = self.roster.roles.get(v.kind as usize - 1).copied().unwrap_or("");
+                kitted(pixbots_build::Chassis::shaped(role_shape(role), pixbots_build::Look::Plain), &enemy_kit_for(self.args.enemy_kit.as_deref(), self.wave_curve, role))
             };
             let build = if v.kind == 0 { self.build.as_ref() } else { self.roster.builds.get(v.kind as usize - 1) };
             let Some(b) = build else {
@@ -4883,7 +4908,7 @@ impl App {
                         // a murder scene: the camera swings round Major Tom and his toy (and gives the view back when he is bored)
                         let mid = [(c.pos[0] + c.toy_p[0]) * 0.5, 0.0, (c.pos[1] + c.toy_p[2]) * 0.5];
                         View::Free { yaw: 0.6 + sn.tick as f32 * 0.011, pitch: 0.38, dist: 115.0, focus: Some(mid) }
-                    } else if self.args.carrier_mode {
+                    } else if self.args.carrier_mode || self.lan.as_ref().is_some_and(|l| l.playing() && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Carrier)) {
                         g.scene.set_rts_selected(&self.rts_selected);
                         View::Strategic { pan: self.rts_pan, zoom: self.rts_zoom }
                     } else if self.freecam {
@@ -5228,6 +5253,23 @@ impl ApplicationHandler for App {
                                         self.rts_selected = vec![idx];
                                         self.toasts.push(("CARRIER: LAUNCHED FIGHTER-BOMBER".to_string(), 2, 0.0));
                                     }
+                                    Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
+                                }
+                                return;
+                            }
+                            winit::keyboard::KeyCode::Digit3 if down && !event.repeat => {
+                                match self.world.launch_carrier_aircraft(pixbots_sim::vehicle::VehicleKind::Frigate) {
+                                    Ok(idx) => {
+                                        self.rts_selected = vec![idx];
+                                        self.toasts.push(("CARRIER: LAUNCHED CAPTURE FRIGATE".to_string(), 2, 0.0));
+                                    }
+                                    Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
+                                }
+                                return;
+                            }
+                            winit::keyboard::KeyCode::Digit4 if down && !event.repeat => {
+                                match self.world.launch_capture_squad() {
+                                    Ok(_) => self.toasts.push(("CARRIER: DEPLOYED LAND CAPTURE SQUAD".to_string(), 2, 0.0)),
                                     Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
                                 }
                                 return;

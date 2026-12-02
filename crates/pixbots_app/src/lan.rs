@@ -49,7 +49,7 @@ pub fn server_settings(argv: &[String]) -> Result<Settings, String> {
             "--lobby" => s.lobby = Some(val("--lobby")?),
             "--game-type" | "--mode" => {
                 let raw = val(a.as_str())?;
-                s.game_type = GameType::parse(&raw).ok_or("--game-type: ffa, teams, or coop")?;
+                s.game_type = GameType::parse(&raw).ok_or("--game-type: ffa, teams, coop, or carrier")?;
             }
             "--map-type" | "--map" => s.map_type = val(a.as_str())?,
             "--plugin" | "--plugins" => {
