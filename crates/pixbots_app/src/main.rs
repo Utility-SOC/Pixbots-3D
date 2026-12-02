@@ -378,6 +378,7 @@ fn parse_args() -> Args {
             "--bosses" => a.bosses = true,
             "--soft-damage" => pixbots_build::shots::SOFT_DAMAGE_K.store(800, std::sync::atomic::Ordering::Relaxed), // P2.2 option B (off until you have seen the KPI report)
             "--kpi-bench" => a.kpi_bench = true,
+            "--kpi-plain" => kpi::SMART_AI.store(false, std::sync::atomic::Ordering::Relaxed),
             "--kpi-counters" => a.kpi_counters = true,
             "--ui-scale" => {
                 if let Some(x) = it.next().and_then(|v| v.parse::<f32>().ok()).filter(|x| x.is_finite()) {
@@ -668,7 +669,7 @@ fn parse_args() -> Args {
 /// The game systems a player gets by default (`tools/system_flags.txt`): each has its `--NAME` switch (kept, now a no-op in the game) and a
 /// `--no-NAME` to turn it off; `--classic` turns them all off. Benches start with them off.
 // heat is left off: the user, 2026-11-27, after a fight where the guns would not fire: "heat might be too buggy to use right now" (`--heat` turns it on)
-const DEFAULT_SYSTEMS: [&str; 9] = ["procedural-enemies", "bosses", "soft-damage", "power-scaling", "vehicles", "powerups", "cover", "draft", "evolve"];
+const DEFAULT_SYSTEMS: [&str; 8] = ["procedural-enemies", "bosses", "power-scaling", "vehicles", "powerups", "cover", "draft", "evolve"];
 
 /// Headless sim benchmark: no window, no GPU. Prints one ROOM_SUMMARY line.
 /// `wave`: the one-player scenario that goes through the director (zones on, wave 10 started): enemies, rules, loot, capture rings. The plain bench
@@ -856,6 +857,7 @@ struct App {
     game_enabled: bool,
     /// The player wants the mouse captured (F2 toggles); `captured` is whether it is grabbed right now (released while unfocused).
     want_capture: bool,
+    mouse_px: [f32; 2],
     captured: bool,
     /// When the mouse was last captured: a focus loss straight after a grab is the grab's own echo on some window managers, not the player leaving.
     captured_at: Option<Instant>,
@@ -1523,6 +1525,7 @@ impl App {
             roster,
             game_enabled,
             want_capture: true,
+            mouse_px: [0.0, 0.0],
             captured: false,
             captured_at: None,
             burst_frame: 0,
@@ -3156,6 +3159,67 @@ impl App {
         self.newgame.as_ref().is_some_and(|n| n.stage != newgame::Stage::Intro)
     }
 
+    fn in_ui_menu(&self) -> bool {
+        self.menu.is_some() || self.newgame_open()
+    }
+
+    fn handle_menu_outcome(&mut self, outcome: menu::Outcome, el: &ActiveEventLoop) {
+        match outcome {
+            menu::Outcome::Resume => {
+                self.menu = None;
+                save_keys(&self.bindings, self.sens);
+            }
+            menu::Outcome::Quit if self.lesson.is_some() => {
+                save_keys(&self.bindings, self.sens);
+                self.relaunch("--training", el);
+            }
+            menu::Outcome::Quit => {
+                save_keys(&self.bindings, self.sens);
+                self.finish(el);
+            }
+            menu::Outcome::Save => {
+                let cleared = self.last_snap.as_ref().is_some_and(|sn| sn.game.phase != pixbots_sim::Phase::Fighting);
+                let msg = if !self.saves_runs() {
+                    "THIS KIND OF RUN IS NOT SAVED (A DAILY, A PUZZLE, A TEST)".to_string()
+                } else {
+                    match self.save_run(cleared, None) {
+                        Ok(w) => format!("SAVED (A NEW SAVE): LOAD PICKS UP AT WAVE {w}"),
+                        Err(e) => format!("COULD NOT SAVE: {e}"),
+                    }
+                };
+                self.toasts.push((msg, 2, 0.0));
+                self.menu = None;
+            }
+            menu::Outcome::LoadSlot(i) => {
+                if let Some(name) = self.menu.as_ref().and_then(|m| m.saves.get(i)).map(|s| s.0.clone()) {
+                    self.relaunch_with(&["--load", &name], el);
+                }
+            }
+            menu::Outcome::DeleteSlot(_) => {
+                if let (Some(name), Some(dir)) = (self.menu.as_mut().and_then(|m| m.deleted.take()), warroom::data_dir()) {
+                    runsave::delete_slot(&dir, &name);
+                    println!("[save] deleted {name}");
+                }
+            }
+            menu::Outcome::KeysChanged => save_keys(&self.bindings, self.sens),
+            menu::Outcome::FeelChanged => {
+                if let Some(m) = self.menu.as_ref() {
+                    self.feel = m.feel;
+                }
+                save_feel(self.feel);
+                self.apply_feel();
+            }
+            menu::Outcome::VolumesChanged => {
+                if let Some(m) = self.menu.as_ref() {
+                    self.volumes = m.volumes;
+                }
+                self.audio.set_volumes(self.volumes[0], self.volumes[1], self.volumes[2]);
+                save_volumes(self.volumes);
+            }
+            menu::Outcome::Nothing => {}
+        }
+    }
+
     fn newgame_outcome(&mut self, el: &ActiveEventLoop, o: newgame::Outcome) {
         match o {
             newgame::Outcome::Nothing => {}
@@ -3257,7 +3321,11 @@ impl App {
     /// The same with several words (`--load NAME`).
     fn relaunch_with(&mut self, extra: &[&str], el: &ActiveEventLoop) {
         let switch = extra.join(" ");
-        let Ok(exe) = std::env::current_exe() else { return };
+        let Ok(raw_exe) = std::env::current_exe() else { return };
+        let exe = match raw_exe.to_str().and_then(|s| s.strip_suffix(" (deleted)")) {
+            Some(clean) => std::path::PathBuf::from(clean),
+            None => raw_exe,
+        };
         let mut args: Vec<String> = Vec::new();
         let mut it = std::env::args().skip(1);
         while let Some(a) = it.next() {
@@ -3270,9 +3338,12 @@ impl App {
             }
         }
         args.extend(extra.iter().map(|s| s.to_string()));
-        match std::process::Command::new(exe).args(args).spawn() {
+        match std::process::Command::new(&exe).args(args).spawn() {
             Ok(_) => self.finish(el),
-            Err(e) => eprintln!("[game] could not start again with {switch}: {e}"),
+            Err(e) => {
+                eprintln!("[game] could not start again with {switch} ({}): {e}", exe.display());
+                self.toasts.push((format!("COULD NOT RELAUNCH: {e}"), 3, 0.0));
+            }
         }
     }
 
@@ -3534,8 +3605,9 @@ impl App {
                     println!("[lan] {t}");
                     self.toasts.push((t, 1, 0.0));
                 }
-                lan::Happening::Start { seed, entrants, you } => {
-                    println!("[lan] the match begins: {} (you are bot {you}, seed {seed})", entrants.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "));
+                lan::Happening::Start { seed, entrants, you, settings } => {
+                    let map_label = if settings.map_type.is_empty() { "bare" } else { settings.map_type.as_str() };
+                    println!("[lan] the match begins ({}, map: {map_label}): {} (you are bot {you}, seed {seed})", settings.game_type.label(), entrants.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "));
                     // the others' bots: their builds join the roster's, and their view kind points at them (the remap draws you first)
                     self.roster.builds.truncate(self.roster.base_len);
                     self.lan_looks.clear();
@@ -3562,7 +3634,15 @@ impl App {
                         }
                     }
                     self.close_garage();
-                    self.toasts.push((format!("LAN: FIGHT! {} BOTS, LAST ONE STANDING WINS", entrants.len()), 2, 0.0));
+                    let goal = match settings.game_type {
+                        pixbots_net::msg::GameType::Ffa => "LAST ONE STANDING WINS",
+                        pixbots_net::msg::GameType::Teams => "2-TEAM MATCH: LAST TEAM STANDING WINS",
+                        pixbots_net::msg::GameType::Coop => if settings.boss_run { "CO-OP BOSS RUN: SURVIVE THE WAVES" } else { "CO-OP: SURVIVE THE WAVES" },
+                    };
+                    self.toasts.push((format!("LAN: FIGHT! {} BOTS, {goal}", entrants.len()), 2, 0.0));
+                }
+                lan::Happening::VoteContinue(wave) => {
+                    self.toasts.push((format!("LAN CO-OP WAVE {wave} CLEARED! PRESS Y TO CONTINUE OR N TO LEAVE"), 4, 0.0));
                 }
                 lan::Happening::Over(name) => {
                     println!("[lan] the match is over: {name} wins");
@@ -3665,7 +3745,7 @@ impl App {
     /// A build named on the command line (a shortcut's testbed) is kept: the pick then brings the maker's kit, livery and tile.
     fn apply_pick(&mut self, maker: usize, build: usize) {
         let Some(base) = resolve_build(Some("starter")) else { return };
-        let b = if self.args.build.is_some() { self.build.clone().unwrap_or_else(|| newgame::starting_build(&base, build)) } else { newgame::starting_build(&base, build) };
+        let b = if self.args.build.is_some() { self.build.clone().unwrap_or_else(|| newgame::starting_build_for_maker(&base, build, maker)) } else { newgame::starting_build_for_maker(&base, build, maker) };
         let m = &newgame::MAKERS[maker.min(newgame::MAKERS.len() - 1)];
         if self.args.editor {
             let mut s = garage::Session::new(b);
@@ -4185,6 +4265,9 @@ impl App {
     }
 
     fn frame(&mut self, el: &ActiveEventLoop) {
+        if self.in_ui_menu() && self.captured {
+            self.set_capture(false);
+        }
         self.first_garage_welcome();
         self.scenario_frame();
         if let Some(keys) = self.args.new_game_keys.take() {
@@ -5007,60 +5090,7 @@ impl ApplicationHandler for App {
                     if self.menu.is_some() {
                         if event.state == ElementState::Pressed {
                             let outcome = self.menu.as_mut().map(|m| m.key(code, &mut self.bindings, &mut self.sens)).unwrap_or(menu::Outcome::Nothing);
-                            match outcome {
-                                menu::Outcome::Resume => {
-                                    self.menu = None;
-                                    save_keys(&self.bindings, self.sens);
-                                }
-                                menu::Outcome::Quit if self.lesson.is_some() => {
-                                    save_keys(&self.bindings, self.sens);
-                                    self.relaunch("--training", el);
-                                }
-                                menu::Outcome::Quit => {
-                                    save_keys(&self.bindings, self.sens);
-                                    self.finish(el);
-                                }
-                                menu::Outcome::Save => {
-                                    let cleared = self.last_snap.as_ref().is_some_and(|sn| sn.game.phase != pixbots_sim::Phase::Fighting);
-                                    let msg = if !self.saves_runs() {
-                                        "THIS KIND OF RUN IS NOT SAVED (A DAILY, A PUZZLE, A TEST)".to_string()
-                                    } else {
-                                        match self.save_run(cleared, None) {
-                                            Ok(w) => format!("SAVED (A NEW SAVE): LOAD PICKS UP AT WAVE {w}"),
-                                            Err(e) => format!("COULD NOT SAVE: {e}"),
-                                        }
-                                    };
-                                    self.toasts.push((msg, 2, 0.0));
-                                    self.menu = None;
-                                }
-                                menu::Outcome::LoadSlot(i) => {
-                                    if let Some(name) = self.menu.as_ref().and_then(|m| m.saves.get(i)).map(|s| s.0.clone()) {
-                                        self.relaunch_with(&["--load", &name], el);
-                                    }
-                                }
-                                menu::Outcome::DeleteSlot(_) => {
-                                    if let (Some(name), Some(dir)) = (self.menu.as_mut().and_then(|m| m.deleted.take()), warroom::data_dir()) {
-                                        runsave::delete_slot(&dir, &name);
-                                        println!("[save] deleted {name}");
-                                    }
-                                }
-                                menu::Outcome::KeysChanged => save_keys(&self.bindings, self.sens),
-                                menu::Outcome::FeelChanged => {
-                                    if let Some(m) = self.menu.as_ref() {
-                                        self.feel = m.feel;
-                                    }
-                                    save_feel(self.feel);
-                                    self.apply_feel();
-                                }
-                                menu::Outcome::VolumesChanged => {
-                                    if let Some(m) = self.menu.as_ref() {
-                                        self.volumes = m.volumes;
-                                    }
-                                    self.audio.set_volumes(self.volumes[0], self.volumes[1], self.volumes[2]);
-                                    save_volumes(self.volumes);
-                                }
-                                menu::Outcome::Nothing => {}
-                            }
+                            self.handle_menu_outcome(outcome, el);
                         }
                         return; // the menu owns the keyboard while it is open
                     }
@@ -5108,6 +5138,33 @@ impl ApplicationHandler for App {
                             return; // the garage layer owns this key while the plates are flat
                         }
                     }
+                    if event.state == ElementState::Pressed && !event.repeat {
+                        if let Some(l) = self.lan.as_mut() {
+                            if l.vote_pending.is_some() {
+                                match code {
+                                    winit::keyboard::KeyCode::KeyY => {
+                                        l.vote(true);
+                                        self.toasts.push(("LAN: VOTED YES TO CONTINUE".to_string(), 2, 0.0));
+                                        return;
+                                    }
+                                    winit::keyboard::KeyCode::KeyN => {
+                                        l.vote(false);
+                                        self.toasts.push(("LAN: VOTED NO (LEAVING AFTER WAVE)".to_string(), 2, 0.0));
+                                        return;
+                                    }
+                                    _ => {}
+                                }
+                            } else if !l.playing()
+                                && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Teams)
+                                && code == winit::keyboard::KeyCode::KeyT
+                            {
+                                let next = 1 - l.team;
+                                l.set_team(next);
+                                self.toasts.push((format!("LAN: SWITCHED TO TEAM {}", if next == 0 { "A" } else { "B" }), 2, 0.0));
+                                return;
+                            }
+                        }
+                    }
                     if let Some(action) = self.bindings.action_for(code) {
                         let down = event.state == ElementState::Pressed;
                         if !event.repeat {
@@ -5142,6 +5199,7 @@ impl ApplicationHandler for App {
                                     Action::Quit => {
                                         // Esc opens the pause menu; quitting is a row in it
                                         let mut m = menu::Menu::new();
+                                        m.saves = save_list();
                                         m.volumes = self.volumes;
                                         m.feel = self.feel;
                                         m.saves = save_list();
@@ -5283,7 +5341,7 @@ impl ApplicationHandler for App {
             }
             WindowEvent::Focused(focused) => {
                 // Release the mouse when the window loses focus (alt-tab), take it back when focus returns.
-                if focused && self.want_capture && !self.captured {
+                if focused && self.want_capture && !self.captured && !self.in_ui_menu() {
                     self.set_capture(true);
                 } else if !focused && self.captured {
                     // (a focus loss within half a second of the grab is the grab's echo: releasing on it made every click retake the mouse
@@ -5293,6 +5351,51 @@ impl ApplicationHandler for App {
                     } else {
                         self.set_capture(false);
                     }
+                }
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                self.mouse_px = [position.x as f32, position.y as f32];
+                if self.in_ui_menu() {
+                    if let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) {
+                        let s = hud::ui_scale(h);
+                        let mv = self.menu.as_ref().map(|m| m.view(&self.bindings, self.sens)).or_else(|| self.newgame.as_ref().and_then(|n| n.view()));
+                        if let Some((row, _)) = mv.and_then(|v| hud::Hud::menu_hit(w / s, h / s, &v, [self.mouse_px[0] / s, self.mouse_px[1] / s])) {
+                            if let Some(m) = self.menu.as_mut() {
+                                m.sel = row;
+                            } else if let Some(n) = self.newgame.as_mut() {
+                                n.sel = row;
+                            }
+                        }
+                    }
+                }
+            }
+            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.in_ui_menu() => {
+                match button {
+                    winit::event::MouseButton::Left => {
+                        if let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) {
+                            let s = hud::ui_scale(h);
+                            let mv = self.menu.as_ref().map(|m| m.view(&self.bindings, self.sens)).or_else(|| self.newgame.as_ref().and_then(|n| n.view()));
+                            if let Some((row, xf)) = mv.and_then(|v| hud::Hud::menu_hit(w / s, h / s, &v, [self.mouse_px[0] / s, self.mouse_px[1] / s])) {
+                                if self.menu.is_some() {
+                                    let outcome = self.menu.as_mut().map(|m| m.click(row, xf, &mut self.bindings, &mut self.sens)).unwrap_or(menu::Outcome::Nothing);
+                                    self.handle_menu_outcome(outcome, el);
+                                } else if self.newgame_open() {
+                                    let outcome = self.newgame.as_mut().map(|n| n.click(row)).unwrap_or(newgame::Outcome::Nothing);
+                                    self.newgame_outcome(el, outcome);
+                                }
+                            }
+                        }
+                    }
+                    winit::event::MouseButton::Right => {
+                        if self.menu.is_some() {
+                            let outcome = self.menu.as_mut().map(|m| m.key(winit::keyboard::KeyCode::Escape, &mut self.bindings, &mut self.sens)).unwrap_or(menu::Outcome::Nothing);
+                            self.handle_menu_outcome(outcome, el);
+                        } else if self.newgame_open() {
+                            let outcome = self.newgame.as_mut().map(|n| n.back()).unwrap_or(newgame::Outcome::Nothing);
+                            self.newgame_outcome(el, outcome);
+                        }
+                    }
+                    _ => {}
                 }
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.builder.is_some() => {
@@ -5308,7 +5411,7 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.want_capture && !self.captured && self.args.shot.is_none() => {
+            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.want_capture && !self.captured && !self.in_ui_menu() && self.args.shot.is_none() => {
                 // a click takes the mouse back after it was released, and still does what a click does on the table (it used to be swallowed:
                 // with the mouse lost again and again, no click ever reached the trigger)
                 self.set_capture(true);

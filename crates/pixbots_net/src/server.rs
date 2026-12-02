@@ -5,7 +5,7 @@
 //! most of itself left). Then the seats wait for the next match. It answers LAN discovery probes and registers with a lobby if given one.
 
 use crate::discover::{self, ServerInfo};
-use crate::msg::{check_bot, Control, Entrant, Seat, Settings, HASH_EVERY};
+use crate::msg::{check_bot, Control, Entrant, GameType, Seat, Settings, HASH_EVERY};
 use crate::wire::{read_frame, write_frame, Frame};
 use pixbots_sim::command::{PlayerCommand, BTN_CONFIRM};
 use std::collections::{HashMap, VecDeque};
@@ -30,6 +30,7 @@ struct Conn {
     look: crate::msg::Look,
     displacement: u32,
     ready: bool,
+    team: u8,
     /// Commands waiting, one used per tick (a client sends one per tick it runs, so the rates match); the last one used is repeated,
     /// without its turn, when none is waiting.
     queue: VecDeque<PlayerCommand>,
@@ -80,6 +81,8 @@ struct Match {
     start: Instant,
     hashes: VecDeque<(u32, u64)>,
     desynced: Vec<bool>,
+    vote_wave: Option<u32>,
+    voted_yes: std::collections::HashSet<u32>,
 }
 
 /// What the server is doing, for its log and the tests.
@@ -229,7 +232,7 @@ impl Server {
                     }
                 }
             });
-            self.conns.insert(id, Conn { stream, from, seat: None, name: String::new(), build: String::new(), look: Default::default(), displacement: 0, ready: false, queue: VecDeque::new(), last_cmd: PlayerCommand::default() });
+            self.conns.insert(id, Conn { stream, from, seat: None, name: String::new(), build: String::new(), look: Default::default(), displacement: 0, ready: false, team: 0, queue: VecDeque::new(), last_cmd: PlayerCommand::default() });
         }
     }
 
@@ -254,7 +257,7 @@ impl Server {
     }
 
     fn seated(&self) -> Vec<Seat> {
-        let mut v: Vec<Seat> = self.conns.values().filter_map(|c| c.seat.map(|s| Seat { slot: s, name: c.name.clone(), ready: c.ready, displacement: c.displacement })).collect();
+        let mut v: Vec<Seat> = self.conns.values().filter_map(|c| c.seat.map(|s| Seat { slot: s, name: c.name.clone(), ready: c.ready, displacement: c.displacement, team: c.team })).collect();
         v.sort_by_key(|s| s.slot);
         v
     }
@@ -290,13 +293,20 @@ impl Server {
             return;
         };
         match f {
-            Frame::Control(Control::Hello { version, fingerprint, name, build, look }) => self.hello(id, version, fingerprint, name, build, look),
+            Frame::Control(Control::Hello { version, fingerprint, name, build, look, plugins, has_visual_mods }) => self.hello(id, version, fingerprint, name, build, look, plugins, has_visual_mods),
             Frame::Control(Control::Ready { ready }) => {
                 if let Some(c) = self.conns.get_mut(&id).filter(|c| c.seat.is_some()) {
                     c.ready = ready;
                     self.seats_changed();
                 }
             }
+            Frame::Control(Control::SetTeam { team }) => {
+                if let Some(c) = self.conns.get_mut(&id).filter(|c| c.seat.is_some()) {
+                    c.team = team % 2;
+                    self.seats_changed();
+                }
+            }
+            Frame::Control(Control::Vote { keep_going }) => self.on_vote(id, keep_going),
             Frame::Control(Control::Hash { tick, hash }) => self.check_hash(id, tick, hash),
             Frame::Cmd { cmd, .. } => {
                 if let Some(c) = self.conns.get_mut(&id) {
@@ -307,7 +317,7 @@ impl Server {
         }
     }
 
-    fn hello(&mut self, id: u32, version: u32, fingerprint: u64, name: String, build: String, look: crate::msg::Look) {
+    fn hello(&mut self, id: u32, version: u32, fingerprint: u64, name: String, build: String, look: crate::msg::Look, plugins: Vec<String>, has_visual_mods: bool) {
         if self.conns.get(&id).is_some_and(|c| c.seat.is_some()) {
             return;
         }
@@ -318,6 +328,17 @@ impl Server {
         };
         if version != crate::NET_VERSION {
             return reject(self, format!("this server speaks version {} of the protocol, you {version}: update the game", crate::NET_VERSION));
+        }
+        if !self.settings.plugins.is_empty() && plugins != self.settings.plugins {
+            return reject(self, format!("plugins differ: server requires [{}]", self.settings.plugins.join(", ")));
+        }
+        if self.settings.plugins.is_empty() {
+            if has_visual_mods && !self.settings.allow_visual_mods {
+                return reject(self, "this server disallows visual mods".into());
+            }
+            if !plugins.is_empty() && !has_visual_mods && !self.settings.allow_story_mods {
+                return reject(self, "this server disallows story mods".into());
+            }
         }
         if fingerprint != crate::client::fingerprint() {
             (self.log)(&format!("[server] fingerprints: theirs {fingerprint:016x}, ours {:016x}", crate::client::fingerprint()));
@@ -346,6 +367,7 @@ impl Server {
             c.look = crate::msg::Look { kit: look.kit.chars().take(200).collect(), paint: look.paint.map(|p| p.map(|c| c.map(|x| if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 }))) };
             c.displacement = d;
             c.ready = false;
+            c.team = slot % 2;
         }
         (self.log)(&format!("[server] {name} sat down (seat {}, displacement {d})", slot + 1));
         let settings = self.settings.clone();
@@ -390,19 +412,19 @@ impl Server {
     fn start(&mut self) {
         let mut seated: Vec<(u8, u32)> = self.conns.iter().filter_map(|(id, c)| c.seat.map(|s| (s, *id))).collect();
         seated.sort();
-        let entrants: Vec<Entrant> = seated.iter().enumerate().map(|(i, (_, id))| Entrant { slot: i as u8, name: self.conns[id].name.clone(), build: self.conns[id].build.clone(), look: self.conns[id].look.clone() }).collect();
+        let entrants: Vec<Entrant> = seated.iter().enumerate().map(|(i, (_, id))| Entrant { slot: i as u8, name: self.conns[id].name.clone(), build: self.conns[id].build.clone(), look: self.conns[id].look.clone(), team: self.conns[id].team }).collect();
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) | 1;
         for (i, (_, id)) in seated.iter().enumerate() {
             if let Some(c) = self.conns.get_mut(id) {
                 c.last_cmd = PlayerCommand::default();
                 c.queue.clear();
             }
-            self.send(*id, &Frame::Control(Control::Start { seed, entrants: entrants.clone(), you: i as u8 }));
+            self.send(*id, &Frame::Control(Control::Start { seed, entrants: entrants.clone(), you: i as u8, settings: self.settings.clone() }));
         }
         let names: Vec<String> = entrants.iter().map(|e| e.name.clone()).collect();
-        (self.log)(&format!("[server] the match begins: {}", names.join(", ")));
+        (self.log)(&format!("[server] the match begins ({}, map: {}): {}", self.settings.game_type.label(), if self.settings.map_type.is_empty() { "bare" } else { self.settings.map_type.as_str() }, names.join(", ")));
         let n = entrants.len();
-        self.phase = Phase::Playing(Box::new(Match { world: crate::setup::world(seed, &entrants), conns: seated.iter().map(|(_, id)| Some(*id)).collect(), names, tick: 0, start: Instant::now(), hashes: VecDeque::new(), desynced: vec![false; n] }));
+        self.phase = Phase::Playing(Box::new(Match { world: crate::setup::world_with_settings(seed, &entrants, &self.settings), conns: seated.iter().map(|(_, id)| Some(*id)).collect(), names, tick: 0, start: Instant::now(), hashes: VecDeque::new(), desynced: vec![false; n], vote_wave: None, voted_yes: std::collections::HashSet::new() }));
         if let Ok(mut s) = self.status.lock() {
             s.playing = true;
         }
@@ -431,11 +453,25 @@ impl Server {
                 }
             }
             m.tick += 1;
-            over = decide(&m.world, m.tick, self.settings.time_limit);
+            over = decide(&m.world, m.tick, self.settings.time_limit, self.settings.game_type);
         }
         let (tick, names) = (m.tick, m.names.clone());
+        let mut vote_prompt: Option<u32> = None;
+        if self.settings.game_type == GameType::Coop {
+            let g = m.world.snapshot().game;
+            if g.phase == pixbots_sim::Phase::Cleared && g.wave > 0 && g.wave % 10 == 0 && m.vote_wave != Some(g.wave) {
+                m.vote_wave = Some(g.wave);
+                m.voted_yes.clear();
+                m.world.set_wave_hold(true);
+                vote_prompt = Some(g.wave);
+            }
+        }
         for f in &frames {
             self.broadcast(f);
+        }
+        if let Some(wave) = vote_prompt {
+            (self.log)(&format!("[server] co-op wave {wave} cleared: voting to continue"));
+            self.broadcast(&Frame::Control(Control::VoteContinue { wave }));
         }
         if let Ok(mut s) = self.status.lock() {
             s.tick = tick;
@@ -455,15 +491,54 @@ impl Server {
             self.phase = Phase::Over(Instant::now());
         }
     }
+
+    fn on_vote(&mut self, id: u32, keep_going: bool) {
+        if !keep_going {
+            self.drop_conn(id);
+        }
+        let Phase::Playing(m) = &mut self.phase else { return };
+        if m.vote_wave.is_none() {
+            return;
+        }
+        if keep_going {
+            m.voted_yes.insert(id);
+        }
+        let active: Vec<u32> = m.conns.iter().filter_map(|c| *c).collect();
+        if !active.is_empty() && active.iter().all(|cid| m.voted_yes.contains(cid)) {
+            m.world.set_wave_hold(false);
+        }
+    }
 }
 
-/// Whether the match is over after `tick`: Some(winner) when one bot (or none) is left standing of two or more, or at the time limit the
-/// one with the most of itself left.
-pub fn decide(w: &pixbots_sim::World, tick: u32, time_limit: u32) -> Option<Option<usize>> {
+/// Whether the match is over after `tick` for the given [`GameType`].
+pub fn decide(w: &pixbots_sim::World, tick: u32, time_limit: u32, game_type: GameType) -> Option<Option<usize>> {
     let m = w.mechs();
     let alive: Vec<usize> = (0..m.len()).filter(|&i| !m[i].dead).collect();
-    if m.len() >= 2 && alive.len() <= 1 {
-        return Some(alive.first().copied());
+    match game_type {
+        GameType::Ffa => {
+            if m.len() >= 2 && alive.len() <= 1 {
+                return Some(alive.first().copied());
+            }
+        }
+        GameType::Teams => {
+            if m.len() >= 2 {
+                let first_team = alive.first().map(|&i| m[i].team);
+                if alive.is_empty() {
+                    return Some(None);
+                }
+                if let Some(t) = first_team {
+                    if alive.iter().all(|&i| m[i].team == t) {
+                        return Some(alive.first().copied());
+                    }
+                }
+            }
+        }
+        GameType::Coop => {
+            let players_alive = m.iter().any(|x| x.team == 0 && !x.dead);
+            if !players_alive {
+                return Some(None);
+            }
+        }
     }
     if time_limit > 0 && tick >= time_limit * pixbots_sim::world::TICK_HZ {
         // the most of itself left wins; a tie for the most is a draw
@@ -481,8 +556,23 @@ mod decide_tests {
     #[test]
     fn untouched_bots_at_the_time_limit_draw() {
         let w = crate::setup::world_of(3, &[crate::setup::starter(), crate::setup::starter()]);
-        assert_eq!(decide(&w, 10, 1), None, "not yet");
-        assert_eq!(decide(&w, 60, 1), Some(None), "a draw");
+        assert_eq!(decide(&w, 10, 1, GameType::Ffa), None, "not yet");
+        assert_eq!(decide(&w, 60, 1, GameType::Ffa), Some(None), "a draw");
+    }
+
+    #[test]
+    fn teams_and_coop_and_map_types_build_cleanly() {
+        let starters = [crate::setup::starter(), crate::setup::starter()];
+        let teams = crate::setup::world_of_with(7, &starters, GameType::Teams, "city");
+        assert_eq!(teams.mechs()[0].team, 0);
+        assert_eq!(teams.mechs()[1].team, 1);
+        assert!(!teams.snapshot().terrain.is_empty(), "city map should populate terrain");
+        assert_eq!(decide(&teams, 10, 0, GameType::Teams), None);
+
+        let coop = crate::setup::world_of_with(7, &starters, GameType::Coop, "forest");
+        assert_eq!(coop.mechs()[0].team, 0);
+        assert_eq!(coop.mechs()[1].team, 0);
+        assert!(coop.snapshot().game.enemies_left > 0, "coop should spawn enemies");
     }
 }
 
@@ -498,7 +588,7 @@ mod tests {
             (a, l.accept().unwrap())
         };
         let from = a.local_addr().unwrap();
-        let mut c = Conn { stream: a, from, seat: Some(0), name: String::new(), build: String::new(), look: Default::default(), displacement: 0, ready: true, queue: VecDeque::new(), last_cmd: PlayerCommand::default() };
+        let mut c = Conn { stream: a, from, seat: Some(0), name: String::new(), build: String::new(), look: Default::default(), displacement: 0, ready: true, team: 0, queue: VecDeque::new(), last_cmd: PlayerCommand::default() };
         for k in 0..10 {
             c.push(PlayerCommand { torso_turn: 10, throttle: k, ..Default::default() });
         }

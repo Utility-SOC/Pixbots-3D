@@ -2,6 +2,38 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Match ruleset for a LAN server.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GameType {
+    /// Free-for-all: every player on their own team, last bot standing wins.
+    #[default]
+    Ffa,
+    /// Two teams (even slots vs odd slots), last team standing wins.
+    Teams,
+    /// Co-op wave survival: all players allied against AI enemies.
+    Coop,
+}
+
+impl GameType {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.to_ascii_lowercase().as_str() {
+            "ffa" | "deathmatch" | "dm" => Some(Self::Ffa),
+            "teams" | "team" | "tdm" => Some(Self::Teams),
+            "coop" | "co-op" | "waves" => Some(Self::Coop),
+            _ => None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Ffa => "ffa",
+            Self::Teams => "teams",
+            Self::Coop => "coop",
+        }
+    }
+}
+
 /// What a server runner sets (`pixbots --server --league rare --budget 400 ...`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -23,11 +55,45 @@ pub struct Settings {
     pub lobby: Option<String>,
     /// Seconds a match may last before the bot with the most of itself left wins (0: no limit).
     pub time_limit: u32,
+    /// Match ruleset (`ffa`, `teams`, or `coop`).
+    pub game_type: GameType,
+    /// Terrain family id (`""` = bare table, `city`, `forest`, `arena`, etc.) or `file:<name>` for `config/terrain/<name>.json`.
+    pub map_type: String,
+    /// Active plugin/mod names required by the server (empty = vanilla / any allowed by policy).
+    pub plugins: Vec<String>,
+    /// Co-op mode: true = Boss Run (bosses + carriers), false = Standard Run.
+    pub boss_run: bool,
+    /// Whether Major Tom can visit the table in Co-op.
+    pub major_tom: bool,
+    /// Teams mode: whether teammates can damage each other.
+    pub friendly_fire: bool,
+    /// Allow clients with story-only mods when `plugins` is empty.
+    pub allow_story_mods: bool,
+    /// Allow clients with visual mods when `plugins` is empty.
+    pub allow_visual_mods: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { name: "Pixbots LAN game".into(), port: crate::GAME_PORT, max_players: 8, min_players: 2, league: 4, tile_cap: None, budget: 0, lobby: None, time_limit: 300 }
+        Settings {
+            name: "Pixbots LAN game".into(),
+            port: crate::GAME_PORT,
+            max_players: 8,
+            min_players: 2,
+            league: 4,
+            tile_cap: None,
+            budget: 0,
+            lobby: None,
+            time_limit: 300,
+            game_type: GameType::Ffa,
+            map_type: String::new(),
+            plugins: Vec::new(),
+            boss_run: false,
+            major_tom: true,
+            friendly_fire: false,
+            allow_story_mods: true,
+            allow_visual_mods: false,
+        }
     }
 }
 
@@ -59,6 +125,8 @@ pub struct Seat {
     pub ready: bool,
     /// The bot's displacement (for the lobby list).
     pub displacement: u32,
+    #[serde(default)]
+    pub team: u8,
 }
 
 /// A player as the match starts: the build is the bot's JSON (`pixbots_build::save::to_json`).
@@ -69,6 +137,8 @@ pub struct Entrant {
     pub build: String,
     #[serde(default)]
     pub look: Look,
+    #[serde(default)]
+    pub team: u8,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -76,8 +146,12 @@ pub struct Entrant {
 pub enum Control {
     // client to server
     /// Join: the protocol version, the sim's fingerprint (`setup::fingerprint`, so only identical sims play together), a name and the bot.
-    Hello { version: u32, fingerprint: u64, name: String, build: String, #[serde(default)] look: Look },
+    Hello { version: u32, fingerprint: u64, name: String, build: String, #[serde(default)] look: Look, #[serde(default)] plugins: Vec<String>, #[serde(default)] has_visual_mods: bool },
     Ready { ready: bool },
+    /// Pick a team in the lobby (`0` = Team A, `1` = Team B).
+    SetTeam { team: u8 },
+    /// Co-op wave-10 vote: `true` stays, `false` leaves.
+    Vote { keep_going: bool },
     /// The client's world hash after `tick` (sent every [`HASH_EVERY`] ticks).
     Hash { tick: u32, hash: u64 },
     // server to client
@@ -85,9 +159,11 @@ pub enum Control {
     Reject { reason: String },
     /// Who is seated (sent on every change while waiting).
     Seats { seats: Vec<Seat> },
-    /// The match begins: build the world with `setup::world(seed, entrants)`; ticks follow, the first numbered 0.
+    /// The match begins: build the world with `setup::world_with_settings(seed, entrants, &settings)`; ticks follow, the first numbered 0.
     /// `you` is the receiver's own bot (its index in `entrants`, which is its index in the world).
-    Start { seed: u64, entrants: Vec<Entrant>, you: u8 },
+    Start { seed: u64, entrants: Vec<Entrant>, you: u8, #[serde(default)] settings: Settings },
+    /// Co-op milestone every 10 waves: players vote whether to keep going.
+    VoteContinue { wave: u32 },
     /// A client's world went its own way at `tick` (the match goes on; the server's world is the one that counts).
     Desync { tick: u32, slot: u8 },
     /// The match is over: the winner's slot (None: nobody left standing), and the seats go back to waiting.

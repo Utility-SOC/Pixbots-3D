@@ -11,7 +11,7 @@
 //! is first (what the renderer and the HUD treat as "the player"), which changes only what is drawn.
 
 use pixbots_net::client::{Client, Event};
-use pixbots_net::msg::{Control, Entrant, Seat, Settings};
+use pixbots_net::msg::{Control, Entrant, GameType, Seat, Settings};
 use pixbots_sim::command::PlayerCommand;
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -47,10 +47,53 @@ pub fn server_settings(argv: &[String]) -> Result<Settings, String> {
             "--max-players" => s.max_players = val("--max-players")?.parse().map_err(|_| "--max-players: a number")?,
             "--time-limit" => s.time_limit = val("--time-limit")?.parse().map_err(|_| "--time-limit: seconds")?,
             "--lobby" => s.lobby = Some(val("--lobby")?),
+            "--game-type" | "--mode" => {
+                let raw = val(a.as_str())?;
+                s.game_type = GameType::parse(&raw).ok_or("--game-type: ffa, teams, or coop")?;
+            }
+            "--map-type" | "--map" => s.map_type = val(a.as_str())?,
+            "--plugin" | "--plugins" => {
+                for p in val(a.as_str())?.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+                    s.plugins.push(p.to_string());
+                }
+            }
+            "--boss-run" => s.boss_run = true,
+            "--standard-run" => s.boss_run = false,
+            "--major-tom" => s.major_tom = true,
+            "--no-major-tom" => s.major_tom = false,
+            "--friendly-fire" => s.friendly_fire = true,
+            "--no-friendly-fire" => s.friendly_fire = false,
+            "--allow-story-mods" => s.allow_story_mods = true,
+            "--no-story-mods" => s.allow_story_mods = false,
+            "--allow-visual-mods" => s.allow_visual_mods = true,
+            "--no-visual-mods" => s.allow_visual_mods = false,
             _ => {}
         }
     }
+    if s.plugins.is_empty() {
+        s.plugins = active_plugins();
+    }
     Ok(s)
+}
+
+/// Active mod/plugin names currently loaded via `modfs`.
+pub fn active_plugins() -> Vec<String> {
+    pixbots_build::modfs::loaded().into_iter().map(|m| m.name).collect()
+}
+
+/// True if any loaded mod overrides files outside `story/` and `cutscenes/`.
+pub fn has_visual_mods() -> bool {
+    pixbots_build::modfs::loaded().into_iter().any(|m| {
+        std::fs::read_dir(m.dir.join("config"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|e| {
+                let name = e.file_name();
+                let n = name.to_string_lossy();
+                n != "story" && n != "cutscenes"
+            })
+    })
 }
 
 /// Run a headless LAN command if the command line asks for one (true: it ran; the game does not start).
@@ -110,8 +153,10 @@ pub fn resolve(target: &str) -> Result<String, String> {
 pub enum Happening {
     /// A line for the toasts.
     Say(String),
-    /// The match begins: build the world (`pixbots_net::setup::world`), this client's bot is `you`.
-    Start { seed: u64, entrants: Vec<Entrant>, you: u8 },
+    /// The match begins: build the world (`pixbots_net::setup::world_with_settings`), this client's bot is `you`.
+    Start { seed: u64, entrants: Vec<Entrant>, you: u8, settings: Settings },
+    /// Co-op wave-10 milestone: vote `true` to stay, `false` to leave.
+    VoteContinue(u32),
     /// The match is over.
     Over(String),
     /// The connection is gone.
@@ -123,6 +168,8 @@ pub struct Lan {
     pub addr: String,
     pub settings: Option<Settings>,
     pub seats: Vec<Seat>,
+    pub team: u8,
+    pub vote_pending: Option<u32>,
     /// In a match: this client's bot.
     pub you: Option<u8>,
     pub names: Vec<String>,
@@ -136,8 +183,18 @@ pub struct Lan {
 impl Lan {
     pub fn connect(target: &str, name: &str, build_json: &str, look: pixbots_net::msg::Look) -> Result<Lan, String> {
         let addr = resolve(target)?;
-        let client = Client::connect_with(&addr, name, build_json, look).map_err(|e| format!("{addr}: {e}"))?;
-        Ok(Lan { client, addr, settings: None, seats: Vec::new(), you: None, names: Vec::new(), ticks: VecDeque::new(), last_tick: None, world: None })
+        let client = Client::connect_with_mods(&addr, name, build_json, look, active_plugins(), has_visual_mods()).map_err(|e| format!("{addr}: {e}"))?;
+        Ok(Lan { client, addr, settings: None, seats: Vec::new(), team: 0, vote_pending: None, you: None, names: Vec::new(), ticks: VecDeque::new(), last_tick: None, world: None })
+    }
+
+    pub fn set_team(&mut self, team: u8) {
+        self.team = team % 2;
+        self.client.set_team(self.team);
+    }
+
+    pub fn vote(&mut self, keep_going: bool) {
+        self.vote_pending = None;
+        self.client.vote(keep_going);
     }
 
     pub fn poll(&mut self) -> Vec<Happening> {
@@ -148,22 +205,31 @@ impl Lan {
                 Event::Control(c) => match c {
                     Control::Welcome { slot, settings } => {
                         let names = ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"];
-                        out.push(Happening::Say(format!("LAN: SEAT {} AT \"{}\". LEAGUE {}, BUDGET {}. THE MATCH STARTS WHEN {} ARE READY", slot + 1, settings.name.to_uppercase(), names[settings.league.min(4) as usize], settings.budget_in_force(), settings.min_players)));
+                        let map = if settings.map_type.is_empty() { "BARE" } else { settings.map_type.as_str() };
+                        let extra = if settings.game_type == GameType::Teams { " PRESS T TO SWITCH TEAM." } else { "" };
+                        out.push(Happening::Say(format!("LAN: SEAT {} AT \"{}\" ({}, MAP {}, LEAGUE {}, BUDGET {}). READY AT {}.{}", slot + 1, settings.name.to_uppercase(), settings.game_type.label().to_uppercase(), map.to_uppercase(), names[settings.league.min(4) as usize], settings.budget_in_force(), settings.min_players, extra)));
+                        self.team = slot % 2;
                         self.settings = Some(settings);
                         self.client.ready(true);
                     }
                     Control::Reject { reason } => out.push(Happening::Closed(format!("TURNED AWAY: {}", reason.to_uppercase()))),
                     Control::Seats { seats } => self.seats = seats,
-                    Control::Start { seed, entrants, you } => {
+                    Control::Start { seed, entrants, you, settings } => {
                         self.you = Some(you);
+                        self.vote_pending = None;
                         self.names = entrants.iter().map(|e| e.name.clone()).collect();
                         self.ticks.clear();
                         self.last_tick = None;
-                        self.world = Some(pixbots_net::setup::world(seed, &entrants));
-                        out.push(Happening::Start { seed, entrants, you });
+                        self.world = Some(pixbots_net::setup::world_with_settings(seed, &entrants, &settings));
+                        out.push(Happening::Start { seed, entrants, you, settings });
+                    }
+                    Control::VoteContinue { wave } => {
+                        self.vote_pending = Some(wave);
+                        out.push(Happening::VoteContinue(wave));
                     }
                     Control::Desync { tick, slot } => out.push(Happening::Say(format!("LAN: {}'S GAME WENT ITS OWN WAY AT TICK {tick}", self.names.get(slot as usize).cloned().unwrap_or_default().to_uppercase()))),
                     Control::Over { name, .. } => {
+                        self.vote_pending = None;
                         // `you` stays: the last frame of the match stays up (no ticks come) until the next one starts
                         self.client.ready(true); // straight into the next match
                         out.push(Happening::Over(name));
@@ -259,7 +325,7 @@ mod tests {
 
     #[test]
     fn each_client_draws_its_own_bot_first() {
-        let e: Vec<Entrant> = (0..3u8).map(|i| Entrant { slot: i, name: format!("p{i}"), build: pixbots_build::save::to_json(&pixbots_net::setup::starter()), look: Default::default() }).collect();
+        let e: Vec<Entrant> = (0..3u8).map(|i| Entrant { slot: i, name: format!("p{i}"), build: pixbots_build::save::to_json(&pixbots_net::setup::starter()), look: Default::default(), team: i % 2 }).collect();
         let w = pixbots_net::setup::world(5, &e);
         let mut s = w.snapshot();
         let p2 = s.mechs[2].pos;

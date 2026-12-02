@@ -39,6 +39,16 @@ impl Client {
 
     /// The same, with how the bot looks to the others.
     pub fn connect_with(addr: &str, name: &str, build_json: &str, look: crate::msg::Look) -> io::Result<Client> {
+        Self::connect_with_plugins(addr, name, build_json, look, Vec::new())
+    }
+
+    /// The same, with how the bot looks and the client's active plugins/mods.
+    pub fn connect_with_plugins(addr: &str, name: &str, build_json: &str, look: crate::msg::Look, plugins: Vec<String>) -> io::Result<Client> {
+        Self::connect_with_mods(addr, name, build_json, look, plugins, false)
+    }
+
+    /// The same, with active plugins/mods and whether any visual mods are active.
+    pub fn connect_with_mods(addr: &str, name: &str, build_json: &str, look: crate::msg::Look, plugins: Vec<String>, has_visual_mods: bool) -> io::Result<Client> {
         let a = addr.to_socket_addrs()?.next().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no address for {addr}")))?;
         let stream = TcpStream::connect_timeout(&a, Duration::from_secs(4))?;
         stream.set_nodelay(true)?;
@@ -65,7 +75,7 @@ impl Client {
             }
         });
         let mut c = Client { stream, rx, addr: a, closed: false };
-        c.send(&Frame::Control(Control::Hello { version: crate::NET_VERSION, fingerprint: fingerprint(), name: name.chars().take(24).collect(), build: build_json.to_string(), look }));
+        c.send(&Frame::Control(Control::Hello { version: crate::NET_VERSION, fingerprint: fingerprint(), name: name.chars().take(24).collect(), build: build_json.to_string(), look, plugins, has_visual_mods }));
         Ok(c)
     }
 
@@ -77,6 +87,14 @@ impl Client {
 
     pub fn ready(&mut self, ready: bool) {
         self.send(&Frame::Control(Control::Ready { ready }));
+    }
+
+    pub fn set_team(&mut self, team: u8) {
+        self.send(&Frame::Control(Control::SetTeam { team }));
+    }
+
+    pub fn vote(&mut self, keep_going: bool) {
+        self.send(&Frame::Control(Control::Vote { keep_going }));
     }
 
     pub fn command(&mut self, tick: u32, cmd: PlayerCommand) {

@@ -260,14 +260,15 @@ pub fn curve_enemies(wave: u32) -> usize {
 /// The built-in curve (what `waves.json` says today).
 pub fn curve_enemies_builtin(wave: u32) -> usize {
     match wave {
-        0..=5 => 1,
-        6..=10 => 2,
+        0..=1 => 1,
+        2..=3 => 2,
+        4..=10 => 3,
         11..=19 => 3 + ((wave - 11) as f32 * 7.0 / 9.0).round() as usize,
         _ => 10,
     }
 }
 
-/// The fewest enemies a wave may have, whatever the tier: one up to wave 5, two after the 5th, three after the 10th.
+/// The fewest enemies a wave may have, whatever the tier: one at wave 1, two for waves 2–3, three from wave 4.
 pub fn curve_floor(wave: u32) -> usize {
     if let Some(t) = WAVE_TABLES.get() {
         return (eval_breakpoints(&t.floor, wave).round().max(1.0)) as usize;
@@ -277,8 +278,8 @@ pub fn curve_floor(wave: u32) -> usize {
 
 pub fn curve_floor_builtin(wave: u32) -> usize {
     match wave {
-        0..=5 => 1,
-        6..=10 => 2,
+        0..=1 => 1,
+        2..=3 => 2,
         _ => 3,
     }
 }
@@ -420,18 +421,18 @@ mod tests {
     #[test]
     fn the_wave_curve_is_one_to_five_two_to_ten_then_three_rising_to_ten_at_twenty() {
         let sizes: Vec<usize> = (1..=24).map(curve_enemies).collect();
-        assert_eq!(&sizes[..5], &[1, 1, 1, 1, 1]);
-        assert_eq!(&sizes[5..10], &[2, 2, 2, 2, 2]);
+        assert_eq!(&sizes[..5], &[1, 2, 2, 3, 3]);
+        assert_eq!(&sizes[5..10], &[3, 3, 3, 3, 3]);
         assert_eq!(sizes[10], 3, "wave 11 has three");
         assert_eq!(sizes[19], 10, "wave 20 has ten");
         assert!(sizes[10..20].windows(2).all(|p| p[1] >= p[0]), "it never falls: {sizes:?}");
         assert!(sizes[19..].iter().all(|n| *n == 10), "and it stays at ten");
-        // every tier keeps the floors: two after the fifth wave, three after the tenth
+        // every tier keeps the floors: two from wave 2, three from wave 4
         for d in [Difficulty::Easy, Difficulty::Medium, Difficulty::Hard] {
-            for w in 6..=10 {
+            for w in 2..=3 {
                 assert!(d.curve_in_wave(w) >= 2, "{d:?} wave {w}");
             }
-            for w in 11..=40 {
+            for w in 4..=40 {
                 assert!(d.curve_in_wave(w) >= 3 && d.curve_in_wave(w) <= MAX_ENEMIES, "{d:?} wave {w}");
             }
         }
@@ -440,8 +441,8 @@ mod tests {
 
     #[test]
     fn the_breakpoint_tables_reproduce_the_built_in_curve_and_floor_for_every_wave() {
-        let curve = [(1, 1.0), (5, 1.0), (6, 2.0), (10, 2.0), (11, 3.0), (20, 10.0)];
-        let floor = [(1, 1.0), (5, 1.0), (6, 2.0), (10, 2.0), (11, 3.0)];
+        let curve = [(1, 1.0), (2, 2.0), (3, 2.0), (4, 3.0), (10, 3.0), (11, 3.0), (20, 10.0)];
+        let floor = [(1, 1.0), (2, 2.0), (3, 2.0), (4, 3.0)];
         for w in 0..400 {
             assert_eq!(eval_breakpoints(&curve, w).round() as usize, curve_enemies_builtin(w), "curve at wave {w}");
             assert_eq!(eval_breakpoints(&floor, w).round() as usize, curve_floor_builtin(w), "floor at wave {w}");
