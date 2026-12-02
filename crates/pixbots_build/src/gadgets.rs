@@ -50,10 +50,51 @@ pub fn gadgets(build: &Build, flow: &BuildFlow) -> Gadgets {
     if n > 0 {
         g.capacitor = Some(1.0 + CAPACITOR_MAX * k(e));
     }
-    let (e, n, _) = fed(build, flow, "Decoy Projector");
-    if n > 0 {
-        let kk = k(e);
+    let mut fed_decoys: Vec<(crate::model::BodySlot, i32, i32, f64, Option<(crate::model::BodySlot, i32, i32)>)> = Vec::new();
+    for p in &build.parts {
+        for t in p.tiles.iter().filter(|t| t.tile_type == "Decoy Projector") {
+            let e: f64 = flow.outputs.iter().filter(|o| o.part == p.slot && o.coord == (t.coord.q, t.coord.r)).map(|o| o.magnitude).sum();
+            if e > 0.0 {
+                fed_decoys.push((p.slot, t.coord.q, t.coord.r, e, t.decoy_sync));
+            }
+        }
+    }
+    if !fed_decoys.is_empty() {
+        let total_e: f64 = fed_decoys.iter().map(|d| d.3).sum();
+        let kk = k(total_e);
         g.decoy = Some((DECOY_EVERY / (1.0 + kk), DECOY_LASTS * (1.0 + kk)));
+        // Resolve sync groups: follow decoy_sync chains (capped at len to avoid cycles)
+        let mut root_of = vec![0usize; fed_decoys.len()];
+        for i in 0..fed_decoys.len() {
+            let mut cur = i;
+            for _ in 0..fed_decoys.len() {
+                let Some(target) = fed_decoys[cur].4 else { break };
+                let Some(next) = fed_decoys.iter().position(|d| (d.0, d.1, d.2) == target) else { break };
+                if next == i { break; }
+                cur = next;
+            }
+            root_of[i] = cur;
+        }
+        let mut distinct_roots: Vec<usize> = Vec::new();
+        for &r in &root_of {
+            if !distinct_roots.contains(&r) {
+                distinct_roots.push(r);
+            }
+        }
+        let n_groups = distinct_roots.len().max(1);
+        for (i, d) in fed_decoys.iter().enumerate().take(8) {
+            let gi = distinct_roots.iter().position(|&r| r == root_of[i]).unwrap_or(0);
+            let ki = k(d.3);
+            let interval = DECOY_EVERY / (1.0 + ki);
+            let duration = DECOY_LASTS * (1.0 + ki);
+            let phase = gi as f32 / n_groups as f32 * interval;
+            g.decoy_gens[i] = Some(pixbots_sim::weapons::DecoyGenSpec {
+                interval,
+                duration,
+                phase,
+                group: gi as u8,
+            });
+        }
     }
     let (e, n, _) = fed(build, flow, "Point-Defence Turret");
     if n > 0 {

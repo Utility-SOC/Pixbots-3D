@@ -68,6 +68,8 @@ struct RawTile {
     #[serde(default)]
     fire_groups: Option<i64>,
     #[serde(default)]
+    decoy_sync: Option<(u8, i32, i32)>,
+    #[serde(default)]
     fire_group: Option<i64>,
 }
 
@@ -161,6 +163,7 @@ fn part_of(c: RawComp, depth: u8) -> Option<Part> {
                         _ => 1,
                     }
                     .max(1),
+                    decoy_sync: t.decoy_sync.and_then(|(s, q, r)| BodySlot::from_index(s as i64).map(|sl| (sl, q, r))),
                 }
             })
             .collect(),

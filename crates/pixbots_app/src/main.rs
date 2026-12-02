@@ -2650,6 +2650,12 @@ impl App {
                 }
                 self.flat_element_pick = false;
             }
+            Some(flat::Hit::PickDecoySync(target)) => {
+                if let (Some(t), Some(s)) = (pop, self.session.as_mut()) {
+                    s.set_decoy_sync(t, target);
+                }
+                self.flat_element_pick = false;
+            }
             Some(flat::Hit::PopLift) => {
                 act(self, garage::GarageAction::Remove);
                 self.flat_popup = None;
@@ -3219,6 +3225,10 @@ impl App {
                 self.menu = None;
                 save_keys(&self.bindings, self.sens);
             }
+            menu::Outcome::MainMenu => {
+                save_keys(&self.bindings, self.sens);
+                self.relaunch("--new-game", el);
+            }
             menu::Outcome::Quit if self.lesson.is_some() => {
                 save_keys(&self.bindings, self.sens);
                 self.relaunch("--training", el);
@@ -3381,7 +3391,7 @@ impl App {
         let mut it = std::env::args().skip(1);
         while let Some(a) = it.next() {
             match a.as_str() {
-                "--daily" | "--continue" | "--new-game" | "--training" | "--host" => {}
+                "--daily" | "--continue" | "--new-game" | "--training" | "--host" | "--carrier-mode" | "--carrier" | "--carrier-duel" => {}
                 "--load" | "--lesson" | "--connect" => {
                     it.next();
                 }
@@ -4940,9 +4950,11 @@ impl App {
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
                     let mut bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s(), flash: self.juice.flash_of(i), ghost: if i != 0 && hidden_by_cloak(m, sn.mechs.first()) { 1.0 } else if m.stealth > 0.0 && !m.dead { 0.6 } else { 0.0 } }))).collect();
-                    // the Decoy Projector's hologram: the player's bot, ghostly, where the decoy stands
-                    if let (Some(at), Some(me), Some(gpu)) = (sn.decoy, sn.mechs.first(), self.views.first().and_then(|v| v.gpu.as_ref())) {
-                        bots.push(BotDraw { gpu, pos: at, torso_yaw: me.torso_yaw, leg_yaw: me.leg_yaw, dead: false, drop: 0.0, is_player: false, roll: 0.0, roll_pick: None, gait: (0.0, 0.0), toppled: false, scale: me.s(), flash: 0.0, ghost: 0.5 });
+                    // the Decoy Projector's holograms: the player's bot, ghostly, walking opposite
+                    if let (Some(me), Some(gpu)) = (sn.mechs.first(), self.views.first().and_then(|v| v.gpu.as_ref())) {
+                        for &(at, dyaw) in &sn.decoys {
+                            bots.push(BotDraw { gpu, pos: at, torso_yaw: dyaw, leg_yaw: dyaw, dead: false, drop: 0.0, is_player: false, roll: 0.0, roll_pick: None, gait: (sn.tick as f32 * 0.2, 0.9), toppled: false, scale: me.s(), flash: 0.0, ghost: 0.5 });
+                        }
                     }
                     g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on && !self.newgame_open() && self.photo.is_none(), self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])

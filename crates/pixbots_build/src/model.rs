@@ -66,12 +66,14 @@ pub struct Tile {
     pub groups: u8,
     /// A Missile Rack's warhead mode: 0 SEEKING (steers onto the nearest enemy, direct damage), 1 AREA (flies straight and goes off in a blast). Unused by other tiles.
     pub mode: u8,
+    /// Decoy Projector sync target: `None` = even spread across independent decoy events, `Some((slot, q, r))` = fire in sync with that generator.
+    pub decoy_sync: Option<(BodySlot, i32, i32)>,
 }
 
 impl Tile {
     /// A freshly placed tile of `tile_type` with G's defaults for that type.
     pub fn fresh(tile_type: &str, rarity: u8) -> Tile {
-        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None, pattern: 0, aim: 0, heading: None, charge: 1, groups: 1, mode: 0 };
+        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), syn: None, loadout: None, pattern: 0, aim: 0, heading: None, charge: 1, groups: 1, mode: 0, decoy_sync: None };
         crate::flow::apply_defaults(&mut t);
         t
     }
