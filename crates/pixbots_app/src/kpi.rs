@@ -111,7 +111,7 @@ pub const STYLES: [&str; 3] = ["brawler", "kiter", "sniper"];
 /// The autopilot that plays the benches, in the chosen style: a brawler closes to 30 m; a kiter holds 150 m and strafes hard; a sniper holds
 /// 250 m and barely moves.
 pub fn autopilot() -> pixbots_sim::AiParams {
-    let base = pixbots_sim::AiParams { preferred_range: 30.0, strafe: 0.4, aim_noise: 0.02, burst_on: 1000, burst_off: 0, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false };
+    let base = pixbots_sim::AiParams { preferred_range: 30.0, strafe: 0.4, aim_noise: 0.02, burst_on: 1000, burst_off: 0, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false, wariness: 0.5 };
     match STYLE.load(std::sync::atomic::Ordering::Relaxed) {
         1 => pixbots_sim::AiParams { preferred_range: 150.0, strafe: 0.9, ..base },
         2 => pixbots_sim::AiParams { preferred_range: 250.0, strafe: 0.05, aim_noise: 0.01, ..base },

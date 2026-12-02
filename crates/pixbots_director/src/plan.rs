@@ -41,12 +41,22 @@ impl Tactic {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SquadTactic {
+    #[default]
+    Aggressive,
+    Cautious,
+    Defensive,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SquadPlan {
     /// Index into the sim's enemy templates.
     pub template: u16,
     pub count: u8,
     pub tactic: Tactic,
+    /// Combat stance for the squad (P2.6): Aggressive (0.6x range, never retreats), Cautious (1.2x range, cover below 40%), Defensive (holds anchor, chases 50 m).
+    pub stance: Option<SquadTactic>,
     /// Radians from the direction the player's torso faces when the wave starts (0 ahead, pi behind, pi/2 to the side).
     pub bearing: f32,
     /// Metres of scatter inside the squad's cluster.
@@ -61,7 +71,7 @@ pub struct SquadPlan {
 
 impl Default for SquadPlan {
     fn default() -> Self {
-        Self { template: 0, count: 1, tactic: Tactic::Swarm, bearing: 0.0, spread: 10.0, per_bot: Vec::new(), range: 1.0, genome: None }
+        Self { template: 0, count: 1, tactic: Tactic::Swarm, stance: None, bearing: 0.0, spread: 10.0, per_bot: Vec::new(), range: 1.0, genome: None }
     }
 }
 

@@ -735,9 +735,14 @@ struct BotView {
 fn ai_for(name: &str) -> pixbots_sim::AiParams {
     // a role's fighting numbers come from `config/tables/enemy_roles.json` (the warden's are the default for any other name)
     let r = pixbots_build::tables::role(name).or_else(|| pixbots_build::tables::role("warden"));
+    let wariness = match name.to_ascii_lowercase().as_str() {
+        "scout" | "assassin" | "ranger" => 0.85,
+        "gunner" | "pyro" | "brute" => 0.25,
+        _ => 0.5,
+    };
     match r {
-        Some(r) => pixbots_sim::AiParams { preferred_range: r.ai.preferred_range, strafe: r.ai.strafe, aim_noise: r.ai.aim_noise, burst_on: r.ai.burst_on, burst_off: r.ai.burst_off, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false },
-        None => pixbots_sim::AiParams { preferred_range: 150.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false },
+        Some(r) => pixbots_sim::AiParams { preferred_range: r.ai.preferred_range, strafe: r.ai.strafe, aim_noise: r.ai.aim_noise, burst_on: r.ai.burst_on, burst_off: r.ai.burst_off, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false, wariness },
+        None => pixbots_sim::AiParams { preferred_range: 150.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false, wariness },
     }
 }
 
