@@ -13,6 +13,10 @@ pub const HOLD_SECONDS: f32 = 8.0;
 pub const BUFF_SECONDS: f32 = 45.0;
 pub const MAX_BUFFS: usize = 3;
 pub const ZONE_RADIUS: f32 = 32.0;
+/// Radius around an enemy-held ring within which enemies get armor and regen (P2.8).
+pub const ENEMY_BUFF_RADIUS: f32 = 60.0;
+pub const ENEMY_ARMOR_MULT: f32 = 0.9;
+pub const ENEMY_REGEN_PER_SEC: f32 = 0.01;
 /// The rings come in with wave 2 (wave 1 stays a plain tutorial wave).
 pub const FIRST_WAVE: u32 = 2;
 
@@ -40,13 +44,23 @@ impl BuffKind {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ZoneOwner {
+    #[default]
+    Neutral,
+    Enemy,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Zone {
     pub centre: [f32; 2],
     pub radius: f32,
     pub buff: BuffKind,
-    /// 0..1: how much of the hold is done.
+    /// 0..1: how much of the hold is done by the player.
     pub progress: f32,
+    pub owner: ZoneOwner,
+    /// 0..1: how much of the hold is done by enemies while neutral.
+    pub enemy_progress: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,12 +99,17 @@ impl Zones {
                     break;
                 }
             }
-            self.zones.push(Zone { centre: best, radius: ZONE_RADIUS, buff: buff_at(best), progress: 0.0 });
+            self.zones.push(Zone { centre: best, radius: ZONE_RADIUS, buff: buff_at(best), progress: 0.0, owner: ZoneOwner::Neutral, enemy_progress: 0.0 });
         }
     }
 
     /// One tick. `player` is the player's position when alive. Returns the buffs granted this tick.
     pub fn step(&mut self, player: Option<[f32; 3]>, dt: f32) -> Vec<BuffKind> {
+        self.step_with_enemies(player, &[], dt)
+    }
+
+    /// One tick with enemy positions: enemies can capture neutral rings; the player captures or recaptures by standing in them (P2.8).
+    pub fn step_with_enemies(&mut self, player: Option<[f32; 3]>, enemies: &[[f32; 3]], dt: f32) -> Vec<BuffKind> {
         let mut granted = Vec::new();
         for b in self.buffs.iter_mut() {
             b.left -= dt;
@@ -98,14 +117,25 @@ impl Zones {
         self.buffs.retain(|b| b.left > 0.0);
         let mut done = Vec::new();
         for (i, z) in self.zones.iter_mut().enumerate() {
-            let inside = player.is_some_and(|p| (p[0] - z.centre[0]).hypot(p[2] - z.centre[1]) <= z.radius);
-            if inside {
+            let player_in = player.is_some_and(|p| (p[0] - z.centre[0]).hypot(p[2] - z.centre[1]) <= z.radius);
+            let enemy_in = enemies.iter().any(|e| (e[0] - z.centre[0]).hypot(e[2] - z.centre[1]) <= z.radius);
+            if player_in {
                 z.progress = (z.progress + dt / HOLD_SECONDS).min(1.0);
+                z.enemy_progress = (z.enemy_progress - dt / HOLD_SECONDS).max(0.0);
+                if z.progress >= 1.0 {
+                    done.push(i);
+                }
+            } else if enemy_in && z.owner == ZoneOwner::Neutral {
+                z.progress = (z.progress - dt / HOLD_SECONDS * 0.5).max(0.0);
+                z.enemy_progress = (z.enemy_progress + dt / HOLD_SECONDS).min(1.0);
+                if z.enemy_progress >= 1.0 {
+                    z.owner = ZoneOwner::Enemy;
+                }
             } else {
                 z.progress = (z.progress - dt / HOLD_SECONDS * 0.5).max(0.0); // an empty ring slowly lets go
-            }
-            if z.progress >= 1.0 {
-                done.push(i);
+                if z.owner == ZoneOwner::Neutral {
+                    z.enemy_progress = (z.enemy_progress - dt / HOLD_SECONDS * 0.5).max(0.0);
+                }
             }
         }
         for i in done.into_iter().rev() {
@@ -141,6 +171,14 @@ impl Zones {
         if self.has(BuffKind::Regen) { 0.01 } else { 0.0 }
     }
 
+    /// True if `pos` is within `ENEMY_BUFF_RADIUS` (60 m) of any enemy-held ring (P2.8).
+    pub fn enemy_buff_at(&self, pos: [f32; 3]) -> bool {
+        self.zones.iter().any(|z| {
+            z.owner == ZoneOwner::Enemy
+                && (pos[0] - z.centre[0]).hypot(pos[2] - z.centre[1]) <= ENEMY_BUFF_RADIUS
+        })
+    }
+
     pub fn is_empty(&self) -> bool {
         self.zones.is_empty() && self.buffs.is_empty()
     }
@@ -155,6 +193,10 @@ impl Zones {
             h.f32(z.centre[1]);
             h.f32(z.progress);
             h.u32(z.buff as u32);
+            if z.owner != ZoneOwner::Neutral || z.enemy_progress > 0.0 {
+                h.u32(z.owner as u32);
+                h.f32(z.enemy_progress);
+            }
         }
         h.u32(self.buffs.len() as u32);
         for b in &self.buffs {
@@ -172,7 +214,7 @@ mod tests {
     const DT: f32 = 1.0 / 60.0;
 
     fn ring(at: [f32; 2], buff: BuffKind) -> Zones {
-        Zones { zones: vec![Zone { centre: at, radius: ZONE_RADIUS, buff, progress: 0.0 }], buffs: Vec::new() }
+        Zones { zones: vec![Zone { centre: at, radius: ZONE_RADIUS, buff, progress: 0.0, owner: ZoneOwner::Neutral, enemy_progress: 0.0 }], buffs: Vec::new() }
     }
 
     #[test]
@@ -215,7 +257,7 @@ mod tests {
             }
         }
         let mut z = Zones { zones: Vec::new(), buffs: vec![ActiveBuff { kind: BuffKind::Weapons, left: 1.0 }, ActiveBuff { kind: BuffKind::Armor, left: 20.0 }, ActiveBuff { kind: BuffKind::Speed, left: 20.0 }] };
-        z.zones.push(Zone { centre: [0.0, 0.0], radius: ZONE_RADIUS, buff: BuffKind::Regen, progress: 0.999 });
+        z.zones.push(Zone { centre: [0.0, 0.0], radius: ZONE_RADIUS, buff: BuffKind::Regen, progress: 0.999, owner: ZoneOwner::Neutral, enemy_progress: 0.0 });
         z.step(Some([0.0, 0.0, 0.0]), DT);
         assert_eq!(z.buffs.len(), 3, "a fourth buff pushes the oldest out");
         assert!(z.has(BuffKind::Regen) && !z.has(BuffKind::Weapons));
@@ -225,7 +267,7 @@ mod tests {
         }
         assert!(z.buffs.is_empty(), "buffs run out");
         // the same kind renews instead of stacking
-        let mut z = Zones { zones: vec![Zone { centre: [0.0, 0.0], radius: ZONE_RADIUS, buff: BuffKind::Armor, progress: 0.9999 }], buffs: vec![ActiveBuff { kind: BuffKind::Armor, left: 5.0 }] };
+        let mut z = Zones { zones: vec![Zone { centre: [0.0, 0.0], radius: ZONE_RADIUS, buff: BuffKind::Armor, progress: 0.9999, owner: ZoneOwner::Neutral, enemy_progress: 0.0 }], buffs: vec![ActiveBuff { kind: BuffKind::Armor, left: 5.0 }] };
         z.step(Some([0.0, 0.0, 0.0]), DT);
         assert_eq!(z.buffs.len(), 1);
         assert!(z.buffs[0].left > 40.0);
@@ -262,5 +304,27 @@ mod tests {
         c.u32(1);
         ring([1.0, 2.0], BuffKind::Armor).hash_into(&mut c);
         assert_ne!(a.finish(), c.finish());
+    }
+
+    #[test]
+    fn enemies_capture_rings_grant_local_buff_and_can_be_recaptured() {
+        let mut z = ring([100.0, 0.0], BuffKind::Armor);
+        let enemy = [100.0, 0.0, 5.0];
+        for _ in 0..((HOLD_SECONDS / DT) as usize + 2) {
+            let g = z.step_with_enemies(None, &[enemy], DT);
+            assert!(g.is_empty(), "enemy capture grants no player buff");
+        }
+        assert_eq!(z.zones.len(), 1, "enemy-held ring stays on the table");
+        assert_eq!(z.zones[0].owner, ZoneOwner::Enemy);
+        assert!(z.enemy_buff_at([100.0, 0.0, 59.0]), "buff applies within 60 m");
+        assert!(!z.enemy_buff_at([100.0, 0.0, 61.0]), "buff does not apply past 60 m");
+
+        // Player recaptures by standing in it
+        let mut granted = Vec::new();
+        for _ in 0..((HOLD_SECONDS / DT) as usize + 2) {
+            granted.extend(z.step_with_enemies(Some([100.0, 0.0, 0.0]), &[enemy], DT));
+        }
+        assert_eq!(granted, vec![BuffKind::Armor]);
+        assert!(z.zones.is_empty() && z.has(BuffKind::Armor));
     }
 }

@@ -14,6 +14,10 @@ pub const COUNTDOWN_SECONDS: f32 = 45.0;
 pub const MARKER_RADIUS: f32 = 9.0;
 /// The marker is at least this far (metres) from where the player is when it appears.
 pub const MIN_DISTANCE: f32 = 90.0;
+/// Seconds between reinforcement squads while the extraction marker is open (P2.9).
+pub const REINFORCEMENT_SECONDS: f32 = 8.0;
+/// Maximum number of reinforcement squads per extraction wave (P2.9).
+pub const MAX_REINFORCEMENT_SQUADS: u8 = 4;
 
 /// Which waves are extraction waves: every fourth one from wave 3 (3, 7, 11, ...). Tunable by playtest.
 pub fn is_extraction_wave(wave: u32) -> bool {
