@@ -13,6 +13,8 @@ pub enum GameType {
     Teams,
     /// Co-op wave survival: all players allied against AI enemies.
     Coop,
+    /// Carrier RTS: each player commands a Carrier and air wing in top-down strategic view.
+    Carrier,
 }
 
 impl GameType {
@@ -21,6 +23,7 @@ impl GameType {
             "ffa" | "deathmatch" | "dm" => Some(Self::Ffa),
             "teams" | "team" | "tdm" => Some(Self::Teams),
             "coop" | "co-op" | "waves" => Some(Self::Coop),
+            "carrier" | "rts" | "carrier-rts" => Some(Self::Carrier),
             _ => None,
         }
     }
@@ -30,6 +33,7 @@ impl GameType {
             Self::Ffa => "ffa",
             Self::Teams => "teams",
             Self::Coop => "coop",
+            Self::Carrier => "carrier",
         }
     }
 }
