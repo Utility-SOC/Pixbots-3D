@@ -740,7 +740,8 @@ struct BotView {
 /// Enemy AI settings by stock build: how close it wants to fight, how much it strafes, how well it aims.
 fn role_shape(role: &str) -> &'static str {
     match role.to_ascii_lowercase().as_str() {
-        "gunner" | "pyro" | "brute" => "hulk",
+        "gunner" | "brute" => "hulk",
+        "pyro" => "pyro",
         "assassin" | "skirmisher" => "skirmisher",
         "ranger" | "sniper" => "knight",
         "scout" => "grunt",

@@ -125,7 +125,7 @@ pub fn finish(name: &str, b: Build, packets: bool) -> (Build, EnemyTemplate) {
         mounts,
         boss: false,
         cloak: false,
-        scale: 1.0,
+        scale: if name.eq_ignore_ascii_case("scout") { 0.78 } else { 1.0 },
         shield: role_systems(name).0,
         heal: role_systems(name).1,
         jam: role_systems(name).2,
