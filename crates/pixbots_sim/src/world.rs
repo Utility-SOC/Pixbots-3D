@@ -4792,7 +4792,7 @@ impl World {
                 continue;
             }
             o.age += DT;
-            let centre = [m.pos[0], m.pos[1] + 2.0 * m.s() - m.drop, m.pos[2]];
+            let centre = [m.pos[0], m.pos[1] + 8.0 * m.s() - m.drop, m.pos[2]];
             o.pos = dome_spot(centre, DOME_RADIUS * m.s(), o.slot, turn);
             let team = m.team;
             let mut spent = false;
@@ -9222,7 +9222,7 @@ mod tests {
         // an enemy shot flying in through the dome meets an orb and is spent there, with it: the bot is not hit
         let me = w.mechs()[0].pos;
         let o = w.snapshot().orbs[7].pos;
-        let centre = [me[0], me[1] + 2.0, me[2]];
+        let centre = [me[0], me[1] + 8.0, me[2]];
         let d = [o[0] - centre[0], o[1] - centre[1], o[2] - centre[2]];
         let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
         let u = [d[0] / l, d[1] / l, d[2] / l];
@@ -9233,7 +9233,7 @@ mod tests {
         assert_eq!(w.mechs()[0].integrity, hp, "the bot was not hit");
         // an enemy that comes close takes the orbs it touches
         let e = ids[0];
-        w.mechs[e].pos = [me[0] + 6.0, 0.0, me[2]];
+        w.mechs[e].pos = [me[0] + 26.0, 0.0, me[2]];
         let ehp = w.body(e).unwrap().integrity();
         run_ticks(&mut w, 2, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
         assert!(w.body(e).unwrap().integrity() < ehp, "the orbs struck it");
