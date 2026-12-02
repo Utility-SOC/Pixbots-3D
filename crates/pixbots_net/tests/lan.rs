@@ -34,8 +34,8 @@ impl Bot {
     fn pump(&mut self) -> Option<Control> {
         for e in self.c.poll() {
             match e {
-                Event::Control(Control::Start { seed, entrants, you }) => {
-                    self.world = Some(setup::world(seed, &entrants));
+                Event::Control(Control::Start { seed, entrants, you, settings }) => {
+                    self.world = Some(setup::world_with_settings(seed, &entrants, &settings));
                     self.you = you;
                 }
                 Event::Tick { tick, cmds } => {

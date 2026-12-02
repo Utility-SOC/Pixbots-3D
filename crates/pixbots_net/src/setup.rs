@@ -2,21 +2,85 @@
 //! nothing else (no settings file, no paint, no chassis shape picked on one machine only): each bot is its build on the standard chassis.
 //! Every player is on a side of their own (a free-for-all), standing round the table facing the middle.
 
-use crate::msg::Entrant;
+use crate::msg::{Entrant, GameType, Settings};
 use pixbots_build::Build;
 use pixbots_sim::command::PlayerCommand;
 use pixbots_sim::World;
 
+pub fn parse_family(name: &str) -> Option<pixbots_sim::recipes::Family> {
+    let key = name.trim().to_ascii_lowercase();
+    if key.is_empty() || key == "bare" || key == "default" || key == "none" {
+        return None;
+    }
+    pixbots_sim::recipes::Family::parse(&key)
+}
+
+fn load_custom_terrain(map_type: &str, extents: [f32; 2]) -> Option<Vec<pixbots_sim::terrain::Piece>> {
+    let raw = map_type.trim();
+    let name = raw.strip_prefix("file:").or_else(|| raw.strip_prefix("FILE:"))?;
+    let name = name.trim().trim_end_matches(".json");
+    if name.is_empty() {
+        return None;
+    }
+    let rel = if name.contains('/') { format!("{name}.json") } else { format!("config/terrain/{name}.json") };
+    let text = pixbots_build::modfs::read_to_string(&rel).or_else(|_| std::fs::read_to_string(&rel)).ok()?;
+    let tf = pixbots_build::terrainfile::TerrainFile::parse(&text, extents).ok()?;
+    Some(tf.build())
+}
+
 /// The world for these entrants (in slot order: bot `i` is `entrants[i]`). Entrants whose build does not read get the starter.
 pub fn world(seed: u64, entrants: &[Entrant]) -> World {
+    world_with_settings(seed, entrants, &Settings::default())
+}
+
+/// The world for these entrants under the given game type and map type.
+pub fn world_with(seed: u64, entrants: &[Entrant], game_type: GameType, map_type: &str) -> World {
+    let s = Settings { game_type, map_type: map_type.to_string(), ..Settings::default() };
+    world_with_settings(seed, entrants, &s)
+}
+
+/// The world for these entrants under full server [`Settings`].
+pub fn world_with_settings(seed: u64, entrants: &[Entrant], settings: &Settings) -> World {
     let builds: Vec<Build> = entrants.iter().map(|e| pixbots_build::load::parse_build(&e.build).unwrap_or_else(|_| starter())).collect();
-    world_of(seed, &builds)
+    let teams: Vec<u8> = entrants.iter().enumerate().map(|(i, e)| match settings.game_type {
+        GameType::Ffa => i as u8,
+        GameType::Teams => e.team,
+        GameType::Coop => 0,
+    }).collect();
+    world_of_settings(seed, &builds, &teams, settings)
 }
 
 pub fn world_of(seed: u64, builds: &[Build]) -> World {
+    world_of_with(seed, builds, GameType::Ffa, "")
+}
+
+pub fn world_of_with(seed: u64, builds: &[Build], game_type: GameType, map_type: &str) -> World {
+    let s = Settings { game_type, map_type: map_type.to_string(), ..Settings::default() };
+    let teams: Vec<u8> = (0..builds.len()).map(|i| match game_type {
+        GameType::Ffa => i as u8,
+        GameType::Teams => (i % 2) as u8,
+        GameType::Coop => 0,
+    }).collect();
+    world_of_settings(seed, builds, &teams, &s)
+}
+
+pub fn world_of_settings(seed: u64, builds: &[Build], teams: &[u8], settings: &Settings) -> World {
     let n = builds.len().max(1);
     let mut w = World::new(seed, n);
     w.set_homing_lead(true);
+    w.set_friendly_fire(settings.friendly_fire);
+    let half = w.snapshot().extents;
+    if let Some(pieces) = load_custom_terrain(&settings.map_type, half) {
+        w.set_terrain(pieces);
+    } else if let Some(fam) = parse_family(&settings.map_type) {
+        let layout = if fam == pixbots_sim::recipes::Family::Arena {
+            w.set_table_override(Some(fam));
+            pixbots_sim::map::MapLayout::grid(2, 2)
+        } else {
+            pixbots_sim::map::MapLayout::single()
+        };
+        w.set_terrain(pixbots_sim::recipes::build(fam, &layout, seed, 0));
+    }
     let half = w.snapshot().extents;
     let r = 0.6 * half[0].min(half[1]);
     let chassis = pixbots_build::Chassis::standard();
@@ -25,7 +89,8 @@ pub fn world_of(seed: u64, builds: &[Build]) -> World {
         let pos = [r * a.sin(), 0.0, r * a.cos()];
         // face the middle: forward is (sin yaw, -cos yaw)
         let yaw = (-pos[0]).atan2(pos[2]);
-        w.place_bot(i, pos, yaw, i as u8);
+        let team = teams.get(i).copied().unwrap_or(i as u8);
+        w.place_bot(i, pos, yaw, team);
         let flow = pixbots_build::simulate_build(b);
         let mass = pixbots_build::bot_mass(b, &chassis) as f32;
         let torso = b.part(pixbots_build::BodySlot::Torso);
@@ -40,6 +105,38 @@ pub fn world_of(seed: u64, builds: &[Build]) -> World {
         w.set_resists(i, pixbots_build::guards::resists(b, &flow));
         w.set_jumpjets(i, Some(pixbots_build::jumpjet::spec(b, &flow)));
         w.set_mounts(i, pixbots_build::shots::mount_specs(b, &chassis, &flow));
+    }
+    if settings.game_type == GameType::Coop {
+        let st = starter();
+        let flow = pixbots_build::simulate_build(&st);
+        let mass = pixbots_build::bot_mass(&st, &chassis) as f32;
+        let torso = st.part(pixbots_build::BodySlot::Torso);
+        let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
+        let m = pixbots3d_core::mobility(mass, cap);
+        let tpl = pixbots_sim::game::EnemyTemplate {
+            spec: pixbots_build::body_spec(&st, &chassis),
+            muzzles: pixbots_build::muzzles(&st, &chassis),
+            mobility: pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn },
+            ai: pixbots_sim::AiParams::default(),
+            kit: Vec::new(),
+            mounts: pixbots_build::shots::mount_specs(&st, &chassis, &flow),
+            boss: settings.boss_run,
+            cloak: false,
+            scale: if settings.boss_run { 2.0 } else { 1.0 },
+            shield: 0.0,
+            heal: None,
+            jam: None,
+            smoke: false,
+        };
+        w.set_templates(vec![tpl]);
+        w.set_fixed_enemies(Some(if settings.boss_run { n.max(1) } else { n.max(1) * 2 }));
+        w.set_continuous(true);
+        w.set_wave_curve(true);
+        w.set_cat_enabled(settings.major_tom);
+        if settings.boss_run {
+            w.set_vehicles_enabled(true);
+        }
+        w.start_match();
     }
     w
 }
@@ -67,7 +164,7 @@ mod tests {
 
     #[test]
     fn the_same_seats_make_the_same_world_and_it_stays_the_same() {
-        let e: Vec<Entrant> = (0..3u8).map(|i| Entrant { slot: i, name: format!("p{i}"), build: pixbots_build::save::to_json(&starter()), look: Default::default() }).collect();
+        let e: Vec<Entrant> = (0..3u8).map(|i| Entrant { slot: i, name: format!("p{i}"), build: pixbots_build::save::to_json(&starter()), look: Default::default(), team: i % 2 }).collect();
         let (mut a, mut b) = (world(9, &e), world(9, &e));
         for t in 0..300u32 {
             let cmds: Vec<PlayerCommand> = (0..3u8).map(|p| PlayerCommand { player: p, seq: t, throttle: 80, torso_turn: (p as i16 - 1) * 7, buttons: pixbots_sim::command::BTN_FIRE_1, ..Default::default() }).collect();

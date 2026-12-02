@@ -72,6 +72,30 @@ pub fn starting_build(base: &Build, build: usize) -> Build {
     b
 }
 
+/// The starting build shaped by the chosen manufacturer's 2D geometry (`partgen::generate`).
+pub fn starting_build_for_maker(base: &Build, build: usize, maker: usize) -> Build {
+    let mut b = starting_build(base, build);
+    for part in &mut b.parts {
+        let Some(gen) = pixbots_build::partgen::generate(part.slot, part.rarity, maker, 1) else { continue };
+        let is_plumbing = |t: &pixbots_build::model::Tile| t.is_fixed || pixbots_build::flow::is_link(&t.tile_type) || t.tile_type == "Core Reactor" || t.tile_type == "Energy Intake";
+        let mut tiles = gen.tiles.clone();
+        for t in part.tiles.iter().filter(|t| !is_plumbing(t)) {
+            if gen.hexes.contains(&t.coord) && !tiles.iter().any(|u| u.coord == t.coord) {
+                tiles.push(t.clone());
+            } else if let Some(free) = gen.hexes.iter().copied().find(|h| !tiles.iter().any(|u| u.coord == *h)) {
+                let mut moved = t.clone();
+                moved.coord = free;
+                tiles.push(moved);
+            }
+        }
+        part.name = gen.name;
+        part.hexes = gen.hexes;
+        part.fixed_sinks = gen.fixed_sinks;
+        part.tiles = tiles;
+    }
+    b
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
     Title,
@@ -404,6 +428,24 @@ impl NewGame {
             _ => {}
         }
         Outcome::Nothing
+    }
+
+    /// Activate a row clicked by the mouse.
+    pub fn click(&mut self, row: usize) -> Outcome {
+        let n = self.rows();
+        if row >= n {
+            return Outcome::Nothing;
+        }
+        if self.typing && !(self.stage == Stage::Lan && row == self.servers.len() + 1) {
+            self.typing = false;
+        }
+        self.sel = row;
+        self.key(KeyCode::Enter)
+    }
+
+    /// Go back one screen (right-click in a sub-menu).
+    pub fn back(&mut self) -> Outcome {
+        self.key(KeyCode::Escape)
     }
 }
 

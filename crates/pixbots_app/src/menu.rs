@@ -302,6 +302,7 @@ impl Menu {
                     self.feel[i - 4] = !self.feel[i - 4];
                     return Outcome::FeelChanged;
                 }
+                (Page::Settings, i) if i == 4 + FEEL && self.from_title => return Outcome::Resume,
                 (Page::Settings, i) if i == 4 + FEEL => self.go(Page::Pause),
                 (Page::Settings, _) => {}
                 (Page::Keys, i) => {
@@ -321,6 +322,20 @@ impl Menu {
             _ => {}
         }
         Outcome::Nothing
+    }
+
+    /// Activate a menu row clicked by the mouse (`x_frac` in `0.0..=1.0` across the row).
+    pub fn click(&mut self, row: usize, x_frac: f32, b: &mut Bindings, sens: &mut f32) -> Outcome {
+        let n = self.rows();
+        if row >= n {
+            return Outcome::Nothing;
+        }
+        self.sel = row;
+        if self.page == Page::Settings && row <= 3 {
+            let code = if x_frac < 0.5 { KeyCode::ArrowLeft } else { KeyCode::ArrowRight };
+            return self.key(code, b, sens);
+        }
+        self.key(KeyCode::Enter, b, sens)
     }
 }
 
