@@ -399,6 +399,8 @@ pub enum View {
     Garage { orbit: f32, unroll: f32, /** radius of the flat layout (m), so the camera frames it */ fit: f32, /** the flat screen: the bot large behind the grid */ flat: bool },
     /// Free camera: orbit the bot by yaw/pitch (radians) at `dist` metres; the torso is not steered by the mouse.
     Free { yaw: f32, pitch: f32, dist: f32, focus: Option<[f32; 3]> },
+    /// Strategic top-down RTS view (Carrier mode): camera looks down at `[pan[0], 0.0, pan[1]]` from height `zoom`.
+    Strategic { pan: [f32; 2], zoom: f32 },
 }
 
 /// Main camera vertical field of view, and the zoom window's (about 4x magnification).
@@ -515,6 +517,7 @@ pub struct Renderer {
     /// Last frame's camera, for turning a cursor position into a world ray.
     last_vp: Cell<Mat4>,
     last_eye: Cell<Vec3>,
+    rts_selected: RefCell<Vec<usize>>,
     /// Bot-local eye position for the first-person views (metres).
     pub eye_local: [f32; 3],
 }
@@ -659,6 +662,7 @@ impl Renderer {
                 extents: Cell::new([TABLE_HALF_X, TABLE_HALF_Z]),
                 last_vp: Cell::new(Mat4::IDENTITY),
                 last_eye: Cell::new(Vec3::ZERO),
+                rts_selected: RefCell::new(Vec::new()),
                 eye_local: [0.0, 22.0, -6.0],
                 prog,
                 vao,
@@ -1762,6 +1766,32 @@ impl Renderer {
         self.last_eye.get()
     }
 
+    pub fn set_rts_selected(&self, sel: &[usize]) {
+        *self.rts_selected.borrow_mut() = sel.to_vec();
+    }
+
+    /// Intersect the cursor ray with the table plane (`y = 0`) using the last rendered view-projection matrix.
+    pub fn screen_to_ground(&self, px: [f32; 2], size: (u32, u32)) -> Option<[f32; 2]> {
+        let w = size.0.max(1) as f32;
+        let h = size.1.max(1) as f32;
+        let nx = (px[0] / w) * 2.0 - 1.0;
+        let ny = 1.0 - (px[1] / h) * 2.0;
+        let inv = self.last_vp.get().inverse();
+        let p0 = inv * glam::Vec4::new(nx, ny, -1.0, 1.0);
+        let p1 = inv * glam::Vec4::new(nx, ny, 1.0, 1.0);
+        if p0.w.abs() < 1e-6 || p1.w.abs() < 1e-6 {
+            return None;
+        }
+        let a = p0.truncate() / p0.w;
+        let b = p1.truncate() / p1.w;
+        let dy = b.y - a.y;
+        if dy.abs() < 1e-5 {
+            return None;
+        }
+        let t = -a.y / dy;
+        (t > 0.0).then(|| [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t])
+    }
+
     pub fn cursor_dir(&self, px: [f32; 2], size: (u32, u32)) -> Vec3 {
         self.cursor_dir_for(px, (size.0 as f32, size.1 as f32), &self.last_vp.get(), self.last_eye.get())
     }
@@ -2068,9 +2098,23 @@ impl Renderer {
                 }
             }
             // Vehicles (none unless `--vehicles`, or a power-up's air strike or gunship): box models like the drones's; a hit flashes one white
-            for v in snap.vehicles.iter().filter(|v| v.active()) {
+            for (vi, v) in snap.vehicles.iter().enumerate().filter(|(_, v)| v.active()) {
                 if !near(v.pos) {
                     continue;
+                }
+                if v.team == 0 {
+                    let sel = self.rts_selected.borrow().contains(&vi);
+                    if sel {
+                        let r = v.kind.hull()[0].max(v.kind.stats().radius) + 6.0;
+                        for k in 0..16u32 {
+                            let a = k as f32 / 16.0 * std::f32::consts::TAU + time * 1.2;
+                            self.draw_box(gl, Mat4::from_translation(Vec3::new(v.pos[0] + a.cos() * r, 0.8, v.pos[2] + a.sin() * r)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.8, 0.6, 4.0)), [0.25, 0.95, 0.65], 3);
+                        }
+                    }
+                    if let Some([ox, oz]) = v.order_pos {
+                        let col = if sel { [0.25, 1.0, 0.7] } else { [0.2, 0.65, 0.85] };
+                        self.draw_box(gl, Mat4::from_translation(Vec3::new(ox, 1.5, oz)) * Mat4::from_rotation_y(time * 2.0) * Mat4::from_scale(Vec3::new(4.0, 3.0, 4.0)), col, 3);
+                    }
                 }
                 // aircraft bank a little with their orbit; a tank sits flat
                 let bank = if v.kind == pixbots_sim::vehicle::VehicleKind::Helicopter { (time * 0.7 + v.phase).sin() * 0.08 } else { 0.0 };
@@ -2414,7 +2458,7 @@ impl Renderer {
         let ps = m.s(); // the player's bot is this many times its authored size: the cameras sit as close as it is small
         let (torso_yaw, leg_yaw) = match view_mode {
             View::Drive { .. } | View::Free { .. } => (m.torso_yaw, m.leg_yaw),
-            View::Garage { .. } | View::Cutscene => (0.0, 0.0),
+            View::Garage { .. } | View::Cutscene | View::Strategic { .. } => (0.0, 0.0),
         };
         let torso_rot = Mat4::from_rotation_y(-torso_yaw);
         let leg_rot = Mat4::from_rotation_y(-leg_yaw);
@@ -2442,6 +2486,11 @@ impl Renderer {
                 let dir = Vec3::new(-yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
                 let target = focus.map(Vec3::from).unwrap_or(pos) + Vec3::new(0.0, 11.0, 0.0) * ps;
                 (target + dir * dist, target)
+            }
+            View::Strategic { pan, zoom } => {
+                let target = Vec3::new(pan[0], 0.0, pan[1]);
+                let eye = Vec3::new(pan[0], zoom, pan[1] + zoom * 0.18);
+                (eye, target)
             }
             View::Cutscene => (Vec3::ZERO, Vec3::NEG_Z),
             // the camera rises and looks down as the parts lay out flat, so the whole grid layout is in frame
@@ -2570,6 +2619,7 @@ impl Renderer {
                 let tilt = match view_mode {
                     View::Drive { cam } if !cam.is_first_person() => tilt,
                     View::Free { .. } => tilt,
+                    View::Strategic { .. } => 0.0,
                     _ => 0.0,
                 };
                 let (lenses, player) = if matches!(view_mode, View::Garage { .. }) { (Vec::new(), None) } else { self.lenses(snap, &vp_draw, &view, (w, h)) };
@@ -2591,7 +2641,7 @@ impl Renderer {
             torso_px: project(ahead(m.torso_yaw, m.torso_pitch)),
             lead: if cursor.is_some() { 0.0 } else { (m.aim_yaw - m.torso_yaw).hypot(m.aim_pitch - m.torso_pitch) },
             cockpit: matches!(view_mode, View::Drive { cam: CamMode::FirstCockpit }),
-            show_reticle: hud_on && !matches!(view_mode, View::Garage { .. }),
+            show_reticle: hud_on && !matches!(view_mode, View::Garage { .. } | View::Strategic { .. }),
             zoom,
             inset,
             theme,
