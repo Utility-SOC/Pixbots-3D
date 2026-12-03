@@ -491,6 +491,7 @@ pub struct Renderer {
     garage_panel: RefCell<Option<crate::garage::Panel>>,
     /// The flat garage screen (when it is the garage view in use).
     flat: RefCell<Option<crate::flat::Flat>>,
+    carrier_setup: RefCell<Option<crate::hud::CarrierSetupView>>,
     menu: RefCell<Option<crate::menu::MenuView>>,
     run_label: RefCell<Option<String>>,
     warroom: RefCell<Option<crate::warroom::WarRoomHud>>,
@@ -640,6 +641,7 @@ impl Renderer {
                 roll_tints: RefCell::new(Vec::new()),
                 garage_panel: RefCell::new(None),
                 flat: RefCell::new(None),
+                carrier_setup: RefCell::new(None),
                 menu: RefCell::new(None),
                 run_label: RefCell::new(None),
                 warroom: RefCell::new(None),
@@ -720,6 +722,10 @@ impl Renderer {
 
     pub fn set_flat(&self, flat: Option<crate::flat::Flat>) {
         *self.flat.borrow_mut() = flat;
+    }
+
+    pub fn set_carrier_setup(&self, view: Option<crate::hud::CarrierSetupView>) {
+        *self.carrier_setup.borrow_mut() = view;
     }
 
     pub fn set_garage_editor(&self, tints: Vec<Option<[f32; 3]>>, panel: Option<crate::garage::Panel>) {
@@ -2651,6 +2657,7 @@ impl Renderer {
             inspector: self.inspector.borrow().clone(),
             garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_panel.borrow().clone() } else { None },
             flat: if matches!(view_mode, View::Garage { .. }) { self.flat.borrow().clone() } else { None },
+            carrier_setup: self.carrier_setup.borrow().clone(),
             numbers: self.feel.borrow().numbers.iter().filter_map(|(pos, text, scale, alpha, kill)| {
                 let at = project(Vec3::from(*pos))?;
                 let col = if *kill { [1.0, 0.82, 0.25, *alpha] } else { [1.0, 1.0, 1.0, *alpha * 0.92] };
