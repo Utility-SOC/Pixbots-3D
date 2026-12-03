@@ -1498,6 +1498,27 @@ impl App {
                     w.set_table_override(Some(pixbots_sim::recipes::Family::Coast));
                 }
             }
+            if args.carrier_mode && w.haul().tiles.is_empty() {
+                for (name, rarity, count) in [
+                    ("Amplifier", 1u8, 4usize),
+                    ("Reflector", 1, 4),
+                    ("Splitter", 1, 3),
+                    ("Weapon Mount", 1, 3),
+                    ("Missile Rack", 1, 3),
+                    ("Chopper", 1, 2),
+                    ("Accumulator", 1, 2),
+                    ("Buffer Cell", 1, 2),
+                    ("Resonator", 1, 2),
+                    ("Passive Tap", 1, 2),
+                    ("Elemental Infuser", 1, 3),
+                    ("Catalyst", 1, 2),
+                    ("Prime Circuit", 1, 2),
+                ] {
+                    for _ in 0..count {
+                        w.haul_mut().give(pixbots_sim::LootTile::new(name, rarity));
+                    }
+                }
+            }
             if args.cover {
                 w.set_cover_enabled(true);
             }
@@ -2864,7 +2885,9 @@ impl App {
                 self.flat_layout = None;
             }
             Some(flat::Hit::Deploy) => {
-                if self.tournament.is_some() {
+                if self.carrier_editing_slot.is_some() {
+                    self.close_garage();
+                } else if self.tournament.is_some() {
                     self.close_garage();
                     self.tournament_confirm();
                 } else if self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting) {
@@ -4081,8 +4104,8 @@ impl App {
                     _ => pixbots_build::vehicle_bay::NAVAL_KINDS.len(),
                 };
                 for oi in 0..n_opts {
-                    let oy = r.dropdown[1] + r.dropdown[3] + 2.0 + oi as f32 * 26.0;
-                    if hit([r.dropdown[0], oy, r.dropdown[2], 26.0]) {
+                    let orect = hud::carrier_dropdown_option_rect(r, oi, n_opts);
+                    if hit(orect) {
                         match ds {
                             0 => self.carrier_cfg.squad_role = oi,
                             1..=3 => self.carrier_cfg.land_air[ds - 1].set_kind(pixbots_build::vehicle_bay::LAND_AIR_KINDS[oi]),
@@ -4101,10 +4124,44 @@ impl App {
             self.apply_carrier_setup();
             return;
         }
+        let step_slot = |cfg: &mut pixbots_build::vehicle_bay::CarrierConfig, slot: usize, delta: isize| {
+            use pixbots_build::vehicle_bay::{LAND_AIR_KINDS, NAVAL_KINDS, SQUAD_ROLES};
+            match slot {
+                0 => {
+                    let len = SQUAD_ROLES.len() as isize;
+                    cfg.squad_role = ((cfg.squad_role as isize + delta).rem_euclid(len)) as usize;
+                }
+                1..=3 => {
+                    let cur = cfg.land_air[slot - 1].kind;
+                    let idx = LAND_AIR_KINDS.iter().position(|&k| k == cur).unwrap_or(0) as isize;
+                    let next = ((idx + delta).rem_euclid(LAND_AIR_KINDS.len() as isize)) as usize;
+                    cfg.land_air[slot - 1].set_kind(LAND_AIR_KINDS[next]);
+                }
+                4 => {
+                    let cur = cfg.naval.kind;
+                    let idx = NAVAL_KINDS.iter().position(|&k| k == cur).unwrap_or(0) as isize;
+                    let next = ((idx + delta).rem_euclid(NAVAL_KINDS.len() as isize)) as usize;
+                    cfg.naval.set_kind(NAVAL_KINDS[next]);
+                }
+                _ => {}
+            }
+        };
         for (i, r) in rects.iter().enumerate() {
             if i > 0 && hit(r.config) {
                 self.carrier_selected_slot = i;
                 self.open_carrier_grid(i);
+                return;
+            }
+            if hit(r.prev_btn) {
+                self.carrier_selected_slot = i;
+                self.carrier_dropdown_slot = None;
+                step_slot(&mut self.carrier_cfg, i, -1);
+                return;
+            }
+            if hit(r.next_btn) {
+                self.carrier_selected_slot = i;
+                self.carrier_dropdown_slot = None;
+                step_slot(&mut self.carrier_cfg, i, 1);
                 return;
             }
             if hit(r.dropdown) {
@@ -4401,9 +4458,11 @@ impl App {
     fn garage_input(&mut self, frames: f32) {
         if self.garage_u >= 0.98 && self.cutscene.is_none() {
             // plates laid flat: the mouse is a cursor over them, and A / D swing the camera round
-            let (hw, hh) = self.gl.as_ref().map_or((600.0, 340.0), |g| (g.size.0 as f32 * 0.5, g.size.1 as f32 * 0.5));
-            self.garage_cursor[0] = (self.garage_cursor[0] + self.mouse_dx).clamp(-hw, hw);
-            self.garage_cursor[1] = (self.garage_cursor[1] + self.mouse_dy).clamp(-hh, hh);
+            if self.captured {
+                let (hw, hh) = self.gl.as_ref().map_or((600.0, 340.0), |g| (g.size.0 as f32 * 0.5, g.size.1 as f32 * 0.5));
+                self.garage_cursor[0] = (self.garage_cursor[0] + self.mouse_dx).clamp(-hw, hw);
+                self.garage_cursor[1] = (self.garage_cursor[1] + self.mouse_dy).clamp(-hh, hh);
+            }
             self.orbit += (self.held.axis(Action::StrafeLeft, Action::StrafeRight) as f32 / 127.0 * 0.02 + if self.flat2d { 0.003 } else { 0.0 }) * frames;
         } else {
             self.orbit += self.mouse_dx * 0.005 + 0.004 * frames; // slow auto-turn so every side of the bot shows
@@ -5051,6 +5110,7 @@ impl App {
                 Some((pixbots_sim::Phase::Ready, wv)) => format!("START WAVE {}", wv + 1),
                 _ => "START WAVE 1".to_string(),
             };
+            let start = if self.carrier_editing_slot.is_some() { "SAVE & BACK".to_string() } else { start };
             let weapon_list: Vec<(String, u8)> = Self::weapon_rows(s);
             let drag = match self.flat_drag {
                 Some(FlatDrag::Row(_)) => s.selected(self.world.haul()).map(|t| t.tile_type.to_uppercase()),
@@ -5475,6 +5535,14 @@ impl ApplicationHandler for App {
                         }
                         return;
                     }
+                    if self.carrier_editing_slot.is_some()
+                        && event.state == ElementState::Pressed
+                        && !event.repeat
+                        && matches!(code, winit::keyboard::KeyCode::KeyB | winit::keyboard::KeyCode::Escape)
+                    {
+                        self.close_garage();
+                        return;
+                    }
                     if event.state == ElementState::Pressed && self.editing() {
                         if let Some(ga) = garage::key_action(code) {
                             if !event.repeat {
@@ -5897,6 +5965,11 @@ impl ApplicationHandler for App {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.mouse_px = [position.x as f32, position.y as f32];
+                if !self.captured {
+                    if let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) {
+                        self.garage_cursor = [self.mouse_px[0] - w * 0.5, self.mouse_px[1] - h * 0.5];
+                    }
+                }
                 if self.carrier_setup_open && self.carrier_editing_slot.is_none() && !self.in_ui_menu() {
                     if let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) {
                         let s = hud::ui_scale(h);

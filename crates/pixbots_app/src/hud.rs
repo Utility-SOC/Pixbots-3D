@@ -440,7 +440,9 @@ pub struct CarrierSlotRects {
     pub card: [f32; 4],
     pub hex_center: [f32; 2],
     pub hex_r: f32,
+    pub prev_btn: [f32; 4],
     pub dropdown: [f32; 4],
+    pub next_btn: [f32; 4],
     pub config: [f32; 4],
 }
 
@@ -460,19 +462,40 @@ pub fn carrier_setup_rects(w: f32, h: f32, n: usize) -> (Vec<CarrierSlotRects>, 
         let x = x0 + i as f32 * (cw + gap);
         let hex_center = [x + cw * 0.5, cy_card + 44.0 + hex_r];
         let drop_y = hex_center[1] + hex_r + 38.0;
-        let dropdown = [x + 12.0, drop_y, cw - 24.0, 32.0];
+        let arrow_w = 26.0;
+        let inner_w = (cw - 24.0 - arrow_w * 2.0 - 8.0).max(60.0);
+        let prev_btn = [x + 12.0, drop_y, arrow_w, 32.0];
+        let dropdown = [x + 12.0 + arrow_w + 4.0, drop_y, inner_w, 32.0];
+        let next_btn = [x + 12.0 + arrow_w + 4.0 + inner_w + 4.0, drop_y, arrow_w, 32.0];
         let config = [x + 12.0, drop_y + 42.0, cw - 24.0, 30.0];
         out.push(CarrierSlotRects {
             card: [x, cy_card, cw, card_h],
             hex_center,
             hex_r,
+            prev_btn,
             dropdown,
+            next_btn,
             config,
         });
     }
     let lw = 260.0f32.min(w - 40.0);
     let launch = [(w - lw) * 0.5, (cy_card + card_h + 24.0).min(h - 62.0), lw, 40.0];
     (out, launch)
+}
+
+pub fn carrier_dropdown_option_rect(r: &CarrierSlotRects, oi: usize, total: usize) -> [f32; 4] {
+    let item_h = 26.0;
+    let base_x = r.prev_btn[0];
+    let total_w = r.config[2];
+    let base_y = r.dropdown[1] + r.dropdown[3] + 2.0;
+    if total > 5 {
+        let col = oi % 2;
+        let row = oi / 2;
+        let col_w = (total_w - 4.0) * 0.5;
+        [base_x + col as f32 * (col_w + 4.0), base_y + row as f32 * item_h, col_w, item_h]
+    } else {
+        [base_x, base_y + oi as f32 * item_h, total_w, item_h]
+    }
 }
 
 pub struct HudFrame {
@@ -2164,8 +2187,10 @@ impl Hud {
                 st.text(cx + (cw - Batch::text_width(&slot.stats_line, ssz)) * 0.5, hy + r.hex_r + 14.0, ssz, &slot.stats_line, 1.0);
                 self.flush(gl, &st, [0.70, 0.82, 0.95, 0.90]);
 
-                // Dropdown button + [B] Config Grid button
+                // Prev / Dropdown / Next buttons + [B] Config Grid button
+                draw_btn(r.prev_btn, "<", false, slot.color);
                 draw_btn(r.dropdown, &format!("v {}", slot.unit_name), slot.dropdown_open, slot.color);
+                draw_btn(r.next_btn, ">", false, slot.color);
                 if slot.configurable {
                     draw_btn(r.config, "[B] CONFIG GRID", slot.selected, acc);
                 }
@@ -2179,11 +2204,10 @@ impl Hud {
                 if !slot.dropdown_open {
                     continue;
                 }
-                let [dx, dy, dw, dh] = r.dropdown;
-                let item_h = 26.0;
+                let total = slot.options.len();
                 for (oi, opt) in slot.options.iter().enumerate() {
-                    let oy = dy + dh + 2.0 + oi as f32 * item_h;
-                    draw_btn([dx, oy, dw, item_h], opt, opt == &slot.unit_name, slot.color);
+                    let orect = carrier_dropdown_option_rect(r, oi, total);
+                    draw_btn(orect, opt, opt == &slot.unit_name, slot.color);
                 }
             }
         }
