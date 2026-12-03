@@ -101,6 +101,10 @@ impl World {
     /// Carrier RTS mode: the player commands a Carrier in top-down strategic view, launching and directing Helicopters, Fighter-Bombers, and Capture Frigates/Squads.
     pub fn set_carrier_mode(&mut self, on: bool) {
         self.carrier_mode = on;
+        if !on {
+            self.rts_pilot = None;
+            return;
+        }
         if on {
             self.set_vehicles_enabled(true);
             self.rts_resources = [120.0, 120.0];
@@ -153,6 +157,45 @@ impl World {
 
     pub fn rts_circles(&self) -> &[RtsCircle] {
         &self.rts_circles
+    }
+
+    pub fn rts_pilot(&self) -> Option<RtsPilot> {
+        self.rts_pilot
+    }
+
+    /// Hop into or out of a unit in Carrier RTS mode (`None` returns to strategic command view).
+    pub fn pilot_unit(&mut self, unit: Option<RtsPilot>) {
+        self.rts_pilot = match unit {
+            Some(RtsPilot::Vehicle(vid)) if self.vehicles.iter().any(|v| v.id == vid && v.team == 0 && v.alive) => {
+                if let Some(v) = self.vehicles.iter().find(|v| v.id == vid) {
+                    if let Some(m) = self.mechs.first_mut() {
+                        m.aim_yaw = v.aim;
+                        m.aim_pitch = 0.0;
+                    }
+                }
+                Some(RtsPilot::Vehicle(vid))
+            }
+            Some(RtsPilot::Mech(idx)) if idx > 0 && idx < self.mechs.len() && !self.mechs[idx].dead && self.mechs[idx].team == 0 => {
+                Some(RtsPilot::Mech(idx))
+            }
+            _ => None,
+        };
+    }
+
+    /// Hop into the friendly vehicle at `idx` in `vehicles()`.
+    pub fn pilot_vehicle_by_index(&mut self, idx: usize) -> bool {
+        let Some(v) = self.vehicles.get(idx).filter(|v| v.team == 0 && v.alive) else {
+            return false;
+        };
+        let vid = v.id;
+        self.pilot_unit(Some(RtsPilot::Vehicle(vid)));
+        self.rts_pilot == Some(RtsPilot::Vehicle(vid))
+    }
+
+    /// Hop into the friendly squad bot at `idx` in `mechs()`.
+    pub fn pilot_mech(&mut self, idx: usize) -> bool {
+        self.pilot_unit(Some(RtsPilot::Mech(idx)));
+        self.rts_pilot == Some(RtsPilot::Mech(idx))
     }
 
     fn init_rts_circles(&mut self) {
@@ -210,6 +253,8 @@ impl World {
             _ => Vehicle::new(VehicleKind::Helicopter, 0, [pos[0], pos[2]], yaw, power, ref_hp),
         };
         a.escort = true;
+        a.id = self.next_vehicle_id;
+        self.next_vehicle_id += 1;
         self.vehicles.push(a);
         Ok(self.vehicles.len() - 1)
     }
@@ -269,7 +314,9 @@ impl World {
     pub fn spawn_vehicle(&mut self, kind: VehicleKind, team: u8, at: [f32; 2], yaw: f32) -> usize {
         let power = if team == 0 { self.player_ref_damage() } else { self.enemy_ref_damage() };
         let hp = self.enemy_ref_hp(1.0);
-        let v = if kind == VehicleKind::Bomber && team != 0 { Vehicle::bomber_waiting(team, power, hp, 2.0, self.vehicles.len() as u16) } else { Vehicle::new(kind, team, at, yaw, power, hp) };
+        let mut v = if kind == VehicleKind::Bomber && team != 0 { Vehicle::bomber_waiting(team, power, hp, 2.0, self.vehicles.len() as u16) } else { Vehicle::new(kind, team, at, yaw, power, hp) };
+        v.id = self.next_vehicle_id;
+        self.next_vehicle_id += 1;
         self.vehicles.push(v);
         self.vehicles.len() - 1
     }
@@ -482,21 +529,33 @@ impl World {
         let mut escorts = vs.iter().filter(|v| v.alive && v.escort).count();
         let carriers = vs.iter().filter(|v| v.alive && v.kind == VehicleKind::Carrier).count();
         let mut launched: Vec<Vehicle> = Vec::new();
+        let piloted_vid = match self.rts_pilot {
+            Some(RtsPilot::Vehicle(vid)) => Some(vid),
+            _ => None,
+        };
+        let pilot_cmd = self.rts_pilot_cmd.unwrap_or_default();
+        let (pilot_aim_yaw, pilot_aim_pitch) = self.mechs.first().map_or((0.0, 0.0), |m| (m.aim_yaw, m.aim_pitch));
         for v in vs.iter_mut() {
-            let target = if v.team == 0 {
-                let from = v.order_pos.map(|o| [o[0], 0.0, o[1]]).or(player).unwrap_or(v.pos);
-                foes.iter()
-                    .filter(|(p, lim)| lim.map_or(true, |r2| d2(*p, v.pos) <= r2))
-                    .map(|(p, _)| *p)
-                    .min_by(|a, b| d2(*a, from).total_cmp(&d2(*b, from)))
-            } else if let Some((at, _)) = self.decoy.filter(|_| v.decoy_fooled && player_mech.is_some()) {
-                Some(at)
+            let act = if piloted_vid == Some(v.id) && v.team == 0 && v.alive {
+                let fire = pilot_cmd.buttons & crate::command::BTN_FIRE_1 != 0;
+                let alt_fire = pilot_cmd.buttons & crate::command::BTN_FIRE_2 != 0;
+                v.step_manual(pilot_cmd.throttle, pilot_cmd.strafe, pilot_aim_yaw, pilot_aim_pitch, fire, alt_fire, half, &sea)
             } else {
-                player_mech
-                    .filter(|m| !crate::ai::hidden(m) || d2(m.pos, v.pos) <= crate::ai::detect_range(m).powi(2))
-                    .map(|m| m.pos)
+                let target = if v.team == 0 {
+                    let from = v.order_pos.map(|o| [o[0], 0.0, o[1]]).or(player).unwrap_or(v.pos);
+                    foes.iter()
+                        .filter(|(p, lim)| lim.map_or(true, |r2| d2(*p, v.pos) <= r2))
+                        .map(|(p, _)| *p)
+                        .min_by(|a, b| d2(*a, from).total_cmp(&d2(*b, from)))
+                } else if let Some((at, _)) = self.decoy.filter(|_| v.decoy_fooled && player_mech.is_some()) {
+                    Some(at)
+                } else {
+                    player_mech
+                        .filter(|m| !crate::ai::hidden(m) || d2(m.pos, v.pos) <= crate::ai::detect_range(m).powi(2))
+                        .map(|m| m.pos)
+                };
+                if v.kind.naval() { v.step_sea(target, half, &sea) } else { v.step(target, half) }
             };
-            let act = if v.kind.naval() { v.step_sea(target, half, &sea) } else { v.step(target, half) };
             let auto_launch = act.launch && !(self.carrier_mode && v.team == 0);
             if auto_launch && escorts < carriers * crate::vehicle::CARRIER_MAX_AIRCRAFT as usize {
                 // off the deck: gunships, and a fighter-bomber every third launch
@@ -507,6 +566,8 @@ impl World {
                     Vehicle::new(VehicleKind::Helicopter, v.team, [v.pos[0], v.pos[2]], v.yaw, v.power, v.max_hp / v.kind.stats().hp)
                 };
                 a.escort = true;
+                a.id = self.next_vehicle_id;
+                self.next_vehicle_id += 1;
                 launched.push(a);
                 escorts += 1;
             }
@@ -529,9 +590,27 @@ impl World {
         vs.retain(|v| v.alive);
         vs.extend(launched);
         self.vehicles = vs;
+        if let Some(RtsPilot::Vehicle(vid)) = self.rts_pilot {
+            if !self.vehicles.iter().any(|v| v.id == vid && v.alive) {
+                self.rts_pilot = None;
+            }
+        }
         if self.carrier_mode {
             self.step_carrier_rts();
-            if let Some(c) = self.vehicles.iter().find(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier) {
+            if let Some(RtsPilot::Vehicle(vid)) = self.rts_pilot {
+                if let Some(v) = self.vehicles.iter().find(|v| v.id == vid) {
+                    if let Some(m) = self.mechs.first_mut() {
+                        m.pos = v.pos;
+                        m.integrity = (v.hp / v.max_hp).clamp(0.0, 1.0);
+                    }
+                }
+            } else if let Some(RtsPilot::Mech(idx)) = self.rts_pilot {
+                if let Some(pos) = self.mechs.get(idx).map(|b| b.pos) {
+                    if let Some(m) = self.mechs.first_mut() {
+                        m.pos = pos;
+                    }
+                }
+            } else if let Some(c) = self.vehicles.iter().find(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier) {
                 if let Some(m) = self.mechs.first_mut() {
                     m.pos = [c.pos[0], c.pos[1] + 5.0, c.pos[2]];
                     m.integrity = (c.hp / c.max_hp).clamp(0.0, 1.0);
@@ -540,8 +619,12 @@ impl World {
                 m.dead = true;
                 m.integrity = 0.0;
             }
-            if self.carrier_duel && !self.vehicles.iter().any(|v| v.team == 1 && v.alive && v.kind == VehicleKind::Carrier) {
-                self.match_result = Some(true);
+            if self.carrier_duel {
+                if !self.vehicles.iter().any(|v| v.team == 1 && v.alive && v.kind == VehicleKind::Carrier) {
+                    self.match_result = Some(true);
+                } else if !self.vehicles.iter().any(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier) {
+                    self.match_result = Some(false);
+                }
             }
         }
     }
@@ -583,6 +666,39 @@ impl World {
             if let Some(c) = self.rts_circles.get_mut(ci) {
                 c.pos = spot;
                 c.progress = [0.0, 0.0];
+            }
+        }
+        if self.carrier_duel {
+            // Point defense on both Carriers: intercepts incoming enemy shots within 60m.
+            self.pd_cd = (self.pd_cd - DT).max(0.0);
+            if self.pd_cd <= 0.0 {
+                self.pd_cd = 0.45;
+                let carriers: Vec<(u8, [f32; 3])> = self.vehicles.iter()
+                    .filter(|v| v.alive && v.kind == VehicleKind::Carrier)
+                    .map(|v| (v.team, [v.pos[0], v.pos[1] + 10.0, v.pos[2]]))
+                    .collect();
+                for (team, cpos) in carriers {
+                    if let Some(si) = self.shots.iter().position(|sh| {
+                        self.team_of(sh.owner as usize) != team
+                            && ((sh.pos[0] - cpos[0]).powi(2) + (sh.pos[1] - cpos[1]).powi(2) + (sh.pos[2] - cpos[2]).powi(2)).sqrt() <= 60.0
+                    }) {
+                        let sh = self.shots.swap_remove(si);
+                        self.arcs.push((cpos, sh.pos));
+                        self.impacts.push(sh.pos);
+                    }
+                }
+            }
+            // Rival Carrier spends its resources on escort aircraft.
+            let enemy_air = self.vehicles.iter().filter(|v| v.team == 1 && v.alive && matches!(v.kind, VehicleKind::Helicopter | VehicleKind::Bomber)).count();
+            if enemy_air < 4 && self.rts_resources[1] >= RTS_COST_HELI {
+                if let Some(c) = self.vehicles.iter().find(|v| v.team == 1 && v.alive && v.kind == VehicleKind::Carrier).copied() {
+                    self.rts_resources[1] -= RTS_COST_HELI;
+                    let mut a = Vehicle::new(VehicleKind::Helicopter, 1, [c.pos[0], c.pos[2]], c.yaw, c.power, c.max_hp / c.kind.stats().hp);
+                    a.escort = true;
+                    a.id = self.next_vehicle_id;
+                    self.next_vehicle_id += 1;
+                    self.vehicles.push(a);
+                }
             }
         }
     }
@@ -1178,5 +1294,42 @@ mod tests {
         }
         w.tick(&[]);
         assert_eq!(w.match_result, Some(true));
+    }
+
+    #[test]
+    fn carrier_rts_pilot_unit_controls_vehicle_and_exits() {
+        let mut w = world();
+        w.set_carrier_mode(true);
+        assert!(w.pilot_vehicle_by_index(1), "hop into escort helicopter");
+        assert!(matches!(w.rts_pilot(), Some(RtsPilot::Vehicle(_))));
+        let p0 = w.vehicles()[1].pos;
+        let mut fired_any = false;
+        for seq in 1..=180u32 {
+            w.tick(&[PlayerCommand { player: 0, seq, throttle: 127, buttons: crate::command::BTN_FIRE_1, ..Default::default() }]);
+            if w.fired.iter().any(|f| f.owner == FRIENDLY_VEHICLE) {
+                fired_any = true;
+            }
+        }
+        assert!(w.vehicles()[1].pos[2] < p0[2] - 5.0, "piloted helicopter moved forward");
+        assert!(fired_any, "piloted helicopter fired under player trigger");
+        w.pilot_unit(None);
+        assert_eq!(w.rts_pilot(), None, "exiting returns to strategic view");
+    }
+
+    #[test]
+    fn carrier_duel_point_defense_intercepts_shots_and_resolves_loss() {
+        let mut w = world();
+        w.set_carrier_duel(true);
+        let cpos = w.vehicles().iter().find(|v| v.team == 0 && v.kind == VehicleKind::Carrier).unwrap().pos;
+        w.shots.push(Shot { pos: [cpos[0] + 20.0, cpos[1] + 10.0, cpos[2]], vel: [-10.0, 0.0, 0.0], ttl: 2.0, owner: ENEMY_VEHICLE, kind: 0, dmg: 100.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true, procs: 0 });
+        w.tick(&[]);
+        assert!(w.shots.iter().all(|s| s.owner != ENEMY_VEHICLE), "carrier point defense intercepted incoming shot");
+        for v in w.vehicles.iter_mut() {
+            if v.team == 0 && v.kind == VehicleKind::Carrier {
+                v.alive = false;
+            }
+        }
+        w.tick(&[]);
+        assert_eq!(w.match_result, Some(false), "losing player carrier resolves duel as loss");
     }
 }

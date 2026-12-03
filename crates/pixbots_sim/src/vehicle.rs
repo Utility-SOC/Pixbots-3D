@@ -168,6 +168,8 @@ pub struct Vehicle {
     pub decoy_fooled: bool,
     /// Player-issued RTS waypoint/target `[x, z]` (Carrier RTS mode).
     pub order_pos: Option<[f32; 2]>,
+    /// Stable runtime id assigned by `World` so piloting survives list compaction.
+    pub id: u32,
 }
 
 /// What a vehicle did this step.
@@ -232,7 +234,7 @@ impl Vehicle {
     pub fn new(kind: VehicleKind, team: u8, pos: [f32; 2], yaw: f32, power: f32, ref_hp: f32) -> Vehicle {
         let st = kind.stats();
         let hp = st.hp * ref_hp.max(1.0);
-        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false, order_pos: None }
+        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false, order_pos: None, id: 0 }
     }
 
     /// A fighter-bomber waiting off the table, `delay` seconds before its first pass.
@@ -333,6 +335,67 @@ impl Vehicle {
             VehicleKind::Helicopter => self.step_heli(target, half, &mut act),
             VehicleKind::Bomber => self.step_bomber(target, half, &mut act),
             _ => self.step_ship(target, half, sea, &mut act),
+        }
+        act
+    }
+
+    /// Direct player piloting of this vehicle (Carrier RTS hop-in).
+    pub fn step_manual(&mut self, throttle: i8, strafe: i8, aim_yaw: f32, aim_pitch: f32, fire: bool, alt_fire: bool, half: [f32; 2], sea: &dyn Fn(f32, f32) -> bool) -> Act {
+        let mut act = Act::default();
+        if !self.alive {
+            return act;
+        }
+        self.phase += DT;
+        self.hurt_age += DT;
+        self.cool = (self.cool - DT * self.perf()).max(0.0);
+        let st = self.stats_now();
+        if self.kind == VehicleKind::Bomber && (self.wait > 0.0 || self.pos[0].abs() > half[0] * 2.0) {
+            self.wait = 0.0;
+            self.pos = [0.0, st.altitude, half[1] * 0.5];
+        }
+        let fwd = forward(aim_yaw);
+        let right = [-fwd[1], fwd[0]];
+        let t_in = throttle as f32 / 127.0;
+        let s_in = strafe as f32 / 127.0;
+        let mx = fwd[0] * t_in + right[0] * s_in;
+        let mz = fwd[1] * t_in + right[1] * s_in;
+        let mag = mx.hypot(mz);
+        let (vx, vz) = if mag > 1.0 { (mx / mag, mz / mag) } else { (mx, mz) };
+        let hull = self.kind.hull();
+        let pad = if self.kind.naval() { hull[1] } else { st.radius };
+        let nx = (self.pos[0] + vx * st.speed * DT).clamp(-half[0] + pad, half[0] - pad);
+        let nz = (self.pos[2] + vz * st.speed * DT).clamp(-half[1] + pad, half[1] - pad);
+        if !self.kind.naval() || sea(nx, nz) {
+            self.pos[0] = nx;
+            self.pos[2] = nz;
+        }
+        if mag > 0.1 {
+            let move_yaw = heading(vx, vz);
+            self.yaw = turn_toward(self.yaw, move_yaw, st.turn * DT);
+        } else if matches!(self.kind, VehicleKind::Helicopter | VehicleKind::Bomber) {
+            self.yaw = turn_toward(self.yaw, aim_yaw, st.turn * DT);
+        }
+        self.aim = aim_yaw;
+        if self.kind == VehicleKind::Helicopter {
+            self.pos[1] = st.altitude + (self.phase * 1.3).sin() * 1.5;
+        } else if self.kind == VehicleKind::Bomber {
+            self.pos[1] = st.altitude;
+        } else if self.kind.naval() {
+            self.pos[1] = st.altitude + (self.phase * 0.8).sin() * 0.3;
+        }
+        if (fire || alt_fire) && self.cool <= 0.0 {
+            let (sp, cp) = aim_pitch.sin_cos();
+            let dir = [fwd[0] * cp, sp, fwd[1] * cp];
+            let a = forward(self.aim);
+            if self.kind == VehicleKind::Bomber {
+                act.bomb = Some([self.pos[0], self.pos[1] - 2.0, self.pos[2]]);
+                act.fire = Some(([self.pos[0] + a[0] * 10.0, self.pos[1], self.pos[2] + a[1] * 10.0], dir));
+            } else if self.kind == VehicleKind::Carrier {
+                act.fire = Some(([self.pos[0] + a[0] * 14.0, self.pos[1] + 8.0, self.pos[2] + a[1] * 14.0], dir));
+            } else {
+                act.fire = Some(([self.pos[0] + a[0] * 8.0, self.pos[1] + 2.0, self.pos[2] + a[1] * 8.0], dir));
+            }
+            self.cool = st.interval.max(0.15);
         }
         act
     }
