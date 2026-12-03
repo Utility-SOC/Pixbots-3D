@@ -2859,7 +2859,13 @@ impl World {
             (None, None) => return,
         };
         // the Mythic arena is a larger table (two pushed together, twice as long); every other table is the run's own
-        let want_layout = if want == crate::recipes::Family::Arena { crate::map::MapLayout::grid(ARENA_TABLES.0, ARENA_TABLES.1) } else { self.base_layout.clone() };
+        let want_layout = if want == crate::recipes::Family::Arena {
+            crate::map::MapLayout::grid(ARENA_TABLES.0, ARENA_TABLES.1)
+        } else if self.carrier_mode {
+            crate::map::MapLayout::grid(2, 3)
+        } else {
+            self.base_layout.clone()
+        };
         if want == self.table_family && want_layout == self.layout {
             return;
         }
@@ -3664,6 +3670,23 @@ impl World {
                 };
                 self.climb(i, &mut cmd);
                 self.ledge_guard(i, &mut cmd);
+                if self.carrier_mode && i > 0 && self.rts_pilot != Some(RtsPilot::Mech(i)) {
+                    let mpos = self.mechs[i].pos;
+                    if let Some(c) = self.rts_circles.iter().filter(|c| !c.water).min_by(|a, b| {
+                        let da = (a.pos[0] - mpos[0]).hypot(a.pos[1] - mpos[2]);
+                        let db = (b.pos[0] - mpos[0]).hypot(b.pos[1] - mpos[2]);
+                        da.total_cmp(&db)
+                    }) {
+                        let (dx, dz) = (c.pos[0] - mpos[0], c.pos[1] - mpos[2]);
+                        let dist = dx.hypot(dz);
+                        if dist > world_vehicles::RTS_CIRCLE_RADIUS * 0.4 {
+                            let want = dx.atan2(-dz);
+                            let diff = (want - self.mechs[i].leg_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+                            cmd.leg_turn = (diff.clamp(-1.0, 1.0) * 127.0) as i8;
+                            cmd.throttle = if diff.abs() < 0.8 { 127 } else { 40 };
+                        }
+                    }
+                }
                 ai_cmds.push(cmd);
             }
         }
