@@ -5348,6 +5348,49 @@ impl ApplicationHandler for App {
                             }
                             return;
                         }
+                        if code == winit::keyboard::KeyCode::Tab && down && !event.repeat {
+                            if let Some(cur) = self.world.rts_pilot() {
+                                let mut units: Vec<(pixbots_sim::RtsPilot, &'static str)> = self.world.vehicles().iter()
+                                    .filter(|v| v.team == 0 && v.alive)
+                                    .map(|v| {
+                                        let name = match v.kind {
+                                            pixbots_sim::vehicle::VehicleKind::Helicopter => "HELICOPTER",
+                                            pixbots_sim::vehicle::VehicleKind::Bomber => "FIGHTER-BOMBER",
+                                            pixbots_sim::vehicle::VehicleKind::Frigate => "CAPTURE FRIGATE",
+                                            pixbots_sim::vehicle::VehicleKind::Tank => "TANK",
+                                            pixbots_sim::vehicle::VehicleKind::Carrier => "CARRIER",
+                                            pixbots_sim::vehicle::VehicleKind::Destroyer => "DESTROYER",
+                                            pixbots_sim::vehicle::VehicleKind::Cruiser => "CRUISER",
+                                            pixbots_sim::vehicle::VehicleKind::Battleship => "BATTLESHIP",
+                                        };
+                                        (pixbots_sim::RtsPilot::Vehicle(v.id), name)
+                                    })
+                                    .collect();
+                                for (i, m) in self.world.mechs().iter().enumerate().skip(1) {
+                                    if m.team == 0 && !m.dead {
+                                        units.push((pixbots_sim::RtsPilot::Mech(i), "SQUAD BOT"));
+                                    }
+                                }
+                                if !units.is_empty() {
+                                    let pos = units.iter().position(|(u, _)| *u == cur).map_or(0, |p| (p + 1) % units.len());
+                                    let (next, label) = units[pos];
+                                    self.world.pilot_unit(Some(next));
+                                    self.toasts.push((format!("PILOTING {label} (TAB NEXT, V EXIT)"), 2, 0.0));
+                                }
+                            } else {
+                                let friendly: Vec<usize> = self.world.vehicles().iter().enumerate()
+                                    .filter(|(_, v)| v.team == 0 && v.alive)
+                                    .map(|(i, _)| i)
+                                    .collect();
+                                if !friendly.is_empty() {
+                                    let cur = self.rts_selected.first().copied();
+                                    let next = cur.and_then(|c| friendly.iter().position(|&i| i == c).map(|p| friendly[(p + 1) % friendly.len()])).unwrap_or(friendly[0]);
+                                    self.rts_selected = vec![next];
+                                    self.toasts.push(("CARRIER: SELECTED NEXT UNIT (V TO PILOT)".to_string(), 2, 0.0));
+                                }
+                            }
+                            return;
+                        }
                         if self.world.rts_pilot().is_none() {
                             match code {
                                 winit::keyboard::KeyCode::KeyW | winit::keyboard::KeyCode::ArrowUp => { self.rts_pan_keys[0] = down; return; }
