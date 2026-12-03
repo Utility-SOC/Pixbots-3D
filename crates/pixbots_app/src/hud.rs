@@ -412,6 +412,69 @@ pub fn logical_size(w: f32, h: f32) -> (f32, f32, f32) {
     (w / s, h / s, s)
 }
 
+/// One slot card in the 5-slot Carrier Setup Garage.
+#[derive(Clone, Debug)]
+pub struct CarrierSetupSlot {
+    pub title: String,
+    pub unit_name: String,
+    pub unit_tag: String,
+    pub stats_line: String,
+    pub color: [f32; 3],
+    pub selected: bool,
+    pub hovered: bool,
+    pub configurable: bool,
+    pub dropdown_open: bool,
+    pub options: Vec<String>,
+}
+
+/// The 5-slot Carrier Setup Garage overlay.
+#[derive(Clone, Debug)]
+pub struct CarrierSetupView {
+    pub slots: Vec<CarrierSetupSlot>,
+    pub hint: String,
+}
+
+/// Screen rectangles for one Carrier Setup slot card (shared between drawing and hit testing).
+#[derive(Clone, Copy, Debug)]
+pub struct CarrierSlotRects {
+    pub card: [f32; 4],
+    pub hex_center: [f32; 2],
+    pub hex_r: f32,
+    pub dropdown: [f32; 4],
+    pub config: [f32; 4],
+}
+
+pub fn carrier_setup_rects(w: f32, h: f32, n: usize) -> (Vec<CarrierSlotRects>, [f32; 4]) {
+    let n = n.max(1);
+    let margin = 28.0;
+    let gap = 14.0;
+    let total_w = (w - margin * 2.0).max(400.0);
+    let cw = ((total_w - gap * (n as f32 - 1.0)) / n as f32).min(240.0);
+    let row_w = cw * n as f32 + gap * (n as f32 - 1.0);
+    let x0 = (w - row_w) * 0.5;
+    let cy_card = (h * 0.16).max(90.0);
+    let card_h = (h * 0.62).clamp(280.0, 400.0);
+    let hex_r = (cw * 0.34).clamp(38.0, 62.0);
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let x = x0 + i as f32 * (cw + gap);
+        let hex_center = [x + cw * 0.5, cy_card + 44.0 + hex_r];
+        let drop_y = hex_center[1] + hex_r + 38.0;
+        let dropdown = [x + 12.0, drop_y, cw - 24.0, 32.0];
+        let config = [x + 12.0, drop_y + 42.0, cw - 24.0, 30.0];
+        out.push(CarrierSlotRects {
+            card: [x, cy_card, cw, card_h],
+            hex_center,
+            hex_r,
+            dropdown,
+            config,
+        });
+    }
+    let lw = 260.0f32.min(w - 40.0);
+    let launch = [(w - lw) * 0.5, (cy_card + card_h + 24.0).min(h - 62.0), lw, 40.0];
+    (out, launch)
+}
+
 pub struct HudFrame {
     pub loot: LootHud,
     /// The fire groups in use (only when there are two or more): a line each, lit while that group's button is held.
@@ -482,6 +545,8 @@ pub struct HudFrame {
     pub fuel: Option<f32>,
     /// Big message and a smaller prompt line (garage, wave cleared, game over...).
     pub banner: Option<(String, String)>,
+    /// 5-slot Carrier Setup Garage overlay.
+    pub carrier_setup: Option<CarrierSetupView>,
 }
 
 impl Hud {
@@ -2028,6 +2093,99 @@ impl Hud {
             let mut hint = Batch::new(w, h);
             hint.text(w * 0.5 - Batch::text_width(&m.hint, 10.0) * 0.5, y, 10.0, &m.hint, 1.0);
             self.flush(gl, &hint, [0.6, 0.66, 0.8, 0.95]);
+        }
+        if let Some(cs) = &f.carrier_setup {
+            let mut back = Batch::new(w, h);
+            back.rect(0.0, 0.0, w, h);
+            self.flush(gl, &back, [0.02, 0.03, 0.07, 0.90]);
+            let mut head = Batch::new(w, h);
+            let title = "CARRIER LOADOUT GARAGE";
+            head.text((w - Batch::text_width(title, 20.0)) * 0.5, 28.0, 20.0, title, 1.6);
+            head.text((w - Batch::text_width(&cs.hint, 11.0)) * 0.5, 58.0, 11.0, &cs.hint, 1.0);
+            self.flush(gl, &head, with(acc, 0.98));
+
+            let (rects, launch_rect) = carrier_setup_rects(w, h, cs.slots.len());
+            let fit_text = |text: &str, max_w: f32, want: f32| -> f32 {
+                let tw = Batch::text_width(text, want);
+                if tw > max_w && tw > 1.0 { (want * max_w / tw).max(7.0) } else { want }
+            };
+            let draw_btn = |rect: [f32; 4], label: &str, active: bool, col: [f32; 3]| {
+                let [bx, by, bw, bh] = rect;
+                let mut bg = Batch::new(w, h);
+                bg.rect(bx, by, bw, bh);
+                self.flush(gl, &bg, if active { [col[0] * 0.30, col[1] * 0.30, col[2] * 0.30, 0.95] } else { [0.10, 0.13, 0.22, 0.94] });
+                let mut ed = Batch::new(w, h);
+                ed.line(bx, by, bx + bw, by, 1.5);
+                ed.line(bx, by + bh, bx + bw, by + bh, 1.5);
+                ed.line(bx, by, bx, by + bh, 1.5);
+                ed.line(bx + bw, by, bx + bw, by + bh, 1.5);
+                self.flush(gl, &ed, [col[0], col[1], col[2], 0.85]);
+                let sz = fit_text(label, (bw - 12.0).max(12.0), 11.0);
+                let mut tb = Batch::new(w, h);
+                tb.text(bx + ((bw - Batch::text_width(label, sz)) * 0.5).max(4.0), by + (bh - sz) * 0.5, sz, label, 1.0);
+                self.flush(gl, &tb, [0.94, 0.96, 1.0, 0.98]);
+            };
+
+            for (slot, r) in cs.slots.iter().zip(&rects) {
+                let [cx, cy, cw, ch] = r.card;
+                let mut card = Batch::new(w, h);
+                card.rect(cx, cy, cw, ch);
+                let lit = slot.selected || slot.hovered;
+                self.flush(gl, &card, if lit { [0.08, 0.11, 0.20, 0.95] } else { [0.05, 0.07, 0.13, 0.90] });
+                let mut rim = Batch::new(w, h);
+                rim.line(cx, cy, cx + cw, cy, if lit { 2.0 } else { 1.0 });
+                rim.line(cx, cy + ch, cx + cw, cy + ch, if lit { 2.0 } else { 1.0 });
+                rim.line(cx, cy, cx, cy + ch, if lit { 2.0 } else { 1.0 });
+                rim.line(cx + cw, cy, cx + cw, cy + ch, if lit { 2.0 } else { 1.0 });
+                self.flush(gl, &rim, if lit { [slot.color[0], slot.color[1], slot.color[2], 0.95] } else { [0.25, 0.30, 0.45, 0.7] });
+
+                // Slot header
+                let mut sh = Batch::new(w, h);
+                let tsz = fit_text(&slot.title, cw - 16.0, 12.0);
+                sh.text(cx + (cw - Batch::text_width(&slot.title, tsz)) * 0.5, cy + 14.0, tsz, &slot.title, 1.1);
+                self.flush(gl, &sh, [0.75, 0.84, 0.98, 0.95]);
+
+                // Largish hexagonal unit picture
+                let [hx, hy] = r.hex_center;
+                let mut hbg = Batch::new(w, h);
+                hbg.hex(hx, hy, r.hex_r);
+                self.flush(gl, &hbg, [slot.color[0] * 0.22, slot.color[1] * 0.22, slot.color[2] * 0.22, 0.95]);
+                let mut hin = Batch::new(w, h);
+                hin.hex(hx, hy, r.hex_r * 0.84);
+                self.flush(gl, &hin, [0.04, 0.06, 0.11, 0.92]);
+                let mut htag = Batch::new(w, h);
+                let tag_sz = fit_text(&slot.unit_tag, r.hex_r * 1.4, 16.0);
+                htag.text(hx - Batch::text_width(&slot.unit_tag, tag_sz) * 0.5, hy - tag_sz * 0.5, tag_sz, &slot.unit_tag, 1.4);
+                self.flush(gl, &htag, [slot.color[0], slot.color[1], slot.color[2], 0.98]);
+
+                // Stats line under hex
+                let mut st = Batch::new(w, h);
+                let ssz = fit_text(&slot.stats_line, cw - 16.0, 10.0);
+                st.text(cx + (cw - Batch::text_width(&slot.stats_line, ssz)) * 0.5, hy + r.hex_r + 14.0, ssz, &slot.stats_line, 1.0);
+                self.flush(gl, &st, [0.70, 0.82, 0.95, 0.90]);
+
+                // Dropdown button + [B] Config Grid button
+                draw_btn(r.dropdown, &format!("v {}", slot.unit_name), slot.dropdown_open, slot.color);
+                if slot.configurable {
+                    draw_btn(r.config, "[B] CONFIG GRID", slot.selected, acc);
+                }
+            }
+
+            // Launch button
+            draw_btn(launch_rect, "LAUNCH CARRIER [ENTER]", true, acc);
+
+            // Open dropdown menu drawn on top of everything
+            for (slot, r) in cs.slots.iter().zip(&rects) {
+                if !slot.dropdown_open {
+                    continue;
+                }
+                let [dx, dy, dw, dh] = r.dropdown;
+                let item_h = 26.0;
+                for (oi, opt) in slot.options.iter().enumerate() {
+                    let oy = dy + dh + 2.0 + oi as f32 * item_h;
+                    draw_btn([dx, oy, dw, item_h], opt, opt == &slot.unit_name, slot.color);
+                }
+            }
         }
         unsafe {
             gl.disable(glow::BLEND);

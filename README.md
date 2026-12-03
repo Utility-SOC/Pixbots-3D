@@ -170,9 +170,11 @@ Every packet is a mix of elements; the biggest share decides what a shot does.
   the elements, Maya the battlefield, Grog the Lance, Silas loot and the draft. Each lesson checks its goal; a finished chapter pays
   paint money. In a run, the first time something new shows up (a vehicle, a status effect, a Lance in your haul), a toast says
   Training has a lesson on it, once, and nothing pauses. Lessons are data in `config/training/lessons.json`.
-- **The draft.** After each wave cleared, three tiles are offered on the table: 1, 2 or 3 keeps one (it goes in the haul). They get rarer
-  with the waves (Uncommon from 20, Rare from 50, Legendary from 100, Mythic from 150). Unpicked, the offer waits for the next breather.
-  `--no-draft` turns it off.
+- **The draft.** After each wave cleared, three tiles are offered on the table: 1, 2 or 3 keeps one (it goes in the haul; auto-wave countdown pauses until you pick). They get rarer with the waves (Uncommon from 20, Rare from 50, Legendary from 100, Mythic from 150). Unpicked, the offer waits for the next breather. `--no-draft` turns it off.
+- **Carrier RTS & Carrier Duel (`CARRIER RTS` / `CARRIER DUEL` on the main menu, or `--carrier-mode` / `--carrier-duel`).** Command an aircraft carrier on a 6-table coastal map in top-down strategic view, capture regenerating land/water resource circles, and defend against rival carriers (both equipped with automated point defense, escort helicopters, fighter-bombers, frigates, and capture squads).
+  - **5-slot Carrier Setup Garage:** Pick your **Bot Squad** role (Scout, Ranger, Pyro, etc.), **3 vehicle slots** (any mix of Gunship, Fighter-Bomber, or Tank), and **1 aquatic unit slot** (Frigate, Destroyer, Cruiser, or Battleship). Press **B** on any vehicle slot to customize its hex grid (Nuclear and Vortex are disallowed on vehicles).
+  - **Direct Unit Piloting:** Press **V** to hop into your selected vehicle or squad bot (`WASD` move, mouse aim, Left Click fire), **Tab** to cycle between friendly units, and **V** again to return to strategic view.
+  - **Story Carrier Exhibition:** In story runs, a non-lethal Carrier Duel exhibition triggers after wave 15.
 - **Power-ups** drop from kills: G uses the selected one, 5 picks the next.
 - **Lives.** You have three; losing your core costs one and the bot reboots. Lost arms and legs stay lost until then (no repairs
   mid-match); with every gun shot off, the fire key shoves the enemy in front of you instead.
@@ -220,6 +222,7 @@ All rebindable in Settings (Esc).
 | U | "I know this" stamp |
 | F4 | Debug loot panel: arrows pick a tile and rarity, Insert grants it; Page Up/Down and Home/End pick a maker and slot, Backspace grants a part |
 | Esc | Pause menu |
+| V / Tab (Carrier RTS) | Hop into/out of selected unit (`V`), or cycle friendly units (`Tab`); `1`-`5` launch configured vehicle slots, squad, and ship |
 
 **Gamepad:** left stick throttle and strafe, right stick aims, right trigger fires, left trigger is the alpha strike, bumpers switch fire
 groups, A jumpjets, B brakes, X heals, Y cloaks, clicking the left stick drops smoke and the right uses a power-up, the d-pad turns the legs
