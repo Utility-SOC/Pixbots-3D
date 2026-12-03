@@ -1393,7 +1393,8 @@ impl App {
         }
         let game_enabled = !templates.is_empty();
         let world = {
-            let layout = if map_l { pixbots_sim::MapLayout::l_shape() } else { pixbots_sim::MapLayout::grid(start_tables.0, start_tables.1)};
+            let tables = if (args.carrier_mode || args.carrier_duel) && start_tables == (1, 1) { (2, 3) } else { start_tables };
+            let layout = if map_l { pixbots_sim::MapLayout::l_shape() } else { pixbots_sim::MapLayout::grid(tables.0, tables.1) };
             let mut w = World::with_layout(run_seed, 1, layout.clone());
             w.enable_game_systems(pixbots_sim::GameSystems { zones: !no_zones, continuous: args_continuous }); // the same systems the benches run with
             w.set_difficulty(start_diff, start_hp_cap);
@@ -1481,8 +1482,14 @@ impl App {
             }
             if args.carrier_duel {
                 w.set_carrier_duel(true);
+                if start_terrain == pixbots_sim::recipes::Family::Mat {
+                    w.set_table_override(Some(pixbots_sim::recipes::Family::Coast));
+                }
             } else if args.carrier_mode {
                 w.set_carrier_mode(true);
+                if start_terrain == pixbots_sim::recipes::Family::Mat {
+                    w.set_table_override(Some(pixbots_sim::recipes::Family::Coast));
+                }
             }
             if args.cover {
                 w.set_cover_enabled(true);
@@ -1587,7 +1594,7 @@ impl App {
             cam_pitch: start_free.map(|f| f[1]).unwrap_or(0.35),
             cam_dist: start_free.map(|f| f[2]).unwrap_or(85.0),
             rts_pan: [0.0, 40.0],
-            rts_zoom: 480.0,
+            rts_zoom: if carrier_mode { 800.0 } else { 480.0 },
             rts_selected: Vec::new(),
             rts_pan_keys: [false; 4],
             carrier_exhibition_active: false,
@@ -5722,7 +5729,7 @@ impl ApplicationHandler for App {
                     return;
                 }
                 if self.args.carrier_mode && self.world.rts_pilot().is_none() {
-                    self.rts_zoom = (self.rts_zoom * (1.0 - lines * 0.1)).clamp(160.0, 900.0);
+                    self.rts_zoom = (self.rts_zoom * (1.0 - lines * 0.1)).clamp(160.0, 1800.0);
                     return;
                 }
                 self.cam_dist = (self.cam_dist * (1.0 - lines * 0.08)).clamp(25.0, 400.0);
