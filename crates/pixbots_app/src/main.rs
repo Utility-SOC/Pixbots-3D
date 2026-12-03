@@ -4997,10 +4997,6 @@ impl App {
         }
         if self.args.carrier_mode {
             if self.world.rts_pilot().is_none() {
-                if self.want_capture || self.captured {
-                    self.want_capture = false;
-                    self.set_capture(false);
-                }
                 let spd = self.rts_zoom * 0.75 * dt.as_secs_f32();
                 if self.rts_pan_keys[0] { self.rts_pan[1] -= spd; }
                 if self.rts_pan_keys[1] { self.rts_pan[1] += spd; }
