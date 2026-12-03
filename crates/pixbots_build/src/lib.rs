@@ -40,6 +40,7 @@ pub mod roll;
 pub mod shots;
 pub mod stock;
 pub mod tables;
+pub mod vehicle_bay;
 pub mod save;
 pub mod share;
 pub mod shield;

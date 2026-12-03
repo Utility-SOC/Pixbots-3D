@@ -170,6 +170,8 @@ pub struct Vehicle {
     pub order_pos: Option<[f32; 2]>,
     /// Stable runtime id assigned by `World` so piloting survives list compaction.
     pub id: u32,
+    /// Optional hex-grid weapon loadout configured in the Carrier setup garage (no Nuclear/Vortex).
+    pub loadout: Option<crate::drone::DroneShot>,
 }
 
 /// What a vehicle did this step.
@@ -234,7 +236,7 @@ impl Vehicle {
     pub fn new(kind: VehicleKind, team: u8, pos: [f32; 2], yaw: f32, power: f32, ref_hp: f32) -> Vehicle {
         let st = kind.stats();
         let hp = st.hp * ref_hp.max(1.0);
-        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false, order_pos: None, id: 0 }
+        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false, order_pos: None, id: 0, loadout: None }
     }
 
     /// A fighter-bomber waiting off the table, `delay` seconds before its first pass.

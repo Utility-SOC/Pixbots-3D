@@ -509,7 +509,11 @@ pub fn arena(layout: &MapLayout, seed: u64) -> Vec<Piece> {
             let lz = (r.next_f32() - 0.5) * 2.0 * (hz - 40.0);
             let c = at(lx, lz);
             let half = if r.next_f32() < 0.5 { [26.0, 8.0, 4.0] } else { [4.0, 8.0, 26.0] };
-            let p = Piece::cover(ARENA_SHIELD, c, half);
+            let p = if placed % 2 == 0 {
+                Piece::blocker(ARENA_SHIELD, c, half)
+            } else {
+                Piece::cover(ARENA_SHIELD, c, [half[0], 2.5, half[2]])
+            };
             if fits(&pieces, layout, &p, 40.0) {
                 pieces.push(p);
                 placed += 1;
