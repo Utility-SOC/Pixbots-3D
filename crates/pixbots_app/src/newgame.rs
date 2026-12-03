@@ -125,6 +125,8 @@ pub enum Outcome {
     Daily,
     /// Carrier strategic RTS mode (`--carrier-mode`).
     CarrierMode,
+    /// Carrier vs Carrier RTS duel (`--carrier-duel`).
+    CarrierDuel,
     /// Open the list of saved runs.
     Load,
     /// The settings page (the pause menu's, opened from the title).
@@ -202,6 +204,7 @@ impl NewGame {
         r.push("NEW GAME");
         r.push("DAILY RUN");
         r.push("CARRIER RTS");
+        r.push("CARRIER DUEL");
         r.push("TRAINING");
         r.push("LAN GAME");
         r.push("SETTINGS");
@@ -391,6 +394,7 @@ impl NewGame {
                     "LOAD" => return Outcome::Load,
                     "DAILY RUN" => return Outcome::Daily,
                     "CARRIER RTS" => return Outcome::CarrierMode,
+                    "CARRIER DUEL" => return Outcome::CarrierDuel,
                     "SETTINGS" => return Outcome::Settings,
                     "TRAINING" => {
                         self.stage = Stage::Training;

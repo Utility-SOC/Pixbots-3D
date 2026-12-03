@@ -914,6 +914,8 @@ struct App {
     rts_zoom: f32,
     rts_selected: Vec<usize>,
     rts_pan_keys: [bool; 4],
+    carrier_exhibition_active: bool,
+    carrier_exhibition_done: bool,
     build: Option<pixbots_build::Build>,
     garage: bool,
     orbit: f32,
@@ -1588,6 +1590,8 @@ impl App {
             rts_zoom: 480.0,
             rts_selected: Vec::new(),
             rts_pan_keys: [false; 4],
+            carrier_exhibition_active: false,
+            carrier_exhibition_done: false,
             build,
             garage: start_garage,
             orbit: start_orbit,
@@ -1687,7 +1691,7 @@ impl App {
             frank_nuke_seen: false,
             cloak_tip_seen: false,
             toasts: if carrier_mode {
-                vec![("CARRIER RTS: L-CLICK SELECT, R-CLICK ORDER, 1 HELI, 2 BOMBER, F AIR, C CARRIER, ENTER WAVE".to_string(), 3, 0.0)]
+                vec![("CARRIER RTS: L-CLICK SELECT, R-CLICK ORDER, 1 HELI, 2 BOMBER, 3 FRIGATE, 4 SQUAD, V PILOT, ENTER WAVE".to_string(), 3, 0.0)]
             } else {
                 Vec::new()
             },
@@ -1996,7 +2000,46 @@ impl App {
             self.world.debug_kill_enemies(); // the test: the wave is cleared at once
         }
         let Some((wave, phase, in_match, won)) = self.last_snap.as_ref().map(|s| (s.game.wave, s.game.phase, s.game.in_match, s.game.match_won)) else { return };
+        if self.carrier_exhibition_active {
+            if !in_match {
+                if let Some(won) = won {
+                    self.carrier_exhibition_active = false;
+                    self.args.carrier_mode = false;
+                    self.args.carrier_duel = false;
+                    self.world.pilot_unit(None);
+                    self.world.set_carrier_duel(false);
+                    self.world.set_carrier_mode(false);
+                    self.world.set_table_override(None);
+                    self.want_capture = true;
+                    self.set_capture(true);
+                    self.world.set_wave_hold(false);
+                    if won {
+                        self.world.haul_mut().scrap += 500;
+                        self.toasts.push(("CARRIER EXHIBITION WON! +500 SCRAP (SPECIAL PRIZE TBD)".to_string(), 4, 0.0));
+                    } else {
+                        self.toasts.push(("CARRIER EXHIBITION OVER — NO PENALTY, BACK TO THE CAMPAIGN!".to_string(), 2, 0.0));
+                    }
+                }
+            }
+            return;
+        }
         if self.tournament.is_none() {
+            // Story Carrier Exhibition Tournament after wave 15: player and rival each command a Carrier with point defense; losing has no penalty.
+            if self.story.is_some() && self.wave_curve && wave == 15 && phase == pixbots_sim::Phase::Cleared && !self.carrier_exhibition_done && !self.args.carrier_mode && self.cutscene.is_none() {
+                self.carrier_exhibition_done = true;
+                self.carrier_exhibition_active = true;
+                self.args.carrier_mode = true;
+                self.args.carrier_duel = true;
+                self.want_capture = false;
+                self.set_capture(false);
+                self.world.set_wave_hold(true);
+                self.world.set_table_override(Some(pixbots_sim::recipes::Family::Coast));
+                self.world.set_carrier_duel(true);
+                self.close_garage();
+                self.world.start_match();
+                self.toasts.push(("STORY CARRIER EXHIBITION: SINK THE RIVAL CARRIER! (LOSSES DO NOT END YOUR RUN)".to_string(), 4, 0.0));
+                return;
+            }
             // only in a real run (not a screenshot, a timed run or a bench), after a wave cleared, once for each 25th wave
             if self.wave_curve && wave > 0 && wave % 25 == 0 && phase == pixbots_sim::Phase::Cleared && self.tournament_wave_done != wave && self.cutscene.is_none() {
                 // the league's displacement budget (the user, 2026-11-29): a bot over it waits in the garage until a part is swapped down; a
@@ -3295,6 +3338,7 @@ impl App {
             // today's seeded table: start the game again with --daily (the world is built from the seed at launch)
             newgame::Outcome::Daily => self.relaunch("--daily", el),
             newgame::Outcome::CarrierMode => self.relaunch("--carrier-mode", el),
+            newgame::Outcome::CarrierDuel => self.relaunch("--carrier-duel", el),
             newgame::Outcome::LanLook => {
                 let found = pixbots_net::discover::discover(std::time::Duration::from_millis(700));
                 if let Some(n) = self.newgame.as_mut() {
@@ -4751,11 +4795,17 @@ impl App {
             self.mouse_dy = 0.0;
         }
         if self.args.carrier_mode {
-            let spd = self.rts_zoom * 0.75 * dt.as_secs_f32();
-            if self.rts_pan_keys[0] { self.rts_pan[1] -= spd; }
-            if self.rts_pan_keys[1] { self.rts_pan[1] += spd; }
-            if self.rts_pan_keys[2] { self.rts_pan[0] -= spd; }
-            if self.rts_pan_keys[3] { self.rts_pan[0] += spd; }
+            if self.world.rts_pilot().is_none() {
+                if self.want_capture {
+                    self.want_capture = false;
+                    self.set_capture(false);
+                }
+                let spd = self.rts_zoom * 0.75 * dt.as_secs_f32();
+                if self.rts_pan_keys[0] { self.rts_pan[1] -= spd; }
+                if self.rts_pan_keys[1] { self.rts_pan[1] += spd; }
+                if self.rts_pan_keys[2] { self.rts_pan[0] -= spd; }
+                if self.rts_pan_keys[3] { self.rts_pan[0] += spd; }
+            }
         }
         if self.subtitle.as_ref().is_some_and(|(_, a)| *a > 2.0) {
             self.subtitle = None;
@@ -4921,8 +4971,20 @@ impl App {
                         let mid = [(c.pos[0] + c.toy_p[0]) * 0.5, 0.0, (c.pos[1] + c.toy_p[2]) * 0.5];
                         View::Free { yaw: 0.6 + sn.tick as f32 * 0.011, pitch: 0.38, dist: 115.0, focus: Some(mid) }
                     } else if self.args.carrier_mode || self.lan.as_ref().is_some_and(|l| l.playing() && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Carrier)) {
-                        g.scene.set_rts_selected(&self.rts_selected);
-                        View::Strategic { pan: self.rts_pan, zoom: self.rts_zoom }
+                        match self.world.rts_pilot() {
+                            Some(pixbots_sim::RtsPilot::Vehicle(vid)) => {
+                                let focus = sn.vehicles.iter().find(|v| v.id == vid).map(|v| v.pos).unwrap_or(sn.mechs[0].pos);
+                                View::Free { yaw: sn.mechs[0].aim_yaw, pitch: (-sn.mechs[0].aim_pitch + 0.25).clamp(-0.2, 1.35), dist: 50.0, focus: Some(focus) }
+                            }
+                            Some(pixbots_sim::RtsPilot::Mech(idx)) => {
+                                let focus = sn.mechs.get(idx).map(|b| b.pos).unwrap_or(sn.mechs[0].pos);
+                                View::Free { yaw: sn.mechs[0].aim_yaw, pitch: (-sn.mechs[0].aim_pitch + 0.25).clamp(-0.2, 1.35), dist: 45.0, focus: Some(focus) }
+                            }
+                            None => {
+                                g.scene.set_rts_selected(&self.rts_selected);
+                                View::Strategic { pan: self.rts_pan, zoom: self.rts_zoom }
+                            }
+                        }
                     } else if self.freecam {
                         View::Free { yaw: self.cam_yaw, pitch: self.cam_pitch, dist: self.cam_dist, focus: if self.args.look_enemy { sn.mechs.get(1).map(|m| m.pos) } else { None } }
                     } else {
@@ -5246,64 +5308,99 @@ impl ApplicationHandler for App {
                     }
                     if self.args.carrier_mode {
                         let down = event.state == ElementState::Pressed;
-                        match code {
-                            winit::keyboard::KeyCode::KeyW | winit::keyboard::KeyCode::ArrowUp => { self.rts_pan_keys[0] = down; return; }
-                            winit::keyboard::KeyCode::KeyS | winit::keyboard::KeyCode::ArrowDown => { self.rts_pan_keys[1] = down; return; }
-                            winit::keyboard::KeyCode::KeyA | winit::keyboard::KeyCode::ArrowLeft => { self.rts_pan_keys[2] = down; return; }
-                            winit::keyboard::KeyCode::KeyD | winit::keyboard::KeyCode::ArrowRight => { self.rts_pan_keys[3] = down; return; }
-                            winit::keyboard::KeyCode::Digit1 if down && !event.repeat => {
-                                match self.world.launch_carrier_aircraft(pixbots_sim::vehicle::VehicleKind::Helicopter) {
-                                    Ok(idx) => {
-                                        self.rts_selected = vec![idx];
-                                        self.toasts.push(("CARRIER: LAUNCHED ATTACK HELICOPTER".to_string(), 2, 0.0));
+                        if code == winit::keyboard::KeyCode::KeyV && down && !event.repeat {
+                            if self.world.rts_pilot().is_some() {
+                                self.world.pilot_unit(None);
+                                self.want_capture = false;
+                                self.set_capture(false);
+                                self.rts_pan_keys = [false; 4];
+                                self.toasts.push(("CARRIER: RETURNED TO STRATEGIC VIEW".to_string(), 2, 0.0));
+                            } else {
+                                let pick = self.rts_selected.first().copied().or_else(|| {
+                                    self.world.vehicles().iter().position(|v| v.team == 0 && v.alive && v.kind != pixbots_sim::vehicle::VehicleKind::Carrier)
+                                }).or_else(|| {
+                                    self.world.vehicles().iter().position(|v| v.team == 0 && v.alive)
+                                });
+                                if let Some(idx) = pick {
+                                    if self.world.pilot_vehicle_by_index(idx) {
+                                        self.rts_pan_keys = [false; 4];
+                                        self.want_capture = true;
+                                        self.set_capture(true);
+                                        self.toasts.push(("PILOTING UNIT — WASD MOVE, MOUSE AIM, L-CLICK FIRE, V EXIT".to_string(), 3, 0.0));
                                     }
-                                    Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
-                                }
-                                return;
-                            }
-                            winit::keyboard::KeyCode::Digit2 if down && !event.repeat => {
-                                match self.world.launch_carrier_aircraft(pixbots_sim::vehicle::VehicleKind::Bomber) {
-                                    Ok(idx) => {
-                                        self.rts_selected = vec![idx];
-                                        self.toasts.push(("CARRIER: LAUNCHED FIGHTER-BOMBER".to_string(), 2, 0.0));
+                                } else if let Some(mi) = self.world.mechs().iter().enumerate().skip(1).find(|(_, m)| m.team == 0 && !m.dead).map(|(i, _)| i) {
+                                    if self.world.pilot_mech(mi) {
+                                        self.rts_pan_keys = [false; 4];
+                                        self.want_capture = true;
+                                        self.set_capture(true);
+                                        self.toasts.push(("PILOTING SQUAD BOT — WASD MOVE, MOUSE AIM, L-CLICK FIRE, V EXIT".to_string(), 3, 0.0));
                                     }
-                                    Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
+                                } else {
+                                    self.toasts.push(("CARRIER: NO UNIT TO PILOT".to_string(), 2, 0.0));
                                 }
-                                return;
                             }
-                            winit::keyboard::KeyCode::Digit3 if down && !event.repeat => {
-                                match self.world.launch_carrier_aircraft(pixbots_sim::vehicle::VehicleKind::Frigate) {
-                                    Ok(idx) => {
-                                        self.rts_selected = vec![idx];
-                                        self.toasts.push(("CARRIER: LAUNCHED CAPTURE FRIGATE".to_string(), 2, 0.0));
+                            return;
+                        }
+                        if self.world.rts_pilot().is_none() {
+                            match code {
+                                winit::keyboard::KeyCode::KeyW | winit::keyboard::KeyCode::ArrowUp => { self.rts_pan_keys[0] = down; return; }
+                                winit::keyboard::KeyCode::KeyS | winit::keyboard::KeyCode::ArrowDown => { self.rts_pan_keys[1] = down; return; }
+                                winit::keyboard::KeyCode::KeyA | winit::keyboard::KeyCode::ArrowLeft => { self.rts_pan_keys[2] = down; return; }
+                                winit::keyboard::KeyCode::KeyD | winit::keyboard::KeyCode::ArrowRight => { self.rts_pan_keys[3] = down; return; }
+                                winit::keyboard::KeyCode::Digit1 if down && !event.repeat => {
+                                    match self.world.launch_carrier_aircraft(pixbots_sim::vehicle::VehicleKind::Helicopter) {
+                                        Ok(idx) => {
+                                            self.rts_selected = vec![idx];
+                                            self.toasts.push(("CARRIER: LAUNCHED ATTACK HELICOPTER".to_string(), 2, 0.0));
+                                        }
+                                        Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
                                     }
-                                    Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
+                                    return;
                                 }
-                                return;
-                            }
-                            winit::keyboard::KeyCode::Digit4 if down && !event.repeat => {
-                                match self.world.launch_capture_squad() {
-                                    Ok(_) => self.toasts.push(("CARRIER: DEPLOYED LAND CAPTURE SQUAD".to_string(), 2, 0.0)),
-                                    Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
+                                winit::keyboard::KeyCode::Digit2 if down && !event.repeat => {
+                                    match self.world.launch_carrier_aircraft(pixbots_sim::vehicle::VehicleKind::Bomber) {
+                                        Ok(idx) => {
+                                            self.rts_selected = vec![idx];
+                                            self.toasts.push(("CARRIER: LAUNCHED FIGHTER-BOMBER".to_string(), 2, 0.0));
+                                        }
+                                        Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
+                                    }
+                                    return;
                                 }
-                                return;
+                                winit::keyboard::KeyCode::Digit3 if down && !event.repeat => {
+                                    match self.world.launch_carrier_aircraft(pixbots_sim::vehicle::VehicleKind::Frigate) {
+                                        Ok(idx) => {
+                                            self.rts_selected = vec![idx];
+                                            self.toasts.push(("CARRIER: LAUNCHED CAPTURE FRIGATE".to_string(), 2, 0.0));
+                                        }
+                                        Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
+                                    }
+                                    return;
+                                }
+                                winit::keyboard::KeyCode::Digit4 if down && !event.repeat => {
+                                    match self.world.launch_capture_squad() {
+                                        Ok(_) => self.toasts.push(("CARRIER: DEPLOYED LAND CAPTURE SQUAD".to_string(), 2, 0.0)),
+                                        Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
+                                    }
+                                    return;
+                                }
+                                winit::keyboard::KeyCode::KeyC if down && !event.repeat => {
+                                    self.rts_selected = self.world.vehicles().iter().enumerate()
+                                        .filter(|(_, v)| v.team == 0 && v.alive && v.kind == pixbots_sim::vehicle::VehicleKind::Carrier)
+                                        .map(|(i, _)| i)
+                                        .collect();
+                                    return;
+                                }
+                                winit::keyboard::KeyCode::KeyF if down && !event.repeat => {
+                                    self.rts_selected = self.world.vehicles().iter().enumerate()
+                                        .filter(|(_, v)| v.team == 0 && v.alive && matches!(v.kind, pixbots_sim::vehicle::VehicleKind::Helicopter | pixbots_sim::vehicle::VehicleKind::Bomber))
+                                        .map(|(i, _)| i)
+                                        .collect();
+                                    self.toasts.push((format!("CARRIER: SELECTED {} AIRCRAFT", self.rts_selected.len()), 2, 0.0));
+                                    return;
+                                }
+                                _ => {}
                             }
-                            winit::keyboard::KeyCode::KeyC if down && !event.repeat => {
-                                self.rts_selected = self.world.vehicles().iter().enumerate()
-                                    .filter(|(_, v)| v.team == 0 && v.alive && v.kind == pixbots_sim::vehicle::VehicleKind::Carrier)
-                                    .map(|(i, _)| i)
-                                    .collect();
-                                return;
-                            }
-                            winit::keyboard::KeyCode::KeyF if down && !event.repeat => {
-                                self.rts_selected = self.world.vehicles().iter().enumerate()
-                                    .filter(|(_, v)| v.team == 0 && v.alive && matches!(v.kind, pixbots_sim::vehicle::VehicleKind::Helicopter | pixbots_sim::vehicle::VehicleKind::Bomber))
-                                    .map(|(i, _)| i)
-                                    .collect();
-                                self.toasts.push((format!("CARRIER: SELECTED {} AIRCRAFT", self.rts_selected.len()), 2, 0.0));
-                                return;
-                            }
-                            _ => {}
                         }
                     }
                     if let Some(action) = self.bindings.action_for(code) {
@@ -5566,7 +5663,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } => {
-                if state == ElementState::Pressed && self.args.carrier_mode {
+                if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() {
                     if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
                         if self.rts_selected.is_empty() {
                             self.world.order_all_aircraft(pos);
@@ -5583,7 +5680,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Left, .. } => {
-                if state == ElementState::Pressed && self.args.carrier_mode {
+                if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() {
                     if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
                         let best = self.world.vehicles().iter().enumerate()
                             .filter(|(_, v)| v.team == 0 && v.alive)
@@ -5624,7 +5721,7 @@ impl ApplicationHandler for App {
                     self.garage_do(if lines > 0.0 { garage::GarageAction::InvPrev } else { garage::GarageAction::InvNext });
                     return;
                 }
-                if self.args.carrier_mode {
+                if self.args.carrier_mode && self.world.rts_pilot().is_none() {
                     self.rts_zoom = (self.rts_zoom * (1.0 - lines * 0.1)).clamp(160.0, 900.0);
                     return;
                 }
