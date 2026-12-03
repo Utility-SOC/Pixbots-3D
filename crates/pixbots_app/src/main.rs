@@ -1052,6 +1052,7 @@ struct App {
     train_progress: training::Progress,
     lesson: Option<training::Run>,
     lesson_base: Option<LessonBase>,
+    story_training: bool,
     drafted: bool,
     /// The DIY builder while it is open (builder.rs).
     builder: Option<builder::Builder>,
@@ -1721,6 +1722,7 @@ impl App {
             train_progress: warroom::data_dir().map(|d| training::Progress::load(&d)).unwrap_or_default(),
             lesson: args_lesson.as_deref().and_then(|id| training::Run::new(&training::Course::load(), id)),
             lesson_base: None,
+            story_training: false,
             drafted: false,
             builder: None,
             lan: None,
@@ -3426,6 +3428,9 @@ impl App {
             }
             newgame::Outcome::QuickStart => {
                 if let Some(((m, b), d)) = self.newgame.as_ref().and_then(|n| n.last.map(|l| (l, n.difficulty))) {
+                    self.story_training = false;
+                    self.lesson = None;
+                    self.lesson_base = None;
                     self.set_difficulty(d);
                     self.apply_pick(m, b);
                 }
@@ -3434,6 +3439,13 @@ impl App {
                 save_pick(m, b, d);
                 self.set_difficulty(d);
                 self.apply_pick(m, b);
+                if self.story.is_some() {
+                    if let Some(first) = self.course.lessons.iter().find(|l| l.chapter == 1 && !self.train_progress.done.contains(&l.id)) {
+                        self.story_training = true;
+                        self.lesson = training::Run::new(&self.course, &first.id);
+                        self.lesson_base = None;
+                    }
+                }
             }
         }
     }
@@ -5691,12 +5703,28 @@ impl ApplicationHandler for App {
                                         }
                                     }
                                     Action::Confirm if self.lesson.as_ref().is_some_and(|l| l.done) && self.cutscene.is_none() => {
-                                        // a finished lesson: Enter goes on to the next one (or back to the list after the last)
                                         self.held.set(action, false);
-                                        let next = self.lesson.as_ref().and_then(|l| self.course.next_after(&l.lesson.id)).map(|l| l.id.clone());
-                                        match next {
-                                            Some(id) => self.relaunch_with(&["--lesson", &id], el),
-                                            None => self.relaunch("--training", el),
+                                        if self.story_training {
+                                            let next_ch1 = self.lesson.as_ref()
+                                                .and_then(|l| self.course.next_after(&l.lesson.id))
+                                                .filter(|l| l.chapter == 1 && !self.train_progress.done.contains(&l.id))
+                                                .map(|l| l.id.clone());
+                                            if let Some(id) = next_ch1 {
+                                                self.lesson = training::Run::new(&self.course, &id);
+                                                self.lesson_base = None;
+                                            } else {
+                                                self.story_training = false;
+                                                self.lesson = None;
+                                                self.lesson_base = None;
+                                                self.toasts.push(("STORY TRAINING COMPLETE — FIGHT ON!".to_string(), 3, 0.0));
+                                            }
+                                        } else {
+                                            // a finished standalone lesson: Enter goes on to the next one (or back to the list after the last)
+                                            let next = self.lesson.as_ref().and_then(|l| self.course.next_after(&l.lesson.id)).map(|l| l.id.clone());
+                                            match next {
+                                                Some(id) => self.relaunch_with(&["--lesson", &id], el),
+                                                None => self.relaunch("--training", el),
+                                            }
                                         }
                                     }
                                     Action::Confirm if self.tournament.is_some() && self.cutscene.is_none() => {
