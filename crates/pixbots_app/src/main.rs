@@ -4043,6 +4043,8 @@ impl App {
         self.carrier_dropdown_slot = None;
         self.garage = true;
         self.flat2d = true;
+        self.want_capture = false;
+        self.set_capture(false);
         self.toasts.push(("CONFIGURING VEHICLE HEX GRID — B OR DONE TO SAVE (NO NUCLEAR/VORTEX)".to_string(), 3, 0.0));
     }
 
@@ -4995,7 +4997,7 @@ impl App {
         }
         if self.args.carrier_mode {
             if self.world.rts_pilot().is_none() {
-                if self.want_capture {
+                if self.want_capture || self.captured {
                     self.want_capture = false;
                     self.set_capture(false);
                 }
@@ -5372,8 +5374,10 @@ impl ApplicationHandler for App {
                 self.gl = Some(g);
                 self.started = Instant::now();
                 self.last = Instant::now();
-                if self.args.shot.is_none() && self.args.seconds.is_none() {
+                if self.args.shot.is_none() && self.args.seconds.is_none() && self.want_capture {
                     self.set_capture(true);
+                }
+                if self.args.shot.is_none() && self.args.seconds.is_none() {
                     // start fullscreen if that was the last choice (F11), or with --fullscreen
                     let remembered = warroom::data_dir().and_then(|d| std::fs::read_to_string(d.join("fullscreen.txt")).ok()).is_some_and(|t| t.trim() == "1");
                     if remembered || std::env::args().any(|a| a == "--fullscreen") {
