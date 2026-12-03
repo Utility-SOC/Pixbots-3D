@@ -113,7 +113,7 @@ impl Class {
         matches!(self, Class::Blocker | Class::Spawner | Class::Destructible | Class::Cover)
     }
     pub fn damageable(self) -> bool {
-        matches!(self, Class::Spawner | Class::Destructible)
+        matches!(self, Class::Spawner | Class::Destructible | Class::Cover)
     }
 }
 
@@ -139,7 +139,7 @@ impl Piece {
         Piece::base(Class::Blocker, art, centre, half)
     }
     pub fn cover(art: u16, centre: [f32; 2], half: [f32; 3]) -> Piece {
-        Piece::base(Class::Cover, art, centre, half)
+        Piece { hp: 80.0, ..Piece::base(Class::Cover, art, centre, half) }
     }
     /// `slow` is the speed multiplier while inside (0.5 = half speed).
     pub fn rough(art: u16, centre: [f32; 2], half: [f32; 3], slow: f32) -> Piece {
@@ -550,7 +550,7 @@ mod tests {
     #[test]
     fn classes_say_what_they_do() {
         assert!(Class::Blocker.solid() && Class::Spawner.solid() && Class::Destructible.solid());
-        assert!(!Class::Cover.solid() && Class::Cover.stops_shots());
+        assert!(!Class::Cover.solid() && Class::Cover.stops_shots() && Class::Cover.damageable());
         assert!(!Class::Rough.stops_shots() && !Class::Hazard.stops_shots());
         let t = Terrain { pieces: vec![tower(0.0, 0.0), Piece::cover(2, [50.0, 0.0], [5.0, 2.0, 5.0]), Piece::rough(3, [100.0, 0.0], [20.0, 1.0, 20.0], 0.5)], generation: 0 };
         assert_eq!(t.solid_boxes().len(), 1);
