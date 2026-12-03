@@ -221,13 +221,35 @@ impl World {
         self.layout.random_spot(self.rng.stream("rts_circle"))
     }
 
-    /// Launch a Helicopter, Fighter-Bomber, or Capture Frigate from the player's Carrier (spending resources).
+    /// Configure the 4 Carrier vehicle slots (3 land/air + 1 naval) and optional squad bot spec.
+    pub fn set_carrier_loadouts(
+        &mut self,
+        slots: [(VehicleKind, Option<crate::drone::DroneShot>); 4],
+        squad: Option<(crate::body::BodySpec, Vec<crate::weapons::MountSpec>, Mobility)>,
+    ) {
+        self.rts_vehicle_loadouts = slots;
+        self.rts_squad_spec = squad;
+    }
+
+    /// Launch a unit from Carrier vehicle slot `slot` (0..=2 land/air, 3 naval).
+    pub fn launch_carrier_slot(&mut self, slot: usize) -> Result<usize, &'static str> {
+        let Some((kind, shot)) = self.rts_vehicle_loadouts.get(slot).copied() else {
+            return Err("invalid carrier slot");
+        };
+        let idx = self.launch_carrier_aircraft(kind)?;
+        if let Some(v) = self.vehicles.get_mut(idx) {
+            v.loadout = shot;
+        }
+        Ok(idx)
+    }
+
+    /// Launch a Helicopter, Fighter-Bomber, Tank, or naval ship from the player's Carrier (spending resources).
     pub fn launch_carrier_aircraft(&mut self, kind: VehicleKind) -> Result<usize, &'static str> {
         let cost = match kind {
-            VehicleKind::Helicopter => RTS_COST_HELI,
+            VehicleKind::Helicopter | VehicleKind::Tank => RTS_COST_HELI,
             VehicleKind::Bomber => RTS_COST_BOMBER,
-            VehicleKind::Frigate => RTS_COST_FRIGATE,
-            _ => return Err("carrier only launches helicopters, bombers, or capture frigates"),
+            VehicleKind::Frigate | VehicleKind::Destroyer | VehicleKind::Cruiser | VehicleKind::Battleship => RTS_COST_FRIGATE,
+            VehicleKind::Carrier => return Err("cannot launch another carrier"),
         };
         let Some(ci) = self.vehicles.iter().position(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier) else {
             return Err("no active friendly carrier");
@@ -253,7 +275,13 @@ impl World {
         };
         let mut a = match kind {
             VehicleKind::Bomber => Vehicle::bomber_waiting(0, power, ref_hp, 1.2, passes),
-            VehicleKind::Frigate => Vehicle::new(VehicleKind::Frigate, 0, [pos[0] + 24.0, pos[2]], yaw, power, ref_hp),
+            VehicleKind::Frigate | VehicleKind::Destroyer | VehicleKind::Cruiser | VehicleKind::Battleship => {
+                Vehicle::new(kind, 0, [pos[0] + 24.0, pos[2]], yaw, power, ref_hp)
+            }
+            VehicleKind::Tank => {
+                let c = self.layout.clamp_inset(pos[0], pos[2], 24.0);
+                Vehicle::new(VehicleKind::Tank, 0, c, yaw, power, ref_hp)
+            }
             _ => Vehicle::new(VehicleKind::Helicopter, 0, [pos[0], pos[2]], yaw, power, ref_hp),
         };
         a.escort = true;
@@ -273,12 +301,21 @@ impl World {
         };
         self.rts_resources[0] -= RTS_COST_SQUAD;
         let cpos = self.vehicles[ci].pos;
+        let clamped = self.layout.clamp_inset(cpos[0], cpos[2], 24.0);
+        let ai = AiParams { preferred_range: 60.0, ..Default::default() };
+        if let Some((spec, mounts, mob)) = self.rts_squad_spec.clone() {
+            let muzzles: Vec<crate::body::Muzzle> = mounts.iter().map(|m| m.muzzle).collect();
+            let j = self.add_bot(0, [clamped[0], 0.0, clamped[1]], 0.0, &spec, muzzles, mob, Some(ai), 0);
+            if !mounts.is_empty() {
+                self.set_mounts(j, mounts);
+            }
+            return Ok(j);
+        }
         let spec = crate::body::BodySpec {
             cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 120.0, core: true, head: true }],
             ..Default::default()
         };
-        let ai = AiParams { preferred_range: 60.0, ..Default::default() };
-        let j = self.add_bot(0, [cpos[0], 0.0, cpos[2] - 30.0], 0.0, &spec, vec![], Mobility::default(), Some(ai), 0);
+        let j = self.add_bot(0, [clamped[0], 0.0, clamped[1]], 0.0, &spec, vec![], Mobility::default(), Some(ai), 0);
         Ok(j)
     }
 
@@ -562,7 +599,7 @@ impl World {
                 } else {
                     player_mech
                         .filter(|m| !crate::ai::hidden(m) || d2(m.pos, v.pos) <= crate::ai::detect_range(m).powi(2))
-                        .map(|m| m.pos)
+                        .map(|m| [m.pos[0], m.pos[1] - m.drop, m.pos[2]])
                 };
                 if v.kind.naval() { v.step_sea(target, half, &sea) } else { v.step(target, half) }
             };
@@ -586,11 +623,15 @@ impl World {
             }
             let owner = if v.team == 0 { FRIENDLY_VEHICLE } else { ENEMY_VEHICLE };
             let st = v.kind.stats();
-            let shot = |pos: [f32; 3], vel: [f32; 3], ttl: f32| Shot { pos, vel, ttl, owner, kind: WeaponKind::Explosive as u8, dmg: v.power * st.damage, elem: EXPLOSION_STYLE, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true, procs: 0 };
+            let (shot_kind, shot_dmg, shot_elem, shot_mix) = match v.loadout {
+                Some(lo) if lo.damage > 0.0 => (lo.kind, lo.damage, lo.elem, lo.mix),
+                _ => (WeaponKind::Explosive, v.power * st.damage, EXPLOSION_STYLE, [0; crate::projectile::SYNERGIES]),
+            };
+            let shot = |pos: [f32; 3], vel: [f32; 3], ttl: f32| Shot { pos, vel, ttl, owner, kind: shot_kind as u8, dmg: shot_dmg, elem: shot_elem, mix: shot_mix, pierce: 0, seek: false, straight: true, procs: 0 };
             if let Some((from, dir)) = act.fire {
                 self.push_shot(shot(from, dir.map(|c| c * st.shot_speed), 3.0));
                 self.flashes.push(from);
-                self.fired.push(Fired { pos: from, owner, elem: EXPLOSION_STYLE, kind: WeaponKind::Explosive as u8 });
+                self.fired.push(Fired { pos: from, owner, elem: shot_elem, kind: shot_kind as u8 });
             }
             if let Some(b) = act.bomb {
                 let f = forward(v.yaw);

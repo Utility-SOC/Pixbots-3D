@@ -1164,7 +1164,9 @@ impl Hud {
                 let mut b = Batch::new(w, h);
                 b.text(x + 52.0, y0 + 18.0, 11.0, rar, 1.0);
                 self.flush(gl, &b, [c[0], c[1], c[2], 0.95]);
-                let size = if Batch::text_width(kind, 14.0) > cw - 64.0 { 11.0 } else { 14.0 };
+                let max_w = (cw - 64.0).max(20.0);
+                let kw = Batch::text_width(kind, 14.0);
+                let size = if kw > max_w && kw > 1.0 { (14.0 * max_w / kw).clamp(8.0, 14.0) } else { 14.0 };
                 let mut t = Batch::new(w, h);
                 t.text(x + 52.0, y0 + 38.0, size, kind, 1.0);
                 self.flush(gl, &t, [0.95, 0.96, 0.98, 0.98]);
@@ -1199,7 +1201,11 @@ impl Hud {
                 edge.line(x + bw, y, x + bw, y + bh, 1.5);
                 this.flush(gl, &edge, if b.on || b.hover { with(acc, 0.9) } else { [0.35, 0.42, 0.58, 0.8] });
                 let mut t = Batch::new(w, h);
-                t.text(x + (bw - Batch::text_width(&b.label, size)) * 0.5, y + (bh - size) * 0.5, size, &b.label, 1.0);
+                let max_w = (bw - 10.0).max(10.0);
+                let tw = Batch::text_width(&b.label, size);
+                let fit = if tw > max_w && tw > 1.0 { (size * max_w / tw).max(7.0) } else { size };
+                let fw = Batch::text_width(&b.label, fit);
+                t.text(x + ((bw - fw) * 0.5).max(4.0), y + (bh - fit) * 0.5, fit, &b.label, 1.0);
                 this.flush(gl, &t, if b.on || b.hover { with(acc, 0.98) } else { [0.82, 0.88, 0.96, 0.92] });
             };
             for t in &fl.tabs {
@@ -1998,10 +2004,26 @@ impl Hud {
             }
             y += 14.0;
             if !m.note.is_empty() {
-                let mut n = Batch::new(w, h);
-                n.text(w * 0.5 - Batch::text_width(&m.note, 11.0) * 0.5, y, 11.0, &m.note, 1.0);
-                self.flush(gl, &n, [0.6, 0.9, 0.6, 0.95]);
-                y += 20.0;
+                let max_nw = (pw + 120.0).min(w - 48.0);
+                let mut line = String::new();
+                for word in m.note.split_whitespace() {
+                    let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+                    if Batch::text_width(&cand, 11.0) > max_nw && !line.is_empty() {
+                        let mut n = Batch::new(w, h);
+                        n.text(w * 0.5 - Batch::text_width(&line, 11.0) * 0.5, y, 11.0, &line, 1.0);
+                        self.flush(gl, &n, [0.6, 0.9, 0.6, 0.95]);
+                        y += 16.0;
+                        line = word.to_string();
+                    } else {
+                        line = cand;
+                    }
+                }
+                if !line.is_empty() {
+                    let mut n = Batch::new(w, h);
+                    n.text(w * 0.5 - Batch::text_width(&line, 11.0) * 0.5, y, 11.0, &line, 1.0);
+                    self.flush(gl, &n, [0.6, 0.9, 0.6, 0.95]);
+                    y += 20.0;
+                }
             }
             let mut hint = Batch::new(w, h);
             hint.text(w * 0.5 - Batch::text_width(&m.hint, 10.0) * 0.5, y, 10.0, &m.hint, 1.0);

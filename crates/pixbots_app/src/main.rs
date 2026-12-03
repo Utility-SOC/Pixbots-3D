@@ -3851,6 +3851,7 @@ impl App {
             println!("[draft] wave {wave}: kept {} ({})", t.tile_type, t.rarity);
             self.world.haul_mut().give(t);
             self.drafted = true;
+            self.world.set_wave_hold(false);
             self.audio.sfx(pixbots_audio::sfx::Sfx::WaveClear, 0.0, None);
         }
     }
@@ -4450,6 +4451,7 @@ impl App {
                     // the draft: three tiles to choose from (an unpicked one waits for this breather instead of being replaced)
                     if self.args.draft && self.game_enabled && self.tournament.is_none() && self.draft_offer.is_none() && wave > 0 {
                         self.draft_offer = Some((wave, draft::offer(self.draft_salt, wave)));
+                        self.world.set_wave_hold(true);
                     }
                     if let Some((data, state)) = self.story.as_mut() {
                         state.on_wave_cleared(data, wave);
