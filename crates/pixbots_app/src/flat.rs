@@ -380,7 +380,11 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     let tab = s.editor.build.part(s.tab).or_else(|| s.editor.build.parts.first());
     let bar_h = 134.0; // three rows of buttons (the action bar has grown to 21)
     if let Some(part) = tab {
-        flat.title = format!("{}   {} TILES  {} HEXES", slot_label(part.slot), part.tiles.len(), part.hexes.len());
+        flat.title = if ui.popup.is_some() {
+            format!("{}   •   TILE SETTINGS: CLICK OUTER FACES TO STEER ENERGY   •   CLICK HEX AGAIN TO CLOSE", slot_label(part.slot))
+        } else {
+            format!("{} ({} TILES / {} HEXES)   •   L-CLICK PLACE OR CONFIG   •   R-CLICK REMOVE   •   DRAG TO MOVE   •   R ROTATE   •   Z UNDO", slot_label(part.slot), part.tiles.len(), part.hexes.len())
+        };
         let pts: Vec<(HexCoord, f32, f32)> = part.hexes.iter().map(|c| {
             let (ux, uy) = unit_xy(c.q, c.r);
             (*c, ux, uy)
@@ -409,7 +413,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                     }
                     ([0.07, 0.08, 0.11], crate::hud::rarity_rgb(t.rarity), String::new(), false, ticks)
                 }
-                None => ([0.10, 0.12, 0.18], if sink { [0.30, 0.85, 0.95] } else { [0.34, 0.38, 0.48] }, if sink { "SINK".to_string() } else { String::new() }, true, Vec::new()),
+                None => ([0.10, 0.12, 0.18], if sink { [0.30, 0.85, 0.95] } else { [0.34, 0.38, 0.48] }, if sink { "OUT".to_string() } else { String::new() }, true, Vec::new()),
             };
             if let Some(t) = tint {
                 fill = if tile.is_some() { [t[0] * 0.55 + 0.05, t[1] * 0.55 + 0.05, t[2] * 0.55 + 0.05] } else { [t[0] * 0.5, t[1] * 0.5, t[2] * 0.5] };
@@ -540,10 +544,10 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         ("SAVE", GarageAction::Save, s.unsaved),
         ("3D VIEW", GarageAction::ToggleFlat, false),
         ("WEAPONS", GarageAction::Weapons, ui.weapons.is_some()),
-        ("PATHS", GarageAction::TogglePaths, s.show_paths),
-        ("CODEX", GarageAction::Codex, ui.codex),
+        ("FLOW ARROWS", GarageAction::TogglePaths, s.show_paths),
+        ("ELEMENTS GUIDE", GarageAction::Codex, ui.codex),
         ("PARTS", GarageAction::Parts, ui.parts.is_some()),
-        ("FIRE GROUPS", GarageAction::Groups, ui.groups.is_some()),
+        ("WEAPON GROUPS", GarageAction::Groups, ui.groups.is_some()),
         ("TEST RANGE", GarageAction::TestRange, false),
         ("CLEAR GRID", GarageAction::ClearGrid, false),
         ("AUTO-UPGRADE", GarageAction::AutoUpgrade, false),

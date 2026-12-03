@@ -914,6 +914,12 @@ struct App {
     rts_zoom: f32,
     rts_selected: Vec<usize>,
     rts_pan_keys: [bool; 4],
+    carrier_cfg: pixbots_build::vehicle_bay::CarrierConfig,
+    carrier_setup_open: bool,
+    carrier_hover_slot: Option<usize>,
+    carrier_selected_slot: usize,
+    carrier_dropdown_slot: Option<usize>,
+    carrier_editing_slot: Option<usize>,
     carrier_exhibition_active: bool,
     carrier_exhibition_done: bool,
     build: Option<pixbots_build::Build>,
@@ -1531,6 +1537,7 @@ impl App {
             w
         };
         let carrier_mode = args.carrier_mode;
+        let carrier_setup_open = carrier_mode && args.shot.is_none() && args.seconds.is_none();
         Self {
             args,
             gl: None,
@@ -1597,6 +1604,12 @@ impl App {
             rts_zoom: if carrier_mode { 800.0 } else { 480.0 },
             rts_selected: Vec::new(),
             rts_pan_keys: [false; 4],
+            carrier_cfg: pixbots_build::vehicle_bay::CarrierConfig::default(),
+            carrier_setup_open,
+            carrier_hover_slot: None,
+            carrier_selected_slot: 1,
+            carrier_dropdown_slot: None,
+            carrier_editing_slot: None,
             carrier_exhibition_active: false,
             carrier_exhibition_done: false,
             build,
@@ -3916,6 +3929,19 @@ impl App {
 
     /// Close the garage, returning any chassis link held in hand back to its original hex first.
     fn close_garage(&mut self) {
+        if let Some(slot) = self.carrier_editing_slot.take() {
+            if let Some(s) = self.session.as_ref() {
+                if let Some(mut part) = s.editor.build.parts.first().cloned() {
+                    pixbots_build::vehicle_bay::sanitize_loadout(&mut part);
+                    if let Some(vs) = self.carrier_cfg.vehicle_slot_mut(slot) {
+                        vs.loadout = part;
+                    }
+                    self.toasts.push(("VEHICLE HEX GRID SAVED (NO NUCLEAR/VORTEX)".to_string(), 2, 0.0));
+                }
+            }
+            self.garage = false;
+            return;
+        }
         let returned = self.session.as_mut().is_some_and(|s| {
             let had = s.held_link.is_some();
             s.return_held_link();
@@ -3925,6 +3951,158 @@ impl App {
             self.refresh_player_build();
         }
         self.garage = false;
+    }
+
+    fn carrier_kind_label(kind: pixbots_sim::vehicle::VehicleKind) -> (&'static str, &'static str, [f32; 3]) {
+        use pixbots_sim::vehicle::VehicleKind;
+        match kind {
+            VehicleKind::Helicopter => ("GUNSHIP", "HELI", [0.95, 0.72, 0.25]),
+            VehicleKind::Bomber => ("FIGHTER-BOMBER", "BOMB", [1.0, 0.42, 0.28]),
+            VehicleKind::Tank => ("TANK", "TANK", [0.55, 0.85, 0.45]),
+            VehicleKind::Frigate => ("FRIGATE", "FRIG", [0.35, 0.78, 0.98]),
+            VehicleKind::Destroyer => ("DESTROYER", "DEST", [0.35, 0.65, 1.0]),
+            VehicleKind::Cruiser => ("CRUISER", "CRUS", [0.45, 0.55, 1.0]),
+            VehicleKind::Battleship => ("BATTLESHIP", "BB", [0.65, 0.45, 1.0]),
+            VehicleKind::Carrier => ("CARRIER", "CV", [0.85, 0.85, 0.9]),
+        }
+    }
+
+    fn carrier_setup_view(&self) -> hud::CarrierSetupView {
+        use pixbots_build::vehicle_bay::{self, LAND_AIR_KINDS, NAVAL_KINDS, SQUAD_ROLES};
+        let mut slots = Vec::with_capacity(5);
+        let rname = self.carrier_cfg.squad_role_name().to_uppercase();
+        slots.push(hud::CarrierSetupSlot {
+            title: "BOT SQUAD".to_string(),
+            unit_name: rname.clone(),
+            unit_tag: rname.chars().take(4).collect(),
+            stats_line: "LAND CAPTURE SQUAD".to_string(),
+            color: [0.40, 0.88, 0.92],
+            selected: self.carrier_selected_slot == 0,
+            hovered: self.carrier_hover_slot == Some(0),
+            configurable: false,
+            dropdown_open: self.carrier_dropdown_slot == Some(0),
+            options: SQUAD_ROLES.iter().map(|s| s.to_uppercase()).collect(),
+        });
+        for i in 0..3usize {
+            let vs = &self.carrier_cfg.land_air[i];
+            let (name, tag, col) = Self::carrier_kind_label(vs.kind);
+            let dmg = vehicle_bay::vehicle_shot(&vs.loadout).map_or(0.0, |s| s.damage);
+            slots.push(hud::CarrierSetupSlot {
+                title: format!("VEHICLE {}", i + 1),
+                unit_name: name.to_string(),
+                unit_tag: tag.to_string(),
+                stats_line: format!("{} HEXES  •  {:.0} DMG", vs.loadout.hexes.len(), dmg),
+                color: col,
+                selected: self.carrier_selected_slot == i + 1,
+                hovered: self.carrier_hover_slot == Some(i + 1),
+                configurable: true,
+                dropdown_open: self.carrier_dropdown_slot == Some(i + 1),
+                options: LAND_AIR_KINDS.iter().map(|k| Self::carrier_kind_label(*k).0.to_string()).collect(),
+            });
+        }
+        let nv = &self.carrier_cfg.naval;
+        let (nname, ntag, ncol) = Self::carrier_kind_label(nv.kind);
+        let ndmg = vehicle_bay::vehicle_shot(&nv.loadout).map_or(0.0, |s| s.damage);
+        slots.push(hud::CarrierSetupSlot {
+            title: "AQUATIC UNIT".to_string(),
+            unit_name: nname.to_string(),
+            unit_tag: ntag.to_string(),
+            stats_line: format!("{} HEXES  •  {:.0} DMG", nv.loadout.hexes.len(), ndmg),
+            color: ncol,
+            selected: self.carrier_selected_slot == 4,
+            hovered: self.carrier_hover_slot == Some(4),
+            configurable: true,
+            dropdown_open: self.carrier_dropdown_slot == Some(4),
+            options: NAVAL_KINDS.iter().map(|k| Self::carrier_kind_label(*k).0.to_string()).collect(),
+        });
+        hud::CarrierSetupView {
+            slots,
+            hint: "CLICK DROPDOWN TO PICK UNIT   •   B CONFIGURE HEX GRID (NO NUCLEAR/VORTEX)   •   ENTER LAUNCH".to_string(),
+        }
+    }
+
+    fn open_carrier_grid(&mut self, slot: usize) {
+        let Some(vs) = self.carrier_cfg.vehicle_slot(slot) else { return };
+        let b = pixbots_build::Build { name: vs.loadout.name.clone(), parts: vec![vs.loadout.clone()] };
+        let mut s = garage::Session::new(b);
+        s.tab = pixbots_build::BodySlot::Torso;
+        self.session = Some(s);
+        self.carrier_editing_slot = Some(slot);
+        self.carrier_dropdown_slot = None;
+        self.garage = true;
+        self.flat2d = true;
+        self.toasts.push(("CONFIGURING VEHICLE HEX GRID — B OR DONE TO SAVE (NO NUCLEAR/VORTEX)".to_string(), 3, 0.0));
+    }
+
+    fn apply_carrier_setup(&mut self) {
+        use pixbots_build::vehicle_bay;
+        let slots = [
+            (self.carrier_cfg.land_air[0].kind, vehicle_bay::vehicle_shot(&self.carrier_cfg.land_air[0].loadout)),
+            (self.carrier_cfg.land_air[1].kind, vehicle_bay::vehicle_shot(&self.carrier_cfg.land_air[1].loadout)),
+            (self.carrier_cfg.land_air[2].kind, vehicle_bay::vehicle_shot(&self.carrier_cfg.land_air[2].loadout)),
+            (self.carrier_cfg.naval.kind, vehicle_bay::vehicle_shot(&self.carrier_cfg.naval.loadout)),
+        ];
+        let role = self.carrier_cfg.squad_role_name();
+        let squad = self.roster.roles.iter().position(|r| *r == role).and_then(|ri| {
+            self.roster.templates.get(ri).map(|t| (t.spec.clone(), t.mounts.clone(), t.mobility))
+        });
+        self.world.set_carrier_loadouts(slots, squad);
+        self.carrier_setup_open = false;
+        self.carrier_dropdown_slot = None;
+        self.world.set_wave_hold(false);
+        self.toasts.push((format!("FLEET READY: {} SQUAD — 1/2/3 VEHICLES, 4 SQUAD, 5 SHIP, V PILOT", role.to_uppercase()), 3, 0.0));
+    }
+
+    fn carrier_setup_click(&mut self, px: f32, py: f32) {
+        let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) else { return };
+        let s = hud::ui_scale(h);
+        let (ux, uy) = (px / s, py / s);
+        let (rects, launch_rect) = hud::carrier_setup_rects(w / s, h / s, 5);
+        let hit = |r: [f32; 4]| ux >= r[0] && ux <= r[0] + r[2] && uy >= r[1] && uy <= r[1] + r[3];
+        if let Some(ds) = self.carrier_dropdown_slot {
+            if let Some(r) = rects.get(ds) {
+                let n_opts = match ds {
+                    0 => pixbots_build::vehicle_bay::SQUAD_ROLES.len(),
+                    1..=3 => pixbots_build::vehicle_bay::LAND_AIR_KINDS.len(),
+                    _ => pixbots_build::vehicle_bay::NAVAL_KINDS.len(),
+                };
+                for oi in 0..n_opts {
+                    let oy = r.dropdown[1] + r.dropdown[3] + 2.0 + oi as f32 * 26.0;
+                    if hit([r.dropdown[0], oy, r.dropdown[2], 26.0]) {
+                        match ds {
+                            0 => self.carrier_cfg.squad_role = oi,
+                            1..=3 => self.carrier_cfg.land_air[ds - 1].set_kind(pixbots_build::vehicle_bay::LAND_AIR_KINDS[oi]),
+                            4 => self.carrier_cfg.naval.set_kind(pixbots_build::vehicle_bay::NAVAL_KINDS[oi]),
+                            _ => {}
+                        }
+                        self.carrier_dropdown_slot = None;
+                        self.carrier_selected_slot = ds;
+                        return;
+                    }
+                }
+            }
+            self.carrier_dropdown_slot = None;
+        }
+        if hit(launch_rect) {
+            self.apply_carrier_setup();
+            return;
+        }
+        for (i, r) in rects.iter().enumerate() {
+            if i > 0 && hit(r.config) {
+                self.carrier_selected_slot = i;
+                self.open_carrier_grid(i);
+                return;
+            }
+            if hit(r.dropdown) {
+                self.carrier_selected_slot = i;
+                self.carrier_dropdown_slot = if self.carrier_dropdown_slot == Some(i) { None } else { Some(i) };
+                return;
+            }
+            if hit(r.card) {
+                self.carrier_selected_slot = i;
+                return;
+            }
+        }
     }
 
     /// Every part of the player's saved builds and the game's stock builds, for the parts browser.
@@ -5028,6 +5206,11 @@ impl App {
                             bots.push(BotDraw { gpu, pos: at, torso_yaw: dyaw, leg_yaw: dyaw, dead: false, drop: 0.0, is_player: false, roll: 0.0, roll_pick: None, gait: (sn.tick as f32 * 0.2, 0.9), toppled: false, scale: me.s(), flash: 0.0, ghost: 0.5 });
                         }
                     }
+                    g.scene.set_carrier_setup(if self.carrier_setup_open && self.carrier_editing_slot.is_none() && self.menu.is_none() {
+                        Some(self.carrier_setup_view())
+                    } else {
+                        None
+                    });
                     g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on && !self.newgame_open() && self.photo.is_none(), self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
@@ -5317,6 +5500,33 @@ impl ApplicationHandler for App {
                     }
                     if self.args.carrier_mode {
                         let down = event.state == ElementState::Pressed;
+                        if self.carrier_editing_slot.is_some() && code == winit::keyboard::KeyCode::KeyB && down && !event.repeat {
+                            self.close_garage();
+                            return;
+                        }
+                        if self.carrier_setup_open && self.carrier_editing_slot.is_none() && down && !event.repeat {
+                            match code {
+                                winit::keyboard::KeyCode::Enter => {
+                                    self.apply_carrier_setup();
+                                    return;
+                                }
+                                winit::keyboard::KeyCode::KeyB => {
+                                    let slot = self.carrier_hover_slot.unwrap_or(self.carrier_selected_slot).clamp(1, 4);
+                                    self.open_carrier_grid(slot);
+                                    return;
+                                }
+                                winit::keyboard::KeyCode::ArrowLeft => {
+                                    self.carrier_selected_slot = (self.carrier_selected_slot + 4) % 5;
+                                    return;
+                                }
+                                winit::keyboard::KeyCode::ArrowRight => {
+                                    self.carrier_selected_slot = (self.carrier_selected_slot + 1) % 5;
+                                    return;
+                                }
+                                _ => {}
+                            }
+                            return;
+                        }
                         if code == winit::keyboard::KeyCode::KeyV && down && !event.repeat {
                             if self.world.rts_pilot().is_some() {
                                 self.world.pilot_unit(None);
@@ -5400,30 +5610,33 @@ impl ApplicationHandler for App {
                                 winit::keyboard::KeyCode::KeyA | winit::keyboard::KeyCode::ArrowLeft => { self.rts_pan_keys[2] = down; return; }
                                 winit::keyboard::KeyCode::KeyD | winit::keyboard::KeyCode::ArrowRight => { self.rts_pan_keys[3] = down; return; }
                                 winit::keyboard::KeyCode::Digit1 if down && !event.repeat => {
-                                    match self.world.launch_carrier_aircraft(pixbots_sim::vehicle::VehicleKind::Helicopter) {
+                                    match self.world.launch_carrier_slot(0) {
                                         Ok(idx) => {
                                             self.rts_selected = vec![idx];
-                                            self.toasts.push(("CARRIER: LAUNCHED ATTACK HELICOPTER".to_string(), 2, 0.0));
+                                            let name = Self::carrier_kind_label(self.carrier_cfg.land_air[0].kind).0;
+                                            self.toasts.push((format!("CARRIER: LAUNCHED {name}"), 2, 0.0));
                                         }
                                         Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
                                     }
                                     return;
                                 }
                                 winit::keyboard::KeyCode::Digit2 if down && !event.repeat => {
-                                    match self.world.launch_carrier_aircraft(pixbots_sim::vehicle::VehicleKind::Bomber) {
+                                    match self.world.launch_carrier_slot(1) {
                                         Ok(idx) => {
                                             self.rts_selected = vec![idx];
-                                            self.toasts.push(("CARRIER: LAUNCHED FIGHTER-BOMBER".to_string(), 2, 0.0));
+                                            let name = Self::carrier_kind_label(self.carrier_cfg.land_air[1].kind).0;
+                                            self.toasts.push((format!("CARRIER: LAUNCHED {name}"), 2, 0.0));
                                         }
                                         Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
                                     }
                                     return;
                                 }
                                 winit::keyboard::KeyCode::Digit3 if down && !event.repeat => {
-                                    match self.world.launch_carrier_aircraft(pixbots_sim::vehicle::VehicleKind::Frigate) {
+                                    match self.world.launch_carrier_slot(2) {
                                         Ok(idx) => {
                                             self.rts_selected = vec![idx];
-                                            self.toasts.push(("CARRIER: LAUNCHED CAPTURE FRIGATE".to_string(), 2, 0.0));
+                                            let name = Self::carrier_kind_label(self.carrier_cfg.land_air[2].kind).0;
+                                            self.toasts.push((format!("CARRIER: LAUNCHED {name}"), 2, 0.0));
                                         }
                                         Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
                                     }
@@ -5431,7 +5644,18 @@ impl ApplicationHandler for App {
                                 }
                                 winit::keyboard::KeyCode::Digit4 if down && !event.repeat => {
                                     match self.world.launch_capture_squad() {
-                                        Ok(_) => self.toasts.push(("CARRIER: DEPLOYED LAND CAPTURE SQUAD".to_string(), 2, 0.0)),
+                                        Ok(_) => self.toasts.push((format!("CARRIER: DEPLOYED {} SQUAD", self.carrier_cfg.squad_role_name().to_uppercase()), 2, 0.0)),
+                                        Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
+                                    }
+                                    return;
+                                }
+                                winit::keyboard::KeyCode::Digit5 if down && !event.repeat => {
+                                    match self.world.launch_carrier_slot(3) {
+                                        Ok(idx) => {
+                                            self.rts_selected = vec![idx];
+                                            let name = Self::carrier_kind_label(self.carrier_cfg.naval.kind).0;
+                                            self.toasts.push((format!("CARRIER: LAUNCHED {name}"), 2, 0.0));
+                                        }
                                         Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
                                     }
                                     return;
@@ -5645,6 +5869,14 @@ impl ApplicationHandler for App {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.mouse_px = [position.x as f32, position.y as f32];
+                if self.carrier_setup_open && self.carrier_editing_slot.is_none() && !self.in_ui_menu() {
+                    if let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) {
+                        let s = hud::ui_scale(h);
+                        let (ux, uy) = (self.mouse_px[0] / s, self.mouse_px[1] / s);
+                        let (rects, _) = hud::carrier_setup_rects(w / s, h / s, 5);
+                        self.carrier_hover_slot = rects.iter().position(|r| ux >= r.card[0] && ux <= r.card[0] + r.card[2] && uy >= r.card[1] && uy <= r.card[1] + r.card[3]);
+                    }
+                }
                 if self.in_ui_menu() {
                     if let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) {
                         let s = hud::ui_scale(h);
@@ -5715,7 +5947,9 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } => {
-                if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() {
+                if state == ElementState::Pressed && self.carrier_setup_open && self.carrier_editing_slot.is_none() {
+                    self.carrier_setup_click(self.mouse_px[0], self.mouse_px[1]);
+                } else if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() {
                     if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
                         if self.rts_selected.is_empty() {
                             self.world.order_all_aircraft(pos);
@@ -5732,7 +5966,9 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Left, .. } => {
-                if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() {
+                if state == ElementState::Pressed && self.carrier_setup_open && self.carrier_editing_slot.is_none() {
+                    self.carrier_setup_click(self.mouse_px[0], self.mouse_px[1]);
+                } else if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() {
                     if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
                         let best = self.world.vehicles().iter().enumerate()
                             .filter(|(_, v)| v.team == 0 && v.alive)
