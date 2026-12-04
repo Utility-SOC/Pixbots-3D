@@ -216,6 +216,29 @@ pub fn first_bot(base: &Build, build: usize, maker: usize) -> (Build, bool) {
         }
         best = lower;
     }
+    // still hot (lowering the reactor would overshoot the other way): the signature tile itself, if it adds energy, one rarity lower
+    while damage(&best) > hot {
+        let mut lower = best.clone();
+        let Some(t) = lower.parts.iter_mut().flat_map(|p| p.tiles.iter_mut()).find(|t| t.tile_type == tile) else { break };
+        if t.rarity == 0 {
+            break;
+        }
+        t.rarity -= 1;
+        if damage(&lower) < base_damage(base, build) * (1.0 - PARITY_BAND) || damage(&lower) >= damage(&best) {
+            break;
+        }
+        best = lower;
+    }
+    // and if that is already as low as it goes: the amplifiers, one rarity lower at a time, the strongest first
+    while damage(&best) > hot {
+        let mut lower = best.clone();
+        let Some(t) = lower.parts.iter_mut().flat_map(|p| p.tiles.iter_mut()).filter(|t| t.tile_type == "Amplifier" && t.rarity > 0).max_by_key(|t| t.rarity) else { break };
+        t.rarity -= 1;
+        if damage(&lower) < base_damage(base, build) * (1.0 - PARITY_BAND) || damage(&lower) >= damage(&best) || !signature_fed(&lower, tile) {
+            break;
+        }
+        best = lower;
+    }
     (best, true)
 }
 
