@@ -3908,12 +3908,13 @@ impl App {
     /// A build named on the command line (a shortcut's testbed) is kept: the pick then brings the maker's kit, livery and tile.
     fn apply_pick(&mut self, maker: usize, build: usize) {
         let Some(base) = resolve_build(Some("starter")) else { return };
-        let b = if self.args.build.is_some() { self.build.clone().unwrap_or_else(|| newgame::starting_build_for_maker(&base, build, maker)) } else { newgame::starting_build_for_maker(&base, build, maker) };
+        // the maker's first bot has its signature tile seated and fed on it (when it found a place), so the tile only goes in the haul if it did not
+        let (b, signature_seated) = if self.args.build.is_some() { (self.build.clone().unwrap_or_else(|| newgame::first_bot(&base, build, maker).0), false) } else { newgame::first_bot(&base, build, maker) };
         let m = &newgame::MAKERS[maker.min(newgame::MAKERS.len() - 1)];
         if self.args.editor {
             let mut s = garage::Session::new(b);
             s.show_shots = self.args.packets;
-            s.message = Some((format!("{}: your first bot is {}. Your signature tile is in the haul.", m.name.to_lowercase(), newgame::BUILDS[build.min(1)].name.to_lowercase()), 0.0));
+            s.message = Some((format!("{}: your first bot is {}. Your signature tile is already on the bot, and spare tiles are in the haul: press J to auto-fill them in.", m.name.to_lowercase(), newgame::BUILDS[build.min(1)].name.to_lowercase()), 0.0));
             self.session = Some(s);
         }
         self.refresh_player_build();
@@ -3932,12 +3933,20 @@ impl App {
             }
             save_paint(&self.paint);
         }
-        self.world.haul_mut().give(pixbots_sim::LootTile::new(m.tile, 3));
+        if !signature_seated {
+            self.world.haul_mut().give(pixbots_sim::LootTile::new(m.tile, 3));
+        }
+        // spare tiles to experiment with (the playtesters could not improve their build); auto-fill (J) lays them out
+        for (name, rarity, count) in newgame::TINKER_KIT {
+            for _ in 0..count {
+                self.world.haul_mut().give(pixbots_sim::LootTile::new(name, rarity));
+            }
+        }
         for v in self.views.iter_mut().filter(|v| v.kind == 0) {
             v.dirty = true;
         }
         self.newgame = None;
-        println!("[newgame] {} / {}: kit, livery and a {} in the haul", m.name, newgame::BUILDS[build.min(1)].name, m.tile);
+        println!("[newgame] {} / {}: kit, livery and a {} {}", m.name, newgame::BUILDS[build.min(1)].name, m.tile, if signature_seated { "seated on the bot" } else { "in the haul" });
     }
 
     /// Save a DIY-built part to the user's parts library so it stays selectable in the Parts browser (and unsellable, like saved parts).

@@ -636,6 +636,11 @@ fn build_dps(b: &Build, want_elem: Option<u8>) -> f64 {
 /// What one fed weapon mount is worth in the fill's score: far more than any damage figure (a shot is capped, so a mount makes at most a few hundred thousand a second), so coverage always wins, and small enough that the damage still shows in the sum.
 const COVERAGE_WORTH: f64 = 1.0e9;
 
+/// The whole bot's score: a billion per fed weapon mount plus its damage per second (the fill's own measure, public for the placement search).
+pub fn weapon_dps(b: &Build) -> f64 {
+    build_dps(b, None)
+}
+
 fn build_score(b: &Build) -> f64 {
     build_dps(b, None)
 }
