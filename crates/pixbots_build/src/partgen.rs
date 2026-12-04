@@ -101,10 +101,14 @@ struct Ctx {
     /// Unit vector along the part's long axis (between its furthest-apart sinks).
     axis: (f32, f32),
     seed: u32,
+    /// The radius a disc of the final size would have (a ring is drawn at it).
+    radius: f32,
 }
 
-/// How much the maker dislikes growing into `h` (lower is better).
-fn cost(maker: usize, h: HexCoord, c: &Ctx) -> f32 {
+/// How much the maker dislikes growing into `h` (lower is better). `nn` is how many of `h`'s neighbours the shape already holds.
+/// (The user, 2026-12-04, on the previewed shapes: the five makers below were janky once the hex grid became cube faces: needles one hex wide,
+/// rings that were not rings, blobs for a tree. Aegis, Velocity and Prime stay as they were.)
+fn cost(maker: usize, h: HexCoord, c: &Ctx, nn: usize) -> f32 {
     let (x, y) = xy(h);
     let (dx, dy) = (x - c.centre.0, y - c.centre.1);
     let dist = (dx * dx + dy * dy).sqrt();
@@ -112,22 +116,23 @@ fn cost(maker: usize, h: HexCoord, c: &Ctx) -> f32 {
     let perp = -dx * c.axis.1 + dy * c.axis.0;
     let noise = jitter(c.seed, h);
     match maker {
-        0 => (along / 8.0).powi(2) + (perp / 0.8).powi(2) + noise * 0.05, // farsight: a needle
+        0 => (along / 6.5).powi(2) + (perp / 1.7).powi(2) + noise * 0.05, // farsight: a slim barrel, three rows thick, never a one-hex plank
         1 => dist + noise * 0.1,                                          // aegis: a compact disc
-        2 => (dist - 2.4).abs() + noise * 0.1,                            // shadow: a ring
+        2 => (dist - c.radius * 0.95).abs() * 1.2 + if nn < 2 { 0.6 } else { 0.0 } + noise * 0.05, // shadow: a real ring with a thick wall
         3 => (along / 3.0).powi(2) + (perp / 1.0).powi(2) + noise * 0.05, // velocity: a lean ellipse
         4 => {
-            // keeneye: spokes along the three axes through the centre
+            // keeneye: short fat spokes along the three axes through the centre, the rosette kept tight
             let spoke = |ang: f32| (-dx * ang.sin() + dy * ang.cos()).abs();
-            spoke(0.0).min(spoke(std::f32::consts::FRAC_PI_3)).min(spoke(2.0 * std::f32::consts::FRAC_PI_3)) * 1.4 + dist * 0.2 + noise * 0.05
+            spoke(0.0).min(spoke(std::f32::consts::FRAC_PI_3)).min(spoke(2.0 * std::f32::consts::FRAC_PI_3)) * 0.9 + dist * 0.55 + noise * 0.05
         }
         5 => dx.abs().max(dy.abs() * 1.15) + noise * 0.05, // prime: a brick
         6 => {
-            // gridwork: a lattice, one hex in three, with the rest held back
-            let on = (h.q - h.r).rem_euclid(3) == 0;
-            dist * 0.3 + if on { 0.0 } else { 4.0 } + noise * 0.05
+            // gridwork: a honeycomb, every third hex of the triangular lattice a hole
+            let hole = (h.q + 2 * h.r).rem_euclid(3) == 0;
+            dist * 0.5 + if hole { 6.0 } else { 0.0 } + noise * 0.05
         }
-        _ => noise * 2.2 + dist * 0.12, // heartwood: ragged
+        // heartwood: branches, no fat clumps, a short reach
+        _ => noise * 1.1 + dist * 0.35 + if nn >= 3 { 1.2 } else { 0.0 } - if nn == 1 { 0.3 } else { 0.0 },
     }
 }
 
@@ -154,7 +159,7 @@ fn grow(mut set: Vec<HexCoord>, sinks: &[HexCoord], n: usize, maker: usize, seed
             sx += x;
             sy += y;
         }
-        let ctx = Ctx { centre: (sx / set.len() as f32, sy / set.len() as f32), axis, seed };
+        let ctx = Ctx { centre: (sx / set.len() as f32, sy / set.len() as f32), axis, seed, radius: (n as f32 / std::f32::consts::PI).sqrt().mul_add(0.95, 0.0).max(1.9) };
         let mut pick: Option<(f32, HexCoord)> = None;
         for h in &set {
             for d in 0..6 {
@@ -162,7 +167,8 @@ fn grow(mut set: Vec<HexCoord>, sinks: &[HexCoord], n: usize, maker: usize, seed
                 if taken.contains(&c) {
                     continue;
                 }
-                let k = cost(maker, c, &ctx);
+                let nn = (0..6).filter(|d| taken.contains(&c.neighbor(*d))).count();
+                let k = cost(maker, c, &ctx, nn);
                 if pick.map_or(true, |(b, bh)| k < b || (k == b && (c.q, c.r) < (bh.q, bh.r))) {
                     pick = Some((k, c));
                 }
@@ -512,6 +518,36 @@ mod tests {
         }
     }
 
+    /// How many of the field's hexes have all six neighbours in it (the fat middle of a shape).
+    fn inner(p: &Part) -> usize {
+        p.hexes.iter().filter(|h| (0..6).all(|d| p.hexes.contains(&h.neighbor(d)))).count()
+    }
+
+    #[test]
+    fn the_reworked_makers_read_as_what_they_are_at_every_rarity() {
+        // limbs and packs: they have no link layout of their own to fight the growth (a torso's links decide its shape, see the module notes)
+        for slot in [BodySlot::LeftArm, BodySlot::RightArm, BodySlot::Backpack] {
+            for rarity in 0..=4u8 {
+                let get = |m: usize| generate(slot, rarity, m, 7).unwrap();
+                // Shadow: a ring, so the ring has a hole in it (an empty hex at least four of whose neighbours are in the field)
+                let shadow = get(2);
+                let hollow = shadow.hexes.iter().flat_map(|h| (0..6).map(move |d| h.neighbor(d))).filter(|n| !shadow.hexes.contains(n)).any(|n| (0..6).filter(|d| shadow.hexes.contains(&n.neighbor(*d))).count() >= 4);
+                assert!(hollow || rarity < 2, "{slot:?} r{rarity}: Shadow has no hollow middle");
+                // Gridwork: a honeycomb with its holes
+                let grid = get(6);
+                let holes = grid.hexes.iter().flat_map(|h| (0..6).map(move |d| h.neighbor(d))).filter(|n| !grid.hexes.contains(n)).filter(|n| (0..6).filter(|d| grid.hexes.contains(&n.neighbor(*d))).count() >= 4).count();
+                assert!(holes >= 1 || rarity < 2, "{slot:?} r{rarity}: Gridwork has no deliberate holes");
+                // Heartwood: branches, not a clump: far less fat middle than the compact disc of Aegis
+                let (tree, disc) = (get(7), get(1));
+                assert!(inner(&tree) <= inner(&disc), "{slot:?} r{rarity}: Heartwood is as thick as a disc ({} vs {})", inner(&tree), inner(&disc));
+                assert!(connected(&tree.hexes), "{slot:?} r{rarity}: Heartwood is in pieces");
+                for m in 0..MAKERS {
+                    assert!(connected(&get(m).hexes), "{slot:?} r{rarity}: {} is in pieces", MAKER_NAMES[m]);
+                }
+            }
+        }
+    }
+
     #[test]
     fn the_same_drop_is_always_the_same_part_and_makers_make_different_shapes() {
         let a = generate(BodySlot::Torso, 2, 3, 99).unwrap();
@@ -529,14 +565,14 @@ mod tests {
         let dists: Vec<f32> = (0..MAKERS).map(|m| mean_dist(&t(m))).collect();
         let compact = dists.iter().cloned().fold(f32::MAX, f32::min);
         assert!((dists[1] - compact).abs() < 0.25, "Aegis is among the tightest: {dists:?}");
-        assert!(dists[0] > dists[1] + 0.4 && dists[3] > dists[1] + 0.2, "Farsight and Velocity are long: {dists:?}");
+        assert!(dists[0] > dists[1] + 0.25 && dists[3] > dists[1] + 0.2, "Farsight and Velocity are long: {dists:?}");
         // Prime's brick fills its bounding box far better than Heartwood's ragged tree
         let fill = |p: &Part| {
             let (q0, q1) = (p.hexes.iter().map(|h| h.q).min().unwrap(), p.hexes.iter().map(|h| h.q).max().unwrap());
             let (r0, r1) = (p.hexes.iter().map(|h| h.r).min().unwrap(), p.hexes.iter().map(|h| h.r).max().unwrap());
             p.hexes.len() as f32 / (((q1 - q0 + 1) * (r1 - r0 + 1)) as f32)
         };
-        assert!(fill(&t(5)) > fill(&t(0)), "a brick is fuller than a needle");
+        assert!(fill(&t(5)) > fill(&t(7)), "a brick is fuller than a ragged tree");
     }
 
     #[test]
