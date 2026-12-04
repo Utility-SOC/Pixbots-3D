@@ -62,6 +62,8 @@ pub struct Flat {
     pub codex: bool,
     /// Which page of the Field Manual is showing (the pages after the last manual page are the element codex).
     pub manual_page: usize,
+    /// The Field Manual's COPY THIS BUILD button (on the three build pages).
+    pub manual_copy: Option<FlatBtn>,
     /// The parts browser is open: a title, a hint, and a row for each part that fits the slot.
     pub parts: Option<PartsView>,
     /// The fire groups panel is open.
@@ -237,6 +239,8 @@ pub enum Hit {
     PopLift,
     PopUpgrade,
     PopClose,
+    /// Copy the Field Manual recipe (0 Hunter, 1 Siege, 2 Frost and Flame) onto the bot.
+    ManualCopy(usize),
     /// Any click while the manual is open turns to the next page; after the element codex it closes.
     CodexClose,
     /// A row of the parts browser (an index into the rows shown).
@@ -607,6 +611,12 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         flat.codex = true;
         flat.manual_page = ui.manual_page;
         hits.push(Area { rect: [0.0, 0.0, w, h], hit: Hit::CodexClose, round: false });
+        if (1..=3).contains(&ui.manual_page) {
+            let [rx, ry, _, rh] = flat.region;
+            let rect = [rx + 30.0, ry + rh - 64.0, 330.0, 36.0];
+            hits.push(Area { rect, hit: Hit::ManualCopy(ui.manual_page - 1), round: false });
+            flat.manual_copy = Some(FlatBtn { label: "COPY THIS BUILD ONTO MY BOT".into(), rect, on: true, hover: false });
+        }
     }
     if let Some((title, rows, note)) = &ui.parts {
         let [rx, ry, rw, _] = flat.region;
@@ -759,6 +769,23 @@ mod tests {
         h.give(LootTile::new("Amplifier", 1));
         h.give(LootTile::new("Reflector", 0));
         (Session::new(b), h)
+    }
+
+    #[test]
+    fn a_build_page_of_the_manual_has_a_copy_button_and_the_rest_only_turn_the_page() {
+        let (s, h) = session();
+        for page in 0..=crate::manual::count() {
+            let l = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { codex: true, manual_page: page, ..Default::default() });
+            match (1..=3).contains(&page) {
+                true => {
+                    let b = l.flat.manual_copy.as_ref().expect("a build page has the button");
+                    let mid = [b.rect[0] + b.rect[2] / 2.0, b.rect[1] + b.rect[3] / 2.0];
+                    assert_eq!(l.at(mid), Some(Hit::ManualCopy(page - 1)));
+                    assert_eq!(l.at([20.0, 300.0]), Some(Hit::CodexClose));
+                }
+                false => assert!(l.flat.manual_copy.is_none(), "page {page}"),
+            }
+        }
     }
 
     #[test]

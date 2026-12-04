@@ -194,6 +194,8 @@ struct Args {
     popup: Option<(i32, i32)>,
     /// `--codex`: open the Synergy Codex on the flat garage screen at start (screenshots).
     codex: bool,
+    /// `--manual-page N`: open the Field Manual on page N (0 first; screenshots).
+    manual_page: usize,
     /// `--parts`: open the parts browser on the flat garage screen at start (screenshots).
     parts: bool,
     /// `--groups`: open the fire groups panel on the flat garage screen at start (screenshots).
@@ -361,7 +363,7 @@ fn with_lesson_args(argv: Vec<String>) -> Vec<String> {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, manual_page: 0, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
@@ -443,6 +445,10 @@ fn parse_args() -> Args {
             "--no-zones" => a.no_zones = true,
             "--vent-in" => a.vent_in = it.next().and_then(|v| v.parse().ok()),
             "--codex" => a.codex = true,
+            "--manual-page" => {
+                a.codex = true;
+                a.manual_page = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+            }
             "--parts" => a.parts = true,
             "--groups" => a.groups = true,
             "--weapons" => a.weapons = true,
@@ -985,6 +991,8 @@ struct App {
     flat_codex: bool,
     /// The page of the Field Manual showing while `flat_codex` is on.
     flat_manual_page: usize,
+    /// Frank's first-garage welcome is playing, and the Field Manual opens when it ends.
+    manual_after_welcome: bool,
     /// The parts browser is open over the flat garage, with the library it lists (read from disk when it opens).
     flat_parts: Option<Vec<PartChoice>>,
     /// The fire groups panel is open over the flat garage.
@@ -1315,6 +1323,7 @@ impl App {
         let args_garage_3d = args.garage_3d;
         let args_popup = args.popup;
         let args_codex = args.codex;
+        let args_manual_page = args.manual_page;
         let args_parts = args.parts;
         let args_groups = args.groups;
         let args_weapons = args.weapons;
@@ -1675,7 +1684,8 @@ impl App {
             flat2d: !args_garage_3d,
             flat_layout: None,
             flat_codex: args_codex,
-            flat_manual_page: 0,
+            flat_manual_page: args_manual_page,
+            manual_after_welcome: false,
             owned_shop: load_owned(),
             photo: None,
             autopilot: false,
@@ -2884,6 +2894,12 @@ impl App {
                 self.flat_parts = None;
                 self.flat_layout = None;
             }
+            Some(flat::Hit::ManualCopy(recipe)) => {
+                self.copy_recipe(recipe);
+                self.flat_codex = false;
+                self.flat_manual_page = 0;
+                self.flat_layout = None;
+            }
             Some(flat::Hit::CodexClose) => {
                 // a click turns the page; past the element codex it closes
                 self.flat_manual_page += 1;
@@ -3278,6 +3294,21 @@ impl App {
         }
     }
 
+    /// The Field Manual's COPY THIS BUILD: put the recipe's torso and arms on the bot (in the maker's own shapes); what they replace goes back in the haul.
+    fn copy_recipe(&mut self, recipe: usize) {
+        let Some(base) = resolve_build(Some("starter")) else { return };
+        let Some(s) = self.session.as_mut() else { return };
+        let bot = newgame::recipe_bot(&base, recipe, newgame::maker_of(&s.editor.build));
+        use pixbots_build::BodySlot::{LeftArm, RightArm, Torso};
+        for part in bot.parts.into_iter().filter(|p| matches!(p.slot, Torso | LeftArm | RightArm)) {
+            s.use_part(part, self.world.haul_mut());
+        }
+        s.flow = s.editor.flow();
+        s.message = Some((format!("copied {} from the manual. Old tiles are in the haul; Z undoes a part at a time", ["the hunter", "the siege", "frost and flame"][recipe.min(2)]), 0.0));
+        self.refresh_player_build();
+        println!("[manual] copied recipe {recipe}");
+    }
+
     /// Frank's garage welcome: one of his two scenes, by the run's seed.
     fn frank_garage_scene(&self) -> Option<pixbots_build::cutscene::Player> {
         let v = if self.args.seed.unwrap_or(1) % 2 == 0 { "a" } else { "b" };
@@ -3294,6 +3325,13 @@ impl App {
     /// The first time this save's garage is on screen in a player's run (the story is on), Frank's welcome plays once (P1.5); a file in the
     /// data folder remembers it, so it never plays again.
     fn first_garage_welcome(&mut self) {
+        // when his welcome has played out, the manual opens on its first page (he said he would)
+        if self.manual_after_welcome && self.cutscene.is_none() && self.in_garage() {
+            self.manual_after_welcome = false;
+            self.flat_codex = true;
+            self.flat_manual_page = 0;
+            self.flat_layout = None;
+        }
         if self.frank_welcomed || self.story.is_none() || self.cutscene.is_some() || self.args.shot.is_some() || self.tournament.is_some() || !self.in_garage() {
             return;
         }
@@ -3305,6 +3343,7 @@ impl App {
         if let Some(p) = self.frank_garage_scene() {
             println!("[frank] the first garage: his welcome plays (once on this save)");
             self.cutscene = Some(p);
+            self.manual_after_welcome = true;
         }
     }
 

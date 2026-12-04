@@ -27,8 +27,8 @@ pub const PAGES: [Page; 5] = [
         title: "BUILD ONE: THE HUNTER",
         intro: "Finds them, then punches through. Forgiving: it rarely misses, so it is the one to learn on.",
         lines: &[
-            "LEFT ARM: a Missile Rack set to SEEKING, so it steers itself onto a target.",
-            "RIGHT ARM: a Weapon Mount with a Pierce infuser: the beam passes through the bots in a line.",
+            "LEFT ARM: a Missile Rack set to SEEKING with a Vampiric infuser, so it steers onto a target and drinks what it hits.",
+            "RIGHT ARM: a Weapon Mount with a Pierce infuser: the shot passes through the bots in a line.",
             "TORSO: the reactor faces both arms (east and west). One or two Amplifiers on each of those two lines.",
             "UPGRADE ORDER: Amplifiers on the missile side first; then a second Mount. Keep a Reflector spare.",
             "WEAKNESS: a quick, armoured rush. Pair it with Farsight (more barrels) or Keeneye (drones to share the aiming).",
@@ -51,8 +51,8 @@ pub const PAGES: [Page; 5] = [
         lines: &[
             "ONE GUN BURNS: a Weapon Mount with a Fire infuser: it burns for 3 s and the damage grows with the shot.",
             "ONE GUN CHILLS: a Weapon Mount with an Ice infuser: a chilled bot moves 60 percent slower, so the fire gets many more ticks.",
-            "SPLIT THE ENERGY: a Splitter right after the reactor sends half down each side. Equal halves is the point.",
-            "UPGRADE ORDER: Amplifiers on the Fire side first (the damage over time scales with the shot); then a Reflector to reach a third gun.",
+            "EQUAL HALVES: the reactor feeds both arms at once, so keep the two sides' Amplifiers even until you know which element you want more of.",
+            "UPGRADE ORDER: Amplifiers on the Fire side first (the damage over time scales with the shot); then a Splitter to reach a third gun.",
             "WEAKNESS: the first seconds of a fight. Pair it with Shadow (slip away while they burn), Velocity (keep moving) or Heartwood (heal while you wait).",
         ],
     },

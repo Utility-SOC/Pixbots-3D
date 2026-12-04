@@ -130,6 +130,43 @@ pub fn starting_build_for_maker(base: &Build, build: usize, maker: usize) -> Bui
     pixbots_build::autofill::rebuild(&b, None, &[], None).build
 }
 
+/// Which maker's shapes the bot wears: the one whose generated parts match the most of its parts (several makers share a torso); none if no part matches.
+pub fn maker_of(build: &Build) -> Option<usize> {
+    let score = |m: usize| build.parts.iter().filter(|p| pixbots_build::partgen::generate(p.slot, p.rarity, m, 1).is_some_and(|g| g.hexes == p.hexes)).count();
+    (0..MAKERS.len()).map(|m| (score(m), m)).filter(|(n, _)| *n > 0).max_by_key(|(n, m)| (*n, std::cmp::Reverse(*m))).map(|(_, m)| m)
+}
+
+/// The bot a Field Manual recipe describes (0 the Hunter, 1 the Siege, 2 Frost and Flame), in the shapes of `maker` (none: the plain starter's).
+pub fn recipe_bot(base: &Build, recipe: usize, maker: Option<usize>) -> Build {
+    let which = usize::from(recipe == 1);
+    let mut b = match maker {
+        Some(m) => first_bot(base, which, m).0,
+        None => starting_build(base, which),
+    };
+    if recipe == 2 {
+        // the left arm burns, the right arm chills: its gun a plain mount, every infuser on an arm set to that arm's element
+        for part in &mut b.parts {
+            let syn = match part.slot {
+                pixbots_build::BodySlot::LeftArm => 1,
+                pixbots_build::BodySlot::RightArm => 2,
+                _ => continue,
+            };
+            for t in &mut part.tiles {
+                if t.tile_type == "Missile Rack" {
+                    let mut m = pixbots_build::model::Tile::fresh("Weapon Mount", t.rarity);
+                    (m.coord, m.groups) = (t.coord, t.groups);
+                    *t = m;
+                }
+                if t.tile_type == "Elemental Infuser" {
+                    t.syn = Some(syn);
+                }
+            }
+        }
+        b = pixbots_build::autofill::rebuild(&b, None, &[], None).build;
+    }
+    b
+}
+
 /// The first bot of a pick: the maker's shape and routing (`starting_build_for_maker`), its signature tile seated and fed (`pixbots_build::signature`),
 /// and extra amplifiers if the tile took so much energy that the bot would hit well below the plain starter (the user, 2026-12-04: every maker's first
 /// bot hits about as hard, within 15%). Returns the bot and whether the signature tile is on it (if not, it goes in the haul).
@@ -583,7 +620,7 @@ mod tests {
     #[test]
     fn the_flow_runs_title_intro_maker_build_and_esc_steps_back() {
         let mut g = NewGame::new(None);
-        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "CARRIER RTS", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "CARRIER RTS", "CARRIER DUEL", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[Enter]), Outcome::Nothing, "NEW GAME goes straight to the one maker screen");
         assert_eq!(g.stage, Stage::Maker);
         assert_eq!(press(&mut g, &[Escape]), Outcome::Nothing);
@@ -601,7 +638,7 @@ mod tests {
     fn training_lists_the_lessons_and_esc_comes_back() {
         let mut g = NewGame::new(None);
         g.lessons = vec![("1  WALKING".into(), String::new(), "x".into()), ("1  JETS".into(), "DONE".into(), "y".into())];
-        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::Nothing);
+        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::Nothing);
         assert_eq!(g.stage, Stage::Training);
         assert_eq!(g.view().unwrap().rows.len(), 2);
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::Lesson(1));
@@ -612,7 +649,7 @@ mod tests {
     #[test]
     fn lan_game_looks_then_joins_hosts_or_looks_again() {
         let mut g = NewGame::new(None);
-        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::LanLook);
+        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::LanLook);
         assert_eq!(g.stage, Stage::Lan);
         g.servers = vec![("10.0.0.2:47810".into(), "BACK ROOM".into(), String::new())];
         assert_eq!(g.view().unwrap().rows.len(), 4);
@@ -645,6 +682,25 @@ mod tests {
         let mounts = b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).count();
         let fed = f.outputs.iter().filter(|o| o.kind == pixbots_build::flow::OutputKind::Weapon && o.magnitude > 0.0).count();
         (fed.min(mounts), mounts)
+    }
+
+    #[test]
+    fn every_manual_recipe_fires_in_every_makers_shapes_and_the_maker_is_recognised() {
+        let base = pixbots_net::setup::starter();
+        for m in 0..MAKERS.len() {
+            for recipe in 0..3 {
+                let b = recipe_bot(&base, recipe, Some(m));
+                let found = maker_of(&b).unwrap_or(usize::MAX);
+                let hexes = |b: &Build| b.parts.iter().map(|p| p.hexes.clone()).collect::<Vec<_>>();
+                assert_eq!(hexes(&recipe_bot(&base, recipe, Some(found))), hexes(&b), "{} / recipe {recipe}: same shapes as the maker found ({found})", MAKERS[m].id);
+                let (fed, mounts) = fed_and_total(&b);
+                assert!(mounts >= 2 && fed == mounts, "{} / recipe {recipe}: {fed} of {mounts} mounts fed", MAKERS[m].id);
+            }
+            let f = recipe_bot(&base, 2, Some(m));
+            let syns: Vec<u8> = f.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| t.tile_type == "Elemental Infuser").filter_map(|t| t.syn).collect();
+            assert!(syns.contains(&1) && syns.contains(&2), "{}: frost and flame needs a fire and an ice infuser, has {syns:?}", MAKERS[m].id);
+        }
+        assert_eq!(maker_of(&starting_build(&base, 0)), None, "the plain starter is no maker's");
     }
 
     #[test]
@@ -700,11 +756,11 @@ mod tests {
         let mut g = NewGame::new(None);
         assert_eq!(press(&mut g, &[ArrowUp, Enter]), Outcome::Quit, "up from the top wraps to quit");
         let mut g = NewGame::new(Some((4, 1)));
-        assert_eq!(g.title_rows(), vec!["QUICK START", "NEW GAME", "DAILY RUN", "CARRIER RTS", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["QUICK START", "NEW GAME", "DAILY RUN", "CARRIER RTS", "CARRIER DUEL", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[Enter]), Outcome::QuickStart);
         let mut g = NewGame::new(Some((4, 1)));
         g.saved = Some(12);
-        assert_eq!(g.title_rows(), vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "CARRIER RTS", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"], "a saved run puts LOAD first");
+        assert_eq!(g.title_rows(), vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "CARRIER RTS", "CARRIER DUEL", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"], "a saved run puts LOAD first");
         assert_eq!(press(&mut g, &[Enter]), Outcome::Load);
         assert_eq!(press(&mut g, &[ArrowUp, ArrowUp, Enter]), Outcome::Settings);
         // a new game remembers the last pick and starts the cursor there
