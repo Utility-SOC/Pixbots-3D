@@ -1408,7 +1408,52 @@ impl Hud {
                     tinted(self, b, 11.0, crate::garage::element_rgb(Some(*e)));
                 }
             }
-            if fl.codex {
+            if fl.codex && fl.manual_page < crate::manual::count() {
+                // the Field Manual: how the grid works and builds to copy, one page at a time
+                let page = &crate::manual::PAGES[fl.manual_page];
+                let [rx, ry, rw, rh] = fl.region;
+                let mut veil = Batch::new(w, h);
+                veil.rect(rx, ry, rw, rh);
+                self.flush(gl, &veil, [0.03, 0.04, 0.09, 0.95]);
+                let mut head = Batch::new(w, h);
+                head.text(rx + 30.0, ry + 22.0, 16.0, &format!("FIELD MANUAL: {}", page.title), 1.5);
+                head.text(rx + 30.0, ry + 46.0, 10.0, &format!("PAGE {} OF {}   CLICK FOR THE NEXT PAGE", fl.manual_page + 1, crate::manual::count() + 1), 1.0);
+                self.flush(gl, &head, [1.0, 0.85, 0.3, 0.98]);
+                let width = rw - 60.0;
+                let wrap = |text: &str, size: f32| -> Vec<String> {
+                    let (mut out, mut line) = (Vec::new(), String::new());
+                    for word in text.split_whitespace() {
+                        let cand = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+                        if Batch::text_width(&cand, size) > width && !line.is_empty() {
+                            out.push(std::mem::replace(&mut line, word.to_string()));
+                        } else {
+                            line = cand;
+                        }
+                    }
+                    out.push(line);
+                    out
+                };
+                let mut y = ry + 82.0;
+                for l in wrap(page.intro, 12.0) {
+                    let mut tb = Batch::new(w, h);
+                    tb.text(rx + 30.0, y, 12.0, &l, 1.0);
+                    self.flush(gl, &tb, [0.75, 0.85, 1.0, 1.0]);
+                    y += 16.0;
+                }
+                y += 10.0;
+                for item in page.lines {
+                    let mut dot = Batch::new(w, h);
+                    dot.rect(rx + 30.0, y + 3.0, 5.0, 5.0);
+                    self.flush(gl, &dot, [1.0, 0.85, 0.3, 1.0]);
+                    for l in wrap(item, 11.0) {
+                        let mut tb = Batch::new(w, h);
+                        tb.text(rx + 46.0, y, 11.0, &l, 1.0);
+                        self.flush(gl, &tb, [0.88, 0.92, 1.0, 0.95]);
+                        y += 14.0;
+                    }
+                    y += 8.0;
+                }
+            } else if fl.codex {
                 // the Synergy Codex: every element, its colour, and what it does in this game today
                 let [rx, ry, rw, rh] = fl.region;
                 let mut veil = Batch::new(w, h);

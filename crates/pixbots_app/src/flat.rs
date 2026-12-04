@@ -60,6 +60,8 @@ pub struct Flat {
     pub drag: Option<String>,
     /// The Synergy Codex overlay is open.
     pub codex: bool,
+    /// Which page of the Field Manual is showing (the pages after the last manual page are the element codex).
+    pub manual_page: usize,
     /// The parts browser is open: a title, a hint, and a row for each part that fits the slot.
     pub parts: Option<PartsView>,
     /// The fire groups panel is open.
@@ -205,6 +207,8 @@ pub struct Ui {
     pub drag: Option<String>,
     /// The Synergy Codex is open over the grid.
     pub codex: bool,
+    /// The Field Manual page shown while it is open (`manual::count()` = the element codex).
+    pub manual_page: usize,
     /// The parts browser: (title, row labels, note) for the selected slot.
     pub parts: Option<(String, Vec<String>, String)>,
     /// Beside each parts row: its sell button's label (a found part: "SELL 120", or "WEARING IT"), none for others.
@@ -233,7 +237,7 @@ pub enum Hit {
     PopLift,
     PopUpgrade,
     PopClose,
-    /// Any click while the Codex is open closes it.
+    /// Any click while the manual is open turns to the next page; after the element codex it closes.
     CodexClose,
     /// A row of the parts browser (an index into the rows shown).
     PartRow(usize),
@@ -541,7 +545,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         ("3D VIEW", GarageAction::ToggleFlat, false),
         ("WEAPONS", GarageAction::Weapons, ui.weapons.is_some()),
         ("PATHS", GarageAction::TogglePaths, s.show_paths),
-        ("CODEX", GarageAction::Codex, ui.codex),
+        ("MANUAL", GarageAction::Codex, ui.codex),
         ("PARTS", GarageAction::Parts, ui.parts.is_some()),
         ("FIRE GROUPS", GarageAction::Groups, ui.groups.is_some()),
         ("TEST RANGE", GarageAction::TestRange, false),
@@ -601,6 +605,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     }
     if ui.codex {
         flat.codex = true;
+        flat.manual_page = ui.manual_page;
         hits.push(Area { rect: [0.0, 0.0, w, h], hit: Hit::CodexClose, round: false });
     }
     if let Some((title, rows, note)) = &ui.parts {

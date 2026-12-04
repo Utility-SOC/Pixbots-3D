@@ -9,6 +9,7 @@ mod actions;
 mod audio;
 mod cast;
 mod codex;
+mod manual;
 mod daily;
 mod draft;
 mod builder;
@@ -982,6 +983,8 @@ struct App {
     flat_element_pick: bool,
     /// The Synergy Codex overlay is open on the flat garage screen.
     flat_codex: bool,
+    /// The page of the Field Manual showing while `flat_codex` is on.
+    flat_manual_page: usize,
     /// The parts browser is open over the flat garage, with the library it lists (read from disk when it opens).
     flat_parts: Option<Vec<PartChoice>>,
     /// The fire groups panel is open over the flat garage.
@@ -1672,6 +1675,7 @@ impl App {
             flat2d: !args_garage_3d,
             flat_layout: None,
             flat_codex: args_codex,
+            flat_manual_page: 0,
             owned_shop: load_owned(),
             photo: None,
             autopilot: false,
@@ -2881,7 +2885,12 @@ impl App {
                 self.flat_layout = None;
             }
             Some(flat::Hit::CodexClose) => {
-                self.flat_codex = false;
+                // a click turns the page; past the element codex it closes
+                self.flat_manual_page += 1;
+                if self.flat_manual_page > manual::count() {
+                    self.flat_codex = false;
+                    self.flat_manual_page = 0;
+                }
                 self.flat_layout = None;
             }
             Some(flat::Hit::Deploy) => {
@@ -3103,6 +3112,7 @@ impl App {
         }
         if a == garage::GarageAction::Codex {
             self.flat_codex = !self.flat_codex;
+            self.flat_manual_page = 0;
             self.flat_layout = None;
             return;
         }
@@ -5161,7 +5171,7 @@ impl App {
                 });
                 flat::WeaponsUi { rows: Self::weapon_infos(s), tab, dial }
             });
-            let ui = flat::Ui { popup: self.flat_popup, element_pick: self.flat_element_pick && self.flat_popup.is_some(), drag, codex: self.flat_codex, parts, parts_sell, groups, weapons };
+            let ui = flat::Ui { popup: self.flat_popup, element_pick: self.flat_element_pick && self.flat_popup.is_some(), drag, codex: self.flat_codex, manual_page: self.flat_manual_page, parts, parts_sell, groups, weapons };
             self.flat_layout = Some(flat::build(s, self.world.haul(), size, cursor, &start, &ui));
         }
         if self.flat_drag == Some(FlatDrag::Dial) {
