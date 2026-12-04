@@ -124,11 +124,13 @@ fn esc(s: &str) -> String {
 
 pub struct Tracker {
     file: Option<std::fs::File>,
+    path: Option<PathBuf>,
     /// Lines written so far (also the test hook: with no file they are only kept here).
     pub lines: Vec<String>,
     keep_lines: bool,
     screen: Option<Screen>,
     started_shooting: bool,
+    t_new_game_anchor: Option<f32>,
     // wave bookkeeping
     in_wave: bool,
     wave: u32,
@@ -148,6 +150,7 @@ pub struct Tracker {
 impl Tracker {
     /// A tracker writing to `dir/<unix-seconds>.jsonl` (or only keeping lines in memory when `dir` is None).
     pub fn new(dir: Option<PathBuf>, unix: u64) -> Tracker {
+        let path = dir.as_ref().map(|d| d.join(format!("{unix}.jsonl")));
         let file = dir.and_then(|d| {
             std::fs::create_dir_all(&d).ok()?;
             std::fs::File::create(d.join(format!("{unix}.jsonl"))).ok()
@@ -155,9 +158,11 @@ impl Tracker {
         Tracker {
             keep_lines: file.is_none(),
             file,
+            path,
             lines: Vec::new(),
             screen: None,
             started_shooting: false,
+            t_new_game_anchor: None,
             in_wave: false,
             wave: 0,
             wave_t0: 0.0,
@@ -173,18 +178,39 @@ impl Tracker {
         }
     }
 
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    pub fn esc_str(s: &str) -> String {
+        esc(s)
+    }
+
     pub fn dir_for(data: &Path) -> PathBuf {
         data.join("sessions")
     }
 
     fn emit(&mut self, t: f32, tick: u32, kind: &str, fields: &str) {
-        let line = format!("{{\"t\":{t:.2},\"tick\":{tick},\"ev\":\"{kind}\"{}{fields}}}", if fields.is_empty() { "" } else { "," });
+        let t_ng = self.t_new_game_anchor.map_or(String::new(), |t0| format!(",\"t_new_game\":{:.2}", (t - t0).max(0.0)));
+        let line = format!("{{\"t\":{t:.2},\"tick\":{tick},\"ev\":\"{kind}\"{t_ng}{}{fields}}}", if fields.is_empty() { "" } else { "," });
         if let Some(f) = self.file.as_mut() {
             let _ = writeln!(f, "{line}");
         }
         if self.keep_lines {
             self.lines.push(line);
         }
+    }
+
+    pub fn new_game_start(&mut self, t: f32, maker: &str, difficulty: &str, first_time: bool) {
+        self.t_new_game_anchor = Some(t);
+        self.started_shooting = false;
+        let tick = self.last.as_ref().map_or(0, |f| f.tick);
+        self.emit(t, tick, "new_game_start", &format!("\"maker\":\"{}\",\"difficulty\":\"{}\",\"first_time\":{first_time}", esc(maker), esc(difficulty)));
+    }
+
+    pub fn log_event(&mut self, t: f32, ev: &str, fields: &str) {
+        let tick = self.last.as_ref().map_or(0, |f| f.tick);
+        self.emit(t, tick, ev, fields);
     }
 
     pub fn session_start(&mut self, build: &str, difficulty: &str, terrain: &str) {
@@ -420,5 +446,19 @@ mod tests {
         q.observe(0.0, Screen::Fight, frame(0, true));
         q.observe(3.0, Screen::Fight, frame(1, false));
         assert!(q.lines.iter().find(|l| l.contains("wave_end")).unwrap().contains("\"first_contact\":null"));
+    }
+
+    #[test]
+    fn new_game_anchor_tracks_t_new_game_and_onboarding_events() {
+        let mut tr = Tracker::new(None, 0);
+        tr.new_game_start(10.0, "velocity", "medium", true);
+        tr.log_event(12.5, "fix_routing", "\"changed\":true");
+        let mut f = frame(100, true);
+        f.player_fired = true;
+        tr.observe(18.5, Screen::Fight, f);
+        let ng = tr.lines.iter().find(|l| l.contains("\"ev\":\"new_game_start\"")).unwrap();
+        assert!(ng.contains("\"t_new_game\":0.00") && ng.contains("\"maker\":\"velocity\""), "{ng}");
+        let fs = tr.lines.iter().find(|l| l.contains("\"ev\":\"first_shot\"")).unwrap();
+        assert!(fs.contains("\"t_new_game\":8.50"), "{fs}");
     }
 }

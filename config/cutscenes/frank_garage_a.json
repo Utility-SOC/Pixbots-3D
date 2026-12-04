@@ -3,12 +3,11 @@
 	"background": { "scene": "shop" },
 	"actors": { "frank": { "scale": 5, "placeholder_color": "#4d8bd4" } },
 	"steps": [
-		{ "cmd": "enter", "actor": "frank", "from": [-0.08, 0.62], "to": [0.30, 0.62], "duration": 1.1 },
-		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "Pull up a stool. I'll keep this short, because you didn't come here for a lecture.", "auto": 4.0 },
-		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "Box has three pieces. Reactor in the middle, a gun on the end, a hex of plumbing between.", "auto": 4.5 },
-		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "Put the gun where it can see. Put the reactor where it can't be seen. The rest is taste.", "auto": 4.5 },
-		{ "cmd": "shake", "actor": "frank", "duration": 0.3, "strength": 3 },
-		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "There's a MANUAL button along the bottom. Three builds in there worth stealing, and a button that copies one onto your bot. I'll open it for you.", "auto": 4.0 }, { "cmd": "say", "actor": "frank", "name": "Frank", "text": "I'll be over here. Not watching. Ask me if you want me to watch.", "auto": 4.0 },
-		{ "cmd": "exit", "actor": "frank", "to": [1.1, 0.62], "duration": 0.9 }
+		{ "cmd": "enter", "actor": "frank", "from": [-0.08, 0.62], "to": [0.30, 0.62], "duration": 0.9 },
+		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "Pull up a stool — I'll keep this short. (Esc to skip)", "auto": 3.2 },
+		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "Reactor in the middle, gun on the end, plumbing between. Energy runs along tile sides.", "auto": 4.0 },
+		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "There's a MANUAL button below with three builds worth stealing.", "auto": 3.5 },
+		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "Press START WAVE when you're ready to fight.", "auto": 3.2 },
+		{ "cmd": "exit", "actor": "frank", "to": [1.1, 0.62], "duration": 0.8 }
 	]
 }

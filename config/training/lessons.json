@@ -111,7 +111,7 @@
    "title": "FIRE GROUPS",
    "say": [
     "Your guns sit in fire groups, top right. They all start in group 1.",
-    "In the garage ({ToggleGarage}) point at a gun and press O: it moves to group 2.",
+    "In the garage ({ToggleGarage}) point at a gun and press 0: it moves to group 2.",
     "Back on the table, {GroupNext} and {GroupPrev} change which group the trigger fires. Step to group 2."
    ],
    "goal": {

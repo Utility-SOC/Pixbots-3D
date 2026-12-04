@@ -376,7 +376,21 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     let left = (w - COLUMN_W).max(300.0);
     let mut flat = Flat { region: [0.0, 0.0, left, h], ..Default::default() };
     flat.coach = s.coach(haul);
-    let coach_h = if flat.coach.is_empty() { 0.0 } else { 80.0 };
+    let coach_rows: usize = flat.coach.iter().map(|line| {
+        let max_w = (left - 52.0).max(200.0);
+        let (mut cur, mut count) = (String::new(), 1usize);
+        for word in line.split_whitespace() {
+            let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+            if crate::hud::Batch::text_width(&cand, 10.0) > max_w && !cur.is_empty() {
+                count += 1;
+                cur = word.to_string();
+            } else {
+                cur = cand;
+            }
+        }
+        count
+    }).sum();
+    let coach_h = if flat.coach.is_empty() { 0.0 } else { (34.0 + coach_rows as f32 * 12.0).max(80.0) };
     let mut hits: Vec<Area> = Vec::new();
 
     // tabs

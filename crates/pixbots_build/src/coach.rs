@@ -15,8 +15,17 @@ fn is_gun(t: &str) -> bool {
     matches!(t, "Weapon Mount" | "Missile Rack")
 }
 
-fn part_word(s: crate::model::BodySlot) -> String {
-    format!("{s:?}").to_uppercase()
+fn part_word(s: crate::model::BodySlot) -> &'static str {
+    match s {
+        crate::model::BodySlot::Head => "HEAD",
+        crate::model::BodySlot::Torso => "TORSO",
+        crate::model::BodySlot::LeftArm => "LEFT ARM",
+        crate::model::BodySlot::RightArm => "RIGHT ARM",
+        crate::model::BodySlot::LeftLeg => "LEFT LEG",
+        crate::model::BodySlot::RightLeg => "RIGHT LEG",
+        crate::model::BodySlot::Backpack => "BACKPACK",
+        crate::model::BodySlot::Drone => "DRONE",
+    }
 }
 
 /// What the haul holds that is worth laying on the grid: (tile name, count). Reflectors, amplifiers, splitters, infusers and mounts.
@@ -27,15 +36,15 @@ pub fn advise(build: &Build, flow: &BuildFlow, spare: &[Spare]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let guns: Vec<(crate::model::BodySlot, (i32, i32))> = build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| is_gun(&t.tile_type)).map(move |t| (p.slot, (t.coord.q, t.coord.r)))).collect();
     if guns.is_empty() {
-        out.push("YOU HAVE NO GUN. PLACE A WEAPON MOUNT FROM THE HAUL ON AN ARM: IT IS WHAT FIRES.".into());
+        out.push("NO GUN. PLACE A WEAPON MOUNT FROM THE HAUL ON AN ARM TO FIRE.".into());
         return out;
     }
     let fed = |slot, coord: (i32, i32)| flow.outputs.iter().any(|o| o.part == slot && o.coord == coord && matches!(o.kind, OutputKind::Weapon) && o.magnitude > 1e-9);
     let silent: Vec<&(crate::model::BodySlot, (i32, i32))> = guns.iter().filter(|(s, c)| !fed(*s, *c)).collect();
     if !silent.is_empty() {
-        let names: Vec<String> = silent.iter().map(|(s, _)| part_word(*s)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+        let names: Vec<&'static str> = silent.iter().map(|(s, _)| part_word(*s)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         out.push(format!(
-            "{} OF YOUR {} GUNS GET NO ENERGY ({}). ENERGY RUNS ALONG THE FACES FROM THE REACTOR: PRESS FIX ROUTING, OR LAY REFLECTORS AND AMPLIFIERS BETWEEN.",
+            "{} OF {} GUNS GET NO ENERGY ({}). PRESS FIX ROUTING OR ROUTE FROM REACTOR.",
             silent.len(),
             guns.len(),
             names.join(", ")
@@ -43,28 +52,28 @@ pub fn advise(build: &Build, flow: &BuildFlow, spare: &[Spare]) -> Vec<String> {
     }
     let useful: u32 = spare.iter().filter(|(n, _)| matches!(n.as_str(), "Amplifier" | "Reflector" | "Splitter" | "Elemental Infuser" | "Weapon Mount")).map(|(_, c)| *c).sum();
     if useful > 0 {
-        out.push(format!("YOU HAVE {useful} SPARE TILES IN THE HAUL. PRESS J TO LAY THEM OUT, OR DRAG ONE ONTO A HEX AND WATCH THE DAMAGE CHANGE."));
+        out.push(format!("{useful} SPARE TILES IN HAUL. PRESS J TO PLACE THEM, OR DRAG TO A HEX."));
     }
     if flow.generated > 1e-9 {
         let lost = flow.lost() / flow.generated;
         if lost > 0.25 && silent.is_empty() {
-            out.push(format!("{:.0} PERCENT OF THE REACTOR'S ENERGY NEVER REACHES A GUN. EMPTY HEXES ON A LIVE PATH EACH WASTE 5 PERCENT: FILL THEM, OR PRESS FIX ROUTING.", lost * 100.0));
+            out.push(format!("{:.0}% REACTOR ENERGY LOST ON EMPTY HEXES. FILL GAPS OR PRESS FIX ROUTING.", lost * 100.0));
         }
     }
     let looping = flow.parts.iter().any(|p| p.saturated || p.cells.iter().any(|c| c.looping));
     if looping {
-        out.push("ENERGY IS GOING ROUND IN A CIRCLE SOMEWHERE (A LOOP). TURN A REFLECTOR OR REMOVE ONE TO LET IT OUT.".into());
+        out.push("ENERGY LOOP DETECTED. TURN OR REMOVE A REFLECTOR TO LET IT OUT.".into());
     }
     if flow.parts.iter().any(|p| p.cells.iter().any(|c| c.overload)) {
-        out.push("A TILE IS BEING ASKED TO CARRY MORE ENERGY THAN IT CAN. SPLIT THE FLOW WITH A SPLITTER, OR USE A RARER TILE.".into());
+        out.push("A TILE IS OVERLOADED. SPLIT THE FLOW WITH A SPLITTER OR USE A RARER TILE.".into());
     }
     // every mount fires plain kinetic: no infuser in the build at all
     let has_infuser = build.parts.iter().any(|p| p.tiles.iter().any(|t| t.tile_type == "Elemental Infuser"));
     if !has_infuser && silent.is_empty() {
-        out.push("YOUR GUNS FIRE PLAIN SHOTS. AN ELEMENTAL INFUSER ON A GUN'S PATH ADDS FIRE, ICE OR LIGHTNING: SEE THE MANUAL'S THIRD BUILD.".into());
+        out.push("GUNS FIRE PLAIN SHOTS. ADD AN ELEMENTAL INFUSER FOR FIRE, ICE OR SHOCK.".into());
     }
     if out.is_empty() {
-        out.push("EVERY GUN IS FED. TRY ONE MORE AMPLIFIER IN FRONT OF YOUR STRONGEST GUN AND WATCH THE FIREPOWER LINE.".into());
+        out.push("ALL GUNS FED. ADD AN AMPLIFIER IN FRONT OF A GUN TO BOOST DPS.".into());
     }
     out.truncate(MAX_LINES);
     out
@@ -108,7 +117,7 @@ mod tests {
         let core = b.parts.iter_mut().find(|p| p.slot == BodySlot::Torso).and_then(|p| p.tiles.iter_mut().find(|t| t.tile_type == "Core Reactor")).unwrap();
         core.faces = vec![0];
         let l = lines(&b, &[]);
-        assert!(l[0].contains("GET NO ENERGY") && l[0].contains("LEFTARM") && l[0].contains("FIX ROUTING"), "{l:?}");
+        assert!(l[0].contains("GET NO ENERGY") && l[0].contains("LEFT ARM") && l[0].contains("FIX ROUTING"), "{l:?}");
     }
 
     #[test]
@@ -128,6 +137,6 @@ mod tests {
         core.faces = vec![1];
         let l = lines(&b, &[("Amplifier".into(), 2)]);
         assert!(l.len() <= MAX_LINES);
-        assert!(l.iter().all(|x| x.len() <= 170), "{l:?}");
+        assert!(l.iter().all(|x| x.len() <= 100), "{l:?}");
     }
 }

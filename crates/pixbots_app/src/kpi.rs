@@ -221,7 +221,7 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
     w.set_ai_smart(smart);
     w.set_cover_enabled(smart);
     w.set_homing_lead(smart);
-    w.set_difficulty(difficulty, 1.0);
+    w.set_difficulty(difficulty, 10_000.0);
     w.set_templates(roster.templates.clone());
     w.set_wave_curve(true);
     if power {

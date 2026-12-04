@@ -92,6 +92,25 @@ pub struct Batch {
     verts: Vec<f32>,
 }
 
+/// Greedy word wrap of one line to `max_w` pixels at glyph height `h`; a continuation keeps the "!" marker of its line.
+fn wrap_line(line: &str, h: f32, max_w: f32) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for word in line.split_whitespace() {
+        let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+        if Batch::text_width(&cand, h) > max_w && !cur.is_empty() {
+            out.push(std::mem::take(&mut cur));
+            cur = if line.starts_with('!') { format!("! {word}") } else { word.to_string() };
+        } else {
+            cur = cand;
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
 impl Batch {
     pub fn new(w: f32, h: f32) -> Batch {
         Batch { w, h, verts: Vec::with_capacity(512) }
@@ -165,7 +184,8 @@ fn glyph(c: char) -> &'static [&'static [(u8, u8)]] {
         'L' => &[&[(0, 0), (0, 4), (2, 4)]],
         'M' => &[&[(0, 4), (0, 0), (1, 2), (2, 0), (2, 4)]],
         'N' => &[&[(0, 4), (0, 0), (2, 4), (2, 0)]],
-        'O' => &[&[(0, 0), (2, 0), (2, 4), (0, 4), (0, 0)]],
+        // chamfered corners: the digit 0 is a plain box, and a key sheet must tell the letter from the digit
+        'O' => &[&[(0, 1), (1, 0), (2, 1), (2, 3), (1, 4), (0, 3), (0, 1)]],
         'P' => &[&[(0, 4), (0, 0), (2, 0), (2, 2), (0, 2)]],
         'Q' => &[&[(0, 0), (2, 0), (2, 4), (0, 4), (0, 0)], &[(1, 3), (2, 4)]],
         'R' => &[&[(0, 4), (0, 0), (2, 0), (2, 2), (0, 2)], &[(1, 2), (2, 4)]],
@@ -372,6 +392,8 @@ pub struct LootHud {
     pub draft: Vec<(String, u8)>,
     /// The Training lesson in play (training.rs).
     pub lesson: Option<LessonHud>,
+    /// Live-bound drive controls card shown in wave 1 until used or toggled.
+    pub controls_card: Vec<String>,
 }
 
 /// The lesson panel: the teacher's lines, the goal with a bar, and what to press when it is done.
@@ -938,6 +960,26 @@ impl Hud {
                 t.text(34.0, cy + 5.0, 11.0, &text, 1.0);
                 self.flush(gl, &t, [col[0], col[1], col[2], 0.98]);
                 cy += 28.0;
+            }
+            if !f.loot.controls_card.is_empty() && f.garage_panel.is_none() && f.menu.is_none() {
+                let card_y = cy.max(60.0);
+                let mut max_w = Batch::text_width("CONTROLS (F10: HIDE)", 10.0);
+                for line in &f.loot.controls_card {
+                    max_w = max_w.max(Batch::text_width(line, 10.0));
+                }
+                let cw = max_w + 20.0;
+                let ch = 24.0 + f.loot.controls_card.len() as f32 * 14.0;
+                let mut back = Batch::new(w, h);
+                back.rect(24.0, card_y, cw, ch);
+                self.flush(gl, &back, [0.05, 0.08, 0.14, 0.80]);
+                let mut hdr = Batch::new(w, h);
+                hdr.text(34.0, card_y + 5.0, 10.0, "CONTROLS (F10: HIDE)", 1.0);
+                self.flush(gl, &hdr, with(acc, 0.95));
+                for (i, line) in f.loot.controls_card.iter().enumerate() {
+                    let mut lt = Batch::new(w, h);
+                    lt.text(34.0, card_y + 20.0 + i as f32 * 14.0, 10.0, line, 1.0);
+                    self.flush(gl, &lt, [0.90, 0.95, 1.0, 0.95]);
+                }
             }
             if let Some((label, col, p)) = &f.capture {
                 let (bw, bx, by) = (320.0, w * 0.5 - 160.0, h - 120.0);
@@ -1682,8 +1724,11 @@ impl Hud {
             let rows: Vec<&(String, u8, bool, Option<u8>)> = p.rows.iter().skip(first).take(shown).collect();
             let last = first + rows.len();
             let bottom = h - 14.0; // nothing is drawn below this: the lines that do not fit are dropped, the key hints first
-            let shots_h = if p.shots.is_empty() { 0.0 } else { 8.0 + p.shots.len() as f32 * 17.0 };
-            let ph = (18.0 + 22.0 + rows.len().max(1) as f32 * 19.0 + 12.0 + p.summary.len() as f32 * 17.0 + shots_h + 12.0 + p.hints.len() as f32 * 15.0 + 12.0 + 22.0).min(bottom - py + 8.0);
+            let wrap_w = pw - 28.0;
+            let summary: Vec<String> = p.summary.iter().flat_map(|l| wrap_line(l, 11.0, wrap_w)).collect();
+            let shot_lines: Vec<String> = p.shots.iter().flat_map(|l| wrap_line(l, 11.0, wrap_w)).collect();
+            let shots_h = if shot_lines.is_empty() { 0.0 } else { 8.0 + shot_lines.len() as f32 * 17.0 };
+            let ph = (18.0 + 22.0 + rows.len().max(1) as f32 * 19.0 + 12.0 + summary.len() as f32 * 17.0 + shots_h + 12.0 + p.hints.len() as f32 * 15.0 + 12.0 + 22.0).min(bottom - py + 8.0);
             let mut panel = Batch::new(w, h);
             panel.rect(px, py, pw, ph);
             self.flush(gl, &panel, [0.05, 0.07, 0.14, 0.88]);
@@ -1717,7 +1762,7 @@ impl Hud {
                 y += 19.0;
             }
             y += 12.0;
-            for line in &p.summary {
+            for line in &summary {
                 if y > bottom - 14.0 {
                     break;
                 }
@@ -1726,9 +1771,9 @@ impl Hud {
                 self.flush(gl, &b, if line.starts_with('!') { [1.0, 0.45, 0.4, 0.95] } else { [0.85, 0.92, 1.0, 0.92] });
                 y += 17.0;
             }
-            if !p.shots.is_empty() {
+            if !shot_lines.is_empty() {
                 y += 8.0;
-                for line in &p.shots {
+                for line in &shot_lines {
                     if y > bottom - 14.0 {
                         break;
                     }

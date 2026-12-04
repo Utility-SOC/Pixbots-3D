@@ -42,8 +42,8 @@ def report(events):
     early = [e["first_contact"] for e in events if e["ev"] == "wave_end" and e.get("wave", 99) <= 5 and e.get("first_contact") is not None]
     if early:
         out.append(f"first contact in waves 1 to 5: median {statistics.median(early):.0f} s  (target: under 15 s)")
-    shots = [e["t"] for e in events if e["ev"] == "first_shot"]
-    out.append(f"time to first shot: {shots[0]:.0f} s  (target: under 30 s from New Game)" if shots else "time to first shot: no shot fired")
+    shots = [e.get("t_new_game", e["t"]) for e in events if e["ev"] == "first_shot"]
+    out.append(f"time to first shot: {shots[0]:.1f} s  (from New Game)" if shots else "time to first shot: no shot fired")
     deaths = [e for e in events if e["ev"] == "death"]
     causes = {}
     for d in deaths:
@@ -52,6 +52,26 @@ def report(events):
     out.append(f"deaths: {len(deaths)}" + ("  (" + ", ".join(f"{k} x{n}" for k, n in causes.items()) + ")" if causes else ""))
     tiles = sum(e.get("n", 1) for e in events if e["ev"] == "tile_placed"), sum(e.get("n", 1) for e in events if e["ev"] == "tile_removed")
     out.append(f"tiles placed {tiles[0]}, removed {tiles[1]}")
+    # Onboarding funnel (ONB-06)
+    def first_t(pred):
+        for e in events:
+            if pred(e):
+                return e.get("t_new_game", e["t"])
+        return None
+    funnel = [
+        ("new_game_start", first_t(lambda e: e["ev"] == "new_game_start")),
+        ("frank_scene_end", first_t(lambda e: e["ev"] == "frank_scene_end")),
+        ("first_edit", first_t(lambda e: e["ev"] in ("tile_placed", "auto_fill", "fix_routing", "copy_build"))),
+        ("start_wave", first_t(lambda e: e["ev"] == "start_wave_pressed" or (e["ev"] == "wave_start" and e.get("wave") == 1))),
+        ("first_shot", first_t(lambda e: e["ev"] == "first_shot")),
+        ("wave_1_cleared", first_t(lambda e: e["ev"] == "wave_end" and e.get("wave") == 1)),
+        ("wave_5_reached", first_t(lambda e: e["ev"] == "wave_start" and e.get("wave") == 5)),
+        ("first_death", first_t(lambda e: e["ev"] == "death")),
+        ("wave_10_reached", first_t(lambda e: e["ev"] == "wave_start" and e.get("wave") == 10)),
+    ]
+    out.append("onboarding funnel:")
+    for name, ts in funnel:
+        out.append(f"  {name:18s} " + (f"{ts:6.1f} s" if ts is not None else "—"))
     return "\n".join(out)
 
 
