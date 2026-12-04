@@ -1453,6 +1453,12 @@ impl Hud {
                     }
                     y += 8.0;
                 }
+                if let Some(b) = &fl.manual_copy {
+                    button(self, b, 13.0);
+                    let mut note = Batch::new(w, h);
+                    note.text(b.rect[0] + b.rect[2] + 16.0, b.rect[1] + 12.0, 10.0, "REPLACES ARMS AND TORSO. OLD TILES GO TO THE HAUL. Z UNDOES.", 1.0);
+                    self.flush(gl, &note, [0.6, 0.66, 0.8, 0.95]);
+                }
             } else if fl.codex {
                 // the Synergy Codex: every element, its colour, and what it does in this game today
                 let [rx, ry, rw, rh] = fl.region;

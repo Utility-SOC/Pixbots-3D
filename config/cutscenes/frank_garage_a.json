@@ -8,7 +8,7 @@
 		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "Box has three pieces. Reactor in the middle, a gun on the end, a hex of plumbing between.", "auto": 4.5 },
 		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "Put the gun where it can see. Put the reactor where it can't be seen. The rest is taste.", "auto": 4.5 },
 		{ "cmd": "shake", "actor": "frank", "duration": 0.3, "strength": 3 },
-		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "I'll be over here. Not watching. Ask me if you want me to watch.", "auto": 4.0 },
+		{ "cmd": "say", "actor": "frank", "name": "Frank", "text": "There's a MANUAL button along the bottom. Three builds in there worth stealing, and a button that copies one onto your bot. I'll open it for you.", "auto": 4.0 }, { "cmd": "say", "actor": "frank", "name": "Frank", "text": "I'll be over here. Not watching. Ask me if you want me to watch.", "auto": 4.0 },
 		{ "cmd": "exit", "actor": "frank", "to": [1.1, 0.62], "duration": 0.9 }
 	]
 }
