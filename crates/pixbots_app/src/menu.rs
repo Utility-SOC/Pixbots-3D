@@ -32,6 +32,8 @@ pub enum Outcome {
     Quit,
     /// Save the run now (`runsave`).
     Save,
+    /// Copy the current session JSONL to a feedback folder for testers to share.
+    SaveFeedback,
     /// Load saved run number N of `Menu::saves`.
     LoadSlot(usize),
     /// Delete saved run number N of `Menu::saves`.
@@ -168,7 +170,7 @@ impl Menu {
 
     fn rows(&self) -> usize {
         match self.page {
-            Page::Pause => 7,
+            Page::Pause => 8,
             Page::Settings => 4 + FEEL + 1, // sensitivity, three volumes, the feel switches, back
             Page::Keys => rebindable().len() + 2, // + reset, back
             Page::Load => self.saves.len() + 1, // + back
@@ -181,7 +183,7 @@ impl Menu {
         match self.page {
             Page::Pause => {
                 v.title = "PAUSED".into();
-                for (i, l) in ["RESUME", "SAVE", "LOAD", "SETTINGS", "KEYS", "MAIN MENU", "QUIT GAME"].iter().enumerate() {
+                for (i, l) in ["RESUME", "SAVE", "LOAD", "SETTINGS", "KEYS", "MAIN MENU", "SAVE SESSION FOR FEEDBACK", "QUIT GAME"].iter().enumerate() {
                     v.rows.push((l.to_string(), String::new(), i == self.sel));
                 }
                 v.hint = "UP DOWN CHOOSE   ENTER PICK   ESC RESUME".into();
@@ -299,6 +301,7 @@ impl Menu {
                 (Page::Pause, 3) => self.go(Page::Settings),
                 (Page::Pause, 4) => self.go(Page::Keys),
                 (Page::Pause, 5) => return Outcome::MainMenu,
+                (Page::Pause, 6) => return Outcome::SaveFeedback,
                 (Page::Pause, _) => return Outcome::Quit,
                 (Page::Settings, i) if (4..4 + FEEL).contains(&i) => {
                     self.feel[i - 4] = !self.feel[i - 4];

@@ -261,7 +261,7 @@ impl Session {
     pub fn new(build: Build) -> Self {
         let editor = Editor::new(build);
         let flow = editor.flow();
-        Self { editor, inv_sel: 0, show_flow: false, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None, scrub: None, delta_cache: std::cell::RefCell::new(None), tab: BodySlot::Torso, search: String::new(), sort: SortMode::Name, kind: None, typing: false, show_paths: true, paths_cache: std::cell::RefCell::new(None), held_link: None }
+        Self { editor, inv_sel: 0, show_flow: true, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None, scrub: None, delta_cache: std::cell::RefCell::new(None), tab: BodySlot::Torso, search: String::new(), sort: SortMode::Name, kind: None, typing: false, show_paths: true, paths_cache: std::cell::RefCell::new(None), held_link: None }
     }
 
     /// Return a held chassis link back to its original hex (when closing the garage or cancelling).
@@ -999,11 +999,11 @@ impl Session {
                 "WHEEL OR BRACKET KEYS CHOOSE".into(),
                 "F ENERGY  Z UNDO  X REDO  S SAVE".into(),
                 "K KIT FOR THIS PART  L KIT FOR ALL".into(),
-                "P O I PAINT MAIN LIMBS TRIM  Y QUICK PAINT".into(),
+                "LETTERS P O I PAINT  Y QUICK PAINT".into(),
                 "B OPEN OR CLOSE A DRONE BAY FIELD".into(),
                 "U AUTO-FILL THIS PART  J AUTO-FILL ALL".into(),
                 "N PATTERN  M AIM  C CHARGE  (WEAPONS BUTTON)".into(),
-                "0 FIRE GROUP FOR A MOUNT  9 WHOLE PART LIKE IT".into(),
+                "ZERO KEY: FIRE GROUP  9: WHOLE PART".into(),
                 "G REBUILD ROUTES  H REBUILD ALL".into(),
                 ", . STEP THE ENERGY  / BACK TO ALL".into(),
             ],
@@ -1113,9 +1113,6 @@ impl Session {
         }
         if let Some(cf) = self.flow.part(t.0).and_then(|p| p.cell(t.1)) {
             cfg.push(format!("CARRIED {:.0}", cf.energy));
-            if cf.stand_in {
-                cfg.push("RULES NOT PORTED".into());
-            }
         }
         if !cfg.is_empty() {
             parts.push(cfg.join("  "));
@@ -1135,6 +1132,12 @@ impl Session {
 /// The inspector's lines for an accessory tile: the whole build's figure for it (several tiles add up) and how to use it.
 pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pixbots_build::BuildFlow) -> Option<String> {
     Some(match tile_type {
+        "Core Reactor" => "MAKES ENERGY AND SENDS IT OUT OF THE FACES YOU SWITCH ON. ITS ELEMENT TINTS WHAT IT MAKES".to_string(),
+        "Amplifier" => "MAKES THE ENERGY PASSING THROUGH IT STRONGER. PUT IT BETWEEN THE REACTOR AND A GUN".to_string(),
+        "Reflector" => "BENDS ENERGY TOWARD A NEW SIDE SO IT CAN TURN A CORNER (R SETS THE ANGLE)".to_string(),
+        "Splitter" => "SPLITS ENERGY ACROSS ITS FACES SO MORE THAN ONE GUN CAN SHARE A REACTOR".to_string(),
+        "Elemental Infuser" => "TURNS PART OF PASSING ENERGY INTO ITS ELEMENT (T PICKS WHICH) AND ADDS MORE".to_string(),
+        "Weapon Mount" => "A GUN. IT FIRES ONLY WHEN ENERGY REACHES IT, ON YOUR FIRE GROUPS".to_string(),
         "Cloak Generator" => {
             let c = pixbots_build::cloak::cloak(build, flow)?;
             format!(
@@ -1840,12 +1843,12 @@ mod tests {
         s.select(&h, "Weapon Mount", 0);
         s.apply(GarageAction::Place, at(3), &mut h);
         let roll = pixbots_build::build_roll(&s.editor.build, &pixbots_build::Chassis::standard());
-        assert!(s.tints(&roll).iter().all(|t| t.is_none()), "off by default");
-        s.apply(GarageAction::Flow, None, &mut h);
         let tints = s.tints(&roll);
         let lit = tints.iter().flatten().filter(|c| c[0] > 0.5 || c[1] > 0.5).count();
-        assert!(lit >= 2, "the reactor and the mount glow");
+        assert!(lit >= 2, "the reactor and the mount glow on by default");
         assert!(tints.iter().flatten().any(|c| c[0] < 0.35 && c[1] < 0.35), "empty plates dim");
+        s.apply(GarageAction::Flow, None, &mut h);
+        assert!(s.tints(&roll).iter().all(|t| t.is_none()), "toggles off");
     }
 
     #[test]
@@ -1854,7 +1857,7 @@ mod tests {
         let (title, detail) = s.describe((BodySlot::Torso, (0, 0)), &Haul::default()).unwrap();
         assert_eq!(title, "CORE REACTOR");
         assert!(detail.contains("FACES E") && detail.contains("KINETIC") && detail.contains("MAKES 10"), "{detail}");
-        assert_eq!(detail.lines().count(), 3, "location line, settings, then what lifting it would do: {detail}");
+        assert_eq!(detail.lines().count(), 4, "location line, settings, tile description, then what lifting it would do: {detail}");
         assert!(s.describe((BodySlot::Torso, (4, 0)), &Haul::default()).is_none());
     }
 
@@ -2158,6 +2161,6 @@ mod accessory_tests {
         let text = accessory_lines("Cloak Generator", &b, &f).expect("a cloak line");
         assert!(text.contains("B CLOAKS") && text.contains("SEEN FROM"), "{text}");
         assert!(accessory_lines("Jumpjet", &b, &f).unwrap().contains("HOLD SHIFT"));
-        assert!(accessory_lines("Amplifier", &b, &f).is_none());
+        assert!(accessory_lines("Amplifier", &b, &f).unwrap().contains("STRONGER"));
     }
 }

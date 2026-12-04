@@ -53,8 +53,12 @@ reactor and a cloak make a far better cloak than the reactor alone.
 effect, and the face the packet came in by turns the barrel (head-on fires straight). Mounts belong to fire groups (up to six); the weapons
 screen sets each one's aim, pattern (normal, shotgun, radial burst, beam, mortar) and charge.
 
-**Garage tools:** click to place, right-click to lift, R to turn, 1 to 6 for faces, T for a tile's element. The energy view and the step
-buttons replay how the packets moved. Auto-fill lays out a part for you, the inspector (hover a hex) tells you what a tile is doing and
+**Garage tools:** click to place, right-click to lift, R to turn, 1 to 6 for faces, T for a tile's element. The energy view is on when
+the garage opens (the F key or the ENERGY FLOW button turns it off) and the step buttons replay how the packets moved. The green box above
+the buttons is the coach: it names guns that get no energy, spare tiles in your haul, energy lost on empty hexes, loops and overloads,
+and gives a next step when the build is healthy. FIX ROUTING lays your tiles back along the energy paths and says what it bought. MANUAL opens
+the Field Manual (the tiles, three builds worth copying with a COPY THIS BUILD button, and each maker's signature tile). In
+the key list, the zero key (fire group for a mount) is the digit 0; the letter O paints. Auto-fill lays out a part for you, the inspector (hover a hex) tells you what a tile is doing and
 what it needs, Z and X undo and redo, S saves the build. The parts browser fits found parts, saved parts and shop parts, and sells found
 parts.
 
@@ -183,7 +187,9 @@ Every packet is a mix of elements; the biggest share decides what a shot does.
 - **Money and paint.** Every cleared wave pays (more as the waves climb), and found parts sell for more by rarity. The paint shop opens
   at wave 20; the game shop sells backpacks and arm packs.
 
-Systems on by default: procedural enemies, bosses, soft damage, power scaling, vehicles, power-ups. Heat is experimental and off
+Systems on by default: procedural enemies, bosses, soft damage, power scaling, vehicles, power-ups. Power scaling matches enemy hit points
+and damage to the square root of your damage output and your health against the starter's (so a build ten times stronger meets enemies about
+3.2 times tougher), and enemy health also grows with the wave number. See [docs/POWER_SCALING_ANALYSIS.md](docs/POWER_SCALING_ANALYSIS.md). Heat is experimental and off
 (`--heat`). `--no-NAME` turns one off; `--classic` (or `play-classic.sh` / `.bat`) turns them all off.
 
 ## Controls
@@ -221,7 +227,9 @@ All rebindable in Settings (Esc).
 | Y | Ask Frank for a tip |
 | U | "I know this" stamp |
 | F4 | Debug loot panel: arrows pick a tile and rarity, Insert grants it; Page Up/Down and Home/End pick a maker and slot, Backspace grants a part |
-| Esc | Pause menu |
+| F10 | Hide or show the controls card (shown in wave 1 until you have moved, aimed, fired and opened the garage) |
+| I | In the forced first-chapter lessons of a story run: "I know this", skip the lesson |
+| Esc | Closes the manual and garage overlays; otherwise the pause menu (which has SAVE SESSION FOR FEEDBACK, copying the session log to a `feedback` folder to send to us) |
 | V / Tab (Carrier RTS) | Hop into/out of selected unit (`V`), or cycle friendly units (`Tab`); `1`-`5` launch configured vehicle slots, squad, and ship |
 
 **Gamepad:** left stick throttle and strafe, right stick aims, right trigger fires, left trigger is the alpha strike, bumpers switch fire

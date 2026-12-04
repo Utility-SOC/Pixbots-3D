@@ -363,7 +363,7 @@ fn with_lesson_args(argv: Vec<String>) -> Vec<String> {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, manual_page: 0, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 1.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, manual_page: 0, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 10_000.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
@@ -1064,6 +1064,8 @@ struct App {
     lesson: Option<training::Run>,
     lesson_base: Option<LessonBase>,
     story_training: bool,
+    controls_card_hidden: bool,
+    controls_used: [bool; 4],
     drafted: bool,
     /// The DIY builder while it is open (builder.rs).
     builder: Option<builder::Builder>,
@@ -1758,6 +1760,8 @@ impl App {
             lesson: args_lesson.as_deref().and_then(|id| training::Run::new(&training::Course::load(), id)),
             lesson_base: None,
             story_training: false,
+            controls_card_hidden: false,
+            controls_used: [false; 4],
             drafted: false,
             builder: None,
             lan: None,
@@ -2906,6 +2910,11 @@ impl App {
                 if self.flat_manual_page > manual::count() {
                     self.flat_codex = false;
                     self.flat_manual_page = 0;
+                    if let Some(tr) = self.telemetry.as_mut() {
+                        tr.log_event(self.run_time, "manual_close", "");
+                    }
+                } else if let Some(tr) = self.telemetry.as_mut() {
+                    tr.log_event(self.run_time, "manual_page", &format!("\"page\":{}", self.flat_manual_page));
                 }
                 self.flat_layout = None;
             }
@@ -3130,6 +3139,9 @@ impl App {
             self.flat_codex = !self.flat_codex;
             self.flat_manual_page = 0;
             self.flat_layout = None;
+            if let Some(tr) = self.telemetry.as_mut() {
+                tr.log_event(self.run_time, if self.flat_codex { "manual_open" } else { "manual_close" }, "\"source\":\"button\"");
+            }
             return;
         }
         if a == garage::GarageAction::TestRange {
@@ -3156,7 +3168,22 @@ impl App {
             target = self.session.as_ref().map(|s| (s.tab, (0, 0)));
         }
         if let Some(s) = self.session.as_mut() {
+            let before_msg = s.message.clone();
             s.apply(a, target, self.world.haul_mut());
+            if let Some(tr) = self.telemetry.as_mut() {
+                match a {
+                    garage::GarageAction::FixRouting => {
+                        let changed = s.message != before_msg;
+                        tr.log_event(self.run_time, "fix_routing", &format!("\"changed\":{changed}"));
+                    }
+                    garage::GarageAction::AutoFill => tr.log_event(self.run_time, "auto_fill", "\"scope\":\"part\""),
+                    garage::GarageAction::AutoFillAll => tr.log_event(self.run_time, "auto_fill", "\"scope\":\"all\""),
+                    garage::GarageAction::Flow => tr.log_event(self.run_time, "energy_view", &format!("\"on\":{}", s.show_flow)),
+                    garage::GarageAction::Undo => tr.log_event(self.run_time, "undo", ""),
+                    garage::GarageAction::Redo => tr.log_event(self.run_time, "redo", ""),
+                    _ => {}
+                }
+            }
         }
     }
 
@@ -3306,6 +3333,9 @@ impl App {
         s.flow = s.editor.flow();
         s.message = Some((format!("copied {} from the manual. Old tiles are in the haul; Z undoes a part at a time", ["the hunter", "the siege", "frost and flame"][recipe.min(2)]), 0.0));
         self.refresh_player_build();
+        if let Some(tr) = self.telemetry.as_mut() {
+            tr.log_event(self.run_time, "copy_build", &format!("\"recipe\":{recipe}"));
+        }
         println!("[manual] copied recipe {recipe}");
     }
 
@@ -3331,6 +3361,10 @@ impl App {
             self.flat_codex = true;
             self.flat_manual_page = 0;
             self.flat_layout = None;
+            if let Some(tr) = self.telemetry.as_mut() {
+                tr.log_event(self.run_time, "frank_scene_end", "");
+                tr.log_event(self.run_time, "manual_open", "\"source\":\"auto\"");
+            }
         }
         if self.frank_welcomed || self.story.is_none() || self.cutscene.is_some() || self.args.shot.is_some() || self.tournament.is_some() || !self.in_garage() {
             return;
@@ -3386,6 +3420,24 @@ impl App {
                 };
                 self.toasts.push((msg, 2, 0.0));
                 self.menu = None;
+            }
+            menu::Outcome::SaveFeedback => {
+                let msg = match (self.telemetry.as_ref().and_then(|t| t.path()), warroom::data_dir()) {
+                    (Some(src), Some(dir)) => {
+                        let fb = dir.join("feedback");
+                        let _ = std::fs::create_dir_all(&fb);
+                        let name = src.file_name().unwrap_or_else(|| std::ffi::OsStr::new("session.jsonl"));
+                        let dst = fb.join(name);
+                        match std::fs::copy(src, &dst) {
+                            Ok(_) => format!("FEEDBACK SAVED: {}", dst.display()),
+                            Err(e) => format!("COULD NOT COPY LOG: {e}"),
+                        }
+                    }
+                    _ => "NO SESSION FILE TO EXPORT IN THIS RUN".to_string(),
+                };
+                if let Some(m) = self.menu.as_mut() {
+                    m.note = msg;
+                }
             }
             menu::Outcome::LoadSlot(i) => {
                 if let Some(name) = self.menu.as_ref().and_then(|m| m.saves.get(i)).map(|s| s.0.clone()) {
@@ -3511,6 +3563,11 @@ impl App {
                 save_pick(m, b, d);
                 self.set_difficulty(d);
                 self.apply_pick(m, b);
+                if let Some(tr) = self.telemetry.as_mut() {
+                    let maker = newgame::MAKERS.get(m).map_or("unknown", |mk| mk.name);
+                    let diff = format!("{:?}", self.world.difficulty()).to_lowercase();
+                    tr.new_game_start(self.run_time, maker, &diff, !self.frank_welcomed);
+                }
                 if self.story.is_some() {
                     if let Some(first) = self.course.lessons.iter().find(|l| l.chapter == 1 && !self.train_progress.done.contains(&l.id)) {
                         self.story_training = true;
@@ -3711,11 +3768,16 @@ impl App {
         let key = |name: &str| scenario::action_named(name).and_then(|a| self.bindings.key_for(a)).map(menu::key_name);
         let lines: Vec<String> = if run.done { vec![training::with_keys(&run.lesson.done, &key)] } else { run.lesson.say.iter().map(|l| training::with_keys(l, &key)).collect() };
         let last = self.course.next_after(&run.lesson.id).is_none();
+        let goal = if self.story_training && !run.done {
+            format!("{}   (I: I KNOW THIS — SKIP)", training::goal_line(&run.lesson.goal, &run.signals))
+        } else {
+            training::goal_line(&run.lesson.goal, &run.signals)
+        };
         Some(hud::LessonHud {
             teacher: run.teacher.to_uppercase(),
             title: run.lesson.title.clone(),
             lines,
-            goal: training::goal_line(&run.lesson.goal, &run.signals),
+            goal,
             progress: training::progress(&run.lesson.goal, &run.signals),
             done: run.done.then(|| if last { "DONE.  ENTER: BACK TO TRAINING".to_string() } else { "DONE.  ENTER: NEXT LESSON    ESC, QUIT: BACK TO TRAINING".to_string() }),
         })
@@ -3740,7 +3802,10 @@ impl App {
             let app = format!("in garage {}, cutscene {}, photo {}, freecam {}, cursor {}, lesson {}", self.in_garage(), self.cutscene.is_some(), self.photo.is_some(), self.freecam, self.cursor_mode, self.lesson.is_some());
             let sim = self.world.guns_report();
             println!("[guns] fire held 2 s and nothing went out. sim: {sim}. app: {app}");
-            let toast = self.world.guns_silent_hint().unwrap_or_else(|| "YOUR GUNS ARE NOT FIRING: THE REASON IS IN THE LOG (~/pixbots3d.log)".to_string());
+            let toast = self.world.guns_silent_hint().unwrap_or_else(|| "YOUR GUNS ARE NOT FIRING — PRESS TAB TO CHECK ENERGY ROUTING".to_string());
+            if let Some(tr) = self.telemetry.as_mut() {
+                tr.log_event(self.run_time, "silent_gun_toast", &format!("\"msg\":\"{}\"", telemetry::Tracker::esc_str(&toast)));
+            }
             self.toasts.push((toast, 1, 0.0));
         }
     }
@@ -3944,6 +4009,9 @@ impl App {
     fn draft_pick(&mut self, k: usize) {
         if let Some((wave, tiles)) = self.draft_offer.take() {
             let t = tiles[k.min(2)].clone();
+            if let Some(tr) = self.telemetry.as_mut() {
+                tr.log_event(self.run_time, "draft_pick", &format!("\"wave\":{wave},\"choice\":{k},\"tile\":\"{}\"", telemetry::Tracker::esc_str(&t.tile_type)));
+            }
             self.toasts.push((format!("DRAFTED: {} {}", pixbots_sim::loot::RARITY_NAMES[t.rarity.min(4) as usize], t.tile_type).to_uppercase(), t.rarity, 0.0));
             println!("[draft] wave {wave}: kept {} ({})", t.tile_type, t.rarity);
             self.world.haul_mut().give(t);
@@ -4760,6 +4828,9 @@ impl App {
                     // the draft: three tiles to choose from (an unpicked one waits for this breather instead of being replaced)
                     if self.args.draft && self.game_enabled && self.tournament.is_none() && self.draft_offer.is_none() && wave > 0 {
                         self.draft_offer = Some((wave, draft::offer(self.draft_salt, wave)));
+                        if let Some(tr) = self.telemetry.as_mut() {
+                            tr.log_event(self.run_time, "draft_offer", &format!("\"wave\":{wave}"));
+                        }
                         self.world.set_wave_hold(true);
                     }
                     if let Some((data, state)) = self.story.as_mut() {
@@ -4910,7 +4981,35 @@ impl App {
                     (b.name.to_string(), b.hp, b.chip, card)
                 }),
             });
-            g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug, lesson: self.lesson_hud(), draft: if self.draft_open() { self.draft_offer.as_ref().map(|d| draft::lines(&d.1)).unwrap_or_default() } else { Vec::new() } });
+            let controls_card = {
+                let fighting_w1 = self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting && s.game.wave == 1);
+                if fighting_w1 {
+                    if self.held.held(Action::Forward) || self.held.held(Action::Back) || self.held.held(Action::StrafeLeft) || self.held.held(Action::StrafeRight) {
+                        self.controls_used[0] = true;
+                    }
+                    if self.captured && (self.mouse_dx.abs() > 0.5 || self.mouse_dy.abs() > 0.5) {
+                        self.controls_used[1] = true;
+                    }
+                    if self.held.held(Action::Fire1) || self.held.held(Action::Fire2) {
+                        self.controls_used[2] = true;
+                    }
+                    if self.in_garage() {
+                        self.controls_used[3] = true;
+                    }
+                }
+                if fighting_w1 && !self.controls_card_hidden && !self.controls_used.iter().all(|&u| u) {
+                    let k = |a| self.bindings.key_for(a).map(menu::key_name).unwrap_or_else(|| "?".to_string());
+                    vec![
+                        format!("MOVE: {}/{}  STRAFE: {}/{}", k(Action::Forward), k(Action::Back), k(Action::StrafeLeft), k(Action::StrafeRight)),
+                        format!("TURN: {}/{}  AIM: MOUSE", k(Action::TurnLegsLeft), k(Action::TurnLegsRight)),
+                        format!("FIRE: L-CLICK / {}  ZOOM: R-CLICK", k(Action::Fire1)),
+                        format!("GARAGE: {}  JETS: {}", k(Action::ToggleGarage), k(Action::Jumpjet)),
+                    ]
+                } else {
+                    Vec::new()
+                }
+            };
+            g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug, lesson: self.lesson_hud(), draft: if self.draft_open() { self.draft_offer.as_ref().map(|d| draft::lines(&d.1)).unwrap_or_default() } else { Vec::new() }, controls_card });
             let alpha = self.frank_note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));
             g.scene.set_note(alpha.map(|(a, t)| (t, a)));
         }
@@ -5593,6 +5692,22 @@ impl ApplicationHandler for App {
                         }
                         return;
                     }
+                    if event.state == ElementState::Pressed
+                        && !event.repeat
+                        && code == winit::keyboard::KeyCode::Escape
+                        && self.editing()
+                        && (self.flat_codex || self.flat_parts.is_some() || self.flat_groups || self.flat_weapons.is_some() || self.flat_popup.is_some())
+                    {
+                        self.flat_codex = false;
+                        self.flat_manual_page = 0;
+                        self.flat_parts = None;
+                        self.flat_groups = false;
+                        self.flat_weapons = None;
+                        self.flat_popup = None;
+                        self.flat_element_pick = false;
+                        self.flat_layout = None;
+                        return;
+                    }
                     if self.carrier_editing_slot.is_some()
                         && event.state == ElementState::Pressed
                         && !event.repeat
@@ -5638,7 +5753,23 @@ impl ApplicationHandler for App {
                     }
                     if self.args.carrier_mode {
                         let down = event.state == ElementState::Pressed;
-                        if self.carrier_editing_slot.is_some() && code == winit::keyboard::KeyCode::KeyB && down && !event.repeat {
+                        if event.state == ElementState::Pressed
+                        && !event.repeat
+                        && code == winit::keyboard::KeyCode::Escape
+                        && self.editing()
+                        && (self.flat_codex || self.flat_parts.is_some() || self.flat_groups || self.flat_weapons.is_some() || self.flat_popup.is_some())
+                    {
+                        self.flat_codex = false;
+                        self.flat_manual_page = 0;
+                        self.flat_parts = None;
+                        self.flat_groups = false;
+                        self.flat_weapons = None;
+                        self.flat_popup = None;
+                        self.flat_element_pick = false;
+                        self.flat_layout = None;
+                        return;
+                    }
+                    if self.carrier_editing_slot.is_some() && code == winit::keyboard::KeyCode::KeyB && down && !event.repeat {
                             self.close_garage();
                             return;
                         }
@@ -5816,6 +5947,20 @@ impl ApplicationHandler for App {
                                 _ => {}
                             }
                         }
+                    }
+                    if event.state == ElementState::Pressed && !event.repeat && code == winit::keyboard::KeyCode::KeyI && self.story_training && self.lesson.is_some() && !self.in_garage() {
+                        self.story_training = false;
+                        self.lesson = None;
+                        self.lesson_base = None;
+                        self.toasts.push(("TRAINING SKIPPED".to_string(), 2, 0.0));
+                        return;
+                    }
+                    if event.state == ElementState::Pressed && !event.repeat && code == winit::keyboard::KeyCode::F10 && !self.in_garage() {
+                        self.controls_card_hidden = !self.controls_card_hidden;
+                        if !self.controls_card_hidden {
+                            self.controls_used = [false; 4];
+                        }
+                        return;
                     }
                     if let Some(action) = self.bindings.action_for(code) {
                         let down = event.state == ElementState::Pressed;

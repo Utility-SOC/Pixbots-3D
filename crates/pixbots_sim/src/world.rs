@@ -135,9 +135,9 @@ pub const MAGNET_SPEED: f32 = 70.0;
 /// An enemy cloaks after this many quiet ticks, and only when its nearest foe is farther than this (metres).
 pub const ENEMY_CLOAK_WAIT: u32 = 120;
 pub const ENEMY_CLOAK_FAR: f32 = 45.0;
-/// Enemy power follows the player's (P2.3, decided 2026-11-25): at each wave start the world estimates the player's damage per second and effective health,
-/// smooths them (rising at once, falling at most 20% a wave, so a junk swap before a wave cannot farm it) and scales enemy hit points by the damage ratio and enemy
-/// damage by the health ratio against the reference (the starter), times `factor` (Easy 0.4, Medium 0.7, Hard 1.0, the top tier 1.3), each clamped to 0.5x to 20x.
+/// Enemy power follows the player's sublinearly (P2.3, updated 2026-12-04): at each wave start the world estimates the player's damage per second and effective health,
+/// smooths them (rising at once, falling at most 20% a wave, so a junk swap before a wave cannot farm it) and scales enemy hit points by `sqrt(dps / ref_dps) * factor`
+/// and enemy damage by `sqrt(ehp / ref_ehp) * factor` (Easy 0.4, Medium 0.7, Hard 1.0, the top tier 1.3), each clamped to 0.5x to `ceiling` (20x).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PowerScaling {
     pub factor: f32,
@@ -1987,8 +1987,8 @@ impl World {
         // rising at once, falling at most 20% a wave
         self.power_dps = dps.max(self.power_dps * 0.8);
         self.power_ehp = ehp.max(self.power_ehp * 0.8);
-        let hp = (self.power_dps.max(1.0) / p.ref_dps.max(1.0) * p.factor).clamp(0.5, p.ceiling.max(1.0));
-        let dmg = (self.power_ehp.max(1.0) / p.ref_ehp.max(1.0) * p.factor).clamp(0.5, p.ceiling.max(1.0));
+        let hp = ((self.power_dps.max(1.0) / p.ref_dps.max(1.0)).sqrt() * p.factor).clamp(0.5, p.ceiling.max(1.0));
+        let dmg = ((self.power_ehp.max(1.0) / p.ref_ehp.max(1.0)).sqrt() * p.factor).clamp(0.5, p.ceiling.max(1.0));
         self.enemy_dmg_mult = dmg;
         (hp, dmg)
     }
@@ -2117,6 +2117,9 @@ impl World {
         }
         if !active_attached.is_empty() && active_attached.iter().all(|&k| self.heat_part(k).is_some_and(|p| self.heat_vent[p] > 0)) {
             return Some("WEAPONS VENTING HEAT — WAIT FOR COOL DOWN".to_string());
+        }
+        if self.mounts[0].is_empty() || active_attached.iter().all(|&k| self.mounts[0][k].damage <= 0.0) {
+            return Some("NO ENERGY REACHES YOUR GUNS — PRESS TAB, THEN FIX ROUTING".to_string());
         }
         None
     }
@@ -7742,7 +7745,7 @@ mod tests {
         assert_eq!(first_enemy_hp(2000.0, None), plain, "off: the player's power changes nothing");
         let weak = first_enemy_hp(200.0, scale); // 400 dps against a reference of 400
         let strong = first_enemy_hp(2000.0, scale); // 4000 dps
-        assert!(strong > weak * 8.0, "a ten times stronger build meets much tougher enemies ({weak} to {strong})");
+        assert!(strong > weak * 3.0 && strong < weak * 4.0, "a ten times stronger build meets sublinearly tougher enemies (~sqrt(10)x: {weak} to {strong})");
         assert!(strong <= plain * 20.5, "never more than 20x");
         let none = first_enemy_hp(0.0, Some(PowerScaling { factor: 1.0, ref_dps: 1.0e9, ref_ehp: 1.0, ceiling: 20.0 }));
         assert!(none >= plain * 0.5 - 1e-3, "never under half: {none} against {plain}");
@@ -7778,6 +7781,21 @@ mod tests {
         assert!(hp1 >= hp0 * 0.8 - 1e-3, "{hp0} to {hp1}: at most 20% down");
         let (hp2, _) = w.power_multipliers();
         assert!(hp2 < hp1 + 1e-3 && hp2 >= hp1 * 0.8 - 1e-3, "and again");
+    }
+
+    #[test]
+    fn power_scaling_is_sublinear_so_upgrades_shorten_ttk() {
+        let mut w = game_world();
+        w.set_power_scaling(Some(PowerScaling { factor: 1.0, ref_dps: 200.0, ref_ehp: 100.0, ceiling: 20.0 }));
+        w.set_mounts(0, vec![gun(100.0)]);
+        let (hp_1x, _) = w.power_multipliers();
+        w.set_mounts(0, vec![gun(400.0)]);
+        let (hp_4x, _) = w.power_multipliers();
+        w.set_mounts(0, vec![gun(1600.0)]);
+        let (hp_16x, _) = w.power_multipliers();
+        assert!((hp_1x - 1.0).abs() < 1e-3, "1x -> {hp_1x}");
+        assert!((hp_4x - 2.0).abs() < 1e-3, "4x -> {hp_4x}");
+        assert!((hp_16x - 4.0).abs() < 1e-3, "16x -> {hp_16x}");
     }
 
     /// How many shots the player's single gun fires in `ticks` ticks of held fire with the given heat settings.
