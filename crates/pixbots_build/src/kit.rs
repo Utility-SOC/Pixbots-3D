@@ -86,14 +86,33 @@ impl KitCtx {
 #[derive(Default)]
 pub struct Pieces {
     v: [Vec<Vertex>; 8],
+    /// Geometry that is allowed to stand clear of the part's cubes (branches, antennas): kept apart while a kit is made, then put on the end of its slot's
+    /// vertices, and left out of the shrink-wrap (`conform_to_cells`) so a branch is not pulled back into the trunk.
+    loose: [Vec<Vertex>; 8],
+    loose_len: [usize; 8],
 }
 
 impl Pieces {
     pub fn slot(&mut self, s: BodySlot) -> &mut Vec<Vertex> {
         &mut self.v[s as usize - 1]
     }
+    /// The slot's loose vertices (see `Pieces::loose`).
+    pub fn loose(&mut self, s: BodySlot) -> &mut Vec<Vertex> {
+        &mut self.loose[s as usize - 1]
+    }
+    /// How many vertices at the end of `of(s)` are loose.
+    pub fn loose_len(&self, s: BodySlot) -> usize {
+        self.loose_len[s as usize - 1]
+    }
     pub fn of(&self, s: BodySlot) -> &[Vertex] {
         &self.v[s as usize - 1]
+    }
+    fn finish(&mut self) {
+        for i in 0..8 {
+            self.loose_len[i] = self.loose[i].len();
+            let l = std::mem::take(&mut self.loose[i]);
+            self.v[i].extend(l);
+        }
     }
     pub fn total(&self) -> usize {
         self.v.iter().map(|v| v.len()).sum()
@@ -464,7 +483,8 @@ impl KitSet {
 }
 
 /// Append each slot's pieces from the kit that slot wears. A kit's pieces are built once however many slots use it.
-pub fn apply_set(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx) {
+pub fn apply_set(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx) -> [usize; 8] {
+    let mut loose = [0usize; 8];
     let mut done: Vec<&'static str> = Vec::new();
     for id in set.slots.iter().flatten() {
         if done.contains(id) {
@@ -476,9 +496,11 @@ pub fn apply_set(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx) {
         for m in parts.iter_mut() {
             if set.slots[m.slot as usize - 1] == Some(*id) {
                 m.verts.extend_from_slice(p.of(m.slot));
+                loose[m.slot as usize - 1] = p.loose_len(m.slot);
             }
         }
     }
+    loose
 }
 
 /// Append the tier's extra pieces (`kit_tier`) after the kits themselves. Done after the shrink-wrap so a halo or a fin may stand clear of the cubes.
@@ -735,15 +757,19 @@ fn keeneye(c: &KitCtx, o: &mut Pieces) {
         // the fuselage chest, with panel lines
         Rb::new([tc[0], tc[1] + th[1] * 0.1, t.lo[2] - 0.1], [th[0] * 1.0, th[1] * 0.75, 1.4]).r(1.0).n(8).paint(v, &|_, i, j| if i % 4 == 0 || j % 4 == 0 { [0.35, 0.33, 0.26] } else { ivory });
         Rb::new([tc[0], tc[1] - th[1] * 0.1, t.lo[2] - 1.0], [th[0] * 0.7, 0.35, 0.45]).r(0.2).col(v, brass);
-        // the rotodome on a pylon, above the shoulders and a little behind the middle
-        let (px, pz) = (tc[0], tc[2] + th[2] * 0.35);
-        cyl(v, [px, t.hi[1] - 0.5, pz], [px, t.hi[1] + 4.0, pz], 0.9, 10, GRAPHITE);
-        ell(v, [px, t.hi[1] + 4.6, pz], [6.5, 1.5, 6.5], [0.0; 3], true, ivory);
-        cyl(v, [px, t.hi[1] + 4.4, pz], [px, t.hi[1] + 4.85, pz], 6.7, 24, glow(green)); // a lit rim
+    }
+    {
+        let v = o.loose(BodySlot::Torso);
+        // twin radar domes on short pylons over the shoulders, a lit rim round each. (The user, 2026-12-04: nothing may stand on the chase camera's line of
+        // sight, so the one big rotodome over the middle of the back is gone: the sight corridor above the torso's centre stays clear.)
         mirror(|s| {
-            ell(v, [tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.8, tc[2]], [2.2, 2.2, 2.6], [0.0; 3], false, ivory); // round sensor pods
-            cyl(v, [tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.8, tc[2] - 2.4], [tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.8, tc[2] - 2.9], 1.1, 10, glow(green));
-            cyl(v, [tc[0] + s * th[0] * 0.6, t.hi[1], t.hi[2] + 0.5], [tc[0] + s * th[0] * 0.8, t.hi[1] + 6.5, t.hi[2] + 0.5], 0.18, 6, GRAPHITE); // whip antennas
+            let (px, pz) = (tc[0] + s * (th[0] + 1.3), tc[2] + th[2] * 0.1);
+            cyl(v, [px, t.hi[1] - 0.6, pz], [px, t.hi[1] + 1.6, pz], 0.5, 10, GRAPHITE);
+            ell(v, [px, t.hi[1] + 1.9, pz], [2.5, 1.2, 2.5], [0.0; 3], true, ivory);
+            cyl(v, [px, t.hi[1] + 1.8, pz], [px, t.hi[1] + 2.1, pz], 2.6, 20, glow(green)); // a lit rim
+            ell(v, [tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.8, tc[2] + 3.2], [2.0, 2.0, 2.2], [0.0; 3], false, ivory); // round sensor pods, set back from the pylons
+            cyl(v, [tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.8, tc[2] + 3.2 - 2.3], [tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.8, tc[2] + 3.2 - 2.8], 1.0, 10, glow(green));
+            cyl(v, [tc[0] + s * th[0] * 0.9, t.hi[1], t.hi[2] + 0.5], [tc[0] + s * (th[0] * 1.1 + 0.8), t.hi[1] + 3.5, t.hi[2] + 0.5], 0.18, 6, GRAPHITE); // whip antennas, out at the sides
         });
     }
     mirror(|s| {
@@ -981,13 +1007,47 @@ fn heartwood(c: &KitCtx, o: &mut Pieces) {
         });
         // the back: a bed of moss with ferns, and a few pale blossoms
         Rb::new([tc[0], tc[1] + th[1] * 0.05, t.hi[2] + 0.7], [th[0] * 0.92, th[1] * 0.85, 1.2]).r(0.9).n(6).col(v, moss);
-        for k in -2..=2 {
-            ell(v, [tc[0] + k as f32 * th[0] * 0.38, t.hi[1] + 0.3, t.hi[2] + 1.0], [0.6, 1.6, 0.3], [0.0, 0.0, k as f32 * 0.25], false, leaf);
+        // (ferns sit to either side of the middle line: the sight corridor above the centre of the back stays clear)
+        for k in [-2i32, -1, 1, 2] {
+            ell(v, [tc[0] + k as f32 * th[0] * 0.42, t.hi[1] + 0.3, t.hi[2] + 1.0], [0.6, 1.3, 0.3], [0.0, 0.0, k as f32 * 0.25], true, leaf);
         }
+
         for (k, (dx, dy)) in [(-0.5f32, 0.2f32), (0.3, -0.3), (0.6, 0.4)].iter().enumerate() {
             let _ = k;
-            ell(v, [tc[0] + dx * th[0], tc[1] + dy * th[1], t.hi[2] + 2.0], [0.35, 0.35, 0.3], [0.0; 3], false, blossom);
+            ell(v, [tc[0] + dx * th[0], tc[1] + dy * th[1], t.hi[2] + 2.0], [0.35, 0.35, 0.3], [0.0; 3], true, blossom);
         }
+    }
+    {
+        // the crown of the tree: from each shoulder a branch sweeps up and out and forks, a cluster of leaves at every tip, and vines hang from it
+        let v = o.loose(BodySlot::Torso);
+        mirror(|s| {
+            let root = [tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.6, tc[2]];
+            let fork = [root[0] + s * 2.4, root[1] + 2.4, tc[2] - 0.3];
+            let tip_a = [fork[0] + s * 2.2, fork[1] + 1.6, tc[2] - 1.2];
+            let tip_b = [fork[0] + s * 0.9, fork[1] + 2.6, tc[2] + 1.0];
+            for (a, b, r) in [(root, fork, 0.5f32), (fork, tip_a, 0.3), (fork, tip_b, 0.28)] {
+                cyl(v, a, b, r, 7, dark_bark);
+            }
+            for (tip, n) in [(tip_a, 4usize), (tip_b, 3)] {
+                for k in 0..n {
+                    let a = k as f32 / n as f32 * std::f32::consts::TAU;
+                    ell(v, [tip[0] + a.cos() * 1.3, tip[1] + 0.2 + (k % 2) as f32 * 0.6, tip[2] + a.sin() * 1.3], [1.0, 1.3, 0.6], [0.0, a, -a.cos() * 0.6], true, leaf);
+                }
+            }
+            // vines: hanging from the fork and the shoulder, a few links each, swaying a little, with a leaf on every other link
+            for (top, hang, sway) in [(fork, 7.0f32, 0.5f32), (root, 6.0, -0.4)] {
+                let links = 4;
+                let mut p = [top[0], top[1] - 0.2, top[2] + 1.0];
+                for i in 0..links {
+                    let n = [top[0] + s * (0.2 + 0.15 * i as f32), top[1] - hang * (i + 1) as f32 / links as f32, top[2] + 1.0 + sway * ((i + 1) as f32 * 1.6).sin()];
+                    cyl(v, p, n, 0.12, 5, dark_bark);
+                    if i == 3 {
+                        ell(v, n, [0.3, 0.5, 0.18], [0.0, 0.0, 0.5 * s], true, leaf);
+                    }
+                    p = n;
+                }
+            }
+        });
     }
     mirror(|s| {
         if let Some(a) = c.arm(s) {
@@ -1029,12 +1089,12 @@ fn heartwood(c: &KitCtx, o: &mut Pieces) {
             ell(v, [hc[0] + s * hh[0] * 0.45, hc[1] + 0.2, h.lo[2] - 0.5], [0.4, 0.28, 0.2], [0.0; 3], false, glow(amber));
             Rb::new([hc[0] + s * hh[0] * 0.45, hc[1] + 0.8, h.lo[2] - 0.5], [0.55, 0.12, 0.2]).r(0.05).col(v, dark_bark);
         });
-        // a leaf crest: a fan of leaves swept back over the head, with a sprig at the front
+        // a leaf crest: a low fan of leaves swept back and out over the head (kept under a metre above it: it must not stand in the line of sight)
         for k in -2..=2 {
-            let a = k as f32 * 0.38;
-            ell(v, [hc[0] + k as f32 * 0.7, hc[1] + hh[1] + 1.0, hc[2] + 0.4], [0.5, 1.5, 0.3], [0.0, 0.5, -a], false, if k % 2 == 0 { leaf } else { moss });
+            let a = k as f32 * 0.5;
+            ell(v, [hc[0] + k as f32 * 0.95, hc[1] + hh[1] + 0.35, hc[2] + 0.9], [0.5, 0.6, 0.9], [0.0, 0.0, -a], false, if k % 2 == 0 { leaf } else { moss });
         }
-        ell(v, [hc[0], hc[1] + hh[1] + 0.6, h.lo[2] - 0.2], [0.3, 0.6, 0.25], [0.0, -0.5, 0.0], false, blossom);
+        ell(v, [hc[0], hc[1] + hh[1] + 0.25, h.lo[2] - 0.2], [0.3, 0.3, 0.25], [0.0, -0.5, 0.0], false, blossom);
     }
 }
 
@@ -1043,6 +1103,7 @@ fn heartwood(c: &KitCtx, o: &mut Pieces) {
 pub fn build_pieces(kit: &KitDef, ctx: &KitCtx) -> Pieces {
     let mut p = Pieces::default();
     (kit.build)(ctx, &mut p);
+    p.finish();
     p
 }
 
@@ -1158,6 +1219,38 @@ mod tests {
             knee: 6.0,
             hip: 12.0,
         }
+    }
+
+    /// The chase camera sits behind the bot and above, and the crosshair line runs over the middle of its back. (The user, 2026-12-04: Heartwood's branches
+    /// and Keeneye's dome must not make the player miss shots.) Nothing of these two kits may stand in a corridor 1.6 m either side of the middle line,
+    /// above the torso's top and behind the face of the head, apart from what hugs the head.
+    #[test]
+    fn heartwood_and_keeneye_leave_the_line_of_sight_clear() {
+        let c = ctx();
+        let head = c.head.unwrap();
+        for id in ["heartwood", "keeneye"] {
+            let kit = by_id(id).unwrap();
+            let pieces = build_pieces(&kit, &c);
+            for slot in [BodySlot::Torso, BodySlot::Head, BodySlot::Backpack] {
+                for v in pieces.of(slot) {
+                    let [x, y, z] = v.pos;
+                    let near_head = (x - head.c()[0]).abs() < head.h()[0] + 0.8 && (z - head.c()[2]).abs() < head.h()[2] + 0.9 && y < head.hi[1] + 1.0;
+                    let in_corridor = (x - c.torso.c()[0]).abs() < 1.6 && y > c.torso.hi[1] + 0.4 && z > head.lo[2];
+                    assert!(!in_corridor || near_head, "{id} {slot:?}: a piece stands in the line of sight at {:?}", v.pos);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn heartwood_has_branches_and_leaves_up_high_and_vines_hanging() {
+        let c = ctx();
+        let v = build_pieces(&by_id("heartwood").unwrap(), &c);
+        let torso = v.of(BodySlot::Torso);
+        let top = torso.iter().map(|p| p.pos[1]).fold(f32::MIN, f32::max);
+        assert!(top > c.torso.hi[1] + 3.5, "a crown stands well above the shoulders: {top}");
+        let low = torso.iter().filter(|p| p.pos[1] < c.torso.hi[1] - 4.0 && p.pos[0].abs() > c.torso.h()[0] + 0.5).count();
+        assert!(low > 0, "vines hang down the sides");
     }
 
     #[test]

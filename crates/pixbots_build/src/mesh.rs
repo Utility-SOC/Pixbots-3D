@@ -1160,7 +1160,7 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
     if !style.kits.is_bare() {
         if let Some(ctx) = kit_ctx(build, &intact, ymin, shared.map(|(j, _)| j)) {
             let before: Vec<usize> = out.iter().map(|m| m.verts.len()).collect();
-            crate::kit::apply_set(&mut out, &style.kits, &ctx);
+            let loose = crate::kit::apply_set(&mut out, &style.kits, &ctx);
             // a painted bot's kit wears its scheme (an unpainted one keeps its maker's colours)
             if style.palette != crate::chassis::Palette::STEEL {
                 let p = style.palette;
@@ -1171,7 +1171,9 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
             for (m, start) in out.iter_mut().zip(before) {
                 if let Some(i) = build.parts.iter().position(|p| p.slot == m.slot) {
                     let cells: std::collections::HashSet<Cell> = intact[i].iter().map(|(_, c)| *c).collect();
-                    crate::kit::conform_to_cells(&mut m.verts, start, &cells, ymin, KIT_REACH);
+                    // (the kit's loose pieces, on the end, stand clear: branches and antennas are not pulled back onto the cubes)
+                    let end = m.verts.len() - loose[m.slot as usize - 1].min(m.verts.len() - start);
+                    crate::kit::conform_to_cells(&mut m.verts[..end], start, &cells, ymin, KIT_REACH);
                 }
             }
             crate::kit::apply_tiers(&mut out, &style.kits, &ctx, (style.palette != crate::chassis::Palette::STEEL).then_some(style.palette.accent));
