@@ -44,6 +44,7 @@ pub mod vehicle_bay;
 pub mod save;
 pub mod share;
 pub mod shield;
+pub mod coach;
 pub mod signature;
 pub mod smoke;
 pub mod utility;
