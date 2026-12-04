@@ -1408,6 +1408,40 @@ impl Hud {
                     tinted(self, b, 11.0, crate::garage::element_rgb(Some(*e)));
                 }
             }
+            if !fl.coach.is_empty() {
+                // the coach: the plain reason the bot is weak, or what to try next, above the action bar (red when something is broken)
+                let [cx, cy, cw, ch] = fl.coach_rect;
+                let alarm = fl.coach[0].contains("NO ENERGY") || fl.coach[0].contains("NO GUN");
+                let mut box_ = Batch::new(w, h);
+                box_.rect(cx, cy, cw, ch);
+                self.flush(gl, &box_, if alarm { [0.30, 0.07, 0.07, 0.86] } else { [0.05, 0.16, 0.12, 0.86] });
+                let mut tag = Batch::new(w, h);
+                tag.text(cx + 10.0, cy + 6.0, 10.0, if alarm { "FIX THIS FIRST" } else { "NEXT STEP" }, 1.0);
+                self.flush(gl, &tag, if alarm { [1.0, 0.55, 0.5, 1.0] } else { [0.5, 1.0, 0.7, 1.0] });
+                let mut y = cy + 20.0;
+                for line in &fl.coach {
+                    // greedy wrap into the banner
+                    let (mut cur, mut rows) = (String::new(), Vec::new());
+                    for word in line.split_whitespace() {
+                        let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+                        if Batch::text_width(&cand, 10.0) > cw - 24.0 && !cur.is_empty() {
+                            rows.push(std::mem::replace(&mut cur, word.to_string()));
+                        } else {
+                            cur = cand;
+                        }
+                    }
+                    rows.push(cur);
+                    for r in rows {
+                        if y > cy + ch - 10.0 {
+                            break;
+                        }
+                        let mut tb = Batch::new(w, h);
+                        tb.text(cx + 10.0, y, 10.0, &r, 1.0);
+                        self.flush(gl, &tb, [0.92, 0.96, 1.0, 0.96]);
+                        y += 12.0;
+                    }
+                }
+            }
             if fl.codex && fl.manual_page < crate::manual::count() {
                 // the Field Manual: how the grid works and builds to copy, one page at a time
                 let page = &crate::manual::PAGES[fl.manual_page];

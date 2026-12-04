@@ -55,6 +55,8 @@ pub enum GarageAction {
     Rebuild,
     /// The same for every part of the bot at once.
     RebuildAll,
+    /// The coach's one-click repair: re-lay the routing of every part, and say what it fixed.
+    FixRouting,
     /// Step the energy view forward one move of the packets (the part under the cursor, or the torso): the first press starts the replay.
     ScrubNext,
     /// Step it back one move.
@@ -357,6 +359,33 @@ impl Session {
         self.say(format!("rebuilt {} part{}: {:.0} to {:.0}", r.changed.len(), if r.changed.len() == 1 { "" } else { "s" }, r.before, r.after));
     }
 
+    /// The coach's lines for the bot on the grid and the tiles in the haul (`pixbots_build::coach`).
+    pub fn coach(&self, haul: &Haul) -> Vec<String> {
+        let spare: Vec<pixbots_build::coach::Spare> = inventory(haul).into_iter().map(|(t, n)| (t.tile_type, n)).collect();
+        pixbots_build::coach::advise(&self.editor.build, &self.flow, &spare)
+    }
+
+    /// FIX ROUTING: re-lay every part's routing (the same work as REBUILD ALL), then say what it did in plain words: which guns came alive and what the
+    /// firepower did. If it finds nothing better, say what the coach thinks is wrong instead of a bare "nothing".
+    fn fix_routing(&mut self, haul: &mut Haul) {
+        let count = |s: &Session| pixbots_build::shots::previews(&s.editor.build, &s.flow).len();
+        let dps = |s: &Session| -> f32 { pixbots_build::shots::previews(&s.editor.build, &s.flow).iter().map(|p| p.damage * p.rate).sum() };
+        let (guns_before, dps_before) = (count(self), dps(self));
+        self.rebuild(None, haul);
+        let (guns_after, dps_after) = (count(self), dps(self));
+        if guns_after == guns_before && (dps_after - dps_before).abs() < 0.5 {
+            let first = self.coach(haul).into_iter().next().unwrap_or_default();
+            return self.say(format!("fix routing found nothing better to lay. {}", first.to_lowercase()));
+        }
+        let fed = guns_after.saturating_sub(guns_before);
+        let mut text = format!("fixed routing: {dps_before:.0} to {dps_after:.0} dps");
+        if fed > 0 {
+            text.push_str(&format!(", {fed} silent gun{} now fire{}", if fed == 1 { "" } else { "s" }, if fed == 1 { "s" } else { "" }));
+        }
+        text.push_str(" (Z undoes)");
+        self.say(text);
+    }
+
     /// Is a Drone Bay's own field open (the plates shown are the drone's, not the bot's)?
     pub fn in_drone(&self) -> bool {
         self.parent.is_some()
@@ -548,6 +577,7 @@ impl Session {
                     | GarageAction::AutoFillAll
                     | GarageAction::Rebuild
                     | GarageAction::RebuildAll
+                    | GarageAction::FixRouting
                     | GarageAction::Undo
                     | GarageAction::Redo
                     | GarageAction::Remove
@@ -661,6 +691,7 @@ impl Session {
             GarageAction::AutoFillAll => self.auto_fill(None, haul),
             GarageAction::Rebuild => self.rebuild(target.map(|t| t.0), haul),
             GarageAction::RebuildAll => self.rebuild(None, haul),
+            GarageAction::FixRouting => self.fix_routing(haul),
             GarageAction::SellOne => {
                 let Some(t) = self.selected(haul) else { return self.say("pick a tile in the haul list to sell") };
                 match haul.sell_one(&t) {
@@ -1471,6 +1502,31 @@ mod tests {
         }
         assert!(n >= 2, "the starter has two mounts");
         Session::new(b)
+    }
+
+    #[test]
+    fn fix_routing_lays_the_haul_back_on_a_stripped_arm_and_says_what_it_did() {
+        let mut s = armed();
+        let mut haul = Haul::default();
+        // lift the left arm's loose tiles (amplifiers, infuser) into the haul by hand: the gun is left bare and the arm weak
+        let arm = s.editor.build.part(BodySlot::LeftArm).unwrap();
+        let (keep, lifted): (Vec<_>, Vec<_>) = arm.tiles.iter().cloned().partition(|t| t.is_fixed || pixbots_build::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake" || t.tile_type == "Weapon Mount");
+        s.editor.set_tiles(BodySlot::LeftArm, keep).unwrap();
+        for t in lifted {
+            haul.give(LootTile::new(&t.tile_type, t.rarity));
+        }
+        s.edited();
+        let dps = |s: &Session| -> f32 { pixbots_build::shots::previews(&s.editor.build, &s.flow).iter().map(|p| p.damage * p.rate).sum() };
+        let before = dps(&s);
+        assert!(!s.coach(&haul).is_empty(), "the coach has something to say");
+        s.apply(GarageAction::FixRouting, None, &mut haul);
+        assert!(dps(&s) > before, "fix routing lays the amplifiers back: {before} to {}", dps(&s));
+        let msg = s.message.as_ref().map(|m| m.0.clone()).unwrap_or_default();
+        assert!(msg.starts_with("fixed routing"), "{msg}");
+        // a healthy bot with nothing to gain gets a reason, not silence
+        s.apply(GarageAction::FixRouting, None, &mut haul);
+        let again = s.message.as_ref().map(|m| m.0.clone()).unwrap_or_default();
+        assert!(again.starts_with("fix routing found nothing better"), "{again}");
     }
 
     fn headings(s: &Session) -> Vec<Option<u8>> {

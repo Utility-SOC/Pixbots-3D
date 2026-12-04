@@ -20,7 +20,7 @@ pub const PAGES: [Page; 5] = [
             "REFLECTOR: bends the packet round a corner. SPLITTER: shares it between two ways, so two guns can fire.",
             "ELEMENTAL INFUSER: paints the packet with an element (see the last page). The gun fires whatever the packet carries.",
             "WEAPON MOUNT and MISSILE RACK: the guns. A gun with no energy reaching it is silent, and the garage will tell you which.",
-            "Turn ENERGY FLOW on to watch the packets. J fills your spare tiles in for you, and the DPS line shows what it bought.",
+            "The box above the buttons says what to fix or try next. FIX ROUTING does the fixing; J lays your spare tiles; ENERGY FLOW shows the packets; the FIREPOWER line shows what each change bought.",
         ],
     },
     Page {

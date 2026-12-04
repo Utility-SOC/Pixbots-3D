@@ -60,6 +60,10 @@ pub struct Flat {
     pub drag: Option<String>,
     /// The Synergy Codex overlay is open.
     pub codex: bool,
+    /// The coach's lines (what is wrong with the bot, or what to try next), drawn in a banner above the action bar.
+    pub coach: Vec<String>,
+    /// The banner's rectangle.
+    pub coach_rect: [f32; 4],
     /// Which page of the Field Manual is showing (the pages after the last manual page are the element codex).
     pub manual_page: usize,
     /// The Field Manual's COPY THIS BUILD button (on the three build pages).
@@ -371,6 +375,8 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     let (w, h) = size;
     let left = (w - COLUMN_W).max(300.0);
     let mut flat = Flat { region: [0.0, 0.0, left, h], ..Default::default() };
+    flat.coach = s.coach(haul);
+    let coach_h = if flat.coach.is_empty() { 0.0 } else { 80.0 };
     let mut hits: Vec<Area> = Vec::new();
 
     // tabs
@@ -387,6 +393,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     // the grid of the selected part, scaled to fill the room between the tabs and the action bar
     let tab = s.editor.build.part(s.tab).or_else(|| s.editor.build.parts.first());
     let bar_h = 134.0; // three rows of buttons (the action bar has grown to 21)
+    flat.coach_rect = [14.0, h - bar_h - coach_h + 4.0, left - 28.0, coach_h - 8.0];
     if let Some(part) = tab {
         flat.title = format!("{}   {} TILES  {} HEXES", slot_label(part.slot), part.tiles.len(), part.hexes.len());
         let pts: Vec<(HexCoord, f32, f32)> = part.hexes.iter().map(|c| {
@@ -396,9 +403,9 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         let (minx, maxx) = pts.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
         let (miny, maxy) = pts.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.2), a.1.max(p.2)));
         let (ext_x, ext_y) = ((maxx - minx) + 3f32.sqrt(), (maxy - miny) + 2.0);
-        let (avail_w, avail_h) = (left - 80.0, h - 60.0 - bar_h - 70.0);
+        let (avail_w, avail_h) = (left - 80.0, h - 60.0 - bar_h - 70.0 - coach_h);
         let r = (avail_w / ext_x).min(avail_h / ext_y).clamp(14.0, 58.0);
-        let (cx, cy) = (left * 0.5 - (minx + maxx) * 0.5 * r, 60.0 + (h - 60.0 - bar_h) * 0.5 - (miny + maxy) * 0.5 * r);
+        let (cx, cy) = (left * 0.5 - (minx + maxx) * 0.5 * r, 60.0 + (h - 60.0 - bar_h - coach_h) * 0.5 - (miny + maxy) * 0.5 * r);
         for (c, ux, uy) in pts {
             let (px, py) = (cx + ux * r, cy + uy * r);
             let target: Target = (part.slot, (c.q, c.r));
@@ -536,11 +543,11 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     // the action bar
     let (sell0, sell1, sell2, scrap) = ("SELL <=COMMON".to_string(), "SELL <=UNCOMMON".to_string(), "SELL <=RARE".to_string(), format!("SCRAP {}", haul.scrap));
     let acts: [(&str, GarageAction, bool); 25] = [
+        ("FIX ROUTING", GarageAction::FixRouting, false),
         ("ENERGY FLOW", GarageAction::Flow, s.show_flow),
         ("AUTO-FILL", GarageAction::AutoFill, false),
         ("FILL ALL", GarageAction::AutoFillAll, false),
         ("REBUILD", GarageAction::Rebuild, false),
-        ("REBUILD ALL", GarageAction::RebuildAll, false),
         ("< STEP", GarageAction::ScrubPrev, false),
         ("STEP >", GarageAction::ScrubNext, false),
         ("UNDO", GarageAction::Undo, false),
@@ -819,8 +826,10 @@ mod tests {
         assert!(matches!(l.at(hx.c), Some(Hit::Hex(_))));
         let t = &l.flat.tabs[2];
         assert_eq!(l.at([t.rect[0] + 3.0, t.rect[1] + 3.0]), Some(Hit::Tab(BodySlot::RightArm)));
-        let b = &l.flat.buttons[1];
+        let b = &l.flat.buttons[2];
         assert_eq!(l.at([b.rect[0] + 3.0, b.rect[1] + 3.0]), Some(Hit::Button(GarageAction::AutoFill)));
+        let fix = &l.flat.buttons[0];
+        assert_eq!(l.at([fix.rect[0] + 3.0, fix.rect[1] + 3.0]), Some(Hit::Button(GarageAction::FixRouting)), "FIX ROUTING leads the bar");
         assert_eq!(l.at([1366.0 - COLUMN_W + 40.0, ROWS_TOP + 3.0]), Some(Hit::Row(0)));
         assert_eq!(l.at([2.0, 300.0]), None);
         // tabbing changes the grid shown
