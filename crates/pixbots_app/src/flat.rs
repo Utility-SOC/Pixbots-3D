@@ -406,7 +406,47 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
 
     // the grid of the selected part, scaled to fill the room between the tabs and the action bar
     let tab = s.editor.build.part(s.tab).or_else(|| s.editor.build.parts.first());
-    let bar_h = 134.0; // three rows of buttons (the action bar has grown to 21)
+    let (sell0, sell1, sell2, scrap) = ("SELL <=COMMON".to_string(), "SELL <=UNCOMMON".to_string(), "SELL <=RARE".to_string(), format!("SCRAP {}", haul.scrap));
+    let acts: [(&str, GarageAction, bool); 25] = [
+        ("FIX ROUTING", GarageAction::FixRouting, false),
+        ("ENERGY FLOW", GarageAction::Flow, s.show_flow),
+        ("AUTO-FILL", GarageAction::AutoFill, false),
+        ("FILL ALL", GarageAction::AutoFillAll, false),
+        ("REBUILD", GarageAction::Rebuild, false),
+        ("< STEP", GarageAction::ScrubPrev, false),
+        ("STEP >", GarageAction::ScrubNext, false),
+        ("UNDO", GarageAction::Undo, false),
+        ("REDO", GarageAction::Redo, false),
+        ("SAVE", GarageAction::Save, s.unsaved),
+        ("3D VIEW", GarageAction::ToggleFlat, false),
+        ("WEAPONS", GarageAction::Weapons, ui.weapons.is_some()),
+        ("PATHS", GarageAction::TogglePaths, s.show_paths),
+        ("MANUAL", GarageAction::Codex, ui.codex),
+        ("PARTS", GarageAction::Parts, ui.parts.is_some()),
+        ("FIRE GROUPS", GarageAction::Groups, ui.groups.is_some()),
+        ("TEST RANGE", GarageAction::TestRange, false),
+        ("CLEAR GRID", GarageAction::ClearGrid, false),
+        ("AUTO-UPGRADE", GarageAction::AutoUpgrade, false),
+        ("BUILD IT YOURSELF", GarageAction::Diy, false),
+        ("SELL ONE", GarageAction::SellOne, false),
+        (&sell0, GarageAction::SellUpTo(0), false),
+        (&sell1, GarageAction::SellUpTo(1), false),
+        (&sell2, GarageAction::SellUpTo(2), false),
+        (&scrap, GarageAction::ShowScrap, haul.scrap > 0),
+    ];
+    let action_rows = {
+        let (mut bx, mut rows) = (14.0f32, 1usize);
+        for (label, _, _) in &acts {
+            let bw = crate::hud::Batch::text_width(label, 11.0) + 24.0;
+            if bx + bw > left - 14.0 {
+                bx = 14.0;
+                rows += 1;
+            }
+            bx += bw + 6.0;
+        }
+        rows
+    };
+    let bar_h = 20.0 + action_rows as f32 * 38.0;
     flat.coach_rect = [14.0, h - bar_h - coach_h + 4.0, left - 28.0, coach_h - 8.0];
     if let Some(part) = tab {
         flat.title = format!("{}   {} TILES  {} HEXES", slot_label(part.slot), part.tiles.len(), part.hexes.len());
@@ -555,34 +595,6 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     flat.drag = ui.drag.clone();
 
     // the action bar
-    let (sell0, sell1, sell2, scrap) = ("SELL <=COMMON".to_string(), "SELL <=UNCOMMON".to_string(), "SELL <=RARE".to_string(), format!("SCRAP {}", haul.scrap));
-    let acts: [(&str, GarageAction, bool); 25] = [
-        ("FIX ROUTING", GarageAction::FixRouting, false),
-        ("ENERGY FLOW", GarageAction::Flow, s.show_flow),
-        ("AUTO-FILL", GarageAction::AutoFill, false),
-        ("FILL ALL", GarageAction::AutoFillAll, false),
-        ("REBUILD", GarageAction::Rebuild, false),
-        ("< STEP", GarageAction::ScrubPrev, false),
-        ("STEP >", GarageAction::ScrubNext, false),
-        ("UNDO", GarageAction::Undo, false),
-        ("REDO", GarageAction::Redo, false),
-        ("SAVE", GarageAction::Save, s.unsaved),
-        ("3D VIEW", GarageAction::ToggleFlat, false),
-        ("WEAPONS", GarageAction::Weapons, ui.weapons.is_some()),
-        ("PATHS", GarageAction::TogglePaths, s.show_paths),
-        ("MANUAL", GarageAction::Codex, ui.codex),
-        ("PARTS", GarageAction::Parts, ui.parts.is_some()),
-        ("FIRE GROUPS", GarageAction::Groups, ui.groups.is_some()),
-        ("TEST RANGE", GarageAction::TestRange, false),
-        ("CLEAR GRID", GarageAction::ClearGrid, false),
-        ("AUTO-UPGRADE", GarageAction::AutoUpgrade, false),
-        ("BUILD IT YOURSELF", GarageAction::Diy, false),
-        ("SELL ONE", GarageAction::SellOne, false),
-        (&sell0, GarageAction::SellUpTo(0), false),
-        (&sell1, GarageAction::SellUpTo(1), false),
-        (&sell2, GarageAction::SellUpTo(2), false),
-        (&scrap, GarageAction::ShowScrap, haul.scrap > 0),
-    ];
     let (mut bx, mut by) = (14.0, h - bar_h);
     for (label, a, on) in acts {
         let bw = crate::hud::Batch::text_width(label, 11.0) + 24.0;

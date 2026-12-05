@@ -2163,4 +2163,35 @@ mod accessory_tests {
         assert!(accessory_lines("Jumpjet", &b, &f).unwrap().contains("HOLD SHIFT"));
         assert!(accessory_lines("Amplifier", &b, &f).unwrap().contains("STRONGER"));
     }
+
+    #[test]
+    fn no_developer_notes_in_garage_or_basic_tile_text() {
+        let mut core = Tile::fresh("Core Reactor", 2);
+        core.coord = HexCoord::new(0, 0);
+        core.faces = vec![0];
+        let hexes: Vec<HexCoord> = (0..4).map(|q| HexCoord::new(q, 0)).collect();
+        let b = Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core], blocks: None }] };
+        let s = super::Session::new(b);
+        let h = super::Haul::default();
+        let basic = ["Core Reactor", "Amplifier", "Reflector", "Splitter", "Elemental Infuser", "Weapon Mount"];
+        for t in basic {
+            let line = accessory_lines(t, &s.editor.build, &s.flow).unwrap_or_else(|| panic!("missing inspector text for {t}"));
+            for bad in ["NOT PORTED", "IN THE LOG", "TODO", "~/"] {
+                assert!(!line.contains(bad), "{t} contains banned substring {bad}: {line}");
+            }
+        }
+        let other = ["Cloak Generator", "Jumpjet", "Shield Generator", "Heal Beacon", "Resonator"];
+        for t in other {
+            if let Some(line) = accessory_lines(t, &s.editor.build, &s.flow) {
+                for bad in ["NOT PORTED", "IN THE LOG", "TODO", "~/"] {
+                    assert!(!line.contains(bad), "{t} contains banned substring {bad}: {line}");
+                }
+            }
+        }
+        if let Some((_, desc)) = s.describe((BodySlot::Torso, (0, 0)), &h) {
+            for bad in ["NOT PORTED", "IN THE LOG", "TODO", "~/"] {
+                assert!(!desc.contains(bad), "describe contains {bad}: {desc}");
+            }
+        }
+    }
 }
