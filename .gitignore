@@ -3,3 +3,10 @@
 *.swp
 /reports
 *.bak
+
+# Working notes stay local; GitHub holds the game only
+docs/HANDOFF*.md
+docs/ROADMAP*.md
+docs/POWER_SCALING_ANALYSIS.md
+review/
+tools/__pycache__/
