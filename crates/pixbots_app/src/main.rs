@@ -1293,6 +1293,7 @@ impl App {
         let session = if args.editor {
             build.clone().map(|b| {
                 let mut s = garage::Session::new(b);
+                s.show_flow = load_show_flow();
                 s.show_shots = args.packets;
                 if let Some((p, par, _)) = &puzzle {
                     s.message = Some((format!("{}: {} Par {par}.", p.name.to_uppercase(), p.lesson), 0.0));
@@ -3178,7 +3179,10 @@ impl App {
                     }
                     garage::GarageAction::AutoFill => tr.log_event(self.run_time, "auto_fill", "\"scope\":\"part\""),
                     garage::GarageAction::AutoFillAll => tr.log_event(self.run_time, "auto_fill", "\"scope\":\"all\""),
-                    garage::GarageAction::Flow => tr.log_event(self.run_time, "energy_view", &format!("\"on\":{}", s.show_flow)),
+                    garage::GarageAction::Flow => {
+                        save_show_flow(s.show_flow);
+                        tr.log_event(self.run_time, "energy_view", &format!("\"on\":{}", s.show_flow));
+                    }
                     garage::GarageAction::Undo => tr.log_event(self.run_time, "undo", ""),
                     garage::GarageAction::Redo => tr.log_event(self.run_time, "redo", ""),
                     _ => {}
@@ -4030,6 +4034,7 @@ impl App {
         let m = &newgame::MAKERS[maker.min(newgame::MAKERS.len() - 1)];
         if self.args.editor {
             let mut s = garage::Session::new(b);
+            s.show_flow = load_show_flow();
             s.show_shots = self.args.packets;
             s.message = Some((format!("{}: your first bot is {}. Your signature tile is already on the bot, and spare tiles are in the haul: press J to auto-fill them in.", m.name.to_lowercase(), newgame::BUILDS[build.min(1)].name.to_lowercase()), 0.0));
             self.session = Some(s);
@@ -4186,11 +4191,13 @@ impl App {
         let Some(vs) = self.carrier_cfg.vehicle_slot(slot) else { return };
         let b = pixbots_build::Build { name: vs.loadout.name.clone(), parts: vec![vs.loadout.clone()] };
         let mut s = garage::Session::new(b);
+        s.show_flow = load_show_flow();
         s.tab = pixbots_build::BodySlot::Torso;
         self.session = Some(s);
         self.carrier_editing_slot = Some(slot);
         self.carrier_dropdown_slot = None;
         self.garage = true;
+        self.garage_u = 1.0;
         self.flat2d = true;
         self.want_capture = false;
         self.set_capture(false);
@@ -6253,7 +6260,7 @@ impl ApplicationHandler for App {
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } => {
                 if state == ElementState::Pressed && self.carrier_setup_open && self.carrier_editing_slot.is_none() {
                     self.carrier_setup_click(self.mouse_px[0], self.mouse_px[1]);
-                } else if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() {
+                } else if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() && !self.editing() && self.carrier_editing_slot.is_none() {
                     if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
                         if self.rts_selected.is_empty() {
                             self.world.order_all_aircraft(pos);
@@ -6272,7 +6279,7 @@ impl ApplicationHandler for App {
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Left, .. } => {
                 if state == ElementState::Pressed && self.carrier_setup_open && self.carrier_editing_slot.is_none() {
                     self.carrier_setup_click(self.mouse_px[0], self.mouse_px[1]);
-                } else if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() {
+                } else if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() && !self.editing() && self.carrier_editing_slot.is_none() {
                     if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
                         let best = self.world.vehicles().iter().enumerate()
                             .filter(|(_, v)| v.team == 0 && v.alive)
@@ -6313,7 +6320,7 @@ impl ApplicationHandler for App {
                     self.garage_do(if lines > 0.0 { garage::GarageAction::InvPrev } else { garage::GarageAction::InvNext });
                     return;
                 }
-                if self.args.carrier_mode && self.world.rts_pilot().is_none() {
+                if self.args.carrier_mode && self.world.rts_pilot().is_none() && !self.editing() && self.carrier_editing_slot.is_none() {
                     self.rts_zoom = (self.rts_zoom * (1.0 - lines * 0.1)).clamp(160.0, 1800.0);
                     return;
                 }
@@ -6582,6 +6589,18 @@ fn save_pick(maker: usize, build: usize, difficulty: usize) {
     let Some(dir) = warroom::data_dir() else { return };
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join("newgame.txt"), format!("{maker} {build} {difficulty}\n"));
+}
+
+fn load_show_flow() -> bool {
+    warroom::data_dir()
+        .and_then(|d| std::fs::read_to_string(d.join("garage_flow.txt")).ok())
+        .map_or(true, |t| t.trim() != "0")
+}
+
+fn save_show_flow(on: bool) {
+    let Some(dir) = warroom::data_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("garage_flow.txt"), if on { "1\n" } else { "0\n" });
 }
 
 /// A tournament's wall boards: the league and the sponsor, then the sponsor's name between each of its slogans (nobody else's name is up).
