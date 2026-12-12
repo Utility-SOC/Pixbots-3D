@@ -39,6 +39,8 @@ pub struct CutsceneActor {
 
 /// Everything the cutscene stage needs for one frame.
 pub struct CutsceneFrame {
+    /// Major Tom is up on a wall shelf in this scene, not on the counter.
+    pub cat_on_shelf: bool,
     pub actors: Vec<CutsceneActor>,
     /// Named camera: wide, two, close, low.
     pub shot: String,
@@ -52,6 +54,7 @@ pub struct CutsceneFrame {
 }
 
 struct CutStage {
+    cat_on_shelf: bool,
     window: scenery::WindowSky,
     set: Option<StaticMesh>,
     figures: Vec<(([f32; 3], Option<(usize, bool)>, Option<crate::cast::Person>, Option<String>), Option<StaticMesh>)>,
@@ -1385,10 +1388,10 @@ impl Renderer {
     }
 
     fn draw_cutscene(&self, gl: &glow::Context, size: (u32, u32), f: &CutsceneFrame) {
-        if self.stage.borrow().as_ref().map_or(true, |st| st.window != f.window) {
-            let set = self.upload_stage_mesh(gl, &scenery::build_shop_counter_set_sky(&f.window));
+        if self.stage.borrow().as_ref().map_or(true, |st| st.window != f.window || st.cat_on_shelf != f.cat_on_shelf) {
+            let set = self.upload_stage_mesh(gl, &scenery::build_shop_counter_set_sky(&f.window, f.cat_on_shelf));
             let figures = self.stage.borrow_mut().take().map(|st| st.figures).unwrap_or_default();
-            *self.stage.borrow_mut() = Some(CutStage { window: f.window, set, figures });
+            *self.stage.borrow_mut() = Some(CutStage { window: f.window, cat_on_shelf: f.cat_on_shelf, set, figures });
         }
         // a figure mesh per shirt colour, built on first use
         for a in &f.actors {

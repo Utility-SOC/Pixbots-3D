@@ -301,7 +301,30 @@ impl Editor {
             now = t.level;
             Ok(())
         })?;
+        self.forget_history();
         Ok(now)
+    }
+
+    /// Raise a tile one rarity, keeping its level (the caller charges the scrap). Returns the new rarity.
+    pub fn promote(&mut self, slot: BodySlot, hex: HexCoord) -> Result<u8, EditError> {
+        let mut now = 0;
+        self.edit(&[slot], |b| {
+            let t = tile_mut(b, slot, hex)?;
+            if t.rarity >= 4 {
+                return Err(EditError::MaxLevel);
+            }
+            t.rarity += 1;
+            now = t.rarity;
+            Ok(())
+        })?;
+        self.forget_history();
+        Ok(now)
+    }
+
+    /// Something was paid for: undo must not take it back (the scrap would not come with it).
+    fn forget_history(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
     }
 
     /// Raise several tiles of one part a level each, as one undo step. Tiles already at `max_level` are skipped; returns how many were raised.
@@ -320,6 +343,7 @@ impl Editor {
             }
             Ok(())
         })?;
+        self.forget_history();
         Ok(n)
     }
 

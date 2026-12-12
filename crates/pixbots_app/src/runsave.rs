@@ -132,6 +132,8 @@ pub struct RunSave {
     pub maker: Option<usize>,
     /// The stash: (tile type, rarity, count).
     pub tiles: Vec<(String, u8, u32)>,
+    /// Upgraded tiles of the stash: (tile type, rarity, level, count).
+    pub upgraded: Vec<(String, u8, u8, u32)>,
     pub parts: Vec<SavedPart>,
     pub scrap: u32,
     pub story_wave: u32,
@@ -154,9 +156,14 @@ pub fn resume_wave(wave: u32, cleared: bool) -> u32 {
 
 /// The stash as it is saved.
 pub fn from_haul(h: &pixbots_sim::world::Haul) -> (Vec<(String, u8, u32)>, Vec<SavedPart>, u32) {
-    let tiles = h.tiles.iter().map(|(t, n)| (t.tile_type.clone(), t.rarity, *n)).collect();
+    let tiles = h.tiles.iter().filter(|(t, _)| t.level <= 1).map(|(t, n)| (t.tile_type.clone(), t.rarity, *n)).collect();
     let parts = h.parts.iter().map(|p| SavedPart { slot: p.slot, rarity: p.rarity, seed: p.seed, prefix: p.prefix.to_string(), kit: p.kit }).collect();
     (tiles, parts, h.scrap)
+}
+
+/// The stash's upgraded tiles as they are saved (`from_haul` holds the rest).
+pub fn upgraded_of(h: &pixbots_sim::world::Haul) -> Vec<(String, u8, u8, u32)> {
+    h.tiles.iter().filter(|(t, _)| t.level > 1).map(|(t, n)| (t.tile_type.clone(), t.rarity, t.level, *n)).collect()
 }
 
 /// A saved part's name back as the game's own words (the only prefixes there are).
@@ -172,7 +179,7 @@ fn prefix(s: &str) -> &'static str {
 /// The saved stash as the sim's.
 pub fn to_haul(r: &RunSave) -> pixbots_sim::world::Haul {
     pixbots_sim::world::Haul {
-        tiles: r.tiles.iter().map(|(t, rar, n)| (pixbots_sim::LootTile::new(t, *rar), *n)).collect(),
+        tiles: r.tiles.iter().map(|(t, rar, n)| (pixbots_sim::LootTile::new(t, *rar), *n)).chain(r.upgraded.iter().map(|(t, rar, lv, n)| (pixbots_sim::LootTile::leveled(t, *rar, *lv), *n))).collect(),
         parts: r.parts.iter().map(|p| pixbots_sim::loot::ComponentDrop { slot: p.slot, rarity: p.rarity, seed: p.seed, prefix: prefix(&p.prefix), kit: p.kit }).collect(),
         scrap: r.scrap,
     }
@@ -195,6 +202,20 @@ pub fn write_slot(dir: &Path, name: &str, r: &RunSave, build: &pixbots_build::mo
     std::fs::rename(&tmp, sd.join(format!("{name}.json"))).map_err(|e| e.to_string())
 }
 
+/// Record the story's progress in slot `name` without touching the rest of the save. A slot from another point of the story, or with no
+/// story, is left alone.
+pub fn mark_story(dir: &Path, name: &str, story: &pixbots_build::story::StoryState, story_wave: u32) -> Result<(), String> {
+    let Some((mut r, _)) = read_slot(dir, name) else { return Ok(()) };
+    if r.story.is_none() || r.story_wave != story_wave {
+        return Ok(());
+    }
+    r.story = Some(story.clone());
+    let sd = saves(dir);
+    let tmp = sd.join(format!("{name}.json.tmp"));
+    std::fs::write(&tmp, serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, sd.join(format!("{name}.json"))).map_err(|e| e.to_string())
+}
+
 /// The newest saved run in `dir`, if any.
 pub fn read(dir: &Path) -> Option<(RunSave, PathBuf)> {
     list(dir).into_iter().next().map(|s| (s.save, s.build))
@@ -211,17 +232,26 @@ mod tests {
         let mut haul = pixbots_sim::world::Haul::default();
         haul.tiles.push((pixbots_sim::LootTile::new("Amplifier", 2), 3));
         haul.parts.push(pixbots_sim::loot::ComponentDrop { slot: 3, rarity: 4, seed: 77, prefix: "Prize", kit: 2 });
+        haul.tiles.push((pixbots_sim::LootTile::leveled("Amplifier", 2, 4), 1));
         haul.scrap = 125;
         let (tiles, parts, scrap) = from_haul(&haul);
+        let upgraded = upgraded_of(&haul);
         let mut story = pixbots_build::story::StoryState::new();
         let data = pixbots_build::story::parse(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/story/beats.json")).unwrap()).unwrap();
         story.on_wave_cleared(&data, 5);
-        let r = RunSave { wave: 12, score: 4400, lives: 2, difficulty: 3, maker: Some(4), tiles, parts, scrap, story_wave: 11, story: Some(story.clone()), ..Default::default() };
+        let r = RunSave { wave: 12, score: 4400, lives: 2, difficulty: 3, maker: Some(4), tiles, upgraded, parts, scrap, story_wave: 11, story: Some(story.clone()), ..Default::default() };
         let build = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
         write_slot(&dir, AUTO, &r, &build).unwrap();
         let (back, bp) = read(&dir).expect("it reads back");
         assert_eq!((back.wave, back.score, back.lives, back.difficulty, back.maker, back.scrap), (12, 4400, 2, 3, Some(4), 125));
-        assert_eq!(back.story, Some(story), "the story so far");
+        assert_eq!(back.story, Some(story.clone()), "the story so far");
+        let mut seen = story;
+        let _ = seen.on_leave_garage(&data);
+        mark_story(&dir, AUTO, &seen, 10).unwrap();
+        assert_ne!(read(&dir).unwrap().0.story, Some(seen.clone()), "another point of the story is left alone");
+        mark_story(&dir, AUTO, &seen, 11).unwrap();
+        let marked = read(&dir).unwrap().0;
+        assert_eq!((marked.story, marked.wave, marked.saved_at), (Some(seen), 12, back.saved_at), "only the story changes");
         assert_eq!(to_haul(&back), haul, "the stash, parts and all");
         assert_eq!(pixbots_build::load_build(&bp.to_string_lossy()).unwrap().parts.len(), build.parts.len(), "the bot");
         // a manual save is a new slot every time: nothing is overwritten

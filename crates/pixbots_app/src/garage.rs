@@ -80,6 +80,7 @@ pub enum GarageAction {
     Diy,
     /// Spend scrap to raise the tile under the cursor one level.
     Upgrade,
+    Promote,
     /// Open or close the Synergy Codex (handled by the app: it owns the overlay).
     Codex,
     /// Run the Test Range: fire the build at a dummy and report the damage per second (handled by the app: it knows the chassis).
@@ -242,7 +243,7 @@ pub fn kind_label(k: Option<u8>) -> &'static str {
 /// The inventory as a sorted list: by tile type, then rarity.
 pub fn inventory(haul: &Haul) -> Vec<(LootTile, u32)> {
     let mut v = haul.tiles.clone();
-    v.sort_by(|a, b| a.0.tile_type.cmp(&b.0.tile_type).then(a.0.rarity.cmp(&b.0.rarity)));
+    v.sort_by(|a, b| a.0.tile_type.cmp(&b.0.tile_type).then(a.0.rarity.cmp(&b.0.rarity)).then(b.0.level.cmp(&a.0.level)));
     v
 }
 
@@ -294,14 +295,14 @@ impl Session {
             }
         };
         let mut n = 0;
-        for (s, tiles, placed) in plans {
+        for (s, mut tiles, placed) in plans {
             if placed.is_empty() {
                 continue;
             }
+            let before = loose_of(&self.editor.build, &[s]);
+            relevel(haul, &before, &mut [&mut tiles]);
             if self.editor.set_tiles(s, tiles).is_ok() {
-                for (name, rarity, _) in &placed {
-                    haul.take(&LootTile::new(name, *rarity));
-                }
+                conserve(haul, &before, &loose_of(&self.editor.build, &[s]));
                 n += placed.len();
             }
         }
@@ -345,15 +346,16 @@ impl Session {
         if r.changed.is_empty() {
             return self.say("no better routing than what is there");
         }
-        let before = tile_counts(&self.editor.build);
-        for s in &r.changed {
-            if let Some(tiles) = r.build.part(*s).map(|p| p.tiles.clone()) {
-                if self.editor.set_tiles(*s, tiles).is_err() {
-                    return self.say("could not rebuild that part");
-                }
+        let before = loose_of(&self.editor.build, &r.changed);
+        let mut plans: Vec<(BodySlot, Vec<Tile>)> = r.changed.iter().filter_map(|s| r.build.part(*s).map(|p| (*s, p.tiles.clone()))).collect();
+        relevel(haul, &before, &mut plans.iter_mut().map(|p| &mut p.1).collect::<Vec<_>>());
+        for (s, tiles) in plans {
+            if self.editor.set_tiles(s, tiles).is_err() {
+                conserve(haul, &before, &loose_of(&self.editor.build, &r.changed));
+                return self.say("could not rebuild that part");
             }
         }
-        reconcile(haul, &before, &tile_counts(&self.editor.build));
+        conserve(haul, &before, &loose_of(&self.editor.build, &r.changed));
         self.inv_sel = self.inv_sel.min(self.view(haul).len().saturating_sub(1));
         self.edited();
         self.say(format!("rebuilt {} part{}: {:.0} to {:.0}", r.changed.len(), if r.changed.len() == 1 { "" } else { "s" }, r.before, r.after));
@@ -401,6 +403,7 @@ impl Session {
                     self.say(e.say());
                 }
             }
+            self.tab = slot;
             self.edited();
             self.say("drone field saved into its bay");
             return;
@@ -411,6 +414,8 @@ impl Session {
         let sub = Build { name: "Drone".into(), parts: vec![field.clone()] };
         let main = std::mem::replace(&mut self.editor, Editor::new(sub));
         self.parent = Some((main, t));
+        // the field is a one-part build of its own: show that part, not the tab the bay sits on (the tile popup looks the tab up)
+        self.tab = self.editor.build.parts[0].slot;
         self.changed = true;
         self.flow = self.editor.flow();
         self.say("drone field open: B to close");
@@ -427,7 +432,7 @@ impl Session {
             Ok(tiles) => {
                 let n = tiles.len();
                 for t in tiles {
-                    haul.give(LootTile::new(&t.tile_type, t.rarity));
+                    haul.give(LootTile::leveled(&t.tile_type, t.rarity, t.level));
                 }
                 self.edited();
                 self.say(format!("fitted {name}: {n} loose tile{} went back to the haul (Z undoes)", if n == 1 { "" } else { "s" }));
@@ -514,7 +519,12 @@ impl Session {
         let Some(tile) = self.tile_at(src).cloned() else { return };
         let keep = self.inv_sel;
         self.apply(GarageAction::Remove, Some(src), haul);
-        if !self.select(haul, &tile.tile_type, tile.rarity) {
+        let lifted = LootTile::leveled(&tile.tile_type, tile.rarity, tile.level);
+        let found = self.view(haul).iter().position(|(t, _)| *t == lifted);
+        if let Some(i) = found {
+            self.inv_sel = i;
+        }
+        if found.is_none() {
             self.apply(GarageAction::Undo, None, haul);
             self.inv_sel = keep;
             return;
@@ -538,7 +548,7 @@ impl Session {
 
     pub fn selected(&self, haul: &Haul) -> Option<LootTile> {
         if let Some((_, _, ref t)) = self.held_link {
-            return Some(LootTile::new(&t.tile_type, t.rarity));
+            return Some(LootTile::leveled(&t.tile_type, t.rarity, t.level));
         }
         self.view(haul).get(self.inv_sel).map(|(t, _)| t.clone())
     }
@@ -723,7 +733,7 @@ impl Session {
                     Ok(()) => {
                         let n = lifted.len();
                         for t in lifted {
-                            haul.give(LootTile::new(&t.tile_type, t.rarity));
+                            haul.give(LootTile::leveled(&t.tile_type, t.rarity, t.level));
                         }
                         self.edited();
                         self.say(format!("{n} tile{} back in the haul", if n == 1 { "" } else { "s" }));
@@ -784,6 +794,26 @@ impl Session {
                     Err(e) => self.say(e.say()),
                 }
             }
+            GarageAction::Promote => {
+                let Some(t) = target else { return self.say("point at a tile") };
+                let (slot, h) = hex(t);
+                let Some(tile) = self.editor.build.part(slot).and_then(|p| p.tile_index_at(h).map(|i| p.tiles[i].clone())) else { return self.say("nothing there") };
+                if tile.is_fixed {
+                    return self.say("that is part of the chassis");
+                }
+                let Some(cost) = pixbots_sim::promote_cost(tile.rarity) else { return self.say("it is already mythic") };
+                if haul.scrap < cost {
+                    return self.say(format!("raising its rarity costs {cost} scrap and you have {}", haul.scrap));
+                }
+                match self.editor.promote(slot, h) {
+                    Ok(r) => {
+                        haul.scrap -= cost;
+                        self.edited();
+                        self.say(format!("{} is now {} (-{cost} scrap, {} left)", tile.tile_type.to_lowercase(), pixbots_sim::loot::RARITY_NAMES[r.min(4) as usize].to_lowercase(), haul.scrap));
+                    }
+                    Err(e) => self.say(e.say()),
+                }
+            }
             GarageAction::ScrubNext => self.scrub(target.map(|t| t.0), 1),
             GarageAction::ScrubPrev => self.scrub(target.map(|t| t.0), -1),
             GarageAction::ScrubOff => self.scrub = None,
@@ -824,7 +854,9 @@ impl Session {
                 if self.in_drone() && item.tile_type == "Drone Bay" {
                     return self.say("no drone bay inside a drone");
                 }
-                match self.editor.place(slot, h, Tile::fresh(&item.tile_type, item.rarity)) {
+                let mut fresh = Tile::fresh(&item.tile_type, item.rarity);
+                fresh.level = item.level;
+                match self.editor.place(slot, h, fresh) {
                     Ok(()) => {
                         haul.take(&item);
                         let n = self.view(haul).len();
@@ -852,7 +884,7 @@ impl Session {
                 }
                 match self.editor.remove(slot, h) {
                     Ok(tile) => {
-                        haul.give(LootTile::new(&tile.tile_type, tile.rarity));
+                        haul.give(LootTile::leveled(&tile.tile_type, tile.rarity, tile.level));
                         self.edited();
                         self.say(format!("{} back in the haul", tile.tile_type.to_lowercase()));
                     }
@@ -881,20 +913,20 @@ impl Session {
 
     /// Undo and redo move tiles between the build and the haul, so the haul must follow: compare the tile sets before and after.
     fn undo_with_haul(&mut self, haul: &mut Haul) -> bool {
-        let before = tile_counts(&self.editor.build);
+        let before = loose_of(&self.editor.build, &ALL_SLOTS);
         if !self.editor.undo() {
             return false;
         }
-        reconcile(haul, &before, &tile_counts(&self.editor.build));
+        conserve(haul, &before, &loose_of(&self.editor.build, &ALL_SLOTS));
         true
     }
 
     fn redo_with_haul(&mut self, haul: &mut Haul) -> bool {
-        let before = tile_counts(&self.editor.build);
+        let before = loose_of(&self.editor.build, &ALL_SLOTS);
         if !self.editor.redo() {
             return false;
         }
-        reconcile(haul, &before, &tile_counts(&self.editor.build));
+        conserve(haul, &before, &loose_of(&self.editor.build, &ALL_SLOTS));
         true
     }
 
@@ -948,7 +980,7 @@ impl Session {
                 // a tile's own element is the one it is placed with (the default for its type): shown so the stash can be read without placing anything
                 let syn = Tile::fresh(&t.tile_type, t.rarity).syn.filter(|_| t.tile_type != "Drone Bay");
                 let name = syn.map_or(String::new(), |s| format!("  {}", SYN_NAMES[s as usize % SYN_NAMES.len()].to_uppercase()));
-                (format!("{} x{}{}", t.tile_type.to_uppercase(), n, name), t.rarity, i == self.inv_sel, syn)
+                (format!("{}{} x{}{}", t.tile_type.to_uppercase(), if t.level > 1 { format!(" L{}", t.level) } else { String::new() }, n, name), t.rarity, i == self.inv_sel, syn)
             })
             .collect();
         let mut summary = Vec::new();
@@ -1243,35 +1275,47 @@ pub(crate) fn element_rgb(syn: Option<u8>) -> [f32; 3] {
 }
 
 /// How many of each (type, rarity) the build carries, for moving the difference between the build and the haul on undo and redo.
-fn tile_counts(b: &Build) -> Vec<((String, u8), i32)> {
-    let mut v: Vec<((String, u8), i32)> = Vec::new();
-    for p in &b.parts {
-        for t in p.tiles.iter().filter(|t| !t.is_fixed) {
-            match v.iter_mut().find(|(k, _)| k.0 == t.tile_type && k.1 == t.rarity) {
-                Some((_, n)) => *n += 1,
-                None => v.push(((t.tile_type.clone(), t.rarity), 1)),
-            }
-        }
-    }
-    v
+const ALL_SLOTS: [BodySlot; 7] = [BodySlot::Torso, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Head, BodySlot::Backpack];
+
+/// The loose tiles of those parts, each as the haul would hold it.
+fn loose_of(b: &Build, slots: &[BodySlot]) -> Vec<LootTile> {
+    b.parts.iter().filter(|p| slots.contains(&p.slot)).flat_map(|p| p.tiles.iter().filter(|t| !t.is_fixed)).map(|t| LootTile::leveled(&t.tile_type, t.rarity, t.level)).collect()
 }
 
-fn reconcile(haul: &mut Haul, before: &[((String, u8), i32)], after: &[((String, u8), i32)]) {
-    let get = |v: &[((String, u8), i32)], k: &(String, u8)| v.iter().find(|(x, _)| x == k).map_or(0, |(_, n)| *n);
-    let mut keys: Vec<(String, u8)> = before.iter().map(|(k, _)| k.clone()).collect();
-    for (k, _) in after {
-        if !keys.contains(k) {
-            keys.push(k.clone());
+/// A new layout lays level-1 tiles: give it the best levels there are of each (type, rarity), from what it lifts and what the haul holds.
+fn relevel(haul: &Haul, before: &[LootTile], layouts: &mut [&mut Vec<Tile>]) {
+    let mut pool: Vec<LootTile> = before.to_vec();
+    pool.extend(haul.tiles.iter().flat_map(|(t, n)| std::iter::repeat(t.clone()).take(*n as usize)));
+    pool.sort_by(|a, b| b.level.cmp(&a.level));
+    for t in layouts.iter_mut().flat_map(|l| l.iter_mut()).filter(|t| !t.is_fixed) {
+        if let Some(i) = pool.iter().position(|x| x.tile_type == t.tile_type && x.rarity == t.rarity) {
+            t.level = pool.remove(i).level;
         }
     }
-    for k in keys {
-        let diff = get(after, &k) - get(before, &k); // positive: more on the bot, take from the haul
-        let t = LootTile::new(&k.0, k.1);
-        for _ in 0..diff.max(0) {
-            haul.take(&t);
+}
+
+/// The bot's loose tiles went from `before` to `after`: the haul gives up or takes back the difference, level for level, so that no
+/// upgrade is lost or made. A level that is not there is met by the lowest one of that type and rarity.
+fn conserve(haul: &mut Haul, before: &[LootTile], after: &[LootTile]) {
+    let mut gone: Vec<LootTile> = before.to_vec();
+    let mut new: Vec<LootTile> = Vec::new();
+    for t in after {
+        match gone.iter().position(|x| x == t) {
+            Some(i) => {
+                gone.remove(i);
+            }
+            None => new.push(t.clone()),
         }
-        for _ in 0..(-diff).max(0) {
-            haul.give(t.clone());
+    }
+    for t in gone {
+        haul.give(t);
+    }
+    for t in new {
+        if !haul.take(&t) {
+            let lowest = haul.tiles.iter().map(|(x, _)| x).filter(|x| x.tile_type == t.tile_type && x.rarity == t.rarity).min_by_key(|x| x.level).cloned();
+            if let Some(x) = lowest {
+                haul.take(&x);
+            }
         }
     }
 }
@@ -1332,6 +1376,7 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
             "autoupgrade" => Step::Act(GarageAction::AutoUpgrade, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
             "sell" => Step::Act(GarageAction::SellUpTo(num(1)? as u8), None),
             "upgrade" => Step::Act(GarageAction::Upgrade, Some(target(1)?)),
+            "promote" => Step::Act(GarageAction::Promote, Some(target(1)?)),
             "select" => Step::Select(name(1)?, num(2)? as u8),
             "place" => Step::Act(GarageAction::Place, Some(target(1)?)),
             "remove" => Step::Act(GarageAction::Remove, Some(target(1)?)),
@@ -1812,6 +1857,25 @@ mod tests {
         s.apply(GarageAction::AutoUpgrade, None, &mut h);
         let again: u32 = s.editor.build.part(BodySlot::Torso).unwrap().tiles.iter().map(|t| t.level.max(1) as u32).sum();
         assert_eq!(again, lv, "no scrap, no upgrades");
+    }
+
+    #[test]
+    fn an_upgrade_stays_with_its_tile_and_a_tile_can_be_made_rarer() {
+        let (mut s, mut h) = stocked();
+        s.select(&h, "Amplifier", 1);
+        s.apply(GarageAction::Place, at(2), &mut h);
+        h.scrap = 100_000;
+        s.apply(GarageAction::Upgrade, at(2), &mut h);
+        s.apply(GarageAction::Promote, at(2), &mut h);
+        let kept = LootTile::leveled("Amplifier", 2, 2);
+        s.apply(GarageAction::Remove, at(2), &mut h);
+        assert_eq!(h.count(&kept), 1, "lifted with its level and its new rarity");
+        assert!(s.select(&h, "Amplifier", 2));
+        s.apply(GarageAction::Place, at(3), &mut h);
+        let t = s.editor.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord.q == at(3).unwrap().1 .0 && t.coord.r == at(3).unwrap().1 .1).unwrap();
+        assert_eq!((t.rarity, t.level), (2, 2), "and put back with them");
+        s.apply(GarageAction::Undo, None, &mut h);
+        assert_eq!(h.count(&kept), 1, "undo hands the same tile back");
     }
 
     #[test]

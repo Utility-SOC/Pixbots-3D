@@ -645,9 +645,9 @@ fn parse_args() -> Args {
         if on("procedural-enemies") {
             enemies::PROCEDURAL.store(1, std::sync::atomic::Ordering::Relaxed);
         }
-        if on("soft-damage") {
-            pixbots_build::shots::SOFT_DAMAGE_K.store(800, std::sync::atomic::Ordering::Relaxed);
-        }
+        // never in the game (the user, 2026-12-12: weapon damage is uncapped): it was on in every launch and held a 50,000 shot to 3,948.
+        // `--soft-damage` stays accepted, so old shortcuts still start, and only the benches act on it
+        pixbots_build::shots::SOFT_DAMAGE_K.store(0, std::sync::atomic::Ordering::Relaxed);
         a.bosses |= on("bosses");
         a.power_scaling |= on("power-scaling");
         a.vehicles |= on("vehicles");
@@ -927,6 +927,8 @@ struct App {
     carrier_selected_slot: usize,
     carrier_dropdown_slot: Option<usize>,
     carrier_editing_slot: Option<usize>,
+    /// The bot's own garage session, put aside while a vehicle's grid is open.
+    carrier_stash: Option<garage::Session>,
     carrier_exhibition_active: bool,
     carrier_exhibition_done: bool,
     build: Option<pixbots_build::Build>,
@@ -1025,6 +1027,8 @@ struct App {
     story_wave: u32,
     /// The wave whose breather has already been given its story beat (continuous waves have no Enter-from-the-garage to hang it on).
     story_gate_wave: u32,
+    /// The wave whose break has already had its story beat: a backlog comes out one a wave, and the next press of Start starts it.
+    story_told: Option<u32>,
     /// The tournament in progress (after every 25th wave), the last wave one was started for, the last tournament's result (ids, best first) and the run's seed.
     tournament: Option<tournament::Run>,
     tournament_wave_done: u32,
@@ -1647,6 +1651,7 @@ impl App {
             carrier_selected_slot: 1,
             carrier_dropdown_slot: None,
             carrier_editing_slot: None,
+            carrier_stash: None,
             carrier_exhibition_active: false,
             carrier_exhibition_done: false,
             build,
@@ -1730,6 +1735,7 @@ impl App {
             story: load_story(story_enabled),
             story_wave: story_at,
             story_gate_wave: 0,
+            story_told: None,
             tournament: None,
             tournament_wave_done: 0,
             tournament_cleared: false,
@@ -2126,7 +2132,8 @@ impl App {
                         let owned: Vec<(pixbots_build::BodySlot, u8)> = self.world.haul().parts.iter().filter_map(|p| slot_of(p.slot).map(|s| (s, p.rarity))).collect();
                         let can = pixbots_build::displacement::can_fit(&b, &owned, info.rarity);
                         let enter = self.displacement_told == wave && (self.held.held(Action::Confirm) || self.confirm_pulse.get() > 0);
-                        if !can || enter {
+                        // never swapped without being asked, even when nothing owned would fit (it looked like the bot had been wiped)
+                        if enter {
                             self.saddle_with_spares(info.rarity, wave);
                             return;
                         } else {
@@ -2139,7 +2146,8 @@ impl App {
                                 self.displacement_told = wave;
                                 let league = pixbots_tournament::schedule::league_name(&info);
                                 self.toasts.push((format!("TOURNAMENT ENTRY: YOUR BOT'S DISPLACEMENT IS {have}, THE {} ALLOWS {cap}", league.to_uppercase()), 1, 0.0));
-                                self.toasts.push(("SWAP A PART DOWN IN THE GARAGE (PARTS): EVERY PART AT THE LEAGUE'S RARITY, ONE A STEP UP. ENTER PLAYS IT ON THE SPARES".to_string(), 1, 0.0));
+                                let how = if can { "SWAP PARTS DOWN IN THE GARAGE (PARTS): LEAGUE RARITY, ONE A STEP UP. OR PRESS ENTER FOR THE SPARES" } else { "NOTHING YOU OWN FITS: PRESS ENTER TO PLAY ON LOANED SPARES. YOUR BOT COMES BACK AFTER" };
+                                self.toasts.push((how.to_string(), 1, 0.0));
                                 println!("[tournament] wave {wave}: displacement {have} over the {league}'s {cap}: waiting in the garage");
                             }
                             return;
@@ -2766,6 +2774,8 @@ impl App {
                 self.flat_popup = None;
             }
             Some(flat::Hit::PopUpgrade) => act(self, garage::GarageAction::Upgrade),
+            Some(flat::Hit::PopPromote) => act(self, garage::GarageAction::Promote),
+            Some(flat::Hit::PopPanel) => {}
             Some(flat::Hit::PopClose) => {
                 self.flat_popup = None;
                 self.flat_element_pick = false;
@@ -3252,14 +3262,16 @@ impl App {
         if let Some(tr) = self.telemetry.as_mut() {
             tr.tiles_now(t, n);
         }
+        // a vehicle's grid is not the bot: show it, but leave the bot and its saved build alone
+        let vehicle = self.carrier_editing_slot.is_some();
         if changed {
-            if self.session.as_ref().is_some_and(|s| s.in_drone()) {
+            if vehicle || self.session.as_ref().is_some_and(|s| s.in_drone()) {
                 self.refresh_drone_view();
             } else {
                 self.refresh_player_build();
             }
         }
-        if save {
+        if save && !vehicle {
             self.save_player_build();
         }
     }
@@ -3637,13 +3649,18 @@ impl App {
     /// Write the run (`runsave`): the wave it picks up at (the next after a clear, else this one again), the score, lives, stash, bot, difficulty,
     /// maker and story. Returns that wave.
     fn save_run(&mut self, cleared: bool, slot: Option<&str>) -> Result<u32, String> {
+        // the loaned spares are not your bot: saving them would replace it
+        if self.spares_backup.is_some() {
+            return Err("on the loaned spares: save again after the tournament".to_string());
+        }
         let dir = warroom::data_dir().ok_or("no data folder")?;
         let build = self.session.as_ref().map(|s| s.editor.build.clone()).or_else(|| self.build.clone()).ok_or("no bot to save")?;
         let g = self.last_snap.as_ref().map(|sn| sn.game).ok_or("the game has not started")?;
         let wave = runsave::resume_wave(g.wave, cleared);
         let (tiles, parts, scrap) = runsave::from_haul(self.world.haul());
         let difficulty = pixbots_sim::Difficulty::ALL.iter().position(|d| *d == self.args.difficulty).unwrap_or(1);
-        let r = runsave::RunSave { wave, score: g.score, lives: g.lives, difficulty, maker: load_pick().map(|p| p.0), tiles, parts, scrap, story_wave: self.story_wave, story: self.story.as_ref().map(|(_, st)| st.clone()), ..Default::default() };
+        let upgraded = runsave::upgraded_of(self.world.haul());
+        let r = runsave::RunSave { wave, score: g.score, lives: g.lives, difficulty, maker: load_pick().map(|p| p.0), tiles, upgraded, parts, scrap, story_wave: self.story_wave, story: self.story.as_ref().map(|(_, st)| st.clone()), ..Default::default() };
         let name = slot.map(str::to_string).unwrap_or_else(|| runsave::new_name(&dir));
         runsave::write_slot(&dir, &name, &r, &build)?;
         Ok(wave)
@@ -4105,6 +4122,9 @@ impl App {
                     self.toasts.push(("VEHICLE HEX GRID SAVED (NO NUCLEAR/VORTEX)".to_string(), 2, 0.0));
                 }
             }
+            self.session = self.carrier_stash.take();
+            self.flat_popup = None;
+            self.refresh_player_build();
             self.garage = false;
             return;
         }
@@ -4193,6 +4213,8 @@ impl App {
         let mut s = garage::Session::new(b);
         s.show_flow = load_show_flow();
         s.tab = pixbots_build::BodySlot::Torso;
+        self.carrier_stash = self.session.take();
+        self.flat_popup = None;
         self.session = Some(s);
         self.carrier_editing_slot = Some(slot);
         self.carrier_dropdown_slot = None;
@@ -4424,8 +4446,21 @@ impl App {
         if !matches!(phase, Some(pixbots_sim::Phase::Cleared) | Some(pixbots_sim::Phase::Ready)) {
             return false;
         }
+        let wave = self.last_snap.as_ref().map_or(0, |s| s.game.wave);
+        if self.story_told == Some(wave) {
+            return false;
+        }
         let Some((data, state)) = self.story.as_mut() else { return false };
         let Some(delivery) = pixbots_build::story::deliver(state, data) else { return false };
+        self.story_told = Some(wave);
+        // the autosave was written before this beat was seen: tell it, so quitting or loading does not play it again
+        if self.saves_runs() && self.tournament.is_none() {
+            if let (Some(dir), Some((_, st))) = (warroom::data_dir(), self.story.as_ref()) {
+                if let Err(e) = runsave::mark_story(&dir, runsave::AUTO, st, self.story_wave) {
+                    eprintln!("[save] could not record the story beat: {e}");
+                }
+            }
+        }
         match delivery {
             pixbots_build::story::Delivery::Cinematic(beat, json) => {
                 println!("[story] wave {}: {} (cinematic)", beat.wave, beat.title);
@@ -6395,10 +6430,11 @@ fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSk
     static SHEETS: std::sync::OnceLock<Vec<(String, pixbots_build::character::Sheet)>> = std::sync::OnceLock::new();
     let sheets = SHEETS.get_or_init(load_sheets);
     renderer::CutsceneFrame {
+        cat_on_shelf: scene.actors.iter().any(|a| a.id == "tom"),
         actors: p
             .actors
             .iter()
-            .filter(|a| a.visible)
+            .filter(|a| a.visible && a.id != "tom") // the cat is part of the set, not a standing figure
             .map(|a| {
                 let def = scene.actors.iter().find(|d| d.id == a.id);
                 let rep = def.and_then(|d| d.figure.as_deref()).and_then(reps::parse_figure).map(|(b, mood)| (b, mood == reps::Mood::Cold));

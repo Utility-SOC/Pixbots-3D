@@ -126,11 +126,17 @@ pub const TILE_TYPES: [&str; 50] = [
 pub struct LootTile {
     pub tile_type: String,
     pub rarity: u8,
+    /// Paid upgrades travel with the tile (1: none).
+    pub level: u8,
 }
 
 impl LootTile {
     pub fn new(tile_type: &str, rarity: u8) -> Self {
-        Self { tile_type: tile_type.to_string(), rarity }
+        Self::leveled(tile_type, rarity, 1)
+    }
+
+    pub fn leveled(tile_type: &str, rarity: u8, level: u8) -> Self {
+        Self { tile_type: tile_type.to_string(), rarity, level: level.max(1) }
     }
 }
 
@@ -349,7 +355,7 @@ impl LootState {
                     continue;
                 }
                 let rarity = if rng.next_f32() <= 0.10 { LEGENDARY } else { RARE };
-                self.push_tile(&mut out, rng, LootTile { tile_type: tile.tile_type.clone(), rarity }, wave);
+                self.push_tile(&mut out, rng, LootTile::new(&tile.tile_type, rarity), wave);
                 break;
             }
             if rng.next_f32() <= self.drop_chance(tile, boss, wave) {

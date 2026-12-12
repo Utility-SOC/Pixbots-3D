@@ -57,6 +57,7 @@ fn assemble(name: &str, tier: u8, maker: usize, seed: u32, grow: impl Fn(BodySlo
     }
     if let Some(core) = parts.iter_mut().flat_map(|p| p.tiles.iter_mut()).find(|t| t.tile_type == "Core Reactor") {
         core.faces = vec![0, 3, 5, 2, 1, 4];
+        core.full_faces = true;
     }
     Some(fill_build(&Build { name: name.to_string(), parts }, stock, elem).build)
 }

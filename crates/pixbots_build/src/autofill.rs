@@ -124,7 +124,7 @@ pub fn score(part: &Part, o: &Options) -> f64 {
             Goal::Weapons => {
                 // what a weapon makes of it: damage per second, with the game's own cap on a shot, so energy past what a mount can use is worth nothing
                 let rarity = part.tiles.iter().find(|t| (t.coord.q, t.coord.r) == out.coord).map_or(0, |t| t.rarity);
-                let damage = (out.magnitude * flow::power_multiplier(rarity, 1) * shot_tuning().damage_per_energy).min(shot_tuning().max_shot_damage);
+                let damage = crate::shots::past_knee(out.magnitude * flow::power_multiplier(rarity, 1) * shot_tuning().damage_per_energy);
                 damage / shots::mount_interval(damage)
             }
             Goal::Returns => out.magnitude,
@@ -613,7 +613,7 @@ fn build_dps(b: &Build, want_elem: Option<u8>) -> f64 {
     let mut s = 0.0;
     for out in f.outputs.iter().filter(|o| o.kind == OutputKind::Weapon) {
         let rarity = b.part(out.part).and_then(|p| p.tiles.iter().find(|t| (t.coord.q, t.coord.r) == out.coord)).map_or(0, |t| t.rarity);
-        let damage = (out.magnitude * flow::power_multiplier(rarity, 1) * shot_tuning().damage_per_energy).min(shot_tuning().max_shot_damage);
+        let damage = crate::shots::past_knee(out.magnitude * flow::power_multiplier(rarity, 1) * shot_tuning().damage_per_energy);
         let share = want_elem.map_or(0.0, |e| out.syn[e as usize] / out.magnitude.max(1e-9));
         s += damage / shots::mount_interval(damage) * (1.0 + share);
     }
@@ -849,8 +849,8 @@ mod tests {
         let plan = autofill(&p, &stock(40, 4), &Options::new(Goal::Weapons));
         let amps = plan.placed.iter().filter(|(t, _, _)| t == "Amplifier").count();
         assert!(plan.after > short.after * 2.0, "amplifiers on the way pay: {} vs {}", plan.after, short.after);
-        // a shot's damage is capped, so it uses what saturates the mount and no more; the route is whatever the simulator likes best (it may bounce off the edge)
-        assert!(amps >= 3 && amps <= 12, "{amps} amplifiers on {:?}", plan.routes);
+        // no shot is capped, so more amplifiers keep paying; the route is whatever the simulator likes best (it may bounce off the edge)
+        assert!(amps >= 3, "{amps} amplifiers on {:?}", plan.routes);
         assert!(plan.after > 2000.0, "the mount's damage is saturated: {}", plan.after);
     }
 

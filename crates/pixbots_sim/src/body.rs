@@ -422,6 +422,41 @@ impl Body {
         self.legs_alive -= (c.group == GROUP_LEGS) as usize;
     }
 
+    /// The living cubes of `group` that face a blast coming along `axis` (0 x, 1 y, 2 z) from the `sign` side: in every line of cubes
+    /// along that axis, the `layers` nearest it.
+    pub fn facing_cubes(&self, group: u8, axis: usize, sign: i32, layers: usize) -> Vec<usize> {
+        let mut lines: std::collections::BTreeMap<(i32, i32), Vec<(i32, usize)>> = Default::default();
+        for (i, c) in self.cubes.iter().enumerate().filter(|(_, c)| c.alive && c.group == group) {
+            lines.entry((c.cell[(axis + 1) % 3], c.cell[(axis + 2) % 3])).or_default().push((-c.cell[axis] * sign, i));
+        }
+        let mut out = Vec::new();
+        for mut line in lines.into_values() {
+            line.sort_unstable();
+            out.extend(line.iter().take(layers).map(|x| x.1));
+        }
+        out
+    }
+
+    /// The living cubes a lightning strike on `struck` runs through: everything straight below it, and with `spread` above 0 the cubes
+    /// around it and around those below, wider the further down (up to twice `spread`). Nearest first; the struck cube is not listed.
+    pub fn strike_cubes(&self, struck: usize, spread: i32) -> Vec<usize> {
+        let at = self.cubes[struck].cell;
+        let mut out: Vec<(i32, i32, usize)> = Vec::new();
+        for (i, c) in self.cubes.iter().enumerate().filter(|(i, c)| c.alive && *i != struck) {
+            let down = at[1] - c.cell[1];
+            if down < 0 {
+                continue;
+            }
+            let reach = if spread == 0 { 0 } else { (spread + down / 3).min(spread * 2) };
+            let out_by = (c.cell[0] - at[0]).abs().max((c.cell[2] - at[2]).abs());
+            if out_by <= reach {
+                out.push((down, out_by, i));
+            }
+        }
+        out.sort_unstable();
+        out.into_iter().map(|x| x.2).collect()
+    }
+
     /// Apply damage to a cube; breaking it can detach whatever it was holding up.
     pub fn damage(&mut self, idx: usize, amount: f32) -> Damage {
         let mut out = Damage::default();

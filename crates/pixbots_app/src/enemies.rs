@@ -115,7 +115,8 @@ pub fn finish(name: &str, b: Build, packets: bool) -> (Build, EnemyTemplate) {
     if muzzles.is_empty() {
         muzzles = vec![[0.0f32, 12.0, -4.0].into()];
     }
-    let mounts = if packets { pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)) } else { Vec::new() };
+    let mut mounts = if packets { pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b)) } else { Vec::new() };
+    hold_down(&mut mounts);
     let t = EnemyTemplate {
         spec: pixbots_build::body_spec(&b, &chassis),
         muzzles,
@@ -158,6 +159,15 @@ pub struct Roster {
     rarity_bonus: u8,
     packets: bool,
     wave: u32,
+}
+
+/// Enemy guns keep the compression the whole game had until 2026-12-12: their routed builds make enormous energy, and uncapping the
+/// player's weapons must not multiply what comes back by a hundred.
+pub fn hold_down(mounts: &mut [pixbots_sim::MountSpec]) {
+    let top = pixbots_build::shots::shot_tuning().max_shot_damage;
+    for m in mounts {
+        m.damage = pixbots_build::shots::soft_with(800.0, (m.damage as f64).min(top)) as f32;
+    }
 }
 
 impl Roster {
@@ -376,5 +386,15 @@ pub fn lesson_tier(d: pixbots_sim::Difficulty) -> u8 {
         D::Medium | D::SpicyMedium => 1,
         D::Hard | D::SpicyHard => 2,
         D::WhyAreYou => 3,
+    }
+}
+
+#[cfg(test)]
+mod held_down_tests {
+    #[test]
+    fn enemy_guns_stay_at_the_old_scale_however_much_energy_their_routes_make() {
+        let r = super::Roster::load_with(0, 0, true, 100, true);
+        let most = r.templates.iter().flat_map(|t| t.mounts.iter()).map(|m| m.damage).fold(0.0f32, f32::max);
+        assert!(most > 0.0 && most < 8_000.0, "the hardest enemy gun does {most}");
     }
 }

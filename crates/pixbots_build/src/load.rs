@@ -140,6 +140,7 @@ fn part_of(c: RawComp, depth: u8) -> Option<Part> {
                     None
                 };
                 Tile {
+                    full_faces: false,
                     tile_type: t.tile_type,
                     category: t.category,
                     rarity,

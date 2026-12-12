@@ -197,6 +197,8 @@ pub struct Popup {
     pub title: String,
     /// (centre, radius, label, on) for E, SE, SW, W, NW, NE.
     pub faces: Vec<([f32; 2], f32, String, bool)>,
+    /// The solid panel the buttons and the picker sit on: mid-width of the grid, at the top or bottom, away from the tile.
+    pub panel: [f32; 4],
     pub buttons: Vec<FlatBtn>,
     /// The element button, if the tile has an element setting: its index among `buttons` and the element (it is drawn in that element's colour).
     pub element: Option<(usize, u8)>,
@@ -242,7 +244,10 @@ pub enum Hit {
     PickDecoySync(Option<(BodySlot, i32, i32)>),
     PopLift,
     PopUpgrade,
+    PopPromote,
     PopClose,
+    /// The popup's panel itself: a click on it does nothing (and reaches nothing under it).
+    PopPanel,
     /// Copy the Field Manual recipe (0 Hunter, 1 Siege, 2 Frost and Flame) onto the bot.
     ManualCopy(usize),
     /// Any click while the manual is open turns to the next page; after the element codex it closes.
@@ -392,6 +397,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     }).sum();
     let coach_h = if flat.coach.is_empty() { 0.0 } else { (34.0 + coach_rows as f32 * 12.0).max(80.0) };
     let mut hits: Vec<Area> = Vec::new();
+    let mut top: Vec<Area> = Vec::new();
 
     // tabs
     let mut x = 14.0;
@@ -519,17 +525,14 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                     }
                 }
                 let mut buttons = Vec::new();
-                let (mut bx, by) = (fh.c[0] - 150.0, fh.c[1] + unit * 2.9);
-                let by = by.min(h - bar_h - 44.0);
-                let mut add = |label: &str, hit: Hit, on: bool, buttons: &mut Vec<FlatBtn>, hits: &mut Vec<Area>| {
+                let mut wanted: Vec<Hit> = Vec::new();
+                let mut add = |label: &str, hit: Hit, on: bool, buttons: &mut Vec<FlatBtn>, wanted: &mut Vec<Hit>| {
                     let bw = crate::hud::Batch::text_width(label, 11.0) + 22.0;
-                    let rect = [bx.max(8.0).min(left - bw - 8.0), by, bw, 30.0];
-                    buttons.push(FlatBtn { label: label.to_string(), rect, on, hover: inside(rect, cursor) });
-                    hits.push(Area { rect, hit, round: false });
-                    bx += bw + 6.0;
+                    buttons.push(FlatBtn { label: label.to_string(), rect: [0.0, 0.0, bw, 30.0], on, hover: false });
+                    wanted.push(hit);
                 };
                 if tile.is_some_and(|x| pixbots_build::flow::takes_rotation(&x.tile_type) || x.tile_type == "Weapon Mount") {
-                    add("TURN", Hit::PopTurn, false, &mut buttons, &mut hits);
+                    add("TURN", Hit::PopTurn, false, &mut buttons, &mut wanted);
                 }
                 // the element button is only on tiles with an element setting; it names the element (drawn in its colour) and opens the picker
                 let mut element = None;
@@ -537,35 +540,36 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                     let cur = x.syn.unwrap_or(0);
                     let label = format!("{}: {}", pixbots_build::flow::element_label(&x.tile_type).unwrap_or("ELEMENT").to_uppercase(), pixbots_build::flow::element_name(&x.tile_type, cur).to_uppercase());
                     element = Some((buttons.len(), cur));
-                    add(&label, Hit::PopElement, ui.element_pick, &mut buttons, &mut hits);
+                    add(&label, Hit::PopElement, ui.element_pick, &mut buttons, &mut wanted);
                 }
                 if let Some(x) = tile.filter(|x| x.tile_type == "Decoy Projector") {
                     let label = match x.decoy_sync {
                         None => "SYNC: EVEN SPREAD".to_string(),
                         Some((sl, _, _)) => format!("SYNC: {}", crate::garage::slot_short(sl)),
                     };
-                    add(&label, Hit::PopElement, ui.element_pick, &mut buttons, &mut hits);
+                    add(&label, Hit::PopElement, ui.element_pick, &mut buttons, &mut wanted);
                 }
                 if let Some(t) = tile {
                     let cost = pixbots_sim::upgrade_cost(t.rarity, t.level);
                     let label = if t.level.max(1) >= pixbots_sim::MAX_TILE_LEVEL { format!("LEVEL {} TOP", t.level) } else { format!("UPGRADE {cost}") };
-                    add(&label, Hit::PopUpgrade, haul.scrap >= cost, &mut buttons, &mut hits);
+                    add(&label, Hit::PopUpgrade, haul.scrap >= cost, &mut buttons, &mut wanted);
+                    if let Some(cost) = pixbots_sim::promote_cost(t.rarity).filter(|_| !t.is_fixed) {
+                        let next = pixbots_sim::loot::RARITY_NAMES[t.rarity as usize + 1].to_uppercase();
+                        add(&format!("MAKE {next} {cost}"), Hit::PopPromote, haul.scrap >= cost, &mut buttons, &mut wanted);
+                    }
                 }
-                add("LIFT", Hit::PopLift, false, &mut buttons, &mut hits);
-                add("CLOSE", Hit::PopClose, false, &mut buttons, &mut hits);
-                // the picker: a grid of every element under the buttons (above them if the action bar is in the way)
-                let mut picker = Vec::new();
+                add("LIFT", Hit::PopLift, false, &mut buttons, &mut wanted);
+                add("CLOSE", Hit::PopClose, false, &mut buttons, &mut wanted);
+                // the picker: every setting as a button, laid out from (0, 0) and moved under the panel's buttons
+                let mut picker: Vec<(FlatBtn, u8)> = Vec::new();
+                let mut picks: Vec<Hit> = Vec::new();
                 if let (true, Some(x)) = (ui.element_pick, tile.filter(|x| pixbots_build::flow::element_label(&x.tile_type).is_some())) {
                     let n = pixbots_build::flow::element_count(&x.tile_type) as usize;
                     let (cols, cw, ch) = (4usize, 96.0f32, 26.0f32);
-                    let rows = (n + cols - 1) / cols;
-                    let x0 = (fh.c[0] - 150.0).max(8.0).min(left - cols as f32 * (cw + 4.0) - 8.0);
-                    let below = by + 36.0;
-                    let y0 = if below + rows as f32 * (ch + 4.0) > h - bar_h - 6.0 { by - rows as f32 * (ch + 4.0) - 6.0 } else { below };
                     for i in 0..n {
-                        let rect = [x0 + (i % cols) as f32 * (cw + 4.0), y0 + (i / cols) as f32 * (ch + 4.0), cw, ch];
-                        picker.push((FlatBtn { label: pixbots_build::flow::element_name(&x.tile_type, i as u8).to_uppercase(), rect, on: x.syn.unwrap_or(0) as usize == i, hover: inside(rect, cursor) }, i as u8));
-                        hits.push(Area { rect, hit: Hit::PickElement(i as u8), round: false });
+                        let rect = [(i % cols) as f32 * (cw + 4.0), (i / cols) as f32 * (ch + 4.0), cw, ch];
+                        picker.push((FlatBtn { label: pixbots_build::flow::element_name(&x.tile_type, i as u8).to_uppercase(), rect, on: x.syn.unwrap_or(0) as usize == i, hover: false }, i as u8));
+                        picks.push(Hit::PickElement(i as u8));
                     }
                 } else if let (true, Some(x)) = (ui.element_pick, tile.filter(|x| x.tile_type == "Decoy Projector")) {
                     let mut opts: Vec<(String, Option<(BodySlot, i32, i32)>)> = vec![("EVEN SPREAD".to_string(), None)];
@@ -579,16 +583,51 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                         }
                     }
                     let (cw, ch) = (156.0f32, 26.0f32);
-                    let x0 = (fh.c[0] - 150.0).max(8.0).min(left - cw - 8.0);
-                    let below = by + 36.0;
-                    let y0 = if below + opts.len() as f32 * (ch + 4.0) > h - bar_h - 6.0 { by - opts.len() as f32 * (ch + 4.0) - 6.0 } else { below };
                     for (i, (label, target)) in opts.into_iter().enumerate() {
-                        let rect = [x0, y0 + i as f32 * (ch + 4.0), cw, ch];
-                        picker.push((FlatBtn { label, rect, on: x.decoy_sync == target, hover: inside(rect, cursor) }, 0));
-                        hits.push(Area { rect, hit: Hit::PickDecoySync(target), round: false });
+                        let rect = [0.0, i as f32 * (ch + 4.0), cw, ch];
+                        picker.push((FlatBtn { label, rect, on: x.decoy_sync == target, hover: false }, 0));
+                        picks.push(Hit::PickDecoySync(target));
                     }
                 }
-                flat.popup = Some(Popup { title: tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase()), faces, buttons, element, picker });
+                // lay the panel out: the buttons in rows no wider than the grid, the picker under them, all centred on the grid's width
+                let room = left - 40.0;
+                let mut rows: Vec<(Vec<usize>, f32)> = Vec::new();
+                for (i, b) in buttons.iter().enumerate() {
+                    match rows.last_mut() {
+                        Some((r, width)) if *width + 6.0 + b.rect[2] <= room => {
+                            r.push(i);
+                            *width += 6.0 + b.rect[2];
+                        }
+                        _ => rows.push((vec![i], b.rect[2])),
+                    }
+                }
+                let pick_w = picker.iter().map(|(b, _)| b.rect[0] + b.rect[2]).fold(0.0f32, f32::max);
+                let pick_h = picker.iter().map(|(b, _)| b.rect[1] + b.rect[3]).fold(0.0f32, f32::max);
+                let inner = rows.iter().map(|r| r.1).fold(pick_w, f32::max);
+                let panel_h = rows.len() as f32 * 36.0 + if picker.is_empty() { 0.0 } else { pick_h + 6.0 } + 6.0;
+                let low = fh.c[1] > flat.region[3] * 0.5; // a tile low on the screen puts the panel up top, and the other way round
+                let y0 = if low { 92.0 } else { (h - bar_h - coach_h - panel_h - 6.0).max(92.0) };
+                let panel = [(left - inner) * 0.5 - 8.0, y0, inner + 16.0, panel_h];
+                top.push(Area { rect: panel, hit: Hit::PopPanel, round: false });
+                let mut y = y0 + 6.0;
+                for (row, width) in &rows {
+                    let mut x = (left - width) * 0.5;
+                    for i in row {
+                        let rect = [x, y, buttons[*i].rect[2], 30.0];
+                        buttons[*i].rect = rect;
+                        buttons[*i].hover = inside(rect, cursor);
+                        top.push(Area { rect, hit: wanted[*i], round: false });
+                        x += rect[2] + 6.0;
+                    }
+                    y += 36.0;
+                }
+                for ((b, _), hit) in picker.iter_mut().zip(picks) {
+                    b.rect[0] += (left - pick_w) * 0.5;
+                    b.rect[1] += y;
+                    b.hover = inside(b.rect, cursor);
+                    top.push(Area { rect: b.rect, hit, round: false });
+                }
+                flat.popup = Some(Popup { title: tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase()), faces, panel, buttons, element, picker });
             }
         }
     }
@@ -640,6 +679,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     for (k, i) in (first..inv.len().min(first + shown)).enumerate() {
         hits.push(Area { rect: [w - COLUMN_W + 12.0, ROWS_TOP + k as f32 * ROW_H - 2.0, COLUMN_W - 36.0, ROW_H], hit: Hit::Row(i), round: false });
     }
+    hits.append(&mut top);
     if ui.codex {
         flat.codex = true;
         flat.manual_page = ui.manual_page;
@@ -863,6 +903,64 @@ mod tests {
         let l2 = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui::default());
         assert_eq!(l2.flat.hexes.len(), 3);
         assert!(l2.flat.hexes.iter().all(|x| x.r >= 14.0));
+    }
+
+    #[test]
+    fn a_reactors_outputs_can_be_set_in_a_drones_field_and_on_a_vehicles_grid() {
+        let faces_shown = |s: &Session, haul: &Haul| {
+            let part = &s.editor.build.parts[0];
+            let core = part.tiles.iter().find(|t| t.tile_type == "Core Reactor").unwrap();
+            let ui = Ui { popup: Some((part.slot, (core.coord.q, core.coord.r))), ..Ui::default() };
+            let l = build(s, haul, (1366.0, 768.0), [0.0, 0.0], "GO", &ui);
+            l.flat.popup.map_or(0, |p| p.faces.len())
+        };
+        // a drone bay on an arm: its field is a torso-shaped grid
+        let (mut s, mut haul) = session();
+        let mut bay = pixbots_build::model::Tile::fresh("Drone Bay", 3);
+        bay.coord = pixbots_build::HexCoord::new(0, 0);
+        bay.loadout = Some(Box::new(pixbots_build::bay::starter_loadout(3)));
+        let arm = s.editor.build.parts.iter_mut().find(|p| p.slot == BodySlot::LeftArm).unwrap();
+        arm.tiles.retain(|t| t.coord != bay.coord);
+        arm.tiles.push(bay);
+        s.tab = BodySlot::LeftArm;
+        s.apply(GarageAction::Drone, Some((BodySlot::LeftArm, (0, 0))), &mut haul);
+        assert!(s.in_drone());
+        assert_eq!(faces_shown(&s, &haul), 6, "the drone core's six faces");
+        s.apply(GarageAction::Drone, None, &mut haul);
+        assert_eq!(s.tab, BodySlot::LeftArm, "back on the tab it was opened from");
+        let field = pixbots_build::vehicle_bay::default_loadout(pixbots_sim::vehicle::VehicleKind::Tank);
+        let v = Session::new(pixbots_build::Build { name: "v".into(), parts: vec![field] });
+        assert_eq!(faces_shown(&v, &haul), 6, "a vehicle core's six faces");
+    }
+
+    #[test]
+    fn a_tile_popups_buttons_never_cover_each_other_and_a_bays_drone_can_be_picked() {
+        let (mut s, haul) = session();
+        s.tab = BodySlot::Torso;
+        let hexes = s.editor.build.part(s.tab).unwrap().hexes.clone();
+        for size in [(1100.0, 640.0), (1366.0, 768.0), (1920.0, 1080.0)] {
+            for h in &hexes {
+                let torso = s.editor.build.parts.iter_mut().find(|p| p.slot == BodySlot::Torso).unwrap();
+                torso.tiles.retain(|t| t.coord != *h);
+                let mut bay = pixbots_build::model::Tile::fresh("Drone Bay", 2);
+                bay.coord = *h;
+                torso.tiles.push(bay);
+                let ui = Ui { popup: Some((BodySlot::Torso, (h.q, h.r))), ..Ui::default() };
+                let l = build(&s, &haul, size, [0.0, 0.0], "GO", &ui);
+                let p = l.flat.popup.as_ref().unwrap();
+                for b in &p.buttons {
+                    // the click in the middle of a button is that button's, whatever lies under it
+                    let want = l.at([b.rect[0] + b.rect[2] * 0.5, b.rect[1] + b.rect[3] * 0.5]);
+                    assert!(!matches!(want, None | Some(Hit::PopPanel) | Some(Hit::Hex(_)) | Some(Hit::Button(_)) | Some(Hit::Face(_)) | Some(Hit::Deploy)), "{} at {h:?} {size:?}: {want:?}", b.label);
+                    let n = p.buttons.iter().filter(|o| o.rect[0] < b.rect[0] + b.rect[2] && b.rect[0] < o.rect[0] + o.rect[2] && o.rect[1] == b.rect[1]).count();
+                    assert_eq!(n, 1, "{} is covered at {h:?} {size:?}", b.label);
+                    assert!(b.rect[0] >= 0.0 && b.rect[0] + b.rect[2] <= size.0, "{} is off the screen", b.label);
+                    if b.label.starts_with("DRONE") {
+                        assert_eq!(want, Some(Hit::PopElement), "{h:?} {size:?}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
