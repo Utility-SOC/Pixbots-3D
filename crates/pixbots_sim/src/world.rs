@@ -115,6 +115,8 @@ pub const PHASE_RECOVER: f32 = 2.0;
 /// four falling jumps dealt about 1.8); only the first few are drawn.
 pub const ARC_MAX_JUMPS: usize = 48;
 pub const ARC_TOTAL: f32 = 2.5;
+/// What each cube on the path of the player's lightning takes, as a share of the strike.
+pub const ARC_SHARE: f32 = 0.5;
 pub const ARC_DRAWN: usize = 12;
 /// Enemy-to-enemy branching lightning: reach per hop (scales with strike damage), branches per struck bot, per-hop falloff, and floor.
 pub const CHAIN_BASE_RANGE: f32 = 65.0;
@@ -568,6 +570,11 @@ pub fn upgrade_cost(rarity: u8, level: u8) -> u32 {
     scrap_value(rarity) * 2 * level.max(1) as u32
 }
 
+/// What raising a tile of `rarity` one rarity costs (its level stays), or None at the top.
+pub fn promote_cost(rarity: u8) -> Option<u32> {
+    (rarity < 4).then(|| scrap_value(rarity + 1) * 4)
+}
+
 impl Haul {
     pub fn add(&mut self, d: LootDrop) {
         match d {
@@ -839,7 +846,7 @@ pub struct World {
     /// Damage being dealt now is a blast or a vortex's wringing, which smoke does not soften.
     soak_unsmoked: bool,
     /// The blast being dealt now is a nuclear shell: every cube in reach takes it in full.
-    blast_full: bool,
+    blast_full: u8,
     /// Seconds until a disarmed bot can shove again.
     melee_cd: f32,
     /// Each bot's cover (`cover_command`): the spot it holds behind a piece, and the tick it next looks for one.
@@ -971,7 +978,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], ai_wary: vec![false; players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, carrier_mode: false, carrier_duel: false, rts_resources: [120.0, 120.0], rts_circles: Vec::new(), rts_pilot: None, rts_pilot_cmd: None, next_vehicle_id: 1, rts_vehicle_loadouts: [(crate::vehicle::VehicleKind::Helicopter, None), (crate::vehicle::VehicleKind::Bomber, None), (crate::vehicle::VehicleKind::Tank, None), (crate::vehicle::VehicleKind::Frigate, None)], rts_squad_spec: None, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, extract_reinf_cd: 0.0, extract_reinf_squads: 0, extract_reinf_interval: crate::extraction::REINFORCEMENT_SECONDS, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoys: Vec::new(), decoy_cds: Vec::new(), pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: false, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, friendly_fire: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), squad_stance: Vec::new(), squad_anchor: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], ai_wary: vec![false; players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, carrier_mode: false, carrier_duel: false, rts_resources: [120.0, 120.0], rts_circles: Vec::new(), rts_pilot: None, rts_pilot_cmd: None, next_vehicle_id: 1, rts_vehicle_loadouts: [(crate::vehicle::VehicleKind::Helicopter, None), (crate::vehicle::VehicleKind::Bomber, None), (crate::vehicle::VehicleKind::Tank, None), (crate::vehicle::VehicleKind::Frigate, None)], rts_squad_spec: None, habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, extract_reinf_cd: 0.0, extract_reinf_squads: 0, extract_reinf_interval: crate::extraction::REINFORCEMENT_SECONDS, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoys: Vec::new(), decoy_cds: Vec::new(), pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, blast_full: 0, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, friendly_fire: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), squad_stance: Vec::new(), squad_anchor: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -5323,7 +5330,11 @@ impl World {
                     self.note_damage(owner, j, style, damage);
                     let through = self.soak(j, damage);
                     let dm = self.bodies[j].as_mut().map(|b| b.damage(ci, through)).unwrap_or_default();
+                    let over = through - dm.dealt;
                     self.after_damage(j, pos, dm, true);
+                    if owner == 0 && over > 0.5 {
+                        self.spill_damage(j, ci, over, pos);
+                    }
                     if dmg > 0.0 && elem == crate::status::LIGHTNING {
                         self.lightning_arcs(owner, j, ci, damage, style, pos);
                         self.lightning_chain(owner, j, damage, style, pos);
@@ -5469,41 +5480,37 @@ impl World {
         if self.terrain_active && self.terrain.blast(pos, r * NUKE_MID, damage * (NUKE_INNER_SHARE + NUKE_MID_SHARE), 1.0) {
             self.rebuild_terrain_boxes();
         }
-        // a nuclear warhead keeps the old rule: its shells hit every cube in reach in full (the point of a nuke)
-        self.blast_full = true;
+        // a nuclear warhead: every cube turned toward it takes its shells in full, one or two layers deeper when it is a big one
+        self.blast_full = 1 + [50_000.0, 200_000.0].iter().filter(|t| damage >= **t).count() as u8;
         self.blast_cubes(owner, pos, r * NUKE_INNER, damage * NUKE_INNER_SHARE, 1.0, style, true);
         self.blast_cubes(owner, pos, r * NUKE_MID, damage * NUKE_MID_SHARE, 1.0, style, true);
         self.blast_cubes(owner, pos, r * NUKE_OUTER, damage * NUKE_OUTER_SHARE, 1.0, style, false);
-        self.blast_full = false;
+        self.blast_full = 0;
         self.blast_vehicles(owner, pos, r * NUKE_OUTER, damage, 0.5);
     }
 
     /// Damage every cube of every enemy bot within `radius` of `pos` (`edge`: the share left at the radius). `blocked_by_structures`: a cube a pillar stands
     /// between it and the blast is spared.
     #[allow(clippy::too_many_arguments)]
-    /// Lightning that has struck a cube arcs on through the same bot: up to `tune().arc_jumps` times it jumps to the nearest living cube within `tune().arc_range` (bot-local
-    /// units) that it has not touched, and each jump does `tune().arc_falloff` of the last one's damage. Nothing happens on a bot with no cubes left to jump to.
+    /// Lightning that has struck a cube of the player's or an enemy's runs down through the bot from it (`Body::strike_cubes`; the user,
+    /// 2026-12-12).
     fn lightning_arcs(&mut self, owner: usize, j: usize, first: usize, damage: f32, style: u8, from_pos: [f32; 3]) {
         let m = self.mechs[j];
-        let mut visited = vec![first];
-        let (mut at, mut dmg, mut prev_world) = (first, damage, from_pos);
-        // (2026-11-27, the user: lightning should arc between cubes and hit them all) it runs on through the whole bot, the nearest cube next,
-        // leaping further when nothing is close. Together the jumps deal ARC_TOTAL times the strike, shared evenly (a big bot spreads it thinner,
-        // a small one feels each jump harder); the first jumps are drawn
-        let jumps = self.bodies[j].as_ref().map_or(0, |b| b.alive_cubes()).min(ARC_MAX_JUMPS);
-        for n in 0..jumps {
+        // how far it spreads goes with the size of the strike
+        let spread = [2_000.0, 20_000.0, 100_000.0].iter().filter(|t| damage >= **t).count() as i32;
+        let Some(body) = self.bodies[j].as_ref() else { return };
+        let path = body.strike_cubes(first, spread);
+        if path.is_empty() {
+            return;
+        }
+        // the player's bolt hits every cube of the path for half the strike; what comes at the player keeps the old total, shared
+        let each = if owner == 0 { damage * ARC_SHARE } else { damage * ARC_TOTAL / path.len() as f32 };
+        let mut prev_world = from_pos;
+        for (n, next) in path.into_iter().enumerate() {
             let Some(body) = self.bodies[j].as_ref() else { return };
-            let c = cell_centre(body.cube_cell(at).1);
-            let mut best: Option<(f32, usize)> = None;
-            for group in [GROUP_TORSO, GROUP_LEGS] {
-                for (idx, d) in body.cubes_within(group, c, f32::MAX) {
-                    if !visited.contains(&idx) && best.map_or(true, |(bd, bi)| d < bd || (d == bd && idx < bi)) {
-                        best = Some((d, idx));
-                    }
-                }
+            if self.mechs[j].dead {
+                return;
             }
-            let Some((_, next)) = best else { return };
-            dmg = damage * ARC_TOTAL / jumps as f32;
             let (group, cell) = body.cube_cell(next);
             let (s, cs) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
             let l = cell_centre(cell).map(|v| v * m.s());
@@ -5511,12 +5518,10 @@ impl World {
             if n < ARC_DRAWN {
                 self.arcs.push((prev_world, world));
             }
-            self.note_damage(owner, j, style, dmg);
-            let through = self.soak(j, dmg);
+            self.note_damage(owner, j, style, each);
+            let through = self.soak(j, each);
             let dm = self.bodies[j].as_mut().map(|b| b.damage(next, through)).unwrap_or_default();
             self.after_damage(j, world, dm, false);
-            visited.push(next);
-            at = next;
             prev_world = world;
         }
     }
@@ -5604,7 +5609,16 @@ impl World {
                 continue;
             }
             for (group, yaw) in [(GROUP_TORSO, m.torso_yaw), (GROUP_LEGS, m.leg_yaw)] {
-                for (idx, d) in body.cubes_within(group, Self::world_to_local(&m, yaw, pos), radius / m.s()) {
+                let local = Self::world_to_local(&m, yaw, pos);
+                let mut near = body.cubes_within(group, local, radius / m.s());
+                if self.blast_full > 0 {
+                    // the side the warhead is on, as seen from the middle of the bot
+                    let off = [local[0], local[1] - 8.0, local[2]];
+                    let axis = (0..3).max_by(|a, b| off[*a].abs().total_cmp(&off[*b].abs())).unwrap_or(0);
+                    let facing: std::collections::HashSet<usize> = body.facing_cubes(group, axis, if off[axis] < 0.0 { -1 } else { 1 }, self.blast_full as usize).into_iter().collect();
+                    near.retain(|(idx, _)| facing.contains(idx));
+                }
+                for (idx, d) in near {
                     hits.push((j, group, idx, d * m.s()));
                 }
             }
@@ -5614,7 +5628,7 @@ impl World {
         // 7 killed the autopilot in two seconds with no hit landing, and the Siege's area shells shredded everything). A vehicle's shell deals
         // `damage` in all to each bot; any other blast `BLAST_TOTAL` times it (splash is still worth more than one direct hit)
         let total = if owner >= FRIENDLY_VEHICLE as usize { 1.0 } else { BLAST_TOTAL };
-        let full = self.blast_full;
+        let full = self.blast_full > 0;
         let weight = |d: f32| 1.0 - (1.0 - edge) * (d / radius).clamp(0.0, 1.0);
         let mut totals: Vec<f32> = vec![0.0; self.mechs.len()];
         for (j, _, _, d) in &hits {
@@ -5672,6 +5686,24 @@ impl World {
                     dr.pos[2] += dz / d.max(1e-3) * step;
                 }
             }
+        }
+    }
+
+    /// What one of the player's bolts has left after breaking the cube it struck goes on into the nearest living cubes, one after another,
+    /// until it is spent or the bot is dead (2026-12-12: a heavy shot was worth no more than the one cube it hit).
+    fn spill_damage(&mut self, j: usize, struck: usize, mut left: f32, at: [f32; 3]) {
+        let Some(body) = self.bodies[j].as_ref() else { return };
+        let from = cell_centre(body.cube_cell(struck).1);
+        let mut near: Vec<(usize, f32)> = body.cubes_within(GROUP_TORSO, from, f32::MAX);
+        near.extend(body.cubes_within(GROUP_LEGS, from, f32::MAX));
+        near.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+        for (idx, _) in near {
+            if left <= 0.5 || self.mechs[j].dead {
+                break;
+            }
+            let dm = self.bodies[j].as_mut().map(|b| b.damage(idx, left)).unwrap_or_default();
+            left -= dm.dealt;
+            self.after_damage(j, at, dm, false);
         }
     }
 
@@ -7590,6 +7622,17 @@ mod tests {
     }
 
     #[test]
+    fn a_heavy_bolt_carries_on_past_the_cube_it_breaks() {
+        let (mut w, e) = world_with_enemy(|_| {});
+        let one = w.bodies[e].as_ref().unwrap().cube_hp(0);
+        let max = w.bodies[e].as_ref().unwrap().max_hp();
+        let pos = w.mechs()[e].pos;
+        w.shot_lands(0, WeaponKind::Kinetic, [pos[0], 8.0, pos[2]], Some((e, 0)), one * 3.0, 0);
+        let dealt: f32 = w.dealt.iter().map(|d| d.1).sum();
+        assert!(dealt > one * 2.0 && dealt <= one * 3.0 + 1.0, "{dealt} of {} into cubes of {one} (bot {max})", one * 3.0);
+    }
+
+    #[test]
     fn an_enemy_healer_mends_its_allies_in_reach() {
         let (mut w, e) = world_with_enemy(|t| t.heal = Some((0.5, 1.0, 400.0)));
         let pos = w.mechs()[e].pos;
@@ -8767,18 +8810,22 @@ mod tests {
     }
 
     #[test]
-    fn lightning_runs_on_through_the_whole_bot() {
+    fn lightning_runs_down_through_the_cubes_below_the_strike() {
         let (mut w, e) = duel_world();
         let body = w.body(e).unwrap();
         let cubes = body.living();
-        let before: Vec<f32> = cubes.iter().map(|&c| body.cube_hp(c)).collect();
-        let first = cubes[0];
+        let top = cubes.iter().copied().max_by_key(|&c| body.cube_cell(c).1[1]).unwrap();
+        let at_cell = body.cube_cell(top).1;
+        let narrow = body.strike_cubes(top, 0);
+        let wide = body.strike_cubes(top, 3);
+        assert!(narrow.iter().all(|&c| { let x = body.cube_cell(c).1; x[0] == at_cell[0] && x[2] == at_cell[2] && x[1] <= at_cell[1] }), "a small strike runs straight down");
+        assert!(wide.len() > narrow.len(), "a big one spreads: {} against {}", wide.len(), narrow.len());
+        let before: Vec<f32> = wide.iter().map(|&c| body.cube_hp(c)).collect();
         let at = w.mechs()[e].pos;
-        w.lightning_arcs(0, e, first, 20.0, 0, at);
+        w.lightning_arcs(0, e, top, 100_000.0, 0, at);
         let body = w.body(e).unwrap();
-        let hurt = cubes.iter().zip(&before).filter(|(&c, &b)| body.cube_hp(c) < b).count();
-        assert!(hurt + 1 >= cubes.len().min(ARC_MAX_JUMPS + 1), "the arcs touched {hurt} of {} cubes", cubes.len());
-        assert!(w.arcs.len() <= ARC_DRAWN, "only the first few are drawn");
+        let hurt = wide.iter().zip(&before).filter(|(&c, &b)| body.cube_hp(c) < b).count();
+        assert!(hurt > narrow.len(), "a big strike hurts more than the column under it: {hurt} of {}", wide.len());
     }
 
     #[test]
@@ -8798,7 +8845,7 @@ mod tests {
         for &id in &ids[1..] {
             assert!(w.mechs()[id].integrity < 1.0, "chained enemy {id} took lightning damage");
         }
-        assert!(w.arcs.len() > ARC_DRAWN, "cross-enemy arcs were recorded: {}", w.arcs.len());
+        assert!(w.arcs.len() >= 7, "cross-enemy arcs were recorded: {}", w.arcs.len());
     }
 
     #[test]

@@ -517,9 +517,12 @@ pub fn process_energy(
             if tile.disabled {
                 return vec![p];
             }
+            // a reactor passes on what comes in shared between its faces (the user, 2026-12-12: own output plus intake, divided; G copies
+            // it whole out of every face, which made energy from nothing)
+            let n = tile.faces.len();
             let mut outs = Vec::new();
-            for f in &tile.faces {
-                let mut newp = p.clone();
+            for (i, f) in tile.faces.iter().enumerate() {
+                let mut newp = if i + 1 < n { p.split(1.0 / (n - i) as f64) } else { p.clone() };
                 newp.dir = *f;
                 newp.active = true;
                 outs.push(newp);

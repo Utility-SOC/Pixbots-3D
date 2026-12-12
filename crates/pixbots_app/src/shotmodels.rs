@@ -242,7 +242,7 @@ pub fn compose(mix: &[u8; SYNERGIES], classic: u8, nuclear: bool, dmg: f32, t: f
         }
     }
     shares.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
-    let girth = if dmg > 0.0 { (dmg / 60.0).powf(0.25).clamp(0.8, 1.6) } else { 1.0 };
+    let girth = if dmg > 0.0 { (dmg / 60.0).powf(0.25).clamp(0.8, 1.1) } else { 1.0 };
     let mut out = Vec::new();
     let mut z = 0.0f32; // where the next model's centre sits (local +Z is behind the shot)
     let mut prev_half = 0.0f32;

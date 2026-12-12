@@ -1411,45 +1411,6 @@ impl Hud {
             for b in &fl.controls {
                 button(self, b, 11.0);
             }
-            if let Some(po) = &fl.popup {
-                for (c, r, label, on) in &po.faces {
-                    let mut back = Batch::new(w, h);
-                    back.hex(c[0], c[1], *r);
-                    self.flush(gl, &back, if *on { [0.85, 0.62, 0.10, 0.97] } else { [0.08, 0.10, 0.18, 0.96] });
-                    let mut rim = Batch::new(w, h);
-                    rim.hex_outline(c[0], c[1], *r, 2.0);
-                    self.flush(gl, &rim, [1.0, 0.85, 0.3, 0.95]);
-                    let mut t = Batch::new(w, h);
-                    let size = (*r * 0.6).clamp(9.0, 16.0);
-                    t.text(c[0] - Batch::text_width(label, size) * 0.5, c[1] - size * 0.5, size, label, 1.0);
-                    self.flush(gl, &t, if *on { [0.05, 0.05, 0.08, 1.0] } else { [0.9, 0.93, 1.0, 0.95] });
-                }
-                // a button in an element's colour: its edge and text (the element button and the picker)
-                let tinted = |this: &Self, b: &crate::flat::FlatBtn, size: f32, col: [f32; 3]| {
-                    let [x, y, bw, bh] = b.rect;
-                    let mut back = Batch::new(w, h);
-                    back.rect(x, y, bw, bh);
-                    this.flush(gl, &back, if b.on { [col[0] * 0.35, col[1] * 0.35, col[2] * 0.35, 0.97] } else if b.hover { [0.22, 0.28, 0.42, 0.95] } else { [0.10, 0.13, 0.22, 0.95] });
-                    let mut edge = Batch::new(w, h);
-                    edge.line(x, y, x + bw, y, 1.5);
-                    edge.line(x, y + bh, x + bw, y + bh, 1.5);
-                    edge.line(x, y, x, y + bh, 1.5);
-                    edge.line(x + bw, y, x + bw, y + bh, 1.5);
-                    this.flush(gl, &edge, [col[0], col[1], col[2], if b.on || b.hover { 1.0 } else { 0.8 }]);
-                    let mut t = Batch::new(w, h);
-                    t.text(x + (bw - Batch::text_width(&b.label, size)) * 0.5, y + (bh - size) * 0.5, size, &b.label, 1.0);
-                    this.flush(gl, &t, [col[0].max(0.45), col[1].max(0.45), col[2].max(0.45), 1.0]);
-                };
-                for (i, b) in po.buttons.iter().enumerate() {
-                    match po.element {
-                        Some((k, e)) if k == i => tinted(self, b, 11.0, crate::garage::element_rgb(Some(e))),
-                        _ => button(self, b, 11.0),
-                    }
-                }
-                for (b, e) in &po.picker {
-                    tinted(self, b, 11.0, crate::garage::element_rgb(Some(*e)));
-                }
-            }
             if !fl.coach.is_empty() {
                 // the coach: the plain reason the bot is weak, or what to try next, above the action bar (red when something is broken)
                 let [cx, cy, cw, ch] = fl.coach_rect;
@@ -1714,6 +1675,49 @@ impl Hud {
             }
             if let (Some(d), false) = (&fl.deploy, fl.codex || fl.parts.is_some() || fl.groups.is_some() || fl.weapons.is_some()) {
                 button(self, d, 14.0);
+            }
+            if let Some(po) = fl.popup.as_ref().filter(|_| !fl.codex && fl.parts.is_none() && fl.groups.is_none() && fl.weapons.is_none()) {
+                let [px, py, pw, ph] = po.panel;
+                let mut back = Batch::new(w, h);
+                back.rect(px, py, pw, ph);
+                self.flush(gl, &back, [0.03, 0.04, 0.09, 1.0]);
+                for (c, r, label, on) in &po.faces {
+                    let mut back = Batch::new(w, h);
+                    back.hex(c[0], c[1], *r);
+                    self.flush(gl, &back, if *on { [0.85, 0.62, 0.10, 0.97] } else { [0.08, 0.10, 0.18, 0.96] });
+                    let mut rim = Batch::new(w, h);
+                    rim.hex_outline(c[0], c[1], *r, 2.0);
+                    self.flush(gl, &rim, [1.0, 0.85, 0.3, 0.95]);
+                    let mut t = Batch::new(w, h);
+                    let size = (*r * 0.6).clamp(9.0, 16.0);
+                    t.text(c[0] - Batch::text_width(label, size) * 0.5, c[1] - size * 0.5, size, label, 1.0);
+                    self.flush(gl, &t, if *on { [0.05, 0.05, 0.08, 1.0] } else { [0.9, 0.93, 1.0, 0.95] });
+                }
+                // a button in an element's colour: its edge and text (the element button and the picker)
+                let tinted = |this: &Self, b: &crate::flat::FlatBtn, size: f32, col: [f32; 3]| {
+                    let [x, y, bw, bh] = b.rect;
+                    let mut back = Batch::new(w, h);
+                    back.rect(x, y, bw, bh);
+                    this.flush(gl, &back, if b.on { [col[0] * 0.35, col[1] * 0.35, col[2] * 0.35, 0.97] } else if b.hover { [0.22, 0.28, 0.42, 0.95] } else { [0.10, 0.13, 0.22, 0.95] });
+                    let mut edge = Batch::new(w, h);
+                    edge.line(x, y, x + bw, y, 1.5);
+                    edge.line(x, y + bh, x + bw, y + bh, 1.5);
+                    edge.line(x, y, x, y + bh, 1.5);
+                    edge.line(x + bw, y, x + bw, y + bh, 1.5);
+                    this.flush(gl, &edge, [col[0], col[1], col[2], if b.on || b.hover { 1.0 } else { 0.8 }]);
+                    let mut t = Batch::new(w, h);
+                    t.text(x + (bw - Batch::text_width(&b.label, size)) * 0.5, y + (bh - size) * 0.5, size, &b.label, 1.0);
+                    this.flush(gl, &t, [col[0].max(0.45), col[1].max(0.45), col[2].max(0.45), 1.0]);
+                };
+                for (i, b) in po.buttons.iter().enumerate() {
+                    match po.element {
+                        Some((k, e)) if k == i => tinted(self, b, 11.0, crate::garage::element_rgb(Some(e))),
+                        _ => button(self, b, 11.0),
+                    }
+                }
+                for (b, e) in &po.picker {
+                    tinted(self, b, 11.0, crate::garage::element_rgb(Some(*e)));
+                }
             }
         }
         if let Some(p) = &f.garage_panel {

@@ -524,14 +524,9 @@ fn generated_packets(part: &Part) -> Vec<Packet> {
     for t in part.tiles.iter().filter(|t| is_reactor(&t.tile_type)) {
         let power = reactor_power(&t.tile_type, t.rarity);
         let mut faces: Vec<u8> = if t.faces.is_empty() { vec![0] } else { t.faces.clone() };
-        // a Mythic core divides its power between its faces (at most five) and, like a Mythic splitter, doubles the throughput;
-        // every other rarity sends a full packet out of each face, as G does
-        let each = if t.rarity >= 4 {
-            faces.truncate(6);
-            power * 2.0 / faces.len() as f64
-        } else {
-            power
-        };
+        // a reactor's power is divided between its faces; a Mythic one, like a Mythic splitter, doubles the throughput
+        faces.truncate(6);
+        let each = power * if t.rarity >= 4 { 2.0 } else { 1.0 } / if t.full_faces { 1.0 } else { faces.len() as f64 };
         for f in faces {
             let default_syn = if t.tile_type == "Microcore" { 0 } else { SYN_KINETIC };
             out.push(packet(t.coord.q, t.coord.r, (f % 6) as i64, each, t.syn.unwrap_or(default_syn) as usize));
@@ -1019,9 +1014,22 @@ mod tests {
             assert!((e - one).abs() < 1e-9, "{n} faces: {e} vs {one}: the total does not grow with the faces");
         }
         assert!((one - 2.0 * make(3, vec![0])).abs() < 1e-9 || one > make(3, vec![0]), "double throughput");
-        assert!(make(3, vec![0, 1, 2]) > 2.5 * make(3, vec![0]), "Legendary still sends a full packet out of every face");
+        assert!((make(3, vec![0, 1, 2]) - make(3, vec![0])).abs() < 1e-9, "every rarity divides its power between its faces");
         assert_eq!(max_faces("Core Reactor", 4), 6, "a Mythic reactor outputs on all six sides");
         assert_eq!(max_faces("Microcore", 4), 6);
+    }
+
+    #[test]
+    fn a_reactor_passes_on_its_own_output_and_what_it_is_fed_shared_between_its_faces() {
+        // the user, 2026-12-12: 500 on four faces is 125 each; fed another 500, 250 each
+        let mut core = Tile::fresh("Core Reactor", 3);
+        core.faces = vec![0, 1, 2, 3];
+        let (d, _) = desc_for(&core);
+        let mut state = hs::TileState::default();
+        let fed = packet(0, 0, 0, 500.0, SYN_KINETIC as usize);
+        let outs = hs::process_energy(0, &d, &mut state, fed, 3, (0, 0), (0, 0), &HashMap::new(), &mut hs::SimOutputs { captures: Vec::new(), stores: Vec::new(), mech_merges: Vec::new(), lance_hits: Vec::new(), conduit_dominant: HashMap::new() });
+        assert_eq!(outs.len(), 4);
+        assert!(outs.iter().all(|p| (p.magnitude - 125.0).abs() < 1e-9 && (p.syn[SYN_KINETIC as usize] - 125.0).abs() < 1e-9), "{:?}", outs.iter().map(|p| p.magnitude).collect::<Vec<_>>());
     }
 
     #[test]

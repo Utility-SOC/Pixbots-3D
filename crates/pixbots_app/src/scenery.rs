@@ -1388,10 +1388,10 @@ fn stage_window(m: &mut Mesh, w: &WindowSky) {
 }
 
 pub fn build_shop_counter_set() -> Mesh {
-    build_shop_counter_set_sky(&WindowSky::DAY)
+    build_shop_counter_set_sky(&WindowSky::DAY, false)
 }
 
-pub fn build_shop_counter_set_sky(sky: &WindowSky) -> Mesh {
+pub fn build_shop_counter_set_sky(sky: &WindowSky, cat_on_shelf: bool) -> Mesh {
     let mut m = Mesh::new();
     m.place([0.0; 3], 0.0);
     let wood = [0.55, 0.40, 0.26];
@@ -1441,7 +1441,15 @@ pub fn build_shop_counter_set_sky(sky: &WindowSky) -> Mesh {
         m.cuboid_yaw([(k as f32 * 0.6).sin() * 1.5, 31.0 + k as f32 * 7.5, -56.0], [7.0, 7.0, 7.0], k as f32 * 0.5, *c);
     }
     // the cat: an orange loaf on the counter, with a head, ears, a tail and stripes
-    let (cx, cy, cz) = (-3.0, 32.0, -34.0);
+    let (cx, cy, cz) = if cat_on_shelf { (31.0, 62.5, -82.0) } else { (-3.0, 32.0, -34.0) };
+    if cat_on_shelf {
+        // a plank on two brackets between the slatwall and the shelving, and the laminated badge he is batting at
+        m.cuboid([39.0, 56.9, -84.0], [44.0, 2.2, 13.0], [0.42, 0.30, 0.20]);
+        for x in [23.0, 55.0] {
+            m.cuboid([x, 52.0, -87.5], [2.0, 8.0, 5.0], [0.30, 0.31, 0.34]);
+        }
+        m.cuboid_yaw([cx + 23.0, 58.4, cz + 2.0], [6.0, 0.8, 8.0], 0.5, [0.85, 0.92, 0.98]);
+    }
     m.cuboid([cx, cy, cz], [20.0, 9.0, 9.0], [0.90, 0.52, 0.16]);
     m.cuboid([cx + 12.0, cy + 3.0, cz + 0.5], [8.0, 8.0, 8.0], [0.92, 0.55, 0.18]);
     m.frustum([cx + 10.5, cy + 7.0, cz - 2.2], [1.2, 1.2], [0.0, 0.0], 3.0, 0.0, [0.92, 0.55, 0.18]);

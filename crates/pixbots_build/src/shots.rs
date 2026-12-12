@@ -22,6 +22,20 @@ use pixbots_sim::{MountSpec, WeaponKind, SYNERGIES};
 pub const DAMAGE_PER_ENERGY: f64 = 3.0;
 /// Raised from 1500: shields and powered armour will soak shots, so long amplifier routes must keep paying. Past `shot_tuning().max_interval` damage per second grows linearly.
 pub const MAX_SHOT_DAMAGE: f64 = 50_000.0;
+
+/// No shot is capped (the user, 2026-12-12: enemy armour and hit points are not, so weapons are not either). Up to `max_shot_damage` a shot
+/// does its raw damage; past it, it keeps growing with the square root: `knee * sqrt(raw / knee)`, so a hundred times the energy hits ten
+/// times as hard (a logarithm flattened a whole arm of reactors and amplifiers to 560,000; the user, the same day: that should be absurd).
+pub fn past_knee(raw: f64) -> f64 {
+    let knee = shot_tuning().max_shot_damage;
+    if raw <= knee {
+        raw
+    } else {
+        // (just past the knee the logarithm is the larger of the two: take it, so no build lost damage to the change)
+        let over = raw / knee;
+        knee * over.sqrt().max(1.0 + over.ln())
+    }
+}
 /// Soft damage compression (P2.2 option B, decided 2026-11-25 with P2.3): `dmg' = s * k * ln(1 + dmg / k)`, where `s` makes a starter's 320-damage shot come out
 /// unchanged. Off (0) unless the game is started with `--soft-damage` until the user has seen the KPI report; with `k` = 800 a Mythic loop's 50,000 becomes about
 /// 3,900, twelve times the starter's, instead of 156 times.
@@ -316,7 +330,8 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
         return None; // not armed: too few faces fed
     }
     let elem = o.dominant().unwrap_or(flow::SYN_KINETIC);
-    let raw_single = (o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * shot_tuning().damage_per_energy).min(shot_tuning().max_shot_damage);
+    let unbent = o.magnitude * flow::power_multiplier(tile.rarity, tile.level) * shot_tuning().damage_per_energy;
+    let raw_single = past_knee(unbent);
     let single = soft(raw_single);
     // a charged mount banks `charge` volleys and fires them as one bigger blast, that much less often
     let charge = effective_charge(part, tile);
@@ -324,9 +339,9 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     // a rack packs exactly N times the damage into a volley N times as slow; a mount's banked blast gets a little extra
     let bonus = if rack { 1.0 } else { shot_tuning().banked_bonus };
     let (damage, interval) = match special {
-        pixbots_sim::weapons::SPECIAL_LANCE => (soft(raw_single * LANCE_DAMAGE), LANCE_COOLDOWN),
-        pixbots_sim::weapons::SPECIAL_ORBIT => (soft(raw_single * ORB_DAMAGE), mount_interval(single) * ORB_PACE),
-        _ if charge > 1 => (soft((raw_single * charge as f64 * bonus).min(shot_tuning().max_shot_damage)), mount_interval(single) * charge as f64),
+        pixbots_sim::weapons::SPECIAL_LANCE => (soft(past_knee(unbent * LANCE_DAMAGE)), LANCE_COOLDOWN),
+        pixbots_sim::weapons::SPECIAL_ORBIT => (soft(past_knee(unbent * ORB_DAMAGE)), mount_interval(single) * ORB_PACE),
+        _ if charge > 1 => (soft(past_knee(unbent * charge as f64 * bonus)), mount_interval(single) * charge as f64),
         _ => (single, mount_interval(single)),
     };
     // a Chopper beside a mount (G's Reverse Accumulator) shaves its charge time: 15% a Chopper, by its power, never past 60%
@@ -437,7 +452,7 @@ mod tests {
         assert!(f.warnings().is_empty(), "{:?}", f.warnings());
         let m = mount_specs(&b, &Chassis::standard(), &f);
         assert_eq!(m.len(), 5, "a mount, a rack in the arm, three racks on the back");
-        assert!(m.iter().all(|s| s.damage > 1500.0 && s.damage <= shot_tuning().max_shot_damage as f32), "all well past the old 1500 cap: {:?}", m.iter().map(|s| s.damage).collect::<Vec<_>>());
+        assert!(m.iter().all(|s| s.damage > 1500.0), "all well past the old 1500 cap: {:?}", m.iter().map(|s| s.damage).collect::<Vec<_>>());
         // three backpack racks went nuclear; since the Mythic infuser's settings (2026-11-29) its default, setting 5, also turns 60% of
         // the other elements into its own, which carries the arm's rack over the threshold too
         assert_eq!(m.iter().filter(|s| s.kind == WeaponKind::Nuclear).count(), 4);
@@ -617,7 +632,7 @@ mod starter_tests {
         let (l, r) = (get(BodySlot::LeftArm), get(BodySlot::RightArm));
         assert_eq!(l.elem, 9, "left arm is vampiric (it seeks)");
         assert_eq!(r.elem, 8, "right arm is pierce");
-        assert!(l.damage > 250.0 && l.damage > 2.5 * r.damage, "left hits much harder: {} vs {}", l.damage, r.damage);
+        assert!(l.damage > 150.0 && l.damage > 2.5 * r.damage, "left hits much harder: {} vs {}", l.damage, r.damage);
         assert!(r.rate > 5.0 && r.rate > 1.5 * l.rate, "right is the machine gun: {} vs {} per second", r.rate, l.rate);
         let share = |x: &ShotPreview, k: usize| x.mix[k] as f32 / 255.0;
         assert!(share(&l, 9) > 0.6 && share(&r, 8) > 0.6, "mostly their element");

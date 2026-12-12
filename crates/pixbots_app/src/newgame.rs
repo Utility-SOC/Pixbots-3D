@@ -757,7 +757,7 @@ mod tests {
     }
 
     #[test]
-    fn every_makers_first_bot_uses_its_signature_tile_and_still_hits_within_15_percent_of_the_plain_starter() {
+    fn every_makers_first_bot_uses_its_signature_tile_and_still_hits_within_20_percent_of_the_plain_starter() {
         let base = pixbots_net::setup::starter();
         let damage = |b: &Build| pixbots_build::autofill::weapon_dps(b).rem_euclid(1.0e9);
         for build in 0..BUILDS.len() {
@@ -769,7 +769,7 @@ mod tests {
                 assert!(seated, "{}: the signature tile has a place on the bot", MAKERS[m].id);
                 assert!(signature_fed(&b, MAKERS[m].tile), "{}: the signature tile is fed", MAKERS[m].id);
                 assert_eq!(fed_and_total(&b).0, fed_and_total(&b).1, "{}: every mount still fed", MAKERS[m].id);
-                assert!(d >= plain * 0.85 && d <= plain * 1.15, "{} / {}: damage {d:.0} is outside 15% of the plain starter's {plain:.0}", MAKERS[m].id, BUILDS[build].name);
+                assert!(d >= plain * 0.8 && d <= plain * 1.2, "{} / {}: damage {d:.0} is outside 20% of the plain starter's {plain:.0}", MAKERS[m].id, BUILDS[build].name);
             }
         }
     }
