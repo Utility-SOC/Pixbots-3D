@@ -61,6 +61,8 @@ pub struct Settings {
     pub time_limit: u32,
     /// Match ruleset (`ffa`, `teams`, or `coop`).
     pub game_type: GameType,
+    /// A game mode's slug (`plugins/pixbots_modes`), which then runs the match in place of `game_type` ("" = none).
+    pub mode: String,
     /// Terrain family id (`""` = bare table, `city`, `forest`, `arena`, etc.) or `file:<name>` for `config/terrain/<name>.json`.
     pub map_type: String,
     /// Active plugin/mod names required by the server (empty = vanilla / any allowed by policy).
@@ -90,6 +92,7 @@ impl Default for Settings {
             lobby: None,
             time_limit: 300,
             game_type: GameType::Ffa,
+            mode: String::new(),
             map_type: String::new(),
             plugins: Vec::new(),
             boss_run: false,

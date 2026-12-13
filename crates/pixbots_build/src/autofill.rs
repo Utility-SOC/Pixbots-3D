@@ -721,9 +721,60 @@ pub fn fill_build(build: &Build, stock: &[StockItem], want_elem: Option<u8>) -> 
             best = Some(BuildPlan { build: b, parts, before, after, left });
         }
     }
+    if let Some(p) = best.as_mut() {
+        split_pass(p);
+    }
     match best {
         Some(p) if p.after >= before => p,
         _ => BuildPlan { build: build.clone(), parts: Vec::new(), before, after: before, left: stock.to_vec() },
+    }
+}
+
+/// A splitter is worth laying only where it raises the whole bot's firepower by at least this much.
+const SPLIT_GAIN: f64 = 1.05;
+
+/// The search above lays one route a part; splitters from the stock go on afterwards, one at a time: each empty hex is
+/// tried with every pair and triple of output faces, the best one is kept if it pays (`SPLIT_GAIN`) and makes no new loop.
+fn split_pass(plan: &mut BuildPlan) {
+    while let Some(k) = plan.left.iter().position(|s| s.tile_type == "Splitter" && s.count > 0) {
+        let rarity = plan.left[k].rarity;
+        let now = flow::simulate_build(&plan.build);
+        let loops = now.loop_loss();
+        let mut best: Option<(f64, usize, Tile)> = None;
+        for (pi, part) in plan.build.parts.iter().enumerate() {
+            for &hex in &part.hexes {
+                if part.tile_index_at(hex).is_some() || part.fixed_sinks.contains(&hex) {
+                    continue;
+                }
+                for faces in 0u8..64 {
+                    if !(2..=3).contains(&faces.count_ones()) {
+                        continue;
+                    }
+                    let mut t = Tile::fresh("Splitter", rarity);
+                    t.coord = hex;
+                    t.faces = (0..6).filter(|d| faces & (1 << d) != 0).collect();
+                    let mut trial = plan.build.clone();
+                    trial.parts[pi].tiles.push(t.clone());
+                    let score = build_score(&trial);
+                    if score > best.as_ref().map_or(build_score(&plan.build) * SPLIT_GAIN, |b| b.0) && flow::simulate_build(&trial).loop_loss() <= loops {
+                        best = Some((score, pi, t));
+                    }
+                }
+            }
+        }
+        let Some((score, pi, t)) = best else { break };
+        let slot = plan.build.parts[pi].slot;
+        plan.build.parts[pi].tiles.push(t.clone());
+        plan.after = score;
+        plan.left[k].count -= 1;
+        let part = plan.build.parts[pi].clone();
+        match plan.parts.iter_mut().find(|p| p.0 == slot) {
+            Some((_, p)) => {
+                p.placed.push((t.tile_type.clone(), t.rarity, (t.coord.q, t.coord.r)));
+                p.part = part;
+            }
+            None => plan.parts.push((slot, Plan { part, placed: vec![(t.tile_type.clone(), t.rarity, (t.coord.q, t.coord.r))], routes: Vec::new(), judged: 0, before: plan.before, after: score, left: plan.left.clone() })),
+        }
     }
 }
 
@@ -861,6 +912,18 @@ mod tests {
         let many = autofill(&p, &stock(60, 6), &Options::new(Goal::Weapons));
         assert!(many.after >= one.after, "never worse with more to use");
         assert!(many.routes[0].len() > 4, "winds: {:?}", many.routes);
+    }
+
+    #[test]
+    fn a_splitter_in_stock_is_laid_where_it_feeds_a_second_gun() {
+        let p = torso(3, vec![core_at(-3, 0, 0), mount_at(3, 0), mount_at(3, -3)]);
+        let build = Build { name: "t".into(), parts: vec![p] };
+        let s = vec![StockItem::new("Splitter", 1, 1)];
+        let without = fill_build(&build, &[], None);
+        let with = fill_build(&build, &s, None);
+        assert!(with.after > without.after * SPLIT_GAIN, "{} -> {}", without.after, with.after);
+        assert!(with.build.parts[0].tiles.iter().any(|t| t.tile_type == "Splitter"));
+        assert_eq!(with.left.iter().map(|x| x.count).sum::<u32>(), 0);
     }
 
     #[test]

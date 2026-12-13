@@ -194,3 +194,51 @@ mod tests {
         assert!((p[0].pos[0] - p[1].pos[0]).hypot(p[0].pos[2] - p[1].pos[2]) > 50.0);
     }
 }
+
+/// The match's world: a plain one, or a game mode's (which drives CPU seats and its own rules on top of one). Server and clients build
+/// the same from the same seed, entrants and settings.
+pub enum MatchWorld {
+    Plain(Box<World>),
+    Mode(Box<pixbots_modes::runner::ModeRunner>),
+}
+
+impl MatchWorld {
+    pub fn new(seed: u64, entrants: &[Entrant], settings: &Settings) -> Self {
+        let Some(id) = pixbots_modes::ModeId::from_slug(&settings.mode) else {
+            return MatchWorld::Plain(Box::new(world_with_settings(seed, entrants, settings)));
+        };
+        let plugin = pixbots_modes::build_plugin(id);
+        let humans = entrants.iter().map(|e| (e.name.clone(), pixbots_build::load::parse_build(&e.build).unwrap_or_else(|_| starter()))).collect();
+        let seats = pixbots_modes::cpu_bots::seats_for(plugin.as_ref(), humans, pixbots_modes::BotSkill::Normal);
+        MatchWorld::Mode(Box::new(pixbots_modes::runner::ModeRunner::new(plugin, seats, seed)))
+    }
+
+    pub fn tick(&mut self, cmds: &[pixbots_sim::command::PlayerCommand]) {
+        match self {
+            MatchWorld::Plain(w) => w.tick(cmds),
+            MatchWorld::Mode(m) => m.step(cmds),
+        }
+    }
+
+    pub fn world(&self) -> &World {
+        match self {
+            MatchWorld::Plain(w) => w,
+            MatchWorld::Mode(m) => &m.world,
+        }
+    }
+
+    pub fn set_wave_hold(&mut self, hold: bool) {
+        match self {
+            MatchWorld::Plain(w) => w.set_wave_hold(hold),
+            MatchWorld::Mode(m) => m.world.set_wave_hold(hold),
+        }
+    }
+
+    /// A mode's status lines for seat `you` ("" for a plain match): the mode's own, then that seat's shop.
+    pub fn banner(&self, you: usize) -> String {
+        match self {
+            MatchWorld::Plain(_) => String::new(),
+            MatchWorld::Mode(m) => m.status(you),
+        }
+    }
+}

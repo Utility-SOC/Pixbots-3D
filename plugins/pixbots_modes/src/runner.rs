@@ -18,6 +18,10 @@ pub struct ModeRunner {
     pub plugin: Box<dyn ModePlugin>,
     pub world: World,
     pub seats: Vec<BotSeat>,
+    /// The build of every bot in the world, by its index (seats first, then what the mode spawns): for whoever draws them.
+    pub builds: Vec<Build>,
+    /// Each seat's class and shop, in the modes that have them (empty in those that test your build as it is).
+    pub heroes: Vec<crate::classes::Hero>,
     pub seed: u64,
     pub seat_kills: Vec<u32>,
     pub seat_deaths: Vec<u32>,
@@ -68,7 +72,16 @@ impl ModeRunner {
         let seat_kills = vec![0; seats.len()];
         let seat_deaths = vec![0; seats.len()];
 
+        let builds = seats.iter().map(|s| s.build.clone()).collect();
+        // the modes that are about your build as it is stay without classes
+        let plain = matches!(plugin.meta().id, crate::ModeId::GarageGhosts | crate::ModeId::DailyTable | crate::ModeId::ChampionshipNight);
+        let heroes = if plain { Vec::new() } else { vec![Default::default(); seats.len()] };
+        if !plain {
+            world.set_powerups_enabled(false); // the class ability takes the power-up key
+        }
         let mut runner = Self {
+            heroes,
+            builds,
             plugin,
             world,
             seats,
@@ -149,6 +162,7 @@ impl ModeRunner {
             }
         }
 
+        self.shop(&cmds, tick);
         self.world.tick(&cmds);
         self.process_post_tick(tick + 1);
     }
@@ -183,6 +197,86 @@ impl ModeRunner {
         self.apply_actions(actions);
     }
 
+    /// The classes' tick: picks, buys and abilities from the players' keys (CPU seats choose for themselves).
+    fn shop(&mut self, cmds: &[PlayerCommand], tick: u32) {
+        let mut spends = Vec::new();
+        for i in 0..self.heroes.len() {
+            let Some(seat) = self.seats.get(i) else { continue };
+            let asked = if seat.kind.is_cpu() {
+                let close = self.world.mechs().get(i).is_some_and(|me| self.world.mechs().iter().any(|o| !o.dead && o.team != me.team && (o.pos[0] - me.pos[0]).hypot(o.pos[2] - me.pos[2]) < 60.0));
+                if tick % pixbots_sim::TICK_HZ == 0 {
+                    self.heroes[i].gold += crate::classes::GOLD_A_SECOND;
+                }
+                self.heroes[i].wait = self.heroes[i].wait.saturating_sub(1);
+                self.heroes[i].cpu(i, close)
+            } else {
+                let buttons = cmds.iter().find(|c| c.player as usize == seat.slot).map_or(0, |c| c.buttons);
+                self.heroes[i].tick(tick, i, buttons)
+            };
+            if asked.changed {
+                self.fit(i);
+            }
+            if let Some(a) = asked.ability {
+                if self.world.use_ability(i, a) {
+                    self.heroes[i].used();
+                }
+            }
+            if let Some(option) = asked.spend {
+                spends.push((i, option));
+            }
+        }
+        // the modes without classes still sell their own things
+        if self.heroes.is_empty() {
+            for c in cmds {
+                let b = c.buttons & (pixbots_sim::command::BTN_SHOP_5 | pixbots_sim::command::BTN_SHOP_6);
+                if b != 0 {
+                    spends.push((c.player as usize, u8::from(b & pixbots_sim::command::BTN_SHOP_6 != 0)));
+                }
+            }
+        }
+        for (slot, option) in spends {
+            self.send_event(ModeEvent::PlayerSpend { slot, option });
+        }
+    }
+
+    /// Put seat `i`'s upgrades on its bot.
+    fn fit(&mut self, i: usize) {
+        let Some(hero) = self.heroes.get(i) else { return };
+        let (boost, speed) = hero.boost(self.world.body_max_hp(i));
+        self.world.set_boost(i, boost);
+        if let Some(seat) = self.seats.get(i) {
+            let mut m = mobility_of(&seat.build);
+            m.speed *= speed;
+            self.world.set_mobility(i, m);
+        }
+    }
+
+    /// A bot went down: everyone on the other side is paid.
+    fn bounty(&mut self, victim_team: u8) {
+        for (i, hero) in self.heroes.iter_mut().enumerate() {
+            if self.world.mechs().get(i).is_some_and(|m| m.team != victim_team) {
+                hero.gold += crate::classes::BOUNTY;
+            }
+        }
+    }
+
+    /// The status lines for seat `you`: the mode's own, whether you are down, and your shop.
+    pub fn status(&self, you: usize) -> String {
+        let down = self.outcome.is_none() && self.world.mechs().get(you).is_some_and(|m| m.dead);
+        let back = down.then(|| match self.plugin.respawn_in(you) {
+            Some(ticks) => format!("YOU ARE DOWN - BACK IN {}", ticks / pixbots_sim::TICK_HZ + 1),
+            None => "YOU ARE DOWN - OUT UNTIL THIS IS OVER".to_string(),
+        });
+        [self.hud().banner, back, self.heroes.get(you).map(|h| h.lines())].into_iter().flatten().filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
+    }
+
+    /// The mode's objective markers.
+    pub fn objectives(&self) -> Vec<crate::ModeObjective> {
+        let snap = self.world.snapshot();
+        let ctx = Self::make_ctx(&self.world, self.seed, &self.seats, &self.seat_kills, &self.seat_deaths, snap.tick, snap.extents, snap.game.rule);
+        self.plugin.objectives(&ctx)
+    }
+
     /// Current HUD state for UI/logging.
     pub fn hud(&self) -> ModeHudState {
         let snap = self.world.snapshot();
@@ -196,6 +290,7 @@ impl ModeRunner {
             self.prev_alive.resize(mechs.len(), true);
         }
         let mut events: Vec<ModeEvent> = Vec::new();
+        let mut dead_teams = Vec::new();
         for (idx, m) in mechs.iter().enumerate() {
             let was = self.prev_alive[idx];
             let now = !m.dead;
@@ -204,6 +299,7 @@ impl ModeRunner {
                 if is_seat {
                     self.seat_deaths[idx] += 1;
                 }
+                dead_teams.push(m.team);
                 events.push(ModeEvent::BotKilled {
                     victim: idx,
                     victim_team: m.team,
@@ -213,6 +309,9 @@ impl ModeRunner {
             self.prev_alive[idx] = now;
         }
 
+        for team in dead_teams {
+            self.bounty(team);
+        }
         let snap = self.world.snapshot();
         for ev in events {
             let actions = {
@@ -249,6 +348,8 @@ impl ModeRunner {
                             .get(slot)
                             .map_or(seat.team, |m| m.team);
                         apply_build_to_seat(&mut self.world, slot, &seat.build, pos, yaw, team);
+                        self.world.revive_bot(slot);
+                        self.fit(slot);
                         if slot < self.prev_alive.len() {
                             self.prev_alive[slot] = true;
                         }
@@ -301,16 +402,22 @@ impl ModeRunner {
         };
         let mz = pixbots_build::muzzles(&spec.build, &chassis);
         let body = pixbots_build::body_spec(&spec.build, &chassis);
-        let idx = self.world.add_bot(
-            spec.team,
-            spec.pos,
-            spec.yaw,
-            &body,
-            mz,
-            mobility,
-            Some(ai_params_for(spec.skill)),
-            spec.kind_id,
-        );
+        // a wave bot that has fallen gives up its place to the next
+        let free = self.world.mechs().iter().enumerate().skip(self.seats.len()).find(|(_, m)| m.dead).map(|(i, _)| i);
+        let ai = Some(ai_params_for(spec.skill));
+        let idx = match free {
+            Some(i) => {
+                self.world.reuse_bot(i, spec.team, spec.pos, spec.yaw, &body, mz, mobility, ai, spec.kind_id);
+                i
+            }
+            // the commands can name 64 bots: past that the table is full
+            None if self.world.mechs().len() >= 64 => return,
+            None => self.world.add_bot(spec.team, spec.pos, spec.yaw, &body, mz, mobility, ai, spec.kind_id),
+        };
+        if self.builds.len() <= idx {
+            self.builds.resize(idx + 1, spec.build.clone());
+        }
+        self.builds[idx] = spec.build.clone();
         self.world.set_resists(idx, pixbots_build::guards::resists(&spec.build, &flow));
         self.world.set_mounts(idx, pixbots_build::shots::mount_specs(&spec.build, &chassis, &flow));
         if self.prev_alive.len() <= idx {
@@ -319,6 +426,15 @@ impl ModeRunner {
             self.prev_alive[idx] = true;
         }
     }
+}
+
+/// How a build moves.
+fn mobility_of(build: &Build) -> Mobility {
+    let mass = pixbots_build::bot_mass(build, &pixbots_build::Chassis::standard()) as f32;
+    let torso = build.part(pixbots_build::BodySlot::Torso);
+    let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
+    let m = pixbots3d_core::mobility(mass, cap);
+    Mobility { speed: m.speed, accel: m.accel, turn: m.turn }
 }
 
 /// Apply a [`Build`] to seated bot `slot` at `(pos, yaw, team)` — mirrors `pixbots_net::setup::world_of`.

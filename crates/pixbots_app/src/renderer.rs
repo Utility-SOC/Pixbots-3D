@@ -512,6 +512,8 @@ pub struct Renderer {
     lineup_all: RefCell<Vec<Option<StaticMesh>>>,
     lineup_cast: RefCell<Vec<Option<StaticMesh>>>,
     lineup_yaw: std::cell::Cell<f32>,
+    /// A game mode's status line, shown bottom centre (empty: none).
+    pub banner: std::cell::RefCell<String>,
     /// A subtitle for a sound (and Major Tom's mood), drawn near the bottom of the screen.
     subtitle: RefCell<Option<String>>,
     stage: RefCell<Option<CutStage>>,
@@ -661,6 +663,7 @@ impl Renderer {
                 lineup_all: RefCell::new(Vec::new()),
                 lineup_cast: RefCell::new(Vec::new()),
                 lineup_yaw: std::cell::Cell::new(0.0),
+                banner: Default::default(),
                 subtitle: RefCell::new(None),
                 stage: RefCell::new(None),
                 cut_cam: Cell::new((Vec3::ZERO, Vec3::ZERO, 0.0)),
@@ -2674,7 +2677,7 @@ impl Renderer {
             theme,
             weapon: if self.packet_mode.get() { None } else { Some(m.weapon as usize) },
             charge: if self.packet_mode.get() { Some(m.charge) } else { None },
-            subtitle: self.subtitle.borrow().clone(),
+            subtitle: self.subtitle.borrow().clone().or_else(|| Some(self.banner.borrow().clone()).filter(|b| !b.is_empty())),
             inspector: self.inspector.borrow().clone(),
             garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_panel.borrow().clone() } else { None },
             flat: if matches!(view_mode, View::Garage { .. }) { self.flat.borrow().clone() } else { None },

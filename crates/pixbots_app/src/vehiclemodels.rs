@@ -92,6 +92,7 @@ pub fn parts(v: &Vehicle, t: f32) -> Vec<Part> {
             out.push(Part { c: [0.0, 0.0, 13.4], size: [2.6 * f, 2.6 * f, 1.2], roll: 0.0, yaw: 0.0, col: [1.0, 0.55, 0.15], glow: true });
         }
     }
+    team_marks(v, &mut out);
     // a hit: everything flashes white for a few frames
     if v.hurt_age < 0.08 {
         for q in out.iter_mut() {
@@ -100,6 +101,46 @@ pub fn parts(v: &Vehicle, t: f32) -> Vec<Part> {
         }
     }
     out
+}
+
+/// The sides' colours as seen from the command view: the player's blue, the enemy's red.
+pub const OURS: V3 = [0.10, 0.55, 1.0];
+pub const THEIRS: V3 = [1.0, 0.16, 0.08];
+
+/// Broad unlit panels on top, so whose it is reads from high up.
+fn team_marks(v: &Vehicle, out: &mut Vec<Part>) {
+    let col = if v.team == 0 { OURS } else { THEIRS };
+    let mut mark = |c: V3, size: V3, yaw: f32| out.push(Part { c, size, roll: 0.0, yaw, col, glow: true });
+    match v.kind {
+        VehicleKind::Tank => {
+            let base = -v.kind_altitude();
+            for s in [-1.0f32, 1.0] {
+                mark([s * 9.0, base + 5.2, 0.0], [4.6, 0.4, 24.0], 0.0); // along the tracks
+            }
+            mark([0.0, base + 11.6, 3.0], [7.0, 0.3, 5.0], v.yaw - v.aim); // on the turret, turning with it
+        }
+        VehicleKind::Helicopter => {
+            mark([0.0, 3.2, 2.5], [7.2, 0.5, 7.0], 0.0);
+            mark([0.0, 2.2, 12.0], [2.4, 0.5, 11.0], 0.0);
+        }
+        VehicleKind::Bomber => {
+            for s in [-1.0f32, 1.0] {
+                mark([s * 9.0, 0.3, 2.9], [9.0, 0.3, 4.0], s * 0.42);
+            }
+        }
+        k => {
+            // a stripe down each edge of the deck (the flight deck on a carrier), and the foredeck
+            let [hl, hb] = k.hull();
+            let wl = -k.stats().altitude;
+            let carrier = k == VehicleKind::Carrier;
+            let (top, edge, long) = if carrier { (wl + 9.0 + 1.35, hb * 1.3, hl * 2.0) } else { (wl + 5.0 + 0.15, hb, hl * 1.76) };
+            let wide = (hb * 0.4).max(2.0);
+            for s in [-1.0f32, 1.0] {
+                mark([s * (edge - wide * 0.5), top, if carrier { 0.0 } else { hl * 0.12 }], [wide, 0.3, long], 0.0);
+            }
+            mark([0.0, top + if carrier { 0.0 } else { 1.0 }, -hl * 0.85], [hb * 1.2, 0.3, hl * 0.3], 0.0);
+        }
+    }
 }
 
 /// How far a vehicle's model reaches from its centre (culling).
@@ -194,6 +235,17 @@ impl Altitude for Vehicle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_vehicle_wears_its_side_s_colour_on_top() {
+        for kind in VehicleKind::ALL {
+            for (team, col) in [(0, OURS), (1, THEIRS)] {
+                let v = Vehicle::new(kind, team, [0.0, 0.0], 0.0, 10.0, 100.0);
+                let area: f32 = parts(&v, 0.0).iter().filter(|p| p.col == col).map(|p| p.size[0] * p.size[2]).sum();
+                assert!(area > 50.0, "{kind:?} side {team}: {area}");
+            }
+        }
+    }
 
     #[test]
     fn every_kind_has_a_model_and_a_hit_flashes_it_white() {

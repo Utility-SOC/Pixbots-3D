@@ -1035,6 +1035,27 @@ impl World {
         }
     }
 
+    /// Three bombers in a V come in from behind bot `i` along its aim and carpet the whole line, on its side.
+    pub(super) fn air_strike(&mut self, i: usize) {
+        let m = self.mechs[i];
+        let (p, yaw) = (m.pos, m.aim_yaw);
+        let f = forward(yaw);
+        let side = [-f[1], f[0]];
+        let half = self.layout.half_extents();
+        let back = half[0].max(half[1]) + 100.0;
+        let power = self.player_ref_damage() * 2.0;
+        let hp = self.enemy_ref_hp(1.0);
+        for n in 0..3 {
+            let lat = (n as f32 - 1.0) * 34.0;
+            let behind = back + (n as f32 - 1.0).abs() * 30.0;
+            let at = [p[0] - f[0] * behind + side[0] * lat, p[2] - f[1] * behind + side[1] * lat];
+            let mut v = Vehicle::new(VehicleKind::Bomber, m.team, at, yaw, power, hp);
+            v.one_pass = true;
+            v.cool = 0.0;
+            self.vehicles.push(v);
+        }
+    }
+
     fn apply_power(&mut self, k: PowerKind) {
         let p = self.mechs[0].pos;
         match k {
@@ -1046,25 +1067,7 @@ impl World {
                     self.mechs[0].regions = b.regions();
                 }
             }
-            PowerKind::AirStrike => {
-                // three bombers in a V come in from behind the player along the aim and carpet the whole line
-                let yaw = self.mechs[0].aim_yaw;
-                let f = forward(yaw);
-                let side = [-f[1], f[0]];
-                let half = self.layout.half_extents();
-                let back = half[0].max(half[1]) + 100.0;
-                let power = self.player_ref_damage() * 2.0;
-                let hp = self.enemy_ref_hp(1.0);
-                for n in 0..3 {
-                    let lat = (n as f32 - 1.0) * 34.0;
-                    let behind = back + (n as f32 - 1.0).abs() * 30.0;
-                    let at = [p[0] - f[0] * behind + side[0] * lat, p[2] - f[1] * behind + side[1] * lat];
-                    let mut v = Vehicle::new(VehicleKind::Bomber, 0, at, yaw, power, hp);
-                    v.one_pass = true;
-                    v.cool = 0.0;
-                    self.vehicles.push(v);
-                }
-            }
+            PowerKind::AirStrike => self.air_strike(0),
             PowerKind::Gunship => {
                 let mut v = Vehicle::new(VehicleKind::Helicopter, 0, [p[0] + 30.0, p[2] + 30.0], self.mechs[0].torso_yaw, self.player_ref_damage() * 1.5, self.enemy_ref_hp(1.0) * 2.0);
                 v.life = k.seconds();

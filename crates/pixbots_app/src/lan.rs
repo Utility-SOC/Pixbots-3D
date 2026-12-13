@@ -49,7 +49,11 @@ pub fn server_settings(argv: &[String]) -> Result<Settings, String> {
             "--lobby" => s.lobby = Some(val("--lobby")?),
             "--game-type" | "--mode" => {
                 let raw = val(a.as_str())?;
-                s.game_type = GameType::parse(&raw).ok_or("--game-type: ffa, teams, coop, or carrier")?;
+                match GameType::parse(&raw) {
+                    Some(t) => s.game_type = t,
+                    None if pixbots_modes::ModeId::from_slug(&raw).is_some() => s.mode = raw,
+                    None => return Err("--game-type: ffa, teams, coop, carrier, or a game mode's name".into()),
+                }
             }
             "--map-type" | "--map" => s.map_type = val(a.as_str())?,
             "--plugin" | "--plugins" => {
@@ -177,7 +181,7 @@ pub struct Lan {
     pub last_tick: Option<u32>,
     /// The match's world. It lives here, apart from the game's own, so nothing else in the game can touch it: every side must run exactly
     /// the same world, and the game's single-player code changes its world all the time (pauses, the garage, debug grants).
-    world: Option<pixbots_sim::World>,
+    world: Option<pixbots_net::setup::MatchWorld>,
 }
 
 impl Lan {
@@ -220,7 +224,7 @@ impl Lan {
                         self.names = entrants.iter().map(|e| e.name.clone()).collect();
                         self.ticks.clear();
                         self.last_tick = None;
-                        self.world = Some(pixbots_net::setup::world_with_settings(seed, &entrants, &settings));
+                        self.world = Some(pixbots_net::setup::MatchWorld::new(seed, &entrants, &settings));
                         out.push(Happening::Start { seed, entrants, you, settings });
                     }
                     Control::VoteContinue { wave } => {
@@ -243,6 +247,11 @@ impl Lan {
         out
     }
 
+    /// A game mode's status line, "" in a plain match.
+    pub fn banner(&self) -> String {
+        self.world.as_ref().map_or_else(String::new, |w| w.banner(self.you.unwrap_or(0) as usize).to_uppercase())
+    }
+
     pub fn playing(&self) -> bool {
         self.you.is_some()
     }
@@ -253,14 +262,21 @@ impl Lan {
 
     /// Run the next tick that has arrived on the match's world, then send `cmd` (this client's command, one a tick run) and the hash when
     /// it is due. The snapshot to draw (remapped: see [`view`]) comes back; None when no tick is waiting.
-    pub fn run_tick(&mut self, cmd: PlayerCommand, kinds: &[u16]) -> Option<pixbots_sim::Snapshot> {
+    pub fn run_tick(&mut self, cmd: PlayerCommand, kinds: &mut Vec<u16>, roster: &mut Vec<pixbots_build::Build>) -> Option<pixbots_sim::Snapshot> {
         let you = self.you?;
         let (tick, cmds) = self.ticks.pop_front()?;
         self.last_tick = Some(tick);
         let w = self.world.as_mut()?;
         w.tick(&cmds);
-        let mut snap = w.snapshot();
-        let hash = ((tick + 1) % pixbots_net::msg::HASH_EVERY == 0).then(|| w.state_hash());
+        // the CPU bots a mode brings need models too: their builds join the roster as they appear
+        if let pixbots_net::setup::MatchWorld::Mode(m) = w {
+            while kinds.len() < m.builds.len() {
+                roster.push(m.builds[kinds.len()].clone());
+                kinds.push(roster.len() as u16);
+            }
+        }
+        let mut snap = w.world().snapshot();
+        let hash = ((tick + 1) % pixbots_net::msg::HASH_EVERY == 0).then(|| w.world().state_hash());
         self.client.command(tick + 1, PlayerCommand { player: you, ..cmd });
         if let Some(h) = hash {
             self.client.hash(tick, h);

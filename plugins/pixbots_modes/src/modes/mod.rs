@@ -7,4 +7,5 @@ pub mod garage_ghosts;
 pub mod micro_moba;
 pub mod pvp_lane_defense;
 pub mod rooftop_hold;
+pub mod salvage_war;
 pub mod x_hero_siege;

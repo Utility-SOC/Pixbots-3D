@@ -333,7 +333,19 @@ pub enum Stage {
     Training,
     /// LAN games (lan.rs): the servers found, then host one here, then look again.
     Lan,
+    /// The game modes against CPU bots (modes.rs): one row a mode.
+    Modes,
 }
+
+/// How many rows of a long list are shown at once.
+const WINDOW: usize = 13;
+/// The matches that can be hosted besides the game modes: (game type, name, one line).
+const PLAIN: [(&str, &str, &str); 4] = [
+    ("ffa", "Free for all", "Last bot standing. Any bot, any rarity"),
+    ("teams", "Team battle", "Two sides, last team standing"),
+    ("coop", "Co-op waves", "Everyone together against the waves"),
+    ("carrier", "Carrier battle", "Each player commands a carrier and its air wing"),
+];
 
 /// What a key press did that the game has to act on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -355,14 +367,16 @@ pub enum Outcome {
     Load,
     /// The settings page (the pause menu's, opened from the title).
     Settings,
+    /// Play game mode n (an index into `modes::list`); true: host it on the network for friends.
+    Mode(usize, bool),
     /// Play Training lesson n (an index into the course's lessons).
     Lesson(usize),
     /// Look for LAN games (fill `servers`).
     LanLook,
     /// Join the LAN game `servers[n]`.
     LanJoin(usize),
-    /// Host a LAN game here and join it.
-    LanHost,
+    /// Host a plain match of this game type here and join it.
+    LanHost(&'static str),
     /// The address typed in `typed`: join it (or, on the lobby's port, list the lobby's games).
     LanTyped,
     Quit,
@@ -370,6 +384,8 @@ pub enum Outcome {
 
 #[derive(Clone, Debug)]
 pub struct NewGame {
+    /// On the game modes list: host the pick on the network rather than play it against bots.
+    host_mode: bool,
     pub stage: Stage,
     pub sel: usize,
     maker: usize,
@@ -395,7 +411,7 @@ pub struct NewGame {
 
 impl NewGame {
     pub fn new(last: Option<(usize, usize)>) -> NewGame {
-        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None, saved: None, save_count: 0, difficulty: 1, lessons: Vec::new(), servers: Vec::new(), typing: false, typed: String::new() }
+        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None, saved: None, save_count: 0, difficulty: 1, lessons: Vec::new(), servers: Vec::new(), typing: false, typed: String::new(), host_mode: false }
     }
 
     /// Start at a later screen (screenshots: `--new-game-at maker` or `build`).
@@ -427,10 +443,8 @@ impl NewGame {
         }
         r.push("NEW GAME");
         r.push("DAILY RUN");
-        r.push("CARRIER RTS");
-        r.push("CARRIER DUEL");
         r.push("TRAINING");
-        r.push("LAN GAME");
+        r.push("MULTIPLAYER");
         r.push("SETTINGS");
         r.push("QUIT GAME");
         r
@@ -444,7 +458,22 @@ impl NewGame {
             Stage::Difficulty => Difficulty::ALL.len(),
             Stage::Build => BUILDS.len(),
             Stage::Training => self.lessons.len(),
-            Stage::Lan => self.servers.len() + 3,
+            Stage::Lan => self.servers.len() + 6,
+            Stage::Modes => self.mode_rows().len(),
+        }
+    }
+
+    /// The rows of the mode screen: (name, one line). Hosting offers the plain matches first.
+    fn mode_rows(&self) -> Vec<(String, String)> {
+        let plain = PLAIN.iter().filter(|_| self.host_mode).map(|p| (p.1.to_string(), p.2.to_string()));
+        plain.chain(crate::modes::list().into_iter().map(|m| (m.1, m.2))).collect()
+    }
+
+    /// The first row on screen of a list longer than the screen (0 elsewhere).
+    fn first_row(&self) -> usize {
+        match self.stage {
+            Stage::Training | Stage::Modes => self.sel.saturating_sub(6).min(self.rows().saturating_sub(WINDOW)),
+            _ => 0,
         }
     }
 
@@ -468,7 +497,7 @@ impl NewGame {
                 v.note = match (self.daily_best, self.title_rows().get(self.sel).copied()) {
                     (Some((w, sc)), Some("DAILY RUN")) => format!("TODAY'S TABLE FOR EVERYONE. YOUR BEST TODAY: WAVE {w}, {sc} POINTS"),
                     (None, Some("DAILY RUN")) => "TODAY'S TABLE FOR EVERYONE: THE DATE PICKS THE SEED. NO RUN YET TODAY".to_string(),
-                    (_, Some("LAN GAME")) => "PLAY YOUR BOT AGAINST FRIENDS ON THE SAME NETWORK: JOIN A GAME OR HOST ONE".to_string(),
+                    (_, Some("MULTIPLAYER")) => "JOIN OR HOST ON YOUR NETWORK, PLAY THE GAME MODES AGAINST CPU BOTS, OR COMMAND A CARRIER".to_string(),
                     (_, Some("TRAINING")) => "SHORT LESSONS ON EVERYTHING: FRANK FIRST, THEN THE REGULARS. A FINISHED CHAPTER PAYS PAINT MONEY".to_string(),
                     (_, Some("LOAD")) => format!("{} SAVED RUN{}: THE NEWEST PICKS UP AT WAVE {}", self.save_count.max(1), if self.save_count == 1 { "" } else { "S" }, self.saved.unwrap_or(1)),
                     _ => "A TOY-TABLE WAR IN THE BACK OF A GAME SHOP".to_string(),
@@ -498,23 +527,35 @@ impl NewGame {
             Stage::Training => {
                 v.title = "TRAINING".into();
                 // a window of rows round the selection (the list is longer than the overlay)
-                let first = self.sel.saturating_sub(6).min(self.lessons.len().saturating_sub(13));
-                for (i, (row, right, _)) in self.lessons.iter().enumerate().skip(first).take(13) {
+                for (i, (row, right, _)) in self.lessons.iter().enumerate().skip(self.first_row()).take(WINDOW) {
                     v.rows.push((row.clone(), right.clone(), i == self.sel));
                 }
                 v.note = self.lessons.get(self.sel).map_or(String::new(), |l| l.2.clone());
                 v.hint = "UP DOWN CHOOSE   ENTER PLAY   ESC BACK".into();
             }
+            Stage::Modes => {
+                v.title = if self.host_mode { "HOST A GAME".into() } else { "GAME MODES".into() };
+                let modes = self.mode_rows();
+                for (i, (name, _)) in modes.iter().enumerate().skip(self.first_row()).take(WINDOW) {
+                    let how = if i != self.sel { "" } else if self.host_mode { "HOST FOR FRIENDS" } else { "VS CPU BOTS" };
+                    v.rows.push((name.to_uppercase(), how.into(), i == self.sel));
+                }
+                v.note = modes.get(self.sel).map_or(String::new(), |m| m.1.to_uppercase());
+                v.hint = "UP DOWN CHOOSE   LEFT RIGHT CPU BOTS OR HOST   ENTER PLAY   ESC BACK".into();
+            }
             Stage::Lan => {
-                v.title = "LAN GAME".into();
+                v.title = "MULTIPLAYER".into();
                 for (i, (_, row, right)) in self.servers.iter().enumerate().take(11) {
                     v.rows.push((row.clone(), right.clone(), i == self.sel));
                 }
                 let n = self.servers.len();
-                v.rows.push(("HOST A GAME HERE".into(), "OTHERS JOIN YOU".into(), self.sel == n));
+                v.rows.push(("HOST A GAME HERE".into(), "PICK THE GAME".into(), self.sel == n));
                 let typed = if self.typing { format!("{}_", self.typed) } else { self.typed.clone() };
                 v.rows.push(("TYPE AN ADDRESS".into(), typed, self.sel == n + 1));
                 v.rows.push(("LOOK AGAIN".into(), String::new(), self.sel == n + 2));
+                v.rows.push(("GAME MODES".into(), "VS CPU BOTS".into(), self.sel == n + 3));
+                v.rows.push(("CARRIER RTS".into(), "SOLO".into(), self.sel == n + 4));
+                v.rows.push(("CARRIER DUEL".into(), "VS A CPU CARRIER".into(), self.sel == n + 5));
                 v.note = if self.typing {
                     "LETTERS, DIGITS, DOT AND DASH; SEMICOLON FOR A COLON (HOST:PORT). ENTER GO, ESC STOP. ON THE LOBBY'S PORT (47800) IT LISTS THAT LOBBY'S GAMES".into()
                 } else if self.sel == n + 1 {
@@ -522,7 +563,7 @@ impl NewGame {
                 } else if self.sel < n {
                     format!("JOIN WITH YOUR NEWEST SAVED BOT ({})", self.servers[self.sel].0)
                 } else if self.sel == n {
-                    "A FREE-FOR-ALL: LAST BOT STANDING. ANY BOT, ANY RARITY (A SERVER STARTED WITH PIXBOTS --SERVER CAN SET A LEAGUE AND A BUDGET)".into()
+                    "CHOOSE WHAT TO PLAY, AND FRIENDS ON YOUR NETWORK JOIN YOU".into()
                 } else if n == 0 {
                     "NO GAMES FOUND ON THIS NETWORK".into()
                 } else {
@@ -583,6 +624,11 @@ impl NewGame {
         match code {
             ArrowUp => self.sel = (self.sel + n - 1) % n,
             ArrowDown => self.sel = (self.sel + 1) % n,
+            Tab | ArrowLeft | ArrowRight if self.stage == Stage::Modes => {
+                // the same mode stays chosen (hosting lists the plain matches ahead of them)
+                self.sel = if self.host_mode { self.sel.saturating_sub(PLAIN.len()) } else { self.sel + PLAIN.len() };
+                self.host_mode = !self.host_mode;
+            }
             Tab | ArrowLeft | ArrowRight if self.stage == Stage::Maker => self.build = (self.build + 1) % BUILDS.len(),
             Escape => match self.stage {
                 Stage::Build => {
@@ -601,9 +647,14 @@ impl NewGame {
                     self.stage = Stage::Title;
                     self.sel = self.title_rows().iter().position(|r| *r == "TRAINING").unwrap_or(0);
                 }
+                Stage::Modes => {
+                    // back to the multiplayer screen, on the row that led here
+                    self.stage = Stage::Lan;
+                    self.sel = self.servers.len() + if self.host_mode { 0 } else { 3 };
+                }
                 Stage::Lan => {
                     self.stage = Stage::Title;
-                    self.sel = self.title_rows().iter().position(|r| *r == "LAN GAME").unwrap_or(0);
+                    self.sel = self.title_rows().iter().position(|r| *r == "MULTIPLAYER").unwrap_or(0);
                 }
                 _ => {}
             },
@@ -617,26 +668,31 @@ impl NewGame {
                     "QUICK START" => return Outcome::QuickStart,
                     "LOAD" => return Outcome::Load,
                     "DAILY RUN" => return Outcome::Daily,
-                    "CARRIER RTS" => return Outcome::CarrierMode,
-                    "CARRIER DUEL" => return Outcome::CarrierDuel,
                     "SETTINGS" => return Outcome::Settings,
                     "TRAINING" => {
                         self.stage = Stage::Training;
                         self.sel = 0;
                     }
-                    "LAN GAME" => {
+                    "MULTIPLAYER" => {
                         self.stage = Stage::Lan;
                         self.sel = 0;
                         return Outcome::LanLook;
                     }
                     _ => return Outcome::Quit,
                 },
+                Stage::Lan if self.sel == self.servers.len() || self.sel == self.servers.len() + 3 => {
+                    self.host_mode = self.sel == self.servers.len();
+                    self.stage = Stage::Modes;
+                    self.sel = 0;
+                }
                 Stage::Lan => {
                     let n = self.servers.len();
                     return if self.sel < n {
                         Outcome::LanJoin(self.sel)
-                    } else if self.sel == n {
-                        Outcome::LanHost
+                    } else if self.sel == n + 4 {
+                        Outcome::CarrierMode
+                    } else if self.sel == n + 5 {
+                        Outcome::CarrierDuel
                     } else if self.sel == n + 1 {
                         self.typing = true;
                         Outcome::Nothing
@@ -655,6 +711,13 @@ impl NewGame {
                 }
                 Stage::Build => return Outcome::Start(self.maker, self.sel, self.difficulty),
                 Stage::Training => return Outcome::Lesson(self.sel),
+                Stage::Modes => {
+                    return match (self.host_mode, PLAIN.get(self.sel)) {
+                        (true, Some(p)) => Outcome::LanHost(p.0),
+                        (true, None) => Outcome::Mode(self.sel - PLAIN.len(), true),
+                        (false, _) => Outcome::Mode(self.sel, false),
+                    }
+                }
                 Stage::Intro => {}
             },
             _ => {}
@@ -665,6 +728,7 @@ impl NewGame {
     /// Activate a row clicked by the mouse.
     pub fn click(&mut self, row: usize) -> Outcome {
         let n = self.rows();
+        let row = row + self.first_row();
         if row >= n {
             return Outcome::Nothing;
         }
@@ -697,7 +761,7 @@ mod tests {
     #[test]
     fn the_flow_runs_title_intro_maker_build_and_esc_steps_back() {
         let mut g = NewGame::new(None);
-        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "CARRIER RTS", "CARRIER DUEL", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["NEW GAME", "DAILY RUN", "TRAINING", "MULTIPLAYER", "SETTINGS", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[Enter]), Outcome::Nothing, "NEW GAME goes straight to the one maker screen");
         assert_eq!(g.stage, Stage::Maker);
         assert_eq!(press(&mut g, &[Escape]), Outcome::Nothing);
@@ -715,7 +779,7 @@ mod tests {
     fn training_lists_the_lessons_and_esc_comes_back() {
         let mut g = NewGame::new(None);
         g.lessons = vec![("1  WALKING".into(), String::new(), "x".into()), ("1  JETS".into(), "DONE".into(), "y".into())];
-        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::Nothing);
+        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, Enter]), Outcome::Nothing);
         assert_eq!(g.stage, Stage::Training);
         assert_eq!(g.view().unwrap().rows.len(), 2);
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::Lesson(1));
@@ -724,22 +788,40 @@ mod tests {
     }
 
     #[test]
-    fn lan_game_looks_then_joins_hosts_or_looks_again() {
+    fn multiplayer_looks_joins_hosts_any_game_and_holds_the_carrier_modes() {
         let mut g = NewGame::new(None);
-        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::LanLook);
+        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::LanLook);
         assert_eq!(g.stage, Stage::Lan);
         g.servers = vec![("10.0.0.2:47810".into(), "BACK ROOM".into(), String::new())];
-        assert_eq!(g.view().unwrap().rows.len(), 4);
+        assert_eq!(g.view().unwrap().rows.len(), 7);
         assert_eq!(press(&mut g, &[Enter]), Outcome::LanJoin(0));
-        assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::LanHost);
+        // hosting asks what to play: the plain matches, then every game mode
+        assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::Nothing);
+        assert_eq!((g.stage, g.rows()), (Stage::Modes, 15));
+        assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::LanHost("teams"));
+        assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::Mode(0, true));
+        assert_eq!(g.click(12), Outcome::Mode(8, true), "a click picks the row on screen");
+        press(&mut g, &[ArrowUp, ArrowUp, ArrowUp, ArrowUp, ArrowUp, ArrowUp]);
+        assert_eq!(g.click(12), Outcome::Mode(8, true), "and on a scrolled list, that row and not the thirteenth");
+        press(&mut g, &[Escape]);
+        assert_eq!((g.stage, g.sel), (Stage::Lan, 1));
         // typing an address: letters, digits, dots, a colon from the semicolon; backspace mends, enter goes
         assert_eq!(press(&mut g, &[ArrowDown, Enter, Digit1, Digit0, Period, Digit0, Period, Digit0, Period, Digit9, Semicolon, Digit4, Digit7, Digit8, Digit0, Digit1, Backspace, Digit0]), Outcome::Nothing);
         assert_eq!(g.typed, "10.0.0.9:47800");
         assert_eq!(press(&mut g, &[Enter]), Outcome::LanTyped);
         assert!(!g.typing);
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::LanLook);
+        // the game modes against CPU bots, then the two carrier modes
+        assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::Nothing);
+        assert_eq!((g.stage, g.rows()), (Stage::Modes, 11));
+        assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::Mode(1, false));
+        assert_eq!(press(&mut g, &[ArrowRight, Enter]), Outcome::Mode(1, true), "left and right switch to hosting the same mode");
+        press(&mut g, &[ArrowLeft, Escape]);
+        assert_eq!((g.stage, g.sel), (Stage::Lan, 4));
+        assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::CarrierMode);
+        assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::CarrierDuel);
         press(&mut g, &[Escape]);
-        assert_eq!((g.stage, g.title_rows()[g.sel]), (Stage::Title, "LAN GAME"));
+        assert_eq!((g.stage, g.title_rows()[g.sel]), (Stage::Title, "MULTIPLAYER"));
     }
 
     #[test]
@@ -811,11 +893,11 @@ mod tests {
         let mut g = NewGame::new(None);
         assert_eq!(press(&mut g, &[ArrowUp, Enter]), Outcome::Quit, "up from the top wraps to quit");
         let mut g = NewGame::new(Some((4, 1)));
-        assert_eq!(g.title_rows(), vec!["QUICK START", "NEW GAME", "DAILY RUN", "CARRIER RTS", "CARRIER DUEL", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"]);
+        assert_eq!(g.title_rows(), vec!["QUICK START", "NEW GAME", "DAILY RUN", "TRAINING", "MULTIPLAYER", "SETTINGS", "QUIT GAME"]);
         assert_eq!(press(&mut g, &[Enter]), Outcome::QuickStart);
         let mut g = NewGame::new(Some((4, 1)));
         g.saved = Some(12);
-        assert_eq!(g.title_rows(), vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "CARRIER RTS", "CARRIER DUEL", "TRAINING", "LAN GAME", "SETTINGS", "QUIT GAME"], "a saved run puts LOAD first");
+        assert_eq!(g.title_rows(), vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "TRAINING", "MULTIPLAYER", "SETTINGS", "QUIT GAME"], "a saved run puts LOAD first");
         assert_eq!(press(&mut g, &[Enter]), Outcome::Load);
         assert_eq!(press(&mut g, &[ArrowUp, ArrowUp, Enter]), Outcome::Settings);
         // a new game remembers the last pick and starts the cursor there
