@@ -201,6 +201,8 @@ pub struct MountSpec {
     pub split: u8,
     /// Elements whose status its shots also leave at half strength (a Mythic Resonator's Sync procs), a bit each.
     pub procs: u16,
+    /// The damage share its build loses to an energy loop (0: no loop). Above 0 the bot backfires now and then as it fires.
+    pub loop_loss: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

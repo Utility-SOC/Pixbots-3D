@@ -885,9 +885,6 @@ struct App {
     hud_theme: HudTheme,
     cruise: bool,
     effects: Effects,
-    /// The player's guns lose this share to a resonating loop (0: none); while they do, the bot backfires now and then as it fires.
-    loop_loss: f32,
-    backfire_at: f32,
     topple_done: bool,
     /// The player's installed optics (zoom lens magnification); the demo build has the 1.5x tier.
     optics: pixbots3d_core::OpticsTier,
@@ -1636,8 +1633,6 @@ impl App {
             hud_theme: start_theme,
             cruise: true,
             effects: Effects::default(),
-            loop_loss: build.as_ref().map_or(0.0, |b| pixbots_build::simulate_build(b).loop_loss() as f32),
-            backfire_at: 0.0,
             topple_done: false,
             optics: start_optics,
             views: Vec::new(),
@@ -1875,14 +1870,16 @@ impl App {
                 self.audio.sfx(id, -5.0, Some(dist(f.pos)));
             }
         }
-        // the wonky exhaust: a looping bot coughs sparks and bangs at uneven intervals while it fires
-        if self.loop_loss > 0.0 && self.clock >= self.backfire_at && snap.fired.iter().any(|f| f.owner == 0) {
-            let uneven = (self.clock * 7.31).fract();
-            self.backfire_at = self.clock + 0.25 + 0.9 * uneven;
-            self.audio.sfx(Sfx::BoomSmall, -14.0 + 4.0 * uneven, None);
-            for k in 0..10 {
-                let a = k as f32 * 2.4 + uneven * 6.0;
-                self.effects.sparks.push(effects::Spark { pos: [me.pos[0], me.pos[1] + 16.0, me.pos[2]], vel: [a.cos() * 9.0, 14.0 + (k % 4) as f32 * 6.0, a.sin() * 9.0], age: 0.0 });
+        // the wonky exhaust: a looping bot, yours or theirs, bangs as it backfires and spits sparks for as long as it stands open
+        for f in &snap.backfires {
+            let mine = f.owner == 0;
+            self.audio.sfx(Sfx::BoomSmall, if mine { -12.0 } else { -6.0 }, (!mine).then(|| dist(f.pos)));
+        }
+        for &i in &snap.coughing {
+            let Some(bot) = snap.mechs.get(i as usize) else { continue };
+            for k in 0..2 {
+                let a = (snap.tick + k * 17 + i as u32) as f32 * 2.4;
+                self.effects.sparks.push(effects::Spark { pos: [bot.pos[0], bot.pos[1] + 16.0, bot.pos[2]], vel: [a.cos() * 11.0, 16.0 + (k * 9) as f32, a.sin() * 11.0], age: 0.0 });
             }
         }
         for h in &snap.hits {
@@ -3343,7 +3340,6 @@ impl App {
     /// A drone's field is open: show its plates in place of the bot's (the bot itself, and the sim, are untouched until it is closed).
     fn refresh_drone_view(&mut self) {
         let Some(b) = self.session.as_ref().map(|s| s.editor.build.clone()) else { return };
-        self.loop_loss = pixbots_build::simulate_build(&b).loop_loss() as f32;
         self.build = Some(b);
         if let Some(v) = self.views.first_mut() {
             v.dead.clear();
