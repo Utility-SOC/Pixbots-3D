@@ -377,7 +377,7 @@ pub fn mount_specs_with_slots(build: &Build, chassis: &Chassis, flow: &BuildFlow
     for mm in weapon_muzzles(build, chassis) {
         let Some(o) = flow.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == mm.slot && o.coord == mm.coord) else { continue };
         let Some((p, angle)) = preview_for(build, o) else { continue };
-        out.push((MountSpec { muzzle: mm.muzzle, damage: p.damage * kept, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups, seek: p.seek, special: p.special, split: p.split, procs: p.procs }, mm.slot));
+        out.push((MountSpec { muzzle: mm.muzzle, damage: p.damage * kept, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups, seek: p.seek, special: p.special, split: p.split, procs: p.procs, loop_loss: 1.0 - kept }, mm.slot));
     }
     out
 }
