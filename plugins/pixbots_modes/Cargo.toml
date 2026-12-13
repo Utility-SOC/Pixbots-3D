@@ -1,5 +1,3 @@
-[workspace]
-
 [package]
 name = "pixbots_modes"
 version = "0.1.0"

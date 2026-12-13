@@ -31,6 +31,13 @@ pub const BTN_POWER: u32 = 1 << 16;
 pub const BTN_POWER_NEXT: u32 = 1 << 17;
 /// Drop a smoke grenade (needs a Smoke Grenade tile and a full charge).
 pub const BTN_SMOKE: u32 = 1 << 18;
+/// Game modes: picking a class, then buying its upgrades (1 to 3; 4 also picks the fourth class), and a mode's own purchases (5 and 6).
+pub const BTN_SHOP_1: u32 = 1 << 19;
+pub const BTN_SHOP_2: u32 = 1 << 20;
+pub const BTN_SHOP_3: u32 = 1 << 21;
+pub const BTN_SHOP_4: u32 = 1 << 22;
+pub const BTN_SHOP_5: u32 = 1 << 23;
+pub const BTN_SHOP_6: u32 = 1 << 24;
 
 /// `throttle`, `strafe`, `leg_turn` are -127..=127 (full deflection). `torso_turn` is the aim yaw change this tick in
 /// 1/1000 radian units (so a mouse delta is quantised before it ever reaches the sim).

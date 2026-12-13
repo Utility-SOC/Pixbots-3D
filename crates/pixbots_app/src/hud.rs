@@ -415,7 +415,14 @@ pub struct LessonHud {
 }
 
 /// Rarity colours (shared by the HUD and the pickups on the table): grey, green, blue, gold, magenta.
+/// The colour-blind palette is on (Settings).
+pub static COLOUR_BLIND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn rarity_rgb(r: u8) -> [f32; 3] {
+    if COLOUR_BLIND.load(std::sync::atomic::Ordering::Relaxed) {
+        // grey, sky blue, blue, orange, reddish purple: no two differ by red against green alone
+        return [[0.78, 0.80, 0.84], [0.34, 0.71, 0.91], [0.00, 0.45, 0.70], [0.90, 0.62, 0.00], [0.80, 0.47, 0.65]][r.min(4) as usize];
+    }
     match r {
         0 => [0.78, 0.80, 0.84],
         1 => [0.35, 0.85, 0.40],
@@ -1389,6 +1396,11 @@ impl Hud {
                 let mut rim = Batch::new(w, h);
                 rim.hex_outline(cx, cy, hx.r, if hx.hover { 4.0 } else if hx.empty { 1.5 } else { 3.0 });
                 self.flush(gl, &rim, if hx.hover { [1.0, 1.0, 1.0, 1.0] } else { [hx.rim[0], hx.rim[1], hx.rim[2], 0.95] });
+                if hx.broken {
+                    let mut ring = Batch::new(w, h);
+                    ring.hex_outline(cx, cy, hx.r * 1.08, 5.0);
+                    self.flush(gl, &ring, [1.0, 0.22, 0.18, 1.0]);
+                }
                 for &d in &hx.ticks {
                     let a = (60.0 * d as f32).to_radians();
                     let mut tick = Batch::new(w, h);
@@ -1981,14 +1993,18 @@ impl Hud {
             self.draw_garage_cross(gl, w, h, pos);
         }
         if let Some(text) = f.subtitle.as_ref().filter(|_| !f.menu.as_ref().is_some_and(|m| m.splash)) {
-            let th = 14.0;
-            let (tw, ty) = (Batch::text_width(text, th), h - 132.0);
-            let mut back = Batch::new(w, h);
-            back.rect(w * 0.5 - tw * 0.5 - 12.0, ty - 6.0, tw + 24.0, th + 12.0);
-            self.flush(gl, &back, [0.04, 0.05, 0.10, 0.72]);
-            let mut t = Batch::new(w, h);
-            t.text(w * 0.5 - tw * 0.5, ty, th, text, 1.0);
-            self.flush(gl, &t, [1.0, 0.86, 0.55, 0.98]);
+            // a line each, stacked upward from the foot (a game mode's status and shop are two)
+            for (i, line) in text.lines().rev().enumerate() {
+                // smaller if the screen is too narrow for it
+                let th = 14.0 * ((w - 40.0) / Batch::text_width(line, 14.0).max(1.0)).min(1.0);
+                let (tw, ty) = (Batch::text_width(line, th), h - 132.0 - i as f32 * 28.0);
+                let mut back = Batch::new(w, h);
+                back.rect(w * 0.5 - tw * 0.5 - 12.0, ty - 6.0, tw + 24.0, th + 12.0);
+                self.flush(gl, &back, [0.04, 0.05, 0.10, 0.72]);
+                let mut t = Batch::new(w, h);
+                t.text(w * 0.5 - tw * 0.5, ty, th, line, 1.0);
+                self.flush(gl, &t, [1.0, 0.86, 0.55, 0.98]);
+            }
         }
         if let (true, Some(c)) = (f.show_reticle, f.charge) {
             let (bw, bh) = (260.0, 12.0);

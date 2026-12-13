@@ -10,6 +10,7 @@ mod audio;
 mod cast;
 mod codex;
 mod manual;
+mod modes;
 mod daily;
 mod draft;
 mod builder;
@@ -330,6 +331,8 @@ struct Args {
     /// `--training`: open the title at the Training list.
     training: bool,
     /// `--connect HOST[:PORT]` or `--connect lan`: play a LAN match (lan.rs).
+    /// `--mode SLUG`: play a game mode against CPU bots.
+    mode: Option<String>,
     connect: Option<String>,
     /// `--player-name NAME`: the name other players see.
     player_name: Option<String>,
@@ -363,7 +366,7 @@ fn with_lesson_args(argv: Vec<String>) -> Vec<String> {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, manual_page: 0, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 10_000.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, manual_page: 0, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 10_000.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false, mode: None };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
@@ -424,6 +427,7 @@ fn parse_args() -> Args {
             "--connect" => a.connect = it.next(),
             "--player-name" => a.player_name = it.next(),
             "--host" => a.host = true,
+            "--mode" => a.mode = it.next(),
             "--training" => {
                 a.training = true;
                 a.new_game = true;
@@ -1091,6 +1095,8 @@ struct App {
     builder: Option<builder::Builder>,
     /// A LAN session (lan.rs): joining, waiting for a match, or in one; and the view kind of each bot of the match.
     lan: Option<lan::Lan>,
+    /// A game-mode match against CPU bots (modes.rs), in a world of its own like a LAN match.
+    game_mode: Option<modes::ModePlay>,
     lan_kinds: Vec<u16>,
     /// Each other LAN player's look, by their view kind: (kit, paint).
     lan_looks: HashMap<u16, (pixbots_build::kit::KitSet, Option<pixbots_build::Palette>)>,
@@ -1108,6 +1114,11 @@ struct App {
     /// Seconds fire has been held with no shot of ours going out (the guns-silent log).
     silent_for: f32,
     silent_told: bool,
+    /// Seconds the garage has shown an unfed gun, and whether the hint for it has been given (once a run).
+    stuck_for: f32,
+    stuck_told: bool,
+    /// Shop keys pressed since the last command (game modes).
+    shop_keys: u32,
     debug_open: bool,
     debug_sel: (usize, u8),
     /// The maker and the slot the debug panel's part grant will use (None = any, picked from the seed).
@@ -1200,6 +1211,7 @@ impl App {
 
     fn new(args: Args) -> Self {
         let feel0 = load_feel();
+        hud::COLOUR_BLIND.store(feel0[menu::COLOUR_BLIND], std::sync::atomic::Ordering::Relaxed);
         let (juice_shake, juice_numbers) = (if feel0[2] { args.shake } else { 0.0 }, args.numbers && feel0[3]);
         let (server, client) = local_pair();
         let warmup = args.warmup;
@@ -1797,6 +1809,7 @@ impl App {
             drafted: false,
             builder: None,
             lan: None,
+            game_mode: None,
             lan_kinds: Vec::new(),
             lan_looks: HashMap::new(),
             lan_tried: false,
@@ -1807,6 +1820,9 @@ impl App {
             spares_copies: Vec::new(),
             silent_for: 0.0,
             silent_told: false,
+            stuck_for: 0.0,
+            stuck_told: false,
+            shop_keys: 0,
             debug_open: false,
             debug_sel: (0, 2),
             debug_part: (None, None),
@@ -3316,6 +3332,14 @@ impl App {
         }
         let Some(s) = self.session.as_mut() else { return };
         s.tick(dt);
+        // stuck: an unfed gun left on the grid for half a minute in the garage gets one pointer at the ways out
+        if self.garage && !self.stuck_told {
+            self.stuck_for = if s.breaks().is_empty() { 0.0 } else { self.stuck_for + dt.min(0.1) };
+            if self.stuck_for > 30.0 {
+                self.stuck_told = true;
+                self.toasts.push(("STUCK? THE RED RING IS WHERE THE POWER STOPS. FIX ROUTING MENDS IT; THE FIELD MANUAL SHOWS WHY".to_string(), 3, 0.0));
+            }
+        }
         let (changed, save) = (std::mem::take(&mut s.changed), std::mem::take(&mut s.save_requested));
         // every frame, so the first edit has a baseline to compare with (a count is cheap)
         let n = s.editor.build.tile_count();
@@ -3534,6 +3558,7 @@ impl App {
                 }
                 save_feel(self.feel);
                 self.apply_feel();
+                hud::COLOUR_BLIND.store(self.feel[menu::COLOUR_BLIND], std::sync::atomic::Ordering::Relaxed);
             }
             menu::Outcome::VolumesChanged => {
                 if let Some(m) = self.menu.as_ref() {
@@ -3562,6 +3587,18 @@ impl App {
             newgame::Outcome::Daily => self.relaunch("--daily", el),
             newgame::Outcome::CarrierMode => self.relaunch("--carrier-mode", el),
             newgame::Outcome::CarrierDuel => self.relaunch("--carrier-duel", el),
+            newgame::Outcome::Mode(i, host) => {
+                if let Some((slug, _, _)) = modes::list().get(i) {
+                    // your newest saved bot goes in (or the starter, with no save)
+                    let build = warroom::data_dir().and_then(|d| runsave::read(&d)).map(|(_, b)| b.to_string_lossy().to_string());
+                    match build {
+                        Some(b) if host => self.relaunch_with(&["--host", "--mode", slug, "--build", &b], el),
+                        None if host => self.relaunch_with(&["--host", "--mode", slug], el),
+                        Some(b) => self.relaunch_with(&["--mode", slug, "--build", &b], el),
+                        None => self.relaunch_with(&["--mode", slug], el),
+                    }
+                }
+            }
             newgame::Outcome::LanLook => {
                 let found = pixbots_net::discover::discover(std::time::Duration::from_millis(700));
                 if let Some(n) = self.newgame.as_mut() {
@@ -3608,11 +3645,11 @@ impl App {
                     }
                 }
             }
-            newgame::Outcome::LanHost => {
+            newgame::Outcome::LanHost(kind) => {
                 let build = warroom::data_dir().and_then(|d| runsave::read(&d)).map(|(_, b)| b.to_string_lossy().to_string());
                 match build {
-                    Some(b) => self.relaunch_with(&["--host", "--build", &b], el),
-                    None => self.relaunch_with(&["--host"], el),
+                    Some(b) => self.relaunch_with(&["--host", "--game-type", kind, "--build", &b], el),
+                    None => self.relaunch_with(&["--host", "--game-type", kind], el),
                 }
             }
             newgame::Outcome::Lesson(i) => {
@@ -3674,7 +3711,7 @@ impl App {
         while let Some(a) = it.next() {
             match a.as_str() {
                 "--daily" | "--continue" | "--new-game" | "--training" | "--host" | "--carrier-mode" | "--carrier" | "--carrier-duel" => {}
-                "--load" | "--lesson" | "--connect" => {
+                "--mode" | "--game-type" | "--load" | "--lesson" | "--connect" => {
                     it.next();
                 }
                 _ => args.push(a),
@@ -3926,7 +3963,7 @@ impl App {
             match pixbots_net::server::spawn(settings, Some(pixbots_net::DISCOVERY_PORT), |s| println!("{s}")) {
                 Ok(h) => {
                     self.args.connect = Some(format!("127.0.0.1:{}", h.port));
-                    self.toasts.push((format!("LAN: HOSTING ON PORT {}. OTHERS FIND YOU UNDER LAN GAME", h.port), 1, 0.0));
+                    self.toasts.push((format!("LAN: HOSTING ON PORT {}. OTHERS FIND YOU UNDER MULTIPLAYER", h.port), 1, 0.0));
                     self.lan_server = Some(h);
                 }
                 Err(e) => {
@@ -4757,7 +4794,7 @@ impl App {
     /// The garage view is shown in the pauses between waves (and by Tab).
     fn in_garage(&self) -> bool {
         // a LAN match has no waves and no garage: the world is shared, nobody rebuilds mid-match
-        if self.lan.as_ref().is_some_and(|l| l.playing()) {
+        if self.game_mode.is_some() || self.lan.as_ref().is_some_and(|l| l.playing()) {
             return false;
         }
         if self.args.carrier_mode {
@@ -5033,6 +5070,7 @@ impl App {
         if h.held(Action::Smoke) { buttons |= pixbots_sim::command::BTN_SMOKE; }
         if h.held(Action::DroneOrders) { buttons |= pixbots_sim::command::BTN_ORDERS; }
         if h.held(Action::UsePower) { buttons |= pixbots_sim::command::BTN_POWER; }
+        buttons |= std::mem::take(&mut self.shop_keys);
         if h.held(Action::NextPower) { buttons |= pixbots_sim::command::BTN_POWER_NEXT; }
         if self.cruise {
             buttons |= pixbots_sim::command::BTN_CRUISE;
@@ -5443,6 +5481,21 @@ impl App {
             self.world.debug_grant(d);
         }
         let step = 1.0 / TICK_HZ as f64;
+        if self.game_mode.is_none() && self.args.mode.is_some() && !self.args.host && self.args.connect.is_none() {
+            if let Some(build) = self.build.clone() {
+                let slug = self.args.mode.clone().unwrap_or_default();
+                let seed = self.args.seed.unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs()));
+                match modes::ModePlay::new(&slug, build, seed) {
+                    Some(m) => self.game_mode = Some(m),
+                    None => {
+                        self.toasts.push((format!("THERE IS NO GAME MODE CALLED {}", slug.to_uppercase()), 3, 0.0));
+                        self.args.mode = None;
+                    }
+                }
+                self.roster.builds.truncate(self.roster.base_len);
+                self.close_garage();
+            }
+        }
         // a LAN match: the server keeps time, so every tick that has arrived runs now (no pause, garage or hit-stop: the world is shared)
         self.lan_frame();
         let lan_you = self.lan.as_ref().and_then(|l| l.you);
@@ -5451,7 +5504,7 @@ impl App {
         }
         while self.acc >= step {
             // hit-stop (feel.rs): the world holds still for a few frames after a kill; it runs on after, nothing is lost
-            if self.juice.hitstop > 0 && lan_you.is_none() {
+            if self.juice.hitstop > 0 && lan_you.is_none() && self.game_mode.is_none() {
                 self.juice.hitstop -= 1;
                 self.acc -= step;
                 continue;
@@ -5466,11 +5519,27 @@ impl App {
             }
             let t0 = Instant::now();
             // a LAN match runs its own world (lan.rs); the game's own stands still meanwhile
-            let lan_snap = if lan_you.is_some() { self.lan.as_mut().and_then(|l| l.run_tick(c, &self.lan_kinds)) } else { None };
+            let lan_snap = if lan_you.is_some() { self.lan.as_mut().and_then(|l| l.run_tick(c, &mut self.lan_kinds, &mut self.roster.builds)) } else { None };
             if lan_you.is_some() && lan_snap.is_none() {
                 self.acc -= step;
                 continue;
             }
+            let lan_snap = match self.game_mode.as_mut() {
+                Some(m) => {
+                    let told = m.step(c, &mut self.roster.builds);
+                    self.toasts.extend(told.toasts.into_iter().map(|t| (t, 2, 0.0)));
+                    if let Some(g) = self.gl.as_ref() {
+                        *g.scene.banner.borrow_mut() = told.banner;
+                    }
+                    Some(told.snap)
+                }
+                None => {
+                    if let (Some(l), Some(g)) = (self.lan.as_ref(), self.gl.as_ref()) {
+                        *g.scene.banner.borrow_mut() = l.banner();
+                    }
+                    lan_snap
+                }
+            };
             if lan_snap.is_none() {
                 self.world.set_damage_cap(self.feel[menu::DAMAGE_CAP]);
                 self.world.tick(&self.cmd_buf);
@@ -5829,7 +5898,9 @@ impl App {
                         }
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
-                    let mut bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && self.args.lineup.is_some())).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s(), flash: self.juice.flash_of(i), ghost: if i != 0 && hidden_by_cloak(m, sn.mechs.first()) { 1.0 } else if m.stealth > 0.0 && !m.dead { 0.6 } else { 0.0 } }))).collect();
+                    // in the carrier game your own bot only marks where the camera is (on the carrier, or inside what you pilot): never drawn
+                    let carrier_view = self.args.carrier_mode || self.lan.as_ref().is_some_and(|l| l.playing() && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Carrier));
+                    let mut bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && (self.args.lineup.is_some() || carrier_view))).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s(), flash: self.juice.flash_of(i), ghost: if i != 0 && hidden_by_cloak(m, sn.mechs.first()) { 1.0 } else if m.stealth > 0.0 && !m.dead { 0.6 } else { 0.0 } }))).collect();
                     // the Decoy Projector's holograms: the player's bot, ghostly, walking opposite
                     if let (Some(me), Some(gpu)) = (sn.mechs.first(), self.views.first().and_then(|v| v.gpu.as_ref())) {
                         for &(at, dyaw) in &sn.decoys {
@@ -6276,6 +6347,22 @@ impl ApplicationHandler for App {
                         self.lesson_base = None;
                         self.toasts.push(("TRAINING SKIPPED".to_string(), 2, 0.0));
                         return;
+                    }
+                    // game modes: F5 to F8 pick a class and buy upgrades, comma and period buy what the mode sells (sent with the next command)
+                    if event.state == ElementState::Pressed && !event.repeat {
+                        use winit::keyboard::KeyCode as K;
+                        let bit = match code {
+                            K::F5 => pixbots_sim::command::BTN_SHOP_1,
+                            K::F6 => pixbots_sim::command::BTN_SHOP_2,
+                            K::F7 => pixbots_sim::command::BTN_SHOP_3,
+                            K::F8 => pixbots_sim::command::BTN_SHOP_4,
+                            K::Comma => pixbots_sim::command::BTN_SHOP_5,
+                            K::Period => pixbots_sim::command::BTN_SHOP_6,
+                            _ => 0,
+                        };
+                        if bit != 0 && (self.game_mode.is_some() || self.lan.as_ref().is_some_and(|l| l.playing())) {
+                            self.shop_keys |= bit;
+                        }
                     }
                     if event.state == ElementState::Pressed && !event.repeat && code == winit::keyboard::KeyCode::F10 && !self.in_garage() {
                         self.controls_card_hidden = !self.controls_card_hidden;

@@ -2057,6 +2057,7 @@ dependencies = [
  "pixbots_audio",
  "pixbots_build",
  "pixbots_director",
+ "pixbots_modes",
  "pixbots_net",
  "pixbots_sim",
  "pixbots_tournament",
@@ -2094,11 +2095,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "pixbots_modes"
+version = "0.1.0"
+dependencies = [
+ "pixbots3d_core",
+ "pixbots_build",
+ "pixbots_director",
+ "pixbots_sim",
+ "pixbots_tournament",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pixbots_net"
 version = "0.0.1"
 dependencies = [
  "pixbots3d_core",
  "pixbots_build",
+ "pixbots_modes",
  "pixbots_sim",
  "serde",
  "serde_json",

@@ -31,6 +31,8 @@ pub struct FlatHex {
     pub glyph: Option<String>,
     /// This hex has its settings popup open.
     pub picked: bool,
+    /// A gun's supply stops here (`coach::breaks`): ringed in red.
+    pub broken: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -500,7 +502,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
             ticks.dedup();
             let _ = category_rgb;
             let picked = ui.popup == Some(target);
-            flat.hexes.push(FlatHex { c: [px, py], r: r * 0.93, fill, rim, label, hover, empty, ticks, glyph: tile.map(|t| t.tile_type.clone()), picked });
+            flat.hexes.push(FlatHex { c: [px, py], r: r * 0.93, fill, rim, label, hover, empty, ticks, glyph: tile.map(|t| t.tile_type.clone()), picked, broken: s.breaks().contains(&target) });
             hits.push(Area { rect: [px - r * 0.866, py - r * 0.866, r * 1.732, r * 1.732], hit: Hit::Hex(target), round: true });
         }
     }

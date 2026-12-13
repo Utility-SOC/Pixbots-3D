@@ -40,6 +40,7 @@ pub fn ai_params_for(skill: BotSkill) -> AiParams {
             mirror: 0.0,
             focus: 0.0,
             irregular: false,
+            wariness: 0.0,
         },
         BotSkill::Normal => AiParams {
             preferred_range: 120.0,
@@ -52,6 +53,7 @@ pub fn ai_params_for(skill: BotSkill) -> AiParams {
             mirror: 0.15,
             focus: 0.0,
             irregular: true,
+            wariness: 0.4,
         },
         BotSkill::Hard => AiParams {
             preferred_range: 110.0,
@@ -64,6 +66,7 @@ pub fn ai_params_for(skill: BotSkill) -> AiParams {
             mirror: 0.40,
             focus: 60.0,
             irregular: true,
+            wariness: 0.7,
         },
         BotSkill::Ace => AiParams {
             preferred_range: 100.0,
@@ -76,6 +79,7 @@ pub fn ai_params_for(skill: BotSkill) -> AiParams {
             mirror: 0.70,
             focus: 80.0,
             irregular: true,
+            wariness: 0.9,
         },
     }
 }
@@ -162,14 +166,15 @@ fn pick_objective_dir(
     foe: Option<usize>,
     mechs: &[MechState],
 ) -> Option<[f32; 2]> {
-    let target_obj = objectives
-        .iter()
-        .filter(|o| o.team.is_none_or(|t| t != me.team))
-        .min_by(|a, b| {
-            let da = (a.pos[0] - me.pos[0]).hypot(a.pos[2] - me.pos[2]);
-            let db = (b.pos[0] - me.pos[0]).hypot(b.pos[2] - me.pos[2]);
-            da.total_cmp(&db)
-        })?;
+    let away = |o: &&ModeObjective| (o.pos[0] - me.pos[0]).hypot(o.pos[2] - me.pos[2]);
+    let nearest = |ours: bool| objectives.iter().filter(|o| o.team.is_none_or(|t| t != me.team) != ours).min_by(|a, b| away(a).total_cmp(&away(b)));
+    let Some(target_obj) = nearest(false) else {
+        // nothing to take, something to hold: never stray far from it, whatever it is chasing
+        let own = nearest(true)?;
+        let (dx, dz) = (own.pos[0] - me.pos[0], own.pos[2] - me.pos[2]);
+        let dist = dx.hypot(dz);
+        return (dist > own.radius * 2.0).then(|| [dx / dist, dz / dist]);
+    };
     let dx = target_obj.pos[0] - me.pos[0];
     let dz = target_obj.pos[2] - me.pos[2];
     let dist = dx.hypot(dz);
@@ -186,8 +191,13 @@ fn pick_objective_dir(
 
 /// Build a solo-play seat roster (Seat 0 = Human, remaining seats = labelled CPU bots) for `mode`.
 pub fn solo_seats_for(mode: &dyn ModePlugin, human_build: Option<Build>, skill: BotSkill) -> Vec<BotSeat> {
+    seats_for(mode, vec![("Player".to_string(), human_build.unwrap_or_else(starter_build))], skill)
+}
+
+/// The seats of a match: the people first, in order (seat i is person i), then CPU bots up to the mode's usual table.
+pub fn seats_for(mode: &dyn ModePlugin, humans: Vec<(String, Build)>, skill: BotSkill) -> Vec<BotSeat> {
     let meta = mode.meta();
-    let base = human_build.unwrap_or_else(starter_build);
+    let base = humans.first().map_or_else(starter_build, |h| h.1.clone());
     let total = match meta.id {
         ModeId::CoopWaves | ModeId::XHeroSiege => 3usize,
         ModeId::PvpLaneDefense => 2usize,
@@ -198,32 +208,28 @@ pub fn solo_seats_for(mode: &dyn ModePlugin, human_build: Option<Build>, skill: 
         ModeId::ChampionshipNight => 4usize,
         ModeId::GarageGhosts => 2usize,
         ModeId::DailyTable => 1usize,
+        ModeId::SalvageWar => 4usize,
     }
-    .clamp(meta.min_players as usize, meta.max_players as usize);
+    .clamp(meta.min_players as usize, meta.max_players as usize)
+    .max(humans.len());
 
     let mut seats = Vec::with_capacity(total);
     for i in 0..total {
         let team = match meta.id {
             ModeId::CoopWaves | ModeId::XHeroSiege | ModeId::DailyTable => 0,
             ModeId::ArchEnemyHunt => if i == 0 { 0 } else if i == total - 1 { 1 } else { 0 },
-            ModeId::PvpLaneDefense | ModeId::MicroMoba | ModeId::RooftopHold => (i % 2) as u8,
+            ModeId::PvpLaneDefense | ModeId::MicroMoba | ModeId::RooftopHold | ModeId::SalvageWar => (i % 2) as u8,
             ModeId::ArenaBrawl | ModeId::ChampionshipNight | ModeId::GarageGhosts => i as u8,
         };
-        let kind = if i == 0 {
-            SeatKind::Human {
-                name: "Player".to_string(),
-            }
-        } else {
-            SeatKind::CpuBot {
-                name: BOT_NAMES[(i - 1) % BOT_NAMES.len()].to_string(),
-                skill,
-            }
+        let (kind, build) = match humans.get(i) {
+            Some((name, build)) => (SeatKind::Human { name: name.clone() }, build.clone()),
+            None => (SeatKind::CpuBot { name: BOT_NAMES[(i - humans.len()) % BOT_NAMES.len()].to_string(), skill }, base.clone()),
         };
         seats.push(BotSeat {
             slot: i,
             team,
             kind,
-            build: base.clone(),
+            build,
         });
     }
     seats

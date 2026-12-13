@@ -257,6 +257,10 @@ impl ModePlugin for PvpLaneDefensePlugin {
         }
     }
 
+    fn respawn_in(&self, slot: usize) -> Option<u32> {
+        self.respawn_timers.iter().find(|t| t.0 == slot).map(|t| t.1)
+    }
+
     fn outcome(&self) -> Option<MatchOutcome> {
         self.outcome.clone()
     }

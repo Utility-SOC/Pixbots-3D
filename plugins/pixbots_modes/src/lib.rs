@@ -1,13 +1,14 @@
 //! Standalone game-mode plugin architecture for Pixbots-3D.
 //!
 //! This crate does **not** alter any core game crate. Instead, it defines a clean [`ModePlugin`]
-//! boundary on top of [`pixbots_sim::World`] and [`pixbots_build`], implements all 10 planned
+//! boundary on top of [`pixbots_sim::World`] and [`pixbots_build`], implements the planned
 //! multiplayer/solo modes as self-contained plugins, and provides a CPU-bot controller and
 //! headless runner so every mode can be played and tested solo.
 //!
 //! See `INTEGRATION.md` in this crate for the exact hook points in `pixbots_sim`, `pixbots_net`,
 //! `pixbots_app`, and `pixbots_tools`.
 
+pub mod classes;
 pub mod cpu_bots;
 pub mod modes;
 pub mod runner;
@@ -30,10 +31,12 @@ pub enum ModeId {
     ChampionshipNight,
     GarageGhosts,
     DailyTable,
+    SalvageWar,
 }
 
 impl ModeId {
-    pub const ALL: [ModeId; 10] = [
+    pub const ALL: [ModeId; 11] = [
+        ModeId::SalvageWar,
         ModeId::CoopWaves,
         ModeId::XHeroSiege,
         ModeId::PvpLaneDefense,
@@ -58,6 +61,7 @@ impl ModeId {
             ModeId::ChampionshipNight => "championship_night",
             ModeId::GarageGhosts => "garage_ghosts",
             ModeId::DailyTable => "daily_table",
+            ModeId::SalvageWar => "salvage_war",
         }
     }
 
@@ -270,6 +274,11 @@ pub trait ModePlugin: Send {
     /// Current HUD state for the mode.
     fn hud(&self, ctx: &ModeContext) -> ModeHudState;
 
+    /// Ticks until seat `slot` is back, if it is down and coming back.
+    fn respawn_in(&self, _slot: usize) -> Option<u32> {
+        None
+    }
+
     /// `Some` once the match is over.
     fn outcome(&self) -> Option<MatchOutcome>;
 }
@@ -321,10 +330,11 @@ pub fn build_plugin(id: ModeId) -> Box<dyn ModePlugin> {
         }
         ModeId::GarageGhosts => Box::new(modes::garage_ghosts::GarageGhostsPlugin::default()),
         ModeId::DailyTable => Box::new(modes::daily_table::DailyTablePlugin::default()),
+        ModeId::SalvageWar => Box::new(modes::salvage_war::SalvageWarPlugin::default()),
     }
 }
 
-/// Metadata for all 10 registered mode plugins.
+/// Metadata for all registered mode plugins.
 pub fn all_metadata() -> Vec<ModeMeta> {
     ModeId::ALL.into_iter().map(|id| build_plugin(id).meta()).collect()
 }

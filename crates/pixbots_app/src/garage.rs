@@ -403,6 +403,10 @@ impl Session {
     }
 
     /// The coach's lines for the bot on the grid and the tiles in the haul (`pixbots_build::coach`).
+    pub fn breaks(&self) -> Vec<(BodySlot, (i32, i32))> {
+        pixbots_build::coach::breaks(&self.editor.build, &self.flow)
+    }
+
     pub fn coach(&self, haul: &Haul) -> Vec<String> {
         let spare: Vec<pixbots_build::coach::Spare> = inventory(haul).into_iter().map(|(t, n)| (t.tile_type, n)).collect();
         pixbots_build::coach::advise(&self.editor.build, &self.flow, &spare)
@@ -1301,6 +1305,21 @@ pub struct Panel {
 }
 
 pub(crate) fn element_rgb(syn: Option<u8>) -> [f32; 3] {
+    if crate::hud::COLOUR_BLIND.load(std::sync::atomic::Ordering::Relaxed) {
+        // Okabe-Ito, the pairs that would clash told apart by brightness as well
+        return match syn {
+            Some(1) => [0.90, 0.62, 0.00], // fire: orange
+            Some(2) => [0.34, 0.71, 0.91], // ice: sky blue
+            Some(3) => [0.94, 0.89, 0.26], // lightning: yellow
+            Some(4) => [0.80, 0.47, 0.65], // vortex: reddish purple
+            Some(5) => [0.00, 0.62, 0.45], // poison: bluish green
+            Some(6) => [0.84, 0.37, 0.00], // explosion: vermillion
+            Some(7) => [0.95, 0.96, 0.98], // kinetic: white
+            Some(8) => [0.00, 0.45, 0.70], // pierce: blue
+            Some(9) => [0.45, 0.10, 0.35], // vampiric: dark purple
+            _ => [0.60, 0.63, 0.70],       // raw: grey
+        };
+    }
     match syn {
         Some(1) => [1.00, 0.55, 0.15], // fire
         Some(2) => [0.40, 0.85, 1.00], // ice

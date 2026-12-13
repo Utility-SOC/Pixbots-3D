@@ -31,6 +31,45 @@ fn part_word(s: crate::model::BodySlot) -> &'static str {
 /// What the haul holds that is worth laying on the grid: (tile name, count). Reflectors, amplifiers, splitters, infusers and mounts.
 pub type Spare = (String, u32);
 
+/// Where each silent gun's supply stops: the hex to look at, for the garage to ring. It is the hex next to the nearest powered tile, on the
+/// shortest way (within the gun's own part) from there to the gun; a part with no energy at all gets the gun itself (the break is upstream).
+pub fn breaks(build: &Build, flow: &BuildFlow) -> Vec<(crate::model::BodySlot, (i32, i32))> {
+    let mut out = Vec::new();
+    for p in &build.parts {
+        let fed = |h: crate::HexCoord| flow.parts.iter().filter(|f| f.slot == Some(p.slot)).any(|f| f.cell((h.q, h.r)).is_some_and(|c| c.energy > 1e-9));
+        for gun in p.tiles.iter().filter(|t| is_gun(&t.tile_type)) {
+            if flow.outputs.iter().any(|o| o.part == p.slot && o.coord == (gun.coord.q, gun.coord.r) && matches!(o.kind, OutputKind::Weapon) && o.magnitude > 1e-9) {
+                continue;
+            }
+            // walk out from the gun until a fed hex turns up, remembering the way back
+            let mut seen = vec![(gun.coord, usize::MAX)];
+            let mut at = 0;
+            let mut found = None;
+            while at < seen.len() && found.is_none() {
+                let here = seen[at].0;
+                for d in 0..6 {
+                    let n = here.neighbor(d);
+                    if !p.hexes.contains(&n) || seen.iter().any(|s| s.0 == n) {
+                        continue;
+                    }
+                    seen.push((n, at));
+                    if fed(n) {
+                        found = Some(at);
+                        break;
+                    }
+                }
+                at += 1;
+            }
+            let hex = found.map_or(gun.coord, |i| seen[i].0);
+            let mark = (p.slot, (hex.q, hex.r));
+            if !out.contains(&mark) {
+                out.push(mark);
+            }
+        }
+    }
+    out
+}
+
 /// The coach's lines for `build` (with its `flow`) and the tiles spare in the haul, most urgent first, at most `MAX_LINES`.
 pub fn advise(build: &Build, flow: &BuildFlow, spare: &[Spare]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -44,7 +83,7 @@ pub fn advise(build: &Build, flow: &BuildFlow, spare: &[Spare]) -> Vec<String> {
     if !silent.is_empty() {
         let names: Vec<&'static str> = silent.iter().map(|(s, _)| part_word(*s)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
         out.push(format!(
-            "{} OF {} GUNS GET NO ENERGY ({}). PRESS FIX ROUTING OR ROUTE FROM REACTOR.",
+            "{} OF {} GUNS GET NO ENERGY ({}). SEE THE RED RING, OR PRESS FIX ROUTING.",
             silent.len(),
             guns.len(),
             names.join(", ")
@@ -118,6 +157,18 @@ mod tests {
         core.faces = vec![0];
         let l = lines(&b, &[]);
         assert!(l[0].contains("GET NO ENERGY") && l[0].contains("LEFT ARM") && l[0].contains("FIX ROUTING"), "{l:?}");
+    }
+
+    #[test]
+    fn a_silent_gun_is_ringed_and_a_fed_bot_has_no_rings() {
+        let b = starter();
+        assert!(breaks(&b, &crate::flow::simulate_build(&b)).is_empty(), "a fed bot has none");
+        let mut b = starter();
+        let core = b.parts.iter_mut().find(|p| p.slot == BodySlot::Torso).and_then(|p| p.tiles.iter_mut().find(|t| t.tile_type == "Core Reactor")).unwrap();
+        core.faces = vec![0];
+        let marks = breaks(&b, &crate::flow::simulate_build(&b));
+        let arm = b.part(BodySlot::LeftArm).unwrap();
+        assert!(marks.iter().any(|m| m.0 == BodySlot::LeftArm && arm.hexes.contains(&crate::HexCoord::new(m.1 .0, m.1 .1))), "{marks:?}");
     }
 
     #[test]

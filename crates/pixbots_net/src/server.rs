@@ -73,7 +73,7 @@ enum Phase {
 }
 
 struct Match {
-    world: pixbots_sim::World,
+    world: crate::setup::MatchWorld,
     /// The connection of each bot (index = the bot's index in the world); None once they have left.
     conns: Vec<Option<u32>>,
     names: Vec<String>,
@@ -132,6 +132,12 @@ pub fn spawn(settings: Settings, discovery: Option<u16>, log: fn(&str)) -> io::R
     settings.port = port;
     settings.max_players = settings.max_players.clamp(2, 16);
     settings.min_players = settings.min_players.clamp(1, settings.max_players);
+    if let Some(id) = pixbots_modes::ModeId::from_slug(&settings.mode) {
+        // a mode seats only so many people; CPU bots take the rest, so one person can start it
+        let most = pixbots_modes::build_plugin(id).meta().max_players.max(1);
+        settings.max_players = settings.max_players.min(most as u8);
+        settings.min_players = 1;
+    }
     let udp = discovery.and_then(discover::listen);
     log(&format!(
         "[server] \"{}\" on port {port}: league {}, displacement budget {}, {} to {} players{}",
@@ -424,7 +430,7 @@ impl Server {
         let names: Vec<String> = entrants.iter().map(|e| e.name.clone()).collect();
         (self.log)(&format!("[server] the match begins ({}, map: {}): {}", self.settings.game_type.label(), if self.settings.map_type.is_empty() { "bare" } else { self.settings.map_type.as_str() }, names.join(", ")));
         let n = entrants.len();
-        self.phase = Phase::Playing(Box::new(Match { world: crate::setup::world_with_settings(seed, &entrants, &self.settings), conns: seated.iter().map(|(_, id)| Some(*id)).collect(), names, tick: 0, start: Instant::now(), hashes: VecDeque::new(), desynced: vec![false; n], vote_wave: None, voted_yes: std::collections::HashSet::new() }));
+        self.phase = Phase::Playing(Box::new(Match { world: crate::setup::MatchWorld::new(seed, &entrants, &self.settings), conns: seated.iter().map(|(_, id)| Some(*id)).collect(), names, tick: 0, start: Instant::now(), hashes: VecDeque::new(), desynced: vec![false; n], vote_wave: None, voted_yes: std::collections::HashSet::new() }));
         if let Ok(mut s) = self.status.lock() {
             s.playing = true;
         }
@@ -447,18 +453,22 @@ impl Server {
             m.world.tick(&cmds);
             frames.push(Frame::Tick { tick: m.tick, cmds });
             if (m.tick + 1) % HASH_EVERY == 0 {
-                m.hashes.push_back((m.tick, m.world.state_hash()));
+                m.hashes.push_back((m.tick, m.world.world().state_hash()));
                 if m.hashes.len() > 64 {
                     m.hashes.pop_front();
                 }
             }
             m.tick += 1;
-            over = decide(&m.world, m.tick, self.settings.time_limit, self.settings.game_type);
+            over = match &m.world {
+                // a mode says when it is over; the winner is the first person on the winning team, if there is one
+                crate::setup::MatchWorld::Mode(r) => r.outcome.as_ref().map(|o| o.winner_team.and_then(|t| (0..m.names.len()).find(|&i| r.world.mechs().get(i).is_some_and(|b| b.team == t)))),
+                crate::setup::MatchWorld::Plain(w) => decide(w, m.tick, self.settings.time_limit, self.settings.game_type),
+            };
         }
         let (tick, names) = (m.tick, m.names.clone());
         let mut vote_prompt: Option<u32> = None;
-        if self.settings.game_type == GameType::Coop {
-            let g = m.world.snapshot().game;
+        if self.settings.game_type == GameType::Coop && self.settings.mode.is_empty() {
+            let g = m.world.world().snapshot().game;
             if g.phase == pixbots_sim::Phase::Cleared && g.wave > 0 && g.wave % 10 == 0 && m.vote_wave != Some(g.wave) {
                 m.vote_wave = Some(g.wave);
                 m.voted_yes.clear();
@@ -604,5 +614,47 @@ mod tests {
         // none waiting: the last is held, without turning again
         let held = c.take();
         assert_eq!((held.throttle, held.torso_turn), (9, 0));
+    }
+}
+
+#[cfg(test)]
+mod mode_tests {
+    use super::*;
+    use crate::client::{Client, Event};
+    use crate::msg::Control;
+    use std::time::{Duration, Instant};
+
+    /// One person hosts a mode: the match starts, CPU bots fill the table, and the client's copy of the world stays the server's.
+    #[test]
+    fn a_hosted_game_mode_runs_the_same_on_the_server_and_the_client() {
+        for mode in ["arena_brawl", "coop_waves", "daily_table"] {
+            let settings = Settings { port: 0, mode: mode.to_string(), ..Settings::default() };
+            let server = spawn(settings, None, |_| {}).unwrap();
+            let build = pixbots_build::save::to_json(&crate::setup::starter());
+            let mut c = Client::connect(&format!("127.0.0.1:{}", server.port), "Ada", &build).unwrap();
+            let (mut world, mut ticks) = (None, 0u32);
+            let until = Instant::now() + Duration::from_secs(20);
+            while ticks < 300 && Instant::now() < until {
+                for e in c.poll() {
+                    match e {
+                        Event::Control(Control::Welcome { .. }) => c.ready(true),
+                        Event::Control(Control::Start { seed, entrants, settings, .. }) => world = Some(crate::setup::MatchWorld::new(seed, &entrants, &settings)),
+                        Event::Control(Control::Desync { tick, .. }) => panic!("{mode}: out of step at tick {tick}"),
+                        Event::Tick { tick, cmds } => {
+                            let w: &mut crate::setup::MatchWorld = world.as_mut().expect("start before ticks");
+                            w.tick(&cmds);
+                            ticks += 1;
+                            c.command(tick + 1, PlayerCommand { player: 0, throttle: 50, ..Default::default() });
+                            if (tick + 1) % HASH_EVERY == 0 {
+                                c.hash(tick, w.world().state_hash());
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            assert!(ticks >= 300, "{mode}: only {ticks} ticks");
+        }
     }
 }

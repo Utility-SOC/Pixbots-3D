@@ -856,6 +856,8 @@ pub struct World {
     orbs: Vec<crate::weapons::Orb>,
     /// Damage being dealt now is a blast or a vortex's wringing, which smoke does not soften.
     soak_unsmoked: bool,
+    /// Game-mode boosts and ability timers, by bot (empty until a mode sets one: `boost.rs`).
+    boosts: Vec<crate::boost::Boosted>,
     /// Per bot, ticks left (open from a backfire, until it can backfire again): see `BACKFIRE_OPEN`.
     backfire: Vec<(u16, u16)>,
     backfires: Vec<Fired>,
@@ -998,7 +1000,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], ai_wary: vec![false; players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, carrier_mode: false, carrier_duel: false, rts_resources: [120.0, 120.0], rts_circles: Vec::new(), rts_pilot: None, rts_pilot_cmd: None, next_vehicle_id: 1, rts_vehicle_loadouts: [(crate::vehicle::VehicleKind::Helicopter, None), (crate::vehicle::VehicleKind::Bomber, None), (crate::vehicle::VehicleKind::Tank, None), (crate::vehicle::VehicleKind::Frigate, None)], rts_squad_spec: None, rts_squad_orders: Vec::new(), habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, extract_reinf_cd: 0.0, extract_reinf_squads: 0, extract_reinf_interval: crate::extraction::REINFORCEMENT_SECONDS, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoys: Vec::new(), decoy_cds: Vec::new(), pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, backfire: Vec::new(), backfires: Vec::new(), blast_full: 0, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, friendly_fire: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), squad_stance: Vec::new(), squad_anchor: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), damage_cap: false, cap_scale: 1.0, heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], ai_wary: vec![false; players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, carrier_mode: false, carrier_duel: false, rts_resources: [120.0, 120.0], rts_circles: Vec::new(), rts_pilot: None, rts_pilot_cmd: None, next_vehicle_id: 1, rts_vehicle_loadouts: [(crate::vehicle::VehicleKind::Helicopter, None), (crate::vehicle::VehicleKind::Bomber, None), (crate::vehicle::VehicleKind::Tank, None), (crate::vehicle::VehicleKind::Frigate, None)], rts_squad_spec: None, rts_squad_orders: Vec::new(), habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, extract_reinf_cd: 0.0, extract_reinf_squads: 0, extract_reinf_interval: crate::extraction::REINFORCEMENT_SECONDS, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoys: Vec::new(), decoy_cds: Vec::new(), pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, boosts: Vec::new(), backfire: Vec::new(), backfires: Vec::new(), blast_full: 0, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, friendly_fire: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), squad_stance: Vec::new(), squad_anchor: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), damage_cap: false, cap_scale: 1.0, heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1036,6 +1038,52 @@ impl World {
             m.aim_yaw = yaw;
             m.team = team;
         }
+    }
+
+    /// Bring a downed bot back to life where it stands: up, unhurt, nothing left burning on it. Its body is what `set_body` last gave it.
+    pub fn revive_bot(&mut self, i: usize) {
+        let Some(m) = self.mechs.get_mut(i) else { return };
+        m.dead = false;
+        m.toppled = false;
+        m.integrity = 1.0;
+        m.regions = [1.0; 6];
+        m.drop = 0.0;
+        m.vel = [0.0; 2];
+        m.vel_y = 0.0;
+        m.fuel = 1.0;
+        m.pos[1] = 0.0;
+        // the view rebuilds the whole model (the parts shot off are back)
+        m.revision = m.revision.wrapping_add(1);
+        if let Some(t) = self.thrown.get_mut(i) {
+            *t = None;
+        }
+        if let Some(t) = self.status.get_mut(i) {
+            *t = Default::default();
+        }
+        if let Some(t) = self.dot.get_mut(i) {
+            *t = Default::default();
+        }
+        if let Some(s) = self.scored.get_mut(i) {
+            *s = false;
+        }
+    }
+
+    /// A new bot in a dead one's place, so a long match of waves never runs past the most bots the commands can name.
+    pub fn reuse_bot(&mut self, i: usize, team: u8, pos: [f32; 3], yaw: f32, spec: &BodySpec, muzzles: Vec<Muzzle>, mobility: Mobility, ai: Option<AiParams>, kind: u16) {
+        if i >= self.mechs.len() {
+            return;
+        }
+        let revision = self.mechs[i].revision;
+        self.mechs[i] = MechState { pos, leg_yaw: yaw, torso_yaw: yaw, aim_yaw: yaw, aim_range: 150.0, fuel: 1.0, team, kind, revision, scale: self.bot_scale, ..Default::default() };
+        self.set_body(i, spec);
+        self.muzzles[i] = muzzles;
+        self.mobility[i] = mobility;
+        self.ai[i] = ai;
+        self.fire_cd[i] = 0.0;
+        self.fire[i] = FireControl::default();
+        self.minds[i] = crate::brain::Mind::default();
+        self.shots.retain(|s| s.owner as usize != i);
+        self.revive_bot(i);
     }
 
     pub fn set_body(&mut self, player: usize, spec: &BodySpec) {
@@ -2557,6 +2605,17 @@ impl World {
         if j == 0 && amount > 0.0 {
             self.break_cloak();
         }
+        if j < self.boosts.len() && amount > 0.0 {
+            if self.boosts[j].bubble > 0 || (self.boosts[j].set.evasion > 0.0 && self.rng.stream("evasion").next_f32() < self.boosts[j].set.evasion) {
+                return 0.0;
+            }
+            let b = &mut self.boosts[j];
+            hit *= b.set.taken;
+            b.quiet = 0;
+            let taken = hit.min(b.shield_now);
+            b.shield_now -= taken;
+            hit -= taken;
+        }
         if j > 0 && self.esys.get(j).is_some_and(|e| e.shield_max > 0.0) {
             let e = &mut self.esys[j];
             e.idle = 0;
@@ -2586,6 +2645,69 @@ impl World {
         let apart = (BACKFIRE_PACE / loss).clamp(1.5, 6.0);
         self.backfire[i] = (BACKFIRE_OPEN, (apart * TICK_HZ as f32) as u16 + uneven);
         self.backfires.push(Fired { pos, owner: i as u8, elem, kind: 0 });
+    }
+
+    /// Give bot `i` what its upgrades add; a bigger shield arrives full.
+    pub fn set_boost(&mut self, i: usize, boost: crate::boost::Boost) {
+        if i >= self.mechs.len() {
+            return;
+        }
+        let b = self.boosted(i);
+        b.shield_now = (b.shield_now + (boost.shield - b.set.shield)).clamp(0.0, boost.shield);
+        b.set = boost;
+    }
+
+    fn boosted(&mut self, i: usize) -> &mut crate::boost::Boosted {
+        if self.boosts.len() <= i {
+            self.boosts.resize(i + 1, crate::boost::Boosted::default());
+        }
+        &mut self.boosts[i]
+    }
+
+    fn step_boosts(&mut self) {
+        for b in self.boosts.iter_mut() {
+            b.overdrive = b.overdrive.saturating_sub(1);
+            b.bubble = b.bubble.saturating_sub(1);
+            b.quiet = b.quiet.saturating_add(1);
+            if b.quiet > 3 * TICK_HZ && b.shield_now < b.set.shield {
+                b.shield_now = (b.shield_now + b.set.shield * 0.25 * DT).min(b.set.shield);
+            }
+        }
+    }
+
+    /// The whole of bot `i`'s body, in hit points (0 without one): what shields are sized from.
+    pub fn body_max_hp(&self, i: usize) -> f32 {
+        self.bodies.get(i).and_then(|b| b.as_ref()).map_or(0.0, |b| b.max_hp())
+    }
+
+    /// Bot `i` uses an ability; false if it is down.
+    pub fn use_ability(&mut self, i: usize, ability: crate::boost::Ability) -> bool {
+        use crate::boost::{Ability, BUBBLE_TICKS, OVERDRIVE_TICKS, REPAIR_REACH};
+        if self.mechs.get(i).map_or(true, |m| m.dead) {
+            return false;
+        }
+        match ability {
+            Ability::Overdrive => self.boosted(i).overdrive = OVERDRIVE_TICKS,
+            Ability::Bubble => self.boosted(i).bubble = BUBBLE_TICKS,
+            Ability::AirStrike => self.air_strike(i),
+            Ability::Repair => {
+                let (team, at) = (self.mechs[i].team, self.mechs[i].pos);
+                for j in 0..self.mechs.len() {
+                    let m = self.mechs[j];
+                    if m.dead || m.team != team || (m.pos[0] - at[0]).hypot(m.pos[2] - at[2]) > REPAIR_REACH {
+                        continue;
+                    }
+                    if let Some(b) = self.bodies[j].as_mut() {
+                        let amount = b.max_hp() * 0.5;
+                        b.heal(amount);
+                        self.mechs[j].integrity = b.integrity();
+                        self.mechs[j].regions = b.regions();
+                        self.flashes.push([m.pos[0], m.pos[1] + 10.0, m.pos[2]]);
+                    }
+                }
+            }
+        }
+        true
     }
 
     /// The shield refills after a few quiet seconds.
@@ -3682,6 +3804,7 @@ impl World {
         self.flashes.clear();
         self.fired.clear();
         self.backfires.clear();
+        self.step_boosts();
         for b in self.backfire.iter_mut() {
             *b = (b.0.saturating_sub(1), b.1.saturating_sub(1));
         }
@@ -5100,6 +5223,9 @@ impl World {
             buff *= self.power_left();
         }
         let team = self.team_of(owner);
+        if let Some(b) = self.boosts.get(owner) {
+            buff *= b.set.damage * if b.overdrive > 0 { crate::powerup::OVERDRIVE } else { 1.0 };
+        }
         self.director.rule.damage_mult(team) * buff * if team == 1 { self.enemy_dmg_mult * self.modifiers.enemy_damage } else { self.cap_scale }
     }
 
@@ -7930,6 +8056,20 @@ mod tests {
     }
 
     /// How many shots the player's single gun fires in `ticks` ticks of held fire with the given heat settings.
+    #[test]
+    fn a_boost_adds_damage_and_soaks_hits_and_a_bubble_stops_them() {
+        let mut w = World::new(1, 2);
+        let (dealt, plain) = (w.rule_mult(1), w.soak(1, 100.0));
+        w.set_boost(1, crate::boost::Boost { damage: 1.5, taken: 0.5, evasion: 0.0, shield: 20.0 });
+        assert!((w.rule_mult(1) - dealt * 1.5).abs() < 1e-5);
+        assert!((w.soak(1, 100.0) - (plain * 0.5 - 20.0)).abs() < 1e-3, "armour first, then the shield");
+        assert!(w.use_ability(1, crate::boost::Ability::Bubble));
+        assert_eq!(w.soak(1, 100.0), 0.0);
+        assert!((w.soak(0, 100.0) - 100.0 * w.armor_for(0)).abs() < 1e-3, "the other bot is untouched");
+        assert!(w.use_ability(0, crate::boost::Ability::AirStrike));
+        assert_eq!(w.snapshot().vehicles.len(), 3);
+    }
+
     #[test]
     fn a_looping_bot_coughs_as_it_fires_and_is_open_to_extra_damage() {
         let mut w = World::new(1, 1);

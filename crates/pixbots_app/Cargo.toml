@@ -8,6 +8,7 @@ name = "pixbots"
 path = "src/main.rs"
 
 [dependencies]
+pixbots_modes = { path = "../../plugins/pixbots_modes" }
 png = "0.18"
 pixbots_sim = { path = "../pixbots_sim" }
 pixbots_director = { path = "../pixbots_director" }

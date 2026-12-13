@@ -50,14 +50,16 @@ pub enum Outcome {
 /// The feel switches (settings): the first two from P3.7, the last three from the research report's polish pass (2026-11-26), so a slow machine
 /// or a player who dislikes them can turn the shake, the numbers or the post-processing off.
 /// The last three (2026-11-28, the user): the miniature bases under your bot, under enemy bots and under vehicles, each on its own.
-pub const FEEL: usize = 10;
+pub const FEEL: usize = 11;
 /// Every switch's setting before the player touches it: the feel ones on, the last two (all garage buttons, the damage cap) off.
-pub const FEEL_DEFAULTS: [bool; FEEL] = [true, true, true, true, true, true, true, true, false, false];
+pub const FEEL_DEFAULTS: [bool; FEEL] = [true, true, true, true, true, true, true, true, false, false, false];
 /// Show every garage button from the start, not each as it becomes useful.
 pub const ALL_BUTTONS: usize = 8;
 /// Cap late-wave damage at five times what the enemies are scaled to soak (the user, 2026-12-13).
 pub const DAMAGE_CAP: usize = 9;
-pub const FEEL_NAMES: [&str; FEEL] = ["HIT MARKER", "KILL CONFIRM SOUND", "SCREEN SHAKE", "DAMAGE NUMBERS", "BLOOM AND TILT-SHIFT", "BASE UNDER YOUR BOT", "BASES UNDER ENEMY BOTS", "BASES UNDER VEHICLES", "ALL GARAGE BUTTONS", "CAP LATE-WAVE DAMAGE"];
+/// Rarity and element colours that stay apart for colour-blind eyes (the Okabe-Ito set).
+pub const COLOUR_BLIND: usize = 10;
+pub const FEEL_NAMES: [&str; FEEL] = ["HIT MARKER", "KILL CONFIRM SOUND", "SCREEN SHAKE", "DAMAGE NUMBERS", "BLOOM AND TILT-SHIFT", "BASE UNDER YOUR BOT", "BASES UNDER ENEMY BOTS", "BASES UNDER VEHICLES", "ALL GARAGE BUTTONS", "CAP LATE-WAVE DAMAGE", "COLOUR-BLIND COLOURS"];
 
 /// A volume slider's step (a tenth of full).
 pub const VOLUME_STEP: f32 = 0.1;

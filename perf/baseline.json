@@ -1,15 +1,15 @@
 {
   "tolerance": 0.25,
   "sim_bench_64": {
-    "tick_mean_ms": 0.07049,
+    "tick_mean_ms": 0.05522,
     "state_hash": "9d0b1a6bfe5fcda5"
   },
   "sim_bench_wave": {
-    "tick_mean_ms": 0.02739,
+    "tick_mean_ms": 0.02662,
     "state_hash": "337ea9b33d8f7483"
   },
   "sim_bench_game": {
-    "tick_mean_ms": 0.03365,
-    "state_hash": "9c2f796b592ccc1f"
+    "tick_mean_ms": 0.03118,
+    "state_hash": "4d59a5f56b23e9ec"
   }
 }
