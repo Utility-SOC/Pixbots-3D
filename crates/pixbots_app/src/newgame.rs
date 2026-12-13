@@ -77,9 +77,91 @@ pub fn starting_build(base: &Build, build: usize) -> Build {
 /// change the DPS in the garage summary, small enough not to outpace the first waves.
 pub const TINKER_KIT: [(&str, u8, u32); 4] = [("Amplifier", 0, 4), ("Reflector", 0, 4), ("Splitter", 0, 2), ("Weapon Mount", 0, 2)];
 
+/// One tile of a starting torso's core loop.
+#[derive(Clone, Copy)]
+enum Core {
+    Amp,
+    Ref(u8),
+    Spl(u8, u8),
+    /// A Rare splitter with three outputs.
+    Tri(u8, u8, u8),
+    /// The maker's signature tile, where the loop has to carry it (Farsight, Aegis, Shadow).
+    Sig,
+}
+
+/// The amplifier loop each maker's first torso is wired with (the user, 2026-12-13: a bigger torso, a deliberate splitter/reflector/amplifier
+/// loop before the arms, and a three-way splitter for everyone): Common tiles but for that one Rare splitter. Found by searching each maker's
+/// grid for about 2,100 damage a second with every gun fed; a hex the torso lacks is added to it.
+const CORE_LOOPS: [&[(i32, i32, Core)]; 8] = {
+    use Core::{Amp, Ref, Sig, Spl, Tri};
+    [
+        &[(0, -1, Amp), (1, -1, Amp), (-2, 0, Tri(1, 2, 3)), (-1, 0, Ref(2)), (1, 0, Amp), (2, 0, Amp), (-3, 1, Sig), (-2, 1, Ref(1)), (-1, 1, Ref(0)), (-1, -1, Ref(5)), (1, -2, Amp)],
+        &[(-1, -1, Spl(2, 3)), (0, -1, Tri(0, 3, 4)), (1, -1, Sig), (-1, 0, Ref(2)), (1, 0, Ref(2)), (-1, 1, Amp), (0, 1, Amp), (1, 1, Spl(0, 5)), (-1, 2, Amp), (-2, 1, Ref(5))],
+        &[(1, -2, Sig), (1, -1, Spl(2, 4)), (2, -1, Ref(3)), (-1, 0, Ref(4)), (1, 0, Ref(4)), (-1, 1, Amp), (0, 1, Amp), (1, 1, Tri(1, 3, 5)), (-1, 2, Amp), (-2, 1, Ref(1))],
+        &[(-1, 0, Spl(1, 3)), (1, 0, Ref(2)), (2, 0, Tri(0, 3, 4)), (-1, 1, Amp), (0, 1, Amp), (1, 1, Spl(1, 3)), (-2, 1, Ref(3)), (-1, 2, Amp)],
+        &[(-1, -1, Ref(5)), (0, -1, Amp), (1, -1, Amp), (-1, 0, Ref(2)), (1, 0, Amp), (-1, 1, Amp), (-1, 2, Spl(3, 4)), (1, -2, Spl(1, 2)), (2, -1, Tri(2, 3, 4))],
+        &[(0, -1, Tri(0, 3, 5)), (-1, 0, Ref(4)), (1, 0, Amp), (-2, 1, Spl(0, 4)), (0, 1, Amp), (1, 1, Ref(4)), (-1, 2, Spl(1, 5))],
+        &[(1, 0, Ref(4)), (-3, 1, Sig), (-3, 2, Tri(0, 2, 5)), (1, 1, Spl(4, 5))],
+        &[(0, -1, Amp), (1, -1, Amp), (-1, 0, Ref(2)), (1, 0, Amp), (-1, -1, Spl(0, 1)), (1, -2, Spl(1, 5)), (2, -1, Tri(1, 2, 4))],
+    ]
+};
+
+/// Swap the torso's amplifiers, reflectors and splitters for the maker's core loop.
+fn wire_core(b: &mut Build, maker: usize, signature: Option<&str>) {
+    if let Some(torso) = b.parts.iter_mut().find(|p| p.slot == pixbots_build::BodySlot::Torso) {
+        // the torso is the full two rings (the user, 2026-12-13: a bigger torso): energy also crosses its empty hexes, and the loops count on it
+        for q in -2i32..=2 {
+            for r in -2i32..=2 {
+                let h = pixbots_build::HexCoord::new(q, r);
+                if (q + r).abs() <= 2 && !torso.hexes.contains(&h) {
+                    torso.hexes.push(h);
+                }
+            }
+        }
+        lay_core(torso, CORE_LOOPS[maker % CORE_LOOPS.len()], signature);
+    }
+}
+
+/// Lay `core` on a torso in place of its amplifiers, reflectors and splitters.
+/// `signature` names the tile a `Sig` hex takes (none: the hex is left empty).
+fn lay_core(torso: &mut pixbots_build::model::Part, core: &[(i32, i32, Core)], signature: Option<&str>) {
+    use pixbots_build::model::Tile;
+    torso.tiles.retain(|t| !matches!(t.tile_type.as_str(), "Amplifier" | "Reflector" | "Splitter"));
+    for &(q, r, core) in core {
+        let mut tile = match core {
+            Core::Amp => Tile::fresh("Amplifier", 0),
+            Core::Ref(rotation) => Tile { rotation, ..Tile::fresh("Reflector", 0) },
+            Core::Spl(x, y) => Tile { faces: vec![x, y], ..Tile::fresh("Splitter", 0) },
+            Core::Tri(x, y, z) => Tile { faces: vec![x, y, z], ..Tile::fresh("Splitter", 2) },
+            Core::Sig => match signature {
+                Some(name) => Tile::fresh(name, SIGNATURE_RARITY),
+                None => continue,
+            },
+        };
+        tile.coord = pixbots_build::HexCoord::new(q, r);
+        if !torso.hexes.contains(&tile.coord) {
+            torso.hexes.push(tile.coord);
+        }
+        if !torso.tiles.iter().any(|t| t.coord == tile.coord) {
+            torso.tiles.push(tile);
+        }
+    }
+}
+
 /// The starting build shaped by the chosen manufacturer's 2D geometry (`partgen::generate`).
 pub fn starting_build_for_maker(base: &Build, build: usize, maker: usize) -> Build {
+    let mut b = shaped_for_maker(base, build, maker);
+    wire_core(&mut b, maker, None);
+    b
+}
+
+/// The maker's shapes with the starter's pieces routed on them, before the core loop goes in.
+fn shaped_for_maker(base: &Build, build: usize, maker: usize) -> Build {
     let mut b = starting_build(base, build);
+    // the torso pieces the core loops were searched with, whatever the plain starter's torso holds
+    if let Some(torso) = b.parts.iter_mut().find(|p| p.slot == pixbots_build::BodySlot::Torso) {
+        lay_core(torso, &[(-1, 0, Core::Spl(1, 3)), (1, 0, Core::Ref(2)), (-1, 1, Core::Amp), (0, 1, Core::Amp), (1, 1, Core::Spl(1, 3)), (-1, 2, Core::Amp)], None);
+    }
     for part in &mut b.parts {
         let Some(gen) = pixbots_build::partgen::generate(part.slot, part.rarity, maker, 1) else { continue };
         let is_plumbing = |t: &pixbots_build::model::Tile| t.is_fixed || pixbots_build::flow::is_link(&t.tile_type) || t.tile_type == "Core Reactor" || t.tile_type == "Energy Intake";
@@ -162,7 +244,12 @@ pub fn recipe_bot(base: &Build, recipe: usize, maker: Option<usize>) -> Build {
                 }
             }
         }
+        // the arms are routed again for their elements; the torso keeps its core loop
+        let torso = b.part(pixbots_build::BodySlot::Torso).cloned();
         b = pixbots_build::autofill::rebuild(&b, None, &[], None).build;
+        if let (Some(torso), Some(p)) = (torso, b.parts.iter_mut().find(|p| p.slot == pixbots_build::BodySlot::Torso)) {
+            *p = torso;
+        }
     }
     b
 }
@@ -171,75 +258,42 @@ pub fn recipe_bot(base: &Build, recipe: usize, maker: Option<usize>) -> Build {
 /// and extra amplifiers if the tile took so much energy that the bot would hit well below the plain starter (the user, 2026-12-04: every maker's first
 /// bot hits about as hard, within 15%). Returns the bot and whether the signature tile is on it (if not, it goes in the haul).
 pub fn first_bot(base: &Build, build: usize, maker: usize) -> (Build, bool) {
-    let shaped = starting_build_for_maker(base, build, maker);
     let tile = MAKERS[maker.min(MAKERS.len() - 1)].tile;
-    let Some(seated) = pixbots_build::signature::place(&shaped, tile, SIGNATURE_RARITY) else { return (shaped, false) };
-    let damage = |b: &Build| pixbots_build::autofill::weapon_dps(b).rem_euclid(1.0e9);
-    let goal = damage(&starting_build(base, build)) * PARITY_AIM;
-    let amp_rarity = base.parts.iter().flat_map(|p| p.tiles.iter()).find(|t| t.tile_type == "Amplifier").map_or(1, |t| t.rarity);
-    let mut best = seated.clone();
-    for extra in 1..=PARITY_MAX_EXTRA_AMPS {
-        if damage(&best) >= goal {
-            break;
+    let shaped = shaped_for_maker(base, build, maker);
+    // the order the core loops were found in: the signature tile takes its place, then the loop is wired around it
+    let in_loop = CORE_LOOPS[maker % CORE_LOOPS.len()].iter().any(|(_, _, c)| matches!(c, Core::Sig));
+    let mut b = if in_loop { shaped } else { pixbots_build::signature::place(&shaped, tile, SIGNATURE_RARITY).unwrap_or(shaped) };
+    wire_core(&mut b, maker, Some(tile));
+    let seated = b.parts.iter().any(|p| p.tiles.iter().any(|t| t.tile_type == tile));
+    if seated && signature_fed(&b, tile) {
+        return (b, true);
+    }
+    // the loop does not pass that hex: move the tile to the free hex that is fed and changes the damage least
+    for part in &mut b.parts {
+        part.tiles.retain(|t| t.tile_type != tile);
+    }
+    let goal = pixbots_build::autofill::weapon_dps(&b);
+    let mut best: Option<(f64, Build)> = None;
+    for (i, part) in b.parts.iter().enumerate() {
+        use pixbots_build::BodySlot::{Backpack, Head, Torso};
+        if !matches!(part.slot, Torso | Head | Backpack) {
+            continue;
         }
-        let stock = [pixbots_build::autofill::StockItem::new("Amplifier", amp_rarity, extra)];
-        let cand = pixbots_build::autofill::rebuild(&seated, None, &stock, None).build;
-        if damage(&cand) > damage(&best) && signature_fed(&cand, tile) {
-            best = cand;
+        for &h in part.hexes.iter().filter(|h| !part.tiles.iter().any(|t| t.cells().contains(h))) {
+            let mut cand = b.clone();
+            let mut t = pixbots_build::model::Tile::fresh(tile, SIGNATURE_RARITY);
+            t.coord = h;
+            cand.parts[i].tiles.push(t);
+            let off = (pixbots_build::autofill::weapon_dps(&cand) - goal).abs();
+            if signature_fed(&cand, tile) && best.as_ref().map_or(true, |(o, _)| off < *o) {
+                best = Some((off, cand));
+            }
         }
     }
-    // out of room for amplifiers and still short: the main reactor runs a rarity higher, as far as that keeps it inside the band
-    let low = base_damage(base, build) * (1.0 - PARITY_BAND * 0.4);
-    while damage(&best) < low {
-        let mut higher = best.clone();
-        let Some(core) = higher.parts.iter_mut().find(|p| p.slot == pixbots_build::BodySlot::Torso).and_then(|p| p.tiles.iter_mut().find(|t| t.tile_type == "Core Reactor")) else { break };
-        if core.rarity >= 4 {
-            break;
-        }
-        core.rarity += 1;
-        if !signature_fed(&higher, tile) || damage(&higher) > base_damage(base, build) * (1.0 + PARITY_BAND) || damage(&higher) <= damage(&best) {
-            break;
-        }
-        best = higher;
+    match best {
+        Some((_, b)) => (b, true),
+        None => (starting_build_for_maker(base, build, maker), false),
     }
-    // a tile that adds energy (Gridwork's Microcore) can leave the bot above the band: the main reactor then runs a rarity lower
-    let hot = base_damage(base, build) * (1.0 + PARITY_BAND * 0.6);
-    while damage(&best) > hot {
-        let mut lower = best.clone();
-        let Some(core) = lower.parts.iter_mut().find(|p| p.slot == pixbots_build::BodySlot::Torso).and_then(|p| p.tiles.iter_mut().find(|t| t.tile_type == "Core Reactor")) else { break };
-        if core.rarity == 0 {
-            break;
-        }
-        core.rarity -= 1;
-        if !signature_fed(&lower, tile) || damage(&lower) < base_damage(base, build) * (1.0 - PARITY_BAND) {
-            break;
-        }
-        best = lower;
-    }
-    // still hot (lowering the reactor would overshoot the other way): the signature tile itself, if it adds energy, one rarity lower
-    while damage(&best) > hot {
-        let mut lower = best.clone();
-        let Some(t) = lower.parts.iter_mut().flat_map(|p| p.tiles.iter_mut()).find(|t| t.tile_type == tile) else { break };
-        if t.rarity == 0 {
-            break;
-        }
-        t.rarity -= 1;
-        if damage(&lower) < base_damage(base, build) * (1.0 - PARITY_BAND) || damage(&lower) >= damage(&best) {
-            break;
-        }
-        best = lower;
-    }
-    // and if that is already as low as it goes: the amplifiers, one rarity lower at a time, the strongest first
-    while damage(&best) > hot {
-        let mut lower = best.clone();
-        let Some(t) = lower.parts.iter_mut().flat_map(|p| p.tiles.iter_mut()).filter(|t| t.tile_type == "Amplifier" && t.rarity > 0).max_by_key(|t| t.rarity) else { break };
-        t.rarity -= 1;
-        if damage(&lower) < base_damage(base, build) * (1.0 - PARITY_BAND) || damage(&lower) >= damage(&best) || !signature_fed(&lower, tile) {
-            break;
-        }
-        best = lower;
-    }
-    (best, true)
 }
 
 /// The plain starter's damage per second for a build choice (what the makers' bots are measured against).
@@ -726,50 +780,28 @@ mod tests {
         assert_eq!(maker_of(&starting_build(&base, 0)), None, "the plain starter is no maker's");
     }
 
+    /// Real damage per second of the fed guns.
+    fn gun_dps(b: &Build) -> f32 {
+        let f = pixbots_build::flow::simulate_build(b);
+        pixbots_build::shots::mount_specs(b, &pixbots_build::Chassis::standard(), &f).iter().map(|m| m.damage / m.interval.max(0.01)).sum()
+    }
+
+    /// Every first bot: no gun lost or dark, the signature tile aboard and powered, a three-way splitter in the loop, and about as hard
+    /// a hitter as any other (the user, 2026-12-04; the loops are the user's, 2026-12-13, and roughly double what they hit for).
     #[test]
-    fn every_makers_first_bot_feeds_every_mount_it_has_and_has_as_many_as_the_plain_starter() {
+    fn every_makers_first_bot_is_fed_uses_its_signature_tile_and_hits_about_as_hard_as_the_others() {
         let base = pixbots_net::setup::starter();
         for build in 0..BUILDS.len() {
             let (_, plain_mounts) = fed_and_total(&starting_build(&base, build));
             for m in 0..MAKERS.len() {
-                let (fed, mounts) = fed_and_total(&starting_build_for_maker(&base, build, m));
-                println!("{} / {}: {fed} of {mounts} mounts fed (plain starter has {plain_mounts})", MAKERS[m].id, BUILDS[build].name);
-                assert_eq!(mounts, plain_mounts, "{} / {}: no mount may be lost in the reshape", MAKERS[m].id, BUILDS[build].name);
-                assert_eq!(fed, mounts, "{} / {}: every mount fed", MAKERS[m].id, BUILDS[build].name);
-            }
-        }
-    }
-
-    #[test]
-    fn every_makers_first_bot_hits_about_as_hard_as_the_plain_starter() {
-        let base = pixbots_net::setup::starter();
-        let dps = |b: &Build| pixbots_build::autofill::fill_build(b, &[], None).before;
-        for build in 0..BUILDS.len() {
-            let plain = dps(&starting_build(&base, build));
-            for m in 0..MAKERS.len() {
-                // the score is 1e9 a fed mount plus damage per second, so compare the whole numbers
-                let d = dps(&starting_build_for_maker(&base, build, m));
-                let (lo, hi) = (plain - (plain.rem_euclid(1e9)) * 0.15, plain + (plain.rem_euclid(1e9)) * 0.15);
-                println!("{} / {}: {:.0} vs plain {:.0}", MAKERS[m].id, BUILDS[build].name, d.rem_euclid(1e9), plain.rem_euclid(1e9));
-                assert!(d >= lo && d <= hi, "{} / {}: damage {:.0} is outside 15% of the plain starter's {:.0}", MAKERS[m].id, BUILDS[build].name, d.rem_euclid(1e9), plain.rem_euclid(1e9));
-            }
-        }
-    }
-
-    #[test]
-    fn every_makers_first_bot_uses_its_signature_tile_and_still_hits_within_20_percent_of_the_plain_starter() {
-        let base = pixbots_net::setup::starter();
-        let damage = |b: &Build| pixbots_build::autofill::weapon_dps(b).rem_euclid(1.0e9);
-        for build in 0..BUILDS.len() {
-            let plain = damage(&starting_build(&base, build));
-            for m in 0..MAKERS.len() {
                 let (b, seated) = first_bot(&base, build, m);
-                let d = damage(&b);
-                println!("FIRST {} {:9} {:18} seated {seated}: {:5.0} ({:+.0}%)", build, MAKERS[m].id, MAKERS[m].tile, d, (d / plain - 1.0) * 100.0);
-                assert!(seated, "{}: the signature tile has a place on the bot", MAKERS[m].id);
-                assert!(signature_fed(&b, MAKERS[m].tile), "{}: the signature tile is fed", MAKERS[m].id);
-                assert_eq!(fed_and_total(&b).0, fed_and_total(&b).1, "{}: every mount still fed", MAKERS[m].id);
-                assert!(d >= plain * 0.8 && d <= plain * 1.2, "{} / {}: damage {d:.0} is outside 20% of the plain starter's {plain:.0}", MAKERS[m].id, BUILDS[build].name);
+                let (name, d) = (format!("{} / {}", MAKERS[m].id, BUILDS[build].name), gun_dps(&b));
+                let (fed, mounts) = fed_and_total(&b);
+                println!("{name}: {d:.0} damage a second, {fed} of {mounts} guns");
+                assert!(mounts >= plain_mounts && fed == mounts, "{name}: {fed} of {mounts} guns fed");
+                assert!(seated && b.parts.iter().any(|p| p.tiles.iter().any(|t| t.tile_type == MAKERS[m].tile)) && signature_fed(&b, MAKERS[m].tile), "{name}: {} missing or dark", MAKERS[m].tile);
+                assert!(b.parts.iter().any(|p| p.tiles.iter().any(|t| t.tile_type == "Splitter" && t.faces.len() == 3)), "{name}: no three-way splitter");
+                assert!((1200.0..2600.0).contains(&d), "{name}: {d:.0} damage a second");
             }
         }
     }

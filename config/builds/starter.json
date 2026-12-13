@@ -125,12 +125,34 @@
         },
         {
           "body_slot": 1,
-          "category": 1,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
+          "q": -1,
+          "r": 0,
+          "rarity": 0,
+          "tile_type": "Reflector",
+          "rotation_steps": 2
+        },
+        {
+          "body_slot": 1,
+          "category": 0,
           "is_fixed": false,
           "level": 1,
           "q": 1,
           "r": 0,
-          "rarity": 1,
+          "rarity": 0,
+          "tile_type": "Reflector",
+          "rotation_steps": 4
+        },
+        {
+          "body_slot": 1,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 0,
+          "r": -1,
+          "rarity": 0,
           "tile_type": "Amplifier"
         },
         {
@@ -138,9 +160,55 @@
           "category": 1,
           "is_fixed": false,
           "level": 1,
+          "q": 1,
+          "r": -1,
+          "rarity": 0,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 1,
+          "category": 3,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": 1,
+          "rarity": 2,
+          "tile_type": "Splitter",
+          "active_faces": [
+            0,
+            3,
+            4
+          ]
+        },
+        {
+          "body_slot": 1,
+          "category": 0,
+          "is_fixed": false,
+          "level": 1,
           "q": -1,
-          "r": 0,
-          "rarity": 1,
+          "r": -1,
+          "rarity": 0,
+          "tile_type": "Reflector",
+          "rotation_steps": 5
+        },
+        {
+          "body_slot": 1,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 2,
+          "r": -1,
+          "rarity": 0,
+          "tile_type": "Amplifier"
+        },
+        {
+          "body_slot": 1,
+          "category": 1,
+          "is_fixed": false,
+          "level": 1,
+          "q": 1,
+          "r": -2,
+          "rarity": 0,
           "tile_type": "Amplifier"
         }
       ],

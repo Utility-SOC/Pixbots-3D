@@ -469,6 +469,11 @@ impl PartFlow {
     }
 }
 
+/// What a looping build loses of its damage, at least, per looping tile, and at most.
+pub const LOOP_LOSS: f64 = 0.08;
+pub const LOOP_LOSS_PER_TILE: f64 = 0.01;
+pub const LOOP_LOSS_MOST: f64 = 0.25;
+
 #[derive(Clone, Debug, Default)]
 pub struct BuildFlow {
     pub parts: Vec<PartFlow>,
@@ -488,8 +493,21 @@ impl BuildFlow {
         let landed: f64 = self.outputs.iter().filter(|o| !matches!(o.kind, OutputKind::Link(_))).fold(0.0, |a, o| a + o.magnitude);
         (self.generated - landed).max(0.0)
     }
+    /// The share of every gun's damage that a looping build loses (the user, 2026-12-13: a loop resonates like a wonky exhaust): none
+    /// without a loop, else `LOOP_LOSS` and `LOOP_LOSS_PER_TILE` more for each tile the energy goes round through, to `LOOP_LOSS_MOST`.
+    pub fn loop_loss(&self) -> f64 {
+        let tiles = self.parts.iter().flat_map(|p| p.cells.iter()).filter(|c| c.looping).count();
+        if tiles == 0 && !self.parts.iter().any(|p| p.saturated) {
+            return 0.0;
+        }
+        (LOOP_LOSS + LOOP_LOSS_PER_TILE * tiles as f64).min(LOOP_LOSS_MOST)
+    }
+
     pub fn warnings(&self) -> Vec<String> {
         let mut w = Vec::new();
+        if self.loop_loss() > 0.0 {
+            w.push(format!("the loop resonates like a cracked exhaust: {:.0}% of the damage is lost", self.loop_loss() * 100.0));
+        }
         for p in &self.parts {
             let name = p.slot.map_or("part".to_string(), |s| format!("{s:?}"));
             if p.saturated {

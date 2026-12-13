@@ -230,6 +230,8 @@ pub struct Ui {
     pub weapons: Option<WeaponsUi>,
     /// Which of the action bar's drop-ups is open (`DRAWERS`).
     pub drawer: Option<u8>,
+    /// The wave reached, while buttons still unlock as they become useful; `None` shows every button.
+    pub locked_below: Option<u32>,
 }
 
 /// The action bar's three drop-ups: the things a player reaches for rarely, grouped by what they act on (research 2026-12-12: one level of
@@ -425,30 +427,31 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     let tab = s.editor.build.part(s.tab).or_else(|| s.editor.build.parts.first());
     let (sell0, sell1, sell2, scrap) = ("SELL <=COMMON".to_string(), "SELL <=UNCOMMON".to_string(), "SELL <=RARE".to_string(), format!("SCRAP {}", haul.scrap));
     // the bar: what every visit needs, in groups (build, see, fight, parts, help); the rest is one press away in a drop-up
-    let acts: [(&str, Hit, bool); 15] = [
-        ("FIX ROUTING", Hit::Button(GarageAction::FixRouting), false),
-        ("ENERGY FLOW", Hit::Button(GarageAction::Flow), s.show_flow),
-        ("AUTO-FILL", Hit::Button(GarageAction::AutoFill), false),
-        ("UNDO", Hit::Button(GarageAction::Undo), false),
-        ("REDO", Hit::Button(GarageAction::Redo), false),
-        ("SAVE", Hit::Button(GarageAction::Save), s.unsaved),
-        (DRAWERS[0], Hit::Drawer(0), ui.drawer == Some(0)),
-        ("WEAPONS", Hit::Button(GarageAction::Weapons), ui.weapons.is_some()),
-        ("FIRE GROUPS", Hit::Button(GarageAction::Groups), ui.groups.is_some()),
-        ("TEST RANGE", Hit::Button(GarageAction::TestRange), false),
-        ("PARTS", Hit::Button(GarageAction::Parts), ui.parts.is_some()),
-        (DRAWERS[2], Hit::Drawer(2), ui.drawer == Some(2)),
-        (&scrap, Hit::Button(GarageAction::ShowScrap), haul.scrap > 0),
-        (DRAWERS[1], Hit::Drawer(1), ui.drawer == Some(1)),
-        ("MANUAL", Hit::Button(GarageAction::Codex), ui.codex),
+    // while the run is young a button shows once there is a use for it (the user, 2026-12-13); Settings has a switch for all of them
+    let from = |wave: u32| ui.locked_below.map_or(true, |w| w >= wave);
+    // (label, what it does, lit, starts a group, shown)
+    let all: [(&str, Hit, bool, bool, bool); 14] = [
+        ("FIX ROUTING", Hit::Button(GarageAction::FixRouting), false, false, true),
+        ("ENERGY FLOW", Hit::Button(GarageAction::Flow), s.show_flow, true, true),
+        ("AUTO-FILL", Hit::Button(GarageAction::AutoFill), false, true, true),
+        ("UNDO", Hit::Button(GarageAction::Undo), false, false, true),
+        ("REDO", Hit::Button(GarageAction::Redo), false, false, true),
+        ("SAVE", Hit::Button(GarageAction::Save), s.unsaved, false, true),
+        (DRAWERS[0], Hit::Drawer(0), ui.drawer == Some(0), false, from(5)),
+        ("WEAPONS", Hit::Button(GarageAction::Weapons), ui.weapons.is_some(), true, from(3)),
+        ("TEST RANGE", Hit::Button(GarageAction::TestRange), false, false, true),
+        ("PARTS", Hit::Button(GarageAction::Parts), ui.parts.is_some(), true, from(5) || !haul.parts.is_empty()),
+        (DRAWERS[2], Hit::Drawer(2), ui.drawer == Some(2), false, from(5)),
+        (&scrap, Hit::Button(GarageAction::ShowScrap), haul.scrap > 0, false, from(5) || haul.scrap > 0),
+        (DRAWERS[1], Hit::Drawer(1), ui.drawer == Some(1), true, from(3)),
+        ("MANUAL", Hit::Button(GarageAction::Codex), ui.codex, false, true),
     ];
-    // a gap in front of each group
-    let starts_group = |i: usize| matches!(i, 1 | 2 | 7 | 10 | 13);
+    let acts: Vec<(&str, Hit, bool, bool)> = all.into_iter().filter(|a| a.4).map(|(l, h, on, gap, _)| (l, h, on, gap)).collect();
     let action_rows = {
         let (mut bx, mut rows) = (14.0f32, 1usize);
-        for (i, (label, _, _)) in acts.iter().enumerate() {
+        for (label, _, _, gap) in acts.iter() {
             let bw = crate::hud::Batch::text_width(label, 11.0) + 24.0;
-            bx += if starts_group(i) && bx > 14.0 { GROUP_GAP } else { 0.0 };
+            bx += if *gap && bx > 14.0 { GROUP_GAP } else { 0.0 };
             if bx + bw > left - 14.0 {
                 bx = 14.0;
                 rows += 1;
@@ -641,9 +644,9 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     // the action bar
     let (mut bx, mut by) = (14.0, h - bar_h);
     let mut openers = [[0.0f32; 4]; 3];
-    for (i, (label, hit, on)) in acts.into_iter().enumerate() {
+    for (label, hit, on, gap) in acts {
         let bw = crate::hud::Batch::text_width(label, 11.0) + 24.0;
-        bx += if starts_group(i) && bx > 14.0 { GROUP_GAP } else { 0.0 };
+        bx += if gap && bx > 14.0 { GROUP_GAP } else { 0.0 };
         if bx + bw > left - 14.0 {
             bx = 14.0;
             by += 38.0;
@@ -953,7 +956,11 @@ mod tests {
                 reachable.push(i.label.clone());
             }
         }
-        assert_eq!(reachable.len(), 28, "{reachable:?}");
+        assert_eq!(reachable.len(), 27, "{reachable:?}");
+        // early in a run only what has a use is on the bar
+        let young = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { locked_below: Some(1), ..Ui::default() });
+        assert!(young.flat.buttons.len() < l.flat.buttons.len());
+        assert!(young.flat.buttons.iter().all(|b| b.label != "WEAPONS" && b.label != DRAWERS[0]), "not yet");
         let fix = &l.flat.buttons[0];
         assert_eq!(l.at([fix.rect[0] + 3.0, fix.rect[1] + 3.0]), Some(Hit::Button(GarageAction::FixRouting)), "FIX ROUTING leads the bar");
         assert_eq!(l.at([1366.0 - COLUMN_W + 40.0, ROWS_TOP + 3.0]), Some(Hit::Row(0)));

@@ -113,6 +113,7 @@ impl World {
         self.carrier_mode = on;
         if !on {
             self.rts_pilot = None;
+            self.rts_squad_orders.clear();
             if was {
                 // a match fought from mid-run hands the campaign back as it found it, won or lost: the wave is done and the bot is whole
                 if self.match_mode {
@@ -351,10 +352,43 @@ impl World {
     pub fn order_vehicle(&mut self, idx: usize, target: [f32; 2]) -> bool {
         if let Some(v) = self.vehicles.get_mut(idx).filter(|v| v.team == 0 && v.alive) {
             v.order_pos = Some(target);
+            (v.attack_move, v.hold) = (false, false);
             true
         } else {
             false
         }
+    }
+
+    /// Go to `target`, fighting whatever comes into range on the way.
+    pub fn attack_move_vehicle(&mut self, idx: usize, target: [f32; 2]) -> bool {
+        let ok = self.order_vehicle(idx, target);
+        if let Some(v) = self.vehicles.get_mut(idx).filter(|_| ok) {
+            v.attack_move = true;
+        }
+        ok
+    }
+
+    /// Stop and hold: tanks and ships stay put and fire from there, aircraft circle where they are.
+    pub fn hold_vehicle(&mut self, idx: usize) {
+        if let Some(v) = self.vehicles.get_mut(idx).filter(|v| v.team == 0 && v.alive) {
+            let air = matches!(v.kind, VehicleKind::Helicopter | VehicleKind::Bomber);
+            v.order_pos = air.then(|| [v.pos[0], v.pos[2]]);
+            (v.attack_move, v.hold) = (false, true);
+        }
+    }
+
+    /// An order for the friendly squad bot at `mechs()[i]`: walk to `target` (`attack`: stop and fight what comes near on the way).
+    /// `None` holds it where it stands.
+    pub fn order_squad(&mut self, i: usize, target: Option<[f32; 2]>, attack: bool) {
+        let Some(m) = self.mechs.get(i).filter(|m| i > 0 && m.team == 0 && !m.dead) else { return };
+        let at = target.unwrap_or([m.pos[0], m.pos[2]]);
+        self.rts_squad_orders.retain(|o| o.0 != i);
+        self.rts_squad_orders.push((i, at, attack));
+    }
+
+    /// Send these squad bots back to taking capture circles on their own.
+    pub fn clear_squad_orders(&mut self, idx: &[usize]) {
+        self.rts_squad_orders.retain(|o| !idx.contains(&o.0));
     }
 
     /// Issue an RTS waypoint/target order `[x, z]` to all friendly aircraft.
@@ -371,6 +405,7 @@ impl World {
         for &i in idx {
             if let Some(v) = self.vehicles.get_mut(i).filter(|v| v.team == 0) {
                 v.order_pos = None;
+                (v.attack_move, v.hold) = (false, false);
             }
         }
     }
@@ -1568,5 +1603,21 @@ mod tests {
         let enemy_bot_now = w.mechs()[enemy_bot_start.0].pos;
         let moved = (enemy_bot_now[0] - enemy_bot_start.1[0]).hypot(enemy_bot_now[2] - enemy_bot_start.1[2]);
         assert!(moved > 5.0, "rival squad bot moves toward land resource circle (moved {moved:.1}m)");
+    }
+
+    #[test]
+    fn an_attack_move_stops_to_fight_and_a_held_tank_stays_put() {
+        let tank = |attack: bool, hold: bool| {
+            let mut v = crate::vehicle::Vehicle::new(VehicleKind::Tank, 0, [0.0, 0.0], 0.0, 1.0, 1.0);
+            v.order_pos = (!hold).then_some([300.0, 0.0]);
+            (v.attack_move, v.hold) = (attack, hold);
+            for _ in 0..600 {
+                v.step(Some([0.0, 0.0, -100.0]), [500.0, 500.0]);
+            }
+            v.pos[0].hypot(v.pos[2])
+        };
+        assert!(tank(false, false) > 20.0, "a move goes past the foe");
+        assert!(tank(true, false) < 1.0, "an attack-move stands and fights it");
+        assert!(tank(false, true) < 1.0, "a held tank stays where it is");
     }
 }

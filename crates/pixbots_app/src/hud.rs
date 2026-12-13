@@ -467,6 +467,8 @@ pub struct CarrierBarView {
     pub drag: Option<[f32; 4]>,
     /// Where the last order was given, while it is still shown (design pixels).
     pub mark: Option<[f32; 2]>,
+    /// The selected squad bots on screen (vehicles wear their ring on the table).
+    pub picked: Vec<[f32; 2]>,
 }
 
 /// The carrier command bar's buttons, centred along the bottom (the lines sit above them).
@@ -2298,6 +2300,14 @@ impl Hud {
                 let mut b = Batch::new(w, h);
                 for (a, c) in [([x, y], [x + bw, y]), ([x + bw, y], [x + bw, y + bh]), ([x + bw, y + bh], [x, y + bh]), ([x, y + bh], [x, y])] {
                     b.line(a[0], a[1], c[0], c[1], 1.5);
+                }
+                self.flush(gl, &b, [0.4, 1.0, 0.5, 0.95]);
+            }
+            for &[x, y] in &bar.picked {
+                let mut b = Batch::new(w, h);
+                for k in 0..16 {
+                    let at = |k: usize| (x + (k as f32 * std::f32::consts::TAU / 16.0).cos() * 16.0, y + (k as f32 * std::f32::consts::TAU / 16.0).sin() * 9.0);
+                    b.line(at(k).0, at(k).1, at(k + 1).0, at(k + 1).1, 1.5);
                 }
                 self.flush(gl, &b, [0.4, 1.0, 0.5, 0.95]);
             }
