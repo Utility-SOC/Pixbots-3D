@@ -1174,6 +1174,14 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                     // (the kit's loose pieces, on the end, stand clear: branches and antennas are not pulled back onto the cubes)
                     let end = m.verts.len() - loose[m.slot as usize - 1].min(m.verts.len() - start);
                     crate::kit::conform_to_cells(&mut m.verts[..end], start, &cells, ymin, KIT_REACH);
+                    // what the wrap still leaves bare is dressed in the maker's style (painted bots in their own colours)
+                    if let Some(kit) = style.kits.slots[m.slot as usize - 1].and_then(crate::kit::by_id) {
+                        let p = style.palette;
+                        let col = if p != crate::chassis::Palette::STEEL { [p.primary, p.secondary, p.accent] } else { crate::kit_cover::colours(kit.palette) };
+                        let mut extra = Vec::new();
+                        crate::kit_cover::dress(kit.id, &cells, &m.verts[start..], ymin, col, &mut extra);
+                        m.verts.append(&mut extra);
+                    }
                 }
             }
             crate::kit::apply_tiers(&mut out, &style.kits, &ctx, (style.palette != crate::chassis::Palette::STEEL).then_some(style.palette.accent));

@@ -410,6 +410,21 @@ impl Vehicle {
 
     fn step_tank(&mut self, target: Option<[f32; 3]>, half: [f32; 2], act: &mut Act) {
         let st = self.stats_now();
+        // an order to move comes before the fight (the gun goes on laying itself on the way)
+        let ordered = self.order_pos.is_some();
+        if let Some([ox, oz]) = self.order_pos {
+            let (dx, dz) = (ox - self.pos[0], oz - self.pos[2]);
+            if dx.hypot(dz) > 20.0 {
+                let goal = heading(dx, dz);
+                self.yaw = turn_toward(self.yaw, goal, st.turn * DT);
+                let v = st.speed * wrap(goal - self.yaw).cos().max(0.15);
+                let f = forward(self.yaw);
+                self.pos[0] = (self.pos[0] + f[0] * v * DT).clamp(-half[0] + st.radius, half[0] - st.radius);
+                self.pos[2] = (self.pos[2] + f[1] * v * DT).clamp(-half[1] + st.radius, half[1] - st.radius);
+            } else {
+                self.order_pos = None;
+            }
+        }
         let Some(t) = target else { return };
         let (dx, dz) = (t[0] - self.pos[0], t[2] - self.pos[2]);
         let d = dx.hypot(dz);
@@ -423,11 +438,13 @@ impl Vehicle {
         } else {
             want + FRAC_PI_2 * side
         };
-        self.yaw = turn_toward(self.yaw, goal, st.turn * DT);
-        let v = st.speed * wrap(goal - self.yaw).cos().max(0.15);
-        let f = forward(self.yaw);
-        self.pos[0] = (self.pos[0] + f[0] * v * DT).clamp(-half[0] + st.radius, half[0] - st.radius);
-        self.pos[2] = (self.pos[2] + f[1] * v * DT).clamp(-half[1] + st.radius, half[1] - st.radius);
+        if !ordered {
+            self.yaw = turn_toward(self.yaw, goal, st.turn * DT);
+            let v = st.speed * wrap(goal - self.yaw).cos().max(0.15);
+            let f = forward(self.yaw);
+            self.pos[0] = (self.pos[0] + f[0] * v * DT).clamp(-half[0] + st.radius, half[0] - st.radius);
+            self.pos[2] = (self.pos[2] + f[1] * v * DT).clamp(-half[1] + st.radius, half[1] - st.radius);
+        }
         // the turret lays the gun on its own, and fires only when it is on target
         self.aim = turn_toward(self.aim, want, st.turret * DT);
         if self.cool <= 0.0 && d <= st.range && wrap(want - self.aim).abs() < 0.06 {
@@ -445,6 +462,7 @@ impl Vehicle {
         let st = self.stats_now();
         let hull = self.kind.hull();
         self.pos[1] = st.altitude + (self.phase * 0.8).sin() * 0.3; // a slow swell
+        let ordered = self.order_pos.is_some();
         if let Some([ox, oz]) = self.order_pos {
             let (dx, dz) = (ox - self.pos[0], oz - self.pos[2]);
             let d = dx.hypot(dz);
@@ -501,6 +519,7 @@ impl Vehicle {
         };
         let heading_ok = [0.0f32, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8, -1.8, PI].iter().map(|k| goal + k).find(|y| clear(*y));
         match heading_ok {
+            _ if ordered => {} // it has already made its way this step
             Some(y) => {
                 self.yaw = turn_toward(self.yaw, y, st.turn * DT);
                 if clear(self.yaw) {

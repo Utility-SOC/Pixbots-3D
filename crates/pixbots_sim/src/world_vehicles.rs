@@ -30,6 +30,15 @@ const NUCLEAR_STYLE: u8 = 10;
 /// The explosion synergy's index (vehicle shells, rockets and bombs).
 const EXPLOSION_STYLE: u8 = 6;
 
+/// The supply a carrier pays to put one of `kind` on the table.
+pub fn carrier_cost(kind: VehicleKind) -> f32 {
+    match kind {
+        VehicleKind::Helicopter | VehicleKind::Tank => RTS_COST_HELI,
+        VehicleKind::Bomber => RTS_COST_BOMBER,
+        _ => RTS_COST_FRIGATE,
+    }
+}
+
 /// The vehicles of a wave: (tanks, gunships, fighter-bombers). None before wave 6; tanks on even waves from 6, gunships on odd waves from 9,
 /// fighter-bombers on every third wave from 13 (weakest first), a few more of each as the waves go on.
 pub fn wave_vehicles(wave: u32) -> [u32; 3] {
@@ -100,11 +109,32 @@ impl World {
 
     /// Carrier RTS mode: the player commands a Carrier in top-down strategic view, launching and directing Helicopters, Fighter-Bombers, and Capture Frigates/Squads.
     pub fn set_carrier_mode(&mut self, on: bool) {
+        let was = self.carrier_mode;
         self.carrier_mode = on;
         if !on {
             self.rts_pilot = None;
+            if was {
+                // a match fought from mid-run hands the campaign back as it found it, won or lost: the wave is done and the bot is whole
+                if self.match_mode {
+                    self.director.phase = crate::game::Phase::Cleared;
+                    self.mechs[0].dead = false;
+                    self.mechs[0].integrity = 1.0;
+                    self.reboot = 0;
+                    if let Some(b) = self.bodies[0].as_mut() {
+                        b.repair();
+                    }
+                }
+                // the carrier battle's fleet and squads leave the table with it
+                self.vehicles.clear();
+                for m in self.mechs.iter_mut().skip(1) {
+                    m.dead = true;
+                    m.integrity = 0.0;
+                }
+            }
             return;
         }
+        // the carriers are placed by the size of the table, so lay the big one first (switched on in mid-run it was still the small one)
+        self.apply_table();
         if on {
             self.set_vehicles_enabled(true);
             self.rts_resources = [120.0, 120.0];
@@ -245,16 +275,14 @@ impl World {
 
     /// Launch a Helicopter, Fighter-Bomber, Tank, or naval ship from the player's Carrier (spending resources).
     pub fn launch_carrier_aircraft(&mut self, kind: VehicleKind) -> Result<usize, &'static str> {
-        let cost = match kind {
-            VehicleKind::Helicopter | VehicleKind::Tank => RTS_COST_HELI,
-            VehicleKind::Bomber => RTS_COST_BOMBER,
-            VehicleKind::Frigate | VehicleKind::Destroyer | VehicleKind::Cruiser | VehicleKind::Battleship => RTS_COST_FRIGATE,
-            VehicleKind::Carrier => return Err("cannot launch another carrier"),
-        };
+        if kind == VehicleKind::Carrier {
+            return Err("cannot launch another carrier");
+        }
+        let cost = carrier_cost(kind);
         let Some(ci) = self.vehicles.iter().position(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier) else {
             return Err("no active friendly carrier");
         };
-        if kind != VehicleKind::Frigate {
+        if matches!(kind, VehicleKind::Helicopter | VehicleKind::Bomber) {
             let active_air = self.vehicles.iter().filter(|v| v.team == 0 && v.alive && matches!(v.kind, VehicleKind::Helicopter | VehicleKind::Bomber)).count();
             if active_air >= 6 {
                 return Err("air wing full (6/6)");
@@ -336,6 +364,31 @@ impl World {
                 v.order_pos = Some(target);
             }
         }
+    }
+
+    /// Drop the orders of these vehicles: they go back to choosing for themselves.
+    pub fn clear_orders(&mut self, idx: &[usize]) {
+        for &i in idx {
+            if let Some(v) = self.vehicles.get_mut(i).filter(|v| v.team == 0) {
+                v.order_pos = None;
+            }
+        }
+    }
+
+    /// What launching from carrier slot `slot` costs (0..=2 land and air, 3 naval), and why it cannot be done now (None: it can).
+    pub fn carrier_slot_offer(&self, slot: usize) -> (f32, Option<&'static str>) {
+        let Some((kind, _)) = self.rts_vehicle_loadouts.get(slot).copied() else { return (0.0, Some("no slot")) };
+        let cost = carrier_cost(kind);
+        let carrier = self.vehicles.iter().find(|v| v.team == 0 && v.alive && v.kind == VehicleKind::Carrier);
+        let air = self.vehicles.iter().filter(|v| v.team == 0 && v.alive && matches!(v.kind, VehicleKind::Helicopter | VehicleKind::Bomber)).count();
+        let why = match carrier {
+            None => Some("no carrier"),
+            Some(_) if matches!(kind, VehicleKind::Helicopter | VehicleKind::Bomber) && air >= 6 => Some("wing full"),
+            Some(_) if self.rts_resources[0] < cost => Some("short"),
+            Some(c) if c.cool > 0.0 => Some("reloading"),
+            _ => None,
+        };
+        (cost, why)
     }
 
     /// Enemies drop power-ups and the power-up keys work. Off by default.
@@ -603,6 +656,10 @@ impl World {
                 };
                 if v.kind.naval() { v.step_sea(target, half, &sea) } else { v.step(target, half) }
             };
+            // the player launches their own carrier's aircraft: its own launch timer must not keep taking the deck
+            if act.launch && self.carrier_mode && v.team == 0 {
+                v.cool = 0.0;
+            }
             let auto_launch = act.launch && !(self.carrier_mode && v.team == 0);
             if auto_launch && escorts < carriers * crate::vehicle::CARRIER_MAX_AIRCRAFT as usize {
                 // off the deck: gunships, and a fighter-bomber every third launch
@@ -681,6 +738,10 @@ impl World {
     }
 
     fn step_carrier_rts(&mut self) {
+        // the battle is decided: the economy and the rival stop
+        if self.match_result.is_some() {
+            return;
+        }
         for r in &mut self.rts_resources {
             *r = (*r + 2.0 * DT).min(RTS_RESOURCE_CAP);
         }
@@ -1022,6 +1083,36 @@ impl World {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_players_deck_is_free_again_after_a_launch() {
+        let mut w = World::new(5, 1);
+        w.set_carrier_mode(true);
+        w.set_carrier_duel(true);
+        for _ in 0..600 {
+            w.tick(&[]);
+        }
+        assert_eq!(w.carrier_slot_offer(0).1, None, "nothing was launched: the deck is free");
+        w.launch_carrier_slot(0).expect("a helicopter");
+        for _ in 0..240 {
+            w.tick(&[]);
+        }
+        assert_ne!(w.carrier_slot_offer(0).1, Some("reloading"));
+    }
+
+    #[test]
+    fn an_ordered_tank_drives_to_its_mark_even_with_a_foe_the_other_way() {
+        let mut v = crate::vehicle::Vehicle::new(crate::vehicle::VehicleKind::Tank, 0, [0.0, 0.0], 0.0, 1.0, 1.0);
+        v.order_pos = Some([150.0, 0.0]);
+        for _ in 0..1800 {
+            v.step(Some([-200.0, 0.0, 0.0]), [400.0, 400.0]);
+            if v.order_pos.is_none() {
+                break;
+            }
+        }
+        assert!(v.order_pos.is_none(), "it arrived: {:?}", v.pos);
+        assert!((v.pos[0] - 150.0).abs() <= 25.0, "{:?}", v.pos);
+    }
+
     use super::*;
 
     fn world() -> World {
@@ -1340,6 +1431,50 @@ mod tests {
         }
         assert!(w.vehicles()[1].pos[0] > h_start[0] + 10.0, "helicopter flew toward RTS order");
         assert!(w.vehicles()[0].pos[0] < 0.0, "carrier sailed toward RTS order");
+    }
+
+    #[test]
+    fn losing_the_exhibition_costs_the_run_nothing() {
+        let mut w = World::new(4, 1);
+        w.set_lives_enabled(true);
+        w.set_carrier_duel(true);
+        w.start_match();
+        let lives = w.lives_left;
+        for v in w.vehicles.iter_mut().filter(|v| v.team == 0 && v.kind == VehicleKind::Carrier) {
+            v.alive = false;
+        }
+        for _ in 0..(10 * crate::TICK_HZ) {
+            w.tick(&[]);
+        }
+        assert_eq!(w.match_state().1, Some(false), "lost");
+        w.set_carrier_duel(false);
+        w.set_carrier_mode(false);
+        w.set_wave_hold(false);
+        w.tick(&[]);
+        assert_eq!((w.director.phase, w.lives_left, w.mechs[0].dead), (crate::game::Phase::Cleared, lives, false));
+    }
+
+    #[test]
+    fn a_carrier_duel_started_in_mid_run_has_a_table_both_carriers_stand_on() {
+        let mut w = World::new(4, 1);
+        w.set_table_override(Some(crate::recipes::Family::Coast));
+        w.set_carrier_duel(true);
+        assert_eq!(w.layout, crate::map::MapLayout::grid(2, 3), "the big table, though the mode came on after the table was picked");
+        let half = w.layout.half_extents();
+        let carriers: Vec<_> = w.vehicles.iter().filter(|v| v.kind == VehicleKind::Carrier).collect();
+        assert_eq!(carriers.len(), 2);
+        assert!(carriers.iter().all(|c| c.pos[0].abs() <= half[0] && c.pos[2].abs() <= half[1]), "{half:?}");
+        w.start_match();
+        assert_eq!(w.launch_carrier_slot(0).err(), None, "a gunship can be launched");
+        // half a minute with no orders: the battle is still being fought, not over or frozen
+        for _ in 0..(30 * crate::TICK_HZ) {
+            w.tick(&[]);
+        }
+        assert_eq!(w.match_state(), (true, None));
+        assert!(w.vehicles.iter().filter(|v| v.alive && v.kind == VehicleKind::Carrier).count() == 2);
+        w.set_carrier_duel(false);
+        w.set_carrier_mode(false);
+        assert!(w.vehicles.is_empty(), "the fleet leaves with the mode");
     }
 
     #[test]

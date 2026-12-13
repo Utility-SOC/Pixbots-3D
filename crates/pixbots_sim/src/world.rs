@@ -25,7 +25,7 @@ use crate::hash::StateHasher;
 mod world_vehicles;
 #[path = "world_habits.rs"]
 mod world_habits;
-pub use world_vehicles::wave_vehicles;
+pub use world_vehicles::{carrier_cost, wave_vehicles, RTS_COST_SQUAD};
 
 /// The owner a vehicle's shot carries instead of a bot's index: an enemy vehicle's, and a friendly one's (`World::team_of`).
 pub const ENEMY_VEHICLE: u8 = 255;
@@ -1236,6 +1236,14 @@ impl World {
         self.bosses.clear();
         self.vehicles.clear();
         self.powers_new_wave();
+        // a carrier battle is deployed by the start itself: the clear-out above had just sunk both fleets before they could be commanded
+        if self.carrier_mode {
+            self.set_carrier_mode(true);
+            if self.carrier_duel {
+                self.set_carrier_duel(true);
+                return;
+            }
+        }
         let templates = self.director.templates.clone();
         if templates.is_empty() {
             self.plan = None;
@@ -2862,7 +2870,7 @@ impl World {
     }
 
     /// Lay the table the override or the plan asks for, if it is not the one down already, and move anyone standing where a new piece is.
-    fn apply_table(&mut self) {
+    pub(crate) fn apply_table(&mut self) {
         let want = match (self.table_override, &self.table_plan) {
             (Some(f), _) => f,
             (None, Some(p)) => p.family_at(self.director.wave),
