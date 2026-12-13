@@ -1,0 +1,348 @@
+//! Dressing what a body kit misses (the user, 2026-12-12: cubes were sticking out of the kits; "imagine a kid dressing up their bot so it looks
+//! cool"). A kit is fitted to each part's bounding box and shrink-wrapped, so an odd hex layout leaves bare cubes. Every surface cube the kit does
+//! not reach gets a shell in the maker's style, and each cluster of them a flourish that fits the theme: Heartwood grows branches, Prime bolts on
+//! railings and a digger bucket, Shadow stacks art deco finials, and so on. Choosing these by hand is for the paint shop's sculpting tool later.
+
+use std::collections::{BTreeSet, HashSet};
+
+use crate::kit::{cyl, ell, glow, Rb};
+use crate::mesh::{Vertex, HEX_FLAT};
+
+type V3 = [f32; 3];
+type Cell = [i32; 3];
+
+const FACES: [Cell; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+/// A face is covered by kit surface standing this far out from its cube's centre along the face's direction (at least, at most) and this close
+/// to the line through the face's middle.
+const COVER_OUT: (f32, f32) = (HEX_FLAT * 0.47, HEX_FLAT * 1.7);
+const COVER_SIDE: f32 = HEX_FLAT * 0.47;
+/// Cubes in one cluster for Prime's digger arm, and at most one flourish for every this many cubes of a cluster.
+const BIG: usize = 3;
+const PER_FLOURISH: usize = 6;
+
+fn add(a: V3, b: V3) -> V3 {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+fn mul(a: V3, k: f32) -> V3 {
+    [a[0] * k, a[1] * k, a[2] * k]
+}
+fn sub(a: V3, b: V3) -> V3 {
+    add(a, mul(b, -1.0))
+}
+fn length(a: V3) -> f32 {
+    (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
+}
+
+pub fn centre(c: &Cell, ymin: i32) -> V3 {
+    [c[0] as f32 * HEX_FLAT, (c[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5, c[2] as f32 * HEX_FLAT]
+}
+
+/// What a kit leaves showing: the cubes with any outside face it does not cover, and among them those it leaves mostly showing (the ones that
+/// stick out). Undersides are not looked at.
+pub fn bare_cells(cells: &HashSet<Cell>, kit: &[Vertex], ymin: i32) -> (Vec<Cell>, Vec<Cell>) {
+    let mut covered: HashSet<(Cell, usize)> = HashSet::new();
+    for tri in kit.chunks_exact(3) {
+        let (a, b, c) = (tri[0].pos, tri[1].pos, tri[2].pos);
+        let longest = length(sub(b, a)).max(length(sub(c, a))).max(length(sub(c, b)));
+        let n = ((longest / (HEX_FLAT * 0.4)).ceil() as usize).clamp(1, 24);
+        for i in 0..=n {
+            for j in 0..=(n - i) {
+                let (u, v) = (i as f32 / n as f32, j as f32 / n as f32);
+                let p = add(a, add(mul(sub(b, a), u), mul(sub(c, a), v)));
+                let near = [(p[0] / HEX_FLAT).round() as i32, ((p[1] - HEX_FLAT * 0.5) / HEX_FLAT).round() as i32 + ymin, (p[2] / HEX_FLAT).round() as i32];
+                for (f, d) in FACES.iter().enumerate() {
+                    for k in 0..=2 {
+                        let q = [near[0] - d[0] * k, near[1] - d[1] * k, near[2] - d[2] * k];
+                        if !cells.contains(&q) {
+                            continue;
+                        }
+                        let rel = sub(p, centre(&q, ymin));
+                        let along = rel[0] * d[0] as f32 + rel[1] * d[1] as f32 + rel[2] * d[2] as f32;
+                        let side = (0..3).filter(|&x| d[x] == 0).map(|x| rel[x].abs()).fold(0.0, f32::max);
+                        if along >= COVER_OUT.0 && along <= COVER_OUT.1 && side <= COVER_SIDE {
+                            covered.insert((q, f));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let (mut some, mut all) = (Vec::new(), Vec::new());
+    for c in cells {
+        let open: Vec<usize> = (0..6).filter(|&f| FACES[f][1] >= 0 && !cells.contains(&[c[0] + FACES[f][0], c[1] + FACES[f][1], c[2] + FACES[f][2]])).collect();
+        let missed = open.iter().filter(|&&f| !covered.contains(&(*c, f))).count();
+        if missed > 0 {
+            some.push(*c);
+            // mostly showing: it sticks out
+            if missed * 3 >= open.len() * 2 {
+                all.push(*c);
+            }
+        }
+    }
+    some.sort_unstable();
+    all.sort_unstable();
+    (some, all)
+}
+
+/// Cubes touching each other (faces, edges or corners), as clusters.
+fn clusters(bare: &[Cell]) -> Vec<Vec<Cell>> {
+    let mut left: BTreeSet<Cell> = bare.iter().copied().collect();
+    let mut out = Vec::new();
+    while let Some(first) = left.iter().next().copied() {
+        left.remove(&first);
+        let mut group = vec![first];
+        let mut i = 0;
+        while i < group.len() {
+            let c = group[i];
+            i += 1;
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        let q = [c[0] + dx, c[1] + dy, c[2] + dz];
+                        if left.remove(&q) {
+                            group.push(q);
+                        }
+                    }
+                }
+            }
+        }
+        out.push(group);
+    }
+    out
+}
+
+/// The maker's three colours (trim, main, dark), in `KitDef::palette` order with gaps filled.
+pub fn colours(palette: [Option<V3>; 3]) -> [V3; 3] {
+    let dark = [0.07, 0.08, 0.11];
+    [palette[0].unwrap_or(dark), palette[1].or(palette[0]).unwrap_or(dark), palette[2].unwrap_or(dark)]
+}
+
+/// Cover the bare cubes of one part in `kit`'s style. `dressed` is the kit geometry already on the part; new pieces go on the end of `out`.
+pub fn dress(kit: &str, cells: &HashSet<Cell>, dressed: &[Vertex], ymin: i32, col: [V3; 3], out: &mut Vec<Vertex>) {
+    let (bare, sticking) = bare_cells(cells, dressed, ymin);
+    if bare.is_empty() {
+        return;
+    }
+    for c in &bare {
+        shell(kit, centre(c, ymin), c, col, out);
+    }
+    // the middle of the part, to point flourishes outward
+    let mut mid = cells.iter().fold([0.0; 3], |a, c| add(a, centre(c, ymin)));
+    mid = mul(mid, 1.0 / cells.len() as f32);
+    // flourishes are for what really sticks out: a cube the kit half covers only gets its plate
+    for group in clusters(&sticking) {
+        let mut tips: Vec<Cell> = group.clone();
+        tips.sort_by(|a, b| length(sub(centre(b, ymin), mid)).total_cmp(&length(sub(centre(a, ymin), mid))).then(a.cmp(b)));
+        let wanted = group.len().div_ceil(PER_FLOURISH);
+        let mut used: Vec<Cell> = Vec::new();
+        for t in tips {
+            if used.len() >= wanted {
+                break;
+            }
+            // flourishes stand on a free face, apart from each other
+            if used.iter().any(|u| (0..3).map(|k| (u[k] - t[k]).abs()).max().unwrap_or(0) < 3) {
+                continue;
+            }
+            let p = centre(&t, ymin);
+            let away = sub(p, mid);
+            let free = FACES.iter().filter(|d| !cells.contains(&[t[0] + d[0], t[1] + d[1], t[2] + d[2]]));
+            // outward, and sideways or back before upward: nothing stands in the player's line of sight over the bot
+            let score = |d: &Cell| d[0] as f32 * away[0] + d[2] as f32 * away[2] + if d[1] > 0 { -4.0 } else { d[1] as f32 * away[1] * 0.3 } + if d[2] < 0 { -2.0 } else { 0.0 };
+            let Some(dir) = free.max_by(|a, b| score(a).total_cmp(&score(b))) else { continue };
+            let dir = [dir[0] as f32, dir[1] as f32, dir[2] as f32];
+            flourish(kit, add(p, mul(dir, HEX_FLAT * 0.55)), dir, group.len() >= BIG && used.is_empty(), col, out);
+            used.push(t);
+        }
+    }
+}
+
+/// The plate over one bare cube.
+fn shell(kit: &str, p: V3, cell: &Cell, col: [V3; 3], o: &mut Vec<Vertex>) {
+    let [trim, main, dark] = col;
+    let odd = (cell[0] + cell[1] + cell[2]).rem_euclid(2) == 1;
+    let h = HEX_FLAT * 0.56;
+    match kit {
+        "aegis" => {
+            Rb::new(p, [h; 3]).r(0.45).n(2).col(o, main);
+            Rb::new(p, [h + 0.08, 0.16, h + 0.08]).r(0.1).n(1).col(o, trim);
+        }
+        "farsight" => Rb::new(p, [h; 3]).r(0.7).n(3).paint(o, &|f, i, j| match (f + i * 2 + j + cell[0].unsigned_abs() as usize) % 3 {
+            0 => trim,
+            1 => main,
+            _ => dark,
+        }),
+        "velocity" => {
+            Rb::new(p, [h; 3]).r(0.8).n(3).col(o, trim);
+            if odd {
+                Rb::new(p, [h + 0.06, 0.18, h + 0.06]).r(0.1).n(1).col(o, main);
+            }
+        }
+        "keeneye" => Rb::new(p, [h; 3]).r(1.0).n(3).col(o, if odd { trim } else { [trim[0] * 0.93, trim[1] * 0.93, trim[2] * 0.93] }),
+        "prime" => {
+            Rb::new(p, [h; 3]).r(0.25).n(3).paint(o, &|_, i, j| if odd && (i + j) % 3 == 0 { dark } else { trim });
+        }
+        "shadow" => {
+            Rb::new(p, [h; 3]).r(0.2).n(2).col(o, dark);
+            for y in [-0.55, 0.55] {
+                Rb::new(add(p, [0.0, y, 0.0]), [h + 0.05, 0.07, h + 0.05]).r(0.03).n(1).col(o, trim);
+            }
+        }
+        "gridwork" => {
+            Rb::new(p, [h; 3]).r(0.3).n(2).col(o, trim);
+            let lit = glow([1.0, 0.62, 0.12]);
+            Rb::new(p, [h + 0.04, 0.05, h + 0.04]).r(0.02).n(1).col(o, lit);
+            Rb::new(p, [0.05, h + 0.04, h + 0.04]).r(0.02).n(1).col(o, lit);
+        }
+        _ => {
+            // heartwood: ridged bark
+            Rb::new(p, [h; 3]).r(0.6).n(4).paint(o, &|_, i, _| if i % 3 == 0 { dark } else { main });
+        }
+    }
+}
+
+/// The piece that makes a protrusion look meant: `p` is on the cube's free face, `d` points away from the bot, `big` for the head of a large cluster.
+fn flourish(kit: &str, p: V3, d: V3, big: bool, col: [V3; 3], o: &mut Vec<Vertex>) {
+    let [trim, main, dark] = col;
+    let up = [0.0f32, 1.0, 0.0];
+    // two directions across the face
+    let a = if d[1].abs() > 0.5 { [1.0, 0.0, 0.0] } else { up };
+    let b = [d[1] * a[2] - d[2] * a[1], d[2] * a[0] - d[0] * a[2], d[0] * a[1] - d[1] * a[0]];
+    let at = |out: f32, along: f32, across: f32| add(p, add(mul(d, out), add(mul(a, along), mul(b, across))));
+    match kit {
+        "aegis" => {
+            // a round boss with a spike through it
+            Rb::new(at(0.2, 0.0, 0.0), [0.2 + 0.7 * (1.0 - d[0].abs()), 0.2 + 0.7 * (1.0 - d[1].abs()), 0.2 + 0.7 * (1.0 - d[2].abs())]).r(0.3).col(o, trim);
+            cyl(o, at(0.3, 0.0, 0.0), at(1.1, 0.0, 0.0), 0.22, 6, main);
+            ell(o, at(1.2, 0.0, 0.0), [0.18; 3], [0.0; 3], false, trim);
+        }
+        "farsight" => {
+            // a clip-on scope and a whip antenna
+            cyl(o, at(0.25, 0.0, -0.7), at(0.25, 0.0, 0.7), 0.32, 8, dark);
+            ell(o, at(0.25, 0.0, 0.75), [0.26; 3], [0.0; 3], false, glow([0.4, 0.9, 0.7]));
+            cyl(o, at(0.1, 0.4, 0.0), at(1.4, 1.2, 0.2), 0.06, 5, dark);
+        }
+        "velocity" => {
+            // a swept fin and a little thruster
+            for k in 0..3 {
+                let f = k as f32;
+                cyl(o, at(0.1, -0.5 + f * 0.25, 0.0), at(1.7 - f * 0.35, 0.3 + f * 0.45, 0.0), 0.14, 5, if k == 0 { main } else { trim });
+            }
+            cyl(o, at(0.0, -0.8, 0.0), at(0.55, -0.8, 0.0), 0.34, 8, dark);
+            ell(o, at(0.6, -0.8, 0.0), [0.22; 3], [0.0; 3], false, glow([1.0, 0.55, 0.15]));
+        }
+        "keeneye" => {
+            // a sensor dome on a stalk
+            cyl(o, at(0.0, 0.0, 0.0), at(0.8, 0.3, 0.0), 0.14, 6, main);
+            ell(o, at(1.0, 0.45, 0.0), [0.75, 0.22, 0.75], [0.0; 3], false, trim);
+            ell(o, at(1.0, 0.65, 0.0), [0.25; 3], [0.0; 3], false, dark);
+        }
+        "prime" => {
+            if big {
+                // a digger arm: boom, stick, two hydraulic rams and a toothed bucket
+                let (root, elbow, wrist) = (at(0.0, 0.3, 0.0), at(1.7, 1.3, 0.0), at(2.8, -0.2, 0.0));
+                cyl(o, root, elbow, 0.28, 6, trim);
+                cyl(o, elbow, wrist, 0.22, 6, trim);
+                for j in [elbow, wrist] {
+                    ell(o, j, [0.34; 3], [0.0; 3], false, dark);
+                }
+                cyl(o, at(0.1, -0.6, 0.0), at(1.3, 0.7, 0.0), 0.12, 5, [0.75, 0.78, 0.82]);
+                cyl(o, at(1.2, 1.6, 0.0), at(2.6, 0.4, 0.0), 0.1, 5, [0.75, 0.78, 0.82]);
+                Rb::new(at(2.9, -0.75, 0.0), [0.6, 0.45, 0.7]).r(0.2).taper(1.25, 1.1).col(o, trim);
+                for k in -1..=1 {
+                    cyl(o, at(3.3, -1.1, k as f32 * 0.45), at(3.7, -1.4, k as f32 * 0.45), 0.1, 4, dark);
+                }
+            } else {
+                // a safety railing
+                for side in [-0.85f32, 0.85] {
+                    cyl(o, at(0.0, 0.0, side), at(1.25, 0.0, side), 0.17, 6, dark);
+                }
+                for h in [0.55f32, 0.95] {
+                    cyl(o, at(h * 1.3, 0.0, -1.1), at(h * 1.3, 0.0, 1.1), 0.17, 6, trim);
+                }
+                ell(o, at(1.5, 0.0, 0.0), [0.34; 3], [0.0; 3], false, glow([1.0, 0.6, 0.1]));
+            }
+        }
+        "shadow" => {
+            // an art deco finial: stepped tiers and a fan of gold rays
+            for (k, w) in [(0.0f32, 0.8f32), (0.3, 0.55), (0.6, 0.32)] {
+                let half = [if d[0].abs() > 0.5 { 0.16 } else { w }, if d[1].abs() > 0.5 { 0.16 } else { w }, if d[2].abs() > 0.5 { 0.16 } else { w }];
+                Rb::new(at(k + 0.1, 0.0, 0.0), half).r(0.05).n(1).col(o, if k == 0.3 { main } else { dark });
+            }
+            for k in -2..=2 {
+                let f = k as f32 * 0.5;
+                cyl(o, at(0.75, 0.0, 0.0), at(0.75 + 1.2 * f.cos(), 1.2 * f.sin(), 0.0), 0.07, 4, trim);
+            }
+        }
+        "gridwork" => {
+            // a projected shard: a glowing frame floating off the cube
+            let lit = glow([1.0, 0.62, 0.12]);
+            let corners = [at(1.0, 0.6, 0.0), at(1.0, 0.0, 0.6), at(1.0, -0.6, 0.0), at(1.0, 0.0, -0.6)];
+            for k in 0..4 {
+                cyl(o, corners[k], corners[(k + 1) % 4], 0.07, 4, lit);
+                cyl(o, corners[k], at(1.7, 0.0, 0.0), 0.05, 4, lit);
+            }
+            ell(o, at(1.0, 0.0, 0.0), [0.24; 3], [0.0; 3], false, trim);
+        }
+        _ => {
+            // heartwood: a forked branch in leaf
+            let leaf = trim;
+            let fork = at(0.9, 0.5, 0.0);
+            cyl(o, at(-0.2, 0.0, 0.0), fork, 0.3, 6, dark);
+            for (tip, r) in [(at(2.0, 1.4, 0.5), 0.16f32), (at(2.1, 0.2, -0.7), 0.14)] {
+                cyl(o, fork, tip, r, 5, dark);
+                for k in 0..3 {
+                    let t = k as f32 * 2.09;
+                    ell(o, add(tip, [t.cos() * 0.45, 0.2 * k as f32, t.sin() * 0.45]), [0.55, 0.3, 0.75], [t, 0.5, 0.0], false, leaf);
+                }
+            }
+            if big {
+                cyl(o, fork, at(1.1, -1.8, 0.2), 0.08, 4, dark);
+                ell(o, at(1.1, -1.9, 0.2), [0.25, 0.45, 0.15], [0.0; 3], false, leaf);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_surface_cube_a_kit_misses_is_covered_in_each_makers_style() {
+        // a block with a long arm of cubes sticking out, and no kit geometry on it at all
+        let mut cells: HashSet<Cell> = HashSet::new();
+        for x in 0..3 {
+            for y in 0..3 {
+                for z in 0..3 {
+                    cells.insert([x, y, z]);
+                }
+            }
+        }
+        for x in 3..9 {
+            cells.insert([x, 1, 1]);
+        }
+        let (bare, sticking) = bare_cells(&cells, &[], 0);
+        // the middle cube and the one the arm grows from are buried; the middle of the underside shows only its underside
+        assert_eq!(bare.len(), cells.len() - 3);
+        assert_eq!(sticking, bare, "with no kit at all, every showing cube sticks out");
+        let mut shapes = Vec::new();
+        for k in crate::kit::kits() {
+            let mut out = Vec::new();
+            dress(k.id, &cells, &[], 0, colours(k.palette), &mut out);
+            assert!(!out.is_empty() && out.len() % 3 == 0, "{}", k.id);
+            assert!(bare_cells(&cells, &out, 0).0.is_empty(), "{}: a cube is still bare", k.id);
+            assert!(out.iter().all(|v| v.pos.iter().all(|x| x.is_finite())), "{}", k.id);
+            shapes.push(out.len());
+        }
+        shapes.dedup();
+        assert!(shapes.len() > 3, "the makers do not all build the same thing");
+    }
+
+    #[test]
+    fn a_cube_the_kit_already_covers_is_left_alone() {
+        let cells: HashSet<Cell> = [[0, 0, 0]].into_iter().collect();
+        let mut kit = Vec::new();
+        Rb::new(centre(&[0, 0, 0], 0), [1.3; 3]).col(&mut kit, [1.0; 3]);
+        assert!(bare_cells(&cells, &kit, 0).0.is_empty());
+    }
+}

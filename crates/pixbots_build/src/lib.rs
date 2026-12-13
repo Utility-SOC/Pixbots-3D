@@ -18,6 +18,7 @@ pub mod enemygen;
 pub mod flow;
 pub mod form;
 pub mod kit;
+pub mod kit_cover;
 pub mod kitted;
 pub mod kit_tier;
 pub mod library;

@@ -356,12 +356,19 @@ pub struct Minimap {
     pub player: [f32; 3],
     /// Live enemies (x, z).
     pub enemies: Vec<[f32; 2]>,
+    /// Your own vehicles and bots (x, z).
+    pub friends: Vec<[f32; 2]>,
     /// Capture rings: centre x, z, radius, colour, progress.
     pub zones: Vec<([f32; 2], f32, [f32; 3], f32)>,
     /// The extraction marker, once it is up.
     pub marker: Option<[f32; 2]>,
     /// Ground vents: position, lava (else geyser), and whether it is warning or erupting.
     pub vents: Vec<([f32; 2], bool, bool)>,
+}
+
+/// Where the minimap is drawn: x, y, width, height (design pixels).
+pub fn minimap_rect(w: f32) -> [f32; 4] {
+    [w - 24.0 - 150.0, 48.0, 150.0, 150.0]
 }
 
 /// Colour of a paper-doll box for what is left of its region.
@@ -450,6 +457,26 @@ pub struct CarrierSetupSlot {
 }
 
 /// The 5-slot Carrier Setup Garage overlay.
+#[derive(Clone, Debug)]
+pub struct CarrierBarView {
+    /// What is going on: supply, the two carriers, how to give orders.
+    pub lines: Vec<String>,
+    /// The commands, each with whether it can be paid for now.
+    pub buttons: Vec<(String, bool)>,
+    /// The selection box being dragged (x, y, w, h in design pixels).
+    pub drag: Option<[f32; 4]>,
+    /// Where the last order was given, while it is still shown (design pixels).
+    pub mark: Option<[f32; 2]>,
+}
+
+/// The carrier command bar's buttons, centred along the bottom (the lines sit above them).
+pub fn carrier_bar_rects(w: f32, h: f32, n: usize) -> Vec<[f32; 4]> {
+    let gap = 6.0;
+    let bw = ((w - 40.0 - gap * (n.max(1) - 1) as f32) / n.max(1) as f32).min(170.0);
+    let x0 = (w - bw * n as f32 - gap * (n.max(1) - 1) as f32) * 0.5;
+    (0..n).map(|i| [x0 + i as f32 * (bw + gap), h - 52.0, bw, 36.0]).collect()
+}
+
 #[derive(Clone, Debug)]
 pub struct CarrierSetupView {
     pub slots: Vec<CarrierSetupSlot>,
@@ -592,6 +619,7 @@ pub struct HudFrame {
     pub banner: Option<(String, String)>,
     /// 5-slot Carrier Setup Garage overlay.
     pub carrier_setup: Option<CarrierSetupView>,
+    pub carrier_bar: Option<CarrierBarView>,
 }
 
 impl Hud {
@@ -1049,9 +1077,9 @@ impl Hud {
             sc.number(w - 24.0 - digit_w(sh, g.score), 20.0, sh, g.score as i32, 1.0);
             self.flush(gl, &sc, with(acc, 0.75));
         }
-        if let (true, Some(m)) = (f.show_reticle, &f.minimap) {
+        if let (true, Some(m)) = (f.show_reticle || f.carrier_bar.is_some(), &f.minimap) {
             // Minimap (top right, under the score): the table from above, north up.
-            let (sz, mx, my) = (150.0f32, w - 24.0 - 150.0, 48.0f32);
+            let [mx, my, sz, _] = minimap_rect(w);
             let (sx, sy) = (sz / (m.half[0] * 2.0).max(1.0), sz / (m.half[1] * 2.0).max(1.0));
             let at = |x: f32, z: f32| (mx + sz * 0.5 + x * sx, my + sz * 0.5 + z * sy);
             let mut back = Batch::new(w, h);
@@ -1082,6 +1110,12 @@ impl Hud {
                 mk.ring(kx, ky, 5.0, 2.0, 12);
                 self.flush(gl, &mk, [0.2, 1.0, 0.4, 1.0]);
             }
+            let mut own = Batch::new(w, h);
+            for p in &m.friends {
+                let (x, y) = at(p[0], p[1]);
+                own.rect(x - 2.0, y - 2.0, 4.0, 4.0);
+            }
+            self.flush(gl, &own, [0.35, 0.8, 1.0, 1.0]);
             let mut dots = Batch::new(w, h);
             for e in &m.enemies {
                 let (ex, ey) = at(e[0], e[1]);
@@ -1719,6 +1753,14 @@ impl Hud {
                     tinted(self, b, 11.0, crate::garage::element_rgb(Some(*e)));
                 }
             }
+            if let Some((panel, items)) = &fl.drawer {
+                let mut back = Batch::new(w, h);
+                back.rect(panel[0], panel[1], panel[2], panel[3]);
+                self.flush(gl, &back, [0.05, 0.07, 0.11, 0.98]);
+                for b in items {
+                    button(self, b, 11.0);
+                }
+            }
         }
         if let Some(p) = &f.garage_panel {
             let (pw, px, py) = (340.0, w - 24.0 - 340.0, 70.0);
@@ -2250,6 +2292,39 @@ impl Hud {
             let mut hint = Batch::new(w, h);
             hint.text(w * 0.5 - Batch::text_width(&m.hint, 10.0) * 0.5, y, 10.0, &m.hint, 1.0);
             self.flush(gl, &hint, [0.6, 0.66, 0.8, 0.95]);
+        }
+        if let Some(bar) = &f.carrier_bar {
+            if let Some([x, y, bw, bh]) = bar.drag {
+                let mut b = Batch::new(w, h);
+                for (a, c) in [([x, y], [x + bw, y]), ([x + bw, y], [x + bw, y + bh]), ([x + bw, y + bh], [x, y + bh]), ([x, y + bh], [x, y])] {
+                    b.line(a[0], a[1], c[0], c[1], 1.5);
+                }
+                self.flush(gl, &b, [0.4, 1.0, 0.5, 0.95]);
+            }
+            if let Some([x, y]) = bar.mark {
+                let mut b = Batch::new(w, h);
+                b.line(x - 9.0, y - 9.0, x + 9.0, y + 9.0, 2.5);
+                b.line(x - 9.0, y + 9.0, x + 9.0, y - 9.0, 2.5);
+                self.flush(gl, &b, [0.4, 1.0, 0.5, 0.95]);
+            }
+            let top = h - 62.0 - bar.lines.len() as f32 * 16.0;
+            let mut back = Batch::new(w, h);
+            back.rect(10.0, top - 6.0, w - 20.0, h - top);
+            self.flush(gl, &back, [0.03, 0.05, 0.09, 0.90]);
+            for (i, line) in bar.lines.iter().enumerate() {
+                let mut t = Batch::new(w, h);
+                t.text((w - Batch::text_width(line, 11.0)) * 0.5, top + i as f32 * 16.0, 11.0, line, 1.0);
+                self.flush(gl, &t, [0.85, 0.93, 1.0, 1.0]);
+            }
+            for (r, (label, can)) in carrier_bar_rects(w, h, bar.buttons.len()).iter().zip(&bar.buttons) {
+                let [x, y, bw, bh] = *r;
+                let mut b = Batch::new(w, h);
+                b.rect(x, y, bw, bh);
+                self.flush(gl, &b, if *can { [0.14, 0.24, 0.40, 1.0] } else { [0.10, 0.11, 0.15, 1.0] });
+                let mut t = Batch::new(w, h);
+                t.text(x + (bw - Batch::text_width(label, 11.0)) * 0.5, y + 13.0, 11.0, label, 1.0);
+                self.flush(gl, &t, if *can { [1.0, 0.92, 0.6, 1.0] } else { [0.55, 0.58, 0.65, 1.0] });
+            }
         }
         if let Some(cs) = &f.carrier_setup {
             let mut back = Batch::new(w, h);

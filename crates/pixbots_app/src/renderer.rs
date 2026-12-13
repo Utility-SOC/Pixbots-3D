@@ -73,6 +73,9 @@ struct Scenery {
     room: Option<StaticMesh>,
 }
 
+/// A camera higher than this over the table is looking down from above the room.
+const OVERHEAD_HEIGHT: f32 = 150.0;
+
 const VS: &str = r#"#version 330 core
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNormal;
@@ -495,6 +498,7 @@ pub struct Renderer {
     /// The flat garage screen (when it is the garage view in use).
     flat: RefCell<Option<crate::flat::Flat>>,
     carrier_setup: RefCell<Option<crate::hud::CarrierSetupView>>,
+    carrier_bar: RefCell<Option<crate::hud::CarrierBarView>>,
     menu: RefCell<Option<crate::menu::MenuView>>,
     run_label: RefCell<Option<String>>,
     warroom: RefCell<Option<crate::warroom::WarRoomHud>>,
@@ -645,6 +649,7 @@ impl Renderer {
                 garage_panel: RefCell::new(None),
                 flat: RefCell::new(None),
                 carrier_setup: RefCell::new(None),
+                carrier_bar: RefCell::new(None),
                 menu: RefCell::new(None),
                 run_label: RefCell::new(None),
                 warroom: RefCell::new(None),
@@ -725,6 +730,10 @@ impl Renderer {
 
     pub fn set_flat(&self, flat: Option<crate::flat::Flat>) {
         *self.flat.borrow_mut() = flat;
+    }
+
+    pub fn set_carrier_bar(&self, view: Option<crate::hud::CarrierBarView>) {
+        *self.carrier_bar.borrow_mut() = view;
     }
 
     pub fn set_carrier_setup(&self, view: Option<crate::hud::CarrierSetupView>) {
@@ -1801,6 +1810,12 @@ impl Renderer {
         (t > 0.0).then(|| [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t])
     }
 
+    /// Where the table point (x, z) at height `y` is on screen, in pixels (None: behind the eye).
+    pub fn ground_to_screen(&self, at: [f32; 3], size: (u32, u32)) -> Option<[f32; 2]> {
+        let c = self.last_vp.get() * glam::Vec4::new(at[0], at[1], at[2], 1.0);
+        (c.w > 0.01).then(|| [(c.x / c.w * 0.5 + 0.5) * size.0 as f32, (0.5 - c.y / c.w * 0.5) * size.1 as f32])
+    }
+
     pub fn cursor_dir(&self, px: [f32; 2], size: (u32, u32)) -> Vec3 {
         self.cursor_dir_for(px, (size.0 as f32, size.1 as f32), &self.last_vp.get(), self.last_eye.get())
     }
@@ -1810,7 +1825,9 @@ impl Renderer {
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
-            let sky = if self.look.get().1 == Room::None { self.look.get().0.fog().0 } else { self.look.get().1.atmosphere().0 }; // the void takes the theme's fog colour (dusty, navy, grey...)
+            // Seen from high overhead (the carrier commander's view) the room is left out: its ceiling and its haze hid the whole table in white.
+            let overhead = !garage && eye.y > OVERHEAD_HEIGHT;
+            let sky = if self.look.get().1 == Room::None || overhead { self.look.get().0.fog().0 } else { self.look.get().1.atmosphere().0 }; // the void takes the theme's fog colour (dusty, navy, grey...)
             let night = self.night.get();
             let dark = |c: [f32; 3]| { let k = 1.0 - 0.88 * night[3]; [c[0] * k, c[1] * k, c[2] * (k + 0.05 * night[3])] };
             let sky = dark(sky);
@@ -1833,7 +1850,8 @@ impl Renderer {
             gl.uniform_3_f32(self.u_col2.as_ref(), floor.col2[0], floor.col2[1], floor.col2[2]);
             gl.uniform_3_f32(self.u_accent.as_ref(), floor.accent[0], floor.accent[1], floor.accent[2]);
             // inside a room the air is clear: the walls, shelves and ceiling lights stay saturated and only the far corners soften
-            let (fog_col, fog_dist, fog_amt) = if room == Room::None { theme.fog() } else { room.atmosphere() };
+            let (fog_col, fog_dist, fog_amt) = if room == Room::None || overhead { theme.fog() } else { room.atmosphere() };
+            let fog_amt = if overhead { 0.0 } else { fog_amt };
             let fog_col = dark(fog_col);
             gl.uniform_3_f32(self.u_fog_col.as_ref(), fog_col[0], fog_col[1], fog_col[2]);
             gl.uniform_2_f32(self.u_fog.as_ref(), fog_dist, fog_amt);
@@ -1870,7 +1888,7 @@ impl Renderer {
 
             // Themed pillars and set dressing, and the room: static vertex-colour meshes, one draw call each.
             if let Some(sc) = self.scenery.borrow().as_ref().filter(|_| !bare) {
-                for mesh in [sc.dressing.as_ref(), sc.room.as_ref()].into_iter().flatten() {
+                for mesh in [sc.dressing.as_ref(), sc.room.as_ref().filter(|_| !overhead)].into_iter().flatten() {
                     gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
                     gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
                     gl.uniform_1_i32(self.u_kind.as_ref(), 4);
@@ -2661,6 +2679,7 @@ impl Renderer {
             garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_panel.borrow().clone() } else { None },
             flat: if matches!(view_mode, View::Garage { .. }) { self.flat.borrow().clone() } else { None },
             carrier_setup: self.carrier_setup.borrow().clone(),
+            carrier_bar: self.carrier_bar.borrow().clone(),
             numbers: self.feel.borrow().numbers.iter().filter_map(|(pos, text, scale, alpha, kill)| {
                 let at = project(Vec3::from(*pos))?;
                 let col = if *kill { [1.0, 0.82, 0.25, *alpha] } else { [1.0, 1.0, 1.0, *alpha * 0.92] };
@@ -2738,11 +2757,12 @@ impl Renderer {
                 }
                 c
             },
-            minimap: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {
+            minimap: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) || matches!(view_mode, View::Strategic { .. }) {
                 Some(crate::hud::Minimap {
                     half: snap.extents,
                     player: [m.pos[0], m.pos[2], m.torso_yaw],
-                    enemies: snap.mechs.iter().filter(|e| e.team != m.team && !e.dead && !(e.stealth > 0.0 && (e.pos[0] - m.pos[0]).hypot(e.pos[2] - m.pos[2]) > pixbots_sim::ai::CLOAK_DETECT)).map(|e| [e.pos[0], e.pos[2]]).collect(),
+                    enemies: snap.mechs.iter().filter(|e| e.team != m.team && !e.dead && !(e.stealth > 0.0 && (e.pos[0] - m.pos[0]).hypot(e.pos[2] - m.pos[2]) > pixbots_sim::ai::CLOAK_DETECT)).map(|e| [e.pos[0], e.pos[2]]).chain(snap.vehicles.iter().filter(|v| v.team != 0 && v.alive).map(|v| [v.pos[0], v.pos[2]])).collect(),
+                    friends: snap.vehicles.iter().filter(|v| v.team == 0 && v.alive).map(|v| [v.pos[0], v.pos[2]]).chain(snap.mechs.iter().skip(1).filter(|e| e.team == m.team && !e.dead).map(|e| [e.pos[0], e.pos[2]])).collect(),
                     zones: snap.zones.iter().map(|z| {
                         let enemy = z.owner == pixbots_sim::zones::ZoneOwner::Enemy;
                         let col = if enemy { [1.0, 0.2, 0.18] } else { zone_rgb(z.buff) };
@@ -2795,7 +2815,7 @@ impl Renderer {
                 None
             },
             banner: match snap.game.phase {
-                pixbots_sim::Phase::Ready if hud_on && self.flat.borrow().is_none() => Some(("GARAGE".to_string(), "PRESS ENTER TO START WAVE 1".to_string())),
+                pixbots_sim::Phase::Ready if hud_on && self.flat.borrow().is_none() && self.carrier_bar.borrow().is_none() => Some(("GARAGE".to_string(), "PRESS ENTER TO START WAVE 1".to_string())),
                 pixbots_sim::Phase::Cleared if hud_on && snap.game.auto_next.is_some() => Some((format!("WAVE {} CLEARED", snap.game.wave), format!("NEXT WAVE IN {}{}", (snap.game.auto_next.unwrap_or(0) + 59) / 60, if snap.game.exit_open { "   THE GARAGE EXIT IS OPEN (OPTIONAL)" } else { "" }))),
                 pixbots_sim::Phase::Cleared if hud_on && self.flat.borrow().is_none() => Some((format!("WAVE {} CLEARED", snap.game.wave), format!("PRESS ENTER FOR WAVE {}{}{}", snap.game.wave + 1, if snap.game.next_rule == pixbots_sim::TableRule::Plain { String::new() } else { format!("   NEXT HOUSE RULE: {}", snap.game.next_rule.name()) }, if snap.game.next_extraction { "   EXTRACTION WAVE" } else { "" }))),
                 pixbots_sim::Phase::GameOver if hud_on => Some(("CORE DESTROYED".to_string(), format!("WAVE {}  SCORE {}   PRESS ENTER TO RESTART", snap.game.wave, snap.game.score))),

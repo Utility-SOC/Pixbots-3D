@@ -7,7 +7,8 @@ use pixbots_build::{BodySlot, HexCoord};
 use pixbots_sim::Haul;
 
 /// The right-hand column the HUD draws (the haul panel): its width plus margin, and where its rows start (kept in step with `hud.rs`).
-pub const COLUMN_W: f32 = 340.0 + 24.0;
+pub const GROUP_GAP: f32 = 12.0;
+const COLUMN_W: f32 = 340.0 + 24.0;
 const ROWS_TOP: f32 = 70.0 + 12.0 + 26.0;
 const ROW_H: f32 = 19.0;
 /// How many haul rows fit a window `h` pixels tall, leaving room under them for the summary and the key hints (which are cut to fit what is left).
@@ -56,6 +57,8 @@ pub struct Flat {
     pub arrows: Vec<([f32; 2], [f32; 2])>,
     /// The settings popup of a tile: a ring of six direction buttons round it, and a few buttons below.
     pub popup: Option<Popup>,
+    /// The open drop-up of the action bar (BUILD TOOLS, VIEW or SELL): its panel and its buttons.
+    pub drawer: Option<([f32; 4], Vec<FlatBtn>)>,
     /// A tile being dragged from the haul or from a hex: its name, drawn at the cursor.
     pub drag: Option<String>,
     /// The Synergy Codex overlay is open.
@@ -225,13 +228,21 @@ pub struct Ui {
     pub groups: Option<Vec<(String, u8)>>,
     /// The weapons screen, when open.
     pub weapons: Option<WeaponsUi>,
+    /// Which of the action bar's drop-ups is open (`DRAWERS`).
+    pub drawer: Option<u8>,
 }
+
+/// The action bar's three drop-ups: the things a player reaches for rarely, grouped by what they act on (research 2026-12-12: one level of
+/// grouping, never deeper).
+pub const DRAWERS: [&str; 3] = ["BUILD TOOLS ^", "VIEW ^", "SELL ^"];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Hit {
     Tab(BodySlot),
     Row(usize),
     Button(GarageAction),
+    /// Open or shut one of the action bar's drop-ups.
+    Drawer(u8),
     Deploy,
     Hex(Target),
     Search,
@@ -413,37 +424,31 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     // the grid of the selected part, scaled to fill the room between the tabs and the action bar
     let tab = s.editor.build.part(s.tab).or_else(|| s.editor.build.parts.first());
     let (sell0, sell1, sell2, scrap) = ("SELL <=COMMON".to_string(), "SELL <=UNCOMMON".to_string(), "SELL <=RARE".to_string(), format!("SCRAP {}", haul.scrap));
-    let acts: [(&str, GarageAction, bool); 25] = [
-        ("FIX ROUTING", GarageAction::FixRouting, false),
-        ("ENERGY FLOW", GarageAction::Flow, s.show_flow),
-        ("AUTO-FILL", GarageAction::AutoFill, false),
-        ("FILL ALL", GarageAction::AutoFillAll, false),
-        ("REBUILD", GarageAction::Rebuild, false),
-        ("< STEP", GarageAction::ScrubPrev, false),
-        ("STEP >", GarageAction::ScrubNext, false),
-        ("UNDO", GarageAction::Undo, false),
-        ("REDO", GarageAction::Redo, false),
-        ("SAVE", GarageAction::Save, s.unsaved),
-        ("3D VIEW", GarageAction::ToggleFlat, false),
-        ("WEAPONS", GarageAction::Weapons, ui.weapons.is_some()),
-        ("PATHS", GarageAction::TogglePaths, s.show_paths),
-        ("MANUAL", GarageAction::Codex, ui.codex),
-        ("PARTS", GarageAction::Parts, ui.parts.is_some()),
-        ("FIRE GROUPS", GarageAction::Groups, ui.groups.is_some()),
-        ("TEST RANGE", GarageAction::TestRange, false),
-        ("CLEAR GRID", GarageAction::ClearGrid, false),
-        ("AUTO-UPGRADE", GarageAction::AutoUpgrade, false),
-        ("BUILD IT YOURSELF", GarageAction::Diy, false),
-        ("SELL ONE", GarageAction::SellOne, false),
-        (&sell0, GarageAction::SellUpTo(0), false),
-        (&sell1, GarageAction::SellUpTo(1), false),
-        (&sell2, GarageAction::SellUpTo(2), false),
-        (&scrap, GarageAction::ShowScrap, haul.scrap > 0),
+    // the bar: what every visit needs, in groups (build, see, fight, parts, help); the rest is one press away in a drop-up
+    let acts: [(&str, Hit, bool); 15] = [
+        ("FIX ROUTING", Hit::Button(GarageAction::FixRouting), false),
+        ("ENERGY FLOW", Hit::Button(GarageAction::Flow), s.show_flow),
+        ("AUTO-FILL", Hit::Button(GarageAction::AutoFill), false),
+        ("UNDO", Hit::Button(GarageAction::Undo), false),
+        ("REDO", Hit::Button(GarageAction::Redo), false),
+        ("SAVE", Hit::Button(GarageAction::Save), s.unsaved),
+        (DRAWERS[0], Hit::Drawer(0), ui.drawer == Some(0)),
+        ("WEAPONS", Hit::Button(GarageAction::Weapons), ui.weapons.is_some()),
+        ("FIRE GROUPS", Hit::Button(GarageAction::Groups), ui.groups.is_some()),
+        ("TEST RANGE", Hit::Button(GarageAction::TestRange), false),
+        ("PARTS", Hit::Button(GarageAction::Parts), ui.parts.is_some()),
+        (DRAWERS[2], Hit::Drawer(2), ui.drawer == Some(2)),
+        (&scrap, Hit::Button(GarageAction::ShowScrap), haul.scrap > 0),
+        (DRAWERS[1], Hit::Drawer(1), ui.drawer == Some(1)),
+        ("MANUAL", Hit::Button(GarageAction::Codex), ui.codex),
     ];
+    // a gap in front of each group
+    let starts_group = |i: usize| matches!(i, 1 | 2 | 7 | 10 | 13);
     let action_rows = {
         let (mut bx, mut rows) = (14.0f32, 1usize);
-        for (label, _, _) in &acts {
+        for (i, (label, _, _)) in acts.iter().enumerate() {
             let bw = crate::hud::Batch::text_width(label, 11.0) + 24.0;
+            bx += if starts_group(i) && bx > 14.0 { GROUP_GAP } else { 0.0 };
             if bx + bw > left - 14.0 {
                 bx = 14.0;
                 rows += 1;
@@ -635,16 +640,58 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
 
     // the action bar
     let (mut bx, mut by) = (14.0, h - bar_h);
-    for (label, a, on) in acts {
+    let mut openers = [[0.0f32; 4]; 3];
+    for (i, (label, hit, on)) in acts.into_iter().enumerate() {
         let bw = crate::hud::Batch::text_width(label, 11.0) + 24.0;
+        bx += if starts_group(i) && bx > 14.0 { GROUP_GAP } else { 0.0 };
         if bx + bw > left - 14.0 {
             bx = 14.0;
             by += 38.0;
         }
         let rect = [bx, by, bw, 32.0];
+        if let Hit::Drawer(d) = hit {
+            openers[d as usize] = rect;
+        }
         flat.buttons.push(FlatBtn { label: label.to_string(), rect, on, hover: inside(rect, cursor) });
-        hits.push(Area { rect, hit: Hit::Button(a), round: false });
+        hits.push(Area { rect, hit, round: false });
         bx += bw + 6.0;
+    }
+    // the open drop-up stands over its button, above everything on the grid
+    if let Some(d) = ui.drawer.filter(|d| (*d as usize) < DRAWERS.len()) {
+        let items: Vec<(&str, GarageAction, bool)> = match d {
+            0 => vec![
+                ("FILL ALL PARTS", GarageAction::AutoFillAll, false),
+                ("REBUILD ROUTES", GarageAction::Rebuild, false),
+                ("AUTO-UPGRADE", GarageAction::AutoUpgrade, false),
+                ("BUILD IT YOURSELF", GarageAction::Diy, false),
+                ("CLEAR GRID", GarageAction::ClearGrid, false),
+            ],
+            1 => vec![
+                ("SHOW PATHS", GarageAction::TogglePaths, s.show_paths),
+                ("< STEP", GarageAction::ScrubPrev, false),
+                ("STEP >", GarageAction::ScrubNext, false),
+                ("3D VIEW", GarageAction::ToggleFlat, false),
+            ],
+            _ => vec![
+                ("SELL ONE", GarageAction::SellOne, false),
+                (&sell0, GarageAction::SellUpTo(0), false),
+                (&sell1, GarageAction::SellUpTo(1), false),
+                (&sell2, GarageAction::SellUpTo(2), false),
+            ],
+        };
+        let o = openers[d as usize];
+        let wide = items.iter().map(|i| crate::hud::Batch::text_width(i.0, 11.0) + 24.0).fold(o[2], f32::max);
+        let x = o[0].min(left - 14.0 - wide - 8.0).max(14.0);
+        let tall = items.len() as f32 * 38.0 + 10.0;
+        let panel = [x - 4.0, o[1] - tall - 4.0, wide + 8.0, tall];
+        top.push(Area { rect: panel, hit: Hit::PopPanel, round: false });
+        let mut list = Vec::new();
+        for (k, (label, a, on)) in items.into_iter().enumerate() {
+            let rect = [x, panel[1] + 8.0 + k as f32 * 38.0, wide, 32.0];
+            list.push(FlatBtn { label: label.to_string(), rect, on, hover: inside(rect, cursor) });
+            top.push(Area { rect, hit: Hit::Button(a), round: false });
+        }
+        flat.drawer = Some((panel, list));
     }
     let dw = crate::hud::Batch::text_width(start_label, 14.0) + 30.0;
     let drect = [left - dw - 14.0, 14.0 + 0.0, dw, 30.0];
@@ -894,6 +941,19 @@ mod tests {
         assert_eq!(l.at([t.rect[0] + 3.0, t.rect[1] + 3.0]), Some(Hit::Tab(BodySlot::RightArm)));
         let b = &l.flat.buttons[2];
         assert_eq!(l.at([b.rect[0] + 3.0, b.rect[1] + 3.0]), Some(Hit::Button(GarageAction::AutoFill)));
+        // the drop-ups: shut, they hold nothing; open, each entry answers over whatever it covers, and nothing is left out of the bar
+        assert!(l.flat.drawer.is_none());
+        let mut reachable: Vec<String> = l.flat.buttons.iter().map(|b| b.label.clone()).collect();
+        for d in 0..DRAWERS.len() as u8 {
+            let open = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { drawer: Some(d), ..Ui::default() });
+            let (panel, items) = open.flat.drawer.clone().expect("open");
+            assert!(panel[0] >= 0.0 && panel[1] >= 0.0 && panel[0] + panel[2] <= 1366.0 - COLUMN_W, "{panel:?}");
+            for i in &items {
+                assert!(matches!(open.at([i.rect[0] + i.rect[2] * 0.5, i.rect[1] + 16.0]), Some(Hit::Button(_))), "{}", i.label);
+                reachable.push(i.label.clone());
+            }
+        }
+        assert_eq!(reachable.len(), 28, "{reachable:?}");
         let fix = &l.flat.buttons[0];
         assert_eq!(l.at([fix.rect[0] + 3.0, fix.rect[1] + 3.0]), Some(Hit::Button(GarageAction::FixRouting)), "FIX ROUTING leads the bar");
         assert_eq!(l.at([1366.0 - COLUMN_W + 40.0, ROWS_TOP + 3.0]), Some(Hit::Row(0)));
