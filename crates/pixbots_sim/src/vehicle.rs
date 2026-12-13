@@ -168,6 +168,10 @@ pub struct Vehicle {
     pub decoy_fooled: bool,
     /// Player-issued RTS waypoint/target `[x, z]` (Carrier RTS mode).
     pub order_pos: Option<[f32; 2]>,
+    /// The order is an attack-move: a tank or ship stops to fight whatever comes into range on the way.
+    pub attack_move: bool,
+    /// Told to hold its ground: it does not move on its own, and still fires.
+    pub hold: bool,
     /// Stable runtime id assigned by `World` so piloting survives list compaction.
     pub id: u32,
     /// Optional hex-grid weapon loadout configured in the Carrier setup garage (no Nuclear/Vortex).
@@ -236,7 +240,7 @@ impl Vehicle {
     pub fn new(kind: VehicleKind, team: u8, pos: [f32; 2], yaw: f32, power: f32, ref_hp: f32) -> Vehicle {
         let st = kind.stats();
         let hp = st.hp * ref_hp.max(1.0);
-        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false, order_pos: None, id: 0, loadout: None }
+        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false, order_pos: None, attack_move: false, hold: false, id: 0, loadout: None }
     }
 
     /// A fighter-bomber waiting off the table, `delay` seconds before its first pass.
@@ -411,8 +415,9 @@ impl Vehicle {
     fn step_tank(&mut self, target: Option<[f32; 3]>, half: [f32; 2], act: &mut Act) {
         let st = self.stats_now();
         // an order to move comes before the fight (the gun goes on laying itself on the way)
-        let ordered = self.order_pos.is_some();
-        if let Some([ox, oz]) = self.order_pos {
+        let ordered = self.order_pos.is_some() || self.hold;
+        let engaged = self.attack_move && target.is_some_and(|t| (t[0] - self.pos[0]).hypot(t[2] - self.pos[2]) <= st.range);
+        if let Some([ox, oz]) = self.order_pos.filter(|_| !engaged) {
             let (dx, dz) = (ox - self.pos[0], oz - self.pos[2]);
             if dx.hypot(dz) > 20.0 {
                 let goal = heading(dx, dz);
@@ -462,8 +467,9 @@ impl Vehicle {
         let st = self.stats_now();
         let hull = self.kind.hull();
         self.pos[1] = st.altitude + (self.phase * 0.8).sin() * 0.3; // a slow swell
-        let ordered = self.order_pos.is_some();
-        if let Some([ox, oz]) = self.order_pos {
+        let ordered = self.order_pos.is_some() || self.hold;
+        let engaged = self.attack_move && target.is_some_and(|t| (t[0] - self.pos[0]).hypot(t[2] - self.pos[2]) <= st.range);
+        if let Some([ox, oz]) = self.order_pos.filter(|_| !engaged) {
             let (dx, dz) = (ox - self.pos[0], oz - self.pos[2]);
             let d = dx.hypot(dz);
             if d > 25.0 {

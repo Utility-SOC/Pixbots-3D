@@ -885,6 +885,9 @@ struct App {
     hud_theme: HudTheme,
     cruise: bool,
     effects: Effects,
+    /// The player's guns lose this share to a resonating loop (0: none); while they do, the bot backfires now and then as it fires.
+    loop_loss: f32,
+    backfire_at: f32,
     topple_done: bool,
     /// The player's installed optics (zoom lens magnification); the demo build has the 1.5x tier.
     optics: pixbots3d_core::OpticsTier,
@@ -920,6 +923,16 @@ struct App {
     rts_pan: [f32; 2],
     rts_zoom: f32,
     rts_selected: Vec<usize>,
+    /// Selected squad bots (indices into the world's mechs).
+    rts_squad_sel: Vec<usize>,
+    /// The control groups, Ctrl+1..9: vehicle ids and squad bots. `rts_tap` is the last number pressed and when, for the double tap.
+    rts_groups: [(Vec<u32>, Vec<usize>); 9],
+    rts_tap: (usize, f32),
+    /// A was pressed: the next left click is an attack-move.
+    rts_attack: bool,
+    ctrl_down: bool,
+    /// The pointer is over the window (the screen's edges scroll the commander's view only then).
+    cursor_inside: bool,
     /// Where the left button went down on the battlefield (window pixels): a drag from here boxes units.
     rts_press: Option<[f32; 2]>,
     /// The last order's spot on the table, and when (`clock`).
@@ -1623,6 +1636,8 @@ impl App {
             hud_theme: start_theme,
             cruise: true,
             effects: Effects::default(),
+            loop_loss: build.as_ref().map_or(0.0, |b| pixbots_build::simulate_build(b).loop_loss() as f32),
+            backfire_at: 0.0,
             topple_done: false,
             optics: start_optics,
             views: Vec::new(),
@@ -1650,6 +1665,12 @@ impl App {
             rts_pan: [0.0, 40.0],
             rts_zoom: if carrier_mode { 800.0 } else { 480.0 },
             rts_selected: Vec::new(),
+            rts_squad_sel: Vec::new(),
+            rts_groups: Default::default(),
+            rts_tap: (usize::MAX, 0.0),
+            rts_attack: false,
+            ctrl_down: false,
+            cursor_inside: true,
             rts_press: None,
             rts_mark: None,
             rts_pan_keys: [false; 4],
@@ -1765,7 +1786,7 @@ impl App {
             frank_nuke_seen: false,
             cloak_tip_seen: false,
             toasts: if carrier_mode {
-                vec![("CARRIER: DRAG TO SELECT, RIGHT-CLICK TO ORDER, 1-5 LAUNCH, V PILOT".to_string(), 3, 0.0)]
+                vec![("CARRIER: DRAG TO SELECT, RIGHT-CLICK TO ORDER, Q-T LAUNCH, V PILOT".to_string(), 3, 0.0)]
             } else {
                 Vec::new()
             },
@@ -1852,6 +1873,16 @@ impl App {
                 self.audio.sfx(id, 0.0, None);
             } else {
                 self.audio.sfx(id, -5.0, Some(dist(f.pos)));
+            }
+        }
+        // the wonky exhaust: a looping bot coughs sparks and bangs at uneven intervals while it fires
+        if self.loop_loss > 0.0 && self.clock >= self.backfire_at && snap.fired.iter().any(|f| f.owner == 0) {
+            let uneven = (self.clock * 7.31).fract();
+            self.backfire_at = self.clock + 0.25 + 0.9 * uneven;
+            self.audio.sfx(Sfx::BoomSmall, -14.0 + 4.0 * uneven, None);
+            for k in 0..10 {
+                let a = k as f32 * 2.4 + uneven * 6.0;
+                self.effects.sparks.push(effects::Spark { pos: [me.pos[0], me.pos[1] + 16.0, me.pos[2]], vel: [a.cos() * 9.0, 14.0 + (k % 4) as f32 * 6.0, a.sin() * 9.0], age: 0.0 });
             }
         }
         for h in &snap.hits {
@@ -2119,6 +2150,9 @@ impl App {
                 self.rts_zoom = 800.0;
                 self.rts_pan = self.world.vehicles().iter().find(|v| v.team == 0 && v.kind == pixbots_sim::vehicle::VehicleKind::Carrier).map_or([0.0, 40.0], |v| [v.pos[0], v.pos[2] - 120.0]);
                 self.rts_selected.clear();
+                self.rts_squad_sel.clear();
+                self.rts_groups = Default::default();
+                self.rts_attack = false;
                 self.toasts.push(("STORY CARRIER EXHIBITION: SINK THE RIVAL CARRIER! (LOSSES DO NOT END YOUR RUN)".to_string(), 4, 0.0));
                 return;
             }
@@ -3309,6 +3343,7 @@ impl App {
     /// A drone's field is open: show its plates in place of the bot's (the bot itself, and the sim, are untouched until it is closed).
     fn refresh_drone_view(&mut self) {
         let Some(b) = self.session.as_ref().map(|s| s.editor.build.clone()) else { return };
+        self.loop_loss = pixbots_build::simulate_build(&b).loop_loss() as f32;
         self.build = Some(b);
         if let Some(v) = self.views.first_mut() {
             v.dead.clear();
@@ -4261,7 +4296,7 @@ impl App {
     /// A click on the command bar does that command and nothing else on the table under it.
     fn carrier_bar_click(&mut self) -> bool {
         use winit::keyboard::KeyCode as K;
-        const CARRIER_KEYS: [K; 7] = [K::Digit1, K::Digit2, K::Digit3, K::Digit4, K::Digit5, K::KeyF, K::KeyV];
+        const CARRIER_KEYS: [K; 7] = [K::KeyQ, K::KeyW, K::KeyE, K::KeyR, K::KeyT, K::KeyF, K::KeyV];
         let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) else { return false };
         let s = hud::ui_scale(h);
         let (x, y) = (self.mouse_px[0] / s, self.mouse_px[1] / s);
@@ -4276,10 +4311,21 @@ impl App {
         let Some(from) = self.rts_press.take() else { return };
         let to = self.mouse_px;
         let Some(g) = self.gl.as_ref() else { return };
+        let boxed = (to[0] - from[0]).abs().max((to[1] - from[1]).abs()) > 8.0;
+        let within = |p: [f32; 2]| p[0] >= from[0].min(to[0]) && p[0] <= from[0].max(to[0]) && p[1] >= from[1].min(to[1]) && p[1] <= from[1].max(to[1]);
+        let at = g.scene.screen_to_ground(to, g.size);
+        let squad = self.world.mechs().iter().enumerate().skip(1).filter(|(_, m)| m.team == 0 && !m.dead);
+        self.rts_squad_sel = if boxed {
+            squad.filter(|(_, m)| g.scene.ground_to_screen(m.pos, g.size).is_some_and(within)).map(|(i, _)| i).collect()
+        } else {
+            squad.filter(|(_, m)| at.is_some_and(|a| (m.pos[0] - a[0]).hypot(m.pos[2] - a[1]) <= 30.0)).map(|(i, _)| i).take(1).collect()
+        };
         let mine = self.world.vehicles().iter().enumerate().filter(|(_, v)| v.team == 0 && v.alive);
         if (to[0] - from[0]).abs().max((to[1] - from[1]).abs()) > 8.0 {
             let inside = |p: [f32; 2]| p[0] >= from[0].min(to[0]) && p[0] <= from[0].max(to[0]) && p[1] >= from[1].min(to[1]) && p[1] <= from[1].max(to[1]);
             self.rts_selected = mine.filter(|(_, v)| g.scene.ground_to_screen(v.pos, g.size).is_some_and(inside)).map(|(i, _)| i).collect();
+        } else if !self.rts_squad_sel.is_empty() {
+            self.rts_selected.clear();
         } else if let Some(at) = g.scene.screen_to_ground(to, g.size) {
             self.rts_selected = mine.map(|(i, v)| (i, (v.pos[0] - at[0]).hypot(v.pos[2] - at[1]))).filter(|(_, d)| *d <= 45.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i).into_iter().collect();
         }
@@ -4296,6 +4342,67 @@ impl App {
             return false;
         }
         self.rts_pan = [((p[0] - x) / bw * 2.0 - 1.0) * half[0], ((p[1] - y) / bh * 2.0 - 1.0) * half[1]];
+        true
+    }
+
+    /// Send the selection to `pos` (with nothing selected, every aircraft).
+    fn carrier_order(&mut self, pos: [f32; 2], attack: bool) {
+        self.rts_mark = Some((pos, self.clock));
+        if self.rts_selected.is_empty() && self.rts_squad_sel.is_empty() {
+            return self.world.order_all_aircraft(pos);
+        }
+        for &idx in &self.rts_selected {
+            if attack {
+                self.world.attack_move_vehicle(idx, pos);
+            } else {
+                self.world.order_vehicle(idx, pos);
+            }
+        }
+        for (k, &i) in self.rts_squad_sel.iter().enumerate() {
+            // a little apart, so they do not all walk to the one spot
+            self.world.order_squad(i, Some([pos[0] + (k % 3) as f32 * 14.0, pos[1] + (k / 3) as f32 * 14.0]), attack);
+        }
+    }
+
+    /// The strategic view's order keys: A attack-move, S hold, 1..9 control groups (Ctrl sets, a second tap looks there).
+    fn carrier_order_key(&mut self, code: winit::keyboard::KeyCode) -> bool {
+        use winit::keyboard::KeyCode as K;
+        const NUMBERS: [K; 9] = [K::Digit1, K::Digit2, K::Digit3, K::Digit4, K::Digit5, K::Digit6, K::Digit7, K::Digit8, K::Digit9];
+        let none = self.rts_selected.is_empty() && self.rts_squad_sel.is_empty();
+        if code == K::KeyA {
+            if none {
+                self.toasts.push(("CARRIER: SELECT A UNIT FIRST".to_string(), 2, 0.0));
+            } else {
+                self.rts_attack = !self.rts_attack;
+            }
+        } else if code == K::KeyS {
+            self.rts_attack = false;
+            for &i in &self.rts_selected {
+                self.world.hold_vehicle(i);
+            }
+            for &i in &self.rts_squad_sel {
+                self.world.order_squad(i, None, false);
+            }
+        } else if let Some(n) = NUMBERS.iter().position(|k| *k == code) {
+            if self.ctrl_down {
+                let ids = self.rts_selected.iter().filter_map(|i| self.world.vehicles().get(*i).map(|v| v.id)).collect();
+                self.rts_groups[n] = (ids, self.rts_squad_sel.clone());
+                self.toasts.push((format!("CARRIER: GROUP {} SET", n + 1), 2, 0.0));
+            } else {
+                let (ids, squad) = self.rts_groups[n].clone();
+                self.rts_selected = self.world.vehicles().iter().enumerate().filter(|(_, v)| v.alive && ids.contains(&v.id)).map(|(i, _)| i).collect();
+                self.rts_squad_sel = squad.into_iter().filter(|i| self.world.mechs().get(*i).is_some_and(|m| m.team == 0 && !m.dead)).collect();
+                if self.rts_tap.0 == n && self.clock - self.rts_tap.1 < 0.4 {
+                    let first = self.rts_selected.first().and_then(|i| self.world.vehicles().get(*i).map(|v| v.pos)).or_else(|| self.rts_squad_sel.first().map(|i| self.world.mechs()[*i].pos));
+                    if let Some(p) = first {
+                        self.rts_pan = [p[0], p[2]];
+                    }
+                }
+                self.rts_tap = (n, self.clock);
+            }
+        } else {
+            return false;
+        }
         true
     }
 
@@ -4338,10 +4445,11 @@ impl App {
             return false;
         }
         match code {
-                                winit::keyboard::KeyCode::Digit1 => {
+                                winit::keyboard::KeyCode::KeyQ => {
                                     match self.world.launch_carrier_slot(0) {
                                         Ok(idx) => {
                                             self.rts_selected = vec![idx];
+                                            self.rts_squad_sel.clear();
                                             let name = Self::carrier_kind_label(self.carrier_cfg.land_air[0].kind).0;
                                             self.toasts.push((format!("CARRIER: LAUNCHED {name}"), 2, 0.0));
                                         }
@@ -4349,10 +4457,11 @@ impl App {
                                     }
                                     return true;
                                 }
-                                winit::keyboard::KeyCode::Digit2 => {
+                                winit::keyboard::KeyCode::KeyW => {
                                     match self.world.launch_carrier_slot(1) {
                                         Ok(idx) => {
                                             self.rts_selected = vec![idx];
+                                            self.rts_squad_sel.clear();
                                             let name = Self::carrier_kind_label(self.carrier_cfg.land_air[1].kind).0;
                                             self.toasts.push((format!("CARRIER: LAUNCHED {name}"), 2, 0.0));
                                         }
@@ -4360,10 +4469,11 @@ impl App {
                                     }
                                     return true;
                                 }
-                                winit::keyboard::KeyCode::Digit3 => {
+                                winit::keyboard::KeyCode::KeyE => {
                                     match self.world.launch_carrier_slot(2) {
                                         Ok(idx) => {
                                             self.rts_selected = vec![idx];
+                                            self.rts_squad_sel.clear();
                                             let name = Self::carrier_kind_label(self.carrier_cfg.land_air[2].kind).0;
                                             self.toasts.push((format!("CARRIER: LAUNCHED {name}"), 2, 0.0));
                                         }
@@ -4371,17 +4481,18 @@ impl App {
                                     }
                                     return true;
                                 }
-                                winit::keyboard::KeyCode::Digit4 => {
+                                winit::keyboard::KeyCode::KeyR => {
                                     match self.world.launch_capture_squad() {
                                         Ok(_) => self.toasts.push((format!("CARRIER: DEPLOYED {} SQUAD", self.carrier_cfg.squad_role_name().to_uppercase()), 2, 0.0)),
                                         Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
                                     }
                                     return true;
                                 }
-                                winit::keyboard::KeyCode::Digit5 => {
+                                winit::keyboard::KeyCode::KeyT => {
                                     match self.world.launch_carrier_slot(3) {
                                         Ok(idx) => {
                                             self.rts_selected = vec![idx];
+                                            self.rts_squad_sel.clear();
                                             let name = Self::carrier_kind_label(self.carrier_cfg.naval.kind).0;
                                             self.toasts.push((format!("CARRIER: LAUNCHED {name}"), 2, 0.0));
                                         }
@@ -4390,6 +4501,7 @@ impl App {
                                     return true;
                                 }
                                 winit::keyboard::KeyCode::KeyC => {
+                                    self.rts_squad_sel.clear();
                                     self.rts_selected = self.world.vehicles().iter().enumerate()
                                         .filter(|(_, v)| v.team == 0 && v.alive && v.kind == pixbots_sim::vehicle::VehicleKind::Carrier)
                                         .map(|(i, _)| i)
@@ -4397,6 +4509,7 @@ impl App {
                                     return true;
                                 }
                                 winit::keyboard::KeyCode::KeyF => {
+                                    self.rts_squad_sel.clear();
                                     self.rts_selected = self.world.vehicles().iter().enumerate()
                                         .filter(|(_, v)| v.team == 0 && v.alive && matches!(v.kind, pixbots_sim::vehicle::VehicleKind::Helicopter | pixbots_sim::vehicle::VehicleKind::Bomber))
                                         .map(|(i, _)| i)
@@ -4415,7 +4528,7 @@ impl App {
         let name = |k| Self::carrier_kind_label(k).1;
         let c = &self.carrier_cfg;
         // each button says its price, and is lit only when the launch would go through
-        let offer = |key: usize, slot: usize, label: &str| {
+        let offer = |key: &str, slot: usize, label: &str| {
             let (cost, why) = self.world.carrier_slot_offer(slot);
             let note = match why {
                 Some("wing full") => " (WING FULL)".to_string(),
@@ -4424,10 +4537,10 @@ impl App {
             };
             (format!("{key} {label}{note}"), why.is_none())
         };
-        let mut buttons: Vec<(String, bool)> = (0..3).map(|i| offer(i + 1, i, &name(c.land_air[i].kind))).collect();
+        let mut buttons: Vec<(String, bool)> = (0..3).map(|i| offer(["Q", "W", "E"][i], i, &name(c.land_air[i].kind))).collect();
         let squad = pixbots_sim::world::RTS_COST_SQUAD;
-        buttons.push((format!("4 SQUAD {squad:.0}"), supply >= squad));
-        buttons.push(offer(5, 3, &name(c.naval.kind)));
+        buttons.push((format!("R SQUAD {squad:.0}"), supply >= squad));
+        buttons.push(offer("T", 3, &name(c.naval.kind)));
         buttons.push(("F ALL AIRCRAFT".to_string(), true));
         buttons.push(("V PILOT".to_string(), true));
         let result = self.last_snap.as_ref().and_then(|s| s.game.match_won);
@@ -4444,10 +4557,16 @@ impl App {
             let g = self.gl.as_ref()?;
             g.scene.ground_to_screen([at[0], 0.0, at[1]], g.size).map(|p| [p[0] / scale, p[1] / scale])
         });
+        let picked = self.rts_squad_sel.iter().filter_map(|i| {
+            let g = self.gl.as_ref()?;
+            let m = self.world.mechs().get(*i).filter(|m| !m.dead)?;
+            g.scene.ground_to_screen(m.pos, g.size).map(|p| [p[0] / scale, p[1] / scale])
+        }).collect();
         hud::CarrierBarView {
+            picked,
             lines: vec![
                 top,
-                "DRAG TO SELECT  RIGHT-CLICK MOVE OR ATTACK  X CLEAR ORDERS  C CARRIER  TAB NEXT  WASD SCROLL  WHEEL ZOOM".to_string(),
+                if self.rts_attack { "ATTACK-MOVE: CLICK WHERE TO GO   (RIGHT-CLICK OR A AGAIN TO CANCEL)".to_string() } else { "DRAG SELECT  RIGHT-CLICK MOVE  A ATTACK-MOVE  S HOLD  X FREE  CTRL+1-9 GROUP  1-9 RECALL  C CARRIER  SCREEN EDGE SCROLLS  WHEEL ZOOM".to_string() },
             ],
             buttons,
             drag,
@@ -5357,6 +5476,7 @@ impl App {
                 continue;
             }
             if lan_snap.is_none() {
+                self.world.set_damage_cap(self.feel[menu::DAMAGE_CAP]);
                 self.world.tick(&self.cmd_buf);
             }
             for e in self.world.cat_events().to_vec() {
@@ -5497,6 +5617,10 @@ impl App {
                 if self.rts_pan_keys[1] { self.rts_pan[1] += spd; }
                 if self.rts_pan_keys[2] { self.rts_pan[0] -= spd; }
                 if self.rts_pan_keys[3] { self.rts_pan[0] += spd; }
+                if let Some(size) = self.gl.as_ref().map(|g| g.size).filter(|_| self.cursor_inside && !self.in_garage() && self.menu.is_none() && !self.carrier_setup_open) {
+                    let [x, y] = edge_scroll(self.mouse_px, size);
+                    self.rts_pan = [self.rts_pan[0] + x * spd, self.rts_pan[1] + y * spd];
+                }
                 if let Some(half) = self.last_snap.as_ref().map(|s| s.extents) {
                     self.rts_pan = [self.rts_pan[0].clamp(-half[0], half[0]), self.rts_pan[1].clamp(-half[1], half[1])];
                 }
@@ -5591,7 +5715,7 @@ impl App {
                 });
                 flat::WeaponsUi { rows: Self::weapon_infos(s), tab, dial }
             });
-            let ui = flat::Ui { popup: self.flat_popup, element_pick: self.flat_element_pick && self.flat_popup.is_some(), drag, codex: self.flat_codex, manual_page: self.flat_manual_page, parts, parts_sell, groups, weapons, drawer: self.flat_drawer };
+            let ui = flat::Ui { popup: self.flat_popup, element_pick: self.flat_element_pick && self.flat_popup.is_some(), drag, codex: self.flat_codex, manual_page: self.flat_manual_page, parts, parts_sell, groups, weapons, drawer: self.flat_drawer, locked_below: (!self.feel[menu::ALL_BUTTONS] && self.lesson.is_none()).then(|| self.world.director().wave) };
             self.flat_layout = Some(flat::build(s, self.world.haul(), size, cursor, &start, &ui));
         }
         if self.flat_drag == Some(FlatDrag::Dial) {
@@ -6131,6 +6255,10 @@ impl ApplicationHandler for App {
                         if self.world.rts_pilot().is_none() {
                             if down && !event.repeat && code == winit::keyboard::KeyCode::KeyX && self.carrier_editing_slot.is_none() {
                                 self.world.clear_orders(&self.rts_selected);
+                                self.world.clear_squad_orders(&self.rts_squad_sel);
+                                return;
+                            }
+                            if down && !event.repeat && self.carrier_editing_slot.is_none() && self.carrier_order_key(code) {
                                 return;
                             }
                             if down && !event.repeat && code == winit::keyboard::KeyCode::Enter && !self.carrier_exhibition_active && self.last_snap.as_ref().is_some_and(|s| s.game.match_won.is_some()) {
@@ -6138,10 +6266,10 @@ impl ApplicationHandler for App {
                                 return;
                             }
                             match code {
-                                winit::keyboard::KeyCode::KeyW | winit::keyboard::KeyCode::ArrowUp => { self.rts_pan_keys[0] = down; return; }
-                                winit::keyboard::KeyCode::KeyS | winit::keyboard::KeyCode::ArrowDown => { self.rts_pan_keys[1] = down; return; }
-                                winit::keyboard::KeyCode::KeyA | winit::keyboard::KeyCode::ArrowLeft => { self.rts_pan_keys[2] = down; return; }
-                                winit::keyboard::KeyCode::KeyD | winit::keyboard::KeyCode::ArrowRight => { self.rts_pan_keys[3] = down; return; }
+                                winit::keyboard::KeyCode::ArrowUp => { self.rts_pan_keys[0] = down; return; }
+                                winit::keyboard::KeyCode::ArrowDown => { self.rts_pan_keys[1] = down; return; }
+                                winit::keyboard::KeyCode::ArrowLeft => { self.rts_pan_keys[2] = down; return; }
+                                winit::keyboard::KeyCode::ArrowRight => { self.rts_pan_keys[3] = down; return; }
                                 _ => {}
                             }
                         }
@@ -6448,19 +6576,16 @@ impl ApplicationHandler for App {
                     }
                 }
             }
+            WindowEvent::CursorLeft { .. } => self.cursor_inside = false,
+            WindowEvent::CursorEntered { .. } => self.cursor_inside = true,
+            WindowEvent::ModifiersChanged(m) => self.ctrl_down = m.state().control_key(),
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } => {
                 if state == ElementState::Pressed && self.carrier_setup_open && self.carrier_editing_slot.is_none() {
                     self.carrier_setup_click(self.mouse_px[0], self.mouse_px[1]);
                 } else if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() && !self.editing() && self.carrier_editing_slot.is_none() {
                     if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
-                        self.rts_mark = Some((pos, self.clock));
-                        if self.rts_selected.is_empty() {
-                            self.world.order_all_aircraft(pos);
-                        } else {
-                            for &idx in &self.rts_selected {
-                                self.world.order_vehicle(idx, pos);
-                            }
-                        }
+                        self.rts_attack = false;
+                        self.carrier_order(pos, false);
                     }
                 } else if state == ElementState::Pressed && self.editing() {
                     self.garage_do(garage::GarageAction::Remove);
@@ -6475,7 +6600,12 @@ impl ApplicationHandler for App {
                     if self.carrier_bar_click() {
                         return;
                     }
-                    if !self.carrier_minimap_click() {
+                    if self.rts_attack {
+                        self.rts_attack = false;
+                        if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
+                            self.carrier_order(pos, true);
+                        }
+                    } else if !self.carrier_minimap_click() {
                         self.rts_press = Some(self.mouse_px);
                     }
                 } else if state == ElementState::Released && self.rts_press.is_some() {
@@ -6727,7 +6857,7 @@ fn load_keys() -> Bindings {
 /// The feel switches (`<data>/feel.txt`: two 0 or 1): on when there is no file.
 /// The feel switches (`<data>/feel.txt`, one 0 or 1 each): an older file with fewer switches keeps the new ones on.
 fn load_feel() -> [bool; menu::FEEL] {
-    let mut out = [true; menu::FEEL];
+    let mut out = menu::FEEL_DEFAULTS;
     if let Some(t) = warroom::data_dir().and_then(|d| std::fs::read_to_string(d.join("feel.txt")).ok()) {
         for (i, v) in t.split_whitespace().take(menu::FEEL).enumerate() {
             out[i] = v == "1";
@@ -7171,8 +7301,22 @@ fn main() {
     el.run_app(&mut app).expect("run");
 }
 
+/// Which way the pointer at `p` scrolls the commander's view: -1, 0 or 1 on each axis, from a few pixels at the window's edges.
+fn edge_scroll(p: [f32; 2], size: (u32, u32)) -> [f32; 2] {
+    const EDGE: f32 = 8.0;
+    let axis = |v: f32, len: u32| if v <= EDGE { -1.0 } else if v >= len as f32 - 1.0 - EDGE { 1.0 } else { 0.0 };
+    [axis(p[0], size.0), axis(p[1], size.1)]
+}
+
 #[cfg(test)]
 mod debug_part_tests {
+    #[test]
+    fn the_edges_of_the_window_scroll_the_view_and_the_middle_does_not() {
+        assert_eq!(super::edge_scroll([640.0, 360.0], (1280, 720)), [0.0, 0.0]);
+        assert_eq!(super::edge_scroll([1.0, 360.0], (1280, 720)), [-1.0, 0.0]);
+        assert_eq!(super::edge_scroll([1279.0, 719.0], (1280, 720)), [1.0, 1.0]);
+    }
+
     use super::*;
 
     #[test]

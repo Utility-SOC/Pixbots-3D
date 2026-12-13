@@ -222,10 +222,10 @@ mod tests {
         assert!(r.is_ok(), "the starter is all common: {:?}", r.err());
         let tight = Settings { budget: 10, ..s.clone() };
         assert!(check_bot(STARTER, &tight).unwrap_err().contains("allows 10"));
-        // tiles capped: the starter's uncommon amplifiers are turned away at common, its rare infuser at uncommon; at rare it is seated
-        // (its rare reactor is plumbing and never counts)
+        // tiles capped: the starter's three-way splitter and infuser are Rare, so it is turned away at common and uncommon; at rare it is
+        // seated (its rare reactor is plumbing and never counts)
         let e = check_bot(STARTER, &Settings { tile_cap: Some(0), ..s.clone() }).unwrap_err();
-        assert!(e.contains("Uncommon"), "{e}");
+        assert!(e.contains("Uncommon") || e.contains("Rare"), "{e}");
         assert!(check_bot(STARTER, &Settings { tile_cap: Some(1), ..s.clone() }).unwrap_err().contains("Rare"));
         assert!(check_bot(STARTER, &Settings { tile_cap: Some(2), ..s.clone() }).is_ok());
         // a rare part in a common league

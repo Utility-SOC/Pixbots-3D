@@ -338,27 +338,68 @@ impl Session {
     }
 
     /// Rebuild the routes of one part (or the whole bot) from scratch: the routing pieces are lifted and laid again; one undo step, and the haul follows.
+    /// Re-lay the routing of one part, or of all. A new layout is kept only if it hits no softer and silences no gun: the builder's own
+    /// measure marks deliberate loops down and would tear them out. If the whole-bot layout is worse, each part is tried on its own.
     fn rebuild(&mut self, slot: Option<BodySlot>, haul: &mut Haul) {
+        if self.rebuild_if_better(slot, haul) || slot.is_some() {
+            return;
+        }
+        let slots: Vec<BodySlot> = self.editor.build.parts.iter().map(|p| p.slot).collect();
+        let kept = slots.into_iter().filter(|s| self.rebuild_if_better(Some(*s), haul)).count();
+        if kept > 0 {
+            self.say(format!("rebuilt {kept} part{}", if kept == 1 { "" } else { "s" }));
+        }
+    }
+
+    /// Guns firing, and their damage a second.
+    fn firepower(&self) -> (usize, f32) {
+        let p = pixbots_build::shots::previews(&self.editor.build, &self.flow);
+        (p.len(), p.iter().map(|p| p.damage * p.rate).sum())
+    }
+
+    /// Lay the builder's routing and keep it unless it is weaker than what was there; true if it was kept.
+    fn rebuild_if_better(&mut self, slot: Option<BodySlot>, haul: &mut Haul) -> bool {
+        let (guns, dps) = self.firepower();
+        let changed = self.lay_rebuild(slot, haul);
+        let (guns_after, dps_after) = self.firepower();
+        if changed > 0 && (guns_after < guns || (guns_after == guns && dps_after < dps - 0.5)) {
+            for _ in 0..changed {
+                self.undo_with_haul(haul);
+            }
+            self.edited();
+            self.say("no better routing than what is there");
+            return false;
+        }
+        changed > 0
+    }
+
+    /// The builder's routing laid as it comes; how many parts it changed.
+    fn lay_rebuild(&mut self, slot: Option<BodySlot>, haul: &mut Haul) -> usize {
         use pixbots_build::autofill::{rebuild, StockItem};
         let mut stock: Vec<StockItem> = inventory(haul).into_iter().filter(|(t, _)| matches!(t.tile_type.as_str(), "Amplifier" | "Reflector" | "Elemental Infuser" | "Weapon Mount")).map(|(t, n)| StockItem::new(&t.tile_type, t.rarity, n)).collect();
         stock.retain(|s| s.count > 0);
         let r = rebuild(&self.editor.build, slot, &stock, None);
         if r.changed.is_empty() {
-            return self.say("no better routing than what is there");
+            self.say("no better routing than what is there");
+            return 0;
         }
         let before = loose_of(&self.editor.build, &r.changed);
         let mut plans: Vec<(BodySlot, Vec<Tile>)> = r.changed.iter().filter_map(|s| r.build.part(*s).map(|p| (*s, p.tiles.clone()))).collect();
         relevel(haul, &before, &mut plans.iter_mut().map(|p| &mut p.1).collect::<Vec<_>>());
+        let mut laid = 0;
         for (s, tiles) in plans {
             if self.editor.set_tiles(s, tiles).is_err() {
                 conserve(haul, &before, &loose_of(&self.editor.build, &r.changed));
-                return self.say("could not rebuild that part");
+                self.say("could not rebuild that part");
+                return laid;
             }
+            laid += 1;
         }
         conserve(haul, &before, &loose_of(&self.editor.build, &r.changed));
         self.inv_sel = self.inv_sel.min(self.view(haul).len().saturating_sub(1));
         self.edited();
         self.say(format!("rebuilt {} part{}: {:.0} to {:.0}", r.changed.len(), if r.changed.len() == 1 { "" } else { "s" }, r.before, r.after));
+        laid
     }
 
     /// The coach's lines for the bot on the grid and the tiles in the haul (`pixbots_build::coach`).

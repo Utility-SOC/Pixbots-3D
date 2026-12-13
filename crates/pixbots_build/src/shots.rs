@@ -360,7 +360,8 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
 
 /// What every mount that gets energy would fire, for the garage panel and the inspector.
 pub fn previews(build: &Build, flow: &BuildFlow) -> Vec<ShotPreview> {
-    flow.outputs.iter().filter_map(|o| preview_for(build, o).map(|p| p.0)).collect()
+    let kept = 1.0 - flow.loop_loss() as f32;
+    flow.outputs.iter().filter_map(|o| preview_for(build, o).map(|p| ShotPreview { damage: p.0.damage * kept, ..p.0 })).collect()
 }
 
 /// The packet-driven weapons of a bot: one `MountSpec` per weapon mount that receives energy, with its barrel tip. A mount with no energy, and a
@@ -372,10 +373,11 @@ pub fn mount_specs(build: &Build, chassis: &Chassis, flow: &BuildFlow) -> Vec<Mo
 /// `mount_specs`, each with the body part its mount sits on (so heat can be kept per part).
 pub fn mount_specs_with_slots(build: &Build, chassis: &Chassis, flow: &BuildFlow) -> Vec<(MountSpec, BodySlot)> {
     let mut out = Vec::new();
+    let kept = 1.0 - flow.loop_loss() as f32;
     for mm in weapon_muzzles(build, chassis) {
         let Some(o) = flow.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == mm.slot && o.coord == mm.coord) else { continue };
         let Some((p, angle)) = preview_for(build, o) else { continue };
-        out.push((MountSpec { muzzle: mm.muzzle, damage: p.damage, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups, seek: p.seek, special: p.special, split: p.split, procs: p.procs }, mm.slot));
+        out.push((MountSpec { muzzle: mm.muzzle, damage: p.damage * kept, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups, seek: p.seek, special: p.special, split: p.split, procs: p.procs }, mm.slot));
     }
     out
 }
@@ -428,18 +430,18 @@ mod tests {
     }
 
     #[test]
-    fn the_starter_build_has_two_straight_mounts_and_no_loops() {
+    fn the_starter_build_has_two_straight_mounts_and_a_tame_loop() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json");
         let b = crate::load_build(path).expect("the starter build loads");
         let f = flow::simulate_build(&b);
-        assert!(f.warnings().is_empty(), "no loops or overloads: {:?}", f.warnings());
-        assert!(f.lost() < 0.01, "nothing is lost: {}", f.lost());
+        // the torso loop is deliberate (the user, 2026-12-13); it must not run away or overload
+        assert!(f.warnings().is_empty(), "no overloads: {:?}", f.warnings());
         let m = mount_specs(&b, &Chassis::standard(), &f);
         assert_eq!(m.len(), 2, "both arms fire");
         assert!(m.iter().all(|s| s.angle == 0.0), "straight shots: {:?}", m.iter().map(|s| s.angle).collect::<Vec<_>>());
-        assert!(m.iter().all(|s| s.damage > 50.0 && s.damage < 400.0), "a sane damage per shot: {:?}", m.iter().map(|s| s.damage).collect::<Vec<_>>());
+        assert!(m.iter().all(|s| s.damage > 50.0 && s.damage < 900.0), "a sane damage per shot: {:?}", m.iter().map(|s| s.damage).collect::<Vec<_>>());
         let dps: f32 = m.iter().map(|s| pixbots_sim::tune().weak_shot * s.damage / s.interval).sum();
-        assert!(dps > 300.0 && dps < 1200.0, "held-fire damage per second is in the old weapon's range: {dps}");
+        assert!(dps > 600.0 && dps < 2400.0, "held-fire damage per second is in range: {dps}");
     }
 
     /// `--build mythic`: every tile Mythic (rarity 4), a mythic weapon mount in the left arm, a missile rack in the right, a backpack Microcore feeding three more
