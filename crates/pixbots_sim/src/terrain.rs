@@ -106,7 +106,8 @@ impl Class {
     }
     /// Solid to bots (they cannot walk through it).
     pub fn solid(self) -> bool {
-        matches!(self, Class::Blocker | Class::Spawner | Class::Destructible | Class::Water)
+        // (cover too since 2026-12-14, the user: whatever stops weapon fire stops you; it still breaks into rubble, and a jump clears it)
+        matches!(self, Class::Blocker | Class::Cover | Class::Spawner | Class::Destructible | Class::Water)
     }
     /// Stops shots (water is flat: shots fly over it).
     pub fn stops_shots(self) -> bool {
@@ -550,10 +551,10 @@ mod tests {
     #[test]
     fn classes_say_what_they_do() {
         assert!(Class::Blocker.solid() && Class::Spawner.solid() && Class::Destructible.solid());
-        assert!(!Class::Cover.solid() && Class::Cover.stops_shots() && Class::Cover.damageable());
+        assert!(Class::Cover.solid() && Class::Cover.stops_shots() && Class::Cover.damageable());
         assert!(!Class::Rough.stops_shots() && !Class::Hazard.stops_shots());
         let t = Terrain { pieces: vec![tower(0.0, 0.0), Piece::cover(2, [50.0, 0.0], [5.0, 2.0, 5.0]), Piece::rough(3, [100.0, 0.0], [20.0, 1.0, 20.0], 0.5)], generation: 0 };
-        assert_eq!(t.solid_boxes().len(), 1);
+        assert_eq!(t.solid_boxes().len(), 2);
         assert_eq!(t.shot_boxes().len(), 2);
         assert_eq!(t.speed_mult_at(100.0, 0.0), 0.5);
         assert_eq!(t.speed_mult_at(0.0, 100.0), 1.0);

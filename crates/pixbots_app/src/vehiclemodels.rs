@@ -48,7 +48,10 @@ pub fn parts(v: &Vehicle, t: f32) -> Vec<Part> {
             let tc = [0.0, base + 9.6, 1.0];
             out.push(Part { c: tc, size: [9.0, 3.6, 10.0], roll: 0.0, yaw: -r, col: body, glow: false });
             out.push(Part { c: [tc[0], tc[1] + 2.2, tc[2]], size: [2.0, 1.0, 2.0], roll: 0.0, yaw: -r, col: trim, glow: false });
-            out.push(Part { c: [tc[0] + dir[0] * 10.0, tc[1] + 0.3, tc[2] + dir[2] * 10.0], size: [1.4, 1.4, 13.0], roll: 0.0, yaw: -r, col: dark, glow: false });
+            // long and fat, with a pale muzzle brake: seen from behind the turret it must still read as a gun
+            let along = |d: f32| [tc[0] + dir[0] * d, tc[1] + 1.0, tc[2] + dir[2] * d];
+            out.push(Part { c: along(15.0), size: [2.2, 2.2, 22.0], roll: 0.0, yaw: -r, col: dark, glow: false });
+            out.push(Part { c: along(26.5), size: [3.4, 3.0, 3.0], roll: 0.0, yaw: -r, col: [0.62, 0.62, 0.58], glow: false });
         }
         VehicleKind::Helicopter => {
             out.push(p([0.0, 0.0, 0.0], [7.0, 6.0, 13.0], body));
@@ -146,7 +149,7 @@ fn team_marks(v: &Vehicle, out: &mut Vec<Part>) {
 /// How far a vehicle's model reaches from its centre (culling).
 pub fn radius(kind: VehicleKind) -> f32 {
     match kind {
-        VehicleKind::Tank => 16.0,
+        VehicleKind::Tank => 29.0,
         VehicleKind::Helicopter => 20.0,
         VehicleKind::Bomber => 16.0,
         k => k.hull()[0] + 12.0,
@@ -210,9 +213,21 @@ fn ship(v: &Vehicle, t: f32, body: V3, dark: V3, trim: V3, glass: V3, out: &mut 
     let dir = [r.sin(), -r.cos()];
     for k in 0..n {
         // fore and aft of the bridge
+        // (a battleship's stand where `BATTERY_TURRETS` says its shells leave from)
         let z = if k % 2 == 0 { -hl * 0.45 - (k / 2) as f32 * hl * 0.18 } else { hl * 0.45 + (k / 2) as f32 * hl * 0.18 };
         let tc = [0.0, deck + 1.8 * size, z];
         out.push(Part { c: tc, size: [hb * 0.9 * size.min(1.2), 3.2 * size, hb * 0.9 * size.min(1.2)], roll: 0.0, yaw: -r, col: body, glow: false });
+        // a battleship's turrets carry three long guns each, with pale muzzles
+        let battery = kind == VehicleKind::Battleship;
+        if battery {
+            for g in [-1.0f32, 0.0, 1.0] {
+                let off = [-dir[1] * g * 2.4, dir[0] * g * 2.4];
+                for (out_at, long, thick, col) in [(13.0, 18.0, 1.3, dark), (22.5, 1.4, 1.8, trim)] {
+                    out.push(Part { c: [tc[0] + dir[0] * out_at + off[0], tc[1] + 0.8, tc[2] + dir[1] * out_at + off[1]], size: [thick, thick, long], roll: 0.0, yaw: -r, col, glow: false });
+                }
+            }
+            continue;
+        }
         for g in [-1.0f32, 1.0] {
             let off = [-dir[1] * g * 0.9 * size, dir[0] * g * 0.9 * size];
             out.push(Part { c: [tc[0] + dir[0] * 6.0 * size + off[0], tc[1] + 0.4, tc[2] + dir[1] * 6.0 * size + off[1]], size: [0.7 * size, 0.7 * size, 9.0 * size], roll: 0.0, yaw: -r, col: dark, glow: false });

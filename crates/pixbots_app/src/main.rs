@@ -1908,6 +1908,13 @@ impl App {
         for p in &snap.impacts {
             self.audio.sfx(Sfx::Hit, 0.0, Some(dist(*p)));
         }
+        // a main battery: each gun booms, with the sub layer under it
+        for &(from, _, age, _, _) in &snap.shells {
+            if (0.0..1.0 / pixbots_sim::TICK_HZ as f32).contains(&age) {
+                self.audio.sfx(Sfx::Boom, 3.0, Some(dist(from) * 0.4));
+                self.audio.sfx(Sfx::Sub, 3.0, Some(dist(from) * 0.4));
+            }
+        }
         for b in &snap.blasts {
             let nuclear = b.kind == pixbots_sim::WeaponKind::Nuclear;
             let id = if nuclear || b.radius >= 20.0 { Sfx::Boom } else { Sfx::BoomSmall };
@@ -4459,7 +4466,9 @@ impl App {
                                         self.rts_pan_keys = [false; 4];
                                         self.want_capture = true;
                                         self.set_capture(true);
-                                        self.toasts.push(("PILOTING UNIT — WASD MOVE, MOUSE AIM, L-CLICK FIRE, V EXIT".to_string(), 3, 0.0));
+                                        let big = self.world.vehicles().get(idx).is_some_and(|v| v.kind == pixbots_sim::vehicle::VehicleKind::Battleship);
+                                        let how = if big { "BATTLESHIP — W/S ENGINES, A/D HELM, Q/E OR MOUSE TRAIN THE GUNS, LOOK UP FOR RANGE, L-CLICK SALVO, V EXIT" } else { "PILOTING UNIT — WASD MOVE, MOUSE AIM, L-CLICK FIRE, V EXIT" };
+                                        self.toasts.push((how.to_string(), 3, 0.0));
                                     }
                                 } else if let Some(mi) = self.world.mechs().iter().enumerate().skip(1).find(|(_, m)| m.team == 0 && !m.dead).map(|(i, _)| i) {
                                     if self.world.pilot_mech(mi) {
@@ -5860,7 +5869,10 @@ impl App {
                         match self.world.rts_pilot() {
                             Some(pixbots_sim::RtsPilot::Vehicle(vid)) => {
                                 let focus = sn.vehicles.iter().find(|v| v.id == vid).map(|v| v.pos).unwrap_or(sn.mechs[0].pos);
-                                View::Free { yaw: sn.mechs[0].aim_yaw, pitch: (-sn.mechs[0].aim_pitch + 0.25).clamp(-0.2, 1.35), dist: 50.0, focus: Some(focus) }
+                                // a battleship is seen from further off and higher, so the fall of shot is in view
+                                let big = sn.vehicles.iter().any(|v| v.id == vid && v.kind == pixbots_sim::vehicle::VehicleKind::Battleship);
+                                let (pitch, dist) = if big { ((-sn.mechs[0].aim_pitch * 0.4 + 0.42).clamp(0.2, 0.8), 140.0) } else { ((-sn.mechs[0].aim_pitch + 0.25).clamp(-0.2, 1.35), 50.0) };
+                                View::Free { yaw: sn.mechs[0].aim_yaw, pitch, dist, focus: Some(focus) }
                             }
                             Some(pixbots_sim::RtsPilot::Mech(idx)) => {
                                 let focus = sn.mechs.get(idx).map(|b| b.pos).unwrap_or(sn.mechs[0].pos);

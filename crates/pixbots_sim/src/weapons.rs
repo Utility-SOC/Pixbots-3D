@@ -171,6 +171,19 @@ pub struct Mortar {
     pub elem: u8,
 }
 
+/// A battleship's shell in the air: from its turret to where it lands, the seconds still to go (more than `total` while its turret waits its turn
+/// in the salvo) and the whole flight.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NavalShell {
+    pub from: [f32; 3],
+    pub target: [f32; 3],
+    pub left: f32,
+    pub total: f32,
+    /// The firing side's owner id (a vehicle's).
+    pub owner: u8,
+    pub dmg: f32,
+}
+
 /// One weapon mount of a packet-driven bot: where its barrel is, what its packet makes of a shot, and which way the packet's entry face turns it.
 /// Built from the bot's energy flow (`pixbots_build::shots`); the sim only fires it.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -322,6 +322,12 @@ impl Feel {
             self.hitstop = self.hitstop.max(stop);
             self.since_stop = 0;
         }
+        // a battery firing close by jars the camera, gun by gun
+        for &(from, _, age, _, _) in &snap.shells {
+            if (0.0..1.0 / pixbots_sim::TICK_HZ as f32).contains(&age) && (from[0] - me[0]).hypot(from[2] - me[2]) < 90.0 {
+                self.add_trauma(0.32);
+            }
+        }
         // blasts: the camera feels the near ones, and each leaves a scorch
         for b in &snap.blasts {
             let nuke = b.kind == pixbots_sim::WeaponKind::Nuclear;

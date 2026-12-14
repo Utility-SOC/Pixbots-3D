@@ -2146,8 +2146,12 @@ impl Renderer {
                         self.draw_box(gl, Mat4::from_translation(Vec3::new(ox, 1.5, oz)) * Mat4::from_rotation_y(time * 2.0) * Mat4::from_scale(Vec3::new(4.0, 3.0, 4.0)), col, 3);
                     }
                 }
-                // aircraft bank a little with their orbit; a tank sits flat
-                let bank = if v.kind == pixbots_sim::vehicle::VehicleKind::Helicopter { (time * 0.7 + v.phase).sin() * 0.08 } else { 0.0 };
+                // aircraft bank a little with their orbit, a fighter-bomber leans into its turn; a tank sits flat
+                let bank = match v.kind {
+                    pixbots_sim::vehicle::VehicleKind::Helicopter => (time * 0.7 + v.phase).sin() * 0.08,
+                    pixbots_sim::vehicle::VehicleKind::Bomber => -(pixbots_sim::vehicle::wrap(v.aim - v.yaw) * 1.2).clamp(-0.6, 0.6),
+                    _ => 0.0,
+                };
                 let base = Mat4::from_translation(Vec3::from(v.pos)) * Mat4::from_rotation_y(-v.yaw) * Mat4::from_rotation_z(bank);
                 for q in &crate::vehiclemodels::parts(v, time + v.phase) {
                     let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
@@ -2327,6 +2331,63 @@ impl Renderer {
                 }
                 // the shell itself, on its way down
                 self.draw_box(gl, Mat4::from_translation(Vec3::new(at[0], 90.0 * (1.0 - progress) * (1.0 - progress) + 2.0, at[2])) * Mat4::from_scale(Vec3::splat(2.2)), [0.9, 0.6, 0.2], 3);
+            }
+            // Battleship salvos: fire and smoke at the muzzle, a glowing shell riding a high arc with its trail, a ring where it will land.
+            for &(from, to, age, total, side) in &snap.shells {
+                if age < 0.0 {
+                    continue;
+                }
+                let (from, to) = (Vec3::from(from), Vec3::from(to));
+                let flat = Vec3::new(to.x - from.x, 0.0, to.z - from.z);
+                let height = flat.length() * 0.2;
+                let along = |t: f32| {
+                    let t = t.clamp(0.0, 1.0);
+                    from.lerp(to, t) + Vec3::Y * (4.0 * height * t * (1.0 - t))
+                };
+                let dir = flat.normalize_or_zero();
+                if age < 0.28 {
+                    let k = 1.0 - age / 0.28;
+                    for n in 0..4 {
+                        let size = (9.0 - n as f32 * 1.6) * (0.5 + k);
+                        let rot = Mat4::from_rotation_y(n as f32 * 0.8) * Mat4::from_rotation_z(n as f32 * 0.6);
+                        self.draw_box(gl, Mat4::from_translation(from + dir * (n as f32 * 5.0)) * rot * Mat4::from_scale(Vec3::splat(size)), [1.0, 0.85 - n as f32 * 0.14, 0.4 - n as f32 * 0.08], 3);
+                    }
+                }
+                if age < 1.4 {
+                    let k = age / 1.4;
+                    for n in 0..5 {
+                        let drift = dir * (6.0 + n as f32 * 4.0 + k * 9.0) + Vec3::Y * (k * (4.0 + n as f32));
+                        let size = (2.5 + k * 6.0) * (1.0 - k * k);
+                        let grey = 0.55 - 0.05 * n as f32;
+                        self.draw_box(gl, Mat4::from_translation(from + drift) * Mat4::from_rotation_y(n as f32 * 1.3 + k) * Mat4::from_scale(Vec3::splat(size)), [grey, grey, grey * 0.95], 0);
+                    }
+                }
+                let t = age / total;
+                for n in 0..10 {
+                    let back = t - n as f32 * 0.014;
+                    if back < 0.0 {
+                        break;
+                    }
+                    let fade = 1.0 - n as f32 * 0.09;
+                    let size = if n == 0 { 4.0 } else { 2.2 * fade };
+                    self.draw_box(gl, Mat4::from_translation(along(back)) * Mat4::from_rotation_y(time * 6.0) * Mat4::from_scale(Vec3::splat(size)), [1.0 * fade, 0.7 * fade * fade, 0.25 * fade * fade], 3);
+                }
+                let col = if side == 0 { [0.3, 0.75, 1.0] } else { [1.0, 0.25, 0.1] };
+                let r = 26.0 - 8.0 * t;
+                for n in 0..18u32 {
+                    let a = n as f32 / 18.0 * std::f32::consts::TAU;
+                    self.draw_box(gl, Mat4::from_translation(Vec3::new(to.x + a.cos() * r, 0.6, to.z + a.sin() * r)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.2, 0.5, 4.0)), col, 3);
+                }
+            }
+            // the piloted battery's fall of shot: a ring and cross where the next salvo would land
+            if let Some(m) = snap.gun_mark {
+                for n in 0..24u32 {
+                    let a = n as f32 / 24.0 * std::f32::consts::TAU;
+                    self.draw_box(gl, Mat4::from_translation(Vec3::new(m[0] + a.cos() * 22.0, 0.8, m[1] + a.sin() * 22.0)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.4, 0.6, 3.6)), [1.0, 0.9, 0.3], 3);
+                }
+                for size in [Vec3::new(16.0, 0.6, 1.4), Vec3::new(1.4, 0.6, 16.0)] {
+                    self.draw_box(gl, Mat4::from_translation(Vec3::new(m[0], 0.8, m[1])) * Mat4::from_scale(size), [1.0, 0.9, 0.3], 3);
+                }
             }
             // Capture rings: a ring of posts on the ground in the buff's colour, brighter round the part already held, and a light beam above.
             for z in snap.zones.iter().filter(|z| near([z.centre[0], 0.0, z.centre[1]])) {
