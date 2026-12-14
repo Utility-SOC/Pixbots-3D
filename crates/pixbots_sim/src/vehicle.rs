@@ -185,6 +185,8 @@ pub struct Act {
     pub fire: Option<([f32; 3], [f32; 3])>,
     /// A bomb let go here (it falls forward along the flight line).
     pub bomb: Option<[f32; 3]>,
+    /// A battleship's main battery fires a salvo onto this spot on the table.
+    pub salvo: Option<[f32; 2]>,
     /// It left the table for good (a finished air strike, a gunship whose time is up).
     pub gone: bool,
     /// A carrier launches an aircraft from its deck now (the world makes it and counts it against the carrier's wing).
@@ -196,8 +198,41 @@ pub fn forward(yaw: f32) -> [f32; 2] {
     [yaw.sin(), -yaw.cos()]
 }
 
+/// A battleship's main battery (the user, 2026-12-14: "I should be punting 16 inch shells 17 miles"): three heavy turrets that train slowly and
+/// lob a rolling salvo of shells in a high arc onto a spot far off. The turrets are placed fore and aft of the bridge, as the model shows them.
+pub const BATTERY_TURRETS: [f32; 3] = [-0.45, 0.45, -0.63];
+/// Radians a second the main battery trains, metres the guns reach at their lowest and highest, and seconds to reload a piloted salvo.
+pub const BATTERY_TRAIN: f32 = 0.55;
+pub const BATTERY_MIN_RANGE: f32 = 100.0;
+pub const BATTERY_MAX_RANGE: f32 = 750.0;
+pub const BATTERY_RELOAD: f32 = 5.0;
+/// A shell's damage as a share of the side's reference damage: the player's battery, and an enemy's (the same salvo damage as before).
+pub const BATTERY_DAMAGE: f32 = 1.6;
+
+/// A piloted battleship's range for where the player looks: raise the view to reach further.
+pub fn battery_range(aim_pitch: f32) -> f32 {
+    let k = ((aim_pitch + 0.35) / 0.6).clamp(0.0, 1.0);
+    BATTERY_MIN_RANGE + (BATTERY_MAX_RANGE - BATTERY_MIN_RANGE) * k
+}
+
+/// Where a battery at `pos`, laid along `yaw` for `range` metres, drops its salvo: on the same bearing, shortened to stay on the table.
+pub fn battery_target(pos: [f32; 3], yaw: f32, range: f32, half: [f32; 2]) -> [f32; 2] {
+    let a = forward(yaw);
+    let mut r = range;
+    for (p, d, h) in [(pos[0], a[0], half[0]), (pos[2], a[1], half[1])] {
+        if d.abs() > 1e-4 {
+            r = r.min(((h * d.signum() - p) / d).max(0.0));
+        }
+    }
+    [pos[0] + a[0] * r, pos[2] + a[1] * r]
+}
+
 /// A vehicle at the end of its hit points works this well (speed, turning, reloading).
 pub const WORN: f32 = 0.55;
+/// A piloted fighter-bomber: metres a second at cruise (half as much again with the throttle open, half with it back), and radians a second it
+/// turns: a circle of about 100 m.
+pub const BOMBER_CRUISE: f32 = 70.0;
+pub const BOMBER_TURN: f32 = 0.7;
 /// A hit on a weak spot does this many times its damage.
 pub const CRIT: f32 = 3.0;
 
@@ -369,16 +404,47 @@ impl Vehicle {
         let (vx, vz) = if mag > 1.0 { (mx / mag, mz / mag) } else { (mx, mz) };
         let hull = self.kind.hull();
         let pad = if self.kind.naval() { hull[1] } else { st.radius };
-        let nx = (self.pos[0] + vx * st.speed * DT).clamp(-half[0] + pad, half[0] - pad);
-        let nz = (self.pos[2] + vz * st.speed * DT).clamp(-half[1] + pad, half[1] - pad);
-        if !self.kind.naval() || sea(nx, nz) {
+        if self.kind.naval() {
+            // a ship has a helm: throttle drives it along its own bow, left and right put the rudder over; the look only lays the guns
+            self.yaw = wrap(self.yaw + s_in * st.turn * DT);
+            let f = forward(self.yaw);
+            let nx = (self.pos[0] + f[0] * st.speed * t_in * DT).clamp(-half[0] + pad, half[0] - pad);
+            let nz = (self.pos[2] + f[1] * st.speed * t_in * DT).clamp(-half[1] + pad, half[1] - pad);
+            if sea(nx, nz) {
+                self.pos[0] = nx;
+                self.pos[2] = nz;
+            }
+            self.pos[1] = st.altitude + (self.phase * 0.8).sin() * 0.3;
+            if self.kind == VehicleKind::Battleship {
+                self.aim = turn_toward(self.aim, aim_yaw, BATTERY_TRAIN * self.perf() * DT);
+                if (fire || alt_fire) && self.cool <= 0.0 {
+                    act.salvo = Some(battery_target(self.pos, self.aim, battery_range(aim_pitch), half));
+                    self.cool = BATTERY_RELOAD;
+                }
+                return act;
+            }
+        }
+        if self.kind == VehicleKind::Bomber {
+            // a plane: always flying forward, never sideways; it comes round in a wide circle toward where you look (strafe swings the look:
+            // world_vehicles.rs). Past the table's edge it turns for home by itself.
+            let out = self.pos[0].abs() > half[0] || self.pos[2].abs() > half[1];
+            let want = if out { heading(-self.pos[0], -self.pos[2]) } else { aim_yaw };
+            self.yaw = turn_toward(self.yaw, want, BOMBER_TURN * DT);
+            let speed = BOMBER_CRUISE * (1.0 + 0.5 * t_in) * self.perf();
+            let f = forward(self.yaw);
+            self.pos[0] += f[0] * speed * DT;
+            self.pos[2] += f[1] * speed * DT;
+        }
+        if self.kind != VehicleKind::Bomber && !self.kind.naval() {
+            let nx = (self.pos[0] + vx * st.speed * DT).clamp(-half[0] + pad, half[0] - pad);
+            let nz = (self.pos[2] + vz * st.speed * DT).clamp(-half[1] + pad, half[1] - pad);
             self.pos[0] = nx;
             self.pos[2] = nz;
         }
-        if mag > 0.1 {
+        if mag > 0.1 && self.kind != VehicleKind::Bomber && !self.kind.naval() {
             let move_yaw = heading(vx, vz);
             self.yaw = turn_toward(self.yaw, move_yaw, st.turn * DT);
-        } else if matches!(self.kind, VehicleKind::Helicopter | VehicleKind::Bomber) {
+        } else if self.kind == VehicleKind::Helicopter {
             self.yaw = turn_toward(self.yaw, aim_yaw, st.turn * DT);
         }
         self.aim = aim_yaw;
@@ -386,8 +452,6 @@ impl Vehicle {
             self.pos[1] = st.altitude + (self.phase * 1.3).sin() * 1.5;
         } else if self.kind == VehicleKind::Bomber {
             self.pos[1] = st.altitude;
-        } else if self.kind.naval() {
-            self.pos[1] = st.altitude + (self.phase * 0.8).sin() * 0.3;
         }
         if (fire || alt_fire) && self.cool <= 0.0 {
             let (sp, cp) = aim_pitch.sin_cos();
@@ -546,6 +610,13 @@ impl Vehicle {
         }
         // the guns: a turret lays itself, and a burst goes when it is on target and in range
         self.aim = turn_toward(self.aim, want, st.turret * DT);
+        if self.kind == VehicleKind::Battleship {
+            if self.cool <= 0.0 && d <= st.range && wrap(want - self.aim).abs() < 0.08 {
+                act.salvo = Some([t[0], t[2]]);
+                self.cool = st.interval;
+            }
+            return;
+        }
         if self.cool <= 0.0 && d <= st.range && wrap(want - self.aim).abs() < 0.08 {
             if self.burst_left == 0 {
                 self.burst_left = st.burst;
@@ -665,6 +736,27 @@ pub fn segment_sphere(p0: [f32; 3], p1: [f32; 3], c: [f32; 3], r: f32) -> Option
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_piloted_battleship_steers_by_its_helm_and_lobs_a_salvo_where_the_guns_are_laid() {
+        let mut v = Vehicle::new(VehicleKind::Battleship, 0, [0.0, 0.0], 0.0, 40.0, 1.0);
+        v.cool = 0.0;
+        // looking abeam with no throttle or rudder: the hull stays put while the guns train round, slowly
+        let a = v.step_manual(0, 0, FRAC_PI_2, 0.0, true, false, HALF, &|_, _| true);
+        let first = a.salvo.expect("fires where the guns point");
+        assert!(first[1] < -200.0 && first[0].abs() < 20.0, "not trained round yet: {first:?}");
+        for _ in 0..60 * 4 {
+            v.step_manual(0, 0, FRAC_PI_2, 0.0, false, false, HALF, &|_, _| true);
+        }
+        assert_eq!((v.pos[0], v.pos[2], v.yaw), (0.0, 0.0, 0.0), "aiming does not drive the ship");
+        assert!((v.aim - FRAC_PI_2).abs() < 0.05, "{}", v.aim);
+        v.cool = 0.0;
+        let far = v.step_manual(0, 0, FRAC_PI_2, 0.25, true, false, HALF, &|_, _| true).salvo.unwrap();
+        assert!(far[0] > 450.0, "raised guns reach across the table: {far:?}");
+        // the helm: rudder over turns the bow, throttle drives along it
+        v.step_manual(127, 127, 0.0, 0.0, false, false, HALF, &|_, _| true);
+        assert!(v.yaw > 0.0 && v.pos[2] < 0.0);
+    }
+
     const HALF: [f32; 2] = [487.5, 243.8];
 
     #[test]
@@ -748,4 +840,24 @@ mod tests {
         assert!(gone && !v.alive);
         assert!(bombs >= 30, "a carpet the length of the table: {bombs}");
     }
+
+    #[test]
+    fn a_piloted_bomber_never_slides_sideways_and_comes_round_in_a_wide_turn() {
+        let mut v = Vehicle::new(VehicleKind::Bomber, 0, [0.0, 0.0], 0.0, 1.0, 100.0);
+        let sea = |_: f32, _: f32| true;
+        for _ in 0..30 {
+            v.step_manual(0, 127, 0.0, 0.0, false, false, [400.0, 400.0], &sea);
+        }
+        assert!(v.pos[0].abs() < 1e-3 && v.pos[2] < -20.0, "strafe does nothing to the flight path: {:?}", v.pos);
+        v.step_manual(0, 0, PI, 0.0, false, false, [400.0, 400.0], &sea);
+        assert!(v.yaw.abs() < 0.02, "asked to turn about, it only begins to");
+        let start = v.pos;
+        let mut widest = 0.0f32;
+        for _ in 0..(6 * 60) {
+            v.step_manual(0, 0, PI, 0.0, false, false, [400.0, 400.0], &sea);
+            widest = widest.max((v.pos[0] - start[0]).abs());
+        }
+        assert!(wrap(v.yaw - PI).abs() < 0.05 && widest > 150.0, "about, by a wide circle: yaw {} width {widest}", v.yaw);
+    }
+
 }

@@ -6,6 +6,7 @@
 //! plain game replays exactly as before. A vehicle's shot carries the owner `ENEMY_VEHICLE` or `FRIENDLY_VEHICLE` instead of a bot's index;
 //! `team_of` turns either into a side.
 
+use crate::weapons::NavalShell;
 use super::*;
 use crate::powerup::{PowerDrop, PowerEvent, PowerKind, Powers, NUKE_EVERY, NUKE_SHARE, PITY, SLOTS};
 use crate::vehicle::{forward, heading, Vehicle, VehicleKind};
@@ -663,6 +664,22 @@ impl World {
             _ => None,
         };
         let pilot_cmd = self.rts_pilot_cmd.unwrap_or_default();
+        // a plane cannot sidestep: left and right swing the look instead, and it banks round after it
+        if vs.iter().any(|v| Some(v.id) == piloted_vid && v.kind == VehicleKind::Bomber) {
+            if let Some(m) = self.mechs.first_mut() {
+                let swing = pilot_cmd.strafe as f32 / 127.0 * crate::vehicle::BOMBER_TURN * DT;
+                m.aim_yaw += swing;
+                m.torso_yaw += swing;
+            }
+        }
+        // Q and E (the leg turn; with the torso locked they come in as strafe) train a battleship's turrets
+        if vs.iter().any(|v| Some(v.id) == piloted_vid && v.kind == VehicleKind::Battleship) {
+            if let Some(m) = self.mechs.first_mut() {
+                let train = pilot_cmd.leg_turn as f32 / 127.0 * crate::vehicle::BATTERY_TRAIN * DT;
+                m.aim_yaw += train;
+                m.torso_yaw += train;
+            }
+        }
         let (pilot_aim_yaw, pilot_aim_pitch) = self.mechs.first().map_or((0.0, 0.0), |m| (m.aim_yaw, m.aim_pitch));
         for v in vs.iter_mut() {
             let act = if piloted_vid == Some(v.id) && v.team == 0 && v.alive {
@@ -725,6 +742,20 @@ impl World {
                 self.flashes.push(from);
                 self.fired.push(Fired { pos: from, owner, elem: shot_elem, kind: shot_kind as u8 });
             }
+            if let Some(at) = act.salvo {
+                let share = if v.team == 0 { crate::vehicle::BATTERY_DAMAGE } else { st.damage };
+                let [hl, _] = v.kind.hull();
+                let a = forward(v.aim);
+                for (k, z) in crate::vehicle::BATTERY_TURRETS.iter().enumerate() {
+                    let turret = v.to_world([0.0, 6.0, z * hl]);
+                    let from = [turret[0] + a[0] * 16.0, turret[1], turret[2] + a[1] * 16.0];
+                    // the three fall close together, not on one point
+                    let off = [(v.phase * 3.7 + k as f32 * 2.1).sin() * 11.0, (v.phase * 2.3 + k as f32 * 4.4).sin() * 11.0];
+                    let target = [at[0] + off[0], 0.0, at[1] + off[1]];
+                    let total = 1.2 + (target[0] - from[0]).hypot(target[2] - from[2]) / 320.0;
+                    self.naval_shells.push(NavalShell { from, target, left: total + k as f32 * 0.14, total, owner, dmg: v.power * share });
+                }
+            }
             if let Some(b) = act.bomb {
                 let f = forward(v.yaw);
                 self.push_shot(shot(b, [f[0] * st.speed * 0.3, -55.0, f[1] * st.speed * 0.3], 4.0));
@@ -770,6 +801,32 @@ impl World {
                 }
             }
         }
+    }
+
+    /// Battleship shells fly their arcs and burst where they come down.
+    pub(super) fn step_naval_shells(&mut self) {
+        if self.naval_shells.is_empty() {
+            return;
+        }
+        let mut landed = Vec::new();
+        for s in self.naval_shells.iter_mut() {
+            s.left -= DT;
+            if s.left <= 0.0 {
+                landed.push(*s);
+            }
+        }
+        self.naval_shells.retain(|s| s.left > 0.0);
+        for s in landed {
+            self.explode_sized(s.owner as usize, WeaponKind::Explosive, s.target, s.dmg, EXPLOSION_STYLE, 2.2);
+        }
+    }
+
+    /// Where a piloted battleship's guns are laid right now: the middle of the salvo it would fire.
+    pub(super) fn gun_mark(&self) -> Option<[f32; 2]> {
+        let RtsPilot::Vehicle(vid) = self.rts_pilot? else { return None };
+        let v = self.vehicles.iter().find(|v| v.id == vid && v.alive && v.kind == VehicleKind::Battleship)?;
+        let r = crate::vehicle::battery_range(self.mechs.first()?.aim_pitch);
+        Some(crate::vehicle::battery_target(v.pos, v.aim, r, self.layout.half_extents()))
     }
 
     fn step_carrier_rts(&mut self) {

@@ -754,6 +754,29 @@ pub fn build_with(family: Family, layout: &MapLayout, seed: u64, nests: usize, b
             None => break,
         }
     }
+    // and no pockets walled off by low cover: a bot can get squeezed or blown into one and has no route out, so the wall goes
+    loop {
+        let t = Terrain { pieces: pieces.clone(), generation: 0 };
+        let nav = NavGrid::build(layout, &t);
+        let field = nav.field_to(0.0, 40.0);
+        let spawn = nav.cell_of(0.0, 40.0);
+        let mut shut: Vec<[f32; 2]> = Vec::new();
+        for gz in 0..nav.h {
+            for gx in 0..nav.w {
+                let (x, z) = (nav.x0 + (gx as f32 + 0.5) * nav.cell, nav.z0 + (gz as f32 + 0.5) * nav.cell);
+                if (gx, gz) != spawn && !nav.is_solid(gx, gz) && field.dir_at(x, z).is_none() {
+                    shut.push([x, z]);
+                }
+            }
+        }
+        let wall = pieces.iter().rposition(|p| p.class == Class::Cover && shut.iter().any(|c| p.distance_xz(c[0], c[1]) <= NavGrid::CLEARANCE + NavGrid::CELL));
+        match wall {
+            Some(i) => {
+                pieces.remove(i);
+            }
+            None => break,
+        }
+    }
     pieces
 }
 
