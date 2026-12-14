@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub struct ArenaBrawlPlugin {
+    rules: pixbots_build::moderules::Rules,
     pub score_limit: i32,
     pub time_limit_secs: f32,
     pub team_scores: BTreeMap<u8, i32>,
@@ -23,8 +24,8 @@ pub struct ArenaBrawlPlugin {
 impl ArenaBrawlPlugin {
     fn ensure_init(&mut self, seats: &[BotSeat]) {
         if self.score_limit == 0 {
-            self.score_limit = 15;
-            self.time_limit_secs = 300.0;
+            self.score_limit = self.rules.get("score_limit") as i32;
+            self.time_limit_secs = self.rules.get("time_limit_seconds") as f32;
             for s in seats {
                 self.team_scores.entry(s.team).or_insert(0);
             }
@@ -33,11 +34,15 @@ impl ArenaBrawlPlugin {
 }
 
 impl ModePlugin for ArenaBrawlPlugin {
+    fn apply_rules(&mut self, rules: &pixbots_build::moderules::Rules) {
+        self.rules = rules.clone();
+    }
+
     fn meta(&self) -> ModeMeta {
         ModeMeta {
             id: ModeId::ArenaBrawl,
-            name: "Arena Brawl",
-            summary: "Fast-respawn FFA or Team Brawl with power-ups, score/time limits, and named AI backfill.",
+            name: "Arena Brawl".into(),
+            summary: "Fast-respawn FFA or Team Brawl with power-ups, score/time limits, and named AI backfill.".into(),
             min_players: 2,
             max_players: 16,
             recommended_players: (4, 8),
@@ -128,7 +133,9 @@ impl ModePlugin for ArenaBrawlPlugin {
         } = event
         {
             if is_seat {
-                self.respawn_timers.push((victim, (TICK_HZ * 5) / 2));
+                // (2.5 s unless the rules say otherwise: the built-in number is 3, taken as the arena's quicker 2.5)
+                let secs = self.rules.get("respawn_seconds") as u32;
+                self.respawn_timers.push((victim, if secs == 3 { (TICK_HZ * 5) / 2 } else { secs * TICK_HZ }));
                 // Credit nearest living opposing seat as killer in absence of explicit attacker id.
                 let vpos = ctx.mechs.get(victim).map_or([0.0; 3], |m| m.pos);
                 if let Some(killer) = ctx

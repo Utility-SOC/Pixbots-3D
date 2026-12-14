@@ -11,6 +11,7 @@ mod cast;
 mod codex;
 mod manual;
 mod modes;
+mod font;
 mod daily;
 mod draft;
 mod builder;
@@ -131,6 +132,9 @@ struct Args {
     heat: bool,
     /// `--shake 0..1`: how much the camera shakes (the report's slider; 1 by default, 0 off). `--no-numbers` hides the damage numbers.
     shake: f32,
+    /// `--lang CODE` plays in that language; `--lang-collect` notes every text that has no translation.
+    lang: Option<String>,
+    lang_collect: bool,
     numbers: bool,
     /// `--no-post` draws without post-processing; `--tilt` and `--bloom` set its tilt-shift and bloom strengths.
     post: bool,
@@ -366,7 +370,7 @@ fn with_lesson_args(argv: Vec<String>) -> Vec<String> {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, manual_page: 0, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 10_000.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false, mode: None };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, lang: None, lang_collect: false, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, manual_page: 0, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 10_000.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false, mode: None };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
@@ -433,6 +437,8 @@ fn parse_args() -> Args {
                 a.new_game = true;
             }
             "--evolve" => a.evolve = true,
+            "--lang" => a.lang = it.next(),
+            "--lang-collect" => a.lang_collect = true,
             "--shake" => a.shake = it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(1.0).clamp(0.0, 1.0),
             "--no-numbers" => a.numbers = false,
             "--no-post" => a.post = false,
@@ -1211,7 +1217,7 @@ impl App {
 
     fn new(args: Args) -> Self {
         let feel0 = load_feel();
-        hud::COLOUR_BLIND.store(feel0[menu::COLOUR_BLIND], std::sync::atomic::Ordering::Relaxed);
+        load_prefs(feel0[menu::COLOUR_BLIND], args.lang.as_deref(), args.lang_collect);
         let (juice_shake, juice_numbers) = (if feel0[2] { args.shake } else { 0.0 }, args.numbers && feel0[3]);
         let (server, client) = local_pair();
         let warmup = args.warmup;
@@ -1876,20 +1882,35 @@ impl App {
             return;
         }
         let Some(me) = snap.mechs.first() else { return };
-        let ear = me.pos;
+        // the listener is the bot (or the vehicle being driven), facing the way the camera looks
+        let driven = match self.world.rts_pilot() {
+            Some(pixbots_sim::RtsPilot::Vehicle(id)) => snap.vehicles.iter().find(|v| v.id == id).map(|v| v.pos),
+            _ => None,
+        };
+        let ear = driven.unwrap_or(me.pos);
+        let ahead = self.gl.as_ref().map(|g| g.scene.eye()).map(|e| [ear[0] - e.x, ear[2] - e.z]).filter(|a| a[0].hypot(a[1]) > 1.0).unwrap_or([0.0, -1.0]);
         let dist = |p: [f32; 3]| (p[0] - ear[0]).hypot(p[2] - ear[2]);
+        // radians from dead ahead, positive to the listener's right
+        let bearing = |p: [f32; 3]| {
+            let d = [p[0] - ear[0], p[2] - ear[2]];
+            (-d[0] * ahead[1] + d[1] * ahead[0]).atan2(d[0] * ahead[0] + d[1] * ahead[1])
+        };
         for f in &snap.fired {
             let id = if f.kind == pixbots_sim::WeaponKind::Nuclear as u8 { Sfx::Boom } else { Sfx::for_element(f.elem) };
             if f.owner == 0 {
                 self.audio.sfx(id, 0.0, None);
             } else {
-                self.audio.sfx(id, -5.0, Some(dist(f.pos)));
+                self.audio.sfx_from(id, -5.0, dist(f.pos), bearing(f.pos));
             }
         }
         // the wonky exhaust: a looping bot, yours or theirs, bangs as it backfires and spits sparks for as long as it stands open
         for f in &snap.backfires {
             let mine = f.owner == 0;
-            self.audio.sfx(Sfx::BoomSmall, if mine { -12.0 } else { -6.0 }, (!mine).then(|| dist(f.pos)));
+            if mine {
+                self.audio.sfx(Sfx::BoomSmall, -12.0, None);
+            } else {
+                self.audio.sfx_from(Sfx::BoomSmall, -6.0, dist(f.pos), bearing(f.pos));
+            }
         }
         for &i in &snap.coughing {
             let Some(bot) = snap.mechs.get(i as usize) else { continue };
@@ -1903,25 +1924,25 @@ impl App {
                 self.hit_t = self.hit_t.max(0.2);
             }
             let id = if h.destroyed.is_some() { Sfx::Clang } else { Sfx::MechHit };
-            self.audio.sfx(id, if h.mech == 0 { 2.0 } else { 0.0 }, Some(dist(h.pos)));
+            self.audio.sfx_from(id, if h.mech == 0 { 2.0 } else { 0.0 }, dist(h.pos), bearing(h.pos));
         }
         for p in &snap.impacts {
-            self.audio.sfx(Sfx::Hit, 0.0, Some(dist(*p)));
+            self.audio.sfx_from(Sfx::Hit, 0.0, dist(*p), bearing(*p));
         }
         // a main battery: each gun booms, with the sub layer under it
         for &(from, _, age, _, _) in &snap.shells {
             if (0.0..1.0 / pixbots_sim::TICK_HZ as f32).contains(&age) {
-                self.audio.sfx(Sfx::Boom, 3.0, Some(dist(from) * 0.4));
-                self.audio.sfx(Sfx::Sub, 3.0, Some(dist(from) * 0.4));
+                self.audio.sfx_from(Sfx::Boom, 3.0, dist(from) * 0.4, bearing(from));
+                self.audio.sfx_from(Sfx::Sub, 3.0, dist(from) * 0.4, bearing(from));
             }
         }
         for b in &snap.blasts {
             let nuclear = b.kind == pixbots_sim::WeaponKind::Nuclear;
             let id = if nuclear || b.radius >= 20.0 { Sfx::Boom } else { Sfx::BoomSmall };
-            self.audio.sfx(id, if nuclear { 4.0 } else { 0.0 }, Some(dist(b.pos)));
+            self.audio.sfx_from(id, if nuclear { 4.0 } else { 0.0 }, dist(b.pos), bearing(b.pos));
             // a heavy blast near you: the sub layer under it, felt more than heard
             if (nuclear || b.radius >= 20.0) && dist(b.pos) < b.radius * 4.0 {
-                self.audio.sfx(Sfx::Sub, if nuclear { 3.0 } else { 0.0 }, Some(dist(b.pos)));
+                self.audio.sfx_from(Sfx::Sub, if nuclear { 3.0 } else { 0.0 }, dist(b.pos), bearing(b.pos));
             }
         }
         // deaths: a bot that was alive last tick (a new wave resizes the list: start again without sounds)
@@ -1939,7 +1960,11 @@ impl App {
                             self.audio.sfx(Sfx::KillSting, 0.0, None); // a kill's own sound (the report, item 16)
                         }
                     }
-                    self.audio.sfx(if i == 0 { Sfx::DeathBoss } else { Sfx::Death }, 0.0, if i == 0 { None } else { Some(dist(m.pos)) });
+                    if i == 0 {
+                        self.audio.sfx(Sfx::DeathBoss, 0.0, None);
+                    } else {
+                        self.audio.sfx_from(Sfx::Death, 0.0, dist(m.pos), bearing(m.pos));
+                    }
                 }
                 self.snd_dead[i] = m.dead;
             }
@@ -1954,11 +1979,16 @@ impl App {
                 _ => {}
             }
         }
-        // a cloaked enemy nearby hums (the report, item 11: a cloak hides who, never that someone is there)
-        if let Some(d) = snap.mechs.iter().skip(1).filter(|m| !m.dead && m.stealth > 0.0 && m.team != me.team).map(|m| dist(m.pos)).fold(None, |a: Option<f32>, d| Some(a.map_or(d, |a| a.min(d)))) {
-            if d < 120.0 {
-                self.audio.sfx(Sfx::CloakHum, 0.0, Some(d));
-            }
+        // what cannot be seen is heard from where it is: the nearest cloaked bot or vehicle hums (the report, item 11: a cloak hides who,
+        // never that someone is there), and only when there is none, the nearest enemy engine
+        let nearest = |it: &mut dyn Iterator<Item = [f32; 3]>| it.map(|p| (dist(p), p)).min_by(|a, b| a.0.total_cmp(&b.0));
+        let foes = || snap.mechs.iter().skip(1).filter(|m| !m.dead && m.team != me.team);
+        let vehicles = || snap.vehicles.iter().filter(|v| v.alive && v.team != me.team);
+        let hidden = nearest(&mut foes().filter(|m| m.stealth > 0.0).map(|m| m.pos).chain(vehicles().filter(|v| v.stealth).map(|v| v.pos)));
+        if let Some((d, p)) = hidden.filter(|f| f.0 < 90.0) {
+            self.audio.sfx_from(Sfx::CloakHum, -3.0, d, bearing(p));
+        } else if let Some((d, p)) = nearest(&mut vehicles().filter(|v| !v.stealth).map(|v| v.pos)).filter(|f| f.0 < 120.0) {
+            self.audio.sfx_from(Sfx::Engine, -6.0, d, bearing(p));
         }
         // the table's stings: a wave begins, a wave is cleared (not on the very first frame)
         let phase = snap.game.phase;
@@ -3565,7 +3595,7 @@ impl App {
                 }
                 save_feel(self.feel);
                 self.apply_feel();
-                hud::COLOUR_BLIND.store(self.feel[menu::COLOUR_BLIND], std::sync::atomic::Ordering::Relaxed);
+                save_prefs();
             }
             menu::Outcome::VolumesChanged => {
                 if let Some(m) = self.menu.as_ref() {
@@ -6965,6 +6995,33 @@ fn save_feel(f: [bool; menu::FEEL]) {
     let Some(dir) = warroom::data_dir() else { return };
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(dir.join("feel.txt"), f.iter().map(|b| (*b as u8).to_string()).collect::<Vec<_>>().join(" ") + "\n");
+}
+
+/// The colour-vision profile and the language (`<data>/prefs.txt`: `vision=1`, `lang=de`). An older install with the colour-blind switch on gets
+/// the first profile. `lang` from the command line wins for this run.
+fn load_prefs(old_colour_blind: bool, lang: Option<&str>, collect: bool) {
+    let dir = warroom::data_dir();
+    let text = dir.as_ref().and_then(|d| std::fs::read_to_string(d.join("prefs.txt")).ok()).unwrap_or_default();
+    let get = |key: &str| text.lines().find_map(|l| l.strip_prefix(key)).map(|v| v.trim().to_string());
+    let vision = get("vision=").and_then(|v| v.parse::<u8>().ok()).unwrap_or(u8::from(old_colour_blind)).min(3);
+    hud::VISION.store(vision, std::sync::atomic::Ordering::Relaxed);
+    if let Some(code) = lang.map(str::to_string).or_else(|| get("lang=")) {
+        if let Err(e) = pixbots_build::lang::set(&code) {
+            eprintln!("[lang] {code}: {e}");
+        }
+    }
+    if collect {
+        // in the game's folder, where the modtools' language page looks for it
+        let file = std::path::PathBuf::from("lang_missing.txt");
+        println!("[lang] untranslated text is noted in {}", file.display());
+        pixbots_build::lang::collect_into(file);
+    }
+}
+
+fn save_prefs() {
+    let Some(dir) = warroom::data_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("prefs.txt"), format!("vision={}\nlang={}\n", hud::vision(), pixbots_build::lang::current()));
 }
 
 fn load_volumes() -> [f32; 3] {

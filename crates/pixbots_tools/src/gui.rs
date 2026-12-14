@@ -19,6 +19,9 @@ pub enum JsonAct {
 
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
+    Modes,
+    Language,
+    Sound,
     Events,
     Tables,
     Scenes,
@@ -35,6 +38,7 @@ enum Tab {
 }
 
 pub struct App {
+    pages: modpages::Pages,
     root: PathBuf,
     tab: Tab,
     status: String,
@@ -113,6 +117,9 @@ const SLOTS: [(BodySlot, &str); 7] = [(BodySlot::Torso, "Torso"), (BodySlot::Hea
 /// Save a figure the safe way (checked by the game's parser, the old file kept as `.bak`).
 /// Run the scene generators (`tools/story_scenes.py`, `tools/rep_scenes.py`); the status line says what they wrote and kept.
 fn regenerate_scenes(root: &std::path::Path) -> String {
+    if !root.join("tools/story_scenes.py").is_file() {
+        return "The scene generators are part of the source code, not of this download.".into();
+    }
     let mut out = Vec::new();
     for tool in ["tools/story_scenes.py", "tools/rep_scenes.py"] {
         match std::process::Command::new("python3").args(["-I", tool]).current_dir(root).output() {
@@ -128,10 +135,15 @@ fn regenerate_scenes(root: &std::path::Path) -> String {
     out.join("; ")
 }
 
+/// The game's program: beside the modtools in a download, under `target/` in a source checkout.
+fn game_exe(root: &std::path::Path) -> Option<PathBuf> {
+    let name = if cfg!(windows) { "pixbots.exe" } else { "pixbots" };
+    ["", "target/release", "target/debug"].iter().map(|d| root.join(d).join(name)).find(|p| p.is_file())
+}
+
 /// Re-export one character from the game's own drawing (`pixbots --export-cast --refresh --only ID`); the status line.
 fn refresh_figure(root: &std::path::Path, id: &str) -> String {
-    let bin = ["target/release/pixbots", "target/debug/pixbots"].iter().map(|b| root.join(b)).find(|p| p.exists());
-    let Some(bin) = bin else { return "The game is not built here: run cargo build --release first.".into() };
+    let Some(bin) = game_exe(root) else { return "The game is not here: the modtools belong in the game's folder.".into() };
     match std::process::Command::new(&bin).args(["--export-cast", "--refresh", "--only", id]).current_dir(root).output() {
         Ok(o) if o.status.success() => format!("Refreshed {id} from the game's drawing. {}", String::from_utf8_lossy(&o.stdout).lines().last().unwrap_or("")),
         Ok(o) => format!("Refresh failed: {}", String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or("")),
@@ -214,6 +226,9 @@ impl App {
                 "cameras" => Tab::Cameras,
                 "builds" => Tab::Builds,
                 "mods" => Tab::Mods,
+                "modes" => Tab::Modes,
+                "language" => Tab::Language,
+                "sound" => Tab::Sound,
                 "check" => Tab::Check,
                 _ => Tab::Scenes,
             };
@@ -257,7 +272,7 @@ impl App {
     pub fn new(root: PathBuf) -> App {
         let scene_files = list(&root.join("config/cutscenes"), true);
         let chars = list(&root.join("config/characters"), false).iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).collect();
-        App { cam_json: std::fs::read_to_string(root.join("config/tables/cameras.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null), cam_sel: 0, terr_list: pixbots_build::modfs::list("config/terrain").into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")).collect(), terr_path: None, terr: Default::default(), terr_sel: None, terr_art: 0, new_terr: String::new(), terr_seed: 1, fig_ids: { let mut v = Vec::new(); for d in pixbots_build::modfs::list("config/characters") { if d.join("figure.json").exists() { if let Some(n) = d.file_name() { v.push(n.to_string_lossy().to_string()); } } } v }, fig_id: None, fig: None, fig_sel: 0, new_fig: String::new(), kit_id: 0, kit_tier: 0, kit_pots: [String::new(), String::new(), String::new()], preview: None, tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v }, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v }, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), ev_wave: 0, ev_title: String::new(), dirty: false, discard: None, stages_json: Value::Null, beats_json: Value::Null, root }
+        App { pages: Default::default(), cam_json: std::fs::read_to_string(root.join("config/tables/cameras.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null), cam_sel: 0, terr_list: pixbots_build::modfs::list("config/terrain").into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")).collect(), terr_path: None, terr: Default::default(), terr_sel: None, terr_art: 0, new_terr: String::new(), terr_seed: 1, fig_ids: { let mut v = Vec::new(); for d in pixbots_build::modfs::list("config/characters") { if d.join("figure.json").exists() { if let Some(n) = d.file_name() { v.push(n.to_string_lossy().to_string()); } } } v }, fig_id: None, fig: None, fig_sel: 0, new_fig: String::new(), kit_id: 0, kit_tier: 0, kit_pots: [String::new(), String::new(), String::new()], preview: None, tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v }, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v }, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), ev_wave: 0, ev_title: String::new(), dirty: false, discard: None, stages_json: Value::Null, beats_json: Value::Null, root }
     }
 
     /// Read every file again from disk (2026-11-28, the user: a "reload assets" button): the lists, tables, scenes, characters, figures and
@@ -311,11 +326,13 @@ impl App {
 
     fn play_scene(&mut self) {
         let Some(p) = self.scene_path.clone() else { return };
-        let exe = self.root.join("target/release/pixbots");
-        let exe = if exe.exists() { exe } else { self.root.join("target/debug/pixbots") };
+        let Some(exe) = game_exe(&self.root) else {
+            self.status = "The game is not here: the modtools belong in the game's folder.".into();
+            return;
+        };
         match std::process::Command::new(exe).arg("--cutscene").arg(&p).current_dir(&self.root).spawn() {
             Ok(_) => self.status = format!("Playing {} in the game...", p.display()),
-            Err(e) => self.status = format!("Could not start the game: {e} (build it: cargo build --release -p pixbots_app)"),
+            Err(e) => self.status = format!("Could not start the game: {e}"),
         }
     }
 
@@ -523,7 +540,7 @@ impl App {
             ui.label("config/tables/stages.json has no \"looks\" (or does not read).");
         }
         if let Some((fam, room, theme)) = show {
-            let exe = self.root.join("target/release/pixbots");
+            let exe = game_exe(&self.root).unwrap_or_default();
             match std::process::Command::new(exe).args(["--terrain", &fam, "--room", &room, "--theme", &theme, "--build", "starter", "--wave", "--seconds", "120"]).current_dir(&self.root).spawn() {
                 Ok(_) => self.status = format!("Opening the {fam} table in the {room} room (a two-minute preview on a throwaway save)..."),
                 Err(e) => self.status = format!("Could not start the game: {e}"),
@@ -1148,16 +1165,23 @@ impl App {
         ui.horizontal(|ui| {
             ui.text_edit_singleline(&mut self.new_mod);
             if ui.button("New mod").clicked() && !self.new_mod.trim().is_empty() {
-                let dir = mods_dir.join(self.new_mod.trim());
-                let _ = std::fs::create_dir_all(dir.join("config"));
-                let _ = std::fs::write(dir.join("mod.json"), format!("{{\"name\": \"{}\", \"version\": \"1\", \"description\": \"\"}}\n", self.new_mod.trim()));
-                self.status = format!("Made {}", dir.display());
-                self.new_mod.clear();
+                let name = self.new_mod.trim();
+                // a plain folder name: no separators, so a new mod cannot be made anywhere else
+                if name.chars().all(|c| c.is_alphanumeric() || " _-".contains(c)) {
+                    let dir = mods_dir.join(name);
+                    let _ = std::fs::create_dir_all(dir.join("config"));
+                    let manifest = serde_json::json!({ "name": name, "version": "1", "description": "" });
+                    let _ = std::fs::write(dir.join("mod.json"), format!("{manifest:#}\n"));
+                    self.status = format!("Made {}", dir.display());
+                    self.new_mod.clear();
+                } else {
+                    self.status = "A mod's name may hold letters, numbers, spaces, _ and -".into();
+                }
             }
             if ui.button("Check every mod").clicked() {
                 self.mod_report.clear();
                 for (dir, m) in pixbots_build::modfs::discover(&mods_dir) {
-                    let problems = pixbots_build::modcheck::check_mod(&dir);
+                    let problems = crate::check_mod(&dir);
                     self.mod_report.push(format!("{} {}: {} problem(s)", dir.display(), m.as_ref().map_or(String::new(), |m| format!("{} {}", m.name, m.version)), problems.len()));
                     self.mod_report.extend(problems.into_iter().map(|p| format!("    {p}")));
                 }
@@ -1184,7 +1208,7 @@ impl App {
 
     /// Run the game headless on `args` and load the screenshot it writes (a P6 PPM), cropped to `crop` (x, y, w, h) if given.
     fn render_game(&self, ctx: &egui::Context, args: &[String], crop: Option<(usize, usize, usize, usize)>) -> Result<egui::TextureHandle, String> {
-        let exe = ["target/release/pixbots", "target/debug/pixbots"].iter().map(|p| self.root.join(p)).find(|p| p.exists()).ok_or("the game is not built (cargo build --release -p pixbots_app)")?;
+        let exe = game_exe(&self.root).ok_or("the game is not here: the modtools belong in the game's folder")?;
         let out = std::env::temp_dir().join(format!("pixbots_tools_preview_{}.ppm", std::process::id()));
         let _ = std::fs::remove_file(&out);
         let status = std::process::Command::new(exe).current_dir(&self.root).args(args).arg("--shot").arg(&out).args(["--warmup", "8", "--seconds", "2", "--mute"]).output().map_err(|e| e.to_string())?;
@@ -1714,6 +1738,9 @@ impl eframe::App for App {
                 ui.selectable_value(&mut self.tab, Tab::Cameras, "Cameras");
                 ui.selectable_value(&mut self.tab, Tab::Files, "Files");
                 ui.selectable_value(&mut self.tab, Tab::Builds, "Builds");
+                ui.selectable_value(&mut self.tab, Tab::Modes, "Game modes");
+                ui.selectable_value(&mut self.tab, Tab::Language, "Language");
+                ui.selectable_value(&mut self.tab, Tab::Sound, "Sound import");
                 ui.selectable_value(&mut self.tab, Tab::Mods, "Mods");
                 ui.selectable_value(&mut self.tab, Tab::Check, "Check");
                 ui.separator();
@@ -1724,6 +1751,9 @@ impl eframe::App for App {
             });
         });
         match self.tab {
+            Tab::Modes => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("modes_page").auto_shrink([false; 2]).show(ui, |ui| self.pages.modes_ui(&self.root, ui)).inner).inner,
+            Tab::Language => egui::CentralPanel::default().show_inside(ui, |ui| self.pages.language_ui(&self.root, ui)).inner,
+            Tab::Sound => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("sound_page").auto_shrink([false; 2]).show(ui, |ui| self.pages.sound_ui(&self.root, ui)).inner).inner,
             Tab::Events => egui::CentralPanel::default().show_inside(ui, |ui| self.events_ui(ui)).inner,
             Tab::Tables => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("tables_page").auto_shrink([false; 2]).show(ui, |ui| self.tables_ui(ui)).inner).inner,
             Tab::Scenes => self.scenes_ui(ui),
@@ -1740,6 +1770,9 @@ impl eframe::App for App {
         }
     }
 }
+
+#[path = "gui/modpages.rs"]
+mod modpages;
 
 /// Open the window on the game's folder.
 pub fn run(root: PathBuf) -> Result<(), String> {

@@ -98,7 +98,8 @@ pub fn parse(json: &str) -> Result<StoryData, String> {
             channel: b.get("channel").and_then(|x| x.as_str()).unwrap_or("").to_string(),
             maker: b.get("maker").and_then(|x| x.as_str()).unwrap_or("").to_string(),
             kind: b.get("kind").and_then(|x| x.as_str()).unwrap_or("").to_string(),
-            scene: b.get("scene").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+            // a scene is a file of the game's own or a mod's: never a path that climbs out or starts at the disk's root
+            scene: b.get("scene").and_then(|x| x.as_str()).filter(|s| inside(s)).unwrap_or("").to_string(),
             requires: b.get("requires").and_then(|x| x.as_str()).unwrap_or("").to_string(),
             title: b.get("title").and_then(|x| x.as_str()).unwrap_or("").to_string(),
             summary: b.get("summary").and_then(|x| x.as_str()).unwrap_or("").to_string(),
@@ -326,6 +327,11 @@ pub fn scene_json(beat: &Beat) -> String {
     }
     steps.push("{ \"cmd\": \"exit\", \"actor\": \"frank\", \"to\": [1.1, 0.62], \"duration\": 0.8 }".to_string());
     format!("{{ \"background\": {{ \"scene\": \"shop\" }}, \"actors\": {{ \"frank\": {{ \"scale\": 5, \"placeholder_color\": \"#4d8bd4\" }} }}, \"steps\": [{}] }}", steps.join(", "))
+}
+
+/// A relative path that stays inside the game's folder.
+fn inside(path: &str) -> bool {
+    !path.contains(':') && !path.starts_with(['/', '\\']) && !path.split(['/', '\\']).any(|p| p == "..")
 }
 
 /// The most a scene can run: a delivered cutscene must fit the beat's budget (enter, lines at their pace, exit).

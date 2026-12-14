@@ -41,8 +41,12 @@ pub enum Cmd {
     Register(usize, Clip),
     /// Play clip `clip`, `gain_db` louder or quieter than its base level, `distance` metres from the listener (None: not spatial).
     Play { clip: usize, gain_db: f32, distance: Option<f32> },
+    /// As `Play`, from a direction: `bearing` in radians from where the listener faces (0 ahead, positive to the right, pi behind).
+    PlayFrom { clip: usize, gain_db: f32, distance: f32, bearing: f32 },
     /// Crossfade to this looping track (None: fade the music out).
     Music(Option<Arc<Vec<f32>>>),
+    /// The same for a stereo loop (samples interleaved left, right).
+    MusicStereo(Arc<Vec<f32>>),
     /// Linear volumes, 0 to 1.
     Volumes { master: f32, music: f32, sfx: f32 },
     /// How far sound carries (metres).
@@ -56,12 +60,30 @@ struct Voice {
     rate: f64,
     gain: f32,
     db: f32,
+    /// Where it comes from: the two ears' gains, how much later (in clip samples) the far ear hears it, and the dulling of a sound behind.
+    pan: [f32; 2],
+    lag: [f64; 2],
+    dull: f32,
+    low: [f32; 2],
 }
 
 #[derive(Clone, Debug)]
 struct Track {
     samples: Arc<Vec<f32>>,
     pos: f64,
+    stereo: bool,
+}
+
+/// The most the far ear lags the near one (a head's width), in seconds.
+pub const EAR_LAG: f32 = 0.00065;
+
+/// What a direction does to a sound: ear gains (1, 1 dead ahead), ear lags in seconds, and the share of the highs lost from behind.
+pub fn direction(bearing: f32) -> ([f32; 2], [f32; 2], f32) {
+    let (side, front) = (bearing.sin(), bearing.cos());
+    let a = (side + 1.0) * std::f32::consts::FRAC_PI_4;
+    let behind = (-front).max(0.0);
+    let level = std::f32::consts::SQRT_2 * (1.0 - 0.2 * behind);
+    ([a.cos() * level, a.sin() * level], [side.max(0.0) * EAR_LAG, (-side).max(0.0) * EAR_LAG], behind * 0.85)
 }
 
 pub struct Mixer {
@@ -157,19 +179,11 @@ impl Mixer {
             Cmd::Play { clip, gain_db, distance } => {
                 self.play(clip, gain_db, distance);
             }
-            Cmd::Music(track) => {
-                let same = match (&self.music, &track) {
-                    (Some(a), Some(b)) => Arc::ptr_eq(&a.samples, b),
-                    (None, None) => true,
-                    _ => false,
-                };
-                if same {
-                    return;
-                }
-                self.fading = self.music.take();
-                self.music = track.map(|samples| Track { samples, pos: 0.0 });
-                self.xf = 0.0;
+            Cmd::PlayFrom { clip, gain_db, distance, bearing } => {
+                self.play_from(clip, gain_db, distance, bearing);
             }
+            Cmd::MusicStereo(samples) => self.crossfade(Some(samples), true),
+            Cmd::Music(track) => self.crossfade(track, false),
             Cmd::Volumes { master, music, sfx } => {
                 self.master = master.clamp(0.0, 1.0);
                 self.music_volume = music.clamp(0.0, 1.0);
@@ -179,19 +193,49 @@ impl Mixer {
         }
     }
 
+    fn crossfade(&mut self, track: Option<Arc<Vec<f32>>>, stereo: bool) {
+                let same = match (&self.music, &track) {
+                    (Some(a), Some(b)) => Arc::ptr_eq(&a.samples, b),
+                    (None, None) => true,
+                    _ => false,
+                };
+                if same {
+                    return;
+                }
+                self.fading = self.music.take();
+                self.music = track.map(|samples| Track { samples, pos: 0.0, stereo });
+                self.xf = 0.0;
+    }
+
+    /// `play`, placed: see [`Cmd::PlayFrom`].
+    pub fn play_from(&mut self, clip: usize, gain_db: f32, distance: f32, bearing: f32) -> bool {
+        let Some(slot) = self.start(clip, gain_db, Some(distance)) else { return false };
+        let (pan, lag, dull) = direction(bearing);
+        if let Some(v) = self.voices[slot].as_mut() {
+            (v.pan, v.dull) = (pan, dull);
+            v.lag = [(lag[0] * RATE as f32) as f64, (lag[1] * RATE as f32) as f64];
+        }
+        true
+    }
+
     /// Start a sound if the rules allow it. True when it started.
     pub fn play(&mut self, clip: usize, gain_db: f32, distance: Option<f32>) -> bool {
-        let Some(Some(c)) = self.clips.get(clip).cloned() else { return false };
+        self.start(clip, gain_db, distance).is_some()
+    }
+
+    /// Start a sound on a voice, centred; the voice it took.
+    fn start(&mut self, clip: usize, gain_db: f32, distance: Option<f32>) -> Option<usize> {
+        let Some(Some(c)) = self.clips.get(clip).cloned() else { return None };
         if self.now - self.last_play[clip] < c.min_interval {
             self.dropped += 1;
-            return false;
+            return None;
         }
         let mut db = c.base_db + gain_db;
         if let Some(d) = distance {
             let att = attenuation(d, self.hearing_range);
             if att <= 0.003 {
                 self.dropped += 1;
-                return false;
+                return None;
             }
             db += 20.0 * att.log10();
         }
@@ -209,69 +253,96 @@ impl Mixer {
         };
         let Some(slot) = slot else {
             self.dropped += 1;
-            return false;
+            return None;
         };
         let jitter = 1.0 + self.rng.randf_range(-PITCH_JITTER, PITCH_JITTER) as f64;
-        self.voices[slot] = Some(Voice { samples: c.samples.clone(), pos: 0.0, rate: self.step * jitter, gain: db_to_lin(db), db });
+        self.voices[slot] = Some(Voice { samples: c.samples.clone(), pos: 0.0, rate: self.step * jitter, gain: db_to_lin(db), db, pan: [1.0, 1.0], lag: [0.0; 2], dull: 0.0, low: [0.0; 2] });
         self.last_play[clip] = self.now;
         if c.heavy {
             self.duck = self.duck.min(DUCK_FLOOR);
         }
         self.played += 1;
-        true
+        Some(slot)
     }
 
-    fn track_sample(t: &mut Track, step: f64) -> f32 {
-        let n = t.samples.len();
+    fn track_sample(t: &mut Track, step: f64) -> [f32; 2] {
+        let ch = if t.stereo { 2 } else { 1 };
+        let n = t.samples.len() / ch;
         if n == 0 {
-            return 0.0;
+            return [0.0; 2];
         }
         let i = t.pos as usize % n;
         let f = (t.pos - t.pos.floor()) as f32;
-        let a = t.samples[i];
-        let b = t.samples[(i + 1) % n];
+        let at = |c: usize| {
+            let (a, b) = (t.samples[i * ch + c], t.samples[(i + 1) % n * ch + c]);
+            a + (b - a) * f
+        };
+        let out = if t.stereo { [at(0), at(1)] } else { [at(0); 2] };
         t.pos += step;
         if t.pos >= n as f64 {
             t.pos -= n as f64;
         }
-        a + (b - a) * f
+        out
     }
 
-    /// Fill `out` with mono samples at the output rate.
-    pub fn render(&mut self, out: &mut [f32]) {
-        let xf_step = 1.0 / (CROSSFADE_SECONDS * self.out_rate);
-        for o in out.iter_mut() {
-            let mut sfx = 0.0f32;
-            for v in self.voices.iter_mut() {
-                let Some(voice) = v else { continue };
-                let n = voice.samples.len();
-                let i = voice.pos as usize;
-                if i + 1 >= n {
-                    *v = None;
-                    continue;
-                }
-                let f = (voice.pos - i as f64) as f32;
-                sfx += (voice.samples[i] + (voice.samples[i + 1] - voice.samples[i]) * f) * voice.gain;
-                voice.pos += voice.rate;
+    /// One ear of one voice at `pos` clip samples (silence before the start and after the end).
+    fn voice_sample(samples: &[f32], pos: f64) -> f32 {
+        if pos < 0.0 {
+            return 0.0;
+        }
+        let i = pos as usize;
+        let Some(a) = samples.get(i) else { return 0.0 };
+        a + (samples.get(i + 1).copied().unwrap_or(0.0) - a) * (pos - i as f64) as f32
+    }
+
+    /// The next frame: left and right.
+    fn frame(&mut self) -> [f32; 2] {
+        let mut sfx = [0.0f32; 2];
+        for slot in &mut self.voices {
+            let Some(v) = slot.as_mut() else { continue };
+            if v.pos - v.lag[0].max(v.lag[1]) >= v.samples.len() as f64 {
+                *slot = None;
+                continue;
             }
-            let mut music = 0.0f32;
-            if self.xf < 1.0 {
-                self.xf = (self.xf + xf_step).min(1.0);
+            for ear in 0..2 {
+                let x = Mixer::voice_sample(&v.samples, v.pos - v.lag[ear]) * v.gain * v.pan[ear];
+                v.low[ear] += (x - v.low[ear]) * 0.12;
+                sfx[ear] += x + (v.low[ear] - x) * v.dull;
             }
-            let a = self.xf * std::f32::consts::FRAC_PI_2;
-            if let Some(t) = self.music.as_mut() {
-                music += Self::track_sample(t, self.step) * a.sin();
-            }
-            if let Some(t) = self.fading.as_mut() {
-                music += Self::track_sample(t, self.step) * a.cos();
-            }
+            v.pos += v.rate;
+        }
+        // music: the new track fades up as the old one fades down, equal power
+        if self.xf < 1.0 {
+            self.xf = (self.xf + 1.0 / (CROSSFADE_SECONDS * self.out_rate)).min(1.0);
             if self.xf >= 1.0 {
                 self.fading = None;
             }
-            self.duck += (1.0 - self.duck) * self.duck_k;
-            let mix = self.master * (self.sfx_volume * sfx + self.music_volume * music * self.duck);
-            *o = mix.tanh(); // a soft limit: a pile-up never clips harshly
-            self.now += 1.0 / self.out_rate as f64;
+        }
+        let mut music = [0.0f32; 2];
+        for (track, gain) in [(&mut self.music, (self.xf * std::f32::consts::FRAC_PI_2).sin()), (&mut self.fading, (self.xf * std::f32::consts::FRAC_PI_2).cos())] {
+            if let Some(t) = track {
+                let s = Mixer::track_sample(t, self.step);
+                music = [music[0] + s[0] * gain, music[1] + s[1] * gain];
+            }
+        }
+        self.duck += (1.0 - self.duck) * self.duck_k;
+        self.now += 1.0 / self.out_rate as f64;
+        // a soft limit: a pile-up never clips harshly
+        [0, 1].map(|c| (self.master * (self.sfx_volume * sfx[c] + self.music_volume * music[c] * self.duck)).tanh())
+    }
+
+    /// Fill `out` with mono samples at the output rate (the two ears averaged).
+    pub fn render(&mut self, out: &mut [f32]) {
+        for o in out.iter_mut() {
+            let [l, r] = self.frame();
+            *o = (l + r) * 0.5;
+        }
+    }
+
+    /// Fill `out` with interleaved left, right frames at the output rate.
+    pub fn render_stereo(&mut self, out: &mut [f32]) {
+        for o in out.chunks_exact_mut(2) {
+            o.copy_from_slice(&self.frame());
         }
     }
 }
@@ -367,5 +438,25 @@ mod tests {
         m.handle(Cmd::Music(Some(t.clone())));
         m.handle(Cmd::Music(Some(t)));
         assert!(m.xf < 0.01);
+    }
+
+    #[test]
+    fn a_sound_is_heard_from_its_side_first_and_louder_in_that_ear_and_duller_from_behind() {
+        let play = |bearing: f32| {
+            let mut m = Mixer::with_sfx(44_100);
+            assert!(m.play_from(Sfx::Kinetic.index(), 0.0, 5.0, bearing));
+            let mut buf = vec![0.0f32; 4410 * 2];
+            m.render_stereo(&mut buf);
+            let ear = |c: usize| buf.iter().skip(c).step_by(2).copied().collect::<Vec<f32>>();
+            (ear(0), ear(1))
+        };
+        let highs = |v: &[f32]| v.windows(2).map(|w| (w[1] - w[0]).abs()).sum::<f32>();
+        let first = |v: &[f32]| v.iter().position(|x| x.abs() > 1e-5).unwrap_or(usize::MAX);
+        let (l, r) = play(std::f32::consts::FRAC_PI_2);
+        assert!(rms(&r) > rms(&l) * 4.0 && first(&r) <= first(&l));
+        let (al, ar) = play(0.0);
+        assert!((rms(&al) - rms(&ar)).abs() < 1e-6);
+        let (bl, _) = play(std::f32::consts::PI);
+        assert!(highs(&bl) / rms(&bl) < highs(&al) / rms(&al) * 0.7, "behind is duller");
     }
 }

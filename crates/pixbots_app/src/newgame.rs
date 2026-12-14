@@ -339,6 +339,8 @@ pub enum Stage {
 
 /// How many rows of a long list are shown at once.
 const WINDOW: usize = 13;
+/// Servers shown at once on the multiplayer screen (six more rows follow them).
+const SERVERS_SHOWN: usize = 7;
 /// The matches that can be hosted besides the game modes: (game type, name, one line).
 const PLAIN: [(&str, &str, &str); 4] = [
     ("ffa", "Free for all", "Last bot standing. Any bot, any rarity"),
@@ -473,6 +475,8 @@ impl NewGame {
     fn first_row(&self) -> usize {
         match self.stage {
             Stage::Training | Stage::Modes => self.sel.saturating_sub(6).min(self.rows().saturating_sub(WINDOW)),
+            // only the found servers scroll; the rows under them stay
+            Stage::Lan => self.sel.min(self.servers.len()).saturating_sub(SERVERS_SHOWN - 1).min(self.servers.len().saturating_sub(SERVERS_SHOWN)),
             _ => 0,
         }
     }
@@ -545,7 +549,7 @@ impl NewGame {
             }
             Stage::Lan => {
                 v.title = "MULTIPLAYER".into();
-                for (i, (_, row, right)) in self.servers.iter().enumerate().take(11) {
+                for (i, (_, row, right)) in self.servers.iter().enumerate().skip(self.first_row()).take(SERVERS_SHOWN) {
                     v.rows.push((row.clone(), right.clone(), i == self.sel));
                 }
                 let n = self.servers.len();
@@ -728,7 +732,11 @@ impl NewGame {
     /// Activate a row clicked by the mouse.
     pub fn click(&mut self, row: usize) -> Outcome {
         let n = self.rows();
-        let row = row + self.first_row();
+        let shown = self.servers.len().min(SERVERS_SHOWN);
+        let row = match self.stage {
+            Stage::Lan if row >= shown => row - shown + self.servers.len(),
+            _ => row + self.first_row(),
+        };
         if row >= n {
             return Outcome::Nothing;
         }
@@ -788,6 +796,18 @@ mod tests {
     }
 
     #[test]
+    fn a_long_server_list_scrolls_and_the_rows_under_it_stay() {
+        let mut g = NewGame::new(None);
+        g.stage = Stage::Lan;
+        g.servers = (0..16).map(|i| (format!("10.0.0.{i}:47810"), format!("SERVER {i}"), String::new())).collect();
+        g.sel = 15;
+        assert_eq!(g.first_row(), 9);
+        assert_eq!(g.click(0), Outcome::LanJoin(9), "the top row shown");
+        g.sel = 0;
+        assert_eq!(g.click(SERVERS_SHOWN + 2), Outcome::LanLook, "LOOK AGAIN is under the servers however many there are");
+    }
+
+    #[test]
     fn multiplayer_looks_joins_hosts_any_game_and_holds_the_carrier_modes() {
         let mut g = NewGame::new(None);
         assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::LanLook);
@@ -797,7 +817,8 @@ mod tests {
         assert_eq!(press(&mut g, &[Enter]), Outcome::LanJoin(0));
         // hosting asks what to play: the plain matches, then every game mode
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::Nothing);
-        assert_eq!((g.stage, g.rows()), (Stage::Modes, 15));
+        assert_eq!(g.stage, Stage::Modes);
+        assert!(g.rows() >= 15, "4 plain matches, 11 built-in modes, then any the player made");
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::LanHost("teams"));
         assert_eq!(press(&mut g, &[ArrowDown, ArrowDown, ArrowDown, Enter]), Outcome::Mode(0, true));
         assert_eq!(g.click(12), Outcome::Mode(8, true), "a click picks the row on screen");
@@ -813,7 +834,7 @@ mod tests {
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::LanLook);
         // the game modes against CPU bots, then the two carrier modes
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::Nothing);
-        assert_eq!((g.stage, g.rows()), (Stage::Modes, 11));
+        assert_eq!((g.stage, g.rows()), (Stage::Modes, crate::modes::list().len()));
         assert_eq!(press(&mut g, &[ArrowDown, Enter]), Outcome::Mode(1, false));
         assert_eq!(press(&mut g, &[ArrowRight, Enter]), Outcome::Mode(1, true), "left and right switch to hosting the same mode");
         press(&mut g, &[ArrowLeft, Escape]);

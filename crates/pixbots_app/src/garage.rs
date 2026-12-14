@@ -1305,7 +1305,22 @@ pub struct Panel {
 }
 
 pub(crate) fn element_rgb(syn: Option<u8>) -> [f32; 3] {
-    if crate::hud::COLOUR_BLIND.load(std::sync::atomic::Ordering::Relaxed) {
+    if crate::hud::vision() == 3 {
+        // tritanopia: told apart along red against green, and by brightness
+        return match syn {
+            Some(1) => [0.95, 0.25, 0.20], // fire: red
+            Some(2) => [0.55, 0.95, 0.90], // ice: pale teal
+            Some(3) => [1.00, 0.75, 0.80], // lightning: pale pink
+            Some(4) => [0.60, 0.20, 0.35], // vortex: wine
+            Some(5) => [0.00, 0.60, 0.45], // poison: green
+            Some(6) => [0.80, 0.40, 0.35], // explosion: brick
+            Some(7) => [0.95, 0.96, 0.98], // kinetic: white
+            Some(8) => [0.00, 0.35, 0.40], // pierce: dark teal
+            Some(9) => [0.35, 0.08, 0.15], // vampiric: dark red
+            _ => [0.60, 0.63, 0.70],       // raw: grey
+        };
+    }
+    if crate::hud::vision() > 0 {
         // Okabe-Ito, the pairs that would clash told apart by brightness as well
         return match syn {
             Some(1) => [0.90, 0.62, 0.00], // fire: orange

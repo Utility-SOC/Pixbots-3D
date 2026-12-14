@@ -1,0 +1,13 @@
+{
+  "name": "Two Hills",
+  "summary": "Two sides, a ring that moves, first to a minute of holding.",
+  "sides": "teams",
+  "map": "city",
+  "on_time_up": "most_kills",
+  "zones": [{ "x": 0, "z": 0, "radius": 36 }, { "x": 45, "z": 0, "radius": 30 }, { "x": -45, "z": 0, "radius": 30 }],
+  "triggers": [
+    { "when": { "every_seconds": 25 }, "times": 0, "then": ["next_zone", { "say": "THE RING HAS MOVED" }] },
+    { "when": { "zone_held": { "side": 0, "seconds": 60 } }, "then": [{ "win": 0 }] },
+    { "when": { "zone_held": { "side": 1, "seconds": 60 } }, "then": [{ "win": 1 }] }
+  ]
+}

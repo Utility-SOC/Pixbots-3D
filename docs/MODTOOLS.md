@@ -1,9 +1,9 @@
 # The modtools
 
-A separate program (`pixbots_tools`) that edits the game's data files. The game has no editor in it. Everything the tool writes is read back by the game's own parsers, and every save is refused if the game would not read it. The old file is always kept as `.bak`.
+A separate program (`pixbots_modtools`, beside the game in a download; `pixbots_tools` is its command line) that edits the game's data files. The game has no editor in it. Everything the tool writes is read back by the game's own parsers, and every save is refused if the game would not read it. The old file is always kept as `.bak`.
 
 ```
-cargo run -p pixbots_tools --features gui -- gui        # the windows
+cargo run -p pixbots_tools --features gui --bin pixbots_modtools   # the windows
 cargo run -p pixbots_tools -- check .                    # check the game's own data (CI uses this)
 cargo run -p pixbots_tools -- check --mods .             # check every mod under ./mods
 cargo run -p pixbots_tools -- pack mods/mymod mymod.zip  # zip a mod to share
@@ -23,6 +23,9 @@ target/release/pixbots --validate-mods                   # the game's own check 
 | **Puzzles** (in Files) | routing puzzles: the part, the fixed tiles, the stock, the goal; every save is solved by the game's solver first, so an unsolvable puzzle is refused | `config/puzzles/*.json` (play with `--puzzle N`) |
 | **Files** | every config file as an editable tree (numbers, text, lists, objects) | all of `config/` |
 | **Builds** | the garage's hex editor for builds and enemy designs, with the real energy flow | `config/builds`, `config/enemies` |
+| **Game modes** | the numbers each multiplayer mode is played by, and modes of your own (see below) | `config/modes/<mode>.json`, `config/modes/custom/*.json` |
+| **Language** | translations: English on the left, yours on the right | `config/lang/<code>.json` |
+| **Sound import** | turn a recording into music the game plays (needs ffmpeg and basic-pitch) | `config/music/<garage\|combat\|boss>.mid` and `.instruments.json` |
 | **Mods** | make a mod, check every mod, pack to zip | `mods/` |
 | **Check** | the whole data check | |
 
@@ -43,6 +46,47 @@ With no mod, each table's built-in default is exactly the number the game always
 
 ## Mods
 A mod is a folder `mods/<name>/` (next to the game's `config/`, or in the player's data folder under `mods/`) with a `mod.json` (`{"name": "...", "version": "1"}`) and files laid out like `config/`. A file in a mod **replaces the file of the same path** in `config/`; the last mod in the load order wins (`mods/order.txt`, one folder name a line, otherwise alphabetical). A mod that does not parse is skipped with a message, so a broken mod cannot crash the game. `docs/mod_example/` is a small one.
+
+## Game mode rules
+A rules file is `{"mode": "coop_waves", "values": {"waves": 20}}`. Leave out what you do not change.
+
+**Why a rules file cannot run code.** It is read as data by one guard (`pixbots_build/src/moderules.rs`): only the listed keys, whole numbers only, each inside its range, at most 16 KB, nothing else in the file. There are no scripts, expressions, paths or commands to abuse, and a file that breaks any rule is ignored as a whole. A LAN host's rules go to the players through the same guard. Keep it that way: a new option should be a new number with a range. If a mode ever needs real logic from a mod, that is a different and much bigger job (a sandboxed interpreter), not a field that names a file or a command.
+
+## Your own game modes
+**Game modes > Make your own** writes `config/modes/custom/<name>.json`. A mode is a table, one side or two, up to six capture rings, a clock, and a list of rules of the form *when this happens, do that*. It appears under Game Modes in the multiplayer menu and in `pixbots_host`; `--mode custom:<name>` starts it. When you host one, joiners are sent the file and check it before playing it.
+
+| When | Do |
+|---|---|
+| `"start"`, `{"at_second": 90}`, `{"every_seconds": 30}` | `{"spawn": {"side": 1, "count": 3, "skill": "hard", "place": "north"}}` |
+| `{"side_cleared": 1}` | `{"vehicle": {"side": 1, "kind": "tank", "place": "east"}}` |
+| `{"kills": {"side": 0, "count": 20}}` | `{"say": "LAST LINE"}`, `"next_zone"` |
+| `{"zone_held": {"side": 0, "seconds": 60}}` | `{"win": 0}` |
+
+`"times": 0` fires a rule every time it comes true; left out, once. Side 0 is the players (or blue), side 1 the table's bots (or red). **Try it with bots only** plays the whole match unseen and says how it ended. The limits (64 rules, 8 actions each, 16 bots per arrival, 32 KB) are in `pixbots_build/src/custommode.rs`; like the rules files, a mode holds only these fixed words and bounded numbers, so it cannot run anything. A genuinely new kind of behaviour is still Rust code in `plugins/pixbots_modes`.
+
+## Hosting several servers
+`pixbots_host` (beside the game) runs up to eight servers at once, each with its own mode, seats and port, each a separate row in the multiplayer browser. Its window saves the list to `hosting.json`; `pixbots_host --headless hosting.json` runs that list in a terminal. A server entry takes the same settings as `pixbots --server`, plus `rules` to give one server its own mode numbers. Only one program on a machine can answer the browser's search, so close a game you are hosting from before starting the host.
+
+## Translations
+`{"name": "Deutsch", "strings": {"BACK": "ZURÜCK", "WAVE #/#": "WELLE #/#"}}`. Keys are the English text as drawn (case does not matter), numbers written `#`. `config/lang/template.json` lists the lines found in the source; `pixbots --lang-collect` adds every untranslated line you meet to `lang_missing.txt` in the game's folder. Choose the language in Settings, or with `--lang CODE`. The game draws Latin, Cyrillic, Greek, Hebrew, Arabic, Thai, Chinese, Japanese, Korean and other scripts set letter by letter (with GNU Unifont, `crates/pixbots_app/assets/unifont/`). Indic, Khmer, Myanmar, Tibetan and similar scripts need a shaping engine the game does not have. Lines built from names (a part's or a bot's name inside a sentence) only translate when the whole line is in the table.
+
+## Music from a recording
+Install [ffmpeg](https://ffmpeg.org/download.html) and [basic-pitch](https://github.com/spotify/basic-pitch) (Python 3.8 to 3.11, numpy below 2):
+
+```
+# Linux (Ubuntu, Mint)
+sudo apt install ffmpeg python3-venv
+python3 -m venv ~/.local/share/basic-pitch
+~/.local/share/basic-pitch/bin/pip install basic-pitch "numpy<2"
+mkdir -p ~/.local/bin && ln -sf ~/.local/share/basic-pitch/bin/basic-pitch ~/.local/bin/
+
+# Windows (in a terminal)
+winget install Gyan.FFmpeg
+winget install Python.Python.3.11
+py -3.11 -m pip install basic-pitch "numpy<2"
+```
+
+Then use the Sound import tab, or `pixbots_tools sound RECORDING OUT.mid`. The conversion also writes `OUT.instruments.json`: up to three instruments (low, middle, high notes) made from the recording's harmonics and the shape of its notes, so the music takes after the original loosely. Delete that file to hear the song on the game's own instruments. You can also put any MIDI file (format 0 or 1, at most 1 MB and 5 minutes) at `config/music/<mood>.mid`; it plays in place of the composed loop. Channel 10 is drums, notes under C3 are bass, pad programs are pads. Only use music you have the right to use.
 
 ## Not yet data
 The other tile effects (shields, drones, cloak and the rest are small functions in their own files), difficulty tiers, house rules, paint pots and liveries, the body kits' geometry (code), the cast's built-in figures (code: new characters use figures), tournament schedule and brands, and the story's beat table beyond what `beats.json` holds. Moving them is the same job as the tables above: a struct with today's values as the default and a file that overrides it.

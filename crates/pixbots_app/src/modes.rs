@@ -3,7 +3,7 @@
 
 use pixbots_modes::cpu_bots::solo_seats_for;
 use pixbots_modes::runner::ModeRunner;
-use pixbots_modes::{build_plugin, BotSkill, ModeId};
+use pixbots_modes::BotSkill;
 use pixbots_sim::command::PlayerCommand;
 use pixbots_sim::zones::{BuffKind, Zone, ZoneOwner};
 use pixbots_sim::Snapshot;
@@ -23,17 +23,22 @@ pub struct Told {
     pub banner: String,
 }
 
-/// (slug, name, one line) for the title menu.
+/// (slug, name, one line) for the title menu: the built-in modes, then the player's own and any mod's.
 pub fn list() -> Vec<(String, String, String)> {
-    pixbots_modes::all_metadata().iter().map(|m| (m.id.slug().to_string(), m.name.to_string(), m.summary.to_string())).collect()
+    let built_in = pixbots_modes::all_metadata().into_iter().map(|m| (m.id.slug().to_string(), m.name.to_string(), m.summary.to_string()));
+    built_in.chain(pixbots_build::custommode::all().into_iter().map(|(slug, d)| (slug, d.name, d.summary))).collect()
 }
 
 impl ModePlay {
     pub fn new(slug: &str, build: pixbots_build::Build, seed: u64) -> Option<Self> {
-        let id = ModeId::from_slug(slug)?;
-        let plugin = build_plugin(id);
+        let (rules, problem) = pixbots_build::moderules::load(slug);
+        let custom = slug.starts_with(pixbots_build::custommode::PREFIX);
+        if let (Some(p), false) = (problem, custom) {
+            eprintln!("[mode] {p}");
+        }
+        let (plugin, rules) = pixbots_modes::plugin_for(slug, "", &rules.changes(slug)).map_err(|e| eprintln!("[mode] {e}")).ok()?;
         let seats = solo_seats_for(plugin.as_ref(), Some(build), BotSkill::Normal);
-        Some(Self { runner: ModeRunner::new(plugin, seats, seed), kinds: Vec::new(), said: 0, over_told: false })
+        Some(Self { runner: ModeRunner::with_rules(plugin, seats, seed, rules), kinds: Vec::new(), said: 0, over_told: false })
     }
 
     /// One tick: the player's command in, what to draw and say out. New bots' builds join `roster` so they can be drawn.
@@ -71,7 +76,7 @@ mod tests {
 
     #[test]
     fn every_mode_starts_from_the_menu_and_runs_with_the_players_bot() {
-        assert_eq!(list().len(), 11);
+        assert!(list().len() >= 11);
         for (slug, name, _) in list() {
             let mut m = ModePlay::new(&slug, pixbots_modes::starter_build(), 7).unwrap_or_else(|| panic!("{name}"));
             let mut roster = Vec::new();

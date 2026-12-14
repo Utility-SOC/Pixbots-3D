@@ -11,6 +11,18 @@ fight it out on a tabletop against waves of bots that learn how you play.
     --no-vehicles, --no-bosses, --no-powerups and so on. --heat adds the
     experimental heat system (guns vent when they overheat).
 
+SOUND AND ACCESS
+  Stereo: sounds come from where they happen, so headphones help you find a cloaked bot or a tank.
+  Settings has colour-vision profiles and a language choice. Translations go in config/lang.
+
+ALSO IN THIS FOLDER
+  pixbots_modtools   Double-click it to make mods: change the multiplayer modes or make your own, translate
+                     the game, turn a recording into its music, edit characters, tables and scenes.
+                     MODTOOLS.md explains each page.
+  pixbots_host       Run several servers from one machine, each its own row in the multiplayer browser.
+                     Double-click for the window, or "pixbots_host --headless hosting.json" in a terminal.
+  pixbots_tools      The command-line checker: "pixbots_tools check ." and "pixbots_tools check --mods ."
+
 CONTROLS (all keys can be changed in Settings)
   W A S D        drive          Mouse         aim
   Left click     fire           Right click   zoom

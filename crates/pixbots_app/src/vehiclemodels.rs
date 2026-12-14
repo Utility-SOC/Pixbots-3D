@@ -110,9 +110,18 @@ pub fn parts(v: &Vehicle, t: f32) -> Vec<Part> {
 pub const OURS: V3 = [0.10, 0.55, 1.0];
 pub const THEIRS: V3 = [1.0, 0.16, 0.08];
 
+/// A side's marking. Red reads dark to some eyes, so the red-green profiles mark the enemy in orange.
+pub fn team_colour(team: u8) -> V3 {
+    match (team, crate::hud::vision()) {
+        (0, _) => OURS,
+        (_, 1 | 2) => [1.0, 0.62, 0.0],
+        _ => THEIRS,
+    }
+}
+
 /// Broad unlit panels on top, so whose it is reads from high up.
 fn team_marks(v: &Vehicle, out: &mut Vec<Part>) {
-    let col = if v.team == 0 { OURS } else { THEIRS };
+    let col = team_colour(v.team);
     let mut mark = |c: V3, size: V3, yaw: f32| out.push(Part { c, size, roll: 0.0, yaw, col, glow: true });
     match v.kind {
         VehicleKind::Tank => {

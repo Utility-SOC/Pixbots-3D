@@ -209,6 +209,7 @@ pub fn seats_for(mode: &dyn ModePlugin, humans: Vec<(String, Build)>, skill: Bot
         ModeId::GarageGhosts => 2usize,
         ModeId::DailyTable => 1usize,
         ModeId::SalvageWar => 4usize,
+        ModeId::Custom => meta.max_players as usize,
     }
     .clamp(meta.min_players as usize, meta.max_players as usize)
     .max(humans.len());
@@ -220,6 +221,8 @@ pub fn seats_for(mode: &dyn ModePlugin, humans: Vec<(String, Build)>, skill: Bot
             ModeId::ArchEnemyHunt => if i == 0 { 0 } else if i == total - 1 { 1 } else { 0 },
             ModeId::PvpLaneDefense | ModeId::MicroMoba | ModeId::RooftopHold | ModeId::SalvageWar => (i % 2) as u8,
             ModeId::ArenaBrawl | ModeId::ChampionshipNight | ModeId::GarageGhosts => i as u8,
+            // a player's mode: two sides take turns, otherwise everyone is together
+            ModeId::Custom => if meta.supports_pvp { (i % 2) as u8 } else { 0 },
         };
         let (kind, build) = match humans.get(i) {
             Some((name, build)) => (SeatKind::Human { name: name.clone() }, build.clone()),

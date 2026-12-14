@@ -63,6 +63,10 @@ pub struct Settings {
     pub game_type: GameType,
     /// A game mode's slug (`plugins/pixbots_modes`), which then runs the match in place of `game_type` ("" = none).
     pub mode: String,
+    /// The mode's changed rules, as the host plays them (checked again by every player: `pixbots_build::moderules`).
+    pub rules: std::collections::BTreeMap<String, i64>,
+    /// A custom mode's file, when `mode` is `custom:<name>`: every player checks it before playing it.
+    pub custom: String,
     /// Terrain family id (`""` = bare table, `city`, `forest`, `arena`, etc.) or `file:<name>` for `config/terrain/<name>.json`.
     pub map_type: String,
     /// Active plugin/mod names required by the server (empty = vanilla / any allowed by policy).
@@ -93,6 +97,8 @@ impl Default for Settings {
             time_limit: 300,
             game_type: GameType::Ffa,
             mode: String::new(),
+            rules: Default::default(),
+            custom: String::new(),
             map_type: String::new(),
             plugins: Vec::new(),
             boss_run: false,
@@ -153,7 +159,7 @@ pub struct Entrant {
 pub enum Control {
     // client to server
     /// Join: the protocol version, the sim's fingerprint (`setup::fingerprint`, so only identical sims play together), a name and the bot.
-    Hello { version: u32, fingerprint: u64, name: String, build: String, #[serde(default)] look: Look, #[serde(default)] plugins: Vec<String>, #[serde(default)] has_visual_mods: bool },
+    Hello { version: u32, fingerprint: u64, name: String, build: String, #[serde(default)] look: Look, #[serde(default)] plugins: Vec<String>, #[serde(default)] has_visual_mods: bool, #[serde(default)] features: u32 },
     Ready { ready: bool },
     /// Pick a team in the lobby (`0` = Team A, `1` = Team B).
     SetTeam { team: u8 },

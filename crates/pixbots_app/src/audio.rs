@@ -186,6 +186,8 @@ struct MusicDirector {
     cache: HashMap<MusicKey, Arc<Vec<f32>>>,
     order: VecDeque<MusicKey>,
     current: Option<MusicKey>,
+    /// Brought songs (`config/music/<mood>.mid`), which take the composer's place for their mood: read once, when first wanted.
+    songs: HashMap<Ctx, Option<Arc<pixbots_audio::midi::Song>>>,
     pending: Option<(MusicKey, Receiver<Option<Vec<f32>>>, Arc<AtomicBool>)>,
 }
 
@@ -198,7 +200,7 @@ impl MusicDirector {
             let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7);
             Genome::create(seed)
         });
-        let d = MusicDirector { genome, path, cache: HashMap::new(), order: VecDeque::new(), current: None, pending: None };
+        let d = MusicDirector { genome, path, cache: HashMap::new(), order: VecDeque::new(), current: None, songs: HashMap::new(), pending: None };
         d.save();
         d
     }
@@ -223,7 +225,13 @@ impl MusicDirector {
 
     /// Ask for the music for this moment; returns a track to crossfade to when one is ready and is not already playing.
     fn want(&mut self, ctx: Ctx, synergy: u8, wave: u32, voice: Option<Voice>) -> Option<Arc<Vec<f32>>> {
-        let key = MusicKey { ctx, synergy, tier: pixbots_audio::music::wave_tier(wave), voice: if ctx == Ctx::Combat { voice } else { None }, gen: self.genome.generation };
+        let song = self.songs.entry(ctx).or_insert_with(|| brought_song(ctx)).clone();
+        // a brought song is the same whatever the element, wave or table
+        let key = if song.is_some() {
+            MusicKey { ctx, synergy: 0, tier: 0, voice: None, gen: 0 }
+        } else {
+            MusicKey { ctx, synergy, tier: pixbots_audio::music::wave_tier(wave), voice: if ctx == Ctx::Combat { voice } else { None }, gen: self.genome.generation }
+        };
         // a finished render goes into the cache
         if let Some((k, rx, _)) = &self.pending {
             match rx.try_recv() {
@@ -257,13 +265,47 @@ impl MusicDirector {
             let stop = Arc::new(AtomicBool::new(false));
             let (genome, flag) = (self.genome, stop.clone());
             let spawned = std::thread::Builder::new().name("music".into()).spawn(move || {
-                let _ = tx.send(pixbots_audio::music::render(key.ctx, key.synergy, key.tier, key.voice, &genome, Some(&flag)));
+                let loop_ = match &song {
+                    Some(s) => pixbots_audio::music::render_song(s, key.ctx, Some(&flag)),
+                    None => pixbots_audio::music::render_stereo(key.ctx, key.synergy, key.tier, key.voice, &genome, Some(&flag)),
+                };
+                let _ = tx.send(loop_);
             });
             if spawned.is_ok() {
                 self.pending = Some((key, rx, stop));
             }
         }
         None
+    }
+}
+
+/// `config/music/<mood>.mid` (the game's folder or a mod's), if there is a good one.
+fn brought_song(ctx: Ctx) -> Option<Arc<pixbots_audio::midi::Song>> {
+    let name = match ctx {
+        Ctx::Garage => "garage",
+        Ctx::Combat => "combat",
+        Ctx::Boss => "boss",
+    };
+    let path = pixbots_build::modfs::resolve(&format!("config/music/{name}.mid"));
+    if std::fs::metadata(&path).ok()?.len() > pixbots_audio::midi::MAX_BYTES as u64 {
+        eprintln!("[music] {}: too large, ignored", path.display());
+        return None;
+    }
+    match pixbots_audio::midi::parse(&std::fs::read(&path).ok()?) {
+        Ok(mut s) => {
+            let made = pixbots_build::modfs::resolve(&format!("config/music/{name}.instruments.json"));
+            if std::fs::metadata(&made).is_ok_and(|m| m.len() <= pixbots_audio::instruments::MAX_BYTES as u64) {
+                match std::fs::read_to_string(&made).map_err(|e| e.to_string()).and_then(|t| pixbots_audio::instruments::parse(&t)) {
+                    Ok(i) => s.instruments = i,
+                    Err(e) => eprintln!("[music] {}: {e}; playing on the game's instruments", made.display()),
+                }
+            }
+            Some(Arc::new(s))
+        }
+        Err(e) => {
+            eprintln!("[music] {}: {e}; playing the game's own", path.display());
+            None
+        }
     }
 }
 
@@ -291,7 +333,7 @@ fn open_stream(rx: Receiver<Cmd>) -> Result<cpal::Stream, String> {
     let mixer = Mixer::new(rate);
     let err = |e| eprintln!("[audio] stream error: {e}");
     fn run<T: cpal::SizedSample + cpal::FromSample<f32>>(device: &cpal::Device, cfg: &cpal::StreamConfig, mut mixer: Mixer, rx: Receiver<Cmd>, channels: usize, err: impl FnMut(cpal::StreamError) + Send + 'static) -> Result<cpal::Stream, cpal::BuildStreamError> {
-        let mut mono: Vec<f32> = Vec::with_capacity(4096);
+        let mut stereo: Vec<f32> = Vec::with_capacity(8192);
         device.build_output_stream(
             cfg,
             move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
@@ -299,11 +341,17 @@ fn open_stream(rx: Receiver<Cmd>) -> Result<cpal::Stream, String> {
                     mixer.handle(c);
                 }
                 let frames = data.len() / channels.max(1);
-                mono.resize(frames, 0.0);
-                mixer.render(&mut mono);
-                for (f, v) in data.chunks_mut(channels.max(1)).zip(mono.iter()) {
-                    for s in f.iter_mut() {
-                        *s = T::from_sample(*v);
+                stereo.resize(frames * 2, 0.0);
+                mixer.render_stereo(&mut stereo);
+                for (f, v) in data.chunks_mut(channels.max(1)).zip(stereo.chunks_exact(2)) {
+                    match f {
+                        [one] => *one = T::from_sample((v[0] + v[1]) * 0.5),
+                        // left and right go to the front pair; any more speakers stay quiet
+                        _ => {
+                            for (i, s) in f.iter_mut().enumerate() {
+                                *s = T::from_sample(v.get(i).copied().unwrap_or(0.0));
+                            }
+                        }
                     }
                 }
             },
@@ -377,6 +425,11 @@ impl Audio {
         self.send(Cmd::Play { clip: id.index(), gain_db, distance });
     }
 
+    /// A sound effect from a direction: `bearing` in radians from where the listener faces (positive to the right).
+    pub fn sfx_from(&self, id: Sfx, gain_db: f32, distance: f32, bearing: f32) {
+        self.send(Cmd::PlayFrom { clip: id.index(), gain_db, distance, bearing });
+    }
+
     /// Linear volumes, 0 to 1.
     pub fn set_volumes(&self, master: f32, music: f32, sfx: f32) {
         self.send(Cmd::Volumes { master, music, sfx });
@@ -391,8 +444,8 @@ impl Audio {
         let Some(d) = self.music.as_mut() else { return };
         d.note_wave(wave);
         if let Some(track) = d.want(ctx, synergy, wave, voice) {
-            println!("[music] {:?} loop, element {synergy}, wave tier {}, voice {}, generation {} ({:.1} s)", ctx, pixbots_audio::music::wave_tier(wave), voice.map_or("synthwave", |v| v.name()), d.genome.generation, track.len() as f32 / pixbots_audio::RATE as f32);
-            self.send(Cmd::Music(Some(track)));
+            println!("[music] {:?} loop, element {synergy}, wave tier {}, voice {}, generation {} ({:.1} s)", ctx, pixbots_audio::music::wave_tier(wave), voice.map_or("synthwave", |v| v.name()), d.genome.generation, track.len() as f32 / 2.0 / pixbots_audio::RATE as f32);
+            self.send(Cmd::MusicStereo(track));
         }
     }
 }
@@ -468,7 +521,7 @@ mod tests {
 
     #[test]
     fn the_music_director_renders_in_the_background_then_plays_and_does_not_restart_the_same_loop() {
-        let mut d = MusicDirector { genome: Genome::create(3), path: None, cache: HashMap::new(), order: VecDeque::new(), current: None, pending: None };
+        let mut d = MusicDirector { genome: Genome::create(3), path: None, cache: HashMap::new(), order: VecDeque::new(), current: None, songs: HashMap::new(), pending: None };
         assert!(d.want(Ctx::Garage, 2, 1, None).is_none(), "nothing ready yet: the render starts");
         let mut got = None;
         for _ in 0..400 {

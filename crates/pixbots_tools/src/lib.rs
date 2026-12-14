@@ -4,6 +4,7 @@
 pub mod edit;
 pub mod events;
 pub mod pack;
+pub mod sound;
 #[cfg(feature = "gui")]
 pub mod gui;
 
@@ -43,10 +44,71 @@ fn step_actor(s: &Step) -> Option<&str> {
     }
 }
 
+fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let mut entries: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for p in entries {
+        if p.is_dir() {
+            walk(&p, out);
+        } else {
+            out.push(p);
+        }
+    }
+}
+
+/// What is wrong with a brought song, if anything.
+fn check_midi(f: &Path) -> Option<String> {
+    if f.to_string_lossy().ends_with(".instruments.json") {
+        let e = std::fs::read_to_string(f).map_err(|e| e.to_string()).and_then(|t| pixbots_audio::instruments::parse(&t)).err();
+        return e.map(|e| format!("{}: {e}", f.display()));
+    }
+    if f.extension().is_none_or(|x| x != "mid") {
+        return None;
+    }
+    let large = std::fs::metadata(f).is_ok_and(|m| m.len() > pixbots_audio::midi::MAX_BYTES as u64);
+    let e = if large { Some("too large".to_string()) } else { std::fs::read(f).map_err(|e| e.to_string()).and_then(|b| pixbots_audio::midi::parse(&b)).err() };
+    e.map(|e| format!("{}: {e}", f.display()))
+}
+
+/// Every problem in a mod folder, songs included.
+pub fn check_mod(dir: &Path) -> Vec<String> {
+    let mut problems = pixbots_build::modcheck::check_mod(dir);
+    let mut files = Vec::new();
+    walk(dir, &mut files);
+    problems.extend(files.iter().filter_map(|f| check_midi(f)));
+    problems
+}
+
+/// Every data file under `config/` through the parser the game uses for its kind (the same check a mod gets), so a new kind of file cannot
+/// slip past the tool. `config/g` is Pixbots-G's reference data, not the game's format.
+fn check_all(root: &Path, r: &mut Report) {
+    let config = root.join("config");
+    let mut files = Vec::new();
+    walk(&config, &mut files);
+    for f in files {
+        let Ok(rel) = f.strip_prefix(&config) else { continue };
+        let rel = format!("config/{}", rel.to_string_lossy().replace('\\', "/"));
+        // the scenes, sheets and clips have their own, fuller, checks
+        if rel.starts_with("config/g/") || rel.starts_with("config/cutscenes/") || rel.starts_with("config/characters/") {
+            continue;
+        }
+        if let Some(e) = check_midi(&f) {
+            r.errors.push(e);
+        }
+        if rel.ends_with(".json") {
+            if let Some(e) = std::fs::read_to_string(&f).map_err(|e| e.to_string()).map_or_else(Some, |t| pixbots_build::modcheck::check_file(&rel, &t)) {
+                r.errors.push(format!("{}: {e}", f.display()));
+            }
+        }
+    }
+}
+
 /// Check everything under `root` (the game's folder): every cutscene parses and names only its own actors and clips that exist; every character sheet and clip
 /// parses; every story beat that names a scene names a file that exists.
 pub fn check(root: &Path) -> Report {
     let mut r = Report::default();
+    check_all(root, &mut r);
     let chars = root.join("config/characters");
     // character sheets and clips
     let mut clip_names: Vec<(String, String)> = Vec::new();

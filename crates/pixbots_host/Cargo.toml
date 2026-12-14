@@ -1,0 +1,20 @@
+[package]
+name = "pixbots_host"
+edition.workspace = true
+version.workspace = true
+
+# A dedicated host: several game servers from one program, without the game.
+[[bin]]
+name = "pixbots_host"
+path = "src/main.rs"
+
+[dependencies]
+pixbots_net = { path = "../pixbots_net" }
+pixbots_modes = { path = "../../plugins/pixbots_modes" }
+pixbots_build = { path = "../pixbots_build" }
+pixbots_sim = { path = "../pixbots_sim" }
+eframe = { version = "0.37", optional = true, default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+
+[features]
+# The window (egui). Without it the host runs from its file in a terminal.
+gui = ["dep:eframe"]

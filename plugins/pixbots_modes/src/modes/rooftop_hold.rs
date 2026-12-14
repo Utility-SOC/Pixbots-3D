@@ -10,6 +10,7 @@ use pixbots_sim::TICK_HZ;
 
 #[derive(Default)]
 pub struct RooftopHoldPlugin {
+    rules: pixbots_build::moderules::Rules,
     pub zone_index: usize,
     pub team_hold_ticks: [i32; 2],
     pub target_hold_ticks: i32,
@@ -21,7 +22,7 @@ pub struct RooftopHoldPlugin {
 impl RooftopHoldPlugin {
     fn ensure_init(&mut self) {
         if self.target_hold_ticks == 0 {
-            self.target_hold_ticks = (TICK_HZ * 45) as i32;
+            self.target_hold_ticks = TICK_HZ as i32 * self.rules.get("hold_seconds") as i32;
         }
     }
 
@@ -33,11 +34,15 @@ impl RooftopHoldPlugin {
 }
 
 impl ModePlugin for RooftopHoldPlugin {
+    fn apply_rules(&mut self, rules: &pixbots_build::moderules::Rules) {
+        self.rules = rules.clone();
+    }
+
     fn meta(&self) -> ModeMeta {
         ModeMeta {
             id: ModeId::RooftopHold,
-            name: "Rooftop Hold",
-            summary: "Single moving King-of-the-Hill zone on a double table; respawns on, score by hold time.",
+            name: "Rooftop Hold".into(),
+            summary: "Single moving King-of-the-Hill zone on a double table; respawns on, score by hold time.".into(),
             min_players: 2,
             max_players: 8,
             recommended_players: (4, 8),
@@ -64,7 +69,7 @@ impl ModePlugin for RooftopHoldPlugin {
 
     fn on_start(&mut self, _ctx: &ModeContext) -> Vec<ModeAction> {
         self.ensure_init();
-        self.next_move_tick = TICK_HZ * 20;
+        self.next_move_tick = TICK_HZ * self.rules.get("move_seconds") as u32;
         vec![ModeAction::Announce(
             "ROOFTOP HOLD — CAPTURE AND HOLD THE ZONE!".into(),
         )]
@@ -118,7 +123,7 @@ impl ModePlugin for RooftopHoldPlugin {
 
         if ctx.tick >= self.next_move_tick {
             self.zone_index += 1;
-            self.next_move_tick = ctx.tick + TICK_HZ * 20;
+            self.next_move_tick = ctx.tick + TICK_HZ * self.rules.get("move_seconds") as u32;
             actions.push(ModeAction::Announce("CAPTURE ZONE MOVED!".into()));
         }
 
@@ -151,7 +156,7 @@ impl ModePlugin for RooftopHoldPlugin {
         } = event
         {
             if is_seat {
-                self.respawn_timers.push((victim, TICK_HZ * 3));
+                self.respawn_timers.push((victim, self.rules.get("respawn_seconds") as u32 * TICK_HZ));
             }
         }
         Vec::new()

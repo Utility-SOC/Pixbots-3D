@@ -10,6 +10,7 @@ use pixbots_sim::TICK_HZ;
 
 #[derive(Default)]
 pub struct CoopWavesPlugin {
+    rules: pixbots_build::moderules::Rules,
     pub wave: u32,
     pub max_waves: u32,
     pub team_lives: i32,
@@ -23,10 +24,10 @@ pub struct CoopWavesPlugin {
 impl CoopWavesPlugin {
     fn ensure_defaults(&mut self, seat_count: usize) {
         if self.max_waves == 0 {
-            self.max_waves = 10;
+            self.max_waves = self.rules.get("waves") as u32;
         }
         if self.team_lives == 0 && self.wave == 0 {
-            self.team_lives = (seat_count as i32 * 2).max(3);
+            self.team_lives = (seat_count as i32 * self.rules.get("lives_per_player") as i32).max(1);
         }
     }
 
@@ -35,7 +36,7 @@ impl CoopWavesPlugin {
         let n = ctx.seats.len().max(1) as f32;
         // Sublinear threat scaling: 1 + 0.4 * (N - 1)
         let scale = 1.0 + 0.4 * (n - 1.0);
-        let count = ((3.0 + self.wave as f32 * 1.5) * scale).round() as u32;
+        let count = ((self.rules.get("base_enemies") as f32 + self.wave as f32 * (self.rules.get("enemies_per_wave_tenths") as f32 / 10.0)) * scale).round() as u32;
         self.enemies_spawned_for_wave = count;
         let mut actions = vec![ModeAction::Announce(format!(
             "WAVE {} — {} ENEMIES INCOMING",
@@ -64,7 +65,7 @@ impl CoopWavesPlugin {
                 scale: 1.0,
             }));
         }
-        if self.wave >= 3 {
+        if self.wave >= self.rules.get("tank_from_wave") as u32 {
             actions.push(ModeAction::SpawnVehicle {
                 kind: pixbots_sim::vehicle::VehicleKind::Tank,
                 team: 1,
@@ -77,11 +78,15 @@ impl CoopWavesPlugin {
 }
 
 impl ModePlugin for CoopWavesPlugin {
+    fn apply_rules(&mut self, rules: &pixbots_build::moderules::Rules) {
+        self.rules = rules.clone();
+    }
+
     fn meta(&self) -> ModeMeta {
         ModeMeta {
             id: ModeId::CoopWaves,
-            name: "Co-op Waves",
-            summary: "1–8 players vs escalating AI waves with sublinear scaling and shared team lives.",
+            name: "Co-op Waves".into(),
+            summary: "1–8 players vs escalating AI waves with sublinear scaling and shared team lives.".into(),
             min_players: 1,
             max_players: 8,
             recommended_players: (2, 4),
@@ -189,7 +194,7 @@ impl ModePlugin for CoopWavesPlugin {
                     self.score += 100;
                 } else if is_seat && self.team_lives > 0 {
                     self.team_lives -= 1;
-                    self.respawn_timers.push((victim, TICK_HZ * 3));
+                    self.respawn_timers.push((victim, self.rules.get("respawn_seconds") as u32 * TICK_HZ));
                     return vec![ModeAction::Announce(format!(
                         "ALLY DOWN — RESPAWNING ({} LIVES LEFT)",
                         self.team_lives

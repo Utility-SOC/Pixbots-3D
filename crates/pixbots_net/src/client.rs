@@ -49,6 +49,15 @@ impl Client {
 
     /// The same, with active plugins/mods and whether any visual mods are active.
     pub fn connect_with_mods(addr: &str, name: &str, build_json: &str, look: crate::msg::Look, plugins: Vec<String>, has_visual_mods: bool) -> io::Result<Client> {
+        Self::open(addr, name, build_json, look, plugins, has_visual_mods, crate::NET_FEATURES)
+    }
+
+    /// Join saying it can do only `features`, as an older game does (for tests).
+    pub fn connect_as(addr: &str, name: &str, build_json: &str, features: u32) -> io::Result<Client> {
+        Self::open(addr, name, build_json, crate::msg::Look::default(), Vec::new(), false, features)
+    }
+
+    fn open(addr: &str, name: &str, build_json: &str, look: crate::msg::Look, plugins: Vec<String>, has_visual_mods: bool, features: u32) -> io::Result<Client> {
         let a = addr.to_socket_addrs()?.next().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no address for {addr}")))?;
         let stream = TcpStream::connect_timeout(&a, Duration::from_secs(4))?;
         stream.set_nodelay(true)?;
@@ -75,7 +84,7 @@ impl Client {
             }
         });
         let mut c = Client { stream, rx, addr: a, closed: false };
-        c.send(&Frame::Control(Control::Hello { version: crate::NET_VERSION, fingerprint: fingerprint(), name: name.chars().take(24).collect(), build: build_json.to_string(), look, plugins, has_visual_mods }));
+        c.send(&Frame::Control(Control::Hello { version: crate::NET_VERSION, fingerprint: fingerprint(), name: name.chars().take(24).collect(), build: build_json.to_string(), look, plugins, has_visual_mods, features }));
         Ok(c)
     }
 
