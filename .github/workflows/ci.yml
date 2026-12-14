@@ -24,8 +24,8 @@ jobs:
         run: cargo test --workspace --release
       - name: the modtools check passes on the game's own data
         run: cargo run --release -p pixbots_tools -- check .
-      - name: the modtools GUI builds (it is behind a feature, so the tests above never compile it)
-        run: cargo build --release -p pixbots_tools --features gui
+      - name: the modtools and host windows (behind a feature, so the tests above never compile them)
+        run: cargo test --release -p pixbots_tools -p pixbots_host --features pixbots_tools/gui,pixbots_host/gui
   build:
     needs: test
     strategy:
@@ -48,7 +48,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev libudev-dev
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p pixbots_app
+      - run: cargo build --release -p pixbots_app -p pixbots_tools -p pixbots_host --features pixbots_tools/gui,pixbots_host/gui
       - name: package
         shell: bash
         run: |
@@ -56,7 +56,11 @@ jobs:
           [[ "$GITHUB_REF_TYPE" == tag ]] || version="dev-${GITHUB_SHA::7}"
           dir="pixbots-$version-${{ matrix.name }}"
           mkdir -p "dist/$dir"
-          cp "target/release/${{ matrix.exe }}" "dist/$dir/"
+          ext=""
+          [[ "${{ runner.os }}" == Windows ]] && ext=".exe"
+          for bin in pixbots pixbots_modtools pixbots_host pixbots_tools; do cp "target/release/$bin$ext" "dist/$dir/"; done
+          cp docs/MODTOOLS.md "dist/$dir/MODTOOLS.md"
+          cp crates/pixbots_app/assets/unifont/LICENSE.txt "dist/$dir/UNIFONT-LICENSE.txt"
           cp -r config "dist/$dir/"
           cp tools/release/README.txt "dist/$dir/README.txt"
           if [[ "${{ runner.os }}" == Windows ]]; then
@@ -64,9 +68,9 @@ jobs:
             sed -i 's/$/\r/' "dist/$dir/README.txt"
             (cd dist && 7z a -bd "$dir.zip" "$dir" > /dev/null)
           else
-            strip "dist/$dir/pixbots" || true
+            strip "dist/$dir/pixbots" "dist/$dir/pixbots_modtools" "dist/$dir/pixbots_host" "dist/$dir/pixbots_tools" || true
             printf '#!/usr/bin/env bash\ncd "$(dirname "$0")" && exec ./pixbots --classic "$@"\n' > "dist/$dir/play-classic.sh"
-            chmod +x "dist/$dir/play-classic.sh" "dist/$dir/pixbots"
+            chmod +x "dist/$dir/play-classic.sh" "dist/$dir/pixbots" "dist/$dir/pixbots_modtools" "dist/$dir/pixbots_host" "dist/$dir/pixbots_tools"
             (cd dist && zip -qr "$dir.zip" "$dir")
           fi
           echo "ZIP=dist/$dir.zip" >> "$GITHUB_ENV"
@@ -81,6 +85,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: zips
@@ -88,5 +93,6 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: zips/*.zip
+          body_path: tools/release/NOTES.md
           prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') }}
           generate_release_notes: true

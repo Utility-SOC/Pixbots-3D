@@ -96,11 +96,30 @@ pub struct Batch {
 fn wrap_line(line: &str, h: f32, max_w: f32) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut cur = String::new();
+    // words, and each character of a script that has no spaces on its own
+    let mut words: Vec<(bool, String)> = Vec::new();
     for word in line.split_whitespace() {
-        let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+        let mut spaced = true;
+        let mut run = String::new();
+        for c in word.chars() {
+            if pixbots_build::lang::breaks_anywhere(c) {
+                if !run.is_empty() {
+                    words.push((std::mem::take(&mut spaced), std::mem::take(&mut run)));
+                }
+                words.push((std::mem::take(&mut spaced), c.to_string()));
+            } else {
+                run.push(c);
+            }
+        }
+        if !run.is_empty() {
+            words.push((spaced, run));
+        }
+    }
+    for (spaced, word) in words {
+        let cand = if cur.is_empty() { word.clone() } else { format!("{cur}{}{word}", if spaced { " " } else { "" }) };
         if Batch::text_width(&cand, h) > max_w && !cur.is_empty() {
             out.push(std::mem::take(&mut cur));
-            cur = if line.starts_with('!') { format!("! {word}") } else { word.to_string() };
+            cur = if line.starts_with('!') { format!("! {word}") } else { word };
         } else {
             cur = cand;
         }
@@ -215,6 +234,9 @@ fn glyph(c: char) -> &'static [&'static [(u8, u8)]] {
         '=' => &[&[(0, 1), (2, 1)], &[(0, 3), (2, 3)]],
         '<' => &[&[(2, 0), (0, 2), (2, 4)]],
         '>' => &[&[(0, 0), (2, 2), (0, 4)]],
+        'ß' => &[&[(0, 4), (0, 0), (2, 0), (2, 1), (1, 2), (2, 3), (2, 4), (1, 4)]],
+        '¿' => &[&[(2, 3), (2, 4), (0, 4), (0, 2), (1, 2), (1, 1)], &[(1, 0), (1, 0)]],
+        '¡' => &[&[(1, 4), (1, 2)], &[(1, 0), (1, 0)]],
         _ => &[],
     }
 }
@@ -253,20 +275,77 @@ fn glyph(c: char) -> &'static [&'static [(u8, u8)]] {
         }
     }
 
-    /// Width in pixels of `text` at height `h` (see `text`).
-    pub fn text_width(text: &str, h: f32) -> f32 {
+    /// The room one character takes: a cell, two for the wide Chinese, Japanese and Korean ones, none for a mark that sits on another.
+    fn advance(c: char, h: f32) -> f32 {
         let adv = h * 0.78;
-        (text.chars().count() as f32 * adv - h * 0.28).max(0.0)
+        if pixbots_build::lang::zero_width(c) {
+            0.0
+        } else if Self::stroked(c).is_none() && crate::font::glyph(c).is_some_and(|g| g.width == 16) {
+            adv * 2.0
+        } else {
+            adv
+        }
     }
 
-    /// Text in the stroke font (digits use the seven-segment digits); `h` is the glyph height, top-left at (x, y).
+    /// How the stroke font draws `c`: the letter to draw and its mark. None: it has no such letter.
+    fn stroked(c: char) -> Option<(char, Option<pixbots_build::lang::Accent>)> {
+        let (c, accent) = match pixbots_build::lang::decompose(c) {
+            Some((plain, a)) => (plain, Some(a)),
+            None => (c, None),
+        };
+        (c == ' ' || c.is_ascii_digit() || !Self::glyph(c).is_empty()).then_some((c, accent))
+    }
+
+    /// The text as it is drawn: translated, and in left-to-right order.
+    fn shown(text: &str) -> String {
+        pixbots_build::lang::visual(&pixbots_build::lang::tr(text)).into_owned()
+    }
+
+    /// Width in pixels of `text` at height `h` (see `text`).
+    pub fn text_width(text: &str, h: f32) -> f32 {
+        (Self::shown(text).chars().map(|c| Self::advance(c, h)).sum::<f32>() - h * 0.28).max(0.0)
+    }
+
+    /// A letter from the bitmap font, on the stroke font's baseline: each row's runs of pixels as bars.
+    fn pixels(&mut self, x: f32, y: f32, h: f32, g: &crate::font::Glyph) {
+        let px = h * 0.78 / 9.0;
+        let top = y + h - 14.0 * px; // Unifont's baseline is under its 14th row
+        for (row, bits) in g.rows.iter().enumerate() {
+            let mut col = 0;
+            while col < 16 {
+                if bits & (0x8000 >> col) == 0 {
+                    col += 1;
+                    continue;
+                }
+                let start = col;
+                while col < 16 && bits & (0x8000 >> col) != 0 {
+                    col += 1;
+                }
+                self.rect(x + start as f32 * px, top + row as f32 * px, (col - start) as f32 * px, px);
+            }
+        }
+    }
+
+    /// Text in the stroke font (digits use the seven-segment digits), other scripts in the bitmap font; `h` is the glyph height,
+    /// top-left at (x, y).
     pub fn text(&mut self, x: f32, y: f32, h0: f32, text: &str, thick: f32) {
-        let adv = h0 * 0.78;
         let mut cx = x;
-        for ch in text.chars() {
+        for ch in Self::shown(text).chars() {
+            let adv = Self::advance(ch, h0);
+            let Some((ch, accent)) = Self::stroked(ch) else {
+                if let Some(g) = crate::font::glyph(ch) {
+                    // a mark sits over the cell just drawn
+                    self.pixels(if adv == 0.0 { (cx - h0 * 0.78).max(x) } else { cx }, y, h0, g);
+                }
+                cx += adv;
+                continue;
+            };
             // lower case is drawn as small capitals standing on the same baseline
             let (h, y) = if ch.is_ascii_lowercase() { (h0 * 0.74, y + h0 * 0.26) } else { (h0, y) };
             let gw = h * 0.5;
+            if let Some(a) = accent {
+                self.accent(cx, y, gw, h, a, thick);
+            }
             if let Some(d) = ch.to_digit(10) {
                 self.digit(cx, y, h, d as u8, thick);
             } else {
@@ -283,6 +362,34 @@ fn glyph(c: char) -> &'static [&'static [(u8, u8)]] {
                 }
             }
             cx += adv;
+        }
+    }
+
+    /// The mark of an accented letter, over (or for a cedilla under) a glyph `gw` wide and `h` tall at (x, y).
+    fn accent(&mut self, x: f32, y: f32, gw: f32, h: f32, a: pixbots_build::lang::Accent, thick: f32) {
+        use pixbots_build::lang::Accent as A;
+        let (top, low, m) = (y - h * 0.3, y - h * 0.12, x + gw * 0.5);
+        match a {
+            A::Acute => self.line(m - gw * 0.1, low, m + gw * 0.3, top, thick),
+            A::Grave => self.line(m - gw * 0.3, top, m + gw * 0.1, low, thick),
+            A::Circumflex => {
+                self.line(m - gw * 0.35, low, m, top, thick);
+                self.line(m, top, m + gw * 0.35, low, thick);
+            }
+            A::Umlaut => {
+                for dx in [-0.3f32, 0.3] {
+                    self.rect(m + gw * dx - thick * 0.6, y - h * 0.2 - thick * 0.6, thick * 1.2, thick * 1.2);
+                }
+            }
+            A::Tilde => {
+                self.line(m - gw * 0.4, low, m - gw * 0.15, top, thick);
+                self.line(m - gw * 0.15, top, m + gw * 0.15, low, thick);
+                self.line(m + gw * 0.15, low, m + gw * 0.4, top, thick);
+            }
+            A::Ring => {
+                self.ring(m, y - h * 0.22, h * 0.09, thick, 8);
+            }
+            A::Cedilla => self.line(m, y + h, m - gw * 0.2, y + h * 1.22, thick),
         }
     }
 
@@ -415,13 +522,27 @@ pub struct LessonHud {
 }
 
 /// Rarity colours (shared by the HUD and the pickups on the table): grey, green, blue, gold, magenta.
-/// The colour-blind palette is on (Settings).
-pub static COLOUR_BLIND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The colour-vision profile in use (Settings): 0 off, 1 deuteranopia, 2 protanopia, 3 tritanopia.
+pub static VISION: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub const VISION_NAMES: [&str; 4] = ["OFF", "DEUTERANOPIA", "PROTANOPIA", "TRITANOPIA"];
+
+pub fn vision() -> u8 {
+    VISION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Grey and four rarities that stay apart for each profile.
+const RARITY: [[[f32; 3]; 5]; 3] = [
+    // deuteranopia: nothing differs by red against green alone (Okabe-Ito)
+    [[0.78, 0.80, 0.84], [0.34, 0.71, 0.91], [0.00, 0.45, 0.70], [0.90, 0.62, 0.00], [0.80, 0.47, 0.65]],
+    // protanopia: reds look dark, so the warm end is carried by yellow and a light pink
+    [[0.72, 0.74, 0.78], [0.40, 0.80, 1.00], [0.10, 0.35, 0.85], [0.98, 0.85, 0.15], [1.00, 0.65, 0.80]],
+    // tritanopia: nothing differs by blue against yellow alone
+    [[0.78, 0.80, 0.84], [0.00, 0.72, 0.62], [0.00, 0.42, 0.45], [0.95, 0.35, 0.30], [1.00, 0.70, 0.75]],
+];
 
 pub fn rarity_rgb(r: u8) -> [f32; 3] {
-    if COLOUR_BLIND.load(std::sync::atomic::Ordering::Relaxed) {
-        // grey, sky blue, blue, orange, reddish purple: no two differ by red against green alone
-        return [[0.78, 0.80, 0.84], [0.34, 0.71, 0.91], [0.00, 0.45, 0.70], [0.90, 0.62, 0.00], [0.80, 0.47, 0.65]][r.min(4) as usize];
+    if vision() > 0 {
+        return RARITY[(vision() as usize - 1).min(2)][r.min(4) as usize];
     }
     match r {
         0 => [0.78, 0.80, 0.84],
@@ -2499,6 +2620,19 @@ mod tests {
         assert_eq!(Batch::text_width("hello", 20.0), Batch::text_width("HELLO", 20.0), "small caps keep the advance");
         assert!(Batch::text_width("WAVE", 20.0) > Batch::text_width("W", 20.0));
         assert_eq!(Batch::text_width("", 20.0), 0.0);
+    }
+
+    #[test]
+    fn other_scripts_draw_from_the_bitmap_font_and_wide_ones_take_two_cells() {
+        for c in "ЖжΩωあア中한אﺏกőłč".chars() {
+            let mut one = Batch::new(800.0, 600.0);
+            one.text(0.0, 0.0, 20.0, &c.to_string(), 1.0);
+            assert!(!one.is_empty(), "{c:?} is drawn");
+        }
+        assert_eq!(Batch::text_width("Ж", 20.0), Batch::text_width("W", 20.0), "one cell");
+        assert_eq!(Batch::text_width("中中", 20.0), Batch::text_width("WWWW", 20.0), "two cells each");
+        let lines = wrap_line("中中中中中中", 20.0, 100.0);
+        assert!(lines.len() > 1 && lines.concat() == "中中中中中中", "{lines:?}");
     }
 
     #[test]

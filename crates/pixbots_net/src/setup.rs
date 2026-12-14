@@ -193,6 +193,22 @@ mod tests {
         let p = w.mechs();
         assert!((p[0].pos[0] - p[1].pos[0]).hypot(p[0].pos[2] - p[1].pos[2]) > 50.0);
     }
+
+    #[test]
+    fn a_hosts_mode_rules_are_played_by_everyone_and_bad_ones_are_dropped_whole() {
+        let e = [Entrant { slot: 0, name: "a".into(), build: pixbots_build::save::to_json(&starter()), look: Default::default(), team: 0 }];
+        let gold = |rules: &[(&str, i64)]| {
+            let s = Settings { mode: "arena_brawl".into(), rules: rules.iter().map(|(k, v)| (k.to_string(), *v)).collect(), ..Default::default() };
+            match MatchWorld::new(5, &e, &s) {
+                MatchWorld::Mode(m) => m.heroes[0].gold,
+                MatchWorld::Plain(_) => panic!("a mode"),
+            }
+        };
+        assert_eq!(gold(&[]), 150);
+        assert_eq!(gold(&[("start_gold", 999)]), 999);
+        assert_eq!(gold(&[("start_gold", 999), ("score_limit", -4)]), 150);
+        assert_eq!(gold(&[("run_this", 1)]), 150);
+    }
 }
 
 /// The match's world: a plain one, or a game mode's (which drives CPU seats and its own rules on top of one). Server and clients build
@@ -204,13 +220,23 @@ pub enum MatchWorld {
 
 impl MatchWorld {
     pub fn new(seed: u64, entrants: &[Entrant], settings: &Settings) -> Self {
-        let Some(id) = pixbots_modes::ModeId::from_slug(&settings.mode) else {
+        if settings.mode.is_empty() {
+            return MatchWorld::Plain(Box::new(world_with_settings(seed, entrants, settings)));
+        }
+        // the host's rules and custom mode go through the same guard as a file: anything out of bounds and the built-in ones are played.
+        // A custom mode is read from what the host sent, never from this machine's disk.
+        let custom = settings.custom.as_str();
+        let found = if custom.is_empty() && settings.mode.starts_with(pixbots_build::custommode::PREFIX) {
+            Err("the host sent no mode file".to_string())
+        } else {
+            pixbots_modes::plugin_for(&settings.mode, custom, &settings.rules).or_else(|_| pixbots_modes::plugin_for(&settings.mode, custom, &Default::default()))
+        };
+        let Ok((plugin, rules)) = found else {
             return MatchWorld::Plain(Box::new(world_with_settings(seed, entrants, settings)));
         };
-        let plugin = pixbots_modes::build_plugin(id);
         let humans = entrants.iter().map(|e| (e.name.clone(), pixbots_build::load::parse_build(&e.build).unwrap_or_else(|_| starter()))).collect();
         let seats = pixbots_modes::cpu_bots::seats_for(plugin.as_ref(), humans, pixbots_modes::BotSkill::Normal);
-        MatchWorld::Mode(Box::new(pixbots_modes::runner::ModeRunner::new(plugin, seats, seed)))
+        MatchWorld::Mode(Box::new(pixbots_modes::runner::ModeRunner::with_rules(plugin, seats, seed, rules)))
     }
 
     pub fn tick(&mut self, cmds: &[pixbots_sim::command::PlayerCommand]) {
@@ -241,4 +267,5 @@ impl MatchWorld {
             MatchWorld::Mode(m) => m.status(you),
         }
     }
+
 }

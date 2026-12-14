@@ -10,6 +10,8 @@
 //! Everything renders at [`RATE`] (22.05 kHz mono), as G does; the mixer resamples to the device rate.
 
 pub mod genome;
+pub mod instruments;
+pub mod midi;
 pub mod mixer;
 pub mod music;
 pub mod rng;

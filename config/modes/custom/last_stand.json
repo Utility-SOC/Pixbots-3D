@@ -1,0 +1,13 @@
+{
+  "name": "Last Stand",
+  "summary": "Hold out for five minutes while the waves keep coming.",
+  "lives": 8,
+  "time_limit_seconds": 300,
+  "on_time_up": "players",
+  "triggers": [
+    { "when": "start", "then": [{ "say": "HOLD OUT FOR FIVE MINUTES" }, { "spawn": { "side": 1, "count": 3, "skill": "novice" } }] },
+    { "when": { "every_seconds": 30 }, "times": 0, "then": [{ "spawn": { "side": 1, "count": 3 } }] },
+    { "when": { "at_second": 150 }, "then": [{ "say": "ARMOUR ON THE TABLE" }, { "vehicle": { "side": 1, "kind": "tank", "place": "north" } }] },
+    { "when": { "at_second": 240 }, "then": [{ "spawn": { "side": 1, "count": 4, "skill": "hard" } }] }
+  ]
+}

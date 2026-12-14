@@ -16,14 +16,18 @@
 
 pub mod client;
 pub mod discover;
+pub mod host;
 pub mod lobby;
 pub mod msg;
 pub mod server;
 pub mod setup;
 pub mod wire;
 
-/// Bumped whenever the protocol changes.
+/// The wire protocol. It changes only when an older game could not follow a newer one at all.
 pub const NET_VERSION: u32 = 3;
+/// What this game can also do, told to the server on joining (`msg::Control::Hello`): 1 = plays a host's changed mode rules and custom modes.
+/// A host asks for it only when its match needs it, so games a release apart still play together.
+pub const NET_FEATURES: u32 = 1;
 /// The game server's TCP port, the lobby's, and the UDP port servers listen on for LAN discovery.
 pub const GAME_PORT: u16 = 47810;
 pub const LOBBY_PORT: u16 = 47800;

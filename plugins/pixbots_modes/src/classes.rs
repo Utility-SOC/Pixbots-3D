@@ -50,11 +50,15 @@ pub struct Hero {
     /// Ticks until the ability is ready again.
     pub wait: u32,
     held: u32,
+    /// The mode's rules: gold a second, upgrade prices and ability cooldown in percent.
+    pub income: u32,
+    pub price_percent: u32,
+    pub cooldown_percent: u32,
 }
 
 impl Default for Hero {
     fn default() -> Self {
-        Hero { class: None, gold: START_GOLD, levels: [0; 3], wait: 0, held: 0 }
+        Hero { class: None, gold: START_GOLD, levels: [0; 3], wait: 0, held: 0, income: GOLD_A_SECOND, price_percent: 100, cooldown_percent: 100 }
     }
 }
 
@@ -77,12 +81,16 @@ impl Hero {
         (boost, 1.0 + d * c.drive.0)
     }
 
+    fn cost(&self, level: u8) -> u32 {
+        price(level) * self.price_percent / 100
+    }
+
     pub fn buy(&mut self, upgrade: usize) -> bool {
         let level = self.levels[upgrade];
-        if self.class.is_none() || level >= MAX_LEVEL || self.gold < price(level) {
+        if self.class.is_none() || level >= MAX_LEVEL || self.gold < self.cost(level) {
             return false;
         }
-        self.gold -= price(level);
+        self.gold -= self.cost(level);
         self.levels[upgrade] += 1;
         true
     }
@@ -97,7 +105,7 @@ impl Hero {
         self.held = buttons;
         self.wait = self.wait.saturating_sub(1);
         if tick % TICK_HZ == 0 {
-            self.gold += GOLD_A_SECOND;
+            self.gold += self.income;
         }
         let mut asked = Asked::default();
         let keys = [BTN_SHOP_1, BTN_SHOP_2, BTN_SHOP_3, BTN_SHOP_4];
@@ -129,7 +137,7 @@ impl Hero {
     /// The ability went off: start its cooldown.
     pub fn used(&mut self) {
         if let Some(c) = self.class {
-            self.wait = CLASSES[c].cooldown;
+            self.wait = CLASSES[c].cooldown * self.cooldown_percent / 100;
         }
     }
 
@@ -158,7 +166,7 @@ impl Hero {
             Some(c) => {
                 let shop = UPGRADES.iter().enumerate().map(|(i, n)| {
                     let l = self.levels[i];
-                    if l >= MAX_LEVEL { format!("{n} MAX") } else { format!("F{} {n} {l} ({})", i + 5, price(l)) }
+                    if l >= MAX_LEVEL { format!("{n} MAX") } else { format!("F{} {n} {l} ({})", i + 5, self.cost(l)) }
                 }).collect::<Vec<_>>().join("   ");
                 let ability = if self.wait == 0 { "READY".to_string() } else { format!("{}S", self.wait / TICK_HZ + 1) };
                 format!("{}  GOLD {}   {shop}   G {} {ability}", CLASSES[c].name, self.gold, CLASSES[c].ability_name)

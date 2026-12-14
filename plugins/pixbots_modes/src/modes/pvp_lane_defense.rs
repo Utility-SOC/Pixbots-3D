@@ -11,6 +11,7 @@ use pixbots_sim::TICK_HZ;
 
 #[derive(Default)]
 pub struct PvpLaneDefensePlugin {
+    rules: pixbots_build::moderules::Rules,
     pub wave: u32,
     pub team_scrap: [u32; 2],
     pub team_lives: [i32; 2],
@@ -23,8 +24,8 @@ pub struct PvpLaneDefensePlugin {
 impl PvpLaneDefensePlugin {
     fn ensure_init(&mut self) {
         if self.wave == 0 && self.team_lives == [0, 0] {
-            self.team_lives = [5, 5];
-            self.team_scrap = [100, 100];
+            self.team_lives = [self.rules.get("lives") as i32; 2];
+            self.team_scrap = [self.rules.get("start_scrap") as u32; 2];
         }
     }
 
@@ -58,17 +59,21 @@ impl PvpLaneDefensePlugin {
                 scale: 1.0,
             }));
         }
-        self.next_wave_tick = ctx.tick + TICK_HZ * 15;
+        self.next_wave_tick = ctx.tick + TICK_HZ * self.rules.get("wave_seconds") as u32;
         actions
     }
 }
 
 impl ModePlugin for PvpLaneDefensePlugin {
+    fn apply_rules(&mut self, rules: &pixbots_build::moderules::Rules) {
+        self.rules = rules.clone();
+    }
+
     fn meta(&self) -> ModeMeta {
         ModeMeta {
             id: ModeId::PvpLaneDefense,
-            name: "PvP Lane Defense",
-            summary: "1v1 or 2v2 tug-of-war: survive AI waves while spending Scrap to send squads at the enemy.",
+            name: "PvP Lane Defense".into(),
+            summary: "1v1 or 2v2 tug-of-war: survive AI waves while spending Scrap to send squads at the enemy.".into(),
             min_players: 2,
             max_players: 4,
             recommended_players: (2, 4),
@@ -181,7 +186,7 @@ impl ModePlugin for PvpLaneDefensePlugin {
                     self.team_lives[t] -= 1;
                     self.team_scores[1 - t] += 150;
                     if self.team_lives[t] > 0 {
-                        self.respawn_timers.push((victim, TICK_HZ * 3));
+                        self.respawn_timers.push((victim, self.rules.get("respawn_seconds") as u32 * TICK_HZ));
                     }
                 } else if victim_team == 2 {
                     self.team_scrap[0] += 40;
@@ -230,14 +235,14 @@ impl ModePlugin for PvpLaneDefensePlugin {
                 pos: [0.0, 0.0, -ctx.extents[1] * 0.45],
                 radius: 40.0,
                 team: Some(0),
-                progress: (self.team_lives[0].max(0) as f32 / 5.0).clamp(0.0, 1.0),
+                progress: (self.team_lives[0].max(0) as f32 / self.rules.get("lives").max(1) as f32).clamp(0.0, 1.0),
             },
             ModeObjective {
                 label: "TEAM 2 LANE".into(),
                 pos: [0.0, 0.0, ctx.extents[1] * 0.45],
                 radius: 40.0,
                 team: Some(1),
-                progress: (self.team_lives[1].max(0) as f32 / 5.0).clamp(0.0, 1.0),
+                progress: (self.team_lives[1].max(0) as f32 / self.rules.get("lives").max(1) as f32).clamp(0.0, 1.0),
             },
         ]
     }

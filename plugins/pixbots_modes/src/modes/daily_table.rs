@@ -9,6 +9,7 @@ use crate::{
 
 #[derive(Default)]
 pub struct DailyTablePlugin {
+    rules: pixbots_build::moderules::Rules,
     pub day_code: u32,
     pub wave: u32,
     pub score: i32,
@@ -24,7 +25,7 @@ impl DailyTablePlugin {
 
     fn spawn_daily_wave(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
         self.wave += 1;
-        let count = 2 + self.wave.min(6);
+        let count = self.rules.get("base_enemies") as u32 + self.wave.min(6);
         let r = ctx.extents[0].min(ctx.extents[1]) * 0.72;
         let build = starter_build();
         let mut actions = vec![ModeAction::Announce(format!(
@@ -49,11 +50,15 @@ impl DailyTablePlugin {
 }
 
 impl ModePlugin for DailyTablePlugin {
+    fn apply_rules(&mut self, rules: &pixbots_build::moderules::Rules) {
+        self.rules = rules.clone();
+    }
+
     fn meta(&self) -> ModeMeta {
         ModeMeta {
             id: ModeId::DailyTable,
-            name: "Daily Table",
-            summary: "Shared daily seed and house rule; one attempt, scored for the daily leaderboard.",
+            name: "Daily Table".into(),
+            summary: "Shared daily seed and house rule; one attempt, scored for the daily leaderboard.".into(),
             min_players: 1,
             max_players: 1,
             recommended_players: (1, 1),

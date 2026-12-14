@@ -48,9 +48,11 @@ pub enum Sfx {
     RevealRare,
     RevealLegendary,
     RevealMythic,
+    /// An enemy vehicle within earshot: a diesel's lope and track clatter, so a tank behind a wall can be placed by ear.
+    Engine,
 }
 
-pub const ALL: [Sfx; 32] = [
+pub const ALL: [Sfx; 33] = [
     Sfx::Kinetic,
     Sfx::Pierce,
     Sfx::Fire,
@@ -83,6 +85,7 @@ pub const ALL: [Sfx; 32] = [
     Sfx::RevealRare,
     Sfx::RevealLegendary,
     Sfx::RevealMythic,
+    Sfx::Engine,
 ];
 
 impl Sfx {
@@ -129,6 +132,7 @@ impl Sfx {
             Sfx::RevealRare => "reveal_rare",
             Sfx::RevealLegendary => "reveal_legendary",
             Sfx::RevealMythic => "reveal_mythic",
+            Sfx::Engine => "engine",
         }
     }
 
@@ -167,6 +171,7 @@ impl Sfx {
             Sfx::Click => 0.03,
             Sfx::Confirm => 0.12,
             Sfx::CloakHum => 0.4,
+            Sfx::Engine => 0.75,
             Sfx::Sub => 0.12,
             Sfx::KillSting => 0.15,
             Sfx::RevealCommon | Sfx::RevealUncommon | Sfx::RevealRare => 0.1,
@@ -188,6 +193,7 @@ impl Sfx {
             Sfx::Confirm => -9.0,
             Sfx::WaveStart | Sfx::WaveClear => -8.0,
             Sfx::CloakHum => -9.0,
+            Sfx::Engine => -13.0,
             Sfx::Sub => -3.0,
             Sfx::KillSting => -6.0,
             Sfx::RevealCommon => -12.0,
@@ -435,6 +441,21 @@ impl Synth {
         b
     }
 
+    fn engine(&mut self) -> Vec<f32> {
+        // low firing strokes with a clatter of track links over them
+        let mut b = buf(0.8);
+        let n = b.len() as f32;
+        for (i, v) in b.iter_mut().enumerate() {
+            let t = i as f32 / RATE as f32;
+            let edge = ((i as f32 / n) * std::f32::consts::PI).sin();
+            let stroke = (-((t * 17.0).fract()) * 6.0).exp();
+            let link = (-((t * 11.0).fract()) * 30.0).exp();
+            let nz = self.rng.randf() * 2.0 - 1.0;
+            *v += edge * (stroke * (TAU * 55.0 * t).sin() + 0.4 * (TAU * 34.0 * t).sin() + 0.3 * link * nz);
+        }
+        b
+    }
+
     fn sub(&mut self) -> Vec<f32> {
         let mut b = buf(0.5);
         sweep(&mut b, 95.0, 32.0, 1.0, 0.004, 0.22, 0.0);
@@ -538,6 +559,7 @@ pub fn render(id: Sfx) -> Vec<f32> {
         Sfx::RevealRare => s.reveal(2),
         Sfx::RevealLegendary => s.reveal(3),
         Sfx::RevealMythic => s.reveal(4),
+        Sfx::Engine => s.engine(),
     };
     finish(b)
 }

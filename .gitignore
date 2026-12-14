@@ -10,3 +10,6 @@ docs/ROADMAP*.md
 docs/POWER_SCALING_ANALYSIS.md
 review/
 tools/__pycache__/
+lang_missing.txt
+# the host program's list of servers
+hosting.json

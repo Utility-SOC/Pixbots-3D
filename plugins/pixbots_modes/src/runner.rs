@@ -27,6 +27,8 @@ pub struct ModeRunner {
     pub seat_deaths: Vec<u32>,
     pub announcements: Vec<(u32, String)>,
     pub outcome: Option<MatchOutcome>,
+    bounty_gold: u32,
+    vehicles_allowed: bool,
     brains: Vec<Option<CpuBotBrain>>,
     autopilot: Option<CpuBotBrain>,
     prev_alive: Vec<bool>,
@@ -34,7 +36,14 @@ pub struct ModeRunner {
 
 impl ModeRunner {
     /// Construct a new match from `plugin`, `seats`, and `seed`.
-    pub fn new(mut plugin: Box<dyn ModePlugin>, seats: Vec<BotSeat>, seed: u64) -> Self {
+    pub fn new(plugin: Box<dyn ModePlugin>, seats: Vec<BotSeat>, seed: u64) -> Self {
+        let rules = pixbots_build::moderules::Rules::defaults(plugin.meta().id.slug());
+        Self::with_rules(plugin, seats, seed, rules)
+    }
+
+    /// `new`, played by `rules` (`pixbots_build::moderules::load` for the player's or a mod's, or a host's).
+    pub fn with_rules(mut plugin: Box<dyn ModePlugin>, seats: Vec<BotSeat>, seed: u64, rules: pixbots_build::moderules::Rules) -> Self {
+        plugin.apply_rules(&rules);
         let setup = plugin.world_setup();
         let n = seats.len().max(1);
         let layout = if setup.double_table {
@@ -44,9 +53,9 @@ impl ModeRunner {
         };
         let mut world = World::with_layout(seed, n, layout);
         world.set_homing_lead(true);
-        world.set_vehicles_enabled(setup.vehicles_enabled);
+        world.set_vehicles_enabled(setup.vehicles_enabled && rules.get("vehicles") != 0);
         world.set_powerups_enabled(setup.powerups_enabled);
-        world.set_cover_enabled(setup.cover_enabled);
+        world.set_cover_enabled(setup.cover_enabled && rules.get("cover") != 0);
         world.set_zones_enabled(setup.zones_enabled);
         world.set_wave_hold(setup.wave_hold);
         if let Some(fam) = setup.table_family {
@@ -74,14 +83,19 @@ impl ModeRunner {
 
         let builds = seats.iter().map(|s| s.build.clone()).collect();
         // the modes that are about your build as it is stay without classes
-        let plain = matches!(plugin.meta().id, crate::ModeId::GarageGhosts | crate::ModeId::DailyTable | crate::ModeId::ChampionshipNight);
-        let heroes = if plain { Vec::new() } else { vec![Default::default(); seats.len()] };
+        let plain = !plugin.classes();
+        let mut hero = crate::classes::Hero::default();
+        (hero.gold, hero.income) = (rules.get("start_gold") as u32, rules.get("gold_per_second") as u32);
+        (hero.price_percent, hero.cooldown_percent) = (rules.get("upgrade_price_percent") as u32, rules.get("cooldown_percent") as u32);
+        let heroes = if plain { Vec::new() } else { vec![hero; seats.len()] };
         if !plain {
             world.set_powerups_enabled(false); // the class ability takes the power-up key
         }
         let mut runner = Self {
             heroes,
             builds,
+            bounty_gold: rules.get("kill_bounty") as u32,
+            vehicles_allowed: rules.get("vehicles") != 0,
             plugin,
             world,
             seats,
@@ -205,7 +219,7 @@ impl ModeRunner {
             let asked = if seat.kind.is_cpu() {
                 let close = self.world.mechs().get(i).is_some_and(|me| self.world.mechs().iter().any(|o| !o.dead && o.team != me.team && (o.pos[0] - me.pos[0]).hypot(o.pos[2] - me.pos[2]) < 60.0));
                 if tick % pixbots_sim::TICK_HZ == 0 {
-                    self.heroes[i].gold += crate::classes::GOLD_A_SECOND;
+                    self.heroes[i].gold += self.heroes[i].income;
                 }
                 self.heroes[i].wait = self.heroes[i].wait.saturating_sub(1);
                 self.heroes[i].cpu(i, close)
@@ -255,7 +269,7 @@ impl ModeRunner {
     fn bounty(&mut self, victim_team: u8) {
         for (i, hero) in self.heroes.iter_mut().enumerate() {
             if self.world.mechs().get(i).is_some_and(|m| m.team != victim_team) {
-                hero.gold += crate::classes::BOUNTY;
+                hero.gold += self.bounty_gold;
             }
         }
     }
@@ -338,7 +352,9 @@ impl ModeRunner {
             match action {
                 ModeAction::SpawnBot(spec) => self.spawn_ai_bot(spec),
                 ModeAction::SpawnVehicle { kind, team, at, yaw } => {
-                    self.world.spawn_vehicle(kind, team, at, yaw);
+                    if self.vehicles_allowed {
+                        self.world.spawn_vehicle(kind, team, at, yaw);
+                    }
                 }
                 ModeAction::RespawnSeat { slot, pos, yaw } => {
                     if let Some(seat) = self.seats.get(slot) {

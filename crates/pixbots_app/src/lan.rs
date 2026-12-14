@@ -52,6 +52,10 @@ pub fn server_settings(argv: &[String]) -> Result<Settings, String> {
                 match GameType::parse(&raw) {
                     Some(t) => s.game_type = t,
                     None if pixbots_modes::ModeId::from_slug(&raw).is_some() => s.mode = raw,
+                    None if raw.starts_with(pixbots_build::custommode::PREFIX) => {
+                        s.custom = pixbots_build::custommode::load(&raw)?.1;
+                        s.mode = raw;
+                    }
                     None => return Err("--game-type: ffa, teams, coop, carrier, or a game mode's name".into()),
                 }
             }
@@ -219,6 +223,12 @@ impl Lan {
                     Control::Reject { reason } => out.push(Happening::Closed(format!("TURNED AWAY: {}", reason.to_uppercase()))),
                     Control::Seats { seats } => self.seats = seats,
                     Control::Start { seed, entrants, you, settings } => {
+                        if !settings.custom.is_empty() {
+                            if let Err(e) = pixbots_build::custommode::parse(&settings.custom) {
+                                out.push(Happening::Closed(format!("THE HOST'S MODE IS NOT ONE THIS GAME WILL PLAY: {}", e.to_uppercase())));
+                                continue;
+                            }
+                        }
                         self.you = Some(you);
                         self.vote_pending = None;
                         self.names = entrants.iter().map(|e| e.name.clone()).collect();

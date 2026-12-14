@@ -88,6 +88,8 @@ struct Match {
 /// What the server is doing, for its log and the tests.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Status {
+    /// What the server tells a LAN browser about itself.
+    pub info: ServerInfo,
     pub seated: u8,
     pub playing: bool,
     pub tick: u32,
@@ -137,6 +139,21 @@ pub fn spawn(settings: Settings, discovery: Option<u16>, log: fn(&str)) -> io::R
         let most = pixbots_modes::build_plugin(id).meta().max_players.max(1);
         settings.max_players = settings.max_players.min(most as u8);
         settings.min_players = 1;
+        // rules given with the settings (a host file's) come before the mode's own file, and must be good ones
+        if settings.rules.is_empty() {
+            let (rules, problem) = pixbots_build::moderules::load(id.slug());
+            if let Some(p) = problem {
+                log(&p);
+            }
+            settings.rules = rules.changes(id.slug());
+        } else {
+            pixbots_build::moderules::Rules::with(id.slug(), &settings.rules).map_err(std::io::Error::other)?;
+        }
+    }
+    if !settings.custom.is_empty() {
+        let def = pixbots_build::custommode::parse(&settings.custom).map_err(std::io::Error::other)?;
+        settings.max_players = settings.max_players.min(def.seats.max(1));
+        settings.min_players = 1;
     }
     let udp = discovery.and_then(discover::listen);
     log(&format!(
@@ -180,12 +197,23 @@ impl Server {
                 self.on_frame(id, f);
             }
             self.step();
+            let info = self.info();
+            if let Ok(mut s) = self.status.lock() {
+                if s.info != info {
+                    s.info = info.clone();
+                }
+            }
             if let Some(u) = &self.udp {
-                discover::answer(u, &self.info());
+                discover::answer(u, &info);
             }
             self.lobby();
             std::thread::sleep(Duration::from_millis(if matches!(self.phase, Phase::Playing(_)) { 1 } else { 10 }));
         }
+    }
+
+    /// A log line, under this server's name (a host runs several).
+    fn say(&self, line: String) {
+        (self.log)(&line.replacen("[server]", &format!("[{}]", self.settings.name), 1));
     }
 
     fn info(&self) -> ServerInfo {
@@ -280,7 +308,7 @@ impl Server {
         let Some(c) = self.conns.remove(&id) else { return };
         let _ = c.stream.shutdown(std::net::Shutdown::Both);
         if c.seat.is_some() {
-            (self.log)(&format!("[server] {} left", c.name));
+            self.say(format!("[server] {} left", c.name));
             if let Phase::Playing(m) = &mut self.phase {
                 for k in m.conns.iter_mut() {
                     if *k == Some(id) {
@@ -299,7 +327,7 @@ impl Server {
             return;
         };
         match f {
-            Frame::Control(Control::Hello { version, fingerprint, name, build, look, plugins, has_visual_mods }) => self.hello(id, version, fingerprint, name, build, look, plugins, has_visual_mods),
+            Frame::Control(Control::Hello { version, fingerprint, name, build, look, plugins, has_visual_mods, features }) => self.hello(id, version, features, fingerprint, name, build, look, plugins, has_visual_mods),
             Frame::Control(Control::Ready { ready }) => {
                 if let Some(c) = self.conns.get_mut(&id).filter(|c| c.seat.is_some()) {
                     c.ready = ready;
@@ -323,17 +351,22 @@ impl Server {
         }
     }
 
-    fn hello(&mut self, id: u32, version: u32, fingerprint: u64, name: String, build: String, look: crate::msg::Look, plugins: Vec<String>, has_visual_mods: bool) {
+    #[allow(clippy::too_many_arguments)]
+    fn hello(&mut self, id: u32, version: u32, features: u32, fingerprint: u64, name: String, build: String, look: crate::msg::Look, plugins: Vec<String>, has_visual_mods: bool) {
         if self.conns.get(&id).is_some_and(|c| c.seat.is_some()) {
             return;
         }
         let reject = |s: &mut Self, reason: String| {
-            (s.log)(&format!("[server] turned away {}: {reason}", s.conns.get(&id).map_or(String::new(), |c| c.from.to_string())));
+            s.say(format!("[server] turned away {}: {reason}", s.conns.get(&id).map_or(String::new(), |c| c.from.to_string())));
             s.send(id, &Frame::Control(Control::Reject { reason }));
             s.drop_conn(id);
         };
         if version != crate::NET_VERSION {
             return reject(self, format!("this server speaks version {} of the protocol, you {version}: update the game", crate::NET_VERSION));
+        }
+        // an older game ignores what it does not know, so it may join a match that needs nothing new
+        if features < 1 && (!self.settings.rules.is_empty() || !self.settings.custom.is_empty()) {
+            return reject(self, "this host plays its own mode rules: update the game to join".into());
         }
         if !self.settings.plugins.is_empty() && plugins != self.settings.plugins {
             return reject(self, format!("plugins differ: server requires [{}]", self.settings.plugins.join(", ")));
@@ -347,7 +380,7 @@ impl Server {
             }
         }
         if fingerprint != crate::client::fingerprint() {
-            (self.log)(&format!("[server] fingerprints: theirs {fingerprint:016x}, ours {:016x}", crate::client::fingerprint()));
+            self.say(format!("[server] fingerprints: theirs {fingerprint:016x}, ours {:016x}", crate::client::fingerprint()));
             return reject(self, "this server runs a different version of the game: both sides need the same one".into());
         }
         if matches!(self.phase, Phase::Playing(_)) {
@@ -375,7 +408,7 @@ impl Server {
             c.ready = false;
             c.team = slot % 2;
         }
-        (self.log)(&format!("[server] {name} sat down (seat {}, displacement {d})", slot + 1));
+        self.say(format!("[server] {name} sat down (seat {}, displacement {d})", slot + 1));
         let settings = self.settings.clone();
         self.send(id, &Frame::Control(Control::Welcome { slot, settings }));
         self.broadcast(&Frame::Control(Control::Note { text: format!("{name} sat down") }));
@@ -389,7 +422,7 @@ impl Server {
         if mine != hash && !m.desynced[k] {
             m.desynced[k] = true;
             let name = m.names[k].clone();
-            (self.log)(&format!("[server] DESYNC: {name}'s world differs from the server's at tick {tick}"));
+            self.say(format!("[server] DESYNC: {name}'s world differs from the server's at tick {tick}"));
             if let Ok(mut s) = self.status.lock() {
                 s.desyncs += 1;
             }
@@ -428,7 +461,7 @@ impl Server {
             self.send(*id, &Frame::Control(Control::Start { seed, entrants: entrants.clone(), you: i as u8, settings: self.settings.clone() }));
         }
         let names: Vec<String> = entrants.iter().map(|e| e.name.clone()).collect();
-        (self.log)(&format!("[server] the match begins ({}, map: {}): {}", self.settings.game_type.label(), if self.settings.map_type.is_empty() { "bare" } else { self.settings.map_type.as_str() }, names.join(", ")));
+        self.say(format!("[server] the match begins ({}, map: {}): {}", self.settings.game_type.label(), if self.settings.map_type.is_empty() { "bare" } else { self.settings.map_type.as_str() }, names.join(", ")));
         let n = entrants.len();
         self.phase = Phase::Playing(Box::new(Match { world: crate::setup::MatchWorld::new(seed, &entrants, &self.settings), conns: seated.iter().map(|(_, id)| Some(*id)).collect(), names, tick: 0, start: Instant::now(), hashes: VecDeque::new(), desynced: vec![false; n], vote_wave: None, voted_yes: std::collections::HashSet::new() }));
         if let Ok(mut s) = self.status.lock() {
@@ -480,7 +513,7 @@ impl Server {
             self.broadcast(f);
         }
         if let Some(wave) = vote_prompt {
-            (self.log)(&format!("[server] co-op wave {wave} cleared: voting to continue"));
+            self.say(format!("[server] co-op wave {wave} cleared: voting to continue"));
             self.broadcast(&Frame::Control(Control::VoteContinue { wave }));
         }
         if let Ok(mut s) = self.status.lock() {
@@ -488,7 +521,7 @@ impl Server {
         }
         if let Some(w) = over {
             let name = w.map_or("nobody (a draw)".to_string(), |k| names[k].clone());
-            (self.log)(&format!("[server] the match is over at tick {tick}: {name} wins"));
+            self.say(format!("[server] the match is over at tick {tick}: {name} wins"));
             self.broadcast(&Frame::Control(Control::Over { winner: w.map(|k| k as u8), name: name.clone() }));
             for c in self.conns.values_mut() {
                 c.ready = false;
@@ -656,5 +689,39 @@ mod mode_tests {
             }
             assert!(ticks >= 300, "{mode}: only {ticks} ticks");
         }
+    }
+}
+
+#[cfg(test)]
+mod join_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn answer(settings: Settings, features: u32) -> String {
+        let h = spawn(Settings { port: 0, ..settings }, None, |_| {}).unwrap();
+        let mut c = crate::client::Client::connect_as(&format!("127.0.0.1:{}", h.port), "t", &pixbots_build::save::to_json(&crate::setup::starter()), features).unwrap();
+        let end = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < end {
+            for e in c.poll() {
+                match e {
+                    crate::client::Event::Control(crate::msg::Control::Welcome { .. }) => return "welcome".into(),
+                    crate::client::Event::Control(crate::msg::Control::Reject { reason }) => return reason,
+                    _ => {}
+                }
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        "nothing".into()
+    }
+
+    /// A game that does not know the new things may still join a plain match, and is turned away with the reason from one that needs them.
+    #[test]
+    fn an_older_game_joins_unless_the_match_needs_what_it_does_not_have() {
+        let league = Settings { league: 4, ..Default::default() };
+        assert_eq!(answer(league.clone(), 0), "welcome");
+        let custom = pixbots_build::custommode::write(&pixbots_build::custommode::templates()[0].1);
+        let own = Settings { mode: "custom:mine".into(), custom, ..league.clone() };
+        assert!(answer(own.clone(), 0).contains("update the game"));
+        assert_eq!(answer(own, crate::NET_FEATURES), "welcome");
     }
 }

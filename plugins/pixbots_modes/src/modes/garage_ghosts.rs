@@ -9,6 +9,7 @@ use crate::{
 
 #[derive(Default)]
 pub struct GarageGhostsPlugin {
+    rules: pixbots_build::moderules::Rules,
     pub player_elo: i32,
     pub ghost_elo: i32,
     pub outcome: Option<MatchOutcome>,
@@ -31,11 +32,15 @@ impl GarageGhostsPlugin {
 }
 
 impl ModePlugin for GarageGhostsPlugin {
+    fn apply_rules(&mut self, rules: &pixbots_build::moderules::Rules) {
+        self.rules = rules.clone();
+    }
+
     fn meta(&self) -> ModeMeta {
         ModeMeta {
             id: ModeId::GarageGhosts,
-            name: "Garage Ghosts",
-            summary: "Async PvP: duel uploaded player builds piloted by CPU AI for Elo rating.",
+            name: "Garage Ghosts".into(),
+            summary: "Async PvP: duel uploaded player builds piloted by CPU AI for Elo rating.".into(),
             min_players: 2,
             max_players: 2,
             recommended_players: (2, 2),

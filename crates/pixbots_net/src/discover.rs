@@ -24,11 +24,18 @@ pub struct ServerInfo {
 
 /// The server's side: answer every probe waiting on `sock` (non-blocking).
 pub fn answer(sock: &UdpSocket, info: &ServerInfo) {
+    answer_all(sock, std::slice::from_ref(info));
+}
+
+/// Answer every probe waiting with each of `infos` (a host of several servers).
+pub fn answer_all(sock: &UdpSocket, infos: &[ServerInfo]) {
     let mut buf = [0u8; 64];
     while let Ok((n, from)) = sock.recv_from(&mut buf) {
         if &buf[..n] == PROBE {
-            if let Ok(j) = serde_json::to_vec(info) {
-                let _ = sock.send_to(&j, from);
+            for info in infos {
+                if let Ok(j) = serde_json::to_vec(info) {
+                    let _ = sock.send_to(&j, from);
+                }
             }
         }
     }

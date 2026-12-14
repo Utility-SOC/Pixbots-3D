@@ -59,7 +59,7 @@ pub const ALL_BUTTONS: usize = 8;
 pub const DAMAGE_CAP: usize = 9;
 /// Rarity and element colours that stay apart for colour-blind eyes (the Okabe-Ito set).
 pub const COLOUR_BLIND: usize = 10;
-pub const FEEL_NAMES: [&str; FEEL] = ["HIT MARKER", "KILL CONFIRM SOUND", "SCREEN SHAKE", "DAMAGE NUMBERS", "BLOOM AND TILT-SHIFT", "BASE UNDER YOUR BOT", "BASES UNDER ENEMY BOTS", "BASES UNDER VEHICLES", "ALL GARAGE BUTTONS", "CAP LATE-WAVE DAMAGE", "COLOUR-BLIND COLOURS"];
+pub const FEEL_NAMES: [&str; FEEL] = ["HIT MARKER", "KILL CONFIRM SOUND", "SCREEN SHAKE", "DAMAGE NUMBERS", "BLOOM AND TILT-SHIFT", "BASE UNDER YOUR BOT", "BASES UNDER ENEMY BOTS", "BASES UNDER VEHICLES", "ALL GARAGE BUTTONS", "CAP LATE-WAVE DAMAGE", "COLOUR VISION"];
 
 /// A volume slider's step (a tenth of full).
 pub const VOLUME_STEP: f32 = 0.1;
@@ -176,10 +176,30 @@ impl Menu {
         Menu { page: Page::Settings, from_title: true, ..Menu::new() }
     }
 
+    /// Turn a switch over; the colour-vision row steps through its profiles.
+    fn switch(&mut self, i: usize, forward: bool) {
+        if i == COLOUR_BLIND {
+            let n = (crate::hud::vision() + if forward { 1 } else { 3 }) % 4;
+            crate::hud::VISION.store(n, std::sync::atomic::Ordering::Relaxed);
+            self.feel[i] = n != 0;
+        } else {
+            self.feel[i] = !self.feel[i];
+        }
+    }
+
+    fn next_language(&mut self, forward: bool) {
+        let all = pixbots_build::lang::available();
+        let at = all.iter().position(|l| l.0 == pixbots_build::lang::current()).unwrap_or(0);
+        let n = (at + if forward { 1 } else { all.len() - 1 }) % all.len();
+        if let Err(e) = pixbots_build::lang::set(&all[n].0) {
+            self.note = e.to_uppercase();
+        }
+    }
+
     fn rows(&self) -> usize {
         match self.page {
             Page::Pause => 8,
-            Page::Settings => 4 + FEEL + 1, // sensitivity, three volumes, the feel switches, back
+            Page::Settings => 4 + FEEL + 2, // sensitivity, three volumes, the feel switches, language, back
             Page::Keys => rebindable().len() + 2, // + reset, back
             Page::Load => self.saves.len() + 1, // + back
         }
@@ -214,9 +234,13 @@ impl Menu {
                     v.rows.push((n.to_string(), format!("{:.0}%", self.volumes[i] * 100.0), self.sel == 1 + i));
                 }
                 for (i, n) in FEEL_NAMES.iter().enumerate() {
-                    v.rows.push((n.to_string(), if self.feel[i] { "ON" } else { "OFF" }.into(), self.sel == 4 + i));
+                    let value = if i == COLOUR_BLIND { crate::hud::VISION_NAMES[(crate::hud::vision() as usize).min(3)].to_string() } else if self.feel[i] { "ON".into() } else { "OFF".into() };
+                    v.rows.push((n.to_string(), value, self.sel == 4 + i));
                 }
-                v.rows.push(("BACK".into(), String::new(), self.sel == 4 + FEEL));
+                let code = pixbots_build::lang::current();
+                let language = pixbots_build::lang::available().into_iter().find(|l| l.0 == code).map_or(code, |l| l.1);
+                v.rows.push(("LANGUAGE".into(), language, self.sel == 4 + FEEL));
+                v.rows.push(("BACK".into(), String::new(), self.sel == 5 + FEEL));
                 v.hint = "LEFT RIGHT CHANGE   ESC BACK".into();
             }
             Page::Keys => {
@@ -283,8 +307,12 @@ impl Menu {
                 *v = v.clamp(0.0, 1.0);
                 return Outcome::VolumesChanged;
             }
+            ArrowLeft | ArrowRight if self.page == Page::Settings && self.sel == 4 + FEEL => {
+                self.next_language(code == ArrowRight);
+                return Outcome::FeelChanged;
+            }
             ArrowLeft | ArrowRight if self.page == Page::Settings && (4..4 + FEEL).contains(&self.sel) => {
-                self.feel[self.sel - 4] = !self.feel[self.sel - 4];
+                self.switch(self.sel - 4, code == ArrowRight);
                 return Outcome::FeelChanged;
             }
             Delete | Backspace if self.page == Page::Load && self.sel < self.saves.len() => {
@@ -311,12 +339,16 @@ impl Menu {
                 (Page::Pause, 5) => return Outcome::MainMenu,
                 (Page::Pause, 6) => return Outcome::SaveFeedback,
                 (Page::Pause, _) => return Outcome::Quit,
-                (Page::Settings, i) if (4..4 + FEEL).contains(&i) => {
-                    self.feel[i - 4] = !self.feel[i - 4];
+                (Page::Settings, i) if i == 4 + FEEL => {
+                    self.next_language(true);
                     return Outcome::FeelChanged;
                 }
-                (Page::Settings, i) if i == 4 + FEEL && self.from_title => return Outcome::Resume,
-                (Page::Settings, i) if i == 4 + FEEL => self.go(Page::Pause),
+                (Page::Settings, i) if (4..4 + FEEL).contains(&i) => {
+                    self.switch(i - 4, true);
+                    return Outcome::FeelChanged;
+                }
+                (Page::Settings, i) if i == 5 + FEEL && self.from_title => return Outcome::Resume,
+                (Page::Settings, i) if i == 5 + FEEL => self.go(Page::Pause),
                 (Page::Settings, _) => {}
                 (Page::Keys, i) => {
                     let acts = rebindable();
@@ -427,7 +459,7 @@ mod tests {
         assert_eq!(m.volumes[2], 1.0);
         let v = m.view(&b, s);
         assert!(v.rows.iter().any(|r| r.0 == "MASTER VOLUME" && r.1 == "0%"));
-        assert_eq!(v.rows.len(), 4 + FEEL + 1);
+        assert_eq!(v.rows.len(), 4 + FEEL + 2);
         assert!((s - 1.5).abs() < 1e-5, "the sensitivity is untouched");
         // the feel switches toggle with Left, Right or Enter
         press(&mut m, &mut b, &mut s, &[ArrowDown]); // the effects slider, then the first feel switch
@@ -437,7 +469,7 @@ mod tests {
         assert_eq!(m.feel, first_off);
         assert_eq!(press(&mut m, &mut b, &mut s, &[Enter]), Outcome::FeelChanged);
         assert_eq!(m.feel, FEEL_DEFAULTS);
-        let mut keys = vec![ArrowDown; FEEL];
+        let mut keys = vec![ArrowDown; FEEL + 1];
         keys.push(Enter);
         press(&mut m, &mut b, &mut s, &keys);
         assert_eq!(m.page, Page::Pause, "BACK is the last row");

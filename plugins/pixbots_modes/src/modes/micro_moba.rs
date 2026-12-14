@@ -10,6 +10,7 @@ use pixbots_sim::TICK_HZ;
 
 #[derive(Default)]
 pub struct MicroMobaPlugin {
+    rules: pixbots_build::moderules::Rules,
     pub wave: u32,
     pub core_hp: [f32; 2],
     pub team_scores: [i32; 2],
@@ -21,7 +22,7 @@ pub struct MicroMobaPlugin {
 impl MicroMobaPlugin {
     fn ensure_init(&mut self) {
         if self.core_hp == [0.0, 0.0] && self.wave == 0 {
-            self.core_hp = [800.0, 800.0];
+            self.core_hp = [self.rules.get("core_hp") as f32; 2];
         }
     }
 
@@ -66,17 +67,21 @@ impl MicroMobaPlugin {
                 yaw: 0.0,
             });
         }
-        self.next_creep_tick = ctx.tick + TICK_HZ * 14;
+        self.next_creep_tick = ctx.tick + TICK_HZ * self.rules.get("creep_seconds") as u32;
         actions
     }
 }
 
 impl ModePlugin for MicroMobaPlugin {
+    fn apply_rules(&mut self, rules: &pixbots_build::moderules::Rules) {
+        self.rules = rules.clone();
+    }
+
     fn meta(&self) -> ModeMeta {
         ModeMeta {
             id: ModeId::MicroMoba,
-            name: "Micro-MOBA",
-            summary: "2v2 or 3v3 lane push with AI grunt waves, tank pushes, respawns, and destructible Cores.",
+            name: "Micro-MOBA".into(),
+            summary: "2v2 or 3v3 lane push with AI grunt waves, tank pushes, respawns, and destructible Cores.".into(),
             min_players: 2,
             max_players: 6,
             recommended_players: (4, 6),
@@ -183,7 +188,7 @@ impl ModePlugin for MicroMobaPlugin {
                 let killer_team = 1 - victim_team as usize;
                 self.team_scores[killer_team] += if is_seat { 100 } else { 15 };
                 if is_seat {
-                    self.respawn_timers.push((victim, TICK_HZ * 3));
+                    self.respawn_timers.push((victim, self.rules.get("respawn_seconds") as u32 * TICK_HZ));
                 }
             }
         }

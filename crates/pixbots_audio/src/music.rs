@@ -130,9 +130,21 @@ fn scale_note(scale: &[i32; 7], deg: i32) -> i32 {
 enum Buf {
     Bass,
     Pad,
+    PadWide,
     Mel,
+    Arp,
+    Bells,
+    Strings,
+    Brass,
     Drums,
+    Snare,
+    Hat,
+    Perc,
 }
+
+const BUSES: usize = 12;
+/// Where each bus sits between the ears (-1 left, 1 right): the low end in the middle, the rest spread round it.
+const PAN: [f32; BUSES] = [0.0, -0.6, 0.6, -0.15, 0.55, -0.5, -0.35, 0.35, 0.0, 0.08, 0.45, -0.45];
 
 struct Chord {
     root: i32,
@@ -143,10 +155,7 @@ struct Composer<'a> {
     rng: Rng,
     n: usize,
     step: usize,
-    bass: Vec<f32>,
-    pad: Vec<f32>,
-    mel: Vec<f32>,
-    drums: Vec<f32>,
+    bus: [Vec<f32>; BUSES],
     duck: Vec<f32>,
     cancel: Option<&'a AtomicBool>,
 }
@@ -155,12 +164,43 @@ struct Composer<'a> {
 /// caching), `voice` the table's voice (combat only). Returns mono samples at [`crate::RATE`] that loop seamlessly, or None if `cancel` was set
 /// during the render (the game is closing or the mood moved on).
 pub fn render(ctx: Ctx, synergy: u8, wave: u32, voice: Option<Voice>, genome: &Genome, cancel: Option<&AtomicBool>) -> Option<Vec<f32>> {
+    render_stereo(ctx, synergy, wave, voice, genome, cancel).map(|s| {
+        let mut m: Vec<f32> = s.chunks_exact(2).map(|f| (f[0] + f[1]) * 0.5).collect();
+        // folded down, the sides are quieter than they were: bring the loudest sample back to the mood's level
+        let peak = m.iter().fold(0.0f32, |p, x| p.max(x.abs()));
+        if peak > 0.001 {
+            let k = level(ctx) / peak;
+            m.iter_mut().for_each(|v| *v *= k);
+        }
+        m
+    })
+}
+
+/// A brought song (`config/music/<mood>.mid`) as a stereo loop for `ctx`, interleaved left, right.
+pub fn render_song(song: &crate::midi::Song, ctx: Ctx, cancel: Option<&AtomicBool>) -> Option<Vec<f32>> {
+    let n = ((song.seconds.clamp(1.0, crate::midi::MAX_SECONDS)) * RATE as f32) as usize;
+    let mut c = Composer { rng: Rng::new(0x3d1), n, step: 1, bus: std::array::from_fn(|_| vec![0.0; n]), duck: vec![1.0; n], cancel };
+    c.play_song(song)?;
+    Some(c.spread(level(ctx)))
+}
+
+/// The garage sits well under the wave and boss mixes, so downtime stays in the background.
+fn level(ctx: Ctx) -> f32 {
+    if ctx == Ctx::Garage {
+        0.5
+    } else {
+        0.85
+    }
+}
+
+/// [`render`] with the instruments spread between the ears: samples interleaved left, right.
+pub fn render_stereo(ctx: Ctx, synergy: u8, wave: u32, voice: Option<Voice>, genome: &Genome, cancel: Option<&AtomicBool>) -> Option<Vec<f32>> {
     let voice = if ctx == Ctx::Combat { voice } else { None };
     let seed = genome.render_seed(&[ctx as u8, synergy, (wave & 0xff) as u8, (wave >> 8) as u8, voice.map_or(0, |v| v as u8 + 1)]);
     let bpm = bpm_for(ctx, wave, voice);
     let step = (60.0 / bpm / 4.0 * RATE as f32).round() as usize;
     let n = step * STEPS_PER_BAR * BARS;
-    let mut c = Composer { rng: Rng::new(seed), n, step, bass: vec![0.0; n], pad: vec![0.0; n], mel: vec![0.0; n], drums: vec![0.0; n], duck: vec![1.0; n], cancel };
+    let mut c = Composer { rng: Rng::new(seed), n, step, bus: std::array::from_fn(|_| vec![0.0; n]), duck: vec![1.0; n], cancel };
     c.compose(ctx, synergy, wave, voice, genome)?;
     Some(c.mix(ctx))
 }
@@ -171,12 +211,7 @@ impl<'a> Composer<'a> {
     }
 
     fn buf(&mut self, b: Buf) -> &mut Vec<f32> {
-        match b {
-            Buf::Bass => &mut self.bass,
-            Buf::Pad => &mut self.pad,
-            Buf::Mel => &mut self.mel,
-            Buf::Drums => &mut self.drums,
-        }
+        &mut self.bus[b as usize]
     }
 
     /// kind: 0 sine, 1 saw, 2 pulse. Notes wrap past the loop end.
@@ -301,7 +336,29 @@ impl<'a> Composer<'a> {
         }
     }
 
+    /// The buses a filter or echo meant for `b` also covers.
+    fn family(b: Buf) -> &'static [Buf] {
+        match b {
+            Buf::Mel => &[Buf::Mel, Buf::Arp, Buf::Bells, Buf::Brass],
+            Buf::Pad => &[Buf::Pad, Buf::PadWide, Buf::Strings],
+            Buf::Bass => &[Buf::Bass],
+            _ => &[Buf::Drums],
+        }
+    }
+
     fn lowpass(&mut self, b: Buf, fc: f32) {
+        for &b in Composer::family(b) {
+            self.lowpass_one(b, fc);
+        }
+    }
+
+    fn echo(&mut self, b: Buf, delay: usize, fb: f32, taps: u32) {
+        for &b in Composer::family(b) {
+            self.echo_one(b, delay, fb, taps);
+        }
+    }
+
+    fn lowpass_one(&mut self, b: Buf, fc: f32) {
         let n = self.n;
         let a = 1.0 - (-TAU * fc / RATE as f32).exp();
         let buf = self.buf(b);
@@ -312,7 +369,7 @@ impl<'a> Composer<'a> {
         }
     }
 
-    fn echo(&mut self, b: Buf, delay: usize, fb: f32, taps: u32) {
+    fn echo_one(&mut self, b: Buf, delay: usize, fb: f32, taps: u32) {
         let n = self.n;
         let buf = self.buf(b);
         let src = buf.clone();
@@ -374,7 +431,7 @@ impl<'a> Composer<'a> {
                 let len = chord_steps * step + step * 4; // overlaps into the next chord
                 let amp = if ctx == Ctx::Garage { 0.05 } else { 0.04 };
                 self.tone(Buf::Pad, start, len, f * 0.997, 1, amp, 0.6, 0.9, 0.0, 0.5);
-                self.tone(Buf::Pad, start, len, f * 1.003, 1, amp, 0.6, 0.9, 0.0, 0.5);
+                self.tone(Buf::PadWide, start, len, f * 1.003, 1, amp, 0.6, 0.9, 0.0, 0.5);
             }
         }
         self.lowpass(Buf::Pad, if ctx != Ctx::Garage { 900.0 } else { 650.0 });
@@ -416,7 +473,7 @@ impl<'a> Composer<'a> {
         }
         self.lowpass(Buf::Bass, if ctx == Ctx::Garage { 500.0 } else { 900.0 });
         if ctx == Ctx::Boss {
-            for v in self.bass.iter_mut() {
+            for v in self.bus[Buf::Bass as usize].iter_mut() {
                 *v = (*v * 3.0).tanh() * 0.5; // grit
             }
         }
@@ -458,27 +515,27 @@ impl<'a> Composer<'a> {
             }
             if gen >= 1 {
                 let f = midi(root_midi + 24.0 + ch.tones[1] as f32);
-                self.tone(Buf::Mel, start + (step * 4) as i64, step * 12, f, 2, 0.025 * quiet, 0.08, 0.4, 0.4, 0.35);
-                self.tone(Buf::Mel, start + (step * 20) as i64, step * 10, midi(root_midi + 24.0 + ch.tones[2] as f32), 2, 0.02 * quiet, 0.08, 0.4, 0.4, 0.35);
+                self.tone(Buf::Brass, start + (step * 4) as i64, step * 12, f, 2, 0.025 * quiet, 0.08, 0.4, 0.4, 0.35);
+                self.tone(Buf::Brass, start + (step * 20) as i64, step * 10, midi(root_midi + 24.0 + ch.tones[2] as f32), 2, 0.02 * quiet, 0.08, 0.4, 0.4, 0.35);
             }
             if gen >= 2 {
                 for off in ch.tones {
                     let fs = midi(root_midi + 12.0 + off as f32);
                     self.tone(Buf::Pad, start, chord_steps * step + step * 6, fs * 0.996, 1, 0.012 * quiet, 1.2, 1.0, 0.0, 0.5);
-                    self.tone(Buf::Pad, start, chord_steps * step + step * 6, fs * 1.004, 1, 0.012 * quiet, 1.2, 1.0, 0.0, 0.5);
+                    self.tone(Buf::PadWide, start, chord_steps * step + step * 6, fs * 1.004, 1, 0.012 * quiet, 1.2, 1.0, 0.0, 0.5);
                 }
             }
             if gen >= 3 && ctx != Ctx::Garage {
                 let r = root_midi + ch.root as f32;
                 for beat in [0usize, 8, 16, 24] {
                     let st = start + (beat * step) as i64;
-                    self.tone(Buf::Mel, st, step * 5, midi(r + 12.0), 1, 0.03, 0.02, 0.2, 2.0, 0.5);
-                    self.tone(Buf::Mel, st, step * 5, midi(r + 19.0), 1, 0.02, 0.02, 0.2, 2.0, 0.5);
+                    self.tone(Buf::Brass, st, step * 5, midi(r + 12.0), 1, 0.03, 0.02, 0.2, 2.0, 0.5);
+                    self.tone(Buf::Brass, st, step * 5, midi(r + 19.0), 1, 0.02, 0.02, 0.2, 2.0, 0.5);
                 }
             }
             if gen >= 4 {
                 for off in ch.tones {
-                    self.tone(Buf::Pad, start, chord_steps * step + step * 8, midi(root_midi + 36.0 + off as f32), 0, 0.012 * quiet, 1.6, 1.4, 0.0, 0.5);
+                    self.tone(Buf::Strings, start, chord_steps * step + step * 8, midi(root_midi + 36.0 + off as f32), 0, 0.012 * quiet, 1.6, 1.4, 0.0, 0.5);
                 }
             }
         }
@@ -488,25 +545,114 @@ impl<'a> Composer<'a> {
         Some(())
     }
 
-    fn mix(&mut self, ctx: Ctx) -> Vec<f32> {
+    /// One note of a made instrument: its wave at `freq` under its envelope, held for `len` seconds and then let go.
+    #[allow(clippy::too_many_arguments)]
+    fn voice(&mut self, b: Buf, start: i64, len: f32, freq: f32, amp: f32, inst: &crate::instruments::Instrument, wave: &[f32]) {
         let n = self.n;
-        let mut mix = vec![0.0f32; n];
+        let length = (((len + inst.release_ms as f32 / 1000.0) * RATE as f32) as usize).min(n);
+        let inc = freq * wave.len() as f32 / RATE as f32;
+        let mut phase = 0.0f32;
+        let mut idx = start.rem_euclid(n as i64) as usize;
+        let buf = self.buf(b);
+        for i in 0..length {
+            buf[idx] += wave[phase as usize % wave.len()] * inst.envelope(i as f32 / RATE as f32, len) * amp;
+            phase = (phase + inc) % wave.len() as f32;
+            idx += 1;
+            if idx >= n {
+                idx = 0;
+            }
+        }
+    }
+
+    /// Play a brought song with the game's own instruments: channel 10 is the drums, low notes the bass, pad programs the pads, and the rest
+    /// of the channels take a lead, plucked or bell voice in turn.
+    fn play_song(&mut self, song: &crate::midi::Song) -> Option<()> {
+        let rate = RATE as f32;
+        let mut waves = std::collections::HashMap::new();
+        for note in &song.notes {
+            if self.cancelled() {
+                return None;
+            }
+            let start = (note.at * rate) as usize;
+            let length = ((note.len * rate) as usize).clamp(RATE as usize / 40, self.n);
+            let v = note.velocity as f32 / 127.0;
+            if note.channel == 9 {
+                match note.pitch {
+                    35 | 36 => self.kick(start % self.n),
+                    38 | 40 => self.snare(start % self.n),
+                    41..=50 if note.pitch % 2 == 1 => self.taiko(start % self.n, 0.4 * v),
+                    _ => self.hat(start % self.n, 0.5 * v),
+                }
+                continue;
+            }
+            let f = midi(note.pitch as f32);
+            let start = start as i64;
+            if let Some(i) = song.instruments.iter().position(|i| (i.low..=i.high).contains(&note.pitch)) {
+                let count = ((rate * 0.45 / f) as usize).clamp(1, crate::instruments::HARMONICS);
+                let wave = waves.entry((i, count)).or_insert_with(|| song.instruments[i].wave(count));
+                let bus = if note.pitch < 48 { Buf::Bass } else if note.pitch < 67 { Buf::Mel } else { Buf::Bells };
+                let amp = if note.pitch < 48 { 0.3 } else { 0.11 } * v;
+                self.voice(bus, start, note.len.min(self.n as f32 / rate), f, amp, &song.instruments[i], wave);
+                continue;
+            }
+            if note.pitch < 48 {
+                self.tone(Buf::Bass, start, length, f, 1, 0.26 * v, 0.01, 0.05, 2.0, 0.5);
+                self.tone(Buf::Bass, start, length, f, 0, 0.14 * v, 0.01, 0.05, 1.0, 0.5);
+            } else if (88..96).contains(&note.program) {
+                self.tone(Buf::Pad, start, length, f * 0.997, 1, 0.035 * v, 0.25, 0.3, 0.0, 0.5);
+                self.tone(Buf::PadWide, start, length, f * 1.003, 1, 0.035 * v, 0.25, 0.3, 0.0, 0.5);
+            } else {
+                match note.channel % 3 {
+                    0 => self.tone(Buf::Mel, start, length, f, 1, 0.07 * v, 0.008, 0.08, 1.5, 0.5),
+                    1 => self.tone(Buf::Arp, start, length, f, 2, 0.05 * v, 0.003, 0.04, 9.0, 0.28),
+                    _ => self.tone(Buf::Bells, start, length, f, 0, 0.09 * v, 0.005, 0.3, 2.5, 0.5),
+                }
+            }
+        }
+        self.lowpass(Buf::Bass, 900.0);
+        self.lowpass(Buf::Pad, 1400.0);
+        // a made instrument's brightness is its own: only the game's voices are softened
+        if song.instruments.is_empty() {
+            self.lowpass(Buf::Mel, 4500.0);
+        }
+        Some(())
+    }
+
+    fn mix(&mut self, ctx: Ctx) -> Vec<f32> {
+        self.spread(level(ctx))
+    }
+
+    /// The buses into an interleaved stereo loop, its loudest sample at `level`.
+    fn spread(&mut self, level: f32) -> Vec<f32> {
+        let n = self.n;
+        let gains: [[f32; 2]; BUSES] = PAN.map(|p| {
+            let a = (p + 1.0) * std::f32::consts::FRAC_PI_4;
+            [a.cos() * std::f32::consts::SQRT_2, a.sin() * std::f32::consts::SQRT_2]
+        });
+        let mut mix = vec![0.0f32; n * 2];
         let mut peak = 0.0f32;
         for i in 0..n {
             let d = self.duck[i];
-            let v = self.bass[i] * d + self.pad[i] * (0.5 + 0.5 * d) + self.mel[i] + self.drums[i];
-            let v = (v * 1.3).tanh() * 0.85;
-            mix[i] = v;
-            peak = peak.max(v.abs());
+            let mut v = [0.0f32; 2];
+            for (b, bus) in self.bus.iter().enumerate() {
+                let x = bus[i] * if b == Buf::Bass as usize { d } else if b == Buf::Pad as usize || b == Buf::PadWide as usize { 0.5 + 0.5 * d } else { 1.0 };
+                v = [v[0] + x * gains[b][0], v[1] + x * gains[b][1]];
+            }
+            for c in 0..2 {
+                let s = (v[c] * 1.3).tanh() * 0.85;
+                mix[i * 2 + c] = s;
+                peak = peak.max(s.abs());
+            }
         }
-        // the garage sits well under the wave and boss mixes, so downtime stays in the background
-        let norm = if peak > 0.001 { (if ctx == Ctx::Garage { 0.5 } else { 0.85 }) / peak } else { 1.0 };
+        let norm = if peak > 0.001 { level / peak } else { 1.0 };
         // a 3 ms fade at both ends: an onset landing exactly on the seam would otherwise click
         let fade = 64.min(n / 2);
         for i in 0..fade {
             let g = i as f32 / fade as f32;
-            mix[i] *= g;
-            mix[n - 1 - i] *= g;
+            for c in 0..2 {
+                mix[i * 2 + c] *= g;
+                mix[(n - 1 - i) * 2 + c] *= g;
+            }
         }
         for v in mix.iter_mut() {
             *v = (*v * norm).clamp(-1.0, 1.0);
@@ -529,7 +675,7 @@ impl<'a> Composer<'a> {
                 }
                 let off = tones[pat[s % 8]];
                 let st = (c * STEPS_PER_BAR * 2 * step + s * step) as i64;
-                self.tone(Buf::Mel, st, (step as f32 * 1.6) as usize, midi(root_midi + 24.0 + off as f32), 2, 0.05, 0.003, 0.04, 14.0, 0.28);
+                self.tone(Buf::Arp, st, (step as f32 * 1.6) as usize, midi(root_midi + 24.0 + off as f32), 2, 0.05, 0.003, 0.04, 14.0, 0.28);
             }
         }
         Some(())
@@ -575,8 +721,8 @@ impl<'a> Composer<'a> {
                 let off = tones[self.rng.randi() as usize % 3] + if self.rng.randf() < 0.5 { 12 } else { 0 };
                 let st = (bar * STEPS_PER_BAR * step + (self.rng.randi() as usize % 4) * 4 * step) as i64;
                 let f = midi(root_midi + 24.0 + off as f32);
-                self.tone(Buf::Mel, st, step * 14, f, 0, 0.07, 0.005, 0.5, 2.2, 0.5);
-                self.tone(Buf::Mel, st, step * 10, f * 2.76, 0, 0.02, 0.005, 0.3, 4.0, 0.5); // the inharmonic bell partial
+                self.tone(Buf::Bells, st, step * 14, f, 0, 0.07, 0.005, 0.5, 2.2, 0.5);
+                self.tone(Buf::Bells, st, step * 10, f * 2.76, 0, 0.02, 0.005, 0.3, 4.0, 0.5); // the inharmonic bell partial
             }
         }
         Some(())
@@ -608,7 +754,7 @@ impl<'a> Composer<'a> {
             let f = 42.0 + 90.0 * (-t * 28.0).exp();
             phase += f / RATE as f32;
             let idx = (start + i) % self.n;
-            self.drums[idx] += (TAU * phase).sin() * (-t * 14.0).exp() * 0.55;
+            self.bus[Buf::Drums as usize][idx] += (TAU * phase).sin() * (-t * 14.0).exp() * 0.55;
             self.duck[idx] = self.duck[idx].min(1.0 - 0.65 * (-t * 16.0).exp());
         }
     }
@@ -620,7 +766,7 @@ impl<'a> Composer<'a> {
             let nz = self.rng.randf() * 2.0 - 1.0;
             let tone = (TAU * 185.0 * t).sin();
             let idx = (start + i) % self.n;
-            self.drums[idx] += nz * (-t * 22.0).exp() * 0.28 + tone * (-t * 30.0).exp() * 0.18;
+            self.bus[Buf::Snare as usize][idx] += nz * (-t * 22.0).exp() * 0.28 + tone * (-t * 30.0).exp() * 0.18;
         }
     }
 
@@ -633,7 +779,7 @@ impl<'a> Composer<'a> {
             let hp = nz - prev; // a crude high-pass
             prev = nz;
             let idx = (start + i) % self.n;
-            self.drums[idx] += hp * (-t * 90.0).exp() * 0.1 * vel;
+            self.bus[Buf::Hat as usize][idx] += hp * (-t * 90.0).exp() * 0.1 * vel;
         }
     }
 
@@ -644,7 +790,7 @@ impl<'a> Composer<'a> {
             let t = i as f32 / RATE as f32;
             phase += f0 * (1.0 + 0.8 * (-t * 30.0).exp()) / RATE as f32;
             let idx = (start + i) % self.n;
-            self.drums[idx] += (TAU * phase).sin() * (-t * 11.0).exp() * amp;
+            self.bus[Buf::Drums as usize][idx] += (TAU * phase).sin() * (-t * 11.0).exp() * amp;
         }
     }
 
@@ -658,7 +804,7 @@ impl<'a> Composer<'a> {
             prev = nz;
             let ring = (TAU * 3100.0 * t).sin() + 0.7 * (TAU * 4300.0 * t).sin() + 0.5 * (TAU * 5800.0 * t).sin();
             let idx = (start + i) % self.n;
-            self.drums[idx] += (ring * 0.035 + hp * 0.03) * (-t * 26.0).exp() * vel;
+            self.bus[Buf::Perc as usize][idx] += (ring * 0.035 + hp * 0.03) * (-t * 26.0).exp() * vel;
         }
     }
 
@@ -668,7 +814,7 @@ impl<'a> Composer<'a> {
         let n = self.n;
         for i in 0..n {
             y += a * ((self.rng.randf() * 2.0 - 1.0) - y);
-            self.pad[i] += y * (0.55 + 0.45 * (TAU * 2.0 * i as f32 / n as f32).sin()) * 0.2;
+            self.bus[Buf::Pad as usize][i] += y * (0.55 + 0.45 * (TAU * 2.0 * i as f32 / n as f32).sin()) * 0.2;
         }
     }
 
@@ -680,7 +826,7 @@ impl<'a> Composer<'a> {
             phase += (48.0 + 70.0 * (-t * 22.0).exp()) / RATE as f32;
             let idx = (start + i) % self.n;
             let nz = self.rng.randf() * 2.0 - 1.0;
-            self.drums[idx] += ((TAU * phase).sin() * (-t * 7.0).exp() + nz * (-t * 60.0).exp() * 0.25) * amp;
+            self.bus[Buf::Drums as usize][idx] += ((TAU * phase).sin() * (-t * 7.0).exp() + nz * (-t * 60.0).exp() * 0.25) * amp;
             self.duck[idx] = self.duck[idx].min(1.0 - 0.55 * (-t * 12.0).exp());
         }
     }
@@ -694,10 +840,10 @@ impl<'a> Composer<'a> {
             let idx = (start + i) % self.n;
             if kind == 0 {
                 phase += (95.0 + 90.0 * (-t * 30.0).exp()) / RATE as f32;
-                self.drums[idx] += (TAU * phase).sin() * (-t * 14.0).exp() * 0.45;
+                self.bus[Buf::Perc as usize][idx] += (TAU * phase).sin() * (-t * 14.0).exp() * 0.45;
             } else {
                 let nz = self.rng.randf() * 2.0 - 1.0;
-                self.drums[idx] += (nz * 0.18 + (TAU * 720.0 * t).sin() * 0.14) * (-t * 55.0).exp();
+                self.bus[Buf::Perc as usize][idx] += (nz * 0.18 + (TAU * 720.0 * t).sin() * 0.14) * (-t * 55.0).exp();
             }
         }
     }
@@ -729,7 +875,7 @@ impl<'a> Composer<'a> {
                 }
                 if s % 4 == 2 {
                     for off in ch.tones {
-                        self.tone(Buf::Mel, st, (step * 0.9) as usize, midi(rm + 24.0 + off as f32), 2, 0.03, 0.002, 0.03, 26.0, 0.35);
+                        self.tone(Buf::Arp, st, (step * 0.9) as usize, midi(rm + 24.0 + off as f32), 2, 0.03, 0.002, 0.03, 26.0, 0.35);
                     }
                 }
             }
@@ -773,7 +919,7 @@ impl<'a> Composer<'a> {
                 }
                 let off = span[(s / 2) % 8];
                 let st = self.chord_step(c, s);
-                self.partials(Buf::Mel, st, step * 12, midi(rm + 12.0 + off as f32), &harp, 0.07, 0.002, 0.08);
+                self.partials(Buf::Arp, st, step * 12, midi(rm + 12.0 + off as f32), &harp, 0.07, 0.002, 0.08);
             }
             for off in t {
                 let st = self.chord_step(c, 0);
@@ -783,7 +929,7 @@ impl<'a> Composer<'a> {
                 if self.rng.randf() < 0.65 {
                     let nn = t[self.rng.randi() as usize % 3] + 24;
                     let st = self.chord_step(c, bar * 16 + 8);
-                    self.partials(Buf::Mel, st, step * 20, midi(rm + 24.0 + nn as f32), &bell, 0.06, 0.002, 0.2);
+                    self.partials(Buf::Bells, st, step * 20, midi(rm + 24.0 + nn as f32), &bell, 0.06, 0.002, 0.2);
                 }
             }
         }
@@ -829,7 +975,7 @@ impl<'a> Composer<'a> {
                     continue;
                 }
                 let st = self.chord_step(c, s);
-                self.partials(Buf::Mel, st, step * 9, midi(rm + 24.0 + span[(s / 2) % 8] as f32), &celesta, 0.06, 0.002, 0.06);
+                self.partials(Buf::Arp, st, step * 9, midi(rm + 24.0 + span[(s / 2) % 8] as f32), &celesta, 0.06, 0.002, 0.06);
             }
             let st0 = self.chord_step(c, 0);
             self.tone(Buf::Pad, st0, 32 * step + step * 4, midi(rm + 12.0 + t[0] as f32), 0, 0.045, 0.9, 1.0, 0.0, 0.5);
@@ -840,7 +986,7 @@ impl<'a> Composer<'a> {
                     let deg = 7 + (self.rng.randi() % 5) as i32;
                     let pick = (self.rng.randi() as usize % 3) * 4;
                     let st = self.chord_step(c, bar * 16 + pick);
-                    self.partials(Buf::Mel, st, step * 18, midi(rm + 24.0 + scale_note(scale, deg) as f32), &bell, 0.07, 0.002, 0.2);
+                    self.partials(Buf::Bells, st, step * 18, midi(rm + 24.0 + scale_note(scale, deg) as f32), &bell, 0.07, 0.002, 0.2);
                 }
                 let st = self.chord_step(c, bar * 16);
                 self.tone(Buf::Bass, st, step * 14, midi(rm + ch.root as f32), 0, 0.2, 0.02, 0.3, 0.0, 0.5);
@@ -923,7 +1069,7 @@ impl<'a> Composer<'a> {
             let st0 = self.chord_step(c, 0);
             for f in [0.0, 7.0] {
                 self.tone(Buf::Pad, st0, 32 * step + step * 4, midi(r + 12.0 + f) * 0.998, 1, 0.05, 0.35, 0.5, 0.0, 0.5);
-                self.tone(Buf::Pad, st0, 32 * step + step * 4, midi(r + 12.0 + f) * 1.002, 1, 0.05, 0.35, 0.5, 0.0, 0.5);
+                self.tone(Buf::PadWide, st0, 32 * step + step * 4, midi(r + 12.0 + f) * 1.002, 1, 0.05, 0.35, 0.5, 0.0, 0.5);
             }
             for s in (0..32).step_by(4) {
                 let st = self.chord_step(c, s);
@@ -943,7 +1089,7 @@ impl<'a> Composer<'a> {
         self.lowpass(Buf::Pad, 700.0);
         self.lowpass(Buf::Bass, 650.0);
         self.lowpass(Buf::Mel, 1800.0);
-        for v in self.bass.iter_mut() {
+        for v in self.bus[Buf::Bass as usize].iter_mut() {
             *v = (*v * 2.4).tanh() * 0.55;
         }
         for s in 0..STEPS_PER_BAR * BARS {
@@ -977,7 +1123,7 @@ impl<'a> Composer<'a> {
             for f in [0.0, 7.0] {
                 self.partials(Buf::Pad, st0, 32 * step + step * 4, midi(r + 12.0 + f), &organ, 0.04, 0.6, 0.8);
             }
-            self.partials(Buf::Mel, st0, step * 40, midi(r + 12.0), &toll, 0.11, 0.003, 0.3);
+            self.partials(Buf::Bells, st0, step * 40, midi(r + 12.0), &toll, 0.11, 0.003, 0.3);
             self.tone(Buf::Bass, st0, 32 * step, midi(r - 12.0), 0, 0.2, 0.3, 0.5, 0.0, 0.5);
         }
         for _ in 0..10 {
@@ -1011,7 +1157,7 @@ impl<'a> Composer<'a> {
             for s in 0..32 {
                 let off = ch.tones[roll[s % 8]];
                 let st = self.chord_step(c, s);
-                self.tone(Buf::Mel, st, step * 2, midi(rm + 24.0 + off as f32), 2, 0.04, 0.002, 0.03, 15.0, 0.2);
+                self.tone(Buf::Arp, st, step * 2, midi(rm + 24.0 + off as f32), 2, 0.04, 0.002, 0.03, 15.0, 0.2);
             }
             for s in (0..32).step_by(4) {
                 let note = if (s / 4) % 2 == 0 { r } else { r + 7.0 };
@@ -1078,5 +1224,24 @@ mod tests {
         assert_eq!(Voice::for_terrain("desert"), Some(Voice::Dune));
         assert_eq!(Voice::for_terrain("mat"), None);
         assert!(loop_seconds(Ctx::Garage, 1, None) > loop_seconds(Ctx::Boss, 1, None), "the garage is slow, the boss fast");
+    }
+
+    #[test]
+    fn the_instruments_are_spread_between_the_ears_and_fold_back_to_the_mono_loop() {
+        let s = render_stereo(Ctx::Combat, 1, 12, None, &g(), None).unwrap();
+        let m = render(Ctx::Combat, 1, 12, None, &g(), None).unwrap();
+        assert_eq!(s.len(), m.len() * 2);
+        let apart: f32 = s.chunks_exact(2).map(|f| (f[0] - f[1]).abs()).sum::<f32>() / m.len() as f32;
+        let level: f32 = m.iter().map(|v| v.abs()).sum::<f32>() / m.len() as f32;
+        assert!(apart > level * 0.1, "the two sides differ: {apart} against {level}");
+        assert!(s.iter().all(|v| v.abs() <= 1.0));
+    }
+
+    #[test]
+    fn a_brought_song_plays_on_the_games_instruments_for_as_long_as_it_lasts() {
+        let song = crate::midi::parse(&crate::midi::write(&[(0, 64, 0.0, 2.0), (1, 40, 0.0, 4.0), (9, 36, 2.0, 0.25), (9, 42, 3.0, 0.25)])).unwrap();
+        let s = render_song(&song, Ctx::Combat, None).unwrap();
+        assert_eq!(s.len(), (song.seconds * RATE as f32) as usize * 2);
+        assert!(s.iter().any(|v| v.abs() > 0.5));
     }
 }

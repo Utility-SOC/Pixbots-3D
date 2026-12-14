@@ -2048,6 +2048,7 @@ name = "pixbots_app"
 version = "0.0.1"
 dependencies = [
  "cpal",
+ "flate2",
  "gilrs",
  "glam",
  "glow",
@@ -2070,6 +2071,10 @@ dependencies = [
 [[package]]
 name = "pixbots_audio"
 version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "pixbots_build"
@@ -2092,6 +2097,17 @@ version = "0.0.1"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pixbots_host"
+version = "0.0.1"
+dependencies = [
+ "eframe",
+ "pixbots_build",
+ "pixbots_modes",
+ "pixbots_net",
+ "pixbots_sim",
 ]
 
 [[package]]
@@ -2133,7 +2149,9 @@ name = "pixbots_tools"
 version = "0.0.1"
 dependencies = [
  "eframe",
+ "pixbots_audio",
  "pixbots_build",
+ "pixbots_modes",
  "pixbots_sim",
  "serde_json",
 ]

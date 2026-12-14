@@ -11,6 +11,7 @@ use pixbots_sim::TICK_HZ;
 
 #[derive(Default)]
 pub struct XHeroSiegePlugin {
+    rules: pixbots_build::moderules::Rules,
     pub wave: u32,
     pub max_waves: u32,
     pub core_hp: f32,
@@ -26,10 +27,10 @@ pub struct XHeroSiegePlugin {
 impl XHeroSiegePlugin {
     fn ensure_init(&mut self) {
         if self.max_waves == 0 {
-            self.max_waves = 8;
-            self.max_core_hp = 1000.0;
-            self.core_hp = 1000.0;
-            self.scrap = 150;
+            self.max_waves = self.rules.get("waves") as u32;
+            self.max_core_hp = self.rules.get("core_hp") as f32;
+            self.core_hp = self.max_core_hp;
+            self.scrap = self.rules.get("start_scrap") as u32;
         }
     }
 
@@ -79,17 +80,21 @@ impl XHeroSiegePlugin {
                 yaw: std::f32::consts::PI,
             });
         }
-        self.next_wave_tick = ctx.tick + TICK_HZ * 18;
+        self.next_wave_tick = ctx.tick + TICK_HZ * self.rules.get("wave_seconds") as u32;
         actions
     }
 }
 
 impl ModePlugin for XHeroSiegePlugin {
+    fn apply_rules(&mut self, rules: &pixbots_build::moderules::Rules) {
+        self.rules = rules.clone();
+    }
+
     fn meta(&self) -> ModeMeta {
         ModeMeta {
             id: ModeId::XHeroSiege,
-            name: "X-Hero Siege",
-            summary: "1–4 players defend the central Core from 4-lane waves and build defense turrets with Scrap.",
+            name: "X-Hero Siege".into(),
+            summary: "1–4 players defend the central Core from 4-lane waves and build defense turrets with Scrap.".into(),
             min_players: 1,
             max_players: 4,
             recommended_players: (2, 4),
@@ -208,12 +213,12 @@ impl ModePlugin for XHeroSiegePlugin {
                     self.scrap += 25;
                     self.score += 100;
                 } else if is_seat {
-                    self.respawn_timers.push((victim, TICK_HZ * 3));
+                    self.respawn_timers.push((victim, self.rules.get("respawn_seconds") as u32 * TICK_HZ));
                 }
                 Vec::new()
             }
-            ModeEvent::PlayerSpend { option: 0, .. } if self.scrap >= 100 => {
-                self.scrap -= 100;
+            ModeEvent::PlayerSpend { option: 0, .. } if self.scrap >= self.rules.get("turret_cost") as u32 => {
+                self.scrap -= self.rules.get("turret_cost") as u32;
                 self.turrets_built += 1;
                 let a = self.turrets_built as f32 * 1.57;
                 vec![
@@ -232,8 +237,8 @@ impl ModePlugin for XHeroSiegePlugin {
                     )),
                 ]
             }
-            ModeEvent::PlayerSpend { option: 1, .. } if self.scrap >= 75 => {
-                self.scrap -= 75;
+            ModeEvent::PlayerSpend { option: 1, .. } if self.scrap >= self.rules.get("repair_cost") as u32 => {
+                self.scrap -= self.rules.get("repair_cost") as u32;
                 self.core_hp = (self.core_hp + 200.0).min(self.max_core_hp);
                 vec![ModeAction::Announce(format!(
                     "CORE REPAIRED ({:.0}/{:.0})",

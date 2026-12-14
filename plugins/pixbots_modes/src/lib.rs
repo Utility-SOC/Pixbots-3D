@@ -13,6 +13,7 @@ pub mod cpu_bots;
 pub mod modes;
 pub mod runner;
 
+use pixbots_build::moderules::Rules;
 use pixbots_build::Build;
 use pixbots_sim::{MechState, TableRule, TICK_HZ};
 use serde::{Deserialize, Serialize};
@@ -32,6 +33,8 @@ pub enum ModeId {
     GarageGhosts,
     DailyTable,
     SalvageWar,
+    /// A mode the player made (`pixbots_build::custommode`); not in [`ModeId::ALL`], which lists the built-in ones.
+    Custom,
 }
 
 impl ModeId {
@@ -51,6 +54,7 @@ impl ModeId {
 
     pub fn slug(self) -> &'static str {
         match self {
+            ModeId::Custom => "custom",
             ModeId::CoopWaves => "coop_waves",
             ModeId::XHeroSiege => "x_hero_siege",
             ModeId::PvpLaneDefense => "pvp_lane_defense",
@@ -74,8 +78,8 @@ impl ModeId {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModeMeta {
     pub id: ModeId,
-    pub name: &'static str,
-    pub summary: &'static str,
+    pub name: std::borrow::Cow<'static, str>,
+    pub summary: std::borrow::Cow<'static, str>,
     pub min_players: u8,
     pub max_players: u8,
     pub recommended_players: (u8, u8),
@@ -251,6 +255,9 @@ impl<'a> ModeContext<'a> {
 pub trait ModePlugin: Send {
     fn meta(&self) -> ModeMeta;
 
+    /// The numbers this match is played by (`config/modes/`), given before the first tick.
+    fn apply_rules(&mut self, _rules: &Rules) {}
+
     /// Initial world parameters before the first tick (table extents, vehicles, cover, etc.).
     fn world_setup(&self) -> WorldSetup {
         WorldSetup::default()
@@ -277,6 +284,11 @@ pub trait ModePlugin: Send {
     /// Ticks until seat `slot` is back, if it is down and coming back.
     fn respawn_in(&self, _slot: usize) -> Option<u32> {
         None
+    }
+
+    /// Whether the players pick classes and buy upgrades (the built-in modes that test your build as it is do not).
+    fn classes(&self) -> bool {
+        !matches!(self.meta().id, ModeId::GarageGhosts | ModeId::DailyTable | ModeId::ChampionshipNight)
     }
 
     /// `Some` once the match is over.
@@ -317,7 +329,7 @@ pub fn starter_build() -> Build {
 
 /// Instantiate a mode plugin by [`ModeId`].
 pub fn build_plugin(id: ModeId) -> Box<dyn ModePlugin> {
-    match id {
+    let mut plugin: Box<dyn ModePlugin> = match id {
         ModeId::CoopWaves => Box::new(modes::coop_waves::CoopWavesPlugin::default()),
         ModeId::XHeroSiege => Box::new(modes::x_hero_siege::XHeroSiegePlugin::default()),
         ModeId::PvpLaneDefense => Box::new(modes::pvp_lane_defense::PvpLaneDefensePlugin::default()),
@@ -331,10 +343,27 @@ pub fn build_plugin(id: ModeId) -> Box<dyn ModePlugin> {
         ModeId::GarageGhosts => Box::new(modes::garage_ghosts::GarageGhostsPlugin::default()),
         ModeId::DailyTable => Box::new(modes::daily_table::DailyTablePlugin::default()),
         ModeId::SalvageWar => Box::new(modes::salvage_war::SalvageWarPlugin::default()),
-    }
+        // a player's mode is built from its file: `modes::custom::CustomPlugin::new`
+        ModeId::Custom => Box::new(modes::custom::CustomPlugin::new(pixbots_build::custommode::templates().swap_remove(0).1)),
+    };
+    plugin.apply_rules(&Rules::defaults(id.slug()));
+    plugin
 }
 
 /// Metadata for all registered mode plugins.
 pub fn all_metadata() -> Vec<ModeMeta> {
     ModeId::ALL.into_iter().map(|id| build_plugin(id).meta()).collect()
+}
+
+/// A mode by its slug: a built-in one, or `custom:<name>` from its file's text (`custom`; read from disk when empty). `changes` are a built-in
+/// mode's changed rules. Returns the plugin and the rules the runner plays it by; anything that does not check out is an error.
+pub fn plugin_for(slug: &str, custom: &str, changes: &std::collections::BTreeMap<String, i64>) -> Result<(Box<dyn ModePlugin>, Rules), String> {
+    if slug.starts_with(pixbots_build::custommode::PREFIX) {
+        let def = if custom.is_empty() { pixbots_build::custommode::load(slug)?.0 } else { pixbots_build::custommode::parse(custom)? };
+        let rules = Rules::common(&def.rules)?;
+        // a mode without classes plays each bot as it is built
+        return Ok((Box::new(modes::custom::CustomPlugin::new(def)), rules));
+    }
+    let id = ModeId::from_slug(slug).ok_or_else(|| format!("no mode called {slug}"))?;
+    Ok((build_plugin(id), Rules::with(id.slug(), changes)?))
 }

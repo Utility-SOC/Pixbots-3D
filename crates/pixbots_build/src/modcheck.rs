@@ -30,6 +30,11 @@ pub fn check_file(rel: &str, text: &str) -> Option<String> {
         ["config", "characters", _, "sheet.json"] => crate::character::Sheet::parse(text).map(|_| ()),
         ["config", "characters", _, "figure.json"] => crate::figure::Figure::parse(text).map(|_| ()),
         ["config", "characters", _, "clips", _] => crate::motion::Clip::parse(text).map(|_| ()),
+        ["config", "modes", f] => crate::moderules::parse(f.trim_end_matches(".json"), text).map(|_| ()),
+        ["config", "modes", "custom", _] => crate::custommode::parse(text).map(|_| ()),
+        // the sound crate reads these (pixbots_tools checks them with its parser)
+        ["config", "music", _] => Ok(()),
+        ["config", "lang", _] => crate::lang::parse(text).map(|_| ()),
         ["config", "story", "beats.json"] => crate::story::parse(text).map(|_| ()),
         ["config", "tables", "enemy_roles.json"] => crate::tables::check_roles(text).map(|_| ()),
         ["config", "tables", "loot.json"] => crate::tables::check_loot(text),

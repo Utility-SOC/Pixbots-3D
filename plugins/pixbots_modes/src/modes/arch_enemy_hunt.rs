@@ -10,6 +10,7 @@ use pixbots_sim::TICK_HZ;
 
 #[derive(Default)]
 pub struct ArchEnemyHuntPlugin {
+    rules: pixbots_build::moderules::Rules,
     pub boss_slot: usize,
     pub phase: u8,
     pub hunter_lives: i32,
@@ -25,17 +26,21 @@ impl ArchEnemyHuntPlugin {
                 .iter()
                 .find(|s| s.team == 1)
                 .map_or(seats.len().saturating_sub(1), |s| s.slot);
-            self.hunter_lives = (seats.len() as i32 * 2).max(4);
+            self.hunter_lives = (seats.len() as i32 * self.rules.get("lives_per_hunter") as i32).max(1);
         }
     }
 }
 
 impl ModePlugin for ArchEnemyHuntPlugin {
+    fn apply_rules(&mut self, rules: &pixbots_build::moderules::Rules) {
+        self.rules = rules.clone();
+    }
+
     fn meta(&self) -> ModeMeta {
         ModeMeta {
             id: ModeId::ArchEnemyHunt,
-            name: "Arch-Enemy Hunt",
-            summary: "1-vs-Many asymmetric hunt: up to 7 players hunt a multi-phase Boss (human or AI).",
+            name: "Arch-Enemy Hunt".into(),
+            summary: "1-vs-Many asymmetric hunt: up to 7 players hunt a multi-phase Boss (human or AI).".into(),
             min_players: 2,
             max_players: 8,
             recommended_players: (3, 6),
@@ -160,7 +165,7 @@ impl ModePlugin for ArchEnemyHuntPlugin {
         {
             if is_seat && victim_team == 0 && self.hunter_lives > 0 {
                 self.hunter_lives -= 1;
-                self.respawn_timers.push((victim, TICK_HZ * 3));
+                self.respawn_timers.push((victim, self.rules.get("respawn_seconds") as u32 * TICK_HZ));
             }
         }
         Vec::new()

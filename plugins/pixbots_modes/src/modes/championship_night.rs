@@ -10,6 +10,7 @@ use pixbots_tournament::bracket::Entry;
 
 #[derive(Default)]
 pub struct ChampionshipNightPlugin {
+    rules: pixbots_build::moderules::Rules,
     pub round: u32,
     pub active_pair: (usize, usize),
     pub entries: Vec<Entry>,
@@ -59,11 +60,15 @@ impl ChampionshipNightPlugin {
 }
 
 impl ModePlugin for ChampionshipNightPlugin {
+    fn apply_rules(&mut self, rules: &pixbots_build::moderules::Rules) {
+        self.rules = rules.clone();
+    }
+
     fn meta(&self) -> ModeMeta {
         ModeMeta {
             id: ModeId::ChampionshipNight,
-            name: "Championship Night",
-            summary: "Triple-elimination 1v1 tournament bracket with named AI rivals filling empty seats.",
+            name: "Championship Night".into(),
+            summary: "Triple-elimination 1v1 tournament bracket with named AI rivals filling empty seats.".into(),
             min_players: 2,
             max_players: 8,
             recommended_players: (4, 8),
