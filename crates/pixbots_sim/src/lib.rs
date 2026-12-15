@@ -53,4 +53,5 @@ pub use world::{Modifiers, EnemySys, HeatSpec, GameSystems, PowerScaling, Haul, 
 pub use map::{MapLayout, TableRect};
 pub use terrain::Budget as TerrainBudget;
 pub use weapons::{Gadgets, tune, set_tuning, Tuning, Blast, Field, FireMode, FirePattern, GROUP_COUNT, MountSpec, Mortar, WeaponKind, PATTERN_COUNT, WEAPON_COUNT};
+pub use vehicle::RtsTarget;
 pub use world::{Fired, WeaponSpec, MechState, Mobility, RtsPilot, Snapshot, World, MAX_SPEED, STANDARD_BOT_SCALE, TICK_HZ};

@@ -20,6 +20,12 @@ pub struct ServerInfo {
     pub budget: u32,
     /// A match is being played (new players wait for the next).
     pub playing: bool,
+    /// Game mode slug or plain type ("ffa", "teams", "coop", "carrier", or mode slug).
+    pub mode: String,
+    /// Table / map name ("bare" or map id).
+    pub map: String,
+    /// Number of CPU bots in the match.
+    pub cpu_bots: u8,
 }
 
 /// The server's side: answer every probe waiting on `sock` (non-blocking).

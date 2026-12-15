@@ -15,6 +15,7 @@ mod font;
 mod daily;
 mod draft;
 mod builder;
+mod sculpt;
 mod lan;
 mod training;
 mod gamepad;
@@ -937,7 +938,10 @@ struct App {
     rts_tap: (usize, f32),
     /// A was pressed: the next left click is an attack-move.
     rts_attack: bool,
+    /// P was pressed: the next left click sets a patrol route.
+    rts_patrol: bool,
     ctrl_down: bool,
+    shift_down: bool,
     /// The pointer is over the window (the screen's edges scroll the commander's view only then).
     cursor_inside: bool,
     /// Where the left button went down on the battlefield (window pixels): a drag from here boxes units.
@@ -1099,6 +1103,14 @@ struct App {
     drafted: bool,
     /// The DIY builder while it is open (builder.rs).
     builder: Option<builder::Builder>,
+    /// Saved 3D sculpted kit attachments per body slot.
+    sculpts: pixbots_build::sculpt::SculptSet,
+    /// The 3D Kit Sculpting studio while it is open (sculpt.rs).
+    sculptor: Option<sculpt::Sculptor>,
+    sculpt_dragging: bool,
+    sculpt_orbiting: bool,
+    /// Dedicated 3D Paint Shop workbench view.
+    paint_shop_open: bool,
     /// A LAN session (lan.rs): joining, waiting for a match, or in one; and the view kind of each bot of the match.
     lan: Option<lan::Lan>,
     /// A game-mode match against CPU bots (modes.rs), in a world of its own like a LAN match.
@@ -1682,7 +1694,9 @@ impl App {
             rts_groups: Default::default(),
             rts_tap: (usize::MAX, 0.0),
             rts_attack: false,
+            rts_patrol: false,
             ctrl_down: false,
+            shift_down: false,
             cursor_inside: true,
             rts_press: None,
             rts_mark: None,
@@ -1814,6 +1828,11 @@ impl App {
             controls_used: [false; 4],
             drafted: false,
             builder: None,
+            sculpts: pixbots_build::sculpt::SculptSet::load_default(),
+            sculptor: None,
+            sculpt_dragging: false,
+            sculpt_orbiting: false,
+            paint_shop_open: false,
             lan: None,
             game_mode: None,
             lan_kinds: Vec::new(),
@@ -2203,6 +2222,7 @@ impl App {
                 self.rts_squad_sel.clear();
                 self.rts_groups = Default::default();
                 self.rts_attack = false;
+                self.rts_patrol = false;
                 self.toasts.push(("STORY CARRIER EXHIBITION: SINK THE RIVAL CARRIER! (LOSSES DO NOT END YOUR RUN)".to_string(), 4, 0.0));
                 return;
             }
@@ -2811,7 +2831,11 @@ impl App {
             self.garage_do(garage::GarageAction::Place);
             return;
         }
-        if self.gl.is_none() {
+        if let Some(g) = self.gl.as_ref() {
+            if !self.captured {
+                self.garage_cursor = [self.mouse_px[0] - g.size.0 as f32 * 0.5, self.mouse_px[1] - g.size.1 as f32 * 0.5];
+            }
+        } else {
             return;
         }
         let at = self.garage_point();
@@ -3156,7 +3180,11 @@ impl App {
 
     fn flat_release(&mut self) {
         let Some(drag) = self.flat_drag.take() else { return };
-        if self.gl.is_none() {
+        if let Some(g) = self.gl.as_ref() {
+            if !self.captured {
+                self.garage_cursor = [self.mouse_px[0] - g.size.0 as f32 * 0.5, self.mouse_px[1] - g.size.1 as f32 * 0.5];
+            }
+        } else {
             return;
         }
         let at = self.garage_point();
@@ -3258,6 +3286,19 @@ impl App {
                 }
                 _ => {}
             }
+            return;
+        }
+        if a == garage::GarageAction::Sculpt {
+            if let (Some(b), Some(slot)) = (self.session.as_ref().map(|s| &s.editor.build), self.session.as_ref().map(|s| s.tab)) {
+                let chassis = kitted(pixbots_build::Chassis::shaped(&self.args.shape, self.args.look), &self.kit_pick).with_palette(self.paint.palette());
+                let parts = pixbots_build::build_meshes(b, &chassis, self.mode);
+                let verts = parts.into_iter().find(|p| p.slot == slot).map(|p| p.verts).unwrap_or_default();
+                self.sculptor = Some(sculpt::Sculptor::new(slot, verts, &self.sculpts, chassis.style.palette));
+            }
+            return;
+        }
+        if a == garage::GarageAction::PaintShop {
+            self.paint_shop_open = true;
             return;
         }
         if a == garage::GarageAction::Codex {
@@ -3528,6 +3569,18 @@ impl App {
         self.menu.is_some() || self.newgame_open()
     }
 
+    /// True whenever the player needs a free OS cursor (menus, flat garage, cutscenes, sculpting, paint shop, carrier command).
+    fn needs_free_cursor(&self) -> bool {
+        self.in_ui_menu()
+            || (self.in_garage() && self.flat2d)
+            || self.cutscene.is_some()
+            || self.builder.is_some()
+            || self.sculptor.is_some()
+            || self.paint_shop_open
+            || self.carrier_setup_open
+            || self.carrier_command_cursor()
+    }
+
     fn handle_menu_outcome(&mut self, outcome: menu::Outcome, el: &ActiveEventLoop) {
         match outcome {
             menu::Outcome::Resume => {
@@ -3641,7 +3694,7 @@ impl App {
                 if let Some(n) = self.newgame.as_mut() {
                     n.servers = found
                         .iter()
-                        .map(|(a, i)| (a.to_string(), i.name.to_uppercase(), format!("{}/{}{}  LEAGUE {}  BUDGET {}", i.players, i.max_players, if i.playing { " PLAYING" } else { "" }, ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][i.league.min(4) as usize], i.budget)))
+                        .map(|(a, i)| (a.to_string(), i.name.to_uppercase(), format_lan_row(i)))
                         .collect();
                     n.sel = n.sel.min(n.servers.len() + 1);
                 }
@@ -3667,7 +3720,7 @@ impl App {
                             Ok(v) => {
                                 for l in v {
                                     let i = &l.info;
-                                    n.servers.push((l.addr.clone(), i.name.to_uppercase(), format!("{}/{}{}  LEAGUE {}  BUDGET {}", i.players, i.max_players, if i.playing { " PLAYING" } else { "" }, ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][i.league.min(4) as usize], i.budget)));
+                                    n.servers.push((l.addr.clone(), i.name.to_uppercase(), format_lan_row(i)));
                                 }
                                 n.typed = format!("{addr}: LISTED");
                             }
@@ -4152,6 +4205,111 @@ impl App {
         }
     }
 
+    fn sculptor_key(&mut self, code: winit::keyboard::KeyCode) {
+        use pixbots_build::sculpt::SculptShape as S;
+        use winit::keyboard::KeyCode as K;
+        let ctrl = self.ctrl_down;
+        let shift = self.shift_down;
+        let Some(sc) = self.sculptor.as_mut() else { return };
+        match code {
+            K::KeyZ if ctrl => sc.undo(),
+            K::KeyY if ctrl => sc.redo(),
+            K::KeyD if shift => sc.duplicate_active(),
+            K::Digit1 => sc.spawn(S::Cylinder),
+            K::Digit2 => sc.spawn(S::Box),
+            K::Digit3 => sc.spawn(S::Sphere),
+            K::Digit4 => sc.spawn(S::Cone),
+            K::Digit5 => sc.spawn(S::Wedge),
+            K::KeyB => sc.cycle_brush(),
+            K::KeyX => {
+                sc.mirror_x = !sc.mirror_x;
+                sc.message = format!("LIVE X-SYMMETRY: {}", if sc.mirror_x { "ON" } else { "OFF" });
+            }
+            K::KeyU => sc.subdivide_active(),
+            K::KeyC => sc.cycle_color(),
+            K::KeyF => sc.snap_to_plate(),
+            K::KeyR => sc.cycle_scale_axis(),
+            K::Comma => sc.adjust_strength(-0.05),
+            K::Period => sc.adjust_strength(0.05),
+            K::BracketLeft => sc.taper_active(-0.1, -0.1),
+            K::BracketRight => sc.taper_active(0.1, 0.1),
+            K::KeyW => sc.nudge_active(0.0, 0.0, -0.3),
+            K::KeyS => sc.nudge_active(0.0, 0.0, 0.3),
+            K::KeyA => sc.nudge_active(-0.3, 0.0, 0.0),
+            K::KeyD => sc.nudge_active(0.3, 0.0, 0.0),
+            K::ArrowUp => sc.nudge_active(0.0, 0.3, 0.0),
+            K::ArrowDown => sc.nudge_active(0.0, -0.3, 0.0),
+            K::ArrowLeft | K::KeyQ => {
+                let axis = if shift { 0 } else if ctrl { 2 } else { 1 };
+                sc.rotate_active(axis, -0.2);
+            }
+            K::ArrowRight | K::KeyE => {
+                let axis = if shift { 0 } else if ctrl { 2 } else { 1 };
+                sc.rotate_active(axis, 0.2);
+            }
+            K::Equal | K::NumpadAdd => sc.scale_active(1.1),
+            K::Minus | K::NumpadSubtract => sc.scale_active(0.9),
+            K::KeyM => sc.mirror_active(),
+            K::Delete | K::Backspace => sc.delete_active(),
+            K::Escape => {
+                self.sculptor = None;
+                self.sculpt_dragging = false;
+                self.sculpt_orbiting = false;
+                if let Some(g) = &self.gl {
+                    g.scene.set_sculpt(None);
+                }
+            }
+            K::Enter | K::NumpadEnter => self.sculptor_finish(),
+            _ => {}
+        }
+    }
+
+    fn sculptor_finish(&mut self) {
+        let Some(sc) = self.sculptor.take() else { return };
+        self.sculpt_dragging = false;
+        self.sculpt_orbiting = false;
+        self.sculpts = sc.into_set();
+        self.sculpts.save_default();
+        if let Some(g) = &self.gl {
+            g.scene.set_sculpt(None);
+        }
+        for v in &mut self.views {
+            if v.kind == 0 {
+                v.dirty = true;
+            }
+        }
+        if let Some(s) = self.session.as_mut() {
+            s.message = Some(("kit sculpts saved and attached".to_string(), 0.0));
+        }
+    }
+
+    fn paint_shop_key(&mut self, code: winit::keyboard::KeyCode) {
+        use winit::keyboard::KeyCode as K;
+        match code {
+            K::Digit1 | K::KeyP => self.paint_do(garage::GarageAction::Paint(0)),
+            K::Digit2 | K::KeyO => self.paint_do(garage::GarageAction::Paint(1)),
+            K::Digit3 | K::KeyI => self.paint_do(garage::GarageAction::Paint(2)),
+            K::KeyQ => self.paint_do(garage::GarageAction::QuickPaint),
+            K::KeyK => self.garage_do(garage::GarageAction::Kit),
+            K::KeyL => self.garage_do(garage::GarageAction::KitAll),
+            K::Escape | K::Enter | K::NumpadEnter => {
+                self.paint_shop_open = false;
+                if let Some(g) = &self.gl {
+                    g.scene.set_paint_bench(None);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn paint_shop_lines(&self) -> Vec<String> {
+        vec![
+            format!("PAINT SHOP   WALLET: {} MONEY   KIT: {}", self.paint.money, self.kit_pick.encode().to_uppercase()),
+            self.paint.describe().to_uppercase(),
+            "1/P MAIN   2/O LIMBS   3/I TRIM   Q QUICK PAINT   K CYCLE KIT   L ALL KITS   ESC/ENTER BACK".to_string(),
+        ]
+    }
+
     /// Whether the draft's cards are up: an offer waiting, on the table between waves, nothing else open.
     fn draft_open(&self) -> bool {
         self.draft_offer.is_some()
@@ -4363,20 +4521,50 @@ impl App {
         self.toasts.push(("CONFIGURING VEHICLE HEX GRID — B OR DONE TO SAVE (NO NUCLEAR/VORTEX)".to_string(), 3, 0.0));
     }
 
+    fn is_carrier_game(&self) -> bool {
+        self.args.carrier_mode || self.lan.as_ref().is_some_and(|l| l.playing() && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Carrier))
+    }
+
+    fn is_piloting_carrier(&self) -> bool {
+        let Some(pixbots_sim::RtsPilot::Vehicle(vid)) = self.world.rts_pilot() else { return false };
+        self.world.vehicles().iter().any(|v| v.id == vid && v.team == 0 && v.alive && v.kind == pixbots_sim::vehicle::VehicleKind::Carrier)
+    }
+
+    fn carrier_ui_active(&self) -> bool {
+        self.is_carrier_game()
+            && (self.world.rts_pilot().is_none() || self.is_piloting_carrier())
+            && !self.carrier_setup_open
+            && !self.in_garage()
+            && self.menu.is_none()
+            && self.cutscene.is_none()
+            && !self.editing()
+            && self.carrier_editing_slot.is_none()
+    }
+
+    fn carrier_command_cursor(&self) -> bool {
+        self.carrier_ui_active() && (self.world.rts_pilot().is_none() || !self.want_capture)
+    }
+
     /// A click on the command bar does that command and nothing else on the table under it.
     fn carrier_bar_click(&mut self) -> bool {
         use winit::keyboard::KeyCode as K;
-        const CARRIER_KEYS: [K; 7] = [K::KeyQ, K::KeyW, K::KeyE, K::KeyR, K::KeyT, K::KeyF, K::KeyV];
+        const CARRIER_KEYS: [K; 9] = [K::KeyQ, K::KeyW, K::KeyE, K::KeyR, K::KeyT, K::KeyF, K::KeyA, K::KeyP, K::KeyV];
         let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) else { return false };
         let s = hud::ui_scale(h);
         let (x, y) = (self.mouse_px[0] / s, self.mouse_px[1] / s);
         let rects = hud::carrier_bar_rects(w / s, h / s, CARRIER_KEYS.len());
         let Some(i) = rects.iter().position(|r| x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) else { return false };
-        self.carrier_command(CARRIER_KEYS[i]);
+        let k = CARRIER_KEYS[i];
+        if matches!(k, K::KeyA | K::KeyP) {
+            self.carrier_order_key(k);
+        } else {
+            self.carrier_command(k);
+        }
         true
     }
 
     /// The left button came up over the battlefield: a drag boxes every unit of yours inside it, a click picks the one nearest.
+    /// Holding Shift adds/toggles units to build a mixed group of vehicles and bots.
     fn carrier_select_release(&mut self) {
         let Some(from) = self.rts_press.take() else { return };
         let to = self.mouse_px;
@@ -4385,19 +4573,75 @@ impl App {
         let within = |p: [f32; 2]| p[0] >= from[0].min(to[0]) && p[0] <= from[0].max(to[0]) && p[1] >= from[1].min(to[1]) && p[1] <= from[1].max(to[1]);
         let at = g.scene.screen_to_ground(to, g.size);
         let squad = self.world.mechs().iter().enumerate().skip(1).filter(|(_, m)| m.team == 0 && !m.dead);
-        self.rts_squad_sel = if boxed {
-            squad.filter(|(_, m)| g.scene.ground_to_screen(m.pos, g.size).is_some_and(within)).map(|(i, _)| i).collect()
-        } else {
-            squad.filter(|(_, m)| at.is_some_and(|a| (m.pos[0] - a[0]).hypot(m.pos[2] - a[1]) <= 30.0)).map(|(i, _)| i).take(1).collect()
-        };
         let mine = self.world.vehicles().iter().enumerate().filter(|(_, v)| v.team == 0 && v.alive);
-        if (to[0] - from[0]).abs().max((to[1] - from[1]).abs()) > 8.0 {
-            let inside = |p: [f32; 2]| p[0] >= from[0].min(to[0]) && p[0] <= from[0].max(to[0]) && p[1] >= from[1].min(to[1]) && p[1] <= from[1].max(to[1]);
-            self.rts_selected = mine.filter(|(_, v)| g.scene.ground_to_screen(v.pos, g.size).is_some_and(inside)).map(|(i, _)| i).collect();
-        } else if !self.rts_squad_sel.is_empty() {
-            self.rts_selected.clear();
-        } else if let Some(at) = g.scene.screen_to_ground(to, g.size) {
-            self.rts_selected = mine.map(|(i, v)| (i, (v.pos[0] - at[0]).hypot(v.pos[2] - at[1]))).filter(|(_, d)| *d <= 45.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i).into_iter().collect();
+        if boxed {
+            let boxed_squad: Vec<usize> = squad.filter(|(_, m)| g.scene.ground_to_screen(m.pos, g.size).is_some_and(within)).map(|(i, _)| i).collect();
+            let boxed_veh: Vec<usize> = mine.filter(|(_, v)| g.scene.ground_to_screen(v.pos, g.size).is_some_and(within)).map(|(i, _)| i).collect();
+            if self.shift_down {
+                for i in boxed_squad {
+                    if !self.rts_squad_sel.contains(&i) {
+                        self.rts_squad_sel.push(i);
+                    }
+                }
+                for i in boxed_veh {
+                    if !self.rts_selected.contains(&i) {
+                        self.rts_selected.push(i);
+                    }
+                }
+            } else {
+                self.rts_squad_sel = boxed_squad;
+                self.rts_selected = boxed_veh;
+            }
+        } else if let Some(at) = at {
+            let best_bot = squad
+                .map(|(i, m)| (i, (m.pos[0] - at[0]).hypot(m.pos[2] - at[1])))
+                .filter(|(_, d)| *d <= 30.0)
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            let best_veh = mine
+                .map(|(i, v)| (i, (v.pos[0] - at[0]).hypot(v.pos[2] - at[1])))
+                .filter(|(_, d)| *d <= 45.0)
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            enum Pick { Bot(usize), Veh(usize), None }
+            let pick = match (best_bot, best_veh) {
+                (Some((bi, bd)), Some((vi, vd))) => if bd <= vd { Pick::Bot(bi) } else { Pick::Veh(vi) },
+                (Some((bi, _)), None) => Pick::Bot(bi),
+                (None, Some((vi, _))) => Pick::Veh(vi),
+                (None, None) => Pick::None,
+            };
+            if self.shift_down {
+                match pick {
+                    Pick::Bot(bi) => {
+                        if let Some(p) = self.rts_squad_sel.iter().position(|&x| x == bi) {
+                            self.rts_squad_sel.remove(p);
+                        } else {
+                            self.rts_squad_sel.push(bi);
+                        }
+                    }
+                    Pick::Veh(vi) => {
+                        if let Some(p) = self.rts_selected.iter().position(|&x| x == vi) {
+                            self.rts_selected.remove(p);
+                        } else {
+                            self.rts_selected.push(vi);
+                        }
+                    }
+                    Pick::None => {}
+                }
+            } else {
+                match pick {
+                    Pick::Bot(bi) => {
+                        self.rts_squad_sel = vec![bi];
+                        self.rts_selected.clear();
+                    }
+                    Pick::Veh(vi) => {
+                        self.rts_selected = vec![vi];
+                        self.rts_squad_sel.clear();
+                    }
+                    Pick::None => {
+                        self.rts_squad_sel.clear();
+                        self.rts_selected.clear();
+                    }
+                }
+            }
         }
     }
 
@@ -4434,19 +4678,93 @@ impl App {
         }
     }
 
-    /// The strategic view's order keys: A attack-move, S hold, 1..9 control groups (Ctrl sets, a second tap looks there).
+    /// Set a patrol route between each selected unit's current position and `pos`.
+    fn carrier_patrol(&mut self, pos: [f32; 2]) {
+        self.rts_mark = Some((pos, self.clock));
+        if self.rts_selected.is_empty() && self.rts_squad_sel.is_empty() {
+            self.toasts.push(("CARRIER: SELECT A UNIT FIRST".to_string(), 2, 0.0));
+            return;
+        }
+        for &idx in &self.rts_selected {
+            if let Some(a) = self.world.vehicles().get(idx).map(|v| [v.pos[0], v.pos[2]]) {
+                self.world.patrol_vehicle(idx, a, pos);
+            }
+        }
+        for (k, &i) in self.rts_squad_sel.iter().enumerate() {
+            if let Some(a) = self.world.mechs().get(i).map(|m| [m.pos[0], m.pos[2]]) {
+                let b = [pos[0] + (k % 3) as f32 * 14.0, pos[1] + (k / 3) as f32 * 14.0];
+                self.world.patrol_squad(i, a, b);
+            }
+        }
+        self.toasts.push(("CARRIER: PATROL ROUTE SET".to_string(), 2, 0.0));
+    }
+
+    /// Right-click: if an enemy is under `pos`, issue a target order; otherwise move.
+    fn carrier_right_click(&mut self, pos: [f32; 2]) {
+        let enemy_veh = self.world.vehicles().iter()
+            .filter(|v| v.team != 0 && v.alive)
+            .map(|v| (v.id, [v.pos[0], v.pos[2]], (v.pos[0] - pos[0]).hypot(v.pos[2] - pos[1])))
+            .filter(|(_, _, d)| *d <= 50.0)
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        let enemy_bot = self.world.mechs().iter().enumerate()
+            .filter(|(_, m)| m.team != 0 && !m.dead)
+            .map(|(i, m)| (i, [m.pos[0], m.pos[2]], (m.pos[0] - pos[0]).hypot(m.pos[2] - pos[1])))
+            .filter(|(_, _, d)| *d <= 35.0)
+            .min_by(|a, b| a.2.total_cmp(&b.2));
+        let target = match (enemy_veh, enemy_bot) {
+            (Some((vid, vp, vd)), Some((mi, mp, md))) => if vd <= md {
+                Some((pixbots_sim::RtsTarget::Vehicle(vid), vp))
+            } else {
+                Some((pixbots_sim::RtsTarget::Mech(mi), mp))
+            },
+            (Some((vid, vp, _)), None) => Some((pixbots_sim::RtsTarget::Vehicle(vid), vp)),
+            (None, Some((mi, mp, _))) => Some((pixbots_sim::RtsTarget::Mech(mi), mp)),
+            (None, None) => None,
+        };
+        if let Some((t, tp)) = target {
+            self.rts_mark = Some((tp, self.clock));
+            if self.rts_selected.is_empty() && self.rts_squad_sel.is_empty() {
+                self.toasts.push(("CARRIER: SELECT A UNIT TO TARGET".to_string(), 2, 0.0));
+                return;
+            }
+            for &idx in &self.rts_selected {
+                self.world.target_vehicle(idx, t);
+            }
+            for &i in &self.rts_squad_sel {
+                self.world.target_squad(i, t);
+            }
+            self.toasts.push(("CARRIER: TARGETING ENEMY".to_string(), 2, 0.0));
+        } else {
+            self.carrier_order(pos, false);
+        }
+    }
+
+    /// The strategic view's order keys: A attack-move (Ctrl+A select all), P patrol, S hold, 1..9 control groups (Ctrl sets, a second tap looks there).
     fn carrier_order_key(&mut self, code: winit::keyboard::KeyCode) -> bool {
         use winit::keyboard::KeyCode as K;
         const NUMBERS: [K; 9] = [K::Digit1, K::Digit2, K::Digit3, K::Digit4, K::Digit5, K::Digit6, K::Digit7, K::Digit8, K::Digit9];
         let none = self.rts_selected.is_empty() && self.rts_squad_sel.is_empty();
-        if code == K::KeyA {
+        if code == K::KeyA && self.ctrl_down {
+            self.rts_selected = self.world.vehicles().iter().enumerate().filter(|(_, v)| v.team == 0 && v.alive).map(|(i, _)| i).collect();
+            self.rts_squad_sel = self.world.mechs().iter().enumerate().skip(1).filter(|(_, m)| m.team == 0 && !m.dead).map(|(i, _)| i).collect();
+            self.toasts.push((format!("CARRIER: SELECTED ALL ({} VEHICLES, {} BOTS)", self.rts_selected.len(), self.rts_squad_sel.len()), 2, 0.0));
+        } else if code == K::KeyA {
             if none {
                 self.toasts.push(("CARRIER: SELECT A UNIT FIRST".to_string(), 2, 0.0));
             } else {
+                self.rts_patrol = false;
                 self.rts_attack = !self.rts_attack;
+            }
+        } else if code == K::KeyP {
+            if none {
+                self.toasts.push(("CARRIER: SELECT A UNIT FIRST".to_string(), 2, 0.0));
+            } else {
+                self.rts_attack = false;
+                self.rts_patrol = !self.rts_patrol;
             }
         } else if code == K::KeyS {
             self.rts_attack = false;
+            self.rts_patrol = false;
             for &i in &self.rts_selected {
                 self.world.hold_vehicle(i);
             }
@@ -4462,7 +4780,7 @@ impl App {
                 let (ids, squad) = self.rts_groups[n].clone();
                 self.rts_selected = self.world.vehicles().iter().enumerate().filter(|(_, v)| v.alive && ids.contains(&v.id)).map(|(i, _)| i).collect();
                 self.rts_squad_sel = squad.into_iter().filter(|i| self.world.mechs().get(*i).is_some_and(|m| m.team == 0 && !m.dead)).collect();
-                if self.rts_tap.0 == n && self.clock - self.rts_tap.1 < 0.4 {
+                if self.world.rts_pilot().is_none() && self.rts_tap.0 == n && self.clock - self.rts_tap.1 < 0.4 {
                     let first = self.rts_selected.first().and_then(|i| self.world.vehicles().get(*i).map(|v| v.pos)).or_else(|| self.rts_squad_sel.first().map(|i| self.world.mechs()[*i].pos));
                     if let Some(p) = first {
                         self.rts_pan = [p[0], p[2]];
@@ -4496,8 +4814,12 @@ impl App {
                                         self.rts_pan_keys = [false; 4];
                                         self.want_capture = true;
                                         self.set_capture(true);
-                                        let big = self.world.vehicles().get(idx).is_some_and(|v| v.kind == pixbots_sim::vehicle::VehicleKind::Battleship);
-                                        let how = if big { "BATTLESHIP — W/S ENGINES, A/D HELM, Q/E OR MOUSE TRAIN THE GUNS, LOOK UP FOR RANGE, L-CLICK SALVO, V EXIT" } else { "PILOTING UNIT — WASD MOVE, MOUSE AIM, L-CLICK FIRE, V EXIT" };
+                                        let kind = self.world.vehicles().get(idx).map(|v| v.kind);
+                                        let how = match kind {
+                                            Some(pixbots_sim::vehicle::VehicleKind::Battleship) => "BATTLESHIP — W/S ENGINES, A/D HELM, Q/E OR MOUSE TRAIN THE GUNS, LOOK UP FOR RANGE, L-CLICK SALVO, V EXIT",
+                                            Some(pixbots_sim::vehicle::VehicleKind::Carrier) => "PILOTING CARRIER — W/S ENGINES, A/D HELM, L-CLICK FIRE, C COMMAND CURSOR, F1-F5 LAUNCH, V EXIT",
+                                            _ => "PILOTING UNIT — WASD MOVE, MOUSE AIM, L-CLICK FIRE, V EXIT",
+                                        };
                                         self.toasts.push((how.to_string(), 3, 0.0));
                                     }
                                 } else if let Some(mi) = self.world.mechs().iter().enumerate().skip(1).find(|(_, m)| m.team == 0 && !m.dead).map(|(i, _)| i) {
@@ -4513,9 +4835,37 @@ impl App {
                             }
                             return true;
         }
-        if self.world.rts_pilot().is_some() {
+        if self.is_piloting_carrier() {
+            if code == winit::keyboard::KeyCode::KeyC {
+                self.want_capture = !self.want_capture;
+                let on = self.want_capture;
+                self.set_capture(on);
+                self.rts_attack = false;
+                self.rts_patrol = false;
+                self.toasts.push((if on { "CARRIER: HELM & GUNS" } else { "CARRIER: COMMAND CURSOR (C TO RETURN TO HELM)" }.to_string(), 2, 0.0));
+                return true;
+            }
+            let mapped = match code {
+                winit::keyboard::KeyCode::F1 => Some(winit::keyboard::KeyCode::KeyQ),
+                winit::keyboard::KeyCode::F2 => Some(winit::keyboard::KeyCode::KeyW),
+                winit::keyboard::KeyCode::F3 => Some(winit::keyboard::KeyCode::KeyE),
+                winit::keyboard::KeyCode::F4 => Some(winit::keyboard::KeyCode::KeyR),
+                winit::keyboard::KeyCode::F5 => Some(winit::keyboard::KeyCode::KeyT),
+                _ => None,
+            };
+            if let Some(m) = mapped {
+                return self.carrier_launch_key(m);
+            }
+            if self.want_capture {
+                return false;
+            }
+        } else if self.world.rts_pilot().is_some() {
             return false;
         }
+        self.carrier_launch_key(code)
+    }
+
+    fn carrier_launch_key(&mut self, code: winit::keyboard::KeyCode) -> bool {
         match code {
                                 winit::keyboard::KeyCode::KeyQ => {
                                     match self.world.launch_carrier_slot(0) {
@@ -4614,7 +4964,9 @@ impl App {
         buttons.push((format!("R SQUAD {squad:.0}"), supply >= squad));
         buttons.push(offer("T", 3, &name(c.naval.kind)));
         buttons.push(("F ALL AIRCRAFT".to_string(), true));
-        buttons.push(("V PILOT".to_string(), true));
+        buttons.push(("A ATK-MOVE".to_string(), !self.rts_selected.is_empty() || !self.rts_squad_sel.is_empty()));
+        buttons.push(("P PATROL".to_string(), !self.rts_selected.is_empty() || !self.rts_squad_sel.is_empty()));
+        buttons.push((if self.world.rts_pilot().is_some() { "V EXIT".to_string() } else { "V PILOT".to_string() }, true));
         let result = self.last_snap.as_ref().and_then(|s| s.game.match_won);
         let top = match result {
             Some(true) => "VICTORY!  THE ENEMY CARRIER IS SUNK.  ENTER FOR ANOTHER BATTLE".to_string(),
@@ -4634,12 +4986,22 @@ impl App {
             let m = self.world.mechs().get(*i).filter(|m| !m.dead)?;
             g.scene.ground_to_screen(m.pos, g.size).map(|p| [p[0] / scale, p[1] / scale])
         }).collect();
+        let help = if self.rts_attack {
+            "ATTACK-MOVE: CLICK WHERE TO GO   (RIGHT-CLICK OR A AGAIN TO CANCEL)".to_string()
+        } else if self.rts_patrol {
+            "PATROL: CLICK ENDPOINT TO PATROL TO   (RIGHT-CLICK OR P AGAIN TO CANCEL)".to_string()
+        } else if self.is_piloting_carrier() {
+            if self.want_capture {
+                "CARRIER HELM: W/S ENGINES  A/D HELM  L-CLICK FIRE  C COMMAND CURSOR  F1-F5 LAUNCH  CTRL+1-9 GROUP  1-9 RECALL  V EXIT".to_string()
+            } else {
+                "COMMAND CURSOR: DRAG/SHIFT SELECT  R-CLICK MOVE/TARGET  A ATK-MOVE  P PATROL  S HOLD  X FREE  C HELM  V EXIT".to_string()
+            }
+        } else {
+            "DRAG/SHIFT SELECT  CTRL+A ALL  R-CLICK MOVE/TARGET  A ATK-MOVE  P PATROL  S HOLD  X FREE  CTRL+1-9 GROUP  C CARRIER  WHEEL ZOOM".to_string()
+        };
         hud::CarrierBarView {
             picked,
-            lines: vec![
-                top,
-                if self.rts_attack { "ATTACK-MOVE: CLICK WHERE TO GO   (RIGHT-CLICK OR A AGAIN TO CANCEL)".to_string() } else { "DRAG SELECT  RIGHT-CLICK MOVE  A ATTACK-MOVE  S HOLD  X FREE  CTRL+1-9 GROUP  1-9 RECALL  C CARRIER  SCREEN EDGE SCROLLS  WHEEL ZOOM".to_string() },
-            ],
+            lines: vec![top, help],
             buttons,
             drag,
             mark,
@@ -4986,7 +5348,7 @@ impl App {
                 v.dirty = false;
                 continue;
             };
-            let meshes = if v.dead.is_empty() || self.mode == pixbots_build::MeshMode::Slab {
+            let mut meshes = if v.dead.is_empty() || self.mode == pixbots_build::MeshMode::Slab {
                 if v.kind != 0 {
                     self.mesh_cache.entry((v.kind, self.mode as u8)).or_insert_with(|| pixbots_build::build_meshes(b, &chassis, self.mode)).clone()
                 } else {
@@ -4995,6 +5357,9 @@ impl App {
             } else {
                 pixbots_build::build_meshes_masked(b, &chassis, &v.dead)
             };
+            if v.kind == 0 {
+                self.sculpts.append_to_parts(&mut meshes);
+            }
             if let Ok(mut new_bot) = g.scene.upload_bot(&g.gl, &meshes) {
                 if v.kind == 0 {
                     // the player's bot rolls: its cubes and the flat plates they unroll into
@@ -5232,7 +5597,7 @@ impl App {
     }
 
     fn frame(&mut self, el: &ActiveEventLoop) {
-        if self.in_ui_menu() && self.captured {
+        if self.needs_free_cursor() && self.captured {
             self.set_capture(false);
         }
         self.first_garage_welcome();
@@ -5688,6 +6053,16 @@ impl App {
                 b.pick(px, g.size);
                 g.scene.set_builder(Some(b.frame()));
             }
+            let (ctrl_down, shift_down) = (self.ctrl_down, self.shift_down);
+            if let Some(sc) = self.sculptor.as_mut() {
+                if self.sculpt_dragging {
+                    sc.stroke(self.mouse_px, g.size, ctrl_down, shift_down);
+                } else {
+                    sc.pick(self.mouse_px, g.size);
+                }
+                g.scene.set_sculpt(Some(sc.frame()));
+            }
+            g.scene.set_paint_bench(self.paint_shop_open.then(|| self.paint_shop_lines()));
         }
         self.guns_silent_frame(dt.as_secs_f32());
         self.music_frame();
@@ -5859,7 +6234,7 @@ impl App {
             }
             g.scene.set_inspector(text, if self.garage_u >= 0.98 && self.cutscene.is_none() { Some([g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]]) } else { None });
         }
-        let carrier_bar = (self.args.carrier_mode && self.world.rts_pilot().is_none() && !self.carrier_setup_open && !self.in_garage() && self.menu.is_none() && self.cutscene.is_none()).then(|| self.carrier_bar_view());
+        let carrier_bar = self.carrier_ui_active().then(|| self.carrier_bar_view());
         if let Some(g) = &self.gl {
             let aspect = g.size.0 as f32 / g.size.1.max(1) as f32;
             let (x, z) = match &snap {
@@ -5898,6 +6273,9 @@ impl App {
                     } else if self.args.carrier_mode || self.lan.as_ref().is_some_and(|l| l.playing() && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Carrier)) {
                         match self.world.rts_pilot() {
                             Some(pixbots_sim::RtsPilot::Vehicle(vid)) => {
+                                if self.is_piloting_carrier() {
+                                    g.scene.set_rts_selected(&self.rts_selected);
+                                }
                                 let focus = sn.vehicles.iter().find(|v| v.id == vid).map(|v| v.pos).unwrap_or(sn.mechs[0].pos);
                                 // a battleship is seen from further off and higher, so the fall of shot is in view
                                 let big = sn.vehicles.iter().any(|v| v.id == vid && v.kind == pixbots_sim::vehicle::VehicleKind::Battleship);
@@ -6144,10 +6522,22 @@ impl ApplicationHandler for App {
                         }
                         return;
                     }
-                    // the DIY builder owns the keyboard while it is open
+                    // the DIY builder, Kit Sculpting studio, and Paint Shop own the keyboard while open
                     if self.builder.is_some() {
                         if event.state == ElementState::Pressed {
                             self.builder_key(code);
+                        }
+                        return;
+                    }
+                    if self.sculptor.is_some() {
+                        if event.state == ElementState::Pressed {
+                            self.sculptor_key(code);
+                        }
+                        return;
+                    }
+                    if self.paint_shop_open {
+                        if event.state == ElementState::Pressed && !event.repeat {
+                            self.paint_shop_key(code);
                         }
                         return;
                     }
@@ -6361,7 +6751,7 @@ impl ApplicationHandler for App {
                             }
                             return;
                         }
-                        if self.world.rts_pilot().is_none() {
+                        if self.carrier_command_cursor() {
                             if down && !event.repeat && code == winit::keyboard::KeyCode::KeyX && self.carrier_editing_slot.is_none() {
                                 self.world.clear_orders(&self.rts_selected);
                                 self.world.clear_squad_orders(&self.rts_squad_sel);
@@ -6370,6 +6760,16 @@ impl ApplicationHandler for App {
                             if down && !event.repeat && self.carrier_editing_slot.is_none() && self.carrier_order_key(code) {
                                 return;
                             }
+                        } else if self.is_piloting_carrier() && down && !event.repeat {
+                            // Control groups (1-9 / Ctrl+1-9) still work while at the Carrier's helm.
+                            use winit::keyboard::KeyCode as K;
+                            if matches!(code, K::Digit1 | K::Digit2 | K::Digit3 | K::Digit4 | K::Digit5 | K::Digit6 | K::Digit7 | K::Digit8 | K::Digit9) {
+                                if self.carrier_order_key(code) {
+                                    return;
+                                }
+                            }
+                        }
+                        if self.world.rts_pilot().is_none() {
                             if down && !event.repeat && code == winit::keyboard::KeyCode::Enter && !self.carrier_exhibition_active && self.last_snap.as_ref().is_some_and(|s| s.game.match_won.is_some()) {
                                 self.relaunch("--carrier-duel", el);
                                 return;
@@ -6605,7 +7005,7 @@ impl ApplicationHandler for App {
             }
             WindowEvent::Focused(focused) => {
                 // Release the mouse when the window loses focus (alt-tab), take it back when focus returns.
-                if focused && self.want_capture && !self.captured && !self.in_ui_menu() {
+                if focused && self.want_capture && !self.captured && !self.needs_free_cursor() {
                     self.set_capture(true);
                 } else if !focused && self.captured {
                     // (a focus loss within half a second of the grab is the grab's echo: releasing on it made every click retake the mouse
@@ -6618,7 +7018,14 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
+                let prev_px = self.mouse_px;
                 self.mouse_px = [position.x as f32, position.y as f32];
+                if self.sculpt_orbiting {
+                    if let Some(sc) = self.sculptor.as_mut() {
+                        sc.yaw -= (self.mouse_px[0] - prev_px[0]) * 0.008;
+                        sc.pitch = (sc.pitch + (self.mouse_px[1] - prev_px[1]) * 0.008).clamp(-0.6, 1.35);
+                    }
+                }
                 if !self.captured {
                     if let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) {
                         self.garage_cursor = [self.mouse_px[0] - w * 0.5, self.mouse_px[1] - h * 0.5];
@@ -6688,7 +7095,25 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.want_capture && !self.captured && !self.in_ui_menu() && self.args.shot.is_none() => {
+            WindowEvent::MouseInput { state, button: winit::event::MouseButton::Left, .. } if self.sculptor.is_some() => {
+                let was_dragging = self.sculpt_dragging;
+                self.sculpt_dragging = state == ElementState::Pressed;
+                let (ctrl_down, shift_down) = (self.ctrl_down, self.shift_down);
+                if self.sculpt_dragging && !was_dragging {
+                    if let (Some(sc), Some(g)) = (self.sculptor.as_mut(), self.gl.as_ref()) {
+                        sc.begin_stroke();
+                        sc.stroke(self.mouse_px, g.size, ctrl_down, shift_down);
+                    }
+                } else if !self.sculpt_dragging && was_dragging {
+                    if let Some(sc) = self.sculptor.as_mut() {
+                        sc.end_stroke();
+                    }
+                }
+            }
+            WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } if self.sculptor.is_some() => {
+                self.sculpt_orbiting = state == ElementState::Pressed;
+            }
+            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.want_capture && !self.captured && !self.needs_free_cursor() && self.args.shot.is_none() => {
                 // a click takes the mouse back after it was released, and still does what a click does on the table (it used to be swallowed:
                 // with the mouse lost again and again, no click ever reached the trigger)
                 self.set_capture(true);
@@ -6703,14 +7128,18 @@ impl ApplicationHandler for App {
             }
             WindowEvent::CursorLeft { .. } => self.cursor_inside = false,
             WindowEvent::CursorEntered { .. } => self.cursor_inside = true,
-            WindowEvent::ModifiersChanged(m) => self.ctrl_down = m.state().control_key(),
+            WindowEvent::ModifiersChanged(m) => {
+                self.ctrl_down = m.state().control_key();
+                self.shift_down = m.state().shift_key();
+            }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } => {
                 if state == ElementState::Pressed && self.carrier_setup_open && self.carrier_editing_slot.is_none() {
                     self.carrier_setup_click(self.mouse_px[0], self.mouse_px[1]);
-                } else if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() && !self.editing() && self.carrier_editing_slot.is_none() {
+                } else if state == ElementState::Pressed && self.carrier_command_cursor() {
                     if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
                         self.rts_attack = false;
-                        self.carrier_order(pos, false);
+                        self.rts_patrol = false;
+                        self.carrier_right_click(pos);
                     }
                 } else if state == ElementState::Pressed && self.editing() {
                     self.garage_do(garage::GarageAction::Remove);
@@ -6721,7 +7150,7 @@ impl ApplicationHandler for App {
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Left, .. } => {
                 if state == ElementState::Pressed && self.carrier_setup_open && self.carrier_editing_slot.is_none() {
                     self.carrier_setup_click(self.mouse_px[0], self.mouse_px[1]);
-                } else if state == ElementState::Pressed && self.args.carrier_mode && self.world.rts_pilot().is_none() && !self.editing() && self.carrier_editing_slot.is_none() {
+                } else if state == ElementState::Pressed && self.carrier_command_cursor() {
                     if self.carrier_bar_click() {
                         return;
                     }
@@ -6729,6 +7158,11 @@ impl ApplicationHandler for App {
                         self.rts_attack = false;
                         if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
                             self.carrier_order(pos, true);
+                        }
+                    } else if self.rts_patrol {
+                        self.rts_patrol = false;
+                        if let Some(pos) = self.gl.as_ref().and_then(|g| g.scene.screen_to_ground(self.mouse_px, g.size)) {
+                            self.carrier_patrol(pos);
                         }
                     } else if !self.carrier_minimap_click() {
                         self.rts_press = Some(self.mouse_px);
@@ -6756,6 +7190,14 @@ impl ApplicationHandler for App {
                 };
                 if let Some(b) = self.builder.as_mut() {
                     b.dist = (b.dist * (1.0 - lines * 0.1)).clamp(30.0, 600.0);
+                    return;
+                }
+                if let Some(sc) = self.sculptor.as_mut() {
+                    if self.ctrl_down {
+                        sc.dist = (sc.dist * (1.0 - lines * 0.1)).clamp(14.0, 120.0);
+                    } else {
+                        sc.brush_radius = (sc.brush_radius + lines * 0.25).clamp(0.5, 6.0);
+                    }
                     return;
                 }
                 if let Some(p) = self.photo.as_mut() {
@@ -6834,6 +7276,14 @@ fn load_story(enabled: bool) -> Option<(pixbots_build::story::StoryData, pixbots
 fn figure_files() -> &'static Vec<String> {
     static F: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
     F.get_or_init(|| pixbots_build::modfs::list("config/characters").into_iter().filter(|d| d.join("figure.json").exists()).filter_map(|d| d.file_name().map(|n| n.to_string_lossy().to_string())).collect())
+}
+
+fn format_lan_row(i: &pixbots_net::discover::ServerInfo) -> String {
+    let mode = if i.mode.is_empty() { "FFA" } else { i.mode.as_str() }.to_uppercase();
+    let map = if i.map.is_empty() { "BARE" } else { i.map.as_str() }.to_uppercase();
+    let cpu = if i.cpu_bots > 0 { format!(" (+{} CPU)", i.cpu_bots) } else { String::new() };
+    let league = ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][i.league.min(4) as usize];
+    format!("{mode}  {map}  {}/{}{cpu}{}  {league}  B{}", i.players, i.max_players, if i.playing { " PLAYING" } else { "" }, i.budget)
 }
 
 fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSky) -> renderer::CutsceneFrame {

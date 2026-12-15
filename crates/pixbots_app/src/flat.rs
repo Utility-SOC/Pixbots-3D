@@ -238,7 +238,7 @@ pub struct Ui {
 
 /// The action bar's three drop-ups: the things a player reaches for rarely, grouped by what they act on (research 2026-12-12: one level of
 /// grouping, never deeper).
-pub const DRAWERS: [&str; 3] = ["BUILD TOOLS ^", "VIEW ^", "SELL ^"];
+pub const DRAWERS: [&str; 4] = ["BUILD TOOLS ^", "VIEW ^", "SELL ^", "CUSTOMIZE ^"];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Hit {
@@ -432,7 +432,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     // while the run is young a button shows once there is a use for it (the user, 2026-12-13); Settings has a switch for all of them
     let from = |wave: u32| ui.locked_below.map_or(true, |w| w >= wave);
     // (label, what it does, lit, starts a group, shown)
-    let all: [(&str, Hit, bool, bool, bool); 14] = [
+    let all: [(&str, Hit, bool, bool, bool); 15] = [
         ("FIX ROUTING", Hit::Button(GarageAction::FixRouting), false, false, true),
         ("ENERGY FLOW", Hit::Button(GarageAction::Flow), s.show_flow, true, true),
         ("AUTO-FILL", Hit::Button(GarageAction::AutoFill), false, true, true),
@@ -440,6 +440,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         ("REDO", Hit::Button(GarageAction::Redo), false, false, true),
         ("SAVE", Hit::Button(GarageAction::Save), s.unsaved, false, true),
         (DRAWERS[0], Hit::Drawer(0), ui.drawer == Some(0), false, from(5)),
+        (DRAWERS[3], Hit::Drawer(3), ui.drawer == Some(3), false, true),
         ("WEAPONS", Hit::Button(GarageAction::Weapons), ui.weapons.is_some(), true, from(3)),
         ("TEST RANGE", Hit::Button(GarageAction::TestRange), false, false, true),
         ("PARTS", Hit::Button(GarageAction::Parts), ui.parts.is_some(), true, from(5) || !haul.parts.is_empty()),
@@ -645,7 +646,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
 
     // the action bar
     let (mut bx, mut by) = (14.0, h - bar_h);
-    let mut openers = [[0.0f32; 4]; 3];
+    let mut openers = [[0.0f32; 4]; 4];
     for (label, hit, on, gap) in acts {
         let bw = crate::hud::Batch::text_width(label, 11.0) + 24.0;
         bx += if gap && bx > 14.0 { GROUP_GAP } else { 0.0 };
@@ -668,7 +669,6 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                 ("FILL ALL PARTS", GarageAction::AutoFillAll, false),
                 ("REBUILD ROUTES", GarageAction::Rebuild, false),
                 ("AUTO-UPGRADE", GarageAction::AutoUpgrade, false),
-                ("BUILD IT YOURSELF", GarageAction::Diy, false),
                 ("CLEAR GRID", GarageAction::ClearGrid, false),
             ],
             1 => vec![
@@ -677,11 +677,18 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                 ("STEP >", GarageAction::ScrubNext, false),
                 ("3D VIEW", GarageAction::ToggleFlat, false),
             ],
-            _ => vec![
+            2 => vec![
                 ("SELL ONE", GarageAction::SellOne, false),
                 (&sell0, GarageAction::SellUpTo(0), false),
                 (&sell1, GarageAction::SellUpTo(1), false),
                 (&sell2, GarageAction::SellUpTo(2), false),
+            ],
+            _ => vec![
+                ("KIT SCULPTING", GarageAction::Sculpt, false),
+                ("BUILD IT YOURSELF", GarageAction::Diy, false),
+                ("PAINT SHOP", GarageAction::PaintShop, false),
+                ("CYCLE KIT", GarageAction::Kit, false),
+                ("ALL KITS", GarageAction::KitAll, false),
             ],
         };
         let o = openers[d as usize];
@@ -958,7 +965,7 @@ mod tests {
                 reachable.push(i.label.clone());
             }
         }
-        assert_eq!(reachable.len(), 27, "{reachable:?}");
+        assert_eq!(reachable.len(), 32, "{reachable:?}");
         // early in a run only what has a use is on the bar
         let young = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { locked_below: Some(1), ..Ui::default() });
         assert!(young.flat.buttons.len() < l.flat.buttons.len());

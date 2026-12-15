@@ -270,9 +270,22 @@ impl App {
     }
 
     pub fn new(root: PathBuf) -> App {
+        Self::new_with_progress(root, |_, _| {})
+    }
+
+    pub fn new_with_progress(root: PathBuf, mut progress: impl FnMut(f32, &'static str)) -> App {
+        progress(0.15, "Scanning cutscenes and characters...");
         let scene_files = list(&root.join("config/cutscenes"), true);
         let chars = list(&root.join("config/characters"), false).iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().to_string())).collect();
-        App { pages: Default::default(), cam_json: std::fs::read_to_string(root.join("config/tables/cameras.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null), cam_sel: 0, terr_list: pixbots_build::modfs::list("config/terrain").into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")).collect(), terr_path: None, terr: Default::default(), terr_sel: None, terr_art: 0, new_terr: String::new(), terr_seed: 1, fig_ids: { let mut v = Vec::new(); for d in pixbots_build::modfs::list("config/characters") { if d.join("figure.json").exists() { if let Some(n) = d.file_name() { v.push(n.to_string_lossy().to_string()); } } } v }, fig_id: None, fig: None, fig_sel: 0, new_fig: String::new(), kit_id: 0, kit_tier: 0, kit_pots: [String::new(), String::new(), String::new()], preview: None, tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v }, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list: { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v }, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), ev_wave: 0, ev_title: String::new(), dirty: false, discard: None, stages_json: Value::Null, beats_json: Value::Null, root }
+        progress(0.45, "Loading cameras, terrain, and figures...");
+        let cam_json = std::fs::read_to_string(root.join("config/tables/cameras.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+        let terr_list = pixbots_build::modfs::list("config/terrain").into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
+        let fig_ids = { let mut v = Vec::new(); for d in pixbots_build::modfs::list("config/characters") { if d.join("figure.json").exists() { if let Some(n) = d.file_name() { v.push(n.to_string_lossy().to_string()); } } } v };
+        progress(0.75, "Indexing config files and builds...");
+        let file_list = { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v };
+        let build_list = { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v };
+        progress(1.0, "Ready.");
+        App { pages: Default::default(), cam_json, cam_sel: 0, terr_list, terr_path: None, terr: Default::default(), terr_sel: None, terr_art: 0, new_terr: String::new(), terr_seed: 1, fig_ids, fig_id: None, fig: None, fig_sel: 0, new_fig: String::new(), kit_id: 0, kit_tier: 0, kit_pots: [String::new(), String::new(), String::new()], preview: None, tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), ev_wave: 0, ev_title: String::new(), dirty: false, discard: None, stages_json: Value::Null, beats_json: Value::Null, root }
     }
 
     /// Read every file again from disk (2026-11-28, the user: a "reload assets" button): the lists, tables, scenes, characters, figures and
@@ -1774,10 +1787,68 @@ impl eframe::App for App {
 #[path = "gui/modpages.rs"]
 mod modpages;
 
+enum BootMsg {
+    Progress(f32, &'static str),
+    Done(App),
+}
+
+struct BootApp {
+    rx: std::sync::mpsc::Receiver<BootMsg>,
+    pct: f32,
+    msg: &'static str,
+    app: Option<App>,
+}
+
+impl BootApp {
+    fn start(root: PathBuf) -> Self {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let app = App::new_with_progress(root, |p, m| {
+                let _ = tx.send(BootMsg::Progress(p, m));
+            }).start_at();
+            let _ = tx.send(BootMsg::Done(app));
+        });
+        Self { rx, pct: 0.05, msg: "Starting Pixbots modtools...", app: None }
+    }
+}
+
+impl eframe::App for BootApp {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        if self.app.is_none() {
+            while let Ok(m) = self.rx.try_recv() {
+                match m {
+                    BootMsg::Progress(p, s) => {
+                        self.pct = p;
+                        self.msg = s;
+                    }
+                    BootMsg::Done(a) => {
+                        self.app = Some(a);
+                        break;
+                    }
+                }
+            }
+        }
+        if let Some(app) = self.app.as_mut() {
+            app.ui(ui, frame);
+            return;
+        }
+        ui.ctx().request_repaint();
+        egui::CentralPanel::default().show_inside(ui, |ui| {
+            ui.centered_and_justified(|ui| {
+                ui.vertical_centered(|ui| {
+                    ui.heading("Starting Pixbots modtools...");
+                    ui.add_space(12.0);
+                    ui.add(egui::ProgressBar::new(self.pct).desired_width(340.0).text(self.msg));
+                });
+            });
+        });
+    }
+}
+
 /// Open the window on the game's folder.
 pub fn run(root: PathBuf) -> Result<(), String> {
     let opts = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_title("Pixbots modtools"), ..Default::default() };
-    eframe::run_native("Pixbots modtools", opts, Box::new(move |_cc| Ok(Box::new(App::new(root).start_at())))).map_err(|e| e.to_string())
+    eframe::run_native("Pixbots modtools", opts, Box::new(move |_cc| Ok(Box::new(BootApp::start(root))))).map_err(|e| e.to_string())
 }
 
 /// The convex outline of some points, anticlockwise (for drawing a part seen from one side).

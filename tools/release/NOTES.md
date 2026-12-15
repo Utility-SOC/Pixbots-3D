@@ -29,8 +29,17 @@
 - Colour-vision profiles in Settings: off, deuteranopia, protanopia, tritanopia.
 
 ## Fixes
+- **Garage input on Windows**: fixed mouse clicks being swallowed and the OS cursor locking when entering the flat garage after starting a new game (`needs_free_cursor` now keeps the cursor free in the flat garage, cutscenes, sculpting, paint shop, and menus).
+- **Windows launchers**: added `play.bat`, `play-classic.bat`, `modtools.bat`, and `host.bat` using `pushd "%~dp0"` and `%*` argument forwarding.
+- **Body kits**: tile markers and protruding weapon muzzles are now hidden under fitted body kits.
+- **Modtools startup**: `pixbots_modtools` now opens immediately with a startup progress bar while loading configs.
 - The data check now covers every file under `config/`, not only scenes and characters.
 - A new mod's name can no longer put it outside the mods folder, and a mod's story can no longer point at files outside the game.
+
+## Also in this release
+- **Carrier piloting & RTS orders**: pilot the Carrier (`V`) while keeping the command bar and selection rings (`C` toggles Command Cursor, `F1`–`F5` launch units); mixed vehicle + bot selection (`Shift`-select, `Ctrl+A` select all); Right-Click enemy **Target** orders and `P` **Patrol** routes.
+- **Customize submenu, Kit Sculpting & Hobby Workbench**: new `CUSTOMIZE ^` drawer with **Kit Sculpting** (5 shapes, end tapering, Pull/Push/Inflate/Flatten/Pinch/Grab/Round/Square/Move brushes, live X-symmetry, `Shift`=Smooth, `Ctrl`=Invert, Undo/Redo, 3-axis rotation & scale, surface snap, limb mirroring), **Paint Shop**, and **Build It Yourself** all set on a 3D hobby workbench with cutting mat, paint pots, tools, and pegboard.
+- **Standalone Server Host (`pixbots_host`)**: in-depth 4-tab server configuration GUI (General & Mode, Players & CPU, Mode Rules knobs, Network & Mods), deterministic CPU bot backfill in plain modes, and mode/map/CPU bot visibility in the LAN server browser.
 
 ## Credits and licences
 - Text in other scripts uses GNU Unifont, under the SIL Open Font License (see `UNIFONT-LICENSE.txt`).

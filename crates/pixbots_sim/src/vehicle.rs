@@ -132,6 +132,13 @@ impl VehicleKind {
     }
 }
 
+/// A specific enemy unit targeted by an RTS order.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum RtsTarget {
+    Vehicle(u32),
+    Mech(usize),
+}
+
 /// One vehicle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vehicle {
@@ -172,6 +179,10 @@ pub struct Vehicle {
     pub attack_move: bool,
     /// Told to hold its ground: it does not move on its own, and still fires.
     pub hold: bool,
+    /// Specific enemy unit to pursue and focus fire on (Carrier RTS mode).
+    pub order_target: Option<RtsTarget>,
+    /// Patrol endpoints `[a, b]` (Carrier RTS mode): moves toward `b`, then swaps to `[b, a]`.
+    pub patrol: Option<([f32; 2], [f32; 2])>,
     /// Stable runtime id assigned by `World` so piloting survives list compaction.
     pub id: u32,
     /// Optional hex-grid weapon loadout configured in the Carrier setup garage (no Nuclear/Vortex).
@@ -275,7 +286,7 @@ impl Vehicle {
     pub fn new(kind: VehicleKind, team: u8, pos: [f32; 2], yaw: f32, power: f32, ref_hp: f32) -> Vehicle {
         let st = kind.stats();
         let hp = st.hp * ref_hp.max(1.0);
-        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false, order_pos: None, attack_move: false, hold: false, id: 0, loadout: None }
+        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false, order_pos: None, attack_move: false, hold: false, order_target: None, patrol: None, id: 0, loadout: None }
     }
 
     /// A fighter-bomber waiting off the table, `delay` seconds before its first pass.
@@ -490,6 +501,9 @@ impl Vehicle {
                 let f = forward(self.yaw);
                 self.pos[0] = (self.pos[0] + f[0] * v * DT).clamp(-half[0] + st.radius, half[0] - st.radius);
                 self.pos[2] = (self.pos[2] + f[1] * v * DT).clamp(-half[1] + st.radius, half[1] - st.radius);
+            } else if let Some((a, b)) = self.patrol {
+                self.patrol = Some((b, a));
+                self.order_pos = Some(a);
             } else {
                 self.order_pos = None;
             }
@@ -556,6 +570,9 @@ impl Vehicle {
                         self.pos[2] = (self.pos[2] + f[1] * v * DT).clamp(-half[1] + hull[1], half[1] - hull[1]);
                     }
                 }
+            } else if let Some((a, b)) = self.patrol {
+                self.patrol = Some((b, a));
+                self.order_pos = Some(a);
             } else {
                 self.order_pos = None;
             }
@@ -637,6 +654,12 @@ impl Vehicle {
         let bob = (self.phase * 1.3).sin() * 2.0;
         self.pos[1] = st.altitude + bob;
         let focus = self.order_pos.map(|o| [o[0], 0.0, o[1]]).or(target);
+        if let (Some(op), Some((a, b))) = (self.order_pos, self.patrol) {
+            if (op[0] - self.pos[0]).hypot(op[1] - self.pos[2]) <= 65.0 {
+                self.patrol = Some((b, a));
+                self.order_pos = Some(a);
+            }
+        }
         let Some(f_pos) = focus else { return };
         let orbit_r = if self.order_pos.is_some() { 50.0 } else { st.standoff };
         let around = heading(self.pos[0] - f_pos[0], self.pos[2] - f_pos[2]) + 0.12;
@@ -721,6 +744,10 @@ impl Vehicle {
                 self.alive = false;
                 act.gone = true;
             } else {
+                if let Some((a, b)) = self.patrol {
+                    self.patrol = Some((b, a));
+                    self.order_pos = Some(a);
+                }
                 self.wait = 3.5 + (self.passes % 4) as f32 * 0.9;
             }
         }

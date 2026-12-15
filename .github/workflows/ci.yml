@@ -64,7 +64,10 @@ jobs:
           cp -r config "dist/$dir/"
           cp tools/release/README.txt "dist/$dir/README.txt"
           if [[ "${{ runner.os }}" == Windows ]]; then
-            printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" pixbots.exe --classic\r\n' > "dist/$dir/play-classic.bat"
+            printf '@echo off\r\npushd "%%~dp0"\r\nstart "" "%%~dp0pixbots.exe" %%*\r\npopd\r\n' > "dist/$dir/play.bat"
+            printf '@echo off\r\npushd "%%~dp0"\r\nstart "" "%%~dp0pixbots.exe" --classic %%*\r\npopd\r\n' > "dist/$dir/play-classic.bat"
+            printf '@echo off\r\npushd "%%~dp0"\r\nstart "" "%%~dp0pixbots_modtools.exe" %%*\r\npopd\r\n' > "dist/$dir/modtools.bat"
+            printf '@echo off\r\npushd "%%~dp0"\r\nstart "" "%%~dp0pixbots_host.exe" %%*\r\npopd\r\n' > "dist/$dir/host.bat"
             sed -i 's/$/\r/' "dist/$dir/README.txt"
             (cd dist && 7z a -bd "$dir.zip" "$dir" > /dev/null)
           else

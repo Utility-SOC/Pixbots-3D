@@ -217,6 +217,17 @@ impl Server {
     }
 
     fn info(&self) -> ServerInfo {
+        let mode = if self.settings.mode.is_empty() {
+            match self.settings.game_type {
+                GameType::Ffa => "ffa".to_string(),
+                GameType::Teams => "teams".to_string(),
+                GameType::Coop => "coop".to_string(),
+                GameType::Carrier => "carrier".to_string(),
+            }
+        } else {
+            self.settings.mode.clone()
+        };
+        let map = if self.settings.map_type.is_empty() { "bare".to_string() } else { self.settings.map_type.clone() };
         ServerInfo {
             name: self.settings.name.clone(),
             port: self.settings.port,
@@ -225,6 +236,9 @@ impl Server {
             league: self.settings.league,
             budget: self.settings.budget_in_force(),
             playing: matches!(self.phase, Phase::Playing(_)),
+            mode,
+            map,
+            cpu_bots: self.settings.cpu_bots,
         }
     }
 

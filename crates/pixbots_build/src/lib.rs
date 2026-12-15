@@ -46,6 +46,7 @@ pub mod stock;
 pub mod tables;
 pub mod vehicle_bay;
 pub mod save;
+pub mod sculpt;
 pub mod share;
 pub mod shield;
 pub mod coach;

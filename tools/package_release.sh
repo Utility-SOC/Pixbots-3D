@@ -24,7 +24,10 @@ pack() { # pack TARGET_LABEL BUILD_DIR EXE_SUFFIX
   cp -r config "$dir/config"
   cp tools/release/README.txt "$dir/README.txt"
   if [[ "$exe" == *.exe ]]; then
-    printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" pixbots.exe --classic\r\n' > "$dir/play-classic.bat"
+    printf '@echo off\r\npushd "%%~dp0"\r\nstart "" "%%~dp0pixbots.exe" %%*\r\npopd\r\n' > "$dir/play.bat"
+    printf '@echo off\r\npushd "%%~dp0"\r\nstart "" "%%~dp0pixbots.exe" --classic %%*\r\npopd\r\n' > "$dir/play-classic.bat"
+    printf '@echo off\r\npushd "%%~dp0"\r\nstart "" "%%~dp0pixbots_modtools.exe" %%*\r\npopd\r\n' > "$dir/modtools.bat"
+    printf '@echo off\r\npushd "%%~dp0"\r\nstart "" "%%~dp0pixbots_host.exe" %%*\r\npopd\r\n' > "$dir/host.bat"
     sed -i 's/$/\r/' "$dir/README.txt"
   else
     printf '#!/usr/bin/env bash\ncd "$(dirname "$0")" && exec ./pixbots --classic "$@"\n' > "$dir/play-classic.sh"

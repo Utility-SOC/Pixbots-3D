@@ -1535,6 +1535,88 @@ pub fn build_figure(suit: V3) -> Mesh {
     m
 }
 
+/// Hobby workbench for Paint Shop, DIY Part Builder, and Kit Sculpting: wood tabletop,
+/// self-healing green cutting mat, stepped paint rack with pots, brush jar and hand tools,
+/// clip-on desk lamp, and a pegboard back wall with hanging tools. Tabletop surface sits at `y = 0`.
+pub fn build_workbench() -> Mesh {
+    let mut m = Mesh::new();
+    m.place([0.0; 3], 0.0);
+    let wood = [0.48, 0.34, 0.21];
+    let dark_wood = [0.30, 0.20, 0.12];
+    let steel = [0.68, 0.72, 0.78];
+    let dark_steel = [0.28, 0.30, 0.34];
+
+    // Bench tabletop and apron
+    m.cuboid([0.0, -2.5, 0.0], [150.0, 5.0, 86.0], wood);
+    m.cuboid([0.0, -7.0, 41.0], [148.0, 4.0, 2.5], dark_wood);
+
+    // Green self-healing cutting mat in the work zone (with printed grid lines)
+    m.cuboid([0.0, 0.2, 4.0], [74.0, 0.4, 52.0], [0.11, 0.31, 0.21]);
+    let line = [0.26, 0.56, 0.38];
+    for gx in -6..=6 {
+        m.cuboid([gx as f32 * 6.0, 0.45, 4.0], [0.22, 0.1, 50.0], line);
+    }
+    for gz in -4..=4 {
+        m.cuboid([0.0, 0.45, 4.0 + gz as f32 * 6.0], [72.0, 0.1, 0.22], line);
+    }
+
+    // Stepped paint rack on the left with miniature paint pots
+    m.cuboid([-54.0, 2.0, -14.0], [24.0, 4.0, 34.0], dark_wood);
+    m.cuboid([-58.0, 5.5, -14.0], [14.0, 3.0, 34.0], wood);
+    let pot_cols = [
+        [0.25, 0.85, 0.85], [0.35, 0.60, 0.95], [0.55, 0.30, 0.80], [0.95, 0.55, 0.15],
+        [0.35, 0.85, 0.40], [0.95, 0.80, 0.25], [0.85, 0.25, 0.25], [0.92, 0.90, 0.84],
+    ];
+    for (k, col) in pot_cols.iter().enumerate() {
+        let row = k / 4;
+        let col_i = k % 4;
+        let px = -50.0 - row as f32 * 7.5;
+        let py = if row == 0 { 4.0 } else { 7.0 };
+        let pz = -26.0 + col_i as f32 * 8.0;
+        m.cuboid([px, py + 2.2, pz], [3.6, 4.4, 3.6], [0.16, 0.17, 0.20]);
+        m.cuboid([px, py + 4.8, pz], [3.8, 1.2, 3.8], *col);
+    }
+
+    // Brush jar and hand tools on the right
+    m.cuboid([52.0, 4.5, -18.0], [6.5, 9.0, 6.5], [0.78, 0.78, 0.82]); // ceramic jar
+    for (k, (dx, dz, tilt, col)) in [(-1.2, -1.0, 0.12, [0.85, 0.25, 0.20]), (1.1, 0.8, -0.14, [0.25, 0.55, 0.85]), (0.0, 1.4, 0.08, [0.90, 0.75, 0.25])].iter().enumerate() {
+        let bx = 52.0 + dx;
+        let bz = -18.0 + dz;
+        m.cuboid_yaw([bx, 11.0 + k as f32 * 0.4, bz], [0.7, 10.0, 0.7], *tilt, *col);
+        m.cuboid_yaw([bx, 16.5 + k as f32 * 0.4, bz], [0.9, 1.8, 0.9], *tilt, steel);
+    }
+    // Hobby knife & needle file lying on the right side of the mat
+    m.cuboid_yaw([48.0, 0.7, 10.0], [1.2, 0.9, 14.0], 0.25, steel);
+    m.cuboid_yaw([49.8, 0.7, 18.0], [0.6, 0.6, 4.0], 0.25, [0.88, 0.92, 0.96]);
+    m.cuboid_yaw([55.0, 0.7, 6.0], [1.4, 0.8, 13.0], -0.18, [0.85, 0.35, 0.20]);
+
+    // Pegboard back wall with peg holes & hanging tools
+    let peg_z = -41.0;
+    m.cuboid([0.0, 30.0, peg_z], [146.0, 62.0, 2.0], [0.58, 0.46, 0.32]);
+    m.cuboid([0.0, 61.5, peg_z + 0.5], [148.0, 2.0, 3.0], dark_wood);
+    for gx in -11..=11 {
+        for gy in 0..=8 {
+            m.cuboid([gx as f32 * 6.0, 6.0 + gy as f32 * 6.0, peg_z + 1.05], [0.9, 0.9, 0.2], [0.18, 0.14, 0.10]);
+        }
+    }
+    // Hanging wrenches, pliers, and ruler on the pegboard
+    for (wx, len) in [(-34.0, 14.0), (-26.0, 12.0), (-18.0, 10.0)] {
+        m.cuboid([wx, 42.0 - len * 0.5, peg_z + 2.0], [1.8, len, 0.8], steel);
+        m.cuboid([wx, 42.0, peg_z + 2.0], [3.4, 3.0, 0.9], steel);
+    }
+    // Pliers
+    m.cuboid_yaw([16.0, 36.0, peg_z + 2.0], [1.4, 14.0, 0.9], 0.16, [0.85, 0.22, 0.20]);
+    m.cuboid_yaw([18.0, 36.0, peg_z + 2.0], [1.4, 14.0, 0.9], -0.16, [0.85, 0.22, 0.20]);
+    // Metal ruler
+    m.cuboid([34.0, 36.0, peg_z + 2.0], [3.0, 24.0, 0.4], steel);
+    // Clip-on hobby desk lamp arching over the bench
+    m.cuboid([-20.0, 56.0, peg_z + 4.0], [3.0, 8.0, 5.0], dark_steel);
+    m.cuboid([-20.0, 58.0, peg_z + 18.0], [2.0, 2.0, 28.0], dark_steel);
+    m.cuboid([-20.0, 54.0, peg_z + 31.0], [10.0, 5.0, 10.0], [0.22, 0.24, 0.28]);
+    m.cuboid([-20.0, 51.4, peg_z + 31.0], [7.0, 0.6, 7.0], glow([1.0, 0.94, 0.82]));
+    m
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1703,5 +1785,16 @@ mod tests {
         // each base sits on the rear of its body
         let rear = |m: &Mesh| m.v.iter().map(|v| v.pos[0]).fold(f32::MAX, f32::min);
         assert!((rear(&build_major_tom(TomPose::Happy)) - hb[0]).abs() < 2.0 && (rear(&build_major_tom(TomPose::Crouch)) - cb[0]).abs() < 3.0);
+    }
+
+    #[test]
+    fn workbench_has_table_cutting_mat_pots_and_pegboard() {
+        let m = build_workbench();
+        assert_eq!(m.v.len() % 3, 0);
+        assert!(!m.v.is_empty());
+        assert!(m.v.iter().all(|v| v.pos.iter().all(|c| c.is_finite())));
+        // Green cutting mat near y = 0 and pegboard wall in -z
+        assert!(m.v.iter().any(|v| v.pos[1] > 0.0 && v.pos[1] < 1.0 && v.color[1] > v.color[0] * 1.5));
+        assert!(m.v.iter().any(|v| v.pos[2] < -35.0 && v.pos[1] > 30.0));
     }
 }
