@@ -3,6 +3,7 @@
 //! Deterministic: the zones are placed from their own seeded stream when a wave starts, progress and buffs advance by whole ticks, and the state is folded
 //! into the sim hash only while any zone or buff exists (the default hash does not change).
 
+use pixbots_dmath::Det as _;
 use crate::hash::StateHasher;
 use crate::map::MapLayout;
 use crate::rng::Rng;
@@ -77,7 +78,7 @@ pub struct Zones {
 
 /// The buff a ring gives, from where it stands (as in G: by position): the four quadrants of the table.
 pub fn buff_at(centre: [f32; 2]) -> BuffKind {
-    let q = ((centre[1].atan2(centre[0]) / std::f32::consts::FRAC_PI_2).floor() as i32).rem_euclid(4) as usize;
+    let q = ((centre[1].datan2(centre[0]) / std::f32::consts::FRAC_PI_2).floor() as i32).rem_euclid(4) as usize;
     BuffKind::ALL[q]
 }
 
@@ -93,7 +94,7 @@ impl Zones {
             let mut best = layout.random_spot(rng);
             for _ in 0..12 {
                 let at = layout.random_spot(rng);
-                let ok = at[0].hypot(at[1]) > 90.0 && self.zones.iter().all(|z| (z.centre[0] - at[0]).hypot(z.centre[1] - at[1]) > 160.0);
+                let ok = at[0].dhypot(at[1]) > 90.0 && self.zones.iter().all(|z| (z.centre[0] - at[0]).dhypot(z.centre[1] - at[1]) > 160.0);
                 if ok {
                     best = at;
                     break;
@@ -117,8 +118,8 @@ impl Zones {
         self.buffs.retain(|b| b.left > 0.0);
         let mut done = Vec::new();
         for (i, z) in self.zones.iter_mut().enumerate() {
-            let player_in = player.is_some_and(|p| (p[0] - z.centre[0]).hypot(p[2] - z.centre[1]) <= z.radius);
-            let enemy_in = enemies.iter().any(|e| (e[0] - z.centre[0]).hypot(e[2] - z.centre[1]) <= z.radius);
+            let player_in = player.is_some_and(|p| (p[0] - z.centre[0]).dhypot(p[2] - z.centre[1]) <= z.radius);
+            let enemy_in = enemies.iter().any(|e| (e[0] - z.centre[0]).dhypot(e[2] - z.centre[1]) <= z.radius);
             if player_in {
                 z.progress = (z.progress + dt / HOLD_SECONDS).min(1.0);
                 z.enemy_progress = (z.enemy_progress - dt / HOLD_SECONDS).max(0.0);
@@ -175,7 +176,7 @@ impl Zones {
     pub fn enemy_buff_at(&self, pos: [f32; 3]) -> bool {
         self.zones.iter().any(|z| {
             z.owner == ZoneOwner::Enemy
-                && (pos[0] - z.centre[0]).hypot(pos[2] - z.centre[1]) <= ENEMY_BUFF_RADIUS
+                && (pos[0] - z.centre[0]).dhypot(pos[2] - z.centre[1]) <= ENEMY_BUFF_RADIUS
         })
     }
 

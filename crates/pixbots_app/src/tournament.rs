@@ -10,7 +10,7 @@ use pixbots_tournament::{award_for, info, roster_for, Award, Fill, Prize, Round,
 
 /// What the characters table (`config/tables/characters.json`) says about each id beyond the roster's own fields.
 #[derive(Clone, Debug, Default)]
-struct Extra {
+pub struct Extra {
     role: Option<String>,
     archetype: Option<String>,
     scheme: Option<[String; 3]>,
@@ -256,7 +256,7 @@ pub fn match_bot(roster: &Roster, id: &str, league_rarity: u8, wave: u32, packet
     let role = role_of(id);
     let base = roster.designs.iter().position(|(n, _)| *n == role)?;
     let skill = pixbots_tournament::roster::all().iter().find(|c| c.id == id).map_or(0.5, |c| c.skill);
-    let (b, mut t) = roster.graded_template(base, &ALL_SLOTS, league_rarity)?;
+    let (b, t) = roster.graded_template(base, &ALL_SLOTS, league_rarity)?;
     let (b, mut t) = match handbuilt(&b, id, league_rarity, wave) {
         // the shop's regulars build their own from wave 100 too (the user, 2026-11-29): one part of theirs is block-built
         Some(b2) => {

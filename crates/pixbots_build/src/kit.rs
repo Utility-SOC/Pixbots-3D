@@ -9,6 +9,7 @@
 //! Coordinates: bot-local metres, +Y up, the bot's front is -Z (its back, where the tile grid shows, is +Z), left is -X. Kits keep clear of the back
 //! plane's middle so the module grid stays readable from the chase camera.
 
+use pixbots_dmath::Det as _;
 use crate::mesh::{PartMesh, Vertex, HEX_FLAT};
 use crate::model::BodySlot;
 
@@ -124,9 +125,9 @@ impl Pieces {
 // geometric normal against the shading normal, so no primitive has to get the order right by hand.
 
 fn rot_matrix(rot: [f32; 3]) -> [[f32; 3]; 3] {
-    let (sy, cy) = rot[0].sin_cos();
-    let (sp, cp) = rot[1].sin_cos();
-    let (sr, cr) = rot[2].sin_cos();
+    let (sy, cy) = rot[0].dsin_cos();
+    let (sp, cp) = rot[1].dsin_cos();
+    let (sr, cr) = rot[2].dsin_cos();
     let ry = [[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]];
     let rx = [[1.0, 0.0, 0.0], [0.0, cp, -sp], [0.0, sp, cp]];
     let rz = [[cr, -sr, 0.0], [sr, cr, 0.0], [0.0, 0.0, 1.0]];
@@ -248,7 +249,7 @@ pub fn cyl(o: &mut Vec<Vertex>, a: V3, b: V3, r: f32, segs: usize, col: V3) {
     let w = cross(d, u);
     let ring = |k: usize| -> V3 {
         let t = k as f32 / segs as f32 * std::f32::consts::TAU;
-        add(mul(u, t.cos()), mul(w, t.sin()))
+        add(mul(u, t.dcos()), mul(w, t.dsin()))
     };
     for k in 0..segs {
         let (r0, r1) = (ring(k), ring(k + 1));
@@ -268,7 +269,7 @@ pub fn ell(o: &mut Vec<Vertex>, c: V3, rad: V3, rot: [f32; 3], hemi: bool, col: 
     let pt = |i: usize, j: usize| -> (V3, V3) {
         let th = i as f32 / nl as f32 * top; // 0 at the pole
         let ph = j as f32 / nn as f32 * std::f32::consts::TAU;
-        let u = [th.sin() * ph.cos(), th.cos(), th.sin() * ph.sin()];
+        let u = [th.dsin() * ph.dcos(), th.dcos(), th.dsin() * ph.dsin()];
         let p = [u[0] * rad[0], u[1] * rad[1], u[2] * rad[2]];
         let nor = norm([u[0] / rad[0].max(0.01), u[1] / rad[1].max(0.01), u[2] / rad[2].max(0.01)]);
         (add(c, rotv(&m, p)), norm(rotv(&m, nor)))
@@ -284,7 +285,7 @@ pub fn ell(o: &mut Vec<Vertex>, c: V3, rad: V3, rot: [f32; 3], hemi: bool, col: 
         // the flat underside, so a dome is a closed shell
         let base = |j: usize| {
             let ph = j as f32 / nn as f32 * std::f32::consts::TAU;
-            add(c, rotv(&m, [ph.cos() * rad[0], 0.0, ph.sin() * rad[2]]))
+            add(c, rotv(&m, [ph.dcos() * rad[0], 0.0, ph.dsin() * rad[2]]))
         };
         let down = norm(rotv(&m, [0.0, -1.0, 0.0]));
         for j in 0..nn {
@@ -1031,7 +1032,7 @@ fn heartwood(c: &KitCtx, o: &mut Pieces) {
             for (tip, n) in [(tip_a, 4usize), (tip_b, 3)] {
                 for k in 0..n {
                     let a = k as f32 / n as f32 * std::f32::consts::TAU;
-                    ell(v, [tip[0] + a.cos() * 1.3, tip[1] + 0.2 + (k % 2) as f32 * 0.6, tip[2] + a.sin() * 1.3], [1.0, 1.3, 0.6], [0.0, a, -a.cos() * 0.6], true, leaf);
+                    ell(v, [tip[0] + a.dcos() * 1.3, tip[1] + 0.2 + (k % 2) as f32 * 0.6, tip[2] + a.dsin() * 1.3], [1.0, 1.3, 0.6], [0.0, a, -a.dcos() * 0.6], true, leaf);
                 }
             }
             // vines: hanging from the fork and the shoulder, a few links each, swaying a little, with a leaf on every other link
@@ -1039,7 +1040,7 @@ fn heartwood(c: &KitCtx, o: &mut Pieces) {
                 let links = 4;
                 let mut p = [top[0], top[1] - 0.2, top[2] + 1.0];
                 for i in 0..links {
-                    let n = [top[0] + s * (0.2 + 0.15 * i as f32), top[1] - hang * (i + 1) as f32 / links as f32, top[2] + 1.0 + sway * ((i + 1) as f32 * 1.6).sin()];
+                    let n = [top[0] + s * (0.2 + 0.15 * i as f32), top[1] - hang * (i + 1) as f32 / links as f32, top[2] + 1.0 + sway * ((i + 1) as f32 * 1.6).dsin()];
                     cyl(v, p, n, 0.12, 5, dark_bark);
                     if i == 3 {
                         ell(v, n, [0.3, 0.5, 0.18], [0.0, 0.0, 0.5 * s], true, leaf);
@@ -1076,7 +1077,7 @@ fn heartwood(c: &KitCtx, o: &mut Pieces) {
             Rb::new([lc[0], fy, lc[2] - 0.3], [lh[0] + 0.5, (f1 - f0) * 0.5 - 0.05, lh[2] + 0.8]).r(0.6).col(v, dark_bark);
             for (k, yaw) in [-0.7f32, 0.0, 0.7].iter().enumerate() {
                 let _ = k;
-                Rb::new([lc[0] + yaw.sin() * (lh[0] + 1.2), f0 + 0.3, l.lo[2] - 1.4 - yaw.cos() * 0.4], [0.35, 0.25, 1.3]).r(0.2).rot(*yaw, 0.0, 0.0).taper(0.6, 0.5).col(v, bark);
+                Rb::new([lc[0] + yaw.dsin() * (lh[0] + 1.2), f0 + 0.3, l.lo[2] - 1.4 - yaw.dcos() * 0.4], [0.35, 0.25, 1.3]).r(0.2).rot(*yaw, 0.0, 0.0).taper(0.6, 0.5).col(v, bark);
             }
         }
     });

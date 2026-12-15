@@ -2,6 +2,7 @@
 //! `WeaponSpec`); the rest are single heavy projectiles fired from the first working muzzle. Real weapons come from the hex framework
 //! later (element ratios); this is the variety to play with until then.
 
+use pixbots_dmath::Det as _;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum WeaponKind {
     #[default]
@@ -297,7 +298,7 @@ pub fn dome_spot(centre: [f32; 3], r: f32, slot: u16, turn: f32) -> [f32; 3] {
     let h = 1.0 - (slot as f32 + 0.5) / n * 1.35; // from the top down past the equator to guard the legs
     let ring = (1.0 - h * h).max(0.0).sqrt();
     let a = slot as f32 * 2.399_963 + turn;
-    [centre[0] + a.cos() * ring * r, centre[1] + h * r * 0.85, centre[2] + a.sin() * ring * r]
+    [centre[0] + a.dcos() * ring * r, centre[1] + h * r * 0.85, centre[2] + a.dsin() * ring * r]
 }
 
 /// Lightning: it arcs on through a struck bot up to this many times, to a cube within this reach (bot-local units), each jump at this share of the last one's damage.

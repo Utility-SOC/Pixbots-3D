@@ -1,6 +1,7 @@
 //! The authoritative world. P0 holds only player mechs with decoupled legs/torso movement so the tick, commands,
 //! hashing, replay and perf harness are real from day one. Combat, enemies and the hex framework arrive in later phases.
 
+use pixbots_dmath::Det as _;
 use crate::command::{PlayerCommand, BTN_SMOKE, BTN_FIRE_2, BTN_FIRE_MODE, BTN_GROUP_NEXT, BTN_GROUP_PREV, BTN_ORDERS, BTN_CLOAK, BTN_HEAL, BTN_BRAKE, BTN_CONFIRM, BTN_CRUISE, BTN_CURSOR, BTN_FIRE_1, BTN_JUMPJET, BTN_TORSO_LOCK};
 use crate::terrain::{Class as TerrainClass, NavField, NavGrid, Piece, Terrain, SWARM_KIND};
 use crate::loot::{Drop as LootDrop, LootState, LootTile};
@@ -822,7 +823,7 @@ pub struct World {
     extract_reinf_cd: f32,
     extract_reinf_squads: u8,
     extract_reinf_interval: f32,
-    /// Ticks the player's arms and legs have been gone (index 0..4 = regions 2..6); a region comes back at LIMB_REBOOT_TICKS.
+    /// Ticks the player's arms and legs have been gone (index 0..4 = regions 2..6). Limbs no longer regrow (the user, 2026-11-28): this only counts.
     limb_gone: [u32; 4],
     /// Elemental statuses per bot (empty and unused unless `set_status_enabled`), and damage over time waiting for the next 10 Hz pulse.
     status_enabled: bool,
@@ -1257,7 +1258,7 @@ impl World {
             let r = self.rng.stream("event");
             let mut at = self.layout.random_spot(r);
             for _ in 0..10 {
-                if at[0].hypot(at[1]) > 120.0 {
+                if at[0].dhypot(at[1]) > 120.0 {
                     break;
                 }
                 at = self.layout.random_spot(r);
@@ -1353,12 +1354,12 @@ impl World {
             for _ in 0..24 {
                 let (gx, gz) = self.nav.cell_of(spot[0], spot[1]);
                 // far enough from the player, and on open ground (never inside a piece or wedged in a gap too narrow to leave)
-                if (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]) > 200.0 && !self.nav.is_solid(gx, gz) {
+                if (spot[0] - player_pos[0]).dhypot(spot[1] - player_pos[2]) > 200.0 && !self.nav.is_solid(gx, gz) {
                     break;
                 }
                 spot = self.layout.random_spot(r);
             }
-            let yaw = (player_pos[0] - spot[0]).atan2(spot[1] - player_pos[2]); // face the player: forward is (sin yaw, -cos yaw)
+            let yaw = (player_pos[0] - spot[0]).datan2(spot[1] - player_pos[2]); // face the player: forward is (sin yaw, -cos yaw)
             let t = &templates[k];
             let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * if self.power.is_some() { hp_mult } else { hp_mult.max(1.0) };
             let j = if (hp_mult - 1.0).abs() > 0.001 && (hp_mult > 1.001 || self.power.is_some()) {
@@ -1405,16 +1406,16 @@ impl World {
                 };
                 let a = yaw0 + rel;
                 let dist = 250.0 + r.next_f32() * 60.0;
-                let c = self.layout.clamp_inset(player_pos[0] + a.sin() * dist, player_pos[2] - a.cos() * dist, self.edge_margin);
+                let c = self.layout.clamp_inset(player_pos[0] + a.dsin() * dist, player_pos[2] - a.dcos() * dist, self.edge_margin);
                 let mut spot = self.layout.clamp_inset(c[0] + (r.next_f32() - 0.5) * sq.spread * 2.0, c[1] + (r.next_f32() - 0.5) * sq.spread * 2.0, self.edge_margin);
                 for _ in 0..24 {
                     let (gx, gz) = self.nav.cell_of(spot[0], spot[1]);
-                    if (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]) > 200.0 && !self.nav.is_solid(gx, gz) {
+                    if (spot[0] - player_pos[0]).dhypot(spot[1] - player_pos[2]) > 200.0 && !self.nav.is_solid(gx, gz) {
                         break;
                     }
                     spot = self.layout.random_spot(r);
                 }
-                let yaw = (player_pos[0] - spot[0]).atan2(spot[1] - player_pos[2]);
+                let yaw = (player_pos[0] - spot[0]).datan2(spot[1] - player_pos[2]);
                 let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * if self.power.is_some() { hp_mult } else { hp_mult.max(1.0) };
                 let mut spec = t.spec.clone();
                 if (hp_mult - 1.0).abs() > 0.001 && (hp_mult > 1.001 || self.power.is_some()) {
@@ -1446,7 +1447,7 @@ impl World {
                     self.set_squad_tactic(j, st, [spot[0], spot[1]]);
                 }
                 if sq.tactic == Tactic::SyncStrike {
-                    sync.push((j, (spot[0] - player_pos[0]).hypot(spot[1] - player_pos[2]), (MAX_SPEED * t.mobility.speed).max(1.0)));
+                    sync.push((j, (spot[0] - player_pos[0]).dhypot(spot[1] - player_pos[2]), (MAX_SPEED * t.mobility.speed).max(1.0)));
                 }
             }
         }
@@ -1484,7 +1485,7 @@ impl World {
         // Reactive Plating: a hit from close by is answered (queued; it lands after the tick)
         if target == 0 && amount > 0.0 {
             if let (Some(share), Some(a), Some(me)) = (self.reactive, self.mechs.get(owner).copied(), self.mechs.first().copied()) {
-                if owner != 0 && !a.dead && a.team != me.team && (a.pos[0] - me.pos[0]).hypot(a.pos[2] - me.pos[2]) <= REACTIVE_RANGE * me.s() + a.radius() {
+                if owner != 0 && !a.dead && a.team != me.team && (a.pos[0] - me.pos[0]).dhypot(a.pos[2] - me.pos[2]) <= REACTIVE_RANGE * me.s() + a.radius() {
                     self.reactive_queue.push((owner, amount * share));
                 }
             }
@@ -1540,7 +1541,7 @@ impl World {
             if alive && self.magnet > 0.0 {
                 let pk = &mut self.pickups[i];
                 let (dx, dz) = (p[0] - pk.pos[0], p[2] - pk.pos[2]);
-                let d = dx.hypot(dz);
+                let d = dx.dhypot(dz);
                 if d > PICKUP_RADIUS * 0.5 && d <= PICKUP_RADIUS + self.magnet {
                     let step = (MAGNET_SPEED * DT).min(d);
                     pk.pos[0] += dx / d * step;
@@ -1548,7 +1549,7 @@ impl World {
                 }
             }
             let pk = &self.pickups[i];
-            if alive && (pk.pos[0] - p[0]).hypot(pk.pos[2] - p[2]) <= PICKUP_RADIUS {
+            if alive && (pk.pos[0] - p[0]).dhypot(pk.pos[2] - p[2]) <= PICKUP_RADIUS {
                 let pk = self.pickups.remove(i);
                 self.collect(pk.drop);
             } else {
@@ -1600,7 +1601,7 @@ impl World {
             }
         }
         let (dx, dz) = (p[0] - pp[0], p[2] - pp[2]);
-        let d = dx.hypot(dz).max(1.0);
+        let d = dx.dhypot(dz).max(1.0);
         cat.pos = [p[0] + dx / d * 40.0, p[2] + dz / d * 40.0];
         cat.begin_play(j, p, [0.0; 3], yaw);
         let mut r = crate::rng::Rng::new(1);
@@ -1722,16 +1723,16 @@ impl World {
                 continue;
             }
             let m = self.mechs[j];
-            let near = pts.iter().any(|p| (m.pos[0] - p[0]).hypot(m.pos[2] - p[1]) <= TAIL_HIT_RADIUS);
+            let near = pts.iter().any(|p| (m.pos[0] - p[0]).dhypot(m.pos[2] - p[1]) <= TAIL_HIT_RADIUS);
             if !near {
                 continue;
             }
             // thrown along the sweep, with a little away from the cat
             let (dx, dz) = (m.pos[0] - cat.pos[0], m.pos[2] - cat.pos[1]);
-            let d = dx.hypot(dz).max(0.01);
+            let d = dx.dhypot(dz).max(0.01);
             let (ox, oz) = (dx / d, dz / d);
             let (ux, uz) = (sweep[0] + 0.35 * ox, sweep[1] + 0.35 * oz);
-            let l = ux.hypot(uz).max(0.01);
+            let l = ux.dhypot(uz).max(0.01);
             self.thrown[j] = Some(Thrown { p: m.pos, v: [ux / l * TAIL_KNOCK_H, TAIL_KNOCK_V, uz / l * TAIL_KNOCK_H] });
             self.tail_cd[j] = TAIL_COOLDOWN;
             self.cat_events.push(CatEvent::TailHit { pos: [m.pos[0], m.pos[2]] });
@@ -1762,7 +1763,7 @@ impl World {
             }
             let m = self.mechs[j];
             let (dx, dz) = (m.pos[0] - pos[0], m.pos[2] - pos[1]);
-            let d = dx.hypot(dz);
+            let d = dx.dhypot(dz);
             if d > radius {
                 continue;
             }
@@ -1784,7 +1785,7 @@ impl World {
             }
             let m = self.mechs[j];
             let (dx, dz) = (m.pos[0] - pos[0], m.pos[2] - pos[1]);
-            let d = dx.hypot(dz);
+            let d = dx.dhypot(dz);
             if d > radius {
                 continue;
             }
@@ -1820,7 +1821,7 @@ impl World {
             let dmg = damage * (1.0 - 0.5 * (d / radius).clamp(0.0, 1.0));
             let cell = self.bodies[j].as_ref().map(|b| b.cube_cell(idx).1).unwrap_or([0, 0, 0]);
             let mm = self.mechs[j];
-            let (sn, cs) = (if group == GROUP_LEGS { mm.leg_yaw } else { mm.torso_yaw }).sin_cos();
+            let (sn, cs) = (if group == GROUP_LEGS { mm.leg_yaw } else { mm.torso_yaw }).dsin_cos();
             let l = cell_centre(cell).map(|v| v * mm.s());
             let at = [mm.pos[0] + l[0] * cs - l[2] * sn, mm.pos[1] + l[1] - mm.drop, mm.pos[2] + l[0] * sn + l[2] * cs];
             let dm = self.bodies[j].as_mut().map(|b| b.damage(idx, dmg)).unwrap_or_default();
@@ -1907,7 +1908,7 @@ impl World {
 
     fn step_fx_demo(&mut self) {
         let p = self.mechs[0];
-        let (s, c) = p.torso_yaw.sin_cos();
+        let (s, c) = p.torso_yaw.dsin_cos();
         let living: Vec<usize> = (1..self.mechs.len()).filter(|&j| !self.mechs[j].dead && self.mechs[j].team != p.team).collect();
         // once they are on the table: the first three enemies stood in front of the player, about 45 m ahead, a little apart
         if self.fx_demo & 0x80 == 0 && !living.is_empty() {
@@ -1958,7 +1959,7 @@ impl World {
             7 => {
                 // a half-dead tank and a burning gunship ahead, holding still
                 if self.vehicles.is_empty() {
-                    let (s, c) = p.torso_yaw.sin_cos();
+                    let (s, c) = p.torso_yaw.dsin_cos();
                     for (kind, ahead, side, frac) in [(crate::vehicle::VehicleKind::Tank, 70.0f32, -14.0f32, 0.5f32), (crate::vehicle::VehicleKind::Helicopter, 90.0, 18.0, 0.2)] {
                         let at = [p.pos[0] + s * ahead + c * side, p.pos[2] - c * ahead + s * side];
                         let i = self.spawn_vehicle(kind, 1, at, p.torso_yaw + 2.6);
@@ -1973,7 +1974,7 @@ impl World {
             9 => {
                 // the stealth builds: a gunship and a tank ahead, holding still, wearing the shimmer
                 if self.vehicles.is_empty() {
-                    let (s, c) = p.torso_yaw.sin_cos();
+                    let (s, c) = p.torso_yaw.dsin_cos();
                     for (kind, ahead, side) in [(crate::vehicle::VehicleKind::Tank, 60.0f32, -16.0f32), (crate::vehicle::VehicleKind::Helicopter, 80.0, 16.0)] {
                         let at = [p.pos[0] + s * ahead + c * side, p.pos[2] - c * ahead + s * side];
                         let i = self.spawn_vehicle(kind, 1, at, p.torso_yaw + 2.6);
@@ -2014,7 +2015,7 @@ impl World {
     fn jam_blur(&self, i: usize) -> f32 {
         let Some((radius, strength)) = self.jam else { return 1.0 };
         let (p, m) = (self.mechs[0].pos, self.mechs[i].pos);
-        let d = (p[0] - m[0]).hypot(p[2] - m[2]);
+        let d = (p[0] - m[0]).dhypot(p[2] - m[2]);
         if i == 0 || d > radius {
             1.0
         } else {
@@ -2324,7 +2325,7 @@ impl World {
         let decoy_speed = MAX_SPEED * self.mobility.first().map_or(1.0, |m| m.speed) * 0.85 * me.s().max(0.3);
         for d in &mut self.decoys {
             d.2 -= DT;
-            let nxt = self.layout.clamp_inset(d.0[0] + d.1.sin() * decoy_speed * DT, d.0[2] - d.1.cos() * decoy_speed * DT, 8.0);
+            let nxt = self.layout.clamp_inset(d.0[0] + d.1.dsin() * decoy_speed * DT, d.0[2] - d.1.dcos() * decoy_speed * DT, 8.0);
             d.0[0] = nxt[0];
             d.0[2] = nxt[1];
         }
@@ -2387,14 +2388,14 @@ impl World {
         // the tractor beam: the enemy bot nearest the aim line, within reach, is drawn in (never closer than arm's length)
         if let Some((reach, pull)) = g.tractor {
             if !me.dead {
-                let (sy, cy) = me.aim_yaw.sin_cos();
+                let (sy, cy) = me.aim_yaw.dsin_cos();
                 let fwd = [sy, -cy];
                 let best = (1..self.mechs.len())
                     .filter(|&j| !self.mechs[j].dead && self.mechs[j].team != me.team)
                     .filter_map(|j| {
                         let e = self.mechs[j];
                         let (dx, dz) = (e.pos[0] - me.pos[0], e.pos[2] - me.pos[2]);
-                        let d = dx.hypot(dz);
+                        let d = dx.dhypot(dz);
                         let cos = (dx * fwd[0] + dz * fwd[1]) / d.max(1e-3);
                         (d <= reach * me.s() && cos > 0.985).then_some((j, d))
                     })
@@ -2425,7 +2426,7 @@ impl World {
             }
             let c = [e.pos[0], e.pos[1] + 8.0 * e.s() - e.drop, e.pos[2]];
             let to = [me.pos[0] - c[0], 0.0, me.pos[2] - c[2]];
-            let l = to[0].hypot(to[2]).max(1e-3);
+            let l = to[0].dhypot(to[2]).max(1e-3);
             let at = [c[0] + to[0] / l * e.radius() * 0.6, c[1], c[2] + to[2] / l * e.radius() * 0.6];
             self.blasts.push(Blast { pos: at, radius: 4.0 * e.s().max(0.5), kind: WeaponKind::Explosive });
             self.contact_damage(0, j, at, dmg, 6);
@@ -2480,7 +2481,7 @@ impl World {
             }
             let pos = self.mechs[idx].pos;
             let (dx, dz) = (target[0] - pos[0], target[2] - pos[2]);
-            let d = dx.hypot(dz).max(0.01);
+            let d = dx.dhypot(dz).max(0.01);
             if d > 6.0 * self.mechs[idx].s() {
                 let step = (self.mobility[idx].speed.max(20.0) * 3.0 * DT).min(d);
                 let to = self.layout.clamp_inset(pos[0] + dx / d * step, pos[2] + dz / d * step, self.edge_margin);
@@ -2510,7 +2511,7 @@ impl World {
                     for k in 0..n {
                         let a = k as f32 / n as f32 * std::f32::consts::TAU;
                         let speed = crate::projectile::SHOT_SPEED * 0.7;
-                        self.shots.push(Shot { pos: [pos[0], y, pos[2]], vel: [a.sin() * speed, 0.0, -a.cos() * speed], ttl: SHOT_TTL, owner: idx as u8, kind: 0, dmg: per * 0.5, elem: 1, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true, procs: 0 });
+                        self.shots.push(Shot { pos: [pos[0], y, pos[2]], vel: [a.dsin() * speed, 0.0, -a.dcos() * speed], ttl: SHOT_TTL, owner: idx as u8, kind: 0, dmg: per * 0.5, elem: 1, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true, procs: 0 });
                     }
                 }
                 crate::boss::Move::Summon => {
@@ -2540,7 +2541,7 @@ impl World {
                 continue;
             }
             let me = self.mechs[i].pos;
-            let near = self.mechs.iter().enumerate().filter(|(j, o)| *j != i && !o.dead && o.team != self.mechs[i].team).map(|(_, o)| (o.pos[0] - me[0]).hypot(o.pos[2] - me[2])).fold(f32::MAX, f32::min);
+            let near = self.mechs.iter().enumerate().filter(|(j, o)| *j != i && !o.dead && o.team != self.mechs[i].team).map(|(_, o)| (o.pos[0] - me[0]).dhypot(o.pos[2] - me[2])).fold(f32::MAX, f32::min);
             let firing = self.fire[i].trigger || self.fire[i].alpha;
             let c = &mut self.ecloak[i];
             c.armed_in = c.armed_in.saturating_sub(1);
@@ -2710,7 +2711,7 @@ impl World {
                 let (team, at) = (self.mechs[i].team, self.mechs[i].pos);
                 for j in 0..self.mechs.len() {
                     let m = self.mechs[j];
-                    if m.dead || m.team != team || (m.pos[0] - at[0]).hypot(m.pos[2] - at[2]) > REPAIR_REACH {
+                    if m.dead || m.team != team || (m.pos[0] - at[0]).dhypot(m.pos[2] - at[2]) > REPAIR_REACH {
                         continue;
                     }
                     if let Some(b) = self.bodies[j].as_mut() {
@@ -2769,7 +2770,7 @@ impl World {
             if self.mechs.get(j).map_or(true, |m| m.dead || m.team == 0) {
                 continue;
             }
-            let d = (self.mechs[j].pos[0] - me[0]).hypot(self.mechs[j].pos[2] - me[2]);
+            let d = (self.mechs[j].pos[0] - me[0]).dhypot(self.mechs[j].pos[2] - me[2]);
             if d < radius {
                 best = best.max(strength * (1.0 - d / radius));
             }
@@ -2804,7 +2805,7 @@ impl World {
                 if self.mechs[k].dead || self.mechs[k].team != team {
                     continue;
                 }
-                let d = (self.mechs[k].pos[0] - at[0]).hypot(self.mechs[k].pos[2] - at[2]);
+                let d = (self.mechs[k].pos[0] - at[0]).dhypot(self.mechs[k].pos[2] - at[2]);
                 if d <= radius {
                     if let Some(b) = self.bodies[k].as_mut() {
                         let amount = b.max_hp() * share;
@@ -2875,7 +2876,7 @@ impl World {
             let at = self.ground.slicks[si].pos;
             for j in 0..self.mechs.len() {
                 let m = self.mechs[j];
-                if m.dead || m.kind == SWARM_KIND || (m.pos[0] - at[0]).hypot(m.pos[2] - at[1]) > crate::ground::SLICK_RADIUS {
+                if m.dead || m.kind == SWARM_KIND || (m.pos[0] - at[0]).dhypot(m.pos[2] - at[1]) > crate::ground::SLICK_RADIUS {
                     continue;
                 }
                 let hp = self.bodies[j].as_ref().map_or(0.0, |b| b.max_hp());
@@ -2891,7 +2892,7 @@ impl World {
             self.blasts.push(Blast { pos: [at[0], 0.0, at[1]], radius: crate::ground::BLAST_RADIUS, kind: WeaponKind::Explosive });
             for j in 0..self.mechs.len() {
                 let m = self.mechs[j];
-                let d = (m.pos[0] - at[0]).hypot(m.pos[2] - at[1]);
+                let d = (m.pos[0] - at[0]).dhypot(m.pos[2] - at[1]);
                 if m.dead || m.kind == SWARM_KIND || d > crate::ground::BLAST_RADIUS {
                     continue;
                 }
@@ -2935,7 +2936,7 @@ impl World {
             let v = self.vent_state.list[vi];
             for j in 0..self.mechs.len() {
                 let m = self.mechs[j];
-                if m.dead || m.kind == SWARM_KIND || (m.pos[0] - v.pos[0]).hypot(m.pos[2] - v.pos[1]) > v.kind.radius() {
+                if m.dead || m.kind == SWARM_KIND || (m.pos[0] - v.pos[0]).dhypot(m.pos[2] - v.pos[1]) > v.kind.radius() {
                     continue;
                 }
                 let hp = self.bodies[j].as_ref().map_or(0.0, |b| b.max_hp());
@@ -3180,7 +3181,14 @@ impl World {
                     self.minds[i] = crate::brain::Mind::briefed([self.mechs[t].pos[0], self.mechs[t].pos[2]]);
                 }
             }
-            let noticed = crate::brain::notice(&self.mechs, i, &self.solid, &self.last_fire, self.tick).map(|(j, seen)| (j, seen, [self.mechs[j].pos[0], self.mechs[j].pos[2]]));
+            let noticed = if i == 0 {
+                // the benches' autopilot stands in for a player, who sees the whole table on screen: it notices the nearest foe a player could see
+                // (a cloak still hides beyond its range), with no sight lines, memory or search. With enemy sight rules it searched in circles
+                // 12 m from a smoked enemy that was shooting it, and two waves in three timed out (2026-12-15).
+                crate::ai::nearest_enemy(&self.mechs, i).map(|j| (j, true, [self.mechs[j].pos[0], self.mechs[j].pos[2]]))
+            } else {
+                crate::brain::notice(&self.mechs, i, &self.solid, &self.last_fire, self.tick).map(|(j, seen)| (j, seen, [self.mechs[j].pos[0], self.mechs[j].pos[2]]))
+            };
             let r = self.rng.stream("patrol");
             let (a, b) = (r.next_f32(), r.next_f32());
             self.minds[i].update(at, noticed, || [(a - 0.5) * 2.0 * xmax, (b - 0.5) * 2.0 * zmax]);
@@ -3232,12 +3240,12 @@ impl World {
     fn flank_command(&mut self, i: usize, t: usize, pin: usize, p: &AiParams, noise: (f32, f32)) -> Option<PlayerCommand> {
         let (m, e, k) = (self.mechs[i], self.mechs[t], self.mechs[pin]);
         let (vx, vz) = (k.pos[0] - e.pos[0], k.pos[2] - e.pos[2]);
-        let l = vx.hypot(vz).max(1e-3);
+        let l = vx.dhypot(vz).max(1e-3);
         let side = if self.squad_of.get(i).copied().flatten().map_or(0, |(_, n)| n) % 2 == 0 { 1.0 } else { -1.0 };
         let r = p.preferred_range.clamp(40.0, 160.0);
         let goal = self.layout.clamp(e.pos[0] - vz / l * side * r, e.pos[2] + vx / l * side * r);
         let (dx, dz) = (goal[0] - m.pos[0], goal[1] - m.pos[2]);
-        let d = dx.hypot(dz);
+        let d = dx.dhypot(dz);
         if d < m.radius() * 3.0 {
             return None;
         }
@@ -3255,10 +3263,10 @@ impl World {
         let list: Vec<(Pillar, f32)> = if self.terrain_active { self.terrain.cover_boxes() } else { self.solid.iter().filter(|b| !self.water.contains(b)).map(|b| (*b, 1.0)).collect() };
         for (b, like) in list.iter().filter(|(b, _)| b.center[1] + b.half[1] >= chest) {
             let (dx, dz) = (b.center[0] - e.pos[0], b.center[2] - e.pos[2]);
-            let l = dx.hypot(dz).max(1e-3);
+            let l = dx.dhypot(dz).max(1e-3);
             let off = b.half[0].max(b.half[2]) + m.radius() * 1.3 + 1.0;
             let spot = [b.center[0] + dx / l * off, b.center[2] + dz / l * off];
-            let d = (spot[0] - m.pos[0]).hypot(spot[1] - m.pos[2]);
+            let d = (spot[0] - m.pos[0]).dhypot(spot[1] - m.pos[2]);
             if d > COVER_REACH || !self.layout.contains(spot[0], spot[1]) {
                 continue;
             }
@@ -3299,7 +3307,7 @@ impl World {
         let spot = self.cover[i].0?;
         let m = self.mechs[i];
         let (dx, dz) = (spot[0] - m.pos[0], spot[1] - m.pos[2]);
-        let d = dx.hypot(dz);
+        let d = dx.dhypot(dz);
         let view = self.ai_view();
         if d > m.radius() * 1.5 {
             // on the way to cover: walk there, still aiming and firing when the shot lines up
@@ -3325,7 +3333,7 @@ impl World {
         // peeking: a step out to the side (alternating), firing
         let e = view[t];
         let (ex, ez) = (e.pos[0] - m.pos[0], e.pos[2] - m.pos[2]);
-        let el = ex.hypot(ez).max(1e-3);
+        let el = ex.dhypot(ez).max(1e-3);
         let side = if (self.tick / (hide + peek) + i as u32) % 2 == 0 { 1.0 } else { -1.0 };
         let out = [-ez / el * side, ex / el * side];
         Some(crate::ai::command_vs_floor(&view, i, t, p, self.tick, noise, self.ai_seq[i], Some(out), self.retreat_floor))
@@ -3338,7 +3346,7 @@ impl World {
         let mut nearest: Option<(f32, [f32; 2])> = None;
         let mut consider = |cx: f32, cz: f32, r: f32| {
             let (dx, dz) = (x - cx, z - cz);
-            let d = dx.hypot(dz);
+            let d = dx.dhypot(dz);
             if d < r && nearest.map_or(true, |(best, _)| d < best) {
                 let dir = if d > 1e-3 { [dx / d, dz / d] } else { [1.0, 0.0] };
                 nearest = Some((d, dir));
@@ -3381,6 +3389,18 @@ impl World {
         }
         if let (crate::brain::Mode::Fight, Some(t)) = (mind.mode, mind.target) {
             if !self.mechs[t].dead {
+                if i == 0 && self.sight_blocked(i, t) {
+                    // the benches' autopilot plays like a player: a target behind cover is walked round to a clear shot, not shot through. Holding
+                    // its range, it fired into one cover piece for a minute and the wave timed out (2026-12-15).
+                    let tm = self.mechs[t];
+                    let nav = self.goal_dir(i, [tm.pos[0], tm.pos[2]]).or_else(|| {
+                        let (dx, dz) = (tm.pos[0] - self.mechs[i].pos[0], tm.pos[2] - self.mechs[i].pos[2]);
+                        let d = dx.dhypot(dz).max(1e-3);
+                        Some([dx / d, dz / d])
+                    });
+                    let close = AiParams { preferred_range: 6.0, ..*p };
+                    return crate::ai::command_vs_floor(&self.ai_view(), i, t, &close, self.tick, noise, self.ai_seq[i], nav, 0.0);
+                }
                 use pixbots_director::plan::SquadTactic;
                 let stance = self.squad_stance.get(i).copied().flatten();
                 let mut p_eff = *p;
@@ -3406,7 +3426,7 @@ impl World {
                             .or_else(|| if self.zones_enabled { self.zone_state.zones.first().map(|z| z.centre) } else { None })
                             .unwrap_or_else(|| self.squad_anchor.get(i).copied().unwrap_or([self.mechs[i].pos[0], self.mechs[i].pos[2]]));
                         let tm = self.mechs[t];
-                        let dist_anchor = (tm.pos[0] - anchor[0]).hypot(tm.pos[2] - anchor[1]);
+                        let dist_anchor = (tm.pos[0] - anchor[0]).dhypot(tm.pos[2] - anchor[1]);
                         if dist_anchor > p.preferred_range + 50.0 {
                             let nav = self.goal_dir(i, anchor);
                             return crate::ai::command_walk(&self.mechs, i, anchor, 100, self.ai_seq[i], nav);
@@ -3505,7 +3525,7 @@ impl World {
         }
         hazards.iter().any(|&(hx, hz, r)| {
             let t = (((hx - a[0]) * dx + (hz - a[1]) * dz) / l2).clamp(0.0, 1.0);
-            (a[0] + dx * t - hx).hypot(a[1] + dz * t - hz) <= r
+            (a[0] + dx * t - hx).dhypot(a[1] + dz * t - hz) <= r
         })
     }
 
@@ -3572,7 +3592,7 @@ impl World {
                 if t == s || b.dead || b.team == a.team {
                     continue;
                 }
-                if (a.pos[0] - b.pos[0]).hypot(a.pos[2] - b.pos[2]) < a.radius() + b.radius() + 3.0 * a.s() {
+                if (a.pos[0] - b.pos[0]).dhypot(a.pos[2] - b.pos[2]) < a.radius() + b.radius() + 3.0 * a.s() {
                     self.bite(t, SWARM_BITE);
                 }
             }
@@ -3580,12 +3600,12 @@ impl World {
         // nests release swarm bots
         let swarm_alive = self.mechs.iter().filter(|m| m.kind == SWARM_KIND && !m.dead).count();
         let mechs = &self.mechs;
-        let near = |c: [f32; 2]| mechs.iter().filter(|m| m.kind == SWARM_KIND && !m.dead && (m.pos[0] - c[0]).hypot(m.pos[2] - c[1]) < 60.0).count();
+        let near = |c: [f32; 2]| mechs.iter().filter(|m| m.kind == SWARM_KIND && !m.dead && (m.pos[0] - c[0]).dhypot(m.pos[2] - c[1]) < 60.0).count();
         let spawns = self.terrain.step_spawners_with(DT, swarm_alive, &near, self.rng.stream("nest"), &self.terrain_budget);
         for at in spawns {
             let spec = swarm_spec();
             let p = self.mechs[0].pos;
-            let yaw = (p[0] - at[0]).atan2(at[2] - p[2]);
+            let yaw = (p[0] - at[0]).datan2(at[2] - p[2]);
             self.add_bot(1, at, yaw, &spec, vec![], SWARM_MOBILITY, Some(SWARM_AI), SWARM_KIND);
             self.last_seq.push(0);
         }
@@ -3888,13 +3908,13 @@ impl World {
                     let order_idx = self.rts_squad_orders.iter().position(|o| o.mech == i);
                     let mut order = order_idx.map(|oi| self.rts_squad_orders[oi]);
                     let circle = self.rts_circles.iter().filter(|c| !c.water).min_by(|a, b| {
-                        let da = (a.pos[0] - mpos[0]).hypot(a.pos[1] - mpos[2]);
-                        let db = (b.pos[0] - mpos[0]).hypot(b.pos[1] - mpos[2]);
+                        let da = (a.pos[0] - mpos[0]).dhypot(a.pos[1] - mpos[2]);
+                        let db = (b.pos[0] - mpos[0]).dhypot(b.pos[1] - mpos[2]);
                         da.total_cmp(&db)
                     }).map(|c| (c.pos, world_vehicles::RTS_CIRCLE_RADIUS * 0.4));
                     // resolve target order if present
                     let mut target_goal: Option<([f32; 2], f32)> = None;
-                    if let (Some(oi), Some(mut o)) = (order_idx, order) {
+                    if let (Some(oi), Some(o)) = (order_idx, order) {
                         if let Some(t) = o.target {
                             let resolved = match t {
                                 crate::vehicle::RtsTarget::Vehicle(vid) => self.vehicles.iter().find(|v| v.id == vid && v.alive).map(|v| [v.pos[0], v.pos[2]]),
@@ -3904,7 +3924,7 @@ impl World {
                                 target_goal = Some((tp, 45.0));
                                 let dx = tp[0] - mpos[0];
                                 let dz = tp[1] - mpos[2];
-                                let want = dx.atan2(-dz);
+                                let want = dx.datan2(-dz);
                                 let diff = (want - self.mechs[i].aim_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
                                 cmd.torso_turn = (diff * 1000.0).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
                                 cmd.buttons |= crate::command::BTN_FIRE_1;
@@ -3915,7 +3935,7 @@ impl World {
                         }
                     }
                     // the player's order comes before the circles; on an attack-move the bot's own head takes over while a foe is near
-                    let fighting = order.is_some_and(|o| o.attack) && self.mechs.iter().any(|m| m.team != 0 && !m.dead && (m.pos[0] - mpos[0]).hypot(m.pos[2] - mpos[2]) < 150.0);
+                    let fighting = order.is_some_and(|o| o.attack) && self.mechs.iter().any(|m| m.team != 0 && !m.dead && (m.pos[0] - mpos[0]).dhypot(m.pos[2] - mpos[2]) < 150.0);
                     let goal = if target_goal.is_some() {
                         target_goal
                     } else {
@@ -3926,7 +3946,7 @@ impl World {
                     };
                     if let Some((at, near)) = goal {
                         let (dx, dz) = (at[0] - mpos[0], at[1] - mpos[2]);
-                        let dist = dx.hypot(dz);
+                        let dist = dx.dhypot(dz);
                         if order.is_some() && dist <= near {
                             if let (Some(oi), Some(o)) = (order_idx, order) {
                                 if let Some((a, b)) = o.patrol {
@@ -3937,7 +3957,7 @@ impl World {
                             cmd.throttle = 0;
                         }
                         if dist > near {
-                            let want = dx.atan2(-dz);
+                            let want = dx.datan2(-dz);
                             let diff = (want - self.mechs[i].leg_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
                             cmd.leg_turn = (diff.clamp(-1.0, 1.0) * 127.0) as i8;
                             cmd.throttle = if diff.abs() < 0.8 { 127 } else { 40 };
@@ -4098,7 +4118,7 @@ impl World {
             self.stuck_from = [m.pos[0], m.pos[2]];
             return;
         }
-        if (m.pos[0] - self.stuck_from[0]).hypot(m.pos[2] - self.stuck_from[1]) > STUCK_DISTANCE {
+        if (m.pos[0] - self.stuck_from[0]).dhypot(m.pos[2] - self.stuck_from[1]) > STUCK_DISTANCE {
             self.stuck_ticks = 0;
             self.stuck_from = [m.pos[0], m.pos[2]];
             return;
@@ -4113,7 +4133,7 @@ impl World {
                 return false;
             }
             let t = MechState { pos: [x, 0.0, z], ..*me };
-            !Self::inside_pillar(solid, &t) && mechs.iter().enumerate().all(|(j, o)| j == 0 || o.dead || (o.pos[0] - x).hypot(o.pos[2] - z) > o.radius() + me.radius() + 2.0)
+            !Self::inside_pillar(solid, &t) && mechs.iter().enumerate().all(|(j, o)| j == 0 || o.dead || (o.pos[0] - x).dhypot(o.pos[2] - z) > o.radius() + me.radius() + 2.0)
         };
         let mut target = None;
         'rings: for ring in 0..40 {
@@ -4121,7 +4141,7 @@ impl World {
             let mut best: Option<(f32, [f32; 2])> = None;
             for k in 0..24 {
                 let a = k as f32 * std::f32::consts::TAU / 24.0;
-                let (x, z) = (m.pos[0] + a.cos() * r, m.pos[2] + a.sin() * r);
+                let (x, z) = (m.pos[0] + a.dcos() * r, m.pos[2] + a.dsin() * r);
                 if free(x, z, &m, &self.mechs, &self.solid, &self.layout) {
                     let d = x * x + z * z;
                     if best.map_or(true, |(b, _)| d < b) {
@@ -4136,7 +4156,7 @@ impl World {
         }
         self.stuck_ticks = 0;
         let Some(to) = target else { return };
-        let near = |p: [f32; 3]| self.mechs.iter().enumerate().filter(|(j, o)| *j != 0 && !o.dead && (o.pos[0] - p[0]).hypot(o.pos[2] - p[2]) < 20.0).count();
+        let near = |p: [f32; 3]| self.mechs.iter().enumerate().filter(|(j, o)| *j != 0 && !o.dead && (o.pos[0] - p[0]).dhypot(o.pos[2] - p[2]) < 20.0).count();
         let probe = MechState { pos: m.pos, ..m };
         self.rescue = Some(Rescue {
             from: m.pos,
@@ -4177,10 +4197,10 @@ impl World {
         }
         let under = |f: &&Pillar, p: [f32; 3]| (p[0] - f.center[0]).abs() <= f.half[0] + 0.5 && (p[2] - f.center[2]).abs() <= f.half[2] + 0.5;
         let top_of = |f: &Pillar| f.center[1] + f.half[1];
-        let gap_to = |f: &Pillar| ((m.pos[0] - f.center[0]).abs() - f.half[0]).max(0.0).hypot(((m.pos[2] - f.center[2]).abs() - f.half[2]).max(0.0));
+        let gap_to = |f: &Pillar| ((m.pos[0] - f.center[0]).abs() - f.half[0]).max(0.0).dhypot(((m.pos[2] - f.center[2]).abs() - f.half[2]).max(0.0));
         let steer = |cmd: &mut PlayerCommand, to: [f32; 2], hurry: i8| {
-            let off = crate::vehicle::wrap((to[0] - m.pos[0]).atan2(-(to[1] - m.pos[2])) - m.leg_yaw);
-            cmd.leg_turn = (off * 3.0).clamp(-1.0, 1.0).mul_add(127.0, 0.0) as i8;
+            let off = crate::vehicle::wrap((to[0] - m.pos[0]).datan2(-(to[1] - m.pos[2])) - m.leg_yaw);
+            cmd.leg_turn = ((off * 3.0).clamp(-1.0, 1.0) * 127.0) as i8;
             cmd.throttle = if off.abs() < 0.6 { hurry } else { 30 };
             cmd.strafe = 0;
         };
@@ -4211,7 +4231,7 @@ impl World {
             return;
         }
         // the foot of this building's nearest flight: the step at step height closest to us among those near the building
-        let near_block = |f: &Pillar| ((f.center[0] - block.center[0]).abs() - f.half[0] - block.half[0]).max(0.0).hypot(((f.center[2] - block.center[2]).abs() - f.half[2] - block.half[2]).max(0.0)) < STAIR_RUN;
+        let near_block = |f: &Pillar| ((f.center[0] - block.center[0]).abs() - f.half[0] - block.half[0]).max(0.0).dhypot(((f.center[2] - block.center[2]).abs() - f.half[2] - block.half[2]).max(0.0)) < STAIR_RUN;
         let Some(foot) = self.floors.iter().filter(|f| top_of(f) <= STEP_UP * s + 0.01 && near_block(f)).min_by(|a, b| gap_to(a).total_cmp(&gap_to(b))) else { return };
         steer(cmd, [foot.center[0], foot.center[2]], 127);
     }
@@ -4231,7 +4251,7 @@ impl World {
                 return; // the target is below: going down is the point
             }
         }
-        let (sy, cy) = m.leg_yaw.sin_cos();
+        let (sy, cy) = m.leg_yaw.dsin_cos();
         let (fwd, right) = ([sy, -cy], [cy, sy]);
         let look = 8.0 * m.s();
         let drops = |dir: [f32; 2]| {
@@ -4281,7 +4301,7 @@ impl World {
             let r = ring as f32 * 2.0;
             for k in 0..16 {
                 let a = k as f32 * std::f32::consts::TAU / 16.0;
-                let (x, z) = (x0 + a.cos() * r, z0 + a.sin() * r);
+                let (x, z) = (x0 + a.dcos() * r, z0 + a.dsin() * r);
                 if !layout.contains(x, z) {
                     continue;
                 }
@@ -4308,7 +4328,7 @@ impl World {
                     continue;
                 }
                 let (dx, dz) = (self.mechs[j].pos[0] - self.mechs[i].pos[0], self.mechs[j].pos[2] - self.mechs[i].pos[2]);
-                let d = dx.hypot(dz);
+                let d = dx.dhypot(dz);
                 let min = self.mechs[i].radius() + self.mechs[j].radius();
                 if d >= min {
                     continue;
@@ -4346,7 +4366,7 @@ impl World {
                 Some(2) => {
                     let (me, e) = (self.mechs[0], self.mechs[j]);
                     let (dx, dz) = (e.pos[0] - me.pos[0], e.pos[2] - me.pos[2]);
-                    let l = dx.hypot(dz).max(1e-3);
+                    let l = dx.dhypot(dz).max(1e-3);
                     let p = self.layout.clamp(e.pos[0] + dx / l * MELEE_KNOCK * 1.5 * me.s(), e.pos[2] + dz / l * MELEE_KNOCK * 1.5 * me.s());
                     self.mechs[j].pos[0] = p[0];
                     self.mechs[j].pos[2] = p[1];
@@ -4358,7 +4378,7 @@ impl World {
 
     /// Bot-local point for a world point, for one of a bot's two rotating groups (legs / torso).
     fn world_to_local(m: &MechState, yaw: f32, p: [f32; 3]) -> [f32; 3] {
-        let (st, ct) = yaw.sin_cos();
+        let (st, ct) = yaw.dsin_cos();
         let (dx, dz) = (p[0] - m.pos[0], p[2] - m.pos[2]);
         let k = 1.0 / m.s(); // the body is in its own units: a scaled bot is a smaller thing in the world
         [(dx * ct + dz * st) * k, (p[1] - m.pos[1] + m.drop) * k, (-dx * st + dz * ct) * k]
@@ -4429,7 +4449,7 @@ impl World {
             let mm = *m;
             for (g, c) in dmg.detached {
                 let yaw = if g == GROUP_LEGS { mm.leg_yaw } else { mm.torso_yaw };
-                let (st, ct) = yaw.sin_cos();
+                let (st, ct) = yaw.dsin_cos();
                 let l = cell_centre(c).map(|v| v * mm.s());
                 self.detached.push(DetachedCube { mech: j as u8, group: g, cell: c, pos: [mm.pos[0] + l[0] * ct - l[2] * st, mm.pos[1] + l[1] - mm.drop, mm.pos[2] + l[0] * st + l[2] * ct] });
             }
@@ -4488,8 +4508,8 @@ impl World {
     /// Debug aid: what bot `i`'s aim ray hits (the table's pieces, a bot's body), metres.
     pub fn aim_debug(&self, i: usize) -> (Option<f32>, Option<f32>, [f32; 3]) {
         let m = self.mechs[i];
-        let (sy, cy) = m.aim_yaw.sin_cos();
-        let (sp, cp) = m.aim_pitch.sin_cos();
+        let (sy, cy) = m.aim_yaw.dsin_cos();
+        let (sp, cp) = m.aim_pitch.dsin_cos();
         let dir = [sy * cp, sp, -cy * cp];
         (ray_distance(m.eye, dir, MAX_CONVERGE, &self.pillars), self.ray_body_distance(i, m.eye, dir, MAX_CONVERGE), m.eye)
     }
@@ -4497,11 +4517,11 @@ impl World {
     /// Debug aid: the pitches (radians, 0.01 steps) at which bot `i`'s aim ray, at its current yaw, meets an enemy body.
     pub fn aim_scan(&self, i: usize) -> Vec<f32> {
         let m = self.mechs[i];
-        let (sy, cy) = m.aim_yaw.sin_cos();
+        let (sy, cy) = m.aim_yaw.dsin_cos();
         (-30..=30)
             .map(|k| k as f32 * 0.01)
             .filter(|p| {
-                let (sp, cp) = p.sin_cos();
+                let (sp, cp) = p.dsin_cos();
                 self.ray_body_distance(i, m.eye, [sy * cp, sp, -cy * cp], MAX_CONVERGE).is_some()
             })
             .collect()
@@ -4514,8 +4534,8 @@ impl World {
             let eye = m.eye;
             let chest = [m.pos[0], m.pos[1] + 12.0 * m.s(), m.pos[2]];
             let back = ((eye[0] - chest[0]).powi(2) + (eye[1] - chest[1]).powi(2) + (eye[2] - chest[2]).powi(2)).sqrt();
-            let (sy, cy) = m.aim_yaw.sin_cos();
-            let (sp, cp) = m.aim_pitch.sin_cos();
+            let (sy, cy) = m.aim_yaw.dsin_cos();
+            let (sp, cp) = m.aim_pitch.dsin_cos();
             let dir = [sy * cp, sp, -cy * cp];
             let env = ray_distance(eye, dir, MAX_CONVERGE, &self.pillars);
             let body = self.ray_body_distance(i, eye, dir, MAX_CONVERGE);
@@ -4550,12 +4570,12 @@ impl World {
                 // kinetic fires every muzzle on the bot's own rate; the heavy weapons fire one projectile from the first working muzzle
                 let (interval, one) = if kind == WeaponKind::Kinetic { (self.weapons[i].interval, false) } else { (st.interval, true) };
                 self.fire_cd[i] = interval;
-                let (sy, cy) = m.aim_yaw.sin_cos();
-                let (sp, cp) = m.aim_pitch.sin_cos();
+                let (sy, cy) = m.aim_yaw.dsin_cos();
+                let (sp, cp) = m.aim_pitch.dsin_cos();
                 let aim = [sy * cp, sp, -cy * cp];
                 let r = m.aim_range;
                 let target = [m.eye[0] + aim[0] * r, m.eye[1] + aim[1] * r, m.eye[2] + aim[2] * r];
-                let (st_y, ct_y) = m.torso_yaw.sin_cos();
+                let (st_y, ct_y) = m.torso_yaw.dsin_cos();
                 let drop = m.drop;
                 for mz in self.muzzles[i].clone() {
                     if let (Some((g, c)), Some(body)) = (mz.mount, self.bodies[i].as_ref()) {
@@ -4624,7 +4644,7 @@ impl World {
             // passes or hits around (the user, 2026-11-25). The pull and reach scale with the vortex share of the shot (a classic vortex orb is all vortex).
             let vshare = if sh.kind == WeaponKind::Vortex as u8 { 1.0 } else if sh.mix != [0; crate::projectile::SYNERGIES] { crate::flight::shares(&sh.mix).vortex } else { 0.0 };
             if vshare >= tune().vortex_flight_min {
-                let energy_scale = if sh.dmg > 200.0 { (sh.dmg / 200.0).powf(0.25).clamp(1.0, 6.0) } else { 1.0 };
+                let energy_scale = if sh.dmg > 200.0 { (sh.dmg / 200.0).dpowf(0.25).clamp(1.0, 6.0) } else { 1.0 };
                 let radius = (WeaponKind::Vortex.stats().radius * (0.5 + 0.5 * vshare) * energy_scale).min(self.layout.half_extents()[0].max(self.layout.half_extents()[1]));
                 self.vortex_pull(sh.owner as usize, p1, radius, tune().vortex_flight_pull * vshare * energy_scale);
             }
@@ -4747,7 +4767,7 @@ impl World {
             }
             let d = [m.pos[0] - pos[0], m.pos[1] + HOMING_HEIGHT * m.s() - m.drop - pos[1], m.pos[2] - pos[2]];
             let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
-            if dist > tune().lightning_range || (d[0] * aim[0] + d[1] * aim[1] + d[2] * aim[2]) / (dist * alen) < tune().lightning_cone.cos() {
+            if dist > tune().lightning_range || (d[0] * aim[0] + d[1] * aim[1] + d[2] * aim[2]) / (dist * alen) < tune().lightning_cone.dcos() {
                 continue;
             }
             if best.map_or(true, |(b, _)| dist < b) {
@@ -4758,7 +4778,7 @@ impl World {
         for v in self.vehicles.iter().filter(|v| v.active() && v.team != team) {
             let d = [v.pos[0] - pos[0], v.pos[1] - pos[1], v.pos[2] - pos[2]];
             let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
-            if dist > tune().lightning_range || (d[0] * aim[0] + d[1] * aim[1] + d[2] * aim[2]) / (dist * alen) < tune().lightning_cone.cos() {
+            if dist > tune().lightning_range || (d[0] * aim[0] + d[1] * aim[1] + d[2] * aim[2]) / (dist * alen) < tune().lightning_cone.dcos() {
                 continue;
             }
             if best.map_or(true, |(b, _)| dist < b) {
@@ -4818,7 +4838,7 @@ impl World {
                 let cos3 = (sh.vel[0] * aim[0] + sh.vel[1] * aim[1] + sh.vel[2] * aim[2]) / (vl * al);
                 let up = sh.vel[1] / vl;
                 // only near the bot that fired it: further out a missile homes as usual (above its target it would otherwise keep climbing)
-                let home = self.mechs.get(sh.owner as usize).map_or(f32::MAX, |m| (m.pos[0] - sh.pos[0]).hypot(m.pos[2] - sh.pos[2]));
+                let home = self.mechs.get(sh.owner as usize).map_or(f32::MAX, |m| (m.pos[0] - sh.pos[0]).dhypot(m.pos[2] - sh.pos[2]));
                 if home < SEEK_CLEAR && cos3 < SEEK_OVER_COS && up < SEEK_OVER_UP {
                     return Some([aim[0] * 0.6, al, aim[2] * 0.6]);
                 }
@@ -4929,12 +4949,12 @@ impl World {
             scale *= self.gadgets.capacitor.unwrap_or(1.0);
         }
         let m = self.mechs[i];
-        let (sy, cy) = m.aim_yaw.sin_cos();
-        let (sp, cp) = m.aim_pitch.sin_cos();
+        let (sy, cy) = m.aim_yaw.dsin_cos();
+        let (sp, cp) = m.aim_pitch.dsin_cos();
         let aim = [sy * cp, sp, -cy * cp];
         let r = m.aim_range;
         let target = [m.eye[0] + aim[0] * r, m.eye[1] + aim[1] * r, m.eye[2] + aim[2] * r];
-        let (st_y, ct_y) = m.torso_yaw.sin_cos();
+        let (st_y, ct_y) = m.torso_yaw.dsin_cos();
         for k in ready {
             let mount = self.mounts[i][k];
             if i == 0 && self.heat_part(k).is_some_and(|p| self.heat_vent[p] > 0) {
@@ -4955,13 +4975,13 @@ impl World {
             if mount.angle != 0.0 && mount.special != crate::weapons::SPECIAL_LANCE {
                 // turn the shot about the vertical axis: the way the packet entered the mount bends its aim (not a Lance: its beam goes
                 // exactly where you aim, the user, 2026-11-29: "lance should be hitscan")
-                let (sa, ca) = mount.angle.sin_cos();
+                let (sa, ca) = mount.angle.dsin_cos();
                 d = [d[0] * ca - d[2] * sa, d[1], d[0] * sa + d[2] * ca];
             }
             let st = mount.kind.stats();
             let dmg = mount.damage * scale;
             let rot_y = |v: [f32; 3], a: f32| {
-                let (sa, ca) = a.sin_cos();
+                let (sa, ca) = a.dsin_cos();
                 [v[0] * ca - v[2] * sa, v[1], v[0] * sa + v[2] * ca]
             };
             self.flashes.push(pos);
@@ -5150,7 +5170,7 @@ impl World {
                 if e.dead || e.team == team || self.bodies[j].is_none() {
                     continue;
                 }
-                if (e.pos[0] - o.pos[0]).hypot(e.pos[2] - o.pos[2]) <= ORB_REACH * m.s() + e.radius() && (e.pos[1] + 8.0 * e.s() - o.pos[1]).abs() < 12.0 * e.s() {
+                if (e.pos[0] - o.pos[0]).dhypot(e.pos[2] - o.pos[2]) <= ORB_REACH * m.s() + e.radius() && (e.pos[1] + 8.0 * e.s() - o.pos[1]).abs() < 12.0 * e.s() {
                     let c = [e.pos[0], e.pos[1] + 8.0 * e.s() - e.drop, e.pos[2]];
                     let at = [c[0] + (o.pos[0] - c[0]) * 0.3, c[1] + (o.pos[1] - c[1]) * 0.3, c[2] + (o.pos[2] - c[2]) * 0.3];
                     self.contact_damage(o.owner as usize, j, at, o.dmg, o.elem);
@@ -5351,14 +5371,14 @@ impl World {
             return;
         }
         let me = self.mechs[i];
-        let (s, c) = me.torso_yaw.sin_cos();
+        let (s, c) = me.torso_yaw.dsin_cos();
         let fwd = [s, -c];
         let best = (0..self.mechs.len())
             .filter(|&j| j != i && !self.mechs[j].dead && self.mechs[j].team != me.team && self.bodies[j].is_some())
             .filter_map(|j| {
                 let e = self.mechs[j];
                 let (dx, dz) = (e.pos[0] - me.pos[0], e.pos[2] - me.pos[2]);
-                let d = dx.hypot(dz);
+                let d = dx.dhypot(dz);
                 let reach = me.radius() + e.radius() + MELEE_REACH * me.s();
                 (d <= reach && (dx * fwd[0] + dz * fwd[1]) / d.max(1e-3) > 0.4).then_some((j, d))
             })
@@ -5395,7 +5415,7 @@ impl World {
             return;
         }
         let p = &self.mechs[0];
-        if p.dead || (p.pos[0] - m[0]).hypot(p.pos[2] - m[1]) > crate::extraction::MARKER_RADIUS {
+        if p.dead || (p.pos[0] - m[0]).dhypot(p.pos[2] - m[1]) > crate::extraction::MARKER_RADIUS {
             return;
         }
         self.exit_marker = None;
@@ -5481,7 +5501,7 @@ impl World {
                 self.edge_margin,
             );
             let spot = self.nav.nearest_open(raw[0], raw[1], 40).unwrap_or(raw);
-            let yaw = (player_pos[0] - spot[0]).atan2(spot[1] - player_pos[2]);
+            let yaw = (player_pos[0] - spot[0]).datan2(spot[1] - player_pos[2]);
             let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * if self.power.is_some() { hp_mult } else { hp_mult.max(1.0) };
             let mut spec = t.spec.clone();
             if (hp_mult - 1.0).abs() > 0.001 && (hp_mult > 1.001 || self.power.is_some()) {
@@ -5696,7 +5716,7 @@ impl World {
             st.damage = dmg;
         } else if dmg > 0.0 {
             // a packet shell: its energy sets the damage, and the blast grows with the cube root of it (a bigger shell, a wider burst)
-            st.radius *= (dmg / st.damage).powf(0.33).clamp(0.6, 2.5);
+            st.radius *= (dmg / st.damage).dpowf(0.33).clamp(0.6, 2.5);
             st.damage = dmg;
         }
         if kind == WeaponKind::Nuclear {
@@ -5709,7 +5729,7 @@ impl World {
         self.blasts.push(Blast { pos, radius: st.radius, kind });
         self.ground.explosion_near([pos[0], pos[2]], st.radius);
         if let Some(c) = self.cat {
-            if c.solid() && (c.pos[0] - pos[0]).hypot(c.pos[1] - pos[2]) <= st.radius + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + st.radius {
+            if c.solid() && (c.pos[0] - pos[0]).dhypot(c.pos[1] - pos[2]) <= st.radius + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + st.radius {
                 self.cat_struck(3.0, pos, owner);
             }
         }
@@ -5726,12 +5746,12 @@ impl World {
     /// terrain like any explosion; the long shell does not touch terrain on its way. A bot at the centre takes it all; one at the edge of the long shell takes half.
     fn explode_nuclear(&mut self, owner: usize, pos: [f32; 3], damage: f32, style: u8) {
         let ex = WeaponKind::Explosive.stats();
-        let r = ex.radius * (damage / ex.damage).powf(0.33).clamp(0.6, 2.5);
+        let r = ex.radius * (damage / ex.damage).dpowf(0.33).clamp(0.6, 2.5);
         self.blasts.push(Blast { pos, radius: r * NUKE_OUTER, kind: WeaponKind::Nuclear });
 
         self.ground.explosion_near([pos[0], pos[2]], r * NUKE_OUTER);
         if let Some(c) = self.cat {
-            if c.solid() && (c.pos[0] - pos[0]).hypot(c.pos[1] - pos[2]) <= r * NUKE_OUTER + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + r * NUKE_OUTER {
+            if c.solid() && (c.pos[0] - pos[0]).dhypot(c.pos[1] - pos[2]) <= r * NUKE_OUTER + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + r * NUKE_OUTER {
                 self.cat_struck(3.0, pos, owner);
             }
         }
@@ -5770,7 +5790,7 @@ impl World {
                 return;
             }
             let (group, cell) = body.cube_cell(next);
-            let (s, cs) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
+            let (s, cs) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).dsin_cos();
             let l = cell_centre(cell).map(|v| v * m.s());
             let world = [m.pos[0] + l[0] * cs - l[2] * s, m.pos[1] + l[1] - m.drop, m.pos[2] + l[0] * s + l[2] * cs];
             if n < ARC_DRAWN {
@@ -5788,7 +5808,7 @@ impl World {
     /// unbounded hops across the map while unvisited enemies remain within range and `dmg >= CHAIN_MIN_DAMAGE`).
     fn lightning_chain(&mut self, owner: usize, first_bot: usize, damage: f32, style: u8, from_pos: [f32; 3]) {
         let owner_team = self.team_of(owner);
-        let reach = CHAIN_BASE_RANGE * (damage / 20.0).max(0.1).powf(0.25).clamp(0.85, 2.0);
+        let reach = CHAIN_BASE_RANGE * (damage / 20.0).max(0.1).dpowf(0.25).clamp(0.85, 2.0);
         let reach2 = reach * reach;
         let mut visited = vec![false; self.mechs.len()];
         if first_bot < visited.len() {
@@ -5826,7 +5846,7 @@ impl World {
                     continue;
                 };
                 let (group, cell) = self.bodies[k].as_ref().unwrap().cube_cell(ci);
-                let (s, cs) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
+                let (s, cs) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).dsin_cos();
                 let l = cell_centre(cell).map(|v| v * m.s());
                 let hit_pos = [m.pos[0] + l[0] * cs - l[2] * s, m.pos[1] + l[1] - m.drop, m.pos[2] + l[0] * s + l[2] * cs];
                 if self.arcs.len() < CHAIN_MAX_ARCS_DRAWN {
@@ -5897,7 +5917,7 @@ impl World {
             let dmg = damage * weight(d) * share * self.rule_mult(owner);
             let cell = self.bodies[j].as_ref().map(|b| b.cube_cell(idx).1).unwrap_or([0, 0, 0]);
             let m = self.mechs[j];
-            let (s, c) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).sin_cos();
+            let (s, c) = (if group == GROUP_LEGS { m.leg_yaw } else { m.torso_yaw }).dsin_cos();
             let l = cell_centre(cell).map(|v| v * m.s());
             let at = [m.pos[0] + l[0] * c - l[2] * s, m.pos[1] + l[1] - m.drop, m.pos[2] + l[0] * s + l[2] * c];
             if blocked_by_structures && pos[1] > 0.0 && env_hit(pos, at, &self.pillars).is_some() {
@@ -5926,7 +5946,7 @@ impl World {
                 continue;
             }
             let (dx, dz) = (centre[0] - m.pos[0], centre[2] - m.pos[2]);
-            let len = dx.hypot(dz).max(1e-3);
+            let len = dx.dhypot(dz).max(1e-3);
             let step = (pull * (1.0 - d / radius) * DT).min(len);
             let on_map = self.layout.clamp_inset(m.pos[0] + dx / len * step, m.pos[2] + dz / len * step, self.edge_margin * m.s());
             self.mechs[j].pos[0] = on_map[0];
@@ -6078,7 +6098,7 @@ impl World {
                 }
                 let fall = 1.0 - d / f.radius;
                 let (dx, dz) = (f.pos[0] - m.pos[0], f.pos[2] - m.pos[2]);
-                let len = dx.hypot(dz).max(1e-3);
+                let len = dx.dhypot(dz).max(1e-3);
                 // an Anchor holds the player against an enemy vortex
                 let hold = if j == 0 { 1.0 - self.anchor } else { 1.0 };
                 let step = (tune().vortex_pull * fall * hold * DT).min(len); // never past the centre
@@ -6097,7 +6117,7 @@ impl World {
                 let d = ((v.pos[0] - f.pos[0]).powi(2) + (v.pos[1] - f.pos[1]).powi(2) + (v.pos[2] - f.pos[2]).powi(2)).sqrt();
                 if d < f.radius {
                     let (dx, dz) = (f.pos[0] - v.pos[0], f.pos[2] - v.pos[2]);
-                    let len = dx.hypot(dz).max(1e-3);
+                    let len = dx.dhypot(dz).max(1e-3);
                     let step = (tune().vortex_pull * VORTEX_VEHICLE_PULL * (1.0 - d / f.radius) * DT).min(len);
                     v.pos[0] += dx / len * step;
                     v.pos[2] += dz / len * step;
@@ -6211,7 +6231,7 @@ impl World {
             (m.aim_pitch + c.torso_pitch as f32 * 0.001).clamp(PITCH_MIN, PITCH_MAX)
         };
         chase(&mut m.torso_pitch, &mut m.pitch_vel, m.aim_pitch, TORSO_MAX_RATE * PITCH_RATE_SCALE * mob.turn, TORSO_ACCEL * mob.turn);
-        let (s, co) = m.leg_yaw.sin_cos();
+        let (s, co) = m.leg_yaw.dsin_cos();
         // OpenGL convention: +X right, +Y up, -Z forward. Positive yaw turns clockwise seen from above.
         let fwd = [s, -co];
         let right = [co, s];
@@ -6230,7 +6250,7 @@ impl World {
         let st = c.strafe as f32 / 127.0 * STRAFE_MAX;
         let top = MAX_SPEED * mob.speed * self.director.rule.speed_mult() * if self.terrain_active { self.terrain.speed_mult_at(m.pos[0], m.pos[2]) } else { 1.0 };
         let mut want = [(fwd[0] * t + right[0] * st) * top, (fwd[1] * t + right[1] * st) * top];
-        let mag = want[0].hypot(want[1]);
+        let mag = want[0].dhypot(want[1]);
         if mag > top {
             want = [want[0] / mag * top, want[1] / mag * top]; // diagonals never beat straight ahead
         }
@@ -6692,7 +6712,7 @@ mod tests {
             for s in 1..=120 {
                 w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, leg_turn: 127, torso_turn: 20, ..Default::default() }]);
             }
-            (w.mechs()[0].leg_yaw, w.mechs()[0].torso_yaw, w.mechs()[0].vel[0].hypot(w.mechs()[0].vel[1]))
+            (w.mechs()[0].leg_yaw, w.mechs()[0].torso_yaw, w.mechs()[0].vel[0].dhypot(w.mechs()[0].vel[1]))
         };
         let full = run(Mobility::default());
         let heavy = run(Mobility { speed: 0.6, accel: 0.5, turn: 0.4 });
@@ -6776,7 +6796,7 @@ mod tests {
         }
         let m = w.mechs()[0];
         assert!((m.lever - lever).abs() < 1e-5, "lever holds with no input");
-        let speed = m.vel[0].hypot(m.vel[1]);
+        let speed = m.vel[0].dhypot(m.vel[1]);
         assert!((speed - MAX_SPEED * lever).abs() < 0.5, "cruising at the set speed: {speed}");
         for _ in 0..10 {
             seq += 1;
@@ -7016,7 +7036,7 @@ mod tests {
     #[test]
     fn an_enemy_closes_to_its_range_and_damages_a_standing_player_deterministically() {
         let (w, e) = duel(25);
-        let dist = (w.mechs()[e].pos[0] - w.mechs()[0].pos[0]).hypot(w.mechs()[e].pos[2] - w.mechs()[0].pos[2]);
+        let dist = (w.mechs()[e].pos[0] - w.mechs()[0].pos[0]).dhypot(w.mechs()[e].pos[2] - w.mechs()[0].pos[2]);
         assert!(dist > 90.0 && dist < 160.0, "enemy holds around its 120 m range, got {dist}");
         assert!(w.mechs()[0].integrity < 1.0, "the enemy shot the player: integrity {}", w.mechs()[0].integrity);
         let (w2, _) = duel(25);
@@ -7096,7 +7116,7 @@ mod tests {
         let g = w.snapshot().game;
         assert!(g.exit_open && w.snapshot().extraction.and_then(|e| e.marker).is_some(), "wave 5 cleared: the exit is on the table");
         let marker = w.snapshot().extraction.and_then(|e| e.marker).unwrap();
-        assert!(marker[0].hypot(marker[1]) > 0.0);
+        assert!(marker[0].dhypot(marker[1]) > 0.0);
         // ignoring it: wave 6 starts by itself and the exit is still there
         pass(&mut w, &mut seq, 330);
         assert_eq!(w.snapshot().game.wave, 6);
@@ -7283,6 +7303,35 @@ mod tests {
         assert!(w.mind_of(1).last_seen.is_some());
     }
 
+    /// The KPI bench found the autopilot searching in circles 12 m from a hidden enemy that was shooting it, and firing into one cover piece for
+    /// a minute (2026-12-15). It stands in for a player, who sees the table on screen: it fights a foe behind a wall, and walks round to it.
+    #[test]
+    fn the_autopilot_fights_a_foe_it_cannot_see_and_walks_round_cover_to_it() {
+        use crate::brain::Mode;
+        let (mut w, mut seq) = fresh_fight();
+        w.set_ai_smart(true);
+        w.set_autopilot(Some(AiParams::default()));
+        w.set_terrain(vec![crate::terrain::Piece::blocker(0, [0.0, 0.0], [90.0, 40.0, 6.0])]);
+        w.mechs[0].pos = [0.0, 0.0, 60.0];
+        w.mechs[1].pos = [0.0, 0.0, -60.0];
+        assert!(w.sight_blocked(0, 1), "the wall is between them");
+        let start = (w.mechs[0].pos[0] - w.mechs[1].pos[0]).hypot(w.mechs[0].pos[2] - w.mechs[1].pos[2]);
+        let _ = &mut seq;
+        let mut fight = 0;
+        for _ in 0..30 {
+            // no commands from outside: the autopilot's own must not be dropped as stale behind the fixture's
+            for _ in 0..10 {
+                w.tick(&[]);
+            }
+            fight += (w.mind_of(0).mode == Mode::Fight) as u32;
+        }
+        assert_eq!(fight, 30, "the autopilot keeps fighting the foe behind the wall");
+        let (a, b) = (w.mechs[0].pos, w.mechs[1].pos);
+        let moved = (a[0] - 0.0).hypot(a[2] - 60.0);
+        let end = (a[0] - b[0]).hypot(a[2] - b[2]);
+        assert!(moved > 20.0 && (end < start || !w.sight_blocked(0, 1)), "it walked round toward a clear shot: moved {moved:.0} m, distance {start:.0} -> {end:.0} m");
+    }
+
     #[test]
     fn a_smart_enemy_on_an_ordinary_table_still_finds_and_fights_the_player() {
         use crate::brain::Mode;
@@ -7359,10 +7408,10 @@ mod tests {
         w.set_terrain(pieces);
         w.mechs[0].pos = [-250.0, 0.0, 0.0];
         w.mechs[1].pos = [250.0, 0.0, 0.0];
-        let start = (w.mechs[1].pos[0] - w.mechs[0].pos[0]).hypot(w.mechs[1].pos[2] - w.mechs[0].pos[2]);
+        let start = (w.mechs[1].pos[0] - w.mechs[0].pos[0]).dhypot(w.mechs[1].pos[2] - w.mechs[0].pos[2]);
         idle(&mut w, &mut seq, 60 * 40);
         let (a, b) = (w.mechs[0].pos, w.mechs[1].pos);
-        let d = (a[0] - b[0]).hypot(a[2] - b[2]);
+        let d = (a[0] - b[0]).dhypot(a[2] - b[2]);
         assert!(b[0] < 0.0 || d < 220.0, "it got round the wall (enemy at x={:.0}, {:.0} m from you, started {:.0})", b[0], d, start);
     }
 
@@ -7405,9 +7454,9 @@ mod tests {
                         if m.dead || m.kind == SWARM_KIND {
                             continue;
                         }
-                        let near = (m.pos[0] - p[0]).hypot(m.pos[2] - p[2]) < 200.0;
-                        let moved = (m.pos[0] - at_1200[j][0]).hypot(m.pos[2] - at_1200[j][2]);
-                        assert!(near || moved > 25.0, "{family:?} seed {seed}: enemy {j} is stuck at ({:.0}, {:.0}), {:.0} m from you, moved {moved:.1} m in the last 10 s", m.pos[0], m.pos[2], (m.pos[0] - p[0]).hypot(m.pos[2] - p[2]));
+                        let near = (m.pos[0] - p[0]).dhypot(m.pos[2] - p[2]) < 200.0;
+                        let moved = (m.pos[0] - at_1200[j][0]).dhypot(m.pos[2] - at_1200[j][2]);
+                        assert!(near || moved > 25.0, "{family:?} seed {seed}: enemy {j} is stuck at ({:.0}, {:.0}), {:.0} m from you, moved {moved:.1} m in the last 10 s", m.pos[0], m.pos[2], (m.pos[0] - p[0]).dhypot(m.pos[2] - p[2]));
                     }
                 }
             }
@@ -7654,7 +7703,7 @@ mod tests {
         let wet = water[water.len() / 2].center;
         let m = w.marker_on_ground([wet[0], wet[2]]);
         assert!(!w.terrain.water_at(m[0], m[1]), "moved ashore: {m:?}");
-        assert!((m[0] - wet[0]).hypot(m[1] - wet[2]) < 200.0, "to the nearest shore, not anywhere: {m:?}");
+        assert!((m[0] - wet[0]).dhypot(m[1] - wet[2]) < 200.0, "to the nearest shore, not anywhere: {m:?}");
         let dry = [0.0, -60.0];
         assert_eq!(w.marker_on_ground(dry), dry, "a dry spot stays where it is");
     }
@@ -7937,7 +7986,7 @@ mod tests {
         let mut ring = false;
         let mut closest = f32::MAX;
         let boss = w.bosses[0].0;
-        let start = (w.mechs()[boss].pos[0] - w.mechs()[0].pos[0]).hypot(w.mechs()[boss].pos[2] - w.mechs()[0].pos[2]);
+        let start = (w.mechs()[boss].pos[0] - w.mechs()[0].pos[0]).dhypot(w.mechs()[boss].pos[2] - w.mechs()[0].pos[2]);
         for _ in 0..900 {
             w.tick(&[]);
             let snap = w.snapshot();
@@ -7946,7 +7995,7 @@ mod tests {
             }
             ring |= snap.shots.iter().filter(|s| s.owner as usize == boss && s.straight).count() >= 16;
             let b = &snap.mechs[boss];
-            closest = closest.min((b.pos[0] - snap.mechs[0].pos[0]).hypot(b.pos[2] - snap.mechs[0].pos[2]));
+            closest = closest.min((b.pos[0] - snap.mechs[0].pos[0]).dhypot(b.pos[2] - snap.mechs[0].pos[2]));
         }
         assert_eq!(told.map(|t| t.0), Some(0), "the first tell names the ring: {told:?}");
         assert!(ring, "sixteen shots all the way round");
@@ -8260,11 +8309,11 @@ mod tests {
             w.tick(&[]);
         }
         assert!(w.mechs[j].stealth == 1.0, "quiet and far from its foe: cloaked");
-        let d0 = (w.mechs[j].pos[0] - w.mechs[0].pos[0]).hypot(w.mechs[j].pos[2] - w.mechs[0].pos[2]);
+        let d0 = (w.mechs[j].pos[0] - w.mechs[0].pos[0]).dhypot(w.mechs[j].pos[2] - w.mechs[0].pos[2]);
         for _ in 0..180 {
             w.tick(&[]);
         }
-        let d1 = (w.mechs[j].pos[0] - w.mechs[0].pos[0]).hypot(w.mechs[j].pos[2] - w.mechs[0].pos[2]);
+        let d1 = (w.mechs[j].pos[0] - w.mechs[0].pos[0]).dhypot(w.mechs[j].pos[2] - w.mechs[0].pos[2]);
         assert!(d1 < d0 - 1.0 || w.mechs[j].stealth == 0.0, "a cloaked bot closes in ({d0} to {d1})");
         let h = w.state_hash();
         w.shot_lands(0, WeaponKind::Kinetic, [0.0, 8.0, -120.0], Some((j, 0)), 1.0, 1);
@@ -8454,7 +8503,7 @@ mod tests {
         press_confirm(&mut w, &mut seq);
         let g = w.snapshot().game;
         assert_eq!((g.wave, g.phase, g.enemies_left), (1, Phase::Fighting, 3), "wave 1 has three enemies");
-        assert!(w.mechs()[1..].iter().all(|m| m.team == 1 && (m.pos[0].hypot(m.pos[2]) > 100.0)), "enemies spawn out toward the map edge");
+        assert!(w.mechs()[1..].iter().all(|m| m.team == 1 && (m.pos[0].dhypot(m.pos[2]) > 100.0)), "enemies spawn out toward the map edge");
         // holding confirm through the fight does nothing (acts on the press)
         // kill the enemies: wave cleared, score awarded
         for m in w.mechs.iter_mut().skip(1) {
@@ -8536,7 +8585,7 @@ mod tests {
             for s in 1..=120u32 {
                 w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }]);
             }
-            w.mechs()[0].vel[0].hypot(w.mechs()[0].vel[1])
+            w.mechs()[0].vel[0].dhypot(w.mechs()[0].vel[1])
         };
         let (walking, crawling) = (speed_after(false), speed_after(true));
         assert!(crawling < walking * 0.2, "toppled: {crawling} vs walking {walking}");
@@ -8547,7 +8596,7 @@ mod tests {
         let mut w = World::new(1, 1);
         assert!(w.mechs()[0].jump_capable, "jumpjets are part of the base configuration");
         let (mut peak, mut seq) = (0.0f32, 0u32);
-        let mut hold = |w: &mut World, jet: bool, ticks: u32, seq: &mut u32, peak: &mut f32| {
+        let hold = |w: &mut World, jet: bool, ticks: u32, seq: &mut u32, peak: &mut f32| {
             for _ in 0..ticks {
                 *seq += 1;
                 w.tick(&[PlayerCommand { player: 0, seq: *seq, buttons: if jet { BTN_JUMPJET } else { 0 }, ..Default::default() }]);
@@ -8696,7 +8745,7 @@ mod tests {
             let mut w = World::new(1, 1);
             let mut seq = 0;
             run_ticks(&mut w, 120, &mut seq, || c);
-            w.mechs()[0].vel[0].hypot(w.mechs()[0].vel[1])
+            w.mechs()[0].vel[0].dhypot(w.mechs()[0].vel[1])
         };
         let fwd = top(PlayerCommand { throttle: 127, ..Default::default() });
         let side = top(PlayerCommand { strafe: 127, ..Default::default() });
@@ -8812,10 +8861,10 @@ mod tests {
         let (mut w, e) = duel_world();
         let spot = [50.0, 6.0, -180.0];
         w.fields.push(Field { pos: spot, radius: 48.0, ttl: tune().vortex_life, life: tune().vortex_life, owner: 0, dmg: 0.0 });
-        let before = (w.mechs()[e].pos[0] - spot[0]).hypot(w.mechs()[e].pos[2] - spot[2]);
+        let before = (w.mechs()[e].pos[0] - spot[0]).dhypot(w.mechs()[e].pos[2] - spot[2]);
         let mut seq = 0;
         run_ticks(&mut w, 90, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
-        let after = (w.mechs()[e].pos[0] - spot[0]).hypot(w.mechs()[e].pos[2] - spot[2]);
+        let after = (w.mechs()[e].pos[0] - spot[0]).dhypot(w.mechs()[e].pos[2] - spot[2]);
         assert!(after < before - 5.0, "pulled toward the centre: {before} -> {after}");
         assert!(w.mechs()[e].integrity < 1.0, "and damaged");
         run_ticks(&mut w, 60 * 5, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
@@ -8933,13 +8982,13 @@ mod tests {
         let (mut w, e) = duel_world();
         w.set_gadgets(Gadgets { tractor: Some((400.0, 30.0)), ..Default::default() });
         let me = w.mechs()[0];
-        let (sy, cy) = me.aim_yaw.sin_cos();
+        let (sy, cy) = me.aim_yaw.dsin_cos();
         w.mechs[e].pos = [me.pos[0] + sy * 120.0, 0.0, me.pos[2] - cy * 120.0];
-        let before = (w.mechs[e].pos[0] - me.pos[0]).hypot(w.mechs[e].pos[2] - me.pos[2]);
+        let before = (w.mechs[e].pos[0] - me.pos[0]).dhypot(w.mechs[e].pos[2] - me.pos[2]);
         for s in 1..30 {
             tick(&mut w, s);
         }
-        let after = (w.mechs[e].pos[0] - w.mechs[0].pos[0]).hypot(w.mechs[e].pos[2] - w.mechs[0].pos[2]);
+        let after = (w.mechs[e].pos[0] - w.mechs[0].pos[0]).dhypot(w.mechs[e].pos[2] - w.mechs[0].pos[2]);
         assert!(after < before - 5.0, "pulled in: {before} -> {after}");
         // the capacitor: primed between waves, spent on the first volley
         let (mut w, _) = duel_world();
@@ -8977,14 +9026,14 @@ mod tests {
         m.groups = 1;
         w.set_mounts(0, vec![m]);
         let me = w.mechs()[0];
-        let (s, c) = me.torso_yaw.sin_cos();
+        let (s, c) = me.torso_yaw.dsin_cos();
         w.mechs[e].pos = [me.pos[0] + s * (me.radius() * 2.0 + 2.0), 0.0, me.pos[2] - c * (me.radius() * 2.0 + 2.0)];
         let (hp, at) = (w.body(e).unwrap().integrity(), w.mechs[e].pos);
         for seq in 1..4 {
             w.tick(&[fire_cmd(seq, true)]);
         }
         assert!(w.body(e).unwrap().integrity() < hp, "the shove hurt it");
-        assert!((w.mechs[e].pos[0] - at[0]).hypot(w.mechs[e].pos[2] - at[2]) > 1.0, "and knocked it back");
+        assert!((w.mechs[e].pos[0] - at[0]).dhypot(w.mechs[e].pos[2] - at[2]) > 1.0, "and knocked it back");
         // a broken limb stays broken through the wave
         let mut w = game_world();
         w.debug_break_region(0, 2);
@@ -9024,7 +9073,7 @@ mod tests {
         let from = [spot[0], 10.0, spot[1]];
         let to = [me[0], 8.0, me[2]];
         assert!(env_hit(from, to, &w.solid).is_some(), "the player cannot see the spot");
-        let (ds, dp) = ((spot[0] - me[0]).hypot(spot[1] - me[2]), (mid[0] - me[0]).hypot(mid[2] - me[2]));
+        let (ds, dp) = ((spot[0] - me[0]).dhypot(spot[1] - me[2]), (mid[0] - me[0]).dhypot(mid[2] - me[2]));
         assert!(ds > dp, "it is on the far side of the pillar from the player");
     }
 
@@ -9040,16 +9089,16 @@ mod tests {
         // a destructible a little nearer and a cover wall a little farther: the wall wins
         // the same distance from the enemy, a wall on the line and a destructible off to the side: the wall; swap the wall for a spawner and
         // the destructible is all there is
-        let gap = (en[0] - me[0]).hypot(en[2] - me[2]);
+        let gap = (en[0] - me[0]).dhypot(en[2] - me[2]);
         let k = 0.5 - 20.0 / gap;
         let side = [-(en[2] - me[2]) / gap * 15.0, (en[0] - me[0]) / gap * 15.0];
         let (wall, wreck) = (at(k), [at(k)[0] + side[0], at(k)[1] + side[1]]);
         w.set_terrain(vec![Piece::destructible(0, wreck, [6.0, 15.0, 6.0], 100.0), Piece::cover(0, wall, [6.0, 15.0, 6.0])]);
         let spot = w.find_cover(e, 0).expect("cover");
-        assert!((spot[0] - wall[0]).hypot(spot[1] - wall[1]) < (spot[0] - wreck[0]).hypot(spot[1] - wreck[1]), "behind the wall");
+        assert!((spot[0] - wall[0]).dhypot(spot[1] - wall[1]) < (spot[0] - wreck[0]).dhypot(spot[1] - wreck[1]), "behind the wall");
         w.set_terrain(vec![Piece::destructible(0, wreck, [6.0, 15.0, 6.0], 100.0), Piece::spawner(0, wall, [6.0, 15.0, 6.0], 100.0)]);
         let spot = w.find_cover(e, 0).expect("cover");
-        assert!((spot[0] - wreck[0]).hypot(spot[1] - wreck[1]) < (spot[0] - wall[0]).hypot(spot[1] - wall[1]), "behind the destructible");
+        assert!((spot[0] - wreck[0]).dhypot(spot[1] - wreck[1]) < (spot[0] - wall[0]).dhypot(spot[1] - wall[1]), "behind the destructible");
     }
 
     #[test]
@@ -9246,7 +9295,7 @@ mod tests {
             w.director.rule = rule;
             let mut seq = 0;
             run_ticks(&mut w, 120, &mut seq, || PlayerCommand { throttle: 127, ..Default::default() });
-            w.mechs()[0].vel[0].hypot(w.mechs()[0].vel[1])
+            w.mechs()[0].vel[0].dhypot(w.mechs()[0].vel[1])
         };
         assert!(top(TableRule::Sprint) > top(TableRule::Plain) * 1.2);
         // wave 1 is plain; later waves draw from the rules, deterministically
@@ -9326,7 +9375,7 @@ mod tests {
             assert_eq!(w.mechs().len(), 6, "the player and exactly the five planned bots");
             assert!(w.pending_plan().is_none(), "a plan is used once");
             for m in w.mechs().iter().skip(1) {
-                assert!((m.pos[0] - w.mechs()[0].pos[0]).hypot(m.pos[2] - w.mechs()[0].pos[2]) > 200.0, "spawned too close: {:?}", m.pos);
+                assert!((m.pos[0] - w.mechs()[0].pos[0]).dhypot(m.pos[2] - w.mechs()[0].pos[2]) > 200.0, "spawned too close: {:?}", m.pos);
                 let (gx, gz) = w.nav.cell_of(m.pos[0], m.pos[2]);
                 assert!(!w.nav.is_solid(gx, gz));
             }
@@ -9769,7 +9818,7 @@ mod tests {
                 w.tick(&[fire_cmd(s, s < 4)]);
             }
             for sh in w.snapshot().shots.iter().filter(|sh| sh.owner == 0) {
-                let a = sh.vel[0].atan2(sh.vel[2]).to_degrees().rem_euclid(360.0);
+                let a = sh.vel[0].datan2(sh.vel[2]).to_degrees().rem_euclid(360.0);
                 if !dirs.iter().any(|d| (d - a).abs() < 8.0 || (d - a).abs() > 352.0) {
                     dirs.push(a);
                 }
@@ -9814,7 +9863,7 @@ mod tests {
                 w.tick(&[]);
                 for sh in w.shots.iter().filter(|sh| sh.owner == 0) {
                     // the lowest it gets anywhere near the bot that fired it
-                    if sh.pos[0].hypot(sh.pos[2]) < 30.0 {
+                    if sh.pos[0].dhypot(sh.pos[2]) < 30.0 {
                         low = low.min(sh.pos[1]);
                     }
                 }
@@ -10346,7 +10395,7 @@ mod tests {
     fn the_nuclear_blast_is_three_shells_with_the_long_one_through_cover_and_an_explosion_is_stopped_by_cover() {
         let dmg = 100.0;
         // the explosion's own range for this damage, from the classic stats
-        let r = WeaponKind::Explosive.stats().radius * (dmg / WeaponKind::Explosive.stats().damage).powf(0.33).clamp(0.6, 2.5);
+        let r = WeaponKind::Explosive.stats().radius * (dmg / WeaponKind::Explosive.stats().damage).dpowf(0.33).clamp(0.6, 2.5);
         let at = |d: f32, cover: bool| blast_damage_at(WeaponKind::Nuclear, dmg, d, cover);
         let near = |a: f32, b: f32| (a - b).abs() < 1.0;
         assert!(near(at(r * 0.1, false), 100.0), "inside a quarter of the range: everything: {}", at(r * 0.1, false));
@@ -10493,7 +10542,7 @@ mod tests {
                 peak_y = peak_y.max(w.mechs[j].pos[1]);
                 assert!(w.layout.contains(w.mechs[j].pos[0], w.mechs[j].pos[2]), "thrown onto the table, never off it: {:?}", w.mechs[j].pos);
             }
-            let moved = (w.mechs[j].pos[0] - start[0]).hypot(w.mechs[j].pos[2] - start[2]);
+            let moved = (w.mechs[j].pos[0] - start[0]).dhypot(w.mechs[j].pos[2] - start[2]);
             assert!(saw_swat, "target_is_player {target_is_player}");
             assert!(peak_y > 60.0, "it flew high: peak {peak_y}");
             assert!(moved > 250.0, "thrown most of the way across the table: {moved} m");
@@ -10525,7 +10574,7 @@ mod tests {
         assert!(!hits.is_empty(), "the tail swept the bot behind him");
         assert!(hits.windows(2).all(|p| (p[1] - p[0]) as f32 * DT >= crate::cat::TAIL_COOLDOWN - 0.02), "no second hit inside the cooldown: {hits:?}");
         assert!(w.body(behind).unwrap().integrity() < 0.97, "hurt: {}", w.body(behind).unwrap().integrity());
-        let moved = (w.mechs[behind].pos[0] - start[0]).hypot(w.mechs[behind].pos[2] - start[2]);
+        let moved = (w.mechs[behind].pos[0] - start[0]).dhypot(w.mechs[behind].pos[2] - start[2]);
         assert!(moved > 60.0 || w.mechs[behind].dead, "knocked well away: {moved} m");
         // a sitting (unprovoked) cat has no tail whip at all
         let mut calm = World::new(9, 1);
@@ -10550,9 +10599,9 @@ mod tests {
         cat.facing = 0.7;
         for k in 0..200 {
             let (pts, v) = cat.tail_points(k as f32 * 0.05);
-            assert!((v[0].hypot(v[1]) - 1.0).abs() < 1e-3, "a unit sweep direction");
+            assert!((v[0].dhypot(v[1]) - 1.0).abs() < 1e-3, "a unit sweep direction");
             for p in pts {
-                let d = (p[0] - cat.pos[0]).hypot(p[1] - cat.pos[1]);
+                let d = (p[0] - cat.pos[0]).dhypot(p[1] - cat.pos[1]);
                 assert!(d >= crate::cat::TAIL_BASE * 0.6 && d <= crate::cat::TAIL_BASE + crate::cat::TAIL_LEN + 0.01, "{d}");
             }
         }
@@ -10652,7 +10701,7 @@ mod tests {
             }
             if slam_tick.is_some() {
                 let toy = w.mechs[a].pos;
-                travelled += (toy[0] - last[0]).hypot(toy[2] - last[2]);
+                travelled += (toy[0] - last[0]).dhypot(toy[2] - last[2]);
                 last = toy;
                 assert!(w.layout.contains(toy[0], toy[2]) && toy[1] >= 0.0, "the wreck stays on the table: {toy:?}");
             }
@@ -10794,7 +10843,7 @@ mod collision_tests {
             w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, strafe: 127, ..Default::default() }]);
         }
         let m = w.mechs()[0];
-        assert!((m.pos[0] - at[0]).hypot(m.pos[2] - at[2]) > 20.0, "free to go: {:?} -> {:?}", at, m.pos);
+        assert!((m.pos[0] - at[0]).dhypot(m.pos[2] - at[2]) > 20.0, "free to go: {:?} -> {:?}", at, m.pos);
     }
 
     #[test]
@@ -10814,7 +10863,7 @@ mod collision_tests {
         }
         let (at, r) = rescued.expect("it was lifted out");
         assert!(at >= 60 * 3 - 2 && at <= 60 * 3 + 2, "after three seconds, not before: tick {at}");
-        assert!((r.to[0] - r.from[0]).hypot(r.to[2] - r.from[2]) >= 20.0, "to somewhere else: {:?}", r);
+        assert!((r.to[0] - r.from[0]).dhypot(r.to[2] - r.from[2]) >= 20.0, "to somewhere else: {:?}", r);
         assert!(w.layout.contains(w.mechs()[0].pos[0], w.mechs()[0].pos[2]) && !World::inside_pillar(&w.solid, &w.mechs()[0]));
     }
 
@@ -10870,7 +10919,7 @@ mod collision_tests {
             // the player drives at the enemy; the enemy drives at the player
             w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }, PlayerCommand { player: e as u8, seq: s, throttle: 127, ..Default::default() }]);
         }
-        let d = (w.mechs()[0].pos[0] - w.mechs()[e].pos[0]).hypot(w.mechs()[0].pos[2] - w.mechs()[e].pos[2]);
+        let d = (w.mechs()[0].pos[0] - w.mechs()[e].pos[0]).dhypot(w.mechs()[0].pos[2] - w.mechs()[e].pos[2]);
         assert!(d >= 2.0 * MECH_RADIUS - 0.05, "kept apart: {d}");
     }
 
@@ -10930,7 +10979,7 @@ mod collision_tests {
         for s in 1..=60 * 40 {
             w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
         }
-        let d = (w.mechs()[0].pos[0] - w.mechs()[e].pos[0]).hypot(w.mechs()[0].pos[2] - w.mechs()[e].pos[2]);
+        let d = (w.mechs()[0].pos[0] - w.mechs()[e].pos[0]).dhypot(w.mechs()[0].pos[2] - w.mechs()[e].pos[2]);
         assert!(d < 170.0, "the enemy got round the pillar and closed to its range: {d}");
     }
 

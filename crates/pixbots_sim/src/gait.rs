@@ -3,6 +3,7 @@
 //! instead of skating) and an amplitude that follows its speed. A bot whose legs are gone crawls: a slow, heavy cycle in which the arms
 //! reach and pull (the renderer animates them from the same phase).
 
+use pixbots_dmath::Det as _;
 use crate::body::{LegRig, SEG_FOOT, SEG_SHIN, SEG_THIGH};
 use crate::world::MechState;
 
@@ -23,8 +24,8 @@ pub fn step(m: &mut MechState, dt: f32) {
         m.gait_amp = 0.0;
         return;
     }
-    let speed = m.vel[0].hypot(m.vel[1]);
-    let fwd = [m.leg_yaw.sin(), -m.leg_yaw.cos()];
+    let speed = m.vel[0].dhypot(m.vel[1]);
+    let fwd = [m.leg_yaw.dsin(), -m.leg_yaw.dcos()];
     let dir = if m.vel[0] * fwd[0] + m.vel[1] * fwd[1] >= 0.0 { 1.0 } else { -1.0 }; // backing up runs the cycle backwards
     let (cycle, full) = if m.toppled { (CRAWL_CYCLE_M, CRAWL_FULL_AMP_SPEED) } else { (CYCLE_M, FULL_AMP_SPEED) };
     m.gait_phase = (m.gait_phase + dir * speed * dt * TAU / cycle).rem_euclid(TAU);
@@ -34,9 +35,9 @@ pub fn step(m: &mut MechState, dt: f32) {
 /// (hip, knee, ankle) angles in radians for one leg; the other leg is half a cycle behind.
 pub fn leg_angles(phase: f32, amp: f32, right: bool) -> (f32, f32, f32) {
     let p = if right { phase + std::f32::consts::PI } else { phase };
-    let hip = HIP_SWING * amp * p.sin();
+    let hip = HIP_SWING * amp * p.dsin();
     // the knee bends while the leg swings forward (lifting the foot clear), straight when planted
-    let knee = -KNEE_FLEX * amp * p.cos().max(0.0);
+    let knee = -KNEE_FLEX * amp * p.dcos().max(0.0);
     // the ankle keeps the foot roughly level
     let ankle = -(hip + knee) * 0.7;
     (hip, knee, ankle)
@@ -45,12 +46,12 @@ pub fn leg_angles(phase: f32, amp: f32, right: bool) -> (f32, f32, f32) {
 /// Crawl: the angle (radians, forward positive) of an arm hanging from the shoulder. The arms alternate, reaching ahead and pulling back.
 pub fn crawl_arm_angle(phase: f32, amp: f32, right: bool) -> f32 {
     let p = if right { phase + std::f32::consts::PI } else { phase };
-    amp * (0.75 + 0.5 * p.sin())
+    amp * (0.75 + 0.5 * p.dsin())
 }
 
 /// Rotate a leg-local point about the hinge through height `y0` (at the leg's z pivot) by `a` radians.
 fn hinge(p: [f32; 3], y0: f32, z0: f32, a: f32) -> [f32; 3] {
-    let (s, c) = a.sin_cos();
+    let (s, c) = a.dsin_cos();
     let (dy, dz) = (p[1] - y0, p[2] - z0);
     [p[0], y0 + dy * c - dz * s, z0 + dy * s + dz * c]
 }

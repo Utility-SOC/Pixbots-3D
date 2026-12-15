@@ -1,5 +1,5 @@
 //! Transport seam. Single-player runs the server end and the client end in one process over in-memory channels; a
-//! network transport (renet, see docs/RESEARCH.md) later implements the same two traits with no change to the sim.
+//! network transport (renet, see docs/archive/RESEARCH.md) later implements the same two traits with no change to the sim.
 
 use crate::command::PlayerCommand;
 use crate::world::Snapshot;

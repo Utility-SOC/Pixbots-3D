@@ -3,6 +3,7 @@
 //! not reach gets a shell in the maker's style, and each cluster of them a flourish that fits the theme: Heartwood grows branches, Prime bolts on
 //! railings and a digger bucket, Shadow stacks art deco finials, and so on. Choosing these by hand is for the paint shop's sculpting tool later.
 
+use pixbots_dmath::Det as _;
 use std::collections::{BTreeSet, HashSet};
 
 use crate::kit::{cyl, ell, glow, Rb};
@@ -270,7 +271,7 @@ fn flourish(kit: &str, p: V3, d: V3, big: bool, col: [V3; 3], o: &mut Vec<Vertex
             }
             for k in -2..=2 {
                 let f = k as f32 * 0.5;
-                cyl(o, at(0.75, 0.0, 0.0), at(0.75 + 1.2 * f.cos(), 1.2 * f.sin(), 0.0), 0.07, 4, trim);
+                cyl(o, at(0.75, 0.0, 0.0), at(0.75 + 1.2 * f.dcos(), 1.2 * f.dsin(), 0.0), 0.07, 4, trim);
             }
         }
         "gridwork" => {
@@ -292,7 +293,7 @@ fn flourish(kit: &str, p: V3, d: V3, big: bool, col: [V3; 3], o: &mut Vec<Vertex
                 cyl(o, fork, tip, r, 5, dark);
                 for k in 0..3 {
                     let t = k as f32 * 2.09;
-                    ell(o, add(tip, [t.cos() * 0.45, 0.2 * k as f32, t.sin() * 0.45]), [0.55, 0.3, 0.75], [t, 0.5, 0.0], false, leaf);
+                    ell(o, add(tip, [t.dcos() * 0.45, 0.2 * k as f32, t.dsin() * 0.45]), [0.55, 0.3, 0.75], [t, 0.5, 0.0], false, leaf);
                 }
             }
             if big {

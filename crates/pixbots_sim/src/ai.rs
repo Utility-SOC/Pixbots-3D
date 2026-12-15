@@ -2,6 +2,7 @@
 //! physics, weight and weapon rules as the player. Behaviour: face the nearest enemy-team bot, close to a preferred range or back off
 //! from it, strafe, aim with a little noise, and fire in bursts when roughly aligned and in range.
 
+use pixbots_dmath::Det as _;
 use crate::command::{PlayerCommand, BTN_FIRE_1};
 use crate::projectile::MAX_WEAPON_RANGE;
 use crate::world::MechState;
@@ -130,9 +131,9 @@ pub fn command_walk(mechs: &[MechState], me: usize, goal: [f32; 2], hurry: i8, s
     let mut cmd = PlayerCommand { player: me as u8, seq, ..Default::default() };
     let m = mechs[me];
     let (dx, dz) = (goal[0] - m.pos[0], goal[1] - m.pos[2]);
-    let bearing = dx.atan2(-dz);
-    let walk = nav.map_or(bearing, |d| d[0].atan2(-d[1]));
-    cmd.leg_turn = (wrap(walk - m.leg_yaw) * 3.0).clamp(-1.0, 1.0).mul_add(127.0, 0.0) as i8;
+    let bearing = dx.datan2(-dz);
+    let walk = nav.map_or(bearing, |d| d[0].datan2(-d[1]));
+    cmd.leg_turn = ((wrap(walk - m.leg_yaw) * 3.0).clamp(-1.0, 1.0) * 127.0) as i8;
     // only press on once the legs roughly point the way
     cmd.throttle = if wrap(walk - m.leg_yaw).abs() < 0.9 { hurry } else { 0 };
     // the torso looks where it is going
@@ -153,11 +154,11 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
     let (m, t) = (mechs[me], mechs[ti]);
     let (dx, dz) = (t.pos[0] - m.pos[0], t.pos[2] - m.pos[2]);
     let dist = (dx * dx + dz * dz).sqrt().max(0.01);
-    let bearing = dx.atan2(-dz); // yaw convention: forward is (sin yaw, -cos yaw)
+    let bearing = dx.datan2(-dz); // yaw convention: forward is (sin yaw, -cos yaw)
 
     // Legs turn toward the target; throttle holds the preferred range; strafe while holding it.
-    let walk_bearing = nav.map_or(bearing, |d| d[0].atan2(-d[1]));
-    cmd.leg_turn = (wrap(walk_bearing - m.leg_yaw) * 3.0).clamp(-1.0, 1.0).mul_add(127.0, 0.0) as i8;
+    let walk_bearing = nav.map_or(bearing, |d| d[0].datan2(-d[1]));
+    cmd.leg_turn = ((wrap(walk_bearing - m.leg_yaw) * 3.0).clamp(-1.0, 1.0) * 127.0) as i8;
     let band = 15.0;
     // a learned lesson: the player backs off when hurt, so a hurt target is chased in close
     let mut range = if params.chase_below > 0.0 && t.integrity < params.chase_below { params.preferred_range * 0.5 } else { params.preferred_range };
@@ -184,7 +185,7 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
     let phase = (tick / (70 + (me as u32 * 37) % 60)) % 2;
     let side = if params.irregular { irregular_side(tick, me, 45) } else if phase == 0 { 1.0 } else { -1.0 };
     // the target's sideways speed as this bot sees it (positive: sliding to this bot's right)
-    let across = t.vel[0] * bearing.cos() + t.vel[1] * bearing.sin();
+    let across = t.vel[0] * bearing.dcos() + t.vel[1] * bearing.dsin();
     if params.mirror > 0.0 && across.abs() > 3.0 {
         // a learned lesson: slide with the target so the angle between us barely changes
         let s = across.signum() * (params.strafe.max(0.5) * params.mirror).min(1.0);
@@ -205,13 +206,13 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
     // a learned lesson: lead a strafing player (aim where it will be when the shot arrives)
     let aim_bearing = if params.lead > 0.0 {
         let tt = dist / crate::projectile::SHOT_SPEED * params.lead;
-        (t.pos[0] + t.vel[0] * tt - m.pos[0]).atan2(-(t.pos[2] + t.vel[1] * tt - m.pos[2]))
+        (t.pos[0] + t.vel[0] * tt - m.pos[0]).datan2(-(t.pos[2] + t.vel[1] * tt - m.pos[2]))
     } else {
         bearing
     };
     let want_yaw = aim_bearing + noise.0;
     let mid = if t.aim_y > 0.0 { t.aim_y } else { 10.0 };
-    let want_pitch = ((t.pos[1] + mid * t.s() - t.drop - chest_y).atan2(dist) + noise.1).clamp(-0.45, 0.70);
+    let want_pitch = ((t.pos[1] + mid * t.s() - t.drop - chest_y).datan2(dist) + noise.1).clamp(-0.45, 0.70);
     cmd.torso_turn = (wrap(want_yaw - m.aim_yaw) * 1000.0).clamp(-50.0, 50.0) as i16;
     cmd.torso_pitch = ((want_pitch - m.aim_pitch) * 1000.0).clamp(-40.0, 40.0) as i16;
 

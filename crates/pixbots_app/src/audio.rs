@@ -31,6 +31,7 @@ pub enum Sound {
 pub const ALL_SOUNDS: [Sound; 4] = [Sound::Meow, Sound::Protest, Sound::Hiss, Sound::Yowl];
 
 impl Sound {
+    #[cfg(test)]
     pub fn name(self) -> &'static str {
         match self {
             Sound::Meow => "meow",
@@ -140,6 +141,7 @@ pub fn synth(s: Sound) -> Vec<i16> {
     }
 }
 
+#[cfg(test)]
 /// A 16-bit mono PCM WAV file.
 pub fn wav_bytes(samples: &[i16]) -> Vec<u8> {
     let data = samples.len() * 2;
@@ -435,6 +437,7 @@ impl Audio {
         self.send(Cmd::Volumes { master, music, sfx });
     }
 
+    #[cfg(test)]
     pub fn set_hearing_range(&self, metres: f32) {
         self.send(Cmd::HearingRange(metres));
     }

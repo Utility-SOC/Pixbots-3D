@@ -187,9 +187,10 @@ Every packet is a mix of elements; the biggest share decides what a shot does.
 - **Money and paint.** Every cleared wave pays (more as the waves climb), and found parts sell for more by rarity. The paint shop opens
   at wave 20; the game shop sells backpacks and arm packs.
 
-Systems on by default: procedural enemies, bosses, soft damage, power scaling, vehicles, power-ups. Power scaling matches enemy hit points
+Systems on by default: procedural enemies, bosses (one every fifth wave), power scaling, vehicles, power-ups, cover, the draft and evolved
+bosses. Weapon damage is uncapped: past 50,000 a shot grows with the square root of its energy. Power scaling matches enemy hit points
 and damage to the square root of your damage output and your health against the starter's (so a build ten times stronger meets enemies about
-3.2 times tougher), and enemy health also grows with the wave number. See [docs/POWER_SCALING_ANALYSIS.md](docs/POWER_SCALING_ANALYSIS.md). Heat is experimental and off
+3.2 times tougher), and enemy health also grows with the wave number. Heat is experimental and off
 (`--heat`). `--no-NAME` turns one off; `--classic` (or `play-classic.sh` / `.bat`) turns them all off.
 
 ## Controls
@@ -303,9 +304,8 @@ Delete that file if you don't have mold. Windows: a stable Rust toolchain is eno
     target/release/pixbots --fx-demo vortex                                          # stage one effect: vortex, lightning, jammer, cloak, smoke, dome, vehicles
     target/release/pixbots --kpi-learn 64 --kpi-waves 20                           # does the AI that learns you actually bite? (paired seeds)
 
-Test switches (`--shot`, `--scenario`, the benches) always play on a throwaway save. The plan and the queue are in
-[docs/EXEC_PLAN.md](docs/EXEC_PLAN.md), the feature table toward Steam in [docs/FEATURE_TABLE.md](docs/FEATURE_TABLE.md), and the older
-roadmap in [docs/ROADMAP.md](docs/ROADMAP.md).
+Test switches (`--shot`, `--scenario`, the benches) always play on a throwaway save. What is decided, built and open is in
+[docs/STATUS.md](docs/STATUS.md); older plans and the feature table are kept as history in [docs/archive/](docs/archive/).
 
 - `crates/pixbots_sim`: the pure, deterministic simulation (waves, bots, vehicles, power-ups, the AI).
 - `crates/pixbots_director`: the War Room, which learns the player across runs.

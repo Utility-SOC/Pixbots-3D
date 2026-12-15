@@ -7,6 +7,7 @@
 //!
 //! A downed drone (its hit points gone) lies out for `RESPAWN_SECONDS`, then returns whole beside its owner; a new wave brings every drone back at once.
 
+use pixbots_dmath::Det as _;
 pub const DT: f32 = 1.0 / 60.0;
 /// Seconds a destroyed drone is gone before it respawns.
 pub const RESPAWN_SECONDS: f32 = 20.0;
@@ -178,7 +179,7 @@ impl Drone {
     pub fn new(kind: DroneKind, owner: [f32; 3], n: usize) -> Drone {
         let phase = n as f32 * 2.4;
         let st = kind.stats();
-        let (s, c) = phase.sin_cos();
+        let (s, c) = phase.dsin_cos();
         Drone { kind, pos: [owner[0] + s * 18.0, st.altitude, owner[2] + c * 18.0], yaw: 0.0, hp: st.hp, cd: 0.5 + 0.1 * n as f32, phase, down: 0.0, power: 1.0, shot: None }
     }
 
@@ -206,7 +207,7 @@ impl Drone {
     /// Back to full health beside the owner (a new wave, or the respawn timer running out).
     pub fn restore(&mut self, owner: [f32; 3]) {
         let st = self.kind.stats();
-        let (s, c) = self.phase.sin_cos();
+        let (s, c) = self.phase.dsin_cos();
         self.pos = [owner[0] + s * 18.0, st.altitude, owner[2] + c * 18.0];
         self.hp = st.hp * self.power;
         self.down = 0.0;
@@ -274,12 +275,12 @@ impl Drone {
         }
 
         // where it wants to be
-        let (s, c) = self.phase.sin_cos();
+        let (s, c) = self.phase.dsin_cos();
         let mut want = match (self.kind, target) {
             (DroneKind::Recon, _) => {
                 // a languid figure eight over the owner: x = sin t, z = sin 2t
                 let r = st.orbit * 0.6;
-                [owner[0] + (self.phase * 0.35).sin() * r, 0.0, owner[2] + (self.phase * 0.7).sin() * r * 0.5]
+                [owner[0] + (self.phase * 0.35).dsin() * r, 0.0, owner[2] + (self.phase * 0.7).dsin() * r * 0.5]
             }
             (_, Some(t)) => [t[0] + s * st.orbit, 0.0, t[2] + c * st.orbit],
             (DroneKind::Chinook, None) => [owner[0] + s * st.orbit * 0.5, 0.0, owner[2] + c * st.orbit * 0.5],
@@ -300,16 +301,16 @@ impl Drone {
             self.pos[0] += mx / dist * v * DT;
             self.pos[2] += mz / dist * v * DT;
             if v > 4.0 {
-                self.yaw = mx.atan2(-mz);
+                self.yaw = mx.datan2(-mz);
             }
         }
-        let bob = if self.kind == DroneKind::Spider { 0.0 } else { (self.phase * 2.3).sin() * 1.2 };
+        let bob = if self.kind == DroneKind::Spider { 0.0 } else { (self.phase * 2.3).dsin() * 1.2 };
         let alt = st.altitude + bob;
         self.pos[1] += (alt - self.pos[1]).clamp(-40.0 * DT, 40.0 * DT);
 
         if let Some(t) = target {
             // face what it is shooting
-            self.yaw = (t[0] - self.pos[0]).atan2(-(t[2] - self.pos[2]));
+            self.yaw = (t[0] - self.pos[0]).datan2(-(t[2] - self.pos[2]));
             if self.cd <= 0.0 {
                 let aim = [t[0], t[1] + 8.0, t[2]];
                 let d = [aim[0] - self.pos[0], aim[1] - self.pos[1], aim[2] - self.pos[2]];

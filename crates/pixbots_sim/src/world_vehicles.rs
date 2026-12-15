@@ -565,7 +565,7 @@ impl World {
             let hp = self.enemy_ref_hp(hp_mult);
             let p = self.mechs[0].pos;
             let mut tiles: Vec<[f32; 2]> = self.water.iter().map(|b| [b.center[0], b.center[2]]).collect();
-            tiles.sort_by(|a, b| ((b[0] - p[0]).hypot(b[1] - p[2])).total_cmp(&(a[0] - p[0]).hypot(a[1] - p[2])));
+            tiles.sort_by(|a, b| ((b[0] - p[0]).dhypot(b[1] - p[2])).total_cmp(&(a[0] - p[0]).dhypot(a[1] - p[2])));
             let fleet = wave_fleet(self.director.wave);
             let room = MAX_HOSTILE.saturating_sub(self.vehicles.iter().filter(|v| v.alive && v.team != 0).count());
             for (k, kind) in fleet.into_iter().take(room).enumerate() {
@@ -657,7 +657,7 @@ impl World {
             }
             let q = [v.pos[0].clamp(b.center[0] - b.half[0], b.center[0] + b.half[0]), v.pos[2].clamp(b.center[2] - b.half[2], b.center[2] + b.half[2])];
             let (dx, dz) = (v.pos[0] - q[0], v.pos[2] - q[1]);
-            let d = dx.hypot(dz);
+            let d = dx.dhypot(dz);
             if d >= r {
                 continue;
             }
@@ -729,8 +729,8 @@ impl World {
             } else {
                 let target = if self.carrier_mode && v.kind == VehicleKind::Frigate && v.order_pos.is_none() {
                     self.rts_circles.iter().filter(|c| c.water).min_by(|a, b| {
-                        let da = (a.pos[0] - v.pos[0]).hypot(a.pos[1] - v.pos[2]);
-                        let db = (b.pos[0] - v.pos[0]).hypot(b.pos[1] - v.pos[2]);
+                        let da = (a.pos[0] - v.pos[0]).dhypot(a.pos[1] - v.pos[2]);
+                        let db = (b.pos[0] - v.pos[0]).dhypot(b.pos[1] - v.pos[2]);
                         da.total_cmp(&db)
                     }).map(|c| [c.pos[0], 0.0, c.pos[1]])
                 } else if v.team == 0 {
@@ -799,9 +799,9 @@ impl World {
                     let turret = v.to_world([0.0, 6.0, z * hl]);
                     let from = [turret[0] + a[0] * 16.0, turret[1], turret[2] + a[1] * 16.0];
                     // the three fall close together, not on one point
-                    let off = [(v.phase * 3.7 + k as f32 * 2.1).sin() * 11.0, (v.phase * 2.3 + k as f32 * 4.4).sin() * 11.0];
+                    let off = [(v.phase * 3.7 + k as f32 * 2.1).dsin() * 11.0, (v.phase * 2.3 + k as f32 * 4.4).dsin() * 11.0];
                     let target = [at[0] + off[0], 0.0, at[1] + off[1]];
-                    let total = 1.2 + (target[0] - from[0]).hypot(target[2] - from[2]) / 320.0;
+                    let total = 1.2 + (target[0] - from[0]).dhypot(target[2] - from[2]) / 320.0;
                     self.naval_shells.push(NavalShell { from, target, left: total + k as f32 * 0.14, total, owner, dmg: v.power * share });
                 }
             }
@@ -891,13 +891,13 @@ impl World {
             let mut in_team = [false; 2];
             if c.water {
                 for v in &self.vehicles {
-                    if v.alive && v.kind == VehicleKind::Frigate && (v.pos[0] - c.pos[0]).hypot(v.pos[2] - c.pos[1]) <= RTS_CIRCLE_RADIUS + 4.0 {
+                    if v.alive && v.kind == VehicleKind::Frigate && (v.pos[0] - c.pos[0]).dhypot(v.pos[2] - c.pos[1]) <= RTS_CIRCLE_RADIUS + 4.0 {
                         in_team[(v.team != 0) as usize] = true;
                     }
                 }
             } else {
                 for (j, m) in self.mechs.iter().enumerate() {
-                    if j > 0 && !m.dead && (m.pos[0] - c.pos[0]).hypot(m.pos[2] - c.pos[1]) <= RTS_CIRCLE_RADIUS {
+                    if j > 0 && !m.dead && (m.pos[0] - c.pos[0]).dhypot(m.pos[2] - c.pos[1]) <= RTS_CIRCLE_RADIUS {
                         in_team[(m.team != 0) as usize] = true;
                     }
                 }
@@ -1126,7 +1126,7 @@ impl World {
         let mut k = 0;
         while k < self.powers.drops.len() {
             let d = self.powers.drops[k];
-            if (d.pos[0] - p[0]).hypot(d.pos[2] - p[2]) <= reach {
+            if (d.pos[0] - p[0]).dhypot(d.pos[2] - p[2]) <= reach {
                 if self.powers.held.len() < SLOTS {
                     self.powers.drops.remove(k);
                     self.powers.take(d.kind);
@@ -1180,7 +1180,7 @@ impl World {
                 self.vehicles.push(v);
                 // on a coast an escort comes too: a friendly frigate on the water nearest the player (from the road map: escort ships)
                 if !self.water.is_empty() {
-                    let near = self.water.iter().map(|b| [b.center[0], b.center[2]]).min_by(|a, b| (a[0] - p[0]).hypot(a[1] - p[2]).total_cmp(&(b[0] - p[0]).hypot(b[1] - p[2])));
+                    let near = self.water.iter().map(|b| [b.center[0], b.center[2]]).min_by(|a, b| (a[0] - p[0]).dhypot(a[1] - p[2]).total_cmp(&(b[0] - p[0]).dhypot(b[1] - p[2])));
                     if let Some(at) = near {
                         let mut f = Vehicle::new(VehicleKind::Frigate, 0, at, self.mechs[0].torso_yaw, self.player_ref_damage(), self.enemy_ref_hp(1.0) * 3.0);
                         f.life = k.seconds();
@@ -1710,7 +1710,7 @@ mod tests {
         }
         assert!(w.vehicles().iter().any(|v| v.team == 1 && v.kind == VehicleKind::Bomber), "rival carrier launches fighter-bombers");
         let enemy_bot_now = w.mechs()[enemy_bot_start.0].pos;
-        let moved = (enemy_bot_now[0] - enemy_bot_start.1[0]).hypot(enemy_bot_now[2] - enemy_bot_start.1[2]);
+        let moved = (enemy_bot_now[0] - enemy_bot_start.1[0]).dhypot(enemy_bot_now[2] - enemy_bot_start.1[2]);
         assert!(moved > 5.0, "rival squad bot moves toward land resource circle (moved {moved:.1}m)");
     }
 
@@ -1723,7 +1723,7 @@ mod tests {
             for _ in 0..600 {
                 v.step(Some([0.0, 0.0, -100.0]), [500.0, 500.0]);
             }
-            v.pos[0].hypot(v.pos[2])
+            v.pos[0].dhypot(v.pos[2])
         };
         assert!(tank(false, false) > 20.0, "a move goes past the foe");
         assert!(tank(true, false) < 1.0, "an attack-move stands and fights it");

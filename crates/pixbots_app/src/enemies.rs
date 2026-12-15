@@ -28,6 +28,7 @@ fn names_all() -> Vec<&'static str> {
 /// Non-zero: every role's design is made by `pixbots_build::enemydesign` from this seed instead of read from `config/enemies/` (`--procedural-enemies`).
 pub static PROCEDURAL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
+#[cfg(test)]
 /// A role's design: today the authored build in `config/enemies/`; the one place a procedural generator takes over. `None` for a missing file (said out loud: it is a
 /// broken install, or the game was run from the wrong folder).
 pub fn design(name: &str) -> Option<Build> {
@@ -156,7 +157,6 @@ pub struct Roster {
     /// Per template: a named character's own look (body kit and its tier, and a paint scheme of three colours), if it has one (P3.12): else the role's kit.
     pub looks: Vec<Option<Look>>,
     pub base_len: usize,
-    rarity_bonus: u8,
     packets: bool,
     wave: u32,
 }
@@ -178,7 +178,7 @@ impl Roster {
 
     /// `load` with the procedural seed given (0: the authored designs).
     pub fn load_with(seed: u32, rarity_bonus: u8, packets: bool, wave: u32, graded: bool) -> Roster {
-        let mut r = Roster { rarity_bonus, packets, wave, ..Default::default() };
+        let mut r = Roster { packets, wave, ..Default::default() };
         // the generator also makes the scout and the brute (P2.4); the authored files cover the first five only
         let names: &[&'static str] = if seed != 0 { &names_all() } else { &NAMES };
         for &name in names {

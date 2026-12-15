@@ -12,6 +12,7 @@
 //! Not ported yet: G's critical hits (random), the Mythic patterns (shotgun, radial burst, beam, mortar), chopper splits, saturation consolidation,
 //! accumulator banking, the jamming and ambush multipliers.
 
+use pixbots_dmath::Det as _;
 use crate::flow::{self, BuildFlow, Output, OutputKind};
 use crate::mesh::weapon_muzzles;
 use crate::model::{BodySlot, Build};
@@ -33,7 +34,7 @@ pub fn past_knee(raw: f64) -> f64 {
     } else {
         // (just past the knee the logarithm is the larger of the two: take it, so no build lost damage to the change)
         let over = raw / knee;
-        knee * over.sqrt().max(1.0 + over.ln())
+        knee * over.sqrt().max(1.0 + over.dln())
     }
 }
 /// Soft damage compression (P2.2 option B, decided 2026-11-25 with P2.3): `dmg' = s * k * ln(1 + dmg / k)`, where `s` makes a starter's 320-damage shot come out
@@ -61,8 +62,8 @@ pub fn soft_with(k: f64, raw: f64) -> f64 {
     if k <= 0.0 || raw <= 0.0 {
         return raw;
     }
-    let s = shot_tuning().soft_anchor / (k * (1.0 + shot_tuning().soft_anchor / k).ln());
-    s * k * (1.0 + raw / k).ln()
+    let s = shot_tuning().soft_anchor / (k * (1.0 + shot_tuning().soft_anchor / k).dln());
+    s * k * (1.0 + raw / k).dln()
 }
 
 /// A fire or explosion shot at least this big goes out as the nuclear warhead.

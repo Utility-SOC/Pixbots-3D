@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""The plan's rules, checked by a machine (docs/EXEC_PLAN.md section 1). Run before every push (tools/push_main.sh does).
+"""The plan's rules, checked by a machine (docs/archive/EXEC_PLAN.md section 1). Run before every push (tools/push_main.sh does).
 
     python3 -I tools/check_rules.py [--base REF] [--no-bench] [--self-test]
 
 Hard failures (exit 1):
+  - platform float maths (`.sin(`, `.atan2(`, `.hypot(`, ...) in a sim crate: it gives different bits on different OSes, a lockstep
+    desync. Use pixbots_dmath (`x.dsin()`). Test modules are not checked.
   - a bench hash changed or differs between two runs (tools/perf_gate.py --hash-only: no timing verdict, so a busy machine cannot hide it)
   - a test filter in tools/validate.sh matches no test any more (a renamed test silently empties a validate step)
   - a switch in tools/system_flags.txt is not parsed by the game, or is missing from an "all new systems" desktop shortcut
@@ -67,6 +69,23 @@ def functions(src):
     return out
 
 
+SIM_CRATES = ["pixbots_sim", "pixbots_core", "pixbots_director", "pixbots_build", "pixbots3d_core"]
+PLATFORM_MATHS = re.compile(r"\.(sin_cos|sin|cos|tan|atan2|hypot|powf|exp|ln|mul_add|asin|acos|atan|cbrt|tanh|exp_m1|ln_1p)\(")
+
+
+def platform_maths(src):
+    """[(line number, call)] of platform float maths in Rust source, outside comments and outside the test module at the end."""
+    out = []
+    for n, line in enumerate(src.split("\n"), 1):
+        if line.strip() == "#[cfg(test)]" and n < len(src.split("\n")):
+            nxt = src.split("\n")[n].strip()
+            if nxt.startswith("mod ") or nxt.startswith("pub mod "):
+                break
+        code = line.split("//", 1)[0]
+        out += [(n, m.group(1)) for m in PLATFORM_MATHS.finditer(code)]
+    return out
+
+
 def at_ref(ref, path):
     r = sh(["git", "show", f"{ref}:{path}"])
     return r.stdout if r.returncode == 0 else None
@@ -83,6 +102,15 @@ def rust_files():
 
 def check(base, bench):
     fails, warns = [], []
+    # 0. no platform float maths in the sim
+    found = 0
+    for p in rust_files():
+        if any(p.startswith(f"crates/{c}/src/") for c in SIM_CRATES):
+            for n, call in platform_maths(open(os.path.join(ROOT, p)).read()):
+                fails.append(f"{p}:{n}: .{call}() is the OS's maths (different bits per OS); use pixbots_dmath (.d{call}())")
+                found += 1
+    if not found:
+        print("ok   no platform float maths in the sim crates")
     # 1. bench hashes, no timing
     if bench:
         r = sh([sys.executable, "-I", "tools/perf_gate.py", "0", "--hash-only"])
@@ -156,6 +184,8 @@ def self_test():
     assert got == [(1, ["pixbots_sim"], ["table_plan", "table_changes"]), (2, ["pixbots_build", "pixbots_app"], ["rack"])], got
     src = "fn a() {\n    x();\n}\n\nimpl X {\n    pub fn b(&self) -> u32 {\n        1\n    }\n}\n"
     assert functions(src) == {"a": 2, "b": 2}, functions(src)
+    m = "fn f(x: f32) -> f32 {\n    x.sin() + x.dcos() // y.atan2(x)\n}\n#[cfg(test)]\nmod tests {\n    fn t() { 1f32.hypot(2.0); }\n}\n"
+    assert platform_maths(m) == [(2, "sin")], platform_maths(m)
     print("check_rules self-test: ok")
 
 

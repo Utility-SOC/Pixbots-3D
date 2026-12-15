@@ -5,4 +5,5 @@ version.workspace = true
 description = "Addon core for Pixbots-3D (the sequel): armatures, multi-hex module footprints, placement rules. Pure data and rules, no engine types. Reuses pixbots_core only for hex maths."
 
 [dependencies]
+pixbots_dmath = { path = "../pixbots_dmath" }  # the same float bits on every OS (lockstep)
 pixbots_core = { path = "../pixbots_core" }

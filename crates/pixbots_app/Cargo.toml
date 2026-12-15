@@ -22,7 +22,7 @@ pixbots_audio = { path = "../pixbots_audio" }
 pixbots_net = { path = "../pixbots_net" }
 # The audio device (ALSA on Linux, WASAPI on Windows, CoreAudio on macOS). 0.15.3 released 2024.
 cpal = "=0.15.3"
-# Version pins from docs/RESEARCH.md: egui 0.37 needs glow 0.17 and winit 0.30, so do not float these.
+# Version pins from docs/archive/RESEARCH.md: egui 0.37 needs glow 0.17 and winit 0.30, so do not float these.
 glam = "0.34"
 winit = "=0.30.13"
 # gamepads (2026-11-28, from the road map)

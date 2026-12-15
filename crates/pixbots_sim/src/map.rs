@@ -2,6 +2,7 @@
 //! A rectangle has a centre, half sizes along its own axes, and a yaw (the same convention as bot yaw: local -> world is
 //! `[x*c - z*s, x*s + z*c]`), so a table can be rotated onto the end of the others to make an L.
 
+use pixbots_dmath::Det as _;
 use crate::projectile::Pillar;
 use crate::rng::Rng;
 
@@ -29,13 +30,13 @@ impl TableRect {
     }
 
     fn to_local(&self, x: f32, z: f32) -> [f32; 2] {
-        let (s, c) = self.yaw.sin_cos();
+        let (s, c) = self.yaw.dsin_cos();
         let (dx, dz) = (x - self.centre[0], z - self.centre[1]);
         [dx * c + dz * s, -dx * s + dz * c]
     }
 
     pub fn to_world(&self, lx: f32, lz: f32) -> [f32; 2] {
-        let (s, c) = self.yaw.sin_cos();
+        let (s, c) = self.yaw.dsin_cos();
         [self.centre[0] + lx * c - lz * s, self.centre[1] + lx * s + lz * c]
     }
 

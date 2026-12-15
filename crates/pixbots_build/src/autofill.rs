@@ -1035,7 +1035,7 @@ mod tests {
             let hexes = disc(radius);
             let mut tiles: Vec<Tile> = Vec::new();
             let mut free: Vec<HexCoord> = hexes.clone();
-            let mut take_hex = |free: &mut Vec<HexCoord>, k: u64| free.remove((k as usize) % free.len());
+            let take_hex = |free: &mut Vec<HexCoord>, k: u64| free.remove((k as usize) % free.len());
             let c = take_hex(&mut free, rnd(1000));
             tiles.push(core_at(c.q, c.r, rnd(6) as u8));
             if rnd(4) > 0 {

@@ -8,6 +8,12 @@
 docs/HANDOFF*.md
 docs/ROADMAP*.md
 docs/POWER_SCALING_ANALYSIS.md
+docs/QUESTIONS_*.md
+docs/RTS_AND_MODULES_PLAN.md
+docs/archive/HANDOFF*.md
+docs/archive/ROADMAP*.md
+docs/archive/POWER_SCALING_ANALYSIS.md
+docs/archive/QUESTIONS_*.md
 review/
 tools/__pycache__/
 lang_missing.txt

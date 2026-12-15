@@ -1,6 +1,7 @@
 //! Kit sculpting: basic 3D shapes (cylinder, box, sphere, cone, wedge) with end tapering and
 //! push/pull/round/square sculpting brushes that attach onto any bot part/kit plate.
 
+use pixbots_dmath::Det as _;
 use crate::mesh::{PartMesh, Vertex};
 use crate::model::BodySlot;
 use serde::{Deserialize, Serialize};
@@ -132,7 +133,7 @@ impl SculptPiece {
                     let rad = bot_r + (top_r - bot_r) * v;
                     for s in 0..segs {
                         let a = s as f32 * TAU / segs as f32;
-                        self.verts.push([a.cos() * rad, y, a.sin() * rad]);
+                        self.verts.push([a.dcos() * rad, y, a.dsin() * rad]);
                     }
                 }
                 for r in 0..rings {
@@ -163,12 +164,12 @@ impl SculptPiece {
                 for r in 0..=rings {
                     let v = r as f32 / rings as f32;
                     let phi = v * std::f32::consts::PI;
-                    let y = -phi.cos();
+                    let y = -phi.dcos();
                     let t = self.taper_bottom + (self.taper_top - self.taper_bottom) * v;
-                    let rad = phi.sin().max(0.02) * t;
+                    let rad = phi.dsin().max(0.02) * t;
                     for s in 0..segs {
                         let a = s as f32 * TAU / segs as f32;
-                        self.verts.push([a.cos() * rad, y, a.sin() * rad]);
+                        self.verts.push([a.dcos() * rad, y, a.dsin() * rad]);
                     }
                 }
                 for r in 0..rings {
@@ -230,9 +231,9 @@ impl SculptPiece {
     }
 
     fn rot_point(&self, p: [f32; 3]) -> [f32; 3] {
-        let (sx, cx) = self.rot[0].sin_cos();
-        let (sy, cy) = self.rot[1].sin_cos();
-        let (sz, cz) = self.rot[2].sin_cos();
+        let (sx, cx) = self.rot[0].dsin_cos();
+        let (sy, cy) = self.rot[1].dsin_cos();
+        let (sz, cz) = self.rot[2].dsin_cos();
         let (x0, y0, z0) = (p[0] * self.scale[0], p[1] * self.scale[1], p[2] * self.scale[2]);
         let (y1, z1) = (y0 * cx - z0 * sx, y0 * sx + z0 * cx);
         let (x2, z2) = (x0 * cy + z1 * sy, -x0 * sy + z1 * cy);
@@ -507,9 +508,9 @@ fn tri_normal(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> [f32; 3] {
 }
 
 fn inv_rot_dir(rot: [f32; 3], d: [f32; 3]) -> [f32; 3] {
-    let (sx, cx) = (-rot[0]).sin_cos();
-    let (sy, cy) = (-rot[1]).sin_cos();
-    let (sz, cz) = (-rot[2]).sin_cos();
+    let (sx, cx) = (-rot[0]).dsin_cos();
+    let (sy, cy) = (-rot[1]).dsin_cos();
+    let (sz, cz) = (-rot[2]).dsin_cos();
     let (x1, y1) = (d[0] * cz - d[1] * sz, d[0] * sz + d[1] * cz);
     let (x2, z2) = (x1 * cy + d[2] * sy, -x1 * sy + d[2] * cy);
     [x2, y1 * cx - z2 * sx, y1 * sx + z2 * cx]
@@ -546,7 +547,7 @@ mod tests {
     fn cylinder_tapers_ends_and_brushes_modify_vertices() {
         let mut p = SculptPiece::new(BodySlot::LeftArm, SculptShape::Cylinder, [0.5, 0.6, 0.7]);
         p.set_taper(0.4, 0.6);
-        let top_r = p.verts.iter().filter(|v| v[1] > 0.99 && (v[0] != 0.0 || v[2] != 0.0)).map(|v| v[0].hypot(v[2])).next().unwrap();
+        let top_r = p.verts.iter().filter(|v| v[1] > 0.99 && (v[0] != 0.0 || v[2] != 0.0)).map(|v| v[0].dhypot(v[2])).next().unwrap();
         assert!((top_r - 0.4).abs() < 0.02, "top tapered to 0.4: {top_r}");
 
         let before = p.verts.clone();

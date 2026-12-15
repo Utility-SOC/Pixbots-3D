@@ -1,0 +1,9 @@
+[package]
+name = "pixbots_dmath"
+edition.workspace = true
+version.workspace = true
+description = "Deterministic float maths for the Pixbots sim: the same bits on Linux, Windows and macOS (lockstep LAN needs it)."
+
+[dependencies]
+# A pure-Rust port of musl's maths library: the same code on every target, so the same result, unlike each OS's own C library.
+libm = "0.2.16"

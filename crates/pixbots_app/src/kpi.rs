@@ -143,7 +143,7 @@ fn learn_run(ws: &[WaveKpi], lessons: Vec<String>) -> LearnRun {
     }
 }
 
-/// The learning acceptance test (`docs/EXEC_PLAN.md` L5): the same autopilot plays `runs` runs of `waves` waves against one director that learns
+/// The learning acceptance test (`docs/archive/EXEC_PLAN.md` L5): the same autopilot plays `runs` runs of `waves` waves against one director that learns
 /// from every wave and hands its lessons and its wave plans to every wave, wave 1 of each new run too. Run n is played on seed n, and so is
 /// a control run of that seed by a fresh director (one that has never met the player), so each run measures what remembering the player
 /// across runs adds. Returns (control, learned) pairs.
@@ -214,6 +214,14 @@ pub fn run_counters(build: &pixbots_build::Build, roster: &crate::enemies::Roste
 
 #[allow(clippy::too_many_arguments)]
 fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, power: bool, heat: bool, mut learner: Option<(&mut pixbots_director::Director, &mut Vec<String>)>) -> Vec<WaveKpi> {
+    let mut w = bench_world(seed, build, roster, difficulty, power, heat);
+    w.set_autopilot(Some(autopilot()));
+    run_waves(&mut w, roster, waves, difficulty, limit_s, seed, &mut learner)
+}
+
+/// The benches' world: `build` as player 0 against `roster`, with the game's own systems on (the KPI bench and the play session share it, so
+/// what an agent plays is what the bench measures). No autopilot: the caller decides who flies.
+pub fn bench_world(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Roster, difficulty: Difficulty, power: bool, heat: bool) -> World {
     let chassis = pixbots_build::Chassis::standard();
     let mut w = World::new(seed, 1);
     w.enable_game_systems(pixbots_sim::GameSystems { zones: true, continuous: false });
@@ -243,7 +251,11 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
     if heat {
         w.set_heat(heat_for(build));
     }
-    w.set_autopilot(Some(autopilot()));
+    w
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_waves(w: &mut World, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, seed: u64, learner: &mut Option<(&mut pixbots_director::Director, &mut Vec<String>)>) -> Vec<WaveKpi> {
     let mut out = Vec::new();
     let mut seq = 0u32;
     let confirm = |w: &mut World, seq: &mut u32| {
@@ -279,7 +291,7 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
             w.set_wave_plan(if plan.squads.is_empty() { None } else { Some(plan) });
         }
         // start the next wave
-        confirm(&mut w, &mut seq);
+        confirm(w, &mut seq);
         let mut k = WaveKpi { wave: w.director().wave, min_integrity: 1.0, min_shield: 1.0, ..Default::default() };
         let start = w.snapshot().tick;
         let mut born: Vec<Option<u32>> = Vec::new();
@@ -355,6 +367,7 @@ fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Ro
                 eprintln!("[kpi] t={t} me={:?} integrity {:.2} enemy={:?} shots={}", snap.mechs.first().map(|m| m.pos), snap.mechs.first().map_or(0.0, |m| m.integrity), e.map(|m| (m.pos, m.integrity)), snap.shots.len());
                 let ei = snap.mechs.iter().position(|m| m.team == 1 && !m.dead);
                 eprintln!("[kpi]   aim rays: me {:?} enemy {:?}", w.aim_debug(0), ei.map(|j| w.aim_debug(j)));
+                eprintln!("[kpi]   minds: me {:?} enemy {:?}", w.mind_of(0), ei.map(|j| w.mind_of(j)));
                 eprintln!("[kpi]   pitches that hit: me {:?} enemy {:?}", w.aim_scan(0), ei.map(|j| w.aim_scan(j)));
                 eprintln!("[kpi]   blocked {:?} me pitch {:.2}/{:.2} range {:.0} y {:.1} | enemy pitch {:.2}/{:.2} range {:.0} y {:.1} shield {:?}", ei.map(|j| w.sight_blocked(0, j)), snap.mechs[0].aim_pitch, snap.mechs[0].torso_pitch, snap.mechs[0].aim_range, snap.mechs[0].pos[1], ei.map_or(0.0, |j| snap.mechs[j].aim_pitch), ei.map_or(0.0, |j| snap.mechs[j].torso_pitch), ei.map_or(0.0, |j| snap.mechs[j].aim_range), ei.map_or(0.0, |j| snap.mechs[j].pos[1]), snap.game.shield);
                 if let (Some(me), Some(e)) = (snap.mechs.first(), e) {

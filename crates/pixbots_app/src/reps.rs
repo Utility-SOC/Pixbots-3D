@@ -23,6 +23,7 @@ const CHARCOAL: V3 = [0.15, 0.15, 0.16];
 
 /// One rep's look, as data.
 #[derive(Clone, Copy, Debug)]
+#[allow(dead_code)] // `class`, `glasses` and `tell` describe the look in words for the review sheet and the docs; the renderer does not need them
 pub struct RepStyle {
     /// Index into `scenery::BRANDS` (0 Farsight, 1 Aegis, 2 Shadow, 3 Velocity, 4 Keeneye, 5 Prime, 6 Gridwork, 7 Heartwood).
     pub brand: usize,

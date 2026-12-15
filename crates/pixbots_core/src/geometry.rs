@@ -7,6 +7,7 @@
 //! x axis = (cos r * sx, sin r * sx), y axis = (-sin r * sy, cos r * sy), i.e. translate * rotate * scale, so a stretched
 //! shape (a beam, sx != sy) stretches along its own direction.
 
+use pixbots_dmath::Det as _;
 use std::f64::consts::{PI, TAU};
 use std::ops::{Add, Mul, Sub};
 
@@ -162,7 +163,7 @@ impl GeometryBuilder {
                 continue;
             }
             let dir = shots.direction[i];
-            let rot = (dir.y as f64).atan2(dir.x as f64);
+            let rot = (dir.y as f64).datan2(dir.x as f64);
             let rp = shots.position[i] + shots.visual_offset[i];
             let sc = shots.scale[i] as f64;
             let mut col = shots.color[i];
@@ -202,7 +203,7 @@ impl GeometryBuilder {
                 let third = TAU / 3.0;
                 for orb in 0..3 {
                     let ang = el * c.vortex_helix_speed + (orb as f64) * third;
-                    let op = rp + V2::new(ang.cos() as f32, ang.sin() as f32) * (c.vortex_helix_radius as f32);
+                    let op = rp + V2::new(ang.dcos() as f32, ang.dsin() as f32) * (c.vortex_helix_radius as f32);
                     let cell = c.helix[orb];
                     self.quad(cell, op, rot, sc * c.echo_scale_mult, sc * c.echo_scale_mult, vc);
                     self.quad(cell, op, rot, sc * c.echo_scale_mult * 0.5, sc * c.echo_scale_mult * 0.5, vc);
@@ -219,7 +220,7 @@ impl GeometryBuilder {
                         e.a = a as f32;
                         ec = e;
                         let ang1 = el * c.echo_orbit_speed;
-                        ep = rp + V2::new(ang1.cos() as f32, ang1.sin() as f32) * (c.echo_orbit_radius as f32);
+                        ep = rp + V2::new(ang1.dcos() as f32, ang1.dsin() as f32) * (c.echo_orbit_radius as f32);
                     }
                     self.quad(s1 as usize, ep, rot, sc * c.echo_scale_mult, sc * c.echo_scale_mult, ec);
                     self.quad(s1 as usize, ep, rot, sc * c.echo_scale_mult * 0.5, sc * c.echo_scale_mult * 0.5, ec);
@@ -235,7 +236,7 @@ impl GeometryBuilder {
                         e.a = a as f32;
                         ec2 = e;
                         let ang2 = el * c.echo_orbit_speed + PI;
-                        ep2 = rp + V2::new(ang2.cos() as f32, ang2.sin() as f32) * (c.echo_orbit_radius as f32);
+                        ep2 = rp + V2::new(ang2.dcos() as f32, ang2.dsin() as f32) * (c.echo_orbit_radius as f32);
                     }
                     let cell2 = if s2 == c.syn_fire {
                         c.cell_comet_fire
@@ -265,7 +266,7 @@ impl GeometryBuilder {
                         if e < self.atlas.echo_colors.len() {
                             let mut dc = self.atlas.echo_colors[e];
                             dc.a = (a * 0.95) as f32;
-                            let p = rp + V2::new(ang_e.cos() as f32, ang_e.sin() as f32) * (ring_r as f32);
+                            let p = rp + V2::new(ang_e.dcos() as f32, ang_e.dsin() as f32) * (ring_r as f32);
                             self.quad(c.cell_disc, p, 0.0, dot, dot, dc);
                         }
                         k_extra += 1;
@@ -300,7 +301,7 @@ impl GeometryBuilder {
         }
         let u = self.atlas.units[cell];
         let p = self.atlas.px[cell];
-        let (sr, cr) = rot.sin_cos();
+        let (sr, cr) = rot.dsin_cos();
         let c0 = V2::new((cr * sx) as f32, (sr * sx) as f32);
         let c1 = V2::new((-sr * sy) as f32, (cr * sy) as f32);
         let corners = [

@@ -17,6 +17,7 @@
 //!
 //! A part gets two hexes more per rarity step. Everything is a pure function of (slot, rarity, maker, seed): the same drop is always the same part.
 
+use pixbots_dmath::Det as _;
 use crate::model::{BodySlot, Part};
 use crate::stock::MAKERS;
 use pixbots_core::hex::HexCoord;
@@ -122,7 +123,7 @@ fn cost(maker: usize, h: HexCoord, c: &Ctx, nn: usize) -> f32 {
         3 => (along / 3.0).powi(2) + (perp / 1.0).powi(2) + noise * 0.05, // velocity: a lean ellipse
         4 => {
             // keeneye: short fat spokes along the three axes through the centre, the rosette kept tight
-            let spoke = |ang: f32| (-dx * ang.sin() + dy * ang.cos()).abs();
+            let spoke = |ang: f32| (-dx * ang.dsin() + dy * ang.dcos()).abs();
             spoke(0.0).min(spoke(std::f32::consts::FRAC_PI_3)).min(spoke(2.0 * std::f32::consts::FRAC_PI_3)) * 0.9 + dist * 0.55 + noise * 0.05
         }
         5 => dx.abs().max(dy.abs() * 1.15) + noise * 0.05, // prime: a brick
@@ -159,7 +160,7 @@ fn grow(mut set: Vec<HexCoord>, sinks: &[HexCoord], n: usize, maker: usize, seed
             sx += x;
             sy += y;
         }
-        let ctx = Ctx { centre: (sx / set.len() as f32, sy / set.len() as f32), axis, seed, radius: (n as f32 / std::f32::consts::PI).sqrt().mul_add(0.95, 0.0).max(1.9) };
+        let ctx = Ctx { centre: (sx / set.len() as f32, sy / set.len() as f32), axis, seed, radius: ((n as f32 / std::f32::consts::PI).sqrt() * 0.95).max(1.9) };
         let mut pick: Option<(f32, HexCoord)> = None;
         for h in &set {
             for d in 0..6 {
@@ -190,11 +191,13 @@ pub fn enlarge(part: &Part, extra: usize, maker: usize, seed: u32) -> Part {
     p
 }
 
+#[cfg(test)]
 /// Which of the field's hexes are on its edge (fewer than six neighbours in the field).
 fn is_edge(field: &HashSet<HexCoord>, h: HexCoord) -> bool {
     (0..6).any(|d| !field.contains(&h.neighbor(d)))
 }
 
+#[cfg(test)]
 /// Can energy walk from `from` to `to` through the field, never stepping on one of the `blocked` hexes (the other links)?
 fn reachable(field: &HashSet<HexCoord>, from: HexCoord, to: HexCoord, blocked: &HashSet<HexCoord>) -> bool {
     let mut seen: HashSet<HexCoord> = HashSet::new();

@@ -33,6 +33,7 @@ impl Idle {
 /// hops once at the start of each phrase as its words type out (squashing as it takes off and lands, stretching in the air) and stands still
 /// once the line is out; a shake is a visible, fairly slow wobble that only a scene's `shake` step starts.
 pub mod acting {
+    use pixbots_dmath::Det as _;
     /// Seconds one talking hop lasts.
     pub const HOP_SECONDS: f32 = 0.32;
     /// A phrase this long without punctuation gets another hop at its next word.
@@ -67,7 +68,7 @@ pub mod acting {
     pub fn hop(text: &str, shown: usize, cps: f32) -> f32 {
         let Some(b) = beats(text).into_iter().filter(|b| *b < shown).last() else { return 0.0 };
         let u = (shown - b) as f32 / cps / HOP_SECONDS;
-        if u < 1.0 { (u * std::f32::consts::PI).sin() } else { 0.0 }
+        if u < 1.0 { (u * std::f32::consts::PI).dsin() } else { 0.0 }
     }
 
     /// Height and squash (y scale; x and z take its inverse root) for a hop of height `h` (0..1) with squash amount `k`: squat as it starts and
@@ -79,13 +80,13 @@ pub mod acting {
 
     /// The sideways wobble and tilt of a mood shake of `strength` at time `t`.
     pub fn shake(t: f32, strength: f32) -> (f32, f32) {
-        let w = (t * SHAKE_HZ * std::f32::consts::TAU).sin();
+        let w = (t * SHAKE_HZ * std::f32::consts::TAU).dsin();
         (w * strength * SHAKE_WIDTH, w * strength * 0.012)
     }
 
     /// A slow breath while standing: a barely visible rise and fall (y scale), about every four seconds.
     pub fn breath(t: f32, phase: f32) -> f32 {
-        1.0 + 0.006 * (t * 1.6 + phase).sin()
+        1.0 + 0.006 * (t * 1.6 + phase).dsin()
     }
 
     #[cfg(test)]

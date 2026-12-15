@@ -5,6 +5,7 @@
 //! with a little mutation. Over a run the squads drift toward whatever hurts this player: often from behind, at the range they cannot answer.
 //! Saved with the War Room's data. Pure and deterministic in (state, rng).
 
+use pixbots_dmath::Det as _;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
@@ -104,7 +105,7 @@ impl GenePool {
 
     /// The genome a squad fields: in proportion to fitness raised to `exploit` (an untried one counts as typical).
     pub fn pick(&self, r: &mut dyn FnMut() -> f32, exploit: f32) -> usize {
-        let w: Vec<f32> = self.genomes.iter().map(|g| (g.fitness / 100.0).max(0.05).powf(exploit.clamp(0.0, 3.0))).collect();
+        let w: Vec<f32> = self.genomes.iter().map(|g| (g.fitness / 100.0).max(0.05).dpowf(exploit.clamp(0.0, 3.0))).collect();
         let total: f32 = w.iter().sum();
         let mut x = r() * total;
         for (i, v) in w.iter().enumerate() {
@@ -133,7 +134,7 @@ impl GenePool {
             return None;
         }
         let worst = *proven.iter().min_by(|a, b| self.genomes[**a].fitness.total_cmp(&self.genomes[**b].fitness))?;
-        let mut parent = |r: &mut dyn FnMut() -> f32| {
+        let parent = |r: &mut dyn FnMut() -> f32| {
             let a = proven[((r() * proven.len() as f32) as usize).min(proven.len() - 1)];
             let b = proven[((r() * proven.len() as f32) as usize).min(proven.len() - 1)];
             if self.genomes[a].fitness >= self.genomes[b].fitness { a } else { b }

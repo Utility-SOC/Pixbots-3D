@@ -56,6 +56,7 @@ pub struct Floor {
 }
 
 impl Theme {
+    #[cfg(test)]
     pub const ALL: [Theme; 8] = [Theme::Mat, Theme::Felt, Theme::Dungeon, Theme::Gothic, Theme::Scifi, Theme::City, Theme::Dust, Theme::Field];
 
     pub fn parse(s: &str) -> Option<Theme> {
@@ -72,6 +73,7 @@ impl Theme {
         })
     }
 
+    #[cfg(test)]
     pub fn id(self) -> &'static str {
         match self {
             Theme::Mat => "T1",
@@ -85,6 +87,7 @@ impl Theme {
         }
     }
 
+    #[cfg(test)]
     pub fn label(self) -> &'static str {
         match self {
             Theme::Mat => "mat",
@@ -130,6 +133,7 @@ impl Theme {
 }
 
 impl Room {
+    #[cfg(test)]
     pub const ALL: [Room; 8] = [Room::None, Room::Shop, Room::Rails, Room::Corner, Room::Skyline, Room::Farm, Room::Crypt, Room::Arena];
 
     pub fn parse(s: &str) -> Option<Room> {
@@ -158,6 +162,7 @@ impl Room {
         }
     }
 
+    #[cfg(test)]
     pub fn id(self) -> &'static str {
         match self {
             Room::None => "R0",
@@ -171,6 +176,7 @@ impl Room {
         }
     }
 
+    #[cfg(test)]
     pub fn label(self) -> &'static str {
         match self {
             Room::None => "none",
@@ -226,6 +232,7 @@ impl Mesh {
         m
     }
 
+    #[cfg(test)]
     /// A mesh that also writes down its solids as figure parts (see `rec`).
     pub fn recording() -> Mesh {
         Mesh { rec: Some(Vec::new()), ..Mesh::new() }
@@ -821,6 +828,7 @@ const BAY_SLOTS: [f32; 4] = [-1320.0, -440.0, 440.0, 1320.0];
 /// Half the width the bays take of a wall (the outer bay's edge plus a margin): plain shelving fills the wall beyond it, and the other two walls are all plain shelving.
 const BAY_ZONE: f32 = 1320.0 + 400.0 + 30.0;
 
+#[cfg(test)]
 pub fn build_room(room: Room, layout: &MapLayout) -> Mesh {
     build_room_stocked(room, layout, None)
 }
@@ -839,7 +847,6 @@ pub fn build_room_stocked(room: Room, layout: &MapLayout, levels: Option<&[f32; 
     }
     let b = bounds(layout);
     let (cx, cz) = ((b[0] + b[1]) * 0.5, (b[2] + b[3]) * 0.5);
-    let (hx, hz) = ((b[1] - b[0]) * 0.5, (b[3] - b[2]) * 0.5);
     let margin = if room == Room::Corner { 60.0 } else { 1100.0 };
     // wall planes: -z (back), +z (front), -x (left), +x (right)
     let wall_x = [b[0] - if room == Room::Corner { 60.0 } else { margin }, b[1] + margin];
@@ -1387,6 +1394,7 @@ fn stage_window(m: &mut Mesh, w: &WindowSky) {
     }
 }
 
+#[cfg(test)]
 pub fn build_shop_counter_set() -> Mesh {
     build_shop_counter_set_sky(&WindowSky::DAY, false)
 }

@@ -7,6 +7,7 @@
 //!
 //! Placed from their own seeded stream at the start of a wave, advanced by whole ticks, and folded into the state hash only while any exists.
 
+use pixbots_dmath::Det as _;
 use crate::hash::StateHasher;
 use crate::map::MapLayout;
 use crate::rng::Rng;
@@ -86,7 +87,7 @@ impl Ground {
     pub fn ignite_near(&mut self, at: [f32; 2]) -> usize {
         let mut n = 0;
         for s in &mut self.slicks {
-            if s.burning <= 0.0 && s.cooldown <= 0.0 && (s.pos[0] - at[0]).hypot(s.pos[1] - at[1]) <= IGNITE_RADIUS {
+            if s.burning <= 0.0 && s.cooldown <= 0.0 && (s.pos[0] - at[0]).dhypot(s.pos[1] - at[1]) <= IGNITE_RADIUS {
                 s.burning = BURN_SECONDS;
                 s.tick = BURN_TICK_SECONDS;
                 n += 1;
@@ -98,7 +99,7 @@ impl Ground {
     /// An explosion of `radius` at (x, z): every unlit shell within `radius + TRIGGER_RADIUS` starts its fuse.
     pub fn explosion_near(&mut self, at: [f32; 2], radius: f32) {
         for o in &mut self.ordnance {
-            if !o.exploded && o.fuse < 0.0 && (o.pos[0] - at[0]).hypot(o.pos[1] - at[1]) <= radius + TRIGGER_RADIUS {
+            if !o.exploded && o.fuse < 0.0 && (o.pos[0] - at[0]).dhypot(o.pos[1] - at[1]) <= radius + TRIGGER_RADIUS {
                 o.fuse = CHAIN_DELAY;
             }
         }
@@ -107,7 +108,7 @@ impl Ground {
     /// Light any unlit shell a bot at `at` is standing next to.
     pub fn walked_on(&mut self, at: [f32; 2]) {
         for o in &mut self.ordnance {
-            if !o.exploded && o.fuse < 0.0 && (o.pos[0] - at[0]).hypot(o.pos[1] - at[1]) <= TRIGGER_RADIUS {
+            if !o.exploded && o.fuse < 0.0 && (o.pos[0] - at[0]).dhypot(o.pos[1] - at[1]) <= TRIGGER_RADIUS {
                 o.fuse = CHAIN_DELAY;
             }
         }

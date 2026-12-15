@@ -13,7 +13,7 @@ use pixbots_sim::SYNERGIES;
 use crate::hud::{GameHud, Hud, HudFrame, HudTheme};
 use pixbots_build::PartMesh;
 use pixbots_build::BodySlot;
-use pixbots_sim::{Pillar, Shot, Snapshot};
+use pixbots_sim::{Pillar, Snapshot};
 use crate::scenery::{self, Room, Theme};
 
 /// One person on the cutscene stage this frame.
@@ -425,6 +425,7 @@ pub fn lens_vfov(main_fov_deg: f32, lens_h: f32, screen_h: f32, magnification: f
     (2.0 * half.atan()).to_degrees()
 }
 
+#[cfg(test)]
 pub const CLEAR: [f32; 3] = [0.80, 0.88, 0.95];
 
 pub struct Renderer {
@@ -2205,7 +2206,6 @@ impl Renderer {
                     continue;
                 }
                 let pos = Vec3::from(sh.pos);
-                let spin = |t: f32| Mat4::from_rotation_y(time * t) * Mat4::from_rotation_x(time * t * 0.7);
                 // every shot except a plain classic bullet is drawn as what it is made of (see `shotmodels`): the classic vortex, shell and warhead as a tiny black
                 // hole, a missile and a bomb, and a packet's shot as every synergy in it, each as big as its share
                 if sh.kind != 0 || sh.mix.iter().any(|m| *m > 0) {
@@ -2678,12 +2678,11 @@ impl Renderer {
         };
         let pos = Vec3::new(m.pos[0], m.pos[1], m.pos[2]);
         let ps = m.s(); // the player's bot is this many times its authored size: the cameras sit as close as it is small
-        let (torso_yaw, leg_yaw) = match view_mode {
-            View::Drive { .. } | View::Free { .. } => (m.torso_yaw, m.leg_yaw),
-            View::Garage { .. } | View::Cutscene | View::Strategic { .. } => (0.0, 0.0),
+        let torso_yaw = match view_mode {
+            View::Drive { .. } | View::Free { .. } => m.torso_yaw,
+            View::Garage { .. } | View::Cutscene | View::Strategic { .. } => 0.0,
         };
         let torso_rot = Mat4::from_rotation_y(-torso_yaw);
-        let leg_rot = Mat4::from_rotation_y(-leg_yaw);
         let (eye, target) = match view_mode {
             View::Drive { cam } => match cam {
                 CamMode::CenterBehind => (
@@ -2794,7 +2793,6 @@ impl Renderer {
         };
         const RETICLE_RANGE: f32 = 400.0; // any distance gives the same pixel; far keeps it inside the far plane's reach
         const RANGE: f32 = 220.0; // metres ahead where the reticle is drawn until real targets set the range
-        let chest = pos + Vec3::new(0.0, 12.0, 0.0);
         // The reticle is where the aim points on screen. The sim's aim ray starts at the camera (this eye), so every point along it lands on
         // the same pixel: nothing the ray hits, near or far, moves the reticle, and the shots converge exactly under it.
         let ahead = |yaw: f32, pitch: f32| eye + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * RETICLE_RANGE;
@@ -3069,7 +3067,7 @@ pub fn fit_wide(eye: Vec3, target: Vec3, fov: f32, aspect: f32, actors: &[(f32, 
     (fit_back(eye, target, fov, aspect, actors), target)
 }
 
-fn fit_pan(eye: Vec3, target: Vec3, fov: f32, aspect: f32, actors: &[(f32, f32, f32)]) -> (Vec3, Vec3) {
+fn fit_pan(eye: Vec3, target: Vec3, _fov: f32, _aspect: f32, actors: &[(f32, f32, f32)]) -> (Vec3, Vec3) {
     if actors.is_empty() {
         return (eye, target);
     }

@@ -2,6 +2,7 @@
 //! it refills over `recharge` seconds. Inside a cloud a bot is hidden from foes further than `SMOKE_DETECT` away, and the damage it takes
 //! is cut to `SMOKE_DAMAGE` (G: smoke stops line-of-sight weapons; here it covers everything but explosions and the vortex's wringing).
 
+use pixbots_dmath::Det as _;
 /// What the build's Smoke Grenade gives (from `pixbots_build::smoke`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SmokeSpec {
@@ -28,7 +29,7 @@ impl SmokeCloud {
     }
 
     pub fn covers(&self, p: [f32; 3]) -> bool {
-        (p[0] - self.pos[0]).hypot(p[2] - self.pos[2]) <= self.reach()
+        (p[0] - self.pos[0]).dhypot(p[2] - self.pos[2]) <= self.reach()
     }
 }
 

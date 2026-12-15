@@ -2041,6 +2041,7 @@ name = "pixbots3d_core"
 version = "0.0.1"
 dependencies = [
  "pixbots_core",
+ "pixbots_dmath",
 ]
 
 [[package]]
@@ -2082,6 +2083,7 @@ version = "0.0.1"
 dependencies = [
  "pixbots3d_core",
  "pixbots_core",
+ "pixbots_dmath",
  "pixbots_sim",
  "serde",
  "serde_json",
@@ -2090,13 +2092,24 @@ dependencies = [
 [[package]]
 name = "pixbots_core"
 version = "0.1.0"
+dependencies = [
+ "pixbots_dmath",
+]
 
 [[package]]
 name = "pixbots_director"
 version = "0.0.1"
 dependencies = [
+ "pixbots_dmath",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pixbots_dmath"
+version = "0.0.1"
+dependencies = [
+ "libm",
 ]
 
 [[package]]
@@ -2108,6 +2121,13 @@ dependencies = [
  "pixbots_modes",
  "pixbots_net",
  "pixbots_sim",
+]
+
+[[package]]
+name = "pixbots_mcp"
+version = "0.0.1"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -2141,6 +2161,7 @@ version = "0.0.1"
 dependencies = [
  "pixbots_core",
  "pixbots_director",
+ "pixbots_dmath",
  "serde",
 ]
 

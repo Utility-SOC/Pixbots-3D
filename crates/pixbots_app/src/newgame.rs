@@ -296,18 +296,22 @@ pub fn first_bot(base: &Build, build: usize, maker: usize) -> (Build, bool) {
     }
 }
 
+#[cfg(test)]
 /// The plain starter's damage per second for a build choice (what the makers' bots are measured against).
 fn base_damage(base: &Build, build: usize) -> f64 {
     pixbots_build::autofill::weapon_dps(&starting_build(base, build)).rem_euclid(1.0e9)
 }
 
+#[cfg(test)]
 /// The band the makers' first bots hit within, either way, of the plain starter's damage.
 pub const PARITY_BAND: f64 = 0.15;
 
 /// The rarity the signature tile is seated at, at most: the one the haul gives it.
 pub const SIGNATURE_RARITY: u8 = 3;
+#[cfg(test)]
 /// The damage the first bot aims for as a share of the plain starter's (the band is 15% either way), and the most extra amplifiers it may be given.
 pub const PARITY_AIM: f64 = 0.97;
+#[cfg(test)]
 pub const PARITY_MAX_EXTRA_AMPS: u32 = 10;
 
 /// Does energy still reach a `tile` somewhere on the bot?
@@ -353,8 +357,6 @@ const PLAIN: [(&str, &str, &str); 4] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Nothing,
-    /// New game chosen: play Frank's welcome.
-    PlayIntro,
     /// The last pick again, no intro: (maker, build).
     QuickStart,
     /// A pick was made: (maker, build, difficulty index into `Difficulty::ALL`).
