@@ -43,6 +43,10 @@ pub enum GarageAction {
     Groups,
     /// Open or close the weapons screen: pattern, aim and fire groups per weapon or per group (the app handles it).
     Weapons,
+    /// Open the 3D Kit Sculpting studio on the current part (the app handles it).
+    Sculpt,
+    /// Open the 3D Paint Shop workbench (the app handles it).
+    PaintShop,
     /// Step a weapon mount's fire group (1 to 4).
     Group,
     /// Put every weapon mount of this mount's part in the same fire group as it.
@@ -766,7 +770,7 @@ impl Session {
                     self.say(format!("sold {n} tile{} for {gained} scrap ({} in all)", if n == 1 { "" } else { "s" }, haul.scrap));
                 }
             }
-            GarageAction::TestRange | GarageAction::Codex | GarageAction::Parts | GarageAction::Groups | GarageAction::Weapons | GarageAction::Diy => {} // the app handles these
+            GarageAction::TestRange | GarageAction::Codex | GarageAction::Parts | GarageAction::Groups | GarageAction::Weapons | GarageAction::Diy | GarageAction::Sculpt | GarageAction::PaintShop => {} // the app handles these
             GarageAction::ClearGrid => {
                 let slot = target.map(|t| t.0).unwrap_or(self.tab);
                 let Some(part) = self.editor.build.part(slot) else { return self.say("no such part") };

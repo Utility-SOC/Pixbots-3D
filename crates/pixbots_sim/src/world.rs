@@ -657,6 +657,16 @@ pub enum RtsPilot {
     Mech(usize),
 }
 
+/// Player-issued order for a friendly squad bot in Carrier RTS mode.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RtsSquadOrder {
+    pub mech: usize,
+    pub pos: [f32; 2],
+    pub attack: bool,
+    pub patrol: Option<([f32; 2], [f32; 2])>,
+    pub target: Option<crate::vehicle::RtsTarget>,
+}
+
 pub struct World {
     terrain_budget: crate::terrain::Budget,
     tick: u32,
@@ -760,8 +770,8 @@ pub struct World {
     next_vehicle_id: u32,
     rts_vehicle_loadouts: [(crate::vehicle::VehicleKind, Option<crate::drone::DroneShot>); 4],
     rts_squad_spec: Option<(BodySpec, Vec<MountSpec>, Mobility)>,
-    /// Where the player has sent squad bots: (mech, point, attack-move).
-    rts_squad_orders: Vec<(usize, [f32; 2], bool)>,
+    /// Where the player has sent squad bots.
+    rts_squad_orders: Vec<RtsSquadOrder>,
     /// The habit counters' memory (world_habits.rs): whether the player was backing off last tick, and how far the nearest enemy was as the
     /// wave opened. Telemetry only: never hashed.
     habit_backing: bool,
@@ -3875,22 +3885,55 @@ impl World {
                 self.ledge_guard(i, &mut cmd);
                 if self.carrier_mode && i > 0 && self.rts_pilot != Some(RtsPilot::Mech(i)) {
                     let mpos = self.mechs[i].pos;
-                    let order = self.rts_squad_orders.iter().find(|o| o.0 == i).copied();
+                    let order_idx = self.rts_squad_orders.iter().position(|o| o.mech == i);
+                    let mut order = order_idx.map(|oi| self.rts_squad_orders[oi]);
                     let circle = self.rts_circles.iter().filter(|c| !c.water).min_by(|a, b| {
                         let da = (a.pos[0] - mpos[0]).hypot(a.pos[1] - mpos[2]);
                         let db = (b.pos[0] - mpos[0]).hypot(b.pos[1] - mpos[2]);
                         da.total_cmp(&db)
                     }).map(|c| (c.pos, world_vehicles::RTS_CIRCLE_RADIUS * 0.4));
+                    // resolve target order if present
+                    let mut target_goal: Option<([f32; 2], f32)> = None;
+                    if let (Some(oi), Some(mut o)) = (order_idx, order) {
+                        if let Some(t) = o.target {
+                            let resolved = match t {
+                                crate::vehicle::RtsTarget::Vehicle(vid) => self.vehicles.iter().find(|v| v.id == vid && v.alive).map(|v| [v.pos[0], v.pos[2]]),
+                                crate::vehicle::RtsTarget::Mech(mi) => self.mechs.get(mi).filter(|m| !m.dead).map(|m| [m.pos[0], m.pos[2]]),
+                            };
+                            if let Some(tp) = resolved {
+                                target_goal = Some((tp, 45.0));
+                                let dx = tp[0] - mpos[0];
+                                let dz = tp[1] - mpos[2];
+                                let want = dx.atan2(-dz);
+                                let diff = (want - self.mechs[i].aim_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+                                cmd.torso_turn = (diff * 1000.0).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+                                cmd.buttons |= crate::command::BTN_FIRE_1;
+                            } else {
+                                self.rts_squad_orders.remove(oi);
+                                order = None;
+                            }
+                        }
+                    }
                     // the player's order comes before the circles; on an attack-move the bot's own head takes over while a foe is near
-                    let fighting = order.is_some_and(|o| o.2) && self.mechs.iter().any(|m| m.team != 0 && !m.dead && (m.pos[0] - mpos[0]).hypot(m.pos[2] - mpos[2]) < 150.0);
-                    let goal = match order {
-                        Some(o) if self.mechs[i].team == 0 => (!fighting).then_some((o.1, 15.0)),
-                        _ => circle,
+                    let fighting = order.is_some_and(|o| o.attack) && self.mechs.iter().any(|m| m.team != 0 && !m.dead && (m.pos[0] - mpos[0]).hypot(m.pos[2] - mpos[2]) < 150.0);
+                    let goal = if target_goal.is_some() {
+                        target_goal
+                    } else {
+                        match order {
+                            Some(o) if self.mechs[i].team == 0 => (!fighting).then_some((o.pos, 15.0)),
+                            _ => circle,
+                        }
                     };
                     if let Some((at, near)) = goal {
                         let (dx, dz) = (at[0] - mpos[0], at[1] - mpos[2]);
                         let dist = dx.hypot(dz);
                         if order.is_some() && dist <= near {
+                            if let (Some(oi), Some(o)) = (order_idx, order) {
+                                if let Some((a, b)) = o.patrol {
+                                    self.rts_squad_orders[oi].patrol = Some((b, a));
+                                    self.rts_squad_orders[oi].pos = a;
+                                }
+                            }
                             cmd.throttle = 0;
                         }
                         if dist > near {

@@ -150,6 +150,34 @@ pub fn world_of_settings(seed: u64, builds: &[Build], teams: &[u8], settings: &S
             w.set_vehicles_enabled(true);
         }
         w.start_match();
+    } else if settings.cpu_bots > 0 {
+        let st = starter();
+        let flow = pixbots_build::simulate_build(&st);
+        let mass = pixbots_build::bot_mass(&st, &chassis) as f32;
+        let torso = st.part(pixbots_build::BodySlot::Torso);
+        let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
+        let m = pixbots3d_core::mobility(mass, cap);
+        let mob = pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn };
+        let spec = pixbots_build::body_spec(&st, &chassis);
+        let muzzles = pixbots_build::muzzles(&st, &chassis);
+        let resists = pixbots_build::guards::resists(&st, &flow);
+        let jj = pixbots_build::jumpjet::spec(&st, &flow);
+        let mounts = pixbots_build::shots::mount_specs(&st, &chassis, &flow);
+        let total = n + settings.cpu_bots as usize;
+        for k in 0..settings.cpu_bots as usize {
+            let slot = n + k;
+            let a = slot as f32 / total as f32 * std::f32::consts::TAU;
+            let pos = [r * a.sin(), 0.0, r * a.cos()];
+            let yaw = (-pos[0]).atan2(pos[2]);
+            let team = match settings.game_type {
+                GameType::Teams => (slot % 2) as u8,
+                _ => slot as u8,
+            };
+            let idx = w.add_bot(team, pos, yaw, &spec, muzzles.clone(), mob, Some(pixbots_sim::AiParams::default()), 0);
+            w.set_resists(idx, resists);
+            w.set_jumpjets(idx, Some(jj));
+            w.set_mounts(idx, mounts.clone());
+        }
     }
     w
 }
@@ -267,5 +295,22 @@ impl MatchWorld {
             MatchWorld::Mode(m) => m.status(you),
         }
     }
+}
 
+#[cfg(test)]
+mod cpu_tests {
+    use super::*;
+
+    #[test]
+    fn plain_mode_cpu_bots_are_deterministic_and_placed_with_teams() {
+        let e = [Entrant { slot: 0, name: "host".into(), build: pixbots_build::save::to_json(&starter()), look: Default::default(), team: 0 }];
+        let s = Settings { game_type: GameType::Teams, cpu_bots: 3, ..Default::default() };
+        let (mut a, mut b) = (world_with_settings(77, &e, &s), world_with_settings(77, &e, &s));
+        assert_eq!(a.mechs().len(), 4);
+        for t in 0..120u32 {
+            a.tick(&[PlayerCommand { player: 0, seq: t + 1, throttle: 50, ..Default::default() }]);
+            b.tick(&[PlayerCommand { player: 0, seq: t + 1, throttle: 50, ..Default::default() }]);
+        }
+        assert_eq!(a.state_hash(), b.state_hash());
+    }
 }

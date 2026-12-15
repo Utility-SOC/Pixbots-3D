@@ -81,6 +81,8 @@ pub struct Settings {
     pub allow_story_mods: bool,
     /// Allow clients with visual mods when `plugins` is empty.
     pub allow_visual_mods: bool,
+    /// Number of deterministic CPU bots to add in plain modes (`ffa`, `teams`, `carrier`).
+    pub cpu_bots: u8,
 }
 
 impl Default for Settings {
@@ -106,6 +108,7 @@ impl Default for Settings {
             friendly_fire: false,
             allow_story_mods: true,
             allow_visual_mods: false,
+            cpu_bots: 0,
         }
     }
 }

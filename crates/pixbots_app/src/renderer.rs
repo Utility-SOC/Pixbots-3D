@@ -483,6 +483,12 @@ pub struct Renderer {
     cut: RefCell<Option<CutsceneFrame>>,
     /// The DIY builder's scene while it is open (builder.rs).
     builder: RefCell<Option<crate::builder::BuilderFrame>>,
+    /// The 3D Kit Sculpting studio while it is open (sculpt.rs).
+    sculpt: RefCell<Option<crate::sculpt::SculptFrame>>,
+    /// The 3D Paint Shop workbench lines while it is open.
+    paint_bench: RefCell<Option<Vec<String>>>,
+    /// Hobby workbench mesh (uploaded once, reused by DIY builder, Kit Sculpting, and Paint Shop).
+    workbench: RefCell<Option<StaticMesh>>,
     /// The garage inspector: what the crosshair is over (title, detail), or None.
     inspector: RefCell<Option<(String, String)>>,
     garage_cursor: Cell<Option<[f32; 2]>>,
@@ -641,6 +647,9 @@ impl Renderer {
                 tom: RefCell::new(None),
                 cut: RefCell::new(None),
                 builder: RefCell::new(None),
+                sculpt: RefCell::new(None),
+                paint_bench: RefCell::new(None),
+                workbench: RefCell::new(None),
                 inspector: RefCell::new(None),
                 garage_cursor: Cell::new(None),
                 note: RefCell::new(None),
@@ -1311,7 +1320,57 @@ impl Renderer {
         *self.builder.borrow_mut() = frame;
     }
 
-    /// The DIY builder: the part's blocks on a plain backdrop with a floor grid, the block a click would place as a faint ghost, and the
+    pub fn set_sculpt(&self, frame: Option<crate::sculpt::SculptFrame>) {
+        *self.sculpt.borrow_mut() = frame;
+    }
+
+    pub fn set_paint_bench(&self, lines: Option<Vec<String>>) {
+        *self.paint_bench.borrow_mut() = lines;
+    }
+
+    unsafe fn draw_workbench(&self, gl: &glow::Context, model: Mat4) {
+        if self.workbench.borrow().is_none() {
+            let up = self.upload_static(gl, &scenery::build_workbench()).ok().flatten();
+            *self.workbench.borrow_mut() = up;
+        }
+        if let Some(wb) = self.workbench.borrow().as_ref() {
+            gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+            gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+            gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
+            gl.bind_vertex_array(Some(wb.vao));
+            gl.draw_arrays(glow::TRIANGLES, 0, wb.count);
+            gl.bind_vertex_array(Some(self.vao));
+        }
+    }
+
+    /// Draw a temporary list of `pixbots_build::mesh::Vertex` triangles.
+    unsafe fn draw_temp_verts(&self, gl: &glow::Context, verts: &[pixbots_build::mesh::Vertex], model: Mat4) {
+        if verts.is_empty() {
+            return;
+        }
+        let Ok(vao) = gl.create_vertex_array() else { return };
+        let Ok(vbo) = gl.create_buffer() else {
+            gl.delete_vertex_array(vao);
+            return;
+        };
+        gl.bind_vertex_array(Some(vao));
+        gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
+        let bytes = std::slice::from_raw_parts(verts.as_ptr() as *const u8, verts.len() * std::mem::size_of::<pixbots_build::Vertex>());
+        gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
+        for (idx, off) in [(0u32, 0i32), (1, 12), (2, 24)] {
+            gl.enable_vertex_attrib_array(idx);
+            gl.vertex_attrib_pointer_f32(idx, 3, glow::FLOAT, false, 36, off);
+        }
+        gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+        gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+        gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
+        gl.draw_arrays(glow::TRIANGLES, 0, verts.len() as i32);
+        gl.bind_vertex_array(Some(self.vao));
+        gl.delete_buffer(vbo);
+        gl.delete_vertex_array(vao);
+    }
+
+    /// The DIY builder: the part's blocks sitting on the hobby workbench, the block a click would place as a faint ghost, and the
     /// builder's text over it.
     fn draw_builder(&self, gl: &glow::Context, size: (u32, u32), f: &crate::builder::BuilderFrame) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
@@ -1322,24 +1381,18 @@ impl Renderer {
             gl.viewport(0, 0, size.0 as i32, size.1 as i32);
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
-            gl.clear_color(0.16, 0.18, 0.24, 1.0);
+            gl.clear_color(0.14, 0.16, 0.21, 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
             gl.use_program(Some(self.prog));
             gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
             gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.16, 0.18, 0.24);
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.14, 0.16, 0.21);
             gl.uniform_2_f32(self.u_fog.as_ref(), 5000.0, 0.0);
             gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
             gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
             gl.bind_vertex_array(Some(self.vao));
-            // a floor grid under the part
-            let floor = f.blocks.iter().map(|(c, _)| c[1]).fold(f32::MAX, f32::min) - b * 0.5 - 0.2;
-            for k in -12..=12 {
-                let x = target.x + k as f32 * b;
-                self.draw_box(gl, Mat4::from_translation(Vec3::new(x, floor, target.z)) * Mat4::from_scale(Vec3::new(0.15, 0.1, b * 24.0)), [0.30, 0.34, 0.44], 3);
-                let z = target.z + k as f32 * b;
-                self.draw_box(gl, Mat4::from_translation(Vec3::new(target.x, floor, z)) * Mat4::from_scale(Vec3::new(b * 24.0, 0.1, 0.15)), [0.30, 0.34, 0.44], 3);
-            }
+            let floor = f.blocks.iter().map(|(c, _)| c[1]).fold(f32::MAX, f32::min) - b * 0.5 - 0.5;
+            self.draw_workbench(gl, Mat4::from_translation(Vec3::new(target.x, floor, target.z)));
             for (c, col) in &f.blocks {
                 self.draw_box(gl, Mat4::from_translation(Vec3::from(*c)) * Mat4::from_scale(Vec3::splat(b * 0.96)), *col, 0);
             }
@@ -1353,6 +1406,76 @@ impl Renderer {
         if let Some([cx, cy]) = self.garage_cursor.get() {
             self.hud.draw_garage_cross(gl, lw, lh, [cx / s, cy / s]);
         }
+    }
+
+    /// The 3D Kit Sculpting studio on the hobby workbench.
+    fn draw_sculpt(&self, gl: &glow::Context, size: (u32, u32), f: &crate::sculpt::SculptFrame) {
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let (eye, target) = (Vec3::from(f.eye), Vec3::from(f.target));
+        let vp = glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        unsafe {
+            gl.viewport(0, 0, size.0 as i32, size.1 as i32);
+            gl.enable(glow::DEPTH_TEST);
+            gl.enable(glow::CULL_FACE);
+            gl.clear_color(0.14, 0.16, 0.21, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.14, 0.16, 0.21);
+            gl.uniform_2_f32(self.u_fog.as_ref(), 5000.0, 0.0);
+            gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
+            gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
+            self.draw_workbench(gl, Mat4::IDENTITY);
+            self.draw_temp_verts(gl, &f.base_verts, Mat4::IDENTITY);
+            self.draw_temp_verts(gl, &f.piece_verts, Mat4::IDENTITY);
+            if let Some(h) = f.hover {
+                gl.bind_vertex_array(Some(self.vao));
+                self.draw_box(gl, Mat4::from_translation(Vec3::from(h)) * Mat4::from_scale(Vec3::splat(f.brush_radius * 0.25)), [0.45, 0.95, 0.65], 3);
+            }
+        }
+        let s = crate::hud::ui_scale(size.1 as f32);
+        let (lw, lh) = (size.0 as f32 / s, size.1 as f32 / s);
+        self.hud.draw_lines(gl, lw, lh, &f.lines);
+    }
+
+    /// The 3D Paint Shop: the player's bot standing on the hobby workbench cutting mat.
+    fn draw_paint_bench(&self, gl: &glow::Context, size: (u32, u32), bots: &[BotDraw], lines: &[String], time: f32) {
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let yaw = 0.45 + time * 0.28;
+        let target = Vec3::new(0.0, 12.0, 0.0);
+        let eye = target + Vec3::new(yaw.sin() * 44.0, 14.0, yaw.cos() * 44.0);
+        let vp = glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        unsafe {
+            gl.viewport(0, 0, size.0 as i32, size.1 as i32);
+            gl.enable(glow::DEPTH_TEST);
+            gl.enable(glow::CULL_FACE);
+            gl.clear_color(0.14, 0.16, 0.21, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+            gl.use_program(Some(self.prog));
+            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.14, 0.16, 0.21);
+            gl.uniform_2_f32(self.u_fog.as_ref(), 5000.0, 0.0);
+            gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
+            gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
+            self.draw_workbench(gl, Mat4::IDENTITY);
+            if let Some(b) = bots.first() {
+                let ps = b.scale;
+                let m = Mat4::from_translation(Vec3::new(0.0, 0.5, 0.0)) * Mat4::from_scale(Vec3::splat(ps));
+                for p in &b.gpu.parts {
+                    gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+                    gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
+                    gl.bind_vertex_array(Some(p.vao));
+                    gl.draw_arrays(glow::TRIANGLES, 0, p.count);
+                }
+                gl.bind_vertex_array(Some(self.vao));
+            }
+        }
+        let s = crate::hud::ui_scale(size.1 as f32);
+        let (lw, lh) = (size.0 as f32 / s, size.1 as f32 / s);
+        self.hud.draw_lines(gl, lw, lh, lines);
     }
 
     pub fn set_cutscene(&self, frame: Option<CutsceneFrame>) {
@@ -2522,6 +2645,14 @@ impl Renderer {
         }
         if let Some(f) = self.builder.borrow().as_ref() {
             self.draw_builder(gl, size, f);
+            return;
+        }
+        if let Some(f) = self.sculpt.borrow().as_ref() {
+            self.draw_sculpt(gl, size, f);
+            return;
+        }
+        if let Some(lines) = self.paint_bench.borrow().as_ref() {
+            self.draw_paint_bench(gl, size, bots, lines, snap.tick as f32 / 60.0);
             return;
         }
         if let View::Cutscene = view_mode {

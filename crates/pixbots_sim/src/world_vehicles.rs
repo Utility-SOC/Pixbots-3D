@@ -353,7 +353,7 @@ impl World {
     pub fn order_vehicle(&mut self, idx: usize, target: [f32; 2]) -> bool {
         if let Some(v) = self.vehicles.get_mut(idx).filter(|v| v.team == 0 && v.alive) {
             v.order_pos = Some(target);
-            (v.attack_move, v.hold) = (false, false);
+            (v.attack_move, v.hold, v.order_target, v.patrol) = (false, false, None, None);
             true
         } else {
             false
@@ -369,12 +369,34 @@ impl World {
         ok
     }
 
+    /// Pursue and focus fire on a specific enemy vehicle or squad bot.
+    pub fn target_vehicle(&mut self, idx: usize, target: crate::vehicle::RtsTarget) -> bool {
+        if let Some(v) = self.vehicles.get_mut(idx).filter(|v| v.team == 0 && v.alive) {
+            v.order_pos = None;
+            (v.attack_move, v.hold, v.order_target, v.patrol) = (false, false, Some(target), None);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Patrol back and forth between `a` and `b`, engaging enemies along the way.
+    pub fn patrol_vehicle(&mut self, idx: usize, a: [f32; 2], b: [f32; 2]) -> bool {
+        if let Some(v) = self.vehicles.get_mut(idx).filter(|v| v.team == 0 && v.alive) {
+            v.order_pos = Some(b);
+            (v.attack_move, v.hold, v.order_target, v.patrol) = (true, false, None, Some((a, b)));
+            true
+        } else {
+            false
+        }
+    }
+
     /// Stop and hold: tanks and ships stay put and fire from there, aircraft circle where they are.
     pub fn hold_vehicle(&mut self, idx: usize) {
         if let Some(v) = self.vehicles.get_mut(idx).filter(|v| v.team == 0 && v.alive) {
             let air = matches!(v.kind, VehicleKind::Helicopter | VehicleKind::Bomber);
             v.order_pos = air.then(|| [v.pos[0], v.pos[2]]);
-            (v.attack_move, v.hold) = (false, true);
+            (v.attack_move, v.hold, v.order_target, v.patrol) = (false, true, None, None);
         }
     }
 
@@ -383,13 +405,29 @@ impl World {
     pub fn order_squad(&mut self, i: usize, target: Option<[f32; 2]>, attack: bool) {
         let Some(m) = self.mechs.get(i).filter(|m| i > 0 && m.team == 0 && !m.dead) else { return };
         let at = target.unwrap_or([m.pos[0], m.pos[2]]);
-        self.rts_squad_orders.retain(|o| o.0 != i);
-        self.rts_squad_orders.push((i, at, attack));
+        self.rts_squad_orders.retain(|o| o.mech != i);
+        self.rts_squad_orders.push(crate::world::RtsSquadOrder { mech: i, pos: at, attack, patrol: None, target: None });
+    }
+
+    /// Focus a friendly squad bot on a specific enemy vehicle or mech.
+    pub fn target_squad(&mut self, i: usize, target: crate::vehicle::RtsTarget) {
+        let Some(m) = self.mechs.get(i).filter(|m| i > 0 && m.team == 0 && !m.dead) else { return };
+        self.rts_squad_orders.retain(|o| o.mech != i);
+        self.rts_squad_orders.push(crate::world::RtsSquadOrder { mech: i, pos: [m.pos[0], m.pos[2]], attack: true, patrol: None, target: Some(target) });
+    }
+
+    /// Patrol a friendly squad bot back and forth between `a` and `b`.
+    pub fn patrol_squad(&mut self, i: usize, a: [f32; 2], b: [f32; 2]) {
+        if self.mechs.get(i).is_none_or(|m| i == 0 || m.team != 0 || m.dead) {
+            return;
+        }
+        self.rts_squad_orders.retain(|o| o.mech != i);
+        self.rts_squad_orders.push(crate::world::RtsSquadOrder { mech: i, pos: b, attack: true, patrol: Some((a, b)), target: None });
     }
 
     /// Send these squad bots back to taking capture circles on their own.
     pub fn clear_squad_orders(&mut self, idx: &[usize]) {
-        self.rts_squad_orders.retain(|o| !idx.contains(&o.0));
+        self.rts_squad_orders.retain(|o| !idx.contains(&o.mech));
     }
 
     /// Issue an RTS waypoint/target order `[x, z]` to all friendly aircraft.
@@ -397,6 +435,7 @@ impl World {
         for v in self.vehicles.iter_mut() {
             if v.team == 0 && v.alive && matches!(v.kind, VehicleKind::Helicopter | VehicleKind::Bomber) {
                 v.order_pos = Some(target);
+                (v.attack_move, v.hold, v.order_target, v.patrol) = (false, false, None, None);
             }
         }
     }
@@ -406,7 +445,7 @@ impl World {
         for &i in idx {
             if let Some(v) = self.vehicles.get_mut(i).filter(|v| v.team == 0) {
                 v.order_pos = None;
-                (v.attack_move, v.hold) = (false, false);
+                (v.attack_move, v.hold, v.order_target, v.patrol) = (false, false, None, None);
             }
         }
     }
@@ -653,6 +692,7 @@ impl World {
             .map(|m| (m.pos, crate::ai::hidden(m).then(|| crate::ai::detect_range(m).powi(2))))
             .collect();
         foes.extend(self.vehicles.iter().filter(|v| v.team != 0 && v.active() && v.kind != VehicleKind::Bomber).map(|v| (v.pos, None)));
+        let enemy_vpos: Vec<(u32, [f32; 3])> = self.vehicles.iter().filter(|v| v.team != 0 && v.alive).map(|v| (v.id, v.pos)).collect();
         let mut vs = std::mem::take(&mut self.vehicles);
         let water = self.water.clone();
         let sea = |x: f32, z: f32| water.is_empty() || in_boxes(&water, x, z);
@@ -694,11 +734,20 @@ impl World {
                         da.total_cmp(&db)
                     }).map(|c| [c.pos[0], 0.0, c.pos[1]])
                 } else if v.team == 0 {
-                    let from = v.order_pos.map(|o| [o[0], 0.0, o[1]]).or(player).unwrap_or(v.pos);
-                    foes.iter()
-                        .filter(|(p, lim)| lim.map_or(true, |r2| d2(*p, v.pos) <= r2))
-                        .map(|(p, _)| *p)
-                        .min_by(|a, b| d2(*a, from).total_cmp(&d2(*b, from)))
+                    let forced = v.order_target.and_then(|t| match t {
+                        crate::vehicle::RtsTarget::Vehicle(id) => enemy_vpos.iter().find(|(vid, _)| *vid == id).map(|(_, p)| *p),
+                        crate::vehicle::RtsTarget::Mech(mi) => self.mechs.get(mi).filter(|m| !m.dead && m.team != 0).map(|m| [m.pos[0], m.pos[1] - m.drop, m.pos[2]]),
+                    });
+                    if v.order_target.is_some() && forced.is_none() {
+                        v.order_target = None;
+                    }
+                    forced.or_else(|| {
+                        let from = v.order_pos.map(|o| [o[0], 0.0, o[1]]).or(player).unwrap_or(v.pos);
+                        foes.iter()
+                            .filter(|(p, lim)| lim.map_or(true, |r2| d2(*p, v.pos) <= r2))
+                            .map(|(p, _)| *p)
+                            .min_by(|a, b| d2(*a, from).total_cmp(&d2(*b, from)))
+                    })
                 } else if let Some((at, _)) = self.decoy.filter(|_| v.decoy_fooled && player_mech.is_some()) {
                     Some(at)
                 } else {
@@ -1679,5 +1728,46 @@ mod tests {
         assert!(tank(false, false) > 20.0, "a move goes past the foe");
         assert!(tank(true, false) < 1.0, "an attack-move stands and fights it");
         assert!(tank(false, true) < 1.0, "a held tank stays where it is");
+    }
+
+    #[test]
+    fn carrier_can_be_piloted_and_target_and_patrol_orders_work() {
+        let mut w = world();
+        w.set_carrier_mode(true);
+        // Pilot the Carrier itself (index 0)
+        assert!(w.pilot_vehicle_by_index(0), "hop into own carrier");
+        let c0 = w.vehicles()[0].pos;
+        let mut fired_any = false;
+        for seq in 1..=120u32 {
+            w.tick(&[PlayerCommand { player: 0, seq, throttle: 127, buttons: crate::command::BTN_FIRE_1, ..Default::default() }]);
+            if w.fired.iter().any(|f| f.owner == FRIENDLY_VEHICLE) {
+                fired_any = true;
+            }
+        }
+        assert!((w.vehicles()[0].pos[2] - c0[2]).abs() > 2.0, "piloted carrier moves under helm");
+        assert!(fired_any, "piloted carrier fires under player trigger");
+        w.pilot_unit(None);
+
+        // Patrol order: vehicle flips endpoints on arrival
+        let mut tank = crate::vehicle::Vehicle::new(VehicleKind::Tank, 0, [0.0, 0.0], 0.0, 1.0, 1.0);
+        tank.id = 999;
+        w.vehicles.push(tank);
+        let tidx = w.vehicles.len() - 1;
+        assert!(w.patrol_vehicle(tidx, [0.0, 0.0], [50.0, 0.0]));
+        for _ in 0..300 {
+            w.tick(&[]);
+        }
+        let tv = &w.vehicles[tidx];
+        assert!(tv.patrol.is_some(), "patrol stays active after reaching first endpoint");
+        assert_eq!(tv.order_pos, Some([0.0, 0.0]), "patrol flipped back to origin endpoint");
+
+        // Target order: focuses specific enemy vehicle and clears once destroyed
+        let enemy_id = w.spawn_vehicle(VehicleKind::Tank, 1, [200.0, 0.0], 0.0);
+        let eid = w.vehicles[enemy_id].id;
+        assert!(w.target_vehicle(tidx, crate::vehicle::RtsTarget::Vehicle(eid)));
+        assert_eq!(w.vehicles[tidx].order_target, Some(crate::vehicle::RtsTarget::Vehicle(eid)));
+        w.vehicles[enemy_id].alive = false;
+        w.tick(&[]);
+        assert_eq!(w.vehicles.iter().find(|v| v.id == 999).unwrap().order_target, None, "target clears when enemy dies");
     }
 }

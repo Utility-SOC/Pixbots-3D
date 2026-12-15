@@ -1078,6 +1078,7 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
         let hand_y = if is_arm { placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| c[1]).min() } else { None };
         let part_cells: std::collections::HashSet<Cell> = placed[i].iter().map(|(_, c)| *c).collect();
         let mut part_ranges: Vec<CellRange> = Vec::new();
+        let has_kit = style.kits.slots.get((part.slot as usize).saturating_sub(1)).copied().flatten().is_some();
         for (h, c) in &placed[i] {
             let cell_start = verts.len();
             let mut p = pos(*c);
@@ -1099,27 +1100,29 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                 }
                 Some(t) => {
                     cuboid_faces_ao(&mut verts, p, [inset, inset, inset], category_color(t), exposed(*c), *c, &occupied);
-                    module_details(&mut verts, p, *c, t, &occupied);
-                    if t.tile_type == "Lance Mount" {
-                        // a capital beam weapon (2026-11-27, the user: "the lance is a giant beam weapon"): a long heavy barrel, a cooling shroud,
-                        // and a glowing emitter at the muzzle
-                        let gun = [0.24, 0.26, 0.30];
-                        cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 2.6], [1.7, 1.7, HEX_FLAT * 4.2], gun);
-                        cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.4], [2.4, 2.4, 0.7], [0.36, 0.38, 0.44]);
-                        cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 3.0], [2.2, 2.2, 0.5], [0.36, 0.38, 0.44]);
-                        cuboid(&mut verts, [p[0], p[1] + 1.0, p[2] - HEX_FLAT * 2.2], [0.5, 0.5, HEX_FLAT * 2.6], [0.9, 0.28, 0.24]);
-                        cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 4.75], [1.3, 1.3, 0.4], [0.55, 0.95, 1.0]);
-                    } else if t.tile_type == "Orbiting Array" {
-                        // a sphere on the component (the user): a voxel ball of three crossed blocks round a core, in G's teal, with a bright band
-                        let c0 = [p[0], p[1] + HEX_FLAT * 0.9, p[2]];
-                        let teal = [0.1, 0.6, 0.8];
-                        cuboid(&mut verts, c0, [2.2, 2.2, 2.2], teal);
-                        cuboid(&mut verts, c0, [3.0, 1.5, 1.5], teal);
-                        cuboid(&mut verts, c0, [1.5, 3.0, 1.5], teal);
-                        cuboid(&mut verts, c0, [1.5, 1.5, 3.0], teal);
-                        cuboid(&mut verts, c0, [2.5, 0.35, 2.5], [0.6, 0.95, 1.0]);
-                    } else if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") {
-                        cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.1], [0.9, 0.9, HEX_FLAT * 1.2], [0.55, 0.14, 0.12]);
+                    if !has_kit {
+                        module_details(&mut verts, p, *c, t, &occupied);
+                        if t.tile_type == "Lance Mount" {
+                            // a capital beam weapon (2026-11-27, the user: "the lance is a giant beam weapon"): a long heavy barrel, a cooling shroud,
+                            // and a glowing emitter at the muzzle
+                            let gun = [0.24, 0.26, 0.30];
+                            cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 2.6], [1.7, 1.7, HEX_FLAT * 4.2], gun);
+                            cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.4], [2.4, 2.4, 0.7], [0.36, 0.38, 0.44]);
+                            cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 3.0], [2.2, 2.2, 0.5], [0.36, 0.38, 0.44]);
+                            cuboid(&mut verts, [p[0], p[1] + 1.0, p[2] - HEX_FLAT * 2.2], [0.5, 0.5, HEX_FLAT * 2.6], [0.9, 0.28, 0.24]);
+                            cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 4.75], [1.3, 1.3, 0.4], [0.55, 0.95, 1.0]);
+                        } else if t.tile_type == "Orbiting Array" {
+                            // a sphere on the component (the user): a voxel ball of three crossed blocks round a core, in G's teal, with a bright band
+                            let c0 = [p[0], p[1] + HEX_FLAT * 0.9, p[2]];
+                            let teal = [0.1, 0.6, 0.8];
+                            cuboid(&mut verts, c0, [2.2, 2.2, 2.2], teal);
+                            cuboid(&mut verts, c0, [3.0, 1.5, 1.5], teal);
+                            cuboid(&mut verts, c0, [1.5, 3.0, 1.5], teal);
+                            cuboid(&mut verts, c0, [1.5, 1.5, 3.0], teal);
+                            cuboid(&mut verts, c0, [2.5, 0.35, 2.5], [0.6, 0.95, 1.0]);
+                        } else if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") {
+                            cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.1], [0.9, 0.9, HEX_FLAT * 1.2], [0.55, 0.14, 0.12]);
+                        }
                     }
                 }
                 None => {
@@ -1696,5 +1699,23 @@ mod tests {
         let (x0, _) = hex_to_plane(HexCoord::new(0, 0));
         let (x1, _) = hex_to_plane(HexCoord::new(1, 0));
         assert!((x1 - x0 - 2.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn body_kits_hide_tile_markers_and_weapon_muzzles() {
+        let b = tiny();
+        let ch = Chassis::standard();
+        let bare = build_meshes(&b, &ch, MeshMode::Fold);
+        let mut ch_kit = Chassis::standard();
+        ch_kit.style.kits = crate::kit::KitSet::all("aegis");
+        let kitted = build_meshes(&b, &ch_kit, MeshMode::Fold);
+        // Bare torso includes module_details + muzzle boxes on top of the cubes; kitted torso skips them before kit geometry.
+        let bare_torso = bare.iter().find(|p| p.slot == BodySlot::Torso).unwrap();
+        let kitted_torso = kitted.iter().find(|p| p.slot == BodySlot::Torso).unwrap();
+        assert!(!kitted_torso.verts.is_empty() && !bare_torso.verts.is_empty());
+        // Check that no kitted torso vertex has the Weapon Mount muzzle colour [0.55, 0.14, 0.12].
+        let has_muzzle_colour = |verts: &[Vertex]| verts.iter().any(|v| (v.color[0] - 0.55).abs() < 0.01 && (v.color[1] - 0.14).abs() < 0.01 && (v.color[2] - 0.12).abs() < 0.01);
+        assert!(has_muzzle_colour(&bare_torso.verts), "bare bot draws weapon muzzle");
+        assert!(!has_muzzle_colour(&kitted_torso.verts), "body kit hides weapon muzzle");
     }
 }
