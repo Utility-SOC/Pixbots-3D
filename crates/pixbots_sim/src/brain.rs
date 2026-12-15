@@ -2,6 +2,7 @@
 //! its target for a few seconds, chases that spot, searches round it, and then patrols, so ducking behind terrain makes the enemy deal with uncertainty.
 //! Pure functions over plain data; the world owns the state and calls these once per tick. Off unless the world's `ai_smart` is set (benches and tests).
 
+use pixbots_dmath::Det as _;
 use crate::projectile::{env_hit, Pillar};
 use crate::world::MechState;
 
@@ -51,7 +52,7 @@ pub struct Mind {
 
 /// Whether `me` has a clear line of sight to `o` (and `o` is not hidden by a cloak at that range).
 pub fn can_see(me: &MechState, o: &MechState, solid: &[Pillar]) -> bool {
-    let d = (o.pos[0] - me.pos[0]).hypot(o.pos[2] - me.pos[2]);
+    let d = (o.pos[0] - me.pos[0]).dhypot(o.pos[2] - me.pos[2]);
     if d > SIGHT_RANGE || (crate::ai::hidden(o) && d > crate::ai::detect_range(o)) {
         return false;
     }
@@ -67,7 +68,7 @@ pub fn notice(mechs: &[MechState], me: usize, solid: &[Pillar], last_fire: &[u32
         if j == me || o.dead || o.team == m.team {
             continue;
         }
-        let d = (o.pos[0] - m.pos[0]).hypot(o.pos[2] - m.pos[2]);
+        let d = (o.pos[0] - m.pos[0]).dhypot(o.pos[2] - m.pos[2]);
         let seen = can_see(&m, o, solid);
         let heard = !seen && d <= HEARD_RANGE && last_fire.get(j).is_some_and(|t| *t > 0 && tick.saturating_sub(*t) <= HEARD_TICKS);
         if (seen || heard) && best.map_or(true, |b| d < b.0) {
@@ -109,7 +110,7 @@ impl Mind {
                 self.mode = Mode::Patrol;
             }
             Some(ls) => {
-                let d = (ls[0] - at[0]).hypot(ls[1] - at[1]);
+                let d = (ls[0] - at[0]).dhypot(ls[1] - at[1]);
                 if self.searched == 0 && self.age < MEMORY_TICKS && d > ARRIVED {
                     self.mode = Mode::Chase;
                 } else if self.searched < SEARCH_TICKS {
@@ -126,7 +127,7 @@ impl Mind {
         // a waypoint to walk to: the search spiral round the last place, or a patrol point
         if matches!(self.mode, Mode::Search | Mode::Patrol) {
             self.wp_age += 1;
-            let arrived = self.waypoint.is_some_and(|w| (w[0] - at[0]).hypot(w[1] - at[1]) < ARRIVED);
+            let arrived = self.waypoint.is_some_and(|w| (w[0] - at[0]).dhypot(w[1] - at[1]) < ARRIVED);
             if self.waypoint.is_none() || arrived || self.wp_age > WAYPOINT_TICKS {
                 self.wp_age = 0;
                 self.waypoint = Some(match (self.mode, self.last_seen) {
@@ -134,7 +135,7 @@ impl Mind {
                         let k = self.wp_count as f32;
                         self.wp_count += 1;
                         let (r, a) = (35.0 + 22.0 * k, k * 2.4);
-                        [c[0] + r * a.cos(), c[1] + r * a.sin()]
+                        [c[0] + r * a.dcos(), c[1] + r * a.dsin()]
                     }
                     _ => pick(),
                 });
@@ -198,7 +199,7 @@ mod tests {
         mind.update(at, None, || [999.0, 999.0]);
         assert_eq!(mind.mode, Mode::Search);
         let w1 = mind.goal().unwrap();
-        assert!((w1[0] - 0.0).hypot(w1[1] + 200.0) < 60.0, "the first waypoint is near the spot: {w1:?}");
+        assert!((w1[0] - 0.0).dhypot(w1[1] + 200.0) < 60.0, "the first waypoint is near the spot: {w1:?}");
         for _ in 0..SEARCH_TICKS + 5 {
             mind.update(at, None, || [500.0, 500.0]);
         }

@@ -1,6 +1,6 @@
 //! Authoritative fixed-tick simulation for Pixbots-3D.
 //!
-//! Rules (they make later multiplayer possible, see docs/PLAN.md and docs/RESEARCH.md):
+//! Rules (they make later multiplayer possible, see docs/archive/PLAN.md and docs/archive/RESEARCH.md):
 //! * `World::tick(&[PlayerCommand])` is the only way state changes. Commands are small quantised integers.
 //! * No wall clock, no `thread_rng`, no `HashMap` iteration in sim steps. Randomness comes from named, seeded streams.
 //! * Rendering never mutates the sim; it reads `World` or a `Snapshot`.

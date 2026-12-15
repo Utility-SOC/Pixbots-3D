@@ -9,6 +9,7 @@ use pixbots_build::stock::{slot_filled, slot_hash};
 type V3 = [f32; 3];
 
 pub const BAY_W: f32 = 800.0;
+#[cfg(test)]
 pub const BAY_H: f32 = 700.0;
 pub const SHELF_DEPTH: f32 = 150.0;
 const LEVEL_H: f32 = 140.0;

@@ -7,6 +7,7 @@
 //! (a blocker with hit points; when it breaks it leaves rubble, which is Rough). Colossus pieces (a dragon, a throne) are several
 //! Blockers sharing an art id; the renderer draws them as one model.
 
+use pixbots_dmath::Det as _;
 use crate::map::MapLayout;
 use crate::projectile::Pillar;
 use crate::rng::Rng;
@@ -172,7 +173,7 @@ impl Piece {
     pub fn distance_xz(&self, x: f32, z: f32) -> f32 {
         let dx = ((x - self.centre[0]).abs() - self.half[0]).max(0.0);
         let dz = ((z - self.centre[2]).abs() - self.half[2]).max(0.0);
-        dx.hypot(dz)
+        dx.dhypot(dz)
     }
 }
 
@@ -413,7 +414,7 @@ impl NavGrid {
                             continue;
                         }
                         let wx = self.x0 + (gx as f32 + 0.5) * self.cell;
-                        if hazards.iter().any(|&(hx, hz, r)| (wx - hx).hypot(wz - hz) <= r) {
+                        if hazards.iter().any(|&(hx, hz, r)| (wx - hx).dhypot(wz - hz) <= r) {
                             solid[(gz * self.w + gx) as usize] = 1;
                         }
                     }
@@ -443,7 +444,7 @@ impl NavGrid {
                         continue;
                     }
                     let (ox, oz) = (self.x0 + ((gx + dx) as f32 + 0.5) * self.cell, self.z0 + ((gz + dz) as f32 + 0.5) * self.cell);
-                    let d = (ox - x).hypot(oz - z);
+                    let d = (ox - x).dhypot(oz - z);
                     if best.map_or(true, |b| d < b.0) {
                         best = Some((d, [(ox - x) / d.max(0.01), (oz - z) / d.max(0.01)]));
                     }
@@ -471,7 +472,7 @@ impl NavGrid {
                         continue;
                     }
                     let c = [self.x0 + ((gx + dx) as f32 + 0.5) * self.cell, self.z0 + ((gz + dz) as f32 + 0.5) * self.cell];
-                    let d = (c[0] - x).hypot(c[1] - z);
+                    let d = (c[0] - x).dhypot(c[1] - z);
                     if best.map_or(true, |b| d < b.0) {
                         best = Some((d, c));
                     }
@@ -608,7 +609,7 @@ mod tests {
         assert!(t.step_spawners(1.0, 0, &none, &mut r).is_empty(), "not yet");
         let out = t.step_spawners(SPAWN_PERIOD, 0, &none, &mut r);
         assert_eq!(out.len(), 1);
-        let d = (out[0][0].hypot(out[0][2])).abs();
+        let d = (out[0][0].dhypot(out[0][2])).abs();
         assert!(d >= 6.0, "it appears beside the piece, not inside: {d}");
         assert!(t.step_spawners(0.1, 0, &none, &mut r).is_empty(), "timer reset");
         let full = |_: [f32; 2]| SPAWNER_CAP;

@@ -4,7 +4,7 @@
 use std::time::Instant;
 
 /// Reference time (ms) for the canary loop: median on this laptop idle and cool, 2026-11-19 (G used 4.0 for GDScript). Recalibrate on a cool idle machine
-/// with `pixbots --calibrate` and update this constant (see docs/RESEARCH.md, perf loop item 3).
+/// with `pixbots --calibrate` and update this constant (see docs/archive/RESEARCH.md, perf loop item 3).
 pub const CAL_REF_MS: f32 = 0.30;
 const CAL_ITERS: u32 = 60_000;
 pub const HITCH_MS: f32 = 50.0;

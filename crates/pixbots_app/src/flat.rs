@@ -199,6 +199,8 @@ pub struct PartsView {
 
 #[derive(Clone, Debug)]
 pub struct Popup {
+    /// The tile's name. Not drawn yet: the face popup has no heading (2026-12-15 clean-up note).
+    #[allow(dead_code)]
     pub title: String,
     /// (centre, radius, label, on) for E, SE, SW, W, NW, NE.
     pub faces: Vec<([f32; 2], f32, String, bool)>,
@@ -537,7 +539,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                 }
                 let mut buttons = Vec::new();
                 let mut wanted: Vec<Hit> = Vec::new();
-                let mut add = |label: &str, hit: Hit, on: bool, buttons: &mut Vec<FlatBtn>, wanted: &mut Vec<Hit>| {
+                let add = |label: &str, hit: Hit, on: bool, buttons: &mut Vec<FlatBtn>, wanted: &mut Vec<Hit>| {
                     let bw = crate::hud::Batch::text_width(label, 11.0) + 22.0;
                     buttons.push(FlatBtn { label: label.to_string(), rect: [0.0, 0.0, bw, 30.0], on, hover: false });
                     wanted.push(hit);

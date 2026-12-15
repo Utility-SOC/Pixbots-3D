@@ -2,6 +2,7 @@
 //! stage's units (about 45 tall, y up, the front toward -z), saved as `config/characters/<id>/figure.json`. A cutscene actor with `"figure": "fig:<id>"` is drawn
 //! from it; the modtool's Figure tab edits it with a live preview. The built-in cast (`cast.rs`) stays code: this is how new characters are made without any.
 
+use pixbots_dmath::Det as _;
 use serde_json::{json, Value};
 
 pub const MAX_PARTS: usize = 1200;
@@ -49,12 +50,12 @@ impl Prim {
     /// The part's corners in the figure's frame, exactly as the game draws it: a box tilted by `roll` (in its front face's plane) then turned by
     /// `yaw` about its centre; a frustum standing on `pos`, its base and top turned by `yaw`. For previews that must match the game.
     pub fn corners(&self) -> Vec<[f32; 3]> {
-        let (sy, cy) = self.yaw.sin_cos();
+        let (sy, cy) = self.yaw.dsin_cos();
         let turn = |x: f32, y: f32, z: f32| [self.pos[0] + x * cy + z * sy, self.pos[1] + y, self.pos[2] - x * sy + z * cy];
         let mut out = Vec::with_capacity(8);
         match self.shape {
             Shape::Box => {
-                let (sr, cr) = self.roll.sin_cos();
+                let (sr, cr) = self.roll.dsin_cos();
                 let h = [self.size[0] / 2.0, self.size[1] / 2.0, self.size[2] / 2.0];
                 for sx in [-1.0f32, 1.0] {
                     for syy in [-1.0f32, 1.0] {

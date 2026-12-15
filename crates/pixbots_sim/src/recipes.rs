@@ -4,6 +4,7 @@
 //!
 //! The art ids below are the contract with the renderer's model table (`pixbots_app::scenery::terrain`).
 
+use pixbots_dmath::Det as _;
 use crate::map::MapLayout;
 use crate::rng::Rng;
 use crate::terrain::{Class, NavGrid, Piece, Terrain};
@@ -521,7 +522,7 @@ pub fn arena(layout: &MapLayout, seed: u64) -> Vec<Piece> {
         }
     }
     // maze walls stay on the table and clear of the spawn (on an L of tables a maze can still reach the middle: those walls go, opening it there)
-    pieces.retain(|p| p.art != MAZE_WALL || (layout.contains(p.centre[0], p.centre[2]) && (p.centre[0].abs() - p.half[0]).max(0.0).hypot((p.centre[2].abs() - p.half[2]).max(0.0)) >= SPAWN_CLEAR));
+    pieces.retain(|p| p.art != MAZE_WALL || (layout.contains(p.centre[0], p.centre[2]) && (p.centre[0].abs() - p.half[0]).max(0.0).dhypot((p.centre[2].abs() - p.half[2]).max(0.0)) >= SPAWN_CLEAR));
     pieces
 }
 
@@ -609,7 +610,7 @@ fn fits(pieces: &[Piece], layout: &MapLayout, p: &Piece, gap: f32) -> bool {
     if !corners.iter().all(|(dx, dz)| layout.rects.iter().any(|r| r.contains(x + dx, z + dz, 12.0))) {
         return false;
     }
-    if (x.abs() - p.half[0]).max(0.0).hypot((z.abs() - p.half[2]).max(0.0)) < SPAWN_CLEAR && p.class != Class::Rough && p.class != Class::Hazard {
+    if (x.abs() - p.half[0]).max(0.0).dhypot((z.abs() - p.half[2]).max(0.0)) < SPAWN_CLEAR && p.class != Class::Rough && p.class != Class::Hazard {
         return false;
     }
     !pieces.iter().any(|o| {
@@ -875,7 +876,7 @@ mod tests {
                     assert!(f == Family::Arena || pieces.len() <= (PIECES_PER_TABLE + 8) * layout.rects.len(), "{f:?}: {} pieces", pieces.len());
                     for p in &pieces {
                         if p.class.solid() {
-                            let d = (p.centre[0].abs() - p.half[0]).max(0.0).hypot((p.centre[2].abs() - p.half[2]).max(0.0));
+                            let d = (p.centre[0].abs() - p.half[0]).max(0.0).dhypot((p.centre[2].abs() - p.half[2]).max(0.0));
                             assert!(d >= SPAWN_CLEAR - 0.01, "{f:?} seed {seed}: a solid {} sits {d:.0} m from the spawn", art_info(p.art).unwrap().name);
                         }
                         assert!(layout.contains(p.centre[0], p.centre[2]), "{f:?}: piece off the table");

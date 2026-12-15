@@ -61,6 +61,7 @@ pub fn of(family: Family) -> Stage {
     st
 }
 
+#[cfg(test)]
 /// Every stage, one per family, in the order of `Family::ALL`.
 pub fn all() -> Vec<Stage> {
     Family::ALL.into_iter().map(of).collect()

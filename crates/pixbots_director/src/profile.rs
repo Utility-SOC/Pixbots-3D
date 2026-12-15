@@ -1,4 +1,4 @@
-//! The AI learns the player (the user's binding requirement, `docs/EXEC_PLAN.md` L1-L5: "wave 1 should be smarter every time I play it
+//! The AI learns the player (the user's binding requirement, `docs/archive/EXEC_PLAN.md` L1-L5: "wave 1 should be smarter every time I play it
 //! because it has lessons from how I play all the way through wave 150"). Each wave's habits (`WaveHabits`, counted by the sim) are folded into
 //! a `PlayerProfile` kept in `learned.json` for the player, not the save: every run and every new game uses it. From the profile come
 //! **lessons**, each a habit with a counter-behaviour and a confidence; at a wave's start the game hands the strongest few to the enemies (more
@@ -7,6 +7,7 @@
 //! Habits fade slowly (`DECAY` a wave), so a player who changes how they play is learned anew; a lesson the player keeps beating (it was used and
 //! the player still crushed the wave) loses confidence: the player can out-learn it.
 
+use pixbots_dmath::Det as _;
 use crate::telemetry::WaveTelemetry;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -317,7 +318,7 @@ impl PlayerProfile {
         let total: f32 = ls.iter().map(|l| self.worth.get(l.id).map_or(0.0, |w| w.tries)).sum::<f32>() + 1.0;
         let value = |l: &Lesson| {
             let w = self.worth.get(l.id).copied().unwrap_or_default();
-            w.mean() + EXPLORE * (total.ln() / (w.tries + 1.0)).sqrt() + 0.02 * l.confidence
+            w.mean() + EXPLORE * (total.dln() / (w.tries + 1.0)).sqrt() + 0.02 * l.confidence
         };
         let mut scored: Vec<(f32, Lesson)> = ls.into_iter().map(|l| (value(&l), l)).collect();
         scored.sort_by(|a, b| b.0.total_cmp(&a.0));

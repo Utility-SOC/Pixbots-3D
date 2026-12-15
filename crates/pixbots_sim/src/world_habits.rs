@@ -1,4 +1,4 @@
-//! The sim's side of the AI learning the player (`docs/EXEC_PLAN.md` L1): plain counters of how the player fights, added up each tick into the
+//! The sim's side of the AI learning the player (`docs/archive/EXEC_PLAN.md` L1): plain counters of how the player fights, added up each tick into the
 //! wave's telemetry (never hashed, never read back by the sim), for the director's `PlayerProfile` to learn from between waves. Everything is
 //! measured from what the bot actually did (its motion against the nearest enemy), so it works the same for every control scheme and for the
 //! autopilot.
@@ -25,7 +25,7 @@ impl World {
         let mut best: Option<(f32, [f32; 2])> = None;
         for m in self.mechs.iter().skip(1).filter(|m| m.team != me.team && !m.dead && m.kind != SWARM_KIND) {
             let (dx, dz) = (m.pos[0] - me.pos[0], m.pos[2] - me.pos[2]);
-            let d = dx.hypot(dz);
+            let d = dx.dhypot(dz);
             if best.map_or(true, |b| d < b.0) {
                 best = Some((d, [dx / d.max(0.01), dz / d.max(0.01)]));
             }

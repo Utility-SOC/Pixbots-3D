@@ -104,6 +104,7 @@ impl Person {
         Person::ALL.iter().copied().find(|p| p.id() == k || (k == "prof" && *p == Person::Professor))
     }
 
+    #[cfg(test)]
     /// A one-line description of the signature look (for the docs and the review sheet).
     pub fn look(self) -> &'static str {
         match self {

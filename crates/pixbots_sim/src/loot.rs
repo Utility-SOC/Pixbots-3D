@@ -9,6 +9,7 @@
 //! Not ported yet: Mod Chips, brand/sponsor tiles, the Remediation Matrix, ghost loot and meta-progress multipliers (they have no 3D
 //! counterpart yet; see docs/LOOT.md).
 
+use pixbots_dmath::Det as _;
 use crate::rng::Rng;
 
 pub const COMMON: u8 = 0;
@@ -328,7 +329,7 @@ impl LootState {
         if !structural && !self.discovered.iter().any(|d| *d == t.tile_type) {
             c *= loot_tuning().discovery_bonus;
         }
-        c *= loot_tuning().flood_min.max(loot_tuning().flood_factor.powf(self.recent_of(&t.tile_type)));
+        c *= loot_tuning().flood_min.max(loot_tuning().flood_factor.dpowf(self.recent_of(&t.tile_type)));
         if !boss && !structural && self.drought > loot_tuning().pity_threshold {
             c += loot_tuning().pity_max_bonus.min(loot_tuning().pity_per_kill * (self.drought - loot_tuning().pity_threshold) as f32);
         }

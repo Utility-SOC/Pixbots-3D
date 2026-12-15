@@ -1,4 +1,4 @@
-//! Masochism (P4.5, `docs/TODO.md`: Hades-pact style, opt-in): levels that make the enemy side harder one step at a time, cosmetic prestige only. Level n turns on the
+//! Masochism (P4.5, `docs/archive/TODO.md`: Hades-pact style, opt-in): levels that make the enemy side harder one step at a time, cosmetic prestige only. Level n turns on the
 //! first n of the steps below, all together. **Clear level n to unlock n + 1, per maker** (the chassis you started with): clearing is reaching the end of act one
 //! (wave 25, the first tournament's door) with the level on. Progress is `<data>/masochism.txt` (`maker level` lines).
 

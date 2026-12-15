@@ -2,6 +2,7 @@
 //! lightning zig-zag. Pure per-projectile vector maths (no physics queries), so the engine layer batches many calls.
 //! Vortex wander and pin live in GDScript (`VortexEffects`) for now and are layered on after this step.
 
+use pixbots_dmath::Det as _;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Vec2 {
     pub x: f32,
@@ -120,7 +121,7 @@ pub fn step(i: &FlightInput) -> FlightOutput {
     // VORTEX SWIRL ("The Swirler")
     if i.r_vtx > 0.0 {
         let amplitude = 250.0 * i.r_vtx * i.straighten;
-        let swirl = ortho.scale((i.time_alive * 6.0).cos() as f32).scale(amplitude as f32);
+        let swirl = ortho.scale((i.time_alive * 6.0).dcos() as f32).scale(amplitude as f32);
         velocity = velocity.add(swirl);
     }
 

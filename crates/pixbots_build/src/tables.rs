@@ -554,7 +554,7 @@ pub fn check_stages(text: &str) -> Result<(), String> {
 
 /// One number for every gameplay table in force (weapons, shots, tiles, loot, waves, stages) and the same for the built-in ones. Two games that
 /// will play together must show the same number (the sim's hash would part ways as soon as a different table changed an outcome); the game
-/// prints both at start-up. Kept small on purpose: the tables stay read-once globals (`docs/CODE_REVIEW_2026-11-25.md` B1).
+/// prints both at start-up. Kept small on purpose: the tables stay read-once globals (`docs/archive/CODE_REVIEW_2026-11-25.md` B1).
 pub fn fingerprint() -> (u64, u64) {
     fn fnv(t: &str) -> u64 {
         t.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))

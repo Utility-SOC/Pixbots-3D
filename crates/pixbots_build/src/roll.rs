@@ -8,6 +8,7 @@
 //!
 //! `u` is the unrolled amount: 0 = the mech, 1 = flat on the table.
 
+use pixbots_dmath::Det as _;
 use crate::chassis::Chassis;
 use crate::mesh::{build_fold_ranges, category_color, hex_to_plane, tile_depth, CellRange, Vertex, HEX_FLAT};
 use crate::model::{BodySlot, Build, Part};
@@ -66,7 +67,7 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
 fn hex_plate(out: &mut Vec<Vertex>, radius: f32, height: f32, colour: [f32; 3]) {
     let corner = |k: usize| {
         let a = (30.0 + 60.0 * k as f32).to_radians();
-        [radius * a.cos(), radius * a.sin()]
+        [radius * a.dcos(), radius * a.dsin()]
     };
     let (y0, y1) = (-height * 0.5, height * 0.5);
     for k in 0..6 {
@@ -77,7 +78,7 @@ fn hex_plate(out: &mut Vec<Vertex>, radius: f32, height: f32, colour: [f32; 3]) 
         }
         // side quad, facing outward
         let mid = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
-        let l = mid[0].hypot(mid[1]).max(1e-6);
+        let l = mid[0].dhypot(mid[1]).max(1e-6);
         let n = [mid[0] / l, 0.0, mid[1] / l];
         let side = [colour[0] * 0.8, colour[1] * 0.8, colour[2] * 0.8];
         for p in [[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y0, a[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]] {
@@ -144,7 +145,7 @@ pub fn build_roll(build: &Build, chassis: &Chassis) -> RollMesh {
     let mut ranges: Vec<Vec<CellRange>> = Vec::new();
     let meshes = build_fold_ranges(build, &chassis.style, &std::collections::HashSet::new(), Some(&mut ranges));
     let anchors = garage_anchors(build);
-    let radius = (HEX_FLAT / 2.0) / (30.0f32).to_radians().cos() - 0.07;
+    let radius = (HEX_FLAT / 2.0) / (30.0f32).to_radians().dcos() - 0.07;
     let mut cells: Vec<RollCell> = Vec::new();
     let mut layout_radius = 0.0f32;
     for (i, part) in build.parts.iter().enumerate() {
@@ -156,7 +157,7 @@ pub fn build_roll(build: &Build, chassis: &Chassis) -> RollMesh {
         // how far each real hex is from the part's centre, for the roll order
         let max_d = part.hexes.iter().map(|h| {
             let (x, y) = hex_to_plane(*h);
-            (x - cx).hypot(y - cy)
+            (x - cx).dhypot(y - cy)
         }).fold(1.0, f32::max);
         let first = cells.len();
         for &(h, _cell, centre, start, end) in &ranges[i] {
@@ -177,7 +178,7 @@ pub fn build_roll(build: &Build, chassis: &Chassis) -> RollMesh {
                 hex_plate(&mut plate, radius, height, colour);
                 let mut centre = slab_of(h);
                 centre[1] = height * 0.5 + 0.05; // the plate stands on the table
-                (centre, plate, (((x - cx).hypot(y - cy)) / max_d).clamp(0.0, 1.0))
+                (centre, plate, (((x - cx).dhypot(y - cy)) / max_d).clamp(0.0, 1.0))
             } else {
                 ([0.0; 3], Vec::new(), 0.0) // filled in below from the nearest real hex
             };
@@ -203,7 +204,7 @@ pub fn build_roll(build: &Build, chassis: &Chassis) -> RollMesh {
         }
     }
     for c in &cells {
-        layout_radius = layout_radius.max(c.slab_centre[0].hypot(c.slab_centre[2]));
+        layout_radius = layout_radius.max(c.slab_centre[0].dhypot(c.slab_centre[2]));
     }
     let max_vertices = cells.iter().map(|c| c.cube.len() + c.plate.len()).sum();
     RollMesh { cells, max_vertices, layout_radius }
@@ -223,7 +224,7 @@ pub fn pick_plate(roll: &RollMesh, origin: [f32; 3], dir: [f32; 3]) -> Option<us
             continue;
         }
         let (px, pz) = (origin[0] + dir[0] * t - c.slab_centre[0], origin[2] + dir[2] * t - c.slab_centre[2]);
-        if px.hypot(pz) <= HEX_FLAT * 0.5 + 0.1 && best.map_or(true, |b| t < b.0) {
+        if px.dhypot(pz) <= HEX_FLAT * 0.5 + 0.1 && best.map_or(true, |b| t < b.0) {
             best = Some((t, i));
         }
     }
@@ -234,13 +235,13 @@ pub fn pick_plate(roll: &RollMesh, origin: [f32; 3], dir: [f32; 3]) -> Option<us
 fn cell_pose(cell: &RollCell, u: f32) -> (f32, [f32; 3], [[f32; 3]; 3]) {
     let p = smooth(((u - 0.45 * cell.delay) / 0.55).clamp(0.0, 1.0));
     let (f, s) = (cell.fold_centre, cell.slab_centre);
-    let centre = [f[0] + (s[0] - f[0]) * p, f[1] + (s[1] - f[1]) * p + HOP * (std::f32::consts::PI * p).sin(), f[2] + (s[2] - f[2]) * p];
+    let centre = [f[0] + (s[0] - f[0]) * p, f[1] + (s[1] - f[1]) * p + HOP * (std::f32::consts::PI * p).dsin(), f[2] + (s[2] - f[2]) * p];
     // tumble about the horizontal axis at right angles to the direction of travel, one full turn over the trip
     let (dx, dz) = (s[0] - f[0], s[2] - f[2]);
-    let len = dx.hypot(dz);
+    let len = dx.dhypot(dz);
     let (ax, az) = if len > 1e-3 { (dz / len, -dx / len) } else { (1.0, 0.0) };
     let a = p * std::f32::consts::TAU;
-    let (sn, cs) = a.sin_cos();
+    let (sn, cs) = a.dsin_cos();
     let t = 1.0 - cs;
     // Rodrigues for the axis (ax, 0, az)
     let r = [
@@ -368,7 +369,7 @@ mod tests {
         let plates: Vec<[f32; 3]> = roll.cells.iter().filter(|c| !c.plate.is_empty()).map(|c| c.slab_centre).collect();
         for (i, a) in plates.iter().enumerate() {
             for q in &plates[i + 1..] {
-                let d = (a[0] - q[0]).hypot(a[2] - q[2]);
+                let d = (a[0] - q[0]).dhypot(a[2] - q[2]);
                 assert!(d >= HEX_FLAT - 1e-3, "two plates {d} m apart overlap: {a:?} {q:?}");
             }
         }

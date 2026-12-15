@@ -4,6 +4,7 @@
 //! The block depths and colours below are VISUAL stand-ins keyed on tile category/rarity/name. They are not game rules
 //! (no weapon or stat comes from here); real per-tile weight and element tint arrive when the tile rules are ported.
 
+use pixbots_dmath::Det as _;
 use crate::chassis::Chassis;
 use crate::model::{BodySlot, Build, Part, Tile};
 use pixbots_core::hex::HexCoord;
@@ -82,7 +83,7 @@ fn tri(out: &mut Vec<Vertex>, a: [f32; 3], b: [f32; 3], c: [f32; 3], n: [f32; 3]
 fn prism(out: &mut Vec<Vertex>, c: [f32; 3], u: [f32; 3], v: [f32; 3], n: [f32; 3], depth: f32, radius: f32, color: [f32; 3]) {
     let corner = |k: usize, d: f32| -> [f32; 3] {
         let a = (30.0 + 60.0 * k as f32).to_radians();
-        add(add(add(c, mul(u, radius * a.cos())), mul(v, radius * a.sin())), mul(n, d))
+        add(add(add(c, mul(u, radius * a.dcos())), mul(v, radius * a.dsin())), mul(n, d))
     };
     let top_c = add(c, mul(n, depth));
     let side = [color[0] * 0.78, color[1] * 0.78, color[2] * 0.78];
@@ -161,7 +162,7 @@ fn attach_hex(part: &Part) -> HexCoord {
 
 fn build_part(part: &Part, chassis: &Chassis) -> PartMesh {
     let pl = chassis.placement(part.slot);
-    let radius = (HEX_FLAT / 2.0) / (30.0f32).to_radians().cos() - GAP;
+    let radius = (HEX_FLAT / 2.0) / (30.0f32).to_radians().dcos() - GAP;
     // Centre the part's footprint on its slot origin.
     let n = part.hexes.len().max(1) as f32;
     let (mut cx, mut cy) = (0.0, 0.0);

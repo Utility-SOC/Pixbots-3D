@@ -6,6 +6,7 @@
 //!        pixbots --calibrate                               (print canary ms, to set CAL_REF_MS)
 
 mod actions;
+mod playsession;
 mod audio;
 mod cast;
 mod codex;
@@ -119,6 +120,10 @@ struct Args {
     validate_mods: bool,
     /// `--kpi-bench`: the AI flies `--build` through `--kpi-waves` waves and one KPI_SUMMARY line is printed (P2.1).
     kpi_bench: bool,
+    /// `--play-session`: no window; play the game one JSON line at a time on stdin and stdout (for coding agents; `playsession.rs`).
+    play_session: bool,
+    /// `--headless-gl`: render with no window (EGL, no surface) into the screenshot framebuffer; needs `--shot` (`create_gl_headless`).
+    headless_gl: bool,
     /// `--kpi-learn N`: the learning test (L5): N runs of `--kpi-waves` waves against one learning director; wave 1's damage per run.
     kpi_learn: u32,
     /// `--kpi-counters`: each learned counter forced onto every enemy on its own, against the same autopilot (which counters bite).
@@ -159,7 +164,7 @@ struct Args {
     /// Every enemy component and tile Mythic, with a late wave's routing stock (the Heartwood testbed's opposition).
     mythic_enemies: bool,
     kpi_waves: u32,
-    /// A boss every 10th wave (P3.2): huge, tough, with support bots from wave 50. Off by default until the act boss is decided (P3.1).
+    /// A boss every fifth wave (P3.2; the user, 2026-12-15: "five levels"): huge, tough, with support bots from wave 50. On by default (`--no-bosses`).
     bosses: bool,
     calibrate: bool,
     build: Option<String>,
@@ -371,7 +376,7 @@ fn with_lesson_args(argv: Vec<String>) -> Vec<String> {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, lang: None, lang_collect: false, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, manual_page: 0, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 10_000.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false, mode: None };
+    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, play_session: false, headless_gl: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, lang: None, lang_collect: false, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, manual_page: 0, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 10_000.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false, mode: None };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
@@ -392,6 +397,8 @@ fn parse_args() -> Args {
             "--bosses" => a.bosses = true,
             "--soft-damage" => pixbots_build::shots::SOFT_DAMAGE_K.store(800, std::sync::atomic::Ordering::Relaxed), // P2.2 option B (off until you have seen the KPI report)
             "--kpi-bench" => a.kpi_bench = true,
+            "--play-session" => a.play_session = true,
+            "--headless-gl" => a.headless_gl = true,
             "--kpi-plain" => kpi::SMART_AI.store(false, std::sync::atomic::Ordering::Relaxed),
             "--kpi-counters" => a.kpi_counters = true,
             "--ui-scale" => {
@@ -650,7 +657,7 @@ fn parse_args() -> Args {
         }
     }
     // every game system on unless switched off; the benches keep the old defaults (off) so their numbers stay comparable with the record
-    let bench = a.sim_bench || a.kpi_bench || a.kpi_learn > 0 || a.kpi_counters || a.calibrate;
+    let bench = a.sim_bench || a.kpi_bench || a.play_session || a.kpi_learn > 0 || a.kpi_counters || a.calibrate;
     if !bench {
         let on = |name: &str| !systems_off.iter().any(|s| s == name);
         if on("procedural-enemies") {
@@ -704,6 +711,9 @@ const DEFAULT_SYSTEMS: [&str; 8] = ["procedural-enemies", "bosses", "power-scali
 /// Headless sim benchmark: no window, no GPU. Prints one ROOM_SUMMARY line.
 /// `wave`: the one-player scenario that goes through the director (zones on, wave 10 started): enemies, rules, loot, capture rings. The plain bench
 /// never starts a wave, so it cannot see their cost.
+/// A boss wave comes every this many waves (the user, 2026-12-15: every five; it was ten).
+const BOSS_EVERY: u32 = 5;
+
 fn sim_bench(players: usize, ticks: u32, wave: bool, game: bool) {
     let players = if wave || game { 1 } else { players };
     let mut world = World::new(7, players);
@@ -861,8 +871,9 @@ fn fallback_plan(wave: u32, bots: usize, kinds: usize) -> pixbots_director::Wave
 }
 
 struct GlState {
-    window: Window,
-    surface: Surface<WindowSurface>,
+    /// None with `--headless-gl` (no window: the frame goes only to the screenshot framebuffer).
+    window: Option<Window>,
+    surface: Option<Surface<WindowSurface>>,
     ctx: PossiblyCurrentContext,
     gl: glow::Context,
     renderer: String,
@@ -1369,7 +1380,7 @@ impl App {
         let (start_shape, start_look) = (args.shape.clone(), args.look);
         let (start_terrain, start_nests) = (args.terrain, args.nests);
         let (start_diff, start_hp_cap) = (args.difficulty, args.hp_cap);
-        let (cat_enabled, cat_now) = (args.cat || args.story, args.cat_now);
+        let cat_enabled = args.cat || args.story;
         let no_zones = args.no_zones;
         let start_wave = args.start_wave;
         let start_cursor = args.garage_cursor.unwrap_or([0.0, 0.0]);
@@ -2540,7 +2551,7 @@ impl App {
                     v.dirty = true;
                 }
             }
-            if self.args.bosses && next % 10 == 0 && self.tournament.is_none() {
+            if self.args.bosses && next % BOSS_EVERY == 0 && self.tournament.is_none() {
                 self.add_boss(next, &mut plan);
             }
             // it comes on its wave, and again on a later one if it lived through it (the player extracted, or the wave ended another way)
@@ -2553,7 +2564,7 @@ impl App {
         }
     }
 
-    /// The AI learns the player (docs/EXEC_PLAN.md L3, L4): the lessons the War Room has learned about how you fight go to this wave's enemies
+    /// The AI learns the player (docs/archive/EXEC_PLAN.md L3, L4): the lessons the War Room has learned about how you fight go to this wave's enemies
     /// (one on the first waves, more later and on harder settings), as changes to how they fight, never to their stats. The first time a lesson
     /// is used in a run, a toast says what it noticed and what they will do.
     fn field_lessons(&mut self, wave: u32) {
@@ -3665,14 +3676,6 @@ impl App {
         match o {
             newgame::Outcome::Nothing => {}
             newgame::Outcome::Quit => self.finish(el),
-            newgame::Outcome::PlayIntro => match self.frank_garage_scene() {
-                Some(p) => self.cutscene = Some(p),
-                None => {
-                    if let Some(n) = self.newgame.as_mut() {
-                        n.intro_done();
-                    }
-                }
-            },
             // today's seeded table: start the game again with --daily (the world is built from the seed at launch)
             newgame::Outcome::Daily => self.relaunch("--daily", el),
             newgame::Outcome::CarrierMode => self.relaunch("--carrier-mode", el),
@@ -5378,8 +5381,9 @@ impl App {
     /// Borderless fullscreen on the current screen, or back to a window; the choice is kept in `<data>/fullscreen.txt`.
     fn toggle_fullscreen(&mut self) {
         let Some(g) = &self.gl else { return };
-        let on = g.window.fullscreen().is_none();
-        g.window.set_fullscreen(on.then_some(winit::window::Fullscreen::Borderless(None)));
+        let Some(win) = &g.window else { return };
+        let on = win.fullscreen().is_none();
+        win.set_fullscreen(on.then_some(winit::window::Fullscreen::Borderless(None)));
         self.captured_at = Some(Instant::now()); // the switch can echo a focus loss: do not let it drop the mouse
         if let Some(d) = warroom::data_dir() {
             let _ = std::fs::create_dir_all(&d);
@@ -5391,16 +5395,16 @@ impl App {
     /// Grab and hide the OS cursor (the reticle is the only cursor while playing), or release it. X11 has no relative "locked" grab, so
     /// fall back to confining the cursor to the window; mouse motion comes from raw device deltas either way.
     fn set_capture(&mut self, on: bool) {
-        let Some(g) = &self.gl else { return };
+        let Some(win) = self.gl.as_ref().and_then(|g| g.window.as_ref()) else { return };
         if on {
-            let res = g.window.set_cursor_grab(CursorGrabMode::Locked).or_else(|_| g.window.set_cursor_grab(CursorGrabMode::Confined));
-            g.window.set_cursor_visible(false);
+            let res = win.set_cursor_grab(CursorGrabMode::Locked).or_else(|_| win.set_cursor_grab(CursorGrabMode::Confined));
+            win.set_cursor_visible(false);
             self.captured = res.is_ok();
             self.captured_at = Some(Instant::now());
             println!("[mouse] captured: {}", if res.is_ok() { "yes" } else { "no (grab refused; cursor hidden only)" });
         } else {
-            let _ = g.window.set_cursor_grab(CursorGrabMode::None);
-            g.window.set_cursor_visible(true);
+            let _ = win.set_cursor_grab(CursorGrabMode::None);
+            win.set_cursor_visible(true);
             self.captured = false;
             println!("[mouse] released");
         }
@@ -5536,7 +5540,69 @@ impl App {
         }
     }
 
+    /// `--headless-gl`: a GL context on an EGL device with no window and no surface (Mesa's device platform: the GPU's render node, or its
+    /// software renderer). Frames go only to the screenshot framebuffer, so nothing appears on the desktop, and a locked screen does not
+    /// stall it (GL does not go through the X server).
+    fn create_gl_headless(&mut self) -> Result<GlState, String> {
+        use glutin::api::egl;
+        use glutin::config::ConfigSurfaceTypes;
+        use glutin::prelude::*;
+        let devices: Vec<egl::device::Device> = egl::device::Device::query_devices().map_err(|e| format!("no EGL devices: {e}"))?.collect();
+        // a real GPU first (it has a render node), then whatever is left (Mesa's software device)
+        let mut order: Vec<&egl::device::Device> = devices.iter().filter(|d| d.drm_render_device_node_path().is_some()).collect();
+        order.extend(devices.iter().filter(|d| d.drm_render_device_node_path().is_none()));
+        let mut last = String::from("no EGL device");
+        for dev in order {
+            let Ok(display) = (unsafe { egl::display::Display::with_device(dev, None) }) else { continue };
+            let template = ConfigTemplateBuilder::new().with_depth_size(24).with_surface_type(ConfigSurfaceTypes::empty()).build();
+            let Some(config) = (unsafe { display.find_configs(template) }).ok().and_then(|mut c| c.next()) else {
+                last = "no EGL config without a surface".into();
+                continue;
+            };
+            let try_ctx = |v: Version| {
+                let a = ContextAttributesBuilder::new().with_profile(GlProfile::Core).with_context_api(ContextApi::OpenGl(Some(v))).build(None);
+                unsafe { display.create_context(&config, &a) }
+            };
+            let not_current = match try_ctx(Version::new(4, 2)).or_else(|_| try_ctx(Version::new(3, 3))) {
+                Ok(c) => c,
+                Err(e) => {
+                    last = format!("no GL 4.2/3.3 core context: {e}");
+                    continue;
+                }
+            };
+            let ctx = match not_current.make_current_surfaceless() {
+                Ok(c) => c,
+                Err(e) => {
+                    last = format!("make_current_surfaceless: {e}");
+                    continue;
+                }
+            };
+            let gl = unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) };
+            let (renderer, version) = unsafe { (gl.get_parameter_string(glow::RENDERER), gl.get_parameter_string(glow::VERSION)) };
+            println!("[GL] headless (EGL device {}): renderer: {renderer} | version: {version}", dev.drm_render_device_node_path().map_or("software".to_string(), |p| p.display().to_string()));
+            let mut scene = Renderer::new(&gl)?;
+            let (theme, room) = self.look();
+            scene.set_look(theme, room);
+            scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
+            scene.set_bases([self.feel[5], self.feel[6], self.feel[7]]);
+            if let Some(b) = &self.build {
+                scene.eye_local = pixbots_build::bot_eye(b, &pixbots_build::Chassis::shaped(&self.args.shape, self.args.look));
+                println!("[build] '{}' parts={} tiles={}", b.name, b.parts.len(), b.tile_count());
+            }
+            let (w, h) = self.args.size;
+            unsafe { gl.viewport(0, 0, w as i32, h as i32) };
+            return Ok(GlState { window: None, surface: None, ctx: PossiblyCurrentContext::Egl(ctx), gl, renderer: format!("{renderer} / {version} (headless)"), scene, size: (w, h) });
+        }
+        Err(format!("--headless-gl: {last} (this driver cannot render without a window; run without --headless-gl)"))
+    }
+
     fn create_gl(&mut self, el: &ActiveEventLoop) -> Result<GlState, String> {
+        if self.args.headless_gl {
+            if self.args.shot.is_none() {
+                return Err("--headless-gl draws only into the screenshot framebuffer: add --shot FILE.ppm (or use tools/capture.sh)".into());
+            }
+            return self.create_gl_headless();
+        }
         let attrs = Window::default_attributes().with_title("Pixbots").with_inner_size(winit::dpi::PhysicalSize::new(self.args.size.0, self.args.size.1));
         let template = ConfigTemplateBuilder::new().with_depth_size(24);
         let builder = DisplayBuilder::new().with_window_attributes(Some(attrs));
@@ -5576,7 +5642,7 @@ impl App {
         }
         let sz = window.inner_size();
         unsafe { gl.viewport(0, 0, sz.width as i32, sz.height as i32) };
-        Ok(GlState { window, surface, ctx, gl, renderer: format!("{renderer} / {version}"), scene, size: (sz.width, sz.height) })
+        Ok(GlState { window: Some(window), surface: Some(surface), ctx, gl, renderer: format!("{renderer} / {version}"), scene, size: (sz.width, sz.height) })
     }
 
     fn finish(&mut self, el: &ActiveEventLoop) {
@@ -6236,7 +6302,6 @@ impl App {
         }
         let carrier_bar = self.carrier_ui_active().then(|| self.carrier_bar_view());
         if let Some(g) = &self.gl {
-            let aspect = g.size.0 as f32 / g.size.1.max(1) as f32;
             let (x, z) = match &snap {
                 Some(sn) => {
                     if let Some(cs) = &self.cutscene {
@@ -6445,7 +6510,9 @@ impl App {
                     p.note = Some((note, 0.0));
                 }
             }
-            let _ = g.surface.swap_buffers(&g.ctx);
+            if let Some(surface) = &g.surface {
+                let _ = surface.swap_buffers(&g.ctx);
+            }
             if self.show_stats && self.last_title.elapsed() > Duration::from_millis(500) {
                 let ms = self.stats.frame_ms.last().copied().unwrap_or(0.0);
                 let (px, pz) = (x, z);
@@ -6459,7 +6526,9 @@ impl App {
                     },
                     None => String::new(),
                 };
-                g.window.set_title(&format!("Pixbots-3D | {msg} | {:.0} fps | pos {:.0},{:.0}", fps, px, pz));
+                if let Some(win) = &g.window {
+                    win.set_title(&format!("Pixbots-3D | {msg} | {:.0} fps | pos {:.0},{:.0}", fps, px, pz));
+                }
                 self.last_title = Instant::now();
             }
         }
@@ -6489,8 +6558,8 @@ impl ApplicationHandler for App {
                     // start fullscreen if that was the last choice (F11), or with --fullscreen
                     let remembered = warroom::data_dir().and_then(|d| std::fs::read_to_string(d.join("fullscreen.txt")).ok()).is_some_and(|t| t.trim() == "1");
                     if remembered || std::env::args().any(|a| a == "--fullscreen") {
-                        if let Some(g) = &self.gl {
-                            g.window.set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
+                        if let Some(win) = self.gl.as_ref().and_then(|g| g.window.as_ref()) {
+                            win.set_fullscreen(Some(winit::window::Fullscreen::Borderless(None)));
                             self.captured_at = Some(Instant::now());
                         }
                     }
@@ -6509,7 +6578,9 @@ impl ApplicationHandler for App {
             WindowEvent::Resized(size) => {
                 if let (Some(g), Some(w), Some(h)) = (self.gl.as_mut(), NonZeroU32::new(size.width), NonZeroU32::new(size.height)) {
                     g.size = (size.width, size.height);
-                    g.surface.resize(&g.ctx, w, h);
+                    if let Some(surface) = &g.surface {
+                        surface.resize(&g.ctx, w, h);
+                    }
                     unsafe { g.gl.viewport(0, 0, size.width as i32, size.height as i32) };
                 }
             }
@@ -7239,9 +7310,15 @@ impl ApplicationHandler for App {
         }
     }
 
-    fn about_to_wait(&mut self, _el: &ActiveEventLoop) {
-        if let Some(g) = &self.gl {
-            g.window.request_redraw();
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        match self.gl.as_ref().map(|g| g.window.as_ref()) {
+            Some(Some(win)) => win.request_redraw(),
+            // no window (`--headless-gl`): nothing will ask for a redraw, so draw the next frame now
+            Some(None) if !self.done => {
+                el.set_control_flow(winit::event_loop::ControlFlow::Poll);
+                self.frame(el);
+            }
+            _ => {}
         }
     }
 }
@@ -7386,6 +7463,7 @@ fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
         assert!(sim_paused(false, true, Phase::Fighting, false));
     }
 
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -7847,6 +7925,11 @@ fn main() {
         let w1: Vec<String> = runs.iter().map(|r| format!("{:.3}", r.wave1)).collect();
         let means: Vec<String> = runs.iter().map(|r| format!("{:.3}", r.mean)).collect();
         println!("LEARN_SUMMARY {{\"build\":\"{name}\",\"runs\":{},\"control_mean\":{:.3},\"wave1_damage\":[{}],\"run_mean\":[{}]}}", runs.len(), control.mean, w1.join(","), means.join(","));
+        return;
+    }
+    if args.play_session {
+        let roster = if args.mythic_enemies { enemies::Roster::load(4, true, 100, false) } else { enemies::Roster::load(args.enemy_bonus(), true, 1, true) };
+        playsession::serve(&roster);
         return;
     }
     if args.kpi_bench {

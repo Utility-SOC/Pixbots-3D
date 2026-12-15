@@ -8,6 +8,7 @@
 //! bot, whoever's it is, and every `SWAT_PERIOD` seconds (after a half-second wind-up) swats everything near him across the field, hurting it badly.
 //! A hostile cat pays no petting reward. He also meows now and then on his own while he sits.
 
+use pixbots_dmath::Det as _;
 use crate::game::Difficulty;
 use crate::rng::Rng;
 
@@ -93,7 +94,7 @@ pub const TAIL_COOLDOWN: f32 = 0.9;
 
 /// The tail's sweep angle (radians about the vertical, 0 straight back) at clock `t` seconds, wider and faster as a pounce winds up (`windup` 0..1).
 pub fn tail_sway(t: f32, windup: f32) -> f32 {
-    (1.0 + 0.5 * windup) * (0.95 * (t * 9.0).sin() + 0.18 * (t * 23.0).sin())
+    (1.0 + 0.5 * windup) * (0.95 * (t * 9.0).dsin() + 0.18 * (t * 23.0).dsin())
 }
 
 
@@ -226,7 +227,7 @@ impl Cat {
     pub fn step(&mut self, dt: f32, player: Option<[f32; 2]>, bots: &[[f32; 2]], rng: &mut Rng) -> (Vec<CatEvent>, bool) {
         let mut ev = Vec::new();
         self.t += dt;
-        self.strikes *= (-dt / STRIKE_DECAY_SECONDS).exp();
+        self.strikes *= (-dt / STRIKE_DECAY_SECONDS).dexp();
         self.protest_cd = (self.protest_cd - dt).max(0.0);
         if matches!(self.phase, Phase::Sitting | Phase::Leaving) {
             self.meow_in -= dt;
@@ -251,7 +252,7 @@ impl Cat {
                     self.swipe_t = 0.0;
                 }
                 if let (Some(p), false) = (player, self.petted) {
-                    if (p[0] - self.pos[0]).hypot(p[1] - self.pos[1]) <= PET_RADIUS {
+                    if (p[0] - self.pos[0]).dhypot(p[1] - self.pos[1]) <= PET_RADIUS {
                         self.pet_progress += dt;
                         if self.pet_progress >= PET_SECONDS {
                             self.petted = true;
@@ -272,7 +273,7 @@ impl Cat {
                 }
                 self.swat_t += dt;
                 self.pounce_cd = (self.pounce_cd - dt).max(0.0);
-                let dist = |b: [f32; 2]| (b[0] - self.pos[0]).hypot(b[1] - self.pos[1]);
+                let dist = |b: [f32; 2]| (b[0] - self.pos[0]).dhypot(b[1] - self.pos[1]);
                 let nearest = bots.iter().copied().map(|b| (b, dist(b))).min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
                 // whoever hit him, if it is still standing; otherwise the nearest bot
                 let target = self.grudge_at.map(|g| (g, dist(g))).or(nearest);
@@ -297,7 +298,7 @@ impl Cat {
                     self.crouch_t = (self.crouch_t - dt).max(0.0);
                     if let Some((b, d)) = target {
                         if d > 0.5 {
-                            self.facing = (b[1] - self.pos[1]).atan2(b[0] - self.pos[0]);
+                            self.facing = (b[1] - self.pos[1]).datan2(b[0] - self.pos[0]);
                         }
                     }
                     if self.crouch_t <= 0.0 {
@@ -308,7 +309,7 @@ impl Cat {
                     }
                 } else if let Some((b, d)) = target {
                     if d > 0.5 {
-                        self.facing = (b[1] - self.pos[1]).atan2(b[0] - self.pos[0]);
+                        self.facing = (b[1] - self.pos[1]).datan2(b[0] - self.pos[0]);
                     }
                     if self.pounce_cd <= 0.0 && (POUNCE_MIN..=POUNCE_MAX).contains(&d) {
                         self.crouch_t = POUNCE_WINDUP;
@@ -386,7 +387,7 @@ impl Cat {
     /// One tick of playing with the wreck.
     fn play(&mut self, dt: f32, bots: &[[f32; 2]], ev: &mut Vec<CatEvent>) {
         // a live bot within reach: he drops the dead one for a new toy
-        if bots.iter().any(|b| (b[0] - self.pos[0]).hypot(b[1] - self.pos[1]) <= SWAT_REACH) {
+        if bots.iter().any(|b| (b[0] - self.pos[0]).dhypot(b[1] - self.pos[1]) <= SWAT_REACH) {
             self.toy = 0;
             self.held = false;
             self.swat_t = SWAT_PERIOD;
@@ -395,8 +396,8 @@ impl Cat {
         self.play_t += dt;
         let to_toy = |s: &Cat| (s.toy_p[0] - s.pos[0], s.toy_p[2] - s.pos[1]);
         let (dx, dz) = to_toy(self);
-        let d = dx.hypot(dz);
-        let dir_to = if d > 0.01 { dz.atan2(dx) } else { self.facing };
+        let d = dx.dhypot(dz);
+        let dir_to = if d > 0.01 { dz.datan2(dx) } else { self.facing };
         let speed = (self.toy_v[0] * self.toy_v[0] + self.toy_v[2] * self.toy_v[2]).sqrt();
         let landed = self.toy_p[1] <= 0.5 && self.toy_v[1].abs() < 8.0 && speed < 8.0;
         let next_act = |s: &mut Cat| {
@@ -440,8 +441,8 @@ impl Cat {
                     self.facing = self.play_face;
                     if self.play_t >= BAT_WINDUP {
                         // a blow in a direction that wanders from one bat to the next
-                        let a = self.play_face + ((self.play_n as f32) * 2.39).sin() * 1.1;
-                        self.toy_v = [a.cos() * BAT_SPEED, BAT_LOFT, a.sin() * BAT_SPEED];
+                        let a = self.play_face + ((self.play_n as f32) * 2.39).dsin() * 1.1;
+                        self.toy_v = [a.dcos() * BAT_SPEED, BAT_LOFT, a.dsin() * BAT_SPEED];
                         ev.push(CatEvent::Play { act: PlayMove::Bat, pos: [self.toy_p[0], self.toy_p[2]] });
                         self.play_stage = 3;
                         self.play_t = 0.0;
@@ -449,14 +450,14 @@ impl Cat {
                 }
                 PlayAct::Shake => {
                     // in his mouth, his head whipping from side to side
-                    self.facing = self.play_face + 0.55 * (self.play_t * 38.0).sin();
-                    self.toy_p = [self.pos[0] + self.facing.cos() * 18.0, 11.0 + 1.5 * (self.play_t * 50.0).sin().abs(), self.pos[1] + self.facing.sin() * 18.0];
+                    self.facing = self.play_face + 0.55 * (self.play_t * 38.0).dsin();
+                    self.toy_p = [self.pos[0] + self.facing.dcos() * 18.0, 11.0 + 1.5 * (self.play_t * 50.0).dsin().abs(), self.pos[1] + self.facing.dsin() * 18.0];
                     self.toy_v = [0.0; 3];
                     self.toy_spin = self.facing;
                     if self.play_t >= SHAKE_SECONDS {
                         let f = self.facing;
                         self.held = false;
-                        self.toy_v = [f.cos() * TOSS_SPEED, TOSS_LOFT, f.sin() * TOSS_SPEED];
+                        self.toy_v = [f.dcos() * TOSS_SPEED, TOSS_LOFT, f.dsin() * TOSS_SPEED];
                         ev.push(CatEvent::Play { act: PlayMove::Toss, pos: self.pos });
                         self.play_stage = 3;
                         self.play_t = 0.0;
@@ -465,12 +466,12 @@ impl Cat {
                 PlayAct::Kick => {
                     // on his back, head away, the wreck held over his hind feet
                     self.facing = self.play_face + std::f32::consts::PI;
-                    self.toy_p = [self.pos[0] + self.play_face.cos() * 14.0, 12.0, self.pos[1] + self.play_face.sin() * 14.0];
+                    self.toy_p = [self.pos[0] + self.play_face.dcos() * 14.0, 12.0, self.pos[1] + self.play_face.dsin() * 14.0];
                     self.toy_v = [0.0; 3];
                     if self.play_t >= KICK_HOLD {
                         self.held = false;
                         let a = self.play_face;
-                        self.toy_v = [a.cos() * KICK_SPEED, KICK_LOFT, a.sin() * KICK_SPEED];
+                        self.toy_v = [a.dcos() * KICK_SPEED, KICK_LOFT, a.dsin() * KICK_SPEED];
                         ev.push(CatEvent::Play { act: PlayMove::Kick, pos: [self.toy_p[0], self.toy_p[2]] });
                         self.play_stage = 3;
                         self.play_t = 0.0;
@@ -523,16 +524,16 @@ impl Cat {
         let w = self.pounce_windup();
         let th = tail_sway(t, w);
         let dth = tail_sway(t + 0.01, w) - th;
-        let (sf, cf) = self.facing.sin_cos();
+        let (sf, cf) = self.facing.dsin_cos();
         // cat-local (x forward, z to the side) to world: turned by his facing
         let to_world = |lx: f32, lz: f32| [self.pos[0] + lx * cf - lz * sf, self.pos[1] + lx * sf + lz * cf];
         let mut pts = [[0.0; 2]; 5];
         for (i, p) in pts.iter_mut().enumerate() {
             let d = TAIL_LEN * (i as f32 + 1.0) / 5.0;
-            *p = to_world(-TAIL_BASE - d * th.cos(), d * th.sin());
+            *p = to_world(-TAIL_BASE - d * th.dcos(), d * th.dsin());
         }
         // the tip's velocity direction in local space is d/d(theta) of (-cos, sin) * L = (sin, cos) * dtheta
-        let (vx, vz) = (th.sin() * dth.signum(), th.cos() * dth.signum());
+        let (vx, vz) = (th.dsin() * dth.signum(), th.dcos() * dth.signum());
         let v = [vx * cf - vz * sf, vx * sf + vz * cf];
         (pts, v)
     }
@@ -562,7 +563,7 @@ impl Cat {
             y >= y0 && y <= y1
         };
         if a < 1e-9 {
-            return if fx.hypot(fz) <= HIT_RADIUS && inside(0.0) { Some(0.0) } else { None };
+            return if fx.dhypot(fz) <= HIT_RADIUS && inside(0.0) { Some(0.0) } else { None };
         }
         let b = 2.0 * (fx * dx + fz * dz);
         let c = fx * fx + fz * fz - HIT_RADIUS * HIT_RADIUS;
@@ -625,7 +626,7 @@ impl Cat {
 /// outside. Always zero damage: the cat shoves, he never hurts.
 pub fn knock(c: [f32; 2], radius: f32, bot: [f32; 2]) -> Option<[f32; 2]> {
     let (dx, dz) = (bot[0] - c[0], bot[1] - c[1]);
-    let d = dx.hypot(dz);
+    let d = dx.dhypot(dz);
     if d > radius {
         return None;
     }
@@ -726,7 +727,7 @@ mod tests {
         assert!(near[0] > far[0] && far[0] > 0.0 && near[1].abs() < 1e-5);
         assert!(knock(c, 55.0, [60.0, 0.0]).is_none());
         assert!(knock(c, 55.0, [0.0, 0.0]).is_some(), "right under him still gets a shove");
-        assert!(near[0].hypot(near[1]) <= KNOCK_SPEED + 1e-3, "bounded");
+        assert!(near[0].dhypot(near[1]) <= KNOCK_SPEED + 1e-3, "bounded");
     }
 
     fn seated() -> Cat {
@@ -972,7 +973,7 @@ mod tests {
             }
             if cat.held && cat.act() == PlayAct::Shake && cat.play_stage == 1 && cat.play_t > 0.0 {
                 shaken = true;
-                let d = (cat.toy_p[0] - cat.pos[0]).hypot(cat.toy_p[2] - cat.pos[1]);
+                let d = (cat.toy_p[0] - cat.pos[0]).dhypot(cat.toy_p[2] - cat.pos[1]);
                 assert!((d - 18.0).abs() < 0.1 && cat.toy_p[1] > 10.0, "in his mouth, off the table: {d} {:?}", cat.toy_p);
             }
             if cat.toy > 0 {

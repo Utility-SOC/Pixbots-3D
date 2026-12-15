@@ -5,6 +5,7 @@
 //!
 //! Pure functions of time (nothing reads a clock), JSON in and out through `serde_json`, so the tool and the game cannot disagree.
 
+use pixbots_dmath::Det as _;
 use serde_json::{json, Value};
 
 /// What an actor is doing on top of where the scene put them: sideways and up offsets (in scene units, a hop of 5 is about a head), a roll in radians, a squash
@@ -82,11 +83,11 @@ pub fn eval_kind(kind: MotionKind, t: f32, duration: f32, amount: f32, rate: f32
             m.squash = 1.0 - 0.12 * decay * (1.0 - 4.0 * phase * (1.0 - phase)); // squashed as it lands
         }
         MotionKind::Vibrate => {
-            m.x = amount * (1.0 - k) * (t * rate * std::f32::consts::TAU).sin();
+            m.x = amount * (1.0 - k) * (t * rate * std::f32::consts::TAU).dsin();
         }
         MotionKind::Sway => {
-            let env = (k * std::f32::consts::PI).sin(); // eases in and out
-            m.tilt = amount * env * (t * rate * std::f32::consts::TAU).sin();
+            let env = (k * std::f32::consts::PI).dsin(); // eases in and out
+            m.tilt = amount * env * (t * rate * std::f32::consts::TAU).dsin();
             m.x = m.tilt * 6.0;
         }
     }

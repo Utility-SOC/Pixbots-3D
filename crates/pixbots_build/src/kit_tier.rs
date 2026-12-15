@@ -5,6 +5,7 @@
 //! different hue on every piece) and Grand (platinum, with a crown). They are tournament prizes only.
 //! The tier is a rule over the vendor's own accent colour, not a file per kit; the numbers below are the only hand-tuned part.
 
+use pixbots_dmath::Det as _;
 use crate::kit::{cyl, ell, glow, mirror, KitCtx, Pieces, Rb, V3};
 use crate::model::BodySlot;
 
@@ -138,7 +139,7 @@ pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces
                 cyl(hv, [hc[0], top, hc[2]], [hc[0], top + 0.6, hc[2]], rad, 20, metal(l, 0));
                 for k in 0..5 {
                     let ang = k as f32 / 5.0 * std::f32::consts::TAU;
-                    let (px, pz) = (hc[0] + ang.sin() * rad * 0.92, hc[2] + ang.cos() * rad * 0.92);
+                    let (px, pz) = (hc[0] + ang.dsin() * rad * 0.92, hc[2] + ang.dcos() * rad * 0.92);
                     Rb::new([px, top + 1.0, pz], [0.28, 0.55, 0.28]).r(0.1).rot(0.0, ang, 0.0).col(hv, metal(l, 0));
                 }
                 ell(hv, [hc[0], top + 0.3, hc[2] - rad - 0.05], [0.35, 0.35, 0.2], [0.0; 3], true, glow([0.95, 0.2, 0.3]));

@@ -1,5 +1,6 @@
 //! Placing a module on a part: rotation, bounds, overlap, and the cost curve.
 
+use pixbots_dmath::Det as _;
 use crate::footprint::{Footprint, FootprintKind};
 use pixbots_core::hex::HexCoord;
 use std::collections::HashSet;
@@ -38,7 +39,7 @@ pub fn validate_placement(part_cells: &HashSet<HexCoord>, occupied: &HashSet<Hex
 /// convenience and a silhouette, never a free discount worth abusing: 1 cell = base, 7 cells = about 5.4x base. To be tuned
 /// with the solver and bench.
 pub fn module_cost(base: f32, cells: usize) -> f32 {
-    base * (cells.max(1) as f32).powf(0.87)
+    base * (cells.max(1) as f32).dpowf(0.87)
 }
 
 #[cfg(test)]

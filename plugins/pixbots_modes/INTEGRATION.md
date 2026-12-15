@@ -54,7 +54,7 @@ This crate (`plugins/pixbots_modes`) implements a complete, deterministic game-m
 - **Garage Ghosts:** Add `upload_ghost` / `get_ghost` ops to `pixbots_net/src/lobby.rs` storing `(player_name, build_json, paint, elo)` on the lobby server. Feed the downloaded build into `seats[1]` of `GarageGhostsPlugin`, and POST the match result back to update Elo.
 - **Daily Table:** Seed `DailyTablePlugin` with `YYYYMMDD` from UTC date and submit the final `outcome.team_scores[0].1` to a `daily_score` endpoint on the lobby server.
 
-### D. LAN Multiplayer Parity Gaps (from `docs/HANDOFF_2026-11-29.md`)
+### D. LAN Multiplayer Parity Gaps (from `docs/archive/HANDOFF_2026-11-29.md`)
 - Currently `World`'s `shield`, `cloak`, `gadgets`, and `drones` are single-player (`mechs[0]`) fields. To make all 10 modes support full player builds in PvP/Co-op:
   - Move `cloak`, `shield`, `gadgets`, and `decoy` from scalar fields on `World` into `Vec<...>` indexed by `seat.slot` (just like `mounts` and `jumpjets` already are).
 

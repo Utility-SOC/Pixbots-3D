@@ -4,6 +4,7 @@
 //! wave. Killing every enemy still ends the wave early, as on any other. Everything is a pure function of the seeded "extract" stream and the
 //! player's position, and nothing here is hashed unless an extraction is in play, so the default hashes do not move.
 
+use pixbots_dmath::Det as _;
 use crate::map::MapLayout;
 use crate::rng::Rng;
 use crate::hash::StateHasher;
@@ -28,7 +29,7 @@ pub fn is_extraction_wave(wave: u32) -> bool {
 pub fn pick_marker(layout: &MapLayout, rng: &mut Rng, from: [f32; 2]) -> [f32; 2] {
     let mut best = layout.random_spot(rng);
     for _ in 0..24 {
-        if (best[0] - from[0]).hypot(best[1] - from[1]) >= MIN_DISTANCE {
+        if (best[0] - from[0]).dhypot(best[1] - from[1]) >= MIN_DISTANCE {
             break;
         }
         best = layout.random_spot(rng);
@@ -70,7 +71,7 @@ impl Extraction {
 
     /// The bot at `at` is inside the marker.
     pub fn reached(&self, at: [f32; 2]) -> bool {
-        self.marker.map_or(false, |m| (at[0] - m[0]).hypot(at[1] - m[1]) <= MARKER_RADIUS)
+        self.marker.map_or(false, |m| (at[0] - m[0]).dhypot(at[1] - m[1]) <= MARKER_RADIUS)
     }
 
     pub fn hash_into(&self, h: &mut StateHasher) {
@@ -112,7 +113,7 @@ mod tests {
         }
         assert!((t - COUNTDOWN_SECONDS).abs() < 0.1, "after the countdown");
         let m = e.marker.unwrap();
-        assert!(m[0].hypot(m[1]) >= MIN_DISTANCE, "away from the start");
+        assert!(m[0].dhypot(m[1]) >= MIN_DISTANCE, "away from the start");
         assert!(!e.reached([0.0, 0.0]) && e.reached(m));
     }
 }

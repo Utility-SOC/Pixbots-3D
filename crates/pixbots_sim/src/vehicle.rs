@@ -17,6 +17,7 @@
 //! Like the drones, the layer is off unless a vehicle is on the table: nothing runs, is hashed or is sent. A step uses no random numbers (variety
 //! comes from each vehicle's phase and pass count), so a run replays exactly.
 
+use pixbots_dmath::Det as _;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 pub const DT: f32 = 1.0 / 60.0;
@@ -206,7 +207,7 @@ pub struct Act {
 
 /// The unit vector a heading faces (0 faces -z).
 pub fn forward(yaw: f32) -> [f32; 2] {
-    [yaw.sin(), -yaw.cos()]
+    [yaw.dsin(), -yaw.dcos()]
 }
 
 /// A battleship's main battery (the user, 2026-12-14: "I should be punting 16 inch shells 17 miles"): three heavy turrets that train slowly and
@@ -264,7 +265,7 @@ pub fn weak_spots(kind: VehicleKind) -> Vec<([f32; 3], f32)> {
 
 /// The heading that faces along (dx, dz).
 pub fn heading(dx: f32, dz: f32) -> f32 {
-    dx.atan2(-dz)
+    dx.datan2(-dz)
 }
 
 /// `a - b` wrapped into -PI..PI.
@@ -286,7 +287,7 @@ impl Vehicle {
     pub fn new(kind: VehicleKind, team: u8, pos: [f32; 2], yaw: f32, power: f32, ref_hp: f32) -> Vehicle {
         let st = kind.stats();
         let hp = st.hp * ref_hp.max(1.0);
-        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).sin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false, order_pos: None, attack_move: false, hold: false, order_target: None, patrol: None, id: 0, loadout: None }
+        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).dsin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false, order_pos: None, attack_move: false, hold: false, order_target: None, patrol: None, id: 0, loadout: None }
     }
 
     /// A fighter-bomber waiting off the table, `delay` seconds before its first pass.
@@ -322,7 +323,7 @@ impl Vehicle {
 
     /// A point in its own frame (x to starboard, y up, z astern) in the world.
     pub fn to_world(&self, l: [f32; 3]) -> [f32; 3] {
-        let (s, c) = self.yaw.sin_cos();
+        let (s, c) = self.yaw.dsin_cos();
         [self.pos[0] + l[0] * c - l[2] * s, self.pos[1] + l[1], self.pos[2] + l[0] * s + l[2] * c]
     }
 
@@ -411,7 +412,7 @@ impl Vehicle {
         let s_in = strafe as f32 / 127.0;
         let mx = fwd[0] * t_in + right[0] * s_in;
         let mz = fwd[1] * t_in + right[1] * s_in;
-        let mag = mx.hypot(mz);
+        let mag = mx.dhypot(mz);
         let (vx, vz) = if mag > 1.0 { (mx / mag, mz / mag) } else { (mx, mz) };
         let hull = self.kind.hull();
         let pad = if self.kind.naval() { hull[1] } else { st.radius };
@@ -425,7 +426,7 @@ impl Vehicle {
                 self.pos[0] = nx;
                 self.pos[2] = nz;
             }
-            self.pos[1] = st.altitude + (self.phase * 0.8).sin() * 0.3;
+            self.pos[1] = st.altitude + (self.phase * 0.8).dsin() * 0.3;
             if self.kind == VehicleKind::Battleship {
                 self.aim = turn_toward(self.aim, aim_yaw, BATTERY_TRAIN * self.perf() * DT);
                 if (fire || alt_fire) && self.cool <= 0.0 {
@@ -460,12 +461,12 @@ impl Vehicle {
         }
         self.aim = aim_yaw;
         if self.kind == VehicleKind::Helicopter {
-            self.pos[1] = st.altitude + (self.phase * 1.3).sin() * 1.5;
+            self.pos[1] = st.altitude + (self.phase * 1.3).dsin() * 1.5;
         } else if self.kind == VehicleKind::Bomber {
             self.pos[1] = st.altitude;
         }
         if (fire || alt_fire) && self.cool <= 0.0 {
-            let (sp, cp) = aim_pitch.sin_cos();
+            let (sp, cp) = aim_pitch.dsin_cos();
             let dir = [fwd[0] * cp, sp, fwd[1] * cp];
             let a = forward(self.aim);
             if self.kind == VehicleKind::Bomber {
@@ -491,13 +492,13 @@ impl Vehicle {
         let st = self.stats_now();
         // an order to move comes before the fight (the gun goes on laying itself on the way)
         let ordered = self.order_pos.is_some() || self.hold;
-        let engaged = self.attack_move && target.is_some_and(|t| (t[0] - self.pos[0]).hypot(t[2] - self.pos[2]) <= st.range);
+        let engaged = self.attack_move && target.is_some_and(|t| (t[0] - self.pos[0]).dhypot(t[2] - self.pos[2]) <= st.range);
         if let Some([ox, oz]) = self.order_pos.filter(|_| !engaged) {
             let (dx, dz) = (ox - self.pos[0], oz - self.pos[2]);
-            if dx.hypot(dz) > 20.0 {
+            if dx.dhypot(dz) > 20.0 {
                 let goal = heading(dx, dz);
                 self.yaw = turn_toward(self.yaw, goal, st.turn * DT);
-                let v = st.speed * wrap(goal - self.yaw).cos().max(0.15);
+                let v = st.speed * wrap(goal - self.yaw).dcos().max(0.15);
                 let f = forward(self.yaw);
                 self.pos[0] = (self.pos[0] + f[0] * v * DT).clamp(-half[0] + st.radius, half[0] - st.radius);
                 self.pos[2] = (self.pos[2] + f[1] * v * DT).clamp(-half[1] + st.radius, half[1] - st.radius);
@@ -510,7 +511,7 @@ impl Vehicle {
         }
         let Some(t) = target else { return };
         let (dx, dz) = (t[0] - self.pos[0], t[2] - self.pos[2]);
-        let d = dx.hypot(dz);
+        let d = dx.dhypot(dz);
         let want = heading(dx, dz);
         // the hull: close to the stand-off ring, back off inside it, and on it circle (changing direction every eight seconds)
         let side = if ((self.phase / 8.0) as i32) % 2 == 0 { 1.0 } else { -1.0 };
@@ -523,7 +524,7 @@ impl Vehicle {
         };
         if !ordered {
             self.yaw = turn_toward(self.yaw, goal, st.turn * DT);
-            let v = st.speed * wrap(goal - self.yaw).cos().max(0.15);
+            let v = st.speed * wrap(goal - self.yaw).dcos().max(0.15);
             let f = forward(self.yaw);
             self.pos[0] = (self.pos[0] + f[0] * v * DT).clamp(-half[0] + st.radius, half[0] - st.radius);
             self.pos[2] = (self.pos[2] + f[1] * v * DT).clamp(-half[1] + st.radius, half[1] - st.radius);
@@ -544,12 +545,12 @@ impl Vehicle {
     fn step_ship(&mut self, target: Option<[f32; 3]>, half: [f32; 2], sea: &dyn Fn(f32, f32) -> bool, act: &mut Act) {
         let st = self.stats_now();
         let hull = self.kind.hull();
-        self.pos[1] = st.altitude + (self.phase * 0.8).sin() * 0.3; // a slow swell
+        self.pos[1] = st.altitude + (self.phase * 0.8).dsin() * 0.3; // a slow swell
         let ordered = self.order_pos.is_some() || self.hold;
-        let engaged = self.attack_move && target.is_some_and(|t| (t[0] - self.pos[0]).hypot(t[2] - self.pos[2]) <= st.range);
+        let engaged = self.attack_move && target.is_some_and(|t| (t[0] - self.pos[0]).dhypot(t[2] - self.pos[2]) <= st.range);
         if let Some([ox, oz]) = self.order_pos.filter(|_| !engaged) {
             let (dx, dz) = (ox - self.pos[0], oz - self.pos[2]);
-            let d = dx.hypot(dz);
+            let d = dx.dhypot(dz);
             if d > 25.0 {
                 let goal = heading(dx, dz);
                 let (px, pz) = (self.pos[0], self.pos[2]);
@@ -564,7 +565,7 @@ impl Vehicle {
                 if let Some(y) = [0.0f32, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, PI].iter().map(|k| goal + k).find(|y| clear(*y)) {
                     self.yaw = turn_toward(self.yaw, y, st.turn * DT);
                     if clear(self.yaw) {
-                        let v = st.speed * wrap(y - self.yaw).cos().max(0.2);
+                        let v = st.speed * wrap(y - self.yaw).dcos().max(0.2);
                         let f = forward(self.yaw);
                         self.pos[0] = (self.pos[0] + f[0] * v * DT).clamp(-half[0] + hull[1], half[0] - hull[1]);
                         self.pos[2] = (self.pos[2] + f[1] * v * DT).clamp(-half[1] + hull[1], half[1] - hull[1]);
@@ -586,7 +587,7 @@ impl Vehicle {
         }
         let Some(t) = target else { return };
         let (dx, dz) = (t[0] - self.pos[0], t[2] - self.pos[2]);
-        let d = dx.hypot(dz);
+        let d = dx.dhypot(dz);
         let want = heading(dx, dz);
         let side = if ((self.phase / 12.0) as i32) % 2 == 0 { 1.0 } else { -1.0 };
         let goal = if d > st.standoff + 40.0 {
@@ -610,7 +611,7 @@ impl Vehicle {
             Some(y) => {
                 self.yaw = turn_toward(self.yaw, y, st.turn * DT);
                 if clear(self.yaw) {
-                    let v = st.speed * wrap(y - self.yaw).cos().max(0.2);
+                    let v = st.speed * wrap(y - self.yaw).dcos().max(0.2);
                     let f = forward(self.yaw);
                     self.pos[0] = (self.pos[0] + f[0] * v * DT).clamp(-half[0] + hull[1], half[0] - hull[1]);
                     self.pos[2] = (self.pos[2] + f[1] * v * DT).clamp(-half[1] + hull[1], half[1] - hull[1]);
@@ -643,7 +644,7 @@ impl Vehicle {
             let k = self.burst_left as f32 - (st.burst as f32 - 1.0) * 0.5; // the turrets along the deck, fore to aft
             let f = forward(self.yaw);
             let from = [self.pos[0] + f[0] * k * hull[0] * 0.3 + a[0] * 4.0, self.pos[1] + 5.0, self.pos[2] + f[1] * k * hull[0] * 0.3 + a[1] * 4.0];
-            let spread = (self.phase * 5.1).sin() * 5.0;
+            let spread = (self.phase * 5.1).dsin() * 5.0;
             act.fire = self.muzzle_shot(from, [t[0] - a[1] * spread, t[1] + 8.0, t[2] + a[0] * spread]);
             self.cool = if self.burst_left > 0 { st.gap } else { st.interval };
         }
@@ -651,11 +652,11 @@ impl Vehicle {
 
     fn step_heli(&mut self, target: Option<[f32; 3]>, half: [f32; 2], act: &mut Act) {
         let st = self.stats_now();
-        let bob = (self.phase * 1.3).sin() * 2.0;
+        let bob = (self.phase * 1.3).dsin() * 2.0;
         self.pos[1] = st.altitude + bob;
         let focus = self.order_pos.map(|o| [o[0], 0.0, o[1]]).or(target);
         if let (Some(op), Some((a, b))) = (self.order_pos, self.patrol) {
-            if (op[0] - self.pos[0]).hypot(op[1] - self.pos[2]) <= 65.0 {
+            if (op[0] - self.pos[0]).dhypot(op[1] - self.pos[2]) <= 65.0 {
                 self.patrol = Some((b, a));
                 self.order_pos = Some(a);
             }
@@ -666,7 +667,7 @@ impl Vehicle {
         let ring = forward(around);
         let goal = [f_pos[0] + ring[0] * orbit_r, f_pos[2] + ring[1] * orbit_r];
         let (gx, gz) = (goal[0] - self.pos[0], goal[1] - self.pos[2]);
-        let gd = gx.hypot(gz);
+        let gd = gx.dhypot(gz);
         if gd > 0.5 {
             let step = (st.speed * DT).min(gd);
             self.pos[0] = (self.pos[0] + gx / gd * step).clamp(-half[0], half[0]);
@@ -679,7 +680,7 @@ impl Vehicle {
             return;
         };
         let (dx, dz) = (t[0] - self.pos[0], t[2] - self.pos[2]);
-        let d = dx.hypot(dz);
+        let d = dx.dhypot(dz);
         let want = heading(dx, dz);
         self.yaw = turn_toward(self.yaw, want, st.turn * DT);
         self.aim = self.yaw;
@@ -692,7 +693,7 @@ impl Vehicle {
             let f = forward(self.yaw);
             let s = if self.burst_left % 2 == 0 { 1.0 } else { -1.0 };
             let from = [self.pos[0] + f[0] * 6.0 - f[1] * 5.0 * s, self.pos[1] - 3.0, self.pos[2] + f[1] * 6.0 + f[0] * 5.0 * s];
-            let spread = (self.phase * 7.3).sin() * 6.0;
+            let spread = (self.phase * 7.3).dsin() * 6.0;
             act.fire = self.muzzle_shot(from, [t[0] - f[1] * spread, t[1] + 8.0, t[2] + f[0] * spread]);
             self.cool = if self.burst_left > 0 { st.gap } else { st.interval };
         }
@@ -798,13 +799,13 @@ mod tests {
                 fired += 1;
                 // on target: the shot heads at the target
                 let to = [t[0] - v.pos[0], t[2] - v.pos[2]];
-                let len = to[0].hypot(to[1]);
+                let len = to[0].dhypot(to[1]);
                 assert!((dir[0] * to[0] + dir[2] * to[1]) / len > 0.95, "aimed at the target");
                 first_dist.get_or_insert(len);
             }
         }
         assert!(fired >= 5, "a tank keeps shelling: {fired}");
-        let d = (t[0] - v.pos[0]).hypot(t[2] - v.pos[2]);
+        let d = (t[0] - v.pos[0]).dhypot(t[2] - v.pos[2]);
         assert!(d < VehicleKind::Tank.stats().standoff + 60.0, "it closed in: {d}");
         assert!(v.pos[0].abs() <= HALF[0] && v.pos[2].abs() <= HALF[1], "on the table");
     }
@@ -820,7 +821,7 @@ mod tests {
             }
         }
         assert!(v.pos[1] > 40.0, "it flies high: {}", v.pos[1]);
-        let d = v.pos[0].hypot(v.pos[2]);
+        let d = v.pos[0].dhypot(v.pos[2]);
         assert!((d - VehicleKind::Helicopter.stats().standoff).abs() < 40.0, "it holds its ring: {d}");
         assert!(shots.len() >= 8, "bursts of rockets: {}", shots.len());
         assert!(shots.windows(2).any(|w| w[1] - w[0] <= 13), "rockets in a burst come quickly");
@@ -850,7 +851,7 @@ mod tests {
         assert!(warned, "its line is shown before it comes");
         assert!(v.passes >= 2, "it comes round again: {}", v.passes);
         assert!(!bombs.is_empty());
-        assert!(bombs.iter().all(|b| (b[0] - t[0]).hypot(b[2] - t[2]) < VehicleKind::Bomber.stats().range + 10.0), "the stick falls round the target");
+        assert!(bombs.iter().all(|b| (b[0] - t[0]).dhypot(b[2] - t[2]) < VehicleKind::Bomber.stats().range + 10.0), "the stick falls round the target");
     }
 
     #[test]

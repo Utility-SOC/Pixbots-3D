@@ -13,6 +13,7 @@
 //! Not ported: lightning's blink hops and zig-zag (the zig-zag is only a visual in G) and poison mines.
 //! Pure functions of the shot, so the sim stays deterministic.
 
+use pixbots_dmath::Det as _;
 use crate::projectile::SYNERGIES;
 
 pub const FIRE: usize = 1;
@@ -133,7 +134,7 @@ pub fn push(vel: [f32; 3], s: &Shares, age: f32) -> [f32; 3] {
     }
     if s.vortex > 0.0 {
         let (h, _) = norm([vel[0], 0.0, vel[2]]);
-        let side = SWIRL_SPEED * s.vortex * straight * (age * SWIRL_RATE).cos();
+        let side = SWIRL_SPEED * s.vortex * straight * (age * SWIRL_RATE).dcos();
         out[0] += -h[2] * side;
         out[2] += h[0] * side;
     }

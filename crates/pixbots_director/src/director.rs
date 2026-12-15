@@ -1,6 +1,7 @@
 //! The director: builds each wave's plan from what it has learned, and learns from each finished wave. All of it runs between waves (the learning
 //! budget is under 5 ms per wave); during a fight the sim only follows the plan.
 
+use pixbots_dmath::Det as _;
 use crate::doctrine::{Doctrine, MAX_CUSTOM};
 use crate::model::{ModelUpdate, PlayerModel};
 use crate::plan::{SquadPlan, SquadTactic, Tactic, WavePlan, TACTICS};
@@ -202,7 +203,7 @@ impl Director {
             for &t in &eligible {
                 for &tac in &tactics {
                     cands.push((t, tac));
-                    weights.push(self.pool.weight(t, tac).powf(ctx.exploit.clamp(0.0, 3.0)) * tw[tac as usize]);
+                    weights.push(self.pool.weight(t, tac).dpowf(ctx.exploit.clamp(0.0, 3.0)) * tw[tac as usize]);
                 }
             }
             let pick = if rng.f32() < explore { rng.below(cands.len()) } else { rng.weighted(&weights) };
