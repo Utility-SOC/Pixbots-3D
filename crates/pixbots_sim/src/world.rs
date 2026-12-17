@@ -49,6 +49,8 @@ const HOMING_HEIGHT: f32 = 10.0;
 const HOMING_LEAD_MAX: f32 = 2.0;
 /// A proc's strength (G's Resonator Sync adds its procs at 0.5): the share of a hit's damage its extra status is given.
 const PROC_STRENGTH: f32 = 0.5;
+/// The element number of a vortex (gravity): a shot carrying it as a proc drags what it hit together, without leaving a standing vortex.
+const PROC_VORTEX: u8 = 4;
 /// The first wave the Heavyweights house rule may turn up on.
 pub const HEAVYWEIGHTS_FROM: u32 = 6;
 
@@ -734,6 +736,8 @@ pub struct World {
     flashes: Vec<[f32; 3]>,
     impacts: Vec<[f32; 3]>,
     arcs: Vec<([f32; 3], [f32; 3])>,
+    /// The bots a lightning chain reached for the shot landing now (scratch for a Resonator's pull; not hashed).
+    chain_hit: Vec<usize>,
     /// Last sequence number applied per player, for ordering checks.
     last_seq: Vec<u32>,
     /// The next wave's plan (set by the director between waves; consumed when the wave starts). None = the classic random wave.
@@ -1017,7 +1021,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], ai_wary: vec![false; players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, carrier_mode: false, carrier_duel: false, rts_resources: [120.0, 120.0], rts_circles: Vec::new(), rts_pilot: None, rts_pilot_cmd: None, next_vehicle_id: 1, rts_vehicle_loadouts: [(crate::vehicle::VehicleKind::Helicopter, None), (crate::vehicle::VehicleKind::Bomber, None), (crate::vehicle::VehicleKind::Tank, None), (crate::vehicle::VehicleKind::Frigate, None)], rts_squad_spec: None, rts_squad_orders: Vec::new(), habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), naval_shells: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, extract_reinf_cd: 0.0, extract_reinf_squads: 0, extract_reinf_interval: crate::extraction::REINFORCEMENT_SECONDS, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoys: Vec::new(), decoy_cds: Vec::new(), pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, boosts: Vec::new(), backfire: Vec::new(), backfires: Vec::new(), blast_full: 0, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, friendly_fire: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), squad_stance: Vec::new(), squad_anchor: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), damage_cap: false, cap_scale: 1.0, heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], ai_wary: vec![false; players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), chain_hit: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, carrier_mode: false, carrier_duel: false, rts_resources: [120.0, 120.0], rts_circles: Vec::new(), rts_pilot: None, rts_pilot_cmd: None, next_vehicle_id: 1, rts_vehicle_loadouts: [(crate::vehicle::VehicleKind::Helicopter, None), (crate::vehicle::VehicleKind::Bomber, None), (crate::vehicle::VehicleKind::Tank, None), (crate::vehicle::VehicleKind::Frigate, None)], rts_squad_spec: None, rts_squad_orders: Vec::new(), habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), naval_shells: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, extract_reinf_cd: 0.0, extract_reinf_squads: 0, extract_reinf_interval: crate::extraction::REINFORCEMENT_SECONDS, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoys: Vec::new(), decoy_cds: Vec::new(), pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, boosts: Vec::new(), backfire: Vec::new(), backfires: Vec::new(), blast_full: 0, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, friendly_fire: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), squad_stance: Vec::new(), squad_anchor: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), damage_cap: false, cap_scale: 1.0, heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -4721,13 +4725,24 @@ impl World {
             let hit_a_body = matches!((body_hit, env_t), (Some((_, _, t)), e) if e.map_or(true, |et| t <= et));
             match (body_hit, env_t) {
                 (Some((j, ci, t)), e) if e.map_or(true, |et| t <= et) => {
+                    self.chain_hit.clear();
                     self.shot_lands(sh.owner as usize, kind, lerp(t), Some((j, ci)), sh.dmg, sh.elem);
-                    // a Mythic Resonator's Sync: each element it synced leaves its status too, at half strength (G's 0.5 proc)
+                    // what a Resonator handed this shot (2026-12-17): each element leaves its status too, at half strength (G's 0.5 proc), a
+                    // lightning one also chains on from the bot it hit, and a vortex one drags every bot the shot reached, once, to the impact
                     if sh.procs != 0 && self.status_enabled && sh.dmg > 0.0 && !self.mechs[j].dead {
                         for e in 0..16u8 {
                             if sh.procs & (1 << e) != 0 && e != sh.elem {
                                 self.give_status(j, e, sh.dmg * PROC_STRENGTH);
                             }
+                        }
+                        let at = lerp(t);
+                        if sh.procs & (1 << crate::status::LIGHTNING) != 0 && sh.elem != crate::status::LIGHTNING {
+                            self.lightning_chain(sh.owner as usize, j, sh.dmg * PROC_STRENGTH, sh.elem, at);
+                        }
+                        if sh.procs & (1 << PROC_VORTEX) != 0 && sh.elem != PROC_VORTEX {
+                            let mut caught = vec![j];
+                            caught.extend(self.chain_hit.iter().copied());
+                            self.pull_together(sh.owner as usize, &caught, at, sh.dmg * PROC_STRENGTH);
                         }
                     }
                 }
@@ -5836,6 +5851,7 @@ impl World {
             candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             for (_, k) in candidates.into_iter().take(CHAIN_BRANCHES) {
                 visited[k] = true;
+                self.chain_hit.push(k);
                 let m = self.mechs[k];
                 let Some(ci) = self.bodies[k].as_ref().and_then(|b| {
                     b.cubes_within(GROUP_TORSO, [0.0, 0.0, 0.0], f32::MAX)
@@ -5933,6 +5949,29 @@ impl World {
     /// Vortices: drag enemy bots toward the centre and chew at the first cube between them and it a few times a second.
     /// Drag the bots and drones of the other side than `owner`'s toward `centre`: each moves `pull` metres a second at the centre, less with distance, never past
     /// the centre, and never off the table.
+    /// A vortex proc (a Resonator's gift to a shot): the bots the shot reached are pulled to the impact point, once. They land on each other
+    /// and each takes `damage` of collision damage; nothing stays behind.
+    fn pull_together(&mut self, owner: usize, bots: &[usize], at: [f32; 3], damage: f32) {
+        let mut moved = 0usize;
+        for &j in bots {
+            if self.mechs[j].dead || j == owner {
+                continue;
+            }
+            let on_map = self.layout.clamp_inset(at[0], at[2], self.edge_margin * self.mechs[j].s());
+            self.mechs[j].pos[0] = on_map[0];
+            self.mechs[j].pos[2] = on_map[1];
+            moved += 1;
+        }
+        if moved > 1 {
+            for &j in bots {
+                if !self.mechs[j].dead && j != owner {
+                    self.bite(j, damage);
+                }
+            }
+        }
+        self.impacts.push(at);
+    }
+
     fn vortex_pull(&mut self, owner: usize, centre: [f32; 3], radius: f32, pull: f32) {
         let team = self.team_of(owner);
         for j in 0..self.mechs.len() {
@@ -9635,6 +9674,53 @@ mod tests {
         };
         assert_eq!(run(0).poisoned, 0.0, "kinetic alone: no poison");
         assert!(run(1 << crate::status::POISON).poisoned > 0.0, "a poison proc poisons");
+    }
+
+    /// Two enemies in a line for a shot: (world, [struck, one beside it]).
+    fn pair_world(elem: u8, procs: u16) -> (World, Vec<usize>) {
+        let (mut w, ids) = flight_world((elem as usize, 255), 0.0, &[[0.0, 0.0, -100.0], [26.0, 0.0, -120.0]]);
+        w.set_status_enabled(true);
+        let mut m = mount(300.0, WeaponKind::Kinetic, elem, 0.0);
+        m.mix[elem as usize] = 255;
+        m.procs = procs;
+        w.set_mounts(0, vec![m]);
+        (w, ids)
+    }
+
+    /// Fire until the struck bot is first hurt; the gap between the two bots then, and whether the second one was hurt.
+    fn first_hit(w: &mut World, ids: &[usize]) -> (f32, bool) {
+        for s in 1..=90 {
+            w.tick(&[fire_cmd(s, s < 4)]);
+            if w.mechs[ids[0]].integrity < 0.999 {
+                let (a, b) = (w.mechs[ids[0]].pos, w.mechs[ids[1]].pos);
+                return ((a[0] - b[0]).dhypot(a[2] - b[2]), w.mechs[ids[1]].integrity < 0.999);
+            }
+        }
+        panic!("the shot never landed");
+    }
+
+    #[test]
+    fn a_lightning_proc_chains_on_from_a_bot_a_kinetic_shot_hit() {
+        let (mut plain, ids) = pair_world(7, 0);
+        let (_, second_hurt) = first_hit(&mut plain, &ids);
+        assert!(!second_hurt, "a kinetic shot hurts only the bot it hits");
+        let (mut carrying, ids) = pair_world(7, 1 << crate::status::LIGHTNING);
+        let (_, second_hurt) = first_hit(&mut carrying, &ids);
+        assert!(second_hurt, "with lightning handed to it, the chain reaches the next bot");
+    }
+
+    #[test]
+    fn a_vortex_proc_drags_every_bot_the_chain_reached_to_the_impact_once() {
+        // a lightning shot carrying a pull: lightning until it lands, then everything it reached is dragged to one spot
+        let (mut w, ids) = pair_world(3, 1 << PROC_VORTEX);
+        let (gap, second_hurt) = first_hit(&mut w, &ids);
+        assert!(second_hurt, "the chain reached the second bot");
+        assert!(gap < 3.0, "both bots were pulled to the impact: {gap} m apart");
+        assert!(w.fields.is_empty(), "no standing vortex is left behind");
+        // without the pull they stay where they were
+        let (mut w, ids) = pair_world(3, 0);
+        let (gap, _) = first_hit(&mut w, &ids);
+        assert!(gap > 15.0, "{gap}");
     }
 
     #[test]

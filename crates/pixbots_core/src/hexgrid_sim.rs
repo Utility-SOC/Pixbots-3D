@@ -42,9 +42,9 @@ use std::collections::HashMap;
 //  15 ACTUATOR      - consume; per-tile speed bonus + mech-merge capture
 //  16 SHIELD_STORE  - Shield Generator / Shield tile: bank energy + syn
 //  17 ACCUMULATOR   - stamp acc_* / trigger / quality / auto-dump
-//  18 RESONATOR     - non-Mythic: baseline amplify + remnant state; optional
-//                     post_amp (Power Grid Resonator)
-//  19 RESONATOR_SYNC- Mythic: 3-path residue state + proc conferral
+//  18 RESONATOR     - non-Mythic (3D redesign, the owner 2026-12-17): streams are ordered by arrival; each hands its elemental effects on
+//                     to the later ones as procs; 15% cost; resets on the third packet; optional post_amp (Power Grid Resonator)
+//  19 RESONATOR_SYNC- Mythic: the same, but the order is the player's choice of which face pair is first, second and third
 //  20 PRIME_CIRCUIT - Amplifier + Infuser + Resonator-baseline in one
 //  21 LANCE         - multi-cell capture with per-face magnitude bookkeeping
 //  22 THRUSTER      - consume; emit mech-merge capture (Maneuvering
@@ -256,8 +256,9 @@ impl Packet {
 pub struct TileState {
     pub remnant: [f64; SYN_COUNT],
     pub remnant_present: [bool; SYN_COUNT],
-    pub residue_syn: [i64; 3],
-    pub residue_steps: [i64; 3],
+    /// A Resonator's round: packets seen so far, and the effects (bits of the elements) each slot has left behind.
+    pub res_seen: i64,
+    pub res_slots: [u16; 3],
     pub magnetic_power: f64,
     pub stored_energy: f64,
     pub stored_syn: [f64; SYN_COUNT],
@@ -299,9 +300,8 @@ pub struct TileDesc {
     pub acc_auto_dump: f64,
     pub acc_trigger: i64,
     pub acc_quality: f64,
-    pub res_baseline_mult: f64,
-    pub res_remnant_boost: f64,
-    pub sync_dropoff: [i64; 3],
+    /// A Mythic Resonator's order: the slot (0 first .. 2 last) each face pair takes, indexed by `entry_dir % 3` (E/W, SE/NW, SW/NE).
+    pub sync_order: [i64; 3],
     pub range_mult_stamp: f64,
     pub mythic_remnants: bool,
     pub extra_cells: Vec<(i64, i64)>,
@@ -329,40 +329,35 @@ pub struct SimOutputs {
     pub conduit_dominant: HashMap<usize, i64>,
 }
 
-// Non-Mythic Resonator baseline, shared by RESONATOR and the Resonator
-// stage of PRIME_CIRCUIT. Mirrors ResonatorTile.process_energy exactly.
-pub fn resonator_baseline(p: &mut Packet, tile: &TileDesc, state: &mut TileState) {
-    let mut mult = tile.res_baseline_mult;
-    let any_remnant = state.remnant_present.iter().any(|x| *x);
-    if any_remnant {
-        for k in 0..SYN_COUNT {
-            if state.remnant_present[k] {
-                p.add_synergy(k, state.remnant[k] * 0.8);
-                state.remnant[k] *= 0.2;
-            }
-        }
-        mult += tile.res_remnant_boost;
-    }
-    p.amplify(mult);
-    // the echo it leaves is taken from it (3D, the user 2026-11-29: "make the echo cost the stream that leaves it"; G copied it for free)
-    let mut left = 0.0;
-    for k in 0..SYN_COUNT {
-        if p.syn_present[k] {
-            let echo = p.syn[k] * RESONATOR_ECHO;
-            state.remnant[k] = echo;
-            state.remnant_present[k] = true;
-            p.syn[k] -= echo;
-            left += echo;
-        }
-    }
-    if left > 0.0 {
-        p.set_magnitude((p.magnitude - left).max(0.0));
-        p.sync_synergies();
-    }
+/// The share of its energy each stream pays to pass a Resonator (the owner, 2026-12-17).
+pub const RESONATOR_COST: f64 = 0.15;
+
+/// The elements whose effect a packet carries: its own elements (not raw, not kinetic) and the procs it has picked up, as bits.
+fn effect_bits(p: &Packet) -> u16 {
+    (1..SYN_COUNT).filter(|&k| k != SYN_KINETIC && ((p.syn_present[k] && p.syn[k] > 0.0) || (p.proc_present[k] && p.proc_syn[k] > 0.0))).fold(0u16, |b, k| b | (1 << k))
 }
 
-/// The share of each element a stream leaves in a Resonator as its echo (and pays for).
-pub const RESONATOR_ECHO: f64 = 0.15;
+/// One packet through a Resonator, shared by RESONATOR, the Mythic one and the Resonator stage of PRIME_CIRCUIT.
+///
+/// Streams take their turn in order: the effects the earlier ones left behind ride on this one as procs (it keeps its own element and
+/// behaviour), and its own go in for the later ones. Every stream pays `RESONATOR_COST`. The tile empties when the third packet has
+/// passed. `rank` is the slot a Mythic Resonator gives this face pair; without it the slot is the order of arrival.
+pub fn resonator_pass(p: &mut Packet, state: &mut TileState, rank: Option<usize>) {
+    let slot = rank.unwrap_or(state.res_seen.clamp(0, 2) as usize).min(2);
+    let carried = state.res_slots[..slot].iter().fold(0u16, |b, s| b | s);
+    for k in 1..SYN_COUNT {
+        if carried & (1 << k) != 0 {
+            p.add_proc(k, 0.5);
+        }
+    }
+    state.res_slots[slot] |= effect_bits(p);
+    p.amplify(1.0 - RESONATOR_COST);
+    state.res_seen += 1;
+    if state.res_seen >= 3 {
+        state.res_seen = 0;
+        state.res_slots = [0; 3];
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub fn process_energy(
@@ -649,7 +644,7 @@ pub fn process_energy(
             vec![p]
         }
         18 => {
-            resonator_baseline(&mut p, tile, state);
+            resonator_pass(&mut p, state, None);
             if tile.post_amp != 1.0 {
                 p.amplify(tile.post_amp);
             }
@@ -657,24 +652,7 @@ pub fn process_energy(
         }
         19 => {
             let this_path = (entry_dir.rem_euclid(6) % 3) as usize;
-            for path in 0..3 {
-                if path == this_path {
-                    continue;
-                }
-                if state.residue_syn[path] >= 0 {
-                    p.add_proc(state.residue_syn[path] as usize, 0.5);
-                    state.residue_steps[path] -= 1;
-                    if state.residue_steps[path] <= 0 {
-                        state.residue_syn[path] = -1;
-                        state.residue_steps[path] = 0;
-                    }
-                }
-            }
-            let dom = p.dominant_synergy();
-            if dom != SYN_RAW as i64 {
-                state.residue_syn[this_path] = dom;
-                state.residue_steps[this_path] = tile.sync_dropoff[this_path];
-            }
+            resonator_pass(&mut p, state, Some(tile.sync_order[this_path].clamp(0, 2) as usize));
             // Power Grid Resonator (brand subclass): a flat extra amplify
             // pass applied AFTER the base Sync behavior, same "base +
             // bonus" shape as the baseline Resonator's post_amp (kind 18).
@@ -711,7 +689,7 @@ pub fn process_energy(
                 p.convert_synergy(SYN_RAW, tile.infuse_syn, tile.conv_rate);
                 p.add_synergy(tile.infuse_syn, tile.infuse_amount);
             }
-            resonator_baseline(&mut p, tile, state);
+            resonator_pass(&mut p, state, None);
             vec![p]
         }
         21 => {
@@ -1026,16 +1004,24 @@ mod tests {
         (got(1), got(2))
     }
 
+    fn with_element(mut p: Packet, k: usize) -> Packet {
+        p.syn = [0.0; SYN_COUNT];
+        p.syn_present = [false; SYN_COUNT];
+        p.syn[k] = p.magnitude;
+        p.syn_present[k] = true;
+        p
+    }
+
     #[test]
     fn a_buffer_cell_holds_a_stream_a_step_so_the_other_reaches_the_resonator_first() {
-        let res = TileDesc { kind: 18, res_baseline_mult: 1.15, res_remnant_boost: 1.3, post_amp: 1.0, ..TileDesc::default() };
-        let (a, b) = (packet_at(-2, 0, 0, 10.0), packet_at(0, -2, 1, 10.0));
-        // level: A goes first (it is first in line) and gets the small boost; B comes second and gets the echo and the big one
-        let (a0, b0) = crossing(res.clone(), false, a.clone(), b.clone());
-        assert!(b0.magnitude > a0.magnitude * 1.5, "B second: A {} B {}", a0.magnitude, b0.magnitude);
-        // a Buffer Cell on A's way: B reaches it first, and A gets the echo and the big boost
+        let res = TileDesc { kind: 18, post_amp: 1.0, ..TileDesc::default() };
+        let (a, b) = (with_element(packet_at(-2, 0, 0, 10.0), 1), packet_at(0, -2, 1, 10.0));
+        // level: A goes first (it is first in line) and leaves fire's effect; B comes second and carries it
+        let (_, b0) = crossing(res.clone(), false, a.clone(), b.clone());
+        assert!(b0.proc_present[1], "B second: it carries A's fire");
+        // a Buffer Cell on A's way: B reaches it first, so A is second and there is nothing for it to carry
         let (a1, b1) = crossing(res, true, a, b);
-        assert!(a1.magnitude > b1.magnitude * 1.5, "A held a step, second: A {} B {}", a1.magnitude, b1.magnitude);
+        assert!(!b1.proc_present[1] && !a1.proc_present[1], "A held a step: B was first and left nothing");
         // and the Buffer Cell itself moved no energy: alone on a line it delivers what a bare hex would, a step later
         let plain = run(&[(2, mount())], 2, packet_at(0, 0, 0, 100.0));
         let held = run(&[(1, TileDesc { kind: 24, ..TileDesc::default() }), (2, mount())], 2, packet_at(0, 0, 0, 100.0));
@@ -1044,17 +1030,86 @@ mod tests {
     }
 
     #[test]
-    fn a_resonators_echo_is_paid_for_by_the_stream_that_leaves_it() {
-        let res = TileDesc { kind: 18, res_baseline_mult: 1.15, res_remnant_boost: 1.3, post_amp: 1.0, ..TileDesc::default() };
+    fn every_stream_pays_fifteen_percent_to_pass_a_resonator() {
         let mut state = TileState::default();
-        let mut fire = Packet { magnitude: 10.0, active: true, ..Default::default() };
-        fire.syn[1] = 10.0;
-        fire.syn_present[1] = true;
-        resonator_baseline(&mut fire, &res, &mut state);
-        // boosted to 11.5, then 15% of that (1.725) left behind as the echo
-        assert!((fire.magnitude - 11.5 * (1.0 - RESONATOR_ECHO)).abs() < 1e-9, "{}", fire.magnitude);
-        assert!((fire.syn[1] - fire.magnitude).abs() < 1e-9);
-        assert!((state.remnant[1] - 11.5 * RESONATOR_ECHO).abs() < 1e-9, "the echo is what it paid");
+        for _ in 0..4 {
+            let mut p = with_element(Packet { magnitude: 10.0, active: true, ..Default::default() }, 1);
+            resonator_pass(&mut p, &mut state, None);
+            assert!((p.magnitude - 10.0 * (1.0 - RESONATOR_COST)).abs() < 1e-9, "{}", p.magnitude);
+            assert!((p.syn[1] - p.magnitude).abs() < 1e-9, "its elements pay too");
+        }
+    }
+
+    #[test]
+    fn a_resonator_hands_each_streams_effects_to_the_later_ones_and_empties_after_the_third() {
+        let mut state = TileState::default();
+        let mk = |k: usize| with_element(Packet { magnitude: 10.0, active: true, ..Default::default() }, k);
+        // 1 is a vortex (4): it leaves the effect and carries nothing
+        let mut one = mk(4);
+        resonator_pass(&mut one, &mut state, None);
+        assert!(!one.proc_present.iter().any(|x| *x), "the first stream carries nothing");
+        // 2 is lightning (3): it keeps its own element and carries the vortex's effect
+        let mut two = mk(3);
+        resonator_pass(&mut two, &mut state, None);
+        assert!(two.proc_present[4] && two.syn[3] > 0.0 && two.syn[4] == 0.0, "lightning carrying a pull");
+        // 3 is poison (5): it carries both, then the tile is empty
+        let mut three = mk(5);
+        resonator_pass(&mut three, &mut state, None);
+        assert!(three.proc_present[4] && three.proc_present[3] && three.syn[5] > 0.0, "poison carrying the pull and the chain");
+        assert_eq!((state.res_seen, state.res_slots), (0, [0; 3]), "emptied for the next round");
+        let mut four = mk(2);
+        resonator_pass(&mut four, &mut state, None);
+        assert!(!four.proc_present.iter().any(|x| *x), "a new round starts clean");
+    }
+
+    #[test]
+    fn a_resonator_flip_flops_when_the_same_stream_comes_again_and_all_its_effects_go_on() {
+        let mut state = TileState::default();
+        let mk = |ks: &[usize]| {
+            let mut p = Packet { magnitude: 10.0, active: true, ..Default::default() };
+            for k in ks {
+                p.syn[*k] = 5.0;
+                p.syn_present[*k] = true;
+            }
+            p
+        };
+        // stream 1 (vortex and poison), stream 2 (lightning), then stream 1 again: the third packet carries both earlier streams' effects
+        let (mut a, mut b, mut a_again) = (mk(&[4, 5]), mk(&[3]), mk(&[4]));
+        resonator_pass(&mut a, &mut state, None);
+        resonator_pass(&mut b, &mut state, None);
+        assert!(b.proc_present[4] && b.proc_present[5], "every effect is handed down, not one");
+        resonator_pass(&mut a_again, &mut state, None);
+        assert!(a_again.proc_present[3] && a_again.proc_present[5], "the second 1 is the third packet: it carries lightning and poison");
+        assert_eq!(state.res_seen, 0, "and the tile is empty again");
+    }
+
+    #[test]
+    fn a_mythic_resonator_takes_streams_by_the_order_the_player_set_not_by_arrival() {
+        let mk = |k: usize| with_element(Packet { magnitude: 10.0, active: true, ..Default::default() }, k);
+        let mut state = TileState::default();
+        // fire goes through the slot-2 pair first in time: it leaves its effect in slot 2, where a slot-0 stream (next) cannot see it
+        let (mut late, mut early) = (mk(1), mk(2));
+        resonator_pass(&mut late, &mut state, Some(2));
+        resonator_pass(&mut early, &mut state, Some(0));
+        assert!(!early.proc_present[1], "slot 0 carries nothing, whatever came before it in time");
+        // the slot-1 stream then carries slot 0's ice but not slot 2's fire
+        let mut mid = mk(3);
+        resonator_pass(&mut mid, &mut state, Some(1));
+        assert!(mid.proc_present[2] && !mid.proc_present[1]);
+    }
+
+    #[test]
+    fn a_mythic_resonator_syncs_one_streams_element_onto_the_other_as_a_proc() {
+        // E/W is first and SE/NW is third in the plain order: the stream from the west gives its fire to the one from the north-east side
+        let sync = TileDesc { kind: 19, sync_order: [0, 2, 1], post_amp: 1.0, rarity: MYTHIC_RARITY, ..TileDesc::default() };
+        let fire = with_element(packet_at(-2, 0, 0, 10.0), 1);
+        let (_, b) = crossing(sync.clone(), false, fire.clone(), packet_at(0, -2, 1, 10.0));
+        assert!(b.proc_present[1] && b.proc_syn[1] > 0.0, "the raw stream carries fire's effect as a proc");
+        assert!(b.syn[1] == 0.0, "but no fire energy");
+        // with the north stream's pair put first instead, the fire stream is later and has nothing to carry from it
+        let reversed = TileDesc { sync_order: [2, 0, 1], ..sync };
+        let (_, b2) = crossing(reversed, false, fire, packet_at(0, -2, 1, 10.0));
+        assert!(!b2.proc_present[1], "the order is the player's, so fire's effect sits in a slot the other cannot see");
     }
 
     #[test]
@@ -1082,19 +1137,6 @@ mod tests {
         let mut states = vec![TileState::default(); descs.len()];
         let r = simulate(&descs, &mut states, &anchors, &grid, &valid, vec![a, b]);
         assert!(at(&r, 1) > 18.0 && at(&r, 2) == 0.0, "everything out the exit: {} {}", at(&r, 1), at(&r, 2));
-    }
-
-    #[test]
-    fn a_mythic_resonator_syncs_one_streams_element_onto_the_other_as_a_proc() {
-        let sync = TileDesc { kind: 19, sync_dropoff: [3, 3, 3], post_amp: 1.0, rarity: MYTHIC_RARITY, ..TileDesc::default() };
-        let mut fire = packet_at(-2, 0, 0, 10.0);
-        fire.syn = [0.0; SYN_COUNT];
-        fire.syn_present = [false; SYN_COUNT];
-        fire.syn[1] = 10.0;
-        fire.syn_present[1] = true;
-        let (_, b) = crossing(sync, false, fire, packet_at(0, -2, 1, 10.0));
-        assert!(b.proc_present[1] && b.proc_syn[1] > 0.0, "the raw stream carries fire's effect as a proc");
-        assert!(b.syn[1] == 0.0, "but no fire energy");
     }
 
     #[test]

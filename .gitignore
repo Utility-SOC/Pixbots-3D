@@ -19,3 +19,11 @@ tools/__pycache__/
 lang_missing.txt
 # the host program's list of servers
 hosting.json
+
+# Agent setup and working docs stay local (the owner, 2026-12-17): GitHub holds the game, the mod tools and the README
+/CLAUDE.md
+/.claude/
+/.mcp.json
+/docs/*
+!/docs/MODTOOLS.md
+!/docs/mod_example/
