@@ -2124,13 +2124,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pixbots_mcp"
-version = "0.0.1"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
 name = "pixbots_modes"
 version = "0.1.0"
 dependencies = [

@@ -7,8 +7,7 @@ A Rust game on a custom OpenGL stack (winit, glutin, glow), built to run on an I
 co-op can come later. Sibling of the Godot prototype [Pixbots-G](https://github.com/Utility-SOC/Pixbots-G), whose rules core was copied in
 on 2026-11-24. This repo builds on its own.
 
-Status: **early alpha** (0.1.0-alpha). itch.io first, then Steam ([store copy](docs/STORE_PAGE.md),
-[Steam feature grid](docs/STEAM_FEATURE_GRID.md)).
+Status: **early alpha** (0.1.0-alpha). itch.io first, then Steam.
 
 - [How a run goes](#how-a-run-goes)
 - [The garage: energy and tiles](#the-garage-energy-and-tiles)
@@ -93,7 +92,7 @@ parts.
 | Elemental Infuser | Turns part of the packet's raw energy into its element and adds a little more of it (T picks which). At Mythic, N picks a setting: 1 to 5 turn 20, 40, 60, 80 or 100% of the raw into its element, and settings 3 to 5 also turn 20, 40 or 60% of every other element into it. |
 | Catalyst | Converts part of the packet to its target element, and boosts it. |
 | Filter | Lets one element through. |
-| Resonator | Boosts energy. Every stream through leaves 15% of its elements behind as an echo (that energy is taken from it); every stream after picks the echo up and is boosted hard (use a Buffer Cell to choose the order). At Mythic, a Sync: a stream's element lends its effect to streams on the other two lines through the tile, and their hits leave its status at half strength. |
+| Resonator | Shares effects between streams. Streams take their turn in the order they arrive (use a Buffer Cell to choose it): each leaves its elements' effects behind (burn, chain, pull, poison...) and the streams after it carry them on their shots, while keeping their own element. Every stream pays 15%, and the third stream empties the tile for the next round. At Mythic, you choose the order by face pair (N cycles the six orders). |
 | Prime Circuit | A maker's circuit: amplifies and converts in one. |
 | Overclock | A hot amplifier: half again an Amplifier's push. With heat on, each one runs your guns hotter. |
 
@@ -305,7 +304,7 @@ Delete that file if you don't have mold. Windows: a stable Rust toolchain is eno
     target/release/pixbots --kpi-learn 64 --kpi-waves 20                           # does the AI that learns you actually bite? (paired seeds)
 
 Test switches (`--shot`, `--scenario`, the benches) always play on a throwaway save. What is decided, built and open is in
-[docs/STATUS.md](docs/STATUS.md); older plans and the feature table are kept as history in [docs/archive/](docs/archive/).
+the project status page (kept locally); older plans and the feature table are kept as history in a local archive.
 
 - `crates/pixbots_sim`: the pure, deterministic simulation (waves, bots, vehicles, power-ups, the AI).
 - `crates/pixbots_director`: the War Room, which learns the player across runs.

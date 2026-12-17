@@ -726,6 +726,7 @@ impl Session {
                         "Chopper" => format!("chopper: the mount beside it fires {} smaller shots at once", pixbots_build::shots::SPLITS[m as usize % 4]),
                         "Directional Conduit" if m == 1 => "conduit: GATHER, energy from every side goes out its exit face (R turns the exit)".to_string(),
                         "Directional Conduit" => "conduit: PIPE, energy passes straight through it".to_string(),
+                        "Resonator" => format!("resonator order: {}", pixbots_build::flow::RESONATOR_ORDERS[m as usize % 6]),
                         "Elemental Infuser" => {
                             let (raw, other) = pixbots_build::flow::mythic_infusion(m);
                             format!("infuser setting {} of 5: turns {:.0}% of raw and {:.0}% of every other element into its own", pixbots_build::flow::infusion_setting(m), raw * 100.0, other * 100.0)
@@ -1284,7 +1285,7 @@ pub fn accessory_lines(tile_type: &str, build: &pixbots_build::Build, flow: &pix
         "Weak Mirror" => "ENERGY IN ON ITS INPUT FACE (R TURNS IT) LEAVES BY ITS OUTPUT FACE (1-6 SET IT)\nEVERY OTHER STREAM PASSES STRAIGHT THROUGH, UNTOUCHED".to_string(),
         "Directional Conduit" => "GATHER: ENERGY FROM EVERY SIDE GOES OUT ITS EXIT FACE (R TURNS IT)\nN SWITCHES TO PIPE: ENERGY PASSES STRAIGHT THROUGH".to_string(),
         "Buffer Cell" => "HOLDS ENERGY ONE STEP, THEN PASSES IT STRAIGHT ON (STACK THEM FOR LONGER)\nIT DECIDES WHICH STREAM REACHES A RESONATOR FIRST".to_string(),
-        "Resonator" => "BOOSTS ENERGY; EACH STREAM PAYS 15% OF ITS ELEMENTS AS AN ECHO, AND EVERY STREAM AFTER\nPICKS IT UP AND IS BOOSTED HARD (A BUFFER CELL SETS THE ORDER). MYTHIC: SYNC, ITS HITS SHARE STATUSES".to_string(),
+        "Resonator" => "SHARES EFFECTS: EACH STREAM PAYS 15%, AND THE EFFECTS OF THE STREAMS BEFORE IT (BURN, CHAIN, PULL...)\nRIDE ON ITS SHOTS. THE THIRD STREAM EMPTIES IT. A BUFFER CELL SETS WHO COMES FIRST. MYTHIC: N CHOOSES THE ORDER".to_string(),
         "Remediation Matrix" => "GUARDS AGAINST EVERY STATUS (UP TO 70%)\nNEEDS A LOT OF ENERGY".to_string(),
         "Magnet" => format!("PULLS LOOT FROM {:.0} M FURTHER\nALWAYS ON. MORE ENERGY IN: A LONGER REACH", pixbots_build::magnet::extra_reach(build, flow)),
         "Shield Generator" => format!("SHIELD {:.0}% OF YOUR BODY\nSOAKS HITS FIRST, REFILLS AFTER A PAUSE. MORE ENERGY IN: A BIGGER SHIELD", pixbots_build::shield::pool_share(build, flow) * 100.0),

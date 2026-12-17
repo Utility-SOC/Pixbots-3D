@@ -78,6 +78,20 @@ pub fn infusion_setting(mode: u8) -> usize {
     5 - (mode as usize % 5)
 }
 
+/// The six orders a Mythic Resonator's streams can take, as the face pairs in turn: A = E/W, B = NE/SW, C = SE/NW.
+pub const RESONATOR_ORDERS: [&str; 6] = ["E/W, then NE/SW, then SE/NW", "E/W, then SE/NW, then NE/SW", "NE/SW, then E/W, then SE/NW", "NE/SW, then SE/NW, then E/W", "SE/NW, then E/W, then NE/SW", "SE/NW, then NE/SW, then E/W"];
+
+/// The slot (0 first .. 2 last) each face pair takes in order `mode` (0 is the plain order), indexed by `entry_dir % 3` (E/W 0, SE/NW 1, NE/SW 2).
+pub fn resonator_order(mode: u8) -> [i64; 3] {
+    // the pair in each turn, by path index: A = 0, B = 2, C = 1
+    const TURNS: [[usize; 3]; 6] = [[0, 2, 1], [0, 1, 2], [2, 0, 1], [2, 1, 0], [1, 0, 2], [1, 2, 0]];
+    let mut rank = [0i64; 3];
+    for (slot, path) in TURNS[mode as usize % 6].iter().enumerate() {
+        rank[*path] = slot as i64;
+    }
+    rank
+}
+
 pub fn mythic_infusion(mode: u8) -> (f64, f64) {
     MYTHIC_INFUSION[infusion_setting(mode) - 1]
 }
@@ -210,9 +224,8 @@ fn blank_desc(rarity: i64) -> TileDesc {
         acc_charge_div: 1.0,
         acc_damage: 1.0,
         acc_quality: 1.0,
-        res_baseline_mult: 1.0,
         range_mult_stamp: 1.0,
-        sync_dropoff: [3; 3],
+        sync_order: resonator_order(0),
         ..TileDesc::default()
     }
 }
@@ -273,9 +286,9 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.store_coef = 1.0;
         }
         "Resonator" if mythic => {
-            // G's Resonator Sync: a non-raw packet through one path leaves a residue that the other two paths pick up for three passes
+            // the Mythic Resonator (the owner, 2026-12-17): the player picks which face pair goes first, second and third (`resonator_order`)
             d.kind = 19;
-            d.sync_dropoff = [3, 3, 3];
+            d.sync_order = resonator_order(t.mode);
             d.post_amp = 1.0 + 0.15 * mult;
         }
         // a Directional Conduit (the user, 2026-11-29): GATHER (mode 1) sends energy from every side out its exit face (its rotation); PIPE
@@ -343,8 +356,6 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
         }
         "Resonator" if !mythic => {
             d.kind = 18;
-            d.res_baseline_mult = 1.0 + 0.15 * mult;
-            d.res_remnant_boost = 1.3 * mult;
         }
         "Prime Circuit" => {
             d.kind = 20;
@@ -352,8 +363,6 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.infuse_syn = syn;
             d.conv_rate = (0.4 + t.rarity as f64 * 0.15 + (t.level.max(1) as f64 - 1.0) * 0.05).min(1.0);
             d.infuse_amount = 2.0 * (1.0 + t.rarity as f64 * 0.5) * (1.0 + (t.level.max(1) as f64 - 1.0) * 0.1);
-            d.res_baseline_mult = 1.0 + 0.15 * mult;
-            d.res_remnant_boost = 1.3 * mult;
         }
         "Maneuvering Thruster" => d.kind = 22,
         "Jumpjet" => d.kind = 14,
@@ -837,6 +846,29 @@ mod tests {
         let mut t = Tile::fresh(kind, 0);
         t.coord = HexCoord::new(q, r);
         t
+    }
+
+    #[test]
+    fn a_mythic_resonators_order_is_the_players_choice_of_the_six() {
+        // the plain order: E/W (path 0) first, NE/SW (path 2) second, SE/NW (path 1) third
+        assert_eq!(resonator_order(0), [0, 2, 1]);
+        let mut seen = std::collections::HashSet::new();
+        for mode in 0..6u8 {
+            let rank = resonator_order(mode);
+            let mut sorted = rank;
+            sorted.sort();
+            assert_eq!(sorted, [0, 1, 2], "each pair takes one slot in order {mode}");
+            seen.insert(rank);
+        }
+        assert_eq!(seen.len(), 6, "six different orders");
+        // the editor offers them on a Mythic Resonator only
+        assert_eq!(crate::editor::mode_count(&Tile::fresh("Resonator", 4)), 6);
+        assert_eq!(crate::editor::mode_count(&Tile::fresh("Resonator", 3)), 0);
+        // and the tile description follows the mode
+        let mut t = Tile::fresh("Resonator", 4);
+        t.mode = 3;
+        let (d, _) = desc_for(&t);
+        assert_eq!((d.kind, d.sync_order), (19, resonator_order(3)));
     }
 
     fn line_part(slot: BodySlot, len: i32, tiles: Vec<Tile>) -> Part {
