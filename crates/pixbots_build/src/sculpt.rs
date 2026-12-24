@@ -413,6 +413,46 @@ impl SculptPiece {
         true
     }
 
+    /// Validate bounds, finiteness, and triangle indices (refuses tampered or corrupt save data).
+    pub fn validate(&self) -> Result<(), String> {
+        let all_finite = |a: &[f32]| a.iter().all(|x| x.is_finite());
+        if !all_finite(&self.pos) || !all_finite(&self.rot) || !all_finite(&self.scale) || !all_finite(&self.color) {
+            return Err("non-finite transform or color".into());
+        }
+        if !self.taper_top.is_finite() || !self.taper_bottom.is_finite() || !(0.1..=2.5).contains(&self.taper_top) || !(0.1..=2.5).contains(&self.taper_bottom) {
+            return Err("invalid taper".into());
+        }
+        if self.scale.iter().any(|&s| !(0.1..=8.0).contains(&s)) {
+            return Err("scale out of bounds (0.1..=8.0)".into());
+        }
+        if self.pos.iter().any(|&p| p.abs() > 16.0) {
+            return Err("position out of part bounds".into());
+        }
+        if self.verts.len() > 4096 || self.tris.len() > 4096 {
+            return Err("sculpt mesh too large".into());
+        }
+        for v in &self.verts {
+            if !all_finite(v) || v.iter().any(|&x| x.abs() > 16.0) {
+                return Err("vertex out of bounds".into());
+            }
+        }
+        let n = self.verts.len() as u32;
+        for &[a, b, c] in &self.tris {
+            if a >= n || b >= n || c >= n {
+                return Err("triangle index out of range".into());
+            }
+        }
+        Ok(())
+    }
+
+    /// True if no vertex of a torso sculpt blocks the chase camera's sight corridor (`|x| < 1.6, y > 6.0`).
+    pub fn keeps_sight_line_clear(&self) -> bool {
+        if self.slot != BodySlot::Torso {
+            return true;
+        }
+        self.world_verts().iter().all(|v| v[0].abs() >= 1.6 || v[1] <= 6.0)
+    }
+
     /// Emit flat-shaded `Vertex` triangles in part-local coordinates.
     pub fn to_mesh_verts(&self) -> Vec<Vertex> {
         let wv = self.world_verts();
@@ -459,10 +499,24 @@ impl SculptSet {
         Some(crate::save::user_dir()?.parent()?.join("sculpts.json"))
     }
 
+    pub fn parse(text: &str) -> Result<Self, String> {
+        if text.len() > 2 * 1024 * 1024 {
+            return Err("sculpt file too large".into());
+        }
+        let set: SculptSet = serde_json::from_str(text).map_err(|e| format!("bad sculpt json: {e}"))?;
+        if set.pieces.len() > 64 {
+            return Err("too many sculpt pieces".into());
+        }
+        for p in &set.pieces {
+            p.validate()?;
+        }
+        Ok(set)
+    }
+
     pub fn load_default() -> Self {
         Self::path()
             .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|t| serde_json::from_str(&t).ok())
+            .and_then(|t| Self::parse(&t).ok())
             .unwrap_or_default()
     }
 
@@ -591,5 +645,45 @@ mod tests {
         set.append_to_parts(&mut parts);
         assert!(parts[0].verts.is_empty());
         assert!(!parts[1].verts.is_empty());
+    }
+
+    #[test]
+    fn all_shapes_round_trip_and_bad_saves_are_rejected() {
+        let mut set = SculptSet::default();
+        for shape in SculptShape::ALL {
+            let p = SculptPiece::new(BodySlot::LeftArm, shape, [0.4, 0.5, 0.6]);
+            assert!(!p.verts.is_empty() && !p.tris.is_empty());
+            assert!(p.validate().is_ok());
+            set.pieces.push(p);
+        }
+        let json = serde_json::to_string(&set).unwrap();
+        let parsed = SculptSet::parse(&json).expect("round trip succeeds");
+        assert_eq!(parsed.pieces.len(), 5);
+
+        // Huge scale rejected
+        let mut bad_scale = set.pieces[0].clone();
+        bad_scale.scale = [500.0, 1.0, 1.0];
+        let bad_json = serde_json::to_string(&SculptSet { pieces: vec![bad_scale] }).unwrap();
+        assert!(SculptSet::parse(&bad_json).is_err(), "huge scale rejected");
+
+        // Huge position rejected
+        let mut bad_pos = set.pieces[0].clone();
+        bad_pos.pos = [0.0, 99.0, 0.0];
+        let bad_json = serde_json::to_string(&SculptSet { pieces: vec![bad_pos] }).unwrap();
+        assert!(SculptSet::parse(&bad_json).is_err(), "out-of-bounds position rejected");
+
+        // Out-of-bounds triangle index rejected
+        let mut bad_tri = set.pieces[0].clone();
+        bad_tri.tris.push([0, 1, 9999]);
+        let bad_json = serde_json::to_string(&SculptSet { pieces: vec![bad_tri] }).unwrap();
+        assert!(SculptSet::parse(&bad_json).is_err(), "out-of-range tri index rejected");
+    }
+
+    #[test]
+    fn torso_sculpt_sight_line_clearance_check_works() {
+        let mut p = SculptPiece::new(BodySlot::Torso, SculptShape::Box, [0.5, 0.5, 0.5]);
+        assert!(p.keeps_sight_line_clear(), "default offset is clear of sight corridor");
+        p.pos = [0.0, 9.0, 0.0];
+        assert!(!p.keeps_sight_line_clear(), "piece placed high above torso centre blocks sight line");
     }
 }
