@@ -3417,12 +3417,12 @@ impl World {
                         p_eff.preferred_range *= 1.2;
                         if self.mechs[i].integrity < 0.40 {
                             if let Some(cmd) = self.cover_command(i, t, &p_eff, noise) {
-                                return cmd;
+                                return self.adjust_aim_off_hole(i, t, cmd);
                             }
                             floor = 0.0;
                             p_eff.preferred_range = p_eff.preferred_range.max(240.0);
                         } else if let Some(cmd) = self.cover_command(i, t, &p_eff, noise) {
-                            return cmd;
+                            return self.adjust_aim_off_hole(i, t, cmd);
                         }
                     }
                     Some(SquadTactic::Defensive) => {
@@ -3436,19 +3436,20 @@ impl World {
                             return crate::ai::command_walk(&self.mechs, i, anchor, 100, self.ai_seq[i], nav);
                         }
                         if let Some(cmd) = self.cover_command(i, t, &p_eff, noise) {
-                            return cmd;
+                            return self.adjust_aim_off_hole(i, t, cmd);
                         }
                     }
                     None => {
                         if let Some(cmd) = self.cover_command(i, t, p, noise) {
-                            return cmd;
+                            return self.adjust_aim_off_hole(i, t, cmd);
                         }
                     }
                 }
                 let (m, tm) = (self.mechs[i], self.mechs[t]);
                 let blocked = (self.terrain_active || self.solid.len() >= 2) && self.walk_blocked([m.pos[0], m.pos[2]], [tm.pos[0], tm.pos[2]]);
                 let nav = if blocked { self.goal_dir(i, [tm.pos[0], tm.pos[2]]) } else { None };
-                return crate::ai::command_vs_floor(&self.ai_view(), i, t, &p_eff, self.tick, noise, self.ai_seq[i], nav, floor);
+                let cmd = crate::ai::command_vs_floor(&self.ai_view(), i, t, &p_eff, self.tick, noise, self.ai_seq[i], nav, floor);
+                return self.adjust_aim_off_hole(i, t, cmd);
             }
         }
         let goal = if self.zones_enabled {
@@ -3468,6 +3469,32 @@ impl World {
         let nav = if blocked { self.goal_dir(i, goal) } else { None };
         let hurry = if mind.mode == crate::brain::Mode::Chase { 127 } else { 80 };
         crate::ai::command_walk(&self.mechs, i, goal, hurry, self.ai_seq[i], nav)
+    }
+
+    /// When the bench autopilot (`i == 0`) has shot a hole through a target's centre, steer pitch onto a surviving cube instead of firing through the gap.
+    fn adjust_aim_off_hole(&self, i: usize, t: usize, mut cmd: PlayerCommand) -> PlayerCommand {
+        if i != 0 || (cmd.buttons & BTN_FIRE_1) == 0 || self.mechs[t].dead {
+            return cmd;
+        }
+        let (m, tm) = (self.mechs[i], self.mechs[t]);
+        let bearing = (tm.pos[0] - m.pos[0]).datan2(-(tm.pos[2] - m.pos[2]));
+        if crate::vehicle::wrap(bearing - m.aim_yaw).abs() >= 0.15 {
+            return cmd;
+        }
+        let (sy, cy) = m.aim_yaw.dsin_cos();
+        let (sp, cp) = m.aim_pitch.dsin_cos();
+        if self.ray_body_distance(i, m.eye, [sy * cp, sp, -cy * cp], MAX_CONVERGE).is_some() {
+            return cmd;
+        }
+        for delta in [0.02, -0.02, 0.04, -0.04, 0.06, -0.06, 0.09, -0.09, 0.12, -0.12, 0.16, -0.16] {
+            let p = (m.aim_pitch + delta).clamp(-0.45, 0.70);
+            let (sp, cp) = p.dsin_cos();
+            if self.ray_body_distance(i, m.eye, [sy * cp, sp, -cy * cp], MAX_CONVERGE).is_some() {
+                cmd.torso_pitch = ((p - m.aim_pitch) * 1000.0).clamp(-40.0, 40.0) as i16;
+                break;
+            }
+        }
+        cmd
     }
 
     pub fn is_wary(&self, i: usize) -> bool {
@@ -11336,5 +11363,27 @@ mod floor_tests {
         w.minds[def] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(0), ..Default::default() };
         let cmd_d = w.smart_command(def, &base_p);
         assert_eq!(cmd_d.buttons & crate::command::BTN_FIRE_1, 0, "defensive holds anchor instead of chasing past 50m");
+    }
+
+    #[test]
+    fn autopilot_steers_pitch_off_torso_hole() {
+        let mut w = World::new(7, 1);
+        let spec = crate::body::BodySpec {
+            cubes: vec![
+                crate::body::CubeSpec { group: crate::body::GROUP_TORSO, cell: [0, 3, 0], hp: 100.0, core: true, head: true },
+                crate::body::CubeSpec { group: crate::body::GROUP_TORSO, cell: [0, 1, 0], hp: 100.0, core: false, head: false },
+            ],
+            ..Default::default()
+        };
+        w.set_body(0, &spec);
+        let p = AiParams { preferred_range: 40.0, ..Default::default() };
+        w.set_autopilot(Some(p));
+        let e = w.add_bot(1, [0.0, 0.0, -40.0], 0.0, &spec, vec![], Mobility::default(), None, 1);
+        w.mechs[0].eye = [0.0, 12.0, 0.0];
+        w.mechs[0].aim_pitch = 0.0;
+        w.mechs[e].aim_y = 12.0;
+        w.minds[0] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(e), ..Default::default() };
+        let cmd = w.smart_command(0, &p);
+        assert_ne!(cmd.torso_pitch, 0, "autopilot should pitch off the empty centre hole onto a living cube");
     }
 }

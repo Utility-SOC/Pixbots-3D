@@ -74,6 +74,7 @@ impl Theme {
     }
 
     #[cfg(test)]
+    #[allow(dead_code)]
     pub fn id(self) -> &'static str {
         match self {
             Theme::Mat => "T1",
@@ -163,6 +164,7 @@ impl Room {
     }
 
     #[cfg(test)]
+    #[allow(dead_code)]
     pub fn id(self) -> &'static str {
         match self {
             Room::None => "R0",
@@ -234,6 +236,7 @@ impl Mesh {
 
     #[cfg(test)]
     /// A mesh that also writes down its solids as figure parts (see `rec`).
+    #[allow(dead_code)]
     pub fn recording() -> Mesh {
         Mesh { rec: Some(Vec::new()), ..Mesh::new() }
     }
@@ -1395,6 +1398,7 @@ fn stage_window(m: &mut Mesh, w: &WindowSky) {
 }
 
 #[cfg(test)]
+#[allow(dead_code)]
 pub fn build_shop_counter_set() -> Mesh {
     build_shop_counter_set_sky(&WindowSky::DAY, false)
 }

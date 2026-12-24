@@ -20,3 +20,11 @@ lto = "thin"
 codegen-units = 1
 debug = "line-tables-only"
 panic = "abort"
+
+# Small shipping build (size over speed): cargo build --profile ship -p pixbots_app
+[profile.ship]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+debug = false
+strip = "symbols"

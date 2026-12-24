@@ -438,6 +438,7 @@ impl Audio {
     }
 
     #[cfg(test)]
+    #[allow(dead_code)]
     pub fn set_hearing_range(&self, metres: f32) {
         self.send(Cmd::HearingRange(metres));
     }

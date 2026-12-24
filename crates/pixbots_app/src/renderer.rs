@@ -426,6 +426,7 @@ pub fn lens_vfov(main_fov_deg: f32, lens_h: f32, screen_h: f32, magnification: f
 }
 
 #[cfg(test)]
+#[allow(dead_code)]
 pub const CLEAR: [f32; 3] = [0.80, 0.88, 0.95];
 
 pub struct Renderer {

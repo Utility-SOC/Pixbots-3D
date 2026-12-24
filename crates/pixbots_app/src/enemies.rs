@@ -31,6 +31,7 @@ pub static PROCEDURAL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU
 #[cfg(test)]
 /// A role's design: today the authored build in `config/enemies/`; the one place a procedural generator takes over. `None` for a missing file (said out loud: it is a
 /// broken install, or the game was run from the wrong folder).
+#[allow(dead_code)]
 pub fn design(name: &str) -> Option<Build> {
     design_in(name, PROCEDURAL.load(std::sync::atomic::Ordering::Relaxed))
 }
