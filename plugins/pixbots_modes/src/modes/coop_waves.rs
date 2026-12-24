@@ -1,6 +1,7 @@
 //! Co-op Waves: 1–8 players fight escalating AI waves with sublinear enemy scaling
 //! `1 + 0.4 * (N - 1)`, a shared team respawn pool, and short between-wave breathers.
 
+use pixbots_dmath::Det as _;
 use crate::runner::ring_spawns;
 use crate::{
     starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent,
@@ -46,8 +47,8 @@ impl CoopWavesPlugin {
         let build = starter_build();
         for k in 0..count {
             let a = (k as f32 / count as f32) * std::f32::consts::TAU + self.wave as f32 * 0.37;
-            let pos = [r * a.sin(), 0.0, r * a.cos()];
-            let yaw = (-pos[0]).atan2(pos[2]);
+            let pos = [r * a.dsin(), 0.0, r * a.dcos()];
+            let yaw = (-pos[0]).datan2(pos[2]);
             let skill = if self.wave >= 6 {
                 BotSkill::Hard
             } else if self.wave >= 3 {
@@ -132,7 +133,7 @@ impl ModePlugin for CoopWavesPlugin {
                 let angle = slot as f32 * 1.1;
                 actions.push(ModeAction::RespawnSeat {
                     slot,
-                    pos: [22.0 * angle.sin(), 0.0, 22.0 * angle.cos()],
+                    pos: [22.0 * angle.dsin(), 0.0, 22.0 * angle.dcos()],
                     yaw: 0.0,
                 });
             } else {

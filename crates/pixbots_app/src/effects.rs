@@ -39,8 +39,14 @@ pub struct BlastFx {
 /// Chunks that came to rest stay on the table for the wave (the report, item 6: the table records the battle), at most this many.
 pub const MAX_RUBBLE: usize = 220;
 
+/// A smoke puff's life (s), and the body share under which a bot smokes.
+pub const SMOKE_LIFE: f32 = 1.3;
+const HURT: f32 = 0.45;
+
 #[derive(Default)]
 pub struct Effects {
+    /// Puffs rising from badly hurt bots.
+    pub smoke: Vec<Spark>,
     pub blasts: Vec<BlastFx>,
     pub sparks: Vec<Spark>,
     pub flashes: Vec<Flash>,
@@ -69,6 +75,24 @@ impl Effects {
         }
         if self.dead.len() != snap.mechs.len() {
             self.dead.resize(snap.mechs.len(), false);
+        }
+        // a badly hurt bot smokes, more the worse it is, and spits a spark now and then
+        for (i, m) in snap.mechs.iter().enumerate() {
+            let every = (4.0 + 26.0 * (m.integrity / HURT)).max(4.0) as u32;
+            if m.dead || m.integrity <= 0.0 || m.integrity >= HURT || m.stealth > 0.0 || (snap.tick + i as u32 * 7) % every != 0 {
+                continue;
+            }
+            let (u, v) = (hash01(m.pos[0], snap.tick as f32, 3), hash01(m.pos[2], snap.tick as f32, 4));
+            let s = m.s();
+            let at = [m.pos[0] + (u - 0.5) * 7.0 * s, m.pos[1] - m.drop + (11.0 + 5.0 * v) * s, m.pos[2] + (v - 0.5) * 5.0 * s];
+            self.smoke.push(Spark { pos: at, vel: [(u - 0.5) * 2.0 + 0.8, 5.0 + 3.0 * v, (v - 0.5) * 2.0], age: 0.0 });
+            if u < 0.3 {
+                self.sparks.push(Spark { pos: at, vel: [(v - 0.5) * 24.0, 8.0 + 12.0 * v, (u - 0.15) * 60.0], age: 0.0 });
+            }
+        }
+        if self.smoke.len() > 160 {
+            let drop = self.smoke.len() - 160;
+            self.smoke.drain(0..drop);
         }
         // a bot destroyed: a white-hot flash three times a hit's, and a burst of its blocks thrown out (the report, item 6)
         for (i, m) in snap.mechs.iter().enumerate() {
@@ -185,6 +209,13 @@ impl Effects {
             f.age += dt;
         }
         self.flashes.retain(|f| f.age < FLASH_LIFE);
+        for p in &mut self.smoke {
+            p.age += dt;
+            for k in 0..3 {
+                p.pos[k] += p.vel[k] * dt;
+            }
+        }
+        self.smoke.retain(|p| p.age < SMOKE_LIFE);
         for s in &mut self.sparks {
             s.age += dt;
             s.vel[1] -= GRAVITY * dt;
@@ -247,7 +278,7 @@ mod tests {
     use pixbots_sim::{GameView, Phase, Snapshot};
 
     fn snap(flashes: Vec<[f32; 3]>, impacts: Vec<[f32; 3]>) -> Snapshot {
-        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, fired: vec![], backfires: vec![], coughing: vec![], impacts, arcs: vec![], hits: vec![], detached: vec![], game: GameView { wave: 0, phase: Phase::Ready, score: 0, enemies_left: 0, kills: 0, rule: pixbots_sim::TableRule::Plain, next_rule: pixbots_sim::TableRule::Plain, next_extraction: false, lives: 0, reboot: 0, heal: None, shield: None, cloak: None, smoke: None, orders: None, auto_next: None, exit_open: false, in_match: false, match_won: None, boss_alive: false, boss_tell: None, jammed: 0, heat: [0; 8], venting: 0 }, extents: [1.0, 1.0], map: pixbots_sim::MapLayout::single(), fields: vec![], blasts: vec![], cat: None, cat_events: vec![], ground: Default::default(), terrain: vec![], terrain_gen: 0, pickups: vec![], picked: vec![], haul: (0, 0), drones: vec![], dealt: vec![], taken: vec![], vehicles: vec![], powers: Default::default(), mortars: vec![], shells: vec![], gun_mark: None, zones: vec![], buffs: vec![], extraction: None, vents: vec![], statuses: vec![], jammers: vec![], clouds: vec![], lances: vec![], residue: vec![], crits: vec![], decoy: None, decoys: vec![], tractor: None, orbs: vec![] }
+        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, fired: vec![], backfires: vec![], coughing: vec![], impacts, arcs: vec![], hits: vec![], detached: vec![], game: GameView { boss_lane: None, wave: 0, phase: Phase::Ready, score: 0, enemies_left: 0, kills: 0, rule: pixbots_sim::TableRule::Plain, next_rule: pixbots_sim::TableRule::Plain, next_extraction: false, lives: 0, reboot: 0, heal: None, shield: None, cloak: None, smoke: None, orders: None, auto_next: None, exit_open: false, in_match: false, match_won: None, boss_alive: false, boss_tell: None, jammed: 0, heat: [0; 8], venting: 0 }, extents: [1.0, 1.0], map: pixbots_sim::MapLayout::single(), fields: vec![], blasts: vec![], cat: None, cat_events: vec![], ground: Default::default(), terrain: vec![], terrain_gen: 0, pickups: vec![], picked: vec![], haul: (0, 0), drones: vec![], dealt: vec![], taken: vec![], vehicles: vec![], powers: Default::default(), mortars: vec![], shells: vec![], gun_mark: None, zones: vec![], buffs: vec![], extraction: None, vents: vec![], statuses: vec![], jammers: vec![], clouds: vec![], lances: vec![], residue: vec![], crits: vec![], decoy: None, decoys: vec![], tractor: None, orbs: vec![] }
     }
 
     #[test]

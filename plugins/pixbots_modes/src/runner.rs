@@ -4,6 +4,7 @@
 //! Because this uses only the public API of `pixbots_sim::World`, it runs identically for solo
 //! offline play (with CPU allies/opponents) or as the server-side mode driver.
 
+use pixbots_dmath::Det as _;
 use crate::cpu_bots::{ai_params_for, CpuBotBrain};
 use crate::{
     BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModePlugin,
@@ -217,7 +218,7 @@ impl ModeRunner {
         for i in 0..self.heroes.len() {
             let Some(seat) = self.seats.get(i) else { continue };
             let asked = if seat.kind.is_cpu() {
-                let close = self.world.mechs().get(i).is_some_and(|me| self.world.mechs().iter().any(|o| !o.dead && o.team != me.team && (o.pos[0] - me.pos[0]).hypot(o.pos[2] - me.pos[2]) < 60.0));
+                let close = self.world.mechs().get(i).is_some_and(|me| self.world.mechs().iter().any(|o| !o.dead && o.team != me.team && (o.pos[0] - me.pos[0]).dhypot(o.pos[2] - me.pos[2]) < 60.0));
                 if tick % pixbots_sim::TICK_HZ == 0 {
                     self.heroes[i].gold += self.heroes[i].income;
                 }
@@ -499,8 +500,8 @@ pub fn ring_spawns(seats: &[BotSeat], extents: [f32; 2], radius_frac: f32) -> Ve
         .enumerate()
         .map(|(i, s)| {
             let a = i as f32 / n as f32 * std::f32::consts::TAU;
-            let pos = [r * a.sin(), 0.0, r * a.cos()];
-            let yaw = (-pos[0]).atan2(pos[2]);
+            let pos = [r * a.dsin(), 0.0, r * a.dcos()];
+            let yaw = (-pos[0]).datan2(pos[2]);
             (pos, yaw, s.team)
         })
         .collect()

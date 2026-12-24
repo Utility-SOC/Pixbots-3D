@@ -8,6 +8,7 @@ version.workspace = true
 [dependencies]
 pixbots_modes = { path = "../../plugins/pixbots_modes" }
 pixbots_sim = { path = "../pixbots_sim" }
+pixbots_dmath = { path = "../pixbots_dmath" }
 pixbots_build = { path = "../pixbots_build" }
 pixbots3d_core = { path = "../pixbots3d_core" }
 serde = { version = "1", features = ["derive"] }

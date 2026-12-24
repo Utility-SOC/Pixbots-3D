@@ -176,12 +176,17 @@ fn numbers<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, String> {
 }
 
 fn parse_weapons(v: &Value) -> Result<pixbots_sim::Tuning, String> {
-    let mut t: pixbots_sim::Tuning = numbers(v)?;
-    t.charge_seconds = t.charge_seconds.max(0.05);
-    t.charge_drain_seconds = t.charge_drain_seconds.max(0.05);
+    // the charge meter is gone (2026-12-24): a mod's table that still sets it loads, and the numbers do nothing
+    let mut v = v.clone();
+    if let Some(o) = v.as_object_mut() {
+        for k in ["charge_seconds", "charge_hold_seconds", "charge_drain_seconds"] {
+            o.remove(k);
+        }
+    }
+    let mut t: pixbots_sim::Tuning = numbers(&v)?;
     t.vortex_pulse = t.vortex_pulse.max(0.02);
-    if t.arc_falloff > 1.0 || t.weak_shot > 1.0 || t.lightning_share > 1.0 {
-        return Err("arc_falloff, weak_shot and lightning_share are shares: at most 1".into());
+    if t.arc_falloff > 1.0 || t.weak_shot > 1.0 || t.player_shot > 1.0 || t.lightning_share > 1.0 {
+        return Err("arc_falloff, weak_shot, player_shot and lightning_share are shares: at most 1".into());
     }
     Ok(t)
 }

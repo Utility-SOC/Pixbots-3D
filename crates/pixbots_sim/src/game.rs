@@ -317,6 +317,8 @@ pub struct GameView {
     pub boss_alive: bool,
     /// A boss is telling its next move: (`boss::Move` index, share of the tell done 0 to 100). Cosmetic.
     pub boss_tell: Option<(u8, u8)>,
+    /// The lane a boss's charge will run or is running: from x, z and to x, z on the ground, in centimetres. Cosmetic.
+    pub boss_lane: Option<[i32; 4]>,
     /// An enemy jammer is fouling the player's aim, 0 to 100 (cosmetic: the HUD flickers).
     pub jammed: u8,
     /// Heat per part as a percent of the vent threshold (zeros with heat off), and a bit per part that is venting (P3.6).

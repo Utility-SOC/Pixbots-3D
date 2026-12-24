@@ -1,6 +1,7 @@
 //! A mode a player made (`pixbots_build::custommode`): the built-in modes' parts (sides, rings, waves, lives, a clock) driven by the file's
 //! "when this, do that" list. The file was checked as it was read, so nothing here trusts it further than its ranges.
 
+use pixbots_dmath::Det as _;
 use crate::runner::{ring_spawns, two_team_spawns};
 use crate::{
     starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective,
@@ -42,7 +43,7 @@ fn spot(place: Place, k: u32, n: u32, turn: u32, extents: [f32; 2]) -> [f32; 3] 
         Place::Edges => {
             let a = k as f32 / n.max(1) as f32 * std::f32::consts::TAU + turn as f32 * 0.37;
             let r = x.min(z);
-            [r * a.sin(), 0.0, r * a.cos()]
+            [r * a.dsin(), 0.0, r * a.dcos()]
         }
         Place::North => [off, 0.0, -z],
         Place::South => [off, 0.0, z],
@@ -91,7 +92,7 @@ impl CustomPlugin {
                 let build = starter_build();
                 for k in 0..*count {
                     let pos = spot(*place, k, *count, self.spawned, ctx.extents);
-                    out.push(ModeAction::SpawnBot(SpawnBotSpec { team: *side, pos, yaw: (-pos[0]).atan2(pos[2]), build: build.clone(), skill, kind_id: 1, scale: 1.0 }));
+                    out.push(ModeAction::SpawnBot(SpawnBotSpec { team: *side, pos, yaw: (-pos[0]).datan2(pos[2]), build: build.clone(), skill, kind_id: 1, scale: 1.0 }));
                 }
                 self.spawned += *count;
             }
@@ -102,7 +103,7 @@ impl CustomPlugin {
                     Machine::Bomber => VehicleKind::Bomber,
                 };
                 let p = spot(*place, 0, 1, self.spawned, ctx.extents);
-                out.push(ModeAction::SpawnVehicle { kind, team: *side, at: [p[0], p[2]], yaw: (-p[0]).atan2(p[2]) });
+                out.push(ModeAction::SpawnVehicle { kind, team: *side, at: [p[0], p[2]], yaw: (-p[0]).datan2(p[2]) });
             }
             Action::Say(text) => out.push(ModeAction::Announce(text.clone())),
             Action::NextZone => self.zone += 1,
@@ -204,7 +205,7 @@ impl ModePlugin for CustomPlugin {
                 let (pos, yaw) = match self.def.sides {
                     Sides::Coop => {
                         let a = slot as f32 * 1.1;
-                        ([22.0 * a.sin(), 0.0, 22.0 * a.cos()], 0.0)
+                        ([22.0 * a.dsin(), 0.0, 22.0 * a.dcos()], 0.0)
                     }
                     Sides::Teams => ([slot as f32 * 9.0 - 30.0, 0.0, if team == 0 { -0.65 } else { 0.65 } * ctx.extents[1]], if team == 0 { std::f32::consts::PI } else { 0.0 }),
                 };
@@ -215,7 +216,7 @@ impl ModePlugin for CustomPlugin {
             }
         }
         if let Some((zone, radius)) = self.zone_at(ctx.extents) {
-            let inside = |side: u8| ctx.mechs.iter().any(|m| !m.dead && m.team == side && (m.pos[0] - zone[0]).hypot(m.pos[2] - zone[2]) <= radius);
+            let inside = |side: u8| ctx.mechs.iter().any(|m| !m.dead && m.team == side && (m.pos[0] - zone[0]).dhypot(m.pos[2] - zone[2]) <= radius);
             match (inside(0), inside(1)) {
                 (true, false) => self.held[0] += 1,
                 (false, true) => self.held[1] += 1,

@@ -7,6 +7,7 @@ description = "Standalone game-mode plugins and CPU-bot solo runner for Pixbots-
 [dependencies]
 pixbots3d_core = { path = "../../crates/pixbots3d_core" }
 pixbots_sim = { path = "../../crates/pixbots_sim" }
+pixbots_dmath = { path = "../../crates/pixbots_dmath" }
 pixbots_build = { path = "../../crates/pixbots_build" }
 pixbots_director = { path = "../../crates/pixbots_director" }
 pixbots_tournament = { path = "../../crates/pixbots_tournament" }

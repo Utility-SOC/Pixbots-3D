@@ -247,8 +247,58 @@ struct Target {
     size: (i32, i32),
 }
 
+/// The multisampled buffers the scene is drawn into when edges are smoothed (small bright details otherwise crawl and sparkle as the camera
+/// moves, which FXAA cannot fix because it only sees one sample a pixel). They are resolved into the ordinary textures before anything reads them.
+struct Multi {
+    fbo: glow::Framebuffer,
+    bufs: [glow::Renderbuffer; 3],
+    samples: i32,
+}
+
+impl Multi {
+    unsafe fn new(gl: &glow::Context, w: i32, h: i32, want: i32) -> Option<Multi> {
+        let samples = want.min(gl.get_parameter_i32(glow::MAX_SAMPLES));
+        if samples < 2 {
+            return None;
+        }
+        let fbo = gl.create_framebuffer().ok()?;
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+        let mut bufs = Vec::new();
+        for (format, at) in [(glow::RGBA8, glow::COLOR_ATTACHMENT0), (glow::RGBA8, glow::COLOR_ATTACHMENT1), (glow::DEPTH_COMPONENT24, glow::DEPTH_ATTACHMENT)] {
+            if let Ok(b) = gl.create_renderbuffer() {
+                gl.bind_renderbuffer(glow::RENDERBUFFER, Some(b));
+                gl.renderbuffer_storage_multisample(glow::RENDERBUFFER, samples, format, w, h);
+                gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, at, glow::RENDERBUFFER, Some(b));
+                bufs.push(b);
+            }
+        }
+        let whole = gl.check_framebuffer_status(glow::FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE;
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        match (whole, <[glow::Renderbuffer; 3]>::try_from(bufs)) {
+            (true, Ok(bufs)) => Some(Multi { fbo, bufs, samples }),
+            (_, left) => {
+                gl.delete_framebuffer(fbo);
+                for b in left.map_or_else(|v| v, |a| a.to_vec()) {
+                    gl.delete_renderbuffer(b);
+                }
+                None
+            }
+        }
+    }
+
+    unsafe fn free(self, gl: &glow::Context) {
+        gl.delete_framebuffer(self.fbo);
+        for b in self.bufs {
+            gl.delete_renderbuffer(b);
+        }
+    }
+}
+
 pub struct Post {
     size: (u32, u32),
+    /// Samples asked for (what the card gives may be fewer, or none).
+    want: i32,
+    multi: Option<Multi>,
     fbo: glow::Framebuffer,
     color: glow::Texture,
     glow: glow::Texture,
@@ -310,7 +360,7 @@ pub unsafe fn bound_framebuffer(gl: &glow::Context) -> Option<glow::Framebuffer>
 }
 
 impl Post {
-    pub fn new(gl: &glow::Context, size: (u32, u32)) -> Result<Post, String> {
+    pub fn new(gl: &glow::Context, size: (u32, u32), samples: i32) -> Result<Post, String> {
         unsafe {
             let (w, h) = (size.0.max(16) as i32, size.1.max(16) as i32);
             let color = texture(gl, w, h, glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE, glow::LINEAR)?;
@@ -331,16 +381,26 @@ impl Post {
             let soft = vec![target(gl, (w >> 1).max(1), (h >> 1).max(1))?, target(gl, (w >> 2).max(1), (h >> 2).max(1))?];
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             let vao = gl.create_vertex_array()?;
-            Ok(Post { size, fbo, color, glow: glow_t, depth, bloom, soft, vao, down: program(gl, DOWN)?, up: program(gl, UP)?, fin: program(gl, FINAL)? })
+            let multi = Multi::new(gl, w, h, samples);
+            Ok(Post { size, want: samples, multi, fbo, color, glow: glow_t, depth, bloom, soft, vao, down: program(gl, DOWN)?, up: program(gl, UP)?, fin: program(gl, FINAL)? })
         }
     }
 
-    pub fn size(&self) -> (u32, u32) {
-        self.size
+    /// Whether this was made for this size and this many samples.
+    pub fn fits(&self, size: (u32, u32), samples: i32) -> bool {
+        self.size == size && self.want == samples
+    }
+
+    /// Samples a pixel really drawn (1 when the card cannot, or it is off).
+    pub fn samples(&self) -> i32 {
+        self.multi.as_ref().map_or(1, |m| m.samples)
     }
 
     pub fn free(self, gl: &glow::Context) {
         unsafe {
+            if let Some(m) = self.multi {
+                m.free(gl);
+            }
             gl.delete_framebuffer(self.fbo);
             for t in [self.color, self.glow, self.depth] {
                 gl.delete_texture(t);
@@ -359,7 +419,7 @@ impl Post {
     /// Draw the scene into the offscreen buffer from here on (both colour targets).
     pub fn begin(&self, gl: &glow::Context) {
         unsafe {
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.fbo));
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.multi.as_ref().map_or(self.fbo, |m| m.fbo)));
             gl.draw_buffers(&[glow::COLOR_ATTACHMENT0, glow::COLOR_ATTACHMENT1]);
             gl.viewport(0, 0, self.size.0 as i32, self.size.1 as i32);
         }
@@ -389,6 +449,21 @@ impl Post {
             gl.disable(glow::DEPTH_TEST);
             gl.disable(glow::CULL_FACE);
             gl.disable(glow::SCISSOR_TEST);
+            if let Some(m) = &self.multi {
+                // average the samples into the ordinary textures, one colour target at a time, and the depth with the first
+                gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(m.fbo));
+                gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(self.fbo));
+                let (w, h) = full;
+                for (at, targets, mask) in [
+                    (glow::COLOR_ATTACHMENT0, [glow::COLOR_ATTACHMENT0, glow::NONE], glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT),
+                    (glow::COLOR_ATTACHMENT1, [glow::NONE, glow::COLOR_ATTACHMENT1], glow::COLOR_BUFFER_BIT),
+                ] {
+                    gl.read_buffer(at);
+                    gl.draw_buffers(&targets);
+                    gl.blit_framebuffer(0, 0, w, h, 0, 0, w, h, mask, glow::NEAREST);
+                }
+                gl.read_buffer(glow::COLOR_ATTACHMENT0);
+            }
             gl.bind_vertex_array(Some(self.vao));
             // bloom: down from the glow target to a sixteenth, then back up, adding each level onto the one above
             let mut src = (self.glow, full);

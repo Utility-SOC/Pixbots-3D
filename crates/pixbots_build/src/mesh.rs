@@ -976,7 +976,7 @@ fn module_details(out: &mut Vec<Vertex>, p: [f32; 3], cell: Cell, t: &Tile, occu
     } else if name.contains("Core") || name.contains("Reactor") {
         let big = !name.contains("Micro");
         let w = if big { 0.95 } else { 0.6 };
-        fb([0.0, 0.0], [w, w], if big { 0.4 } else { 0.28 }, [1.0, 0.82, 0.28]);
+        fb([0.0, 0.0], [w, w], if big { 0.4 } else { 0.28 }, crate::kit::glow([1.0, 0.72, 0.22]));
         for (u, v) in [(-0.8, -0.8), (0.8, -0.8), (-0.8, 0.8), (0.8, 0.8)] {
             fb([u, v], [0.25, 0.25], 0.3, [0.98, 0.45, 0.12]);
         }
@@ -1064,6 +1064,11 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
         }
         occupied.retain(|c| !dead.contains(c));
     }
+    // cubes that are gone, and the living ones beside them: their edges are burnt
+    let gone: std::collections::HashSet<Cell> = dead_rel.iter().map(|c| [c[0], c[1] + ymin, c[2]]).collect();
+    let burnt = |c: &Cell| !gone.is_empty() && (0..6).any(|k| gone.contains(&[c[0] + [1, -1, 0, 0, 0, 0][k], c[1] + [0, 0, 1, -1, 0, 0][k], c[2] + [0, 0, 0, 0, 1, -1][k]]));
+    // the garage's flat layout keeps every hex's own colour; only the standing bot hides its workings under a kit
+    let flat = ranges.is_some();
     let shared = shared_leg_joints(build, &intact, ymin, style);
     let pos = |c: Cell| -> [f32; 3] { [c[0] as f32 * HEX_FLAT, (c[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5, c[2] as f32 * HEX_FLAT] };
     let inset = if style.look == crate::chassis::Look::Clay { HEX_FLAT - 0.16 } else { HEX_FLAT - 0.04 };
@@ -1096,6 +1101,8 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
             }
             // a three-hex tile's other hexes are part of it (drawn in its colour, without the anchor's details)
             match part.tile_index_at(*h).map(|k| &part.tiles[k]) {
+                // under a maker's kit the workings are a plain dark frame (the user, 2026-12-13: no markers or muzzles showing through a kit)
+                _ if has_kit && !flat => cuboid_faces_ao(&mut verts, p, [inset, inset, inset], UNDER_KIT, exposed(*c), *c, &occupied),
                 Some(t) if t.coord != *h => {
                     cuboid_faces_ao(&mut verts, p, [inset, inset, inset], category_color(t), exposed(*c), *c, &occupied);
                 }
@@ -1122,7 +1129,10 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                             cuboid(&mut verts, c0, [1.5, 1.5, 3.0], teal);
                             cuboid(&mut verts, c0, [2.5, 0.35, 2.5], [0.6, 0.95, 1.0]);
                         } else if t.tile_type == "Weapon Mount" || t.tile_type.contains("Missile") {
-                            cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.1], [0.9, 0.9, HEX_FLAT * 1.2], [0.55, 0.14, 0.12]);
+                            cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.1], [0.9, 0.9, HEX_FLAT * 1.2], [0.30, 0.31, 0.35]);
+                            // the barrel's end in the element it is set to, or a dull red
+                            let lit = t.syn.filter(|s| *s > 0).map_or([0.75, 0.16, 0.12], |s| crate::kit::glow(element_tint(s)));
+                            cuboid(&mut verts, [p[0], p[1], p[2] - HEX_FLAT * 1.72], [0.62, 0.62, 0.16], lit);
                         }
                     }
                 }
@@ -1146,6 +1156,9 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                     }
                 }
             }
+            if burnt(c) {
+                char_verts(&mut verts[cell_start..]);
+            }
             part_ranges.push((*h, *c, p, cell_start, verts.len()));
         }
         if part.slot == BodySlot::Head {
@@ -1159,6 +1172,17 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
         }
         let joints = if part.slot.is_leg() { shared.map(|(j, _)| j) } else { None };
         out.push(PartMesh { slot: part.slot, verts, joints });
+    }
+    let dressed: Vec<usize> = out.iter().map(|m| m.verts.len()).collect();
+    let edges = style.kits.slots[BodySlot::Torso as usize - 1].map_or(crate::kit::HOUSE_EDGES, crate::kit::edges_of);
+    crate::kit::with_edges(edges, || frame_pieces(&mut out, build, &intact, ymin, style, shared.map(|(j, _)| j)));
+    if let Some(r) = ranges.as_deref_mut() {
+        // in the garage's folding animation they ride with their part's last cube, so the folded bot is the standing bot exactly
+        for (cells, m) in r.iter_mut().zip(&out) {
+            if let Some(last) = cells.last_mut() {
+                last.4 = m.verts.len();
+            }
+        }
     }
     // A maker's body kit: smooth decorative pieces fitted to the intact bot and appended to each slot's mesh (so they ride its animation).
     if !style.kits.is_bare() {
@@ -1177,13 +1201,17 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                     let cells: std::collections::HashSet<Cell> = intact[i].iter().map(|(_, c)| *c).collect();
                     // (the kit's loose pieces, on the end, stand clear: branches and antennas are not pulled back onto the cubes)
                     let end = m.verts.len() - loose[m.slot as usize - 1].min(m.verts.len() - start);
-                    crate::kit::conform_to_cells(&mut m.verts[..end], start, &cells, ymin, KIT_REACH);
+                    crate::kit::conform_to_cells(&mut m.verts[..end], start, &cells, ymin, if matches!(kit_edges(style, m.slot), crate::kit::Edges::Cut { face: crate::kit::Face::Ridge | crate::kit::Face::Facet, .. }) { KIT_REACH + 0.5 } else { KIT_REACH });
                     // what the wrap still leaves bare is dressed in the maker's style (painted bots in their own colours)
                     if let Some(kit) = style.kits.slots[m.slot as usize - 1].and_then(crate::kit::by_id) {
                         let p = style.palette;
                         let col = if p != crate::chassis::Palette::STEEL { [p.primary, p.secondary, p.accent] } else { crate::kit_cover::colours(kit.palette) };
+                        let mut col = col;
+                        if kit.id == "velocity" && !matches!(m.slot, BodySlot::Torso | BodySlot::Head | BodySlot::Backpack) {
+                            col[0] = SLENDER; // its limbs are a bright blade on a dark frame, which reads as thin
+                        }
                         let mut extra = Vec::new();
-                        crate::kit_cover::dress(kit.id, &cells, &m.verts[start..], ymin, col, &mut extra);
+                        crate::kit_cover::dress(kit.id, &cells, &gone, !m.slot.is_leg(), &m.verts[start..], ymin, col, &mut extra);
                         m.verts.append(&mut extra);
                     }
                 }
@@ -1191,7 +1219,151 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
             crate::kit::apply_tiers(&mut out, &style.kits, &ctx, (style.palette != crate::chassis::Palette::STEEL).then_some(style.palette.accent));
         }
     }
+    if !gone.is_empty() {
+        // what was fixed to a lost cube falls with it, and what is beside one is burnt
+        for (m, start) in out.iter_mut().zip(dressed) {
+            let Some(i) = build.parts.iter().position(|p| p.slot == m.slot) else { continue };
+            let cells: Vec<Cell> = intact[i].iter().map(|(_, c)| *c).collect();
+            let known: std::collections::HashSet<Cell> = cells.iter().copied().collect();
+            let mut kept = Vec::with_capacity(m.verts.len() - start);
+            for t in shatter(&m.verts[start..]).chunks_exact(3) {
+                let mid = mul(add(add(t[0].pos, t[1].pos), t[2].pos), 1.0 / 3.0);
+                let Some(c) = nearest_cell(mid, &cells, &known, ymin) else { continue };
+                if gone.contains(&c) {
+                    continue;
+                }
+                let at = kept.len();
+                kept.extend_from_slice(t);
+                if burnt(&c) {
+                    char_verts(&mut kept[at..]);
+                }
+            }
+            m.verts.truncate(start);
+            m.verts.append(&mut kept);
+        }
+    }
     out
+}
+
+/// How the kit on a slot is cut (sharp ridges stand further off the cubes than slabs do).
+fn kit_edges(style: &crate::chassis::Style, slot: BodySlot) -> crate::kit::Edges {
+    style.kits.slots[slot as usize - 1].map_or(crate::kit::HOUSE_EDGES, crate::kit::edges_of)
+}
+
+/// The frame of Velocity's limbs, behind their bright blades.
+const SLENDER: [f32; 3] = [0.18, 0.20, 0.26];
+
+/// The colour of a bot's cubes under a maker's kit.
+const UNDER_KIT: [f32; 3] = [0.17, 0.18, 0.21];
+
+/// A light in an element's colour (the synergy order: 1 fire, 2 ice, 3 lightning, 4 vortex, 5 poison, 6 explosion, 7 kinetic, 8 pierce, 9 vampiric).
+fn element_tint(s: u8) -> [f32; 3] {
+    match s {
+        1 => [1.0, 0.42, 0.10],
+        2 => [0.45, 0.85, 1.0],
+        3 => [1.0, 0.95, 0.35],
+        4 => [0.70, 0.35, 1.0],
+        5 => [0.45, 1.0, 0.25],
+        6 => [1.0, 0.60, 0.15],
+        9 => [1.0, 0.15, 0.30],
+        _ => [0.90, 0.92, 1.0],
+    }
+}
+
+/// Burn some geometry: dark soot over most of its colour, and its lights out.
+fn char_verts(verts: &mut [Vertex]) {
+    for v in verts {
+        for k in 0..3 {
+            v.color[k] = v.color[k].min(1.0) * 0.38 + [0.035, 0.028, 0.024][k];
+        }
+    }
+}
+
+/// The same surface in triangles no bigger than about a cube, so a broad plate can lose the piece over a lost cube and keep the rest.
+fn shatter(verts: &[Vertex]) -> Vec<Vertex> {
+    let mut out = Vec::with_capacity(verts.len() * 2);
+    let mut todo: Vec<[Vertex; 3]> = verts.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+    while let Some(t) = todo.pop() {
+        let edge = |k: usize| {
+            let d = sub(t[(k + 1) % 3].pos, t[k].pos);
+            dot(d, d)
+        };
+        let k = (0..3).max_by(|&a, &b| edge(a).total_cmp(&edge(b))).unwrap_or(0);
+        if edge(k) <= (HEX_FLAT * 0.75).powi(2) {
+            out.extend_from_slice(&t);
+            continue;
+        }
+        let (a, b, c) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
+        let half = |x: [f32; 3], y: [f32; 3]| mul(add(x, y), 0.5);
+        let mid = Vertex { pos: half(a.pos, b.pos), normal: half(a.normal, b.normal), color: a.color };
+        todo.push([a, mid, c]);
+        todo.push([mid, b, c]);
+    }
+    out
+}
+
+/// The cube of a part nearest to a point.
+fn nearest_cell(p: [f32; 3], cells: &[Cell], known: &std::collections::HashSet<Cell>, ymin: i32) -> Option<Cell> {
+    let own = [(p[0] / HEX_FLAT).round() as i32, ((p[1] - HEX_FLAT * 0.5) / HEX_FLAT).round() as i32 + ymin, (p[2] / HEX_FLAT).round() as i32];
+    if known.contains(&own) {
+        return Some(own);
+    }
+    let d2 = |c: &Cell| {
+        let d = sub(p, [c[0] as f32 * HEX_FLAT, (c[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5, c[2] as f32 * HEX_FLAT]);
+        dot(d, d)
+    };
+    cells.iter().copied().min_by(|a, b| d2(a).total_cmp(&d2(b)))
+}
+
+/// Body shape the cubes alone do not give: a waist under the chest, hips with a joint at each leg, and shoulders over bare arms. Drawing only:
+/// they are never cells, so they change neither what can be hit nor the bot's mass (`fold_layout` sets both).
+fn frame_pieces(out: &mut [PartMesh], build: &Build, placed: &[Vec<(HexCoord, Cell)>], ymin: i32, style: &crate::chassis::Style, joints: Option<LegJoints>) {
+    use crate::kit::{cyl, Rb};
+    let bounds = |slot: BodySlot| {
+        let i = build.parts.iter().position(|p| p.slot == slot)?;
+        let cells: Vec<Cell> = placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| *c).collect();
+        crate::kit::bounds_of(&cells, ymin)
+    };
+    let kitted = |slot: BodySlot| style.kits.slots.get((slot as usize).saturating_sub(1)).copied().flatten().is_some();
+    let shade = |c: [f32; 3], k: f32| [c[0] * k, c[1] * k, c[2] * k];
+    let joint = [0.20, 0.22, 0.26];
+    let limb = |slot: BodySlot| if kitted(slot) { UNDER_KIT } else { shade(style.palette.secondary, 0.82) };
+    let torso = bounds(BodySlot::Torso);
+    let (left, right) = (bounds(BodySlot::LeftLeg), bounds(BodySlot::RightLeg));
+    for m in out.iter_mut() {
+        match m.slot {
+            BodySlot::Torso => {
+                let (Some(t), Some(j)) = (torso, joints) else { continue };
+                let (c, h) = (t.c(), t.h());
+                let gap = t.lo[1] - j.hip;
+                if gap > 0.5 && gap < HEX_FLAT * 6.0 {
+                    let half = [(h[0] * 0.55).clamp(1.5, 4.0), gap * 0.5 + 0.35, (h[2] * 0.75).clamp(1.4, 3.0)];
+                    Rb::new([c[0], j.hip + gap * 0.5, c[2]], half).r(0.7).taper(1.15, 1.1).col(&mut m.verts, joint);
+                    Rb::new([c[0], j.hip + gap * 0.5, c[2]], [half[0] + 0.25, 0.3, half[2] + 0.25]).r(0.2).col(&mut m.verts, shade(style.palette.accent, 0.9));
+                }
+            }
+            BodySlot::LeftLeg | BodySlot::RightLeg => {
+                let own = if m.slot == BodySlot::LeftLeg { left } else { right };
+                let (Some(l), Some(j)) = (own, joints) else { continue };
+                let (c, h) = (l.c(), l.h());
+                // above the hinge, so it stays with the pelvis while the leg swings under it
+                Rb::new([c[0], j.hip + 0.85, c[2]], [h[0] + 0.25, 0.85, (h[2] + 0.2).min(3.2)]).r(0.55).taper(0.85, 0.9).col(&mut m.verts, limb(m.slot));
+                // the hinge itself, a drum along the axis the leg turns about
+                cyl(&mut m.verts, [c[0] - h[0] - 0.35, j.hip, j.pivot_z], [c[0] + h[0] + 0.35, j.hip, j.pivot_z], 0.8, 10, joint);
+                if let (BodySlot::LeftLeg, Some(r)) = (m.slot, right) {
+                    let (a, b) = (c[0], r.c()[0]);
+                    Rb::new([(a + b) * 0.5, j.hip + 0.8, c[2]], [(b - a).abs() * 0.5, 0.7, (h[2] * 0.7).clamp(1.0, 2.4)]).r(0.4).col(&mut m.verts, joint);
+                }
+            }
+            BodySlot::LeftArm | BodySlot::RightArm if !kitted(m.slot) => {
+                let Some(a) = bounds(m.slot) else { continue };
+                let (c, h) = (a.c(), a.h());
+                // a low rounded cap in the body's own colour, a little wider than the arm
+                Rb::new([c[0], a.hi[1] - 0.1, c[2]], [h[0] + 0.3, 0.85, (h[2] + 0.3).min(3.2)]).r(0.75).n(4).taper(0.9, 0.9).col(&mut m.verts, shade(style.palette.primary, 0.9));
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Measure the bot for a body kit: the bounds of each part and the leg joints.
@@ -1232,7 +1404,7 @@ fn head_face(out: &mut Vec<Vertex>, cells: &[(HexCoord, Cell)], occupied: &std::
     let armour = [0.44, 0.47, 0.52];
     let dark = [0.17, 0.19, 0.23];
     let glass = [0.07, 0.17, 0.23];
-    let glass_lit = [0.16, 0.50, 0.58];
+    let glass_lit = crate::kit::glow([0.30, 0.90, 1.0]); // the cockpit's light shows through
     let mut fb = |uv: [f32; 2], wh: [f32; 2], depth: f32, col: [f32; 3]| face_box(out, p, 2, -1, uv, wh, depth, col);
     fb([0.0, 0.74], [2.0, 0.42], 0.50, armour); // heavy brow slab
     fb([0.0, 0.52], [1.7, 0.10], 0.62, dark); // brow shadow lip
@@ -1249,7 +1421,7 @@ fn head_face(out: &mut Vec<Vertex>, cells: &[(HexCoord, Cell)], occupied: &std::
     for u in [-0.3f32, 0.0, 0.3] {
         fb([u, -0.62], [0.10, 0.20], 0.38, dark); // vent slits
     }
-    fb([0.74, -0.62], [0.26, 0.26], 0.42, glow); // sensor lens
+    fb([0.74, -0.62], [0.26, 0.26], 0.42, crate::kit::glow(glow)); // sensor lens
 }
 
 /// Each part's cube count in the laid-out bot (its displacement: armour fill and struts included), with its slot.
@@ -1703,6 +1875,28 @@ mod tests {
     }
 
     #[test]
+    fn a_lost_cube_takes_its_plates_with_it_and_burns_its_neighbours() {
+        let b = tiny();
+        let mut ch = Chassis::standard();
+        ch.style.kits = crate::kit::KitSet::all("aegis");
+        let whole = build_meshes(&b, &ch, MeshMode::Fold);
+        let ymin = fold_layout(&b, &ch.style).1.iter().map(|c| c[1]).min().unwrap();
+        let ti = b.parts.iter().position(|p| p.slot == BodySlot::Torso).unwrap();
+        let top = fold_layout(&b, &ch.style).0[ti].iter().map(|(_, c)| *c).max_by_key(|c| c[1]).unwrap();
+        let hurt = build_meshes_masked(&b, &ch, &[[top[0], top[1] - ymin, top[2]]].into_iter().collect());
+        let at = [top[0] as f32 * HEX_FLAT, (top[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5, top[2] as f32 * HEX_FLAT];
+        // triangles whose middle is inside the lost cube's plate, above its middle
+        let over = |ms: &[PartMesh]| ms.iter().filter(|m| m.slot == BodySlot::Torso).flat_map(|m| m.verts.chunks_exact(3)).filter(|t| {
+            let c = mul(add(add(t[0].pos, t[1].pos), t[2].pos), 1.0 / 3.0);
+            (c[0] - at[0]).abs() < 0.9 && (c[2] - at[2]).abs() < 0.9 && c[1] > at[1] + 0.5
+        }).count();
+        assert!(over(&whole) > 0 && over(&hurt) == 0, "{} then {}", over(&whole), over(&hurt));
+        // and nothing is drawn for a bot whose every cube is gone
+        let all: std::collections::HashSet<[i32; 3]> = fold_layout(&b, &ch.style).1.iter().map(|c| [c[0], c[1] - ymin, c[2]]).collect();
+        assert!(build_meshes_masked(&b, &ch, &all).iter().all(|m| m.verts.is_empty()));
+    }
+
+    #[test]
     fn body_kits_hide_tile_markers_and_weapon_muzzles() {
         let b = tiny();
         let ch = Chassis::standard();
@@ -1714,8 +1908,8 @@ mod tests {
         let bare_torso = bare.iter().find(|p| p.slot == BodySlot::Torso).unwrap();
         let kitted_torso = kitted.iter().find(|p| p.slot == BodySlot::Torso).unwrap();
         assert!(!kitted_torso.verts.is_empty() && !bare_torso.verts.is_empty());
-        // Check that no kitted torso vertex has the Weapon Mount muzzle colour [0.55, 0.14, 0.12].
-        let has_muzzle_colour = |verts: &[Vertex]| verts.iter().any(|v| (v.color[0] - 0.55).abs() < 0.01 && (v.color[1] - 0.14).abs() < 0.01 && (v.color[2] - 0.12).abs() < 0.01);
+        // Check that no kitted torso vertex has the Weapon Mount's barrel-end colour (an unset mount's dull red).
+        let has_muzzle_colour = |verts: &[Vertex]| verts.iter().any(|v| (v.color[0] - 0.75).abs() < 0.01 && (v.color[1] - 0.16).abs() < 0.01 && (v.color[2] - 0.12).abs() < 0.01);
         assert!(has_muzzle_colour(&bare_torso.verts), "bare bot draws weapon muzzle");
         assert!(!has_muzzle_colour(&kitted_torso.verts), "body kit hides weapon muzzle");
     }

@@ -201,6 +201,16 @@ impl Body {
         (0..self.cubes.len()).filter(|&i| self.cubes[i].alive).collect()
     }
 
+    /// Would `amount` more damage to this cube kill the bot (the core, the last of the cockpit, or what holds the cockpit on)?
+    pub fn would_die(&self, i: usize, amount: f32) -> bool {
+        if self.cubes.get(i).map_or(true, |c| !c.alive || c.hp > amount) {
+            return false;
+        }
+        let mut test = self.clone();
+        test.damage(i, amount);
+        test.is_dead()
+    }
+
     pub fn cube_count(&self) -> usize {
         self.cubes.len()
     }

@@ -1,6 +1,7 @@
 //! Daily Table: Deterministic daily seed (`YYYYMMDD`), fixed house rule, single attempt,
 //! and leaderboard score calculation.
 
+use pixbots_dmath::Det as _;
 use crate::runner::ring_spawns;
 use crate::{
     starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent,
@@ -34,11 +35,11 @@ impl DailyTablePlugin {
         ))];
         for k in 0..count {
             let a = (k as f32 / count as f32) * std::f32::consts::TAU + self.wave as f32 * 0.5;
-            let pos = [r * a.sin(), 0.0, r * a.cos()];
+            let pos = [r * a.dsin(), 0.0, r * a.dcos()];
             actions.push(ModeAction::SpawnBot(SpawnBotSpec {
                 team: 1,
                 pos,
-                yaw: (-pos[0]).atan2(pos[2]),
+                yaw: (-pos[0]).datan2(pos[2]),
                 build: build.clone(),
                 skill: BotSkill::Normal,
                 kind_id: 1,

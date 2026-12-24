@@ -34,6 +34,8 @@ pub enum Step {
     Pause(f32),
     Until(Until),
     Kill,
+    /// Cut the player's own legs off (to look at a crawling bot).
+    Topple,
     Confirm,
     Hold(Action, bool),
     Garage,
@@ -92,6 +94,7 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
                 _ => return Err(format!("\"{line}\": until fighting, cleared, ready, gameover, wave N, cutscene, no-cutscene or tournament")),
             }),
             "kill" => Step::Kill,
+            "topple" => Step::Topple,
             "confirm" => Step::Confirm,
             "hold" | "release" => {
                 let name = w.get(1).ok_or_else(|| format!("\"{line}\": which action"))?;
@@ -198,6 +201,10 @@ impl crate::App {
                 }
                 Step::Kill => {
                     self.world.debug_kill_enemies();
+                    true
+                }
+                Step::Topple => {
+                    self.world.debug_cut_spine(0);
                     true
                 }
                 Step::Autopilot(on) => {

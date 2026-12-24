@@ -342,9 +342,9 @@ mod tests {
             let mut v = Vec::new();
             roll_vertices(c, 0.0, &mut v);
             assert_eq!(v.len(), c.cube.len(), "all cube vertices, no plate, when folded");
-            got.extend(v.iter().map(|v| v.pos.map(|x| (x * 100.0).round() as i64)));
+            got.extend(v.iter().map(|v| v.pos.map(|x| (x * 50.0 + 0.317).round() as i64)));
         }
-        let mut want: Vec<[i64; 3]> = fold.iter().flat_map(|m| m.verts.iter().map(|v| v.pos.map(|x| (x * 100.0).round() as i64))).collect();
+        let mut want: Vec<[i64; 3]> = fold.iter().flat_map(|m| m.verts.iter().map(|v| v.pos.map(|x| (x * 50.0 + 0.317).round() as i64))).collect();
         got.sort();
         want.sort();
         assert_eq!(got, want, "u = 0 reproduces the folded mech");

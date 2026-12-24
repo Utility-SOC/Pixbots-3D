@@ -2,6 +2,7 @@
 //! nothing else (no settings file, no paint, no chassis shape picked on one machine only): each bot is its build on the standard chassis.
 //! Every player is on a side of their own (a free-for-all), standing round the table facing the middle.
 
+use pixbots_dmath::Det as _;
 use crate::msg::{Entrant, GameType, Settings};
 use pixbots_build::Build;
 use pixbots_sim::command::PlayerCommand;
@@ -86,9 +87,9 @@ pub fn world_of_settings(seed: u64, builds: &[Build], teams: &[u8], settings: &S
     let chassis = pixbots_build::Chassis::standard();
     for (i, b) in builds.iter().enumerate() {
         let a = i as f32 / n as f32 * std::f32::consts::TAU;
-        let pos = [r * a.sin(), 0.0, r * a.cos()];
+        let pos = [r * a.dsin(), 0.0, r * a.dcos()];
         // face the middle: forward is (sin yaw, -cos yaw)
-        let yaw = (-pos[0]).atan2(pos[2]);
+        let yaw = (-pos[0]).datan2(pos[2]);
         let team = teams.get(i).copied().unwrap_or(i as u8);
         w.place_bot(i, pos, yaw, team);
         let flow = pixbots_build::simulate_build(b);
@@ -110,8 +111,8 @@ pub fn world_of_settings(seed: u64, builds: &[Build], teams: &[u8], settings: &S
         w.set_vehicles_enabled(true);
         for i in 0..n {
             let a = i as f32 / n as f32 * std::f32::consts::TAU;
-            let pos = [r * a.sin(), r * a.cos()];
-            let yaw = (-pos[0]).atan2(pos[1]);
+            let pos = [r * a.dsin(), r * a.dcos()];
+            let yaw = (-pos[0]).datan2(pos[1]);
             let team = teams.get(i).copied().unwrap_or(i as u8);
             w.spawn_vehicle(pixbots_sim::vehicle::VehicleKind::Carrier, team, pos, yaw);
             for d in [-24.0f32, 24.0] {
@@ -167,8 +168,8 @@ pub fn world_of_settings(seed: u64, builds: &[Build], teams: &[u8], settings: &S
         for k in 0..settings.cpu_bots as usize {
             let slot = n + k;
             let a = slot as f32 / total as f32 * std::f32::consts::TAU;
-            let pos = [r * a.sin(), 0.0, r * a.cos()];
-            let yaw = (-pos[0]).atan2(pos[2]);
+            let pos = [r * a.dsin(), 0.0, r * a.dcos()];
+            let yaw = (-pos[0]).datan2(pos[2]);
             let team = match settings.game_type {
                 GameType::Teams => (slot % 2) as u8,
                 _ => slot as u8,
@@ -219,7 +220,7 @@ mod tests {
         assert_eq!((m[0].team, m[1].team, m[2].team), (0, 1, 2));
         let w = world(9, &e);
         let p = w.mechs();
-        assert!((p[0].pos[0] - p[1].pos[0]).hypot(p[0].pos[2] - p[1].pos[2]) > 50.0);
+        assert!((p[0].pos[0] - p[1].pos[0]).dhypot(p[0].pos[2] - p[1].pos[2]) > 50.0);
     }
 
     #[test]

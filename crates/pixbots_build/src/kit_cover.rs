@@ -17,6 +17,10 @@ const FACES: [Cell; 6] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1
 /// to the line through the face's middle.
 const COVER_OUT: (f32, f32) = (HEX_FLAT * 0.47, HEX_FLAT * 1.7);
 const COVER_SIDE: f32 = HEX_FLAT * 0.47;
+/// The roundest a plate's corners may be and still hide the cube under it.
+const PLATE_ROUND: f32 = 0.32;
+/// The corner a cut plate may lose and still hide the cube under it.
+const CORNER: f32 = 0.26;
 /// Cubes in one cluster for Prime's digger arm, and at most one flourish for every this many cubes of a cluster.
 const BIG: usize = 3;
 const PER_FLOURISH: usize = 6;
@@ -119,13 +123,59 @@ pub fn colours(palette: [Option<V3>; 3]) -> [V3; 3] {
 }
 
 /// Cover the bare cubes of one part in `kit`'s style. `dressed` is the kit geometry already on the part; new pieces go on the end of `out`.
-pub fn dress(kit: &str, cells: &HashSet<Cell>, dressed: &[Vertex], ymin: i32, col: [V3; 3], out: &mut Vec<Vertex>) {
-    let (bare, sticking) = bare_cells(cells, dressed, ymin);
+/// `gone`: cubes that are lost (they get no plate); `tall`: whether a plate may span rows (not on a leg, where it would tear at a joint).
+#[allow(clippy::too_many_arguments)]
+pub fn dress(kit: &str, cells: &HashSet<Cell>, gone: &HashSet<Cell>, tall: bool, dressed: &[Vertex], ymin: i32, col: [V3; 3], out: &mut Vec<Vertex>) {
+    crate::kit::with_edges(crate::kit::edges_of(kit), || dress_with(kit, cells, gone, tall, dressed, ymin, col, out));
+}
+
+/// The most cubes one plate spans each way.
+const PLATE_SPAN: i32 = 3;
+
+/// Join neighbouring bare cubes into boxes, so a run of them wears one plate and not a row of bricks: (lowest cube, highest cube).
+fn plates(bare: &[Cell], span: Cell) -> Vec<(Cell, Cell)> {
+    let mut left: BTreeSet<Cell> = bare.iter().copied().collect();
+    let mut out = Vec::new();
+    while let Some(lo) = left.iter().next().copied() {
+        let mut hi = lo;
+        for axis in [0usize, 2, 1] {
+            while hi[axis] - lo[axis] + 1 < span[axis] {
+                let mut to = hi;
+                to[axis] += 1;
+                let mut from = lo;
+                from[axis] = to[axis];
+                let whole = (from[0]..=to[0]).all(|x| (from[1]..=to[1]).all(|y| (from[2]..=to[2]).all(|z| left.contains(&[x, y, z]))));
+                if !whole {
+                    break;
+                }
+                hi = to;
+            }
+        }
+        for x in lo[0]..=hi[0] {
+            for y in lo[1]..=hi[1] {
+                for z in lo[2]..=hi[2] {
+                    left.remove(&[x, y, z]);
+                }
+            }
+        }
+        out.push((lo, hi));
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dress_with(kit: &str, cells: &HashSet<Cell>, gone: &HashSet<Cell>, tall: bool, dressed: &[Vertex], ymin: i32, col: [V3; 3], out: &mut Vec<Vertex>) {
+    let (mut bare, mut sticking) = bare_cells(cells, dressed, ymin);
+    bare.retain(|c| !gone.contains(c));
+    sticking.retain(|c| !gone.contains(c));
     if bare.is_empty() {
         return;
     }
-    for c in &bare {
-        shell(kit, centre(c, ymin), c, col, out);
+    // bark grows cube by cube; everything machined comes in sheets
+    let span = if kit == "heartwood" { [1; 3] } else { [PLATE_SPAN, if tall { PLATE_SPAN } else { 1 }, PLATE_SPAN] };
+    for (lo, hi) in plates(&bare, span) {
+        let mid = mul(add(centre(&lo, ymin), centre(&hi, ymin)), 0.5);
+        shell(kit, mid, [0, 1, 2].map(|k| (hi[k] - lo[k]) as f32 * HEX_FLAT * 0.5 + HEX_FLAT * 0.56), &lo, col, out);
     }
     // the middle of the part, to point flourishes outward
     let mut mid = cells.iter().fold([0.0; 3], |a, c| add(a, centre(c, ymin)));
@@ -157,46 +207,49 @@ pub fn dress(kit: &str, cells: &HashSet<Cell>, dressed: &[Vertex], ymin: i32, co
     }
 }
 
-/// The plate over one bare cube.
-fn shell(kit: &str, p: V3, cell: &Cell, col: [V3; 3], o: &mut Vec<Vertex>) {
+/// The plate over a box of bare cubes: `p` its middle, `h` its half size, `cell` its lowest cube.
+fn shell(kit: &str, p: V3, h: V3, cell: &Cell, col: [V3; 3], o: &mut Vec<Vertex>) {
     let [trim, main, dark] = col;
     let odd = (cell[0] + cell[1] + cell[2]).rem_euclid(2) == 1;
-    let h = HEX_FLAT * 0.56;
+    let belt = |o: &mut Vec<Vertex>, thick: f32, c: V3| Rb::new(p, [h[0] + 0.1, thick, h[2] + 0.1]).r(0.1).n(1).col(o, c);
+    let third = cell[1].rem_euclid(3) == 0;
+    // a painted pattern's cells stay about the same size on a big plate
+    let grid = |n: usize| n * (h[0].max(h[1]).max(h[2]) / HEX_FLAT).ceil().max(1.0) as usize;
     match kit {
         "aegis" => {
-            Rb::new(p, [h; 3]).r(0.45).n(2).col(o, main);
-            Rb::new(p, [h + 0.08, 0.16, h + 0.08]).r(0.1).n(1).col(o, trim);
+            Rb::new(p, h).r(CORNER).col(o, main);
+            if third {
+                belt(o, 0.2, trim);
+            }
         }
-        "farsight" => Rb::new(p, [h; 3]).r(0.7).n(3).paint(o, &|f, i, j| match (f + i * 2 + j + cell[0].unsigned_abs() as usize) % 3 {
+        "farsight" => Rb::new(p, h).r(CORNER).n(grid(3)).paint(o, &|f, i, j| match (f + i * 2 + j + cell[0].unsigned_abs() as usize) % 3 {
             0 => trim,
             1 => main,
             _ => dark,
         }),
         "velocity" => {
-            Rb::new(p, [h; 3]).r(0.8).n(3).col(o, trim);
+            Rb::new(p, h).r(CORNER).col(o, trim);
             if odd {
-                Rb::new(p, [h + 0.06, 0.18, h + 0.06]).r(0.1).n(1).col(o, main);
+                belt(o, 0.16, main);
             }
         }
-        "keeneye" => Rb::new(p, [h; 3]).r(1.0).n(3).col(o, if odd { trim } else { [trim[0] * 0.93, trim[1] * 0.93, trim[2] * 0.93] }),
-        "prime" => {
-            Rb::new(p, [h; 3]).r(0.25).n(3).paint(o, &|_, i, j| if odd && (i + j) % 3 == 0 { dark } else { trim });
-        }
+        "keeneye" => Rb::new(p, h).r(0.55).n(4).col(o, if odd { trim } else { trim.map(|c| c * 0.93) }),
+        "prime" => Rb::new(p, h).r(CORNER).n(grid(3)).paint(o, &|_, i, j| if odd && (i + j) % 3 == 0 { dark } else { trim }),
         "shadow" => {
-            Rb::new(p, [h; 3]).r(0.2).n(2).col(o, dark);
-            for y in [-0.55, 0.55] {
-                Rb::new(add(p, [0.0, y, 0.0]), [h + 0.05, 0.07, h + 0.05]).r(0.03).n(1).col(o, trim);
+            Rb::new(p, h).r(CORNER).col(o, dark);
+            if third {
+                belt(o, 0.12, trim); // one gold inlay every third row: lacquer first, gold second
             }
         }
         "gridwork" => {
-            Rb::new(p, [h; 3]).r(0.3).n(2).col(o, trim);
+            Rb::new(p, h).r(CORNER).col(o, trim);
             let lit = glow([1.0, 0.62, 0.12]);
-            Rb::new(p, [h + 0.04, 0.05, h + 0.04]).r(0.02).n(1).col(o, lit);
-            Rb::new(p, [0.05, h + 0.04, h + 0.04]).r(0.02).n(1).col(o, lit);
+            belt(o, 0.05, lit);
+            Rb::new(p, [0.05, h[1] + 0.04, h[2] + 0.04]).r(0.02).n(1).col(o, lit);
         }
         _ => {
             // heartwood: ridged bark
-            Rb::new(p, [h; 3]).r(0.6).n(4).paint(o, &|_, i, _| if i % 3 == 0 { dark } else { main });
+            Rb::new(p, h).r(PLATE_ROUND).n(4).paint(o, &|_, i, _| if i % 3 == 0 { dark } else { main });
         }
     }
 }
@@ -264,14 +317,11 @@ fn flourish(kit: &str, p: V3, d: V3, big: bool, col: [V3; 3], o: &mut Vec<Vertex
             }
         }
         "shadow" => {
-            // an art deco finial: stepped tiers and a fan of gold rays
-            for (k, w) in [(0.0f32, 0.8f32), (0.3, 0.55), (0.6, 0.32)] {
-                let half = [if d[0].abs() > 0.5 { 0.16 } else { w }, if d[1].abs() > 0.5 { 0.16 } else { w }, if d[2].abs() > 0.5 { 0.16 } else { w }];
-                Rb::new(at(k + 0.1, 0.0, 0.0), half).r(0.05).n(1).col(o, if k == 0.3 { main } else { dark });
-            }
-            for k in -2..=2 {
-                let f = k as f32 * 0.5;
-                cyl(o, at(0.75, 0.0, 0.0), at(0.75 + 1.2 * f.dcos(), 1.2 * f.dsin(), 0.0), 0.07, 4, trim);
+            // a stealth aircraft's blister: a low dark wedge with a violet edge
+            let half = |w: f32, t: f32| [0, 1, 2].map(|k| if d[k].abs() > 0.5 { t } else { w });
+            Rb::new(at(0.2, 0.0, 0.0), half(0.8, 0.32)).r(0.4).col(o, dark);
+            if big {
+                Rb::new(at(0.1, -0.7, 0.0), half(0.55, 0.3)).r(0.1).col(o, main);
             }
         }
         "gridwork" => {
@@ -329,7 +379,7 @@ mod tests {
         let mut shapes = Vec::new();
         for k in crate::kit::kits() {
             let mut out = Vec::new();
-            dress(k.id, &cells, &[], 0, colours(k.palette), &mut out);
+            dress(k.id, &cells, &HashSet::new(), true, &[], 0, colours(k.palette), &mut out);
             assert!(!out.is_empty() && out.len() % 3 == 0, "{}", k.id);
             assert!(bare_cells(&cells, &out, 0).0.is_empty(), "{}: a cube is still bare", k.id);
             assert!(out.iter().all(|v| v.pos.iter().all(|x| x.is_finite())), "{}", k.id);
@@ -337,6 +387,38 @@ mod tests {
         }
         shapes.dedup();
         assert!(shapes.len() > 3, "the makers do not all build the same thing");
+    }
+
+    #[test]
+    fn a_plates_corners_hide_the_cube_under_it() {
+        for kit in ["aegis", "farsight", "velocity", "keeneye", "prime", "shadow", "gridwork", "heartwood"] {
+            let mut v = Vec::new();
+            crate::kit::with_edges(crate::kit::edges_of(kit), || shell(kit, [0.0; 3], [HEX_FLAT * 0.56; 3], &[0, 0, 0], colours([None; 3]), &mut v));
+            // looking out from the cube's corner along its diagonal, there must be plate in the way
+            let (from, dir) = ([HEX_FLAT * 0.49 - 0.02; 3], [0.577f32, 0.578, 0.576]);
+            let cross = |a: V3, b: V3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+            let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            let hidden = v.chunks_exact(3).any(|t| {
+                let (e1, e2) = (sub(t[1].pos, t[0].pos), sub(t[2].pos, t[0].pos));
+                let h = cross(dir, e2);
+                let det = dot(e1, h);
+                if det.abs() < 1e-9 {
+                    return false;
+                }
+                let s = sub(from, t[0].pos);
+                let (u, q) = (dot(s, h) / det, cross(s, e1));
+                let w = dot(dir, q) / det;
+                u >= 0.0 && w >= 0.0 && u + w <= 1.0 && dot(e2, q) / det > 0.0
+            });
+            assert!(hidden, "{kit}: the cube's corner stands out of its plate");
+        }
+    }
+
+    #[test]
+    fn plates_join_cubes_but_never_reach_over_a_gap() {
+        let row: Vec<Cell> = (0..7).filter(|x| *x != 4).map(|x| [x, 0, 0]).collect();
+        assert_eq!(plates(&row, [3; 3]), [([0, 0, 0], [2, 0, 0]), ([3, 0, 0], [3, 0, 0]), ([5, 0, 0], [6, 0, 0])]);
+        assert_eq!(plates(&[[0, 0, 0], [0, 1, 0]], [3, 1, 3]).len(), 2, "a leg's plates never span two rows");
     }
 
     #[test]

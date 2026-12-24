@@ -248,6 +248,7 @@ pub fn bench_world(seed: u64, build: &pixbots_build::Build, roster: &crate::enem
     let flow = pixbots_build::simulate_build(build);
     w.set_shield(pixbots_build::shield::pool_share(build, &flow));
     w.set_mounts(0, pixbots_build::shots::mount_specs(build, &chassis, &flow));
+    w.set_pilot_is_player(true);
     if heat {
         w.set_heat(heat_for(build));
     }

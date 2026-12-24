@@ -2,6 +2,7 @@
 //! from multi-lane waves, spend Scrap on static defense turrets (`PlayerSpend { option: 0 }`),
 //! and fight periodic lane bosses.
 
+use pixbots_dmath::Det as _;
 use crate::runner::ring_spawns;
 use crate::{
     starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent,
@@ -56,7 +57,7 @@ impl XHeroSiegePlugin {
                 } else {
                     [lane[0], 0.0, lane[2] + offset]
                 };
-                let yaw = (-pos[0]).atan2(pos[2]);
+                let yaw = (-pos[0]).datan2(pos[2]);
                 actions.push(ModeAction::SpawnBot(SpawnBotSpec {
                     team: 1,
                     pos,
@@ -153,7 +154,7 @@ impl ModePlugin for XHeroSiegePlugin {
                 let a = slot as f32 * 1.4;
                 actions.push(ModeAction::RespawnSeat {
                     slot,
-                    pos: [18.0 * a.sin(), 0.0, 18.0 * a.cos()],
+                    pos: [18.0 * a.dsin(), 0.0, 18.0 * a.dcos()],
                     yaw: 0.0,
                 });
             } else {
@@ -166,7 +167,7 @@ impl ModePlugin for XHeroSiegePlugin {
         let attackers_near_core = ctx
             .mechs
             .iter()
-            .filter(|m| !m.dead && m.team == 1 && m.pos[0].hypot(m.pos[2]) < 28.0)
+            .filter(|m| !m.dead && m.team == 1 && m.pos[0].dhypot(m.pos[2]) < 28.0)
             .count();
         if attackers_near_core > 0 {
             self.core_hp = (self.core_hp - attackers_near_core as f32 * 0.45).max(0.0);
@@ -224,7 +225,7 @@ impl ModePlugin for XHeroSiegePlugin {
                 vec![
                     ModeAction::SpawnBot(SpawnBotSpec {
                         team: 0,
-                        pos: [28.0 * a.sin(), 0.0, 28.0 * a.cos()],
+                        pos: [28.0 * a.dsin(), 0.0, 28.0 * a.dcos()],
                         yaw: a,
                         build: starter_build(),
                         skill: BotSkill::Hard,

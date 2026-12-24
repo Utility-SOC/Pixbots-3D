@@ -358,7 +358,7 @@ impl Session {
     /// Guns firing, and their damage a second.
     fn firepower(&self) -> (usize, f32) {
         let p = pixbots_build::shots::previews(&self.editor.build, &self.flow);
-        (p.len(), p.iter().map(|p| p.damage * p.rate).sum())
+        (p.len(), p.iter().map(|p| p.hits_for() * p.rate).sum())
     }
 
     /// Lay the builder's routing and keep it unless it is weaker than what was there; true if it was kept.
@@ -420,7 +420,7 @@ impl Session {
     /// firepower did. If it finds nothing better, say what the coach thinks is wrong instead of a bare "nothing".
     fn fix_routing(&mut self, haul: &mut Haul) {
         let count = |s: &Session| pixbots_build::shots::previews(&s.editor.build, &s.flow).len();
-        let dps = |s: &Session| -> f32 { pixbots_build::shots::previews(&s.editor.build, &s.flow).iter().map(|p| p.damage * p.rate).sum() };
+        let dps = |s: &Session| -> f32 { pixbots_build::shots::previews(&s.editor.build, &s.flow).iter().map(|p| p.hits_for() * p.rate).sum() };
         let (guns_before, dps_before) = (count(self), dps(self));
         self.rebuild(None, haul);
         let (guns_after, dps_after) = (count(self), dps(self));
@@ -1053,22 +1053,17 @@ impl Session {
         }
         let previews = pixbots_build::shots::previews(&self.editor.build, &self.flow);
         if !previews.is_empty() {
-            let dps: f32 = previews.iter().map(|p| p.damage * p.rate).sum();
-            let volley: f32 = previews.iter().map(|p| p.damage).sum();
+            let dps: f32 = previews.iter().map(|p| p.hits_for() * p.rate).sum();
+            let volley: f32 = previews.iter().map(|p| p.hits_for()).sum();
             summary.push(format!("FIREPOWER: {:.0} DPS   {:.0} VOLLEY ({} MOUNTS)", dps, volley, previews.len()));
         }
         let mut shots = Vec::new();
         if self.show_shots {
             for p in &previews {
-                shots.push(format!("{} {:.0} DMG {:.1} PER S {}", slot_short(p.slot), p.damage, p.rate, SYN_NAMES[p.elem as usize % SYN_NAMES.len()].to_uppercase()));
+                shots.push(format!("{} {:.0} DMG {:.1} PER S {}", slot_short(p.slot), p.hits_for(), p.rate, SYN_NAMES[p.elem as usize % SYN_NAMES.len()].to_uppercase()));
             }
             if previews.is_empty() {
                 shots.push("NO MOUNT IS FED, NOTHING FIRES".to_string());
-            } else {
-                let weak: f32 = previews.iter().map(|p| p.damage * pixbots_sim::tune().weak_shot * p.rate).sum();
-                let dps: f32 = previews.iter().map(|p| p.damage * p.rate).sum();
-                let full: f32 = previews.iter().map(|p| p.damage).sum();
-                shots.push(format!("HOLD {:.0}/S   CHARGED {:.0}/S   VOLLEY {:.0}", weak, dps, full));
             }
         }
         Panel {
@@ -1185,7 +1180,7 @@ impl Session {
         }
         if self.show_shots {
             if let Some(p) = pixbots_build::shots::previews(&self.editor.build, &self.flow).into_iter().find(|p| p.slot == t.0 && p.coord == t.1) {
-                cfg.push(format!("FIRES {:.0} DAMAGE {} {:.1} PER SECOND", p.damage, SYN_NAMES[p.elem as usize % SYN_NAMES.len()].to_uppercase(), p.rate));
+                cfg.push(format!("FIRES {:.0} DAMAGE {} {:.1} PER SECOND", p.hits_for(), SYN_NAMES[p.elem as usize % SYN_NAMES.len()].to_uppercase(), p.rate));
             }
         }
         // accessories: what the energy reaching them buys (2026-11-27, the user: more power in, a better accessory), and how to use them

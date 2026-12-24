@@ -84,6 +84,11 @@ pub fn hidden(m: &MechState) -> bool {
     m.stealth > 0.0 || m.smoked
 }
 
+/// Whether `m` is hidden from `eye`: cloaked or smoked, and further off than `eye` could notice it.
+pub fn unseen_by(m: &MechState, eye: &MechState) -> bool {
+    hidden(m) && (m.pos[0] - eye.pos[0]).powi(2) + (m.pos[2] - eye.pos[2]).powi(2) > detect_range(m).powi(2)
+}
+
 /// Index of the nearest living bot on another team, if any. A cloaked bot (`stealth` > 0) is ignored beyond `CLOAK_DETECT`.
 pub fn nearest_enemy(mechs: &[MechState], me: usize) -> Option<usize> {
     let m = mechs[me];

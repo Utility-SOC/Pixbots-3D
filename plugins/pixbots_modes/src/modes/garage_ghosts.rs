@@ -1,6 +1,7 @@
 //! Garage Ghosts (Async PvP): Fight uploaded/saved opponent builds piloted by CPU AI,
 //! with Elo rating calculation (`K = 32`) on match completion.
 
+use pixbots_dmath::Det as _;
 use crate::runner::ring_spawns;
 use crate::{
     BotSeat, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta,
@@ -25,7 +26,7 @@ impl GarageGhostsPlugin {
 
     /// Standard Elo update (`K = 32`).
     pub fn updated_elo(rating: i32, opp: i32, won: bool) -> i32 {
-        let expected = 1.0 / (1.0 + 10.0f32.powf((opp - rating) as f32 / 400.0));
+        let expected = 1.0 / (1.0 + 10.0f32.dpowf((opp - rating) as f32 / 400.0));
         let actual = if won { 1.0 } else { 0.0 };
         (rating as f32 + 32.0 * (actual - expected)).round() as i32
     }

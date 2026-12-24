@@ -2,6 +2,7 @@
 //! factories by their own base, and win by standing undefended in the other side's base. Your bot is the builder: comma builds a mine on
 //! the deposit you stand on, period a factory near home.
 
+use pixbots_dmath::Det as _;
 use crate::runner::two_team_spawns;
 use crate::{
     starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent,
@@ -56,7 +57,7 @@ pub struct SalvageWarPlugin {
 }
 
 fn near(a: [f32; 2], b: [f32; 3], r: f32) -> bool {
-    (a[0] - b[0]).hypot(a[1] - b[2]) <= r
+    (a[0] - b[0]).dhypot(a[1] - b[2]) <= r
 }
 
 impl SalvageWarPlugin {

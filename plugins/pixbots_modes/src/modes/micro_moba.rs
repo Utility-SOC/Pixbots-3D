@@ -1,6 +1,7 @@
 //! Micro-MOBA / Attrition Lane Push: 2v2 or 3v3 with automated AI grunt squads,
 //! periodic vehicle pushes, respawns, and destructible team Cores at each end.
 
+use pixbots_dmath::Det as _;
 use crate::runner::two_team_spawns;
 use crate::{
     starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent,
@@ -146,10 +147,10 @@ impl ModePlugin for MicroMobaPlugin {
         let z0 = -ctx.extents[1] * 0.82;
         let z1 = ctx.extents[1] * 0.82;
         for m in ctx.mechs.iter().filter(|m| !m.dead) {
-            if m.team == 1 && m.pos[0].hypot(m.pos[2] - z0) < 35.0 {
+            if m.team == 1 && m.pos[0].dhypot(m.pos[2] - z0) < 35.0 {
                 self.core_hp[0] = (self.core_hp[0] - 0.6).max(0.0);
                 self.team_scores[1] += 1;
-            } else if m.team == 0 && m.pos[0].hypot(m.pos[2] - z1) < 35.0 {
+            } else if m.team == 0 && m.pos[0].dhypot(m.pos[2] - z1) < 35.0 {
                 self.core_hp[1] = (self.core_hp[1] - 0.6).max(0.0);
                 self.team_scores[0] += 1;
             }
