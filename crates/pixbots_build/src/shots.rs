@@ -359,6 +359,13 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     ))
 }
 
+impl ShotPreview {
+    /// What one shot really hits for in a player's hands: `tune().player_shot` of its packet (`damage` is the whole packet).
+    pub fn hits_for(&self) -> f32 {
+        self.damage * pixbots_sim::tune().player_shot
+    }
+}
+
 /// What every mount that gets energy would fire, for the garage panel and the inspector.
 pub fn previews(build: &Build, flow: &BuildFlow) -> Vec<ShotPreview> {
     let kept = 1.0 - flow.loop_loss() as f32;

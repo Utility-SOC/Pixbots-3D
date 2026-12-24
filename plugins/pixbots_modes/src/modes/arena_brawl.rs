@@ -1,6 +1,7 @@
 //! Arena Brawl (FFA & Team Deathmatch): 2–16 players with fast 2.5s respawns,
 //! timed power-up grants, score/time limits, and named AI backfill.
 
+use pixbots_dmath::Det as _;
 use crate::runner::ring_spawns;
 use crate::{
     BotSeat, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta,
@@ -86,11 +87,11 @@ impl ModePlugin for ArenaBrawlPlugin {
                 let (slot, _) = self.respawn_timers.remove(i);
                 let a = (slot as f32 * 1.9 + ctx.tick as f32 * 0.01) % std::f32::consts::TAU;
                 let r = ctx.extents[0].min(ctx.extents[1]) * 0.55;
-                let pos = [r * a.sin(), 0.0, r * a.cos()];
+                let pos = [r * a.dsin(), 0.0, r * a.dcos()];
                 actions.push(ModeAction::RespawnSeat {
                     slot,
                     pos,
-                    yaw: (-pos[0]).atan2(pos[2]),
+                    yaw: (-pos[0]).datan2(pos[2]),
                 });
             } else {
                 self.respawn_timers[i].1 -= 1;
@@ -146,7 +147,7 @@ impl ModePlugin for ArenaBrawlPlugin {
                         ctx.mechs
                             .get(s.slot)
                             .filter(|m| !m.dead)
-                            .map(|m| (s.team, (m.pos[0] - vpos[0]).hypot(m.pos[2] - vpos[2])))
+                            .map(|m| (s.team, (m.pos[0] - vpos[0]).dhypot(m.pos[2] - vpos[2])))
                     })
                     .min_by(|a, b| a.1.total_cmp(&b.1))
                     .map(|(t, _)| t)

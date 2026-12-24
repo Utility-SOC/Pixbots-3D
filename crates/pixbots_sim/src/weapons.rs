@@ -317,12 +317,10 @@ pub const SEEK_TURN_SHARE: f32 = 1.0;
 /// How high above its target (metres) a seeking missile aims while it is pointing straight away from it: it climbs over the bot that fired it when it has to turn round.
 pub const SEEK_LOFT: f32 = 90.0;
 
-/// The weak shot: what holding fire sends. A fully charged shot is 1.0.
+/// The share of its packet's damage an AI bot's shot carries.
 pub const WEAK_SHOT: f32 = 0.35;
-/// Seconds of holding fire to fill the charge meter, how long a full or part meter holds after you let go, and how fast it then drains.
-pub const CHARGE_SECONDS: f32 = 1.6;
-pub const CHARGE_HOLD_SECONDS: f32 = 0.6;
-pub const CHARGE_DRAIN_SECONDS: f32 = 3.2;
+/// The share of its packet's damage every shot from a person's gun carries (it replaced the charge meter, 2026-12-24).
+pub const PLAYER_SHOT: f32 = 0.5;
 
 pub const VORTEX_LIFE: f32 = 4.5;
 /// Pull speed at the centre of a vortex (m/s), falling to zero at its edge.
@@ -358,9 +356,7 @@ pub struct Tuning {
     pub seek_turn_share: f32,
     pub seek_loft: f32,
     pub weak_shot: f32,
-    pub charge_seconds: f32,
-    pub charge_hold_seconds: f32,
-    pub charge_drain_seconds: f32,
+    pub player_shot: f32,
     pub vortex_life: f32,
     pub vortex_pull: f32,
     pub vortex_pulse: f32,
@@ -383,9 +379,7 @@ impl Default for Tuning {
             seek_turn_share: SEEK_TURN_SHARE,
             seek_loft: SEEK_LOFT,
             weak_shot: WEAK_SHOT,
-            charge_seconds: CHARGE_SECONDS,
-            charge_hold_seconds: CHARGE_HOLD_SECONDS,
-            charge_drain_seconds: CHARGE_DRAIN_SECONDS,
+            player_shot: PLAYER_SHOT,
             vortex_life: VORTEX_LIFE,
             vortex_pull: VORTEX_PULL,
             vortex_pulse: VORTEX_PULSE,

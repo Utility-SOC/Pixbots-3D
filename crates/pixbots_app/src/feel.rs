@@ -93,6 +93,8 @@ pub struct Feel {
     pub hurt_flash: f32,
     /// The player's body left (0..1), for the low-health pulse.
     pub integrity: f32,
+    /// Each bot's recoil and lean.
+    pub weight: Vec<Weight>,
     wave: u32,
     dead: Vec<bool>,
     /// The shake slider (0 off to 1) and the damage numbers switch.
@@ -140,9 +142,34 @@ pub const BOSS_NAMES: [&str; 10] = ["BRASS KNUCKLES", "LORD CLATTERWORTH", "THE 
 /// How long the boss's intro card shows.
 pub const BOSS_CARD_SECONDS: f32 = 3.0;
 
+/// How one bot carries its weight: the kick of its guns, and its lean into a turn and a run. Drawing only.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Weight {
+    pub recoil: f32,
+    /// Sideways and forward (radians).
+    pub lean: (f32, f32),
+    yaw: Option<f32>,
+}
+
+impl Weight {
+    /// The steepest lean (radians).
+    const MOST: f32 = 0.11;
+
+    /// One sim tick: whether it fired, its heading and its speed over the ground.
+    pub fn step(&mut self, fired: bool, yaw: f32, vel: [f32; 2]) {
+        self.recoil = if fired { 1.0 } else { self.recoil * 0.84 };
+        let was = self.yaw.replace(yaw).unwrap_or(yaw);
+        let turn = (yaw - was + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        let ahead = vel[0] * yaw.sin() - vel[1] * yaw.cos();
+        let want = ((-turn * ahead * 0.09).clamp(-Self::MOST, Self::MOST), (-ahead * 0.0022).clamp(-Self::MOST, Self::MOST));
+        self.lean.0 += (want.0 - self.lean.0) * 0.12;
+        self.lean.1 += (want.1 - self.lean.1) * 0.12;
+    }
+}
+
 impl Default for Feel {
     fn default() -> Self {
-        Feel { flash: Vec::new(), trauma: 0.0, hitstop: 0, since_stop: HITSTOP_GAP, scorches: Vec::new(), numbers: Vec::new(), hurt: Vec::new(), hurt_flash: 0.0, integrity: 1.0, wave: 0, dead: Vec::new(), shake_scale: 1.0, numbers_on: true, time: 0.0, running: WaveTally::default(), start_tick: 0, start_score: 0, start_kills: 0, cleared: false, tally: None, reveal_sounds: Vec::new(), boss: None, hurt_by: [0.0; 11], hurt_by_vehicles: 0.0, hurt_by_boss: 0.0, land: (0.0, 0.0), gait: (0.0, 0.0, 1.0), prev_y: 0.0, peak_y: 0.0, player_dead: false }
+        Feel { weight: Vec::new(), flash: Vec::new(), trauma: 0.0, hitstop: 0, since_stop: HITSTOP_GAP, scorches: Vec::new(), numbers: Vec::new(), hurt: Vec::new(), hurt_flash: 0.0, integrity: 1.0, wave: 0, dead: Vec::new(), shake_scale: 1.0, numbers_on: true, time: 0.0, running: WaveTally::default(), start_tick: 0, start_score: 0, start_kills: 0, cleared: false, tally: None, reveal_sounds: Vec::new(), boss: None, hurt_by: [0.0; 11], hurt_by_vehicles: 0.0, hurt_by_boss: 0.0, land: (0.0, 0.0), gait: (0.0, 0.0, 1.0), prev_y: 0.0, peak_y: 0.0, player_dead: false }
     }
 }
 
@@ -171,6 +198,10 @@ impl Feel {
         if self.flash.len() != n {
             self.flash.resize(n, (0.0, 0));
             self.dead.resize(n, false);
+        }
+        self.weight.resize(n, Weight::default());
+        for (i, m) in snap.mechs.iter().enumerate() {
+            self.weight[i].step(snap.fired.iter().any(|f| f.owner as usize == i), m.leg_yaw, m.vel);
         }
         if snap.game.wave != self.wave {
             // a new wave: the table is swept
@@ -557,6 +588,25 @@ pub fn short(n: f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bot_kicks_when_it_fires_leans_into_a_run_and_stands_up_again() {
+        let mut w = Weight::default();
+        w.step(true, 0.0, [0.0, -40.0]);
+        assert_eq!(w.recoil, 1.0);
+        for _ in 0..60 {
+            w.step(false, 0.0, [0.0, -40.0]);
+        }
+        assert!(w.recoil < 0.01 && w.lean.1 < -0.05 && w.lean.0.abs() < 1e-3, "{w:?}");
+        for k in 0..60 {
+            w.step(false, k as f32 * 0.03, [40.0 * (k as f32 * 0.03).sin(), -40.0 * (k as f32 * 0.03).cos()]);
+        }
+        assert!(w.lean.0 < -0.05 && w.lean.0 >= -Weight::MOST, "{w:?}");
+        for _ in 0..90 {
+            w.step(false, 1.77, [0.0; 2]);
+        }
+        assert!(w.lean.0.abs() < 1e-3 && w.lean.1.abs() < 1e-3, "{w:?}");
+    }
 
     #[test]
     fn shake_follows_trauma_squared_and_decays() {

@@ -1,6 +1,7 @@
 //! Rooftop Hold (King of the Hill): 2–8 players fight over a single moving capture zone
 //! on a Mythic-sized arena, with respawns enabled and hold-time scoring.
 
+use pixbots_dmath::Det as _;
 use crate::runner::two_team_spawns;
 use crate::{
     BotSeat, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta,
@@ -107,12 +108,12 @@ impl ModePlugin for RooftopHoldPlugin {
         let t0 = ctx
             .mechs
             .iter()
-            .filter(|m| !m.dead && m.team == 0 && (m.pos[0] - zone[0]).hypot(m.pos[2] - zone[2]) <= radius)
+            .filter(|m| !m.dead && m.team == 0 && (m.pos[0] - zone[0]).dhypot(m.pos[2] - zone[2]) <= radius)
             .count();
         let t1 = ctx
             .mechs
             .iter()
-            .filter(|m| !m.dead && m.team == 1 && (m.pos[0] - zone[0]).hypot(m.pos[2] - zone[2]) <= radius)
+            .filter(|m| !m.dead && m.team == 1 && (m.pos[0] - zone[0]).dhypot(m.pos[2] - zone[2]) <= radius)
             .count();
 
         if t0 > 0 && t1 == 0 {

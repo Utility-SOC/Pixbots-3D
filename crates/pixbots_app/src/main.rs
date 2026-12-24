@@ -14,6 +14,7 @@ mod manual;
 mod modes;
 mod font;
 mod daily;
+mod drivezoom;
 mod draft;
 mod builder;
 mod sculpt;
@@ -105,6 +106,8 @@ const GARAGE_ROLL_SECONDS: f32 = 1.6;
 const FRANK_NOTE_SECONDS: f32 = 9.0;
 
 struct Args {
+    /// `--cam-zoom X`: the outside cameras' distance, as a multiple of the standard one (0.45 to 2).
+    cam_zoom: Option<f32>,
     seconds: Option<f32>,
     vsync: bool,
     warmup: usize,
@@ -146,6 +149,8 @@ struct Args {
     post: bool,
     tilt: f32,
     bloom: f32,
+    /// Samples a pixel for the scene while SMOOTH EDGES is on.
+    samples: i32,
     /// `--vehicles`: tanks, gunships and fighter-bombers join the waves and bosses call in squadrons (the user, 2026-11-26).
     vehicles: bool,
     /// `--carrier-mode`: play as a Carrier in top-down strategic RTS view, launching and directing helicopters and fighter-bombers.
@@ -376,7 +381,7 @@ fn with_lesson_args(argv: Vec<String>) -> Vec<String> {
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, play_session: false, headless_gl: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, lang: None, lang_collect: false, numbers: true, post: true, tilt: 0.7, bloom: 0.35, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, manual_page: 0, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 10_000.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false, mode: None };
+    let mut a = Args { cam_zoom: None, seconds: None, vsync: true, warmup: 120, report: None, sim_bench: false, game_config: false, puzzle: None, terrain_file: None, validate_mods: false, kpi_bench: false, play_session: false, headless_gl: false, kpi_learn: 0, kpi_counters: false, size: (1280, 720), fixed_fps: None, power_scaling: false, heat: false, vehicles: false, carrier_mode: false, carrier_duel: false, cover: false, draft: false, evolve: false, powerups: false, shake: 1.0, lang: None, lang_collect: false, numbers: true, post: true, tilt: 0.7, bloom: 0.35, samples: 2, masochism: 0, mythic_enemies: false, kpi_waves: 10, bosses: false, calibrate: false, build: None, start_garage: false, shot: None, orbit: 0.0, sens: DEFAULT_SENS, cam: 0, zoomed: false, fire: false, jet: false, topple: false, loot_demo: false, story: false, no_story: false, story_at: 0, share: false, graft: Vec::new(), garage_3d: false, no_zones: false, extract_in: None, range: false, vent_in: None, bench_wave: false, start_wave: 1, popup: None, codex: false, manual_page: 0, parts: false, groups: false, weapons: false, championship: None, championship_auto: false, garage_between: false, dial: None, seed: None, daily: false, menu: None, search: None, terrain_budget: pixbots_sim::TerrainBudget::default(), enemy_wave: 1, story_beat: 0, story_features: None, cat: false, cat_now: false, cat_angry: false, editor: true, learn: true, auto_waves: false, packets: true, lineup: None, fx_demo: None, kit: None, drones: None, paint: None, money: None, paint_shop: false, enemy_kit: None, mute: false, warroom_tab: None, garage_script: None, cat_skip: 0.0, cat_play: None, shelves: true, stock: None, stock_wave: None, difficulty: pixbots_sim::Difficulty::Medium, hp_cap: 10_000.0, terrain: pixbots_sim::recipes::Family::Mat, nests: 0, look_enemy: false, optics: pixbots3d_core::OpticsTier::default(), wave: false, tables: (1, 1), map_l: false, frank: None, intro: false, garage_cursor: None, cutscene: None, cutscene_at: 0.0, shape: "standard".to_string(), look: pixbots_build::Look::Plain, garage_u: None, theme: None, room: None, tournament: false, stage_plan: false, new_game: false, new_game_at: None, new_game_keys: None, enemies: 1, enemies_set: false, burst: 0, shot_at: None, scenario: None, continue_run: false, load_slot: None, burst_every: None, span: 15, free: None, aim_pitch: 0.0, hud_theme: HudTheme::Amber, players: 64, ticks: 20_000, lesson: None, training: false, connect: None, player_name: None, host: false, mode: None };
     a.new_game = std::env::args().count() == 1; // a bare launch is a player's: start at the title
     let mut retail = false;
     // the game systems a player gets by default (the user, 2026-11-27: "turn all features on, by default"); `--no-NAME` turns one off, `--classic` all
@@ -451,6 +456,7 @@ fn parse_args() -> Args {
             "--no-numbers" => a.numbers = false,
             "--no-post" => a.post = false,
             "--tilt" => a.tilt = it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.7).clamp(0.0, 1.0),
+            "--samples" => a.samples = it.next().and_then(|v| v.parse::<i32>().ok()).unwrap_or(2).clamp(1, 8),
             "--bloom" => a.bloom = it.next().and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.35).clamp(0.0, 2.0),
             "--powerups" => a.powerups = true,
             "--masochism" => a.masochism = it.next().and_then(|v| v.parse().ok()).unwrap_or(1).min(masochism::MAX_LEVEL),
@@ -533,6 +539,7 @@ fn parse_args() -> Args {
                 a.start_garage = true;
             }
             "--shot" => a.shot = it.next(),
+            "--cam-zoom" => a.cam_zoom = it.next().and_then(|v| v.parse().ok()),
             "--sens" => a.sens = it.next().and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_SENS),
             "--cam" => a.cam = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--zoomed" => a.zoomed = true,
@@ -835,6 +842,9 @@ fn load_clips() -> Vec<(String, pixbots_build::motion::Clip)> {
 }
 
 /// A chassis dressed in the named body kit, if any.
+/// What a bot with neither a maker's kit nor any paint wears: deep blue over steel with an amber trim, so it never stands on the table plain grey.
+const HOUSE_LIVERY: pixbots_build::Palette = pixbots_build::Palette { primary: [0.20, 0.36, 0.66], secondary: [0.50, 0.54, 0.61], accent: [0.95, 0.66, 0.18] };
+
 fn kitted(c: pixbots_build::Chassis, kit: &pixbots_build::kit::KitSet) -> pixbots_build::Chassis {
     c.with_kits(*kit)
 }
@@ -939,6 +949,11 @@ struct App {
     cam_yaw: f32,
     cam_pitch: f32,
     cam_dist: f32,
+    /// The outside cameras' zoom, and the ticks an alpha strike from a middle-button tap still fires.
+    drive_zoom: drivezoom::DriveZoom,
+    tap_alpha: u8,
+    /// The phase last seen by the one-time control tips.
+    tip_phase: Option<pixbots_sim::Phase>,
     rts_pan: [f32; 2],
     rts_zoom: f32,
     rts_selected: Vec<usize>,
@@ -1173,7 +1188,6 @@ struct App {
     jam_told: bool,
     /// The parts that were venting last frame (a toast when one starts).
     vent_told: u8,
-    snd_charged: bool,
     subtitle: Option<(String, f32)>,
     plan_armed: bool,
     /// The enemy stock band the current enemy templates were built for (`enemygen::band_of`).
@@ -1230,6 +1244,16 @@ struct ShopBuy {
 }
 
 impl App {
+    /// The paint the player's bot is drawn in: the scheme worn, or the house livery when there is neither paint nor a kit.
+    fn livery(&self) -> pixbots_build::Palette {
+        let p = self.paint.palette();
+        if p == pixbots_build::Palette::STEEL && self.kit_pick.is_bare() {
+            HOUSE_LIVERY
+        } else {
+            p
+        }
+    }
+
     /// The table's look: the surface and the room of the stage on the table now (`--theme` and `--room` win). A tournament is played in its
     /// stage's specialist room (the skyline, the farm or the crypt).
     fn look(&self) -> (scenery::Theme, scenery::Room) {
@@ -1369,6 +1393,7 @@ impl App {
         };
         let start_orbit = args.orbit;
         let start_sens = args.sens;
+        let start_zoom = args.cam_zoom.or(args.shot.is_some().then_some(1.0)); // pictures never depend on the player's own setting
         let start_cam = args.cam;
         let start_zoomed = args.zoomed;
         let start_theme = args.hud_theme;
@@ -1697,6 +1722,9 @@ impl App {
             freecam: start_free.is_some(),
             cam_yaw: start_free.map(|f| f[0]).unwrap_or(0.0),
             cam_pitch: start_free.map(|f| f[1]).unwrap_or(0.35),
+            drive_zoom: drivezoom::DriveZoom::new(start_zoom.or_else(load_zoom).unwrap_or(1.0)),
+            tap_alpha: 0,
+            tip_phase: None,
             cam_dist: start_free.map(|f| f[2]).unwrap_or(85.0),
             rts_pan: [0.0, 40.0],
             rts_zoom: if carrier_mode { 800.0 } else { 480.0 },
@@ -1878,7 +1906,6 @@ impl App {
             boss_told: None,
             jam_told: false,
             vent_told: 0,
-            snd_charged: false,
             subtitle: None,
             plan_armed: false,
             enemy_band: pixbots_build::enemygen::band_of(start_enemy_wave),
@@ -2065,11 +2092,6 @@ impl App {
             self.audio.sfx(pixbots_audio::sfx::Sfx::Charge, 0.0, None);
         }
         self.vent_told = vent;
-        let full = me.charge >= 1.0;
-        if full && !self.snd_charged {
-            self.audio.sfx(Sfx::Charge, 0.0, None);
-        }
-        self.snd_charged = full;
     }
 
     /// The music for the moment: the garage between waves, combat while fighting, keyed by the bot's main element (G: the element picks the key),
@@ -2800,6 +2822,7 @@ impl App {
             g.scene.set_bases([self.feel[5], self.feel[6], self.feel[7]]);
         }
         if let Some(g) = &self.gl {
+            g.scene.set_samples(if self.feel[menu::SMOOTH] { self.args.samples } else { 1 });
             g.scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
         }
     }
@@ -2861,6 +2884,13 @@ impl App {
                 s.apply(a, Some(t), this.world.haul_mut());
             }
         };
+        let changes = matches!(
+            hit,
+            Some(flat::Hit::Face(_) | flat::Hit::PopTurn | flat::Hit::PickElement(_) | flat::Hit::PickDecoySync(_) | flat::Hit::PopLift | flat::Hit::PopUpgrade | flat::Hit::PopPromote | flat::Hit::PartRow(_) | flat::Hit::GroupMember(..))
+        );
+        if changes && self.rebuild_locked() {
+            return;
+        }
         // a press anywhere but on an opener shuts the drop-up (stepping through the energy keeps it: the two buttons are pressed in turns)
         let shut = match hit {
             Some(flat::Hit::Drawer(_)) | Some(flat::Hit::PopPanel) => false,
@@ -3141,7 +3171,7 @@ impl App {
                 let pv = previews.iter().find(|v| v.slot == p.slot && v.coord == (t.coord.q, t.coord.r));
                 out.push(flat::WeaponInfo {
                     label: format!("{} {} {}", flat::slot_label(p.slot), if rack { "MISSILES" } else { "MOUNT" }, n),
-                    info: pv.map_or("NO ENERGY: IT DOES NOT FIRE".to_string(), |v| format!("{:.0} DMG  {:.1} PER S", v.damage, v.rate)),
+                    info: pv.map_or("NO ENERGY: IT DOES NOT FIRE".to_string(), |v| format!("{:.0} DMG  {:.1} PER S", v.hits_for(), v.rate)),
                     pattern: (!rack).then_some(t.pattern),
                     mode: rack.then_some(t.mode),
                     charge: pixbots_build::shots::effective_charge(p, t),
@@ -3157,6 +3187,9 @@ impl App {
     /// Point the weapon(s) under the dial: `Some(true)` at the cursor (a press or a drag on the disc), `Some(false)` back to automatic.
     fn dial_apply(&mut self, at_cursor: Option<bool>) {
         let (Some(t), true) = (self.weapons_dial, self.gl.is_some()) else { return };
+        if self.rebuild_locked() {
+            return;
+        }
         let heading = if at_cursor == Some(true) {
             let Some(center) = self.flat_layout.as_ref().and_then(|l| l.flat.weapons.as_ref()).and_then(|w| w.dial.as_ref()).map(|d| d.center) else { return };
             let at = self.garage_point();
@@ -3179,6 +3212,8 @@ impl App {
     fn weapons_click(&mut self, hit: flat::Hit) {
         if let flat::Hit::WeaponTab(t) = hit {
             self.flat_weapons = Some(t);
+        } else if self.rebuild_locked() {
+            return;
         } else if let Some(s) = self.session.as_mut() {
             let tab = self.flat_weapons.unwrap_or(0);
             if let Some(m) = garage::weapons_edit(s, tab, hit) {
@@ -3199,6 +3234,12 @@ impl App {
             return;
         }
         let at = self.garage_point();
+        let over = self.flat_layout.as_ref().and_then(|l| l.at(at));
+        // a press and release on the same tile only opens its settings; everything else a drag does changes the build
+        let looks = matches!((&drag, &over), (FlatDrag::Hex(a), Some(flat::Hit::Hex(b))) if a == b);
+        if !looks && !matches!(over, None) && self.rebuild_locked() {
+            return;
+        }
         if let FlatDrag::Weapon(i) = drag {
             // a weapon dropped on a group box joins that group
             if let Some(flat::Hit::GroupBox(g)) = self.flat_layout.as_ref().and_then(|l| l.at(at)) {
@@ -3239,11 +3280,18 @@ impl App {
         }
     }
 
+    /// Whether the bot cannot be changed now (a wave is on, or about to start), telling the player so. Every way of changing the build asks this first: a
+    /// rebuilt bot is a whole one, so a change mid-wave would be a free repair.
+    fn rebuild_locked(&mut self) -> bool {
+        let locked = self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting || s.game.auto_next.is_some());
+        if let (true, Some(s)) = (locked, self.session.as_mut()) {
+            s.message = Some(("the bot cannot be rebuilt mid-wave".to_string(), 0.0));
+        }
+        locked
+    }
+
     fn garage_do(&mut self, a: garage::GarageAction) {
-        if self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting || s.game.auto_next.is_some()) && !matches!(a, garage::GarageAction::Flow | garage::GarageAction::InvNext | garage::GarageAction::InvPrev | garage::GarageAction::TabNext | garage::GarageAction::TabPrev | garage::GarageAction::ToggleFlat) {
-            if let Some(s) = self.session.as_mut() {
-                s.message = Some(("the bot cannot be rebuilt mid-wave".to_string(), 0.0));
-            }
+        if !matches!(a, garage::GarageAction::Flow | garage::GarageAction::InvNext | garage::GarageAction::InvPrev | garage::GarageAction::TabNext | garage::GarageAction::TabPrev | garage::GarageAction::ToggleFlat) && self.rebuild_locked() {
             return;
         }
         if matches!(a, garage::GarageAction::Kit | garage::GarageAction::KitAll) {
@@ -3301,7 +3349,7 @@ impl App {
         }
         if a == garage::GarageAction::Sculpt {
             if let (Some(b), Some(slot)) = (self.session.as_ref().map(|s| &s.editor.build), self.session.as_ref().map(|s| s.tab)) {
-                let chassis = kitted(pixbots_build::Chassis::shaped(&self.args.shape, self.args.look), &self.kit_pick).with_palette(self.paint.palette());
+                let chassis = kitted(pixbots_build::Chassis::shaped(&self.args.shape, self.args.look), &self.kit_pick).with_palette(self.livery());
                 let parts = pixbots_build::build_meshes(b, &chassis, self.mode);
                 let verts = parts.into_iter().find(|p| p.slot == slot).map(|p| p.verts).unwrap_or_default();
                 self.sculptor = Some(sculpt::Sculptor::new(slot, verts, &self.sculpts, chassis.style.palette));
@@ -3513,6 +3561,9 @@ impl App {
 
     /// The Field Manual's COPY THIS BUILD: put the recipe's torso and arms on the bot (in the maker's own shapes); what they replace goes back in the haul.
     fn copy_recipe(&mut self, recipe: usize) {
+        if self.rebuild_locked() {
+            return;
+        }
         let Some(base) = resolve_build(Some("starter")) else { return };
         let Some(s) = self.session.as_mut() else { return };
         let bot = newgame::recipe_bot(&base, recipe, newgame::maker_of(&s.editor.build));
@@ -4070,7 +4121,7 @@ impl App {
                 self.lan_tried = true;
                 let name = self.args.player_name.clone().unwrap_or_else(|| "Player".to_string());
                 let build = self.build.as_ref().map(pixbots_build::save::to_json).unwrap_or_default();
-                let p = self.paint.palette();
+                let p = self.livery();
                 let look = pixbots_net::msg::Look { kit: self.kit_pick.to_text(), paint: Some([p.primary, p.secondary, p.accent]) };
                 match lan::Lan::connect(&target, &name, &build, look) {
                     Ok(l) => {
@@ -5325,7 +5376,7 @@ impl App {
                 v.dirty = true;
             }
         }
-        let player_chassis = kitted(pixbots_build::Chassis::shaped(&self.args.shape, self.args.look), &self.kit_pick).with_palette(self.paint.palette());
+        let player_chassis = kitted(pixbots_build::Chassis::shaped(&self.args.shape, self.args.look), &self.kit_pick).with_palette(self.livery());
         let Some(g) = self.gl.as_ref() else { return };
         for v in self.views.iter_mut().filter(|v| v.dirty) {
             // an enemy wears the body kit of its role (a real run), or the --enemy-kit if one was given
@@ -5441,10 +5492,50 @@ impl App {
         self.photo = None;
         self.held = Default::default();
         if let Some(g) = &self.gl {
+            g.scene.set_samples(if self.feel[menu::SMOOTH] { self.args.samples } else { 1 });
             g.scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
             g.scene.set_bases([self.feel[5], self.feel[6], self.feel[7]]);
         }
         println!("[photo] off");
+    }
+
+    /// Whether the outside drive cameras are on screen, which the wheel and the middle button zoom.
+    fn zoomable(&self) -> bool {
+        !self.freecam && !self.in_garage() && !self.args.carrier_mode && self.photo.is_none() && !self.cam.is_first_person()
+    }
+
+    /// The middle button: held and slid it zooms the outside cameras, a quick tap fires everything once. With no camera to zoom it fires while held.
+    fn middle_button(&mut self, down: bool) {
+        if down && self.zoomable() {
+            self.drive_zoom.press(Instant::now());
+        } else if down {
+            self.held.set(Action::Fire2, true);
+        } else {
+            if self.drive_zoom.release(Instant::now()) {
+                self.tap_alpha = 2;
+            }
+            self.held.set(Action::Fire2, false);
+        }
+    }
+
+    /// The controls nobody finds by themselves, one after each wave won, each shown once ever.
+    fn control_tips(&mut self) {
+        let Some(phase) = self.last_snap.as_ref().map(|s| s.game.phase) else { return };
+        if self.tip_phase.replace(phase) == Some(phase) || phase != pixbots_sim::Phase::Cleared || self.args.shot.is_some() {
+            return;
+        }
+        let Some(dir) = warroom::data_dir() else { return };
+        let path = dir.join("tips.txt");
+        let seen = std::fs::read_to_string(&path).unwrap_or_default();
+        let key = |a: Action| self.bindings.key_for(a).map(menu::key_name);
+        let next = CONTROL_TIPS.iter().filter(|t| !seen.lines().any(|l| l == t.0)).find_map(|t| match t.1 {
+            None => Some((t.0, t.2.to_string())),
+            Some(a) => key(a).map(|k| (t.0, format!("{k}: {}", t.2))),
+        });
+        let Some((id, text)) = next else { return };
+        self.toasts.push((text, 0, 0.0));
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(&path, format!("{seen}{id}\n"));
     }
 
     fn make_command(&mut self) -> PlayerCommand {
@@ -5467,7 +5558,8 @@ impl App {
         }
         let mut buttons = 0;
         if h.held(Action::Fire1) { buttons |= BTN_FIRE_1; }
-        if h.held(Action::Fire2) { buttons |= BTN_FIRE_2; }
+        if h.held(Action::Fire2) || self.tap_alpha > 0 { buttons |= BTN_FIRE_2; }
+        self.tap_alpha = self.tap_alpha.saturating_sub(1);
         if h.held(Action::GroupPrev) { buttons |= BTN_GROUP_PREV; }
         if h.held(Action::GroupNext) { buttons |= BTN_GROUP_NEXT; }
         if h.held(Action::FireMode) { buttons |= BTN_FIRE_MODE; }
@@ -5583,6 +5675,7 @@ impl App {
             let mut scene = Renderer::new(&gl)?;
             let (theme, room) = self.look();
             scene.set_look(theme, room);
+            scene.set_samples(if self.feel[menu::SMOOTH] { self.args.samples } else { 1 });
             scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
             scene.set_bases([self.feel[5], self.feel[6], self.feel[7]]);
             if let Some(b) = &self.build {
@@ -5632,6 +5725,7 @@ impl App {
         let mut scene = Renderer::new(&gl)?;
         let (theme, room) = self.look();
         scene.set_look(theme, room);
+        scene.set_samples(if self.feel[menu::SMOOTH] { self.args.samples } else { 1 });
         scene.set_post(self.args.post && self.feel[4], self.args.tilt, self.args.bloom);
         scene.set_bases([self.feel[5], self.feel[6], self.feel[7]]);
         if let Some(b) = &self.build {
@@ -5785,6 +5879,10 @@ impl App {
                 }
             }
         }
+        self.control_tips();
+        if let Some(z) = self.drive_zoom.step(dt.as_secs_f32()) {
+            save_zoom(z);
+        }
         for t in self.toasts.iter_mut() {
             t.2 += dt.as_secs_f32();
         }
@@ -5848,7 +5946,7 @@ impl App {
                         let gs: String = (0..pixbots_sim::GROUP_COUNT).filter(|g| mt.groups >> g & 1 != 0).map(|g| (g + 1).to_string()).collect::<Vec<_>>().join(" ");
                         let elem = pixbots_build::flow::SYN_NAMES[mt.elem as usize % pixbots_build::flow::SYN_NAMES.len()].to_uppercase();
                         let how = if mt.seek { " SEEKING".to_string() } else if mt.pattern != pixbots_sim::FirePattern::Normal { format!(" {}", mt.pattern.name()) } else { String::new() };
-                        v.push((format!("{} {:.0}{}   G {}", elem, mt.damage, how, gs), mt.groups >> active & 1 != 0));
+                        v.push((format!("{} {:.0}{}   G {}", elem, mt.damage * pixbots_sim::tune().player_shot, how, gs), mt.groups >> active & 1 != 0));
                     }
                     v
                 }
@@ -6176,6 +6274,7 @@ impl App {
         }
         if let Some(g) = &self.gl {
             g.scene.set_packet_mode(self.args.packets);
+            g.scene.set_hint_keys([Action::UsePower, Action::NextPower, Action::DroneOrders, Action::Cloak, Action::Smoke, Action::HealPulse].map(|a| self.bindings.key_for(a).map_or("-".to_string(), menu::key_name)));
             let (theme, room) = self.look();
             g.scene.set_look(theme, room); // the table changes with the waves and for tournaments
             g.scene.set_shelves(self.shop_levels());
@@ -6313,6 +6412,7 @@ impl App {
                     }
                     g.scene.set_photo(self.photo.is_some() || !self.hud_on); // a clean screen: photo mode, or the HUD switched off (H)
                     if let Some(p) = &self.photo {
+                        g.scene.set_samples(if self.feel[menu::SMOOTH] { self.args.samples } else { 1 });
                         g.scene.set_post(self.args.post && self.feel[4], p.tilt_strength(), self.args.bloom);
                     }
                     let view = if self.cutscene.is_some() {
@@ -6359,7 +6459,7 @@ impl App {
                     } else if self.freecam {
                         View::Free { yaw: self.cam_yaw, pitch: self.cam_pitch, dist: self.cam_dist, focus: if self.args.look_enemy { sn.mechs.get(1).map(|m| m.pos) } else { None } }
                     } else {
-                        View::Drive { cam: self.cam }
+                        View::Drive { cam: self.cam, zoom: self.drive_zoom.now }
                     };
                     if self.args.shot.is_some() {
                         if self.shot_fbo.is_none() || self.shot_fbo_size != g.size {
@@ -6385,11 +6485,11 @@ impl App {
                     }
                     // in the carrier game your own bot only marks where the camera is (on the carrier, or inside what you pilot): never drawn
                     let carrier_view = self.args.carrier_mode || self.lan.as_ref().is_some_and(|l| l.playing() && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Carrier));
-                    let mut bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && (self.args.lineup.is_some() || carrier_view))).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s(), flash: self.juice.flash_of(i), ghost: if i != 0 && hidden_by_cloak(m, sn.mechs.first()) { 1.0 } else if m.stealth > 0.0 && !m.dead { 0.6 } else { 0.0 } }))).collect();
+                    let mut bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && (self.args.lineup.is_some() || carrier_view))).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s(), flash: self.juice.flash_of(i), ghost: if i != 0 && hidden_by_cloak(m, sn.mechs.first()) { 1.0 } else if m.stealth > 0.0 && !m.dead { 0.6 } else { 0.0 }, recoil: self.juice.weight.get(i).map_or(0.0, |w| w.recoil), lean: self.juice.weight.get(i).map_or((0.0, 0.0), |w| w.lean) }))).collect();
                     // the Decoy Projector's holograms: the player's bot, ghostly, walking opposite
                     if let (Some(me), Some(gpu)) = (sn.mechs.first(), self.views.first().and_then(|v| v.gpu.as_ref())) {
                         for &(at, dyaw) in &sn.decoys {
-                            bots.push(BotDraw { gpu, pos: at, torso_yaw: dyaw, leg_yaw: dyaw, dead: false, drop: 0.0, is_player: false, roll: 0.0, roll_pick: None, gait: (sn.tick as f32 * 0.2, 0.9), toppled: false, scale: me.s(), flash: 0.0, ghost: 0.5 });
+                            bots.push(BotDraw { gpu, pos: at, torso_yaw: dyaw, leg_yaw: dyaw, dead: false, drop: 0.0, is_player: false, roll: 0.0, roll_pick: None, gait: (sn.tick as f32 * 0.2, 0.9), toppled: false, scale: me.s(), flash: 0.0, ghost: 0.5, recoil: 0.0, lean: (0.0, 0.0) });
                         }
                     }
                     g.scene.set_carrier_bar(carrier_bar);
@@ -7075,6 +7175,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::Focused(focused) => {
+                self.drive_zoom.cancel();
                 // Release the mouse when the window loses focus (alt-tab), take it back when focus returns.
                 if focused && self.want_capture && !self.captured && !self.needs_free_cursor() {
                     self.set_capture(true);
@@ -7192,7 +7293,7 @@ impl ApplicationHandler for App {
                     match button {
                         winit::event::MouseButton::Left => self.held.set(Action::Fire1, true),
                         winit::event::MouseButton::Right => self.zoom_held = true,
-                        winit::event::MouseButton::Middle => self.held.set(Action::Fire2, true),
+                        winit::event::MouseButton::Middle => self.middle_button(true),
                         _ => {}
                     }
                 }
@@ -7249,9 +7350,9 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Middle, .. } => {
-                // the middle button is fire group 2, beside the left button's group 1 (the garage has no use for it)
+                // (the garage has no use for it)
                 if !self.editing() {
-                    self.held.set(Action::Fire2, state == ElementState::Pressed);
+                    self.middle_button(state == ElementState::Pressed);
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -7283,6 +7384,10 @@ impl ApplicationHandler for App {
                     self.rts_zoom = (self.rts_zoom * (1.0 - lines * 0.1)).clamp(160.0, 1800.0);
                     return;
                 }
+                if self.zoomable() {
+                    self.drive_zoom.wheel(lines);
+                    return;
+                }
                 self.cam_dist = (self.cam_dist * (1.0 - lines * 0.08)).clamp(25.0, 400.0);
             }
             WindowEvent::RedrawRequested => {
@@ -7296,6 +7401,9 @@ impl ApplicationHandler for App {
 
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
         if let DeviceEvent::MouseMotion { delta } = event {
+            if self.drive_zoom.motion(delta.0 as f32, delta.1 as f32) {
+                return; // the middle button is down: the slide zooms, the aim stays
+            }
             self.mouse_dx += delta.0 as f32;
             self.mouse_dy += delta.1 as f32;
             if self.cursor_mode && !self.freecam && !self.in_garage() {
@@ -7572,6 +7680,27 @@ fn load_sens() -> Option<f32> {
     let t = std::fs::read_to_string(dir.join("keys.txt")).ok()?;
     t.lines().find_map(|l| l.strip_prefix("sens=")).and_then(|v| v.trim().parse::<f32>().ok()).filter(|v| OLD_DEFAULT_SENS.iter().all(|o| (*v - o).abs() > 1e-3)).map(|v| v.clamp(menu::SENS_MIN, menu::SENS_MAX))
 }
+
+/// The outside cameras' zoom from the last run (`<data>/camera.txt`).
+fn load_zoom() -> Option<f32> {
+    std::fs::read_to_string(warroom::data_dir()?.join("camera.txt")).ok()?.trim().strip_prefix("zoom=")?.parse().ok()
+}
+
+fn save_zoom(zoom: f32) {
+    let Some(dir) = warroom::data_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(dir.join("camera.txt"), format!("zoom={zoom:.3}\n"));
+}
+
+/// (id, the key it names, what it says) of the one-time control tips.
+const CONTROL_TIPS: [(&str, Option<Action>, &str); 6] = [
+    ("zoom", None, "ROLL THE WHEEL, OR HOLD THE MIDDLE BUTTON AND SLIDE, TO ZOOM. TAP IT TO FIRE EVERYTHING"),
+    ("torso_lock", Some(Action::TorsoLock), "LOCK THE TORSO TO THE LEGS AND DRIVE LIKE A TANK"),
+    ("aim_mode", Some(Action::AimMode), "SWITCH BETWEEN AIMING WITH A FREE CURSOR AND STEERING THE AIM"),
+    ("throttle", Some(Action::ThrottleMode), "SWITCH THE THROTTLE: ENGINE POWER THAT STAYS SET, OR DIRECT"),
+    ("free_camera", Some(Action::FreeCam), "FREE CAMERA: LOOK AROUND YOUR BOT WHILE IT WALKS"),
+    ("photo", Some(Action::PhotoMode), "PHOTO MODE: THE GAME STANDS STILL FOR A PICTURE"),
+];
 
 fn save_keys(b: &Bindings, sens: f32) {
     let Some(dir) = warroom::data_dir() else { return };

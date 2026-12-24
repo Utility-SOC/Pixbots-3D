@@ -28,6 +28,8 @@ pub struct WaveTelemetry {
     pub kills_by_weapon: [u32; STYLE_KEYS],
     /// Damage the player took, and the player's hit points when the wave began.
     pub taken: f32,
+    /// Damage the player took from the table itself (hazards, vents, shells on the ground, swarm bites): kept apart, so no enemy tactic gets credit for it.
+    pub taken_env: f32,
     pub player_ehp: f32,
     /// The most of its body the player had lost at any moment of the wave (0..1): the director's measure of how hard the wave pushed.
     pub worst: f32,

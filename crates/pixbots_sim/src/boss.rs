@@ -1,6 +1,6 @@
 //! A boss's moves (P3.2): three telegraphed attacks it cycles through, each readable before it lands. The state machine is pure (ticks in, events out); the world
 //! does what an event says. Idle, then a one-second tell (the HUD names the move and the boss glows), then the move: a **ring** of shots all the way round, a
-//! **charge** straight at the player, or a **summon** of two scouts (from wave 50, as the user's design has support bots from there).
+//! **charge** down a lane that locks before it goes, or a **summon** of two scouts (from wave 50, as the user's design has support bots from there).
 
 pub const IDLE_TICKS: u32 = 240;
 pub const TELL_TICKS: u32 = 60;

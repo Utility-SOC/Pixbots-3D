@@ -233,6 +233,12 @@ void main(){
         return;
     }
     if (uKind == 3) { oColor = vec4(uColor, 1.0); oGlow = vec4(uColor * 0.85, 1.0); return; }   // unlit (tracers, flashes, sparks): they glow
+    if (uKind == 6) {               // a bot's shadow, flattened onto the table: drawn with the darker-wins blend, so overlaps stay one even tone
+        float far = clamp(length(vW - uCam) / uFog.x, 0.0, 1.0);
+        oColor = vec4(mix(nightLit(uColor, vW), uFogCol, far * uFog.y), 1.0);
+        oGlow = vec4(1.0);
+        return;
+    }
     if (uKind == 5) {               // a soft disc on the table (contact shadows, scorch marks): uColor at uAlpha in the middle, fading out
         float d = length(vW.xz - uBlob.xy) / max(uBlob.z, 0.001);
         float a = (1.0 - smoothstep(0.45, 1.0, d)) * uAlpha;
@@ -243,6 +249,8 @@ void main(){
     }
     vec3 n = normalize(vN);
     vec3 base = (uKind == 2) ? vC * uColor : uColor;
+    float lamp = (uKind == 2) ? max(vC.r, max(vC.g, vC.b)) : 0.0;   // a bot's own lights: a channel above 1.0, like the scenery's
+    if (lamp > 1.0) base /= lamp;
     if (uKind == 1) base = floorColour(vW.xz, base);
     vec3 lit;
     if (uKind == 1) {
@@ -259,8 +267,16 @@ void main(){
         vec3 V = normalize(uCam - vW);
         float rim = pow(1.0 - max(dot(n, V), 0.0), 4.0) * 0.3;
         lit += rim * (0.35 + 0.65 * base) * vec3(0.9, 0.95, 1.05);
+        if (uKind == 2) {
+            // painted metal: a tight highlight from the overhead light, stronger toward the edge of sight
+            float spec = pow(max(dot(n, normalize(L + V)), 0.0), 36.0);
+            lit += spec * 0.22 * (0.4 + 0.6 * base) * uColor;
+        }
+        // a wreck's lights are out (it is drawn with a dark tint)
+        float on = (lamp > 1.0 && uColor.r > 0.5) ? 1.0 : 0.0;
+        lit = mix(lit, base, on);
         lit = mix(lit, vec3(1.0), uFlash);
-        oGlow = vec4(vec3(uFlash * 0.7), 1.0);
+        oGlow = vec4(vec3(uFlash * 0.7) + base * 0.55 * on * (1.0 - uGhost), 1.0);
         if (uGhost > 0.0) {
             // a heat-haze of the room's own colour, with bands of light running up it
             float band = 0.5 + 0.5 * sin(vW.y * 0.7 + vW.x * 0.12 + uTime * 5.0);
@@ -370,7 +386,13 @@ pub struct BotDraw<'a> {
     pub flash: f32,
     /// Cloaked and out of reach (0..1): drawn as a faint shimmer of the room behind it, never fully gone (the report, item 11).
     pub ghost: f32,
+    /// How it carries its weight (`feel::Weight`): the arms' recoil (0..1), and its lean sideways and forward (radians).
+    pub recoil: f32,
+    pub lean: (f32, f32),
 }
+
+/// How far a bot's shadow slants across the table for each metre of its height (x, z).
+const SHADOW_SLANT: (f32, f32) = (0.42, 0.34);
 
 /// What the client's feel (`feel.rs`) hands the renderer each frame.
 #[derive(Clone, Debug, Default)]
@@ -398,7 +420,8 @@ pub struct FeelView {
 #[derive(Clone, Copy)]
 pub enum View {
     /// Drive camera, one of the five MechWarrior-style views.
-    Drive { cam: CamMode },
+    /// `zoom`: how far the outside cameras stand, as a multiple of the usual distance.
+    Drive { cam: CamMode, zoom: f32 },
     /// Garage turntable: bot shown with straight legs and torso, camera orbiting by `orbit` radians.
     /// A cutscene: the frame comes from `Renderer::set_cutscene`.
     Cutscene,
@@ -462,12 +485,12 @@ pub struct Renderer {
     /// (tilt-shift, bloom), and whether the scene is being drawn into it right now.
     post: RefCell<Option<crate::post::Post>>,
     post_on: Cell<bool>,
+    /// Samples a pixel for the scene (1 = off): see `post::Multi`.
+    samples: Cell<i32>,
     /// Miniature bases: under the player's bot, under enemy bots, under vehicles (Settings).
     bases: Cell<[bool; 3]>,
     post_k: Cell<(f32, f32)>,
     post_active: Cell<bool>,
-    /// A boss's charge lane, locked 0.4 s before it charges (so the warning never chases a dodging player at the last moment).
-    charge_lock: Cell<Option<[f32; 2]>>,
     /// The look: terrain theme and room (variants, chosen with --theme / --room), and their static meshes, rebuilt when the map changes.
     look: Cell<(Theme, Room)>,
     /// The shop's stock level per maker (0..1) when the vendors' bays are shown (`--shelves`); quantised to sixteenths so the room is rebuilt only when a bay changes.
@@ -513,6 +536,8 @@ pub struct Renderer {
     board: RefCell<Option<crate::hud::TournamentBoard>>,
     /// Packet-driven weapons: the HUD shows the charge meter instead of the four-weapon roster.
     packet_mode: std::cell::Cell<bool>,
+    /// The keys the HUD's hints name, as bound now: use power, next power, drone orders, cloak, smoke, heal.
+    hint_keys: RefCell<[String; 6]>,
     /// Debug: draw one character full-length where the player stands (0 Frank, 1 to 7 the makers' reps, 8 Major Tom), for the character sheet.
     lineup: std::cell::Cell<Option<usize>>,
     lineup_mesh: RefCell<Option<(usize, Option<StaticMesh>)>>,
@@ -635,10 +660,10 @@ impl Renderer {
                 feel: RefCell::new(FeelView::default()),
                 post: RefCell::new(None),
                 post_on: Cell::new(true),
+                samples: Cell::new(1),
                 bases: Cell::new([true; 3]),
                 post_k: Cell::new((0.7, 0.35)),
                 post_active: Cell::new(false),
-                charge_lock: Cell::new(None),
                 look: Cell::new((Theme::Mat, Room::None)),
                 shelves: Cell::new(None),
                 scenery: RefCell::new(None),
@@ -668,6 +693,7 @@ impl Renderer {
                 warroom: RefCell::new(None),
                 board: RefCell::new(None),
                 packet_mode: std::cell::Cell::new(false),
+                hint_keys: RefCell::new(["G", "5", "N", "B", "CTRL", "Z"].map(String::from)),
                 lineup: std::cell::Cell::new(None),
                 lineup_mesh: RefCell::new(None),
                 lineup_floor: RefCell::new(None),
@@ -710,6 +736,10 @@ impl Renderer {
     pub fn set_lineup(&self, k: Option<usize>, yaw: f32) {
         self.lineup.set(k);
         self.lineup_yaw.set(yaw);
+    }
+
+    pub fn set_hint_keys(&self, keys: [String; 6]) {
+        *self.hint_keys.borrow_mut() = keys;
     }
 
     pub fn set_packet_mode(&self, on: bool) {
@@ -763,6 +793,10 @@ impl Renderer {
     /// Which miniature bases are drawn: [the player's bot, enemy bots, vehicles].
     pub fn set_bases(&self, on: [bool; 3]) {
         self.bases.set(on);
+    }
+
+    pub fn set_samples(&self, n: i32) {
+        self.samples.set(n.max(1));
     }
 
     pub fn set_post(&self, on: bool, tilt: f32, bloom: f32) {
@@ -2088,7 +2122,7 @@ impl Renderer {
                 let h = (b.pos[1] - b.drop).max(0.0);
                 let fade = (1.0 - h / 70.0).clamp(0.0, 1.0);
                 if fade > 0.02 {
-                    self.draw_disc(gl, b.pos[0], b.pos[2], 12.5 * b.scale * (1.0 + h / 90.0), [0.0, 0.0, 0.0], 0.42 * fade * (1.0 - 0.6 * b.ghost), 0.2);
+                    self.draw_disc(gl, b.pos[0], b.pos[2], 12.5 * b.scale * (1.0 + h / 90.0), [0.0, 0.0, 0.0], 0.30 * fade * (1.0 - 0.6 * b.ghost), 0.2);
                 }
             }
             for v in snap.vehicles.iter().filter(|v| v.active() && near2(v.pos[0], v.pos[2])) {
@@ -2114,20 +2148,17 @@ impl Renderer {
                             self.draw_disc(gl, b.pos[0], b.pos[2], r * p.max(0.05), verm, 0.45, 0.32);
                         }
                         Some(pixbots_sim::boss::Move::Charge) => {
-                            let to = if p < 0.6 {
-                                self.charge_lock.set(Some([me.pos[0], me.pos[2]]));
-                                [me.pos[0], me.pos[2]]
-                            } else {
-                                self.charge_lock.get().unwrap_or([me.pos[0], me.pos[2]])
-                            };
-                            let (dx, dz) = (to[0] - b.pos[0], to[1] - b.pos[2]);
+                            // the lane is the sim's own: the boss runs exactly this
+                            let l = snap.game.boss_lane.map_or([b.pos[0], b.pos[2], me.pos[0], me.pos[2]], |l| l.map(|v| v as f32 / 100.0));
+                            let (from, to) = ([l[0], l[1]], [l[2], l[3]]);
+                            let (dx, dz) = (to[0] - from[0], to[1] - from[1]);
                             let len = dx.hypot(dz).max(1.0);
                             let width = 16.0 * b.s().min(3.0);
                             let steps = (len / (width * 0.7)).ceil().min(60.0) as u32;
                             for k in 0..=steps {
                                 let f = k as f32 / steps.max(1) as f32;
                                 let a = if f <= p { 0.42 } else { 0.16 * pulse };
-                                self.draw_disc(gl, b.pos[0] + dx * f, b.pos[2] + dz * f, width * 0.6, verm, a, 0.3);
+                                self.draw_disc(gl, from[0] + dx * f, from[1] + dz * f, width * 0.6, verm, a, 0.3);
                             }
                         }
                         Some(pixbots_sim::boss::Move::Summon) => {
@@ -2139,15 +2170,24 @@ impl Renderer {
                         None => {}
                     }
                 }
-            } else {
-                self.charge_lock.set(None);
             }
             gl.depth_mask(true);
             gl.disable(glow::BLEND);
 
             // The bots: the real hex-block meshes, each at its own pose (legs with the leg yaw, everything else with the torso yaw); wrecks dark.
             let bot_cull2 = (VIEW_DISTANCE + 40.0) * (VIEW_DISTANCE + 40.0);
-            for b in bots.iter() {
+            // First every bot's shadow: the same meshes flattened onto the table along the light. The darker-wins blend keeps a shadow one even tone
+            // however many plates overlap in it, which costs no shadow map and no stencil.
+            let ground = Mat4::from_cols(
+                glam::Vec4::new(1.0, 0.0, 0.0, 0.0),
+                glam::Vec4::new(SHADOW_SLANT.0, 0.0, SHADOW_SLANT.1, 0.0),
+                glam::Vec4::new(0.0, 0.0, 1.0, 0.0),
+                glam::Vec4::new(0.0, 0.16, 0.0, 1.0),
+            );
+            for (shadow, b) in bots.iter().map(|b| (true, b)).chain(bots.iter().map(|b| (false, b))) {
+                if shadow && (garage || b.ghost > 0.3 || b.roll > 0.001) {
+                    continue;
+                }
                 if (hide_first && b.is_player) || (b.pos[0] - eye.x).powi(2) + (b.pos[2] - eye.z).powi(2) > bot_cull2 {
                     continue;
                 }
@@ -2159,12 +2199,24 @@ impl Renderer {
                 let (ty, ly) = if garage && b.is_player { (0.0, 0.0) } else { (b.torso_yaw, b.leg_yaw) };
                 let base = Mat4::from_translation(Vec3::new(b.pos[0], b.pos[1] - b.drop, b.pos[2])) * Mat4::from_scale(Vec3::splat(b.scale));
                 let legs = base * Mat4::from_rotation_y(-ly);
-                let torso = base * Mat4::from_rotation_y(-ty);
+                // it leans from the hips, the way it is going
+                let posed = !(garage && b.is_player) && !b.dead && !b.toppled;
+                let (recoil, lean) = if posed { (b.recoil, b.lean) } else { (0.0, (0.0, 0.0)) };
+                let hip = b.gpu.parts.iter().find_map(|p| p.joints).map_or(0.0, |j| j.hip);
+                let sway = Mat4::from_translation(Vec3::new(0.0, hip, 0.0)) * Mat4::from_rotation_y(-ly) * Mat4::from_rotation_z(lean.0) * Mat4::from_rotation_x(lean.1) * Mat4::from_rotation_y(ly) * Mat4::from_translation(Vec3::new(0.0, -hip, 0.0));
+                let torso = base * sway * Mat4::from_rotation_y(-ty) * Mat4::from_translation(Vec3::new(0.0, 0.0, 0.18 * recoil));
                 let tint = if b.dead { [0.28, 0.27, 0.27] } else { [1.0, 1.0, 1.0] };
                 gl.uniform_3_f32(self.u_color.as_ref(), tint[0], tint[1], tint[2]);
                 gl.uniform_1_f32(self.u_flash.as_ref(), b.flash.clamp(0.0, 1.0));
                 gl.uniform_1_f32(self.u_ghost.as_ref(), b.ghost.clamp(0.0, 1.0));
-                gl.uniform_1_i32(self.u_kind.as_ref(), 2);
+                gl.uniform_1_i32(self.u_kind.as_ref(), if shadow { 6 } else { 2 });
+                if shadow {
+                    let c = floor.base.map(|c| c * 0.66);
+                    gl.uniform_3_f32(self.u_color.as_ref(), c[0], c[1], c[2]);
+                    gl.enable(glow::BLEND);
+                    gl.blend_equation(glow::MIN);
+                    gl.depth_mask(false);
+                }
                 for part in &b.gpu.parts {
                     let crawling = b.toppled && !(garage && b.is_player);
                     let model = if part.slot.is_leg() {
@@ -2180,12 +2232,20 @@ impl Renderer {
                             }
                             _ => torso * rock,
                         }
+                    } else if matches!(part.slot, BodySlot::LeftArm | BodySlot::RightArm) {
+                        torso * Mat4::from_translation(Vec3::new(0.0, 0.0, 0.9 * recoil))
                     } else {
                         torso
                     };
+                    let model = if shadow { ground * model } else { model };
                     gl.bind_vertex_array(Some(part.vao));
                     gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
                     gl.draw_arrays(glow::TRIANGLES, 0, part.count);
+                }
+                if shadow {
+                    gl.blend_equation(glow::FUNC_ADD);
+                    gl.disable(glow::BLEND);
+                    gl.depth_mask(true);
                 }
             }
 
@@ -2632,6 +2692,11 @@ impl Renderer {
                 // resting chunks, a little darker for the scorch, each turned its own way
                 self.draw_box(gl, Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(d.pos[0] * 0.37 + d.pos[2] * 0.21) * Mat4::from_scale(Vec3::splat(d.size)), [0.40, 0.42, 0.46], 0);
             }
+            for p in fx.smoke.iter().filter(|p| near(p.pos)) {
+                let k = p.age / crate::effects::SMOKE_LIFE;
+                let grey = 0.16 + 0.22 * k;
+                self.draw_box(gl, Mat4::from_translation(Vec3::from(p.pos)) * Mat4::from_rotation_y(p.age * 1.7 + p.pos[0]) * Mat4::from_scale(Vec3::splat((0.7 + 1.5 * k) * (1.0 - k * k))), [grey; 3], 0);
+            }
             for sp in fx.sparks.iter().filter(|sp| near(sp.pos)) {
                 let sc = 0.6 * Effects::spark_scale(sp);
                 self.draw_box(gl, Mat4::from_translation(Vec3::from(sp.pos)) * Mat4::from_scale(Vec3::splat(sc)), [1.0, 0.62, 0.22], 3);
@@ -2685,17 +2750,17 @@ impl Renderer {
         };
         let torso_rot = Mat4::from_rotation_y(-torso_yaw);
         let (eye, target) = match view_mode {
-            View::Drive { cam } => match cam {
+            View::Drive { cam, zoom } => match cam {
                 CamMode::CenterBehind => (
-                    pos + torso_rot.transform_vector3(Vec3::new(0.0, 38.0, 78.0) * ps),
+                    pos + torso_rot.transform_vector3(Vec3::new(0.0, 38.0, 78.0) * ps * zoom),
                     pos + Vec3::new(0.0, 10.0, 0.0) * ps + torso_rot.transform_vector3(Vec3::new(0.0, 0.0, -50.0)),
                 ),
                 CamMode::RightLow => (
-                    pos + torso_rot.transform_vector3(Vec3::new(30.0, 13.0, 62.0) * ps),
+                    pos + torso_rot.transform_vector3(Vec3::new(30.0, 13.0, 62.0) * ps * zoom),
                     pos + Vec3::new(0.0, 12.0, 0.0) * ps + torso_rot.transform_vector3(Vec3::new(-6.0, 0.0, -55.0)),
                 ),
                 CamMode::LeftLow => (
-                    pos + torso_rot.transform_vector3(Vec3::new(-30.0, 13.0, 62.0) * ps),
+                    pos + torso_rot.transform_vector3(Vec3::new(-30.0, 13.0, 62.0) * ps * zoom),
                     pos + Vec3::new(0.0, 12.0, 0.0) * ps + torso_rot.transform_vector3(Vec3::new(6.0, 0.0, -55.0)),
                 ),
                 CamMode::FirstCockpit | CamMode::FirstClear => {
@@ -2749,9 +2814,9 @@ impl Renderer {
         // the camera shake (feel.rs): the scene is drawn through a shaken view, but aim and the cursor ray keep the steady one, so a shake
         // never throws the player's aim; the garage and cutscenes never shake
         let (sy, sp, sr) = if matches!(view_mode, View::Drive { .. }) { self.feel.borrow().shake } else { (0.0, 0.0, 0.0) };
-        let bob = if matches!(view_mode, View::Drive { cam } if !cam.is_first_person()) { self.feel.borrow().bob } else { 0.0 };
+        let bob = if matches!(view_mode, View::Drive { cam, .. } if !cam.is_first_person()) { self.feel.borrow().bob } else { 0.0 };
         let vp_draw = if sy == 0.0 && sp == 0.0 && sr == 0.0 && bob == 0.0 { vp } else { proj * Mat4::from_translation(Vec3::new(0.0, bob, 0.0)) * Mat4::from_rotation_z(sr) * Mat4::from_rotation_x(sp) * Mat4::from_rotation_y(sy) * view };
-        let first_person = matches!(view_mode, View::Drive { cam } if cam.is_first_person());
+        let first_person = matches!(view_mode, View::Drive { cam, .. } if cam.is_first_person());
         self.last_vp.set(vp);
         self.last_eye.set(eye);
         // post-processing (post.rs): the scene goes into its offscreen buffer, and the finished picture back into whatever was bound (the window,
@@ -2759,14 +2824,17 @@ impl Renderer {
         let out_fb = unsafe { crate::post::bound_framebuffer(gl) };
         let post_on = self.post_on.get() && size.0 >= 64 && size.1 >= 64 && {
             let mut slot = self.post.borrow_mut();
-            if slot.as_ref().is_some_and(|p| p.size() != size) {
+            if slot.as_ref().is_some_and(|p| !p.fits(size, self.samples.get())) {
                 if let Some(old) = slot.take() {
                     old.free(gl);
                 }
             }
             if slot.is_none() {
-                match crate::post::Post::new(gl, size) {
-                    Ok(p) => *slot = Some(p),
+                match crate::post::Post::new(gl, size, self.samples.get()) {
+                    Ok(p) => {
+                        eprintln!("[post] {} samples a pixel", p.samples());
+                        *slot = Some(p);
+                    }
                     Err(e) => {
                         eprintln!("[post] off: {e}");
                         self.post_on.set(false);
@@ -2838,7 +2906,7 @@ impl Renderer {
             if let Some(p) = self.post.borrow().as_ref() {
                 let (tilt, bloom) = self.post_k.get();
                 let tilt = match view_mode {
-                    View::Drive { cam } if !cam.is_first_person() => tilt,
+                    View::Drive { cam, .. } if !cam.is_first_person() => tilt,
                     View::Free { .. } => tilt,
                     View::Strategic { .. } => 0.0,
                     _ => 0.0,
@@ -2861,13 +2929,12 @@ impl Renderer {
             aim_px,
             torso_px: project(ahead(m.torso_yaw, m.torso_pitch)),
             lead: if cursor.is_some() { 0.0 } else { (m.aim_yaw - m.torso_yaw).hypot(m.aim_pitch - m.torso_pitch) },
-            cockpit: matches!(view_mode, View::Drive { cam: CamMode::FirstCockpit }),
+            cockpit: matches!(view_mode, View::Drive { cam: CamMode::FirstCockpit, .. }),
             show_reticle: hud_on && !matches!(view_mode, View::Garage { .. } | View::Strategic { .. }),
             zoom,
             inset,
             theme,
             weapon: if self.packet_mode.get() { None } else { Some(m.weapon as usize) },
-            charge: if self.packet_mode.get() { Some(m.charge) } else { None },
             subtitle: self.subtitle.borrow().clone().or_else(|| Some(self.banner.borrow().clone()).filter(|b| !b.is_empty())),
             inspector: self.inspector.borrow().clone(),
             garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_panel.borrow().clone() } else { None },
@@ -2897,7 +2964,7 @@ impl Renderer {
             powers: snap.powers.on.then(|| {
                 let p = &snap.powers;
                 let slots = p.held.iter().enumerate().map(|(i, k)| (k.name().to_string(), k.colour(), i == p.sel.min(p.held.len().saturating_sub(1)))).collect();
-                let note = if p.held.is_empty() { format!("POWER-UPS: NONE  (THEY LAST TO WAVE {})", pixbots_sim::powerup::block_end(snap.game.wave)) } else { format!("G USE  5 NEXT  -  USE BY WAVE {}", pixbots_sim::powerup::block_end(snap.game.wave)) };
+                let note = if p.held.is_empty() { format!("POWER-UPS: NONE  (THEY LAST TO WAVE {})", pixbots_sim::powerup::block_end(snap.game.wave)) } else { format!("{} USE  {} NEXT  -  USE BY WAVE {}", self.hint_keys.borrow()[0], self.hint_keys.borrow()[1], pixbots_sim::powerup::block_end(snap.game.wave)) };
                 (slots, note)
             }),
             chips: {
@@ -2907,15 +2974,15 @@ impl Renderer {
                     c.push((k.name().to_string(), k.colour(), *left, k.seconds()));
                 }
                 if let Some(o) = snap.game.orders {
-                    let (label, col) = [("DRONES: FOLLOW  N", [0.5, 0.7, 0.9]), ("DRONES: GUARD  N", [0.9, 0.8, 0.3]), ("DRONES: ATTACK  N", [1.0, 0.45, 0.35])][o.min(2) as usize];
-                    c.push((label.to_string(), col, 1.0, 1.0));
+                    let (label, col) = [("DRONES: FOLLOW", [0.5, 0.7, 0.9]), ("DRONES: GUARD", [0.9, 0.8, 0.3]), ("DRONES: ATTACK", [1.0, 0.45, 0.35])][o.min(2) as usize];
+                    c.push((format!("{label}  {}", self.hint_keys.borrow()[2]), col, 1.0, 1.0));
                 }
                 if let Some((on, ms, full)) = snap.game.cloak {
                     let (left, full) = (ms as f32 / 1000.0, (full as f32 / 1000.0).max(0.1));
                     if on {
                         c.push(("CLOAKED".to_string(), [0.6, 0.55, 1.0], left, full));
                     } else if left >= 1.0 {
-                        c.push(("CLOAK READY  B".to_string(), [0.5, 0.45, 0.9], left, full));
+                        c.push((format!("CLOAK READY  {}", self.hint_keys.borrow()[3]), [0.5, 0.45, 0.9], left, full));
                     } else {
                         c.push(("CLOAK CHARGING".to_string(), [0.35, 0.32, 0.6], left, full));
                     }
@@ -2923,7 +2990,7 @@ impl Renderer {
                 if let Some(charge) = snap.game.smoke {
                     let k = charge as f32 / 1000.0;
                     if k >= 1.0 {
-                        c.push(("SMOKE READY  CTRL".to_string(), [0.75, 0.75, 0.7], 1.0, 1.0));
+                        c.push((format!("SMOKE READY  {}", self.hint_keys.borrow()[4]), [0.75, 0.75, 0.7], 1.0, 1.0));
                     } else {
                         c.push(("SMOKE REFILLING".to_string(), [0.45, 0.45, 0.42], k, 1.0));
                     }
@@ -2931,7 +2998,7 @@ impl Renderer {
                 if let Some((left, total)) = snap.game.heal {
                     let total = total.max(1) as f32 / 60.0;
                     if left == 0 {
-                        c.push(("HEAL READY  Z".to_string(), [0.3, 1.0, 0.5], total, total));
+                        c.push((format!("HEAL READY  {}", self.hint_keys.borrow()[5]), [0.3, 1.0, 0.5], total, total));
                     } else {
                         c.push(("HEAL".to_string(), [0.2, 0.6, 0.35], left as f32 / 60.0, total));
                     }

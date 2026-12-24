@@ -4,6 +4,7 @@
 //! physics, hex-build stats, and weapon rules as human players, with optional objective-seeking
 //! navigation for modes like Rooftop Hold, Micro-MOBA, and X-Hero Siege.
 
+use pixbots_dmath::Det as _;
 use crate::{starter_build, BotSeat, BotSkill, ModeId, ModeObjective, ModePlugin, SeatKind};
 use pixbots_build::Build;
 use pixbots_sim::ai::{command_for, nearest_enemy, AiParams};
@@ -166,22 +167,22 @@ fn pick_objective_dir(
     foe: Option<usize>,
     mechs: &[MechState],
 ) -> Option<[f32; 2]> {
-    let away = |o: &&ModeObjective| (o.pos[0] - me.pos[0]).hypot(o.pos[2] - me.pos[2]);
+    let away = |o: &&ModeObjective| (o.pos[0] - me.pos[0]).dhypot(o.pos[2] - me.pos[2]);
     let nearest = |ours: bool| objectives.iter().filter(|o| o.team.is_none_or(|t| t != me.team) != ours).min_by(|a, b| away(a).total_cmp(&away(b)));
     let Some(target_obj) = nearest(false) else {
         // nothing to take, something to hold: never stray far from it, whatever it is chasing
         let own = nearest(true)?;
         let (dx, dz) = (own.pos[0] - me.pos[0], own.pos[2] - me.pos[2]);
-        let dist = dx.hypot(dz);
+        let dist = dx.dhypot(dz);
         return (dist > own.radius * 2.0).then(|| [dx / dist, dz / dist]);
     };
     let dx = target_obj.pos[0] - me.pos[0];
     let dz = target_obj.pos[2] - me.pos[2];
-    let dist = dx.hypot(dz);
+    let dist = dx.dhypot(dz);
     // Stay inside capture radius if already there and fighting an enemy; otherwise head toward it.
     let close_foe = foe
         .and_then(|i| mechs.get(i))
-        .is_some_and(|e| (e.pos[0] - me.pos[0]).hypot(e.pos[2] - me.pos[2]) < 75.0);
+        .is_some_and(|e| (e.pos[0] - me.pos[0]).dhypot(e.pos[2] - me.pos[2]) < 75.0);
     if dist > target_obj.radius.max(12.0) * 0.75 && (!close_foe || dist > 110.0) && dist > 1e-3 {
         Some([dx / dist, dz / dist])
     } else {

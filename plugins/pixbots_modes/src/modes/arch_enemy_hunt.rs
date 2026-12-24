@@ -1,6 +1,7 @@
 //! Arch-Enemy Hunt (1vMany asymmetric): 1 giant/boosted Boss (human or CPU-piloted by default)
 //! vs up to 7 hunters, with boss phases and escort vehicles.
 
+use pixbots_dmath::Det as _;
 use crate::runner::ring_spawns;
 use crate::{
     starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent,
@@ -91,11 +92,11 @@ impl ModePlugin for ArchEnemyHuntPlugin {
                 let (slot, _) = self.respawn_timers.remove(i);
                 let a = slot as f32 * 1.3;
                 let r = ctx.extents[0].min(ctx.extents[1]) * 0.65;
-                let pos = [r * a.sin(), 0.0, r * a.cos()];
+                let pos = [r * a.dsin(), 0.0, r * a.dcos()];
                 actions.push(ModeAction::RespawnSeat {
                     slot,
                     pos,
-                    yaw: (-pos[0]).atan2(pos[2]),
+                    yaw: (-pos[0]).datan2(pos[2]),
                 });
             } else {
                 self.respawn_timers[i].1 -= 1;

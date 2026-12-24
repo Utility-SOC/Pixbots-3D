@@ -700,8 +700,6 @@ pub struct HudFrame {
     pub game: Option<GameHud>,
     /// Selected weapon (index into the roster); the roster is listed bottom right with this one lit.
     pub weapon: Option<usize>,
-    /// The charge meter (0..1) in packet mode: hold fire for weak shots while it fills, a full meter sends one full-damage shot.
-    pub charge: Option<f32>,
     /// A subtitle for a sound, bottom centre.
     pub subtitle: Option<String>,
     /// Garage inspector: (title, detail) for the plate under the crosshair, and whether to draw the crosshair.
@@ -2127,21 +2125,6 @@ impl Hud {
                 t.text(w * 0.5 - tw * 0.5, ty, th, line, 1.0);
                 self.flush(gl, &t, [1.0, 0.86, 0.55, 0.98]);
             }
-        }
-        if let (true, Some(c)) = (f.show_reticle, f.charge) {
-            let (bw, bh) = (260.0, 12.0);
-            let (bx, by) = (w * 0.5 - bw * 0.5, h - 96.0);
-            let ready = c >= 0.999;
-            let mut back = Batch::new(w, h);
-            back.rect(bx - 2.0, by - 2.0, bw + 4.0, bh + 4.0);
-            self.flush(gl, &back, [0.04, 0.05, 0.10, 0.7]);
-            let mut fill = Batch::new(w, h);
-            fill.rect(bx, by, bw * c.clamp(0.0, 1.0), bh);
-            self.flush(gl, &fill, if ready { [1.0, 0.95, 0.55, 1.0] } else { with(acc, 0.9) });
-            let label = if ready { "CHARGED - FIRE FOR FULL DAMAGE" } else { "CHARGE" };
-            let mut t = Batch::new(w, h);
-            t.text(w * 0.5 - Batch::text_width(label, 10.0) * 0.5, by - 18.0, 10.0, label, 1.0);
-            self.flush(gl, &t, if ready { [1.0, 0.95, 0.55, 1.0] } else { with(sec, 0.8) });
         }
         if f.show_reticle {
             // damage numbers over the bots they hit

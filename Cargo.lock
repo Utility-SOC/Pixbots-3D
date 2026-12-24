@@ -2130,6 +2130,7 @@ dependencies = [
  "pixbots3d_core",
  "pixbots_build",
  "pixbots_director",
+ "pixbots_dmath",
  "pixbots_sim",
  "pixbots_tournament",
  "serde",
@@ -2142,6 +2143,7 @@ version = "0.0.1"
 dependencies = [
  "pixbots3d_core",
  "pixbots_build",
+ "pixbots_dmath",
  "pixbots_modes",
  "pixbots_sim",
  "serde",

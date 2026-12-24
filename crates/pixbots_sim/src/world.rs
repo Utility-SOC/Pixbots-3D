@@ -49,6 +49,39 @@ const HOMING_HEIGHT: f32 = 10.0;
 const HOMING_LEAD_MAX: f32 = 2.0;
 /// A proc's strength (G's Resonator Sync adds its procs at 0.5): the share of a hit's damage its extra status is given.
 const PROC_STRENGTH: f32 = 0.5;
+/// How long a Resonator's pull takes to drag what a shot reached to the impact (ticks): half a second, so it is seen and not a teleport.
+const PULL_TICKS: u32 = 30;
+/// The last share of a charge's warning in which its lane stands still.
+const BOSS_LANE_LOCK: f32 = 0.4;
+/// How far past the player a charge runs, and the shortest and longest lane (metres).
+const BOSS_LANE_PAST: f32 = 20.0;
+const BOSS_LANE_MIN: f32 = 60.0;
+const BOSS_LANE_MAX: f32 = 160.0;
+/// What a charge that connects takes of the body it hits, and how far it shoves it (metres at scale 1).
+const BOSS_RAM_SHARE: f32 = 0.15;
+const BOSS_RAM_SHOVE: f32 = 10.0;
+
+/// The lane of a boss's charge: where it starts, which way and how far it runs, and who it has hit (a bit per bot).
+#[derive(Clone, Copy, Debug)]
+struct BossLane {
+    boss: usize,
+    from: [f32; 2],
+    dir: [f32; 2],
+    len: f32,
+    /// How far it runs a tick (set by the whole lane, so cover shortens the lane and not the speed).
+    step: f32,
+    hit: u64,
+}
+
+/// A Resonator's pull under way: these bots reach `at` when `left` runs out, then take the damage if they met there.
+#[derive(Clone, Debug)]
+struct Pull {
+    owner: usize,
+    bots: Vec<usize>,
+    at: [f32; 2],
+    left: u32,
+    damage: f32,
+}
 /// The element number of a vortex (gravity): a shot carrying it as a proc drags what it hit together, without leaving a standing vortex.
 const PROC_VORTEX: u8 = 4;
 /// The first wave the Heavyweights house rule may turn up on.
@@ -395,8 +428,6 @@ pub struct MechState {
     /// Walk / crawl cycle: phase (radians) and amplitude (0 = standing still). Hit boxes swing with it.
     pub gait_phase: f32,
     pub gait_amp: f32,
-    /// The charge meter (0..1) of a packet-driven bot a person flies: hold fire for weak shots while it fills; a full meter sends one full-strength shot.
-    pub charge: f32,
     /// 1 while the bot is cloaked (enemies only notice it up close), else 0. Set by the world; not hashed.
     pub stealth: f32,
     /// While cloaked, how close (metres) a foe must be to notice it (0: the standard `ai::CLOAK_DETECT`). A better-powered cloak hides closer in.
@@ -680,6 +711,11 @@ pub struct World {
     fire_cd: Vec<f32>,
     weapons: Vec<WeaponSpec>,
     fields: Vec<Field>,
+    /// Bot 0 is flown by an AI that stands in for a person (the benches): its guns hit as a person's do.
+    pilot_is_player: bool,
+    /// Resonator pulls under way, and the lanes of charging bosses.
+    pulls: Vec<Pull>,
+    boss_lanes: Vec<BossLane>,
     blasts: Vec<Blast>,
     fire_held: Vec<bool>,
     /// Each bot's fire control (the trigger, the active group, the firing mode).
@@ -750,7 +786,6 @@ pub struct World {
     hold: Vec<u32>,
     /// Packet-driven weapons by mech index (empty = the classic weapon), and the seconds since each bot last held fire (for the charge meter).
     mounts: Vec<Vec<MountSpec>>,
-    charge_idle: Vec<f32>,
     /// Seconds until each mount of each bot may fire again.
     mount_cd: Vec<Vec<f32>>,
     /// Bots in the air after a hostile cat's swat (by mech index; sized lazily): position and velocity of the flight.
@@ -950,6 +985,8 @@ pub struct World {
     heal_cd: u32,
     heal_prev: bool,
     dot: Vec<f32>,
+    /// Whose burn or poison is on each bot, and which element (for the War Room's learning only, never hashed).
+    dot_by: Vec<Option<(usize, u8)>>,
     /// Ticks of protection left after a core reboot.
     grace: u32,
     extraction: Option<crate::extraction::Extraction>,
@@ -1021,7 +1058,7 @@ impl World {
             mechs.push(MechState { pos: [i as f32 * 20.0, 0.0, 0.0], aim_range: 150.0, integrity: 1.0, regions: [1.0; 6], fuel: 1.0, jump_capable: true, ..Default::default() });
         }
         let terrain0 = Terrain::from_pillars(&layout.pillars());
-        Self { terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], ai_wary: vec![false; players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), chain_hit: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], charge_idle: vec![0.0; players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, carrier_mode: false, carrier_duel: false, rts_resources: [120.0, 120.0], rts_circles: Vec::new(), rts_pilot: None, rts_pilot_cmd: None, next_vehicle_id: 1, rts_vehicle_loadouts: [(crate::vehicle::VehicleKind::Helicopter, None), (crate::vehicle::VehicleKind::Bomber, None), (crate::vehicle::VehicleKind::Tank, None), (crate::vehicle::VehicleKind::Frigate, None)], rts_squad_spec: None, rts_squad_orders: Vec::new(), habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), naval_shells: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, extract_reinf_cd: 0.0, extract_reinf_squads: 0, extract_reinf_interval: crate::extraction::REINFORCEMENT_SECONDS, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoys: Vec::new(), decoy_cds: Vec::new(), pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, boosts: Vec::new(), backfire: Vec::new(), backfires: Vec::new(), blast_full: 0, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, friendly_fire: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), squad_stance: Vec::new(), squad_anchor: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), damage_cap: false, cap_scale: 1.0, heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
+        Self { pilot_is_player: false, pulls: Vec::new(), boss_lanes: Vec::new(), terrain_budget: crate::terrain::Budget::default(), tick: 0, rng: SimRng::new(seed), mechs, mobility: vec![Mobility::default(); players], shots: Vec::with_capacity(MAX_SHOTS), fire_cd: vec![0.0; players], weapons: vec![WeaponSpec::BASE; players], fields: Vec::new(), blasts: Vec::new(), fire_held: vec![false; players], fire: vec![FireControl::default(); players], ai_smart: false, minds: vec![crate::brain::Mind::default(); players], last_fire: vec![0; players], goal_fields: Vec::new(), muzzles: vec![vec![[-6.0, 14.0, -6.0].into(), [6.0, 14.0, -6.0].into()]; players], pillars: terrain0.shot_boxes(), solid: terrain0.solid_boxes(), floors: terrain0.floor_boxes(), water: Vec::new(), nav: NavGrid::build(&layout, &terrain0), nav_field: NavField::default(), hazard_acc: vec![0.0; players], terrain_active: false, difficulty: Difficulty::Medium, cat_enabled: false, cat: None, cat_events: Vec::new(), hp_cap: 1.0, terrain_pristine: terrain0.pieces.clone(), terrain: terrain0, base_layout: layout.clone(), layout, bodies: vec![None; players], jumpjets: vec![Some(JumpjetSpec::BASE); players], director: Director::default(), confirm_prev: false, scored: vec![false; players], pickups: Vec::new(), picked: Vec::new(), haul: Haul::default(), loot: LootState { garage_wave: 1, ..Default::default() }, ai: vec![None; players], ai_seq: vec![0; players], ai_noise: vec![(0.0, 0.0); players], ai_wary: vec![false; players], hits: Vec::new(), detached: Vec::new(), flashes: Vec::new(), fired: Vec::new(), impacts: Vec::new(), arcs: Vec::new(), chain_hit: Vec::new(), last_seq: vec![0; players], plan: None, tel: WaveTelemetry::default(), tel_ready: false, tel_start: 0, hold: Vec::new(), mounts: vec![Vec::new(); players], mount_cd: vec![Vec::new(); players], thrown: Vec::new(), tail_cd: Vec::new(), drones: Vec::new(), dealt: Vec::new(), taken: Vec::new(), vehicles: Vec::new(), vehicles_enabled: false, carrier_mode: false, carrier_duel: false, rts_resources: [120.0, 120.0], rts_circles: Vec::new(), rts_pilot: None, rts_pilot_cmd: None, next_vehicle_id: 1, rts_vehicle_loadouts: [(crate::vehicle::VehicleKind::Helicopter, None), (crate::vehicle::VehicleKind::Bomber, None), (crate::vehicle::VehicleKind::Tank, None), (crate::vehicle::VehicleKind::Frigate, None)], rts_squad_spec: None, rts_squad_orders: Vec::new(), habit_backing: false, habit_open: 0.0, habit_wave: 0, habit_from: 0, powers: crate::powerup::Powers::default(), power_prev: (false, false), boss_air: 0, boss_tune: None, boss_move: Vec::new(), boss_summoned: Vec::new(), mortars: Vec::new(), naval_shells: Vec::new(), zone_state: crate::zones::Zones::default(), zones_enabled: false, lives_enabled: false, extraction_enabled: false, continuous: false, match_mode: false, match_result: None, wave_curve: false, edge_margin: 0.0, wave_gap_ticks: 0, garage_hold: false, exit_marker: None, exit_expires: 0, vents_enabled: false, vent_state: crate::vents::Vents::default(), vent_first: None, ground_enabled: false, ground: crate::ground::Ground::default(), extraction_countdown: None, extract_reinf_cd: 0.0, extract_reinf_squads: 0, extract_reinf_interval: crate::extraction::REINFORCEMENT_SECONDS, limb_gone: [0; 4], grace: 0, status_enabled: false, status: Vec::new(), resists: Vec::new(), dot: Vec::new(), dot_by: Vec::new(), beacon: None, magnet: 0.0, jam: None, cloak: None, cloak_charge: 0.0, smoke: None, smoke_charge: 0.0, smoke_prev: false, clouds: Vec::new(), lance_fx: Vec::new(), residue: Vec::new(), crits: Vec::new(), agility: (1.0, 1.0, 1.0), anchor: 0.0, reactive: None, phase: false, phase_drain: 0.0, reactive_queue: Vec::new(), gadgets: crate::weapons::Gadgets::default(), cap_ready: false, decoy: None, decoys: Vec::new(), decoy_cds: Vec::new(), pd_cd: 0.0, ram_cd: 0.0, tractor_fx: None, orbs: Vec::new(), soak_unsmoked: false, boosts: Vec::new(), backfire: Vec::new(), backfires: Vec::new(), blast_full: 0, melee_cd: 0.0, cover: Vec::new(), cover_enabled: false, homing_lead: false, friendly_fire: false, gentle_start: false, hold_open: false, squad_of: Vec::new(), squad_stance: Vec::new(), squad_anchor: Vec::new(), cloak_recharge: 1.0, cloak_detect: 0.0, cloaked: false, cloak_idle: 0, ambush: 0, cloak_prev: false, ecloak: vec![EnemyCloak::default(); players], table_plan: None, table_override: None, table_family: crate::recipes::Family::Mat, table_nests: 0, esys: vec![EnemySys::default(); players], modifiers: Modifiers::default(), damage_cap: false, cap_scale: 1.0, heat: None, heat_level: Vec::new(), heat_vent: Vec::new(), retreat_floor: 0.0, bosses: Vec::new(), power: None, power_dps: 0.0, power_ehp: 0.0, enemy_dmg_mult: 1.0, drone_order: crate::drone::Order::Follow, next_rule: TableRule::Plain, orders_prev: false, shield_share: 0.0, shield_max: 0.0, shield: 0.0, shield_idle: 0, heal_cd: 0, heal_prev: false, extraction: None, lives_left: 0, reboot: 0, spawn: [0.0; 3], bot_scale: 1.0, unstick_enabled: false, stuck_ticks: 0, stuck_from: [0.0; 2], rescue: None, fx_demo: 0 }
     }
 
     pub fn tick_number(&self) -> u32 {
@@ -1124,9 +1161,6 @@ impl World {
             self.mount_cd[player] = vec![0.0; mounts.len()];
             *slot = mounts;
         }
-        if let Some(m) = self.mechs.get_mut(player) {
-            m.charge = 0.0;
-        }
     }
 
     /// A bot's active fire group (0 to `GROUP_COUNT` - 1) and its firing mode.
@@ -1183,7 +1217,7 @@ impl World {
         self.squad_anchor.push([pos[0], pos[2]]);
         self.last_seq.push(0);
         self.mounts.push(Vec::new());
-        self.charge_idle.push(0.0);
+        self.hazard_acc.push(0.0);
         self.mount_cd.push(Vec::new());
         self.mechs.len() - 1
     }
@@ -1237,6 +1271,7 @@ impl World {
         self.refill_shield();
         self.status.clear();
         self.dot.clear();
+        self.dot_by.clear();
         self.extraction = if self.extraction_enabled && !self.match_mode && crate::extraction::is_extraction_wave(self.director.wave) { Some(crate::extraction::Extraction::new().with_countdown(self.extraction_countdown)) } else { None };
         self.extract_reinf_cd = 0.0;
         self.extract_reinf_squads = 0;
@@ -1296,13 +1331,15 @@ impl World {
         self.squad_anchor.truncate(keep);
         self.last_seq.truncate(keep);
         self.mounts.truncate(keep);
-        self.charge_idle.truncate(keep);
+        self.hazard_acc.truncate(keep);
         self.mount_cd.truncate(keep);
         self.scored.truncate(keep);
         self.ecloak.truncate(keep);
         self.esys.truncate(keep);
         self.shots.clear();
         self.fields.clear();
+        self.pulls.clear();
+        self.boss_lanes.clear();
         if let Some(b) = self.bodies[0].as_mut() {
             b.repair();
         }
@@ -1365,27 +1402,36 @@ impl World {
             }
             let yaw = (player_pos[0] - spot[0]).datan2(spot[1] - player_pos[2]); // face the player: forward is (sin yaw, -cos yaw)
             let t = &templates[k];
-            let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * if self.power.is_some() { hp_mult } else { hp_mult.max(1.0) };
-            let j = if (hp_mult - 1.0).abs() > 0.001 && (hp_mult > 1.001 || self.power.is_some()) {
-                let mut spec = t.spec.clone();
-                for c in spec.cubes.iter_mut() {
-                    c.hp *= hp_mult;
-                }
-                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), self.faster(t.mobility), Some(self.gentle_ai(t.ai, self.director.wave)), (k + 1) as u16)
-            } else {
-                self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &t.spec, t.muzzles.clone(), self.faster(t.mobility), Some(self.gentle_ai(t.ai, self.director.wave)), (k + 1) as u16)
-            };
-            self.set_mounts(j, t.mounts.clone());
-            self.ecloak[j] = EnemyCloak { has: t.cloak, ..Default::default() };
-            self.esys[j] = Self::enemy_sys(t, hp);
+            let (j, hp) = self.spawn_design(k, t, spot, yaw, hp_mult, 1.0);
             if t.boss {
                 self.bosses.push((j, crate::boss::BossState::new()));
             }
-            if t.scale != 1.0 {
-                self.mechs[j].scale *= t.scale;
-            }
             self.tel.enemies.push(EnemyRecord { template: k as u16, hp, ..Default::default() });
         }
+    }
+
+    /// Put one bot of design `k` on the table as this wave's own: its hit points by `hp_mult`, its speed and aim by the difficulty, its guns, cloak, shield
+    /// and size. `range` scales how far it likes to fight from. Every enemy that is built from a design comes through here. Returns its index and hit points.
+    fn spawn_design(&mut self, k: usize, t: &EnemyTemplate, spot: [f32; 2], yaw: f32, hp_mult: f32, range: f32) -> (usize, f32) {
+        let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * if self.power.is_some() { hp_mult } else { hp_mult.max(1.0) };
+        let mut spec = t.spec.clone();
+        if (hp_mult - 1.0).abs() > 0.001 && (hp_mult > 1.001 || self.power.is_some()) {
+            for c in spec.cubes.iter_mut() {
+                c.hp *= hp_mult;
+            }
+        }
+        let mut ai = self.gentle_ai(t.ai, self.director.wave);
+        if range != 1.0 {
+            ai.preferred_range *= range;
+        }
+        let j = self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), self.faster(t.mobility), Some(ai), (k + 1) as u16);
+        self.set_mounts(j, t.mounts.clone());
+        self.ecloak[j] = EnemyCloak { has: t.cloak, ..Default::default() };
+        self.esys[j] = Self::enemy_sys(t, hp);
+        if t.scale != 1.0 {
+            self.mechs[j].scale *= t.scale;
+        }
+        (j, hp)
     }
 
     /// Spawn a wave from a director's plan. Each tactic is spawn geometry and arrival timing; the bots' own AI does the rest.
@@ -1420,27 +1466,10 @@ impl World {
                     spot = self.layout.random_spot(r);
                 }
                 let yaw = (player_pos[0] - spot[0]).datan2(spot[1] - player_pos[2]);
-                let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * if self.power.is_some() { hp_mult } else { hp_mult.max(1.0) };
-                let mut spec = t.spec.clone();
-                if (hp_mult - 1.0).abs() > 0.001 && (hp_mult > 1.001 || self.power.is_some()) {
-                    for c in spec.cubes.iter_mut() {
-                        c.hp *= hp_mult;
-                    }
-                }
                 // an evolved squad fights at its genome's range
-                let mut ai = self.gentle_ai(t.ai, self.director.wave);
-                if sq.range != 1.0 {
-                    ai.preferred_range *= sq.range;
-                }
-                let j = self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), self.faster(t.mobility), Some(ai), (k + 1) as u16);
-                self.set_mounts(j, t.mounts.clone());
-                self.ecloak[j] = EnemyCloak { has: t.cloak, ..Default::default() };
-                self.esys[j] = Self::enemy_sys(t, hp);
+                let (j, hp) = self.spawn_design(k, t, spot, yaw, hp_mult, sq.range);
                 if t.boss {
                     self.bosses.push((j, crate::boss::BossState::new()));
-                }
-                if t.scale != 1.0 {
-                    self.mechs[j].scale *= t.scale;
                 }
                 self.tel.enemies.push(EnemyRecord { template: k as u16, squad: si as u8, tactic: sq.tactic as u8, hp, ..Default::default() });
                 if self.squad_of.len() <= j {
@@ -1494,6 +1523,14 @@ impl World {
                 }
             }
         }
+        if target == 0 && owner >= 1 {
+            self.taken.push((owner.min(255) as u8, style, amount));
+        }
+        self.credit_damage(owner, target, style, amount);
+    }
+
+    /// Count damage for the wave's telemetry (what the War Room learns from).
+    fn credit_damage(&mut self, owner: usize, target: usize, style: u8, amount: f32) {
         if owner == 0 && target >= 1 {
             let style = style.min(pixbots_director::STYLE_KEYS as u8 - 1);
             self.tel.dmg_by_weapon[style as usize] += amount;
@@ -1501,7 +1538,6 @@ impl World {
                 r.last_hit = style;
             }
         } else if target == 0 && owner >= 1 {
-            self.taken.push((owner.min(255) as u8, style, amount));
             self.tel.taken += amount;
             if let Some(r) = self.tel.enemies.get_mut(owner - 1) {
                 r.dealt += amount;
@@ -2351,6 +2387,9 @@ impl World {
             let mut firing = Vec::new();
             for (gi, spec) in gens.iter().enumerate() {
                 self.decoy_cds[gi] -= DT;
+                if !enemies || me.dead {
+                    self.decoy_cds[gi] = self.decoy_cds[gi].max(0.0); // nobody to fool: ready, not saving up a burst of them
+                }
                 if self.decoy_cds[gi] <= 0.0 && enemies && !me.dead {
                     self.decoy_cds[gi] += spec.interval.max(0.1);
                     firing.push(spec.duration);
@@ -2477,24 +2516,7 @@ impl World {
                 events.push((*idx, e));
             }
         }
-        let target = self.mechs[0].pos;
-        for k in 0..self.bosses.len() {
-            let (idx, st) = self.bosses[k];
-            if !st.charging() || self.mechs[idx].dead {
-                continue;
-            }
-            let pos = self.mechs[idx].pos;
-            let (dx, dz) = (target[0] - pos[0], target[2] - pos[2]);
-            let d = dx.dhypot(dz).max(0.01);
-            if d > 6.0 * self.mechs[idx].s() {
-                let step = (self.mobility[idx].speed.max(20.0) * 3.0 * DT).min(d);
-                let to = self.layout.clamp_inset(pos[0] + dx / d * step, pos[2] + dz / d * step, self.edge_margin);
-                let (gx, gz) = self.nav.cell_of(to[0], to[1]);
-                if !self.nav.is_solid(gx, gz) {
-                    self.mechs[idx].pos = [to[0], pos[1], to[1]];
-                }
-            }
-        }
+        self.step_boss_charges();
         for (idx, e) in events {
             let crate::boss::Event::Fire(mv) = e else { continue };
             let pos = self.mechs[idx].pos;
@@ -2519,11 +2541,17 @@ impl World {
                     }
                 }
                 crate::boss::Move::Summon => {
-                    let Some(t) = self.director.templates.first().cloned() else { continue };
+                    // two of the wave's ordinary designs, as tough as the wave's own (never a second boss)
+                    let pool: Vec<usize> = (0..self.director.templates.len()).filter(|&k| !self.director.templates[k].boss).collect();
+                    if pool.is_empty() {
+                        continue;
+                    }
+                    let hp_mult = self.difficulty.wave_hp_multiplier(wave).min(self.hp_cap) * self.power_multipliers().0;
                     for side in [-1.0f32, 1.0] {
+                        let k = pool[self.rng.stream("boss_summon").below(pool.len() as u32) as usize];
+                        let t = self.director.templates[k].clone();
                         let at = self.layout.clamp_inset(pos[0] + side * 30.0 * self.mechs[idx].s().min(3.0), pos[2], self.edge_margin);
-                        let j = self.add_bot(1, [at[0], 0.0, at[1]], self.mechs[idx].leg_yaw, &t.spec, t.muzzles.clone(), t.mobility, Some(t.ai), 1);
-                        self.set_mounts(j, t.mounts.clone());
+                        let (j, _) = self.spawn_design(k, &t, at, self.mechs[idx].leg_yaw, hp_mult, 1.0);
                         self.boss_summoned.push(j);
                     }
                 }
@@ -2531,6 +2559,79 @@ impl World {
             }
         }
         self.bosses.retain(|(i, _)| self.mechs.get(*i).map_or(false, |m| !m.dead));
+    }
+
+    /// A boss's charge runs down a lane. While it winds up the lane follows the player, for the last `BOSS_LANE_LOCK` of the warning it stands still, and then
+    /// the boss runs that lane and nothing else: step out of it and it misses. The first time it meets each foe it hits hard, once, and shoves it.
+    fn step_boss_charges(&mut self) {
+        use crate::boss::{Move, CHARGE_TICKS};
+        for k in 0..self.bosses.len() {
+            let (idx, st) = self.bosses[k];
+            let b = self.mechs[idx];
+            if b.dead {
+                continue;
+            }
+            if let Some((Move::Charge, share)) = st.tell() {
+                let locked = self.boss_lanes.iter().any(|l| l.boss == idx);
+                if share < 1.0 - BOSS_LANE_LOCK || !locked {
+                    let t = self.mechs[0].pos;
+                    let (dx, dz) = (t[0] - b.pos[0], t[2] - b.pos[2]);
+                    let d = dx.dhypot(dz).max(0.01);
+                    // it runs on a little past where the player stood
+                    let whole = (d + BOSS_LANE_PAST).clamp(BOSS_LANE_MIN, BOSS_LANE_MAX);
+                    // cover stops a charge, so the lane that is shown ends there
+                    let clear = (1..=(whole / 2.0) as u32).map(|n| n as f32 * 2.0).take_while(|f| {
+                        let (gx, gz) = self.nav.cell_of(b.pos[0] + dx / d * f, b.pos[2] + dz / d * f);
+                        !self.nav.is_solid(gx, gz)
+                    });
+                    let len = clear.last().unwrap_or(0.0);
+                    self.boss_lanes.retain(|l| l.boss != idx);
+                    self.boss_lanes.push(BossLane { boss: idx, from: [b.pos[0], b.pos[2]], dir: [dx / d, dz / d], len, step: whole / (CHARGE_TICKS + 1) as f32, hit: 0 });
+                }
+                continue;
+            }
+            if !st.charging() {
+                self.boss_lanes.retain(|l| l.boss != idx);
+                continue;
+            }
+            let Some(n) = self.boss_lanes.iter().position(|l| l.boss == idx) else { continue };
+            let lane = self.boss_lanes[n];
+            let step = lane.step;
+            let to = self.layout.clamp_inset(b.pos[0] + lane.dir[0] * step, b.pos[2] + lane.dir[1] * step, self.edge_margin);
+            let (gx, gz) = self.nav.cell_of(to[0], to[1]);
+            if !self.nav.is_solid(gx, gz) {
+                self.mechs[idx].pos = [to[0], b.pos[1], to[1]];
+            }
+            self.mechs[idx].vel = [0.0; 2]; // the charge carries it: its own legs do not turn it off the lane
+            let b = self.mechs[idx];
+            for j in 0..self.mechs.len().min(64) {
+                let e = self.mechs[j];
+                if e.dead || e.team == b.team || lane.hit >> j & 1 != 0 || self.bodies[j].is_none() {
+                    continue;
+                }
+                let (dx, dz) = (e.pos[0] - b.pos[0], e.pos[2] - b.pos[2]);
+                if dx.dhypot(dz) > b.radius() + e.radius() + 2.0 * b.s() || (e.pos[1] - b.pos[1]).abs() > 14.0 * b.s() {
+                    continue;
+                }
+                self.boss_lanes[n].hit |= 1 << j;
+                let d = dx.dhypot(dz).max(0.01);
+                let at = [e.pos[0] - dx / d * e.radius() * 0.6, e.pos[1] + 8.0 * e.s() - e.drop, e.pos[2] - dz / d * e.radius() * 0.6];
+                self.blasts.push(Blast { pos: at, radius: 4.0 * b.s(), kind: WeaponKind::Kinetic });
+                let dmg = self.bodies[j].as_ref().map_or(0.0, |x| x.max_hp()) * BOSS_RAM_SHARE;
+                self.contact_damage(idx, j, at, dmg * self.rule_mult(idx), 7);
+                // shoved aside, off the lane, on the side it already stood
+                let side = if dx * lane.dir[1] - dz * lane.dir[0] >= 0.0 { 1.0 } else { -1.0 };
+                let (sx, sz) = (lane.dir[1] * side + lane.dir[0] * 0.5, -lane.dir[0] * side + lane.dir[1] * 0.5);
+                let p = self.layout.clamp_inset(e.pos[0] + sx * BOSS_RAM_SHOVE * b.s(), e.pos[2] + sz * BOSS_RAM_SHOVE * b.s(), self.edge_margin * e.s());
+                let (gx, gz) = self.nav.cell_of(p[0], p[1]);
+                if !self.nav.is_solid(gx, gz) {
+                    self.mechs[j].pos[0] = p[0];
+                    self.mechs[j].pos[2] = p[1];
+                }
+            }
+        }
+        let bosses = &self.bosses;
+        self.boss_lanes.retain(|l| bosses.iter().any(|b| b.0 == l.boss));
     }
 
     /// Enemy Cloak Generators: a cloaked enemy is only noticed within `CLOAK_DETECT` of a foe (the rest of the sim already honours `stealth`). It cloaks when it has
@@ -2668,6 +2769,12 @@ impl World {
         self.backfires.push(Fired { pos, owner: i as u8, elem, kind: 0 });
     }
 
+    /// The benches' pilot stands in for a person: bot 0's shots carry the player's share of their packets though an AI flies it. Without this the KPI
+    /// bench measured a player who hit as softly as an enemy (found 2026-12-24).
+    pub fn set_pilot_is_player(&mut self, on: bool) {
+        self.pilot_is_player = on;
+    }
+
     /// Give bot `i` what its upgrades add; a bigger shield arrives full.
     pub fn set_boost(&mut self, i: usize, boost: crate::boost::Boost) {
         if i >= self.mechs.len() {
@@ -2720,9 +2827,7 @@ impl World {
                     }
                     if let Some(b) = self.bodies[j].as_mut() {
                         let amount = b.max_hp() * 0.5;
-                        b.heal(amount);
-                        self.mechs[j].integrity = b.integrity();
-                        self.mechs[j].regions = b.regions();
+                        self.heal_body(j, amount);
                         self.flashes.push([m.pos[0], m.pos[1] + 10.0, m.pos[2]]);
                     }
                 }
@@ -2813,7 +2918,7 @@ impl World {
                 if d <= radius {
                     if let Some(b) = self.bodies[k].as_mut() {
                         let amount = b.max_hp() * share;
-                        b.heal(amount);
+                        self.heal_body(k, amount);
                     }
                 }
             }
@@ -2841,6 +2946,7 @@ impl World {
         if !on {
             self.status.clear();
             self.dot.clear();
+            self.dot_by.clear();
         }
     }
 
@@ -2884,10 +2990,10 @@ impl World {
                     continue;
                 }
                 let hp = self.bodies[j].as_ref().map_or(0.0, |b| b.max_hp());
-                let amount = hp * crate::ground::BURN_TICK_SHARE * self.armor_for(j);
+                let amount = hp * crate::ground::BURN_TICK_SHARE;
                 self.bite(j, amount);
                 if self.status_enabled {
-                    self.give_status(j, crate::status::FIRE, 120.0);
+                    self.give_status(j, crate::status::FIRE, 120.0, None);
                 }
             }
         }
@@ -2901,7 +3007,7 @@ impl World {
                     continue;
                 }
                 let hp = self.bodies[j].as_ref().map_or(0.0, |b| b.max_hp());
-                let amount = hp * crate::ground::BLAST_SHARE * (1.0 - 0.6 * d / crate::ground::BLAST_RADIUS) * self.armor_for(j);
+                let amount = hp * crate::ground::BLAST_SHARE * (1.0 - 0.6 * d / crate::ground::BLAST_RADIUS);
                 self.bite(j, amount);
             }
             self.ground.explosion_near(at, crate::ground::BLAST_RADIUS);
@@ -2917,13 +3023,19 @@ impl World {
     }
 
     /// Start (or refresh) a status on bot `j`.
-    fn give_status(&mut self, j: usize, elem: u8, damage: f32) {
+    fn give_status(&mut self, j: usize, elem: u8, damage: f32, by: Option<usize>) {
         if self.status.len() <= j {
             self.status.resize(j + 1, crate::status::Status::default());
             self.dot.resize(j + 1, 0.0);
         }
+        if self.dot_by.len() <= j {
+            self.dot_by.resize(j + 1, None);
+        }
         let r = self.resists.get(j).copied().unwrap_or_default();
         self.status[j].apply(elem, damage, &r);
+        if matches!(elem, crate::status::FIRE | crate::status::POISON) {
+            self.dot_by[j] = by.map(|o| (o, elem)); // who its burn or poison counts for
+        }
     }
 
     /// Vents, one tick: they count down, and an eruption hurts every living bot in its circle (a share of the body's hit points, with the vent's status).
@@ -2944,12 +3056,12 @@ impl World {
                     continue;
                 }
                 let hp = self.bodies[j].as_ref().map_or(0.0, |b| b.max_hp());
-                let amount = hp * v.kind.damage_share() * self.armor_for(j);
+                let amount = hp * v.kind.damage_share();
                 self.bite(j, amount);
                 if self.status_enabled {
                     match v.kind {
-                        crate::vents::VentKind::Lava => self.give_status(j, crate::status::FIRE, 120.0),
-                        crate::vents::VentKind::Geyser => self.give_status(j, crate::status::SCALD, 0.0),
+                        crate::vents::VentKind::Lava => self.give_status(j, crate::status::FIRE, 120.0, None),
+                        crate::vents::VentKind::Geyser => self.give_status(j, crate::status::SCALD, 0.0, None),
                     }
                 }
             }
@@ -3595,7 +3707,7 @@ impl World {
     fn step_terrain(&mut self) {
         // hazards: damage over time to one cube every quarter second
         for j in 0..self.mechs.len() {
-            if self.mechs[j].dead || j >= self.hazard_acc.len() {
+            if self.mechs[j].dead || self.mechs[j].kind == SWARM_KIND || j >= self.hazard_acc.len() {
                 continue;
             }
             let dps = self.terrain.hazard_dps_at(self.mechs[j].pos[0], self.mechs[j].pos[2]);
@@ -3642,28 +3754,39 @@ impl World {
         }
     }
 
-    /// Damage one living cube of bot `j` (chosen from the tick and the bot, deterministic), as a hazard or a bite.
+    /// Damage from the table itself (a hazard, a vent, a shell on the ground) or a swarm bite: armour and shield first, then one living cube
+    /// (chosen from the tick and the bot, deterministic). What one cube cannot hold goes on into its neighbours instead of being lost: a shell
+    /// that should take a fifth of a bot used to take a single cube (2026-12-24).
     fn bite(&mut self, j: usize, amount: f32) {
-        let tick = self.tick as usize;
-        let hit = {
-            let Some(body) = self.bodies[j].as_mut() else { return };
-            let count = body.cube_count();
-            let start = if count == 0 { 0 } else { (tick * 7 + j * 13) % count };
-            let mut found = None;
-            for k in 0..count {
-                let ci = (start + k) % count;
-                let (g, c) = body.cube_cell(ci);
-                if body.is_alive_at(g, c) {
-                    found = Some(body.damage(ci, amount));
-                    break;
-                }
-            }
-            found
-        };
-        if let Some(dmg) = hit {
-            let pos = self.mechs[j].pos;
-            self.after_damage(j, pos, dmg, false);
+        let through = self.strike(j, amount);
+        if j == 0 {
+            self.tel.taken_env += through; // the table's doing, not an enemy's: the War Room must not learn from it
         }
+    }
+
+    /// `amount` of damage to one living cube of bot `j` and on into its neighbours, after armour and shield. Returns what got through.
+    fn strike(&mut self, j: usize, amount: f32) -> f32 {
+        let Some(living) = self.bodies[j].as_ref().map(|b| b.living()) else { return 0.0 };
+        if living.is_empty() || amount <= 0.0 {
+            return 0.0;
+        }
+        let was = std::mem::replace(&mut self.soak_unsmoked, true); // smoke spoils a gunner's aim, not a lava pool's
+        let through = self.soak(j, amount);
+        self.soak_unsmoked = was;
+        if through <= 0.0 {
+            return 0.0;
+        }
+        // a cube whose loss would kill (the core, the neck the cockpit hangs from) is the last to go, so a small bite never kills a bot that
+        // is nearly whole
+        let first = (self.tick as usize * 7 + j * 13) % living.len();
+        let spared = |&i: &usize| self.bodies[j].as_ref().is_some_and(|b| !b.would_die(i, through));
+        let pick = living[first..].iter().chain(&living[..first]).copied().find(spared).unwrap_or(living[first]);
+        let pos = self.mechs[j].pos;
+        let dm = self.bodies[j].as_mut().map(|b| b.damage(pick, through)).unwrap_or_default();
+        let over = through - dm.dealt;
+        self.after_damage(j, pos, dm, false);
+        self.spill_from(j, pick, over, pos, true);
+        through
     }
 
     /// The haul, for the garage to take tiles out of (placing them on the bot) and put them back. Like `debug_grant` these edits are not in the
@@ -3909,6 +4032,9 @@ impl World {
                 if self.ecloak.get(i).is_some_and(|c| c.has && c.on) {
                     p.preferred_range = p.preferred_range.min(crate::ai::CLOAK_DETECT * 0.7); // a cloaked bot closes in unseen to strike from close
                 }
+                if p.lead > 0.0 {
+                    p.lead *= self.lead_scale(i);
+                }
                 if self.hold.get(i).copied().unwrap_or(0) > 0 {
                     self.hold[i] -= 1; // a synchronized strike's early arrival waits for the rest
                     continue;
@@ -3924,6 +4050,7 @@ impl World {
                     let mut cmd = self.smart_command(i, &p);
                     self.climb(i, &mut cmd);
                     self.ledge_guard(i, &mut cmd);
+                    self.squad_steer(i, &mut cmd);
                     ai_cmds.push(cmd);
                     continue;
                 }
@@ -3934,67 +4061,7 @@ impl World {
                 };
                 self.climb(i, &mut cmd);
                 self.ledge_guard(i, &mut cmd);
-                if self.carrier_mode && i > 0 && self.rts_pilot != Some(RtsPilot::Mech(i)) {
-                    let mpos = self.mechs[i].pos;
-                    let order_idx = self.rts_squad_orders.iter().position(|o| o.mech == i);
-                    let mut order = order_idx.map(|oi| self.rts_squad_orders[oi]);
-                    let circle = self.rts_circles.iter().filter(|c| !c.water).min_by(|a, b| {
-                        let da = (a.pos[0] - mpos[0]).dhypot(a.pos[1] - mpos[2]);
-                        let db = (b.pos[0] - mpos[0]).dhypot(b.pos[1] - mpos[2]);
-                        da.total_cmp(&db)
-                    }).map(|c| (c.pos, world_vehicles::RTS_CIRCLE_RADIUS * 0.4));
-                    // resolve target order if present
-                    let mut target_goal: Option<([f32; 2], f32)> = None;
-                    if let (Some(oi), Some(o)) = (order_idx, order) {
-                        if let Some(t) = o.target {
-                            let resolved = match t {
-                                crate::vehicle::RtsTarget::Vehicle(vid) => self.vehicles.iter().find(|v| v.id == vid && v.alive).map(|v| [v.pos[0], v.pos[2]]),
-                                crate::vehicle::RtsTarget::Mech(mi) => self.mechs.get(mi).filter(|m| !m.dead).map(|m| [m.pos[0], m.pos[2]]),
-                            };
-                            if let Some(tp) = resolved {
-                                target_goal = Some((tp, 45.0));
-                                let dx = tp[0] - mpos[0];
-                                let dz = tp[1] - mpos[2];
-                                let want = dx.datan2(-dz);
-                                let diff = (want - self.mechs[i].aim_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
-                                cmd.torso_turn = (diff * 1000.0).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
-                                cmd.buttons |= crate::command::BTN_FIRE_1;
-                            } else {
-                                self.rts_squad_orders.remove(oi);
-                                order = None;
-                            }
-                        }
-                    }
-                    // the player's order comes before the circles; on an attack-move the bot's own head takes over while a foe is near
-                    let fighting = order.is_some_and(|o| o.attack) && self.mechs.iter().any(|m| m.team != 0 && !m.dead && (m.pos[0] - mpos[0]).dhypot(m.pos[2] - mpos[2]) < 150.0);
-                    let goal = if target_goal.is_some() {
-                        target_goal
-                    } else {
-                        match order {
-                            Some(o) if self.mechs[i].team == 0 => (!fighting).then_some((o.pos, 15.0)),
-                            _ => circle,
-                        }
-                    };
-                    if let Some((at, near)) = goal {
-                        let (dx, dz) = (at[0] - mpos[0], at[1] - mpos[2]);
-                        let dist = dx.dhypot(dz);
-                        if order.is_some() && dist <= near {
-                            if let (Some(oi), Some(o)) = (order_idx, order) {
-                                if let Some((a, b)) = o.patrol {
-                                    self.rts_squad_orders[oi].patrol = Some((b, a));
-                                    self.rts_squad_orders[oi].pos = a;
-                                }
-                            }
-                            cmd.throttle = 0;
-                        }
-                        if dist > near {
-                            let want = dx.datan2(-dz);
-                            let diff = (want - self.mechs[i].leg_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
-                            cmd.leg_turn = (diff.clamp(-1.0, 1.0) * 127.0) as i8;
-                            cmd.throttle = if diff.abs() < 0.8 { 127 } else { 40 };
-                        }
-                    }
-                }
+                self.squad_steer(i, &mut cmd);
                 ai_cmds.push(cmd);
             }
         }
@@ -4041,6 +4108,7 @@ impl World {
         self.refresh_nav();
         self.fire_and_step_shots();
         self.step_fields();
+        self.step_pulls();
         let heal_now = commands.iter().any(|c| c.player == 0 && c.buttons & BTN_HEAL != 0);
         let heal_pressed = heal_now && !self.heal_prev;
         self.heal_prev = heal_now;
@@ -4099,6 +4167,78 @@ impl World {
             self.watch_stuck(intent0);
         }
         self.tick += 1;
+    }
+
+    /// Carrier mode: a squad bot goes where it was ordered, or to the nearest capture circle on its own. Laid over what its AI wanted, smart or plain
+    /// (the smart AI used to skip this, so in the real game orders did nothing; 2026-12-24).
+    fn squad_steer(&mut self, i: usize, cmd: &mut PlayerCommand) {
+        if !self.carrier_mode || i == 0 || self.rts_pilot == Some(RtsPilot::Mech(i)) {
+            return;
+        }
+        let mpos = self.mechs[i].pos;
+        let order_idx = self.rts_squad_orders.iter().position(|o| o.mech == i);
+        let mut order = order_idx.map(|oi| self.rts_squad_orders[oi]);
+        let circle = self.rts_circles.iter().filter(|c| !c.water).min_by(|a, b| {
+            let da = (a.pos[0] - mpos[0]).dhypot(a.pos[1] - mpos[2]);
+            let db = (b.pos[0] - mpos[0]).dhypot(b.pos[1] - mpos[2]);
+            da.total_cmp(&db)
+        }).map(|c| (c.pos, world_vehicles::RTS_CIRCLE_RADIUS * 0.4));
+        // resolve target order if present
+        let mut target_goal: Option<([f32; 2], f32)> = None;
+        if let (Some(oi), Some(o)) = (order_idx, order) {
+            if let Some(t) = o.target {
+                let resolved = match t {
+                    crate::vehicle::RtsTarget::Vehicle(vid) => self.vehicles.iter().find(|v| v.id == vid && v.alive).map(|v| [v.pos[0], v.pos[2]]),
+                    crate::vehicle::RtsTarget::Mech(mi) => self.mechs.get(mi).filter(|m| !m.dead).map(|m| [m.pos[0], m.pos[2]]),
+                };
+                if let Some(tp) = resolved {
+                    target_goal = Some((tp, 45.0));
+                    let dx = tp[0] - mpos[0];
+                    let dz = tp[1] - mpos[2];
+                    let want = dx.datan2(-dz);
+                    let diff = (want - self.mechs[i].aim_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+                    cmd.torso_turn = (diff * 1000.0).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+                    cmd.buttons |= crate::command::BTN_FIRE_1;
+                } else {
+                    self.rts_squad_orders.remove(oi);
+                    order = None;
+                }
+            }
+        }
+        // the player's order comes before the circles; on an attack-move the bot's own head takes over while a foe is near
+        let fighting = order.is_some_and(|o| o.attack) && self.mechs.iter().any(|m| m.team != 0 && !m.dead && (m.pos[0] - mpos[0]).dhypot(m.pos[2] - mpos[2]) < 150.0);
+        let goal = if target_goal.is_some() {
+            target_goal
+        } else {
+            match order {
+                Some(o) if self.mechs[i].team == 0 => (!fighting).then_some((o.pos, 15.0)),
+                _ => circle,
+            }
+        };
+        if let Some((at, near)) = goal {
+            if order.is_some() {
+                cmd.strafe = 0; // the order is the way to go: no weaving off it
+            }
+            let (dx, dz) = (at[0] - mpos[0], at[1] - mpos[2]);
+            let dist = dx.dhypot(dz);
+            if order.is_some() && dist <= near {
+                if let (Some(oi), Some(o)) = (order_idx, order) {
+                    if let Some((a, b)) = o.patrol {
+                        self.rts_squad_orders[oi].patrol = Some((b, a));
+                        self.rts_squad_orders[oi].pos = a;
+                    }
+                }
+                cmd.throttle = 0;
+            }
+            if dist > near {
+                // round what stands in the way, not into it
+                let dir = self.goal_dir(i, at).unwrap_or([dx / dist.max(1e-3), dz / dist.max(1e-3)]);
+                let want = dir[0].datan2(-dir[1]);
+                let diff = (want - self.mechs[i].leg_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+                cmd.leg_turn = (diff.clamp(-1.0, 1.0) * 127.0) as i8;
+                cmd.throttle = if diff.abs() < 0.8 { 127 } else { 40 };
+            }
+        }
     }
 
     /// Push a bot out of any pillar it is inside (the pillar's footprint grown by the bot's radius), along the shallower axis so it slides
@@ -4390,7 +4530,7 @@ impl World {
                 // EMBER: the ram sets it burning
                 Some(1) => {
                     if self.status_enabled {
-                        self.give_status(j, crate::status::FIRE, dmg);
+                        self.give_status(j, crate::status::FIRE, dmg, Some(0));
                     }
                 }
                 // BALANCED: a big knock back
@@ -4687,7 +4827,7 @@ impl World {
             let mut body_hit: Option<(usize, usize, f32)> = None; // (mech, cube, t)
             let team = self.team_of(sh.owner as usize);
             for j in 0..self.mechs.len() {
-                if j == sh.owner as usize || self.mechs[j].dead || self.mechs[j].team == team {
+                if j == sh.owner as usize || self.mechs[j].dead || (self.mechs[j].team == team && !self.friendly_fire) {
                     continue;
                 }
                 let m = self.mechs[j];
@@ -4756,10 +4896,11 @@ impl World {
                     self.shot_lands(sh.owner as usize, kind, lerp(t), Some((j, ci)), sh.dmg, sh.elem);
                     // what a Resonator handed this shot (2026-12-17): each element leaves its status too, at half strength (G's 0.5 proc), a
                     // lightning one also chains on from the bot it hit, and a vortex one drags every bot the shot reached, once, to the impact
-                    if sh.procs != 0 && self.status_enabled && sh.dmg > 0.0 && !self.mechs[j].dead {
+                    if sh.procs != 0 && self.status_enabled && sh.dmg > 0.0 {
+                        // (a killing shot passes its effects on too; only the statuses need a living bot)
                         for e in 0..16u8 {
-                            if sh.procs & (1 << e) != 0 && e != sh.elem {
-                                self.give_status(j, e, sh.dmg * PROC_STRENGTH);
+                            if sh.procs & (1 << e) != 0 && e != sh.elem && !self.mechs[j].dead {
+                                self.give_status(j, e, sh.dmg * PROC_STRENGTH, Some(sh.owner as usize));
                             }
                         }
                         let at = lerp(t);
@@ -4798,13 +4939,26 @@ impl World {
         }
     }
 
+    /// How much further (or less far) bot `i` must lead than with a kinetic bolt: its first working gun's own shot speed decides (nothing for a Lance).
+    fn lead_scale(&self, i: usize) -> f32 {
+        let bit = 1u8 << self.fire[i].active.min(GROUP_COUNT as u8 - 1);
+        let Some(m) = self.mounts[i].iter().find(|m| m.groups & bit != 0 && m.special != crate::weapons::SPECIAL_ORBIT) else { return 1.0 };
+        if m.special == crate::weapons::SPECIAL_LANCE {
+            return 0.0;
+        }
+        let fs = crate::flight::shares(&m.mix);
+        let speed = m.kind.stats().speed * if m.pattern == FirePattern::Beam { 3.0 } else { 1.0 } * if fs.any() { crate::flight::launch_speed(&fs) } else { 1.0 };
+        crate::projectile::SHOT_SPEED / speed.max(1.0)
+    }
+
     /// The direction from `pos` to the nearest living enemy bot within `tune().lightning_range` that is also within `tune().lightning_cone` of the aim direction `aim`.
     fn lightning_lock(&self, owner: usize, pos: [f32; 3], aim: [f32; 3]) -> Option<[f32; 3]> {
-        let team = self.mechs.get(owner)?.team;
+        let me = *self.mechs.get(owner)?;
+        let team = me.team;
         let alen = (aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2]).sqrt().max(1e-3);
         let mut best: Option<(f32, [f32; 3])> = None;
         for m in &self.mechs {
-            if m.dead || m.team == team {
+            if m.dead || m.team == team || crate::ai::unseen_by(m, &me) {
                 continue;
             }
             let d = [m.pos[0] - pos[0], m.pos[1] + HOMING_HEIGHT * m.s() - m.drop - pos[1], m.pos[2] - pos[2]];
@@ -4832,14 +4986,15 @@ impl World {
 
     /// Where a homing shot is steering: the vector from it to the nearest living enemy bot within reach (the furthest, for a kinetic and vampiric mix).
     fn homing_vector(&self, sh: &Shot, fs: &crate::flight::Shares) -> Option<[f32; 3]> {
-        let team = self.mechs.get(sh.owner as usize)?.team;
+        let me = *self.mechs.get(sh.owner as usize)?;
+        let team = me.team;
         let reach = if sh.seek { tune().seek_range.max(crate::flight::homing_range(fs)) } else { crate::flight::homing_range(fs) };
         let far = fs.hunts_far();
         let mut best: Option<(f32, [f32; 3])> = None;
         let shot_speed = (sh.vel[0] * sh.vel[0] + sh.vel[1] * sh.vel[1] + sh.vel[2] * sh.vel[2]).sqrt().max(1.0);
         for m in &self.mechs {
-            if m.dead || m.team == team {
-                continue;
+            if m.dead || m.team == team || crate::ai::unseen_by(m, &me) {
+                continue; // a guided shot sees no more than the bot that fired it
             }
             let mut d = [m.pos[0] - sh.pos[0], m.pos[1] + HOMING_HEIGHT * m.s() - m.drop - sh.pos[1], m.pos[2] - sh.pos[2]];
             let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
@@ -4896,26 +5051,16 @@ impl World {
         Some(aim)
     }
 
-    /// A packet-driven bot's volley: every weapon mount throws the shot its packet makes, each on its own interval. A weak shot (`tune().weak_shot` of
-    /// full damage) goes out while fire is held; a person's charge meter fills while fire is held and, once full, the next shot is a full-strength one that
-    /// empties it. Let go and the meter holds for a moment, then drains. Bots flown by the AI always fire weak shots (their rhythm is their burst).
+    /// A packet-driven bot's volley: every weapon mount throws the shot its packet makes, each on its own interval. Every shot a person fires carries the same
+    /// share of its packet (`tune().player_shot`); bots flown by the AI fire at `tune().weak_shot`. There is no charge
+    /// meter (removed 2026-12-24, the user: one shared meter was spent by whichever gun fired first).
     fn fire_packet_mounts(&mut self, i: usize) {
         let fc = self.fire[i];
         let held = (fc.trigger || fc.alpha) && !self.mechs[i].dead;
         let edge = fc.trigger && !fc.trigger_prev; // a fresh press of the trigger (single fire)
         self.fire[i].trigger_prev = fc.trigger;
         self.fire[i].chain_cd = (fc.chain_cd - DT).max(0.0);
-        let human = self.ai[i].is_none();
-        if human {
-            let c = self.mechs[i].charge;
-            self.mechs[i].charge = if held {
-                self.charge_idle[i] = 0.0;
-                (c + DT / tune().charge_seconds).min(1.0)
-            } else {
-                self.charge_idle[i] += DT;
-                if self.charge_idle[i] > tune().charge_hold_seconds { (c - DT / tune().charge_drain_seconds).max(0.0) } else { c }
-            };
-        }
+        let human = self.ai[i].is_none() || (i == 0 && self.pilot_is_player);
         for c in self.mount_cd[i].iter_mut() {
             *c = (*c - DT).max(0.0);
         }
@@ -4980,15 +5125,11 @@ impl World {
         if ready.is_empty() {
             return;
         }
-        let full = human && self.mechs[i].charge >= 1.0;
-        if full {
-            self.mechs[i].charge = 0.0;
-        }
-        let mut scale = if full { 1.0 } else { tune().weak_shot };
+        let mut surge = 1.0;
         // a primed Capacitor dumps into the wave's first volley
         if i == 0 && self.cap_ready {
             self.cap_ready = false;
-            scale *= self.gadgets.capacitor.unwrap_or(1.0);
+            surge = self.gadgets.capacitor.unwrap_or(1.0);
         }
         let m = self.mechs[i];
         let (sy, cy) = m.aim_yaw.dsin_cos();
@@ -5021,7 +5162,7 @@ impl World {
                 d = [d[0] * ca - d[2] * sa, d[1], d[0] * sa + d[2] * ca];
             }
             let st = mount.kind.stats();
-            let dmg = mount.damage * scale;
+            let dmg = mount.damage * if human { tune().player_shot } else { tune().weak_shot } * surge;
             let rot_y = |v: [f32; 3], a: f32| {
                 let (sa, ca) = a.dsin_cos();
                 [v[0] * ca - v[2] * sa, v[1], v[0] * sa + v[2] * ca]
@@ -5209,7 +5350,7 @@ impl World {
             // an enemy it touches (the bot ramming or passing close)
             for j in 0..self.mechs.len() {
                 let e = self.mechs[j];
-                if e.dead || e.team == team || self.bodies[j].is_none() {
+                if e.dead || j == o.owner as usize || (e.team == team && !self.friendly_fire) || self.bodies[j].is_none() {
                     continue;
                 }
                 if (e.pos[0] - o.pos[0]).dhypot(e.pos[2] - o.pos[2]) <= ORB_REACH * m.s() + e.radius() && (e.pos[1] + 8.0 * e.s() - o.pos[1]).abs() < 12.0 * e.s() {
@@ -5355,6 +5496,16 @@ impl World {
     }
 
     /// Statuses, one tick: they run down, and every sixth tick (10 Hz) their damage over time lands on a living cube of the burning bot.
+    /// Mend bot `j`'s body, and let everything that reads its condition (the HUD, the AI) see it at once.
+    fn heal_body(&mut self, j: usize, amount: f32) {
+        if let Some(b) = self.bodies.get_mut(j).and_then(|b| b.as_mut()) {
+            if b.heal(amount) > 0.0 {
+                self.mechs[j].integrity = b.integrity();
+                self.mechs[j].regions = b.regions();
+            }
+        }
+    }
+
     /// The Heal Beacon: it recharges, and a press (when charged and the core is up) mends a share of the player's body.
     fn step_heal(&mut self, pressed: bool) {
         self.heal_cd = self.heal_cd.saturating_sub(1);
@@ -5366,7 +5517,7 @@ impl World {
         let power = self.power_left();
         if let Some(b) = self.bodies[0].as_mut() {
             let amount = b.max_hp() * share * power;
-            b.heal(amount);
+            self.heal_body(0, amount);
         }
         self.heal_cd = (interval * TICK_HZ as f32).round() as u32;
         self.after_damage(0, [at[0], at[1] + 8.0, at[2]], crate::body::Damage::default(), false);
@@ -5394,6 +5545,9 @@ impl World {
                 let pick = self.tick.wrapping_mul(2654435761) >> 8;
                 let m = self.mechs[j];
                 if let Some(dm) = self.bodies[j].as_mut().map(|b| b.damage_spread(amount, pick.wrapping_add(j as u32))) {
+                    if let Some((by, elem)) = self.dot_by.get(j).copied().flatten() {
+                        self.credit_damage(by, j, elem, dm.dealt);
+                    }
                     self.after_damage(j, [m.pos[0], m.pos[1] + 8.0, m.pos[2]], dm, false);
                 }
             }
@@ -5544,21 +5698,7 @@ impl World {
             );
             let spot = self.nav.nearest_open(raw[0], raw[1], 40).unwrap_or(raw);
             let yaw = (player_pos[0] - spot[0]).datan2(spot[1] - player_pos[2]);
-            let hp = t.spec.cubes.iter().map(|c| c.hp).sum::<f32>() * if self.power.is_some() { hp_mult } else { hp_mult.max(1.0) };
-            let mut spec = t.spec.clone();
-            if (hp_mult - 1.0).abs() > 0.001 && (hp_mult > 1.001 || self.power.is_some()) {
-                for c in spec.cubes.iter_mut() {
-                    c.hp *= hp_mult;
-                }
-            }
-            let ai = self.gentle_ai(t.ai, self.director.wave);
-            let j = self.add_bot(1, [spot[0], 0.0, spot[1]], yaw, &spec, t.muzzles.clone(), self.faster(t.mobility), Some(ai), (idx + 1) as u16);
-            self.set_mounts(j, t.mounts.clone());
-            self.ecloak[j] = EnemyCloak { has: t.cloak, ..Default::default() };
-            self.esys[j] = Self::enemy_sys(t, hp);
-            if t.scale != 1.0 {
-                self.mechs[j].scale *= t.scale;
-            }
+            self.spawn_design(idx, t, spot, yaw, hp_mult, 1.0);
         }
     }
 
@@ -5605,7 +5745,7 @@ impl World {
         if regen > 0.0 && alive {
             if let Some(b) = self.bodies[0].as_mut() {
                 let amount = b.max_hp() * regen * DT;
-                b.heal(amount);
+                self.heal_body(0, amount);
             }
         }
         if self.zones_enabled && self.zone_state.zones.iter().any(|z| z.owner == crate::zones::ZoneOwner::Enemy) {
@@ -5613,7 +5753,7 @@ impl World {
                 if !self.mechs[j].dead && self.ai.get(j).and_then(|a| a.as_ref()).is_some() && self.zone_state.enemy_buff_at(self.mechs[j].pos) {
                     if let Some(b) = self.bodies.get_mut(j).and_then(|b| b.as_mut()) {
                         let amount = b.max_hp() * crate::zones::ENEMY_REGEN_PER_SEC * DT;
-                        b.heal(amount);
+                        self.heal_body(j, amount);
                     }
                 }
             }
@@ -5640,7 +5780,7 @@ impl World {
                     let damage = base * self.rule_mult(owner);
                     self.bank_nuke(owner, damage, pos);
                     if self.status_enabled && dmg > 0.0 {
-                        self.give_status(j, elem, damage);
+                        self.give_status(j, elem, damage, Some(owner));
                     }
                     self.note_damage(owner, j, style, damage);
                     let through = self.soak(j, damage);
@@ -5712,11 +5852,7 @@ impl World {
                 self.fired.push(Fired { pos: from, owner: 0, elem, kind });
             }
             if act.heal > 0.0 {
-                if let Some(b) = self.bodies[0].as_mut() {
-                    b.heal(act.heal);
-                    self.mechs[0].integrity = b.integrity();
-                    self.mechs[0].regions = b.regions();
-                }
+                self.heal_body(0, act.heal);
             }
         }
         self.drones = drones;
@@ -5896,7 +6032,7 @@ impl World {
                     self.arcs.push((src_pos, hit_pos));
                 }
                 if self.status_enabled {
-                    self.give_status(k, crate::status::LIGHTNING, next_dmg);
+                    self.give_status(k, crate::status::LIGHTNING, next_dmg, Some(owner));
                 }
                 self.note_damage(owner, k, style, next_dmg);
                 let through = self.soak(k, next_dmg);
@@ -5976,27 +6112,37 @@ impl World {
     /// Vortices: drag enemy bots toward the centre and chew at the first cube between them and it a few times a second.
     /// Drag the bots and drones of the other side than `owner`'s toward `centre`: each moves `pull` metres a second at the centre, less with distance, never past
     /// the centre, and never off the table.
-    /// A vortex proc (a Resonator's gift to a shot): the bots the shot reached are pulled to the impact point, once. They land on each other
+    /// A vortex proc (a Resonator's gift to a shot): the bots the shot reached are dragged to the impact point, once, over half a second. They land on each other
     /// and each takes `damage` of collision damage; nothing stays behind.
     fn pull_together(&mut self, owner: usize, bots: &[usize], at: [f32; 3], damage: f32) {
-        let mut moved = 0usize;
-        for &j in bots {
-            if self.mechs[j].dead || j == owner {
-                continue;
-            }
-            let on_map = self.layout.clamp_inset(at[0], at[2], self.edge_margin * self.mechs[j].s());
-            self.mechs[j].pos[0] = on_map[0];
-            self.mechs[j].pos[2] = on_map[1];
-            moved += 1;
+        let bots: Vec<usize> = bots.iter().copied().filter(|&j| j != owner && !self.mechs[j].dead).collect();
+        if !bots.is_empty() {
+            self.pulls.push(Pull { owner, bots, at: [at[0], at[2]], left: PULL_TICKS, damage });
         }
-        if moved > 1 {
-            for &j in bots {
-                if !self.mechs[j].dead && j != owner {
-                    self.bite(j, damage);
+        self.impacts.push(at);
+    }
+
+    /// The pulls under way, one tick: each bot covers an even share of what is left of its way, and bots that met are hurt as they arrive.
+    fn step_pulls(&mut self) {
+        for mut p in std::mem::take(&mut self.pulls) {
+            p.bots.retain(|&j| self.mechs.get(j).is_some_and(|m| !m.dead));
+            for &j in &p.bots {
+                let m = self.mechs[j];
+                let k = 1.0 / p.left as f32;
+                let to = self.layout.clamp_inset(m.pos[0] + (p.at[0] - m.pos[0]) * k, m.pos[2] + (p.at[1] - m.pos[2]) * k, self.edge_margin * m.s());
+                self.mechs[j].pos[0] = to[0];
+                self.mechs[j].pos[2] = to[1];
+            }
+            p.left -= 1;
+            if p.left > 0 && !p.bots.is_empty() {
+                self.pulls.push(p);
+            } else if p.bots.len() > 1 {
+                for &j in &p.bots {
+                    self.note_damage(p.owner, j, PROC_VORTEX, p.damage);
+                    self.strike(j, p.damage);
                 }
             }
         }
-        self.impacts.push(at);
     }
 
     fn vortex_pull(&mut self, owner: usize, centre: [f32; 3], radius: f32, pull: f32) {
@@ -6035,15 +6181,25 @@ impl World {
 
     /// What one of the player's bolts has left after breaking the cube it struck goes on into the nearest living cubes, one after another,
     /// until it is spent or the bot is dead (2026-12-12: a heavy shot was worth no more than the one cube it hit).
-    fn spill_damage(&mut self, j: usize, struck: usize, mut left: f32, at: [f32; 3]) {
+    fn spill_damage(&mut self, j: usize, struck: usize, left: f32, at: [f32; 3]) {
+        self.spill_from(j, struck, left, at, false);
+    }
+
+    /// `spill_damage`; with `vital_last` a cube whose loss would kill the bot is reached only when nothing else is left.
+    fn spill_from(&mut self, j: usize, struck: usize, mut left: f32, at: [f32; 3], vital_last: bool) {
         let Some(body) = self.bodies[j].as_ref() else { return };
         let from = cell_centre(body.cube_cell(struck).1);
         let mut near: Vec<(usize, f32)> = body.cubes_within(GROUP_TORSO, from, f32::MAX);
         near.extend(body.cubes_within(GROUP_LEGS, from, f32::MAX));
         near.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-        for (idx, _) in near {
+        let mut order: std::collections::VecDeque<(usize, bool)> = near.into_iter().map(|(i, _)| (i, vital_last)).collect();
+        while let Some((idx, spare)) = order.pop_front() {
             if left <= 0.5 || self.mechs[j].dead {
                 break;
+            }
+            if spare && self.bodies[j].as_ref().is_some_and(|b| b.would_die(idx, left)) {
+                order.push_back((idx, false)); // after everything else
+                continue;
             }
             let dm = self.bodies[j].as_mut().map(|b| b.damage(idx, left)).unwrap_or_default();
             left -= dm.dealt;
@@ -6157,7 +6313,7 @@ impl World {
                 if m.dead || (j == f.owner as usize) || (!self.friendly_fire && m.team == team) || self.bodies[j].is_none() {
                     continue;
                 }
-                let centre = [m.pos[0], m.pos[1] + 8.0 - m.drop, m.pos[2]];
+                let centre = [m.pos[0], m.pos[1] + 8.0 * m.s() - m.drop, m.pos[2]];
                 let d = ((centre[0] - f.pos[0]).powi(2) + (centre[1] - f.pos[1]).powi(2) + (centre[2] - f.pos[2]).powi(2)).sqrt();
                 if d >= f.radius {
                     continue;
@@ -6262,8 +6418,17 @@ impl World {
                 }
             }
         }
+        // with built weapons the number keys pick a fire group; the classic four guns are picked one by one
+        let built = !self.mounts[i].is_empty();
+        if built && c.weapon >= 1 && c.weapon as usize <= GROUP_COUNT {
+            let g = c.weapon - 1;
+            if self.fire[i].active != g && self.mounts[i].iter().any(|m| m.groups & (1 << g) != 0) {
+                self.fire[i].active = g;
+                self.fire[i].cursor = 0;
+            }
+        }
         let m = &mut self.mechs[i];
-        if c.weapon >= 1 && (c.weapon as usize) <= WEAPON_COUNT {
+        if !built && c.weapon >= 1 && (c.weapon as usize) <= WEAPON_COUNT {
             m.weapon = c.weapon - 1;
         }
         // Legs steer and throttle; the torso aims independently (decoupled torso).
@@ -6397,7 +6562,7 @@ impl World {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), backfires: self.backfires.clone(), coughing: self.backfire.iter().enumerate().filter(|(i, b)| b.0 > 0 && self.mechs.get(*i).is_some_and(|m| !m.dead)).map(|(i, _)| i as u8).collect(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.match_mode && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), in_match: self.match_mode && self.match_result.is_none(), match_won: self.match_result, jammed: (self.jam_on_player() * 100.0) as u8, heat: { let mut a = [0u8; 8]; for (k, l) in self.heat_level.iter().take(8).enumerate() { a[k] = (l * 100.0).min(255.0) as u8; } a }, venting: self.heat_vent.iter().enumerate().fold(0u8, |m, (i, v)| if *v > 0 && i < 8 { m | (1 << i) } else { m }), boss_tell: self.bosses.iter().find_map(|(_, st)| st.tell()).map(|(m, p)| (m as u8, (p * 100.0) as u8)), boss_alive: self.mechs.iter().any(|m| m.team == 1 && !m.dead && self.director.templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), smoke: self.smoke.map(|_| (self.smoke_charge * 1000.0) as u16), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), dealt: self.dealt.clone(), taken: self.taken.clone(), vehicles: self.vehicles.clone(), powers: self.powers.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), shells: self.naval_shells.iter().map(|s| (s.from, s.target, s.total - s.left, s.total, u8::from(s.owner as usize != FRIENDLY_VEHICLE as usize))).collect(), gun_mark: self.gun_mark(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone(), jammers: self.jammers_now(), clouds: self.clouds.clone(), lances: self.lance_fx.clone(), residue: self.residue.iter().map(|r| (r.0, r.1, r.2)).collect(), crits: self.crits.clone(), decoy: self.decoy.map(|d| d.0), decoys: self.decoys.iter().map(|d| (d.0, d.1)).collect(), tractor: self.tractor_fx, orbs: self.orbs.clone() }
+        Snapshot { tick: self.tick, mechs: self.mechs.clone(), shots: self.shots.clone(), flashes: self.flashes.clone(), fired: self.fired.clone(), backfires: self.backfires.clone(), coughing: self.backfire.iter().enumerate().filter(|(i, b)| b.0 > 0 && self.mechs.get(*i).is_some_and(|m| !m.dead)).map(|(i, _)| i as u8).collect(), impacts: self.impacts.clone(), arcs: self.arcs.clone(), hits: self.hits.clone(), detached: self.detached.clone(), game: GameView { wave: self.director.wave, phase: self.director.phase, score: self.director.score, enemies_left: self.enemies_left(), kills: self.director.kills, rule: self.director.rule, next_rule: self.next_rule, next_extraction: self.extraction_enabled && !self.match_mode && crate::extraction::is_extraction_wave(self.director.wave + 1), lives: self.lives_left, reboot: self.reboot, orders: (!self.drones.is_empty()).then(|| self.drone_order.index()), auto_next: (self.continuous && self.director.phase == Phase::Cleared && !self.garage_hold).then_some(self.wave_gap_ticks), exit_open: self.exit_marker.is_some(), in_match: self.match_mode && self.match_result.is_none(), match_won: self.match_result, jammed: (self.jam_on_player() * 100.0) as u8, heat: { let mut a = [0u8; 8]; for (k, l) in self.heat_level.iter().take(8).enumerate() { a[k] = (l * 100.0).min(255.0) as u8; } a }, venting: self.heat_vent.iter().enumerate().fold(0u8, |m, (i, v)| if *v > 0 && i < 8 { m | (1 << i) } else { m }), boss_tell: self.bosses.iter().find_map(|(_, st)| st.tell()).map(|(m, p)| (m as u8, (p * 100.0) as u8)), boss_lane: self.boss_lanes.first().map(|l| [l.from[0], l.from[1], l.from[0] + l.dir[0] * l.len, l.from[1] + l.dir[1] * l.len].map(|v| (v * 100.0) as i32)), boss_alive: self.mechs.iter().any(|m| m.team == 1 && !m.dead && self.director.templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)), cloak: self.cloak.map(|s| (self.cloaked, (self.cloak_charge * 1000.0) as u32, (s * 1000.0) as u32)), smoke: self.smoke.map(|_| (self.smoke_charge * 1000.0) as u16), shield: (self.shield_max > 0.0).then(|| (self.shield.round() as u32, self.shield_max.round() as u32)), heal: self.beacon.map(|(_, i)| (self.heal_cd, (i * TICK_HZ as f32).round() as u32)) }, extents: self.layout.half_extents(), map: self.layout.clone(), fields: self.fields.clone(), blasts: self.blasts.clone(), terrain: self.terrain.pieces.clone(), terrain_gen: self.terrain.generation, cat: self.cat, cat_events: self.cat_events.clone(), pickups: self.pickups.clone(), picked: self.picked.clone(), haul: (self.haul.tile_total(), self.haul.parts.len() as u32), drones: self.drones.clone(), dealt: self.dealt.clone(), taken: self.taken.clone(), vehicles: self.vehicles.clone(), powers: self.powers.clone(), mortars: self.mortars.iter().map(|m| (m.target, 1.0 - m.left / m.total)).collect(), shells: self.naval_shells.iter().map(|s| (s.from, s.target, s.total - s.left, s.total, u8::from(s.owner as usize != FRIENDLY_VEHICLE as usize))).collect(), gun_mark: self.gun_mark(), zones: self.zone_state.zones.clone(), buffs: self.zone_state.buffs.clone(), vents: self.vent_state.list.clone(), ground: self.ground.clone(), extraction: self.extraction.or(self.exit_marker.map(|m| crate::extraction::Extraction { left: 0.0, marker: Some(m) })), statuses: self.status.clone(), jammers: self.jammers_now(), clouds: self.clouds.clone(), lances: self.lance_fx.clone(), residue: self.residue.iter().map(|r| (r.0, r.1, r.2)).collect(), crits: self.crits.clone(), decoy: self.decoy.map(|d| d.0), decoys: self.decoys.iter().map(|d| (d.0, d.1)).collect(), tractor: self.tractor_fx, orbs: self.orbs.clone() }
     }
 
     /// Where (as a fraction of the segment) a shot first crosses the table edge below the wall's height, if it does.
@@ -6486,6 +6651,20 @@ impl World {
                 crate::boss::Phase::Charging(n) => 0x2_0000 + n,
             });
             h.u32(st.round);
+        }
+        for l in &self.boss_lanes {
+            h.u32(l.boss as u32);
+            for v in [l.from[0], l.from[1], l.dir[0], l.dir[1], l.len, l.step] {
+                h.f32(v);
+            }
+            h.u32(l.hit as u32);
+            h.u32((l.hit >> 32) as u32);
+        }
+        for p in &self.pulls {
+            h.u32(p.left);
+            h.f32(p.at[0]);
+            h.f32(p.at[1]);
+            h.f32(p.damage);
         }
         if self.modifiers != Modifiers::default() {
             h.f32(self.modifiers.enemy_damage);
@@ -6647,10 +6826,6 @@ impl World {
             }
         }
         if self.mounts.iter().any(|m| !m.is_empty()) {
-            // packet mode: the charge meters are state (nothing is folded in the classic game, so its hash is unchanged)
-            for m in &self.mechs {
-                h.f32(m.charge);
-            }
             // fire groups are state once a mount leaves group 1 alone or the active group or mode moves off its default (a default bot's hash is unchanged)
             for ms in &self.mounts {
                 for m in ms.iter().filter(|m| m.groups != 1) {
@@ -9564,7 +9739,7 @@ mod tests {
             w.set_mounts(0, vec![m]);
             w
         };
-        let weak = 100.0 * tune().weak_shot;
+        let weak = 100.0 * tune().player_shot;
         // normal: one shot
         let mut w = world_with(FirePattern::Normal);
         w.tick(&[fire_cmd(1, true)]);
@@ -9742,7 +9917,12 @@ mod tests {
         let (mut w, ids) = pair_world(3, 1 << PROC_VORTEX);
         let (gap, second_hurt) = first_hit(&mut w, &ids);
         assert!(second_hurt, "the chain reached the second bot");
-        assert!(gap < 3.0, "both bots were pulled to the impact: {gap} m apart");
+        assert!(gap > 15.0, "a pull is a drag, not a teleport: {gap}");
+        for _ in 0..PULL_TICKS {
+            w.tick(&[]);
+        }
+        let gap = (w.mechs[ids[0]].pos[0] - w.mechs[ids[1]].pos[0]).dhypot(w.mechs[ids[0]].pos[2] - w.mechs[ids[1]].pos[2]);
+        assert!(gap < 12.0 && w.pulls.is_empty(), "both bots were pulled to the impact: {gap} m apart");
         assert!(w.fields.is_empty(), "no standing vortex is left behind");
         // without the pull they stay where they were
         let (mut w, ids) = pair_world(3, 0);
@@ -10254,14 +10434,13 @@ mod tests {
 
     /// Hold `buttons` for `ticks` ticks (a press then held) and return the distinct damages of the shots that came out, sorted.
     fn fired(w: &mut World, seq: &mut u32, buttons: u32, ticks: u32) -> Vec<i32> {
-        w.mechs[0].charge = 0.0; // weak shots only, so a damage names its weapon
         w.shots.clear();
         let mut seen: Vec<i32> = Vec::new();
         for _ in 0..ticks {
             *seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq: *seq, buttons, ..Default::default() }]);
             for s in &w.shots {
-                let d = (s.dmg / tune().weak_shot).round() as i32;
+                let d = (s.dmg / tune().player_shot).round() as i32;
                 if !seen.contains(&d) {
                     seen.push(d);
                 }
@@ -10311,7 +10490,7 @@ mod tests {
             seq += 1;
             w.tick(&[PlayerCommand { player: 0, seq, buttons: BTN_FIRE_1, ..Default::default() }]);
             for s in &w.shots {
-                order.push((s.dmg / tune().weak_shot).round() as i32);
+                order.push((s.dmg / tune().player_shot).round() as i32);
             }
             w.shots.clear();
         }
@@ -10369,53 +10548,7 @@ mod tests {
     }
 
     #[test]
-    fn holding_fire_sends_weak_shots_and_a_full_meter_sends_one_full_shot() {
-        let mut w = World::new(2, 1);
-        w.set_body(0, &block_spec());
-        w.set_mounts(0, vec![mount(100.0, WeaponKind::Kinetic, 7, 0.0)]);
-        let mut seq = 0;
-        let shots = fired_damages(&mut w, &mut seq, true, 60 * 3);
-        assert!(shots.len() >= 15, "a steady stream: {}", shots.len());
-        assert!((shots[0] - 100.0 * tune().weak_shot).abs() < 1e-3, "the first shot is weak: {}", shots[0]);
-        let full = shots.iter().filter(|d| (**d - 100.0).abs() < 1e-3).count();
-        let weak = shots.iter().filter(|d| (**d - 35.0).abs() < 1e-3).count();
-        assert_eq!(full + weak, shots.len(), "every shot is weak or full, nothing between");
-        assert!(full == 1 || full == 2, "three seconds of holding fills the 1.6 s meter once or twice: {full}");
-        assert!(weak > full * 5, "mostly weak shots");
-        assert!(w.mechs()[0].charge >= 0.0 && w.mechs()[0].charge <= 1.0);
-    }
-
-    #[test]
-    fn the_meter_fills_while_held_holds_a_moment_after_release_then_drains() {
-        let mut w = World::new(2, 1);
-        w.set_body(0, &block_spec());
-        w.set_mounts(0, vec![mount(100.0, WeaponKind::Kinetic, 7, 0.0)]);
-        let mut seq = 0;
-        fired_damages(&mut w, &mut seq, true, 60); // one second
-        let held = w.mechs()[0].charge;
-        assert!((held - 1.0 / tune().charge_seconds).abs() < 0.03, "a second of a {} s meter: {held}", tune().charge_seconds);
-        fired_damages(&mut w, &mut seq, false, 30); // half a second: still holding
-        assert!((w.mechs()[0].charge - held).abs() < 1e-3, "the meter holds for a moment");
-        fired_damages(&mut w, &mut seq, false, 60 * 2);
-        assert!(w.mechs()[0].charge < held - 0.1, "then it drains: {}", w.mechs()[0].charge);
-        fired_damages(&mut w, &mut seq, false, 60 * 6);
-        assert_eq!(w.mechs()[0].charge, 0.0, "and empties");
-    }
-
-    #[test]
-    fn a_full_meter_sends_a_full_shot_on_the_next_press_and_empties() {
-        let mut w = World::new(2, 1);
-        w.set_body(0, &block_spec());
-        w.set_mounts(0, vec![mount(100.0, WeaponKind::Kinetic, 7, 0.0)]);
-        w.mechs[0].charge = 1.0;
-        let mut seq = 0;
-        let shots = fired_damages(&mut w, &mut seq, true, 2);
-        assert_eq!(shots.first().copied(), Some(100.0), "the stored charge goes out as one full shot");
-        assert!(w.mechs()[0].charge < 0.1, "and the meter is spent: {}", w.mechs()[0].charge);
-    }
-
-    #[test]
-    fn enemies_fire_weak_shots_and_have_no_meter() {
+    fn enemies_fire_weak_shots() {
         let mut w = World::new(2, 1);
         w.set_body(0, &block_spec());
         let e = w.add_bot(1, [0.0, 0.0, -150.0], 0.0, &block_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), Some(AiParams::default()), 1);
@@ -10428,19 +10561,15 @@ mod tests {
             }
         }
         assert_eq!(seen.into_iter().collect::<Vec<_>>(), vec![2100], "only the weak 21: 60 x 0.35");
-        assert_eq!(w.mechs()[e].charge, 0.0, "the AI has no charge meter");
     }
 
     #[test]
     fn a_packet_shot_deals_its_own_damage_to_the_cube_it_hits_and_is_counted_by_element() {
-        let hit_with = |full: bool| {
+        let hit_with = |packet: f32| {
             let mut w = World::new(2, 1);
             w.set_body(0, &block_spec());
             w.add_bot(1, [0.0, 0.0, -60.0], 0.0, &block_spec(), vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), None, 1);
-            w.set_mounts(0, vec![mount(100.0, WeaponKind::Kinetic, 3, 0.0)]); // a lightning bolt
-            if full {
-                w.mechs[0].charge = 1.0;
-            }
+            w.set_mounts(0, vec![mount(packet, WeaponKind::Kinetic, 3, 0.0)]); // a lightning bolt
             w.tel.enemies.push(EnemyRecord::default());
             let mut seq = 0;
             fired_damages(&mut w, &mut seq, true, 1);
@@ -10450,9 +10579,9 @@ mod tests {
             }
             (w.body(1).unwrap().integrity(), w.tel.dmg_by_weapon)
         };
-        let (weak_hp, weak_tel) = hit_with(false);
-        let (full_hp, full_tel) = hit_with(true);
-        assert!(weak_hp < 1.0 && full_hp < weak_hp, "a full shot hurts more: weak {weak_hp}, full {full_hp}");
+        let (weak_hp, weak_tel) = hit_with(35.0 / tune().player_shot);
+        let (full_hp, full_tel) = hit_with(100.0 / tune().player_shot);
+        assert!(weak_hp < 1.0 && full_hp < weak_hp, "a bigger packet hurts more: weak {weak_hp}, full {full_hp}");
         // a lightning bolt in front of a bot becomes a burst (tune().lightning_bolts at tune().lightning_share each) and each bolt arcs on through every cube (ARC_TOTAL strikes' worth shared):
         // the damage is counted under lightning (3) all the same
         let arcs = ARC_TOTAL; // the jumps through the whole bot share this many strikes' worth
@@ -10533,7 +10662,6 @@ mod tests {
         let mut seq = 0;
         fired_damages(&mut w, &mut seq, true, 20);
         assert!(w.shots.iter().all(|s| s.dmg == 0.0), "classic shots carry no damage of their own");
-        assert_eq!(w.mechs()[0].charge, 0.0, "no meter in the classic game");
     }
 
     #[test]
@@ -10545,7 +10673,7 @@ mod tests {
         slow.interval = 0.56;
         w.set_mounts(0, vec![fast, slow]);
         let mut seq = 0;
-        let weak = |d: f32| (d * tune().weak_shot * 100.0).round();
+        let weak = |d: f32| (d * tune().player_shot * 100.0).round();
         let all = fired_damages(&mut w, &mut seq, true, 60 * 2);
         let n_fast = all.iter().filter(|d| (**d * 100.0).round() == weak(40.0)).count();
         let n_slow = all.iter().filter(|d| (**d * 100.0).round() == weak(400.0)).count();
@@ -11385,5 +11513,356 @@ mod floor_tests {
         w.minds[0] = crate::brain::Mind { mode: crate::brain::Mode::Fight, target: Some(e), ..Default::default() };
         let cmd = w.smart_command(0, &p);
         assert_ne!(cmd.torso_pitch, 0, "autopilot should pitch off the empty centre hole onto a living cube");
+    }
+}
+
+/// What the 2026-12-24 audit found: features that worked alone and failed together.
+#[cfg(test)]
+mod audit_tests {
+    use super::*;
+    use crate::body::CubeSpec;
+    use crate::terrain::Piece;
+    use crate::weapons::*;
+
+    fn spec() -> BodySpec {
+        let mut cubes = Vec::new();
+        for x in -1..=1 {
+            for y in 0..6 {
+                for z in -1..=1 {
+                    cubes.push(CubeSpec { cell: [x, y, z], group: GROUP_TORSO, hp: 45.0, core: x == 0 && y == 2 && z == 0, head: false });
+                }
+            }
+        }
+        BodySpec { cubes, rig: None, arms: None }
+    }
+
+    fn gun(damage: f32, interval: f32, elem: u8) -> MountSpec {
+        MountSpec { muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None }, damage, kind: WeaponKind::Kinetic, elem, angle: 0.0, interval, mix: [0; crate::projectile::SYNERGIES], pattern: FirePattern::Normal, groups: 1, seek: false, special: 0, split: 1, procs: 0, loop_loss: 0.0 }
+    }
+
+    fn lost(w: &World, j: usize) -> f32 {
+        let b = w.bodies[j].as_ref().unwrap();
+        b.max_hp() * (1.0 - b.integrity())
+    }
+
+    fn foe(w: &mut World, at: [f32; 3]) -> usize {
+        w.add_bot(1, at, 0.0, &spec(), vec![], Mobility::default(), None, 1)
+    }
+
+    fn fire(seq: u32, on: bool) -> PlayerCommand {
+        PlayerCommand { player: 0, seq, buttons: if on { BTN_FIRE_1 } else { 0 }, ..Default::default() }
+    }
+
+    /// `spec`, with its cockpit on a neck one cube wide.
+    fn necked() -> crate::body::BodySpec {
+        let mut b = spec();
+        let top = b.cubes.iter().filter(|c| c.group == GROUP_TORSO).map(|c| c.cell[1]).max().unwrap();
+        let stem = b.cubes.iter().find(|c| c.group == GROUP_TORSO && c.cell[1] == top).unwrap().clone();
+        for c in b.cubes.iter_mut() {
+            c.head = false;
+        }
+        for (n, head) in [(1, false), (2, false), (3, true)] {
+            b.cubes.push(crate::body::CubeSpec { cell: [stem.cell[0], top + n, stem.cell[2]], group: GROUP_TORSO, hp: 45.0, core: false, head });
+        }
+        b
+    }
+
+    #[test]
+    fn the_tables_damage_strips_a_bot_from_the_outside_and_still_kills_in_the_end() {
+        for tick in 0..60 {
+            let mut w = boss_world(0.0, vec![]);
+            w.set_body(0, &necked());
+            w.tick = tick; // which cube it starts at goes by the tick
+            let hp = w.bodies[0].as_ref().unwrap().max_hp();
+            w.bite(0, hp * 0.3);
+            assert!(!w.mechs[0].dead, "tick {tick}: dead with {:.2} of the body left", w.mechs[0].integrity);
+            w.bite(0, hp * 2.0);
+            assert!(w.mechs[0].dead, "tick {tick}");
+        }
+    }
+
+    #[test]
+    fn a_guns_damage_never_depends_on_the_gun_beside_it() {
+        for other in [None, Some(0.14f32), Some(0.5)] {
+            let mut w = World::new(1, 1);
+            let mut m = vec![gun(1000.0, 1.2, 1)];
+            if let Some(i) = other {
+                m.push(gun(10.0, i, 7));
+            }
+            w.set_mounts(0, m);
+            let mut seen = 0;
+            for s in 1..=1200 {
+                w.tick(&[fire(s, true)]);
+                if w.fired.iter().any(|f| f.elem == 1) {
+                    let d = w.shots.iter().filter(|s| s.elem == 1).last().unwrap().dmg;
+                    assert!((d - 1000.0 * tune().player_shot).abs() < 0.01, "beside {other:?}: {d}");
+                    seen += 1;
+                }
+            }
+            assert!(seen > 10);
+        }
+    }
+
+    #[test]
+    fn hazard_ground_hurts_enemies_as_it_hurts_the_player() {
+        let mut w = World::new(3, 1);
+        w.set_body(0, &spec());
+        w.set_terrain(vec![Piece::hazard(2, [0.0, 0.0], [300.0, 1.0, 300.0], 40.0)]);
+        let e = foe(&mut w, [80.0, 0.0, 0.0]);
+        w.mechs[0].pos = [-80.0, 0.0, 0.0];
+        for _ in 0..240 {
+            w.tick(&[]);
+        }
+        let (a, b) = (lost(&w, 0), lost(&w, e));
+        assert!(a > 100.0 && (a - b).abs() < 25.0, "player {a}, enemy {b}");
+        assert!(w.tel.taken_env > 100.0 && w.tel.taken == 0.0, "the table's damage is kept apart from the enemies'");
+    }
+
+    #[test]
+    fn a_big_hazard_hit_lands_whole_and_the_shield_takes_it_first() {
+        let mut w = World::new(3, 1);
+        w.set_body(0, &spec());
+        w.bite(0, 300.0);
+        assert!((lost(&w, 0) - 300.0).abs() < 1.0, "not one cube's worth: {}", lost(&w, 0));
+        w.bodies[0].as_mut().unwrap().repair();
+        w.set_shield(1.0);
+        let full = w.shield;
+        w.bite(0, 100.0);
+        assert!((full - w.shield - 100.0).abs() < 0.01 && lost(&w, 0) == 0.0);
+    }
+
+    #[test]
+    fn friendly_fire_is_on_for_bolts_when_it_is_on() {
+        for on in [false, true] {
+            let mut w = World::new(3, 2);
+            w.set_friendly_fire(on);
+            w.set_body(0, &spec());
+            w.set_body(1, &spec());
+            w.place_bot(0, [0.0; 3], 0.0, 0);
+            w.place_bot(1, [0.0, 0.0, -60.0], 0.0, 0);
+            w.set_mounts(0, vec![gun(200.0, 0.3, 7)]);
+            for s in 1..=300 {
+                w.tick(&[fire(s, true)]);
+            }
+            assert_eq!(lost(&w, 1) > 100.0, on, "friendly fire {on}: lost {}", lost(&w, 1));
+            assert_eq!(lost(&w, 0), 0.0, "never its own shots");
+        }
+    }
+
+    #[test]
+    fn decoys_do_not_pile_up_while_there_is_nobody_to_fool() {
+        let mut w = World::new(3, 1);
+        w.set_body(0, &spec());
+        w.set_gadgets(Gadgets { decoy: Some((8.0, 4.0)), ..Default::default() });
+        for _ in 0..3600 {
+            w.tick(&[]);
+        }
+        foe(&mut w, [200.0, 0.0, 0.0]);
+        let mut most = 0;
+        for _ in 0..60 {
+            w.tick(&[]);
+            most = most.max(w.decoys.len());
+        }
+        assert_eq!(most, 1);
+    }
+
+    #[test]
+    fn mending_shows_at_once() {
+        let mut w = World::new(3, 1);
+        w.set_body(0, &spec());
+        for c in 0..30 {
+            let d = w.bodies[0].as_mut().unwrap().damage(c, 30.0);
+            w.after_damage(0, [0.0; 3], d, false);
+        }
+        let before = w.mechs[0].integrity;
+        w.zone_state.buffs.push(crate::zones::ActiveBuff { kind: crate::zones::BuffKind::Regen, left: 45.0 });
+        w.director.phase = Phase::Fighting;
+        w.hold_open = true;
+        for _ in 0..600 {
+            w.tick(&[]);
+        }
+        assert!(w.mechs[0].integrity > before + 0.05);
+        assert_eq!(w.mechs[0].integrity, w.bodies[0].as_ref().unwrap().integrity());
+    }
+
+    #[test]
+    fn a_squad_follows_its_orders_with_either_ai() {
+        for smart in [false, true] {
+            let mut w = World::new(5, 1);
+            w.set_body(0, &spec());
+            if smart {
+                w.enable_game_systems(GameSystems { zones: false, continuous: false });
+            }
+            w.set_carrier_mode(true);
+            w.director.phase = Phase::Fighting;
+            w.hold_open = true;
+            let j = w.add_bot(0, [0.0; 3], 0.0, &spec(), vec![], Mobility::default(), Some(AiParams::default()), 0);
+            foe(&mut w, [0.0, 0.0, -200.0]);
+            w.order_squad(j, Some([150.0, 120.0]), false);
+            for _ in 0..1200 {
+                w.tick(&[]);
+            }
+            let p = w.mechs[j].pos;
+            let off = (p[0] - 150.0).dhypot(p[2] - 120.0);
+            assert!(off < 25.0, "smart {smart}: {off} m from where it was sent");
+        }
+    }
+
+    #[test]
+    fn a_resonator_shot_that_kills_still_chains() {
+        for dmg in [60.0f32, 200000.0] {
+            let mut w = World::new(5, 1);
+            w.set_body(0, &spec());
+            w.set_status_enabled(true);
+            for x in [0.0, 25.0, -25.0] {
+                foe(&mut w, [x, 0.0, -80.0]);
+            }
+            let mut g = gun(dmg, 5.0, 1);
+            g.procs = 1 << crate::status::LIGHTNING;
+            w.set_mounts(0, vec![g]);
+            for s in 1..=90 {
+                w.tick(&[fire(s, s < 3)]);
+            }
+            assert_eq!(w.mechs[1].dead, dmg > 1000.0);
+            assert!(lost(&w, 2) > 0.0 && lost(&w, 3) > 0.0, "{dmg}: {} {}", lost(&w, 2), lost(&w, 3));
+        }
+    }
+
+    #[test]
+    fn burning_counts_for_whoever_lit_it_and_does_not_set_off_reactive_plating() {
+        let mut w = World::new(5, 1);
+        w.set_body(0, &spec());
+        w.set_status_enabled(true);
+        let e = foe(&mut w, [0.0, 0.0, -30.0]);
+        w.tel.enemies.push(Default::default());
+        w.reactive = Some(1.0);
+        w.give_status(e, crate::status::FIRE, 200.0, Some(0));
+        w.give_status(0, crate::status::FIRE, 200.0, Some(e));
+        for _ in 0..60 {
+            w.tick(&[]);
+        }
+        assert!(w.tel.dmg_by_weapon[crate::status::FIRE as usize] > 0.0, "the player's burn");
+        assert!(w.tel.enemies[0].dealt > 0.0, "the enemy's burn");
+        assert!(w.reactive_queue.is_empty(), "a burn is no hit from close by");
+        assert!((w.tel.dmg_by_weapon[crate::status::FIRE as usize] - lost(&w, e)).abs() < 0.5, "only the burn hurt it");
+    }
+
+    #[test]
+    fn an_enemy_leads_by_its_own_guns_speed() {
+        let mut w = World::new(5, 1);
+        w.set_body(0, &spec());
+        let e = foe(&mut w, [0.0, 0.0, -200.0]);
+        let mut slow = gun(10.0, 1.0, 6);
+        slow.kind = WeaponKind::Explosive;
+        w.set_mounts(e, vec![slow]);
+        assert!(w.lead_scale(e) > 1.05, "a shell is slower than a bolt: {}", w.lead_scale(e));
+        slow.special = SPECIAL_LANCE;
+        w.set_mounts(e, vec![slow]);
+        assert_eq!(w.lead_scale(e), 0.0, "a Lance needs no lead");
+    }
+
+    fn boss_world(x: f32, pieces: Vec<Piece>) -> World {
+        let mut w = World::new(5, 1);
+        w.set_terrain(pieces);
+        w.set_body(0, &spec());
+        let e = foe(&mut w, [0.0, 0.0, -100.0]);
+        w.bosses.push((e, crate::boss::BossState { phase: crate::boss::Phase::Tell(crate::boss::Move::Charge, crate::boss::TELL_TICKS), round: 1 }));
+        w.director.phase = Phase::Fighting;
+        w.hold_open = true;
+        w.mechs[0].pos = [0.0; 3];
+        // the player stands still until the lane is locked, then steps `x` aside
+        while w.bosses[0].1.tell().is_some() {
+            w.tick(&[]);
+            if w.bosses[0].1.tell().is_some_and(|t| t.1 > 0.7) {
+                w.mechs[0].pos = [x, 0.0, 0.0];
+            }
+        }
+        w
+    }
+
+    #[test]
+    fn a_boss_charge_hits_once_whoever_stays_in_its_lane_and_misses_whoever_leaves_it() {
+        for (x, hits) in [(0.0f32, true), (45.0, false)] {
+            let mut w = boss_world(x, vec![]);
+            let lane = w.boss_lanes[0];
+            assert!(lane.dir[1] > 0.99 && lane.len > 100.0, "straight at where the player stood: {lane:?}");
+            let start = w.mechs[1].pos;
+            for _ in 0..90 {
+                w.tick(&[]);
+                assert!(w.mechs[1].pos[0].abs() < 6.0, "the boss keeps to its lane: {:?}", w.mechs[1].pos);
+            }
+            assert!(w.mechs[1].pos[2] - start[2] > 80.0, "and runs it");
+            let took = lost(&w, 0) / 2430.0;
+            if hits {
+                assert!(took > 0.05 && took < 0.16, "one heavy hit: {took}");
+                assert!(w.mechs[0].pos[0].dhypot(w.mechs[0].pos[2]) > 5.0, "and a shove");
+            } else {
+                assert_eq!(took, 0.0);
+            }
+            assert!(w.boss_lanes.is_empty());
+        }
+    }
+
+    #[test]
+    fn cover_stops_a_boss_charge_and_the_lane_shown_ends_there() {
+        let mut w = boss_world(0.0, vec![Piece::cover(0, [0.0, -50.0], [12.0, 30.0, 4.0])]);
+        let l = w.boss_lanes[0];
+        assert!(l.from[1] + l.len < -45.0, "{l:?}");
+        for _ in 0..90 {
+            w.tick(&[]);
+        }
+        assert!(w.mechs[1].pos[2] < -45.0 && lost(&w, 0) == 0.0, "{:?}", w.mechs[1].pos);
+    }
+
+    #[test]
+    fn a_boss_never_summons_a_boss_and_its_reinforcements_are_the_waves_own() {
+        let plain = EnemyTemplate { spec: spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![gun(1.0, 1.0, 7)], boss: false, cloak: true, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false };
+        let mut boss = plain.clone();
+        boss.boss = true;
+        boss.cloak = false;
+        let mut w = World::new(5, 1);
+        w.set_body(0, &spec());
+        w.set_templates(vec![boss, plain]);
+        w.director.wave = 60;
+        w.director.phase = Phase::Fighting;
+        w.hold_open = true;
+        let e = foe(&mut w, [0.0, 0.0, -200.0]);
+        w.bosses.push((e, crate::boss::BossState { phase: crate::boss::Phase::Tell(crate::boss::Move::Summon, 0), round: 3 }));
+        w.tick(&[]);
+        assert_eq!(w.boss_summoned.len(), 2);
+        for &j in &w.boss_summoned {
+            assert_eq!(w.mechs[j].kind, 2, "the ordinary design");
+            assert!(w.ecloak[j].has, "with its own systems");
+            let want = 2430.0 * w.difficulty.wave_hp_multiplier(60).min(w.hp_cap).max(1.0);
+            assert!((w.bodies[j].as_ref().unwrap().max_hp() / want - 1.0).abs() < 0.01, "as tough as the wave");
+        }
+    }
+
+    #[test]
+    fn guided_shots_do_not_see_through_a_cloak() {
+        let mut w = World::new(5, 1);
+        w.set_body(0, &spec());
+        let e = foe(&mut w, [0.0, 0.0, -200.0]);
+        let sh = Shot { pos: [20.0, 12.0, -60.0], vel: [0.0, 0.0, 100.0], ttl: 5.0, owner: e as u8, kind: 0, dmg: 10.0, elem: 9, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: true, straight: false, procs: 0 };
+        let sees = |w: &World| (w.homing_vector(&sh, &crate::flight::shares(&sh.mix)).is_some(), w.lightning_lock(e, [0.0, 10.0, -60.0], [0.0, 0.0, 1.0]).is_some());
+        w.mechs[0].pos = [0.0; 3];
+        assert_eq!(sees(&w), (true, true));
+        w.mechs[0].stealth = 1.0;
+        assert_eq!(sees(&w), (false, false));
+        w.mechs[e].pos = [0.0, 0.0, -20.0]; // close enough to notice it
+        assert_eq!(sees(&w), (true, true));
+    }
+
+    #[test]
+    fn the_number_keys_pick_a_fire_group_that_has_a_gun_and_never_the_classic_nuke() {
+        let mut w = World::new(5, 1);
+        w.set_body(0, &spec());
+        let mut second = gun(10.0, 1.0, 7);
+        second.groups = 0b100;
+        w.set_mounts(0, vec![gun(10.0, 1.0, 7), second]);
+        for (seq, (key, group)) in [(3u8, 2u8), (2, 2), (4, 2), (1, 0)].into_iter().enumerate() {
+            w.tick(&[PlayerCommand { player: 0, seq: seq as u32 + 1, weapon: key, ..Default::default() }]);
+            assert_eq!((w.fire_state(0).0, w.mechs[0].weapon), (group, 0), "key {key}");
+        }
     }
 }

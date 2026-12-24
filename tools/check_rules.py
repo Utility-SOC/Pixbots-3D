@@ -70,6 +70,8 @@ def functions(src):
 
 
 SIM_CRATES = ["pixbots_sim", "pixbots_core", "pixbots_director", "pixbots_build", "pixbots3d_core"]
+# code outside those crates that decides what a LAN game does: every machine runs it for itself, so it must agree to the last bit too
+LOCKSTEP = ["crates/pixbots_net/src/setup.rs", "plugins/pixbots_modes/src/"]
 PLATFORM_MATHS = re.compile(r"\.(sin_cos|sin|cos|tan|atan2|hypot|powf|exp|ln|mul_add|asin|acos|atan|cbrt|tanh|exp_m1|ln_1p)\(")
 
 
@@ -92,12 +94,13 @@ def at_ref(ref, path):
 
 
 def rust_files():
-    for d, _, fs in os.walk(os.path.join(ROOT, "crates")):
-        if "/target" in d:
-            continue
-        for f in fs:
-            if f.endswith(".rs"):
-                yield os.path.relpath(os.path.join(d, f), ROOT)
+    for top in ("crates", "plugins"):
+        for d, _, fs in os.walk(os.path.join(ROOT, top)):
+            if "/target" in d:
+                continue
+            for f in fs:
+                if f.endswith(".rs"):
+                    yield os.path.relpath(os.path.join(d, f), ROOT)
 
 
 def check(base, bench):
@@ -105,12 +108,12 @@ def check(base, bench):
     # 0. no platform float maths in the sim
     found = 0
     for p in rust_files():
-        if any(p.startswith(f"crates/{c}/src/") for c in SIM_CRATES):
+        if any(p.startswith(f"crates/{c}/src/") for c in SIM_CRATES) or any(p.startswith(x) for x in LOCKSTEP):
             for n, call in platform_maths(open(os.path.join(ROOT, p)).read()):
                 fails.append(f"{p}:{n}: .{call}() is the OS's maths (different bits per OS); use pixbots_dmath (.d{call}())")
                 found += 1
     if not found:
-        print("ok   no platform float maths in the sim crates")
+        print("ok   no platform float maths in the sim crates or the LAN setup and game modes")
     # 1. bench hashes, no timing
     if bench:
         r = sh([sys.executable, "-I", "tools/perf_gate.py", "0", "--hash-only"])
