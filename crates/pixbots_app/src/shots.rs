@@ -1,6 +1,8 @@
 //! Screenshots that say what they show: when a shot is due (`--shot-at`, game time), the stamp line written beside every picture, and reading
 //! the offscreen picture. Used by `--shot`, `--burst` and the scenario scripts.
 
+use crate::gfx::Gfx;
+
 impl crate::App {
     /// Seconds since launch: real ones, or footage time with `--fixed-fps`, so the same run always takes its pictures on the same frames.
     pub(crate) fn since_start(&self) -> f32 {
@@ -61,39 +63,39 @@ impl crate::App {
     }
 }
 
-/// The offscreen picture as a binary PPM (rows flipped to top-down).
 /// The framebuffer's pixels as RGBA, bottom row first: an offscreen target's colour attachment, or the window's back buffer (`fbo` None,
 /// read before the swap).
-pub(crate) fn read_rgba(gl: &glow::Context, fbo: Option<glow::Framebuffer>, size: (u32, u32)) -> Vec<u8> {
-    use glow::HasContext;
-    let (w, h) = (size.0 as usize, size.1 as usize);
-    let mut px = vec![0u8; w * h * 4];
-    unsafe {
-        gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
-        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, fbo);
-        gl.read_buffer(if fbo.is_some() { glow::COLOR_ATTACHMENT0 } else { glow::BACK });
-        gl.read_pixels(0, 0, w as i32, h as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut px)));
-        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
-    }
+pub(crate) fn read_rgba(gl: &Gfx, fbo: Option<glow::Framebuffer>, size: (u32, u32)) -> Vec<u8> {
+    gl.bind_framebuffer(glow::READ_FRAMEBUFFER, fbo);
+    gl.read_buffer(if fbo.is_some() { glow::COLOR_ATTACHMENT0 } else { glow::BACK });
+    let px = gl.read_rgba(size.0, size.1);
+    gl.bind_framebuffer(glow::READ_FRAMEBUFFER, None);
     px
 }
 
-pub(crate) fn read_ppm(gl: &glow::Context, fbo: Option<glow::Framebuffer>, size: (u32, u32)) -> Vec<u8> {
-    use glow::HasContext;
-    let (w, h) = (size.0 as usize, size.1 as usize);
-    let mut px = vec![0u8; w * h * 4];
-    unsafe {
-        gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
-        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, fbo);
-        gl.read_buffer(glow::COLOR_ATTACHMENT0);
-        gl.read_pixels(0, 0, w as i32, h as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut px)));
-    }
-    let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
-    for y in (0..h).rev() {
-        for x in 0..w {
-            let i = (y * w + x) * 4;
-            out.extend_from_slice(&px[i..i + 3]);
-        }
+/// The offscreen picture as a binary PPM (rows flipped to top-down).
+pub(crate) fn read_ppm(gl: &Gfx, fbo: Option<glow::Framebuffer>, size: (u32, u32)) -> Vec<u8> {
+    let px = read_rgba(gl, fbo, size);
+    let mut out = format!("P6\n{} {}\n255\n", size.0, size.1).into_bytes();
+    for row in px.chunks_exact((size.0 as usize * 4).max(4)).rev() {
+        out.extend(row.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]));
     }
     out
+}
+
+/// An offscreen target for screenshots, so they do not depend on the window being visible or uncovered.
+pub(crate) fn picture_target(gl: &Gfx, size: (u32, u32)) -> Result<glow::Framebuffer, String> {
+    let (w, h) = (size.0 as i32, size.1 as i32);
+    let tex = gl.create_texture()?;
+    gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+    gl.texture_storage(w, h, glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE);
+    gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32);
+    let depth = gl.create_renderbuffer()?;
+    gl.bind_renderbuffer(glow::RENDERBUFFER, Some(depth));
+    gl.renderbuffer_storage(glow::RENDERBUFFER, glow::DEPTH_COMPONENT24, w, h);
+    let fbo = gl.create_framebuffer()?;
+    gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+    gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(tex), 0);
+    gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::RENDERBUFFER, Some(depth));
+    Ok(fbo)
 }

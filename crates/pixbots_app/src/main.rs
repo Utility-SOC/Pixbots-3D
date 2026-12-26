@@ -27,6 +27,8 @@ mod flat;
 mod font;
 mod gamepad;
 mod garage;
+#[allow(unsafe_code)] // the only module that may: see its first lines
+mod gfx;
 mod hud;
 mod kpi;
 mod lan;
@@ -69,12 +71,8 @@ use hud::HudTheme;
 use prefs::*;
 
 use actions::{Action, Bindings, HeldActions};
-use glow::HasContext;
-use glutin::config::ConfigTemplateBuilder;
-use glutin::context::{ContextApi, ContextAttributesBuilder, GlProfile, NotCurrentGlContext, PossiblyCurrentContext, Version};
-use glutin::display::{GetGlDisplay, GlDisplay};
-use glutin::surface::{GlSurface, Surface, SwapInterval, WindowSurface};
-use glutin_winit::{DisplayBuilder, GlWindow};
+use glutin::context::PossiblyCurrentContext;
+use glutin::surface::{GlSurface, Surface, WindowSurface};
 use pixbots_sim::command::{BTN_BRAKE, BTN_FIRE_1, BTN_FIRE_2, BTN_FIRE_MODE, BTN_GROUP_NEXT, BTN_GROUP_PREV, BTN_JUMPJET};
 use pixbots_sim::transport::{local_pair, ClientTransport, LocalClient, LocalServer, ServerTransport};
 use pixbots_sim::{PlayerCommand, World, TICK_HZ};
@@ -87,7 +85,6 @@ use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, DeviceId, ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
-use winit::raw_window_handle::HasWindowHandle;
 use winit::window::{CursorGrabMode, Window, WindowId};
 
 /// Torso mouse sensitivity in milliradians per pixel of mouse movement (5 = 0.29 degrees per pixel). `[` and `]` adjust it live.
@@ -275,7 +272,7 @@ struct GlState {
     window: Option<Window>,
     surface: Option<Surface<WindowSurface>>,
     ctx: PossiblyCurrentContext,
-    gl: glow::Context,
+    gl: gfx::Gfx,
     renderer: String,
     scene: Renderer,
     size: (u32, u32),
@@ -458,7 +455,7 @@ impl ApplicationHandler for App {
                     if let Some(surface) = &g.surface {
                         surface.resize(&g.ctx, w, h);
                     }
-                    unsafe { g.gl.viewport(0, 0, size.width as i32, size.height as i32) };
+                    g.gl.viewport(0, 0, size.width as i32, size.height as i32);
                 }
             }
             WindowEvent::KeyboardInput { event, .. } => {

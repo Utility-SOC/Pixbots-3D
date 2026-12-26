@@ -3,10 +3,10 @@
 //! +X right, +Y up, -Z forward, 1 unit = 1 m, positive yaw turns clockwise seen from above.
 
 use crate::effects::Effects;
+use crate::gfx::Gfx;
 use crate::hud::{GameHud, Hud, HudFrame, HudTheme};
 use crate::scenery::{self, Room, Theme};
 use glam::{Mat4, Vec3};
-use glow::HasContext;
 use pixbots_build::BodySlot;
 use pixbots_build::PartMesh;
 use pixbots_sim::world::{TABLE_HALF_X, TABLE_HALF_Z};
@@ -608,125 +608,102 @@ fn cube_vertices() -> Vec<f32> {
     v
 }
 
-unsafe fn compile(gl: &glow::Context, kind: u32, src: &str) -> Result<glow::Shader, String> {
-    let s = gl.create_shader(kind)?;
-    gl.shader_source(s, src);
-    gl.compile_shader(s);
-    if !gl.get_shader_compile_status(s) {
-        return Err(gl.get_shader_info_log(s));
-    }
-    Ok(s)
-}
-
 impl Renderer {
-    pub fn new(gl: &glow::Context) -> Result<Self, String> {
-        unsafe {
-            let vs = compile(gl, glow::VERTEX_SHADER, VS)?;
-            let fs = compile(gl, glow::FRAGMENT_SHADER, FS)?;
-            let prog = gl.create_program()?;
-            gl.attach_shader(prog, vs);
-            gl.attach_shader(prog, fs);
-            gl.link_program(prog);
-            if !gl.get_program_link_status(prog) {
-                return Err(gl.get_program_info_log(prog));
-            }
-            gl.delete_shader(vs);
-            gl.delete_shader(fs);
-            let verts = cube_vertices();
-            let vao = gl.create_vertex_array()?;
-            let vbo = gl.create_buffer()?;
-            gl.bind_vertex_array(Some(vao));
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-            let bytes: &[u8] = std::slice::from_raw_parts(verts.as_ptr() as *const u8, verts.len() * 4);
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STATIC_DRAW);
-            gl.enable_vertex_attrib_array(0);
-            gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, 24, 0);
-            gl.enable_vertex_attrib_array(1);
-            gl.vertex_attrib_pointer_f32(1, 3, glow::FLOAT, false, 24, 12);
-            Ok(Self {
-                u_vp: gl.get_uniform_location(prog, "uViewProj"),
-                u_model: gl.get_uniform_location(prog, "uModel"),
-                u_color: gl.get_uniform_location(prog, "uColor"),
-                u_kind: gl.get_uniform_location(prog, "uKind"),
-                u_cam: gl.get_uniform_location(prog, "uCam"),
-                u_pattern: gl.get_uniform_location(prog, "uPattern"),
-                u_col2: gl.get_uniform_location(prog, "uCol2"),
-                u_accent: gl.get_uniform_location(prog, "uAccent"),
-                u_fog_col: gl.get_uniform_location(prog, "uFogCol"),
-                u_fog: gl.get_uniform_location(prog, "uFog"),
-                u_clip_a: gl.get_uniform_location(prog, "uClipA"),
-                u_clip_b: gl.get_uniform_location(prog, "uClipB"),
-                u_flash: gl.get_uniform_location(prog, "uFlash"),
-                u_ghost: gl.get_uniform_location(prog, "uGhost"),
-                u_time: gl.get_uniform_location(prog, "uTime"),
-                u_alpha: gl.get_uniform_location(prog, "uAlpha"),
-                u_blob: gl.get_uniform_location(prog, "uBlob"),
-                u_night: gl.get_uniform_location(prog, "uNight"),
-                night: Cell::new([0.0; 4]),
-                photo: Cell::new(false),
-                feel: RefCell::new(FeelView::default()),
-                post: RefCell::new(None),
-                post_on: Cell::new(true),
-                samples: Cell::new(1),
-                bases: Cell::new([true; 3]),
-                post_k: Cell::new((0.7, 0.35)),
-                post_active: Cell::new(false),
-                look: Cell::new((Theme::Mat, Room::None)),
-                shelves: Cell::new(None),
-                scenery: RefCell::new(None),
-                terrain_mesh: RefCell::new(None),
-                recipe_terrain: Cell::new(false),
-                ticker: RefCell::new(None),
-                ticker_text: RefCell::new(None),
-                tom: RefCell::new(None),
-                cut: RefCell::new(None),
-                builder: RefCell::new(None),
-                sculpt: RefCell::new(None),
-                paint_bench: RefCell::new(None),
-                workbench: RefCell::new(None),
-                inspector: RefCell::new(None),
-                garage_cursor: Cell::new(None),
-                note: RefCell::new(None),
-                loot_ui: RefCell::new(Default::default()),
-                fire_groups: RefCell::new(Vec::new()),
-                hit_marker: std::cell::Cell::new((0.0, false)),
-                roll_tints: RefCell::new(Vec::new()),
-                garage_panel: RefCell::new(None),
-                flat: RefCell::new(None),
-                carrier_setup: RefCell::new(None),
-                carrier_bar: RefCell::new(None),
-                menu: RefCell::new(None),
-                run_label: RefCell::new(None),
-                warroom: RefCell::new(None),
-                board: RefCell::new(None),
-                packet_mode: std::cell::Cell::new(false),
-                hint_keys: RefCell::new(["G", "5", "N", "B", "CTRL", "Z"].map(String::from)),
-                lineup: std::cell::Cell::new(None),
-                lineup_mesh: RefCell::new(None),
-                lineup_floor: RefCell::new(None),
-                lineup_all: RefCell::new(Vec::new()),
-                lineup_cast: RefCell::new(Vec::new()),
-                lineup_yaw: std::cell::Cell::new(0.0),
-                banner: Default::default(),
-                subtitle: RefCell::new(None),
-                stage: RefCell::new(None),
-                cut_cam: Cell::new((Vec3::ZERO, Vec3::ZERO, 0.0)),
-                cut_last: Cell::new(0.0),
-                roll_scratch: RefCell::new(Vec::new()),
-                hud: Hud::new(gl)?,
-                pillars: RefCell::new(MapLayout::single().pillars()),
-                map: RefCell::new(MapLayout::single()),
-                extents: Cell::new([TABLE_HALF_X, TABLE_HALF_Z]),
-                last_vp: Cell::new(Mat4::IDENTITY),
-                last_eye: Cell::new(Vec3::ZERO),
-                rts_selected: RefCell::new(Vec::new()),
-                eye_local: [0.0, 22.0, -6.0],
-                prog,
-                vao,
-                _vbo: vbo,
-                count: (verts.len() / 6) as i32,
-            })
-        }
+    pub fn new(gl: &Gfx) -> Result<Self, String> {
+        let prog = gl.program(VS, FS)?;
+        let verts = cube_vertices();
+        let vao = gl.create_vertex_array()?;
+        let vbo = gl.create_buffer()?;
+        gl.bind_vertex_array(Some(vao));
+        gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
+        gl.buffer_data(glow::ARRAY_BUFFER, &verts, glow::STATIC_DRAW);
+        gl.enable_vertex_attrib_array(0);
+        gl.vertex_attrib_pointer_f32(0, 3, glow::FLOAT, false, 24, 0);
+        gl.enable_vertex_attrib_array(1);
+        gl.vertex_attrib_pointer_f32(1, 3, glow::FLOAT, false, 24, 12);
+        Ok(Self {
+            u_vp: gl.get_uniform_location(prog, "uViewProj"),
+            u_model: gl.get_uniform_location(prog, "uModel"),
+            u_color: gl.get_uniform_location(prog, "uColor"),
+            u_kind: gl.get_uniform_location(prog, "uKind"),
+            u_cam: gl.get_uniform_location(prog, "uCam"),
+            u_pattern: gl.get_uniform_location(prog, "uPattern"),
+            u_col2: gl.get_uniform_location(prog, "uCol2"),
+            u_accent: gl.get_uniform_location(prog, "uAccent"),
+            u_fog_col: gl.get_uniform_location(prog, "uFogCol"),
+            u_fog: gl.get_uniform_location(prog, "uFog"),
+            u_clip_a: gl.get_uniform_location(prog, "uClipA"),
+            u_clip_b: gl.get_uniform_location(prog, "uClipB"),
+            u_flash: gl.get_uniform_location(prog, "uFlash"),
+            u_ghost: gl.get_uniform_location(prog, "uGhost"),
+            u_time: gl.get_uniform_location(prog, "uTime"),
+            u_alpha: gl.get_uniform_location(prog, "uAlpha"),
+            u_blob: gl.get_uniform_location(prog, "uBlob"),
+            u_night: gl.get_uniform_location(prog, "uNight"),
+            night: Cell::new([0.0; 4]),
+            photo: Cell::new(false),
+            feel: RefCell::new(FeelView::default()),
+            post: RefCell::new(None),
+            post_on: Cell::new(true),
+            samples: Cell::new(1),
+            bases: Cell::new([true; 3]),
+            post_k: Cell::new((0.7, 0.35)),
+            post_active: Cell::new(false),
+            look: Cell::new((Theme::Mat, Room::None)),
+            shelves: Cell::new(None),
+            scenery: RefCell::new(None),
+            terrain_mesh: RefCell::new(None),
+            recipe_terrain: Cell::new(false),
+            ticker: RefCell::new(None),
+            ticker_text: RefCell::new(None),
+            tom: RefCell::new(None),
+            cut: RefCell::new(None),
+            builder: RefCell::new(None),
+            sculpt: RefCell::new(None),
+            paint_bench: RefCell::new(None),
+            workbench: RefCell::new(None),
+            inspector: RefCell::new(None),
+            garage_cursor: Cell::new(None),
+            note: RefCell::new(None),
+            loot_ui: RefCell::new(Default::default()),
+            fire_groups: RefCell::new(Vec::new()),
+            hit_marker: std::cell::Cell::new((0.0, false)),
+            roll_tints: RefCell::new(Vec::new()),
+            garage_panel: RefCell::new(None),
+            flat: RefCell::new(None),
+            carrier_setup: RefCell::new(None),
+            carrier_bar: RefCell::new(None),
+            menu: RefCell::new(None),
+            run_label: RefCell::new(None),
+            warroom: RefCell::new(None),
+            board: RefCell::new(None),
+            packet_mode: std::cell::Cell::new(false),
+            hint_keys: RefCell::new(["G", "5", "N", "B", "CTRL", "Z"].map(String::from)),
+            lineup: std::cell::Cell::new(None),
+            lineup_mesh: RefCell::new(None),
+            lineup_floor: RefCell::new(None),
+            lineup_all: RefCell::new(Vec::new()),
+            lineup_cast: RefCell::new(Vec::new()),
+            lineup_yaw: std::cell::Cell::new(0.0),
+            banner: Default::default(),
+            subtitle: RefCell::new(None),
+            stage: RefCell::new(None),
+            cut_cam: Cell::new((Vec3::ZERO, Vec3::ZERO, 0.0)),
+            cut_last: Cell::new(0.0),
+            roll_scratch: RefCell::new(Vec::new()),
+            hud: Hud::new(gl)?,
+            pillars: RefCell::new(MapLayout::single().pillars()),
+            map: RefCell::new(MapLayout::single()),
+            extents: Cell::new([TABLE_HALF_X, TABLE_HALF_Z]),
+            last_vp: Cell::new(Mat4::IDENTITY),
+            last_eye: Cell::new(Vec3::ZERO),
+            rts_selected: RefCell::new(Vec::new()),
+            eye_local: [0.0, 22.0, -6.0],
+            prog,
+            vao,
+            _vbo: vbo,
+            count: (verts.len() / 6) as i32,
+        })
     }
 
     /// Set (or clear) the garage inspector text shown at the lower left, with a crosshair at the screen centre.
@@ -816,7 +793,7 @@ impl Renderer {
     }
 
     /// A soft disc on the table (a contact shadow or a scorch mark), blended over what is there. Call between `blend_begin` and `blend_end`.
-    unsafe fn draw_disc(&self, gl: &glow::Context, x: f32, z: f32, r: f32, col: [f32; 3], alpha: f32, y: f32) {
+    fn draw_disc(&self, gl: &Gfx, x: f32, z: f32, r: f32, col: [f32; 3], alpha: f32, y: f32) {
         gl.uniform_3_f32(self.u_blob.as_ref(), x, z, r);
         gl.uniform_1_f32(self.u_alpha.as_ref(), alpha);
         self.draw_box(gl, Mat4::from_translation(Vec3::new(x, y, z)) * Mat4::from_scale(Vec3::new(r * 2.0, 0.1, r * 2.0)), col, 5);
@@ -839,7 +816,7 @@ impl Renderer {
         *self.ticker_text.borrow_mut() = text;
     }
 
-    fn sync_ticker(&self, gl: &glow::Context) {
+    fn sync_ticker(&self, gl: &Gfx) {
         let want = self.ticker_text.borrow().clone();
         if self.ticker.borrow().as_ref().map(|t| &t.0) == want.as_ref() {
             return;
@@ -852,16 +829,14 @@ impl Renderer {
             (text, self.upload_static(gl, &m).ok().flatten(), len)
         });
         if let Some((_, Some(old), _)) = std::mem::replace(&mut *self.ticker.borrow_mut(), new) {
-            unsafe {
-                gl.delete_vertex_array(old.vao);
-                gl.delete_buffer(old._vbo);
-            }
+            gl.delete_vertex_array(old.vao);
+            gl.delete_buffer(old._vbo);
         }
     }
 
     /// The character-sheet mode: one character on a plain floor against a plain backdrop, in front of a fixed camera turned by `yaw` (radians).
     /// 0 is Frank, 1 to 8 the makers' reps in wall-ad order, 9 Major Tom happy, 10 Major Tom crouched, 99 everyone.
-    fn draw_studio(&self, gl: &glow::Context, size: (u32, u32), k: usize, yaw: f32) {
+    fn draw_studio(&self, gl: &Gfx, size: (u32, u32), k: usize, yaw: f32) {
         if k == 99 {
             return self.draw_studio_all(gl, size, yaw);
         }
@@ -901,59 +876,92 @@ impl Renderer {
         let eye = target + Vec3::new(yaw.sin() * dist, 6.0, yaw.cos() * dist);
         let vp = glam::camera::rh::proj::opengl::perspective(26f32.to_radians(), aspect.max(0.1), 1.0, 3000.0)
             * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
-        unsafe {
-            gl.enable(glow::DEPTH_TEST);
-            gl.enable(glow::CULL_FACE);
-            gl.clear_color(0.84, 0.86, 0.90, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            gl.use_program(Some(self.prog));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.84, 0.86, 0.90);
-            gl.uniform_2_f32(self.u_fog.as_ref(), 4000.0, 0.0);
-            gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
-            gl.uniform_1_i32(self.u_kind.as_ref(), 4);
-            if let Some(Some(floor)) = self.lineup_floor.borrow().as_ref() {
-                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
-                gl.bind_vertex_array(Some(floor.vao));
-                gl.draw_arrays(glow::TRIANGLES, 0, floor.count);
-            }
-            if (9..=10).contains(&k) {
-                // the cat sits facing +x: turn him to face the camera. 9 is the happy pose, 10 the provoked crouch (the tail caught mid-twitch)
-                self.draw_tom(gl, Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2), k == 10, 0.55, 0.0, false, k == 10);
-            } else if let Some((_, Some(mesh))) = self.lineup_mesh.borrow().as_ref() {
-                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
-                gl.bind_vertex_array(Some(mesh.vao));
-                gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
-            }
-            gl.bind_vertex_array(Some(self.vao));
+        gl.enable(glow::DEPTH_TEST);
+        gl.enable(glow::CULL_FACE);
+        gl.clear_color(0.84, 0.86, 0.90, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        gl.use_program(Some(self.prog));
+        gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+        gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.84, 0.86, 0.90);
+        gl.uniform_2_f32(self.u_fog.as_ref(), 4000.0, 0.0);
+        gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+        gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+        if let Some(Some(floor)) = self.lineup_floor.borrow().as_ref() {
+            gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+            gl.bind_vertex_array(Some(floor.vao));
+            gl.draw_arrays(glow::TRIANGLES, 0, floor.count);
         }
+        if (9..=10).contains(&k) {
+            // the cat sits facing +x: turn him to face the camera. 9 is the happy pose, 10 the provoked crouch (the tail caught mid-twitch)
+            self.draw_tom(gl, Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2), k == 10, 0.55, 0.0, false, k == 10);
+        } else if let Some((_, Some(mesh))) = self.lineup_mesh.borrow().as_ref() {
+            gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+            gl.bind_vertex_array(Some(mesh.vao));
+            gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+        }
+        gl.bind_vertex_array(Some(self.vao));
     }
 
     /// The six companion drones in a row, each in three-quarter view and turning slowly (`--lineup drones`).
-    fn draw_studio_drones(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
+    fn draw_studio_drones(&self, gl: &Gfx, size: (u32, u32), yaw: f32) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (target, dist) = (Vec3::new(0.0, 0.0, 0.0), 78.0);
         let eye = target + Vec3::new(yaw.sin() * dist, 36.0, yaw.cos() * dist);
         let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
             * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
-        unsafe {
-            gl.enable(glow::DEPTH_TEST);
-            gl.disable(glow::CULL_FACE);
-            gl.clear_color(0.10, 0.11, 0.14, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            gl.use_program(Some(self.prog));
-            gl.bind_vertex_array(Some(self.vao));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.10, 0.11, 0.14);
-            gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
-            for (i, kind) in pixbots_sim::DroneKind::ALL.iter().enumerate() {
-                let (col, row) = (i % 3, i / 3);
-                let x = (col as f32 - 1.0) * 34.0;
-                let y = 12.0 - row as f32 * 26.0;
-                let base = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_y(-0.6);
-                for q in &crate::dronemodels::parts(*kind, 0.35) {
+        gl.enable(glow::DEPTH_TEST);
+        gl.disable(glow::CULL_FACE);
+        gl.clear_color(0.10, 0.11, 0.14, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        gl.use_program(Some(self.prog));
+        gl.bind_vertex_array(Some(self.vao));
+        gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+        gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.10, 0.11, 0.14);
+        gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
+        for (i, kind) in pixbots_sim::DroneKind::ALL.iter().enumerate() {
+            let (col, row) = (i % 3, i / 3);
+            let x = (col as f32 - 1.0) * 34.0;
+            let y = 12.0 - row as f32 * 26.0;
+            let base = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_y(-0.6);
+            for q in &crate::dronemodels::parts(*kind, 0.35) {
+                let m = base
+                    * Mat4::from_translation(Vec3::from(q.c))
+                    * Mat4::from_rotation_y(q.yaw)
+                    * Mat4::from_rotation_z(q.roll)
+                    * Mat4::from_scale(Vec3::from(q.size));
+                self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
+            }
+        }
+        gl.enable(glow::CULL_FACE);
+    }
+
+    /// The vehicles in a row, the enemy's above and the player's side below, in three-quarter view (`--lineup vehicles`).
+    fn draw_studio_vehicles(&self, gl: &Gfx, size: (u32, u32), yaw: f32) {
+        let aspect = size.0 as f32 / size.1.max(1) as f32;
+        let (target, dist) = (Vec3::new(0.0, 0.0, 0.0), 150.0);
+        let eye = target + Vec3::new(yaw.sin() * dist, 60.0, yaw.cos() * dist);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        gl.enable(glow::DEPTH_TEST);
+        gl.disable(glow::CULL_FACE);
+        gl.clear_color(0.10, 0.11, 0.14, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        gl.use_program(Some(self.prog));
+        gl.bind_vertex_array(Some(self.vao));
+        gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+        gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.10, 0.11, 0.14);
+        gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
+        for team in [1u8, 0] {
+            for (i, kind) in pixbots_sim::vehicle::VehicleKind::ALL.iter().enumerate() {
+                let mut v = pixbots_sim::vehicle::Vehicle::new(*kind, team, [0.0, 0.0], 0.0, 10.0, 100.0);
+                v.aim = 0.5; // the tank's turret turned a little
+                let x = (i as f32 - 1.0) * 46.0;
+                let y = if team == 1 { 18.0 } else { -22.0 };
+                let base = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_y(-0.7);
+                for q in &crate::vehiclemodels::parts(&v, 0.35) {
                     let m = base
                         * Mat4::from_translation(Vec3::from(q.c))
                         * Mat4::from_rotation_y(q.yaw)
@@ -962,52 +970,13 @@ impl Renderer {
                     self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                 }
             }
-            gl.enable(glow::CULL_FACE);
         }
-    }
-
-    /// The vehicles in a row, the enemy's above and the player's side below, in three-quarter view (`--lineup vehicles`).
-    fn draw_studio_vehicles(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
-        let aspect = size.0 as f32 / size.1.max(1) as f32;
-        let (target, dist) = (Vec3::new(0.0, 0.0, 0.0), 150.0);
-        let eye = target + Vec3::new(yaw.sin() * dist, 60.0, yaw.cos() * dist);
-        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
-            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
-        unsafe {
-            gl.enable(glow::DEPTH_TEST);
-            gl.disable(glow::CULL_FACE);
-            gl.clear_color(0.10, 0.11, 0.14, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            gl.use_program(Some(self.prog));
-            gl.bind_vertex_array(Some(self.vao));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.10, 0.11, 0.14);
-            gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
-            for team in [1u8, 0] {
-                for (i, kind) in pixbots_sim::vehicle::VehicleKind::ALL.iter().enumerate() {
-                    let mut v = pixbots_sim::vehicle::Vehicle::new(*kind, team, [0.0, 0.0], 0.0, 10.0, 100.0);
-                    v.aim = 0.5; // the tank's turret turned a little
-                    let x = (i as f32 - 1.0) * 46.0;
-                    let y = if team == 1 { 18.0 } else { -22.0 };
-                    let base = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_y(-0.7);
-                    for q in &crate::vehiclemodels::parts(&v, 0.35) {
-                        let m = base
-                            * Mat4::from_translation(Vec3::from(q.c))
-                            * Mat4::from_rotation_y(q.yaw)
-                            * Mat4::from_rotation_z(q.roll)
-                            * Mat4::from_scale(Vec3::from(q.size));
-                        self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
-                    }
-                }
-            }
-            gl.enable(glow::CULL_FACE);
-        }
+        gl.enable(glow::CULL_FACE);
     }
 
     /// The fleet (`--lineup fleet`): frigate, destroyer, cruiser, battleship and carrier side by side on a strip of sea, the enemy's in front, the
     /// player's colours behind, turrets turned toward the camera.
-    fn draw_studio_fleet(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
+    fn draw_studio_fleet(&self, gl: &Gfx, size: (u32, u32), yaw: f32) {
         use pixbots_sim::vehicle::{Vehicle, VehicleKind};
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (target, dist) = (Vec3::new(0.0, 0.0, -45.0), 640.0);
@@ -1015,45 +984,42 @@ impl Renderer {
         let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
             * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         let ships = [VehicleKind::Frigate, VehicleKind::Destroyer, VehicleKind::Cruiser, VehicleKind::Battleship, VehicleKind::Carrier];
-        unsafe {
-            gl.enable(glow::DEPTH_TEST);
-            gl.disable(glow::CULL_FACE);
-            gl.clear_color(0.10, 0.11, 0.14, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            gl.use_program(Some(self.prog));
-            gl.bind_vertex_array(Some(self.vao));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.10, 0.11, 0.14);
-            gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
-            // the sea
-            self.draw_box(gl, Mat4::from_translation(Vec3::new(0.0, -6.0, -20.0)) * Mat4::from_scale(Vec3::new(560.0, 1.0, 240.0)), [0.08, 0.26, 0.44], 0);
-            for (row, team) in [(0.0f32, 1u8), (-95.0, 0)] {
-                let mut x = -235.0f32;
-                for kind in ships {
-                    let [hl, _] = kind.hull();
-                    // ships lie side on in a row, bows to the left
-                    let mut v = Vehicle::new(kind, team, [0.0, 0.0], 0.0, 10.0, 100.0);
-                    v.aim = v.yaw + 1.2; // turrets turned toward the camera
-                    let base =
-                        Mat4::from_translation(Vec3::new(x + hl, kind.stats().altitude - 6.0, row)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2);
-                    for q in &crate::vehiclemodels::parts(&v, 0.35) {
-                        let m = base
-                            * Mat4::from_translation(Vec3::from(q.c))
-                            * Mat4::from_rotation_y(q.yaw)
-                            * Mat4::from_rotation_z(q.roll)
-                            * Mat4::from_scale(Vec3::from(q.size));
-                        self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
-                    }
-                    x += hl * 2.0 + 14.0;
+        gl.enable(glow::DEPTH_TEST);
+        gl.disable(glow::CULL_FACE);
+        gl.clear_color(0.10, 0.11, 0.14, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        gl.use_program(Some(self.prog));
+        gl.bind_vertex_array(Some(self.vao));
+        gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+        gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.10, 0.11, 0.14);
+        gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
+        // the sea
+        self.draw_box(gl, Mat4::from_translation(Vec3::new(0.0, -6.0, -20.0)) * Mat4::from_scale(Vec3::new(560.0, 1.0, 240.0)), [0.08, 0.26, 0.44], 0);
+        for (row, team) in [(0.0f32, 1u8), (-95.0, 0)] {
+            let mut x = -235.0f32;
+            for kind in ships {
+                let [hl, _] = kind.hull();
+                // ships lie side on in a row, bows to the left
+                let mut v = Vehicle::new(kind, team, [0.0, 0.0], 0.0, 10.0, 100.0);
+                v.aim = v.yaw + 1.2; // turrets turned toward the camera
+                let base = Mat4::from_translation(Vec3::new(x + hl, kind.stats().altitude - 6.0, row)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+                for q in &crate::vehiclemodels::parts(&v, 0.35) {
+                    let m = base
+                        * Mat4::from_translation(Vec3::from(q.c))
+                        * Mat4::from_rotation_y(q.yaw)
+                        * Mat4::from_rotation_z(q.roll)
+                        * Mat4::from_scale(Vec3::from(q.size));
+                    self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                 }
+                x += hl * 2.0 + 14.0;
             }
-            gl.enable(glow::CULL_FACE);
         }
+        gl.enable(glow::CULL_FACE);
     }
 
     /// Every shot model, side on: the ten synergies and the bomb in a row, then packets of mixed composition (`--lineup shots`).
-    fn draw_studio_shots(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
+    fn draw_studio_shots(&self, gl: &Gfx, size: (u32, u32), yaw: f32) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (target, dist) = (Vec3::new(0.0, -14.0, 0.0), 190.0);
         let eye = target + Vec3::new(yaw.sin() * dist, 0.0, yaw.cos() * dist);
@@ -1084,40 +1050,38 @@ impl Renderer {
             mk(&[(0, 140), (4, 115)], false),
             mk(&[(6, 170), (8, 85)], false),
         ]);
-        unsafe {
-            gl.enable(glow::DEPTH_TEST);
-            gl.disable(glow::CULL_FACE);
-            gl.clear_color(0.10, 0.11, 0.14, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            gl.use_program(Some(self.prog));
-            gl.bind_vertex_array(Some(self.vao));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.10, 0.11, 0.14);
-            gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
-            for (r, row) in rows.iter().enumerate() {
-                let n = row.len() as f32;
-                for (i, parts) in row.iter().enumerate() {
-                    let x = (i as f32 - (n - 1.0) * 0.5) * 34.0;
-                    let y = 24.0 - r as f32 * 24.0;
-                    // the shot flies to the left of the picture: its front (local -Z) points toward -X
-                    let aim = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2);
-                    for q in parts {
-                        let m = aim
-                            * Mat4::from_translation(Vec3::from(q.c))
-                            * Mat4::from_rotation_y(q.yaw)
-                            * Mat4::from_rotation_z(q.roll)
-                            * Mat4::from_scale(Vec3::from(q.size));
-                        self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
-                    }
+        gl.enable(glow::DEPTH_TEST);
+        gl.disable(glow::CULL_FACE);
+        gl.clear_color(0.10, 0.11, 0.14, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        gl.use_program(Some(self.prog));
+        gl.bind_vertex_array(Some(self.vao));
+        gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+        gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.10, 0.11, 0.14);
+        gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
+        for (r, row) in rows.iter().enumerate() {
+            let n = row.len() as f32;
+            for (i, parts) in row.iter().enumerate() {
+                let x = (i as f32 - (n - 1.0) * 0.5) * 34.0;
+                let y = 24.0 - r as f32 * 24.0;
+                // the shot flies to the left of the picture: its front (local -Z) points toward -X
+                let aim = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+                for q in parts {
+                    let m = aim
+                        * Mat4::from_translation(Vec3::from(q.c))
+                        * Mat4::from_rotation_y(q.yaw)
+                        * Mat4::from_rotation_z(q.roll)
+                        * Mat4::from_scale(Vec3::from(q.size));
+                    self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                 }
             }
-            gl.enable(glow::CULL_FACE);
         }
+        gl.enable(glow::CULL_FACE);
     }
 
     /// Everyone in the story's cast (`cast::Person::ALL`) in two rows on the plain stage (`--lineup cast`).
-    fn draw_studio_cast(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
+    fn draw_studio_cast(&self, gl: &Gfx, size: (u32, u32), yaw: f32) {
         if self.lineup_cast.borrow().is_empty() {
             let meshes: Vec<scenery::Mesh> = crate::cast::Person::ALL.iter().map(|p| crate::cast::build_person(*p)).collect();
             *self.lineup_cast.borrow_mut() = meshes.iter().map(|m| self.upload_static(gl, m).ok().flatten()).collect();
@@ -1133,38 +1097,36 @@ impl Renderer {
         let eye = target + Vec3::new(yaw.sin() * dist, 260.0, yaw.cos() * dist);
         let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
             * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
-        unsafe {
-            gl.enable(glow::DEPTH_TEST);
-            gl.enable(glow::CULL_FACE);
-            gl.clear_color(0.84, 0.86, 0.90, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            gl.use_program(Some(self.prog));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.84, 0.86, 0.90);
-            gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
-            gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
-            gl.uniform_1_i32(self.u_kind.as_ref(), 4);
-            if let Some(Some(floor)) = self.lineup_floor.borrow().as_ref() {
-                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
-                gl.bind_vertex_array(Some(floor.vao));
-                gl.draw_arrays(glow::TRIANGLES, 0, floor.count);
-            }
-            for (i, mesh) in self.lineup_cast.borrow().iter().enumerate() {
-                let Some(mesh) = mesh else { continue };
-                let (row, col) = (i / 8, i % 8);
-                let x = (col as f32 - 3.5) * 58.0;
-                let z = (row as f32 - 1.5) * -80.0;
-                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::from_translation(Vec3::new(x, 0.0, z)).to_cols_array());
-                gl.bind_vertex_array(Some(mesh.vao));
-                gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
-            }
-            gl.bind_vertex_array(Some(self.vao));
+        gl.enable(glow::DEPTH_TEST);
+        gl.enable(glow::CULL_FACE);
+        gl.clear_color(0.84, 0.86, 0.90, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        gl.use_program(Some(self.prog));
+        gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+        gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.84, 0.86, 0.90);
+        gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
+        gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+        gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+        if let Some(Some(floor)) = self.lineup_floor.borrow().as_ref() {
+            gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+            gl.bind_vertex_array(Some(floor.vao));
+            gl.draw_arrays(glow::TRIANGLES, 0, floor.count);
         }
+        for (i, mesh) in self.lineup_cast.borrow().iter().enumerate() {
+            let Some(mesh) = mesh else { continue };
+            let (row, col) = (i / 8, i % 8);
+            let x = (col as f32 - 3.5) * 58.0;
+            let z = (row as f32 - 1.5) * -80.0;
+            gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::from_translation(Vec3::new(x, 0.0, z)).to_cols_array());
+            gl.bind_vertex_array(Some(mesh.vao));
+            gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+        }
+        gl.bind_vertex_array(Some(self.vao));
     }
 
     /// Everyone in a row on the plain stage: Frank, the eight reps in wall-ad order, Major Tom.
-    fn draw_studio_all(&self, gl: &glow::Context, size: (u32, u32), yaw: f32) {
+    fn draw_studio_all(&self, gl: &Gfx, size: (u32, u32), yaw: f32) {
         if self.lineup_all.borrow().is_empty() {
             let meshes: Vec<scenery::Mesh> = std::iter::once(scenery::build_figure([0.30, 0.55, 0.83])).chain((0..8).map(crate::reps::build_rep)).collect();
             *self.lineup_all.borrow_mut() = meshes.iter().map(|m| self.upload_static(gl, m).ok().flatten()).collect();
@@ -1180,53 +1142,51 @@ impl Renderer {
         let eye = target + Vec3::new(yaw.sin() * dist, 70.0, yaw.cos() * dist);
         let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
             * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
-        unsafe {
-            gl.enable(glow::DEPTH_TEST);
-            gl.enable(glow::CULL_FACE);
-            gl.clear_color(0.84, 0.86, 0.90, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            gl.use_program(Some(self.prog));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.84, 0.86, 0.90);
-            gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
-            gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
-            gl.uniform_1_i32(self.u_kind.as_ref(), 4);
-            if let Some(Some(floor)) = self.lineup_floor.borrow().as_ref() {
-                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
-                gl.bind_vertex_array(Some(floor.vao));
-                gl.draw_arrays(glow::TRIANGLES, 0, floor.count);
-            }
-            for (i, mesh) in self.lineup_all.borrow().iter().enumerate() {
-                let Some(mesh) = mesh else { continue };
-                let x = (i as f32 - 4.5) * 42.0;
-                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::from_translation(Vec3::new(x, 0.0, 0.0)).to_cols_array());
-                gl.bind_vertex_array(Some(mesh.vao));
-                gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
-            }
-            // the cat, turned to face the camera
-            self.draw_tom(
-                gl,
-                Mat4::from_translation(Vec3::new(4.5 * 42.0, 0.0, 0.0)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2),
-                false,
-                0.55,
-                0.0,
-                false,
-                false,
-            );
-            gl.bind_vertex_array(Some(self.vao));
+        gl.enable(glow::DEPTH_TEST);
+        gl.enable(glow::CULL_FACE);
+        gl.clear_color(0.84, 0.86, 0.90, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        gl.use_program(Some(self.prog));
+        gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+        gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.84, 0.86, 0.90);
+        gl.uniform_2_f32(self.u_fog.as_ref(), 6000.0, 0.0);
+        gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+        gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+        if let Some(Some(floor)) = self.lineup_floor.borrow().as_ref() {
+            gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+            gl.bind_vertex_array(Some(floor.vao));
+            gl.draw_arrays(glow::TRIANGLES, 0, floor.count);
         }
+        for (i, mesh) in self.lineup_all.borrow().iter().enumerate() {
+            let Some(mesh) = mesh else { continue };
+            let x = (i as f32 - 4.5) * 42.0;
+            gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::from_translation(Vec3::new(x, 0.0, 0.0)).to_cols_array());
+            gl.bind_vertex_array(Some(mesh.vao));
+            gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+        }
+        // the cat, turned to face the camera
+        self.draw_tom(
+            gl,
+            Mat4::from_translation(Vec3::new(4.5 * 42.0, 0.0, 0.0)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2),
+            false,
+            0.55,
+            0.0,
+            false,
+            false,
+        );
+        gl.bind_vertex_array(Some(self.vao));
     }
 
     /// Draw Major Tom at `base` (his foot on the table, facing +x turned by `base`): the body in a pose, and the tail twitching about its base. `t` is seconds,
     /// `windup` 0..1 the crouch before a pounce, `airborne` is leaping (nose up), `flush` is the provoked colour.
-    unsafe fn draw_tom(&self, gl: &glow::Context, base: Mat4, crouch: bool, t: f32, windup: f32, airborne: bool, flush: bool) {
+    fn draw_tom(&self, gl: &Gfx, base: Mat4, crouch: bool, t: f32, windup: f32, airborne: bool, flush: bool) {
         self.draw_tom_posed(gl, base, crouch, t, windup, airborne, flush, Mat4::IDENTITY)
     }
 
     /// `draw_tom` with an extra turn of the body (a lunge, or lying on his back) applied inside `base`.
     #[allow(clippy::too_many_arguments)]
-    unsafe fn draw_tom_posed(&self, gl: &glow::Context, base: Mat4, crouch: bool, t: f32, windup: f32, airborne: bool, flush: bool, turn: Mat4) {
+    fn draw_tom_posed(&self, gl: &Gfx, base: Mat4, crouch: bool, t: f32, windup: f32, airborne: bool, flush: bool, turn: Mat4) {
         if self.tom.borrow().is_none() {
             let up = |m: scenery::Mesh| self.upload_static(gl, &m).ok().flatten();
             *self.tom.borrow_mut() = Some([
@@ -1264,7 +1224,7 @@ impl Renderer {
     }
 
     /// Major Tom's visit: the landing shadow and a warning ring while he falls, the cat himself, and the swipe arc before a swipe lands.
-    fn draw_cat(&self, gl: &glow::Context, snap: &Snapshot) {
+    fn draw_cat(&self, gl: &Gfx, snap: &Snapshot) {
         let Some(cat) = snap.cat else { return };
         use pixbots_sim::cat::{Phase, LANDING_RADIUS, LEAP_SECONDS, LEAVE_SECONDS, SLAM_RADIUS, SWIPE_RADIUS, TELEGRAPH_SECONDS};
         let ring_at = |this: &Self, at: [f32; 2], r: f32, col: [f32; 3], pulse: f32| {
@@ -1273,7 +1233,7 @@ impl Renderer {
                 let m = Mat4::from_translation(Vec3::new(at[0] + a.cos() * r, 0.4, at[1] + a.sin() * r))
                     * Mat4::from_rotation_y(-a)
                     * Mat4::from_scale(Vec3::new(2.4, 0.5 + pulse, r * 0.23));
-                unsafe { this.draw_box(gl, m, col, 3) };
+                this.draw_box(gl, m, col, 3);
             }
         };
         let t_now = snap.tick as f32 / pixbots_sim::TICK_HZ as f32;
@@ -1285,15 +1245,13 @@ impl Renderer {
             Phase::Telegraph => {
                 let k = (cat.t / TELEGRAPH_SECONDS).clamp(0.0, 1.0);
                 // a dark shadow disc that sharpens, and a red ring that tightens onto the landing circle
-                unsafe {
-                    self.draw_box(
-                        gl,
-                        Mat4::from_translation(Vec3::new(cat.pos[0], 0.25, cat.pos[1]))
-                            * Mat4::from_scale(Vec3::new(LANDING_RADIUS * 1.8, 0.3, LANDING_RADIUS * 1.8)),
-                        [0.18 - 0.1 * k, 0.12, 0.12],
-                        3,
-                    )
-                };
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(cat.pos[0], 0.25, cat.pos[1]))
+                        * Mat4::from_scale(Vec3::new(LANDING_RADIUS * 1.8, 0.3, LANDING_RADIUS * 1.8)),
+                    [0.18 - 0.1 * k, 0.12, 0.12],
+                    3,
+                );
                 ring(self, LANDING_RADIUS, [1.0, 0.25 + 0.5 * (cat.t * 8.0).sin().abs(), 0.2], 0.3);
                 y = 400.0 * (1.0 - k) * (1.0 - k); // he drops in from above
             }
@@ -1362,19 +1320,17 @@ impl Renderer {
                 }
             }
         }
-        unsafe { self.draw_tom_posed(gl, base, crouch, t, cat.pounce_windup(), cat.leap_t > 0.0, cat.phase == Phase::Hostile, pose) };
+        self.draw_tom_posed(gl, base, crouch, t, cat.pounce_windup(), cat.leap_t > 0.0, cat.phase == Phase::Hostile, pose);
     }
 
     /// Draw the scrolling boards: each free side of each table gets copies of the tape sliding along its inner face, clipped to the side's length.
-    fn draw_ticker(&self, gl: &glow::Context, snap: &Snapshot, eye: Vec3, time: f32) {
+    fn draw_ticker(&self, gl: &Gfx, snap: &Snapshot, eye: Vec3, time: f32) {
         let t = self.ticker.borrow();
         let Some((_, Some(mesh), len)) = t.as_ref() else { return };
         let wall_h = pixbots_sim::map::TABLE_WALL_HEIGHT;
-        unsafe {
-            gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
-            gl.uniform_1_i32(self.u_kind.as_ref(), 4);
-            gl.bind_vertex_array(Some(mesh.vao));
-        }
+        gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+        gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+        gl.bind_vertex_array(Some(mesh.vao));
         for s in scenery::wall_sides(&snap.map) {
             let r = TableRect { centre: s.centre, half: s.half, yaw: s.yaw };
             let (hx, hz) = (s.half[0], s.half[1]);
@@ -1396,26 +1352,20 @@ impl Renderer {
             let along = base.transform_vector3(Vec3::X); // the tape runs from board start to end along local x (a half-length either side of the origin)
             let start = base.transform_point3(Vec3::new(-s.len * 0.5, 0.0, 0.0));
             let end = base.transform_point3(Vec3::new(s.len * 0.5, 0.0, 0.0));
-            unsafe {
-                gl.uniform_4_f32(self.u_clip_a.as_ref(), along.x, along.y, along.z, -along.dot(start));
-                gl.uniform_4_f32(self.u_clip_b.as_ref(), -along.x, -along.y, -along.z, along.dot(end));
-            }
+            gl.uniform_4_f32(self.u_clip_a.as_ref(), along.x, along.y, along.z, -along.dot(start));
+            gl.uniform_4_f32(self.u_clip_b.as_ref(), -along.x, -along.y, -along.z, along.dot(end));
             let scroll = (time * 22.0) % len;
             let copies = (s.len / len).ceil() as i32 + 1;
             for k in 0..=copies {
                 let x0 = -s.len * 0.5 - scroll + k as f32 * len;
                 let m = base * Mat4::from_translation(Vec3::new(x0, wall_h * 0.5 - 3.5, 0.0));
-                unsafe {
-                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
-                    gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
-                }
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
+                gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
             }
         }
-        unsafe {
-            gl.uniform_4_f32(self.u_clip_a.as_ref(), 0.0, 0.0, 0.0, 1.0);
-            gl.uniform_4_f32(self.u_clip_b.as_ref(), 0.0, 0.0, 0.0, 1.0);
-            gl.bind_vertex_array(Some(self.vao));
-        }
+        gl.uniform_4_f32(self.u_clip_a.as_ref(), 0.0, 0.0, 0.0, 1.0);
+        gl.uniform_4_f32(self.u_clip_b.as_ref(), 0.0, 0.0, 0.0, 1.0);
+        gl.bind_vertex_array(Some(self.vao));
     }
 
     pub fn set_note(&self, note: Option<(String, f32)>) {
@@ -1435,7 +1385,7 @@ impl Renderer {
         *self.paint_bench.borrow_mut() = lines;
     }
 
-    unsafe fn draw_workbench(&self, gl: &glow::Context, model: Mat4) {
+    fn draw_workbench(&self, gl: &Gfx, model: Mat4) {
         if self.workbench.borrow().is_none() {
             let up = self.upload_static(gl, &scenery::build_workbench()).ok().flatten();
             *self.workbench.borrow_mut() = up;
@@ -1451,23 +1401,12 @@ impl Renderer {
     }
 
     /// Draw a temporary list of `pixbots_build::mesh::Vertex` triangles.
-    unsafe fn draw_temp_verts(&self, gl: &glow::Context, verts: &[pixbots_build::mesh::Vertex], model: Mat4) {
+    fn draw_temp_verts(&self, gl: &Gfx, verts: &[pixbots_build::mesh::Vertex], model: Mat4) {
         if verts.is_empty() {
             return;
         }
-        let Ok(vao) = gl.create_vertex_array() else { return };
-        let Ok(vbo) = gl.create_buffer() else {
-            gl.delete_vertex_array(vao);
-            return;
-        };
-        gl.bind_vertex_array(Some(vao));
-        gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-        let bytes = std::slice::from_raw_parts(verts.as_ptr() as *const u8, std::mem::size_of_val(verts));
-        gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
-        for (idx, off) in [(0u32, 0i32), (1, 12), (2, 24)] {
-            gl.enable_vertex_attrib_array(idx);
-            gl.vertex_attrib_pointer_f32(idx, 3, glow::FLOAT, false, 36, off);
-        }
+        let Ok((vao, vbo)) = gl.vertex_mesh() else { return };
+        gl.buffer_data(glow::ARRAY_BUFFER, verts, glow::STREAM_DRAW);
         gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
         gl.uniform_1_i32(self.u_kind.as_ref(), 4);
         gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
@@ -1479,34 +1418,32 @@ impl Renderer {
 
     /// The DIY builder: the part's blocks sitting on the hobby workbench, the block a click would place as a faint ghost, and the
     /// builder's text over it.
-    fn draw_builder(&self, gl: &glow::Context, size: (u32, u32), f: &crate::builder::BuilderFrame) {
+    fn draw_builder(&self, gl: &Gfx, size: (u32, u32), f: &crate::builder::BuilderFrame) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (eye, target) = (Vec3::from(f.eye), Vec3::from(f.target));
         let vp = glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
             * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         let b = crate::builder::BLOCK;
-        unsafe {
-            gl.viewport(0, 0, size.0 as i32, size.1 as i32);
-            gl.enable(glow::DEPTH_TEST);
-            gl.enable(glow::CULL_FACE);
-            gl.clear_color(0.14, 0.16, 0.21, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            gl.use_program(Some(self.prog));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.14, 0.16, 0.21);
-            gl.uniform_2_f32(self.u_fog.as_ref(), 5000.0, 0.0);
-            gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
-            gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
-            gl.bind_vertex_array(Some(self.vao));
-            let floor = f.blocks.iter().map(|(c, _)| c[1]).fold(f32::MAX, f32::min) - b * 0.5 - 0.5;
-            self.draw_workbench(gl, Mat4::from_translation(Vec3::new(target.x, floor, target.z)));
-            for (c, col) in &f.blocks {
-                self.draw_box(gl, Mat4::from_translation(Vec3::from(*c)) * Mat4::from_scale(Vec3::splat(b * 0.96)), *col, 0);
-            }
-            if let Some(g) = f.ghost {
-                self.draw_box(gl, Mat4::from_translation(Vec3::from(g)) * Mat4::from_scale(Vec3::splat(b * 0.6)), [0.55, 0.95, 0.65], 3);
-            }
+        gl.viewport(0, 0, size.0 as i32, size.1 as i32);
+        gl.enable(glow::DEPTH_TEST);
+        gl.enable(glow::CULL_FACE);
+        gl.clear_color(0.14, 0.16, 0.21, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        gl.use_program(Some(self.prog));
+        gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+        gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.14, 0.16, 0.21);
+        gl.uniform_2_f32(self.u_fog.as_ref(), 5000.0, 0.0);
+        gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
+        gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
+        gl.bind_vertex_array(Some(self.vao));
+        let floor = f.blocks.iter().map(|(c, _)| c[1]).fold(f32::MAX, f32::min) - b * 0.5 - 0.5;
+        self.draw_workbench(gl, Mat4::from_translation(Vec3::new(target.x, floor, target.z)));
+        for (c, col) in &f.blocks {
+            self.draw_box(gl, Mat4::from_translation(Vec3::from(*c)) * Mat4::from_scale(Vec3::splat(b * 0.96)), *col, 0);
+        }
+        if let Some(g) = f.ghost {
+            self.draw_box(gl, Mat4::from_translation(Vec3::from(g)) * Mat4::from_scale(Vec3::splat(b * 0.6)), [0.55, 0.95, 0.65], 3);
         }
         let s = crate::hud::ui_scale(size.1 as f32);
         let (lw, lh) = (size.0 as f32 / s, size.1 as f32 / s);
@@ -1517,31 +1454,29 @@ impl Renderer {
     }
 
     /// The 3D Kit Sculpting studio on the hobby workbench.
-    fn draw_sculpt(&self, gl: &glow::Context, size: (u32, u32), f: &crate::sculpt::SculptFrame) {
+    fn draw_sculpt(&self, gl: &Gfx, size: (u32, u32), f: &crate::sculpt::SculptFrame) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (eye, target) = (Vec3::from(f.eye), Vec3::from(f.target));
         let vp = glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
             * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
-        unsafe {
-            gl.viewport(0, 0, size.0 as i32, size.1 as i32);
-            gl.enable(glow::DEPTH_TEST);
-            gl.enable(glow::CULL_FACE);
-            gl.clear_color(0.14, 0.16, 0.21, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            gl.use_program(Some(self.prog));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.14, 0.16, 0.21);
-            gl.uniform_2_f32(self.u_fog.as_ref(), 5000.0, 0.0);
-            gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
-            gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
-            self.draw_workbench(gl, Mat4::IDENTITY);
-            self.draw_temp_verts(gl, &f.base_verts, Mat4::IDENTITY);
-            self.draw_temp_verts(gl, &f.piece_verts, Mat4::IDENTITY);
-            if let Some(h) = f.hover {
-                gl.bind_vertex_array(Some(self.vao));
-                self.draw_box(gl, Mat4::from_translation(Vec3::from(h)) * Mat4::from_scale(Vec3::splat(f.brush_radius * 0.25)), [0.45, 0.95, 0.65], 3);
-            }
+        gl.viewport(0, 0, size.0 as i32, size.1 as i32);
+        gl.enable(glow::DEPTH_TEST);
+        gl.enable(glow::CULL_FACE);
+        gl.clear_color(0.14, 0.16, 0.21, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        gl.use_program(Some(self.prog));
+        gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+        gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.14, 0.16, 0.21);
+        gl.uniform_2_f32(self.u_fog.as_ref(), 5000.0, 0.0);
+        gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
+        gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
+        self.draw_workbench(gl, Mat4::IDENTITY);
+        self.draw_temp_verts(gl, &f.base_verts, Mat4::IDENTITY);
+        self.draw_temp_verts(gl, &f.piece_verts, Mat4::IDENTITY);
+        if let Some(h) = f.hover {
+            gl.bind_vertex_array(Some(self.vao));
+            self.draw_box(gl, Mat4::from_translation(Vec3::from(h)) * Mat4::from_scale(Vec3::splat(f.brush_radius * 0.25)), [0.45, 0.95, 0.65], 3);
         }
         let s = crate::hud::ui_scale(size.1 as f32);
         let (lw, lh) = (size.0 as f32 / s, size.1 as f32 / s);
@@ -1549,39 +1484,37 @@ impl Renderer {
     }
 
     /// The 3D Paint Shop: the player's bot standing on the hobby workbench cutting mat.
-    fn draw_paint_bench(&self, gl: &glow::Context, size: (u32, u32), bots: &[BotDraw], lines: &[String], time: f32) {
+    fn draw_paint_bench(&self, gl: &Gfx, size: (u32, u32), bots: &[BotDraw], lines: &[String], time: f32) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let yaw = 0.45 + time * 0.28;
         let target = Vec3::new(0.0, 12.0, 0.0);
         let eye = target + Vec3::new(yaw.sin() * 44.0, 14.0, yaw.cos() * 44.0);
         let vp = glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
             * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
-        unsafe {
-            gl.viewport(0, 0, size.0 as i32, size.1 as i32);
-            gl.enable(glow::DEPTH_TEST);
-            gl.enable(glow::CULL_FACE);
-            gl.clear_color(0.14, 0.16, 0.21, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            gl.use_program(Some(self.prog));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.14, 0.16, 0.21);
-            gl.uniform_2_f32(self.u_fog.as_ref(), 5000.0, 0.0);
-            gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
-            gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
-            self.draw_workbench(gl, Mat4::IDENTITY);
-            if let Some(b) = bots.first() {
-                let ps = b.scale;
-                let m = Mat4::from_translation(Vec3::new(0.0, 0.5, 0.0)) * Mat4::from_scale(Vec3::splat(ps));
-                for p in &b.gpu.parts {
-                    gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
-                    gl.uniform_1_i32(self.u_kind.as_ref(), 4);
-                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
-                    gl.bind_vertex_array(Some(p.vao));
-                    gl.draw_arrays(glow::TRIANGLES, 0, p.count);
-                }
-                gl.bind_vertex_array(Some(self.vao));
+        gl.viewport(0, 0, size.0 as i32, size.1 as i32);
+        gl.enable(glow::DEPTH_TEST);
+        gl.enable(glow::CULL_FACE);
+        gl.clear_color(0.14, 0.16, 0.21, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        gl.use_program(Some(self.prog));
+        gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+        gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.14, 0.16, 0.21);
+        gl.uniform_2_f32(self.u_fog.as_ref(), 5000.0, 0.0);
+        gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
+        gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
+        self.draw_workbench(gl, Mat4::IDENTITY);
+        if let Some(b) = bots.first() {
+            let ps = b.scale;
+            let m = Mat4::from_translation(Vec3::new(0.0, 0.5, 0.0)) * Mat4::from_scale(Vec3::splat(ps));
+            for p in &b.gpu.parts {
+                gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+                gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
+                gl.bind_vertex_array(Some(p.vao));
+                gl.draw_arrays(glow::TRIANGLES, 0, p.count);
             }
+            gl.bind_vertex_array(Some(self.vao));
         }
         let s = crate::hud::ui_scale(size.1 as f32);
         let (lw, lh) = (size.0 as f32 / s, size.1 as f32 / s);
@@ -1628,11 +1561,11 @@ impl Renderer {
         ((eye, target, fov), elapsed)
     }
 
-    fn upload_stage_mesh(&self, gl: &glow::Context, m: &scenery::Mesh) -> Option<StaticMesh> {
+    fn upload_stage_mesh(&self, gl: &Gfx, m: &scenery::Mesh) -> Option<StaticMesh> {
         self.upload_static(gl, m).ok().flatten()
     }
 
-    fn draw_cutscene(&self, gl: &glow::Context, size: (u32, u32), f: &CutsceneFrame) {
+    fn draw_cutscene(&self, gl: &Gfx, size: (u32, u32), f: &CutsceneFrame) {
         if self.stage.borrow().as_ref().is_none_or(|st| st.window != f.window || st.cat_on_shelf != f.cat_on_shelf) {
             let set = self.upload_stage_mesh(gl, &scenery::build_shop_counter_set_sky(&f.window, f.cat_on_shelf));
             let figures = self.stage.borrow_mut().take().map(|st| st.figures).unwrap_or_default();
@@ -1687,61 +1620,59 @@ impl Renderer {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let vp = glam::camera::rh::proj::opengl::perspective(fov.to_radians(), aspect.max(0.1), 1.0, 2000.0)
             * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
-        unsafe {
-            gl.enable(glow::DEPTH_TEST);
-            gl.enable(glow::CULL_FACE);
-            gl.clear_color(0.07, 0.06, 0.08, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            gl.use_program(Some(self.prog));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.07, 0.06, 0.08);
-            gl.uniform_2_f32(self.u_fog.as_ref(), 4000.0, 0.0); // no fog on the stage
-            gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
-            gl.uniform_1_i32(self.u_kind.as_ref(), 4);
-            if let Some(st) = self.stage.borrow().as_ref() {
-                if let Some(set) = &st.set {
-                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
-                    gl.bind_vertex_array(Some(set.vao));
-                    gl.draw_arrays(glow::TRIANGLES, 0, set.count);
-                }
-                for a in &f.actors {
-                    let Some((_, Some(fig))) = st.figures.iter().find(|(c, _)| *c == (a.colour, a.rep, a.person, a.custom.clone())) else { continue };
-                    // along the counter by the scene's x; behind it; a slight turn toward the middle, and a bob while talking
-                    let t = f.elapsed;
-                    // a bell stands still (a slow breath) unless it is talking or feeling something: it hops once at the start of each phrase as the
-                    // words type out (`acting`), and a `shake` step is a mood, a wide slow wobble with a tilt; the makers' reps are perfectly still
-                    use pixbots_build::character::acting;
-                    let still = a.rep.is_some();
-                    let hum = if still { 0.0 } else { (t * 83.0 + a.pos[0] * 9.0).sin() * a.idle.hum };
-                    let (wob, tilt) = acting::shake(t, a.shake);
-                    let (sx, sz, face) = stage_place(a.pos);
-                    let x = sx + wob + hum + a.motion.x;
-                    let yaw = if a.flipped { -face } else { face };
-                    let (hop, squash) = if still {
-                        (0.0, 1.0)
-                    } else if let (true, Some((_, text, shown, _))) = (a.speaking, f.line.as_ref()) {
-                        let h = acting::hop(text, *shown, pixbots_build::cutscene::CPS);
-                        let h2 = acting::hop(text, shown.saturating_sub(1), pixbots_build::cutscene::CPS);
-                        (h * a.idle.talk_hop, acting::hop_pose(h, (h - h2) * 4.0, a.idle.squash))
-                    } else {
-                        (0.0, acting::breath(t, a.pos[0] * 3.0))
-                    };
-                    let (hop, squash) = (hop + a.motion.y, squash * a.motion.squash);
-                    let s = a.scale / 5.0;
-                    // an actor entered at a y past the counter's line (0.62, Frank's) stands in front of the counter, so a kid's whole body shows
-                    let z = sz;
-                    let m = Mat4::from_translation(Vec3::new(x, hop * s, z))
-                        * Mat4::from_rotation_y(yaw)
-                        * Mat4::from_rotation_z(a.motion.tilt + if still { 0.0 } else { tilt })
-                        * Mat4::from_scale(Vec3::new(s / squash.sqrt(), s * squash, s / squash.sqrt()));
-                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
-                    gl.bind_vertex_array(Some(fig.vao));
-                    gl.draw_arrays(glow::TRIANGLES, 0, fig.count);
-                }
+        gl.enable(glow::DEPTH_TEST);
+        gl.enable(glow::CULL_FACE);
+        gl.clear_color(0.07, 0.06, 0.08, 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        gl.use_program(Some(self.prog));
+        gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+        gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        gl.uniform_3_f32(self.u_fog_col.as_ref(), 0.07, 0.06, 0.08);
+        gl.uniform_2_f32(self.u_fog.as_ref(), 4000.0, 0.0); // no fog on the stage
+        gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+        gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+        if let Some(st) = self.stage.borrow().as_ref() {
+            if let Some(set) = &st.set {
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+                gl.bind_vertex_array(Some(set.vao));
+                gl.draw_arrays(glow::TRIANGLES, 0, set.count);
             }
-            gl.bind_vertex_array(Some(self.vao));
+            for a in &f.actors {
+                let Some((_, Some(fig))) = st.figures.iter().find(|(c, _)| *c == (a.colour, a.rep, a.person, a.custom.clone())) else { continue };
+                // along the counter by the scene's x; behind it; a slight turn toward the middle, and a bob while talking
+                let t = f.elapsed;
+                // a bell stands still (a slow breath) unless it is talking or feeling something: it hops once at the start of each phrase as the
+                // words type out (`acting`), and a `shake` step is a mood, a wide slow wobble with a tilt; the makers' reps are perfectly still
+                use pixbots_build::character::acting;
+                let still = a.rep.is_some();
+                let hum = if still { 0.0 } else { (t * 83.0 + a.pos[0] * 9.0).sin() * a.idle.hum };
+                let (wob, tilt) = acting::shake(t, a.shake);
+                let (sx, sz, face) = stage_place(a.pos);
+                let x = sx + wob + hum + a.motion.x;
+                let yaw = if a.flipped { -face } else { face };
+                let (hop, squash) = if still {
+                    (0.0, 1.0)
+                } else if let (true, Some((_, text, shown, _))) = (a.speaking, f.line.as_ref()) {
+                    let h = acting::hop(text, *shown, pixbots_build::cutscene::CPS);
+                    let h2 = acting::hop(text, shown.saturating_sub(1), pixbots_build::cutscene::CPS);
+                    (h * a.idle.talk_hop, acting::hop_pose(h, (h - h2) * 4.0, a.idle.squash))
+                } else {
+                    (0.0, acting::breath(t, a.pos[0] * 3.0))
+                };
+                let (hop, squash) = (hop + a.motion.y, squash * a.motion.squash);
+                let s = a.scale / 5.0;
+                // an actor entered at a y past the counter's line (0.62, Frank's) stands in front of the counter, so a kid's whole body shows
+                let z = sz;
+                let m = Mat4::from_translation(Vec3::new(x, hop * s, z))
+                    * Mat4::from_rotation_y(yaw)
+                    * Mat4::from_rotation_z(a.motion.tilt + if still { 0.0 } else { tilt })
+                    * Mat4::from_scale(Vec3::new(s / squash.sqrt(), s * squash, s / squash.sqrt()));
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
+                gl.bind_vertex_array(Some(fig.vao));
+                gl.draw_arrays(glow::TRIANGLES, 0, fig.count);
+            }
         }
+        gl.bind_vertex_array(Some(self.vao));
         let (lw, lh, _) = crate::hud::logical_size(size.0 as f32, size.1 as f32);
         self.hud.draw_cutscene(gl, lw, lh, f.line.as_ref().map(|(n, t, s, c)| (n.as_str(), t.as_str(), *s, *c)), f.elapsed);
     }
@@ -1755,28 +1686,18 @@ impl Renderer {
         self.shelves.set(levels);
     }
 
-    fn upload_static(&self, gl: &glow::Context, mesh: &scenery::Mesh) -> Result<Option<StaticMesh>, String> {
+    fn upload_static(&self, gl: &Gfx, mesh: &scenery::Mesh) -> Result<Option<StaticMesh>, String> {
         if mesh.v.is_empty() {
             return Ok(None);
         }
-        unsafe {
-            let vao = gl.create_vertex_array()?;
-            let vbo = gl.create_buffer()?;
-            gl.bind_vertex_array(Some(vao));
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-            let bytes: &[u8] = std::slice::from_raw_parts(mesh.v.as_ptr() as *const u8, mesh.v.len() * std::mem::size_of::<pixbots_build::Vertex>());
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STATIC_DRAW);
-            for (loc, off) in [(0u32, 0i32), (1, 12), (2, 24)] {
-                gl.enable_vertex_attrib_array(loc);
-                gl.vertex_attrib_pointer_f32(loc, 3, glow::FLOAT, false, 36, off);
-            }
-            Ok(Some(StaticMesh { vao, _vbo: vbo, count: mesh.v.len() as i32 }))
-        }
+        let (vao, vbo) = gl.vertex_mesh()?;
+        gl.buffer_data(glow::ARRAY_BUFFER, &mesh.v, glow::STATIC_DRAW);
+        Ok(Some(StaticMesh { vao, _vbo: vbo, count: mesh.v.len() as i32 }))
     }
 
     /// Rebuild the themed dressing and the room when the map, theme or room changed.
     /// Rebuild the terrain mesh when the set of pieces changed (a new recipe, or a piece broke). Plain pillar tables draw the old way.
-    fn sync_terrain(&self, gl: &glow::Context, snap: &Snapshot) {
+    fn sync_terrain(&self, gl: &Gfx, snap: &Snapshot) {
         self.recipe_terrain.set(snap.terrain.iter().any(|p| p.art != 0));
         let key = (snap.terrain_gen, snap.terrain.len());
         if self.terrain_mesh.borrow().as_ref().is_some_and(|(k, _)| *k == key) {
@@ -1785,10 +1706,8 @@ impl Renderer {
         let mesh =
             if snap.terrain.iter().any(|p| p.art != 0) { self.upload_static(gl, &crate::terrain_art::build(&snap.terrain)).ok().flatten() } else { None };
         if let Some((_, Some(old))) = self.terrain_mesh.borrow_mut().replace((key, mesh)) {
-            unsafe {
-                gl.delete_vertex_array(old.vao);
-                gl.delete_buffer(old._vbo);
-            }
+            gl.delete_vertex_array(old.vao);
+            gl.delete_buffer(old._vbo);
         }
     }
 
@@ -1851,7 +1770,7 @@ impl Renderer {
         (out, player)
     }
 
-    fn sync_scenery(&self, gl: &glow::Context, map: &MapLayout) {
+    fn sync_scenery(&self, gl: &Gfx, map: &MapLayout) {
         let (theme, room) = self.look.get();
         let q = self.shelves.get().map(|l| l.map(|x| (x.clamp(0.0, 1.0) * 16.0).round() as u8));
         let recipe = self.recipe_terrain.get();
@@ -1871,16 +1790,14 @@ impl Renderer {
             key,
         };
         if let Some(old) = self.scenery.borrow_mut().replace(sc) {
-            unsafe {
-                for m in [old.dressing, old.room].into_iter().flatten() {
-                    gl.delete_vertex_array(m.vao);
-                    gl.delete_buffer(m._vbo);
-                }
+            for m in [old.dressing, old.room].into_iter().flatten() {
+                gl.delete_vertex_array(m.vao);
+                gl.delete_buffer(m._vbo);
             }
         }
     }
 
-    pub fn upload_bot(&self, gl: &glow::Context, meshes: &[PartMesh]) -> Result<GpuBot, String> {
+    pub fn upload_bot(&self, gl: &Gfx, meshes: &[PartMesh]) -> Result<GpuBot, String> {
         let mut parts = Vec::with_capacity(meshes.len() + 6);
         for m in meshes {
             match m.joints {
@@ -1914,33 +1831,23 @@ impl Renderer {
 
     fn upload_part(
         &self,
-        gl: &glow::Context,
+        gl: &Gfx,
         slot: BodySlot,
         seg: LegSeg,
         joints: Option<pixbots_build::LegJoints>,
         verts: &[pixbots_build::Vertex],
     ) -> Result<GpuPart, String> {
-        unsafe {
-            let vao = gl.create_vertex_array()?;
-            let vbo = gl.create_buffer()?;
-            gl.bind_vertex_array(Some(vao));
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-            let bytes: &[u8] = std::slice::from_raw_parts(verts.as_ptr() as *const u8, std::mem::size_of_val(verts));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STATIC_DRAW);
-            for (loc, off) in [(0u32, 0i32), (1, 12), (2, 24)] {
-                gl.enable_vertex_attrib_array(loc);
-                gl.vertex_attrib_pointer_f32(loc, 3, glow::FLOAT, false, 36, off);
+        let (vao, vbo) = gl.vertex_mesh()?;
+        gl.buffer_data(glow::ARRAY_BUFFER, verts, glow::STATIC_DRAW);
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for v in verts {
+            for k in 0..3 {
+                lo[k] = lo[k].min(v.pos[k]);
+                hi[k] = hi[k].max(v.pos[k]);
             }
-            let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
-            for v in verts {
-                for k in 0..3 {
-                    lo[k] = lo[k].min(v.pos[k]);
-                    hi[k] = hi[k].max(v.pos[k]);
-                }
-            }
-            let pivot = if verts.is_empty() { [0.0; 3] } else { [(lo[0] + hi[0]) * 0.5, hi[1], (lo[2] + hi[2]) * 0.5] };
-            Ok(GpuPart { slot, seg, joints, pivot, vao, _vbo: vbo, count: verts.len() as i32 })
         }
+        let pivot = if verts.is_empty() { [0.0; 3] } else { [(lo[0] + hi[0]) * 0.5, hi[1], (lo[2] + hi[2]) * 0.5] };
+        Ok(GpuPart { slot, seg, joints, pivot, vao, _vbo: vbo, count: verts.len() as i32 })
     }
 
     /// Hinge chain of an articulated leg segment (hip, then knee, then ankle), each about the x axis through the joint's height.
@@ -1969,27 +1876,18 @@ impl Renderer {
     }
 
     /// Give a bot its garage roll (call after `upload_bot`). The vertex buffer is sized for every cube and plate at once.
-    pub fn upload_roll(&self, gl: &glow::Context, bot: &mut GpuBot, roll: &pixbots_build::RollMesh) -> Result<(), String> {
-        unsafe {
-            let vao = gl.create_vertex_array()?;
-            let vbo = gl.create_buffer()?;
-            gl.bind_vertex_array(Some(vao));
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-            gl.buffer_data_size(glow::ARRAY_BUFFER, (roll.max_vertices * std::mem::size_of::<pixbots_build::Vertex>()) as i32, glow::STREAM_DRAW);
-            for (loc, off) in [(0u32, 0i32), (1, 12), (2, 24)] {
-                gl.enable_vertex_attrib_array(loc);
-                gl.vertex_attrib_pointer_f32(loc, 3, glow::FLOAT, false, 36, off);
-            }
-            if let Some(old) = bot.roll.replace(RollGpu { cells: roll.cells.clone(), radius: roll.layout_radius, vao, vbo }) {
-                gl.delete_vertex_array(old.vao);
-                gl.delete_buffer(old.vbo);
-            }
+    pub fn upload_roll(&self, gl: &Gfx, bot: &mut GpuBot, roll: &pixbots_build::RollMesh) -> Result<(), String> {
+        let (vao, vbo) = gl.vertex_mesh()?;
+        gl.buffer_room::<pixbots_build::Vertex>(glow::ARRAY_BUFFER, roll.max_vertices, glow::STREAM_DRAW);
+        if let Some(old) = bot.roll.replace(RollGpu { cells: roll.cells.clone(), radius: roll.layout_radius, vao, vbo }) {
+            gl.delete_vertex_array(old.vao);
+            gl.delete_buffer(old.vbo);
         }
         Ok(())
     }
 
     /// Animate and draw the roll for `unroll` (0..1) with the bot standing at `pos`.
-    unsafe fn draw_roll(&self, gl: &glow::Context, roll: &RollGpu, unroll: f32, pos: [f32; 3], pick: Option<usize>, scale: f32) {
+    fn draw_roll(&self, gl: &Gfx, roll: &RollGpu, unroll: f32, pos: [f32; 3], pick: Option<usize>, scale: f32) {
         let mut scratch = self.roll_scratch.borrow_mut();
         scratch.clear();
         let tints = self.roll_tints.borrow();
@@ -2001,8 +1899,7 @@ impl Renderer {
         }
         gl.bind_vertex_array(Some(roll.vao));
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(roll.vbo));
-        let bytes: &[u8] = std::slice::from_raw_parts(scratch.as_ptr() as *const u8, scratch.len() * std::mem::size_of::<pixbots_build::Vertex>());
-        gl.buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, 0, bytes);
+        gl.buffer_update(glow::ARRAY_BUFFER, &scratch);
         gl.uniform_matrix_4_f32_slice(
             self.u_model.as_ref(),
             false,
@@ -2013,20 +1910,18 @@ impl Renderer {
         gl.draw_arrays(glow::TRIANGLES, 0, scratch.len() as i32);
     }
 
-    pub fn free_bot(&self, gl: &glow::Context, bot: GpuBot) {
-        unsafe {
-            if let Some(r) = bot.roll {
-                gl.delete_vertex_array(r.vao);
-                gl.delete_buffer(r.vbo);
-            }
-            for p in bot.parts {
-                gl.delete_vertex_array(p.vao);
-                gl.delete_buffer(p._vbo);
-            }
+    pub fn free_bot(&self, gl: &Gfx, bot: GpuBot) {
+        if let Some(r) = bot.roll {
+            gl.delete_vertex_array(r.vao);
+            gl.delete_buffer(r.vbo);
+        }
+        for p in bot.parts {
+            gl.delete_vertex_array(p.vao);
+            gl.delete_buffer(p._vbo);
         }
     }
 
-    unsafe fn draw_box(&self, gl: &glow::Context, model: Mat4, color: [f32; 3], kind: i32) {
+    fn draw_box(&self, gl: &Gfx, model: Mat4, color: [f32; 3], kind: i32) {
         gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
         gl.uniform_3_f32(self.u_color.as_ref(), color[0], color[1], color[2]);
         gl.uniform_1_i32(self.u_kind.as_ref(), kind);
@@ -2090,998 +1985,966 @@ impl Renderer {
     }
 
     /// One full scene pass (clear, floor, pillars, the bot) with the given view-projection; used for the main view and the zoom window.
-    fn draw_scene(
-        &self,
-        gl: &glow::Context,
-        vp: &Mat4,
-        eye: Vec3,
-        bots: &[BotDraw],
-        hide_first: bool,
-        garage: bool,
-        snap: &Snapshot,
-        fx: &Effects,
-        rects: &[TableRect],
-    ) {
-        unsafe {
-            gl.enable(glow::DEPTH_TEST);
-            gl.enable(glow::CULL_FACE);
-            // Seen from high overhead (the carrier commander's view) the room is left out: its ceiling and its haze hid the whole table in white.
-            let overhead = !garage && eye.y > OVERHEAD_HEIGHT;
-            let sky = if self.look.get().1 == Room::None || overhead { self.look.get().0.fog().0 } else { self.look.get().1.atmosphere().0 }; // the void takes the theme's fog colour (dusty, navy, grey...)
-            let night = self.night.get();
-            let dark = |c: [f32; 3]| {
-                let k = 1.0 - 0.88 * night[3];
-                [c[0] * k, c[1] * k, c[2] * (k + 0.05 * night[3])]
+    fn draw_scene(&self, gl: &Gfx, vp: &Mat4, eye: Vec3, bots: &[BotDraw], hide_first: bool, garage: bool, snap: &Snapshot, fx: &Effects, rects: &[TableRect]) {
+        gl.enable(glow::DEPTH_TEST);
+        gl.enable(glow::CULL_FACE);
+        // Seen from high overhead (the carrier commander's view) the room is left out: its ceiling and its haze hid the whole table in white.
+        let overhead = !garage && eye.y > OVERHEAD_HEIGHT;
+        let sky = if self.look.get().1 == Room::None || overhead { self.look.get().0.fog().0 } else { self.look.get().1.atmosphere().0 }; // the void takes the theme's fog colour (dusty, navy, grey...)
+        let night = self.night.get();
+        let dark = |c: [f32; 3]| {
+            let k = 1.0 - 0.88 * night[3];
+            [c[0] * k, c[1] * k, c[2] * (k + 0.05 * night[3])]
+        };
+        let sky = dark(sky);
+        gl.clear_color(sky[0], sky[1], sky[2], 1.0);
+        gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
+        if self.post_active.get() {
+            gl.clear_buffer_f32_slice(glow::COLOR, 1, &[0.0, 0.0, 0.0, 0.0]);
+            // the glow target starts dark, not sky-coloured
+        }
+        gl.use_program(Some(self.prog));
+        gl.bind_vertex_array(Some(self.vao));
+        gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
+        gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
+        gl.uniform_1_f32(self.u_time.as_ref(), snap.tick as f32 / pixbots_sim::TICK_HZ as f32);
+
+        // The tables: each 8 ft x 4 ft (975 x 488 m), neoprene-mat green-grey with a 20 m grid, pushed together with a visible seam over a
+        // dark underlay. Each rectangle has its own centre and yaw, so a table can be turned onto the end of the others (an L).
+        let (theme, room) = self.look.get();
+        let floor = theme.floor();
+        gl.uniform_1_i32(self.u_pattern.as_ref(), floor.pattern);
+        gl.uniform_3_f32(self.u_col2.as_ref(), floor.col2[0], floor.col2[1], floor.col2[2]);
+        gl.uniform_3_f32(self.u_accent.as_ref(), floor.accent[0], floor.accent[1], floor.accent[2]);
+        // inside a room the air is clear: the walls, shelves and ceiling lights stay saturated and only the far corners soften
+        let (fog_col, fog_dist, fog_amt) = if room == Room::None || overhead { theme.fog() } else { room.atmosphere() };
+        let fog_amt = if overhead { 0.0 } else { fog_amt };
+        let fog_col = dark(fog_col);
+        gl.uniform_3_f32(self.u_fog_col.as_ref(), fog_col[0], fog_col[1], fog_col[2]);
+        gl.uniform_2_f32(self.u_fog.as_ref(), fog_dist, fog_amt);
+        gl.uniform_4_f32(self.u_night.as_ref(), night[0], night[1], night[2], night[3]);
+        for r in rects {
+            let at = |y: f32, grow: f32| {
+                Mat4::from_translation(Vec3::new(r.centre[0], y, r.centre[1]))
+                    * Mat4::from_rotation_y(-r.yaw)
+                    * Mat4::from_scale(Vec3::new(r.half[0] * 2.0 + grow, 1.0, r.half[1] * 2.0 + grow))
             };
-            let sky = dark(sky);
-            gl.clear_color(sky[0], sky[1], sky[2], 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
-            if self.post_active.get() {
-                gl.clear_buffer_f32_slice(glow::COLOR, 1, &[0.0, 0.0, 0.0, 0.0]);
-                // the glow target starts dark, not sky-coloured
-            }
-            gl.use_program(Some(self.prog));
-            gl.bind_vertex_array(Some(self.vao));
-            gl.uniform_matrix_4_f32_slice(self.u_vp.as_ref(), false, &vp.to_cols_array());
-            gl.uniform_3_f32(self.u_cam.as_ref(), eye.x, eye.y, eye.z);
-            gl.uniform_1_f32(self.u_time.as_ref(), snap.tick as f32 / pixbots_sim::TICK_HZ as f32);
+            self.draw_box(gl, at(-1.3, 4.0), [0.16, 0.18, 0.20], 0);
+            self.draw_box(gl, at(-0.5, -1.2), floor.base, 1);
+        }
 
-            // The tables: each 8 ft x 4 ft (975 x 488 m), neoprene-mat green-grey with a 20 m grid, pushed together with a visible seam over a
-            // dark underlay. Each rectangle has its own centre and yaw, so a table can be turned onto the end of the others (an L).
-            let (theme, room) = self.look.get();
-            let floor = theme.floor();
-            gl.uniform_1_i32(self.u_pattern.as_ref(), floor.pattern);
-            gl.uniform_3_f32(self.u_col2.as_ref(), floor.col2[0], floor.col2[1], floor.col2[2]);
-            gl.uniform_3_f32(self.u_accent.as_ref(), floor.accent[0], floor.accent[1], floor.accent[2]);
-            // inside a room the air is clear: the walls, shelves and ceiling lights stay saturated and only the far corners soften
-            let (fog_col, fog_dist, fog_amt) = if room == Room::None || overhead { theme.fog() } else { room.atmosphere() };
-            let fog_amt = if overhead { 0.0 } else { fog_amt };
-            let fog_col = dark(fog_col);
-            gl.uniform_3_f32(self.u_fog_col.as_ref(), fog_col[0], fog_col[1], fog_col[2]);
-            gl.uniform_2_f32(self.u_fog.as_ref(), fog_dist, fog_amt);
-            gl.uniform_4_f32(self.u_night.as_ref(), night[0], night[1], night[2], night[3]);
-            for r in rects {
-                let at = |y: f32, grow: f32| {
-                    Mat4::from_translation(Vec3::new(r.centre[0], y, r.centre[1]))
-                        * Mat4::from_rotation_y(-r.yaw)
-                        * Mat4::from_scale(Vec3::new(r.half[0] * 2.0 + grow, 1.0, r.half[1] * 2.0 + grow))
-                };
-                self.draw_box(gl, at(-1.3, 4.0), [0.16, 0.18, 0.20], 0);
-                self.draw_box(gl, at(-0.5, -1.2), floor.base, 1);
-            }
-
-            // Pillars: scale references and the shot-blocking obstacles (layout shared with the sim); distance-culled.
-            let cull2 = (VIEW_DISTANCE + 20.0) * (VIEW_DISTANCE + 20.0);
-            let terrain_mode = snap.terrain.iter().any(|p| p.art != 0);
-            // With the garage laid out the scenery is left out: a bot dead against a building still shows every plate (the camera is above the bot, so a wall or a tower would hide the parts).
-            let bare = garage && bots.iter().any(|b| b.is_player && b.roll > 0.6);
-            if terrain_mode && !bare {
-                if let Some((_, Some(mesh))) = self.terrain_mesh.borrow().as_ref() {
-                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
-                    gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
-                    gl.uniform_1_i32(self.u_kind.as_ref(), 4);
-                    gl.bind_vertex_array(Some(mesh.vao));
-                    gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
-                    gl.bind_vertex_array(Some(self.vao));
-                }
-            }
-            for p in self.pillars.borrow().iter().filter(|_| !theme.restyles_pillars() && !terrain_mode && !bare) {
-                let (dx, dz) = (p.center[0] - eye.x, p.center[2] - eye.z);
-                if dx * dx + dz * dz > cull2 {
-                    continue;
-                }
-                let t = Mat4::from_translation(Vec3::from(p.center)) * Mat4::from_scale(Vec3::new(p.half[0] * 2.0, p.half[1] * 2.0, p.half[2] * 2.0));
-                self.draw_box(gl, t, [0.72, 0.66, 0.58], 0);
-            }
-
-            // Themed pillars and set dressing, and the room: static vertex-colour meshes, one draw call each.
-            if let Some(sc) = self.scenery.borrow().as_ref().filter(|_| !bare) {
-                for mesh in [sc.dressing.as_ref(), sc.room.as_ref().filter(|_| !overhead)].into_iter().flatten() {
-                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
-                    gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
-                    gl.uniform_1_i32(self.u_kind.as_ref(), 4);
-                    gl.bind_vertex_array(Some(mesh.vao));
-                    gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
-                }
+        // Pillars: scale references and the shot-blocking obstacles (layout shared with the sim); distance-culled.
+        let cull2 = (VIEW_DISTANCE + 20.0) * (VIEW_DISTANCE + 20.0);
+        let terrain_mode = snap.terrain.iter().any(|p| p.art != 0);
+        // With the garage laid out the scenery is left out: a bot dead against a building still shows every plate (the camera is above the bot, so a wall or a tower would hide the parts).
+        let bare = garage && bots.iter().any(|b| b.is_player && b.roll > 0.6);
+        if terrain_mode && !bare {
+            if let Some((_, Some(mesh))) = self.terrain_mesh.borrow().as_ref() {
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+                gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+                gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+                gl.bind_vertex_array(Some(mesh.vao));
+                gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
                 gl.bind_vertex_array(Some(self.vao));
             }
-            let _ = room;
-            self.draw_ticker(gl, snap, eye, snap.tick as f32 / pixbots_sim::TICK_HZ as f32);
-            self.draw_cat(gl, snap);
+        }
+        for p in self.pillars.borrow().iter().filter(|_| !theme.restyles_pillars() && !terrain_mode && !bare) {
+            let (dx, dz) = (p.center[0] - eye.x, p.center[2] - eye.z);
+            if dx * dx + dz * dz > cull2 {
+                continue;
+            }
+            let t = Mat4::from_translation(Vec3::from(p.center)) * Mat4::from_scale(Vec3::new(p.half[0] * 2.0, p.half[1] * 2.0, p.half[2] * 2.0));
+            self.draw_box(gl, t, [0.72, 0.66, 0.58], 0);
+        }
 
-            // a miniature's base under every bot (2026-11-28, from the road map: "a base under every mini"): a dark round slab glued to its feet,
-            // with a rim in its side's colour (blue yours, red theirs, grey a wreck); a ghost (cloaked, hidden or a decoy) has none
-            let bases = self.bases.get();
-            for b in bots.iter().filter(|b| {
-                !(garage && b.is_player)
-                    && b.ghost < 0.5
-                    && if b.is_player { bases[0] } else { bases[1] }
-                    && (b.pos[0] - eye.x).powi(2) + (b.pos[2] - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE
-            }) {
-                let (r, h) = (9.5 * b.scale, 1.0 * b.scale);
-                let rim = if b.dead {
-                    [0.32, 0.32, 0.34]
-                } else if b.is_player {
-                    [0.20, 0.42, 0.86]
-                } else {
-                    [0.74, 0.16, 0.12]
-                };
-                let y = b.pos[1] - b.drop.min(0.0);
-                let turn = Mat4::from_rotation_y(b.leg_yaw);
-                // a stepped disc of nine slices (the voxel look); the rim is the same a little wider and lower
+        // Themed pillars and set dressing, and the room: static vertex-colour meshes, one draw call each.
+        if let Some(sc) = self.scenery.borrow().as_ref().filter(|_| !bare) {
+            for mesh in [sc.dressing.as_ref(), sc.room.as_ref().filter(|_| !overhead)].into_iter().flatten() {
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &Mat4::IDENTITY.to_cols_array());
+                gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
+                gl.uniform_1_i32(self.u_kind.as_ref(), 4);
+                gl.bind_vertex_array(Some(mesh.vao));
+                gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
+            }
+            gl.bind_vertex_array(Some(self.vao));
+        }
+        let _ = room;
+        self.draw_ticker(gl, snap, eye, snap.tick as f32 / pixbots_sim::TICK_HZ as f32);
+        self.draw_cat(gl, snap);
+
+        // a miniature's base under every bot (2026-11-28, from the road map: "a base under every mini"): a dark round slab glued to its feet,
+        // with a rim in its side's colour (blue yours, red theirs, grey a wreck); a ghost (cloaked, hidden or a decoy) has none
+        let bases = self.bases.get();
+        for b in bots.iter().filter(|b| {
+            !(garage && b.is_player)
+                && b.ghost < 0.5
+                && if b.is_player { bases[0] } else { bases[1] }
+                && (b.pos[0] - eye.x).powi(2) + (b.pos[2] - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE
+        }) {
+            let (r, h) = (9.5 * b.scale, 1.0 * b.scale);
+            let rim = if b.dead {
+                [0.32, 0.32, 0.34]
+            } else if b.is_player {
+                [0.20, 0.42, 0.86]
+            } else {
+                [0.74, 0.16, 0.12]
+            };
+            let y = b.pos[1] - b.drop.min(0.0);
+            let turn = Mat4::from_rotation_y(b.leg_yaw);
+            // a stepped disc of nine slices (the voxel look); the rim is the same a little wider and lower
+            const N: usize = 9;
+            for (rad, lift, hh, col) in [(r * 1.07, -h * 0.15, h * 0.6, rim), (r, h * 0.15, h, [0.13, 0.14, 0.16])] {
+                let w = 2.0 * rad / N as f32;
+                for k in 0..N {
+                    let x = -rad + w * (k as f32 + 0.5);
+                    let len = 2.0 * (rad * rad - x * x).max(0.0).sqrt();
+                    let at = Mat4::from_translation(Vec3::new(b.pos[0], y + lift, b.pos[2])) * turn * Mat4::from_translation(Vec3::new(x, 0.0, 0.0));
+                    self.draw_box(gl, at * Mat4::from_scale(Vec3::new(w * 1.02, hh, len)), col, 0);
+                }
+            }
+        }
+        // vehicles' bases: a tank on a base like a bot's; a gunship or bomber on a clear flight stand from a base on the table (the way a
+        // flying miniature is mounted); ships float, and have none
+        if bases[2] {
+            for v in snap
+                .vehicles
+                .iter()
+                .filter(|v| v.active() && !v.kind.naval() && (v.pos[0] - eye.x).powi(2) + (v.pos[2] - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE)
+            {
+                let r = crate::vehiclemodels::radius(v.kind) * 0.75;
+                let h = 1.2;
                 const N: usize = 9;
+                let turn = Mat4::from_rotation_y(-v.yaw);
+                let rim = if v.team == 0 { [0.20, 0.42, 0.86] } else { [0.74, 0.16, 0.12] };
                 for (rad, lift, hh, col) in [(r * 1.07, -h * 0.15, h * 0.6, rim), (r, h * 0.15, h, [0.13, 0.14, 0.16])] {
                     let w = 2.0 * rad / N as f32;
                     for k in 0..N {
                         let x = -rad + w * (k as f32 + 0.5);
                         let len = 2.0 * (rad * rad - x * x).max(0.0).sqrt();
-                        let at = Mat4::from_translation(Vec3::new(b.pos[0], y + lift, b.pos[2])) * turn * Mat4::from_translation(Vec3::new(x, 0.0, 0.0));
+                        let at = Mat4::from_translation(Vec3::new(v.pos[0], lift, v.pos[2])) * turn * Mat4::from_translation(Vec3::new(x, 0.0, 0.0));
                         self.draw_box(gl, at * Mat4::from_scale(Vec3::new(w * 1.02, hh, len)), col, 0);
                     }
                 }
-            }
-            // vehicles' bases: a tank on a base like a bot's; a gunship or bomber on a clear flight stand from a base on the table (the way a
-            // flying miniature is mounted); ships float, and have none
-            if bases[2] {
-                for v in snap
-                    .vehicles
-                    .iter()
-                    .filter(|v| v.active() && !v.kind.naval() && (v.pos[0] - eye.x).powi(2) + (v.pos[2] - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE)
-                {
-                    let r = crate::vehiclemodels::radius(v.kind) * 0.75;
-                    let h = 1.2;
-                    const N: usize = 9;
-                    let turn = Mat4::from_rotation_y(-v.yaw);
-                    let rim = if v.team == 0 { [0.20, 0.42, 0.86] } else { [0.74, 0.16, 0.12] };
-                    for (rad, lift, hh, col) in [(r * 1.07, -h * 0.15, h * 0.6, rim), (r, h * 0.15, h, [0.13, 0.14, 0.16])] {
-                        let w = 2.0 * rad / N as f32;
-                        for k in 0..N {
-                            let x = -rad + w * (k as f32 + 0.5);
-                            let len = 2.0 * (rad * rad - x * x).max(0.0).sqrt();
-                            let at = Mat4::from_translation(Vec3::new(v.pos[0], lift, v.pos[2])) * turn * Mat4::from_translation(Vec3::new(x, 0.0, 0.0));
-                            self.draw_box(gl, at * Mat4::from_scale(Vec3::new(w * 1.02, hh, len)), col, 0);
-                        }
-                    }
-                    if v.pos[1] > 12.0 {
-                        // the flight stand: a slim pale post from the base to the aircraft's belly
-                        let top = v.pos[1] - 3.0;
-                        self.draw_box(
-                            gl,
-                            Mat4::from_translation(Vec3::new(v.pos[0], top * 0.5, v.pos[2])) * Mat4::from_scale(Vec3::new(0.8, top, 0.8)),
-                            [0.80, 0.86, 0.90],
-                            0,
-                        );
-                    }
+                if v.pos[1] > 12.0 {
+                    // the flight stand: a slim pale post from the base to the aircraft's belly
+                    let top = v.pos[1] - 3.0;
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(Vec3::new(v.pos[0], top * 0.5, v.pos[2])) * Mat4::from_scale(Vec3::new(0.8, top, 0.8)),
+                        [0.80, 0.86, 0.90],
+                        0,
+                    );
                 }
             }
-            // Scorch marks where blasts went off (kept for the wave), and a soft contact shadow under every bot, vehicle and drone, fading
-            // as it rises (the report, items 4 and 6): blended discs on the table, no shadow map.
-            gl.enable(glow::BLEND);
-            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
-            gl.depth_mask(false);
-            let near2 = |x: f32, z: f32| (x - eye.x).powi(2) + (z - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE;
-            for s in self.feel.borrow().scorches.iter().filter(|s| near2(s.x, s.z)) {
-                let col = if s.nuke { [0.10, 0.12, 0.04] } else { [0.06, 0.05, 0.04] };
-                self.draw_disc(gl, s.x, s.z, s.r.min(45.0), col, 0.35, 0.12);
+        }
+        // Scorch marks where blasts went off (kept for the wave), and a soft contact shadow under every bot, vehicle and drone, fading
+        // as it rises (the report, items 4 and 6): blended discs on the table, no shadow map.
+        gl.enable(glow::BLEND);
+        gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+        gl.depth_mask(false);
+        let near2 = |x: f32, z: f32| (x - eye.x).powi(2) + (z - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE;
+        for s in self.feel.borrow().scorches.iter().filter(|s| near2(s.x, s.z)) {
+            let col = if s.nuke { [0.10, 0.12, 0.04] } else { [0.06, 0.05, 0.04] };
+            self.draw_disc(gl, s.x, s.z, s.r.min(45.0), col, 0.35, 0.12);
+        }
+        for b in bots.iter().filter(|b| !(garage && b.is_player) && near2(b.pos[0], b.pos[2])) {
+            let h = (b.pos[1] - b.drop).max(0.0);
+            let fade = (1.0 - h / 70.0).clamp(0.0, 1.0);
+            if fade > 0.02 {
+                self.draw_disc(gl, b.pos[0], b.pos[2], 12.5 * b.scale * (1.0 + h / 90.0), [0.0, 0.0, 0.0], 0.30 * fade * (1.0 - 0.6 * b.ghost), 0.2);
             }
-            for b in bots.iter().filter(|b| !(garage && b.is_player) && near2(b.pos[0], b.pos[2])) {
-                let h = (b.pos[1] - b.drop).max(0.0);
-                let fade = (1.0 - h / 70.0).clamp(0.0, 1.0);
-                if fade > 0.02 {
-                    self.draw_disc(gl, b.pos[0], b.pos[2], 12.5 * b.scale * (1.0 + h / 90.0), [0.0, 0.0, 0.0], 0.30 * fade * (1.0 - 0.6 * b.ghost), 0.2);
-                }
-            }
-            for v in snap.vehicles.iter().filter(|v| v.active() && near2(v.pos[0], v.pos[2])) {
-                let fade = (1.0 - v.pos[1] / 90.0).clamp(0.15, 1.0);
-                self.draw_disc(gl, v.pos[0], v.pos[2], crate::vehiclemodels::radius(v.kind) * 0.9, [0.0, 0.0, 0.0], 0.4 * fade, 0.22);
-            }
-            for d in snap.drones.iter().filter(|d| d.alive() && near2(d.pos[0], d.pos[2])) {
-                let fade = (1.0 - d.pos[1] / 80.0).clamp(0.15, 1.0);
-                self.draw_disc(gl, d.pos[0], d.pos[2], crate::dronemodels::radius(d.kind) * 0.8, [0.0, 0.0, 0.0], 0.35 * fade, 0.22);
-            }
-            // A boss winding up (the report, item 13): a vermillion warning on the table that fills as the countdown runs. The ring of fire: a
-            // disc under the boss; the charge: a lane to the player, locked 0.4 s before it goes; reinforcements: circles where they will stand.
-            if let Some((mv, pct)) = snap.game.boss_tell {
-                let p = pct as f32 / 100.0;
-                let boss = snap.mechs.iter().skip(1).filter(|m| m.team != 0 && !m.dead).max_by(|a, b| a.s().total_cmp(&b.s())).filter(|m| m.s() > 1.2);
-                if let (Some(b), Some(me)) = (boss, snap.mechs.first()) {
-                    let verm = [1.0, 0.30, 0.10];
-                    let pulse = 0.75 + 0.25 * (snap.tick as f32 * 0.5).sin();
-                    match pixbots_sim::boss::Move::from_index(mv) {
-                        Some(pixbots_sim::boss::Move::Ring) => {
-                            let r = 60.0 * b.s().min(3.0);
-                            self.draw_disc(gl, b.pos[0], b.pos[2], r, verm, 0.18 * pulse, 0.3);
-                            self.draw_disc(gl, b.pos[0], b.pos[2], r * p.max(0.05), verm, 0.45, 0.32);
-                        }
-                        Some(pixbots_sim::boss::Move::Charge) => {
-                            // the lane is the sim's own: the boss runs exactly this
-                            let l = snap.game.boss_lane.map_or([b.pos[0], b.pos[2], me.pos[0], me.pos[2]], |l| l.map(|v| v as f32 / 100.0));
-                            let (from, to) = ([l[0], l[1]], [l[2], l[3]]);
-                            let (dx, dz) = (to[0] - from[0], to[1] - from[1]);
-                            let len = dx.hypot(dz).max(1.0);
-                            let width = 16.0 * b.s().min(3.0);
-                            let steps = (len / (width * 0.7)).ceil().min(60.0) as u32;
-                            for k in 0..=steps {
-                                let f = k as f32 / steps.max(1) as f32;
-                                let a = if f <= p { 0.42 } else { 0.16 * pulse };
-                                self.draw_disc(gl, from[0] + dx * f, from[1] + dz * f, width * 0.6, verm, a, 0.3);
-                            }
-                        }
-                        Some(pixbots_sim::boss::Move::Summon) => {
-                            for side in [-1.0f32, 1.0] {
-                                let x = b.pos[0] + side * 30.0 * b.s().min(3.0);
-                                self.draw_disc(gl, x, b.pos[2], 16.0, verm, 0.15 + 0.3 * p, 0.3);
-                            }
-                        }
-                        None => {}
+        }
+        for v in snap.vehicles.iter().filter(|v| v.active() && near2(v.pos[0], v.pos[2])) {
+            let fade = (1.0 - v.pos[1] / 90.0).clamp(0.15, 1.0);
+            self.draw_disc(gl, v.pos[0], v.pos[2], crate::vehiclemodels::radius(v.kind) * 0.9, [0.0, 0.0, 0.0], 0.4 * fade, 0.22);
+        }
+        for d in snap.drones.iter().filter(|d| d.alive() && near2(d.pos[0], d.pos[2])) {
+            let fade = (1.0 - d.pos[1] / 80.0).clamp(0.15, 1.0);
+            self.draw_disc(gl, d.pos[0], d.pos[2], crate::dronemodels::radius(d.kind) * 0.8, [0.0, 0.0, 0.0], 0.35 * fade, 0.22);
+        }
+        // A boss winding up (the report, item 13): a vermillion warning on the table that fills as the countdown runs. The ring of fire: a
+        // disc under the boss; the charge: a lane to the player, locked 0.4 s before it goes; reinforcements: circles where they will stand.
+        if let Some((mv, pct)) = snap.game.boss_tell {
+            let p = pct as f32 / 100.0;
+            let boss = snap.mechs.iter().skip(1).filter(|m| m.team != 0 && !m.dead).max_by(|a, b| a.s().total_cmp(&b.s())).filter(|m| m.s() > 1.2);
+            if let (Some(b), Some(me)) = (boss, snap.mechs.first()) {
+                let verm = [1.0, 0.30, 0.10];
+                let pulse = 0.75 + 0.25 * (snap.tick as f32 * 0.5).sin();
+                match pixbots_sim::boss::Move::from_index(mv) {
+                    Some(pixbots_sim::boss::Move::Ring) => {
+                        let r = 60.0 * b.s().min(3.0);
+                        self.draw_disc(gl, b.pos[0], b.pos[2], r, verm, 0.18 * pulse, 0.3);
+                        self.draw_disc(gl, b.pos[0], b.pos[2], r * p.max(0.05), verm, 0.45, 0.32);
                     }
+                    Some(pixbots_sim::boss::Move::Charge) => {
+                        // the lane is the sim's own: the boss runs exactly this
+                        let l = snap.game.boss_lane.map_or([b.pos[0], b.pos[2], me.pos[0], me.pos[2]], |l| l.map(|v| v as f32 / 100.0));
+                        let (from, to) = ([l[0], l[1]], [l[2], l[3]]);
+                        let (dx, dz) = (to[0] - from[0], to[1] - from[1]);
+                        let len = dx.hypot(dz).max(1.0);
+                        let width = 16.0 * b.s().min(3.0);
+                        let steps = (len / (width * 0.7)).ceil().min(60.0) as u32;
+                        for k in 0..=steps {
+                            let f = k as f32 / steps.max(1) as f32;
+                            let a = if f <= p { 0.42 } else { 0.16 * pulse };
+                            self.draw_disc(gl, from[0] + dx * f, from[1] + dz * f, width * 0.6, verm, a, 0.3);
+                        }
+                    }
+                    Some(pixbots_sim::boss::Move::Summon) => {
+                        for side in [-1.0f32, 1.0] {
+                            let x = b.pos[0] + side * 30.0 * b.s().min(3.0);
+                            self.draw_disc(gl, x, b.pos[2], 16.0, verm, 0.15 + 0.3 * p, 0.3);
+                        }
+                    }
+                    None => {}
                 }
             }
-            gl.depth_mask(true);
-            gl.disable(glow::BLEND);
+        }
+        gl.depth_mask(true);
+        gl.disable(glow::BLEND);
 
-            // The bots: the real hex-block meshes, each at its own pose (legs with the leg yaw, everything else with the torso yaw); wrecks dark.
-            let bot_cull2 = (VIEW_DISTANCE + 40.0) * (VIEW_DISTANCE + 40.0);
-            // First every bot's shadow: the same meshes flattened onto the table along the light. The darker-wins blend keeps a shadow one even tone
-            // however many plates overlap in it, which costs no shadow map and no stencil.
-            let ground = Mat4::from_cols(
-                glam::Vec4::new(1.0, 0.0, 0.0, 0.0),
-                glam::Vec4::new(SHADOW_SLANT.0, 0.0, SHADOW_SLANT.1, 0.0),
-                glam::Vec4::new(0.0, 0.0, 1.0, 0.0),
-                glam::Vec4::new(0.0, 0.16, 0.0, 1.0),
-            );
-            for (shadow, b) in bots.iter().map(|b| (true, b)).chain(bots.iter().map(|b| (false, b))) {
-                if shadow && (garage || b.ghost > 0.3 || b.roll > 0.001) {
-                    continue;
-                }
-                if (hide_first && b.is_player) || (b.pos[0] - eye.x).powi(2) + (b.pos[2] - eye.z).powi(2) > bot_cull2 {
-                    continue;
-                }
-                if let (true, Some(roll)) = (b.is_player && b.roll > 0.001, b.gpu.roll.as_ref()) {
-                    // the plates lie flat at the authored size and shrink to the bot's size as they roll up
-                    self.draw_roll(gl, roll, b.roll, b.pos, b.roll_pick, b.scale + (1.0 - b.scale) * b.roll);
-                    continue;
-                }
-                let (ty, ly) = if garage && b.is_player { (0.0, 0.0) } else { (b.torso_yaw, b.leg_yaw) };
-                let base = Mat4::from_translation(Vec3::new(b.pos[0], b.pos[1] - b.drop, b.pos[2])) * Mat4::from_scale(Vec3::splat(b.scale));
-                let legs = base * Mat4::from_rotation_y(-ly);
-                // it leans from the hips, the way it is going
-                let posed = !(garage && b.is_player) && !b.dead && !b.toppled;
-                let (recoil, lean) = if posed { (b.recoil, b.lean) } else { (0.0, (0.0, 0.0)) };
-                let hip = b.gpu.parts.iter().find_map(|p| p.joints).map_or(0.0, |j| j.hip);
-                let sway = Mat4::from_translation(Vec3::new(0.0, hip, 0.0))
-                    * Mat4::from_rotation_y(-ly)
-                    * Mat4::from_rotation_z(lean.0)
-                    * Mat4::from_rotation_x(lean.1)
-                    * Mat4::from_rotation_y(ly)
-                    * Mat4::from_translation(Vec3::new(0.0, -hip, 0.0));
-                let torso = base * sway * Mat4::from_rotation_y(-ty) * Mat4::from_translation(Vec3::new(0.0, 0.0, 0.18 * recoil));
-                let tint = if b.dead { [0.28, 0.27, 0.27] } else { [1.0, 1.0, 1.0] };
-                gl.uniform_3_f32(self.u_color.as_ref(), tint[0], tint[1], tint[2]);
-                gl.uniform_1_f32(self.u_flash.as_ref(), b.flash.clamp(0.0, 1.0));
-                gl.uniform_1_f32(self.u_ghost.as_ref(), b.ghost.clamp(0.0, 1.0));
-                gl.uniform_1_i32(self.u_kind.as_ref(), if shadow { 6 } else { 2 });
-                if shadow {
-                    let c = floor.base.map(|c| c * 0.66);
-                    gl.uniform_3_f32(self.u_color.as_ref(), c[0], c[1], c[2]);
-                    gl.enable(glow::BLEND);
-                    gl.blend_equation(glow::MIN);
-                    gl.depth_mask(false);
-                }
-                for part in &b.gpu.parts {
-                    let crawling = b.toppled && !(garage && b.is_player);
-                    let model = if part.slot.is_leg() {
-                        legs * Self::leg_pose(part, b, garage)
-                    } else if crawling {
-                        // dragging itself along: the body rocks, and the arms reach ahead and pull, alternately (same phase the sim steps)
-                        let rock = Mat4::from_translation(Vec3::new(0.0, 0.5 * b.gait.1 * (b.gait.0 * 2.0).sin(), 0.0));
-                        match part.slot {
-                            BodySlot::LeftArm | BodySlot::RightArm => {
-                                let a = pixbots_sim::gait::crawl_arm_angle(b.gait.0, b.gait.1, part.slot == BodySlot::RightArm);
-                                let p = Vec3::from(part.pivot);
-                                torso * rock * Mat4::from_translation(p) * Mat4::from_rotation_x(a) * Mat4::from_translation(-p)
-                            }
-                            _ => torso * rock,
+        // The bots: the real hex-block meshes, each at its own pose (legs with the leg yaw, everything else with the torso yaw); wrecks dark.
+        let bot_cull2 = (VIEW_DISTANCE + 40.0) * (VIEW_DISTANCE + 40.0);
+        // First every bot's shadow: the same meshes flattened onto the table along the light. The darker-wins blend keeps a shadow one even tone
+        // however many plates overlap in it, which costs no shadow map and no stencil.
+        let ground = Mat4::from_cols(
+            glam::Vec4::new(1.0, 0.0, 0.0, 0.0),
+            glam::Vec4::new(SHADOW_SLANT.0, 0.0, SHADOW_SLANT.1, 0.0),
+            glam::Vec4::new(0.0, 0.0, 1.0, 0.0),
+            glam::Vec4::new(0.0, 0.16, 0.0, 1.0),
+        );
+        for (shadow, b) in bots.iter().map(|b| (true, b)).chain(bots.iter().map(|b| (false, b))) {
+            if shadow && (garage || b.ghost > 0.3 || b.roll > 0.001) {
+                continue;
+            }
+            if (hide_first && b.is_player) || (b.pos[0] - eye.x).powi(2) + (b.pos[2] - eye.z).powi(2) > bot_cull2 {
+                continue;
+            }
+            if let (true, Some(roll)) = (b.is_player && b.roll > 0.001, b.gpu.roll.as_ref()) {
+                // the plates lie flat at the authored size and shrink to the bot's size as they roll up
+                self.draw_roll(gl, roll, b.roll, b.pos, b.roll_pick, b.scale + (1.0 - b.scale) * b.roll);
+                continue;
+            }
+            let (ty, ly) = if garage && b.is_player { (0.0, 0.0) } else { (b.torso_yaw, b.leg_yaw) };
+            let base = Mat4::from_translation(Vec3::new(b.pos[0], b.pos[1] - b.drop, b.pos[2])) * Mat4::from_scale(Vec3::splat(b.scale));
+            let legs = base * Mat4::from_rotation_y(-ly);
+            // it leans from the hips, the way it is going
+            let posed = !(garage && b.is_player) && !b.dead && !b.toppled;
+            let (recoil, lean) = if posed { (b.recoil, b.lean) } else { (0.0, (0.0, 0.0)) };
+            let hip = b.gpu.parts.iter().find_map(|p| p.joints).map_or(0.0, |j| j.hip);
+            let sway = Mat4::from_translation(Vec3::new(0.0, hip, 0.0))
+                * Mat4::from_rotation_y(-ly)
+                * Mat4::from_rotation_z(lean.0)
+                * Mat4::from_rotation_x(lean.1)
+                * Mat4::from_rotation_y(ly)
+                * Mat4::from_translation(Vec3::new(0.0, -hip, 0.0));
+            let torso = base * sway * Mat4::from_rotation_y(-ty) * Mat4::from_translation(Vec3::new(0.0, 0.0, 0.18 * recoil));
+            let tint = if b.dead { [0.28, 0.27, 0.27] } else { [1.0, 1.0, 1.0] };
+            gl.uniform_3_f32(self.u_color.as_ref(), tint[0], tint[1], tint[2]);
+            gl.uniform_1_f32(self.u_flash.as_ref(), b.flash.clamp(0.0, 1.0));
+            gl.uniform_1_f32(self.u_ghost.as_ref(), b.ghost.clamp(0.0, 1.0));
+            gl.uniform_1_i32(self.u_kind.as_ref(), if shadow { 6 } else { 2 });
+            if shadow {
+                let c = floor.base.map(|c| c * 0.66);
+                gl.uniform_3_f32(self.u_color.as_ref(), c[0], c[1], c[2]);
+                gl.enable(glow::BLEND);
+                gl.blend_equation(glow::MIN);
+                gl.depth_mask(false);
+            }
+            for part in &b.gpu.parts {
+                let crawling = b.toppled && !(garage && b.is_player);
+                let model = if part.slot.is_leg() {
+                    legs * Self::leg_pose(part, b, garage)
+                } else if crawling {
+                    // dragging itself along: the body rocks, and the arms reach ahead and pull, alternately (same phase the sim steps)
+                    let rock = Mat4::from_translation(Vec3::new(0.0, 0.5 * b.gait.1 * (b.gait.0 * 2.0).sin(), 0.0));
+                    match part.slot {
+                        BodySlot::LeftArm | BodySlot::RightArm => {
+                            let a = pixbots_sim::gait::crawl_arm_angle(b.gait.0, b.gait.1, part.slot == BodySlot::RightArm);
+                            let p = Vec3::from(part.pivot);
+                            torso * rock * Mat4::from_translation(p) * Mat4::from_rotation_x(a) * Mat4::from_translation(-p)
                         }
-                    } else if matches!(part.slot, BodySlot::LeftArm | BodySlot::RightArm) {
-                        torso * Mat4::from_translation(Vec3::new(0.0, 0.0, 0.9 * recoil))
-                    } else {
-                        torso
-                    };
-                    let model = if shadow { ground * model } else { model };
-                    gl.bind_vertex_array(Some(part.vao));
-                    gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
-                    gl.draw_arrays(glow::TRIANGLES, 0, part.count);
-                }
-                if shadow {
-                    gl.blend_equation(glow::FUNC_ADD);
-                    gl.disable(glow::BLEND);
-                    gl.depth_mask(true);
-                }
-            }
-
-            gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
-            gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
-            // Shots (stretched tracers along their velocity), muzzle flashes and impact sparks: unlit, cosmetic.
-            // The bot's part meshes left their own vertex array bound: rebind the unit cube before drawing boxes again.
-            gl.bind_vertex_array(Some(self.vao));
-            let fx_cull2 = VIEW_DISTANCE * VIEW_DISTANCE;
-            let near = |p: [f32; 3]| (p[0] - eye.x).powi(2) + (p[1] - eye.y).powi(2) + (p[2] - eye.z).powi(2) <= fx_cull2;
-            let time = snap.tick as f32 / pixbots_sim::TICK_HZ as f32;
-            for sh in &snap.shots {
-                if !near(sh.pos) {
-                    continue;
-                }
-                let v = Vec3::from(sh.vel);
-                let dir = v.normalize_or_zero();
-                if dir == Vec3::ZERO {
-                    continue;
-                }
-                let pos = Vec3::from(sh.pos);
-                // every shot except a plain classic bullet is drawn as what it is made of (see `shotmodels`): the classic vortex, shell and warhead as a tiny black
-                // hole, a missile and a bomb, and a packet's shot as every synergy in it, each as big as its share
-                if sh.kind != 0 || sh.mix.iter().any(|m| *m > 0) {
-                    let seed = sh.pos[0] * 0.37 + sh.pos[2] * 0.91;
-                    let parts = crate::shotmodels::compose(&sh.mix, sh.kind, sh.kind == 3, sh.dmg, time, seed, sh.owner != 0);
-                    let aim = Mat4::from_translation(pos) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir));
-                    for q in &parts {
-                        let m = aim
-                            * Mat4::from_translation(Vec3::from(q.c))
-                            * Mat4::from_rotation_y(q.yaw)
-                            * Mat4::from_rotation_z(q.roll)
-                            * Mat4::from_scale(Vec3::from(q.size));
-                        self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
+                        _ => torso * rock,
                     }
-                    continue;
-                }
-                match sh.kind {
-                    // kinetic: your shots are bright unlit tracers; enemy shots are matte, lit and a little fatter, so "shiny is mine, matte is danger".
-                    // A packet shot takes its element's colour and grows with its damage.
-                    _ if sh.owner != 0 => {
-                        let len = 12.0;
-                        let centre = pos - dir * (len * 0.5);
-                        let girth = if sh.dmg > 0.0 { (sh.dmg / 30.0).sqrt().clamp(0.8, 2.4) } else { 1.0 };
-                        let col = if sh.dmg > 0.0 { crate::garage::element_rgb(Some(sh.elem)).map(|c| c * 0.62) } else { [0.62, 0.22, 0.18] };
-                        let m = Mat4::from_translation(centre)
-                            * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir))
-                            * Mat4::from_scale(Vec3::new(0.8 * girth, 0.8 * girth, len));
-                        self.draw_box(gl, m, col, 0);
-                    }
-                    _ => {
-                        let len = 14.0;
-                        let centre = pos - dir * (len * 0.5);
-                        let girth = if sh.dmg > 0.0 { (sh.dmg / 30.0).sqrt().clamp(0.8, 3.0) } else { 1.0 };
-                        let col = if sh.dmg > 0.0 { crate::garage::element_rgb(Some(sh.elem)) } else { [1.0, 0.86, 0.45] };
-                        let m = Mat4::from_translation(centre)
-                            * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir))
-                            * Mat4::from_scale(Vec3::new(0.45 * girth, 0.45 * girth, len));
-                        self.draw_box(gl, m, col, 3);
-                    }
-                }
-            }
-            // Companion drones (none unless `--drones`): little box models that bank toward where they are going
-            for d in &snap.drones {
-                if !d.alive() || !near(d.pos) {
-                    continue;
-                }
-                let base = Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(-d.yaw);
-                for q in &crate::dronemodels::parts(d.kind, time + d.phase) {
-                    let m = base
-                        * Mat4::from_translation(Vec3::from(q.c))
-                        * Mat4::from_rotation_y(q.yaw)
-                        * Mat4::from_rotation_z(q.roll)
-                        * Mat4::from_scale(Vec3::from(q.size));
-                    self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
-                }
-            }
-            // Vehicles (none unless `--vehicles`, or a power-up's air strike or gunship): box models like the drones's; a hit flashes one white
-            for (vi, v) in snap.vehicles.iter().enumerate().filter(|(_, v)| v.active()) {
-                if !near(v.pos) {
-                    continue;
-                }
-                if v.team == 0 {
-                    let sel = self.rts_selected.borrow().contains(&vi);
-                    if sel {
-                        let r = v.kind.hull()[0].max(v.kind.stats().radius) + 6.0;
-                        for k in 0..16u32 {
-                            let a = k as f32 / 16.0 * std::f32::consts::TAU + time * 1.2;
-                            self.draw_box(
-                                gl,
-                                Mat4::from_translation(Vec3::new(v.pos[0] + a.cos() * r, 0.8, v.pos[2] + a.sin() * r))
-                                    * Mat4::from_rotation_y(-a)
-                                    * Mat4::from_scale(Vec3::new(1.8, 0.6, 4.0)),
-                                [0.25, 0.95, 0.65],
-                                3,
-                            );
-                        }
-                    }
-                    if let Some([ox, oz]) = v.order_pos {
-                        let col = if sel { [0.25, 1.0, 0.7] } else { [0.2, 0.65, 0.85] };
-                        self.draw_box(
-                            gl,
-                            Mat4::from_translation(Vec3::new(ox, 1.5, oz)) * Mat4::from_rotation_y(time * 2.0) * Mat4::from_scale(Vec3::new(4.0, 3.0, 4.0)),
-                            col,
-                            3,
-                        );
-                    }
-                }
-                // aircraft bank a little with their orbit, a fighter-bomber leans into its turn; a tank sits flat
-                let bank = match v.kind {
-                    pixbots_sim::vehicle::VehicleKind::Helicopter => (time * 0.7 + v.phase).sin() * 0.08,
-                    pixbots_sim::vehicle::VehicleKind::Bomber => -(pixbots_sim::vehicle::wrap(v.aim - v.yaw) * 1.2).clamp(-0.6, 0.6),
-                    _ => 0.0,
-                };
-                let base = Mat4::from_translation(Vec3::from(v.pos)) * Mat4::from_rotation_y(-v.yaw) * Mat4::from_rotation_z(bank);
-                for q in &crate::vehiclemodels::parts(v, time + v.phase) {
-                    let m = base
-                        * Mat4::from_translation(Vec3::from(q.c))
-                        * Mat4::from_rotation_y(q.yaw)
-                        * Mat4::from_rotation_z(q.roll)
-                        * Mat4::from_scale(Vec3::from(q.size));
-                    self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
-                }
-                // how hurt it is (2026-11-28, the user: no way to tell how damaged a carrier is): weak spots pulse amber, smoke rises from a
-                // damaged one and fire from a wrecked one, and a bar over it shows what is left
-                if v.team != 0 {
-                    let pulse = 0.55 + 0.45 * (time * 5.0 + v.phase).sin().abs();
-                    for (c, r) in v.weak_points() {
-                        let size = (r * 0.55).clamp(1.2, 5.0);
-                        self.draw_box(
-                            gl,
-                            Mat4::from_translation(Vec3::from(c)) * Mat4::from_rotation_y(time * 2.0) * Mat4::from_scale(Vec3::splat(size)),
-                            [1.0 * pulse, 0.62 * pulse, 0.12 * pulse],
-                            3,
-                        );
-                    }
-                }
-                let frac = if v.max_hp > 0.0 { (v.hp / v.max_hp).clamp(0.0, 1.0) } else { 1.0 };
-                let top = v.pos[1] + if v.kind.naval() { 18.0 } else { 7.0 };
-                let span = if v.kind.naval() { v.kind.hull()[0] * 0.5 } else { v.kind.stats().radius };
-                if frac < 0.6 {
-                    let n = if frac < 0.3 { 8 } else { 5 };
-                    for k in 0..n {
-                        let ph = (time * 0.45 + k as f32 / n as f32 + v.phase).fract();
-                        let off = ((k as f32 * 2.3).sin() * span * 0.5, (k as f32 * 1.7).cos() * span * 0.3);
-                        let at = Vec3::new(v.pos[0] + off.0, top + ph * 22.0, v.pos[2] + off.1);
-                        let g = 0.18 + 0.2 * ph;
-                        self.draw_box(
-                            gl,
-                            Mat4::from_translation(at) * Mat4::from_rotation_y(ph * 3.0) * Mat4::from_scale(Vec3::splat(2.0 + ph * 6.0)),
-                            [g, g, g],
-                            0,
-                        );
-                    }
-                }
-                if frac < 0.3 {
-                    for k in 0..4 {
-                        let fl = 0.6 + 0.4 * (time * 17.0 + k as f32 * 1.9).sin().abs();
-                        let at =
-                            Vec3::new(v.pos[0] + (k as f32 * 2.9).sin() * span * 0.4, top - 2.0 + fl * 2.0, v.pos[2] + (k as f32 * 1.3).cos() * span * 0.3);
-                        self.draw_box(gl, Mat4::from_translation(at) * Mat4::from_scale(Vec3::new(2.2, 3.5 * fl, 2.2)), [1.0, 0.45 * fl, 0.08], 3);
-                    }
-                }
-                if v.team != 0 && frac < 0.999 {
-                    let face = (eye.x - v.pos[0]).atan2(eye.z - v.pos[2]);
-                    let w = (span * 1.2).clamp(10.0, 40.0);
-                    let bar = Mat4::from_translation(Vec3::new(v.pos[0], top + 8.0, v.pos[2])) * Mat4::from_rotation_y(face);
-                    self.draw_box(gl, bar * Mat4::from_scale(Vec3::new(w + 0.8, 1.6, 0.4)), [0.08, 0.08, 0.1], 3);
-                    let col = if frac > 0.6 {
-                        [0.3, 1.0, 0.4]
-                    } else if frac > 0.3 {
-                        [1.0, 0.85, 0.2]
-                    } else {
-                        [1.0, 0.25, 0.15]
-                    };
-                    self.draw_box(
-                        gl,
-                        bar * Mat4::from_translation(Vec3::new(-w * 0.5 * (1.0 - frac), 0.0, 0.25)) * Mat4::from_scale(Vec3::new(w * frac, 1.0, 0.4)),
-                        col,
-                        3,
-                    );
-                }
-            }
-            // A fighter-bomber's line, from a moment before it comes until it has gone: flashing dashes along the table (red: the enemy's, blue: yours)
-            for v in snap.vehicles.iter().filter(|v| v.kind == pixbots_sim::vehicle::VehicleKind::Bomber && v.alive && (v.warning() || v.active())) {
-                let f = pixbots_sim::vehicle::forward(v.yaw);
-                let col = if v.team != 0 { [1.0, 0.22, 0.10] } else { [0.30, 0.62, 1.0] };
-                let pulse = 0.45 + 0.4 * (time * 8.0).sin().abs();
-                let side = [-f[1], f[0]];
-                let half = 16.0; // half the width of the stick of bombs
-                for k in 0..120 {
-                    let d = k as f32 * 12.0;
-                    let mid = [v.pos[0] + f[0] * d, v.pos[2] + f[1] * d];
-                    if mid[0].abs() > snap.extents[0] || mid[1].abs() > snap.extents[1] || !near([mid[0], 0.0, mid[1]]) {
-                        continue;
-                    }
-                    // the lane's two edges: thin dashes
-                    for s in [-1.0f32, 1.0] {
-                        let at = Vec3::new(mid[0] + side[0] * half * s, 0.6, mid[1] + side[1] * half * s);
-                        self.draw_box(
-                            gl,
-                            Mat4::from_translation(at) * Mat4::from_rotation_y(-v.yaw) * Mat4::from_scale(Vec3::new(1.1, 0.3, 6.0)),
-                            col.map(|c| c * pulse),
-                            3,
-                        );
-                    }
-                    // a chevron every fourth dash, pointing the way it flies
-                    if k % 4 == 0 {
-                        for s in [-1.0f32, 1.0] {
-                            let at = Vec3::new(mid[0] + side[0] * 2.6 * s - f[0] * 2.0, 0.6, mid[1] + side[1] * 2.6 * s - f[1] * 2.0);
-                            self.draw_box(
-                                gl,
-                                Mat4::from_translation(at) * Mat4::from_rotation_y(-v.yaw + s * 0.7) * Mat4::from_scale(Vec3::new(1.0, 0.3, 6.0)),
-                                col.map(|c| c * pulse * 0.8),
-                                3,
-                            );
-                        }
-                    }
-                }
-            }
-            // Power-ups on the table: a spinning glowing cube in its colour and a beam of light above it, blinking in its last seconds
-            for d in &snap.powers.drops {
-                if !near(d.pos) {
-                    continue;
-                }
-                let left = pixbots_sim::powerup::DROP_LIFE - d.age;
-                if left < 8.0 && (time * 6.0).sin() < 0.0 {
-                    continue;
-                }
-                let c = d.kind.colour();
-                let bob = (time * 3.0 + d.pos[0] * 0.1).sin() * 1.5;
-                let spin = Mat4::from_rotation_y(time * 2.0) * Mat4::from_rotation_x(0.6) * Mat4::from_rotation_z(0.6);
-                self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 7.0 + bob, d.pos[2])) * spin * Mat4::from_scale(Vec3::splat(5.0)), c, 3);
-                self.draw_box(
-                    gl,
-                    Mat4::from_translation(Vec3::new(d.pos[0], 7.0 + bob, d.pos[2])) * spin * Mat4::from_scale(Vec3::splat(2.6)),
-                    [1.0, 1.0, 1.0],
-                    3,
-                );
-                self.draw_box(
-                    gl,
-                    Mat4::from_translation(Vec3::new(d.pos[0], 40.0, d.pos[2])) * Mat4::from_scale(Vec3::new(0.9, 70.0, 0.9)),
-                    c.map(|v| v * 0.7),
-                    3,
-                );
-            }
-            // (smoke clouds are drawn as a haze in the final pass: `post.rs`, LensKind::Smoke)
-            // a Mythic Tractor Beam's line to the bot it is drawing in: a thin violet ray
-            if let Some((a, b)) = snap.tractor {
-                let (a, b) = (Vec3::from(a), Vec3::from(b));
-                let d = b - a;
-                if d.length() > 1.0 {
-                    let turn = Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::Z, d.normalize()));
-                    let w = 0.6 + 0.25 * (time * 18.0).sin().abs();
-                    self.draw_box(gl, Mat4::from_translation(a + d * 0.5) * turn * Mat4::from_scale(Vec3::new(w, w, d.length())), [0.6, 0.35, 1.0], 3);
-                }
-            }
-            // Lance beams: a white-hot core in a cyan sheath, thinning as they fade
-            for l in &snap.lances {
-                let (a, b) = (Vec3::from(l.from), Vec3::from(l.to));
-                let d = b - a;
-                let len = d.length();
-                if len < 1.0 {
-                    continue;
-                }
-                let k = (l.ttl / pixbots_sim::weapons::LANCE_FX).clamp(0.0, 1.0);
-                let turn = Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::Z, d / len));
-                let mid = Mat4::from_translation(a + d * 0.5) * turn;
-                self.draw_box(gl, mid * Mat4::from_scale(Vec3::new(3.2 * k, 3.2 * k, len)), [0.3 * k, 0.8 * k, 1.0 * k], 3);
-                self.draw_box(gl, mid * Mat4::from_scale(Vec3::new(1.2 * k + 0.2, 1.2 * k + 0.2, len)), [1.0, 1.0, 1.0], 3);
-            }
-            // the sea moves: pale wave crests drift across every water tile with the swell and wrap round inside it (the painted ones stay)
-            for (n, w) in snap.terrain.iter().filter(|p| p.class == pixbots_sim::terrain::Class::Water).enumerate() {
-                if (w.centre[0] - eye.x).powi(2) + (w.centre[2] - eye.z).powi(2) > VIEW_DISTANCE * VIEW_DISTANCE {
-                    continue;
-                }
-                let (hx, hz) = (w.half[0], w.half[2]);
-                for k in 0..4u32 {
-                    let seed = ((n as u32).wrapping_mul(2654435761) ^ k.wrapping_mul(40503)) % 1000;
-                    let f = seed as f32 / 1000.0;
-                    let len = hx * (0.18 + 0.2 * f);
-                    let run = (hx * 2.0 - len).max(1.0);
-                    let x = w.centre[0] - hx + len * 0.5 + ((time * (3.0 + 2.0 * f) + f * run) % run);
-                    let z = w.centre[2] - hz * 0.85 + (k as f32 + 0.5) / 4.0 * hz * 1.7;
-                    let bob = 0.05 * (time * 1.7 + f * 6.0).sin();
-                    self.draw_box(gl, Mat4::from_translation(Vec3::new(x, 0.78 + bob, z)) * Mat4::from_scale(Vec3::new(len, 0.1, 0.9)), [0.72, 0.86, 0.94], 0);
-                }
-            }
-            // a Lance's residue: a faint cyan seam along the beam's line, fading
-            for (a, b, left) in &snap.residue {
-                let (a, b) = (Vec3::from(*a), Vec3::from(*b));
-                let d = b - a;
-                if d.length() < 1.0 {
-                    continue;
-                }
-                let k = (left / pixbots_sim::weapons::RESIDUE_SECONDS).clamp(0.0, 1.0);
-                let turn = Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::Z, d.normalize()));
-                let w = 0.5 + 0.3 * (time * 9.0).sin().abs() * k;
-                self.draw_box(
-                    gl,
-                    Mat4::from_translation(a + d * 0.5) * turn * Mat4::from_scale(Vec3::new(w, w, d.length())),
-                    [0.15 * k + 0.05, 0.45 * k + 0.05, 0.6 * k + 0.08],
-                    3,
-                );
-            }
-            // an Orbiting Array's dome: small, dull pellets (lit, never glowing) faintly tinted by their element, so a full dome stays out of the way
-            for o in &snap.orbs {
-                let c = crate::garage::element_rgb(Some(o.elem));
-                let g = [0.55 + c[0] * 0.15, 0.55 + c[1] * 0.15, 0.58 + c[2] * 0.15];
-                let spin = Mat4::from_rotation_y(time * 1.5 + o.slot as f32) * Mat4::from_rotation_x(time + o.slot as f32 * 0.7);
-                let grow = (o.age / 0.4).clamp(0.2, 1.0); // a new one swells into place
-                self.draw_box(gl, Mat4::from_translation(Vec3::from(o.pos)) * spin * Mat4::from_scale(Vec3::splat(0.9 * grow)), g, 0);
-            }
-            // Standing vortices: a dark core, and motes spiralling in and round.
-            for f in &snap.fields {
-                if !near(f.pos) {
-                    continue;
-                }
-                let c = Vec3::from(f.pos);
-                let fade = (f.ttl / 0.6).clamp(0.0, 1.0);
-                let spin = |t: f32| Mat4::from_rotation_y(time * t) * Mat4::from_rotation_z(time * t * 0.6);
-                // a small dark core only (it used to be a box bigger than a bot, hiding whatever was behind it): the lens in the final pass draws the rest
-                self.draw_box(gl, Mat4::from_translation(c) * spin(2.0) * Mat4::from_scale(Vec3::splat(f.radius * 0.06 * fade)), [0.03, 0.01, 0.06], 3);
-                for n in 0..18u32 {
-                    let k = n as f32 / 18.0;
-                    let a = time * (1.6 + 1.4 * ((n * 7) % 5) as f32 / 5.0) + k * std::f32::consts::TAU * 3.0;
-                    let r = f.radius * (0.3 + 0.7 * ((n * 11) % 18) as f32 / 18.0) * fade;
-                    let y = ((n * 5) % 9) as f32 - 4.0;
-                    self.draw_box(
-                        gl,
-                        Mat4::from_translation(c + Vec3::new(a.cos() * r, y * 1.6, a.sin() * r)) * spin(5.0) * Mat4::from_scale(Vec3::splat(0.9 * fade)),
-                        [0.65, 0.45, 1.0],
-                        3,
-                    );
-                }
-            }
-            // Mortar shells: a ring on the ground marking where each will land (it tightens and brightens as the shell comes down).
-            for (at, progress) in &snap.mortars {
-                if !near(*at) {
-                    continue;
-                }
-                let r = pixbots_sim::WeaponKind::Explosive.stats().radius * 0.55 * (1.2 - 0.3 * progress);
-                let glow = 0.4 + 0.6 * progress;
-                for n in 0..20u32 {
-                    let a = n as f32 / 20.0 * std::f32::consts::TAU + time * 0.5;
-                    self.draw_box(
-                        gl,
-                        Mat4::from_translation(Vec3::new(at[0] + a.cos() * r, 0.6, at[2] + a.sin() * r))
-                            * Mat4::from_rotation_y(-a)
-                            * Mat4::from_scale(Vec3::new(1.2, 0.5, 4.0)),
-                        [1.0 * glow, 0.35 * glow, 0.1 * glow],
-                        3,
-                    );
-                }
-                // the shell itself, on its way down
-                self.draw_box(
-                    gl,
-                    Mat4::from_translation(Vec3::new(at[0], 90.0 * (1.0 - progress) * (1.0 - progress) + 2.0, at[2])) * Mat4::from_scale(Vec3::splat(2.2)),
-                    [0.9, 0.6, 0.2],
-                    3,
-                );
-            }
-            // Battleship salvos: fire and smoke at the muzzle, a glowing shell riding a high arc with its trail, a ring where it will land.
-            for &(from, to, age, total, side) in &snap.shells {
-                if age < 0.0 {
-                    continue;
-                }
-                let (from, to) = (Vec3::from(from), Vec3::from(to));
-                let flat = Vec3::new(to.x - from.x, 0.0, to.z - from.z);
-                let height = flat.length() * 0.2;
-                let along = |t: f32| {
-                    let t = t.clamp(0.0, 1.0);
-                    from.lerp(to, t) + Vec3::Y * (4.0 * height * t * (1.0 - t))
-                };
-                let dir = flat.normalize_or_zero();
-                if age < 0.28 {
-                    let k = 1.0 - age / 0.28;
-                    for n in 0..4 {
-                        let size = (9.0 - n as f32 * 1.6) * (0.5 + k);
-                        let rot = Mat4::from_rotation_y(n as f32 * 0.8) * Mat4::from_rotation_z(n as f32 * 0.6);
-                        self.draw_box(
-                            gl,
-                            Mat4::from_translation(from + dir * (n as f32 * 5.0)) * rot * Mat4::from_scale(Vec3::splat(size)),
-                            [1.0, 0.85 - n as f32 * 0.14, 0.4 - n as f32 * 0.08],
-                            3,
-                        );
-                    }
-                }
-                if age < 1.4 {
-                    let k = age / 1.4;
-                    for n in 0..5 {
-                        let drift = dir * (6.0 + n as f32 * 4.0 + k * 9.0) + Vec3::Y * (k * (4.0 + n as f32));
-                        let size = (2.5 + k * 6.0) * (1.0 - k * k);
-                        let grey = 0.55 - 0.05 * n as f32;
-                        self.draw_box(
-                            gl,
-                            Mat4::from_translation(from + drift) * Mat4::from_rotation_y(n as f32 * 1.3 + k) * Mat4::from_scale(Vec3::splat(size)),
-                            [grey, grey, grey * 0.95],
-                            0,
-                        );
-                    }
-                }
-                let t = age / total;
-                for n in 0..10 {
-                    let back = t - n as f32 * 0.014;
-                    if back < 0.0 {
-                        break;
-                    }
-                    let fade = 1.0 - n as f32 * 0.09;
-                    let size = if n == 0 { 4.0 } else { 2.2 * fade };
-                    self.draw_box(
-                        gl,
-                        Mat4::from_translation(along(back)) * Mat4::from_rotation_y(time * 6.0) * Mat4::from_scale(Vec3::splat(size)),
-                        [1.0 * fade, 0.7 * fade * fade, 0.25 * fade * fade],
-                        3,
-                    );
-                }
-                let col = if side == 0 { [0.3, 0.75, 1.0] } else { [1.0, 0.25, 0.1] };
-                let r = 26.0 - 8.0 * t;
-                for n in 0..18u32 {
-                    let a = n as f32 / 18.0 * std::f32::consts::TAU;
-                    self.draw_box(
-                        gl,
-                        Mat4::from_translation(Vec3::new(to.x + a.cos() * r, 0.6, to.z + a.sin() * r))
-                            * Mat4::from_rotation_y(-a)
-                            * Mat4::from_scale(Vec3::new(1.2, 0.5, 4.0)),
-                        col,
-                        3,
-                    );
-                }
-            }
-            // the piloted battery's fall of shot: a ring and cross where the next salvo would land
-            if let Some(m) = snap.gun_mark {
-                for n in 0..24u32 {
-                    let a = n as f32 / 24.0 * std::f32::consts::TAU;
-                    self.draw_box(
-                        gl,
-                        Mat4::from_translation(Vec3::new(m[0] + a.cos() * 22.0, 0.8, m[1] + a.sin() * 22.0))
-                            * Mat4::from_rotation_y(-a)
-                            * Mat4::from_scale(Vec3::new(1.4, 0.6, 3.6)),
-                        [1.0, 0.9, 0.3],
-                        3,
-                    );
-                }
-                for size in [Vec3::new(16.0, 0.6, 1.4), Vec3::new(1.4, 0.6, 16.0)] {
-                    self.draw_box(gl, Mat4::from_translation(Vec3::new(m[0], 0.8, m[1])) * Mat4::from_scale(size), [1.0, 0.9, 0.3], 3);
-                }
-            }
-            // Capture rings: a ring of posts on the ground in the buff's colour, brighter round the part already held, and a light beam above.
-            for z in snap.zones.iter().filter(|z| near([z.centre[0], 0.0, z.centre[1]])) {
-                let col = if z.owner == pixbots_sim::zones::ZoneOwner::Enemy { [1.0, 0.2, 0.18] } else { zone_rgb(z.buff) };
-                let p = if z.owner == pixbots_sim::zones::ZoneOwner::Enemy { 1.0 } else { z.progress.max(z.enemy_progress) };
-                let n = 40u32;
-                for k in 0..n {
-                    let f = k as f32 / n as f32;
-                    let a = f * std::f32::consts::TAU;
-                    let lit = if f < p { 1.0 } else { 0.62 };
-                    self.draw_box(
-                        gl,
-                        Mat4::from_translation(Vec3::new(z.centre[0] + a.cos() * z.radius, 0.8, z.centre[1] + a.sin() * z.radius))
-                            * Mat4::from_rotation_y(-a)
-                            * Mat4::from_scale(Vec3::new(2.4, 1.0 + 3.0 * lit, 6.0)),
-                        [col[0] * lit, col[1] * lit, col[2] * lit],
-                        3,
-                    );
-                }
-                let beam = 0.8 + 0.2 * (time * 2.0).sin();
-                self.draw_box(
-                    gl,
-                    Mat4::from_translation(Vec3::new(z.centre[0], 60.0, z.centre[1])) * Mat4::from_scale(Vec3::new(2.0, 120.0, 2.0)),
-                    [col[0] * beam, col[1] * beam, col[2] * beam],
-                    3,
-                );
-            }
-            // Ground vents: a dark crack always; a ring closing in while it warns; a bright column while it bursts.
-            for v in snap.vents.iter().filter(|v| near([v.pos[0], 0.0, v.pos[1]])) {
-                use pixbots_sim::vents::{Phase, VentKind};
-                let (hot, cool) = match v.kind {
-                    VentKind::Lava => ([1.0, 0.45, 0.1], [0.25, 0.08, 0.04]),
-                    VentKind::Geyser => ([0.85, 0.93, 1.0], [0.12, 0.16, 0.2]),
-                };
-                self.draw_box(
-                    gl,
-                    Mat4::from_translation(Vec3::new(v.pos[0], 0.3, v.pos[1])) * Mat4::from_scale(Vec3::new(14.0, 0.8, 14.0)),
-                    hot_dim(hot, cool),
-                    0,
-                );
-                let r = v.kind.radius();
-                match v.phase {
-                    Phase::Idle => {}
-                    Phase::Telegraph => {
-                        let t = 1.0 - (v.timer / v.kind.telegraph()).clamp(0.0, 1.0);
-                        for k in 0..24u32 {
-                            let a = k as f32 / 24.0 * std::f32::consts::TAU;
-                            let rr = r * (1.0 - 0.3 * t);
-                            self.draw_box(
-                                gl,
-                                Mat4::from_translation(Vec3::new(v.pos[0] + a.cos() * rr, 0.6, v.pos[1] + a.sin() * rr))
-                                    * Mat4::from_rotation_y(-a)
-                                    * Mat4::from_scale(Vec3::new(1.2, 0.8 + 1.5 * t, 4.0)),
-                                [hot[0] * (0.4 + 0.6 * t), hot[1] * (0.4 + 0.6 * t), hot[2] * (0.4 + 0.6 * t)],
-                                3,
-                            );
-                        }
-                    }
-                    Phase::Burst => {
-                        let f = (v.timer / v.kind.burst()).clamp(0.0, 1.0);
-                        self.draw_box(
-                            gl,
-                            Mat4::from_translation(Vec3::new(v.pos[0], 30.0 * f + 4.0, v.pos[1]))
-                                * Mat4::from_scale(Vec3::new(r * 1.4, 60.0 * f + 8.0, r * 1.4)),
-                            [hot[0] * (0.5 + 0.5 * f), hot[1] * (0.5 + 0.5 * f), hot[2] * (0.5 + 0.5 * f)],
-                            3,
-                        );
-                    }
-                }
-            }
-            // Oil slicks (dark pools, flaming while lit) and unexploded shells (half buried; red and pulsing once the fuse is lit).
-            for sl in snap.ground.slicks.iter().filter(|s| near([s.pos[0], 0.0, s.pos[1]])) {
-                let r = pixbots_sim::ground::SLICK_RADIUS;
-                if sl.burning > 0.0 {
-                    for k in 0..16u32 {
-                        let a = k as f32 / 16.0 * std::f32::consts::TAU + time;
-                        let flick = 0.6 + 0.4 * (time * 9.0 + k as f32 * 1.7).sin();
-                        self.draw_box(
-                            gl,
-                            Mat4::from_translation(Vec3::new(sl.pos[0] + a.cos() * r * 0.8, 2.0 + 3.0 * flick, sl.pos[1] + a.sin() * r * 0.8))
-                                * Mat4::from_scale(Vec3::new(3.0, 5.0 * flick + 2.0, 3.0)),
-                            [1.0 * flick, 0.45 * flick, 0.1],
-                            3,
-                        );
-                    }
-                }
-                self.draw_box(
-                    gl,
-                    Mat4::from_translation(Vec3::new(sl.pos[0], 0.25, sl.pos[1])) * Mat4::from_scale(Vec3::new(r * 2.0, 0.5, r * 2.0)),
-                    if sl.burning > 0.0 { [0.35, 0.12, 0.05] } else { [0.05, 0.05, 0.07] },
-                    0,
-                );
-            }
-            for o in snap.ground.ordnance.iter().filter(|o| !o.exploded && near([o.pos[0], 0.0, o.pos[1]])) {
-                let lit = o.fuse >= 0.0;
-                let pulse = if lit { 0.5 + 0.5 * (time * 30.0).sin() } else { 0.0 };
-                self.draw_box(
-                    gl,
-                    Mat4::from_translation(Vec3::new(o.pos[0], 2.0, o.pos[1])) * Mat4::from_rotation_z(0.5) * Mat4::from_scale(Vec3::new(5.0, 4.0, 12.0)),
-                    [0.3 + 0.7 * pulse, 0.32 * (1.0 - pulse), 0.2 * (1.0 - pulse)],
-                    0,
-                );
-            }
-            // The extraction marker: a green ring of posts and a tall beam.
-            if let Some(mk) = snap.extraction.and_then(|e| e.marker) {
-                for k in 0..40u32 {
-                    let a = k as f32 / 40.0 * std::f32::consts::TAU;
-                    self.draw_box(
-                        gl,
-                        Mat4::from_translation(Vec3::new(
-                            mk[0] + a.cos() * pixbots_sim::extraction::MARKER_RADIUS,
-                            0.8,
-                            mk[1] + a.sin() * pixbots_sim::extraction::MARKER_RADIUS,
-                        )) * Mat4::from_rotation_y(-a)
-                            * Mat4::from_scale(Vec3::new(1.6, 4.0, 4.0)),
-                        [0.2, 1.0, 0.4],
-                        3,
-                    );
-                }
-                let beam = 0.8 + 0.2 * (time * 3.0).sin();
-                self.draw_box(
-                    gl,
-                    Mat4::from_translation(Vec3::new(mk[0], 80.0, mk[1])) * Mat4::from_scale(Vec3::new(2.5, 160.0, 2.5)),
-                    [0.2 * beam, 1.0 * beam, 0.4 * beam],
-                    3,
-                );
-            }
-            // Loot on the table: a spinning, bobbing cube in its rarity colour (parts are bigger); Rare and up get a light beam.
-            for pk in snap.pickups.iter().filter(|p| near(p.pos)) {
-                let rar = pk.drop.rarity();
-                let col = crate::hud::rarity_rgb(rar);
-                let part = matches!(pk.drop, pixbots_sim::LootDrop::Component(_));
-                let size = if part { 4.2 } else { 2.8 };
-                let pop = (pk.age / 0.35).min(1.0);
-                let hop = (1.0 - pop) * (1.0 - pop) * 9.0; // a little toss when it drops
-                let y = 3.2 + hop + (time * 2.2 + pk.pos[0] * 0.3).sin() * 0.5;
-                let c = Vec3::new(pk.pos[0], y, pk.pos[2]);
-                self.draw_box(
-                    gl,
-                    Mat4::from_translation(c)
-                        * Mat4::from_rotation_y(time * 1.6)
-                        * Mat4::from_rotation_x(0.5)
-                        * Mat4::from_scale(Vec3::splat(size * (0.4 + 0.6 * pop))),
-                    col,
-                    if rar >= 2 { 3 } else { 0 },
-                );
-                if rar >= 2 {
-                    let beam = 10.0 + 6.0 * (rar - 2) as f32;
-                    self.draw_box(
-                        gl,
-                        Mat4::from_translation(Vec3::new(pk.pos[0], beam * 0.5, pk.pos[2])) * Mat4::from_scale(Vec3::new(0.5, beam, 0.5)),
-                        [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8],
-                        3,
-                    );
-                }
-            }
-            // Blasts: a fireball (three crossed cubes read as a sphere) fading from white through orange to dark, and for a blast wider than
-            // the fireball may be drawn, a shockwave ring on the ground at its true reach (`blast_look`). A solid shell hundreds of metres wide
-            // used to swallow the camera and fill the screen with one orange face (a nuke bursting near the player, 2026-11-26).
-            for b in fx.blasts.iter().filter(|b| near(b.pos)) {
-                let t = (b.age / b.life).clamp(0.0, 1.0);
-                let e = 1.0 - (1.0 - t) * (1.0 - t);
-                let r = b.radius * (0.15 + 0.85 * e);
-                let col = if t < 0.25 {
-                    [1.0, 0.95, 0.8]
+                } else if matches!(part.slot, BodySlot::LeftArm | BodySlot::RightArm) {
+                    torso * Mat4::from_translation(Vec3::new(0.0, 0.0, 0.9 * recoil))
                 } else {
-                    let u = (t - 0.25) / 0.75;
-                    [1.0 - 0.7 * u, 0.55 - 0.45 * u, 0.15 - 0.1 * u]
+                    torso
                 };
-                let cam = eye.distance(Vec3::from(b.pos));
-                let (core, ring) = blast_look(r, cam);
-                if let Some(c) = core {
-                    for (k, ang) in [0.0f32, 0.6, 1.2].iter().enumerate() {
-                        let rot = Mat4::from_rotation_y(*ang) * Mat4::from_rotation_x(*ang * 0.8) * Mat4::from_rotation_z(k as f32 * 0.5);
-                        self.draw_box(gl, Mat4::from_translation(Vec3::from(b.pos)) * rot * Mat4::from_scale(Vec3::splat(c * 1.15)), col, 3);
-                    }
+                let model = if shadow { ground * model } else { model };
+                gl.bind_vertex_array(Some(part.vao));
+                gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &model.to_cols_array());
+                gl.draw_arrays(glow::TRIANGLES, 0, part.count);
+            }
+            if shadow {
+                gl.blend_equation(glow::FUNC_ADD);
+                gl.disable(glow::BLEND);
+                gl.depth_mask(true);
+            }
+        }
+
+        gl.uniform_1_f32(self.u_flash.as_ref(), 0.0);
+        gl.uniform_1_f32(self.u_ghost.as_ref(), 0.0);
+        // Shots (stretched tracers along their velocity), muzzle flashes and impact sparks: unlit, cosmetic.
+        // The bot's part meshes left their own vertex array bound: rebind the unit cube before drawing boxes again.
+        gl.bind_vertex_array(Some(self.vao));
+        let fx_cull2 = VIEW_DISTANCE * VIEW_DISTANCE;
+        let near = |p: [f32; 3]| (p[0] - eye.x).powi(2) + (p[1] - eye.y).powi(2) + (p[2] - eye.z).powi(2) <= fx_cull2;
+        let time = snap.tick as f32 / pixbots_sim::TICK_HZ as f32;
+        for sh in &snap.shots {
+            if !near(sh.pos) {
+                continue;
+            }
+            let v = Vec3::from(sh.vel);
+            let dir = v.normalize_or_zero();
+            if dir == Vec3::ZERO {
+                continue;
+            }
+            let pos = Vec3::from(sh.pos);
+            // every shot except a plain classic bullet is drawn as what it is made of (see `shotmodels`): the classic vortex, shell and warhead as a tiny black
+            // hole, a missile and a bomb, and a packet's shot as every synergy in it, each as big as its share
+            if sh.kind != 0 || sh.mix.iter().any(|m| *m > 0) {
+                let seed = sh.pos[0] * 0.37 + sh.pos[2] * 0.91;
+                let parts = crate::shotmodels::compose(&sh.mix, sh.kind, sh.kind == 3, sh.dmg, time, seed, sh.owner != 0);
+                let aim = Mat4::from_translation(pos) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir));
+                for q in &parts {
+                    let m = aim
+                        * Mat4::from_translation(Vec3::from(q.c))
+                        * Mat4::from_rotation_y(q.yaw)
+                        * Mat4::from_rotation_z(q.roll)
+                        * Mat4::from_scale(Vec3::from(q.size));
+                    self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                 }
-                if let Some(rr) = ring {
-                    let n = 40;
-                    let seg = rr * std::f32::consts::TAU / n as f32;
-                    for k in 0..n {
-                        let a = k as f32 / n as f32 * std::f32::consts::TAU;
-                        let p = Vec3::new(b.pos[0] + a.cos() * rr, 1.0, b.pos[2] + a.sin() * rr);
+                continue;
+            }
+            match sh.kind {
+                // kinetic: your shots are bright unlit tracers; enemy shots are matte, lit and a little fatter, so "shiny is mine, matte is danger".
+                // A packet shot takes its element's colour and grows with its damage.
+                _ if sh.owner != 0 => {
+                    let len = 12.0;
+                    let centre = pos - dir * (len * 0.5);
+                    let girth = if sh.dmg > 0.0 { (sh.dmg / 30.0).sqrt().clamp(0.8, 2.4) } else { 1.0 };
+                    let col = if sh.dmg > 0.0 { crate::garage::element_rgb(Some(sh.elem)).map(|c| c * 0.62) } else { [0.62, 0.22, 0.18] };
+                    let m = Mat4::from_translation(centre)
+                        * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir))
+                        * Mat4::from_scale(Vec3::new(0.8 * girth, 0.8 * girth, len));
+                    self.draw_box(gl, m, col, 0);
+                }
+                _ => {
+                    let len = 14.0;
+                    let centre = pos - dir * (len * 0.5);
+                    let girth = if sh.dmg > 0.0 { (sh.dmg / 30.0).sqrt().clamp(0.8, 3.0) } else { 1.0 };
+                    let col = if sh.dmg > 0.0 { crate::garage::element_rgb(Some(sh.elem)) } else { [1.0, 0.86, 0.45] };
+                    let m = Mat4::from_translation(centre)
+                        * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir))
+                        * Mat4::from_scale(Vec3::new(0.45 * girth, 0.45 * girth, len));
+                    self.draw_box(gl, m, col, 3);
+                }
+            }
+        }
+        // Companion drones (none unless `--drones`): little box models that bank toward where they are going
+        for d in &snap.drones {
+            if !d.alive() || !near(d.pos) {
+                continue;
+            }
+            let base = Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(-d.yaw);
+            for q in &crate::dronemodels::parts(d.kind, time + d.phase) {
+                let m = base
+                    * Mat4::from_translation(Vec3::from(q.c))
+                    * Mat4::from_rotation_y(q.yaw)
+                    * Mat4::from_rotation_z(q.roll)
+                    * Mat4::from_scale(Vec3::from(q.size));
+                self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
+            }
+        }
+        // Vehicles (none unless `--vehicles`, or a power-up's air strike or gunship): box models like the drones's; a hit flashes one white
+        for (vi, v) in snap.vehicles.iter().enumerate().filter(|(_, v)| v.active()) {
+            if !near(v.pos) {
+                continue;
+            }
+            if v.team == 0 {
+                let sel = self.rts_selected.borrow().contains(&vi);
+                if sel {
+                    let r = v.kind.hull()[0].max(v.kind.stats().radius) + 6.0;
+                    for k in 0..16u32 {
+                        let a = k as f32 / 16.0 * std::f32::consts::TAU + time * 1.2;
                         self.draw_box(
                             gl,
-                            Mat4::from_translation(p) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.6, 2.0 * (1.0 - t) + 0.4, seg * 1.05)),
-                            col,
+                            Mat4::from_translation(Vec3::new(v.pos[0] + a.cos() * r, 0.8, v.pos[2] + a.sin() * r))
+                                * Mat4::from_rotation_y(-a)
+                                * Mat4::from_scale(Vec3::new(1.8, 0.6, 4.0)),
+                            [0.25, 0.95, 0.65],
+                            3,
+                        );
+                    }
+                }
+                if let Some([ox, oz]) = v.order_pos {
+                    let col = if sel { [0.25, 1.0, 0.7] } else { [0.2, 0.65, 0.85] };
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(Vec3::new(ox, 1.5, oz)) * Mat4::from_rotation_y(time * 2.0) * Mat4::from_scale(Vec3::new(4.0, 3.0, 4.0)),
+                        col,
+                        3,
+                    );
+                }
+            }
+            // aircraft bank a little with their orbit, a fighter-bomber leans into its turn; a tank sits flat
+            let bank = match v.kind {
+                pixbots_sim::vehicle::VehicleKind::Helicopter => (time * 0.7 + v.phase).sin() * 0.08,
+                pixbots_sim::vehicle::VehicleKind::Bomber => -(pixbots_sim::vehicle::wrap(v.aim - v.yaw) * 1.2).clamp(-0.6, 0.6),
+                _ => 0.0,
+            };
+            let base = Mat4::from_translation(Vec3::from(v.pos)) * Mat4::from_rotation_y(-v.yaw) * Mat4::from_rotation_z(bank);
+            for q in &crate::vehiclemodels::parts(v, time + v.phase) {
+                let m = base
+                    * Mat4::from_translation(Vec3::from(q.c))
+                    * Mat4::from_rotation_y(q.yaw)
+                    * Mat4::from_rotation_z(q.roll)
+                    * Mat4::from_scale(Vec3::from(q.size));
+                self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
+            }
+            // how hurt it is (2026-11-28, the user: no way to tell how damaged a carrier is): weak spots pulse amber, smoke rises from a
+            // damaged one and fire from a wrecked one, and a bar over it shows what is left
+            if v.team != 0 {
+                let pulse = 0.55 + 0.45 * (time * 5.0 + v.phase).sin().abs();
+                for (c, r) in v.weak_points() {
+                    let size = (r * 0.55).clamp(1.2, 5.0);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(Vec3::from(c)) * Mat4::from_rotation_y(time * 2.0) * Mat4::from_scale(Vec3::splat(size)),
+                        [1.0 * pulse, 0.62 * pulse, 0.12 * pulse],
+                        3,
+                    );
+                }
+            }
+            let frac = if v.max_hp > 0.0 { (v.hp / v.max_hp).clamp(0.0, 1.0) } else { 1.0 };
+            let top = v.pos[1] + if v.kind.naval() { 18.0 } else { 7.0 };
+            let span = if v.kind.naval() { v.kind.hull()[0] * 0.5 } else { v.kind.stats().radius };
+            if frac < 0.6 {
+                let n = if frac < 0.3 { 8 } else { 5 };
+                for k in 0..n {
+                    let ph = (time * 0.45 + k as f32 / n as f32 + v.phase).fract();
+                    let off = ((k as f32 * 2.3).sin() * span * 0.5, (k as f32 * 1.7).cos() * span * 0.3);
+                    let at = Vec3::new(v.pos[0] + off.0, top + ph * 22.0, v.pos[2] + off.1);
+                    let g = 0.18 + 0.2 * ph;
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(at) * Mat4::from_rotation_y(ph * 3.0) * Mat4::from_scale(Vec3::splat(2.0 + ph * 6.0)),
+                        [g, g, g],
+                        0,
+                    );
+                }
+            }
+            if frac < 0.3 {
+                for k in 0..4 {
+                    let fl = 0.6 + 0.4 * (time * 17.0 + k as f32 * 1.9).sin().abs();
+                    let at = Vec3::new(v.pos[0] + (k as f32 * 2.9).sin() * span * 0.4, top - 2.0 + fl * 2.0, v.pos[2] + (k as f32 * 1.3).cos() * span * 0.3);
+                    self.draw_box(gl, Mat4::from_translation(at) * Mat4::from_scale(Vec3::new(2.2, 3.5 * fl, 2.2)), [1.0, 0.45 * fl, 0.08], 3);
+                }
+            }
+            if v.team != 0 && frac < 0.999 {
+                let face = (eye.x - v.pos[0]).atan2(eye.z - v.pos[2]);
+                let w = (span * 1.2).clamp(10.0, 40.0);
+                let bar = Mat4::from_translation(Vec3::new(v.pos[0], top + 8.0, v.pos[2])) * Mat4::from_rotation_y(face);
+                self.draw_box(gl, bar * Mat4::from_scale(Vec3::new(w + 0.8, 1.6, 0.4)), [0.08, 0.08, 0.1], 3);
+                let col = if frac > 0.6 {
+                    [0.3, 1.0, 0.4]
+                } else if frac > 0.3 {
+                    [1.0, 0.85, 0.2]
+                } else {
+                    [1.0, 0.25, 0.15]
+                };
+                self.draw_box(
+                    gl,
+                    bar * Mat4::from_translation(Vec3::new(-w * 0.5 * (1.0 - frac), 0.0, 0.25)) * Mat4::from_scale(Vec3::new(w * frac, 1.0, 0.4)),
+                    col,
+                    3,
+                );
+            }
+        }
+        // A fighter-bomber's line, from a moment before it comes until it has gone: flashing dashes along the table (red: the enemy's, blue: yours)
+        for v in snap.vehicles.iter().filter(|v| v.kind == pixbots_sim::vehicle::VehicleKind::Bomber && v.alive && (v.warning() || v.active())) {
+            let f = pixbots_sim::vehicle::forward(v.yaw);
+            let col = if v.team != 0 { [1.0, 0.22, 0.10] } else { [0.30, 0.62, 1.0] };
+            let pulse = 0.45 + 0.4 * (time * 8.0).sin().abs();
+            let side = [-f[1], f[0]];
+            let half = 16.0; // half the width of the stick of bombs
+            for k in 0..120 {
+                let d = k as f32 * 12.0;
+                let mid = [v.pos[0] + f[0] * d, v.pos[2] + f[1] * d];
+                if mid[0].abs() > snap.extents[0] || mid[1].abs() > snap.extents[1] || !near([mid[0], 0.0, mid[1]]) {
+                    continue;
+                }
+                // the lane's two edges: thin dashes
+                for s in [-1.0f32, 1.0] {
+                    let at = Vec3::new(mid[0] + side[0] * half * s, 0.6, mid[1] + side[1] * half * s);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(at) * Mat4::from_rotation_y(-v.yaw) * Mat4::from_scale(Vec3::new(1.1, 0.3, 6.0)),
+                        col.map(|c| c * pulse),
+                        3,
+                    );
+                }
+                // a chevron every fourth dash, pointing the way it flies
+                if k % 4 == 0 {
+                    for s in [-1.0f32, 1.0] {
+                        let at = Vec3::new(mid[0] + side[0] * 2.6 * s - f[0] * 2.0, 0.6, mid[1] + side[1] * 2.6 * s - f[1] * 2.0);
+                        self.draw_box(
+                            gl,
+                            Mat4::from_translation(at) * Mat4::from_rotation_y(-v.yaw + s * 0.7) * Mat4::from_scale(Vec3::new(1.0, 0.3, 6.0)),
+                            col.map(|c| c * pulse * 0.8),
                             3,
                         );
                     }
                 }
             }
-            for f in fx.flashes.iter().filter(|f| near(f.pos)) {
-                let sc = f.size * Effects::flash_scale(f);
-                self.draw_box(gl, Mat4::from_translation(Vec3::from(f.pos)) * Mat4::from_scale(Vec3::splat(sc)), [1.0, 0.75, 0.30], 3);
+        }
+        // Power-ups on the table: a spinning glowing cube in its colour and a beam of light above it, blinking in its last seconds
+        for d in &snap.powers.drops {
+            if !near(d.pos) {
+                continue;
             }
-            for d in fx.debris.iter().filter(|d| near(d.pos)) {
-                let sc = d.size * Effects::debris_scale(d);
+            let left = pixbots_sim::powerup::DROP_LIFE - d.age;
+            if left < 8.0 && (time * 6.0).sin() < 0.0 {
+                continue;
+            }
+            let c = d.kind.colour();
+            let bob = (time * 3.0 + d.pos[0] * 0.1).sin() * 1.5;
+            let spin = Mat4::from_rotation_y(time * 2.0) * Mat4::from_rotation_x(0.6) * Mat4::from_rotation_z(0.6);
+            self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 7.0 + bob, d.pos[2])) * spin * Mat4::from_scale(Vec3::splat(5.0)), c, 3);
+            self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 7.0 + bob, d.pos[2])) * spin * Mat4::from_scale(Vec3::splat(2.6)), [1.0, 1.0, 1.0], 3);
+            self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 40.0, d.pos[2])) * Mat4::from_scale(Vec3::new(0.9, 70.0, 0.9)), c.map(|v| v * 0.7), 3);
+        }
+        // (smoke clouds are drawn as a haze in the final pass: `post.rs`, LensKind::Smoke)
+        // a Mythic Tractor Beam's line to the bot it is drawing in: a thin violet ray
+        if let Some((a, b)) = snap.tractor {
+            let (a, b) = (Vec3::from(a), Vec3::from(b));
+            let d = b - a;
+            if d.length() > 1.0 {
+                let turn = Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::Z, d.normalize()));
+                let w = 0.6 + 0.25 * (time * 18.0).sin().abs();
+                self.draw_box(gl, Mat4::from_translation(a + d * 0.5) * turn * Mat4::from_scale(Vec3::new(w, w, d.length())), [0.6, 0.35, 1.0], 3);
+            }
+        }
+        // Lance beams: a white-hot core in a cyan sheath, thinning as they fade
+        for l in &snap.lances {
+            let (a, b) = (Vec3::from(l.from), Vec3::from(l.to));
+            let d = b - a;
+            let len = d.length();
+            if len < 1.0 {
+                continue;
+            }
+            let k = (l.ttl / pixbots_sim::weapons::LANCE_FX).clamp(0.0, 1.0);
+            let turn = Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::Z, d / len));
+            let mid = Mat4::from_translation(a + d * 0.5) * turn;
+            self.draw_box(gl, mid * Mat4::from_scale(Vec3::new(3.2 * k, 3.2 * k, len)), [0.3 * k, 0.8 * k, 1.0 * k], 3);
+            self.draw_box(gl, mid * Mat4::from_scale(Vec3::new(1.2 * k + 0.2, 1.2 * k + 0.2, len)), [1.0, 1.0, 1.0], 3);
+        }
+        // the sea moves: pale wave crests drift across every water tile with the swell and wrap round inside it (the painted ones stay)
+        for (n, w) in snap.terrain.iter().filter(|p| p.class == pixbots_sim::terrain::Class::Water).enumerate() {
+            if (w.centre[0] - eye.x).powi(2) + (w.centre[2] - eye.z).powi(2) > VIEW_DISTANCE * VIEW_DISTANCE {
+                continue;
+            }
+            let (hx, hz) = (w.half[0], w.half[2]);
+            for k in 0..4u32 {
+                let seed = ((n as u32).wrapping_mul(2654435761) ^ k.wrapping_mul(40503)) % 1000;
+                let f = seed as f32 / 1000.0;
+                let len = hx * (0.18 + 0.2 * f);
+                let run = (hx * 2.0 - len).max(1.0);
+                let x = w.centre[0] - hx + len * 0.5 + ((time * (3.0 + 2.0 * f) + f * run) % run);
+                let z = w.centre[2] - hz * 0.85 + (k as f32 + 0.5) / 4.0 * hz * 1.7;
+                let bob = 0.05 * (time * 1.7 + f * 6.0).sin();
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(x, 0.78 + bob, z)) * Mat4::from_scale(Vec3::new(len, 0.1, 0.9)), [0.72, 0.86, 0.94], 0);
+            }
+        }
+        // a Lance's residue: a faint cyan seam along the beam's line, fading
+        for (a, b, left) in &snap.residue {
+            let (a, b) = (Vec3::from(*a), Vec3::from(*b));
+            let d = b - a;
+            if d.length() < 1.0 {
+                continue;
+            }
+            let k = (left / pixbots_sim::weapons::RESIDUE_SECONDS).clamp(0.0, 1.0);
+            let turn = Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::Z, d.normalize()));
+            let w = 0.5 + 0.3 * (time * 9.0).sin().abs() * k;
+            self.draw_box(
+                gl,
+                Mat4::from_translation(a + d * 0.5) * turn * Mat4::from_scale(Vec3::new(w, w, d.length())),
+                [0.15 * k + 0.05, 0.45 * k + 0.05, 0.6 * k + 0.08],
+                3,
+            );
+        }
+        // an Orbiting Array's dome: small, dull pellets (lit, never glowing) faintly tinted by their element, so a full dome stays out of the way
+        for o in &snap.orbs {
+            let c = crate::garage::element_rgb(Some(o.elem));
+            let g = [0.55 + c[0] * 0.15, 0.55 + c[1] * 0.15, 0.58 + c[2] * 0.15];
+            let spin = Mat4::from_rotation_y(time * 1.5 + o.slot as f32) * Mat4::from_rotation_x(time + o.slot as f32 * 0.7);
+            let grow = (o.age / 0.4).clamp(0.2, 1.0); // a new one swells into place
+            self.draw_box(gl, Mat4::from_translation(Vec3::from(o.pos)) * spin * Mat4::from_scale(Vec3::splat(0.9 * grow)), g, 0);
+        }
+        // Standing vortices: a dark core, and motes spiralling in and round.
+        for f in &snap.fields {
+            if !near(f.pos) {
+                continue;
+            }
+            let c = Vec3::from(f.pos);
+            let fade = (f.ttl / 0.6).clamp(0.0, 1.0);
+            let spin = |t: f32| Mat4::from_rotation_y(time * t) * Mat4::from_rotation_z(time * t * 0.6);
+            // a small dark core only (it used to be a box bigger than a bot, hiding whatever was behind it): the lens in the final pass draws the rest
+            self.draw_box(gl, Mat4::from_translation(c) * spin(2.0) * Mat4::from_scale(Vec3::splat(f.radius * 0.06 * fade)), [0.03, 0.01, 0.06], 3);
+            for n in 0..18u32 {
+                let k = n as f32 / 18.0;
+                let a = time * (1.6 + 1.4 * ((n * 7) % 5) as f32 / 5.0) + k * std::f32::consts::TAU * 3.0;
+                let r = f.radius * (0.3 + 0.7 * ((n * 11) % 18) as f32 / 18.0) * fade;
+                let y = ((n * 5) % 9) as f32 - 4.0;
                 self.draw_box(
                     gl,
-                    Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(d.age * 4.0) * Mat4::from_scale(Vec3::splat(sc)),
-                    [0.55, 0.58, 0.64],
-                    0,
+                    Mat4::from_translation(c + Vec3::new(a.cos() * r, y * 1.6, a.sin() * r)) * spin(5.0) * Mat4::from_scale(Vec3::splat(0.9 * fade)),
+                    [0.65, 0.45, 1.0],
+                    3,
                 );
             }
-            for d in fx.rubble.iter().filter(|d| near(d.pos)) {
-                // resting chunks, a little darker for the scorch, each turned its own way
+        }
+        // Mortar shells: a ring on the ground marking where each will land (it tightens and brightens as the shell comes down).
+        for (at, progress) in &snap.mortars {
+            if !near(*at) {
+                continue;
+            }
+            let r = pixbots_sim::WeaponKind::Explosive.stats().radius * 0.55 * (1.2 - 0.3 * progress);
+            let glow = 0.4 + 0.6 * progress;
+            for n in 0..20u32 {
+                let a = n as f32 / 20.0 * std::f32::consts::TAU + time * 0.5;
                 self.draw_box(
                     gl,
-                    Mat4::from_translation(Vec3::from(d.pos))
-                        * Mat4::from_rotation_y(d.pos[0] * 0.37 + d.pos[2] * 0.21)
-                        * Mat4::from_scale(Vec3::splat(d.size)),
-                    [0.40, 0.42, 0.46],
-                    0,
+                    Mat4::from_translation(Vec3::new(at[0] + a.cos() * r, 0.6, at[2] + a.sin() * r))
+                        * Mat4::from_rotation_y(-a)
+                        * Mat4::from_scale(Vec3::new(1.2, 0.5, 4.0)),
+                    [1.0 * glow, 0.35 * glow, 0.1 * glow],
+                    3,
                 );
             }
-            for p in fx.smoke.iter().filter(|p| near(p.pos)) {
-                let k = p.age / crate::effects::SMOKE_LIFE;
-                let grey = 0.16 + 0.22 * k;
+            // the shell itself, on its way down
+            self.draw_box(
+                gl,
+                Mat4::from_translation(Vec3::new(at[0], 90.0 * (1.0 - progress) * (1.0 - progress) + 2.0, at[2])) * Mat4::from_scale(Vec3::splat(2.2)),
+                [0.9, 0.6, 0.2],
+                3,
+            );
+        }
+        // Battleship salvos: fire and smoke at the muzzle, a glowing shell riding a high arc with its trail, a ring where it will land.
+        for &(from, to, age, total, side) in &snap.shells {
+            if age < 0.0 {
+                continue;
+            }
+            let (from, to) = (Vec3::from(from), Vec3::from(to));
+            let flat = Vec3::new(to.x - from.x, 0.0, to.z - from.z);
+            let height = flat.length() * 0.2;
+            let along = |t: f32| {
+                let t = t.clamp(0.0, 1.0);
+                from.lerp(to, t) + Vec3::Y * (4.0 * height * t * (1.0 - t))
+            };
+            let dir = flat.normalize_or_zero();
+            if age < 0.28 {
+                let k = 1.0 - age / 0.28;
+                for n in 0..4 {
+                    let size = (9.0 - n as f32 * 1.6) * (0.5 + k);
+                    let rot = Mat4::from_rotation_y(n as f32 * 0.8) * Mat4::from_rotation_z(n as f32 * 0.6);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(from + dir * (n as f32 * 5.0)) * rot * Mat4::from_scale(Vec3::splat(size)),
+                        [1.0, 0.85 - n as f32 * 0.14, 0.4 - n as f32 * 0.08],
+                        3,
+                    );
+                }
+            }
+            if age < 1.4 {
+                let k = age / 1.4;
+                for n in 0..5 {
+                    let drift = dir * (6.0 + n as f32 * 4.0 + k * 9.0) + Vec3::Y * (k * (4.0 + n as f32));
+                    let size = (2.5 + k * 6.0) * (1.0 - k * k);
+                    let grey = 0.55 - 0.05 * n as f32;
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(from + drift) * Mat4::from_rotation_y(n as f32 * 1.3 + k) * Mat4::from_scale(Vec3::splat(size)),
+                        [grey, grey, grey * 0.95],
+                        0,
+                    );
+                }
+            }
+            let t = age / total;
+            for n in 0..10 {
+                let back = t - n as f32 * 0.014;
+                if back < 0.0 {
+                    break;
+                }
+                let fade = 1.0 - n as f32 * 0.09;
+                let size = if n == 0 { 4.0 } else { 2.2 * fade };
                 self.draw_box(
                     gl,
-                    Mat4::from_translation(Vec3::from(p.pos))
-                        * Mat4::from_rotation_y(p.age * 1.7 + p.pos[0])
-                        * Mat4::from_scale(Vec3::splat((0.7 + 1.5 * k) * (1.0 - k * k))),
-                    [grey; 3],
-                    0,
+                    Mat4::from_translation(along(back)) * Mat4::from_rotation_y(time * 6.0) * Mat4::from_scale(Vec3::splat(size)),
+                    [1.0 * fade, 0.7 * fade * fade, 0.25 * fade * fade],
+                    3,
                 );
             }
-            for sp in fx.sparks.iter().filter(|sp| near(sp.pos)) {
-                let sc = 0.6 * Effects::spark_scale(sp);
-                self.draw_box(gl, Mat4::from_translation(Vec3::from(sp.pos)) * Mat4::from_scale(Vec3::splat(sc)), [1.0, 0.62, 0.22], 3);
+            let col = if side == 0 { [0.3, 0.75, 1.0] } else { [1.0, 0.25, 0.1] };
+            let r = 26.0 - 8.0 * t;
+            for n in 0..18u32 {
+                let a = n as f32 / 18.0 * std::f32::consts::TAU;
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(to.x + a.cos() * r, 0.6, to.z + a.sin() * r))
+                        * Mat4::from_rotation_y(-a)
+                        * Mat4::from_scale(Vec3::new(1.2, 0.5, 4.0)),
+                    col,
+                    3,
+                );
             }
+        }
+        // the piloted battery's fall of shot: a ring and cross where the next salvo would land
+        if let Some(m) = snap.gun_mark {
+            for n in 0..24u32 {
+                let a = n as f32 / 24.0 * std::f32::consts::TAU;
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(m[0] + a.cos() * 22.0, 0.8, m[1] + a.sin() * 22.0))
+                        * Mat4::from_rotation_y(-a)
+                        * Mat4::from_scale(Vec3::new(1.4, 0.6, 3.6)),
+                    [1.0, 0.9, 0.3],
+                    3,
+                );
+            }
+            for size in [Vec3::new(16.0, 0.6, 1.4), Vec3::new(1.4, 0.6, 16.0)] {
+                self.draw_box(gl, Mat4::from_translation(Vec3::new(m[0], 0.8, m[1])) * Mat4::from_scale(size), [1.0, 0.9, 0.3], 3);
+            }
+        }
+        // Capture rings: a ring of posts on the ground in the buff's colour, brighter round the part already held, and a light beam above.
+        for z in snap.zones.iter().filter(|z| near([z.centre[0], 0.0, z.centre[1]])) {
+            let col = if z.owner == pixbots_sim::zones::ZoneOwner::Enemy { [1.0, 0.2, 0.18] } else { zone_rgb(z.buff) };
+            let p = if z.owner == pixbots_sim::zones::ZoneOwner::Enemy { 1.0 } else { z.progress.max(z.enemy_progress) };
+            let n = 40u32;
+            for k in 0..n {
+                let f = k as f32 / n as f32;
+                let a = f * std::f32::consts::TAU;
+                let lit = if f < p { 1.0 } else { 0.62 };
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(z.centre[0] + a.cos() * z.radius, 0.8, z.centre[1] + a.sin() * z.radius))
+                        * Mat4::from_rotation_y(-a)
+                        * Mat4::from_scale(Vec3::new(2.4, 1.0 + 3.0 * lit, 6.0)),
+                    [col[0] * lit, col[1] * lit, col[2] * lit],
+                    3,
+                );
+            }
+            let beam = 0.8 + 0.2 * (time * 2.0).sin();
+            self.draw_box(
+                gl,
+                Mat4::from_translation(Vec3::new(z.centre[0], 60.0, z.centre[1])) * Mat4::from_scale(Vec3::new(2.0, 120.0, 2.0)),
+                [col[0] * beam, col[1] * beam, col[2] * beam],
+                3,
+            );
+        }
+        // Ground vents: a dark crack always; a ring closing in while it warns; a bright column while it bursts.
+        for v in snap.vents.iter().filter(|v| near([v.pos[0], 0.0, v.pos[1]])) {
+            use pixbots_sim::vents::{Phase, VentKind};
+            let (hot, cool) = match v.kind {
+                VentKind::Lava => ([1.0, 0.45, 0.1], [0.25, 0.08, 0.04]),
+                VentKind::Geyser => ([0.85, 0.93, 1.0], [0.12, 0.16, 0.2]),
+            };
+            self.draw_box(gl, Mat4::from_translation(Vec3::new(v.pos[0], 0.3, v.pos[1])) * Mat4::from_scale(Vec3::new(14.0, 0.8, 14.0)), hot_dim(hot, cool), 0);
+            let r = v.kind.radius();
+            match v.phase {
+                Phase::Idle => {}
+                Phase::Telegraph => {
+                    let t = 1.0 - (v.timer / v.kind.telegraph()).clamp(0.0, 1.0);
+                    for k in 0..24u32 {
+                        let a = k as f32 / 24.0 * std::f32::consts::TAU;
+                        let rr = r * (1.0 - 0.3 * t);
+                        self.draw_box(
+                            gl,
+                            Mat4::from_translation(Vec3::new(v.pos[0] + a.cos() * rr, 0.6, v.pos[1] + a.sin() * rr))
+                                * Mat4::from_rotation_y(-a)
+                                * Mat4::from_scale(Vec3::new(1.2, 0.8 + 1.5 * t, 4.0)),
+                            [hot[0] * (0.4 + 0.6 * t), hot[1] * (0.4 + 0.6 * t), hot[2] * (0.4 + 0.6 * t)],
+                            3,
+                        );
+                    }
+                }
+                Phase::Burst => {
+                    let f = (v.timer / v.kind.burst()).clamp(0.0, 1.0);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(Vec3::new(v.pos[0], 30.0 * f + 4.0, v.pos[1])) * Mat4::from_scale(Vec3::new(r * 1.4, 60.0 * f + 8.0, r * 1.4)),
+                        [hot[0] * (0.5 + 0.5 * f), hot[1] * (0.5 + 0.5 * f), hot[2] * (0.5 + 0.5 * f)],
+                        3,
+                    );
+                }
+            }
+        }
+        // Oil slicks (dark pools, flaming while lit) and unexploded shells (half buried; red and pulsing once the fuse is lit).
+        for sl in snap.ground.slicks.iter().filter(|s| near([s.pos[0], 0.0, s.pos[1]])) {
+            let r = pixbots_sim::ground::SLICK_RADIUS;
+            if sl.burning > 0.0 {
+                for k in 0..16u32 {
+                    let a = k as f32 / 16.0 * std::f32::consts::TAU + time;
+                    let flick = 0.6 + 0.4 * (time * 9.0 + k as f32 * 1.7).sin();
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(Vec3::new(sl.pos[0] + a.cos() * r * 0.8, 2.0 + 3.0 * flick, sl.pos[1] + a.sin() * r * 0.8))
+                            * Mat4::from_scale(Vec3::new(3.0, 5.0 * flick + 2.0, 3.0)),
+                        [1.0 * flick, 0.45 * flick, 0.1],
+                        3,
+                    );
+                }
+            }
+            self.draw_box(
+                gl,
+                Mat4::from_translation(Vec3::new(sl.pos[0], 0.25, sl.pos[1])) * Mat4::from_scale(Vec3::new(r * 2.0, 0.5, r * 2.0)),
+                if sl.burning > 0.0 { [0.35, 0.12, 0.05] } else { [0.05, 0.05, 0.07] },
+                0,
+            );
+        }
+        for o in snap.ground.ordnance.iter().filter(|o| !o.exploded && near([o.pos[0], 0.0, o.pos[1]])) {
+            let lit = o.fuse >= 0.0;
+            let pulse = if lit { 0.5 + 0.5 * (time * 30.0).sin() } else { 0.0 };
+            self.draw_box(
+                gl,
+                Mat4::from_translation(Vec3::new(o.pos[0], 2.0, o.pos[1])) * Mat4::from_rotation_z(0.5) * Mat4::from_scale(Vec3::new(5.0, 4.0, 12.0)),
+                [0.3 + 0.7 * pulse, 0.32 * (1.0 - pulse), 0.2 * (1.0 - pulse)],
+                0,
+            );
+        }
+        // The extraction marker: a green ring of posts and a tall beam.
+        if let Some(mk) = snap.extraction.and_then(|e| e.marker) {
+            for k in 0..40u32 {
+                let a = k as f32 / 40.0 * std::f32::consts::TAU;
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(
+                        mk[0] + a.cos() * pixbots_sim::extraction::MARKER_RADIUS,
+                        0.8,
+                        mk[1] + a.sin() * pixbots_sim::extraction::MARKER_RADIUS,
+                    )) * Mat4::from_rotation_y(-a)
+                        * Mat4::from_scale(Vec3::new(1.6, 4.0, 4.0)),
+                    [0.2, 1.0, 0.4],
+                    3,
+                );
+            }
+            let beam = 0.8 + 0.2 * (time * 3.0).sin();
+            self.draw_box(
+                gl,
+                Mat4::from_translation(Vec3::new(mk[0], 80.0, mk[1])) * Mat4::from_scale(Vec3::new(2.5, 160.0, 2.5)),
+                [0.2 * beam, 1.0 * beam, 0.4 * beam],
+                3,
+            );
+        }
+        // Loot on the table: a spinning, bobbing cube in its rarity colour (parts are bigger); Rare and up get a light beam.
+        for pk in snap.pickups.iter().filter(|p| near(p.pos)) {
+            let rar = pk.drop.rarity();
+            let col = crate::hud::rarity_rgb(rar);
+            let part = matches!(pk.drop, pixbots_sim::LootDrop::Component(_));
+            let size = if part { 4.2 } else { 2.8 };
+            let pop = (pk.age / 0.35).min(1.0);
+            let hop = (1.0 - pop) * (1.0 - pop) * 9.0; // a little toss when it drops
+            let y = 3.2 + hop + (time * 2.2 + pk.pos[0] * 0.3).sin() * 0.5;
+            let c = Vec3::new(pk.pos[0], y, pk.pos[2]);
+            self.draw_box(
+                gl,
+                Mat4::from_translation(c)
+                    * Mat4::from_rotation_y(time * 1.6)
+                    * Mat4::from_rotation_x(0.5)
+                    * Mat4::from_scale(Vec3::splat(size * (0.4 + 0.6 * pop))),
+                col,
+                if rar >= 2 { 3 } else { 0 },
+            );
+            if rar >= 2 {
+                let beam = 10.0 + 6.0 * (rar - 2) as f32;
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(pk.pos[0], beam * 0.5, pk.pos[2])) * Mat4::from_scale(Vec3::new(0.5, beam, 0.5)),
+                    [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8],
+                    3,
+                );
+            }
+        }
+        // Blasts: a fireball (three crossed cubes read as a sphere) fading from white through orange to dark, and for a blast wider than
+        // the fireball may be drawn, a shockwave ring on the ground at its true reach (`blast_look`). A solid shell hundreds of metres wide
+        // used to swallow the camera and fill the screen with one orange face (a nuke bursting near the player, 2026-11-26).
+        for b in fx.blasts.iter().filter(|b| near(b.pos)) {
+            let t = (b.age / b.life).clamp(0.0, 1.0);
+            let e = 1.0 - (1.0 - t) * (1.0 - t);
+            let r = b.radius * (0.15 + 0.85 * e);
+            let col = if t < 0.25 {
+                [1.0, 0.95, 0.8]
+            } else {
+                let u = (t - 0.25) / 0.75;
+                [1.0 - 0.7 * u, 0.55 - 0.45 * u, 0.15 - 0.1 * u]
+            };
+            let cam = eye.distance(Vec3::from(b.pos));
+            let (core, ring) = blast_look(r, cam);
+            if let Some(c) = core {
+                for (k, ang) in [0.0f32, 0.6, 1.2].iter().enumerate() {
+                    let rot = Mat4::from_rotation_y(*ang) * Mat4::from_rotation_x(*ang * 0.8) * Mat4::from_rotation_z(k as f32 * 0.5);
+                    self.draw_box(gl, Mat4::from_translation(Vec3::from(b.pos)) * rot * Mat4::from_scale(Vec3::splat(c * 1.15)), col, 3);
+                }
+            }
+            if let Some(rr) = ring {
+                let n = 40;
+                let seg = rr * std::f32::consts::TAU / n as f32;
+                for k in 0..n {
+                    let a = k as f32 / n as f32 * std::f32::consts::TAU;
+                    let p = Vec3::new(b.pos[0] + a.cos() * rr, 1.0, b.pos[2] + a.sin() * rr);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(p) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.6, 2.0 * (1.0 - t) + 0.4, seg * 1.05)),
+                        col,
+                        3,
+                    );
+                }
+            }
+        }
+        for f in fx.flashes.iter().filter(|f| near(f.pos)) {
+            let sc = f.size * Effects::flash_scale(f);
+            self.draw_box(gl, Mat4::from_translation(Vec3::from(f.pos)) * Mat4::from_scale(Vec3::splat(sc)), [1.0, 0.75, 0.30], 3);
+        }
+        for d in fx.debris.iter().filter(|d| near(d.pos)) {
+            let sc = d.size * Effects::debris_scale(d);
+            self.draw_box(
+                gl,
+                Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(d.age * 4.0) * Mat4::from_scale(Vec3::splat(sc)),
+                [0.55, 0.58, 0.64],
+                0,
+            );
+        }
+        for d in fx.rubble.iter().filter(|d| near(d.pos)) {
+            // resting chunks, a little darker for the scorch, each turned its own way
+            self.draw_box(
+                gl,
+                Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(d.pos[0] * 0.37 + d.pos[2] * 0.21) * Mat4::from_scale(Vec3::splat(d.size)),
+                [0.40, 0.42, 0.46],
+                0,
+            );
+        }
+        for p in fx.smoke.iter().filter(|p| near(p.pos)) {
+            let k = p.age / crate::effects::SMOKE_LIFE;
+            let grey = 0.16 + 0.22 * k;
+            self.draw_box(
+                gl,
+                Mat4::from_translation(Vec3::from(p.pos))
+                    * Mat4::from_rotation_y(p.age * 1.7 + p.pos[0])
+                    * Mat4::from_scale(Vec3::splat((0.7 + 1.5 * k) * (1.0 - k * k))),
+                [grey; 3],
+                0,
+            );
+        }
+        for sp in fx.sparks.iter().filter(|sp| near(sp.pos)) {
+            let sc = 0.6 * Effects::spark_scale(sp);
+            self.draw_box(gl, Mat4::from_translation(Vec3::from(sp.pos)) * Mat4::from_scale(Vec3::splat(sc)), [1.0, 0.62, 0.22], 3);
         }
     }
 
     pub fn draw(
         &self,
-        gl: &glow::Context,
+        gl: &Gfx,
         size: (u32, u32),
         snap: &Snapshot,
         bots: &[BotDraw],
@@ -3222,7 +3085,7 @@ impl Renderer {
         self.last_eye.set(eye);
         // post-processing (post.rs): the scene goes into its offscreen buffer, and the finished picture back into whatever was bound (the window,
         // or a screenshot's buffer)
-        let out_fb = unsafe { crate::post::bound_framebuffer(gl) };
+        let out_fb = gl.bound_framebuffer();
         let post_on = self.post_on.get() && size.0 >= 64 && size.1 >= 64 && {
             let mut slot = self.post.borrow_mut();
             if slot.as_ref().is_some_and(|p| !p.fits(size, self.samples.get())) {
@@ -3287,17 +3150,15 @@ impl Renderer {
                 let iview = glam::camera::rh::view::look_at_mat4(eye, aim_world, Vec3::Y);
                 let iproj = glam::camera::rh::proj::opengl::perspective(lens_vfov(MAIN_FOV, ih, h, magnification).to_radians(), iw / ih, 1.0, far);
                 let ivp = iproj * iview;
-                unsafe {
+                {
                     let (vx, vy) = (ix as i32, (h - iy_top - ih) as i32);
                     gl.enable(glow::SCISSOR_TEST);
                     gl.scissor(vx, vy, iw as i32, ih as i32);
                     gl.viewport(vx, vy, iw as i32, ih as i32);
                 }
                 self.draw_scene(gl, &ivp, eye, bots, true, matches!(view_mode, View::Garage { .. }), snap, fx, &snap.map.rects);
-                unsafe {
-                    gl.disable(glow::SCISSOR_TEST);
-                    gl.viewport(0, 0, size.0 as i32, size.1 as i32);
-                }
+                gl.disable(glow::SCISSOR_TEST);
+                gl.viewport(0, 0, size.0 as i32, size.1 as i32);
                 inset = Some([ix, iy_top, iw, ih]);
             }
         }

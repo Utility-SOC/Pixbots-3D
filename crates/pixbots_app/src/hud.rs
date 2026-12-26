@@ -1,7 +1,7 @@
 //! Screen-space HUD drawn after the scene: the aim reticle (zooms in as the torso catches the aim), the torso marker, a line between
 //! them, and an optional cockpit frame. Pixel coordinates, origin top-left. One tiny shader, one streamed vertex buffer.
 
-use glow::HasContext;
+use crate::gfx::Gfx;
 
 mod boards;
 mod carrier;
@@ -411,83 +411,59 @@ pub struct HudFrame {
 }
 
 impl Hud {
-    pub fn new(gl: &glow::Context) -> Result<Hud, String> {
-        unsafe {
-            let compile = |kind, src: &str| -> Result<glow::Shader, String> {
-                let s = gl.create_shader(kind)?;
-                gl.shader_source(s, src);
-                gl.compile_shader(s);
-                if !gl.get_shader_compile_status(s) {
-                    return Err(gl.get_shader_info_log(s));
-                }
-                Ok(s)
-            };
-            let vs = compile(glow::VERTEX_SHADER, VS)?;
-            let fs = compile(glow::FRAGMENT_SHADER, FS)?;
-            let prog = gl.create_program()?;
-            gl.attach_shader(prog, vs);
-            gl.attach_shader(prog, fs);
-            gl.link_program(prog);
-            if !gl.get_program_link_status(prog) {
-                return Err(gl.get_program_info_log(prog));
-            }
-            gl.delete_shader(vs);
-            gl.delete_shader(fs);
-            let vao = gl.create_vertex_array()?;
-            let vbo = gl.create_buffer()?;
-            gl.bind_vertex_array(Some(vao));
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-            gl.enable_vertex_attrib_array(0);
-            gl.vertex_attrib_pointer_f32(0, 2, glow::FLOAT, false, 8, 0);
-            Ok(Hud { u_color: gl.get_uniform_location(prog, "uColor"), prog, vao, vbo })
-        }
+    pub fn new(gl: &Gfx) -> Result<Hud, String> {
+        let prog = gl.program(VS, FS)?;
+        let vao = gl.create_vertex_array()?;
+        let vbo = gl.create_buffer()?;
+        gl.bind_vertex_array(Some(vao));
+        gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
+        gl.enable_vertex_attrib_array(0);
+        gl.vertex_attrib_pointer_f32(0, 2, glow::FLOAT, false, 8, 0);
+        Ok(Hud { u_color: gl.get_uniform_location(prog, "uColor"), prog, vao, vbo })
     }
 
     /// Send a canvas to the screen: one upload, then one draw per colour.
-    pub fn submit(&self, gl: &glow::Context, canvas: &Canvas) {
+    pub fn submit(&self, gl: &Gfx, canvas: &Canvas) {
         let verts: Vec<f32> = canvas.layers.iter().flat_map(|(b, _)| b.verts.iter().copied()).collect();
-        unsafe {
-            gl.disable(glow::DEPTH_TEST);
-            gl.disable(glow::CULL_FACE);
-            gl.enable(glow::BLEND);
-            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
-            gl.use_program(Some(self.prog));
-            gl.bind_vertex_array(Some(self.vao));
-            gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.vbo));
-            let bytes: &[u8] = std::slice::from_raw_parts(verts.as_ptr() as *const u8, verts.len() * 4);
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
-            let mut first = 0;
-            for (batch, c) in &canvas.layers {
-                let n = (batch.verts.len() / 2) as i32;
-                gl.uniform_4_f32(self.u_color.as_ref(), c[0], c[1], c[2], c[3]);
-                gl.draw_arrays(glow::TRIANGLES, first, n);
-                first += n;
-            }
-            gl.disable(glow::BLEND);
-            gl.enable(glow::DEPTH_TEST);
-            gl.enable(glow::CULL_FACE);
+        gl.disable(glow::DEPTH_TEST);
+        gl.disable(glow::CULL_FACE);
+        gl.enable(glow::BLEND);
+        gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+        gl.use_program(Some(self.prog));
+        gl.bind_vertex_array(Some(self.vao));
+        gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.vbo));
+        gl.buffer_data(glow::ARRAY_BUFFER, &verts, glow::STREAM_DRAW);
+        let mut first = 0;
+        for (batch, c) in &canvas.layers {
+            let n = (batch.verts.len() / 2) as i32;
+            gl.uniform_4_f32(self.u_color.as_ref(), c[0], c[1], c[2], c[3]);
+            gl.draw_arrays(glow::TRIANGLES, first, n);
+            first += n;
         }
+        gl.disable(glow::BLEND);
+        gl.enable(glow::DEPTH_TEST);
+        gl.enable(glow::CULL_FACE);
     }
 
-    pub fn draw(&self, gl: &glow::Context, w: f32, h: f32, f: &HudFrame) {
+    pub fn draw(&self, gl: &Gfx, w: f32, h: f32, f: &HudFrame) {
         self.submit(gl, &paint(w, h, f));
     }
 
     /// A panel of text lines at the top left (the DIY builder's readout).
-    pub fn draw_lines(&self, gl: &glow::Context, w: f32, h: f32, lines: &[String]) {
+    pub fn draw_lines(&self, gl: &Gfx, w: f32, h: f32, lines: &[String]) {
         let mut out = Canvas::new(w, h);
         messages::text_panel(&mut out, lines);
         self.submit(gl, &out);
     }
 
     /// The garage crosshair at a point (logical HUD coordinates).
-    pub fn draw_garage_cross(&self, gl: &glow::Context, w: f32, h: f32, at: [f32; 2]) {
+    pub fn draw_garage_cross(&self, gl: &Gfx, w: f32, h: f32, at: [f32; 2]) {
         let mut out = Canvas::new(w, h);
         garage::garage_cross(&mut out, at);
         self.submit(gl, &out);
     }
 
-    pub fn draw_cutscene(&self, gl: &glow::Context, w: f32, h: f32, line: Option<(&str, &str, usize, bool)>, t: f32) {
+    pub fn draw_cutscene(&self, gl: &Gfx, w: f32, h: f32, line: Option<(&str, &str, usize, bool)>, t: f32) {
         let mut out = Canvas::new(w, h);
         title::cutscene(&mut out, line, t);
         self.submit(gl, &out);

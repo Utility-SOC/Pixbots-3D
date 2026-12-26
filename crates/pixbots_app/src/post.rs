@@ -11,7 +11,7 @@
 //!
 //! `--no-post` draws the scene straight to the screen as before; `--tilt` and `--bloom` set the strengths.
 
-use glow::HasContext;
+use crate::gfx::Gfx;
 
 const VS: &str = r#"#version 330 core
 out vec2 vUV;
@@ -256,7 +256,7 @@ struct Multi {
 }
 
 impl Multi {
-    unsafe fn new(gl: &glow::Context, w: i32, h: i32, want: i32) -> Option<Multi> {
+    fn new(gl: &Gfx, w: i32, h: i32, want: i32) -> Option<Multi> {
         let samples = want.min(gl.get_parameter_i32(glow::MAX_SAMPLES));
         if samples < 2 {
             return None;
@@ -287,7 +287,7 @@ impl Multi {
         }
     }
 
-    unsafe fn free(self, gl: &glow::Context) {
+    fn free(self, gl: &Gfx) {
         gl.delete_framebuffer(self.fbo);
         for b in self.bufs {
             gl.delete_renderbuffer(b);
@@ -312,33 +312,10 @@ pub struct Post {
     fin: glow::Program,
 }
 
-unsafe fn program(gl: &glow::Context, fs: &str) -> Result<glow::Program, String> {
-    let p = gl.create_program()?;
-    let mut shaders = Vec::new();
-    for (kind, src) in [(glow::VERTEX_SHADER, VS), (glow::FRAGMENT_SHADER, fs)] {
-        let s = gl.create_shader(kind)?;
-        gl.shader_source(s, src);
-        gl.compile_shader(s);
-        if !gl.get_shader_compile_status(s) {
-            return Err(gl.get_shader_info_log(s));
-        }
-        gl.attach_shader(p, s);
-        shaders.push(s);
-    }
-    gl.link_program(p);
-    if !gl.get_program_link_status(p) {
-        return Err(gl.get_program_info_log(p));
-    }
-    for s in shaders {
-        gl.delete_shader(s);
-    }
-    Ok(p)
-}
-
-unsafe fn texture(gl: &glow::Context, w: i32, h: i32, internal: u32, format: u32, ty: u32, filter: u32) -> Result<glow::Texture, String> {
+fn texture(gl: &Gfx, w: i32, h: i32, internal: u32, format: u32, ty: u32, filter: u32) -> Result<glow::Texture, String> {
     let t = gl.create_texture()?;
     gl.bind_texture(glow::TEXTURE_2D, Some(t));
-    gl.tex_image_2d(glow::TEXTURE_2D, 0, internal as i32, w, h, 0, format, ty, glow::PixelUnpackData::Slice(None));
+    gl.texture_storage(w, h, internal, format, ty);
     gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, filter as i32);
     gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, filter as i32);
     gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE as i32);
@@ -346,7 +323,7 @@ unsafe fn texture(gl: &glow::Context, w: i32, h: i32, internal: u32, format: u32
     Ok(t)
 }
 
-unsafe fn target(gl: &glow::Context, w: i32, h: i32) -> Result<Target, String> {
+fn target(gl: &Gfx, w: i32, h: i32) -> Result<Target, String> {
     let tex = texture(gl, w, h, glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE, glow::LINEAR)?;
     let fbo = gl.create_framebuffer()?;
     gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
@@ -354,51 +331,43 @@ unsafe fn target(gl: &glow::Context, w: i32, h: i32) -> Result<Target, String> {
     Ok(Target { fbo, tex, size: (w, h) })
 }
 
-/// The framebuffer bound now (the window's, or a screenshot's offscreen one), to draw the final picture back into.
-pub unsafe fn bound_framebuffer(gl: &glow::Context) -> Option<glow::Framebuffer> {
-    let id = gl.get_parameter_i32(glow::FRAMEBUFFER_BINDING);
-    std::num::NonZeroU32::new(id as u32).map(glow::NativeFramebuffer)
-}
-
 impl Post {
-    pub fn new(gl: &glow::Context, size: (u32, u32), samples: i32) -> Result<Post, String> {
-        unsafe {
-            let (w, h) = (size.0.max(16) as i32, size.1.max(16) as i32);
-            let color = texture(gl, w, h, glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE, glow::LINEAR)?;
-            let glow_t = texture(gl, w, h, glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE, glow::LINEAR)?;
-            let depth = texture(gl, w, h, glow::DEPTH_COMPONENT24, glow::DEPTH_COMPONENT, glow::UNSIGNED_INT, glow::NEAREST)?;
-            let fbo = gl.create_framebuffer()?;
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
-            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(color), 0);
-            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT1, glow::TEXTURE_2D, Some(glow_t), 0);
-            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::TEXTURE_2D, Some(depth), 0);
-            if gl.check_framebuffer_status(glow::FRAMEBUFFER) != glow::FRAMEBUFFER_COMPLETE {
-                return Err("the post-processing framebuffer is incomplete".into());
-            }
-            let mut bloom = Vec::new();
-            for k in 1..=4 {
-                bloom.push(target(gl, (w >> k).max(1), (h >> k).max(1))?);
-            }
-            let soft = vec![target(gl, (w >> 1).max(1), (h >> 1).max(1))?, target(gl, (w >> 2).max(1), (h >> 2).max(1))?];
-            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
-            let vao = gl.create_vertex_array()?;
-            let multi = Multi::new(gl, w, h, samples);
-            Ok(Post {
-                size,
-                want: samples,
-                multi,
-                fbo,
-                color,
-                glow: glow_t,
-                depth,
-                bloom,
-                soft,
-                vao,
-                down: program(gl, DOWN)?,
-                up: program(gl, UP)?,
-                fin: program(gl, FINAL)?,
-            })
+    pub fn new(gl: &Gfx, size: (u32, u32), samples: i32) -> Result<Post, String> {
+        let (w, h) = (size.0.max(16) as i32, size.1.max(16) as i32);
+        let color = texture(gl, w, h, glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE, glow::LINEAR)?;
+        let glow_t = texture(gl, w, h, glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE, glow::LINEAR)?;
+        let depth = texture(gl, w, h, glow::DEPTH_COMPONENT24, glow::DEPTH_COMPONENT, glow::UNSIGNED_INT, glow::NEAREST)?;
+        let fbo = gl.create_framebuffer()?;
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+        gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(color), 0);
+        gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT1, glow::TEXTURE_2D, Some(glow_t), 0);
+        gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::TEXTURE_2D, Some(depth), 0);
+        if gl.check_framebuffer_status(glow::FRAMEBUFFER) != glow::FRAMEBUFFER_COMPLETE {
+            return Err("the post-processing framebuffer is incomplete".into());
         }
+        let mut bloom = Vec::new();
+        for k in 1..=4 {
+            bloom.push(target(gl, (w >> k).max(1), (h >> k).max(1))?);
+        }
+        let soft = vec![target(gl, (w >> 1).max(1), (h >> 1).max(1))?, target(gl, (w >> 2).max(1), (h >> 2).max(1))?];
+        gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        let vao = gl.create_vertex_array()?;
+        let multi = Multi::new(gl, w, h, samples);
+        Ok(Post {
+            size,
+            want: samples,
+            multi,
+            fbo,
+            color,
+            glow: glow_t,
+            depth,
+            bloom,
+            soft,
+            vao,
+            down: gl.program(VS, DOWN)?,
+            up: gl.program(VS, UP)?,
+            fin: gl.program(VS, FINAL)?,
+        })
     }
 
     /// Whether this was made for this size and this many samples.
@@ -411,36 +380,32 @@ impl Post {
         self.multi.as_ref().map_or(1, |m| m.samples)
     }
 
-    pub fn free(self, gl: &glow::Context) {
-        unsafe {
-            if let Some(m) = self.multi {
-                m.free(gl);
-            }
-            gl.delete_framebuffer(self.fbo);
-            for t in [self.color, self.glow, self.depth] {
-                gl.delete_texture(t);
-            }
-            for t in self.bloom.into_iter().chain(self.soft) {
-                gl.delete_framebuffer(t.fbo);
-                gl.delete_texture(t.tex);
-            }
-            gl.delete_vertex_array(self.vao);
-            for p in [self.down, self.up, self.fin] {
-                gl.delete_program(p);
-            }
+    pub fn free(self, gl: &Gfx) {
+        if let Some(m) = self.multi {
+            m.free(gl);
+        }
+        gl.delete_framebuffer(self.fbo);
+        for t in [self.color, self.glow, self.depth] {
+            gl.delete_texture(t);
+        }
+        for t in self.bloom.into_iter().chain(self.soft) {
+            gl.delete_framebuffer(t.fbo);
+            gl.delete_texture(t.tex);
+        }
+        gl.delete_vertex_array(self.vao);
+        for p in [self.down, self.up, self.fin] {
+            gl.delete_program(p);
         }
     }
 
     /// Draw the scene into the offscreen buffer from here on (both colour targets).
-    pub fn begin(&self, gl: &glow::Context) {
-        unsafe {
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.multi.as_ref().map_or(self.fbo, |m| m.fbo)));
-            gl.draw_buffers(&[glow::COLOR_ATTACHMENT0, glow::COLOR_ATTACHMENT1]);
-            gl.viewport(0, 0, self.size.0 as i32, self.size.1 as i32);
-        }
+    pub fn begin(&self, gl: &Gfx) {
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(self.multi.as_ref().map_or(self.fbo, |m| m.fbo)));
+        gl.draw_buffers(&[glow::COLOR_ATTACHMENT0, glow::COLOR_ATTACHMENT1]);
+        gl.viewport(0, 0, self.size.0 as i32, self.size.1 as i32);
     }
 
-    unsafe fn pass(&self, gl: &glow::Context, prog: glow::Program, src: glow::Texture, src_size: (i32, i32), dst: &Target, add: bool) {
+    fn pass(&self, gl: &Gfx, prog: glow::Program, src: glow::Texture, src_size: (i32, i32), dst: &Target, add: bool) {
         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(dst.fbo));
         gl.viewport(0, 0, dst.size.0, dst.size.1);
         gl.use_program(Some(prog));
@@ -458,91 +423,88 @@ impl Post {
     }
 
     /// Bloom, the soft copy and the final pass into `out` (the framebuffer that was bound before `begin`).
-    pub fn finish(&self, gl: &glow::Context, out: Option<glow::Framebuffer>, p: PostParams) {
-        unsafe {
-            let full = (self.size.0 as i32, self.size.1 as i32);
-            gl.disable(glow::DEPTH_TEST);
-            gl.disable(glow::CULL_FACE);
-            gl.disable(glow::SCISSOR_TEST);
-            if let Some(m) = &self.multi {
-                // average the samples into the ordinary textures, one colour target at a time, and the depth with the first
-                gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(m.fbo));
-                gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(self.fbo));
-                let (w, h) = full;
-                for (at, targets, mask) in [
-                    (glow::COLOR_ATTACHMENT0, [glow::COLOR_ATTACHMENT0, glow::NONE], glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT),
-                    (glow::COLOR_ATTACHMENT1, [glow::NONE, glow::COLOR_ATTACHMENT1], glow::COLOR_BUFFER_BIT),
-                ] {
-                    gl.read_buffer(at);
-                    gl.draw_buffers(&targets);
-                    gl.blit_framebuffer(0, 0, w, h, 0, 0, w, h, mask, glow::NEAREST);
-                }
-                gl.read_buffer(glow::COLOR_ATTACHMENT0);
+    pub fn finish(&self, gl: &Gfx, out: Option<glow::Framebuffer>, p: PostParams) {
+        let full = (self.size.0 as i32, self.size.1 as i32);
+        gl.disable(glow::DEPTH_TEST);
+        gl.disable(glow::CULL_FACE);
+        gl.disable(glow::SCISSOR_TEST);
+        if let Some(m) = &self.multi {
+            // average the samples into the ordinary textures, one colour target at a time, and the depth with the first
+            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(m.fbo));
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(self.fbo));
+            let (w, h) = full;
+            for (at, targets, mask) in [
+                (glow::COLOR_ATTACHMENT0, [glow::COLOR_ATTACHMENT0, glow::NONE], glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT),
+                (glow::COLOR_ATTACHMENT1, [glow::NONE, glow::COLOR_ATTACHMENT1], glow::COLOR_BUFFER_BIT),
+            ] {
+                gl.read_buffer(at);
+                gl.draw_buffers(&targets);
+                gl.blit_framebuffer(0, 0, w, h, 0, 0, w, h, mask, glow::NEAREST);
             }
-            gl.bind_vertex_array(Some(self.vao));
-            // bloom: down from the glow target to a sixteenth, then back up, adding each level onto the one above
-            let mut src = (self.glow, full);
-            for t in &self.bloom {
-                self.pass(gl, self.down, src.0, src.1, t, false);
-                src = (t.tex, t.size);
-            }
-            for k in (0..self.bloom.len() - 1).rev() {
-                let s = &self.bloom[k + 1];
-                self.pass(gl, self.up, s.tex, s.size, &self.bloom[k], true);
-            }
-            // the soft copy for tilt-shift: the picture down to a quarter and back to half
-            if p.tilt > 0.0 {
-                self.pass(gl, self.down, self.color, full, &self.soft[0], false);
-                self.pass(gl, self.down, self.soft[0].tex, self.soft[0].size, &self.soft[1], false);
-                self.pass(gl, self.up, self.soft[1].tex, self.soft[1].size, &self.soft[0], false);
-            }
-            gl.disable(glow::BLEND);
-            // the final pass onto the screen (or the screenshot's buffer)
-            gl.bind_framebuffer(glow::FRAMEBUFFER, out);
-            gl.viewport(0, 0, full.0, full.1);
-            let f = self.fin;
-            gl.use_program(Some(f));
-            let loc = |n: &str| gl.get_uniform_location(f, n);
-            for (unit, tex, name) in [(0u32, self.color, "uScene"), (1, self.bloom[0].tex, "uBloom"), (2, self.soft[0].tex, "uSoft"), (3, self.depth, "uDepth")]
-            {
-                gl.active_texture(glow::TEXTURE0 + unit);
-                gl.bind_texture(glow::TEXTURE_2D, Some(tex));
-                gl.uniform_1_i32(loc(name).as_ref(), unit as i32);
-            }
-            gl.uniform_2_f32(loc("uTexel").as_ref(), 1.0 / full.0 as f32, 1.0 / full.1 as f32);
-            gl.uniform_2_f32(loc("uNearFar").as_ref(), p.near, p.far);
-            gl.uniform_1_f32(loc("uFocus").as_ref(), p.focus);
-            gl.uniform_1_f32(loc("uTilt").as_ref(), p.tilt);
-            gl.uniform_1_f32(loc("uBloomK").as_ref(), p.bloom);
-            gl.uniform_1_f32(loc("uTime").as_ref(), p.time);
-            let nt = p.no_tilt.map_or([2.0, 2.0, -1.0, -1.0], |r| {
-                let (w, h) = (full.0 as f32, full.1 as f32);
-                // pixels from the top to uv from the bottom
-                [r[0] / w, 1.0 - (r[1] + r[3]) / h, (r[0] + r[2]) / w, 1.0 - r[1] / h]
-            });
-            gl.uniform_4_f32(loc("uNoTilt").as_ref(), nt[0], nt[1], nt[2], nt[3]);
-            let (w, h) = (full.0 as f32, full.1 as f32);
-            let mut lens = [0f32; 4 * MAX_LENSES];
-            let mut kinds = [0f32; MAX_LENSES];
-            let mut zs = [0f32; 4 * MAX_LENSES];
-            let n = p.lenses.len().min(MAX_LENSES);
-            for (i, l) in p.lenses.iter().take(n).enumerate() {
-                lens[i * 4..i * 4 + 4].copy_from_slice(&[l.at[0] / w, 1.0 - l.at[1] / h, l.radius / h, l.strength.clamp(0.0, 1.0)]);
-                kinds[i] = l.kind as u8 as f32;
-                zs[i * 4..i * 4 + 4].copy_from_slice(&[l.depth, l.world_radius, l.spare_player as u8 as f32, 0.0]);
-            }
-            gl.uniform_4_f32_slice(loc("uLensZ").as_ref(), &zs);
-            let pm = p.player.unwrap_or_default();
-            gl.uniform_4_f32(loc("uPlayer").as_ref(), pm.at[0] / w, 1.0 - pm.at[1] / h, pm.radius / h, pm.depth);
-            gl.uniform_1_f32(loc("uPlayerSize").as_ref(), pm.size);
-            gl.uniform_4_f32_slice(loc("uLens").as_ref(), &lens);
-            gl.uniform_1_f32_slice(loc("uLensKind").as_ref(), &kinds);
-            gl.uniform_1_i32(loc("uLensN").as_ref(), n as i32);
-            gl.uniform_1_f32(loc("uAspect").as_ref(), w / h);
-            gl.draw_arrays(glow::TRIANGLES, 0, 3);
-            gl.active_texture(glow::TEXTURE0);
-            gl.bind_texture(glow::TEXTURE_2D, None);
-            gl.enable(glow::DEPTH_TEST);
+            gl.read_buffer(glow::COLOR_ATTACHMENT0);
         }
+        gl.bind_vertex_array(Some(self.vao));
+        // bloom: down from the glow target to a sixteenth, then back up, adding each level onto the one above
+        let mut src = (self.glow, full);
+        for t in &self.bloom {
+            self.pass(gl, self.down, src.0, src.1, t, false);
+            src = (t.tex, t.size);
+        }
+        for k in (0..self.bloom.len() - 1).rev() {
+            let s = &self.bloom[k + 1];
+            self.pass(gl, self.up, s.tex, s.size, &self.bloom[k], true);
+        }
+        // the soft copy for tilt-shift: the picture down to a quarter and back to half
+        if p.tilt > 0.0 {
+            self.pass(gl, self.down, self.color, full, &self.soft[0], false);
+            self.pass(gl, self.down, self.soft[0].tex, self.soft[0].size, &self.soft[1], false);
+            self.pass(gl, self.up, self.soft[1].tex, self.soft[1].size, &self.soft[0], false);
+        }
+        gl.disable(glow::BLEND);
+        // the final pass onto the screen (or the screenshot's buffer)
+        gl.bind_framebuffer(glow::FRAMEBUFFER, out);
+        gl.viewport(0, 0, full.0, full.1);
+        let f = self.fin;
+        gl.use_program(Some(f));
+        let loc = |n: &str| gl.get_uniform_location(f, n);
+        for (unit, tex, name) in [(0u32, self.color, "uScene"), (1, self.bloom[0].tex, "uBloom"), (2, self.soft[0].tex, "uSoft"), (3, self.depth, "uDepth")] {
+            gl.active_texture(glow::TEXTURE0 + unit);
+            gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+            gl.uniform_1_i32(loc(name).as_ref(), unit as i32);
+        }
+        gl.uniform_2_f32(loc("uTexel").as_ref(), 1.0 / full.0 as f32, 1.0 / full.1 as f32);
+        gl.uniform_2_f32(loc("uNearFar").as_ref(), p.near, p.far);
+        gl.uniform_1_f32(loc("uFocus").as_ref(), p.focus);
+        gl.uniform_1_f32(loc("uTilt").as_ref(), p.tilt);
+        gl.uniform_1_f32(loc("uBloomK").as_ref(), p.bloom);
+        gl.uniform_1_f32(loc("uTime").as_ref(), p.time);
+        let nt = p.no_tilt.map_or([2.0, 2.0, -1.0, -1.0], |r| {
+            let (w, h) = (full.0 as f32, full.1 as f32);
+            // pixels from the top to uv from the bottom
+            [r[0] / w, 1.0 - (r[1] + r[3]) / h, (r[0] + r[2]) / w, 1.0 - r[1] / h]
+        });
+        gl.uniform_4_f32(loc("uNoTilt").as_ref(), nt[0], nt[1], nt[2], nt[3]);
+        let (w, h) = (full.0 as f32, full.1 as f32);
+        let mut lens = [0f32; 4 * MAX_LENSES];
+        let mut kinds = [0f32; MAX_LENSES];
+        let mut zs = [0f32; 4 * MAX_LENSES];
+        let n = p.lenses.len().min(MAX_LENSES);
+        for (i, l) in p.lenses.iter().take(n).enumerate() {
+            lens[i * 4..i * 4 + 4].copy_from_slice(&[l.at[0] / w, 1.0 - l.at[1] / h, l.radius / h, l.strength.clamp(0.0, 1.0)]);
+            kinds[i] = l.kind as u8 as f32;
+            zs[i * 4..i * 4 + 4].copy_from_slice(&[l.depth, l.world_radius, l.spare_player as u8 as f32, 0.0]);
+        }
+        gl.uniform_4_f32_slice(loc("uLensZ").as_ref(), &zs);
+        let pm = p.player.unwrap_or_default();
+        gl.uniform_4_f32(loc("uPlayer").as_ref(), pm.at[0] / w, 1.0 - pm.at[1] / h, pm.radius / h, pm.depth);
+        gl.uniform_1_f32(loc("uPlayerSize").as_ref(), pm.size);
+        gl.uniform_4_f32_slice(loc("uLens").as_ref(), &lens);
+        gl.uniform_1_f32_slice(loc("uLensKind").as_ref(), &kinds);
+        gl.uniform_1_i32(loc("uLensN").as_ref(), n as i32);
+        gl.uniform_1_f32(loc("uAspect").as_ref(), w / h);
+        gl.draw_arrays(glow::TRIANGLES, 0, 3);
+        gl.active_texture(glow::TEXTURE0);
+        gl.bind_texture(glow::TEXTURE_2D, None);
+        gl.enable(glow::DEPTH_TEST);
     }
 }

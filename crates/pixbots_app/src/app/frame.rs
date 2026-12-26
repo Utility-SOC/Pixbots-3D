@@ -1784,35 +1784,10 @@ impl App {
                     };
                     if self.args.shots.shot.is_some() {
                         if self.shoot.fbo.is_none() || self.shoot.fbo_size != g.size {
-                            // Offscreen target so screenshots do not depend on the window being visible or uncovered.
-                            unsafe {
-                                let (w, h) = (g.size.0 as i32, g.size.1 as i32);
-                                let tex = g.gl.create_texture().ok();
-                                g.gl.bind_texture(glow::TEXTURE_2D, tex);
-                                g.gl.tex_image_2d(
-                                    glow::TEXTURE_2D,
-                                    0,
-                                    glow::RGBA8 as i32,
-                                    w,
-                                    h,
-                                    0,
-                                    glow::RGBA,
-                                    glow::UNSIGNED_BYTE,
-                                    glow::PixelUnpackData::Slice(None),
-                                );
-                                g.gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32);
-                                let depth = g.gl.create_renderbuffer().ok();
-                                g.gl.bind_renderbuffer(glow::RENDERBUFFER, depth);
-                                g.gl.renderbuffer_storage(glow::RENDERBUFFER, glow::DEPTH_COMPONENT24, w, h);
-                                let fbo = g.gl.create_framebuffer().ok();
-                                g.gl.bind_framebuffer(glow::FRAMEBUFFER, fbo);
-                                g.gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, tex, 0);
-                                g.gl.framebuffer_renderbuffer(glow::FRAMEBUFFER, glow::DEPTH_ATTACHMENT, glow::RENDERBUFFER, depth);
-                                self.shoot.fbo = fbo;
-                                self.shoot.fbo_size = g.size;
-                            }
+                            self.shoot.fbo = shots::picture_target(&g.gl, g.size).map_err(|e| eprintln!("[shot] no offscreen picture: {e}")).ok();
+                            self.shoot.fbo_size = g.size;
                         }
-                        unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shoot.fbo) };
+                        g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shoot.fbo);
                     }
                     // in the carrier game your own bot only marks where the camera is (on the carrier, or inside what you pilot): never drawn
                     let carrier_view = self.args.rules.carrier_mode
@@ -1930,21 +1905,7 @@ impl App {
                         None => self.shoot.burst_frame.is_multiple_of(step),
                     };
                     if due && self.shoot.burst_done < self.args.shots.burst {
-                        let (w, h) = (g.size.0 as usize, g.size.1 as usize);
-                        let mut px = vec![0u8; w * h * 4];
-                        unsafe {
-                            g.gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
-                            g.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, self.shoot.fbo);
-                            g.gl.read_buffer(glow::COLOR_ATTACHMENT0);
-                            g.gl.read_pixels(0, 0, w as i32, h as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut px)));
-                        }
-                        let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
-                        for y in (0..h).rev() {
-                            for x in 0..w {
-                                let i = (y * w + x) * 4;
-                                out.extend_from_slice(&px[i..i + 3]);
-                            }
-                        }
+                        let out = shots::read_ppm(&g.gl, self.shoot.fbo, g.size);
                         if std::env::var_os("PB_DEBUG_FX").is_some() {
                             println!(
                                 "[fx] frame {}: flashes {:?}",
@@ -1972,29 +1933,8 @@ impl App {
                     }
                 } else if self.args.shots.burst == 0 && ready {
                     // Save the back buffer as a binary PPM (convert with ImageMagick), then exit. Used for visual checks.
-                    let (w, h) = (g.size.0 as usize, g.size.1 as usize);
-                    let mut px = vec![0u8; w * h * 4];
-                    unsafe {
-                        g.gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
-                        g.gl.bind_framebuffer(glow::READ_FRAMEBUFFER, self.shoot.fbo);
-                        g.gl.read_buffer(glow::COLOR_ATTACHMENT0);
-                        g.gl.finish();
-                    }
-                    unsafe { g.gl.read_pixels(0, 0, w as i32, h as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut px))) };
-                    println!(
-                        "[shot] fbo_status=0x{:x} fbo_size={:?} win={:?}",
-                        unsafe { g.gl.check_framebuffer_status(glow::READ_FRAMEBUFFER) },
-                        self.shoot.fbo_size,
-                        g.size
-                    );
-                    println!("[shot] {}x{} sum={} err={}", w, h, px.iter().map(|b| *b as u64).sum::<u64>(), unsafe { g.gl.get_error() });
-                    let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
-                    for y in (0..h).rev() {
-                        for x in 0..w {
-                            let i = (y * w + x) * 4;
-                            out.extend_from_slice(&px[i..i + 3]);
-                        }
-                    }
+                    let out = shots::read_ppm(&g.gl, self.shoot.fbo, g.size);
+                    println!("[shot] {}x{}, GL error {}", g.size.0, g.size.1, g.gl.get_error());
                     let _ = std::fs::write(&path, out);
                     self.stamp_shot(&path, &format!("{}.txt", path.trim_end_matches(".ppm")), false);
                     self.done = true;
@@ -2002,7 +1942,7 @@ impl App {
                     return;
                 }
             }
-            unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, None) };
+            g.gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             if self.photo.as_ref().is_some_and(|p| p.want) {
                 let fbo = if self.args.shots.shot.is_some() { self.shoot.fbo } else { None };
                 let rgba = shots::read_rgba(&g.gl, fbo, g.size);

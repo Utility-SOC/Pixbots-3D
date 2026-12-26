@@ -7,6 +7,10 @@ edition = "2021"
 version = "0.0.1"
 
 # CI fails on any warning (tools: `cargo clippy --workspace --all-targets`). These are allowed on purpose.
+[workspace.lints.rust]
+# only the graphics layer (pixbots_app/src/gfx) may, and says so
+unsafe_code = "deny"
+
 [workspace.lints.clippy]
 approx_constant = "allow"      # a colour of 0.318 is not 1/pi
 needless_range_loop = "allow"  # grids and matrices read better by index
