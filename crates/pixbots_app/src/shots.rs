@@ -2,6 +2,15 @@
 //! the offscreen picture. Used by `--shot`, `--burst` and the scenario scripts.
 
 impl crate::App {
+    /// Seconds since launch: real ones, or footage time with `--fixed-fps`, so the same run always takes its pictures on the same frames.
+    pub(crate) fn since_start(&self) -> f32 {
+        if self.args.gfx.fixed_fps.is_some() {
+            self.time.clock
+        } else {
+            self.time.started.elapsed().as_secs_f32()
+        }
+    }
+
     /// Game time since launch, in seconds (it stands still while the game is paused).
     pub(crate) fn sim_seconds(&self) -> f32 {
         self.link.last_snap.as_ref().map_or(0.0, |s| s.tick as f32 / pixbots_sim::TICK_HZ as f32)
@@ -10,7 +19,7 @@ impl crate::App {
     /// Is the screenshot due? About 0.6 s after launch, or with `--shot-at S` once S seconds of game time have run. If game time stands still
     /// (a pause, the garage, a cutscene) the shot is taken anyway after 3 S + 30 s of real time, and the stamp says so.
     pub(crate) fn shot_ready(&self) -> bool {
-        let real = self.time.started.elapsed().as_secs_f32();
+        let real = self.since_start();
         if real <= 0.6 {
             return false;
         }
@@ -34,7 +43,7 @@ impl crate::App {
         let line = format!(
             "{file}: game {:.2} s, real {:.1} s, wave {}, {}, table {}{}{}{}{}",
             self.sim_seconds(),
-            self.time.started.elapsed().as_secs_f32(),
+            self.since_start(),
             g.map_or(0, |g| g.wave),
             g.map_or("no game".to_string(), |g| format!("{:?}", g.phase).to_lowercase()),
             self.world.table_family().id(),

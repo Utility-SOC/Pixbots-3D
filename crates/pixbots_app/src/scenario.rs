@@ -174,11 +174,11 @@ impl crate::App {
     pub(crate) fn scenario_frame(&mut self) {
         use crate::scenario::{Step, Until};
         let Some(mut run) = self.shoot.scenario.take() else { return };
-        if self.shoot.fbo.is_none() || self.time.started.elapsed().as_secs_f32() < 0.6 {
+        if self.shoot.fbo.is_none() || self.since_start() < 0.6 {
             self.shoot.scenario = Some(run); // the first frames come before the first picture can be taken
             return;
         }
-        let (game, real) = (self.sim_seconds(), self.time.started.elapsed().as_secs_f32());
+        let (game, real) = (self.sim_seconds(), self.since_start());
         let base = self.args.shots.shot.clone().unwrap_or_default().trim_end_matches(".ppm").to_string();
         loop {
             let Some(step) = run.steps.get(run.at).cloned() else {

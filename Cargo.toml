@@ -32,6 +32,13 @@ codegen-units = 1
 debug = "line-tables-only"
 panic = "abort"
 
+# Release speed with quick builds (no whole-program optimisation, reuses what has not changed): the tests, here and on GitHub.
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
 # Small shipping build (size over speed): cargo build --profile ship -p pixbots_app
 [profile.ship]
 inherits = "release"
