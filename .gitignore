@@ -27,3 +27,5 @@ hosting.json
 /docs/*
 !/docs/MODTOOLS.md
 !/docs/mod_example/
+# graphify's map of the code
+graphify-out/

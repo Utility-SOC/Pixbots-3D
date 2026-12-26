@@ -1,6 +1,8 @@
 #!/usr/bin/env python3 -I
-"""Validate config/story/beats.json and that docs/STORY_BEATS.md is regenerated from it. Exit status = number of failures."""
+"""Validate config/story/beats.json and that STORY_BEATS.md is regenerated from it. Exit status = number of failures."""
 import json, os, subprocess, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import workdocs
 d = json.load(open("config/story/beats.json"))
 fails = []
 def check(ok, msg):
@@ -78,10 +80,13 @@ for b in beats:
 for tool in ("tools/rep_scenes.py", "tools/story_scenes.py"):
     r = subprocess.run([sys.executable, "-I", tool, "--check"], capture_output=True, text=True)
     check(r.returncode == 0, f"{tool}: generated scenes are stale or missing (run it and commit): {r.stdout.strip()[:200]}")
-# the generated table must match the JSON
-before = open("docs/STORY_BEATS.md").read()
-subprocess.run([sys.executable, "-I", "tools/story_table.py"], check=True, capture_output=True)
-after = open("docs/STORY_BEATS.md").read()
-check(before == after, "docs/STORY_BEATS.md was stale (it has now been regenerated; commit it)")
+# the generated table must match the JSON (only where the working documents are: a copy from GitHub has none)
+table = workdocs.path("STORY_BEATS.md")
+if os.path.exists(table):
+    before = open(table).read()
+    subprocess.run([sys.executable, "-I", "tools/story_table.py"], check=True, capture_output=True)
+    check(before == open(table).read(), "STORY_BEATS.md was stale (it has now been regenerated)")
+else:
+    print("note: no working documents here, so the story table was not compared")
 print("story validation:", "PASS" if not fails else f"{len(fails)} FAILED", f"({len(beats)} beats)")
 sys.exit(len(fails))

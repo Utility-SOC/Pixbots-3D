@@ -1,7 +1,10 @@
 #!/usr/bin/env python3 -I
-"""Regenerate the families and catalogue tables in docs/TERRAIN.md from crates/pixbots_sim/src/recipes.rs."""
+"""Regenerate the families and catalogue tables in TERRAIN.md (working documents) from crates/pixbots_sim/src/recipes.rs."""
 import re
-doc = open("docs/TERRAIN.md").read()
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import workdocs
+doc = open(workdocs.path("TERRAIN.md")).read()
 src = open("crates/pixbots_sim/src/recipes.rs").read()
 ids = dict(re.findall(r"pub const (\w+): u16 = (\d+);", src))
 rows = re.findall(r'a!\(art::(\w+), "([^"]+)", Class::(\w+), \[([\d.]+), ([\d.]+), ([\d.]+)\], ([\d.]+)\)', src)
@@ -24,5 +27,5 @@ a = doc.index("| Family | G maps | Pieces |"); b = doc.index("## Catalogue")
 doc = doc[:a] + "\n".join(t1) + "\n\n" + doc[b:]
 a = doc.index("| Id | Piece |"); b = doc.index("## How a table is made")
 doc = doc[:a] + "\n".join(t2) + "\n\n" + doc[b:]
-open("docs/TERRAIN.md", "w").write(doc)
+open(workdocs.path("TERRAIN.md"), "w").write(doc)
 print("terrain tables regenerated:", len(rows), "pieces,", len(gm), "families")
