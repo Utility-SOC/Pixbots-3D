@@ -232,7 +232,13 @@ impl MusicDirector {
         let key = if song.is_some() {
             MusicKey { ctx, synergy: 0, tier: 0, voice: None, gen: 0 }
         } else {
-            MusicKey { ctx, synergy, tier: pixbots_audio::music::wave_tier(wave), voice: if ctx == Ctx::Combat { voice } else { None }, gen: self.genome.generation }
+            MusicKey {
+                ctx,
+                synergy,
+                tier: pixbots_audio::music::wave_tier(wave),
+                voice: if ctx == Ctx::Combat { voice } else { None },
+                gen: self.genome.generation,
+            }
         };
         // a finished render goes into the cache
         if let Some((k, rx, _)) = &self.pending {
@@ -334,7 +340,14 @@ fn open_stream(rx: Receiver<Cmd>) -> Result<cpal::Stream, String> {
     let channels = config.channels() as usize;
     let mixer = Mixer::new(rate);
     let err = |e| eprintln!("[audio] stream error: {e}");
-    fn run<T: cpal::SizedSample + cpal::FromSample<f32>>(device: &cpal::Device, cfg: &cpal::StreamConfig, mut mixer: Mixer, rx: Receiver<Cmd>, channels: usize, err: impl FnMut(cpal::StreamError) + Send + 'static) -> Result<cpal::Stream, cpal::BuildStreamError> {
+    fn run<T: cpal::SizedSample + cpal::FromSample<f32>>(
+        device: &cpal::Device,
+        cfg: &cpal::StreamConfig,
+        mut mixer: Mixer,
+        rx: Receiver<Cmd>,
+        channels: usize,
+        err: impl FnMut(cpal::StreamError) + Send + 'static,
+    ) -> Result<cpal::Stream, cpal::BuildStreamError> {
         let mut stereo: Vec<f32> = Vec::with_capacity(8192);
         device.build_output_stream(
             cfg,
@@ -448,7 +461,14 @@ impl Audio {
         let Some(d) = self.music.as_mut() else { return };
         d.note_wave(wave);
         if let Some(track) = d.want(ctx, synergy, wave, voice) {
-            println!("[music] {:?} loop, element {synergy}, wave tier {}, voice {}, generation {} ({:.1} s)", ctx, pixbots_audio::music::wave_tier(wave), voice.map_or("synthwave", |v| v.name()), d.genome.generation, track.len() as f32 / 2.0 / pixbots_audio::RATE as f32);
+            println!(
+                "[music] {:?} loop, element {synergy}, wave tier {}, voice {}, generation {} ({:.1} s)",
+                ctx,
+                pixbots_audio::music::wave_tier(wave),
+                voice.map_or("synthwave", |v| v.name()),
+                d.genome.generation,
+                track.len() as f32 / 2.0 / pixbots_audio::RATE as f32
+            );
             self.send(Cmd::MusicStereo(track));
         }
     }
@@ -525,7 +545,15 @@ mod tests {
 
     #[test]
     fn the_music_director_renders_in_the_background_then_plays_and_does_not_restart_the_same_loop() {
-        let mut d = MusicDirector { genome: Genome::create(3), path: None, cache: HashMap::new(), order: VecDeque::new(), current: None, songs: HashMap::new(), pending: None };
+        let mut d = MusicDirector {
+            genome: Genome::create(3),
+            path: None,
+            cache: HashMap::new(),
+            order: VecDeque::new(),
+            current: None,
+            songs: HashMap::new(),
+            pending: None,
+        };
         assert!(d.want(Ctx::Garage, 2, 1, None).is_none(), "nothing ready yet: the render starts");
         let mut got = None;
         for _ in 0..400 {

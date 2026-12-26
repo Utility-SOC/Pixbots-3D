@@ -195,7 +195,20 @@ impl World {
                     if self.shots.len() >= MAX_SHOTS {
                         self.shots.remove(0);
                     }
-                    self.shots.push(Shot { pos, vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed], ttl: st.ttl, owner: i as u8, kind: kind as u8, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: false, procs: 0 });
+                    self.shots.push(Shot {
+                        pos,
+                        vel: [d[0] / len * st.speed, d[1] / len * st.speed, d[2] / len * st.speed],
+                        ttl: st.ttl,
+                        owner: i as u8,
+                        kind: kind as u8,
+                        dmg: 0.0,
+                        elem: 0,
+                        mix: [0; crate::projectile::SYNERGIES],
+                        pierce: 0,
+                        seek: false,
+                        straight: false,
+                        procs: 0,
+                    });
                     self.flashes.push(pos);
                     self.fired.push(Fired { pos, owner: i as u8, elem: 7, kind: kind as u8 });
                     if one {
@@ -246,10 +259,17 @@ impl World {
             self.shots[k].ttl -= DT;
             // a vortex shot drags every bot (and drone) of the other side toward it as it flies, hard: it offsets the spiral it flies in and throws whoever it
             // passes or hits around (the user, 2026-11-25). The pull and reach scale with the vortex share of the shot (a classic vortex orb is all vortex).
-            let vshare = if sh.kind == WeaponKind::Vortex as u8 { 1.0 } else if sh.mix != [0; crate::projectile::SYNERGIES] { crate::flight::shares(&sh.mix).vortex } else { 0.0 };
+            let vshare = if sh.kind == WeaponKind::Vortex as u8 {
+                1.0
+            } else if sh.mix != [0; crate::projectile::SYNERGIES] {
+                crate::flight::shares(&sh.mix).vortex
+            } else {
+                0.0
+            };
             if vshare >= tune().vortex_flight_min {
                 let energy_scale = if sh.dmg > 200.0 { (sh.dmg / 200.0).dpowf(0.25).clamp(1.0, 6.0) } else { 1.0 };
-                let radius = (WeaponKind::Vortex.stats().radius * (0.5 + 0.5 * vshare) * energy_scale).min(self.layout.half_extents()[0].max(self.layout.half_extents()[1]));
+                let radius = (WeaponKind::Vortex.stats().radius * (0.5 + 0.5 * vshare) * energy_scale)
+                    .min(self.layout.half_extents()[0].max(self.layout.half_extents()[1]));
                 self.vortex_pull(sh.owner as usize, p1, radius, tune().vortex_flight_pull * vshare * energy_scale);
             }
             let env_t = match (env_hit(p0, p1, &self.pillars), self.table_wall_hit(p0, p1)) {
@@ -296,7 +316,8 @@ impl World {
                 (Some((_, _, t)), None) => Some(t),
                 (None, e) => e,
             };
-            let drone_hit = if self.drones.is_empty() || team == 0 { None } else { self.drone_hit_by(p0, p1).filter(|(_, t)| blocker.map_or(true, |b| *t <= b)) };
+            let drone_hit =
+                if self.drones.is_empty() || team == 0 { None } else { self.drone_hit_by(p0, p1).filter(|(_, t)| blocker.map_or(true, |b| *t <= b)) };
             if let Some((di, t)) = drone_hit {
                 let base = if sh.dmg > 0.0 { sh.dmg } else { self.weapons.get(sh.owner as usize).map_or(SHOT_DAMAGE, |w| w.damage) };
                 self.drone_struck(di, base * self.rule_mult(sh.owner as usize), lerp(t));
@@ -307,7 +328,8 @@ impl World {
                 continue;
             }
             // a vehicle of the other side in the way takes the shot first (a shell or rocket bursts on it)
-            let vehicle_hit = if self.vehicles.is_empty() { None } else { self.vehicle_hit_by(p0, p1, team).filter(|(_, t)| blocker.map_or(true, |b| *t <= b)) };
+            let vehicle_hit =
+                if self.vehicles.is_empty() { None } else { self.vehicle_hit_by(p0, p1, team).filter(|(_, t)| blocker.map_or(true, |b| *t <= b)) };
             if let Some((vi, t)) = vehicle_hit {
                 // a shot through a weak spot lands on it (a critical hit)
                 let at = self.vehicle_weak_hit(vi, p0, p1).unwrap_or(lerp(t));
@@ -380,7 +402,8 @@ impl World {
             return 0.0;
         }
         let fs = crate::flight::shares(&m.mix);
-        let speed = m.kind.stats().speed * if m.pattern == FirePattern::Beam { 3.0 } else { 1.0 } * if fs.any() { crate::flight::launch_speed(&fs) } else { 1.0 };
+        let speed =
+            m.kind.stats().speed * if m.pattern == FirePattern::Beam { 3.0 } else { 1.0 } * if fs.any() { crate::flight::launch_speed(&fs) } else { 1.0 };
         crate::projectile::SHOT_SPEED / speed.max(1.0)
     }
 
@@ -448,7 +471,19 @@ impl World {
         let spot = sh.owner == 0 && self.gadgets.uplink;
         for v in self.vehicles.iter().filter(|v| v.active() && v.team != team && !(sh.seek && v.stealthy())) {
             // a Spotter Uplink steers the player's homing shots onto the nearest weak spot
-            let aim_at = if spot { v.weak_points().into_iter().map(|(c, _)| c).min_by(|a, b| { let da = (a[0] - sh.pos[0]).powi(2) + (a[2] - sh.pos[2]).powi(2); let db = (b[0] - sh.pos[0]).powi(2) + (b[2] - sh.pos[2]).powi(2); da.total_cmp(&db) }).unwrap_or(v.pos) } else { v.pos };
+            let aim_at = if spot {
+                v.weak_points()
+                    .into_iter()
+                    .map(|(c, _)| c)
+                    .min_by(|a, b| {
+                        let da = (a[0] - sh.pos[0]).powi(2) + (a[2] - sh.pos[2]).powi(2);
+                        let db = (b[0] - sh.pos[0]).powi(2) + (b[2] - sh.pos[2]).powi(2);
+                        da.total_cmp(&db)
+                    })
+                    .unwrap_or(v.pos)
+            } else {
+                v.pos
+            };
             let d = [aim_at[0] - sh.pos[0], aim_at[1] - sh.pos[1], aim_at[2] - sh.pos[2]];
             let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             if dist > reach {
@@ -463,7 +498,8 @@ impl World {
             // a target behind or beside the missile: climb first, leaning a little toward it, and only turn once pointing mostly up, so the turn
             // always goes over the top. Blending straight from the launch heading to the target cancels the sideways parts and leaves whatever
             // vertical part the launch had: a launch pitched down at 90, 180 or 270 degrees dived into the bot that fired it (the user, 2026-11-26).
-            let (vl, al) = ((sh.vel[0] * sh.vel[0] + sh.vel[1] * sh.vel[1] + sh.vel[2] * sh.vel[2]).sqrt(), (aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2]).sqrt());
+            let (vl, al) =
+                ((sh.vel[0] * sh.vel[0] + sh.vel[1] * sh.vel[1] + sh.vel[2] * sh.vel[2]).sqrt(), (aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2]).sqrt());
             if vl > 1e-3 && al > 1e-3 {
                 let cos3 = (sh.vel[0] * aim[0] + sh.vel[1] * aim[1] + sh.vel[2] * aim[2]) / (vl * al);
                 let up = sh.vel[1] / vl;
@@ -500,10 +536,14 @@ impl World {
         if i == 0 {
             self.melee_cd = (self.melee_cd - DT).max(0.0);
             // every gun shot off: the trigger shoves instead (a bot with no packet mounts at all fires the classic way, never shoves)
-            let armed = self.mounts[0].is_empty() || self.mounts[0].iter().any(|m| m.special != crate::weapons::SPECIAL_ORBIT && match (m.muzzle.mount, self.bodies[0].as_ref()) {
-                (Some((g, c)), Some(b)) => b.is_attached(g, c),
-                _ => true,
-            });
+            let armed = self.mounts[0].is_empty()
+                || self.mounts[0].iter().any(|m| {
+                    m.special != crate::weapons::SPECIAL_ORBIT
+                        && match (m.muzzle.mount, self.bodies[0].as_ref()) {
+                            (Some((g, c)), Some(b)) => b.is_attached(g, c),
+                            _ => true,
+                        }
+                });
             if held && !armed {
                 self.melee(0);
                 return;
@@ -539,7 +579,12 @@ impl World {
             _ => true,
         };
         let ready_all: Vec<usize> = (0..n)
-            .filter(|&k| self.mount_cd[i][k] <= 0.0 && self.mounts[i][k].special != crate::weapons::SPECIAL_ORBIT && (fc.alpha || self.mounts[i][k].groups & bit != 0) && is_attached(k))
+            .filter(|&k| {
+                self.mount_cd[i][k] <= 0.0
+                    && self.mounts[i][k].special != crate::weapons::SPECIAL_ORBIT
+                    && (fc.alpha || self.mounts[i][k].groups & bit != 0)
+                    && is_attached(k)
+            })
             .collect();
         let ready: Vec<usize> = if fc.alpha || fc.mode() == FireMode::All {
             ready_all
@@ -673,7 +718,20 @@ impl World {
                     ttl = crate::flight::launch_ttl(st.ttl, &fs);
                     pierce = pierce.max(crate::flight::pierce_passes(&fs));
                 }
-                self.shots.push(Shot { pos, vel: [dd[0] / len * speed, dd[1] / len * speed, dd[2] / len * speed], ttl, owner: i as u8, kind, dmg: dmg * share, elem: mount.elem, mix: mount.mix, pierce, seek: mount.seek && mount.pattern != FirePattern::Radial, straight: mount.pattern == FirePattern::Radial, procs: mount.procs });
+                self.shots.push(Shot {
+                    pos,
+                    vel: [dd[0] / len * speed, dd[1] / len * speed, dd[2] / len * speed],
+                    ttl,
+                    owner: i as u8,
+                    kind,
+                    dmg: dmg * share,
+                    elem: mount.elem,
+                    mix: mount.mix,
+                    pierce,
+                    seek: mount.seek && mount.pattern != FirePattern::Radial,
+                    straight: mount.pattern == FirePattern::Radial,
+                    procs: mount.procs,
+                });
             }
         }
     }
@@ -704,7 +762,11 @@ impl World {
             // through any part of it (a ship's whole hull); through a weak spot, the hit is critical
             let crossed = v.hit_spheres().into_iter().chain(v.weak_points()).find_map(|(c, rad)| crate::vehicle::segment_sphere(from, to, c, rad + 1.0));
             if let Some(t) = crossed {
-                let at = self.vehicle_weak_hit(vi, from, to).unwrap_or([from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t]);
+                let at = self.vehicle_weak_hit(vi, from, to).unwrap_or([
+                    from[0] + (to[0] - from[0]) * t,
+                    from[1] + (to[1] - from[1]) * t,
+                    from[2] + (to[2] - from[2]) * t,
+                ]);
                 self.vehicle_struck(vi, dmg, at);
             }
         }
@@ -786,7 +848,9 @@ impl World {
                 if e.dead || j == o.owner as usize || (e.team == team && !self.friendly_fire) || self.bodies[j].is_none() {
                     continue;
                 }
-                if (e.pos[0] - o.pos[0]).dhypot(e.pos[2] - o.pos[2]) <= ORB_REACH * m.s() + e.radius() && (e.pos[1] + 8.0 * e.s() - o.pos[1]).abs() < 12.0 * e.s() {
+                if (e.pos[0] - o.pos[0]).dhypot(e.pos[2] - o.pos[2]) <= ORB_REACH * m.s() + e.radius()
+                    && (e.pos[1] + 8.0 * e.s() - o.pos[1]).abs() < 12.0 * e.s()
+                {
                     let c = [e.pos[0], e.pos[1] + 8.0 * e.s() - e.drop, e.pos[2]];
                     let at = [c[0] + (o.pos[0] - c[0]) * 0.3, c[1] + (o.pos[1] - c[1]) * 0.3, c[2] + (o.pos[2] - c[2]) * 0.3];
                     self.contact_damage(o.owner as usize, j, at, o.dmg, o.elem);
@@ -797,7 +861,11 @@ impl World {
             if !spent {
                 for vi in 0..self.vehicles.len() {
                     let v = self.vehicles[vi];
-                    if v.active() && v.team != team && ((v.pos[0] - o.pos[0]).powi(2) + (v.pos[1] - o.pos[1]).powi(2) + (v.pos[2] - o.pos[2]).powi(2)).sqrt() <= ORB_REACH * m.s() + v.kind.stats().radius {
+                    if v.active()
+                        && v.team != team
+                        && ((v.pos[0] - o.pos[0]).powi(2) + (v.pos[1] - o.pos[1]).powi(2) + (v.pos[2] - o.pos[2]).powi(2)).sqrt()
+                            <= ORB_REACH * m.s() + v.kind.stats().radius
+                    {
                         self.vehicle_struck(vi, o.dmg, o.pos);
                         spent = true;
                         break;
@@ -807,7 +875,10 @@ impl World {
             // an enemy projectile it meets: both are gone, and a shell bursts out here instead of on the bot
             if !spent {
                 let catch = ORB_CATCH * m.s().max(0.5);
-                if let Some(si) = self.shots.iter().position(|sh| self.team_of(sh.owner as usize) != team && ((sh.pos[0] - o.pos[0]).powi(2) + (sh.pos[1] - o.pos[1]).powi(2) + (sh.pos[2] - o.pos[2]).powi(2)).sqrt() <= catch) {
+                if let Some(si) = self.shots.iter().position(|sh| {
+                    self.team_of(sh.owner as usize) != team
+                        && ((sh.pos[0] - o.pos[0]).powi(2) + (sh.pos[1] - o.pos[1]).powi(2) + (sh.pos[2] - o.pos[2]).powi(2)).sqrt() <= catch
+                }) {
                     let sh = self.shots.swap_remove(si);
                     let kind = WeaponKind::from_index(sh.kind as usize);
                     if matches!(kind, WeaponKind::Explosive | WeaponKind::Nuclear) {

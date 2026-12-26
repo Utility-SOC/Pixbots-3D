@@ -179,8 +179,17 @@ fn prefix(s: &str) -> &'static str {
 /// The saved stash as the sim's.
 pub fn to_haul(r: &RunSave) -> pixbots_sim::world::Haul {
     pixbots_sim::world::Haul {
-        tiles: r.tiles.iter().map(|(t, rar, n)| (pixbots_sim::LootTile::new(t, *rar), *n)).chain(r.upgraded.iter().map(|(t, rar, lv, n)| (pixbots_sim::LootTile::leveled(t, *rar, *lv), *n))).collect(),
-        parts: r.parts.iter().map(|p| pixbots_sim::loot::ComponentDrop { slot: p.slot, rarity: p.rarity, seed: p.seed, prefix: prefix(&p.prefix), kit: p.kit }).collect(),
+        tiles: r
+            .tiles
+            .iter()
+            .map(|(t, rar, n)| (pixbots_sim::LootTile::new(t, *rar), *n))
+            .chain(r.upgraded.iter().map(|(t, rar, lv, n)| (pixbots_sim::LootTile::leveled(t, *rar, *lv), *n)))
+            .collect(),
+        parts: r
+            .parts
+            .iter()
+            .map(|p| pixbots_sim::loot::ComponentDrop { slot: p.slot, rarity: p.rarity, seed: p.seed, prefix: prefix(&p.prefix), kit: p.kit })
+            .collect(),
         scrap: r.scrap,
     }
 }
@@ -237,9 +246,23 @@ mod tests {
         let (tiles, parts, scrap) = from_haul(&haul);
         let upgraded = upgraded_of(&haul);
         let mut story = pixbots_build::story::StoryState::new();
-        let data = pixbots_build::story::parse(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/story/beats.json")).unwrap()).unwrap();
+        let data =
+            pixbots_build::story::parse(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/story/beats.json")).unwrap()).unwrap();
         story.on_wave_cleared(&data, 5);
-        let r = RunSave { wave: 12, score: 4400, lives: 2, difficulty: 3, maker: Some(4), tiles, upgraded, parts, scrap, story_wave: 11, story: Some(story.clone()), ..Default::default() };
+        let r = RunSave {
+            wave: 12,
+            score: 4400,
+            lives: 2,
+            difficulty: 3,
+            maker: Some(4),
+            tiles,
+            upgraded,
+            parts,
+            scrap,
+            story_wave: 11,
+            story: Some(story.clone()),
+            ..Default::default()
+        };
         let build = pixbots_build::load_build(concat!(env!("CARGO_MANIFEST_DIR"), "/../../config/builds/starter.json")).unwrap();
         write_slot(&dir, AUTO, &r, &build).unwrap();
         let (back, bp) = read(&dir).expect("it reads back");
@@ -264,7 +287,11 @@ mod tests {
         let all = list(&dir);
         assert_eq!(all.len(), 3, "the autosave and two saves");
         assert!(all[0].save.saved_at >= all[2].save.saved_at, "newest first");
-        assert!(all.iter().any(|s| s.name == AUTO && s.label().starts_with("AUTOSAVE  WAVE 12  HARD")), "{:?}", all.iter().map(|s| s.label()).collect::<Vec<_>>());
+        assert!(
+            all.iter().any(|s| s.name == AUTO && s.label().starts_with("AUTOSAVE  WAVE 12  HARD")),
+            "{:?}",
+            all.iter().map(|s| s.label()).collect::<Vec<_>>()
+        );
         delete_slot(&dir, &n1);
         assert_eq!(list(&dir).len(), 2);
         assert!(read_slot(&dir, "../escape").is_none() && write_slot(&dir, "../x", &back, &build).is_err(), "a name cannot leave the saves folder");

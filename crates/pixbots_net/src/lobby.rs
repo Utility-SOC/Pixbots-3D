@@ -55,7 +55,8 @@ impl Book {
     }
     fn list(&mut self, now: Instant) -> Vec<Listing> {
         self.forget(now);
-        let mut v: Vec<Listing> = self.servers.iter().map(|(a, (i, t))| Listing { addr: a.to_string(), info: i.clone(), age: now.duration_since(*t).as_secs() }).collect();
+        let mut v: Vec<Listing> =
+            self.servers.iter().map(|(a, (i, t))| Listing { addr: a.to_string(), info: i.clone(), age: now.duration_since(*t).as_secs() }).collect();
         v.sort_by(|a, b| a.info.name.cmp(&b.info.name).then(a.addr.cmp(&b.addr)));
         v
     }

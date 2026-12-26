@@ -4,10 +4,10 @@
 //! wave. Killing every enemy still ends the wave early, as on any other. Everything is a pure function of the seeded "extract" stream and the
 //! player's position, and nothing here is hashed unless an extraction is in play, so the default hashes do not move.
 
-use pixbots_dmath::Det as _;
+use crate::hash::StateHasher;
 use crate::map::MapLayout;
 use crate::rng::Rng;
-use crate::hash::StateHasher;
+use pixbots_dmath::Det as _;
 
 /// Seconds of fighting before the marker appears.
 pub const COUNTDOWN_SECONDS: f32 = 45.0;

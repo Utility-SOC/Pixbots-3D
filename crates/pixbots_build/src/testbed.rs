@@ -78,7 +78,9 @@ pub fn looped_arm(slot: BodySlot, element: u8, maker: usize, rarity: u8, seed: u
     let rot = if left { 5 } else { 1 };
     // the generated mount sits at the end of the ray: it goes (two mounts of our own are placed), and the ring's hexes are made sure of
     p.tiles.retain(|t| t.tile_type != "Weapon Mount");
-    for c in [h(2, 0), h(3, -1), h(4, -2), h(5, -2), h(6, -2), h(6, -1), h(6, 0), h(5, 1), h(4, 2), h(3, 2), h(2, 2), h(2, 1), h(3, 0), h(2, -1), h(1, 0), h(4, 0)] {
+    for c in
+        [h(2, 0), h(3, -1), h(4, -2), h(5, -2), h(6, -2), h(6, -1), h(6, 0), h(5, 1), h(4, 2), h(3, 2), h(2, 2), h(2, 1), h(3, 0), h(2, -1), h(1, 0), h(4, 0)]
+    {
         ensure(&mut p, m(c));
     }
     for t in p.tiles.iter_mut().filter(|t| t.tile_type == "Energy Intake") {
@@ -187,7 +189,15 @@ fn torso() -> Part {
 
 /// The testbed build.
 pub fn heartwood_testbed() -> Build {
-    let parts = vec![torso(), shielded(BodySlot::Head, 13), arm(BodySlot::LeftArm, 3), arm(BodySlot::RightArm, 10), shielded(BodySlot::LeftLeg, 14), shielded(BodySlot::RightLeg, 15), pack()];
+    let parts = vec![
+        torso(),
+        shielded(BodySlot::Head, 13),
+        arm(BodySlot::LeftArm, 3),
+        arm(BodySlot::RightArm, 10),
+        shielded(BodySlot::LeftLeg, 14),
+        shielded(BodySlot::RightLeg, 15),
+        pack(),
+    ];
     Build { name: "Heartwood Testbed".into(), parts }
 }
 
@@ -239,7 +249,8 @@ mod tests {
         let pack = of(BodySlot::Backpack);
         assert_eq!(pack.len(), 4);
         assert!(pack.iter().all(|s| s.elem == 10), "four nuclear missiles");
-        let mut headings: Vec<u8> = b.part(BodySlot::Backpack).unwrap().tiles.iter().filter(|t| t.tile_type == "Missile Rack").map(|t| t.heading.unwrap()).collect();
+        let mut headings: Vec<u8> =
+            b.part(BodySlot::Backpack).unwrap().tiles.iter().filter(|t| t.tile_type == "Missile Rack").map(|t| t.heading.unwrap()).collect();
         headings.sort();
         assert_eq!(headings, vec![0, 6, 12, 18], "out at 0, 90, 180 and 270 degrees");
         assert!(b.part(BodySlot::Backpack).unwrap().tiles.iter().filter(|t| t.tile_type == "Missile Rack").all(|t| t.mode == 0), "all seeking");

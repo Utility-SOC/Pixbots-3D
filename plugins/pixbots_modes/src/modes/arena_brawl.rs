@@ -1,12 +1,9 @@
 //! Arena Brawl (FFA & Team Deathmatch): 2–16 players with fast 2.5s respawns,
 //! timed power-up grants, score/time limits, and named AI backfill.
 
-use pixbots_dmath::Det as _;
 use crate::runner::ring_spawns;
-use crate::{
-    BotSeat, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta,
-    ModeObjective, ModePlugin, WorldSetup,
-};
+use crate::{BotSeat, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin, WorldSetup};
+use pixbots_dmath::Det as _;
 use pixbots_sim::powerup::PowerKind;
 use pixbots_sim::TICK_HZ;
 use std::collections::BTreeMap;
@@ -55,11 +52,7 @@ impl ModePlugin for ArenaBrawlPlugin {
     }
 
     fn world_setup(&self) -> WorldSetup {
-        WorldSetup {
-            powerups_enabled: true,
-            cover_enabled: true,
-            ..Default::default()
-        }
+        WorldSetup { powerups_enabled: true, cover_enabled: true, ..Default::default() }
     }
 
     fn seat_spawns(&self, seats: &[BotSeat], extents: [f32; 2]) -> Vec<([f32; 3], f32, u8)> {
@@ -69,10 +62,7 @@ impl ModePlugin for ArenaBrawlPlugin {
     fn on_start(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
         self.ensure_init(ctx.seats);
         self.next_power_tick = TICK_HZ * 20;
-        vec![ModeAction::Announce(format!(
-            "ARENA BRAWL — FIRST TO {} KILLS!",
-            self.score_limit
-        ))]
+        vec![ModeAction::Announce(format!("ARENA BRAWL — FIRST TO {} KILLS!", self.score_limit))]
     }
 
     fn on_tick(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
@@ -88,11 +78,7 @@ impl ModePlugin for ArenaBrawlPlugin {
                 let a = (slot as f32 * 1.9 + ctx.tick as f32 * 0.01) % std::f32::consts::TAU;
                 let r = ctx.extents[0].min(ctx.extents[1]) * 0.55;
                 let pos = [r * a.dsin(), 0.0, r * a.dcos()];
-                actions.push(ModeAction::RespawnSeat {
-                    slot,
-                    pos,
-                    yaw: (-pos[0]).datan2(pos[2]),
-                });
+                actions.push(ModeAction::RespawnSeat { slot, pos, yaw: (-pos[0]).datan2(pos[2]) });
             } else {
                 self.respawn_timers[i].1 -= 1;
                 i += 1;
@@ -101,10 +87,7 @@ impl ModePlugin for ArenaBrawlPlugin {
 
         if ctx.tick >= self.next_power_tick {
             self.next_power_tick = ctx.tick + TICK_HZ * 25;
-            actions.push(ModeAction::GrantPowerup {
-                slot: 0,
-                kind: PowerKind::Overdrive,
-            });
+            actions.push(ModeAction::GrantPowerup { slot: 0, kind: PowerKind::Overdrive });
         }
 
         // Check score limit or time limit.
@@ -112,11 +95,7 @@ impl ModePlugin for ArenaBrawlPlugin {
             if score >= self.score_limit || ctx.elapsed_secs() >= self.time_limit_secs {
                 let outcome = MatchOutcome {
                     winner_team: Some(team),
-                    reason: if score >= self.score_limit {
-                        format!("Team {} reached {} kills!", team, self.score_limit)
-                    } else {
-                        "Time limit reached".into()
-                    },
+                    reason: if score >= self.score_limit { format!("Team {} reached {} kills!", team, self.score_limit) } else { "Time limit reached".into() },
                     team_scores: self.team_scores.iter().map(|(&k, &v)| (k, v)).collect(),
                 };
                 self.outcome = Some(outcome.clone());
@@ -127,12 +106,7 @@ impl ModePlugin for ArenaBrawlPlugin {
     }
 
     fn on_event(&mut self, event: ModeEvent, ctx: &ModeContext) -> Vec<ModeAction> {
-        if let ModeEvent::BotKilled {
-            victim,
-            victim_team,
-            is_seat,
-        } = event
-        {
+        if let ModeEvent::BotKilled { victim, victim_team, is_seat } = event {
             if is_seat {
                 // (2.5 s unless the rules say otherwise: the built-in number is 3, taken as the arena's quicker 2.5)
                 let secs = self.rules.get("respawn_seconds") as u32;
@@ -143,12 +117,7 @@ impl ModePlugin for ArenaBrawlPlugin {
                     .seats
                     .iter()
                     .filter(|s| s.team != victim_team)
-                    .filter_map(|s| {
-                        ctx.mechs
-                            .get(s.slot)
-                            .filter(|m| !m.dead)
-                            .map(|m| (s.team, (m.pos[0] - vpos[0]).dhypot(m.pos[2] - vpos[2])))
-                    })
+                    .filter_map(|s| ctx.mechs.get(s.slot).filter(|m| !m.dead).map(|m| (s.team, (m.pos[0] - vpos[0]).dhypot(m.pos[2] - vpos[2]))))
                     .min_by(|a, b| a.1.total_cmp(&b.1))
                     .map(|(t, _)| t)
                 {

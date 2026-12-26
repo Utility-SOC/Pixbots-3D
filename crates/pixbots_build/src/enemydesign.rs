@@ -39,7 +39,8 @@ pub fn design_for(role: &str, seed: u32) -> Option<Build> {
 }
 
 /// The seven parts a design is made of, in order.
-const SLOTS: [BodySlot; 7] = [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Backpack];
+const SLOTS: [BodySlot; 7] =
+    [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Backpack];
 
 /// Build a bot the way every generated design is built: seven generated parts at `tier` by `maker` (each grown by `grow(slot)` extra hexes),
 /// only the torso's energy intake left open and the core reactor facing every way, then the player's auto-fill routes `stock` through it.
@@ -73,7 +74,11 @@ pub fn boss_hp(wave: u32) -> f32 {
 pub fn boss_for(wave: u32, seed: u32) -> Option<Build> {
     let tier = (wave / 25).saturating_sub(1).min(4) as u8;
     let maker = ((wave / 25) as usize + seed as usize) % crate::partgen::MAKER_NAMES.len();
-    let stock = vec![StockItem::new("Weapon Mount", tier, 3 + wave / 25), StockItem::new("Reflector", 0, 8 + wave / 10), StockItem::new("Amplifier", tier, 4 + wave / 10)];
+    let stock = vec![
+        StockItem::new("Weapon Mount", tier, 3 + wave / 25),
+        StockItem::new("Reflector", 0, 8 + wave / 10),
+        StockItem::new("Amplifier", tier, 4 + wave / 10),
+    ];
     assemble(&format!("boss {wave}"), tier, maker, seed, |s| if s == BodySlot::Torso { 8 + wave as usize / 4 } else { 4 + wave as usize / 5 }, &stock, None)
 }
 

@@ -8,11 +8,11 @@
 //!
 //! `u` is the unrolled amount: 0 = the mech, 1 = flat on the table.
 
-use pixbots_dmath::Det as _;
 use crate::chassis::Chassis;
 use crate::mesh::{build_fold_ranges, category_color, hex_to_plane, tile_depth, CellRange, Vertex, HEX_FLAT};
 use crate::model::{BodySlot, Build, Part};
 use pixbots_core::hex::HexCoord;
+use pixbots_dmath::Det as _;
 
 /// Where parts without any plate park (metres above the table).
 const PLATE_LIFT: f32 = 0.6;
@@ -155,10 +155,14 @@ pub fn build_roll(build: &Build, chassis: &Chassis) -> RollMesh {
             [anchors[i][0] + (x - cx), PLATE_LIFT, anchors[i][1] + (y - cy)]
         };
         // how far each real hex is from the part's centre, for the roll order
-        let max_d = part.hexes.iter().map(|h| {
-            let (x, y) = hex_to_plane(*h);
-            (x - cx).dhypot(y - cy)
-        }).fold(1.0, f32::max);
+        let max_d = part
+            .hexes
+            .iter()
+            .map(|h| {
+                let (x, y) = hex_to_plane(*h);
+                (x - cx).dhypot(y - cy)
+            })
+            .fold(1.0, f32::max);
         let first = cells.len();
         for &(h, _cell, centre, start, end) in &ranges[i] {
             let real = h.q != i32::MAX;
@@ -166,7 +170,15 @@ pub fn build_roll(build: &Build, chassis: &Chassis) -> RollMesh {
                 .iter()
                 .map(|v| Vertex { pos: [v.pos[0] - centre[0], v.pos[1] - centre[1], v.pos[2] - centre[2]], normal: v.normal, color: v.color })
                 .collect();
-            let info = if real { Some(PlateInfo { slot: part.slot, hex: (h.q, h.r), tile: part.tiles.iter().find(|t| t.coord == h).map(|t| (t.tile_type.clone(), t.category, t.rarity)) }) } else { None };
+            let info = if real {
+                Some(PlateInfo {
+                    slot: part.slot,
+                    hex: (h.q, h.r),
+                    tile: part.tiles.iter().find(|t| t.coord == h).map(|t| (t.tile_type.clone(), t.category, t.rarity)),
+                })
+            } else {
+                None
+            };
             let (slab_centre, plate, delay) = if real {
                 let (x, y) = hex_to_plane(h);
                 let tile = part.tiles.iter().find(|t| t.coord == h);
@@ -192,7 +204,8 @@ pub fn build_roll(build: &Build, chassis: &Chassis) -> RollMesh {
             }
             let c = cells[k].fold_centre;
             let nearest = reals.iter().copied().min_by(|&a, &b| {
-                let d = |j: usize| (cells[j].fold_centre[0] - c[0]).powi(2) + (cells[j].fold_centre[1] - c[1]).powi(2) + (cells[j].fold_centre[2] - c[2]).powi(2);
+                let d =
+                    |j: usize| (cells[j].fold_centre[0] - c[0]).powi(2) + (cells[j].fold_centre[1] - c[1]).powi(2) + (cells[j].fold_centre[2] - c[2]).powi(2);
                 d(a).partial_cmp(&d(b)).unwrap_or(std::cmp::Ordering::Equal)
             });
             if let Some(n) = nearest {
@@ -244,11 +257,7 @@ fn cell_pose(cell: &RollCell, u: f32) -> (f32, [f32; 3], [[f32; 3]; 3]) {
     let (sn, cs) = a.dsin_cos();
     let t = 1.0 - cs;
     // Rodrigues for the axis (ax, 0, az)
-    let r = [
-        [cs + ax * ax * t, -az * sn, ax * az * t],
-        [az * sn, cs, -ax * sn],
-        [ax * az * t, ax * sn, cs + az * az * t],
-    ];
+    let r = [[cs + ax * ax * t, -az * sn, ax * az * t], [az * sn, cs, -ax * sn], [ax * az * t, ax * sn, cs + az * az * t]];
     (p, centre, r)
 }
 
@@ -279,7 +288,13 @@ pub fn roll_vertices_tint(cell: &RollCell, u: f32, highlight: bool, tint: Option
         let wash = if which == 1 && u > 0.98 { tint } else { None };
         for v in verts.iter() {
             let q = [v.pos[0] * scale, v.pos[1] * scale, v.pos[2] * scale];
-            let rot = |m: [f32; 3]| [r[0][0] * m[0] + r[0][1] * m[1] + r[0][2] * m[2], r[1][0] * m[0] + r[1][1] * m[1] + r[1][2] * m[2], r[2][0] * m[0] + r[2][1] * m[1] + r[2][2] * m[2]];
+            let rot = |m: [f32; 3]| {
+                [
+                    r[0][0] * m[0] + r[0][1] * m[1] + r[0][2] * m[2],
+                    r[1][0] * m[0] + r[1][1] * m[1] + r[1][2] * m[2],
+                    r[2][0] * m[0] + r[2][1] * m[1] + r[2][2] * m[2],
+                ]
+            };
             let w = rot(q);
             let base = match wash {
                 Some(t) => [v.color[0] * 0.25 + t[0] * 0.75, v.color[1] * 0.25 + t[1] * 0.75, v.color[2] * 0.25 + t[2] * 0.75],

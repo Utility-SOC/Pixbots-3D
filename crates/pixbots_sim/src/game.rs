@@ -134,7 +134,8 @@ pub enum Difficulty {
 pub const WAVE_HP_KNEE: u32 = 25;
 
 impl Difficulty {
-    pub const ALL: [Difficulty; 6] = [Difficulty::Easy, Difficulty::Medium, Difficulty::SpicyMedium, Difficulty::Hard, Difficulty::SpicyHard, Difficulty::WhyAreYou];
+    pub const ALL: [Difficulty; 6] =
+        [Difficulty::Easy, Difficulty::Medium, Difficulty::SpicyMedium, Difficulty::Hard, Difficulty::SpicyHard, Difficulty::WhyAreYou];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -372,7 +373,11 @@ mod tests {
             assert_eq!(Difficulty::Medium.enemies_in_wave(w), enemies_in_wave(w));
             assert_eq!(Difficulty::SpicyMedium.enemies_in_wave(w), Difficulty::Medium.enemies_in_wave(w));
             assert!(Difficulty::WhyAreYou.enemies_in_wave(w) <= MAX_ENEMIES && Difficulty::Easy.enemies_in_wave(w) >= 1);
-            assert!(Difficulty::Easy.enemies_in_wave(w) <= Difficulty::Medium.enemies_in_wave(w) && Difficulty::Medium.enemies_in_wave(w) <= Difficulty::Hard.enemies_in_wave(w) && Difficulty::Hard.enemies_in_wave(w) <= Difficulty::WhyAreYou.enemies_in_wave(w));
+            assert!(
+                Difficulty::Easy.enemies_in_wave(w) <= Difficulty::Medium.enemies_in_wave(w)
+                    && Difficulty::Medium.enemies_in_wave(w) <= Difficulty::Hard.enemies_in_wave(w)
+                    && Difficulty::Hard.enemies_in_wave(w) <= Difficulty::WhyAreYou.enemies_in_wave(w)
+            );
         }
         assert_eq!(Difficulty::ALL.map(|d| d.lives()), [3, 2, 2, 1, 1, 0]);
     }

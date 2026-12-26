@@ -1,12 +1,9 @@
 //! Rooftop Hold (King of the Hill): 2–8 players fight over a single moving capture zone
 //! on a Mythic-sized arena, with respawns enabled and hold-time scoring.
 
-use pixbots_dmath::Det as _;
 use crate::runner::two_team_spawns;
-use crate::{
-    BotSeat, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta,
-    ModeObjective, ModePlugin, WorldSetup,
-};
+use crate::{BotSeat, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin, WorldSetup};
+use pixbots_dmath::Det as _;
 use pixbots_sim::TICK_HZ;
 
 #[derive(Default)]
@@ -71,9 +68,7 @@ impl ModePlugin for RooftopHoldPlugin {
     fn on_start(&mut self, _ctx: &ModeContext) -> Vec<ModeAction> {
         self.ensure_init();
         self.next_move_tick = TICK_HZ * self.rules.get("move_seconds") as u32;
-        vec![ModeAction::Announce(
-            "ROOFTOP HOLD — CAPTURE AND HOLD THE ZONE!".into(),
-        )]
+        vec![ModeAction::Announce("ROOFTOP HOLD — CAPTURE AND HOLD THE ZONE!".into())]
     }
 
     fn on_tick(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
@@ -87,16 +82,8 @@ impl ModePlugin for RooftopHoldPlugin {
             if self.respawn_timers[i].1 == 0 {
                 let (slot, _) = self.respawn_timers.remove(i);
                 let team = ctx.seats.get(slot).map_or(0, |s| s.team);
-                let z = if team == 0 {
-                    -ctx.extents[1] * 0.65
-                } else {
-                    ctx.extents[1] * 0.65
-                };
-                actions.push(ModeAction::RespawnSeat {
-                    slot,
-                    pos: [0.0, 0.0, z],
-                    yaw: if team == 0 { std::f32::consts::PI } else { 0.0 },
-                });
+                let z = if team == 0 { -ctx.extents[1] * 0.65 } else { ctx.extents[1] * 0.65 };
+                actions.push(ModeAction::RespawnSeat { slot, pos: [0.0, 0.0, z], yaw: if team == 0 { std::f32::consts::PI } else { 0.0 } });
             } else {
                 self.respawn_timers[i].1 -= 1;
                 i += 1;
@@ -105,16 +92,8 @@ impl ModePlugin for RooftopHoldPlugin {
 
         let zone = self.current_zone(ctx.extents);
         let radius = 36.0;
-        let t0 = ctx
-            .mechs
-            .iter()
-            .filter(|m| !m.dead && m.team == 0 && (m.pos[0] - zone[0]).dhypot(m.pos[2] - zone[2]) <= radius)
-            .count();
-        let t1 = ctx
-            .mechs
-            .iter()
-            .filter(|m| !m.dead && m.team == 1 && (m.pos[0] - zone[0]).dhypot(m.pos[2] - zone[2]) <= radius)
-            .count();
+        let t0 = ctx.mechs.iter().filter(|m| !m.dead && m.team == 0 && (m.pos[0] - zone[0]).dhypot(m.pos[2] - zone[2]) <= radius).count();
+        let t1 = ctx.mechs.iter().filter(|m| !m.dead && m.team == 1 && (m.pos[0] - zone[0]).dhypot(m.pos[2] - zone[2]) <= radius).count();
 
         if t0 > 0 && t1 == 0 {
             self.team_hold_ticks[0] += 1;
@@ -128,21 +107,12 @@ impl ModePlugin for RooftopHoldPlugin {
             actions.push(ModeAction::Announce("CAPTURE ZONE MOVED!".into()));
         }
 
-        if self.team_hold_ticks[0] >= self.target_hold_ticks
-            || self.team_hold_ticks[1] >= self.target_hold_ticks
-        {
-            let winner = if self.team_hold_ticks[0] >= self.target_hold_ticks {
-                Some(0)
-            } else {
-                Some(1)
-            };
+        if self.team_hold_ticks[0] >= self.target_hold_ticks || self.team_hold_ticks[1] >= self.target_hold_ticks {
+            let winner = if self.team_hold_ticks[0] >= self.target_hold_ticks { Some(0) } else { Some(1) };
             let outcome = MatchOutcome {
                 winner_team: winner,
                 reason: "Capture hold goal reached".into(),
-                team_scores: vec![
-                    (0, self.team_hold_ticks[0] / TICK_HZ as i32),
-                    (1, self.team_hold_ticks[1] / TICK_HZ as i32),
-                ],
+                team_scores: vec![(0, self.team_hold_ticks[0] / TICK_HZ as i32), (1, self.team_hold_ticks[1] / TICK_HZ as i32)],
             };
             self.outcome = Some(outcome.clone());
             actions.push(ModeAction::EndMatch(outcome));
@@ -152,10 +122,7 @@ impl ModePlugin for RooftopHoldPlugin {
     }
 
     fn on_event(&mut self, event: ModeEvent, _ctx: &ModeContext) -> Vec<ModeAction> {
-        if let ModeEvent::BotKilled {
-            victim, is_seat, ..
-        } = event
-        {
+        if let ModeEvent::BotKilled { victim, is_seat, .. } = event {
             if is_seat {
                 self.respawn_timers.push((victim, self.rules.get("respawn_seconds") as u32 * TICK_HZ));
             }
@@ -170,9 +137,7 @@ impl ModePlugin for RooftopHoldPlugin {
             pos,
             radius: 36.0,
             team: None,
-            progress: (self.team_hold_ticks[0].max(self.team_hold_ticks[1]) as f32
-                / self.target_hold_ticks.max(1) as f32)
-                .clamp(0.0, 1.0),
+            progress: (self.team_hold_ticks[0].max(self.team_hold_ticks[1]) as f32 / self.target_hold_ticks.max(1) as f32).clamp(0.0, 1.0),
         }]
     }
 

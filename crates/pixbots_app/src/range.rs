@@ -24,7 +24,13 @@ pub struct Report {
 
 impl Report {
     pub fn say(&self) -> String {
-        format!("test range, {:.0} s: {} damage per second ({} in all, best second {})", self.seconds, group(self.dps), group(self.total), group(self.best_second))
+        format!(
+            "test range, {:.0} s: {} damage per second ({} in all, best second {})",
+            self.seconds,
+            group(self.dps),
+            group(self.total),
+            group(self.best_second)
+        )
     }
 }
 

@@ -39,8 +39,20 @@ impl SolidGrid {
 
         let dx = x1 - x0;
         let dy = y1 - y0;
-        let step_x: i32 = if dx > 0.0 { 1 } else if dx < 0.0 { -1 } else { 0 };
-        let step_y: i32 = if dy > 0.0 { 1 } else if dy < 0.0 { -1 } else { 0 };
+        let step_x: i32 = if dx > 0.0 {
+            1
+        } else if dx < 0.0 {
+            -1
+        } else {
+            0
+        };
+        let step_y: i32 = if dy > 0.0 {
+            1
+        } else if dy < 0.0 {
+            -1
+        } else {
+            0
+        };
 
         let t_delta_x = if dx != 0.0 { (1.0 / dx).abs() } else { f64::INFINITY };
         let t_delta_y = if dy != 0.0 { (1.0 / dy).abs() } else { f64::INFINITY };

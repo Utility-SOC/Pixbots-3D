@@ -71,7 +71,11 @@ pub fn heat_for(build: &pixbots_build::Build) -> Option<pixbots_sim::HeatSpec> {
         return None;
     }
     let index = |slot: pixbots_build::BodySlot| build.parts.iter().position(|p| p.slot == slot).unwrap_or(0) as u8;
-    Some(pixbots_sim::HeatSpec { part_of_mount: specs.iter().map(|(_, s)| index(*s)).collect(), budgets: build.parts.iter().map(pixbots_build::shots::heat_budget).collect(), k: pixbots_build::shots::shot_tuning().heat_k })
+    Some(pixbots_sim::HeatSpec {
+        part_of_mount: specs.iter().map(|(_, s)| index(*s)).collect(),
+        budgets: build.parts.iter().map(pixbots_build::shots::heat_budget).collect(),
+        k: pixbots_build::shots::shot_tuning().heat_k,
+    })
 }
 
 /// The reference power a starter bot makes (damage per second of its mounts, body health): the 1.0 enemy power scaling is measured against.
@@ -96,11 +100,25 @@ pub fn power_factor(d: Difficulty) -> f32 {
 
 pub fn power_scaling(d: Difficulty) -> Option<pixbots_sim::PowerScaling> {
     let (ref_dps, ref_ehp) = starter_reference()?;
-    Some(pixbots_sim::PowerScaling { factor: power_factor(d), ref_dps, ref_ehp, ceiling: std::env::var("PIXBOTS_POWER_CEILING").ok().and_then(|v| v.parse().ok()).unwrap_or(20.0) })
+    Some(pixbots_sim::PowerScaling {
+        factor: power_factor(d),
+        ref_dps,
+        ref_ehp,
+        ceiling: std::env::var("PIXBOTS_POWER_CEILING").ok().and_then(|v| v.parse().ok()).unwrap_or(20.0),
+    })
 }
 
 /// Fly `build` through `waves` waves with the AI at the controls. A wave that has not ended in `limit_s` seconds counts as timed out and the bench goes on.
-pub fn run(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, power: bool, heat: bool) -> Vec<WaveKpi> {
+pub fn run(
+    seed: u64,
+    build: &pixbots_build::Build,
+    roster: &crate::enemies::Roster,
+    waves: u32,
+    difficulty: Difficulty,
+    limit_s: f32,
+    power: bool,
+    heat: bool,
+) -> Vec<WaveKpi> {
     run_with(seed, build, roster, waves, difficulty, limit_s, power, heat, None)
 }
 
@@ -111,7 +129,19 @@ pub const STYLES: [&str; 3] = ["brawler", "kiter", "sniper"];
 /// The autopilot that plays the benches, in the chosen style: a brawler closes to 30 m; a kiter holds 150 m and strafes hard; a sniper holds
 /// 250 m and barely moves.
 pub fn autopilot() -> pixbots_sim::AiParams {
-    let base = pixbots_sim::AiParams { preferred_range: 30.0, strafe: 0.4, aim_noise: 0.02, burst_on: 1000, burst_off: 0, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false, wariness: 0.5 };
+    let base = pixbots_sim::AiParams {
+        preferred_range: 30.0,
+        strafe: 0.4,
+        aim_noise: 0.02,
+        burst_on: 1000,
+        burst_off: 0,
+        lead: 0.0,
+        chase_below: 0.0,
+        mirror: 0.0,
+        focus: 0.0,
+        irregular: false,
+        wariness: 0.5,
+    };
     match STYLE.load(std::sync::atomic::Ordering::Relaxed) {
         1 => pixbots_sim::AiParams { preferred_range: 150.0, strafe: 0.9, ..base },
         2 => pixbots_sim::AiParams { preferred_range: 250.0, strafe: 0.05, aim_noise: 0.01, ..base },
@@ -166,12 +196,30 @@ pub fn run_learning(build: &pixbots_build::Build, roster: &crate::enemies::Roste
             let w = director.profile.worth.get(l.id).copied().unwrap_or_default();
             ranked += &format!(" {}({:.0}% sure, tried {:.1}, adds {:+.3})", l.id, l.confidence * 100.0, w.tries, w.mean());
         }
-        let mut pool: Vec<String> = director.pool.entries.iter().filter(|e| e.trials > 0).map(|e| format!("{}/{}:{:.0}x{}", roster.roles.get(e.template as usize).copied().unwrap_or("?"), e.tactic, e.score, e.trials)).collect();
+        let mut pool: Vec<String> = director
+            .pool
+            .entries
+            .iter()
+            .filter(|e| e.trials > 0)
+            .map(|e| format!("{}/{}:{:.0}x{}", roster.roles.get(e.template as usize).copied().unwrap_or("?"), e.tactic, e.score, e.trials))
+            .collect();
         pool.sort();
         if let Some(b) = director.genes.best() {
-            eprintln!("[learn]   genes: generation {}, best {} {} (fitness {:.0}, bearing {:.2}, range {:.2})", director.genes.generation, b.approach(), b.distance(), b.fitness, b.bearing, b.range);
+            eprintln!(
+                "[learn]   genes: generation {}, best {} {} (fitness {:.0}, bearing {:.2}, range {:.2})",
+                director.genes.generation,
+                b.approach(),
+                b.distance(),
+                b.fitness,
+                b.bearing,
+                b.range
+            );
         }
-        eprintln!("[learn]   after seed {seed}: knows{ranked}; usual {:?}; pool {}", director.profile.usual.map(|u| (u * 100.0).round() / 100.0), pool.join(" "));
+        eprintln!(
+            "[learn]   after seed {seed}: knows{ranked}; usual {:?}; pool {}",
+            director.profile.usual.map(|u| (u * 100.0).round() / 100.0),
+            pool.join(" ")
+        );
         out.push((control, learn_run(&ws, first)));
     }
     out
@@ -185,7 +233,13 @@ pub fn mean_run(rs: &[LearnRun]) -> (f32, f32, f32) {
 
 /// Each counter on its own (`--kpi-counters`): every enemy of every wave gets just that tweak, the same autopilot plays, and each run can be
 /// read against the first (no counter). Which counters actually trouble this player, before trusting the director to pick them.
-pub fn run_counters(build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, seeds: u32) -> Vec<(&'static str, Vec<LearnRun>)> {
+pub fn run_counters(
+    build: &pixbots_build::Build,
+    roster: &crate::enemies::Roster,
+    waves: u32,
+    difficulty: Difficulty,
+    seeds: u32,
+) -> Vec<(&'static str, Vec<LearnRun>)> {
     use pixbots_director::Tweak;
     let counters: [(&str, Option<Tweak>); 10] = [
         ("none", None),
@@ -213,7 +267,17 @@ pub fn run_counters(build: &pixbots_build::Build, roster: &crate::enemies::Roste
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_with(seed: u64, build: &pixbots_build::Build, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, power: bool, heat: bool, mut learner: Option<(&mut pixbots_director::Director, &mut Vec<String>)>) -> Vec<WaveKpi> {
+fn run_with(
+    seed: u64,
+    build: &pixbots_build::Build,
+    roster: &crate::enemies::Roster,
+    waves: u32,
+    difficulty: Difficulty,
+    limit_s: f32,
+    power: bool,
+    heat: bool,
+    mut learner: Option<(&mut pixbots_director::Director, &mut Vec<String>)>,
+) -> Vec<WaveKpi> {
     let mut w = bench_world(seed, build, roster, difficulty, power, heat);
     w.set_autopilot(Some(autopilot()));
     run_waves(&mut w, roster, waves, difficulty, limit_s, seed, &mut learner)
@@ -256,7 +320,15 @@ pub fn bench_world(seed: u64, build: &pixbots_build::Build, roster: &crate::enem
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_waves(w: &mut World, roster: &crate::enemies::Roster, waves: u32, difficulty: Difficulty, limit_s: f32, seed: u64, learner: &mut Option<(&mut pixbots_director::Director, &mut Vec<String>)>) -> Vec<WaveKpi> {
+fn run_waves(
+    w: &mut World,
+    roster: &crate::enemies::Roster,
+    waves: u32,
+    difficulty: Difficulty,
+    limit_s: f32,
+    seed: u64,
+    learner: &mut Option<(&mut pixbots_director::Director, &mut Vec<String>)>,
+) -> Vec<WaveKpi> {
     let mut out = Vec::new();
     let mut seq = 0u32;
     let confirm = |w: &mut World, seq: &mut u32| {
@@ -279,15 +351,31 @@ fn run_waves(w: &mut World, roster: &crate::enemies::Roster, waves: u32, difficu
             // and the director composes the wave as the game's War Room does: which roles, how many, which tactic (the pool learns what hurt
             // this player); a role not unlocked yet is played by the gunner, as in the game
             let base_len = roster.base_len.min(roster.templates.len());
-            let infos: Vec<pixbots_director::TemplateInfo> = roster.templates[..base_len].iter().map(|t| pixbots_director::TemplateInfo { boss: t.boss }).collect();
-            let mut plan = d.next_wave(&pixbots_director::WaveContext { wave: next, base_count: difficulty.curve_in_wave(next), max_count: pixbots_sim::MAX_ENEMIES, templates: &infos, seed, exploit: pixbots_director::exploit_for(crate::enemies::lesson_tier(difficulty)), evolve: EVOLVE.load(std::sync::atomic::Ordering::Relaxed) });
+            let infos: Vec<pixbots_director::TemplateInfo> =
+                roster.templates[..base_len].iter().map(|t| pixbots_director::TemplateInfo { boss: t.boss }).collect();
+            let mut plan = d.next_wave(&pixbots_director::WaveContext {
+                wave: next,
+                base_count: difficulty.curve_in_wave(next),
+                max_count: pixbots_sim::MAX_ENEMIES,
+                templates: &infos,
+                seed,
+                exploit: pixbots_director::exploit_for(crate::enemies::lesson_tier(difficulty)),
+                evolve: EVOLVE.load(std::sync::atomic::Ordering::Relaxed),
+            });
             for sq in plan.squads.iter_mut() {
                 if roster.roles.get(sq.template as usize).is_some_and(|r| !crate::enemies::unlocked(r, next)) {
                     sq.template = 1;
                 }
             }
             if std::env::var("KPI_DEBUG").is_ok() {
-                eprintln!("[kpi] plan wave {next}: {}", plan.squads.iter().map(|q| format!("{}x {} {}", q.count, roster.roles.get(q.template as usize).copied().unwrap_or("?"), q.tactic.name())).collect::<Vec<_>>().join(", "));
+                eprintln!(
+                    "[kpi] plan wave {next}: {}",
+                    plan.squads
+                        .iter()
+                        .map(|q| format!("{}x {} {}", q.count, roster.roles.get(q.template as usize).copied().unwrap_or("?"), q.tactic.name()))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
             }
             w.set_wave_plan(if plan.squads.is_empty() { None } else { Some(plan) });
         }
@@ -336,8 +424,20 @@ fn run_waves(w: &mut World, roster: &crate::enemies::Roster, waves: u32, difficu
             if std::env::var("KPI_DEBUG").is_ok() {
                 if let Some(me) = snap.mechs.first() {
                     if me.integrity < k.min_integrity + 1e-6 && me.integrity < 0.999 && (k.min_integrity - me.integrity).abs() < 1e-6 {
-                        let blasts: Vec<_> = snap.blasts.iter().map(|b| (((b.pos[0] - me.pos[0]).hypot(b.pos[2] - me.pos[2])) as i32, b.radius as i32, b.kind as u8)).collect();
-                        eprintln!("[kpi]   t={t} integrity {:.3} blasts(dist,r,kind) {:?} vents {} cat {:?} fields {} mortars {} zones {} hits {} statuses {}", me.integrity, blasts, snap.vents.len(), snap.cat.map(|c| c.phase), snap.fields.len(), snap.mortars.len(), snap.zones.len(), snap.hits.len(), snap.statuses.first().map_or(false, |s| s.any()));
+                        let blasts: Vec<_> =
+                            snap.blasts.iter().map(|b| (((b.pos[0] - me.pos[0]).hypot(b.pos[2] - me.pos[2])) as i32, b.radius as i32, b.kind as u8)).collect();
+                        eprintln!(
+                            "[kpi]   t={t} integrity {:.3} blasts(dist,r,kind) {:?} vents {} cat {:?} fields {} mortars {} zones {} hits {} statuses {}",
+                            me.integrity,
+                            blasts,
+                            snap.vents.len(),
+                            snap.cat.map(|c| c.phase),
+                            snap.fields.len(),
+                            snap.mortars.len(),
+                            snap.zones.len(),
+                            snap.hits.len(),
+                            snap.statuses.first().map_or(false, |s| s.any())
+                        );
                     }
                 }
             }
@@ -365,15 +465,45 @@ fn run_waves(w: &mut World, roster: &crate::enemies::Roster, waves: u32, difficu
                 dbg_hits = [0; 2];
                 dbg_dealt = [0.0; 2];
                 let e = snap.mechs.iter().skip(1).find(|m| m.team == 1 && !m.dead);
-                eprintln!("[kpi] t={t} me={:?} integrity {:.2} enemy={:?} shots={}", snap.mechs.first().map(|m| m.pos), snap.mechs.first().map_or(0.0, |m| m.integrity), e.map(|m| (m.pos, m.integrity)), snap.shots.len());
+                eprintln!(
+                    "[kpi] t={t} me={:?} integrity {:.2} enemy={:?} shots={}",
+                    snap.mechs.first().map(|m| m.pos),
+                    snap.mechs.first().map_or(0.0, |m| m.integrity),
+                    e.map(|m| (m.pos, m.integrity)),
+                    snap.shots.len()
+                );
                 let ei = snap.mechs.iter().position(|m| m.team == 1 && !m.dead);
                 eprintln!("[kpi]   aim rays: me {:?} enemy {:?}", w.aim_debug(0), ei.map(|j| w.aim_debug(j)));
                 eprintln!("[kpi]   minds: me {:?} enemy {:?}", w.mind_of(0), ei.map(|j| w.mind_of(j)));
                 eprintln!("[kpi]   pitches that hit: me {:?} enemy {:?}", w.aim_scan(0), ei.map(|j| w.aim_scan(j)));
-                eprintln!("[kpi]   blocked {:?} me pitch {:.2}/{:.2} range {:.0} y {:.1} | enemy pitch {:.2}/{:.2} range {:.0} y {:.1} shield {:?}", ei.map(|j| w.sight_blocked(0, j)), snap.mechs[0].aim_pitch, snap.mechs[0].torso_pitch, snap.mechs[0].aim_range, snap.mechs[0].pos[1], ei.map_or(0.0, |j| snap.mechs[j].aim_pitch), ei.map_or(0.0, |j| snap.mechs[j].torso_pitch), ei.map_or(0.0, |j| snap.mechs[j].aim_range), ei.map_or(0.0, |j| snap.mechs[j].pos[1]), snap.game.shield);
+                eprintln!(
+                    "[kpi]   blocked {:?} me pitch {:.2}/{:.2} range {:.0} y {:.1} | enemy pitch {:.2}/{:.2} range {:.0} y {:.1} shield {:?}",
+                    ei.map(|j| w.sight_blocked(0, j)),
+                    snap.mechs[0].aim_pitch,
+                    snap.mechs[0].torso_pitch,
+                    snap.mechs[0].aim_range,
+                    snap.mechs[0].pos[1],
+                    ei.map_or(0.0, |j| snap.mechs[j].aim_pitch),
+                    ei.map_or(0.0, |j| snap.mechs[j].torso_pitch),
+                    ei.map_or(0.0, |j| snap.mechs[j].aim_range),
+                    ei.map_or(0.0, |j| snap.mechs[j].pos[1]),
+                    snap.game.shield
+                );
                 if let (Some(me), Some(e)) = (snap.mechs.first(), e) {
                     let bearing = |a: &pixbots_sim::MechState, b: &pixbots_sim::MechState| (b.pos[0] - a.pos[0]).atan2(-(b.pos[2] - a.pos[2]));
-                    eprintln!("[kpi]   me legs {:.2} torso {:.2} aim {:.2} to-enemy {:.2} vel {:?} | enemy legs {:.2} torso {:.2} aim {:.2} to-me {:.2} vel {:?}", me.leg_yaw, me.torso_yaw, me.aim_yaw, bearing(me, e), me.vel, e.leg_yaw, e.torso_yaw, e.aim_yaw, bearing(e, me), e.vel);
+                    eprintln!(
+                        "[kpi]   me legs {:.2} torso {:.2} aim {:.2} to-enemy {:.2} vel {:?} | enemy legs {:.2} torso {:.2} aim {:.2} to-me {:.2} vel {:?}",
+                        me.leg_yaw,
+                        me.torso_yaw,
+                        me.aim_yaw,
+                        bearing(me, e),
+                        me.vel,
+                        e.leg_yaw,
+                        e.torso_yaw,
+                        e.aim_yaw,
+                        bearing(e, me),
+                        e.vel
+                    );
                 }
             }
             let over = snap.game.phase != pixbots_sim::Phase::Fighting && t > 5;
@@ -521,7 +651,14 @@ mod tests {
                 tick(&mut w, 0);
             }
             let sn = w.snapshot();
-            eprintln!("PROBE after reboot {life}: dead {}, regions {:?}, mounts attached {:?}, fire state {:?}, phase {:?}", sn.mechs[0].dead, sn.mechs[0].regions, w.debug_mounts_attached(0), w.fire_state(0), w.director().phase);
+            eprintln!(
+                "PROBE after reboot {life}: dead {}, regions {:?}, mounts attached {:?}, fire state {:?}, phase {:?}",
+                sn.mechs[0].dead,
+                sn.mechs[0].regions,
+                w.debug_mounts_attached(0),
+                w.fire_state(0),
+                w.director().phase
+            );
             let n = shots(&mut w, &mut tick);
             assert!(n * 2 >= first, "after reboot {life}: {n} shots against {first} at the start; {}", w.guns_report());
         }
@@ -533,7 +670,10 @@ mod tests {
         for heat in [false, true] {
             for shoulders in [false, true] {
                 let (shots, attached, regions) = guns_after_arms_regrow(heat, shoulders);
-                assert!(shots == 0 && regions[2] == 0.0 && regions[3] == 0.0, "heat {heat}, shoulders hit {shoulders}: {shots} shots; mounts attached {attached:?}, regions {regions:?}");
+                assert!(
+                    shots == 0 && regions[2] == 0.0 && regions[3] == 0.0,
+                    "heat {heat}, shoulders hit {shoulders}: {shots} shots; mounts attached {attached:?}, regions {regions:?}"
+                );
             }
         }
     }

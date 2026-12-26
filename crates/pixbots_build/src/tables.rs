@@ -64,14 +64,28 @@ fn parse_role(v: &Value) -> Result<Role, String> {
     let err = |e: String| format!("role {name}: {e}");
     let r = v.get("recipe").ok_or_else(|| err("no recipe".into()))?;
     let a = v.get("ai").ok_or_else(|| err("no ai".into()))?;
-    let triple = |k: &str| v.get(k).and_then(|x| x.as_array()).filter(|a| a.len() >= 2).map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect::<Vec<f32>>());
+    let triple = |k: &str| {
+        v.get(k).and_then(|x| x.as_array()).filter(|a| a.len() >= 2).map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect::<Vec<f32>>())
+    };
     let maker = num(r, "maker").map_err(err)? as usize;
     if maker >= 8 {
         return Err(err(format!("maker {maker} is not one of the eight (0 to 7)")));
     }
     Ok(Role {
-        recipe: RecipeNums { maker, mounts: num(r, "mounts").map_err(err)? as u32, reflectors: num(r, "reflectors").map_err(err)? as u32, amplifiers: num(r, "amplifiers").map_err(err)? as u32, elem: r.get("elem").and_then(|e| e.as_u64()).map(|e| e as u8) },
-        ai: AiNums { preferred_range: num(a, "preferred_range").map_err(err)? as f32, strafe: num(a, "strafe").map_err(err)? as f32, aim_noise: num(a, "aim_noise").map_err(err)? as f32, burst_on: num(a, "burst_on").map_err(err)? as u32, burst_off: num(a, "burst_off").map_err(err)? as u32 },
+        recipe: RecipeNums {
+            maker,
+            mounts: num(r, "mounts").map_err(err)? as u32,
+            reflectors: num(r, "reflectors").map_err(err)? as u32,
+            amplifiers: num(r, "amplifiers").map_err(err)? as u32,
+            elem: r.get("elem").and_then(|e| e.as_u64()).map(|e| e as u8),
+        },
+        ai: AiNums {
+            preferred_range: num(a, "preferred_range").map_err(err)? as f32,
+            strafe: num(a, "strafe").map_err(err)? as f32,
+            aim_noise: num(a, "aim_noise").map_err(err)? as f32,
+            burst_on: num(a, "burst_on").map_err(err)? as u32,
+            burst_off: num(a, "burst_off").map_err(err)? as u32,
+        },
         kit: v.get("kit").and_then(|k| k.as_str()).unwrap_or("").to_string(),
         shield: v.get("shield").and_then(|s| s.as_f64()).unwrap_or(0.0) as f32,
         heal: triple("heal").filter(|t| t.len() >= 3).map(|t| (t[0], t[1], t[2])),
@@ -122,7 +136,10 @@ fn points(v: Option<&Value>, what: &str) -> Result<Vec<(u32, f32)>, String> {
     let mut out: Vec<(u32, f32)> = Vec::new();
     for p in a {
         let pair = p.as_array().filter(|p| p.len() == 2).ok_or_else(|| format!("{what}: each breakpoint is [wave, count]"))?;
-        let (w, c) = (pair[0].as_u64().ok_or_else(|| format!("{what}: wave must be a whole number"))? as u32, pair[1].as_f64().filter(|c| (0.0..=64.0).contains(c)).ok_or_else(|| format!("{what}: count must be 0 to 64"))? as f32);
+        let (w, c) = (
+            pair[0].as_u64().ok_or_else(|| format!("{what}: wave must be a whole number"))? as u32,
+            pair[1].as_f64().filter(|c| (0.0..=64.0).contains(c)).ok_or_else(|| format!("{what}: count must be 0 to 64"))? as f32,
+        );
         if out.last().is_some_and(|l| w <= l.0) {
             return Err(format!("{what}: waves must rise (wave {w} comes after wave {})", out.last().map_or(0, |l| l.0)));
         }
@@ -155,7 +172,9 @@ const EMBEDDED_WEAPONS: &str = include_str!("../../../config/tables/weapons.json
 fn numbers<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, String> {
     fn check(v: &Value, at: &str) -> Result<(), String> {
         match v {
-            Value::Number(n) => n.as_f64().filter(|f| f.is_finite() && *f >= 0.0).map(|_| ()).ok_or_else(|| format!("\"{at}\" must be a number of zero or more")),
+            Value::Number(n) => {
+                n.as_f64().filter(|f| f.is_finite() && *f >= 0.0).map(|_| ()).ok_or_else(|| format!("\"{at}\" must be a number of zero or more"))
+            }
             Value::Array(a) => a.iter().try_for_each(|x| check(x, at)),
             _ => Err(format!("\"{at}\" must be a number (or a list of numbers)")),
         }
@@ -207,7 +226,17 @@ const EMBEDDED_SHOTS: &str = include_str!("../../../config/tables/shots.json");
 
 fn parse_shots(v: &Value) -> Result<crate::shots::ShotTuning, String> {
     let t: crate::shots::ShotTuning = numbers(v)?;
-    for (k, x, lo) in [("damage_per_energy", t.damage_per_energy, 0.001), ("max_shot_damage", t.max_shot_damage, 1.0), ("nuke_damage", t.nuke_damage, 1.0), ("base_interval", t.base_interval, 0.016), ("reference_damage", t.reference_damage, 1.0), ("max_interval", t.max_interval, 0.016), ("banked_bonus", t.banked_bonus, 1.0), ("soft_anchor", t.soft_anchor, 1.0), ("heat_k", t.heat_k as f64, 0.01)] {
+    for (k, x, lo) in [
+        ("damage_per_energy", t.damage_per_energy, 0.001),
+        ("max_shot_damage", t.max_shot_damage, 1.0),
+        ("nuke_damage", t.nuke_damage, 1.0),
+        ("base_interval", t.base_interval, 0.016),
+        ("reference_damage", t.reference_damage, 1.0),
+        ("max_interval", t.max_interval, 0.016),
+        ("banked_bonus", t.banked_bonus, 1.0),
+        ("soft_anchor", t.soft_anchor, 1.0),
+        ("heat_k", t.heat_k as f64, 0.01),
+    ] {
         if x < lo {
             return Err(format!("\"{k}\" must be a number of at least {lo}"));
         }
@@ -261,7 +290,13 @@ fn parse_cameras(v: &Value) -> Result<Vec<CamShot>, String> {
         if out.iter().any(|o| o.name == name) {
             return Err(err("it is in the table twice".into()));
         }
-        out.push(CamShot { eye: vec3(s.get("eye"), "eye").map_err(err)?, target: vec3(s.get("target"), "target").map_err(|e| format!("shot {name}: {e}"))?, fov, push_in: s.get("push_in").and_then(|p| p.as_bool()).unwrap_or(true), name });
+        out.push(CamShot {
+            eye: vec3(s.get("eye"), "eye").map_err(err)?,
+            target: vec3(s.get("target"), "target").map_err(|e| format!("shot {name}: {e}"))?,
+            fov,
+            push_in: s.get("push_in").and_then(|p| p.as_bool()).unwrap_or(true),
+            name,
+        });
     }
     if !out.iter().any(|s| s.name == "two") {
         return Err("the table needs the shot called two (the one any unknown name gets)".into());
@@ -315,7 +350,20 @@ const EMBEDDED_LOOT: &str = include_str!("../../../config/tables/loot.json");
 
 fn parse_loot(v: &Value) -> Result<pixbots_sim::loot::LootTuning, String> {
     let t: pixbots_sim::loot::LootTuning = numbers(v)?;
-    if [t.component_drop_chance, t.boss_tile_drop_chance, t.streak_drop_rate, t.mythic_max, t.boost_max, t.flood_factor, t.flood_min, t.splitter_drop_chance, t.splitter_max].iter().any(|c| *c > 1.0) {
+    if [
+        t.component_drop_chance,
+        t.boss_tile_drop_chance,
+        t.streak_drop_rate,
+        t.mythic_max,
+        t.boost_max,
+        t.flood_factor,
+        t.flood_min,
+        t.splitter_drop_chance,
+        t.splitter_max,
+    ]
+    .iter()
+    .any(|c| *c > 1.0)
+    {
         return Err("the chances, the flood numbers and the ceilings are shares: at most 1".into());
     }
     Ok(t)
@@ -369,7 +417,8 @@ fn rgb(v: Option<&Value>) -> Option<[f32; 3]> {
 }
 
 fn parse_kit_tiers(v: &Value) -> Result<KitTiers, String> {
-    let names: Vec<String> = v.get("tier_names").and_then(|n| n.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+    let names: Vec<String> =
+        v.get("tier_names").and_then(|n| n.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
     if names.len() != 6 {
         return Err("tier_names needs six names (Common to Mythic, then champion)".into());
     }
@@ -596,7 +645,10 @@ mod tests {
         assert_eq!(s.look(Family::City).and_then(|l| l.tournament_room.as_deref()), Some("skyline"), "the city's tournaments are in the skyline room");
         assert_eq!(s.looks.len(), Family::ALL.len(), "every table has a look");
         assert!(parse_stages(r#"{"change_every": 5, "acts": [], "looks": {"city": {"room": "moon"}}}"#).unwrap_err().contains("moon"));
-        assert!(parse_stages(r#"{"change_every": 5, "acts": [], "looks": {"city": {"ads": ["WHAT?"]}}}"#).unwrap_err().contains("'?'"), "the board font is checked");
+        assert!(
+            parse_stages(r#"{"change_every": 5, "acts": [], "looks": {"city": {"ads": ["WHAT?"]}}}"#).unwrap_err().contains("'?'"),
+            "the board font is checked"
+        );
         assert!(s.look(Family::Farmland).and_then(|l| l.ads.as_ref()).is_some_and(|a| !a.is_empty()), "tables carry their own ads");
         for sponsor in ["farsight", "aegis", "shadow", "velocity", "keeneye", "prime", "gridwork", "heartwood"] {
             assert!(!s.sponsor_ads(sponsor).is_empty(), "{sponsor} has tournament slogans");
@@ -606,10 +658,17 @@ mod tests {
     #[test]
     fn the_embedded_role_table_parses_and_has_the_nine_roles_with_todays_numbers() {
         let r = roles();
-        assert_eq!(r.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), vec!["assassin", "gunner", "pyro", "ranger", "warden", "scout", "brute", "support", "jammer"]);
+        assert_eq!(
+            r.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(),
+            vec!["assassin", "gunner", "pyro", "ranger", "warden", "scout", "brute", "support", "jammer"]
+        );
         assert_eq!(role("ranger").unwrap().ai.preferred_range, 230.0);
         assert_eq!(role("assassin").unwrap().cloak_from_wave, 8);
-        assert_eq!((role("scout").unwrap().unlock_wave, role("jammer").unwrap().unlock_wave, role("gunner").unwrap().unlock_wave), (12, 18, 0), "one new role every second wave from 12 (docs/ACT1.md)");
+        assert_eq!(
+            (role("scout").unwrap().unlock_wave, role("jammer").unwrap().unlock_wave, role("gunner").unwrap().unlock_wave),
+            (12, 18, 0),
+            "one new role every second wave from 12 (docs/ACT1.md)"
+        );
         assert!(role("support").unwrap().heal.is_some() && role("jammer").unwrap().jam.is_some());
         assert_eq!(role("gunner").unwrap().recipe.elem, None);
         assert_eq!(role("pyro").unwrap().recipe.elem, Some(2));

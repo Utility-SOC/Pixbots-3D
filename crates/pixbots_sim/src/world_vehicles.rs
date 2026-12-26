@@ -6,10 +6,10 @@
 //! plain game replays exactly as before. A vehicle's shot carries the owner `ENEMY_VEHICLE` or `FRIENDLY_VEHICLE` instead of a bot's index;
 //! `team_of` turns either into a side.
 
-use crate::weapons::NavalShell;
 use super::*;
 use crate::powerup::{PowerDrop, PowerEvent, PowerKind, Powers, NUKE_EVERY, NUKE_SHARE, PITY, SLOTS};
 use crate::vehicle::{forward, heading, Vehicle, VehicleKind};
+use crate::weapons::NavalShell;
 
 /// Hostile vehicles on the table at once, at most: a boss's squadrons stop here.
 const MAX_HOSTILE: usize = 24;
@@ -211,9 +211,7 @@ impl World {
                 }
                 Some(RtsPilot::Vehicle(vid))
             }
-            Some(RtsPilot::Mech(idx)) if idx > 0 && idx < self.mechs.len() && !self.mechs[idx].dead && self.mechs[idx].team == 0 => {
-                Some(RtsPilot::Mech(idx))
-            }
+            Some(RtsPilot::Mech(idx)) if idx > 0 && idx < self.mechs.len() && !self.mechs[idx].dead && self.mechs[idx].team == 0 => Some(RtsPilot::Mech(idx)),
             _ => None,
         };
     }
@@ -483,7 +481,11 @@ impl World {
     pub fn spawn_vehicle(&mut self, kind: VehicleKind, team: u8, at: [f32; 2], yaw: f32) -> usize {
         let power = if team == 0 { self.player_ref_damage() } else { self.enemy_ref_damage() };
         let hp = self.enemy_ref_hp(1.0);
-        let mut v = if kind == VehicleKind::Bomber && team != 0 { Vehicle::bomber_waiting(team, power, hp, 2.0, self.vehicles.len() as u16) } else { Vehicle::new(kind, team, at, yaw, power, hp) };
+        let mut v = if kind == VehicleKind::Bomber && team != 0 {
+            Vehicle::bomber_waiting(team, power, hp, 2.0, self.vehicles.len() as u16)
+        } else {
+            Vehicle::new(kind, team, at, yaw, power, hp)
+        };
         v.id = self.next_vehicle_id;
         self.next_vehicle_id += 1;
         self.vehicles.push(v);
@@ -728,15 +730,21 @@ impl World {
                 v.step_manual(pilot_cmd.throttle, pilot_cmd.strafe, pilot_aim_yaw, pilot_aim_pitch, fire, alt_fire, half, &sea)
             } else {
                 let target = if self.carrier_mode && v.kind == VehicleKind::Frigate && v.order_pos.is_none() {
-                    self.rts_circles.iter().filter(|c| c.water).min_by(|a, b| {
-                        let da = (a.pos[0] - v.pos[0]).dhypot(a.pos[1] - v.pos[2]);
-                        let db = (b.pos[0] - v.pos[0]).dhypot(b.pos[1] - v.pos[2]);
-                        da.total_cmp(&db)
-                    }).map(|c| [c.pos[0], 0.0, c.pos[1]])
+                    self.rts_circles
+                        .iter()
+                        .filter(|c| c.water)
+                        .min_by(|a, b| {
+                            let da = (a.pos[0] - v.pos[0]).dhypot(a.pos[1] - v.pos[2]);
+                            let db = (b.pos[0] - v.pos[0]).dhypot(b.pos[1] - v.pos[2]);
+                            da.total_cmp(&db)
+                        })
+                        .map(|c| [c.pos[0], 0.0, c.pos[1]])
                 } else if v.team == 0 {
                     let forced = v.order_target.and_then(|t| match t {
                         crate::vehicle::RtsTarget::Vehicle(id) => enemy_vpos.iter().find(|(vid, _)| *vid == id).map(|(_, p)| *p),
-                        crate::vehicle::RtsTarget::Mech(mi) => self.mechs.get(mi).filter(|m| !m.dead && m.team != 0).map(|m| [m.pos[0], m.pos[1] - m.drop, m.pos[2]]),
+                        crate::vehicle::RtsTarget::Mech(mi) => {
+                            self.mechs.get(mi).filter(|m| !m.dead && m.team != 0).map(|m| [m.pos[0], m.pos[1] - m.drop, m.pos[2]])
+                        }
                     });
                     if v.order_target.is_some() && forced.is_none() {
                         v.order_target = None;
@@ -755,7 +763,11 @@ impl World {
                         .filter(|m| !crate::ai::hidden(m) || d2(m.pos, v.pos) <= crate::ai::detect_range(m).powi(2))
                         .map(|m| [m.pos[0], m.pos[1] - m.drop, m.pos[2]])
                 };
-                if v.kind.naval() { v.step_sea(target, half, &sea) } else { v.step(target, half) }
+                if v.kind.naval() {
+                    v.step_sea(target, half, &sea)
+                } else {
+                    v.step(target, half)
+                }
             };
             // the player launches their own carrier's aircraft: its own launch timer must not keep taking the deck
             if act.launch && self.carrier_mode && v.team == 0 {
@@ -785,7 +797,20 @@ impl World {
                 Some(lo) if lo.damage > 0.0 => (lo.kind, lo.damage, lo.elem, lo.mix),
                 _ => (WeaponKind::Explosive, v.power * st.damage, EXPLOSION_STYLE, [0; crate::projectile::SYNERGIES]),
             };
-            let shot = |pos: [f32; 3], vel: [f32; 3], ttl: f32| Shot { pos, vel, ttl, owner, kind: shot_kind as u8, dmg: shot_dmg, elem: shot_elem, mix: shot_mix, pierce: 0, seek: false, straight: true, procs: 0 };
+            let shot = |pos: [f32; 3], vel: [f32; 3], ttl: f32| Shot {
+                pos,
+                vel,
+                ttl,
+                owner,
+                kind: shot_kind as u8,
+                dmg: shot_dmg,
+                elem: shot_elem,
+                mix: shot_mix,
+                pierce: 0,
+                seek: false,
+                straight: true,
+                procs: 0,
+            };
             if let Some((from, dir)) = act.fire {
                 self.push_shot(shot(from, dir.map(|c| c * st.shot_speed), 3.0));
                 self.flashes.push(from);
@@ -926,7 +951,9 @@ impl World {
             self.pd_cd = (self.pd_cd - DT).max(0.0);
             if self.pd_cd <= 0.0 {
                 self.pd_cd = 0.45;
-                let carriers: Vec<(u8, [f32; 3])> = self.vehicles.iter()
+                let carriers: Vec<(u8, [f32; 3])> = self
+                    .vehicles
+                    .iter()
                     .filter(|v| v.alive && v.kind == VehicleKind::Carrier)
                     .map(|v| (v.team, [v.pos[0], v.pos[1] + 10.0, v.pos[2]]))
                     .collect();
@@ -1010,7 +1037,8 @@ impl World {
     pub(super) fn vehicle_struck(&mut self, i: usize, damage: f32, at: [f32; 3]) {
         self.impacts.push(at);
         // a hit on a weak spot is critical
-        let crit = self.vehicles[i].weak_points().iter().any(|(c, r)| ((at[0] - c[0]).powi(2) + (at[1] - c[1]).powi(2) + (at[2] - c[2]).powi(2)).sqrt() <= r * 1.05);
+        let crit =
+            self.vehicles[i].weak_points().iter().any(|(c, r)| ((at[0] - c[0]).powi(2) + (at[1] - c[1]).powi(2) + (at[2] - c[2]).powi(2)).sqrt() <= r * 1.05);
         let damage = if crit {
             self.crits.push(at);
             damage * crate::vehicle::CRIT
@@ -1175,12 +1203,23 @@ impl World {
             }
             PowerKind::AirStrike => self.air_strike(0),
             PowerKind::Gunship => {
-                let mut v = Vehicle::new(VehicleKind::Helicopter, 0, [p[0] + 30.0, p[2] + 30.0], self.mechs[0].torso_yaw, self.player_ref_damage() * 1.5, self.enemy_ref_hp(1.0) * 2.0);
+                let mut v = Vehicle::new(
+                    VehicleKind::Helicopter,
+                    0,
+                    [p[0] + 30.0, p[2] + 30.0],
+                    self.mechs[0].torso_yaw,
+                    self.player_ref_damage() * 1.5,
+                    self.enemy_ref_hp(1.0) * 2.0,
+                );
                 v.life = k.seconds();
                 self.vehicles.push(v);
                 // on a coast an escort comes too: a friendly frigate on the water nearest the player (from the road map: escort ships)
                 if !self.water.is_empty() {
-                    let near = self.water.iter().map(|b| [b.center[0], b.center[2]]).min_by(|a, b| (a[0] - p[0]).dhypot(a[1] - p[2]).total_cmp(&(b[0] - p[0]).dhypot(b[1] - p[2])));
+                    let near = self
+                        .water
+                        .iter()
+                        .map(|b| [b.center[0], b.center[2]])
+                        .min_by(|a, b| (a[0] - p[0]).dhypot(a[1] - p[2]).total_cmp(&(b[0] - p[0]).dhypot(b[1] - p[2])));
                     if let Some(at) = near {
                         let mut f = Vehicle::new(VehicleKind::Frigate, 0, at, self.mechs[0].torso_yaw, self.player_ref_damage(), self.enemy_ref_hp(1.0) * 3.0);
                         f.life = k.seconds();
@@ -1273,7 +1312,13 @@ mod tests {
             for x in -3..3 {
                 for y in 0..6 {
                     for z in -3..3 {
-                        cubes.push(crate::body::CubeSpec { cell: [x, y, z], group: crate::body::GROUP_TORSO, hp: 1.0e6, core: x == 0 && y == 0 && z == 0, head: false });
+                        cubes.push(crate::body::CubeSpec {
+                            cell: [x, y, z],
+                            group: crate::body::GROUP_TORSO,
+                            hp: 1.0e6,
+                            core: x == 0 && y == 0 && z == 0,
+                            head: false,
+                        });
                     }
                 }
             }
@@ -1321,7 +1366,10 @@ mod tests {
         let b = w.spawn_vehicle(VehicleKind::Battleship, 1, [0.0, -400.0], 0.0);
         w.vehicles[b].wait = 0.0;
         let bow = w.vehicles[b].to_world([0.0, 0.0, -VehicleKind::Battleship.hull()[0] * 0.9]);
-        assert!(w.vehicle_hit_by([bow[0] - 40.0, bow[1], bow[2]], [bow[0] + 40.0, bow[1], bow[2]], 0).is_some_and(|(k, _)| k == b), "a shot across the bow hits it");
+        assert!(
+            w.vehicle_hit_by([bow[0] - 40.0, bow[1], bow[2]], [bow[0] + 40.0, bow[1], bow[2]], 0).is_some_and(|(k, _)| k == b),
+            "a shot across the bow hits it"
+        );
         // hurt, it is slower to move and turn
         let whole = w.vehicles[i].kind.stats().speed;
         w.vehicles[i].hp = w.vehicles[i].max_hp * 0.1;
@@ -1373,7 +1421,9 @@ mod tests {
 
     #[test]
     fn low_observable_builds_turn_up_only_in_later_waves() {
-        assert!(!stealth_build(VehicleKind::Helicopter, 39, 0) && stealth_build(VehicleKind::Helicopter, 40, 0) && !stealth_build(VehicleKind::Helicopter, 40, 1));
+        assert!(
+            !stealth_build(VehicleKind::Helicopter, 39, 0) && stealth_build(VehicleKind::Helicopter, 40, 0) && !stealth_build(VehicleKind::Helicopter, 40, 1)
+        );
         assert!(!stealth_build(VehicleKind::Tank, 59, 0) && stealth_build(VehicleKind::Tank, 60, 0) && !stealth_build(VehicleKind::Tank, 60, 1));
         assert!(stealth_build(VehicleKind::Frigate, 50, 0) && !stealth_build(VehicleKind::Destroyer, 99, 0));
     }
@@ -1453,7 +1503,20 @@ mod tests {
         let from = [0.0, v.pos[1], -20.0];
         let dir = [0.0, 0.0, -1.0];
         let before = w.vehicles()[i].hp;
-        w.shots.push(Shot { pos: from, vel: dir.map(|c| c * crate::projectile::SHOT_SPEED), ttl: 2.0, owner: 0, kind: 0, dmg: before * 2.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true, procs: 0 });
+        w.shots.push(Shot {
+            pos: from,
+            vel: dir.map(|c| c * crate::projectile::SHOT_SPEED),
+            ttl: 2.0,
+            owner: 0,
+            kind: 0,
+            dmg: before * 2.0,
+            elem: 0,
+            mix: [0; crate::projectile::SYNERGIES],
+            pierce: 0,
+            seek: false,
+            straight: true,
+            procs: 0,
+        });
         for _ in 0..30 {
             w.tick(&[]);
         }
@@ -1531,7 +1594,11 @@ mod tests {
     #[test]
     fn decoy_fools_about_three_quarters_of_vehicles_when_spawned() {
         let mut w = world();
-        let enemy_body = crate::body::BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None, arms: None };
+        let enemy_body = crate::body::BodySpec {
+            cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: false }],
+            rig: None,
+            arms: None,
+        };
         w.add_bot(1, [50.0, 0.0, -150.0], 0.0, &enemy_body, vec![], Mobility::default(), None, 1);
         w.set_gadgets(crate::weapons::Gadgets { decoy: Some((10.0, 5.0)), ..Default::default() });
         let p = w.mechs[0].pos;
@@ -1684,7 +1751,20 @@ mod tests {
         let mut w = world();
         w.set_carrier_duel(true);
         let cpos = w.vehicles().iter().find(|v| v.team == 0 && v.kind == VehicleKind::Carrier).unwrap().pos;
-        w.shots.push(Shot { pos: [cpos[0] + 20.0, cpos[1] + 10.0, cpos[2]], vel: [-10.0, 0.0, 0.0], ttl: 2.0, owner: ENEMY_VEHICLE, kind: 0, dmg: 100.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true, procs: 0 });
+        w.shots.push(Shot {
+            pos: [cpos[0] + 20.0, cpos[1] + 10.0, cpos[2]],
+            vel: [-10.0, 0.0, 0.0],
+            ttl: 2.0,
+            owner: ENEMY_VEHICLE,
+            kind: 0,
+            dmg: 100.0,
+            elem: 0,
+            mix: [0; crate::projectile::SYNERGIES],
+            pierce: 0,
+            seek: false,
+            straight: true,
+            procs: 0,
+        });
         w.tick(&[]);
         assert!(w.shots.iter().all(|s| s.owner != ENEMY_VEHICLE), "carrier point defense intercepted incoming shot");
         for v in w.vehicles.iter_mut() {

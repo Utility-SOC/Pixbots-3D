@@ -78,7 +78,11 @@ pub(crate) fn save_volumes(v: [f32; 3]) {
 pub(crate) fn load_sens() -> Option<f32> {
     let dir = warroom::data_dir()?;
     let t = std::fs::read_to_string(dir.join("keys.txt")).ok()?;
-    t.lines().find_map(|l| l.strip_prefix("sens=")).and_then(|v| v.trim().parse::<f32>().ok()).filter(|v| OLD_DEFAULT_SENS.iter().all(|o| (*v - o).abs() > 1e-3)).map(|v| v.clamp(menu::SENS_MIN, menu::SENS_MAX))
+    t.lines()
+        .find_map(|l| l.strip_prefix("sens="))
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .filter(|v| OLD_DEFAULT_SENS.iter().all(|o| (*v - o).abs() > 1e-3))
+        .map(|v| v.clamp(menu::SENS_MIN, menu::SENS_MAX))
 }
 
 /// The outside cameras' zoom from the last run (`<data>/camera.txt`).
@@ -114,9 +118,7 @@ pub(crate) fn save_pick(maker: usize, build: usize, difficulty: usize) {
 }
 
 pub(crate) fn load_show_flow() -> bool {
-    warroom::data_dir()
-        .and_then(|d| std::fs::read_to_string(d.join("garage_flow.txt")).ok())
-        .map_or(true, |t| t.trim() != "0")
+    warroom::data_dir().and_then(|d| std::fs::read_to_string(d.join("garage_flow.txt")).ok()).map_or(true, |t| t.trim() != "0")
 }
 
 pub(crate) fn save_show_flow(on: bool) {
@@ -170,7 +172,11 @@ pub(crate) fn load_kit() -> pixbots_build::kit::KitSet {
 pub(crate) fn champion_kits_owned() -> Vec<pixbots_build::kit::KitSet> {
     let Some(dir) = warroom::data_dir() else { return Vec::new() };
     let text = std::fs::read_to_string(dir.join("champion_kits.txt")).unwrap_or_default();
-    text.lines().filter(|l| !l.trim().is_empty()).map(pixbots_build::kit::KitSet::parse).filter(|k| pixbots_build::kit_tier::league_of(k.tier).is_some()).collect()
+    text.lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(pixbots_build::kit::KitSet::parse)
+        .filter(|k| pixbots_build::kit_tier::league_of(k.tier).is_some())
+        .collect()
 }
 
 /// Keep a won champion kit (once each).

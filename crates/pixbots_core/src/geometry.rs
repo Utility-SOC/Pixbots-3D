@@ -402,8 +402,23 @@ mod tests {
 
     impl Shots {
         fn new() -> Self {
-            Shots { alive: vec![], syn: vec![], direction: vec![], position: vec![], visual_offset: vec![], scale: vec![], color: vec![],
-                elapsed: vec![], lifetime: vec![], is_beam: vec![], speed: vec![], sec1: vec![], sec2: vec![], extra_mask: vec![], spark_hash: vec![] }
+            Shots {
+                alive: vec![],
+                syn: vec![],
+                direction: vec![],
+                position: vec![],
+                visual_offset: vec![],
+                scale: vec![],
+                color: vec![],
+                elapsed: vec![],
+                lifetime: vec![],
+                is_beam: vec![],
+                speed: vec![],
+                sec1: vec![],
+                sec2: vec![],
+                extra_mask: vec![],
+                spark_hash: vec![],
+            }
         }
         fn push(&mut self, syn: u8, dir: V2, pos: V2, scale: f32, beam: bool, sec1: u8, sec2: u8, extra: i32) {
             self.alive.push(1);
@@ -423,10 +438,23 @@ mod tests {
             self.spark_hash.push(123456789);
         }
         fn arrays(&self) -> ShotArrays<'_> {
-            ShotArrays { alive: &self.alive, syn: &self.syn, direction: &self.direction, position: &self.position,
-                visual_offset: &self.visual_offset, scale: &self.scale, color: &self.color, elapsed: &self.elapsed,
-                lifetime: &self.lifetime, is_beam: &self.is_beam, speed: &self.speed, sec1: &self.sec1, sec2: &self.sec2,
-                extra_mask: &self.extra_mask, spark_hash: &self.spark_hash }
+            ShotArrays {
+                alive: &self.alive,
+                syn: &self.syn,
+                direction: &self.direction,
+                position: &self.position,
+                visual_offset: &self.visual_offset,
+                scale: &self.scale,
+                color: &self.color,
+                elapsed: &self.elapsed,
+                lifetime: &self.lifetime,
+                is_beam: &self.is_beam,
+                speed: &self.speed,
+                sec1: &self.sec1,
+                sec2: &self.sec2,
+                extra_mask: &self.extra_mask,
+                spark_hash: &self.spark_hash,
+            }
         }
     }
 
@@ -488,7 +516,7 @@ mod tests {
         b.build(&s.arrays(), 1);
         let ch = &b.chunks[0];
         let q = 2; // glow = 0, trail = 1, body = 2
-        // rot = +90 degrees, scale (2, 2): corner (-14,-14) -> pos + R*S*(-14,-14) = (10,20) + (28, -28)
+                   // rot = +90 degrees, scale (2, 2): corner (-14,-14) -> pos + R*S*(-14,-14) = (10,20) + (28, -28)
         let p0 = ch.points[q * 4];
         assert!((p0.x - 38.0).abs() < 1e-3 && (p0.y - (-8.0)).abs() < 1e-3, "got {:?}", p0);
         // uv of corner 0 is the source rect origin: cell 2 -> texel (60, 0) in a 512x64 atlas

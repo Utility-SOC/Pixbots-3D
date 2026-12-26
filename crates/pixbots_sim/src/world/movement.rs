@@ -66,7 +66,8 @@ impl World {
                 return false;
             }
             let t = MechState { pos: [x, 0.0, z], ..*me };
-            !Self::inside_pillar(solid, &t) && mechs.iter().enumerate().all(|(j, o)| j == 0 || o.dead || (o.pos[0] - x).dhypot(o.pos[2] - z) > o.radius() + me.radius() + 2.0)
+            !Self::inside_pillar(solid, &t)
+                && mechs.iter().enumerate().all(|(j, o)| j == 0 || o.dead || (o.pos[0] - x).dhypot(o.pos[2] - z) > o.radius() + me.radius() + 2.0)
         };
         let mut target = None;
         'rings: for ring in 0..40 {
@@ -98,7 +99,10 @@ impl World {
             regions: m.regions,
             frozen: self.status.first().map_or(false, |s| s.frozen > 0.0),
             enemies_within_20: near(m.pos),
-            pillar_within_12: self.solid.iter().any(|p| (probe.pos[0] - p.center[0]).abs() < p.half[0] + 12.0 && (probe.pos[2] - p.center[2]).abs() < p.half[2] + 12.0),
+            pillar_within_12: self
+                .solid
+                .iter()
+                .any(|p| (probe.pos[0] - p.center[0]).abs() < p.half[0] + 12.0 && (probe.pos[2] - p.center[2]).abs() < p.half[2] + 12.0),
         });
         self.impacts.push([m.pos[0], 6.0, m.pos[2]]);
         let me = &mut self.mechs[0];
@@ -140,7 +144,10 @@ impl World {
         let has_jets = self.jumpjets.get(i).is_some_and(|j| j.is_some());
         if has_jets {
             // jets: near the building, drive at the target and burn until clear of the roof it stands on
-            let Some(roof) = self.floors.iter().filter(|f| under(f, t.pos) && top_of(f) <= t.pos[1] + 0.5).max_by(|a, b| top_of(a).total_cmp(&top_of(b))) else { return };
+            let Some(roof) = self.floors.iter().filter(|f| under(f, t.pos) && top_of(f) <= t.pos[1] + 0.5).max_by(|a, b| top_of(a).total_cmp(&top_of(b)))
+            else {
+                return;
+            };
             if gap_to(roof) > CLIMB_REACH * s {
                 return; // still on the way: the ordinary approach brings it closer
             }
@@ -155,7 +162,14 @@ impl World {
         }
         // no jets: the stairs. The building is the lowest walkable top under the target above step height (a tier on it has no
         // stairs: from the building's roof the bot shoots up at it)
-        let Some(block) = self.floors.iter().filter(|f| under(f, t.pos) && top_of(f) > STEP_UP * s + 0.01 && top_of(f) <= t.pos[1] + 0.5).min_by(|a, b| top_of(a).total_cmp(&top_of(b))) else { return };
+        let Some(block) = self
+            .floors
+            .iter()
+            .filter(|f| under(f, t.pos) && top_of(f) > STEP_UP * s + 0.01 && top_of(f) <= t.pos[1] + 0.5)
+            .min_by(|a, b| top_of(a).total_cmp(&top_of(b)))
+        else {
+            return;
+        };
         if m.pos[1] >= top_of(block) - 0.1 || gap_to(block) > STAIRS_REACH * s {
             return; // up already, or still far off
         }
@@ -164,8 +178,15 @@ impl World {
             return;
         }
         // the foot of this building's nearest flight: the step at step height closest to us among those near the building
-        let near_block = |f: &Pillar| ((f.center[0] - block.center[0]).abs() - f.half[0] - block.half[0]).max(0.0).dhypot(((f.center[2] - block.center[2]).abs() - f.half[2] - block.half[2]).max(0.0)) < STAIR_RUN;
-        let Some(foot) = self.floors.iter().filter(|f| top_of(f) <= STEP_UP * s + 0.01 && near_block(f)).min_by(|a, b| gap_to(a).total_cmp(&gap_to(b))) else { return };
+        let near_block = |f: &Pillar| {
+            ((f.center[0] - block.center[0]).abs() - f.half[0] - block.half[0])
+                .max(0.0)
+                .dhypot(((f.center[2] - block.center[2]).abs() - f.half[2] - block.half[2]).max(0.0))
+                < STAIR_RUN
+        };
+        let Some(foot) = self.floors.iter().filter(|f| top_of(f) <= STEP_UP * s + 0.01 && near_block(f)).min_by(|a, b| gap_to(a).total_cmp(&gap_to(b))) else {
+            return;
+        };
         steer(cmd, [foot.center[0], foot.center[2]], 127);
     }
 
@@ -213,7 +234,11 @@ impl World {
 
     /// Is the bot inside a pillar's footprint (grown by its radius) and below its top?
     pub(super) fn inside_pillar(pillars: &[Pillar], m: &MechState) -> bool {
-        pillars.iter().any(|p| m.pos[1] < p.center[1] + p.half[1] && (m.pos[0] - p.center[0]).abs() < p.half[0] + m.radius() - 0.01 && (m.pos[2] - p.center[2]).abs() < p.half[2] + m.radius() - 0.01)
+        pillars.iter().any(|p| {
+            m.pos[1] < p.center[1] + p.half[1]
+                && (m.pos[0] - p.center[0]).abs() < p.half[0] + m.radius() - 0.01
+                && (m.pos[2] - p.center[2]).abs() < p.half[2] + m.radius() - 0.01
+        })
     }
 
     /// Put a bot where it can stand: pushed out of pillars, kept on the table, and, if the table edge and a pillar leave it no room (a gap narrower than the
@@ -257,7 +282,10 @@ impl World {
         let mut rams: Vec<(usize, [f32; 3], f32)> = Vec::new();
         for i in 0..n {
             for j in (i + 1)..n {
-                if self.mechs[i].dead || self.mechs[j].dead || (self.mechs[i].pos[1] - self.mechs[j].pos[1]).abs() > 14.0 * self.mechs[i].s().max(self.mechs[j].s()) {
+                if self.mechs[i].dead
+                    || self.mechs[j].dead
+                    || (self.mechs[i].pos[1] - self.mechs[j].pos[1]).abs() > 14.0 * self.mechs[i].s().max(self.mechs[j].s())
+                {
                     continue;
                 }
                 let (dx, dz) = (self.mechs[j].pos[0] - self.mechs[i].pos[0], self.mechs[j].pos[2] - self.mechs[i].pos[2]);
@@ -447,7 +475,8 @@ impl World {
             stick.max(-REVERSE_MAX) // reversing is slow in either throttle mode
         };
         let st = c.strafe as f32 / 127.0 * STRAFE_MAX;
-        let top = MAX_SPEED * mob.speed * self.director.rule.speed_mult() * if self.terrain_active { self.terrain.speed_mult_at(m.pos[0], m.pos[2]) } else { 1.0 };
+        let top =
+            MAX_SPEED * mob.speed * self.director.rule.speed_mult() * if self.terrain_active { self.terrain.speed_mult_at(m.pos[0], m.pos[2]) } else { 1.0 };
         let mut want = [(fwd[0] * t + right[0] * st) * top, (fwd[1] * t + right[1] * st) * top];
         let mag = want[0].dhypot(want[1]);
         if mag > top {
@@ -516,13 +545,30 @@ impl World {
                 m.vel_y = m.vel_y.max(0.0);
             }
         }
-        m.eye = if c.eye == [0; 3] { [m.pos[0], m.pos[1] + 12.0 * m.s(), m.pos[2]] } else { [m.pos[0] + c.eye[0] as f32 * 0.01, m.pos[1] + c.eye[1] as f32 * 0.01, m.pos[2] + c.eye[2] as f32 * 0.01] };
+        m.eye = if c.eye == [0; 3] {
+            [m.pos[0], m.pos[1] + 12.0 * m.s(), m.pos[2]]
+        } else {
+            [m.pos[0] + c.eye[0] as f32 * 0.01, m.pos[1] + c.eye[1] as f32 * 0.01, m.pos[2] + c.eye[2] as f32 * 0.01]
+        };
         crate::gait::step(m, DT);
         if i == 0 && self.phase && !m.dead {
             // a working Phase Shifter walks through the table's pieces (water and the edge still hold): every piece it stands in drains
             // the bot's power a little more each tick; clear of them it comes back over about two seconds
-            let inside = self.solid.iter().filter(|b| !self.water.contains(b) && (m.pos[0] - b.center[0]).abs() <= b.half[0] && (m.pos[2] - b.center[2]).abs() <= b.half[2] && m.pos[1] <= b.center[1] + b.half[1]).count();
-            self.phase_drain = if inside > 0 { (self.phase_drain + PHASE_DRAIN * inside as f32).min(PHASE_DRAIN_MAX) } else { (self.phase_drain - DT / PHASE_RECOVER).max(0.0) };
+            let inside = self
+                .solid
+                .iter()
+                .filter(|b| {
+                    !self.water.contains(b)
+                        && (m.pos[0] - b.center[0]).abs() <= b.half[0]
+                        && (m.pos[2] - b.center[2]).abs() <= b.half[2]
+                        && m.pos[1] <= b.center[1] + b.half[1]
+                })
+                .count();
+            self.phase_drain = if inside > 0 {
+                (self.phase_drain + PHASE_DRAIN * inside as f32).min(PHASE_DRAIN_MAX)
+            } else {
+                (self.phase_drain - DT / PHASE_RECOVER).max(0.0)
+            };
             Self::settle(&self.water, &self.layout, m);
         } else {
             Self::settle(&self.solid, &self.layout, m);

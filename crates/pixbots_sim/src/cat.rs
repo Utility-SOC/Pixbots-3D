@@ -8,9 +8,9 @@
 //! bot, whoever's it is, and every `SWAT_PERIOD` seconds (after a half-second wind-up) swats everything near him across the field, hurting it badly.
 //! A hostile cat pays no petting reward. He also meows now and then on his own while he sits.
 
-use pixbots_dmath::Det as _;
 use crate::game::Difficulty;
 use crate::rng::Rng;
+use pixbots_dmath::Det as _;
 
 pub const FIRST_WAVE: u32 = 75;
 pub const TELEGRAPH_SECONDS: f32 = 2.0;
@@ -96,7 +96,6 @@ pub const TAIL_COOLDOWN: f32 = 0.9;
 pub fn tail_sway(t: f32, windup: f32) -> f32 {
     (1.0 + 0.5 * windup) * (0.95 * (t * 9.0).dsin() + 0.18 * (t * 23.0).dsin())
 }
-
 
 /// What he does with the wreck.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -219,7 +218,38 @@ pub fn visits(enabled: bool, wave: u32, d: Difficulty, rng: &mut Rng) -> bool {
 impl Cat {
     /// A new visit, landing at `pos`.
     pub fn arriving(pos: [f32; 2]) -> Cat {
-        Cat { pos, phase: Phase::Telegraph, t: 0.0, swipe_t: 0.0, pet_progress: 0.0, petted: false, meow_in: MEOW_MIN, strikes: 0.0, protest_cd: 0.0, hostile_left: 0.0, swat_t: 0.0, facing: 0.0, y: 0.0, grudge: 0, grudge_at: None, crouch_t: 0.0, leap_t: 0.0, leap_from: [0.0; 2], leap_to: [0.0; 2], recover: 0.0, pounce_cd: 0.0, toy: 0, toy_p: [0.0; 3], toy_v: [0.0; 3], toy_spin: 0.0, play_n: 0, play_stage: 0, play_t: 0.0, play_face: 0.0, held: false }
+        Cat {
+            pos,
+            phase: Phase::Telegraph,
+            t: 0.0,
+            swipe_t: 0.0,
+            pet_progress: 0.0,
+            petted: false,
+            meow_in: MEOW_MIN,
+            strikes: 0.0,
+            protest_cd: 0.0,
+            hostile_left: 0.0,
+            swat_t: 0.0,
+            facing: 0.0,
+            y: 0.0,
+            grudge: 0,
+            grudge_at: None,
+            crouch_t: 0.0,
+            leap_t: 0.0,
+            leap_from: [0.0; 2],
+            leap_to: [0.0; 2],
+            recover: 0.0,
+            pounce_cd: 0.0,
+            toy: 0,
+            toy_p: [0.0; 3],
+            toy_v: [0.0; 3],
+            toy_spin: 0.0,
+            play_n: 0,
+            play_stage: 0,
+            play_t: 0.0,
+            play_face: 0.0,
+            held: false,
+        }
     }
 
     /// Advance by `dt`. `player` is the player's (x, z) if alive, `bots` every living bot's (x, z) (what a hostile cat hunts), `rng` the event
@@ -370,7 +400,11 @@ impl Cat {
 
     /// 0..1 how far through a blow with the paw (a lunge, then back), 0 when he is not batting.
     pub fn swing(&self) -> f32 {
-        if self.toy > 0 && self.act() == PlayAct::Bat && self.play_stage == 3 && self.play_t < BAT_SWING { 1.0 - self.play_t / BAT_SWING } else { 0.0 }
+        if self.toy > 0 && self.act() == PlayAct::Bat && self.play_stage == 3 && self.play_t < BAT_SWING {
+            1.0 - self.play_t / BAT_SWING
+        } else {
+            0.0
+        }
     }
 
     /// 0..1 through a kick: the hind legs draw back while he holds it, snap forward on the blow.
@@ -451,7 +485,8 @@ impl Cat {
                 PlayAct::Shake => {
                     // in his mouth, his head whipping from side to side
                     self.facing = self.play_face + 0.55 * (self.play_t * 38.0).dsin();
-                    self.toy_p = [self.pos[0] + self.facing.dcos() * 18.0, 11.0 + 1.5 * (self.play_t * 50.0).dsin().abs(), self.pos[1] + self.facing.dsin() * 18.0];
+                    self.toy_p =
+                        [self.pos[0] + self.facing.dcos() * 18.0, 11.0 + 1.5 * (self.play_t * 50.0).dsin().abs(), self.pos[1] + self.facing.dsin() * 18.0];
                     self.toy_v = [0.0; 3];
                     self.toy_spin = self.facing;
                     if self.play_t >= SHAKE_SECONDS {
@@ -509,7 +544,11 @@ impl Cat {
 
     /// How tall his body is now: crouched (hostile) he is lower.
     pub fn hit_height(&self) -> f32 {
-        if self.phase == Phase::Hostile { HIT_HEIGHT_CROUCHED } else { HIT_HEIGHT }
+        if self.phase == Phase::Hostile {
+            HIT_HEIGHT_CROUCHED
+        } else {
+            HIT_HEIGHT
+        }
     }
 
     /// Remember who hit him (the mech index): the bot he will pounce on when he is angry.

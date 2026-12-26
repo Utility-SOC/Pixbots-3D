@@ -516,7 +516,18 @@ impl<'a> Composer<'a> {
             if gen >= 1 {
                 let f = midi(root_midi + 24.0 + ch.tones[1] as f32);
                 self.tone(Buf::Brass, start + (step * 4) as i64, step * 12, f, 2, 0.025 * quiet, 0.08, 0.4, 0.4, 0.35);
-                self.tone(Buf::Brass, start + (step * 20) as i64, step * 10, midi(root_midi + 24.0 + ch.tones[2] as f32), 2, 0.02 * quiet, 0.08, 0.4, 0.4, 0.35);
+                self.tone(
+                    Buf::Brass,
+                    start + (step * 20) as i64,
+                    step * 10,
+                    midi(root_midi + 24.0 + ch.tones[2] as f32),
+                    2,
+                    0.02 * quiet,
+                    0.08,
+                    0.4,
+                    0.4,
+                    0.35,
+                );
             }
             if gen >= 2 {
                 for off in ch.tones {
@@ -590,7 +601,13 @@ impl<'a> Composer<'a> {
             if let Some(i) = song.instruments.iter().position(|i| (i.low..=i.high).contains(&note.pitch)) {
                 let count = ((rate * 0.45 / f) as usize).clamp(1, crate::instruments::HARMONICS);
                 let wave = waves.entry((i, count)).or_insert_with(|| song.instruments[i].wave(count));
-                let bus = if note.pitch < 48 { Buf::Bass } else if note.pitch < 67 { Buf::Mel } else { Buf::Bells };
+                let bus = if note.pitch < 48 {
+                    Buf::Bass
+                } else if note.pitch < 67 {
+                    Buf::Mel
+                } else {
+                    Buf::Bells
+                };
                 let amp = if note.pitch < 48 { 0.3 } else { 0.11 } * v;
                 self.voice(bus, start, note.len.min(self.n as f32 / rate), f, amp, &song.instruments[i], wave);
                 continue;
@@ -635,7 +652,14 @@ impl<'a> Composer<'a> {
             let d = self.duck[i];
             let mut v = [0.0f32; 2];
             for (b, bus) in self.bus.iter().enumerate() {
-                let x = bus[i] * if b == Buf::Bass as usize { d } else if b == Buf::Pad as usize || b == Buf::PadWide as usize { 0.5 + 0.5 * d } else { 1.0 };
+                let x = bus[i]
+                    * if b == Buf::Bass as usize {
+                        d
+                    } else if b == Buf::Pad as usize || b == Buf::PadWide as usize {
+                        0.5 + 0.5 * d
+                    } else {
+                        1.0
+                    };
                 v = [v[0] + x * gains[b][0], v[1] + x * gains[b][1]];
             }
             for c in 0..2 {
@@ -722,7 +746,8 @@ impl<'a> Composer<'a> {
                 let st = (bar * STEPS_PER_BAR * step + (self.rng.randi() as usize % 4) * 4 * step) as i64;
                 let f = midi(root_midi + 24.0 + off as f32);
                 self.tone(Buf::Bells, st, step * 14, f, 0, 0.07, 0.005, 0.5, 2.2, 0.5);
-                self.tone(Buf::Bells, st, step * 10, f * 2.76, 0, 0.02, 0.005, 0.3, 4.0, 0.5); // the inharmonic bell partial
+                self.tone(Buf::Bells, st, step * 10, f * 2.76, 0, 0.02, 0.005, 0.3, 4.0, 0.5);
+                // the inharmonic bell partial
             }
         }
         Some(())
@@ -1027,7 +1052,8 @@ impl<'a> Composer<'a> {
                 let note = rm + ch.root as f32 + 12.0 + scale_note(scale, deg) as f32;
                 let st = self.chord_step(c, s);
                 if s % 8 == 6 {
-                    self.tone(Buf::Mel, st - step as i64, (step as f32 * 1.2) as usize, midi(note + 1.0), 1, 0.05, 0.002, 0.03, 18.0, 0.5); // grace note
+                    self.tone(Buf::Mel, st - step as i64, (step as f32 * 1.2) as usize, midi(note + 1.0), 1, 0.05, 0.002, 0.03, 18.0, 0.5);
+                    // grace note
                 }
                 self.tone(Buf::Mel, st, step * 3, midi(note), 1, 0.08, 0.003, 0.05, 6.0, 0.5);
             }

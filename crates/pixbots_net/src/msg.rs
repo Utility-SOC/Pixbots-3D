@@ -162,30 +162,75 @@ pub struct Entrant {
 pub enum Control {
     // client to server
     /// Join: the protocol version, the sim's fingerprint (`setup::fingerprint`, so only identical sims play together), a name and the bot.
-    Hello { version: u32, fingerprint: u64, name: String, build: String, #[serde(default)] look: Look, #[serde(default)] plugins: Vec<String>, #[serde(default)] has_visual_mods: bool, #[serde(default)] features: u32 },
-    Ready { ready: bool },
+    Hello {
+        version: u32,
+        fingerprint: u64,
+        name: String,
+        build: String,
+        #[serde(default)]
+        look: Look,
+        #[serde(default)]
+        plugins: Vec<String>,
+        #[serde(default)]
+        has_visual_mods: bool,
+        #[serde(default)]
+        features: u32,
+    },
+    Ready {
+        ready: bool,
+    },
     /// Pick a team in the lobby (`0` = Team A, `1` = Team B).
-    SetTeam { team: u8 },
+    SetTeam {
+        team: u8,
+    },
     /// Co-op wave-10 vote: `true` stays, `false` leaves.
-    Vote { keep_going: bool },
+    Vote {
+        keep_going: bool,
+    },
     /// The client's world hash after `tick` (sent every [`HASH_EVERY`] ticks).
-    Hash { tick: u32, hash: u64 },
+    Hash {
+        tick: u32,
+        hash: u64,
+    },
     // server to client
-    Welcome { slot: u8, settings: Settings },
-    Reject { reason: String },
+    Welcome {
+        slot: u8,
+        settings: Settings,
+    },
+    Reject {
+        reason: String,
+    },
     /// Who is seated (sent on every change while waiting).
-    Seats { seats: Vec<Seat> },
+    Seats {
+        seats: Vec<Seat>,
+    },
     /// The match begins: build the world with `setup::world_with_settings(seed, entrants, &settings)`; ticks follow, the first numbered 0.
     /// `you` is the receiver's own bot (its index in `entrants`, which is its index in the world).
-    Start { seed: u64, entrants: Vec<Entrant>, you: u8, #[serde(default)] settings: Settings },
+    Start {
+        seed: u64,
+        entrants: Vec<Entrant>,
+        you: u8,
+        #[serde(default)]
+        settings: Settings,
+    },
     /// Co-op milestone every 10 waves: players vote whether to keep going.
-    VoteContinue { wave: u32 },
+    VoteContinue {
+        wave: u32,
+    },
     /// A client's world went its own way at `tick` (the match goes on; the server's world is the one that counts).
-    Desync { tick: u32, slot: u8 },
+    Desync {
+        tick: u32,
+        slot: u8,
+    },
     /// The match is over: the winner's slot (None: nobody left standing), and the seats go back to waiting.
-    Over { winner: Option<u8>, name: String },
+    Over {
+        winner: Option<u8>,
+        name: String,
+    },
     /// Anything to show the player (someone joined, left, ...).
-    Note { text: String },
+    Note {
+        text: String,
+    },
 }
 
 /// How often clients report their hash.
@@ -205,7 +250,8 @@ pub fn check_bot(build_json: &str, s: &Settings) -> Result<(pixbots_build::Build
             return Err(format!("this server's league is {}: your {:?} is {}", names[league as usize], p.slot, names[p.rarity.min(4) as usize]));
         }
         // the part's own plumbing (its reactor, links and fixed tiles) comes with the part and is not counted
-        let plumbing = |t: &pixbots_build::model::Tile| t.is_fixed || pixbots_build::flow::is_link(&t.tile_type) || pixbots_build::flow::is_reactor(&t.tile_type);
+        let plumbing =
+            |t: &pixbots_build::model::Tile| t.is_fixed || pixbots_build::flow::is_link(&t.tile_type) || pixbots_build::flow::is_reactor(&t.tile_type);
         if let Some(cap) = s.tile_cap.map(|c| c.min(4)) {
             if let Some(t) = p.tiles.iter().find(|t| t.rarity > cap && !plumbing(t)) {
                 return Err(format!("this server allows {} tiles at most: your {} is {}", names[cap as usize], t.tile_type, names[t.rarity.min(4) as usize]));

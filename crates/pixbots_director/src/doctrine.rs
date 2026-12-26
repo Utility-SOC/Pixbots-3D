@@ -34,7 +34,15 @@ impl Default for Doctrine {
 
 impl Doctrine {
     pub fn builtins() -> Vec<Doctrine> {
-        let mk = |name: &str, w: [f32; 3], explore: f32, count_bias: f32, max_squads: u8| Doctrine { name: name.into(), tactic_weight: w, explore, count_bias, max_squads, builtin: true, probation: 0 };
+        let mk = |name: &str, w: [f32; 3], explore: f32, count_bias: f32, max_squads: u8| Doctrine {
+            name: name.into(),
+            tactic_weight: w,
+            explore,
+            count_bias,
+            max_squads,
+            builtin: true,
+            probation: 0,
+        };
         vec![
             mk("Balanced", [1.0, 1.0, 1.0], 0.15, 1.0, 3),
             mk("Swarmers", [3.0, 0.4, 0.2], 0.10, 1.15, 2),
@@ -96,7 +104,12 @@ mod tests {
         for d in &b {
             let mut c = d.clone();
             c.sanitize();
-            assert_eq!((c.tactic_weight, c.explore, c.count_bias, c.max_squads), (d.tactic_weight, d.explore, d.count_bias, d.max_squads), "{} is already within limits", d.name);
+            assert_eq!(
+                (c.tactic_weight, c.explore, c.count_bias, c.max_squads),
+                (d.tactic_weight, d.explore, d.count_bias, d.max_squads),
+                "{} is already within limits",
+                d.name
+            );
             assert!(d.builtin);
         }
         assert_ne!(b[1].tactic_weight, b[3].tactic_weight);
@@ -118,7 +131,10 @@ mod tests {
         assert!(Doctrine::import(&"x".repeat(MAX_IMPORT_BYTES + 1)).unwrap_err().contains("bytes"));
         assert!(Doctrine::import("not json").is_err());
         assert!(Doctrine::import("[1,2,3]").is_err());
-        let d = Doctrine::import(r#"{"name":"  \u0007evil\u202e name that is far too long to keep  ","tactic_weight":[99,-4,1e30],"explore":7,"count_bias":0.0,"max_squads":200}"#).unwrap();
+        let d = Doctrine::import(
+            r#"{"name":"  \u0007evil\u202e name that is far too long to keep  ","tactic_weight":[99,-4,1e30],"explore":7,"count_bias":0.0,"max_squads":200}"#,
+        )
+        .unwrap();
         assert!(d.name.len() <= 24 && d.name.is_ascii());
         assert!(d.tactic_weight.iter().all(|w| (0.0..=4.0).contains(w)));
         assert!(d.explore <= 0.6 && d.count_bias >= 0.7 && d.max_squads == 3);

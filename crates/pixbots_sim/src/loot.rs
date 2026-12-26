@@ -9,8 +9,8 @@
 //! Not ported yet: Mod Chips, brand/sponsor tiles, the Remediation Matrix, ghost loot and meta-progress multipliers (they have no 3D
 //! counterpart yet; see docs/LOOT.md).
 
-use pixbots_dmath::Det as _;
 use crate::rng::Rng;
+use pixbots_dmath::Det as _;
 
 pub const COMMON: u8 = 0;
 pub const UNCOMMON: u8 = 1;
@@ -24,7 +24,17 @@ pub const DROP_RATES: [f32; 5] = [0.30, 0.18, 0.12, 0.03, 0.005];
 pub const MYTHIC_PER_WAVE: f32 = 0.002;
 pub const MYTHIC_MAX: f32 = 0.08;
 pub const STRUCTURAL_TILE_TYPES: [&str; 11] = [
-    "Core Reactor", "Accessory Return", "Torso Return", "Energy Intake", "Actuator", "Left Arm Link", "Right Arm Link", "Left Leg Link", "Right Leg Link", "Head Link", "Backpack Link",
+    "Core Reactor",
+    "Accessory Return",
+    "Torso Return",
+    "Energy Intake",
+    "Actuator",
+    "Left Arm Link",
+    "Right Arm Link",
+    "Left Leg Link",
+    "Right Leg Link",
+    "Head Link",
+    "Backpack Link",
 ];
 pub const STRUCTURAL_DROP_MULTIPLIER: f32 = 0.12;
 pub const MICROCORE_DROP_MULTIPLIER: f32 = 0.3;
@@ -112,14 +122,58 @@ pub fn loot_tuning() -> &'static LootTuning {
 
 /// Every tile type G knows, for the debug grant list (and a place to hang display names). Structural plumbing last.
 pub const TILE_TYPES: [&str; 50] = [
-    "Accumulator", "Actuator", "Amplifier", "Anchor", "Buffer Cell", "Catalyst", "Chopper", "Component Link", "Directional Conduit", "Drone Bay", "Filter",
-    "Freeze Guard", "Jumpjet", "Lance Mount", "Magnet", "Maneuvering Thruster", "Microcore", "Missile Rack", "Orbiting Array", "Passive Tap", "Phase Shifter",
-    "Reactive Plating", "Reflector", "Remediation Matrix", "Resonator", "Shield Generator", "Shock Guard", "Splitter", "Structural Strut", "Stun Guard",
-    "Weak Mirror", "Weapon Mount", "Core Reactor", "Accessory Return", "Torso Return", "Energy Intake", "Head Link",
+    "Accumulator",
+    "Actuator",
+    "Amplifier",
+    "Anchor",
+    "Buffer Cell",
+    "Catalyst",
+    "Chopper",
+    "Component Link",
+    "Directional Conduit",
+    "Drone Bay",
+    "Filter",
+    "Freeze Guard",
+    "Jumpjet",
+    "Lance Mount",
+    "Magnet",
+    "Maneuvering Thruster",
+    "Microcore",
+    "Missile Rack",
+    "Orbiting Array",
+    "Passive Tap",
+    "Phase Shifter",
+    "Reactive Plating",
+    "Reflector",
+    "Remediation Matrix",
+    "Resonator",
+    "Shield Generator",
+    "Shock Guard",
+    "Splitter",
+    "Structural Strut",
+    "Stun Guard",
+    "Weak Mirror",
+    "Weapon Mount",
+    "Core Reactor",
+    "Accessory Return",
+    "Torso Return",
+    "Energy Intake",
+    "Head Link",
     // the rest of G's tiles (the user, 2026-11-27: "every tile that is in -g should be in 3d"); G's Reverse Accumulator is the Chopper above
-    "Cloak Generator", "Heal Beacon", "Elemental Infuser", "Jammer Module", "Status Resist", "Smoke Grenade",
+    "Cloak Generator",
+    "Heal Beacon",
+    "Elemental Infuser",
+    "Jammer Module",
+    "Status Resist",
+    "Smoke Grenade",
     // new in 3D (2026-11-28, the user: "add them")
-    "Ram Plate", "Capacitor", "Decoy Projector", "Point-Defence Turret", "Tractor Beam", "Overclock", "Spotter Uplink",
+    "Ram Plate",
+    "Capacitor",
+    "Decoy Projector",
+    "Point-Defence Turret",
+    "Tractor Beam",
+    "Overclock",
+    "Spotter Uplink",
 ];
 
 /// One tile an enemy carries (its loot table entry).
@@ -419,7 +473,10 @@ mod tests {
         let (early, late) = (count(1), count(80));
         assert!(early > 100 && late > early * 2, "Splitters in 2000 kills: wave 1 {early}, wave 80 {late}");
         let mut rng = crate::rng::Rng::new(4);
-        assert!(LootState::default().roll_kill(&mut rng, &[], true, 30).iter().any(|d| matches!(d, Drop::Tile(t) if t.tile_type == "Splitter")), "a boss always sheds one");
+        assert!(
+            LootState::default().roll_kill(&mut rng, &[], true, 30).iter().any(|d| matches!(d, Drop::Tile(t) if t.tile_type == "Splitter")),
+            "a boss always sheds one"
+        );
     }
 
     fn kit() -> Vec<LootTile> {

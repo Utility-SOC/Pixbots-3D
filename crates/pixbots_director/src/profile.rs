@@ -7,8 +7,8 @@
 //! Habits fade slowly (`DECAY` a wave), so a player who changes how they play is learned anew; a lesson the player keeps beating (it was used and
 //! the player still crushed the wave) loses confidence: the player can out-learn it.
 
-use pixbots_dmath::Det as _;
 use crate::telemetry::WaveTelemetry;
+use pixbots_dmath::Det as _;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -262,33 +262,81 @@ impl PlayerProfile {
             let near = self.range[0] / fired;
             let ev = sure(fired, 1200.0);
             if far >= 0.5 {
-                out.push(Lesson { id: "far", noticed: format!("YOU FIGHT FROM FAR AWAY ({:.0}% OF YOUR SHOTS FROM 200 M OUT)", far * 100.0), answer: "THEY CLOSE IN FAST".into(), confidence: ((far - 0.4) * 1.7).min(1.0) * ev, tweak: Tweak::Range(55.0) });
+                out.push(Lesson {
+                    id: "far",
+                    noticed: format!("YOU FIGHT FROM FAR AWAY ({:.0}% OF YOUR SHOTS FROM 200 M OUT)", far * 100.0),
+                    answer: "THEY CLOSE IN FAST".into(),
+                    confidence: ((far - 0.4) * 1.7).min(1.0) * ev,
+                    tweak: Tweak::Range(55.0),
+                });
             } else if near >= 0.5 {
-                out.push(Lesson { id: "near", noticed: format!("YOU LIKE IT UP CLOSE ({:.0}% OF YOUR SHOTS INSIDE 60 M)", near * 100.0), answer: "THEY HOLD YOU AT ARM'S LENGTH".into(), confidence: ((near - 0.4) * 1.7).min(1.0) * ev, tweak: Tweak::Range(90.0) });
+                out.push(Lesson {
+                    id: "near",
+                    noticed: format!("YOU LIKE IT UP CLOSE ({:.0}% OF YOUR SHOTS INSIDE 60 M)", near * 100.0),
+                    answer: "THEY HOLD YOU AT ARM'S LENGTH".into(),
+                    confidence: ((near - 0.4) * 1.7).min(1.0) * ev,
+                    tweak: Tweak::Range(90.0),
+                });
                 // a brawler picks bots off one at a time: the second answer is that the others come to help
-                out.push(Lesson { id: "brawl", noticed: format!("YOU PICK US OFF ONE AT A TIME, UP CLOSE ({:.0}%)", near * 100.0), answer: "WHEN YOU CLOSE ON ONE, THE REST OPEN UP".into(), confidence: ((near - 0.45) * 1.6).min(1.0) * ev, tweak: Tweak::Focus(70.0) });
+                out.push(Lesson {
+                    id: "brawl",
+                    noticed: format!("YOU PICK US OFF ONE AT A TIME, UP CLOSE ({:.0}%)", near * 100.0),
+                    answer: "WHEN YOU CLOSE ON ONE, THE REST OPEN UP".into(),
+                    confidence: ((near - 0.45) * 1.6).min(1.0) * ev,
+                    tweak: Tweak::Focus(70.0),
+                });
             }
         }
         let strafing = self.strafe[0] + self.strafe[1];
         let moving = strafing / (strafing + self.still).max(1.0);
         if moving >= 0.35 {
-            let side = if self.strafe[0] > self.strafe[1] * 1.5 { " LEFT" } else if self.strafe[1] > self.strafe[0] * 1.5 { " RIGHT" } else { "" };
-            out.push(Lesson { id: "strafe", noticed: format!("YOU STRAFE{side} UNDER FIRE ({:.0}% OF THE TIME)", moving * 100.0), answer: "THEY LEAD THEIR SHOTS".into(), confidence: ((moving - 0.25) * 2.0).min(1.0) * sure(strafing, 900.0), tweak: Tweak::Lead(0.85) });
+            let side = if self.strafe[0] > self.strafe[1] * 1.5 {
+                " LEFT"
+            } else if self.strafe[1] > self.strafe[0] * 1.5 {
+                " RIGHT"
+            } else {
+                ""
+            };
+            out.push(Lesson {
+                id: "strafe",
+                noticed: format!("YOU STRAFE{side} UNDER FIRE ({:.0}% OF THE TIME)", moving * 100.0),
+                answer: "THEY LEAD THEIR SHOTS".into(),
+                confidence: ((moving - 0.25) * 2.0).min(1.0) * sure(strafing, 900.0),
+                tweak: Tweak::Lead(0.85),
+            });
             if moving >= 0.45 {
-                out.push(Lesson { id: "mirror", noticed: format!("YOU SIDESTEP OUT OF OUR SIGHTS ({:.0}% OF THE TIME)", moving * 100.0), answer: "THEY SLIDE WITH YOU".into(), confidence: ((moving - 0.35) * 1.8).min(1.0) * sure(strafing, 1200.0), tweak: Tweak::Mirror(0.6) });
+                out.push(Lesson {
+                    id: "mirror",
+                    noticed: format!("YOU SIDESTEP OUT OF OUR SIGHTS ({:.0}% OF THE TIME)", moving * 100.0),
+                    answer: "THEY SLIDE WITH YOU".into(),
+                    confidence: ((moving - 0.35) * 1.8).min(1.0) * sure(strafing, 1200.0),
+                    tweak: Tweak::Mirror(0.6),
+                });
             }
         }
         // the opening: a player who charges in at the start of every wave is met by shots aimed where it will be
         if self.waves >= 2.0 {
             let rush = self.opening / self.waves;
             if rush > 40.0 {
-                out.push(Lesson { id: "rush", noticed: format!("YOU CHARGE IN AS A WAVE STARTS ({rush:.0} M IN FIVE SECONDS)"), answer: "THEY AIM WHERE YOU WILL BE".into(), confidence: ((rush - 30.0) / 60.0).min(1.0) * sure(self.waves, 4.0), tweak: Tweak::Lead(1.0) });
+                out.push(Lesson {
+                    id: "rush",
+                    noticed: format!("YOU CHARGE IN AS A WAVE STARTS ({rush:.0} M IN FIVE SECONDS)"),
+                    answer: "THEY AIM WHERE YOU WILL BE".into(),
+                    confidence: ((rush - 30.0) / 60.0).min(1.0) * sure(self.waves, 4.0),
+                    tweak: Tweak::Lead(1.0),
+                });
             }
         }
         if self.retreats >= 3.0 {
             let at = (self.retreat_hp / self.retreats).clamp(0.05, 0.95);
             if at < 0.7 {
-                out.push(Lesson { id: "retreat", noticed: format!("YOU BACK OFF WHEN YOU ARE DOWN TO {:.0}%", at * 100.0), answer: "THEY CHASE YOU WHEN YOU ARE HURT".into(), confidence: sure(self.retreats, 10.0) * 0.9, tweak: Tweak::Chase((at + 0.1).min(0.8)) });
+                out.push(Lesson {
+                    id: "retreat",
+                    noticed: format!("YOU BACK OFF WHEN YOU ARE DOWN TO {:.0}%", at * 100.0),
+                    answer: "THEY CHASE YOU WHEN YOU ARE HURT".into(),
+                    confidence: sure(self.retreats, 10.0) * 0.9,
+                    tweak: Tweak::Chase((at + 0.1).min(0.8)),
+                });
             }
         }
         // probes: once it has watched a few waves, the counters no habit called for are tried too (at low confidence), so a player with no
@@ -296,7 +344,13 @@ impl PlayerProfile {
         if self.waves >= PROBE_AFTER {
             for (id, answer, tweak) in PROBES {
                 if !out.iter().any(|l| l.id == id || std::mem::discriminant(&l.tweak) == std::mem::discriminant(&tweak)) {
-                    out.push(Lesson { id, noticed: "NOTHING CERTAIN YET: TRYING SOMETHING ON YOU".into(), answer: answer.into(), confidence: PROBE_CONFIDENCE, tweak });
+                    out.push(Lesson {
+                        id,
+                        noticed: "NOTHING CERTAIN YET: TRYING SOMETHING ON YOU".into(),
+                        answer: answer.into(),
+                        confidence: PROBE_CONFIDENCE,
+                        tweak,
+                    });
                 }
             }
         }

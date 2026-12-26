@@ -38,7 +38,8 @@ impl World {
     /// Whether walking straight from `a` to `b` (x, z) runs into a piece: something solid at shin height (a low wall counts), or deep water underfoot (it is
     /// flat, so a sight line crosses it, but no walker can).
     fn walk_blocked(&self, a: [f32; 2], b: [f32; 2]) -> bool {
-        env_hit([a[0], 2.0, a[1]], [b[0], 2.0, b[1]], &self.solid).is_some() || (!self.water.is_empty() && env_hit([a[0], 0.2, a[1]], [b[0], 0.2, b[1]], &self.water).is_some())
+        env_hit([a[0], 2.0, a[1]], [b[0], 2.0, b[1]], &self.solid).is_some()
+            || (!self.water.is_empty() && env_hit([a[0], 0.2, a[1]], [b[0], 0.2, b[1]], &self.water).is_some())
     }
 
     /// Where a bot should walk when the straight line to its target is blocked by a piece: the flow field's step, else None.
@@ -85,7 +86,11 @@ impl World {
                 continue;
             }
             let at = [self.mechs[i].pos[0], self.mechs[i].pos[2]];
-            if self.minds[i].last_seen.is_none() && self.minds[i].age == 0 && self.minds[i].mode == crate::brain::Mode::Patrol && self.tick <= self.tel_start + 2 {
+            if self.minds[i].last_seen.is_none()
+                && self.minds[i].age == 0
+                && self.minds[i].mode == crate::brain::Mode::Patrol
+                && self.tick <= self.tel_start + 2
+            {
                 // a fresh wave knows roughly where the player is
                 if let Some(t) = crate::ai::nearest_enemy_any(&self.mechs, i) {
                     self.minds[i] = crate::brain::Mind::briefed([self.mechs[t].pos[0], self.mechs[t].pos[2]]);
@@ -97,7 +102,8 @@ impl World {
                 // 12 m from a smoked enemy that was shooting it, and two waves in three timed out (2026-12-15).
                 crate::ai::nearest_enemy(&self.mechs, i).map(|j| (j, true, [self.mechs[j].pos[0], self.mechs[j].pos[2]]))
             } else {
-                crate::brain::notice(&self.mechs, i, &self.solid, &self.last_fire, self.tick).map(|(j, seen)| (j, seen, [self.mechs[j].pos[0], self.mechs[j].pos[2]]))
+                crate::brain::notice(&self.mechs, i, &self.solid, &self.last_fire, self.tick)
+                    .map(|(j, seen)| (j, seen, [self.mechs[j].pos[0], self.mechs[j].pos[2]]))
             };
             let r = self.rng.stream("patrol");
             let (a, b) = (r.next_f32(), r.next_f32());
@@ -110,7 +116,13 @@ impl World {
             }
             let Some(ls) = self.minds[i].last_seen else { continue };
             for j in 0..n {
-                if j != i && self.ai[j].is_some() && !self.mechs[j].dead && self.mechs[j].team == self.mechs[i].team && self.minds[j].mode != crate::brain::Mode::Fight && self.minds[j].age > crate::brain::RADIO_DELAY {
+                if j != i
+                    && self.ai[j].is_some()
+                    && !self.mechs[j].dead
+                    && self.mechs[j].team == self.mechs[i].team
+                    && self.minds[j].mode != crate::brain::Mode::Fight
+                    && self.minds[j].age > crate::brain::RADIO_DELAY
+                {
                     self.minds[j].last_seen = Some(ls);
                     self.minds[j].age = crate::brain::RADIO_DELAY;
                     self.minds[j].searched = 0;
@@ -137,7 +149,10 @@ impl World {
     /// The bot of `i`'s squad that pins (its first living member), when the squad still has two or more standing.
     pub(super) fn pinner_of(&self, i: usize) -> Option<usize> {
         let (sq, _) = (*self.squad_of.get(i)?)?;
-        let mut alive: Vec<(u8, usize)> = (1..self.mechs.len()).filter(|&j| !self.mechs[j].dead && self.squad_of.get(j).copied().flatten().is_some_and(|(s, _)| s == sq)).map(|j| (self.squad_of[j].unwrap().1, j)).collect();
+        let mut alive: Vec<(u8, usize)> = (1..self.mechs.len())
+            .filter(|&j| !self.mechs[j].dead && self.squad_of.get(j).copied().flatten().is_some_and(|(s, _)| s == sq))
+            .map(|j| (self.squad_of[j].unwrap().1, j))
+            .collect();
         if alive.len() < 2 {
             return None;
         }
@@ -170,7 +185,8 @@ impl World {
         let chest = 10.0 * m.s();
         let mut best: Option<(f32, [f32; 2])> = None;
         // only some pieces count (terrain tables): Cover first, then blockers, destructibles last; never spawners or the sea
-        let list: Vec<(Pillar, f32)> = if self.terrain_active { self.terrain.cover_boxes() } else { self.solid.iter().filter(|b| !self.water.contains(b)).map(|b| (*b, 1.0)).collect() };
+        let list: Vec<(Pillar, f32)> =
+            if self.terrain_active { self.terrain.cover_boxes() } else { self.solid.iter().filter(|b| !self.water.contains(b)).map(|b| (*b, 1.0)).collect() };
         for (b, like) in list.iter().filter(|(b, _)| b.center[1] + b.half[1] >= chest) {
             let (dx, dz) = (b.center[0] - e.pos[0], b.center[2] - e.pos[2]);
             let l = dx.dhypot(dz).max(1e-3);
@@ -332,7 +348,9 @@ impl World {
                         }
                     }
                     Some(SquadTactic::Defensive) => {
-                        let anchor = self.extraction.and_then(|e| e.marker)
+                        let anchor = self
+                            .extraction
+                            .and_then(|e| e.marker)
                             .or_else(|| if self.zones_enabled { self.zone_state.zones.first().map(|z| z.centre) } else { None })
                             .unwrap_or_else(|| self.squad_anchor.get(i).copied().unwrap_or([self.mechs[i].pos[0], self.mechs[i].pos[2]]));
                         let tm = self.mechs[t];
@@ -359,7 +377,9 @@ impl World {
             }
         }
         let goal = if self.zones_enabled {
-            self.zone_state.zones.iter()
+            self.zone_state
+                .zones
+                .iter()
                 .find(|z| z.progress > 0.05)
                 .or_else(|| self.zone_state.zones.iter().find(|z| z.owner == crate::zones::ZoneOwner::Neutral))
                 .map(|z| z.centre)
@@ -506,11 +526,16 @@ impl World {
         let mpos = self.mechs[i].pos;
         let order_idx = self.rts_squad_orders.iter().position(|o| o.mech == i);
         let mut order = order_idx.map(|oi| self.rts_squad_orders[oi]);
-        let circle = self.rts_circles.iter().filter(|c| !c.water).min_by(|a, b| {
-            let da = (a.pos[0] - mpos[0]).dhypot(a.pos[1] - mpos[2]);
-            let db = (b.pos[0] - mpos[0]).dhypot(b.pos[1] - mpos[2]);
-            da.total_cmp(&db)
-        }).map(|c| (c.pos, world_vehicles::RTS_CIRCLE_RADIUS * 0.4));
+        let circle = self
+            .rts_circles
+            .iter()
+            .filter(|c| !c.water)
+            .min_by(|a, b| {
+                let da = (a.pos[0] - mpos[0]).dhypot(a.pos[1] - mpos[2]);
+                let db = (b.pos[0] - mpos[0]).dhypot(b.pos[1] - mpos[2]);
+                da.total_cmp(&db)
+            })
+            .map(|c| (c.pos, world_vehicles::RTS_CIRCLE_RADIUS * 0.4));
         // resolve target order if present
         let mut target_goal: Option<([f32; 2], f32)> = None;
         if let (Some(oi), Some(o)) = (order_idx, order) {
@@ -534,7 +559,8 @@ impl World {
             }
         }
         // the player's order comes before the circles; on an attack-move the bot's own head takes over while a foe is near
-        let fighting = order.is_some_and(|o| o.attack) && self.mechs.iter().any(|m| m.team != 0 && !m.dead && (m.pos[0] - mpos[0]).dhypot(m.pos[2] - mpos[2]) < 150.0);
+        let fighting =
+            order.is_some_and(|o| o.attack) && self.mechs.iter().any(|m| m.team != 0 && !m.dead && (m.pos[0] - mpos[0]).dhypot(m.pos[2] - mpos[2]) < 150.0);
         let goal = if target_goal.is_some() {
             target_goal
         } else {

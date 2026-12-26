@@ -58,19 +58,31 @@ impl HudTheme {
 /// An icon for a tile type as polylines in a -1..1 square (y down): the flat garage draws them in yellow on a dark hex. None: the type has no icon yet.
 pub fn tile_icon(tile_type: &str) -> Option<&'static [&'static [(f32, f32)]]> {
     Some(match tile_type {
-        "Core Reactor" => &[&[(-0.7, 0.0), (-0.35, -0.6), (0.35, -0.6), (0.7, 0.0), (0.35, 0.6), (-0.35, 0.6), (-0.7, 0.0)], &[(-0.2, 0.0), (0.2, 0.0)], &[(0.0, -0.2), (0.0, 0.2)]],
+        "Core Reactor" => &[
+            &[(-0.7, 0.0), (-0.35, -0.6), (0.35, -0.6), (0.7, 0.0), (0.35, 0.6), (-0.35, 0.6), (-0.7, 0.0)],
+            &[(-0.2, 0.0), (0.2, 0.0)],
+            &[(0.0, -0.2), (0.0, 0.2)],
+        ],
         "Microcore" => &[&[(-0.4, 0.0), (-0.2, -0.35), (0.2, -0.35), (0.4, 0.0), (0.2, 0.35), (-0.2, 0.35), (-0.4, 0.0)]],
         "Amplifier" => &[&[(-0.6, 0.5), (0.0, -0.6), (0.6, 0.5)], &[(-0.6, 0.0), (0.0, -1.0), (0.6, 0.0)]],
         "Reflector" => &[&[(-0.7, 0.6), (0.0, -0.6), (0.7, 0.6)]],
         "Directional Conduit" => &[&[(-0.8, 0.0), (0.8, 0.0)], &[(0.3, -0.4), (0.8, 0.0), (0.3, 0.4)]],
-        "Weapon Mount" => &[&[(-0.7, 0.0), (-0.2, 0.0)], &[(0.2, 0.0), (0.7, 0.0)], &[(0.0, -0.7), (0.0, -0.2)], &[(0.0, 0.2), (0.0, 0.7)], &[(-0.3, -0.3), (0.3, -0.3), (0.3, 0.3), (-0.3, 0.3), (-0.3, -0.3)]],
+        "Weapon Mount" => &[
+            &[(-0.7, 0.0), (-0.2, 0.0)],
+            &[(0.2, 0.0), (0.7, 0.0)],
+            &[(0.0, -0.7), (0.0, -0.2)],
+            &[(0.0, 0.2), (0.0, 0.7)],
+            &[(-0.3, -0.3), (0.3, -0.3), (0.3, 0.3), (-0.3, 0.3), (-0.3, -0.3)],
+        ],
         "Splitter" => &[&[(-0.8, 0.0), (-0.1, 0.0)], &[(-0.1, 0.0), (0.7, -0.6)], &[(-0.1, 0.0), (0.7, 0.6)], &[(-0.1, 0.0), (0.8, 0.0)]],
         "Structural Strut" => &[&[(-0.6, -0.6), (0.6, 0.6)], &[(0.6, -0.6), (-0.6, 0.6)]],
         "Energy Intake" => &[&[(-0.8, 0.0), (0.2, 0.0)], &[(-0.2, -0.4), (0.3, 0.0), (-0.2, 0.4)], &[(0.5, -0.6), (0.5, 0.6)]],
         "Torso Return" | "Accessory Return" => &[&[(-0.5, -0.6), (-0.5, 0.6)], &[(-0.3, 0.0), (0.8, 0.0)], &[(0.4, -0.4), (0.8, 0.0), (0.4, 0.4)]],
         "Elemental Infuser" | "Catalyst" | "Filter" => &[&[(0.0, -0.8), (0.55, 0.0), (0.0, 0.8), (-0.55, 0.0), (0.0, -0.8)]],
         "Drone Bay" => &[&[(-0.7, 0.3), (-0.2, -0.5), (0.2, -0.5), (0.7, 0.3), (-0.7, 0.3)], &[(-0.4, 0.6), (0.4, 0.6)]],
-        "Missile Rack" => &[&[(-0.5, 0.7), (-0.5, -0.2), (-0.3, -0.7), (-0.1, -0.2), (-0.1, 0.7)], &[(0.1, 0.7), (0.1, -0.2), (0.3, -0.7), (0.5, -0.2), (0.5, 0.7)]],
+        "Missile Rack" => {
+            &[&[(-0.5, 0.7), (-0.5, -0.2), (-0.3, -0.7), (-0.1, -0.2), (-0.1, 0.7)], &[(0.1, 0.7), (0.1, -0.2), (0.3, -0.7), (0.5, -0.2), (0.5, 0.7)]]
+        }
         "Shield Generator" | "Reactive Plating" => &[&[(-0.6, -0.5), (0.0, -0.8), (0.6, -0.5), (0.5, 0.3), (0.0, 0.8), (-0.5, 0.3), (-0.6, -0.5)]],
         "Heal Beacon" | "Heartwood Beacon" => &[&[(0.0, -0.7), (0.0, 0.7)], &[(-0.7, 0.0), (0.7, 0.0)]],
         "Accumulator" | "Buffer Cell" => &[&[(-0.5, -0.7), (0.5, -0.7), (0.5, 0.7), (-0.5, 0.7), (-0.5, -0.7)], &[(-0.5, 0.0), (0.5, 0.0)]],
@@ -187,61 +199,61 @@ impl Batch {
     }
 
     /// Stroke font on a 3 x 5 grid (x 0..2, y 0..4): each glyph is a list of polylines. Enough for prompts and labels.
-fn glyph(c: char) -> &'static [&'static [(u8, u8)]] {
-    match c.to_ascii_uppercase() {
-        'A' => &[&[(0, 4), (0, 1), (1, 0), (2, 1), (2, 4)], &[(0, 2), (2, 2)]],
-        'B' => &[&[(0, 0), (1, 0), (2, 1), (1, 2), (0, 2)], &[(0, 2), (1, 2), (2, 3), (1, 4), (0, 4)], &[(0, 0), (0, 4)]],
-        'C' => &[&[(2, 0), (0, 0), (0, 4), (2, 4)]],
-        'D' => &[&[(0, 0), (0, 4), (1, 4), (2, 3), (2, 1), (1, 0), (0, 0)]],
-        'E' => &[&[(2, 0), (0, 0), (0, 4), (2, 4)], &[(0, 2), (1, 2)]],
-        'F' => &[&[(2, 0), (0, 0), (0, 4)], &[(0, 2), (1, 2)]],
-        'G' => &[&[(2, 0), (0, 0), (0, 4), (2, 4), (2, 2), (1, 2)]],
-        'H' => &[&[(0, 0), (0, 4)], &[(2, 0), (2, 4)], &[(0, 2), (2, 2)]],
-        'I' => &[&[(0, 0), (2, 0)], &[(1, 0), (1, 4)], &[(0, 4), (2, 4)]],
-        'J' => &[&[(2, 0), (2, 4), (0, 4), (0, 3)]],
-        'K' => &[&[(0, 0), (0, 4)], &[(2, 0), (0, 2), (2, 4)]],
-        'L' => &[&[(0, 0), (0, 4), (2, 4)]],
-        'M' => &[&[(0, 4), (0, 0), (1, 2), (2, 0), (2, 4)]],
-        'N' => &[&[(0, 4), (0, 0), (2, 4), (2, 0)]],
-        // chamfered corners: the digit 0 is a plain box, and a key sheet must tell the letter from the digit
-        'O' => &[&[(0, 1), (1, 0), (2, 1), (2, 3), (1, 4), (0, 3), (0, 1)]],
-        'P' => &[&[(0, 4), (0, 0), (2, 0), (2, 2), (0, 2)]],
-        'Q' => &[&[(0, 0), (2, 0), (2, 4), (0, 4), (0, 0)], &[(1, 3), (2, 4)]],
-        'R' => &[&[(0, 4), (0, 0), (2, 0), (2, 2), (0, 2)], &[(1, 2), (2, 4)]],
-        'S' => &[&[(2, 0), (0, 0), (0, 2), (2, 2), (2, 4), (0, 4)]],
-        'T' => &[&[(0, 0), (2, 0)], &[(1, 0), (1, 4)]],
-        'U' => &[&[(0, 0), (0, 4), (2, 4), (2, 0)]],
-        'V' => &[&[(0, 0), (1, 4), (2, 0)]],
-        'W' => &[&[(0, 0), (0, 4), (1, 2), (2, 4), (2, 0)]],
-        'X' => &[&[(0, 0), (2, 4)], &[(2, 0), (0, 4)]],
-        'Y' => &[&[(0, 0), (1, 2), (2, 0)], &[(1, 2), (1, 4)]],
-        'Z' => &[&[(0, 0), (2, 0), (0, 4), (2, 4)]],
-        '-' => &[&[(0, 2), (2, 2)]],
-        '/' => &[&[(0, 4), (2, 0)]],
-        ':' => &[&[(1, 1), (1, 1)], &[(1, 3), (1, 3)]],
-        '.' => &[&[(1, 4), (1, 4)]],
-        '+' => &[&[(0, 2), (2, 2)], &[(1, 1), (1, 3)]],
-        ',' => &[&[(1, 3), (0, 4)]],
-        '!' => &[&[(1, 0), (1, 2)], &[(1, 4), (1, 4)]],
-        '?' => &[&[(0, 1), (0, 0), (2, 0), (2, 2), (1, 2), (1, 3)], &[(1, 4), (1, 4)]],
-        '\'' | '`' => &[&[(1, 0), (1, 1)]],
-        '"' => &[&[(0, 0), (0, 1)], &[(2, 0), (2, 1)]],
-        '(' => &[&[(2, 0), (1, 1), (1, 3), (2, 4)]],
-        ')' => &[&[(0, 0), (1, 1), (1, 3), (0, 4)]],
-        ';' => &[&[(1, 1), (1, 1)], &[(1, 3), (0, 4)]],
-        '_' => &[&[(0, 4), (2, 4)]],
-        '*' => &[&[(0, 1), (2, 3)], &[(2, 1), (0, 3)], &[(1, 0), (1, 4)]],
-        '=' => &[&[(0, 1), (2, 1)], &[(0, 3), (2, 3)]],
-        '<' => &[&[(2, 0), (0, 2), (2, 4)]],
-        '>' => &[&[(0, 0), (2, 2), (0, 4)]],
-        'ß' => &[&[(0, 4), (0, 0), (2, 0), (2, 1), (1, 2), (2, 3), (2, 4), (1, 4)]],
-        '¿' => &[&[(2, 3), (2, 4), (0, 4), (0, 2), (1, 2), (1, 1)], &[(1, 0), (1, 0)]],
-        '¡' => &[&[(1, 4), (1, 2)], &[(1, 0), (1, 0)]],
-        _ => &[],
+    fn glyph(c: char) -> &'static [&'static [(u8, u8)]] {
+        match c.to_ascii_uppercase() {
+            'A' => &[&[(0, 4), (0, 1), (1, 0), (2, 1), (2, 4)], &[(0, 2), (2, 2)]],
+            'B' => &[&[(0, 0), (1, 0), (2, 1), (1, 2), (0, 2)], &[(0, 2), (1, 2), (2, 3), (1, 4), (0, 4)], &[(0, 0), (0, 4)]],
+            'C' => &[&[(2, 0), (0, 0), (0, 4), (2, 4)]],
+            'D' => &[&[(0, 0), (0, 4), (1, 4), (2, 3), (2, 1), (1, 0), (0, 0)]],
+            'E' => &[&[(2, 0), (0, 0), (0, 4), (2, 4)], &[(0, 2), (1, 2)]],
+            'F' => &[&[(2, 0), (0, 0), (0, 4)], &[(0, 2), (1, 2)]],
+            'G' => &[&[(2, 0), (0, 0), (0, 4), (2, 4), (2, 2), (1, 2)]],
+            'H' => &[&[(0, 0), (0, 4)], &[(2, 0), (2, 4)], &[(0, 2), (2, 2)]],
+            'I' => &[&[(0, 0), (2, 0)], &[(1, 0), (1, 4)], &[(0, 4), (2, 4)]],
+            'J' => &[&[(2, 0), (2, 4), (0, 4), (0, 3)]],
+            'K' => &[&[(0, 0), (0, 4)], &[(2, 0), (0, 2), (2, 4)]],
+            'L' => &[&[(0, 0), (0, 4), (2, 4)]],
+            'M' => &[&[(0, 4), (0, 0), (1, 2), (2, 0), (2, 4)]],
+            'N' => &[&[(0, 4), (0, 0), (2, 4), (2, 0)]],
+            // chamfered corners: the digit 0 is a plain box, and a key sheet must tell the letter from the digit
+            'O' => &[&[(0, 1), (1, 0), (2, 1), (2, 3), (1, 4), (0, 3), (0, 1)]],
+            'P' => &[&[(0, 4), (0, 0), (2, 0), (2, 2), (0, 2)]],
+            'Q' => &[&[(0, 0), (2, 0), (2, 4), (0, 4), (0, 0)], &[(1, 3), (2, 4)]],
+            'R' => &[&[(0, 4), (0, 0), (2, 0), (2, 2), (0, 2)], &[(1, 2), (2, 4)]],
+            'S' => &[&[(2, 0), (0, 0), (0, 2), (2, 2), (2, 4), (0, 4)]],
+            'T' => &[&[(0, 0), (2, 0)], &[(1, 0), (1, 4)]],
+            'U' => &[&[(0, 0), (0, 4), (2, 4), (2, 0)]],
+            'V' => &[&[(0, 0), (1, 4), (2, 0)]],
+            'W' => &[&[(0, 0), (0, 4), (1, 2), (2, 4), (2, 0)]],
+            'X' => &[&[(0, 0), (2, 4)], &[(2, 0), (0, 4)]],
+            'Y' => &[&[(0, 0), (1, 2), (2, 0)], &[(1, 2), (1, 4)]],
+            'Z' => &[&[(0, 0), (2, 0), (0, 4), (2, 4)]],
+            '-' => &[&[(0, 2), (2, 2)]],
+            '/' => &[&[(0, 4), (2, 0)]],
+            ':' => &[&[(1, 1), (1, 1)], &[(1, 3), (1, 3)]],
+            '.' => &[&[(1, 4), (1, 4)]],
+            '+' => &[&[(0, 2), (2, 2)], &[(1, 1), (1, 3)]],
+            ',' => &[&[(1, 3), (0, 4)]],
+            '!' => &[&[(1, 0), (1, 2)], &[(1, 4), (1, 4)]],
+            '?' => &[&[(0, 1), (0, 0), (2, 0), (2, 2), (1, 2), (1, 3)], &[(1, 4), (1, 4)]],
+            '\'' | '`' => &[&[(1, 0), (1, 1)]],
+            '"' => &[&[(0, 0), (0, 1)], &[(2, 0), (2, 1)]],
+            '(' => &[&[(2, 0), (1, 1), (1, 3), (2, 4)]],
+            ')' => &[&[(0, 0), (1, 1), (1, 3), (0, 4)]],
+            ';' => &[&[(1, 1), (1, 1)], &[(1, 3), (0, 4)]],
+            '_' => &[&[(0, 4), (2, 4)]],
+            '*' => &[&[(0, 1), (2, 3)], &[(2, 1), (0, 3)], &[(1, 0), (1, 4)]],
+            '=' => &[&[(0, 1), (2, 1)], &[(0, 3), (2, 3)]],
+            '<' => &[&[(2, 0), (0, 2), (2, 4)]],
+            '>' => &[&[(0, 0), (2, 2), (0, 4)]],
+            'ß' => &[&[(0, 4), (0, 0), (2, 0), (2, 1), (1, 2), (2, 3), (2, 4), (1, 4)]],
+            '¿' => &[&[(2, 3), (2, 4), (0, 4), (0, 2), (1, 2), (1, 1)], &[(1, 0), (1, 0)]],
+            '¡' => &[&[(1, 4), (1, 2)], &[(1, 0), (1, 0)]],
+            _ => &[],
+        }
     }
-}
 
-/// One seven-segment digit, `h` tall, top-left at (x, y).
+    /// One seven-segment digit, `h` tall, top-left at (x, y).
     pub fn digit(&mut self, x: f32, y: f32, h: f32, d: u8, thick: f32) {
         // segments: a top, b upper right, c lower right, d bottom, e lower left, f upper left, g middle
         const SEG: [[bool; 7]; 10] = [
@@ -259,15 +271,7 @@ fn glyph(c: char) -> &'static [&'static [(u8, u8)]] {
         let w = h * 0.5;
         let (x1, ym, y1) = (x + w, y + h * 0.5, y + h);
         let s = SEG[(d % 10) as usize];
-        let lines = [
-            (x, y, x1, y),
-            (x1, y, x1, ym),
-            (x1, ym, x1, y1),
-            (x, y1, x1, y1),
-            (x, ym, x, y1),
-            (x, y, x, ym),
-            (x, ym, x1, ym),
-        ];
+        let lines = [(x, y, x1, y), (x1, y, x1, ym), (x1, ym, x1, y1), (x, y1, x1, y1), (x, ym, x, y1), (x, y, x, ym), (x, ym, x1, ym)];
         for (on, l) in s.iter().zip(lines) {
             if *on {
                 self.line(l.0, l.1, l.2, l.3, thick);
@@ -492,7 +496,14 @@ pub fn doll_rgb(left: f32) -> [f32; 3] {
 }
 
 /// The paper doll's boxes as (region index, x, y, w, h) in a 60 x 96 cell, the same cell for any size.
-pub const DOLL_BOXES: [(usize, f32, f32, f32, f32); 6] = [(1, 22.0, 0.0, 16.0, 14.0), (0, 18.0, 17.0, 24.0, 32.0), (2, 4.0, 17.0, 11.0, 32.0), (3, 45.0, 17.0, 11.0, 32.0), (4, 16.0, 52.0, 12.0, 40.0), (5, 32.0, 52.0, 12.0, 40.0)];
+pub const DOLL_BOXES: [(usize, f32, f32, f32, f32); 6] = [
+    (1, 22.0, 0.0, 16.0, 14.0),
+    (0, 18.0, 17.0, 24.0, 32.0),
+    (2, 4.0, 17.0, 11.0, 32.0),
+    (3, 45.0, 17.0, 11.0, 32.0),
+    (4, 16.0, 52.0, 12.0, 40.0),
+    (5, 32.0, 52.0, 12.0, 40.0),
+];
 
 /// What the HUD needs each frame (screen-space points are `None` when behind the camera).
 /// Loot read-out: haul totals, pickup toasts (text, rarity, age in seconds) and the debug grant panel.
@@ -647,15 +658,7 @@ pub fn carrier_setup_rects(w: f32, h: f32, n: usize) -> (Vec<CarrierSlotRects>, 
         let dropdown = [x + 12.0 + arrow_w + 4.0, drop_y, inner_w, 32.0];
         let next_btn = [x + 12.0 + arrow_w + 4.0 + inner_w + 4.0, drop_y, arrow_w, 32.0];
         let config = [x + 12.0, drop_y + 42.0, cw - 24.0, 30.0];
-        out.push(CarrierSlotRects {
-            card: [x, cy_card, cw, card_h],
-            hex_center,
-            hex_r,
-            prev_btn,
-            dropdown,
-            next_btn,
-            config,
-        });
+        out.push(CarrierSlotRects { card: [x, cy_card, cw, card_h], hex_center, hex_r, prev_btn, dropdown, next_btn, config });
     }
     let lw = 260.0f32.min(w - 40.0);
     let launch = [(w - lw) * 0.5, (cy_card + card_h + 24.0).min(h - 62.0), lw, 40.0];
@@ -817,7 +820,17 @@ impl Hud {
         for (i, l) in rows.iter().enumerate() {
             let mut b = Batch::new(w, h);
             b.text(px + 14.0, py + 10.0 + i as f32 * 20.0, if i == 0 { 15.0 } else { 11.0 }, l, 1.0);
-            self.flush(gl, &b, if i == 0 { [0.70, 0.95, 1.0, 1.0] } else if i + 1 == rows.len() && lines.last().is_some_and(|x| !x.is_empty()) && !l.starts_with("ENTER") { [1.0, 0.75, 0.40, 1.0] } else { [0.88, 0.90, 0.96, 0.95] });
+            self.flush(
+                gl,
+                &b,
+                if i == 0 {
+                    [0.70, 0.95, 1.0, 1.0]
+                } else if i + 1 == rows.len() && lines.last().is_some_and(|x| !x.is_empty()) && !l.starts_with("ENTER") {
+                    [1.0, 0.75, 0.40, 1.0]
+                } else {
+                    [0.88, 0.90, 0.96, 0.95]
+                },
+            );
         }
     }
 
@@ -928,7 +941,12 @@ impl Hud {
         let logo_h = (h * 0.11).clamp(44.0, 96.0);
         let y0 = h * 0.18 + (1.0 - k) * 30.0;
         // the logo: a drop shadow, a warm glow behind (two wider, fainter passes), then the letters
-        for (dx, dy, thick, col) in [(4.0, 5.0, 6.0, [0.0, 0.0, 0.0, 0.6 * k]), (0.0, 0.0, 14.0, [1.0, 0.55, 0.10, 0.08 * k]), (0.0, 0.0, 9.0, [1.0, 0.65, 0.15, 0.20 * k]), (0.0, 0.0, 5.5, with(acc, k))] {
+        for (dx, dy, thick, col) in [
+            (4.0, 5.0, 6.0, [0.0, 0.0, 0.0, 0.6 * k]),
+            (0.0, 0.0, 14.0, [1.0, 0.55, 0.10, 0.08 * k]),
+            (0.0, 0.0, 9.0, [1.0, 0.65, 0.15, 0.20 * k]),
+            (0.0, 0.0, 5.5, with(acc, k)),
+        ] {
             let mut t = Batch::new(w, h);
             t.text(x + dx, y0 + dy, logo_h, &m.title, thick);
             self.flush(gl, &t, col);
@@ -1053,7 +1071,10 @@ impl Hud {
             self.flush(gl, &p, with(sec, 0.95));
             // Controls cheat sheet along the bottom.
             // the garage editor shows its own keys in its panel; the drive cheat sheet would contradict them (left click places, it does not fire)
-            let drive_hints = ["W S ENGINE POWER   A D STRAFE   Q E TURN LEGS   SHIFT JUMPJETS   MOUSE AIM   LEFT CLICK FIRE   RIGHT CLICK ZOOM   1 2 3 4 WEAPONS", "X STOP   K CAMERA   TAB GARAGE VIEW   F1 FREE CAM   F2 MOUSE   ESC QUIT"];
+            let drive_hints = [
+                "W S ENGINE POWER   A D STRAFE   Q E TURN LEGS   SHIFT JUMPJETS   MOUSE AIM   LEFT CLICK FIRE   RIGHT CLICK ZOOM   1 2 3 4 WEAPONS",
+                "X STOP   K CAMERA   TAB GARAGE VIEW   F1 FREE CAM   F2 MOUSE   ESC QUIT",
+            ];
             let editor_hints = ["A D SWING THE VIEW   ENTER START THE WAVE (BETWEEN WAVES)   TAB LEAVE THE GARAGE VIEW   ESC QUIT"];
             let hints: &[&str] = if f.garage_panel.is_some() { &editor_hints } else { &drive_hints };
             for (i, hint) in hints.iter().enumerate() {
@@ -1071,7 +1092,17 @@ impl Hud {
             let res = (h / 768.0).clamp(0.75, 2.0);
             let pop = if age < 0.06 { 1.3 - 0.3 * age / 0.06 } else { 1.0 };
             let size = res * pop * if kill { 1.5 } else { 1.0 };
-            let alpha = if kill { if age < 0.3 { 1.0 } else { 1.0 - (age - 0.3) / 0.15 } } else if age < 0.1 { 1.0 } else { 1.0 - (age - 0.1) / 0.1 };
+            let alpha = if kill {
+                if age < 0.3 {
+                    1.0
+                } else {
+                    1.0 - (age - 0.3) / 0.15
+                }
+            } else if age < 0.1 {
+                1.0
+            } else {
+                1.0 - (age - 0.1) / 0.1
+            };
             let [cx, cy] = f.aim_px.unwrap_or([w * 0.5, h * 0.5]);
             let (near, far) = (6.0 * size, 15.0 * size);
             let mut m = Batch::new(w, h);
@@ -1376,7 +1407,10 @@ impl Hud {
             let x = w - 24.0 - Batch::text_width(text, th) + slide;
             let mut chip = Batch::new(w, h);
             chip.rect(x - 14.0, y - 3.0, 8.0, th + 6.0);
-            self.flush(gl, &chip, { let c = rarity_rgb(*rarity); [c[0], c[1], c[2], 0.95 * fade] });
+            self.flush(gl, &chip, {
+                let c = rarity_rgb(*rarity);
+                [c[0], c[1], c[2], 0.95 * fade]
+            });
             let mut b = Batch::new(w, h);
             b.text(x, y, th, text, 1.0);
             self.flush(gl, &b, [0.95, 0.96, 0.98, 0.95 * fade]);
@@ -1486,7 +1520,17 @@ impl Hud {
                 let [x, y, bw, bh] = b.rect;
                 let mut back = Batch::new(w, h);
                 back.rect(x, y, bw, bh);
-                this.flush(gl, &back, if b.on { with(acc, 0.30) } else if b.hover { [0.22, 0.28, 0.42, 0.95] } else { [0.10, 0.13, 0.22, 0.92] });
+                this.flush(
+                    gl,
+                    &back,
+                    if b.on {
+                        with(acc, 0.30)
+                    } else if b.hover {
+                        [0.22, 0.28, 0.42, 0.95]
+                    } else {
+                        [0.10, 0.13, 0.22, 0.92]
+                    },
+                );
                 let mut edge = Batch::new(w, h);
                 edge.line(x, y, x + bw, y, 1.5);
                 edge.line(x, y + bh, x + bw, y + bh, 1.5);
@@ -1514,7 +1558,18 @@ impl Hud {
                 // half see-through (the user's garage spec, P4.7): the bot turns slowly behind the grid
                 self.flush(gl, &fill, [hx.fill[0], hx.fill[1], hx.fill[2], if hx.empty { 0.28 } else { 0.42 }]);
                 let mut rim = Batch::new(w, h);
-                rim.hex_outline(cx, cy, hx.r, if hx.hover { 4.0 } else if hx.empty { 1.5 } else { 3.0 });
+                rim.hex_outline(
+                    cx,
+                    cy,
+                    hx.r,
+                    if hx.hover {
+                        4.0
+                    } else if hx.empty {
+                        1.5
+                    } else {
+                        3.0
+                    },
+                );
                 self.flush(gl, &rim, if hx.hover { [1.0, 1.0, 1.0, 1.0] } else { [hx.rim[0], hx.rim[1], hx.rim[2], 0.95] });
                 if hx.broken {
                     let mut ring = Batch::new(w, h);
@@ -1736,8 +1791,20 @@ impl Hud {
                 self.flush(gl, &veil, [0.03, 0.04, 0.09, 0.95]);
                 let mut head = Batch::new(w, h);
                 head.text(rx + 30.0, ry + 22.0, 16.0, "FIRE GROUPS", 1.5);
-                head.text(rx + 30.0, ry + 46.0, 10.0, "DRAG A WEAPON ONTO A GROUP   CLICK ONE LISTED IN A GROUP TO TAKE IT OUT   A WEAPON CAN BE IN SEVERAL", 1.0);
-                head.text(rx + 30.0, ry + rh - 150.0, 10.0, "IN THE FIGHT: [ ] CHANGE GROUP   BACKSLASH CYCLES SINGLE, CHAIN, FIRE ALL   LEFT CLICK FIRES THE GROUP   MIDDLE CLICK ALPHA STRIKE", 1.0);
+                head.text(
+                    rx + 30.0,
+                    ry + 46.0,
+                    10.0,
+                    "DRAG A WEAPON ONTO A GROUP   CLICK ONE LISTED IN A GROUP TO TAKE IT OUT   A WEAPON CAN BE IN SEVERAL",
+                    1.0,
+                );
+                head.text(
+                    rx + 30.0,
+                    ry + rh - 150.0,
+                    10.0,
+                    "IN THE FIGHT: [ ] CHANGE GROUP   BACKSLASH CYCLES SINGLE, CHAIN, FIRE ALL   LEFT CLICK FIRES THE GROUP   MIDDLE CLICK ALPHA STRIKE",
+                    1.0,
+                );
                 self.flush(gl, &head, [1.0, 0.85, 0.3, 0.98]);
                 for b in &gv.weapons {
                     button(self, b, 11.0);
@@ -1866,7 +1933,17 @@ impl Hud {
                     let [x, y, bw, bh] = b.rect;
                     let mut back = Batch::new(w, h);
                     back.rect(x, y, bw, bh);
-                    this.flush(gl, &back, if b.on { [col[0] * 0.35, col[1] * 0.35, col[2] * 0.35, 0.97] } else if b.hover { [0.22, 0.28, 0.42, 0.95] } else { [0.10, 0.13, 0.22, 0.95] });
+                    this.flush(
+                        gl,
+                        &back,
+                        if b.on {
+                            [col[0] * 0.35, col[1] * 0.35, col[2] * 0.35, 0.97]
+                        } else if b.hover {
+                            [0.22, 0.28, 0.42, 0.95]
+                        } else {
+                            [0.10, 0.13, 0.22, 0.95]
+                        },
+                    );
                     let mut edge = Batch::new(w, h);
                     edge.line(x, y, x + bw, y, 1.5);
                     edge.line(x, y + bh, x + bw, y + bh, 1.5);
@@ -1908,7 +1985,17 @@ impl Hud {
             let summary: Vec<String> = p.summary.iter().flat_map(|l| wrap_line(l, 11.0, wrap_w)).collect();
             let shot_lines: Vec<String> = p.shots.iter().flat_map(|l| wrap_line(l, 11.0, wrap_w)).collect();
             let shots_h = if shot_lines.is_empty() { 0.0 } else { 8.0 + shot_lines.len() as f32 * 17.0 };
-            let ph = (18.0 + 22.0 + rows.len().max(1) as f32 * 19.0 + 12.0 + summary.len() as f32 * 17.0 + shots_h + 12.0 + p.hints.len() as f32 * 15.0 + 12.0 + 22.0).min(bottom - py + 8.0);
+            let ph = (18.0
+                + 22.0
+                + rows.len().max(1) as f32 * 19.0
+                + 12.0
+                + summary.len() as f32 * 17.0
+                + shots_h
+                + 12.0
+                + p.hints.len() as f32 * 15.0
+                + 12.0
+                + 22.0)
+                .min(bottom - py + 8.0);
             let mut panel = Batch::new(w, h);
             panel.rect(px, py, pw, ph);
             self.flush(gl, &panel, [0.05, 0.07, 0.14, 0.88]);
@@ -2011,7 +2098,15 @@ impl Hud {
                 for (k, (who, mark)) in list.iter().take(rows).enumerate() {
                     let mut l = Batch::new(w, h);
                     l.text(x, by + 74.0 + k as f32 * 17.0, if *mark > 0 { 12.0 } else { 10.0 }, who, 1.0);
-                    self.flush(gl, &l, match mark { 2 => [1.0, 0.9, 0.35, 1.0], 1 => [1.0, 0.5, 0.4, 1.0], _ => [0.82, 0.88, 0.96, 0.9] });
+                    self.flush(
+                        gl,
+                        &l,
+                        match mark {
+                            2 => [1.0, 0.9, 0.35, 1.0],
+                            1 => [1.0, 0.5, 0.4, 1.0],
+                            _ => [0.82, 0.88, 0.96, 0.9],
+                        },
+                    );
                 }
                 if list.len() > rows {
                     let mut m = Batch::new(w, h);
@@ -2305,7 +2400,13 @@ impl Hud {
         if f.show_reticle && !f.fire_groups.is_empty() {
             // the weapons list, top right under the haul line: the active group's weapons bright
             for (k, (line, bright)) in f.fire_groups.iter().enumerate() {
-                let th = if k == 0 { 13.0 } else if *bright { 12.0 } else { 10.0 };
+                let th = if k == 0 {
+                    13.0
+                } else if *bright {
+                    12.0
+                } else {
+                    10.0
+                };
                 let top = if f.minimap.is_some() { 208.0 } else { 46.0 }; // under the minimap
                 let mut b = Batch::new(w, h);
                 b.text(w - 24.0 - Batch::text_width(line, th), top + k as f32 * 17.0, th, line, 1.0);
@@ -2470,7 +2571,11 @@ impl Hud {
             let (rects, launch_rect) = carrier_setup_rects(w, h, cs.slots.len());
             let fit_text = |text: &str, max_w: f32, want: f32| -> f32 {
                 let tw = Batch::text_width(text, want);
-                if tw > max_w && tw > 1.0 { (want * max_w / tw).max(7.0) } else { want }
+                if tw > max_w && tw > 1.0 {
+                    (want * max_w / tw).max(7.0)
+                } else {
+                    want
+                }
             };
             let draw_btn = |rect: [f32; 4], label: &str, active: bool, col: [f32; 3]| {
                 let [bx, by, bw, bh] = rect;

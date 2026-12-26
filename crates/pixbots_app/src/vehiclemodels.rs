@@ -28,7 +28,9 @@ pub fn parts(v: &Vehicle, t: f32) -> Vec<Part> {
     let glass: V3 = if enemy { [1.0, 0.45, 0.25] } else { [0.45, 0.85, 1.0] };
     let mut out = Vec::new();
     match v.kind {
-        VehicleKind::Frigate | VehicleKind::Destroyer | VehicleKind::Cruiser | VehicleKind::Battleship | VehicleKind::Carrier => ship(v, t, body, dark, trim, glass, &mut out),
+        VehicleKind::Frigate | VehicleKind::Destroyer | VehicleKind::Cruiser | VehicleKind::Battleship | VehicleKind::Carrier => {
+            ship(v, t, body, dark, trim, glass, &mut out)
+        }
         VehicleKind::Tank => {
             let base = -v.kind_altitude();
             // tracks and hull
@@ -74,7 +76,14 @@ pub fn parts(v: &Vehicle, t: f32) -> Vec<Part> {
             out.push(p([0.0, 3.8, 0.0], [1.0, 2.0, 1.0], dark));
             let spin = t * 22.0;
             for k in 0..2 {
-                out.push(Part { c: [0.0, 4.9, 0.0], size: [0.9, 0.25, 34.0], roll: 0.0, yaw: spin + k as f32 * std::f32::consts::FRAC_PI_2, col: dark, glow: false });
+                out.push(Part {
+                    c: [0.0, 4.9, 0.0],
+                    size: [0.9, 0.25, 34.0],
+                    roll: 0.0,
+                    yaw: spin + k as f32 * std::f32::consts::FRAC_PI_2,
+                    col: dark,
+                    glow: false,
+                });
             }
         }
         VehicleKind::Bomber => {
@@ -232,14 +241,28 @@ fn ship(v: &Vehicle, t: f32, body: V3, dark: V3, trim: V3, glass: V3, out: &mut 
             for g in [-1.0f32, 0.0, 1.0] {
                 let off = [-dir[1] * g * 2.4, dir[0] * g * 2.4];
                 for (out_at, long, thick, col) in [(13.0, 18.0, 1.3, dark), (22.5, 1.4, 1.8, trim)] {
-                    out.push(Part { c: [tc[0] + dir[0] * out_at + off[0], tc[1] + 0.8, tc[2] + dir[1] * out_at + off[1]], size: [thick, thick, long], roll: 0.0, yaw: -r, col, glow: false });
+                    out.push(Part {
+                        c: [tc[0] + dir[0] * out_at + off[0], tc[1] + 0.8, tc[2] + dir[1] * out_at + off[1]],
+                        size: [thick, thick, long],
+                        roll: 0.0,
+                        yaw: -r,
+                        col,
+                        glow: false,
+                    });
                 }
             }
             continue;
         }
         for g in [-1.0f32, 1.0] {
             let off = [-dir[1] * g * 0.9 * size, dir[0] * g * 0.9 * size];
-            out.push(Part { c: [tc[0] + dir[0] * 6.0 * size + off[0], tc[1] + 0.4, tc[2] + dir[1] * 6.0 * size + off[1]], size: [0.7 * size, 0.7 * size, 9.0 * size], roll: 0.0, yaw: -r, col: dark, glow: false });
+            out.push(Part {
+                c: [tc[0] + dir[0] * 6.0 * size + off[0], tc[1] + 0.4, tc[2] + dir[1] * 6.0 * size + off[1]],
+                size: [0.7 * size, 0.7 * size, 9.0 * size],
+                roll: 0.0,
+                yaw: -r,
+                col: dark,
+                glow: false,
+            });
         }
     }
     let _ = t;

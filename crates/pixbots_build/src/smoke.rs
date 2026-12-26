@@ -18,7 +18,12 @@ pub fn smoke(build: &Build, flow: &BuildFlow) -> Option<SmokeSpec> {
     for part in &build.parts {
         for t in part.tiles.iter().filter(|t| t.tile_type == "Smoke Grenade") {
             best = Some(best.map_or(t.rarity, |b| b.max(t.rarity)));
-            power += flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r))).map_or(0.0, |c| c.energy);
+            power += flow
+                .parts
+                .iter()
+                .find(|f| f.slot == Some(part.slot))
+                .and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r)))
+                .map_or(0.0, |c| c.energy);
         }
     }
     let r = best?.min(4) as usize;

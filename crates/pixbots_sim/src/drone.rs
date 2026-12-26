@@ -85,12 +85,90 @@ impl DroneKind {
 
     pub fn stats(self) -> DroneStats {
         match self {
-            DroneKind::QuadRotor => DroneStats { hp: 90.0, speed: 120.0, altitude: 26.0, orbit: 55.0, leash: 120.0, search: 300.0, interval: 0.5, damage: 30.0, shot_speed: 300.0, heal: 0.0, heal_every: 0.0, radius: 5.0 },
-            DroneKind::HoverOrb => DroneStats { hp: 160.0, speed: 70.0, altitude: 20.0, orbit: 35.0, leash: 90.0, search: 220.0, interval: 1.0, damage: 55.0, shot_speed: 220.0, heal: 0.0, heal_every: 0.0, radius: 6.0 },
-            DroneKind::Spider => DroneStats { hp: 110.0, speed: 150.0, altitude: 3.0, orbit: 28.0, leash: 100.0, search: 170.0, interval: 0.22, damage: 14.0, shot_speed: 320.0, heal: 0.0, heal_every: 0.0, radius: 4.5 },
-            DroneKind::Flyer => DroneStats { hp: 70.0, speed: 210.0, altitude: 38.0, orbit: 85.0, leash: 170.0, search: 320.0, interval: 0.35, damage: 22.0, shot_speed: 340.0, heal: 0.0, heal_every: 0.0, radius: 5.0 },
-            DroneKind::Recon => DroneStats { hp: 60.0, speed: 90.0, altitude: 75.0, orbit: 120.0, leash: 220.0, search: 560.0, interval: 1.4, damage: 18.0, shot_speed: 420.0, heal: 0.0, heal_every: 0.0, radius: 5.0 },
-            DroneKind::Chinook => DroneStats { hp: 240.0, speed: 60.0, altitude: 34.0, orbit: 40.0, leash: 70.0, search: 0.0, interval: 0.0, damage: 0.0, shot_speed: 0.0, heal: 14.0, heal_every: 1.0, radius: 8.0 },
+            DroneKind::QuadRotor => DroneStats {
+                hp: 90.0,
+                speed: 120.0,
+                altitude: 26.0,
+                orbit: 55.0,
+                leash: 120.0,
+                search: 300.0,
+                interval: 0.5,
+                damage: 30.0,
+                shot_speed: 300.0,
+                heal: 0.0,
+                heal_every: 0.0,
+                radius: 5.0,
+            },
+            DroneKind::HoverOrb => DroneStats {
+                hp: 160.0,
+                speed: 70.0,
+                altitude: 20.0,
+                orbit: 35.0,
+                leash: 90.0,
+                search: 220.0,
+                interval: 1.0,
+                damage: 55.0,
+                shot_speed: 220.0,
+                heal: 0.0,
+                heal_every: 0.0,
+                radius: 6.0,
+            },
+            DroneKind::Spider => DroneStats {
+                hp: 110.0,
+                speed: 150.0,
+                altitude: 3.0,
+                orbit: 28.0,
+                leash: 100.0,
+                search: 170.0,
+                interval: 0.22,
+                damage: 14.0,
+                shot_speed: 320.0,
+                heal: 0.0,
+                heal_every: 0.0,
+                radius: 4.5,
+            },
+            DroneKind::Flyer => DroneStats {
+                hp: 70.0,
+                speed: 210.0,
+                altitude: 38.0,
+                orbit: 85.0,
+                leash: 170.0,
+                search: 320.0,
+                interval: 0.35,
+                damage: 22.0,
+                shot_speed: 340.0,
+                heal: 0.0,
+                heal_every: 0.0,
+                radius: 5.0,
+            },
+            DroneKind::Recon => DroneStats {
+                hp: 60.0,
+                speed: 90.0,
+                altitude: 75.0,
+                orbit: 120.0,
+                leash: 220.0,
+                search: 560.0,
+                interval: 1.4,
+                damage: 18.0,
+                shot_speed: 420.0,
+                heal: 0.0,
+                heal_every: 0.0,
+                radius: 5.0,
+            },
+            DroneKind::Chinook => DroneStats {
+                hp: 240.0,
+                speed: 60.0,
+                altitude: 34.0,
+                orbit: 40.0,
+                leash: 70.0,
+                search: 0.0,
+                interval: 0.0,
+                damage: 0.0,
+                shot_speed: 0.0,
+                heal: 14.0,
+                heal_every: 1.0,
+                radius: 8.0,
+            },
         }
     }
 }
@@ -180,7 +258,17 @@ impl Drone {
         let phase = n as f32 * 2.4;
         let st = kind.stats();
         let (s, c) = phase.dsin_cos();
-        Drone { kind, pos: [owner[0] + s * 18.0, st.altitude, owner[2] + c * 18.0], yaw: 0.0, hp: st.hp, cd: 0.5 + 0.1 * n as f32, phase, down: 0.0, power: 1.0, shot: None }
+        Drone {
+            kind,
+            pos: [owner[0] + s * 18.0, st.altitude, owner[2] + c * 18.0],
+            yaw: 0.0,
+            hp: st.hp,
+            cd: 0.5 + 0.1 * n as f32,
+            phase,
+            down: 0.0,
+            power: 1.0,
+            shot: None,
+        }
     }
 
     /// The same drone with its bay's strength (clamped to 0.5..4).
@@ -535,7 +623,12 @@ mod tests {
             o[0] += 1.0;
             d.step_ordered(Some(o), &[], guard);
         }
-        assert!(dist_xz(d.pos, [0.0, 0.0, 0.0]) < st.leash + 30.0, "still at its post, {} m from it with the owner {} m away", dist_xz(d.pos, [0.0, 0.0, 0.0]), o[0]);
+        assert!(
+            dist_xz(d.pos, [0.0, 0.0, 0.0]) < st.leash + 30.0,
+            "still at its post, {} m from it with the owner {} m away",
+            dist_xz(d.pos, [0.0, 0.0, 0.0]),
+            o[0]
+        );
         let mut f = Drone::new(kind, owner, 0);
         let mut o = owner;
         for _ in 0..900 {

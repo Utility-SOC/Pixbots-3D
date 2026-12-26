@@ -138,7 +138,12 @@ impl Pages {
         ui.horizontal(|ui| {
             let mut open = None;
             egui::ComboBox::from_id_salt("open_mode").selected_text("Open...").show_ui(ui, |ui| {
-                let mut names: Vec<String> = std::fs::read_dir(&folder).into_iter().flatten().flatten().filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".json").map(str::to_string)).collect();
+                let mut names: Vec<String> = std::fs::read_dir(&folder)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".json").map(str::to_string))
+                    .collect();
                 names.sort();
                 for n in names {
                     if ui.selectable_label(n == self.file, &n).clicked() {
@@ -186,7 +191,11 @@ impl Pages {
                         ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
                     }
                 }
-            } else if ui.add_enabled(problem.is_none(), egui::Button::new("Try it with bots only")).on_hover_text("Plays the whole match unseen and says how it ended.").clicked() {
+            } else if ui
+                .add_enabled(problem.is_none(), egui::Button::new("Try it with bots only"))
+                .on_hover_text("Plays the whole match unseen and says how it ended.")
+                .clicked()
+            {
                 let (tx, rx) = std::sync::mpsc::channel();
                 let text = custommode::write(&def);
                 std::thread::spawn(move || {
@@ -383,7 +392,14 @@ fn number<T: egui::emath::Numeric>(ui: &mut egui::Ui, label: &str, v: &mut T, ra
     ui.add(egui::DragValue::new(v).range(range));
 }
 
-const PLACES: [(Place, &str); 6] = [(Place::Edges, "round the edges"), (Place::North, "north"), (Place::South, "south"), (Place::East, "east"), (Place::West, "west"), (Place::Centre, "centre")];
+const PLACES: [(Place, &str); 6] = [
+    (Place::Edges, "round the edges"),
+    (Place::North, "north"),
+    (Place::South, "south"),
+    (Place::East, "east"),
+    (Place::West, "west"),
+    (Place::Centre, "centre"),
+];
 
 fn when_kind(w: &When) -> usize {
     match w {
@@ -396,7 +412,14 @@ fn when_kind(w: &When) -> usize {
     }
 }
 
-const WHENS: [(&str, When); 6] = [("the match starts", When::Start), ("at second", When::AtSecond(60)), ("every so many seconds", When::EverySeconds(30)), ("a side is wiped out", When::SideCleared(1)), ("a side has downed", When::Kills { side: 0, count: 10 }), ("a side has held the ring", When::ZoneHeld { side: 0, seconds: 30 })];
+const WHENS: [(&str, When); 6] = [
+    ("the match starts", When::Start),
+    ("at second", When::AtSecond(60)),
+    ("every so many seconds", When::EverySeconds(30)),
+    ("a side is wiped out", When::SideCleared(1)),
+    ("a side has downed", When::Kills { side: 0, count: 10 }),
+    ("a side has held the ring", When::ZoneHeld { side: 0, seconds: 30 }),
+];
 
 fn action_kind(a: &Action) -> usize {
     match a {
@@ -409,7 +432,13 @@ fn action_kind(a: &Action) -> usize {
 }
 
 fn actions() -> [(&'static str, Action); 5] {
-    [("bring in bots", Action::Spawn { side: 1, count: 3, skill: Skill::Normal, place: Place::Edges }), ("bring in a vehicle", Action::Vehicle { side: 1, kind: Machine::Tank, place: Place::North }), ("say", Action::Say("LOOK OUT".into())), ("move the ring", Action::NextZone), ("a side wins", Action::Win(0))]
+    [
+        ("bring in bots", Action::Spawn { side: 1, count: 3, skill: Skill::Normal, place: Place::Edges }),
+        ("bring in a vehicle", Action::Vehicle { side: 1, kind: Machine::Tank, place: Place::North }),
+        ("say", Action::Say("LOOK OUT".into())),
+        ("move the ring", Action::NextZone),
+        ("a side wins", Action::Win(0)),
+    ]
 }
 
 fn edit_def(ui: &mut egui::Ui, def: &mut custommode::Def) {
@@ -442,7 +471,12 @@ fn edit_def(ui: &mut egui::Ui, def: &mut custommode::Def) {
         number(ui, "shared lives (0: no limit)", &mut def.lives, 0..=100);
         number(ui, "match seconds", &mut def.time_limit_seconds, 30..=3600);
         ui.label("when time is up");
-        pick(ui, "time_up", &mut def.on_time_up, &[(TimeUp::Draw, "a draw"), (TimeUp::Players, side_names[0].1), (TimeUp::Others, side_names[1].1), (TimeUp::MostKills, "most downed wins")]);
+        pick(
+            ui,
+            "time_up",
+            &mut def.on_time_up,
+            &[(TimeUp::Draw, "a draw"), (TimeUp::Players, side_names[0].1), (TimeUp::Others, side_names[1].1), (TimeUp::MostKills, "most downed wins")],
+        );
     });
     egui::CollapsingHeader::new("Gold, prices and cooldowns").show(ui, |ui| {
         for k in moderules::common_knobs() {
@@ -519,7 +553,12 @@ fn edit_def(ui: &mut egui::Ui, def: &mut custommode::Def) {
                             match a {
                                 Action::Spawn { side, count, skill, place } => {
                                     number(ui, "", count, 1..=custommode::MAX_SPAWN);
-                                    pick(ui, "skill", skill, &[(Skill::Novice, "novice"), (Skill::Normal, "normal"), (Skill::Hard, "hard"), (Skill::Ace, "ace")]);
+                                    pick(
+                                        ui,
+                                        "skill",
+                                        skill,
+                                        &[(Skill::Novice, "novice"), (Skill::Normal, "normal"), (Skill::Hard, "hard"), (Skill::Ace, "ace")],
+                                    );
                                     ui.label("for");
                                     pick(ui, "side", side, &side_names);
                                     pick(ui, "place", place, &PLACES);

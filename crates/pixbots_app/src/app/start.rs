@@ -29,10 +29,14 @@ impl App {
         let warmup = args.warmup;
         let mut build = resolve_build(args.build.as_deref());
         // each --graft is a part code or a .parts.txt file holding several (the garage's save writes one)
-        let codes: Vec<String> = args.graft.iter().flat_map(|g| {
-            let text = if g.ends_with(".txt") { std::fs::read_to_string(g).unwrap_or_default() } else { g.clone() };
-            text.split_whitespace().filter(|w| w.starts_with(pixbots_build::share::PART_PREFIX)).map(str::to_string).collect::<Vec<_>>()
-        }).collect();
+        let codes: Vec<String> = args
+            .graft
+            .iter()
+            .flat_map(|g| {
+                let text = if g.ends_with(".txt") { std::fs::read_to_string(g).unwrap_or_default() } else { g.clone() };
+                text.split_whitespace().filter(|w| w.starts_with(pixbots_build::share::PART_PREFIX)).map(str::to_string).collect::<Vec<_>>()
+            })
+            .collect();
         for code in &codes {
             match (pixbots_build::share::decode_part(code), build.as_ref()) {
                 (Ok(part), Some(b)) => {
@@ -175,7 +179,8 @@ impl App {
         let args_parts = args.parts;
         let args_groups = args.groups;
         let args_weapons = args.weapons;
-        let wave_curve = args.championship.is_some() || !args.enemies_set && args.shot.is_none() && args.seconds.is_none() && args.report.is_none() && !args.sim_bench;
+        let wave_curve =
+            args.championship.is_some() || !args.enemies_set && args.shot.is_none() && args.seconds.is_none() && args.report.is_none() && !args.sim_bench;
         let args_continuous = !args.garage_between;
         let args_dial = args.dial;
         let args_new_game = args.new_game;
@@ -187,7 +192,11 @@ impl App {
         let day = daily::today();
         let run_seed = if args.daily { daily::seed_for(day) } else { args.seed.unwrap_or(1) };
         // the draft's offers: the daily run's are everyone's; any other run gets its own
-        let draft_salt = if args.daily { run_seed } else { run_seed ^ std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64) };
+        let draft_salt = if args.daily {
+            run_seed
+        } else {
+            run_seed ^ std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
+        };
         let run_label = if args.daily { Some(format!("DAILY {}", daily::date_label(day))) } else { args.seed.filter(|s| *s != 1).map(|s| format!("SEED {s}")) };
         if let Some(l) = &run_label {
             println!("[run] {l} (seed {run_seed})");
@@ -215,48 +224,70 @@ impl App {
                 std::iter::from_fn(|| pixbots_build::story::deliver(&mut st, &d)).find_map(|x| match x {
                     pixbots_build::story::Delivery::Cinematic(b, json) if b.wave == args.story_beat => Some(json),
                     // a review shot shows every scene, whatever features the game has yet
-                    pixbots_build::story::Delivery::Scene(b) if b.wave == args.story_beat => resolve_scene(&b, &mut stock, &StoryFeatures::all()).ok().flatten(),
+                    pixbots_build::story::Delivery::Scene(b) if b.wave == args.story_beat => {
+                        resolve_scene(&b, &mut stock, &StoryFeatures::all()).ok().flatten()
+                    }
                     _ => None,
                 })
             })
         } else {
             None
         };
-        let start_cutscene = beat_scene.as_ref().and_then(|json| pixbots_build::cutscene::parse_scene(json).ok()).map(|scene| {
-            let mut p = pixbots_build::cutscene::Player::new(scene).with_clips(load_clips());
-            let mut t = 0.0;
-            while t < args.cutscene_at && !p.done {
-                p.update(1.0 / 60.0, false);
-                t += 1.0 / 60.0;
-            }
-            p
-        }).or_else(|| args.cutscene.as_ref().or(intro_path.as_ref()).and_then(|path| match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
-            Ok(scene) => {
+        let start_cutscene = beat_scene
+            .as_ref()
+            .and_then(|json| pixbots_build::cutscene::parse_scene(json).ok())
+            .map(|scene| {
                 let mut p = pixbots_build::cutscene::Player::new(scene).with_clips(load_clips());
                 let mut t = 0.0;
                 while t < args.cutscene_at && !p.done {
-                    p.update(1.0 / 60.0, false); // skip ahead (for screenshots)
+                    p.update(1.0 / 60.0, false);
                     t += 1.0 / 60.0;
                 }
-                Some(p)
-            }
-            Err(e) => {
-                eprintln!("[cutscene] {path}: {e}");
-                None
-            }
-        }));
+                p
+            })
+            .or_else(|| {
+                args.cutscene.as_ref().or(intro_path.as_ref()).and_then(|path| {
+                    match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
+                        Ok(scene) => {
+                            let mut p = pixbots_build::cutscene::Player::new(scene).with_clips(load_clips());
+                            let mut t = 0.0;
+                            while t < args.cutscene_at && !p.done {
+                                p.update(1.0 / 60.0, false); // skip ahead (for screenshots)
+                                t += 1.0 / 60.0;
+                            }
+                            Some(p)
+                        }
+                        Err(e) => {
+                            eprintln!("[cutscene] {path}: {e}");
+                            None
+                        }
+                    }
+                })
+            });
         let start_aim_pitch = args.aim_pitch;
         let start_free = args.free;
         let start_enemy_wave = args.enemy_wave;
         // a real run's enemies start as plain Common bots and are graded wave by wave; screenshots and timed runs keep the designs as authored
-        let roster = enemies::Roster::load(args.enemy_bonus(), args.packets, if args.mythic_enemies { args.enemy_wave.max(100) } else { args.enemy_wave }, wave_curve && !args.mythic_enemies);
+        let roster = enemies::Roster::load(
+            args.enemy_bonus(),
+            args.packets,
+            if args.mythic_enemies { args.enemy_wave.max(100) } else { args.enemy_wave },
+            wave_curve && !args.mythic_enemies,
+        );
         let templates = roster.templates.clone();
         // Mesh every enemy kind now, while the garage is open, so the first wave never stalls on it.
         let mut warm_cache = std::collections::HashMap::new();
         for (i, b) in roster.builds.iter().enumerate() {
             let role = roster.roles.get(i).copied().unwrap_or("");
             let kit = enemy_kit_for(args.enemy_kit.as_deref(), wave_curve, role);
-            warm_cache.insert((i as u16 + 1, pixbots_build::MeshMode::Fold as u8), pixbots_build::build_meshes(b, &kitted(pixbots_build::Chassis::shaped(role_shape(role), pixbots_build::Look::Plain), &kit), pixbots_build::MeshMode::Fold));
+            warm_cache.insert(
+                (i as u16 + 1, pixbots_build::MeshMode::Fold as u8),
+                pixbots_build::build_meshes(
+                    b,
+                    &kitted(pixbots_build::Chassis::shaped(role_shape(role), pixbots_build::Look::Plain), &kit),
+                    pixbots_build::MeshMode::Fold,
+                ),
+            );
         }
         let game_enabled = !templates.is_empty();
         let world = {
@@ -280,16 +311,22 @@ impl App {
                 w.set_terrain(pixbots_sim::recipes::build_with(start_terrain, &layout, 1, start_nests, &args.terrain_budget));
             }
             // the table changes with the waves in a real run on the default table (not with --terrain, --terrain-file or the lineups)
-            let plan = ((wave_curve || args.stage_plan) && start_terrain == pixbots_sim::recipes::Family::Mat && args.terrain_file.is_none() && args.lineup.is_none()).then(|| pixbots_build::tables::stages().plan.clone());
+            let plan =
+                ((wave_curve || args.stage_plan) && start_terrain == pixbots_sim::recipes::Family::Mat && args.terrain_file.is_none() && args.lineup.is_none())
+                    .then(|| pixbots_build::tables::stages().plan.clone());
             if plan.is_some() {
                 w.set_terrain_budget(args.terrain_budget);
             }
             w.set_table_plan(plan, start_terrain, start_nests);
             if start_terrain == pixbots_sim::recipes::Family::Arena {
-                w.set_table_override(Some(pixbots_sim::recipes::Family::Arena)); // the arena comes with its larger table
+                w.set_table_override(Some(pixbots_sim::recipes::Family::Arena));
+                // the arena comes with its larger table
             }
             if let Some(path) = &args.terrain_file {
-                match std::fs::read_to_string(pixbots_build::modfs::resolve(path)).map_err(|e| e.to_string()).and_then(|t| pixbots_build::terrainfile::TerrainFile::parse(&t, layout.half_extents())) {
+                match std::fs::read_to_string(pixbots_build::modfs::resolve(path))
+                    .map_err(|e| e.to_string())
+                    .and_then(|t| pixbots_build::terrainfile::TerrainFile::parse(&t, layout.half_extents()))
+                {
                     Ok(f) => {
                         println!("[terrain] {}: {} piece(s)", f.name, f.pieces.len());
                         w.set_terrain(f.build());
@@ -307,7 +344,13 @@ impl App {
                 let torso = b.part(pixbots_build::BodySlot::Torso);
                 let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
                 let m = pixbots3d_core::mobility(mass, cap);
-                println!("[mobility] mass {mass} cubes, torso capacity {cap:.0}, load {:.2} -> speed x{:.2}, accel x{:.2}, turn x{:.2}", mass / cap, m.speed, m.accel, m.turn);
+                println!(
+                    "[mobility] mass {mass} cubes, torso capacity {cap:.0}, load {:.2} -> speed x{:.2}, accel x{:.2}, turn x{:.2}",
+                    mass / cap,
+                    m.speed,
+                    m.accel,
+                    m.turn
+                );
                 w.set_mobility(0, pixbots_sim::Mobility { speed: m.speed, accel: m.accel, turn: m.turn });
                 let mz = pixbots_build::muzzles(b, &chassis);
                 println!("[weapons] {} muzzle(s) from the build's weapon mounts: {:?}", mz.len(), mz);
@@ -324,7 +367,12 @@ impl App {
                     let ck = pixbots_build::cloak::cloak(b, &f);
                     w.set_smoke(pixbots_build::smoke::smoke(b, &f));
                     w.set_gadgets(pixbots_build::gadgets::gadgets(b, &f));
-                    w.set_utility(pixbots_build::utility::agility(b, &f), pixbots_build::utility::anchor(b, &f), pixbots_build::utility::reactive(b), pixbots_build::utility::phase(b, &f));
+                    w.set_utility(
+                        pixbots_build::utility::agility(b, &f),
+                        pixbots_build::utility::anchor(b, &f),
+                        pixbots_build::utility::reactive(b),
+                        pixbots_build::utility::phase(b, &f),
+                    );
                     w.set_cloak(ck.map(|c| c.seconds));
                     if let Some(c) = ck {
                         w.set_cloak_power(c.recharge, c.detect);
@@ -337,7 +385,11 @@ impl App {
                 }
                 if packets {
                     let mounts = pixbots_build::shots::mount_specs(b, &chassis, &pixbots_build::simulate_build(b));
-                    println!("[packets] {} weapon mount(s) fire from the energy flow: {}", mounts.len(), mounts.iter().map(|m| format!("{:.0} damage {:?} (element {})", m.damage, m.kind, m.elem)).collect::<Vec<_>>().join(", "));
+                    println!(
+                        "[packets] {} weapon mount(s) fire from the energy flow: {}",
+                        mounts.len(),
+                        mounts.iter().map(|m| format!("{:.0} damage {:?} (element {})", m.damage, m.kind, m.elem)).collect::<Vec<_>>().join(", ")
+                    );
                     w.set_mounts(0, mounts);
                     if args.heat {
                         w.set_heat(kpi::heat_for(b));
@@ -396,7 +448,11 @@ impl App {
             } else if let Some(b) = build.as_ref() {
                 let bays = pixbots_build::bay::bays(b, &pixbots_build::simulate_build(b));
                 if !bays.is_empty() {
-                    println!("[drones] {} from the build's Drone Bay tiles: {}", bays.len(), bays.iter().map(|y| format!("{} x{:.2}", y.kind.name(), y.power)).collect::<Vec<_>>().join(", "));
+                    println!(
+                        "[drones] {} from the build's Drone Bay tiles: {}",
+                        bays.len(),
+                        bays.iter().map(|y| format!("{} x{:.2}", y.kind.name(), y.power)).collect::<Vec<_>>().join(", ")
+                    );
                     w.set_drone_bays(&bays.iter().map(|y| (y.kind, y.power, y.shot)).collect::<Vec<_>>());
                 }
             }
@@ -567,7 +623,15 @@ impl App {
                     .map(|l| {
                         let ch = course.chapters.iter().find(|c| c.n == l.chapter).map_or(String::new(), |c| c.name.clone());
                         let tick = if done.contains(&l.id) { "DONE" } else { "" };
-                        (format!("{}  {}", l.chapter, l.title), tick.to_string(), format!("{ch}: {} TEACHES. {}", course.teacher_of(l).to_uppercase(), training::goal_line(&l.goal, &training::Signals::default()).split("  (").next().unwrap_or("")))
+                        (
+                            format!("{}  {}", l.chapter, l.title),
+                            tick.to_string(),
+                            format!(
+                                "{ch}: {} TEACHES. {}",
+                                course.teacher_of(l).to_uppercase(),
+                                training::goal_line(&l.goal, &training::Signals::default()).split("  (").next().unwrap_or("")
+                            ),
+                        )
                     })
                     .collect();
                 Some(n)
@@ -597,7 +661,10 @@ impl App {
             roster_job: None,
             tournament_auto_at: 0.0,
             tournament_match_at: 0.0,
-            last_result: warroom::data_dir().and_then(|d| std::fs::read_to_string(d.join("tournament_last.txt")).ok()).map(|t| t.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()).unwrap_or_default(),
+            last_result: warroom::data_dir()
+                .and_then(|d| std::fs::read_to_string(d.join("tournament_last.txt")).ok())
+                .map(|t| t.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
+                .unwrap_or_default(),
             run_seed,
             wave_curve,
             stock,
@@ -610,11 +677,7 @@ impl App {
             frank_toppled: false,
             frank_nuke_seen: false,
             cloak_tip_seen: false,
-            toasts: if carrier_mode {
-                vec![("CARRIER: DRAG TO SELECT, RIGHT-CLICK TO ORDER, Q-T LAUNCH, V PILOT".to_string(), 3, 0.0)]
-            } else {
-                Vec::new()
-            },
+            toasts: if carrier_mode { vec![("CARRIER: DRAG TO SELECT, RIGHT-CLICK TO ORDER, Q-T LAUNCH, V PILOT".to_string(), 3, 0.0)] } else { Vec::new() },
             draft_offer: None,
             draft_salt,
             course: training::Course::load(),
@@ -653,7 +716,9 @@ impl App {
             session,
             puzzle,
             warroom,
-            telemetry: if args_no_telemetry { None } else {
+            telemetry: if args_no_telemetry {
+                None
+            } else {
                 let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
                 let mut t = telemetry::Tracker::new(warroom::data_dir().map(|d| telemetry::Tracker::dir_for(&d)), unix);
                 t.session_start(args_build_name.as_str(), &args_diff, args_terrain);

@@ -95,7 +95,8 @@ fn seat(build: &Build, tile_type: &str, rarity: u8, source: bool, consider: &mut
             continue;
         }
         // 2. beside a Splitter: on a free hex or an Amplifier's hex, one face to the tile and one the energy carries on by
-        let splitter_spots: Vec<HexCoord> = free.iter().copied().chain(part.tiles.iter().filter(|t| t.tile_type == "Amplifier" && !t.is_fixed).map(|t| t.coord)).collect();
+        let splitter_spots: Vec<HexCoord> =
+            free.iter().copied().chain(part.tiles.iter().filter(|t| t.tile_type == "Amplifier" && !t.is_fixed).map(|t| t.coord)).collect();
         for &s in &splitter_spots {
             for to_tile in 0..6usize {
                 let h = s.neighbor(to_tile);

@@ -58,7 +58,15 @@ pub fn starter_loadout(rarity: u8) -> Part {
     let mut jet = Tile::fresh("Jumpjet", r);
     jet.coord = HexCoord::new(-1, 0);
     jet.is_fixed = true;
-    Part { slot: BodySlot::Torso, rarity: r, name: "Drone".into(), hexes: all, fixed_sinks: vec![origin, jet.coord], tiles: vec![core, mount, jet], blocks: None }
+    Part {
+        slot: BodySlot::Torso,
+        rarity: r,
+        name: "Drone".into(),
+        hexes: all,
+        fixed_sinks: vec![origin, jet.coord],
+        tiles: vec![core, mount, jet],
+        blocks: None,
+    }
 }
 
 /// What a drone's own hex field fires: the field is run like a one-part bot, every weapon mount that gets energy adds its damage to one shot, the shot's
@@ -73,7 +81,13 @@ pub fn drone_shot(loadout: &Part, link: f64) -> Option<DroneShot> {
     let best = shots.iter().max_by(|a, c| a.damage.partial_cmp(&c.damage).unwrap_or(std::cmp::Ordering::Equal))?;
     let bonus = 1.0 + 0.5 * (link / (link + LINK_HALF)) as f32;
     let rate = shots.iter().map(|p| p.rate).fold(0.0f32, f32::max).max(0.1);
-    Some(DroneShot { damage: shots.iter().map(|p| p.damage).sum::<f32>() * bonus * DRONE_DAMAGE_SCALE, interval: 1.0 / rate, kind: best.kind, elem: best.elem, mix: best.mix })
+    Some(DroneShot {
+        damage: shots.iter().map(|p| p.damage).sum::<f32>() * bonus * DRONE_DAMAGE_SCALE,
+        interval: 1.0 / rate,
+        kind: best.kind,
+        elem: best.elem,
+        mix: best.mix,
+    })
 }
 
 /// Every Drone Bay in the build, in part then tile order, with the energy the flow carried into it.
@@ -82,11 +96,32 @@ pub fn bays(build: &Build, flow: &BuildFlow) -> Vec<Bay> {
     for part in &build.parts {
         for t in part.tiles.iter().filter(|t| t.tile_type == "Drone Bay") {
             let r = t.rarity.min(4) as usize;
-            let arrived = flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r))).map_or(0.0, |c| c.energy);
+            let arrived = flow
+                .parts
+                .iter()
+                .find(|f| f.slot == Some(part.slot))
+                .and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r)))
+                .map_or(0.0, |c| c.energy);
             let link = arrived * LINK_EFFICIENCY[r];
             let bonus = 1.0 + 0.5 * (link / (link + LINK_HALF)) as f32;
-            let shot = t.loadout.as_deref().map(|l| drone_shot(l, link).unwrap_or(DroneShot { damage: 0.0, interval: 1.0, kind: pixbots_sim::WeaponKind::Kinetic, elem: 0, mix: [0; pixbots_sim::SYNERGIES] }));
-            out.push(Bay { slot: part.slot, coord: (t.coord.q, t.coord.r), kind: DroneKind::from_index(t.syn.unwrap_or(0) as usize), rarity: t.rarity, link, power: BASE_POWER[r] * bonus, shot });
+            let shot = t.loadout.as_deref().map(|l| {
+                drone_shot(l, link).unwrap_or(DroneShot {
+                    damage: 0.0,
+                    interval: 1.0,
+                    kind: pixbots_sim::WeaponKind::Kinetic,
+                    elem: 0,
+                    mix: [0; pixbots_sim::SYNERGIES],
+                })
+            });
+            out.push(Bay {
+                slot: part.slot,
+                coord: (t.coord.q, t.coord.r),
+                kind: DroneKind::from_index(t.syn.unwrap_or(0) as usize),
+                rarity: t.rarity,
+                link,
+                power: BASE_POWER[r] * bonus,
+                shot,
+            });
             if out.len() >= MAX_DRONES {
                 return out;
             }
@@ -119,7 +154,10 @@ mod tests {
             tiles.push(t);
         }
         let hexes: Vec<HexCoord> = (0..8).map(|q| HexCoord::new(q, 0)).collect();
-        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }] }
+        Build {
+            name: "b".into(),
+            parts: vec![Part { slot: BodySlot::Torso, rarity: 2, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }],
+        }
     }
 
     #[test]
@@ -183,7 +221,10 @@ mod tests {
         amped.tiles.iter_mut().find(|t| t.tile_type == "Weapon Mount").unwrap().coord = HexCoord::new(2, 0);
         a.coord = HexCoord::new(1, 0);
         amped.tiles.push(a);
-        assert!(drone_shot(&amped, 0.0).unwrap().damage > drone_shot(&starter_loadout(1), 0.0).unwrap().damage, "an amplifier in the field makes the drone hit harder");
+        assert!(
+            drone_shot(&amped, 0.0).unwrap().damage > drone_shot(&starter_loadout(1), 0.0).unwrap().damage,
+            "an amplifier in the field makes the drone hit harder"
+        );
     }
 
     #[test]

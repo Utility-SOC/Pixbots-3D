@@ -38,7 +38,11 @@ pub fn breaks(build: &Build, flow: &BuildFlow) -> Vec<(crate::model::BodySlot, (
     for p in &build.parts {
         let fed = |h: crate::HexCoord| flow.parts.iter().filter(|f| f.slot == Some(p.slot)).any(|f| f.cell((h.q, h.r)).is_some_and(|c| c.energy > 1e-9));
         for gun in p.tiles.iter().filter(|t| is_gun(&t.tile_type)) {
-            if flow.outputs.iter().any(|o| o.part == p.slot && o.coord == (gun.coord.q, gun.coord.r) && matches!(o.kind, OutputKind::Weapon) && o.magnitude > 1e-9) {
+            if flow
+                .outputs
+                .iter()
+                .any(|o| o.part == p.slot && o.coord == (gun.coord.q, gun.coord.r) && matches!(o.kind, OutputKind::Weapon) && o.magnitude > 1e-9)
+            {
                 continue;
             }
             // walk out from the gun until a fed hex turns up, remembering the way back
@@ -73,23 +77,24 @@ pub fn breaks(build: &Build, flow: &BuildFlow) -> Vec<(crate::model::BodySlot, (
 /// The coach's lines for `build` (with its `flow`) and the tiles spare in the haul, most urgent first, at most `MAX_LINES`.
 pub fn advise(build: &Build, flow: &BuildFlow, spare: &[Spare]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let guns: Vec<(crate::model::BodySlot, (i32, i32))> = build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| is_gun(&t.tile_type)).map(move |t| (p.slot, (t.coord.q, t.coord.r)))).collect();
+    let guns: Vec<(crate::model::BodySlot, (i32, i32))> =
+        build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| is_gun(&t.tile_type)).map(move |t| (p.slot, (t.coord.q, t.coord.r)))).collect();
     if guns.is_empty() {
         out.push("NO GUN. PLACE A WEAPON MOUNT FROM THE HAUL ON AN ARM TO FIRE.".into());
         return out;
     }
-    let fed = |slot, coord: (i32, i32)| flow.outputs.iter().any(|o| o.part == slot && o.coord == coord && matches!(o.kind, OutputKind::Weapon) && o.magnitude > 1e-9);
+    let fed =
+        |slot, coord: (i32, i32)| flow.outputs.iter().any(|o| o.part == slot && o.coord == coord && matches!(o.kind, OutputKind::Weapon) && o.magnitude > 1e-9);
     let silent: Vec<&(crate::model::BodySlot, (i32, i32))> = guns.iter().filter(|(s, c)| !fed(*s, *c)).collect();
     if !silent.is_empty() {
         let names: Vec<&'static str> = silent.iter().map(|(s, _)| part_word(*s)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-        out.push(format!(
-            "{} OF {} GUNS GET NO ENERGY ({}). SEE THE RED RING, OR PRESS FIX ROUTING.",
-            silent.len(),
-            guns.len(),
-            names.join(", ")
-        ));
+        out.push(format!("{} OF {} GUNS GET NO ENERGY ({}). SEE THE RED RING, OR PRESS FIX ROUTING.", silent.len(), guns.len(), names.join(", ")));
     }
-    let useful: u32 = spare.iter().filter(|(n, _)| matches!(n.as_str(), "Amplifier" | "Reflector" | "Splitter" | "Elemental Infuser" | "Weapon Mount")).map(|(_, c)| *c).sum();
+    let useful: u32 = spare
+        .iter()
+        .filter(|(n, _)| matches!(n.as_str(), "Amplifier" | "Reflector" | "Splitter" | "Elemental Infuser" | "Weapon Mount"))
+        .map(|(_, c)| *c)
+        .sum();
     if useful > 0 {
         out.push(format!("{useful} SPARE TILES IN HAUL. PRESS J TO PLACE THEM, OR DRAG TO A HEX."));
     }

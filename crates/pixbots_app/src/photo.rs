@@ -86,7 +86,9 @@ impl Photo {
     pub fn hint(&self) -> String {
         match &self.note {
             Some((n, _)) => n.clone(),
-            None => format!("PHOTO MODE   MOUSE ORBIT   WHEEL OR W S ZOOM   Q E HEIGHT   T TILT-SHIFT {:.0}%   ENTER SAVE   F9 BACK", self.tilt_strength() * 100.0),
+            None => {
+                format!("PHOTO MODE   MOUSE ORBIT   WHEEL OR W S ZOOM   Q E HEIGHT   T TILT-SHIFT {:.0}%   ENTER SAVE   F9 BACK", self.tilt_strength() * 100.0)
+            }
         }
     }
 }

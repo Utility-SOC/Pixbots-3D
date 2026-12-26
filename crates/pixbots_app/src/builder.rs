@@ -59,7 +59,8 @@ impl Builder {
 
     pub fn view_proj(&self, aspect: f32) -> Mat4 {
         let (eye, target) = self.camera();
-        glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y)
+        glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y)
     }
 
     /// Find the block and face under the screen point (pixels, `size` the window).
@@ -174,7 +175,13 @@ impl Builder {
         let most = pixbots_build::diy::max_blocks(self.slot, self.cap);
         let lines = vec![
             format!("BUILD IT YOURSELF: {}", slot_name(self.slot)),
-            format!("{} BLOCKS OF {}   ({} HEXES)   {}", self.blocks.len(), most, self.blocks.len(), pixbots_sim::loot::RARITY_NAMES[rarity as usize].to_uppercase()),
+            format!(
+                "{} BLOCKS OF {}   ({} HEXES)   {}",
+                self.blocks.len(),
+                most,
+                self.blocks.len(),
+                pixbots_sim::loot::RARITY_NAMES[rarity as usize].to_uppercase()
+            ),
             format!("KIT: {}   MIRROR (M): {}", pixbots_build::diy::kit_name(self.cap), if self.mirror { "ON" } else { "OFF" }),
             "LEFT CLICK PLACE   RIGHT CLICK REMOVE   A D W S OR ARROWS TURN   WHEEL ZOOM".into(),
             "ENTER FIT IT TO THE BOT   ESC PUT IT AWAY".into(),

@@ -194,17 +194,17 @@ impl Mixer {
     }
 
     fn crossfade(&mut self, track: Option<Arc<Vec<f32>>>, stereo: bool) {
-                let same = match (&self.music, &track) {
-                    (Some(a), Some(b)) => Arc::ptr_eq(&a.samples, b),
-                    (None, None) => true,
-                    _ => false,
-                };
-                if same {
-                    return;
-                }
-                self.fading = self.music.take();
-                self.music = track.map(|samples| Track { samples, pos: 0.0, stereo });
-                self.xf = 0.0;
+        let same = match (&self.music, &track) {
+            (Some(a), Some(b)) => Arc::ptr_eq(&a.samples, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if same {
+            return;
+        }
+        self.fading = self.music.take();
+        self.music = track.map(|samples| Track { samples, pos: 0.0, stereo });
+        self.xf = 0.0;
     }
 
     /// `play`, placed: see [`Cmd::PlayFrom`].
@@ -243,7 +243,12 @@ impl Mixer {
         let slot = match self.voices.iter().position(|v| v.is_none()) {
             Some(i) => Some(i),
             None => {
-                let (i, q) = self.voices.iter().enumerate().map(|(i, v)| (i, v.as_ref().map_or(-1000.0, |v| v.db))).fold((0, f32::MAX), |a, b| if b.1 < a.1 { b } else { a });
+                let (i, q) =
+                    self.voices
+                        .iter()
+                        .enumerate()
+                        .map(|(i, v)| (i, v.as_ref().map_or(-1000.0, |v| v.db)))
+                        .fold((0, f32::MAX), |a, b| if b.1 < a.1 { b } else { a });
                 if db > q + 3.0 {
                     Some(i)
                 } else {
@@ -256,7 +261,17 @@ impl Mixer {
             return None;
         };
         let jitter = 1.0 + self.rng.randf_range(-PITCH_JITTER, PITCH_JITTER) as f64;
-        self.voices[slot] = Some(Voice { samples: c.samples.clone(), pos: 0.0, rate: self.step * jitter, gain: db_to_lin(db), db, pan: [1.0, 1.0], lag: [0.0; 2], dull: 0.0, low: [0.0; 2] });
+        self.voices[slot] = Some(Voice {
+            samples: c.samples.clone(),
+            pos: 0.0,
+            rate: self.step * jitter,
+            gain: db_to_lin(db),
+            db,
+            pan: [1.0, 1.0],
+            lag: [0.0; 2],
+            dull: 0.0,
+            low: [0.0; 2],
+        });
         self.last_play[clip] = self.now;
         if c.heavy {
             self.duck = self.duck.min(DUCK_FLOOR);
@@ -319,7 +334,9 @@ impl Mixer {
             }
         }
         let mut music = [0.0f32; 2];
-        for (track, gain) in [(&mut self.music, (self.xf * std::f32::consts::FRAC_PI_2).sin()), (&mut self.fading, (self.xf * std::f32::consts::FRAC_PI_2).cos())] {
+        for (track, gain) in
+            [(&mut self.music, (self.xf * std::f32::consts::FRAC_PI_2).sin()), (&mut self.fading, (self.xf * std::f32::consts::FRAC_PI_2).cos())]
+        {
             if let Some(t) = track {
                 let s = Mixer::track_sample(t, self.step);
                 music = [music[0] + s[0] * gain, music[1] + s[1] * gain];

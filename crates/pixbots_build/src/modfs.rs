@@ -34,7 +34,8 @@ pub fn read_mod(dir: &Path) -> Result<Mod, String> {
     let f = dir.join("mod.json");
     let text = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", f.display()))?;
-    let name = v.get("name").and_then(|n| n.as_str()).filter(|n| !n.trim().is_empty()).ok_or_else(|| format!("{}: a mod needs a \"name\"", f.display()))?.to_string();
+    let name =
+        v.get("name").and_then(|n| n.as_str()).filter(|n| !n.trim().is_empty()).ok_or_else(|| format!("{}: a mod needs a \"name\"", f.display()))?.to_string();
     let version = v.get("version").and_then(|n| n.as_str()).unwrap_or("0").to_string();
     Ok(Mod { name, version, dir: dir.to_path_buf() })
 }
@@ -57,10 +58,13 @@ pub fn discover(root: &Path) -> Vec<(PathBuf, Result<Mod, String>)> {
             ordered.push(d);
         }
     }
-    ordered.into_iter().map(|d| {
-        let m = read_mod(&d);
-        (d, m)
-    }).collect()
+    ordered
+        .into_iter()
+        .map(|d| {
+            let m = read_mod(&d);
+            (d, m)
+        })
+        .collect()
 }
 
 /// Load the mods under each of `roots` (the game's folder and the data folder). Bad mods are skipped and logged. Safe to call again: it replaces the list.

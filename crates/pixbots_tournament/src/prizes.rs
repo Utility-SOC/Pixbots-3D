@@ -25,8 +25,15 @@ pub enum Fill {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Prize {
     /// The champion kit of this tournament: its sponsor's brand at the league's rarity (cosmetic only).
-    ChampionKit { sponsor: &'static str, rarity: u8 },
-    Component { slot: Slot, fill: Fill, rarity: u8 },
+    ChampionKit {
+        sponsor: &'static str,
+        rarity: u8,
+    },
+    Component {
+        slot: Slot,
+        fill: Fill,
+        rarity: u8,
+    },
     /// No component: tiles only.
     TilesOnly,
     /// Lost every match: nothing at all.
@@ -78,7 +85,12 @@ pub fn award_for(info: &TournamentInfo, place: usize, won_below: bool, lost_ever
         _ => Prize::TilesOnly,
     };
     let tile_rarity = if won_below { (rarity + 1).min(4) } else { rarity };
-    Award { place, prize, signature: Some((signature_tile(info.sponsor), rarity)), tiles: Some(TileAward { rarity: tile_rarity, count: if place <= 13 { TILES_TOP } else { TILES_REST } }) }
+    Award {
+        place,
+        prize,
+        signature: Some((signature_tile(info.sponsor), rarity)),
+        tiles: Some(TileAward { rarity: tile_rarity, count: if place <= 13 { TILES_TOP } else { TILES_REST } }),
+    }
 }
 
 #[cfg(test)]
@@ -94,10 +106,26 @@ mod tests {
         assert_eq!(p(2), Prize::Component { slot: Slot::Backpack, fill: Fill::Full, rarity: 2 });
         assert_eq!(p(3), Prize::Component { slot: Slot::Backpack, fill: Fill::Partial, rarity: 2 });
         assert_eq!(p(4), Prize::Component { slot: Slot::Backpack, fill: Fill::Empty, rarity: 2 });
-        assert_eq!((p(5), p(6)), (Prize::Component { slot: Slot::Arm, fill: Fill::Full, rarity: 2 }, Prize::Component { slot: Slot::Arm, fill: Fill::Partial, rarity: 2 }));
-        assert_eq!((p(7), p(8)), (Prize::Component { slot: Slot::Leg, fill: Fill::Full, rarity: 2 }, Prize::Component { slot: Slot::Leg, fill: Fill::Partial, rarity: 2 }));
-        assert_eq!((p(9), p(10)), (Prize::Component { slot: Slot::Head, fill: Fill::Full, rarity: 2 }, Prize::Component { slot: Slot::Head, fill: Fill::Partial, rarity: 2 }));
-        assert_eq!((p(11), p(12), p(13)), (Prize::Component { slot: Slot::Arm, fill: Fill::Empty, rarity: 2 }, Prize::Component { slot: Slot::Leg, fill: Fill::Empty, rarity: 2 }, Prize::Component { slot: Slot::Head, fill: Fill::Empty, rarity: 2 }));
+        assert_eq!(
+            (p(5), p(6)),
+            (Prize::Component { slot: Slot::Arm, fill: Fill::Full, rarity: 2 }, Prize::Component { slot: Slot::Arm, fill: Fill::Partial, rarity: 2 })
+        );
+        assert_eq!(
+            (p(7), p(8)),
+            (Prize::Component { slot: Slot::Leg, fill: Fill::Full, rarity: 2 }, Prize::Component { slot: Slot::Leg, fill: Fill::Partial, rarity: 2 })
+        );
+        assert_eq!(
+            (p(9), p(10)),
+            (Prize::Component { slot: Slot::Head, fill: Fill::Full, rarity: 2 }, Prize::Component { slot: Slot::Head, fill: Fill::Partial, rarity: 2 })
+        );
+        assert_eq!(
+            (p(11), p(12), p(13)),
+            (
+                Prize::Component { slot: Slot::Arm, fill: Fill::Empty, rarity: 2 },
+                Prize::Component { slot: Slot::Leg, fill: Fill::Empty, rarity: 2 },
+                Prize::Component { slot: Slot::Head, fill: Fill::Empty, rarity: 2 }
+            )
+        );
         assert_eq!((p(14), p(27)), (Prize::TilesOnly, Prize::TilesOnly), "below 13th no components, only the tiles");
     }
 

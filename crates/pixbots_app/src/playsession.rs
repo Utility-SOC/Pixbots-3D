@@ -102,7 +102,8 @@ impl Session {
             }
         }
         ev.taken += s.taken.iter().map(|t| t.2).sum::<f32>();
-        ev.kills += s.mechs.iter().enumerate().skip(1).filter(|(j, m)| m.team != s.mechs[0].team && m.dead && !before.get(*j).copied().unwrap_or(true)).count() as u32;
+        ev.kills +=
+            s.mechs.iter().enumerate().skip(1).filter(|(j, m)| m.team != s.mechs[0].team && m.dead && !before.get(*j).copied().unwrap_or(true)).count() as u32;
         ev.died |= s.mechs[0].dead;
     }
 
@@ -142,12 +143,29 @@ impl Session {
             _ => None,
         };
         let mut buttons = 0;
-        for (k, b) in [("fire1", BTN_FIRE_1), ("fire2", BTN_FIRE_2), ("fire3", BTN_FIRE_3), ("jump", BTN_JUMPJET), ("brake", BTN_BRAKE), ("heal", BTN_HEAL), ("cloak", BTN_CLOAK), ("smoke", BTN_SMOKE)] {
+        for (k, b) in [
+            ("fire1", BTN_FIRE_1),
+            ("fire2", BTN_FIRE_2),
+            ("fire3", BTN_FIRE_3),
+            ("jump", BTN_JUMPJET),
+            ("brake", BTN_BRAKE),
+            ("heal", BTN_HEAL),
+            ("cloak", BTN_CLOAK),
+            ("smoke", BTN_SMOKE),
+        ] {
             if flag(k) {
                 buttons |= b;
             }
         }
-        let manual = PlayerCommand { throttle: int("throttle", -127, 127) as i8, strafe: int("strafe", -127, 127) as i8, leg_turn: int("turn", -127, 127) as i8, torso_turn: int("aim_turn", -50, 50) as i16, torso_pitch: int("aim_pitch", -50, 50) as i16, buttons, ..Default::default() };
+        let manual = PlayerCommand {
+            throttle: int("throttle", -127, 127) as i8,
+            strafe: int("strafe", -127, 127) as i8,
+            leg_turn: int("turn", -127, 127) as i8,
+            torso_turn: int("aim_turn", -50, 50) as i16,
+            torso_pitch: int("aim_pitch", -50, 50) as i16,
+            buttons,
+            ..Default::default()
+        };
         if !matches!(what, "hold" | "autopilot" | "attack" | "move_to" | "manual") {
             return Err(format!("do: hold, autopilot, attack, move_to or manual, not {what:?}"));
         }
@@ -332,7 +350,10 @@ mod tests {
         let (v, _) = handle(&mut s, r#"{"op":"step","ticks":120,"do":"manual","throttle":127,"turn":60}"#, &r);
         let after = &v["result"]["state"]["me"];
         let moved = (after["x"].as_f64().unwrap() - before["x"].as_f64().unwrap()).hypot(after["z"].as_f64().unwrap() - before["z"].as_f64().unwrap());
-        assert!(moved > 5.0 || v["result"]["events"]["died"] == true || v["result"]["events"]["wave_over"] == true, "manual throttle moved the bot {moved:.1} m: {v}");
+        assert!(
+            moved > 5.0 || v["result"]["events"]["died"] == true || v["result"]["events"]["wave_over"] == true,
+            "manual throttle moved the bot {moved:.1} m: {v}"
+        );
     }
 
     #[test]
@@ -355,7 +376,15 @@ mod tests {
         let mut s = None;
         assert_eq!(handle(&mut s, r#"{"op":"step"}"#, &r).0["ok"], false, "no run yet");
         handle(&mut s, r#"{"op":"new","build":"starter"}"#, &r);
-        for bad in [r#"{"op":"step","do":"dance"}"#, r#"{"op":"step","do":"attack","target":0}"#, r#"{"op":"step","do":"attack","target":99}"#, r#"{"op":"step","do":"move_to","x":1}"#, r#"{"op":"new","difficulty":"brutal"}"#, "nope", r#"{"op":"fly"}"#] {
+        for bad in [
+            r#"{"op":"step","do":"dance"}"#,
+            r#"{"op":"step","do":"attack","target":0}"#,
+            r#"{"op":"step","do":"attack","target":99}"#,
+            r#"{"op":"step","do":"move_to","x":1}"#,
+            r#"{"op":"new","difficulty":"brutal"}"#,
+            "nope",
+            r#"{"op":"fly"}"#,
+        ] {
             let (v, _) = handle(&mut s, bad, &r);
             assert_eq!(v["ok"], false, "{bad} -> {v}");
         }

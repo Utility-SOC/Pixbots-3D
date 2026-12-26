@@ -75,7 +75,10 @@ pub fn record_match(dir: &Path, id: &str, you_won: bool) -> Record {
 
 /// The line table (through the mod overlay, else the built-in one).
 fn table() -> serde_json::Value {
-    pixbots_build::modfs::read_to_string("config/tables/rival_lines.json").ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| serde_json::from_str(EMBEDDED_LINES).unwrap_or_default())
+    pixbots_build::modfs::read_to_string("config/tables/rival_lines.json")
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::from_str(EMBEDDED_LINES).unwrap_or_default())
 }
 
 /// What `id` (of `role`, called `name`) says before a match, given your record with them.
@@ -86,11 +89,15 @@ pub fn lines(id: &str, role: &str, name: &str, rec: &Record) -> Vec<String> {
 fn lines_from(t: &serde_json::Value, id: &str, role: &str, name: &str, rec: &Record) -> Vec<String> {
     let mood = rec.mood();
     // their own block, else their role's, else anyone's; within it this mood, else a first meeting
-    let pick = [id, role, "_any"].iter().find_map(|k| t.get(*k).and_then(|b| b.get(mood).or_else(|| b.get("first"))).and_then(|m| m.as_array()).filter(|a| !a.is_empty()));
+    let pick = [id, role, "_any"]
+        .iter()
+        .find_map(|k| t.get(*k).and_then(|b| b.get(mood).or_else(|| b.get("first"))).and_then(|m| m.as_array()).filter(|a| !a.is_empty()));
     let Some(pairs) = pick else { return vec![format!("I am {name}. Good luck.")] };
     // each meeting takes the next pair, so a rematch says something new
     let pair = &pairs[rec.met as usize % pairs.len()];
-    let fill = |s: &str| s.replace("{name}", name).replace("{wins}", &rec.won.to_string()).replace("{losses}", &rec.lost.to_string()).replace("{met}", &rec.met.to_string());
+    let fill = |s: &str| {
+        s.replace("{name}", name).replace("{wins}", &rec.won.to_string()).replace("{losses}", &rec.lost.to_string()).replace("{met}", &rec.met.to_string())
+    };
     pair.as_array().map(|a| a.iter().filter_map(|l| l.as_str()).map(fill).collect()).unwrap_or_default()
 }
 

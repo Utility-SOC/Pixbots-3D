@@ -57,10 +57,37 @@ pub enum Person {
 
 impl Person {
     pub const ALL: [Person; 31] = [
-        Person::Silas, Person::Arthur, Person::Beatrice, Person::Grog, Person::Leo, Person::Luna, Person::Rudy, Person::Professor, Person::Zane, Person::Chloe,
-        Person::Vance, Person::Maya, Person::Declan, Person::Jin, Person::Sammy, Person::Rex, Person::Hrothgar, Person::Dan, Person::Evan, Person::ParentA,
-        Person::ParentB, Person::InspectorA, Person::InspectorB, Person::Cosplayer, Person::Coach, Person::Preppy, Person::BandKid, Person::Influencer, Person::TinyKid,
-        Person::Trainer, Person::Radio,
+        Person::Silas,
+        Person::Arthur,
+        Person::Beatrice,
+        Person::Grog,
+        Person::Leo,
+        Person::Luna,
+        Person::Rudy,
+        Person::Professor,
+        Person::Zane,
+        Person::Chloe,
+        Person::Vance,
+        Person::Maya,
+        Person::Declan,
+        Person::Jin,
+        Person::Sammy,
+        Person::Rex,
+        Person::Hrothgar,
+        Person::Dan,
+        Person::Evan,
+        Person::ParentA,
+        Person::ParentB,
+        Person::InspectorA,
+        Person::InspectorB,
+        Person::Cosplayer,
+        Person::Coach,
+        Person::Preppy,
+        Person::BandKid,
+        Person::Influencer,
+        Person::TinyKid,
+        Person::Trainer,
+        Person::Radio,
     ];
 
     pub fn id(self) -> &'static str {
@@ -333,10 +360,15 @@ pub fn figure_mesh(id: &str) -> Result<Option<Mesh>, String> {
 
 pub fn export_builtin(id: &str) -> Option<pixbots_build::figure::Figure> {
     let m = Mesh::recorded(|| build_builtin(id).unwrap_or_else(Mesh::new));
-    let parts: Vec<_> = m.rec?.into_iter().enumerate().map(|(i, mut p)| {
-        p.label = format!("part {}", i + 1);
-        p
-    }).collect();
+    let parts: Vec<_> = m
+        .rec?
+        .into_iter()
+        .enumerate()
+        .map(|(i, mut p)| {
+            p.label = format!("part {}", i + 1);
+            p
+        })
+        .collect();
     (!parts.is_empty()).then(|| pixbots_build::figure::Figure { name: id.to_string(), parts })
 }
 
@@ -398,7 +430,8 @@ fn twin(m: &mut Mesh, inverse: bool) {
         b(m, [-9.0 + k as f32 * 3.0, 21.0, 0.0], [3.0, 34.2, 15.2], col);
     }
     for sx in [-1.0f32, 1.0] {
-        b(m, [sx * 5.5, 2.0, 1.5], [7.0, 4.0, 11.0], if sx < 0.0 { a } else { c }); // odd shoes
+        b(m, [sx * 5.5, 2.0, 1.5], [7.0, 4.0, 11.0], if sx < 0.0 { a } else { c });
+        // odd shoes
     }
     // the window again over the stripes, with eyes far too big, and no blink
     b(m, [0.0, 28.0, 7.7], [15.0, 11.0, 1.0], BLACK);
@@ -450,7 +483,8 @@ fn declan(m: &mut Mesh) {
     }
     for k in 0..9 {
         let x = -9.0 + k as f32 * 2.25;
-        m.cuboid_roll([x, 8.8, z], [1.7, 1.7, 0.3], 0.785, if k % 2 == 0 { WHITE } else { red }); // a sawblade of diamonds
+        m.cuboid_roll([x, 8.8, z], [1.7, 1.7, 0.3], 0.785, if k % 2 == 0 { WHITE } else { red });
+        // a sawblade of diamonds
     }
     // studded collar band and a mohawk
     for k in 0..9 {
@@ -582,7 +616,12 @@ fn sammy(m: &mut Mesh) {
     sh.plate = false;
     sh.draw(m);
     // stains and crumbs: mustard, ketchup, grease
-    for (x, y, w, h, col) in [(-5.0f32, 22.0f32, 4.0f32, 3.0f32, [0.82, 0.66, 0.12]), (4.0, 17.0, 3.0, 5.0, [0.62, 0.10, 0.08]), (-3.0, 11.0, 6.0, 2.0, [0.28, 0.22, 0.14]), (7.0, 26.0, 2.0, 2.0, [0.82, 0.66, 0.12])] {
+    for (x, y, w, h, col) in [
+        (-5.0f32, 22.0f32, 4.0f32, 3.0f32, [0.82, 0.66, 0.12]),
+        (4.0, 17.0, 3.0, 5.0, [0.62, 0.10, 0.08]),
+        (-3.0, 11.0, 6.0, 2.0, [0.28, 0.22, 0.14]),
+        (7.0, 26.0, 2.0, 2.0, [0.82, 0.66, 0.12]),
+    ] {
         b(m, [x, y, 7.9], [w, h, 0.4], col);
     }
     for (x, y) in [(-8.0f32, 8.0f32), (-2.0, 13.5), (3.0, 9.0), (8.0, 14.0), (0.0, 19.5)] {
@@ -620,7 +659,8 @@ fn beatrice(m: &mut Mesh) {
         b(m, [sx * 3.3, 29.6, 8.9], [4.6, 1.4, 0.4], [0.40, 0.32, 0.34]); // a heavy lid
         b(m, [sx * 3.3, 27.9, 9.0], [1.2, 1.4, 0.4], EYE);
         for k in 0..3 {
-            m.cuboid_roll([sx * 3.3 + (k as f32 - 1.0) * 1.3, 28.0, 8.9], [0.3, 2.4, 0.3], (k as f32 - 1.0) * 0.6, [0.85, 0.12, 0.10]); // red veins
+            m.cuboid_roll([sx * 3.3 + (k as f32 - 1.0) * 1.3, 28.0, 8.9], [0.3, 2.4, 0.3], (k as f32 - 1.0) * 0.6, [0.85, 0.12, 0.10]);
+            // red veins
         }
     }
     // frizz: wild tufts up and out
@@ -628,12 +668,12 @@ fn beatrice(m: &mut Mesh) {
         m.cuboid_yaw([*x, 38.0 + h * 0.5, (k as f32 - 3.0) * 0.8], [2.0, *h, 1.8], x * 0.1, [0.28, 0.20, 0.14]);
     }
     b(m, [-6.0, 36.5, 5.0], [0.7, 4.0, 0.7], [0.95, 0.78, 0.15]); // a pencil behind the ear
-    // sticky notes all over, and a notebook in the pocket
+                                                                  // sticky notes all over, and a notebook in the pocket
     for (x, y, col) in [(-7.5f32, 14.0f32, [1.0, 0.95, 0.4]), (5.0, 12.0, [1.0, 0.7, 0.8]), (-3.0, 19.0, [0.6, 0.95, 0.7]), (7.5, 20.0, [1.0, 0.95, 0.4])] {
         b(m, [x, y, 7.9], [3.4, 3.4, 0.4], col);
     }
     b(m, [-14.5, 22.0, 5.0], [5.0, 8.0, 3.0], [0.20, 0.30, 0.55]); // a notebook
-    // an enormous mug, steaming
+                                                                   // an enormous mug, steaming
     b(m, [15.5, 14.0, 4.0], [7.0, 9.0, 6.0], [0.92, 0.92, 0.88]);
     b(m, [15.5, 17.5, 4.0], [5.6, 1.2, 4.8], [0.30, 0.18, 0.10]);
     b(m, [19.8, 14.0, 4.0], [1.6, 5.0, 1.6], [0.92, 0.92, 0.88]);
@@ -653,7 +693,8 @@ fn arthur(m: &mut Mesh) {
     b(m, [-6.0, 19.0, 8.0], [3.6, 2.4, 0.5], WHITE); // a handkerchief
     for k in 0..6 {
         let a = k as f32 / 5.0 * 3.1416;
-        b(m, [a.cos() * -4.6, 22.5 - a.sin() * 5.0, 8.2], [1.0, 1.0, 0.5], gold); // a gold chain in a U
+        b(m, [a.cos() * -4.6, 22.5 - a.sin() * 5.0, 8.2], [1.0, 1.0, 0.5], gold);
+        // a gold chain in a U
     }
     b(m, [0.0, 17.0, 8.3], [2.4, 2.4, 0.5], gold);
     b(m, [-15.0, 15.0, 1.0], [2.0, 2.0, 7.0], gold); // a gold watch on the clamp
@@ -681,10 +722,11 @@ fn grog(m: &mut Mesh) {
         }
     }
     for k in 0..3 {
-        m.cuboid_roll([-3.0 + k as f32 * 0.9, 29.5, 8.8], [0.4, 4.0, 0.3], 0.5, [0.70, 0.60, 0.55]); // scars across the window
+        m.cuboid_roll([-3.0 + k as f32 * 0.9, 29.5, 8.8], [0.4, 4.0, 0.3], 0.5, [0.70, 0.60, 0.55]);
+        // scars across the window
     }
     b(m, [0.0, 29.6, 8.9], [14.0, 1.0, 0.4], [0.45, 0.14, 0.10]); // a heavy brow
-    // the cask: an oak barrel lying across his back, bulged in the middle, with iron hoops, a bung and a tap, held by two leather straps over his chest
+                                                                  // the cask: an oak barrel lying across his back, bulged in the middle, with iron hoops, a bung and a tap, held by two leather straps over his chest
     let (oak, hoop) = ([0.55, 0.36, 0.18], [0.20, 0.20, 0.22]);
     b(m, [0.0, 27.0, -11.5], [22.0, 14.0, 13.0], oak);
     b(m, [0.0, 27.0, -11.5], [14.0, 17.0, 16.0], oak); // the belly
@@ -717,7 +759,8 @@ fn rudy(m: &mut Mesh) {
     b(m, [0.0, 39.5, 0.0], [20.0, 1.0, 6.0], [0.25, 0.22, 0.20]); // goggle strap
     m.cuboid_roll([-3.5, 41.6, 3.3], [0.4, 3.0, 0.3], 0.7, [0.1, 0.1, 0.1]); // cracks
     for (k, (x, h)) in [(-7.0f32, 3.0f32), (-3.0, 5.0), (2.0, 4.0), (6.0, 6.0)].iter().enumerate() {
-        m.cuboid_yaw([*x, 40.0 + h * 0.5 + 1.5, (k as f32 - 1.5) * 1.2], [1.8, *h, 1.8], 0.3, [0.30, 0.20, 0.10]); // singed tufts
+        m.cuboid_yaw([*x, 40.0 + h * 0.5 + 1.5, (k as f32 - 1.5) * 1.2], [1.8, *h, 1.8], 0.3, [0.30, 0.20, 0.10]);
+        // singed tufts
     }
     b(m, [-15.5, 12.0, 3.0], [4.0, 11.0, 4.0], [0.85, 0.10, 0.10]); // fire extinguisher
     b(m, [-15.5, 18.4, 3.0], [2.0, 2.0, 2.0], [0.2, 0.2, 0.2]);
@@ -755,7 +798,9 @@ fn maya(m: &mut Mesh) {
     sh.draw(m);
     b(m, [0.0, 40.0, 0.0], [22.0, 5.0, 17.0], [0.26, 0.33, 0.24]); // the hood
     b(m, [0.0, 36.0, 7.6], [20.0, 2.0, 1.4], [0.22, 0.28, 0.20]);
-    for (x, y, w, h, col) in [(-6.0f32, 12.0f32, 6.0f32, 5.0f32, [0.50, 0.46, 0.30]), (6.0, 18.0, 5.0, 6.0, [0.20, 0.26, 0.18]), (-4.0, 22.0, 4.0, 4.0, [0.45, 0.50, 0.32])] {
+    for (x, y, w, h, col) in
+        [(-6.0f32, 12.0f32, 6.0f32, 5.0f32, [0.50, 0.46, 0.30]), (6.0, 18.0, 5.0, 6.0, [0.20, 0.26, 0.18]), (-4.0, 22.0, 4.0, 4.0, [0.45, 0.50, 0.32])]
+    {
         b(m, [x, y, 7.9], [w, h, 0.4], col);
     }
     b(m, [3.8, 28.2, 9.5], [6.2, 6.2, 0.5], [0.10, 0.10, 0.12]); // one scope lens, ringed
@@ -823,7 +868,8 @@ fn hrothgar(m: &mut Mesh) {
     b(m, [0.0, 6.0, 0.0], [27.0, 7.0, 19.0], robe); // a robe that flares at the foot
     b(m, [0.0, 3.0, 0.0], [28.0, 1.2, 20.0], bark);
     for k in 0..5 {
-        m.cuboid_roll([-8.0 + k as f32 * 4.0, 9.5, 9.6], [2.6, 1.0, 0.4], if k % 2 == 0 { 0.5 } else { -0.5 }, leaf); // leaf trim along the hem
+        m.cuboid_roll([-8.0 + k as f32 * 4.0, 9.5, 9.6], [2.6, 1.0, 0.4], if k % 2 == 0 { 0.5 } else { -0.5 }, leaf);
+        // leaf trim along the hem
     }
     // mad eyes: one huge and ringed, one a squint, the pupils pointing different ways
     b(m, [-3.4, 28.3, 8.65], [5.0, 5.8, 0.4], WHITE);
@@ -833,7 +879,11 @@ fn hrothgar(m: &mut Mesh) {
     m.cuboid_roll([3.4, 30.6, 9.1], [4.6, 0.9, 0.4], -0.35, [0.85, 0.85, 0.82]); // wild brows
     m.cuboid_roll([-3.4, 31.4, 9.1], [4.6, 0.9, 0.4], 0.25, [0.85, 0.85, 0.82]);
     // wild white hair out at the sides, under the hat
-    for (k, (x, y, w, h)) in [(-12.0f32, 35.0f32, 3.0f32, 6.0f32), (-13.5, 31.0, 2.5, 5.0), (12.0, 35.5, 3.0, 5.0), (13.5, 30.5, 2.5, 6.0), (-12.5, 27.0, 2.0, 4.0)].iter().enumerate() {
+    for (k, (x, y, w, h)) in
+        [(-12.0f32, 35.0f32, 3.0f32, 6.0f32), (-13.5, 31.0, 2.5, 5.0), (12.0, 35.5, 3.0, 5.0), (13.5, 30.5, 2.5, 6.0), (-12.5, 27.0, 2.0, 4.0)]
+            .iter()
+            .enumerate()
+    {
         m.cuboid_roll([*x, *y, 0.5], [*w, *h, 7.0], if k % 2 == 0 { 0.4 } else { -0.5 }, [0.90, 0.90, 0.88]);
     }
     // an uneven beard: long on one side, a tangle
@@ -847,7 +897,8 @@ fn hrothgar(m: &mut Mesh) {
     m.frustum([-6.0, 50.4, 0.0], [3.2, 3.0], [0.6, 0.6], 6.0, 0.0, [0.20, 0.31, 0.16]); // the tip flops over
     b(m, [-1.2, 39.8, 0.0], [17.5, 1.4, 14.0], bark);
     for k in 0..3 {
-        m.cuboid_roll([-5.0 + k as f32 * 4.5, 40.4, 7.5], [3.0, 1.2, 0.5], 0.6 - k as f32 * 0.5, leaf); // leaves on the band
+        m.cuboid_roll([-5.0 + k as f32 * 4.5, 40.4, 7.5], [3.0, 1.2, 0.5], 0.6 - k as f32 * 0.5, leaf);
+        // leaves on the band
     }
     // a gnarled staff floating at his left (nothing touches it): a twisted bark shaft ending in a knot with a glowing green heart
     let sx = -21.0;
@@ -859,13 +910,14 @@ fn hrothgar(m: &mut Mesh) {
         m.cuboid_roll([sx + dx, dy, 3.0], [1.3, 5.0, 1.3], r, bark); // gnarled, curling prongs
     }
     b(m, [sx, 44.0, 3.0], [3.4, 3.4, 3.4], glow(leaf)); // a glowing heart in the crook
-    // an open book floating at his right, tilted: two pages and a spine, glowing runes, a few sparks
+                                                        // an open book floating at his right, tilted: two pages and a spine, glowing runes, a few sparks
     let bx = 21.5;
     m.cuboid_roll([bx - 3.6, 24.0, 3.0], [7.0, 9.5, 0.8], 0.22, [0.92, 0.88, 0.74]);
     m.cuboid_roll([bx + 3.6, 24.5, 3.0], [7.0, 9.5, 0.8], -0.12, [0.92, 0.88, 0.74]);
     b(m, [bx, 23.4, 2.6], [1.2, 10.0, 1.4], [0.35, 0.18, 0.10]);
     for k in 0..4 {
-        b(m, [bx - 4.5 + (k % 2) as f32 * 8.0, 26.0 - (k / 2) as f32 * 2.6, 3.5], [3.8, 0.5, 0.3], glow(leaf)); // runes
+        b(m, [bx - 4.5 + (k % 2) as f32 * 8.0, 26.0 - (k / 2) as f32 * 2.6, 3.5], [3.8, 0.5, 0.3], glow(leaf));
+        // runes
     }
     for (dx, dy) in [(-3.0f32, 31.0f32), (3.0, 33.0), (0.0, 35.5)] {
         b(m, [bx + dx, dy, 3.0], [0.9, 0.9, 0.9], glow(amber)); // sparks
@@ -887,7 +939,17 @@ fn dan(m: &mut Mesh) {
     sh.draw(m);
     // a shaggy fur mantle over the shoulders and down one side, in ragged tufts
     b(m, [0.0, 36.5, 0.0], [26.0, 4.0, 18.0], fur);
-    for (k, (x, y, w, h)) in [(-11.0f32, 31.0f32, 4.0f32, 8.0f32), (-8.0, 30.0, 3.0, 10.0), (-4.0, 31.5, 3.5, 7.0), (4.0, 31.0, 3.0, 8.0), (8.0, 30.5, 3.5, 9.0), (11.0, 31.0, 4.0, 7.0)].iter().enumerate() {
+    for (k, (x, y, w, h)) in [
+        (-11.0f32, 31.0f32, 4.0f32, 8.0f32),
+        (-8.0, 30.0, 3.0, 10.0),
+        (-4.0, 31.5, 3.5, 7.0),
+        (4.0, 31.0, 3.0, 8.0),
+        (8.0, 30.5, 3.5, 9.0),
+        (11.0, 31.0, 4.0, 7.0),
+    ]
+    .iter()
+    .enumerate()
+    {
         m.cuboid_roll([*x, *y, 8.2], [*w, *h, 1.2], if k % 2 == 0 { 0.12 } else { -0.12 }, if k % 2 == 0 { fur } else { scale(fur, 0.8) });
     }
     // war paint: three red slashes across the window, and a heavy scowling brow
@@ -921,7 +983,8 @@ fn dan(m: &mut Mesh) {
     b(m, [17.5, 22.0, 3.0], [1.6, 38.0, 1.6], leather);
     for sx in [-1.0f32, 1.0] {
         m.cuboid_roll([17.5 + sx * 4.5, 36.0, 3.0], [8.0, 8.0, 1.2], sx * 0.15, iron);
-        m.cuboid_roll([17.5 + sx * 7.5, 36.0, 3.0], [2.0, 10.0, 1.0], sx * 0.15, [0.85, 0.87, 0.92]); // the sharp edges
+        m.cuboid_roll([17.5 + sx * 7.5, 36.0, 3.0], [2.0, 10.0, 1.0], sx * 0.15, [0.85, 0.87, 0.92]);
+        // the sharp edges
     }
     b(m, [17.5, 41.5, 3.0], [1.2, 3.0, 1.2], iron);
 }
@@ -990,7 +1053,8 @@ fn silas(m: &mut Mesh) {
         b(m, [x, y, 8.4], [1.4, 2.4, 0.3], col); // candy wrappers peeking out
     }
     for k in 0..4 {
-        b(m, [-6.5 + k as f32 * 1.6, 15.5, 8.4], [1.1, 1.1, 0.3], [0.85, 0.80, 0.55]); // a row of watches
+        b(m, [-6.5 + k as f32 * 1.6, 15.5, 8.4], [1.1, 1.1, 0.3], [0.85, 0.80, 0.55]);
+        // a row of watches
     }
     b(m, [5.0, 15.0, 8.4], [3.4, 4.0, 0.3], [0.16, 0.20, 0.16]); // a calculator
     b(m, [5.0, 16.0, 8.7], [2.6, 1.0, 0.3], [0.6, 0.85, 0.6]);
@@ -1079,7 +1143,8 @@ fn parent(m: &mut Mesh, b_variant: bool) {
     sh.hose = false;
     sh.draw(m);
     for k in 0..3 {
-        b(m, [0.0, 22.0 - k as f32 * 4.5, 8.0], [1.4, 1.4, 0.5], scale(coat, 0.5)); // coat buttons
+        b(m, [0.0, 22.0 - k as f32 * 4.5, 8.0], [1.4, 1.4, 0.5], scale(coat, 0.5));
+        // coat buttons
     }
     let scarf = if b_variant { [0.80, 0.30, 0.34] } else { [0.30, 0.50, 0.62] };
     b(m, [0.0, 35.0, 0.0], [23.4, 3.4, 17.6], scarf);
@@ -1115,7 +1180,8 @@ fn inspector(m: &mut Mesh, second: bool) {
     b(m, [0.0, 26.0, 7.9], [3.0, 14.0, 0.5], [0.72, 0.74, 0.78]); // a silver tie plate
     b(m, [0.0, 34.0, 7.9], [6.0, 2.0, 0.5], [0.72, 0.74, 0.78]);
     for k in 0..4 {
-        b(m, [-3.0 + k as f32 * 2.0, 12.0, 7.9], [1.0, 2.0, 0.4], if second { [0.55, 0.57, 0.62] } else { [0.62, 0.64, 0.70] }); // a serial number
+        b(m, [-3.0 + k as f32 * 2.0, 12.0, 7.9], [1.0, 2.0, 0.4], if second { [0.55, 0.57, 0.62] } else { [0.62, 0.64, 0.70] });
+        // a serial number
     }
     b(m, [0.0, 47.0, 0.0], [17.0, 2.0, 13.0], [0.12, 0.12, 0.16]); // a flat cap of hair
 }
@@ -1169,7 +1235,7 @@ fn coach(m: &mut Mesh) {
     }
     b(m, [0.0, 36.0, 8.0], [8.0, 3.0, 0.8], [0.70, 0.10, 0.12]); // a zip collar
     b(m, [0.0, 29.0, 8.1], [0.5, 12.0, 0.3], WHITE); // the zip
-    // a cap with a brim, a whistle and a stopwatch
+                                                     // a cap with a brim, a whistle and a stopwatch
     b(m, [0.0, 40.0, 0.0], [20.0, 2.6, 15.0], [0.10, 0.12, 0.30]);
     b(m, [0.0, 38.6, 9.0], [18.0, 0.9, 6.0], [0.08, 0.10, 0.24]);
     b(m, [0.0, 24.0, 7.9], [0.4, 9.0, 0.3], [0.85, 0.85, 0.80]);
@@ -1244,7 +1310,8 @@ fn band_kid(m: &mut Mesh) {
     for sx in [-1.0f32, 1.0] {
         b(m, [sx * 11.5, 36.5, 0.0], [3.4, 2.0, 9.0], gold);
         for k in 0..4 {
-            b(m, [sx * 11.5, 34.2, -3.5 + k as f32 * 2.4], [0.5, 2.6, 0.5], gold); // fringe
+            b(m, [sx * 11.5, 34.2, -3.5 + k as f32 * 2.4], [0.5, 2.6, 0.5], gold);
+            // fringe
         }
     }
     // a shako with a checker band and a tall plume
@@ -1293,7 +1360,7 @@ fn influencer(m: &mut Mesh) {
     b(m, [ph[0], ph[1], ph[2] + 0.3], [6.6, 10.6, 1.4], [0.08, 0.08, 0.10]);
     b(m, [ph[0] - 1.4, ph[1] + 3.2, ph[2] + 0.7], [1.8, 1.8, 0.3], [0.15, 0.15, 0.18]); // the lens
     b(m, [ph[0] + 1.6, ph[1] + 3.4, ph[2] + 0.7], [0.9, 0.9, 0.3], glow([1.0, 0.15, 0.15])); // REC
-    // the ring light round the phone
+                                                                                             // the ring light round the phone
     for k in 0..14 {
         let a = k as f32 * std::f32::consts::TAU / 14.0;
         b(m, [ph[0] + a.cos() * 8.0, ph[1] + a.sin() * 8.0, ph[2] - 0.4], [2.0, 2.0, 1.4], glow([1.0, 0.98, 0.9]));
@@ -1385,7 +1452,13 @@ mod tests {
                 assert!((a.0[k] - b.0[k]).abs() < 0.06 && (a.1[k] - b.1[k]).abs() < 0.06, "{id}: bounds {a:?} drawn from data as {b:?}");
             }
             assert!(data.v.len() >= code.v.len(), "{id}: every solid comes back ({} vertices from data, {} from code)", data.v.len(), code.v.len());
-            let colours = |m: &Mesh| { let mut c: Vec<[i32; 3]> = m.v.iter().map(|v| [(v.color[0] * 1000.0) as i32, (v.color[1] * 1000.0) as i32, (v.color[2] * 1000.0) as i32]).collect(); c.sort(); c.dedup(); c };
+            let colours = |m: &Mesh| {
+                let mut c: Vec<[i32; 3]> =
+                    m.v.iter().map(|v| [(v.color[0] * 1000.0) as i32, (v.color[1] * 1000.0) as i32, (v.color[2] * 1000.0) as i32]).collect();
+                c.sort();
+                c.dedup();
+                c
+            };
             assert_eq!(colours(&code), colours(&data), "{id}: the same colours");
         }
         assert_eq!(figure_id("chloe", Some(Person::Chloe), None), "chloe");
@@ -1461,7 +1534,8 @@ mod tests {
             assert!(black >= 6 && white >= 6, "stripes in both colours: {black} black, {white} white");
         }
         // inverse: Leo's outer slabs are black, Luna's white
-        let outer = |m: &Mesh, col: V3| boxes(m, |v| dist(v.color, col) < 0.02 && v.pos[0].abs() > 7.6 && v.pos[0].abs() < 10.6 && v.pos[1] > 37.6 && v.pos[2] > 7.0); // the slabs' top front corners
+        let outer =
+            |m: &Mesh, col: V3| boxes(m, |v| dist(v.color, col) < 0.02 && v.pos[0].abs() > 7.6 && v.pos[0].abs() < 10.6 && v.pos[1] > 37.6 && v.pos[2] > 7.0); // the slabs' top front corners
         assert!(outer(&leo, BLACK) > outer(&leo, WHITE));
         assert!(outer(&luna, WHITE) > outer(&luna, BLACK));
         // huge unblinking eyes: a ring much bigger than a bell's normal eye
@@ -1506,7 +1580,11 @@ mod tests {
             let code = export_builtin(&id).map(|f| f.fingerprint());
             // (no stamp, or edited since export: the file is someone's on purpose and wins; nothing to check)
             let Some(stamp) = stamp.filter(|s| file.fingerprint() == *s) else { continue };
-            assert_eq!(code.as_deref(), Some(stamp.as_str()), "{id}: the drawing in cast.rs changed since its figure file was exported: run pixbots --export-cast --refresh");
+            assert_eq!(
+                code.as_deref(),
+                Some(stamp.as_str()),
+                "{id}: the drawing in cast.rs changed since its figure file was exported: run pixbots --export-cast --refresh"
+            );
         }
     }
 }

@@ -45,7 +45,8 @@ pub fn parse_characters(text: &str) -> Result<(Vec<pixbots_tournament::roster::C
                 return Err(format!("{id}: there is no enemy role {r:?} in enemy_roles.json"));
             }
         }
-        let scheme = c.get("scheme").and_then(|x| x.as_array()).filter(|a| a.len() == 3).map(|a| [0, 1, 2].map(|i| a[i].as_str().unwrap_or("primer").to_string()));
+        let scheme =
+            c.get("scheme").and_then(|x| x.as_array()).filter(|a| a.len() == 3).map(|a| [0, 1, 2].map(|i| a[i].as_str().unwrap_or("primer").to_string()));
         comps.push(pixbots_tournament::roster::leak(id, name, skill, c.get("grand_only").and_then(|x| x.as_bool()).unwrap_or(false)));
         extra.push((id.to_string(), Extra { role, archetype: c.get("archetype").and_then(|x| x.as_str()).map(String::from), scheme }));
     }
@@ -156,7 +157,19 @@ fn apply_archetype(arch: &str, t: &mut EnemyTemplate) {
             for m in t.mounts.iter_mut() {
                 m.damage *= 1.15;
             }
-            t.ai = pixbots_sim::AiParams { preferred_range: 28.0, strafe: 0.15, aim_noise: 0.05, burst_on: 90, burst_off: 15, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false, wariness: 0.25 };
+            t.ai = pixbots_sim::AiParams {
+                preferred_range: 28.0,
+                strafe: 0.15,
+                aim_noise: 0.05,
+                burst_on: 90,
+                burst_off: 15,
+                lead: 0.0,
+                chase_below: 0.0,
+                mirror: 0.0,
+                focus: 0.0,
+                irregular: false,
+                wariness: 0.25,
+            };
         }
         // wizard: each mount a different element in turn, every other one a fireball (an explosive shell), and it stays back casting
         "wizard" => {
@@ -167,14 +180,38 @@ fn apply_archetype(arch: &str, t: &mut EnemyTemplate) {
                     m.elem = 2; // fire
                 }
             }
-            t.ai = pixbots_sim::AiParams { preferred_range: 110.0, strafe: 0.5, aim_noise: 0.03, burst_on: 45, burst_off: 45, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false, wariness: 0.7 };
+            t.ai = pixbots_sim::AiParams {
+                preferred_range: 110.0,
+                strafe: 0.5,
+                aim_noise: 0.03,
+                burst_on: 45,
+                burst_off: 45,
+                lead: 0.0,
+                chase_below: 0.0,
+                mirror: 0.0,
+                focus: 0.0,
+                irregular: false,
+                wariness: 0.7,
+            };
         }
         // rogue: quick, circling close, an accurate short burst then gone
         "rogue" => {
             t.cloak = true;
             t.mobility.speed *= 1.3;
             t.mobility.accel *= 1.3;
-            t.ai = pixbots_sim::AiParams { preferred_range: 35.0, strafe: 1.0, aim_noise: 0.015, burst_on: 18, burst_off: 45, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false, wariness: 0.85 };
+            t.ai = pixbots_sim::AiParams {
+                preferred_range: 35.0,
+                strafe: 1.0,
+                aim_noise: 0.015,
+                burst_on: 18,
+                burst_off: 45,
+                lead: 0.0,
+                chase_below: 0.0,
+                mirror: 0.0,
+                focus: 0.0,
+                irregular: false,
+                wariness: 0.85,
+            };
         }
         // wildcard: the all-rounder, the middle of everything
         "wildcard" => t.ai = pixbots_sim::AiParams::default(),
@@ -249,7 +286,8 @@ pub fn h4x(skill: f32) -> f32 {
 }
 
 /// The slots of a design, all of them (a named bot's every component is of the league's rarity).
-pub const ALL_SLOTS: [BodySlot; 7] = [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Backpack];
+pub const ALL_SLOTS: [BodySlot; 7] =
+    [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Backpack];
 
 /// A named character's bot for the league: their role's design with every component and tile at the league's rarity, made `h4x` tougher and stronger.
 pub fn match_bot(roster: &Roster, id: &str, league_rarity: u8, wave: u32, packets: bool) -> Option<(pixbots_build::Build, EnemyTemplate, &'static str)> {
@@ -385,7 +423,8 @@ impl Run {
 
     fn record(&mut self, round: &Round, players_winner: Option<usize>) {
         let results = self.t.finish_round(round, players_winner);
-        self.last = results.iter().map(|(w, l)| format!("{} BEAT {}", self.t.entries[*w].name.to_uppercase(), self.t.entries[*l].name.to_uppercase())).collect();
+        self.last =
+            results.iter().map(|(w, l)| format!("{} BEAT {}", self.t.entries[*w].name.to_uppercase(), self.t.entries[*l].name.to_uppercase())).collect();
         self.stage = if self.t.finished() { Stage::Results } else { Stage::Board };
         if self.stage == Stage::Board && self.player_out() {
             // the player is out: the rest of the tournament is played without them, at once
@@ -422,7 +461,8 @@ pub fn award_loot(a: &Award, info: &TournamentInfo, seed: u32) -> (Vec<LootDrop>
     let mut out: Vec<LootDrop> = Vec::new();
     let mut trophy = None;
     let brand = BRANDS.iter().position(|b| *b == info.sponsor).unwrap_or(0) as u32;
-    let comp = |slot: u8, n: u32, kit: u8| ComponentDrop { slot, rarity: info.rarity, seed: (brand << 16) | ((seed.wrapping_add(n)) & 0xffff), prefix: "Prize", kit };
+    let comp =
+        |slot: u8, n: u32, kit: u8| ComponentDrop { slot, rarity: info.rarity, seed: (brand << 16) | ((seed.wrapping_add(n)) & 0xffff), prefix: "Prize", kit };
     match a.prize {
         Prize::ChampionKit { sponsor, .. } => {
             let tier = champion_kit(a, info).map_or(pixbots_build::kit_tier::CHAMPION, |k| k.tier);
@@ -466,23 +506,48 @@ pub fn bot_locked(d: pixbots_sim::Difficulty) -> bool {
 
 /// The plan for one match: a single named bot (template `k` of the roster) a little way off.
 pub fn match_plan(wave: u32, k: u16) -> WavePlan {
-    WavePlan { boss: None, wave, squads: vec![SquadPlan { template: k, count: 1, tactic: Tactic::Swarm, bearing: std::f32::consts::PI * 0.5, spread: 4.0, per_bot: Vec::new(), ..Default::default() }] }
+    WavePlan {
+        boss: None,
+        wave,
+        squads: vec![SquadPlan {
+            template: k,
+            count: 1,
+            tactic: Tactic::Swarm,
+            bearing: std::f32::consts::PI * 0.5,
+            spread: 4.0,
+            per_bot: Vec::new(),
+            ..Default::default()
+        }],
+    }
 }
 
 /// The text of the shop board: three columns (winners', losers', loser-loser) of the names still in, and the last round's results.
 pub fn board_text(run: &Run) -> crate::hud::TournamentBoard {
     let p = run.t.player();
     let opp = run.opponent;
-    let mut columns: Vec<(String, Vec<(String, u8)>)> = vec![("WINNERS".to_string(), Vec::new()), ("LOSERS".to_string(), Vec::new()), ("LOSER-LOSER".to_string(), Vec::new())];
+    let mut columns: Vec<(String, Vec<(String, u8)>)> =
+        vec![("WINNERS".to_string(), Vec::new()), ("LOSERS".to_string(), Vec::new()), ("LOSER-LOSER".to_string(), Vec::new())];
     let mut order: Vec<usize> = (0..run.t.entries.len()).filter(|i| run.t.entries[*i].alive()).collect();
     order.sort_by_key(|i| run.t.entries[*i].seed);
     for i in order {
         let e = &run.t.entries[i];
-        let mark = if i == p { 2 } else if Some(i) == opp { 1 } else { 0 };
-        columns[e.bracket as usize].1.push((format!("{}{}", e.name.to_uppercase(), if e.losses > 0 { format!(" ({})", e.losses) } else { String::new() }), mark));
+        let mark = if i == p {
+            2
+        } else if Some(i) == opp {
+            1
+        } else {
+            0
+        };
+        columns[e.bracket as usize]
+            .1
+            .push((format!("{}{}", e.name.to_uppercase(), if e.losses > 0 { format!(" ({})", e.losses) } else { String::new() }), mark));
     }
     let alive = run.t.entries.iter().filter(|e| e.alive()).count();
-    let out: Vec<String> = { let mut o: Vec<&crate::tournament::Entry> = run.t.entries.iter().filter(|e| !e.alive()).collect(); o.sort_by_key(|e| std::cmp::Reverse(e.out_order)); o.iter().map(|e| e.name.to_uppercase()).collect() };
+    let out: Vec<String> = {
+        let mut o: Vec<&crate::tournament::Entry> = run.t.entries.iter().filter(|e| !e.alive()).collect();
+        o.sort_by_key(|e| std::cmp::Reverse(e.out_order));
+        o.iter().map(|e| e.name.to_uppercase()).collect()
+    };
     let footer = match run.stage {
         Stage::Board if run.player_out() => "YOU ARE OUT   ENTER: SEE THE RESULT".to_string(),
         Stage::Board => "ENTER: NEXT ROUND".to_string(),
@@ -490,7 +555,13 @@ pub fn board_text(run: &Run) -> crate::hud::TournamentBoard {
         Stage::Results => "ENTER: TAKE YOUR PRIZE".to_string(),
     };
     crate::hud::TournamentBoard {
-        title: format!("{}   SPONSORED BY {}   ROUND {}   {} STILL IN", pixbots_tournament::schedule::league_name(&run.info), run.info.sponsor.to_uppercase(), run.t.round, alive),
+        title: format!(
+            "{}   SPONSORED BY {}   ROUND {}   {} STILL IN",
+            pixbots_tournament::schedule::league_name(&run.info),
+            run.info.sponsor.to_uppercase(),
+            run.t.round,
+            alive
+        ),
         columns,
         out,
         last: run.last.clone(),
@@ -578,7 +649,13 @@ mod tests {
         let comps: Vec<&ComponentDrop> = loot.iter().filter_map(|d| if let LootDrop::Component(c) = d { Some(c) } else { None }).collect();
         assert_eq!((comps.len(), comps[0].slot, comps[0].rarity), (1, 7, 1), "a backpack of the league's rarity");
         assert_eq!(comps[0].maker(), 1, "built by the sponsor (Aegis is the second brand)");
-        let kit = |place| award_loot(&award_for(&i, place, false, false), &i, 7).0.iter().find_map(|d| if let LootDrop::Component(c) = d { Some(c.kit) } else { None }).unwrap();
+        let kit = |place| {
+            award_loot(&award_for(&i, place, false, false), &i, 7)
+                .0
+                .iter()
+                .find_map(|d| if let LootDrop::Component(c) = d { Some(c.kit) } else { None })
+                .unwrap()
+        };
         assert_eq!((kit(2), kit(3), kit(4)), (2, 1, 0), "second place a fully built backpack, third a partly built one, fourth an empty one");
         assert_eq!((kit(5), kit(6), kit(11)), (2, 1, 0), "a kitted arm, a less kitted arm, an empty arm");
         let (below, _) = award_loot(&award_for(&i, 20, false, false), &i, 7);
@@ -666,7 +743,11 @@ mod tests {
         let (c, e) = parse_characters(EMBEDDED_CHARACTERS).unwrap();
         assert_eq!(c.len(), 27);
         assert!(e.iter().any(|(id, x)| id == "dan" && x.archetype.as_deref() == Some("barbarian")));
-        assert_eq!(c.iter().map(|c| c.id).collect::<Vec<_>>(), pixbots_tournament::roster::DEFAULT.iter().map(|c| c.id).collect::<Vec<_>>(), "the table is today's roster");
+        assert_eq!(
+            c.iter().map(|c| c.id).collect::<Vec<_>>(),
+            pixbots_tournament::roster::DEFAULT.iter().map(|c| c.id).collect::<Vec<_>>(),
+            "the table is today's roster"
+        );
         assert!(parse_characters("{}").unwrap_err().contains("competitors"));
         let no_arthur = EMBEDDED_CHARACTERS.replace("\"id\": \"arthur\"", "\"id\": \"artie\"");
         assert!(parse_characters(&no_arthur).unwrap_err().contains("Arthur"));
@@ -679,6 +760,9 @@ mod tests {
         }
         assert_eq!(role_of("luna"), "assassin");
         assert_eq!(archetype_of("hrothgar"), Some("wizard"));
-        assert_eq!(scheme_of("dan")[0], { let p = &pixbots_build::paint::POTS[pixbots_build::paint::pot_index("cherry").unwrap()]; [p.rgb[0] as f32 / 255.0, p.rgb[1] as f32 / 255.0, p.rgb[2] as f32 / 255.0] });
+        assert_eq!(scheme_of("dan")[0], {
+            let p = &pixbots_build::paint::POTS[pixbots_build::paint::pot_index("cherry").unwrap()];
+            [p.rgb[0] as f32 / 255.0, p.rgb[1] as f32 / 255.0, p.rgb[2] as f32 / 255.0]
+        });
     }
 }

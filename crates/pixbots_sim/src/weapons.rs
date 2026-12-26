@@ -53,7 +53,9 @@ impl WeaponKind {
 
     pub fn stats(self) -> WeaponStats {
         match self {
-            WeaponKind::Kinetic => WeaponStats { speed: crate::projectile::SHOT_SPEED, ttl: crate::projectile::SHOT_TTL, interval: 0.14, radius: 0.0, damage: 0.0, edge: 0.0 },
+            WeaponKind::Kinetic => {
+                WeaponStats { speed: crate::projectile::SHOT_SPEED, ttl: crate::projectile::SHOT_TTL, interval: 0.14, radius: 0.0, damage: 0.0, edge: 0.0 }
+            }
             WeaponKind::Vortex => WeaponStats { speed: 150.0, ttl: 3.2, interval: 1.6, radius: 48.0, damage: 14.0, edge: 0.5 },
             WeaponKind::Explosive => WeaponStats { speed: 210.0, ttl: 3.0, interval: 0.8, radius: 24.0, damage: 55.0, edge: 0.25 },
             WeaponKind::Nuclear => WeaponStats { speed: 95.0, ttl: 7.4, interval: 6.0, radius: 150.0, damage: 420.0, edge: 0.3 },
@@ -246,7 +248,17 @@ pub struct Gadgets {
 
 impl Default for Gadgets {
     fn default() -> Self {
-        Gadgets { ram: None, capacitor: None, decoy: None, decoy_gens: [None; 8], point_defence: None, tractor: None, overclock_heat: 1.0, uplink: false, ram_school: None }
+        Gadgets {
+            ram: None,
+            capacitor: None,
+            decoy: None,
+            decoy_gens: [None; 8],
+            point_defence: None,
+            tractor: None,
+            overclock_heat: 1.0,
+            uplink: false,
+            ram_school: None,
+        }
     }
 }
 

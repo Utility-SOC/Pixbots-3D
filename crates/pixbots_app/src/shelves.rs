@@ -124,7 +124,11 @@ fn pattern_band(m: &mut Mesh, c: V3, w: f32, h: f32, accent: V3, pattern: u8, _m
             }
             1 => {
                 for row in 0..2 {
-                    m.cuboid([x + if row == 1 { cell * 0.25 } else { -cell * 0.25 }, c[1] + (row as f32 - 0.5) * h * 0.5, c[2]], [cell * 0.5, h * 0.4, 0.8], mid);
+                    m.cuboid(
+                        [x + if row == 1 { cell * 0.25 } else { -cell * 0.25 }, c[1] + (row as f32 - 0.5) * h * 0.5, c[2]],
+                        [cell * 0.5, h * 0.4, 0.8],
+                        mid,
+                    );
                 }
             }
             2 => m.cuboid([x, c[1], c[2]], [cell * 0.35, h, 0.8], if k % 2 == 0 { bright } else { mid }),
@@ -248,7 +252,8 @@ fn mini_bot(m: &mut Mesh, maker: usize, cx: f32, base: f32) {
                 b(0.0, y - hgt * 0.5, 0.0, w + 3.0, 2.0, 22.0 - 2.0 * k as f32, gold);
             }
             for k in 0..3 {
-                b(0.0, 60.0 + k as f32 * 3.0, 10.5, 4.0 + 6.0 * k as f32, 1.5, 0.8, gold); // a sunburst on the chest
+                b(0.0, 60.0 + k as f32 * 3.0, 10.5, 4.0 + 6.0 * k as f32, 1.5, 0.8, gold);
+                // a sunburst on the chest
             }
             b(0.0, 104.0, 0.0, 5.0, 26.0, 16.0, gold);
         }
@@ -333,7 +338,8 @@ fn mini_bot(m: &mut Mesh, maker: usize, cx: f32, base: f32) {
             b(-5.0, 90.0, 10.5, 4.0, 4.0, 1.0, glow(amber));
             b(5.0, 90.0, 10.5, 4.0, 4.0, 1.0, glow(amber));
             for k in 0..5 {
-                b((k as f32 - 2.0) * 7.0, 106.0 + (2 - (k as i32 - 2).abs()) as f32 * 3.0, -2.0, 7.0, 14.0, 7.0, if k % 2 == 0 { leaf } else { moss }); // a leaf crest
+                b((k as f32 - 2.0) * 7.0, 106.0 + (2 - (k as i32 - 2).abs()) as f32 * 3.0, -2.0, 7.0, 14.0, 7.0, if k % 2 == 0 { leaf } else { moss });
+                // a leaf crest
             }
         }
     }

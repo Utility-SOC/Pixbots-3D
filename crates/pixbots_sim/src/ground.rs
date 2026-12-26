@@ -7,10 +7,10 @@
 //!
 //! Placed from their own seeded stream at the start of a wave, advanced by whole ticks, and folded into the state hash only while any exists.
 
-use pixbots_dmath::Det as _;
 use crate::hash::StateHasher;
 use crate::map::MapLayout;
 use crate::rng::Rng;
+use pixbots_dmath::Det as _;
 
 pub const SLICK_FIRST_WAVE: u32 = 6;
 pub const ORDNANCE_FIRST_WAVE: u32 = 8;
@@ -174,7 +174,10 @@ mod tests {
     use super::*;
 
     fn one_of_each() -> Ground {
-        Ground { slicks: vec![Slick { pos: [0.0, 0.0], burning: 0.0, cooldown: 0.0, tick: 0.0 }], ordnance: vec![Ordnance { pos: [100.0, 0.0], fuse: -1.0, exploded: false }, Ordnance { pos: [160.0, 0.0], fuse: -1.0, exploded: false }] }
+        Ground {
+            slicks: vec![Slick { pos: [0.0, 0.0], burning: 0.0, cooldown: 0.0, tick: 0.0 }],
+            ordnance: vec![Ordnance { pos: [100.0, 0.0], fuse: -1.0, exploded: false }, Ordnance { pos: [160.0, 0.0], fuse: -1.0, exploded: false }],
+        }
     }
 
     #[test]

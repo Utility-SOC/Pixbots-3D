@@ -1,12 +1,12 @@
 //! Micro-MOBA / Attrition Lane Push: 2v2 or 3v3 with automated AI grunt squads,
 //! periodic vehicle pushes, respawns, and destructible team Cores at each end.
 
-use pixbots_dmath::Det as _;
 use crate::runner::two_team_spawns;
 use crate::{
-    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent,
-    ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin, SpawnBotSpec, WorldSetup,
+    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin,
+    SpawnBotSpec, WorldSetup,
 };
+use pixbots_dmath::Det as _;
 use pixbots_sim::TICK_HZ;
 
 #[derive(Default)]
@@ -55,18 +55,8 @@ impl MicroMobaPlugin {
             }));
         }
         if self.wave % 3 == 0 {
-            actions.push(ModeAction::SpawnVehicle {
-                kind: pixbots_sim::vehicle::VehicleKind::Tank,
-                team: 0,
-                at: [0.0, z0],
-                yaw: std::f32::consts::PI,
-            });
-            actions.push(ModeAction::SpawnVehicle {
-                kind: pixbots_sim::vehicle::VehicleKind::Tank,
-                team: 1,
-                at: [0.0, z1],
-                yaw: 0.0,
-            });
+            actions.push(ModeAction::SpawnVehicle { kind: pixbots_sim::vehicle::VehicleKind::Tank, team: 0, at: [0.0, z0], yaw: std::f32::consts::PI });
+            actions.push(ModeAction::SpawnVehicle { kind: pixbots_sim::vehicle::VehicleKind::Tank, team: 1, at: [0.0, z1], yaw: 0.0 });
         }
         self.next_creep_tick = ctx.tick + TICK_HZ * self.rules.get("creep_seconds") as u32;
         actions
@@ -94,13 +84,7 @@ impl ModePlugin for MicroMobaPlugin {
     }
 
     fn world_setup(&self) -> WorldSetup {
-        WorldSetup {
-            double_table: true,
-            vehicles_enabled: true,
-            powerups_enabled: true,
-            cover_enabled: true,
-            ..Default::default()
-        }
+        WorldSetup { double_table: true, vehicles_enabled: true, powerups_enabled: true, cover_enabled: true, ..Default::default() }
     }
 
     fn seat_spawns(&self, seats: &[BotSeat], extents: [f32; 2]) -> Vec<([f32; 3], f32, u8)> {
@@ -109,9 +93,7 @@ impl ModePlugin for MicroMobaPlugin {
 
     fn on_start(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
         self.ensure_init();
-        let mut actions = vec![ModeAction::Announce(
-            "MICRO-MOBA: ESCORT GRUNTS AND DESTROY THE ENEMY CORE!".into(),
-        )];
+        let mut actions = vec![ModeAction::Announce("MICRO-MOBA: ESCORT GRUNTS AND DESTROY THE ENEMY CORE!".into())];
         actions.extend(self.spawn_creep_wave(ctx));
         actions
     }
@@ -127,16 +109,8 @@ impl ModePlugin for MicroMobaPlugin {
             if self.respawn_timers[i].1 == 0 {
                 let (slot, _) = self.respawn_timers.remove(i);
                 let team = ctx.seats.get(slot).map_or(0, |s| s.team);
-                let z = if team == 0 {
-                    -ctx.extents[1] * 0.72
-                } else {
-                    ctx.extents[1] * 0.72
-                };
-                actions.push(ModeAction::RespawnSeat {
-                    slot,
-                    pos: [0.0, 0.0, z],
-                    yaw: if team == 0 { std::f32::consts::PI } else { 0.0 },
-                });
+                let z = if team == 0 { -ctx.extents[1] * 0.72 } else { ctx.extents[1] * 0.72 };
+                actions.push(ModeAction::RespawnSeat { slot, pos: [0.0, 0.0, z], yaw: if team == 0 { std::f32::consts::PI } else { 0.0 } });
             } else {
                 self.respawn_timers[i].1 -= 1;
                 i += 1;
@@ -157,11 +131,7 @@ impl ModePlugin for MicroMobaPlugin {
         }
 
         if self.core_hp[0] <= 0.0 || self.core_hp[1] <= 0.0 {
-            let winner = if self.core_hp[0] <= 0.0 {
-                Some(1)
-            } else {
-                Some(0)
-            };
+            let winner = if self.core_hp[0] <= 0.0 { Some(1) } else { Some(0) };
             let outcome = MatchOutcome {
                 winner_team: winner,
                 reason: "Enemy Core destroyed!".into(),
@@ -179,12 +149,7 @@ impl ModePlugin for MicroMobaPlugin {
     }
 
     fn on_event(&mut self, event: ModeEvent, _ctx: &ModeContext) -> Vec<ModeAction> {
-        if let ModeEvent::BotKilled {
-            victim,
-            victim_team,
-            is_seat,
-        } = event
-        {
+        if let ModeEvent::BotKilled { victim, victim_team, is_seat } = event {
             if victim_team < 2 {
                 let killer_team = 1 - victim_team as usize;
                 self.team_scores[killer_team] += if is_seat { 100 } else { 15 };
@@ -223,10 +188,7 @@ impl ModePlugin for MicroMobaPlugin {
             timer_secs: None,
             team_scores: vec![(0, self.team_scores[0]), (1, self.team_scores[1])],
             objectives: self.objectives(ctx),
-            banner: Some(format!(
-                "CORES: {:.0} vs {:.0}   POINTS: {} vs {}",
-                self.core_hp[0], self.core_hp[1], self.team_scores[0], self.team_scores[1]
-            )),
+            banner: Some(format!("CORES: {:.0} vs {:.0}   POINTS: {} vs {}", self.core_hp[0], self.core_hp[1], self.team_scores[0], self.team_scores[1])),
         }
     }
 

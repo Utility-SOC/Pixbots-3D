@@ -12,11 +12,11 @@
 //! Not ported yet: G's critical hits (random), the Mythic patterns (shotgun, radial burst, beam, mortar), chopper splits, saturation consolidation,
 //! accumulator banking, the jamming and ambush multipliers.
 
-use pixbots_dmath::Det as _;
 use crate::flow::{self, BuildFlow, Output, OutputKind};
 use crate::mesh::weapon_muzzles;
 use crate::model::{BodySlot, Build};
 use crate::Chassis;
+use pixbots_dmath::Det as _;
 use pixbots_sim::{MountSpec, WeaponKind, SYNERGIES};
 
 /// Damage per unit of energy: a common 21-energy torso mount makes a 64-damage full shot, and a weak shot of 22, the old enemy shot.
@@ -72,7 +72,6 @@ pub const NUKE_DAMAGE: f64 = 900.0;
 pub const BASE_INTERVAL: f64 = 0.14;
 pub const REFERENCE_DAMAGE: f64 = 64.0;
 pub const MAX_INTERVAL: f64 = 1.2;
-
 
 /// The shot-making numbers as one table (P4.11, `config/tables/shots.json`). The `pub const`s are the defaults; `shot_tuning()` is what the code reads.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
@@ -220,7 +219,13 @@ pub fn accumulator_cap(rarity: u8) -> u16 {
 /// The highest charge this mount can reach: its best neighbouring Accumulator decides (a Mythic mount keeps an accumulator of its own).
 pub fn charge_cap(part: &crate::model::Part, mount: &crate::model::Tile) -> u16 {
     // a Missile Rack overcharges by itself, up to 16x, with no Accumulator (2026-11-25)
-    let own = if mount.tile_type == "Missile Rack" { RACK_CHARGE_CAP } else if mount.rarity >= 4 { 64 } else { 1 };
+    let own = if mount.tile_type == "Missile Rack" {
+        RACK_CHARGE_CAP
+    } else if mount.rarity >= 4 {
+        64
+    } else {
+        1
+    };
     let beside = (0..6)
         .map(|d| mount.coord.neighbor(d))
         .filter_map(|c| part.tiles.iter().find(|t| t.coord == c && t.tile_type == "Accumulator"))
@@ -354,7 +359,29 @@ fn preview_for(build: &Build, o: &Output) -> Option<(ShotPreview, f32)> {
     }
     let angle = tile_angle(tile, entry_angle(o.part, o.entry_dir));
     Some((
-        ShotPreview { slot: o.part, coord: o.coord, tile: tile.tile_type.clone(), energy: o.magnitude, damage: damage as f32, kind, elem, rate: (1.0 / interval) as f32, mix: mix_of(&o.syn), pattern: tile.pattern, aim: tile.aim, angle, charge, groups: tile.groups.max(1), rack, mode: tile.mode, seek: rack && tile.mode == 0, special, fed: o.fed.len(), split: if special == 0 { chopper_split(part, tile) } else { 1 }, procs: o.procs },
+        ShotPreview {
+            slot: o.part,
+            coord: o.coord,
+            tile: tile.tile_type.clone(),
+            energy: o.magnitude,
+            damage: damage as f32,
+            kind,
+            elem,
+            rate: (1.0 / interval) as f32,
+            mix: mix_of(&o.syn),
+            pattern: tile.pattern,
+            aim: tile.aim,
+            angle,
+            charge,
+            groups: tile.groups.max(1),
+            rack,
+            mode: tile.mode,
+            seek: rack && tile.mode == 0,
+            special,
+            fed: o.fed.len(),
+            split: if special == 0 { chopper_split(part, tile) } else { 1 },
+            procs: o.procs,
+        },
         angle,
     ))
 }
@@ -385,7 +412,25 @@ pub fn mount_specs_with_slots(build: &Build, chassis: &Chassis, flow: &BuildFlow
     for mm in weapon_muzzles(build, chassis) {
         let Some(o) = flow.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == mm.slot && o.coord == mm.coord) else { continue };
         let Some((p, angle)) = preview_for(build, o) else { continue };
-        out.push((MountSpec { muzzle: mm.muzzle, damage: p.damage * kept, kind: p.kind, elem: p.elem, angle, interval: (1.0 / p.rate as f64) as f32, mix: p.mix, pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize), groups: p.groups, seek: p.seek, special: p.special, split: p.split, procs: p.procs, loop_loss: 1.0 - kept }, mm.slot));
+        out.push((
+            MountSpec {
+                muzzle: mm.muzzle,
+                damage: p.damage * kept,
+                kind: p.kind,
+                elem: p.elem,
+                angle,
+                interval: (1.0 / p.rate as f64) as f32,
+                mix: p.mix,
+                pattern: pixbots_sim::FirePattern::from_index(p.pattern as usize),
+                groups: p.groups,
+                seek: p.seek,
+                special: p.special,
+                split: p.split,
+                procs: p.procs,
+                loop_loss: 1.0 - kept,
+            },
+            mm.slot,
+        ));
     }
     out
 }
@@ -398,7 +443,18 @@ mod tests {
     use crate::HexCoord;
 
     fn torso(tiles: Vec<Tile>, n: i32) -> Build {
-        Build { name: "t".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=n).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles, blocks: None }] }
+        Build {
+            name: "t".into(),
+            parts: vec![Part {
+                slot: BodySlot::Torso,
+                rarity: 0,
+                name: "torso".into(),
+                hexes: (0..=n).map(|q| HexCoord::new(q, 0)).collect(),
+                fixed_sinks: vec![],
+                tiles,
+                blocks: None,
+            }],
+        }
     }
 
     fn at(kind: &str, rarity: u8, q: i32) -> Tile {
@@ -500,7 +556,13 @@ mod tests {
         assert!((rare_mount.damage / plain.damage - 1.5).abs() < 0.01, "a rare mount carries G's x1.5 power multiplier");
         let huge = specs(&torso(vec![at("Core Reactor", 4, 0), at("Weapon Mount", 4, 1)], 3))[0];
         assert!(huge.damage > 20.0 * plain.damage, "a Mythic reactor and mount: {}", huge.damage);
-        assert!(plain.interval <= amped.interval && amped.interval < huge.interval, "heavier mounts fire more slowly (light ones share the floor): {} {} {}", plain.interval, amped.interval, huge.interval);
+        assert!(
+            plain.interval <= amped.interval && amped.interval < huge.interval,
+            "heavier mounts fire more slowly (light ones share the floor): {} {} {}",
+            plain.interval,
+            amped.interval,
+            huge.interval
+        );
         // damage per second still rises, but more slowly than damage per shot
         let (dps_plain, dps_huge) = (plain.damage / plain.interval, huge.damage / huge.interval);
         assert!(dps_huge > dps_plain && dps_huge / dps_plain < huge.damage / plain.damage);
@@ -669,7 +731,18 @@ mod charge_tests {
             tiles.push(at("Accumulator", r, 1));
         }
         tiles.push(at("Weapon Mount", mount, 2));
-        Build { name: "c".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles, blocks: None }] }
+        Build {
+            name: "c".into(),
+            parts: vec![Part {
+                slot: BodySlot::Torso,
+                rarity: 0,
+                name: "torso".into(),
+                hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(),
+                fixed_sinks: vec![],
+                tiles,
+                blocks: None,
+            }],
+        }
     }
 
     fn the_mount(b: &Build) -> ShotPreview {
@@ -680,7 +753,18 @@ mod charge_tests {
         let mut rack = at("Missile Rack", 1, 2);
         rack.mode = mode;
         rack.charge = charge;
-        Build { name: "r".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![at("Core Reactor", 0, 0), rack], blocks: None }] }
+        Build {
+            name: "r".into(),
+            parts: vec![Part {
+                slot: BodySlot::Torso,
+                rarity: 0,
+                name: "torso".into(),
+                hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(),
+                fixed_sinks: vec![],
+                tiles: vec![at("Core Reactor", 0, 0), rack],
+                blocks: None,
+            }],
+        }
     }
 
     fn the_rack(b: &Build) -> ShotPreview {
@@ -772,7 +856,12 @@ mod charge_tests {
         }
         let big = the_mount(&e.build);
         assert_eq!(big.charge, 64);
-        assert!((big.damage as f64 - (plain.damage as f64 * 64.0 * shot_tuning().banked_bonus).min(shot_tuning().max_shot_damage)).abs() < 1.0, "{} vs {}", big.damage, plain.damage);
+        assert!(
+            (big.damage as f64 - (plain.damage as f64 * 64.0 * shot_tuning().banked_bonus).min(shot_tuning().max_shot_damage)).abs() < 1.0,
+            "{} vs {}",
+            big.damage,
+            plain.damage
+        );
         assert!((big.rate * 64.0 - plain.rate).abs() < plain.rate * 0.01, "64 times as long between shots: {} vs {}", big.rate, plain.rate);
         // the same energy, 15% more of it landing
         assert!(big.damage * big.rate > plain.damage * plain.rate * 1.1 || big.damage as f64 >= shot_tuning().max_shot_damage - 1.0);
@@ -816,7 +905,18 @@ mod charge_tests {
         m2.coord = HexCoord::new(2, 0);
         tiles.push(m1);
         tiles.push(m2);
-        let mut e = Editor::new(Build { name: "g".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles, blocks: None }] });
+        let mut e = Editor::new(Build {
+            name: "g".into(),
+            parts: vec![Part {
+                slot: BodySlot::Torso,
+                rarity: 0,
+                name: "torso".into(),
+                hexes: (0..=3).map(|q| HexCoord::new(q, 0)).collect(),
+                fixed_sinks: vec![],
+                tiles,
+                blocks: None,
+            }],
+        });
         let (a, b) = (HexCoord::new(1, 0), HexCoord::new(2, 0));
         assert_eq!(e.build.parts[0].tiles[1].groups, 1, "group 1 alone to start");
         assert_eq!(e.cycle_group(BodySlot::Torso, a), Ok(1));

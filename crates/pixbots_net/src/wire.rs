@@ -15,9 +15,15 @@ pub const MAX_FRAME: usize = 4 << 20;
 pub enum Frame {
     Control(crate::msg::Control),
     /// A client's command, meant for `tick` (the server uses each player's newest).
-    Cmd { tick: u32, cmd: PlayerCommand },
+    Cmd {
+        tick: u32,
+        cmd: PlayerCommand,
+    },
     /// Everyone's commands for `tick`.
-    Tick { tick: u32, cmds: Vec<PlayerCommand> },
+    Tick {
+        tick: u32,
+        cmds: Vec<PlayerCommand>,
+    },
 }
 
 pub fn encode(f: &Frame) -> Vec<u8> {
@@ -92,7 +98,18 @@ mod tests {
 
     #[test]
     fn frames_round_trip() {
-        let c = PlayerCommand { player: 2, seq: 9, throttle: -5, strafe: 3, leg_turn: 1, torso_turn: -300, torso_pitch: 40, buttons: 0b1011, weapon: 2, eye: [1, -2, 3] };
+        let c = PlayerCommand {
+            player: 2,
+            seq: 9,
+            throttle: -5,
+            strafe: 3,
+            leg_turn: 1,
+            torso_turn: -300,
+            torso_pitch: 40,
+            buttons: 0b1011,
+            weapon: 2,
+            eye: [1, -2, 3],
+        };
         let frames = [
             Frame::Control(Control::Ready { ready: true }),
             Frame::Cmd { tick: 77, cmd: c },

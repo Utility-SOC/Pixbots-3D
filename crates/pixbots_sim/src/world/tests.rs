@@ -128,7 +128,13 @@ fn can_aim_up_and_down_within_limits_with_weight() {
 #[test]
 fn engine_power_lever_holds_speed_after_the_key_is_released() {
     let mut w = World::new(1, 1);
-    let cruise = |seq: u32, throttle: i8, brake: bool| PlayerCommand { player: 0, seq, throttle, buttons: BTN_CRUISE | if brake { BTN_BRAKE } else { 0 }, ..Default::default() };
+    let cruise = |seq: u32, throttle: i8, brake: bool| PlayerCommand {
+        player: 0,
+        seq,
+        throttle,
+        buttons: BTN_CRUISE | if brake { BTN_BRAKE } else { 0 },
+        ..Default::default()
+    };
     let mut seq = 0;
     for _ in 0..42 {
         seq += 1;
@@ -196,13 +202,15 @@ fn cursor_aim_turns_the_torso_toward_the_offset_and_stops_when_centred() {
     let mut seq = 0;
     for _ in 0..60 {
         seq += 1;
-        w.tick(&[PlayerCommand { player: 0, seq, torso_turn: 400, buttons: BTN_CURSOR, ..Default::default() }]); // cursor held right
+        w.tick(&[PlayerCommand { player: 0, seq, torso_turn: 400, buttons: BTN_CURSOR, ..Default::default() }]);
+        // cursor held right
     }
     let turned = w.mechs()[0].torso_yaw;
     assert!(turned > 0.5, "torso keeps turning while the cursor is off centre: {turned}");
     for _ in 0..240 {
         seq += 1;
-        w.tick(&[PlayerCommand { player: 0, seq, torso_turn: 0, buttons: BTN_CURSOR, ..Default::default() }]); // cursor centred
+        w.tick(&[PlayerCommand { player: 0, seq, torso_turn: 0, buttons: BTN_CURSOR, ..Default::default() }]);
+        // cursor centred
     }
     let m = w.mechs()[0];
     assert!(m.torso_vel.abs() < 0.05, "stops once centred");
@@ -252,7 +260,8 @@ fn a_bigger_map_has_bigger_extents_and_the_bot_can_roam_it() {
     let mut w = World::with_layout(1, 1, MapLayout::grid(2, 2));
     assert_eq!(w.snapshot().extents, [TABLE_HALF_X * 2.0, TABLE_HALF_Z * 2.0]);
     for s in 1..=60 * 60u32 {
-        w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }]); // a minute at full throttle
+        w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }]);
+        // a minute at full throttle
     }
     assert!(w.mechs()[0].pos[2] < -TABLE_HALF_Z - 10.0, "can drive past a single table's edge: {}", w.mechs()[0].pos[2]);
 }
@@ -349,7 +358,10 @@ fn no_friendly_fire_and_a_dead_bot_stops() {
     assert!(w.mechs()[e].dead);
     let at = w.mechs()[e].pos;
     for s in 1..=60u32 {
-        w.tick(&[PlayerCommand { player: 0, seq: 1000 + s, ..Default::default() }, PlayerCommand { player: e as u8, seq: s, throttle: 127, buttons: BTN_FIRE_1, ..Default::default() }]);
+        w.tick(&[
+            PlayerCommand { player: 0, seq: 1000 + s, ..Default::default() },
+            PlayerCommand { player: e as u8, seq: s, throttle: 127, buttons: BTN_FIRE_1, ..Default::default() },
+        ]);
     }
     assert_eq!(w.mechs()[e].pos, at, "dead bots do not move");
     assert!(w.snapshot().flashes.is_empty(), "and do not fire");
@@ -392,7 +404,21 @@ fn an_enemy_closes_to_its_range_and_damages_a_standing_player_deterministically(
 fn game_world() -> World {
     let mut w = World::new(3, 1);
     w.set_body(0, &block_spec());
-    w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
+    w.set_templates(vec![EnemyTemplate {
+        spec: block_spec(),
+        muzzles: vec![[0.0, 10.0, -4.0].into()],
+        mobility: Mobility::default(),
+        ai: AiParams::default(),
+        kit: vec![],
+        mounts: vec![],
+        boss: false,
+        cloak: false,
+        scale: 1.0,
+        shield: 0.0,
+        heal: None,
+        jam: None,
+        smoke: false,
+    }]);
     w
 }
 
@@ -675,7 +701,10 @@ fn the_autopilot_fights_a_foe_it_cannot_see_and_walks_round_cover_to_it() {
     let (a, b) = (w.mechs[0].pos, w.mechs[1].pos);
     let moved = (a[0] - 0.0).hypot(a[2] - 60.0);
     let end = (a[0] - b[0]).hypot(a[2] - b[2]);
-    assert!(moved > 20.0 && (end < start || !w.sight_blocked(0, 1)), "it walked round toward a clear shot: moved {moved:.0} m, distance {start:.0} -> {end:.0} m");
+    assert!(
+        moved > 20.0 && (end < start || !w.sight_blocked(0, 1)),
+        "it walked round toward a clear shot: moved {moved:.0} m, distance {start:.0} -> {end:.0} m"
+    );
 }
 
 #[test]
@@ -684,7 +713,21 @@ fn a_smart_enemy_on_an_ordinary_table_still_finds_and_fights_the_player() {
     for seed in [1u64, 2, 3] {
         let mut w = World::new(seed, 1);
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
+        w.set_templates(vec![EnemyTemplate {
+            spec: block_spec(),
+            muzzles: vec![[0.0, 10.0, -4.0].into()],
+            mobility: Mobility::default(),
+            ai: AiParams::default(),
+            kit: vec![],
+            mounts: vec![],
+            boss: false,
+            cloak: false,
+            scale: 1.0,
+            shield: 0.0,
+            heal: None,
+            jam: None,
+            smoke: false,
+        }]);
         w.set_fixed_enemies(Some(2));
         w.set_ai_smart(true);
         let mut seq = 0;
@@ -779,7 +822,21 @@ fn a_twelve_enemy_wave_never_sticks_on_any_family_or_layout() {
             for seed in [1u64] {
                 let mut w = World::with_layout(seed, 1, layout.clone());
                 w.set_body(0, &block_spec());
-                w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
+                w.set_templates(vec![EnemyTemplate {
+                    spec: block_spec(),
+                    muzzles: vec![],
+                    mobility: Mobility::default(),
+                    ai: AiParams::default(),
+                    kit: vec![],
+                    mounts: vec![],
+                    boss: false,
+                    cloak: false,
+                    scale: 1.0,
+                    shield: 0.0,
+                    heal: None,
+                    jam: None,
+                    smoke: false,
+                }]);
                 w.set_fixed_enemies(Some(12));
                 w.set_terrain(build(family, &layout, seed, 1));
                 let mut seq = 0;
@@ -802,7 +859,13 @@ fn a_twelve_enemy_wave_never_sticks_on_any_family_or_layout() {
                     }
                     let near = (m.pos[0] - p[0]).dhypot(m.pos[2] - p[2]) < 200.0;
                     let moved = (m.pos[0] - at_1200[j][0]).dhypot(m.pos[2] - at_1200[j][2]);
-                    assert!(near || moved > 25.0, "{family:?} seed {seed}: enemy {j} is stuck at ({:.0}, {:.0}), {:.0} m from you, moved {moved:.1} m in the last 10 s", m.pos[0], m.pos[2], (m.pos[0] - p[0]).dhypot(m.pos[2] - p[2]));
+                    assert!(
+                        near || moved > 25.0,
+                        "{family:?} seed {seed}: enemy {j} is stuck at ({:.0}, {:.0}), {:.0} m from you, moved {moved:.1} m in the last 10 s",
+                        m.pos[0],
+                        m.pos[2],
+                        (m.pos[0] - p[0]).dhypot(m.pos[2] - p[2])
+                    );
                 }
             }
         }
@@ -814,14 +877,40 @@ fn a_twelve_enemy_wave_never_sticks_on_any_family_or_layout() {
 fn shots_stop_at_the_table_wall_and_bots_cannot_leave_even_by_jumping() {
     let mut w = World::new(1, 1);
     let edge = w.layout.half_extents()[0];
-    w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, 20.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: false, procs: 0 });
+    w.shots.push(crate::projectile::Shot {
+        pos: [edge - 3.0, 20.0, 0.0],
+        vel: [200.0, 0.0, 0.0],
+        owner: 0,
+        ttl: 5.0,
+        kind: 0,
+        dmg: 0.0,
+        elem: 0,
+        mix: [0; crate::projectile::SYNERGIES],
+        pierce: 0,
+        seek: false,
+        straight: false,
+        procs: 0,
+    });
     let mut seq = 0;
     for _ in 0..30 {
         seq += 1;
         w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
     }
     assert!(w.shots.is_empty(), "a low shot is stopped by the wall at the edge");
-    w.shots.push(crate::projectile::Shot { pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0], vel: [200.0, 0.0, 0.0], owner: 0, ttl: 5.0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: false, procs: 0 });
+    w.shots.push(crate::projectile::Shot {
+        pos: [edge - 3.0, crate::map::TABLE_WALL_HEIGHT + 30.0, 0.0],
+        vel: [200.0, 0.0, 0.0],
+        owner: 0,
+        ttl: 5.0,
+        kind: 0,
+        dmg: 0.0,
+        elem: 0,
+        mix: [0; crate::projectile::SYNERGIES],
+        pierce: 0,
+        seek: false,
+        straight: false,
+        procs: 0,
+    });
     for _ in 0..5 {
         seq += 1;
         w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
@@ -890,7 +979,21 @@ fn play_campaign(family: crate::recipes::Family, seed: u64) -> (u32, u32, usize,
     let mut w = World::with_layout(seed, 1, layout.clone());
     w.set_body(0, &block_spec());
     let kit: Vec<LootTile> = (0..8).map(|i| LootTile::new(["Amplifier", "Splitter", "Core Reactor", "Microcore"][i % 4], (i % 3) as u8)).collect();
-    w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit, mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
+    w.set_templates(vec![EnemyTemplate {
+        spec: block_spec(),
+        muzzles: vec![[0.0, 10.0, -4.0].into()],
+        mobility: Mobility::default(),
+        ai: AiParams::default(),
+        kit,
+        mounts: vec![],
+        boss: false,
+        cloak: false,
+        scale: 1.0,
+        shield: 0.0,
+        heal: None,
+        jam: None,
+        smoke: false,
+    }]);
     w.set_terrain(build(family, &layout, seed, 1));
     w.set_difficulty(Difficulty::Hard, 3.0);
     let mut seq = 0;
@@ -978,7 +1081,11 @@ fn major_tom_shoves_bots_never_hurts_them_pays_for_a_pet_and_is_off_by_default()
         on.director.wave = wave - 1;
         press_confirm(&mut on, &mut seq);
         if on.cat.is_some() {
-            if wave < 75 { early += 1 } else { late += 1 }
+            if wave < 75 {
+                early += 1
+            } else {
+                late += 1
+            }
         }
         for m in on.mechs.iter_mut().skip(1) {
             m.dead = true;
@@ -1072,7 +1179,10 @@ fn an_extraction_wave_ends_when_the_bot_reaches_the_marker() {
         w.tick(&[PlayerCommand { player: 0, seq, ..Default::default() }]);
     }
     let s = w.snapshot();
-    let marker = s.extraction.and_then(|e| e.marker).unwrap_or_else(|| panic!("the marker is up: phase {:?}, player integrity {}, dead {}", s.game.phase, s.mechs[0].integrity, s.mechs[0].dead));
+    let marker = s
+        .extraction
+        .and_then(|e| e.marker)
+        .unwrap_or_else(|| panic!("the marker is up: phase {:?}, player integrity {}, dead {}", s.game.phase, s.mechs[0].integrity, s.mechs[0].dead));
     assert_eq!(w.snapshot().game.phase, Phase::Fighting, "enemies alone do not end it");
     w.mechs[0].pos = [marker[0], 0.0, marker[1]];
     seq += 1;
@@ -1361,7 +1471,11 @@ fn a_taught_boss_leans_on_the_move_that_hurt_and_its_damage_is_credited_to_it() 
     w.set_templates(vec![t]);
     w.set_fixed_enemies(Some(1));
     // taught: only the charge, at a quick pace
-    w.set_wave_plan(Some(WavePlan { wave: 1, squads: vec![pixbots_director::SquadPlan { template: 0, count: 1, ..Default::default() }], boss: Some([0.0, 1.0, 0.0, 0.6]) }));
+    w.set_wave_plan(Some(WavePlan {
+        wave: 1,
+        squads: vec![pixbots_director::SquadPlan { template: 0, count: 1, ..Default::default() }],
+        boss: Some([0.0, 1.0, 0.0, 0.6]),
+    }));
     let mut seq = 0;
     press_confirm(&mut w, &mut seq);
     assert_eq!(w.bosses.len(), 1);
@@ -1420,7 +1534,22 @@ fn a_template_with_a_scale_spawns_a_bot_that_size_and_the_default_changes_nothin
 }
 
 fn gun(damage: f32) -> MountSpec {
-    MountSpec { muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None }, damage, kind: WeaponKind::Kinetic, elem: 7, angle: 0.0, interval: 0.5, mix: [0; crate::projectile::SYNERGIES], pattern: FirePattern::Normal, groups: 1, seek: false, special: 0, split: 1, procs: 0, loop_loss: 0.0 }
+    MountSpec {
+        muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None },
+        damage,
+        kind: WeaponKind::Kinetic,
+        elem: 7,
+        angle: 0.0,
+        interval: 0.5,
+        mix: [0; crate::projectile::SYNERGIES],
+        pattern: FirePattern::Normal,
+        groups: 1,
+        seek: false,
+        special: 0,
+        split: 1,
+        procs: 0,
+        loop_loss: 0.0,
+    }
 }
 
 #[test]
@@ -1608,7 +1737,25 @@ fn modifiers_make_enemies_faster_and_hit_harder_and_the_default_changes_nothing(
 #[test]
 fn an_autopilot_fights_a_wave_with_no_commands() {
     let mut w = game_world();
-    w.set_mounts(0, vec![MountSpec { muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None }, damage: 400.0, kind: WeaponKind::Kinetic, elem: 7, angle: 0.0, interval: 0.2, mix: [0; crate::projectile::SYNERGIES], pattern: FirePattern::Normal, groups: 1, seek: false, special: 0, split: 1, procs: 0, loop_loss: 0.0 }]);
+    w.set_mounts(
+        0,
+        vec![MountSpec {
+            muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None },
+            damage: 400.0,
+            kind: WeaponKind::Kinetic,
+            elem: 7,
+            angle: 0.0,
+            interval: 0.2,
+            mix: [0; crate::projectile::SYNERGIES],
+            pattern: FirePattern::Normal,
+            groups: 1,
+            seek: false,
+            special: 0,
+            split: 1,
+            procs: 0,
+            loop_loss: 0.0,
+        }],
+    );
     w.set_autopilot(Some(AiParams::default()));
     w.set_fixed_enemies(Some(1));
     let mut seq = 0;
@@ -1804,14 +1951,33 @@ fn a_seed_makes_the_whole_table_the_same_every_time_and_another_seed_a_different
     let table = |seed: u64| {
         let mut w = World::new(seed, 1);
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
+        w.set_templates(vec![EnemyTemplate {
+            spec: block_spec(),
+            muzzles: vec![[0.0, 10.0, -4.0].into()],
+            mobility: Mobility::default(),
+            ai: AiParams::default(),
+            kit: vec![],
+            mounts: vec![],
+            boss: false,
+            cloak: false,
+            scale: 1.0,
+            shield: 0.0,
+            heal: None,
+            jam: None,
+            smoke: false,
+        }]);
         w.set_zones_enabled(true);
         w.set_vents_enabled(true);
         w.set_ground_enabled(true);
         w.set_start_wave(10);
         let mut seq = 0;
         press_confirm(&mut w, &mut seq);
-        (w.zone_state.zones.iter().map(|z| z.centre).collect::<Vec<_>>(), w.vent_state.list.iter().map(|v| v.pos).collect::<Vec<_>>(), w.ground.slicks.iter().map(|g| g.pos).collect::<Vec<_>>(), w.director.rule)
+        (
+            w.zone_state.zones.iter().map(|z| z.centre).collect::<Vec<_>>(),
+            w.vent_state.list.iter().map(|v| v.pos).collect::<Vec<_>>(),
+            w.ground.slicks.iter().map(|g| g.pos).collect::<Vec<_>>(),
+            w.director.rule,
+        )
     };
     assert_eq!(table(7), table(7), "the same seed, the same table");
     assert_ne!(table(7), table(8), "another seed, another table");
@@ -1822,7 +1988,21 @@ fn the_telegraphed_house_rule_is_the_one_the_next_wave_gets_for_many_waves() {
     for seed in [3u64, 11, 99] {
         let mut w = World::new(seed, 1);
         w.set_body(0, &block_spec());
-        w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
+        w.set_templates(vec![EnemyTemplate {
+            spec: block_spec(),
+            muzzles: vec![[0.0, 10.0, -4.0].into()],
+            mobility: Mobility::default(),
+            ai: AiParams::default(),
+            kit: vec![],
+            mounts: vec![],
+            boss: false,
+            cloak: false,
+            scale: 1.0,
+            shield: 0.0,
+            heal: None,
+            jam: None,
+            smoke: false,
+        }]);
         let mut seq = 0;
         assert_eq!(w.snapshot().game.next_rule, TableRule::Plain, "wave 1 is always plain");
         assert!(!w.snapshot().game.next_extraction, "extraction is off unless the game turns it on");
@@ -1950,7 +2130,12 @@ fn base_jumpjets_lift_the_bot_burn_fuel_and_refill_on_the_ground() {
         }
     };
     hold(&mut w, true, 60, &mut seq, &mut peak);
-    assert!(w.mechs()[0].pos[1] > 8.0 && w.mechs()[0].jetting && w.mechs()[0].fuel < 0.75, "airborne and burning fuel: y {} fuel {}", w.mechs()[0].pos[1], w.mechs()[0].fuel);
+    assert!(
+        w.mechs()[0].pos[1] > 8.0 && w.mechs()[0].jetting && w.mechs()[0].fuel < 0.75,
+        "airborne and burning fuel: y {} fuel {}",
+        w.mechs()[0].pos[1],
+        w.mechs()[0].fuel
+    );
     hold(&mut w, true, 120, &mut seq, &mut peak); // hold until the tank runs dry
     assert!(w.mechs()[0].fuel < 0.05, "fuel runs out: {}", w.mechs()[0].fuel);
     hold(&mut w, false, 240, &mut seq, &mut peak);
@@ -2044,7 +2229,21 @@ fn the_bot_cannot_leave_the_l_and_can_drive_onto_the_turned_table() {
 fn enemies_spawn_on_the_l_and_a_fixed_count_holds_every_wave() {
     let mut w = World::with_layout(3, 1, MapLayout::l_shape());
     w.set_body(0, &block_spec());
-    w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
+    w.set_templates(vec![EnemyTemplate {
+        spec: block_spec(),
+        muzzles: vec![],
+        mobility: Mobility::default(),
+        ai: AiParams::default(),
+        kit: vec![],
+        mounts: vec![],
+        boss: false,
+        cloak: false,
+        scale: 1.0,
+        shield: 0.0,
+        heal: None,
+        jam: None,
+        smoke: false,
+    }]);
     w.set_fixed_enemies(Some(1));
     let mut seq = 0;
     for wave in 1..=6u32 {
@@ -2067,7 +2266,14 @@ fn the_demo_weapon_out_damages_the_base_weapon() {
         let mut s = 0u32;
         while !w.mechs()[e].dead && s < 60 * 20 {
             s += 1;
-            w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_FIRE_1, torso_turn: if s == 1 { 322 } else { 0 }, torso_pitch: if s == 1 { -40 } else { 0 }, ..Default::default() }]);
+            w.tick(&[PlayerCommand {
+                player: 0,
+                seq: s,
+                buttons: BTN_FIRE_1,
+                torso_turn: if s == 1 { 322 } else { 0 },
+                torso_pitch: if s == 1 { -40 } else { 0 },
+                ..Default::default()
+            }]);
         }
         assert!(w.mechs()[e].dead, "the target dies");
         s
@@ -2113,7 +2319,8 @@ fn a_toppled_torso_lies_on_its_underside_not_on_its_arms() {
         cubes.push(CubeSpec { cell: [0, y, 0], group: GROUP_TORSO, hp: 100.0, core: y == 7, head: false });
     }
     for y in 1..9 {
-        cubes.push(CubeSpec { cell: [3, y, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false }); // arm, 3 cubes out
+        cubes.push(CubeSpec { cell: [3, y, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false });
+        // arm, 3 cubes out
     }
     cubes.push(CubeSpec { cell: [1, 8, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false });
     cubes.push(CubeSpec { cell: [2, 8, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false });
@@ -2163,7 +2370,15 @@ fn fire_at_enemy(w: &mut World, weapon: u8, ticks: u32) {
     for s in 0..ticks {
         seq += 1;
         let first = s == 0;
-        w.tick(&[PlayerCommand { player: 0, seq, buttons: BTN_FIRE_1, weapon: if first { weapon } else { 0 }, torso_turn: if first { 322 } else { 0 }, torso_pitch: if first { -40 } else { 0 }, ..Default::default() }]);
+        w.tick(&[PlayerCommand {
+            player: 0,
+            seq,
+            buttons: BTN_FIRE_1,
+            weapon: if first { weapon } else { 0 },
+            torso_turn: if first { 322 } else { 0 },
+            torso_pitch: if first { -40 } else { 0 },
+            ..Default::default()
+        }]);
     }
 }
 
@@ -2190,7 +2405,15 @@ fn an_explosive_hurts_cubes_around_the_impact_and_a_nuke_kills_the_bot() {
         let mut seq = 0;
         for s in 0..140u32 {
             seq += 1;
-            w2.tick(&[PlayerCommand { player: 0, seq, buttons: BTN_FIRE_1, weapon: if s == 0 { 3 } else { 0 }, torso_turn: if s == 0 { 322 } else { 0 }, torso_pitch: if s == 0 { -40 } else { 0 }, ..Default::default() }]);
+            w2.tick(&[PlayerCommand {
+                player: 0,
+                seq,
+                buttons: BTN_FIRE_1,
+                weapon: if s == 0 { 3 } else { 0 },
+                torso_turn: if s == 0 { 322 } else { 0 },
+                torso_pitch: if s == 0 { -40 } else { 0 },
+                ..Default::default()
+            }]);
             n += w2.snapshot().blasts.len();
         }
         n
@@ -2294,7 +2517,20 @@ fn the_new_tiles_ram_bank_decoy_shoot_down_pull_and_spot() {
     let (mut w, e) = duel_world();
     w.set_gadgets(Gadgets { point_defence: Some((60.0, 1.0)), ..Default::default() });
     let me = w.mechs()[0].pos;
-    w.shots.push(Shot { pos: [me[0] + 20.0, me[1] + 10.0, me[2]], vel: [-1.0, 0.0, 0.0], ttl: 2.0, owner: e as u8, kind: 0, dmg: 50.0, elem: 7, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true, procs: 0 });
+    w.shots.push(Shot {
+        pos: [me[0] + 20.0, me[1] + 10.0, me[2]],
+        vel: [-1.0, 0.0, 0.0],
+        ttl: 2.0,
+        owner: e as u8,
+        kind: 0,
+        dmg: 50.0,
+        elem: 7,
+        mix: [0; crate::projectile::SYNERGIES],
+        pierce: 0,
+        seek: false,
+        straight: true,
+        procs: 0,
+    });
     tick(&mut w, 1);
     assert!(w.shots.iter().all(|s| s.owner != e as u8), "shot down");
     // the decoy: enemies see the player where the decoy stands
@@ -2312,7 +2548,12 @@ fn the_new_tiles_ram_bank_decoy_shoot_down_pull_and_spot() {
         decoy_gens: [
             Some(crate::weapons::DecoyGenSpec { interval: 10.0, duration: 5.0, phase: 0.0, group: 0 }),
             Some(crate::weapons::DecoyGenSpec { interval: 10.0, duration: 5.0, phase: 0.0, group: 0 }),
-            None, None, None, None, None, None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         ],
         ..Default::default()
     });
@@ -2356,10 +2597,16 @@ fn the_new_tiles_ram_bank_decoy_shoot_down_pull_and_spot() {
 fn one_shell_never_takes_more_than_a_few_hits_worth_off_a_bot() {
     // the KPI bench, 2026-11-28: a blast dealt its full damage to every cube in reach, thousands from one shell
     let (mut w, e) = duel_world();
-    let body_before: f32 = { let b = w.body(e).unwrap(); b.living().iter().map(|&c| b.cube_hp(c)).sum() };
+    let body_before: f32 = {
+        let b = w.body(e).unwrap();
+        b.living().iter().map(|&c| b.cube_hp(c)).sum()
+    };
     let m = w.mechs()[e];
     w.blast_cubes(0, [m.pos[0], m.pos[1] + 8.0 * m.s(), m.pos[2]], 30.0, 100.0, 0.3, 6, false);
-    let body_after: f32 = { let b = w.body(e).unwrap(); b.living().iter().map(|&c| b.cube_hp(c)).sum::<f32>() };
+    let body_after: f32 = {
+        let b = w.body(e).unwrap();
+        b.living().iter().map(|&c| b.cube_hp(c)).sum::<f32>()
+    };
     let taken = body_before - body_after;
     assert!(taken > 0.0 && taken <= 100.0 * BLAST_TOTAL * w.rule_mult(0) + 1.0, "one shell of 100 took {taken}");
 }
@@ -2368,7 +2615,22 @@ fn one_shell_never_takes_more_than_a_few_hits_worth_off_a_bot() {
 fn lost_limbs_stay_lost_and_a_disarmed_bot_shoves() {
     let (mut w, e) = duel_world();
     // a gun on a cube that is gone: disarmed
-    let mut m = MountSpec { muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: Some((GROUP_TORSO, [99, 99, 99])) }, damage: 100.0, kind: WeaponKind::Kinetic, elem: 7, angle: 0.0, interval: 0.5, mix: [0; crate::projectile::SYNERGIES], pattern: FirePattern::Normal, groups: 1, seek: false, special: 0, split: 1, procs: 0, loop_loss: 0.0 };
+    let mut m = MountSpec {
+        muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: Some((GROUP_TORSO, [99, 99, 99])) },
+        damage: 100.0,
+        kind: WeaponKind::Kinetic,
+        elem: 7,
+        angle: 0.0,
+        interval: 0.5,
+        mix: [0; crate::projectile::SYNERGIES],
+        pattern: FirePattern::Normal,
+        groups: 1,
+        seek: false,
+        special: 0,
+        split: 1,
+        procs: 0,
+        loop_loss: 0.0,
+    };
     m.groups = 1;
     w.set_mounts(0, vec![m]);
     let me = w.mechs()[0];
@@ -2514,7 +2776,13 @@ fn lightning_runs_down_through_the_cubes_below_the_strike() {
     let at_cell = body.cube_cell(top).1;
     let narrow = body.strike_cubes(top, 0);
     let wide = body.strike_cubes(top, 3);
-    assert!(narrow.iter().all(|&c| { let x = body.cube_cell(c).1; x[0] == at_cell[0] && x[2] == at_cell[2] && x[1] <= at_cell[1] }), "a small strike runs straight down");
+    assert!(
+        narrow.iter().all(|&c| {
+            let x = body.cube_cell(c).1;
+            x[0] == at_cell[0] && x[2] == at_cell[2] && x[1] <= at_cell[1]
+        }),
+        "a small strike runs straight down"
+    );
     assert!(wide.len() > narrow.len(), "a big one spreads: {} against {}", wide.len(), narrow.len());
     let before: Vec<f32> = wide.iter().map(|&c| body.cube_hp(c)).collect();
     let at = w.mechs()[e].pos;
@@ -2628,7 +2896,14 @@ fn house_rules_change_damage_and_speed_and_wave_one_is_plain() {
         let mut s = 0u32;
         while !w.mechs()[e].dead && s < 60 * 30 {
             s += 1;
-            w.tick(&[PlayerCommand { player: 0, seq: s, buttons: BTN_FIRE_1, torso_turn: if s == 1 { 322 } else { 0 }, torso_pitch: if s == 1 { -40 } else { 0 }, ..Default::default() }]);
+            w.tick(&[PlayerCommand {
+                player: 0,
+                seq: s,
+                buttons: BTN_FIRE_1,
+                torso_turn: if s == 1 { 322 } else { 0 },
+                torso_pitch: if s == 1 { -40 } else { 0 },
+                ..Default::default()
+            }]);
         }
         assert!(w.mechs()[e].dead);
         s
@@ -2668,7 +2943,10 @@ fn house_rules_change_damage_and_speed_and_wave_one_is_plain() {
 #[test]
 fn arm_hit_boxes_swing_with_the_crawl() {
     // a core with a left arm hanging four cubes down from the shoulder (x = -2), linked to the core by one cube
-    let mut cubes = vec![CubeSpec { cell: [0, 5, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }, CubeSpec { cell: [-1, 5, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false }];
+    let mut cubes = vec![
+        CubeSpec { cell: [0, 5, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false },
+        CubeSpec { cell: [-1, 5, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false },
+    ];
     let mut left = vec![[-1, 5, 0]];
     for y in 2..=5 {
         cubes.push(CubeSpec { cell: [-2, y, 0], group: GROUP_TORSO, hp: 40.0, core: false, head: false });
@@ -2699,7 +2977,21 @@ fn arm_hit_boxes_swing_with_the_crawl() {
 fn plan_world(seed: u64) -> World {
     let mut w = World::new(seed, 1);
     w.set_body(0, &block_spec());
-    w.set_templates(vec![EnemyTemplate { spec: block_spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![], boss: false, cloak: false, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false }]);
+    w.set_templates(vec![EnemyTemplate {
+        spec: block_spec(),
+        muzzles: vec![[0.0, 10.0, -4.0].into()],
+        mobility: Mobility::default(),
+        ai: AiParams::default(),
+        kit: vec![],
+        mounts: vec![],
+        boss: false,
+        cloak: false,
+        scale: 1.0,
+        shield: 0.0,
+        heal: None,
+        jam: None,
+        smoke: false,
+    }]);
     w
 }
 
@@ -2811,7 +3103,22 @@ fn plans_and_telemetry_do_not_touch_the_default_hash_but_a_pending_plan_is_folde
 }
 
 fn mount(damage: f32, kind: WeaponKind, elem: u8, angle: f32) -> MountSpec {
-    MountSpec { muzzle: [0.0f32, 10.0, -4.0].into(), damage, kind, elem, angle, interval: 0.14, mix: [0; crate::projectile::SYNERGIES], pattern: crate::weapons::FirePattern::Normal, groups: 1, seek: false, special: 0, split: 1, procs: 0, loop_loss: 0.0 }
+    MountSpec {
+        muzzle: [0.0f32, 10.0, -4.0].into(),
+        damage,
+        kind,
+        elem,
+        angle,
+        interval: 0.14,
+        mix: [0; crate::projectile::SYNERGIES],
+        pattern: crate::weapons::FirePattern::Normal,
+        groups: 1,
+        seek: false,
+        special: 0,
+        split: 1,
+        procs: 0,
+        loop_loss: 0.0,
+    }
 }
 
 fn fire_cmd(seq: u32, held: bool) -> PlayerCommand {
@@ -2959,7 +3266,10 @@ fn loose_plumbing_is_scrap_and_one_tile_sells_on_its_own() {
     h.add(LootDrop::Tile(LootTile::new("Energy Intake", 1)));
     assert_eq!(h.tile_total(), 0, "no plumbing in the haul");
     assert_eq!(h.scrap, scrap_value(2) + scrap_value(0) + scrap_value(1));
-    assert!(!crate::loot::is_plumbing("Core Reactor") && !crate::loot::is_plumbing("Actuator") && !crate::loot::is_plumbing("Microcore"), "useful structure stays a tile");
+    assert!(
+        !crate::loot::is_plumbing("Core Reactor") && !crate::loot::is_plumbing("Actuator") && !crate::loot::is_plumbing("Microcore"),
+        "useful structure stays a tile"
+    );
     h.add(LootDrop::Tile(LootTile::new("Amplifier", 3)));
     h.add(LootDrop::Tile(LootTile::new("Amplifier", 3)));
     let before = h.scrap;
@@ -3128,7 +3438,20 @@ fn a_lance_beam_runs_through_every_bot_in_its_line_and_orbs_circle_and_strike() 
     let d = [o[0] - centre[0], o[1] - centre[1], o[2] - centre[2]];
     let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
     let u = [d[0] / l, d[1] / l, d[2] / l];
-    w.shots.push(Shot { pos: [o[0] + u[0] * 30.0, o[1] + u[1] * 30.0, o[2] + u[2] * 30.0], vel: [-u[0] * 200.0, -u[1] * 200.0, -u[2] * 200.0], ttl: 2.0, owner: ids[0] as u8, kind: 0, dmg: 50.0, elem: 7, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true, procs: 0 });
+    w.shots.push(Shot {
+        pos: [o[0] + u[0] * 30.0, o[1] + u[1] * 30.0, o[2] + u[2] * 30.0],
+        vel: [-u[0] * 200.0, -u[1] * 200.0, -u[2] * 200.0],
+        ttl: 2.0,
+        owner: ids[0] as u8,
+        kind: 0,
+        dmg: 50.0,
+        elem: 7,
+        mix: [0; crate::projectile::SYNERGIES],
+        pierce: 0,
+        seek: false,
+        straight: true,
+        procs: 0,
+    });
     let hp = w.mechs()[0].integrity;
     run_ticks(&mut w, 20, &mut seq, || PlayerCommand { player: 0, ..Default::default() });
     assert!(w.shots.iter().all(|s| s.owner != ids[0] as u8), "the shot is gone");
@@ -3160,11 +3483,30 @@ fn a_vampiric_shot_curves_onto_a_bot_that_a_plain_shot_of_the_same_aim_misses() 
 #[test]
 fn seekers_lock_onto_vehicles_but_not_stealthy_ones_which_vampiric_shots_and_lightning_still_find() {
     use crate::vehicle::VehicleKind;
-    let shot = |seek: bool, pos: [f32; 3]| Shot { pos, vel: [0.0, 0.0, -300.0], ttl: 2.0, owner: 0, kind: 0, dmg: 0.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek, straight: false, procs: 0 };
+    let shot = |seek: bool, pos: [f32; 3]| Shot {
+        pos,
+        vel: [0.0, 0.0, -300.0],
+        ttl: 2.0,
+        owner: 0,
+        kind: 0,
+        dmg: 0.0,
+        elem: 0,
+        mix: [0; crate::projectile::SYNERGIES],
+        pierce: 0,
+        seek,
+        straight: false,
+        procs: 0,
+    };
     let vampiric = crate::flight::Shares { vampiric: 1.0, ..Default::default() };
     let plain = crate::flight::Shares::default();
     // (kind, low-observable build, stealthy): a bomber always; a tank or gunship only as its stealth build
-    for (kind, build, stealthy) in [(VehicleKind::Tank, false, false), (VehicleKind::Helicopter, false, false), (VehicleKind::Bomber, false, true), (VehicleKind::Tank, true, true), (VehicleKind::Helicopter, true, true)] {
+    for (kind, build, stealthy) in [
+        (VehicleKind::Tank, false, false),
+        (VehicleKind::Helicopter, false, false),
+        (VehicleKind::Bomber, false, true),
+        (VehicleKind::Tank, true, true),
+        (VehicleKind::Helicopter, true, true),
+    ] {
         let mut w = World::new(1, 1);
         let v = w.spawn_vehicle(kind, 1, [10.0, -80.0], 0.0);
         w.vehicles[v].wait = 0.0;
@@ -3232,7 +3574,20 @@ fn a_seeking_missile_fired_backwards_climbs_over_the_bot_instead_of_passing_unde
     let run = || {
         let (mut w, ids) = flight_world((7, 255), 0.0, &[[0.0, 0.0, -150.0]]);
         // a missile leaving the bot's back from above the target's height (a shoulder rack), heading straight away from it
-        w.shots.push(Shot { pos: [0.0, 25.0, 4.0], vel: [0.0, 0.0, 210.0], ttl: 3.0, owner: 0, kind: 2, dmg: 400.0, elem: 7, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: true, straight: false, procs: 0 });
+        w.shots.push(Shot {
+            pos: [0.0, 25.0, 4.0],
+            vel: [0.0, 0.0, 210.0],
+            ttl: 3.0,
+            owner: 0,
+            kind: 2,
+            dmg: 400.0,
+            elem: 7,
+            mix: [0; crate::projectile::SYNERGIES],
+            pierce: 0,
+            seek: true,
+            straight: false,
+            procs: 0,
+        });
         let mut over = f32::MAX;
         for _ in 0..240 {
             w.tick(&[]);
@@ -3255,7 +3610,20 @@ fn seekers_fired_back_or_sideways_with_a_downward_pitch_go_over_the_top_never_in
     // the user, 2026-11-26: racks at 180 degrees (and 90 and 270) dived into their own bot when the enemy was in front
     for (vel, enemy_z) in [([0.0f32, -45.0, 205.0], -150.0f32), ([0.0, -45.0, 205.0], -70.0), ([205.0, -45.0, 0.0], -150.0), ([-205.0, -45.0, 0.0], -90.0)] {
         let (mut w, ids) = flight_world((7, 255), 0.0, &[[0.0, 0.0, enemy_z]]);
-        w.shots.push(Shot { pos: [vel[0].signum() * 6.0, 25.0, vel[2].signum() * 4.0], vel, ttl: 3.0, owner: 0, kind: 2, dmg: 400.0, elem: 7, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: true, straight: false, procs: 0 });
+        w.shots.push(Shot {
+            pos: [vel[0].signum() * 6.0, 25.0, vel[2].signum() * 4.0],
+            vel,
+            ttl: 3.0,
+            owner: 0,
+            kind: 2,
+            dmg: 400.0,
+            elem: 7,
+            mix: [0; crate::projectile::SYNERGIES],
+            pierce: 0,
+            seek: true,
+            straight: false,
+            procs: 0,
+        });
         let mut low = f32::MAX;
         for _ in 0..240 {
             w.tick(&[]);
@@ -3367,7 +3735,20 @@ fn a_vortex_shot_in_flight_drags_a_bot_it_passes_toward_it_and_a_plain_shot_does
         // a shot flying down the table 30 m to the side of the bot, owned by the player, or by the enemy to drag the player
         let (owner, target) = if owner_team_one { (id, 0) } else { (0, id) };
         let at = w.mechs[target].pos;
-        w.shots.push(Shot { pos: [at[0] - 30.0, 10.0, at[2] + 60.0], vel: [0.0, 0.0, -200.0], ttl: 3.0, owner: owner as u8, kind: 0, dmg: 50.0, elem, mix, pierce: 0, seek: false, straight: false, procs: 0 });
+        w.shots.push(Shot {
+            pos: [at[0] - 30.0, 10.0, at[2] + 60.0],
+            vel: [0.0, 0.0, -200.0],
+            ttl: 3.0,
+            owner: owner as u8,
+            kind: 0,
+            dmg: 50.0,
+            elem,
+            mix,
+            pierce: 0,
+            seek: false,
+            straight: false,
+            procs: 0,
+        });
         let before = w.mechs[target].pos[0];
         // the most it was dragged toward the shot (which lies to its left) at any tick: the shot's own swirl curls into it and ends on the hit
         let mut most = 0.0f32;
@@ -3434,7 +3815,20 @@ fn leaving_a_wave_by_the_exit_or_losing_a_match_stands_the_enemies_down_so_nothi
     clear_wave(&mut w, &mut seq);
     pass(&mut w, &mut seq, 330); // wave 6 is on
     assert!(w.snapshot().mechs.iter().skip(1).any(|m| !m.dead), "enemies are alive");
-    w.shots.push(Shot { pos: [0.0, 10.0, -50.0], vel: [0.0, 0.0, 200.0], ttl: 3.0, owner: 1, kind: 0, dmg: 50.0, elem: 7, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: false, procs: 0 });
+    w.shots.push(Shot {
+        pos: [0.0, 10.0, -50.0],
+        vel: [0.0, 0.0, 200.0],
+        ttl: 3.0,
+        owner: 1,
+        kind: 0,
+        dmg: 50.0,
+        elem: 7,
+        mix: [0; crate::projectile::SYNERGIES],
+        pierce: 0,
+        seek: false,
+        straight: false,
+        procs: 0,
+    });
     let m = w.snapshot().extraction.and_then(|e| e.marker).expect("the exit");
     w.mechs[0].pos = [m[0], 0.0, m[1]];
     pass(&mut w, &mut seq, 2);
@@ -3465,7 +3859,20 @@ fn homing_targets_dropped_torso_when_legs_destroyed() {
     let (mut w, ids) = flight_world((9, 255), 0.0, &[[0.0, 0.0, -90.0]]);
     let e = ids[0];
     w.mechs[e].drop = 8.0; // legs destroyed: torso dropped 8m
-    let sh = Shot { pos: [0.0, 2.0, 0.0], vel: [0.0, 0.0, -100.0], ttl: 2.0, owner: 0, kind: 0, dmg: 50.0, elem: 9, mix: [0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 0], pierce: 0, seek: true, straight: false, procs: 0 };
+    let sh = Shot {
+        pos: [0.0, 2.0, 0.0],
+        vel: [0.0, 0.0, -100.0],
+        ttl: 2.0,
+        owner: 0,
+        kind: 0,
+        dmg: 50.0,
+        elem: 9,
+        mix: [0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 0],
+        pierce: 0,
+        seek: true,
+        straight: false,
+        procs: 0,
+    };
     let fs = crate::flight::shares(&sh.mix);
     let aim = w.homing_vector(&sh, &fs).expect("target in range");
     // Without subtracting drop, aim[1] would be ~8.0 (10.0 - 2.0); with drop = 8.0, aim[1] is near 0.0
@@ -3511,17 +3918,11 @@ fn shot_off_active_group_skips_cooldown_and_explains_silence() {
     let out = fired(&mut w, &mut seq, BTN_FIRE_1, 2);
     assert!(out.is_empty(), "group 1 is shot off so nothing fires");
     assert_eq!(w.mount_cd[0][0], 0.0, "shot-off mount does not cycle cooldown");
-    assert_eq!(
-        w.guns_silent_hint().as_deref(),
-        Some("GROUP 1 WEAPONS SHOT OFF — SWITCH GROUP OR ALPHA STRIKE")
-    );
+    assert_eq!(w.guns_silent_hint().as_deref(), Some("GROUP 1 WEAPONS SHOT OFF — SWITCH GROUP OR ALPHA STRIKE"));
     let out2 = fired(&mut w, &mut seq, BTN_GROUP_NEXT | BTN_FIRE_1, 2);
     assert_eq!(out2, vec![200], "switching to group 2 fires the remaining mount");
     w.mounts[0][1].muzzle.mount = Some((0, [99, 99, 99])); // all shot off
-    assert_eq!(
-        w.guns_silent_hint().as_deref(),
-        Some("ALL WEAPONS SHOT OFF — CLOSE IN TO MELEE")
-    );
+    assert_eq!(w.guns_silent_hint().as_deref(), Some("ALL WEAPONS SHOT OFF — CLOSE IN TO MELEE"));
 }
 
 fn groups_world(masks: &[(u8, f32)]) -> World {
@@ -3692,7 +4093,12 @@ fn a_packet_shot_deals_its_own_damage_to_the_cube_it_hits_and_is_counted_by_elem
     let arcs = ARC_TOTAL; // the jumps through the whole bot share this many strikes' worth
     let burst = tune().lightning_bolts as f32 * tune().lightning_share;
     let want = |d: f32| d * burst * (1.0 + arcs);
-    assert!((weak_tel[3] - want(35.0)).abs() < 2.0 && (full_tel[3] - want(100.0)).abs() < 5.0, "counted under lightning (3): {weak_tel:?} {full_tel:?} (wanted {:.1} and {:.1})", want(35.0), want(100.0));
+    assert!(
+        (weak_tel[3] - want(35.0)).abs() < 2.0 && (full_tel[3] - want(100.0)).abs() < 5.0,
+        "counted under lightning (3): {weak_tel:?} {full_tel:?} (wanted {:.1} and {:.1})",
+        want(35.0),
+        want(100.0)
+    );
 }
 
 #[test]
@@ -4088,7 +4494,20 @@ fn drones_shoot_the_nearest_enemy_a_chinook_mends_and_the_layer_changes_nothing_
     w.set_body(0, &tough_core_spec());
     w.set_drones(&[DroneKind::HoverOrb]);
     let at = w.drones()[0].pos;
-    w.shots.push(Shot { pos: [at[0] - 40.0, at[1], at[2]], vel: [600.0, 0.0, 0.0], ttl: 2.0, owner: 1, kind: 0, dmg: 400.0, elem: 0, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: false, procs: 0 });
+    w.shots.push(Shot {
+        pos: [at[0] - 40.0, at[1], at[2]],
+        vel: [600.0, 0.0, 0.0],
+        ttl: 2.0,
+        owner: 1,
+        kind: 0,
+        dmg: 400.0,
+        elem: 0,
+        mix: [0; crate::projectile::SYNERGIES],
+        pierce: 0,
+        seek: false,
+        straight: false,
+        procs: 0,
+    });
     let e = w.add_bot(1, [900.0, 0.0, 900.0], 0.0, &tough_core_spec(), vec![], Mobility::default(), None, 1);
     assert_eq!(e, 1);
     w.shots[0].owner = e as u8;

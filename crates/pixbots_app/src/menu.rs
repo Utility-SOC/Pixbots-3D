@@ -61,7 +61,20 @@ pub const DAMAGE_CAP: usize = 9;
 pub const COLOUR_BLIND: usize = 10;
 /// Draw the scene at several samples a pixel, so small bright details do not sparkle as the camera moves (off to begin with: on an Intel HD 4000 it doubles the frame, 10 to 22 ms).
 pub const SMOOTH: usize = 11;
-pub const FEEL_NAMES: [&str; FEEL] = ["HIT MARKER", "KILL CONFIRM SOUND", "SCREEN SHAKE", "DAMAGE NUMBERS", "BLOOM AND TILT-SHIFT", "BASE UNDER YOUR BOT", "BASES UNDER ENEMY BOTS", "BASES UNDER VEHICLES", "ALL GARAGE BUTTONS", "CAP LATE-WAVE DAMAGE", "COLOUR VISION", "SMOOTH EDGES"];
+pub const FEEL_NAMES: [&str; FEEL] = [
+    "HIT MARKER",
+    "KILL CONFIRM SOUND",
+    "SCREEN SHAKE",
+    "DAMAGE NUMBERS",
+    "BLOOM AND TILT-SHIFT",
+    "BASE UNDER YOUR BOT",
+    "BASES UNDER ENEMY BOTS",
+    "BASES UNDER VEHICLES",
+    "ALL GARAGE BUTTONS",
+    "CAP LATE-WAVE DAMAGE",
+    "COLOUR VISION",
+    "SMOOTH EDGES",
+];
 
 /// A volume slider's step (a tenth of full).
 pub const VOLUME_STEP: f32 = 0.1;
@@ -149,9 +162,17 @@ pub fn key_name(k: KeyCode) -> String {
     } else if let Some(n) = d.strip_prefix("Numpad") {
         format!("PAD {n}")
     } else if let Some(side) = d.strip_suffix("Left") {
-        if side.is_empty() { "LEFT".to_string() } else { format!("{side} L") }
+        if side.is_empty() {
+            "LEFT".to_string()
+        } else {
+            format!("{side} L")
+        }
     } else if let Some(side) = d.strip_suffix("Right") {
-        if side.is_empty() { "RIGHT".to_string() } else { format!("{side} R") }
+        if side.is_empty() {
+            "RIGHT".to_string()
+        } else {
+            format!("{side} R")
+        }
     } else {
         d
     };
@@ -165,7 +186,17 @@ pub fn rebindable() -> Vec<Action> {
 
 impl Menu {
     pub fn new() -> Menu {
-        Menu { page: Page::Pause, sel: 0, rebinding: None, note: String::new(), volumes: [1.0; 3], feel: FEEL_DEFAULTS, from_title: false, saves: Vec::new(), deleted: None }
+        Menu {
+            page: Page::Pause,
+            sel: 0,
+            rebinding: None,
+            note: String::new(),
+            volumes: [1.0; 3],
+            feel: FEEL_DEFAULTS,
+            from_title: false,
+            saves: Vec::new(),
+            deleted: None,
+        }
     }
 
     /// The saved runs on their own, for the main menu's LOAD (Esc and BACK close it).
@@ -201,9 +232,9 @@ impl Menu {
     fn rows(&self) -> usize {
         match self.page {
             Page::Pause => 8,
-            Page::Settings => 4 + FEEL + 2, // sensitivity, three volumes, the feel switches, language, back
+            Page::Settings => 4 + FEEL + 2,       // sensitivity, three volumes, the feel switches, language, back
             Page::Keys => rebindable().len() + 2, // + reset, back
-            Page::Load => self.saves.len() + 1, // + back
+            Page::Load => self.saves.len() + 1,   // + back
         }
     }
 
@@ -236,7 +267,13 @@ impl Menu {
                     v.rows.push((n.to_string(), format!("{:.0}%", self.volumes[i] * 100.0), self.sel == 1 + i));
                 }
                 for (i, n) in FEEL_NAMES.iter().enumerate() {
-                    let value = if i == COLOUR_BLIND { crate::hud::VISION_NAMES[(crate::hud::vision() as usize).min(3)].to_string() } else if self.feel[i] { "ON".into() } else { "OFF".into() };
+                    let value = if i == COLOUR_BLIND {
+                        crate::hud::VISION_NAMES[(crate::hud::vision() as usize).min(3)].to_string()
+                    } else if self.feel[i] {
+                        "ON".into()
+                    } else {
+                        "OFF".into()
+                    };
                     v.rows.push((n.to_string(), value, self.sel == 4 + i));
                 }
                 let code = pixbots_build::lang::current();
@@ -446,7 +483,7 @@ mod tests {
     }
 
     #[test]
-    fn the_volume_sliders_step_clamp_and_report(){
+    fn the_volume_sliders_step_clamp_and_report() {
         let (mut m, mut b, mut s) = (Menu::new(), Bindings::default(), 1.5);
         m.volumes = [0.5, 1.0, 1.0];
         press(&mut m, &mut b, &mut s, &[ArrowDown, ArrowDown, ArrowDown, Enter, ArrowDown]); // settings, the master slider

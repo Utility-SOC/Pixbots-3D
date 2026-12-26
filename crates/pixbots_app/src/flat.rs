@@ -369,7 +369,11 @@ pub fn short_name(tile_type: &str) -> String {
         "Microcore" => "MICRO",
         other => {
             let w: Vec<&str> = other.split_whitespace().collect();
-            return if w.len() > 1 { w.iter().filter_map(|x| x.chars().next()).collect::<String>().to_uppercase() } else { other.chars().take(4).collect::<String>().to_uppercase() };
+            return if w.len() > 1 {
+                w.iter().filter_map(|x| x.chars().next()).collect::<String>().to_uppercase()
+            } else {
+                other.chars().take(4).collect::<String>().to_uppercase()
+            };
         }
     }
     .to_string()
@@ -398,20 +402,24 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     let left = (w - COLUMN_W).max(300.0);
     let mut flat = Flat { region: [0.0, 0.0, left, h], ..Default::default() };
     flat.coach = s.coach(haul);
-    let coach_rows: usize = flat.coach.iter().map(|line| {
-        let max_w = (left - 52.0).max(200.0);
-        let (mut cur, mut count) = (String::new(), 1usize);
-        for word in line.split_whitespace() {
-            let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
-            if crate::hud::Batch::text_width(&cand, 10.0) > max_w && !cur.is_empty() {
-                count += 1;
-                cur = word.to_string();
-            } else {
-                cur = cand;
+    let coach_rows: usize = flat
+        .coach
+        .iter()
+        .map(|line| {
+            let max_w = (left - 52.0).max(200.0);
+            let (mut cur, mut count) = (String::new(), 1usize);
+            for word in line.split_whitespace() {
+                let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
+                if crate::hud::Batch::text_width(&cand, 10.0) > max_w && !cur.is_empty() {
+                    count += 1;
+                    cur = word.to_string();
+                } else {
+                    cur = cand;
+                }
             }
-        }
-        count
-    }).sum();
+            count
+        })
+        .sum();
     let coach_h = if flat.coach.is_empty() { 0.0 } else { (34.0 + coach_rows as f32 * 12.0).max(80.0) };
     let mut hits: Vec<Area> = Vec::new();
     let mut top: Vec<Area> = Vec::new();
@@ -469,10 +477,14 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     flat.coach_rect = [14.0, h - bar_h - coach_h + 4.0, left - 28.0, coach_h - 8.0];
     if let Some(part) = tab {
         flat.title = format!("{}   {} TILES  {} HEXES", slot_label(part.slot), part.tiles.len(), part.hexes.len());
-        let pts: Vec<(HexCoord, f32, f32)> = part.hexes.iter().map(|c| {
-            let (ux, uy) = unit_xy(c.q, c.r);
-            (*c, ux, uy)
-        }).collect();
+        let pts: Vec<(HexCoord, f32, f32)> = part
+            .hexes
+            .iter()
+            .map(|c| {
+                let (ux, uy) = unit_xy(c.q, c.r);
+                (*c, ux, uy)
+            })
+            .collect();
         let (minx, maxx) = pts.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
         let (miny, maxy) = pts.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.2), a.1.max(p.2)));
         let (ext_x, ext_y) = ((maxx - minx) + 3f32.sqrt(), (maxy - miny) + 2.0);
@@ -497,7 +509,13 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                     }
                     ([0.07, 0.08, 0.11], crate::hud::rarity_rgb(t.rarity), String::new(), false, ticks)
                 }
-                None => ([0.10, 0.12, 0.18], if sink { [0.30, 0.85, 0.95] } else { [0.34, 0.38, 0.48] }, if sink { "SINK".to_string() } else { String::new() }, true, Vec::new()),
+                None => (
+                    [0.10, 0.12, 0.18],
+                    if sink { [0.30, 0.85, 0.95] } else { [0.34, 0.38, 0.48] },
+                    if sink { "SINK".to_string() } else { String::new() },
+                    true,
+                    Vec::new(),
+                ),
             };
             if let Some(t) = tint {
                 fill = if tile.is_some() { [t[0] * 0.55 + 0.05, t[1] * 0.55 + 0.05, t[2] * 0.55 + 0.05] } else { [t[0] * 0.5, t[1] * 0.5, t[2] * 0.5] };
@@ -505,7 +523,19 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
             ticks.dedup();
             let _ = category_rgb;
             let picked = ui.popup == Some(target);
-            flat.hexes.push(FlatHex { c: [px, py], r: r * 0.93, fill, rim, label, hover, empty, ticks, glyph: tile.map(|t| t.tile_type.clone()), picked, broken: s.breaks().contains(&target) });
+            flat.hexes.push(FlatHex {
+                c: [px, py],
+                r: r * 0.93,
+                fill,
+                rim,
+                label,
+                hover,
+                empty,
+                ticks,
+                glyph: tile.map(|t| t.tile_type.clone()),
+                picked,
+                broken: s.breaks().contains(&target),
+            });
             hits.push(Area { rect: [px - r * 0.866, py - r * 0.866, r * 1.732, r * 1.732], hit: Hit::Hex(target), round: true });
         }
     }
@@ -551,7 +581,11 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                 let mut element = None;
                 if let Some(x) = tile.filter(|x| pixbots_build::flow::element_label(&x.tile_type).is_some()) {
                     let cur = x.syn.unwrap_or(0);
-                    let label = format!("{}: {}", pixbots_build::flow::element_label(&x.tile_type).unwrap_or("ELEMENT").to_uppercase(), pixbots_build::flow::element_name(&x.tile_type, cur).to_uppercase());
+                    let label = format!(
+                        "{}: {}",
+                        pixbots_build::flow::element_label(&x.tile_type).unwrap_or("ELEMENT").to_uppercase(),
+                        pixbots_build::flow::element_name(&x.tile_type, cur).to_uppercase()
+                    );
                     element = Some((buttons.len(), cur));
                     add(&label, Hit::PopElement, ui.element_pick, &mut buttons, &mut wanted);
                 }
@@ -581,7 +615,15 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                     let (cols, cw, ch) = (4usize, 96.0f32, 26.0f32);
                     for i in 0..n {
                         let rect = [(i % cols) as f32 * (cw + 4.0), (i / cols) as f32 * (ch + 4.0), cw, ch];
-                        picker.push((FlatBtn { label: pixbots_build::flow::element_name(&x.tile_type, i as u8).to_uppercase(), rect, on: x.syn.unwrap_or(0) as usize == i, hover: false }, i as u8));
+                        picker.push((
+                            FlatBtn {
+                                label: pixbots_build::flow::element_name(&x.tile_type, i as u8).to_uppercase(),
+                                rect,
+                                on: x.syn.unwrap_or(0) as usize == i,
+                                hover: false,
+                            },
+                            i as u8,
+                        ));
                         picks.push(Hit::PickElement(i as u8));
                     }
                 } else if let (true, Some(x)) = (ui.element_pick, tile.filter(|x| x.tile_type == "Decoy Projector")) {
@@ -640,7 +682,8 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                     b.hover = inside(b.rect, cursor);
                     top.push(Area { rect: b.rect, hit, round: false });
                 }
-                flat.popup = Some(Popup { title: tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase()), faces, panel, buttons, element, picker });
+                flat.popup =
+                    Some(Popup { title: tile.map_or("EMPTY HEX".to_string(), |x| x.tile_type.to_uppercase()), faces, panel, buttons, element, picker });
             }
         }
     }
@@ -816,7 +859,18 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
         // a group's own controls: they move every weapon in it together
         if w.tab > 0 {
             let y = ry + 104.0;
-            for (k, (label, hit)) in [("MODE/PATTERN <", Hit::GroupPattern(-1)), ("MODE/PATTERN >", Hit::GroupPattern(1)), ("AIM <", Hit::GroupAim(-1)), ("AIM >", Hit::GroupAim(1)), ("AIM DIAL", Hit::GroupDial), ("CHARGE <", Hit::GroupCharge(-1)), ("CHARGE >", Hit::GroupCharge(1))].into_iter().enumerate() {
+            for (k, (label, hit)) in [
+                ("MODE/PATTERN <", Hit::GroupPattern(-1)),
+                ("MODE/PATTERN >", Hit::GroupPattern(1)),
+                ("AIM <", Hit::GroupAim(-1)),
+                ("AIM >", Hit::GroupAim(1)),
+                ("AIM DIAL", Hit::GroupDial),
+                ("CHARGE <", Hit::GroupCharge(-1)),
+                ("CHARGE >", Hit::GroupCharge(1)),
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 let rect = [rx + 20.0 + k as f32 * 108.0 + (k / 2) as f32 * 10.0, y, 100.0, 24.0];
                 view.group_ctl.push(FlatBtn { label: label.to_string(), rect, on: false, hover: inside(rect, cursor) });
                 hits.push(Area { rect, hit, round: false });
@@ -841,7 +895,13 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
             let can = r.pattern.is_some() || r.mode.is_some();
             add(&mut x, &mut row, &mut hits, "<".into(), 22.0, can.then_some(Hit::WeaponPattern(i, -1)), false);
             let name = match (r.mode, r.pattern) {
-                (Some(m), _) => if m == 0 { "SEEKING".to_string() } else { "AREA".to_string() },
+                (Some(m), _) => {
+                    if m == 0 {
+                        "SEEKING".to_string()
+                    } else {
+                        "AREA".to_string()
+                    }
+                }
                 (None, Some(p)) => pixbots_sim::FirePattern::from_index(p as usize).name().to_uppercase(),
                 _ => "NO PATTERN".to_string(),
             };
@@ -861,7 +921,11 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
             }
             view.rows.push(row);
         }
-        view.note = if view.rows.is_empty() { "NO WEAPONS HERE YET".to_string() } else { "PATTERN (MISSILES: SEEKING OR AREA), AIM AND CHARGE STEP BOTH WAYS   AIM IS DEGREES FROM STRAIGHT AHEAD   CHARGE PACKS N TIMES THE DAMAGE INTO A SLOWER VOLLEY   THE NUMBERS ARE FIRE GROUPS".to_string() };
+        view.note = if view.rows.is_empty() {
+            "NO WEAPONS HERE YET".to_string()
+        } else {
+            "PATTERN (MISSILES: SEEKING OR AREA), AIM AND CHARGE STEP BOTH WAYS   AIM IS DEGREES FROM STRAIGHT AHEAD   CHARGE PACKS N TIMES THE DAMAGE INTO A SLOWER VOLLEY   THE NUMBERS ARE FIRE GROUPS".to_string()
+        };
         if let Some(d) = &w.dial {
             // a modal panel over the screen: a dial with one line per projectile, the central one following the cursor
             let (pw, ph) = (340.0, 440.0);
@@ -875,12 +939,24 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
                 lines.push((center, [center[0] + a.sin() * radius * 0.96, center[1] - a.cos() * radius * 0.96]));
             }
             let centre_line = d.offsets.iter().position(|o| *o == 0.0).unwrap_or(0);
-            let readout = format!("{}   {} DEG", if d.auto { "AUTO (BY ENERGY ENTRY)".to_string() } else { aim_text(((d.degrees as i32 + 180).rem_euclid(360)) - 180) }, d.degrees);
+            let readout = format!(
+                "{}   {} DEG",
+                if d.auto { "AUTO (BY ENERGY ENTRY)".to_string() } else { aim_text(((d.degrees as i32 + 180).rem_euclid(360)) - 180) },
+                d.degrees
+            );
             let by = panel[1] + ph - 44.0;
             let mut buttons = Vec::new();
             hits.push(Area { rect: [0.0, 0.0, size.0, size.1], hit: Hit::DialClose, round: false });
             hits.push(Area { rect: panel, hit: Hit::DialDrag, round: false });
-            for (k, (label, hit, on, bw)) in [("AUTO", Hit::DialAuto, d.auto, 70.0), ("- 15", Hit::DialStep(-1), false, 60.0), ("+ 15", Hit::DialStep(1), false, 60.0), ("DONE", Hit::DialClose, false, 70.0)].into_iter().enumerate() {
+            for (k, (label, hit, on, bw)) in [
+                ("AUTO", Hit::DialAuto, d.auto, 70.0),
+                ("- 15", Hit::DialStep(-1), false, 60.0),
+                ("+ 15", Hit::DialStep(1), false, 60.0),
+                ("DONE", Hit::DialClose, false, 70.0),
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 let rect = [panel[0] + 14.0 + k as f32 * 80.0 + if k >= 3 { 20.0 } else { 0.0 }, by, bw, 30.0];
                 buttons.push(FlatBtn { label: label.to_string(), rect, on, hover: inside(rect, cursor) });
                 hits.push(Area { rect, hit, round: false });
@@ -1029,8 +1105,13 @@ mod tests {
                 for b in &p.buttons {
                     // the click in the middle of a button is that button's, whatever lies under it
                     let want = l.at([b.rect[0] + b.rect[2] * 0.5, b.rect[1] + b.rect[3] * 0.5]);
-                    assert!(!matches!(want, None | Some(Hit::PopPanel) | Some(Hit::Hex(_)) | Some(Hit::Button(_)) | Some(Hit::Face(_)) | Some(Hit::Deploy)), "{} at {h:?} {size:?}: {want:?}", b.label);
-                    let n = p.buttons.iter().filter(|o| o.rect[0] < b.rect[0] + b.rect[2] && b.rect[0] < o.rect[0] + o.rect[2] && o.rect[1] == b.rect[1]).count();
+                    assert!(
+                        !matches!(want, None | Some(Hit::PopPanel) | Some(Hit::Hex(_)) | Some(Hit::Button(_)) | Some(Hit::Face(_)) | Some(Hit::Deploy)),
+                        "{} at {h:?} {size:?}: {want:?}",
+                        b.label
+                    );
+                    let n =
+                        p.buttons.iter().filter(|o| o.rect[0] < b.rect[0] + b.rect[2] && b.rect[0] < o.rect[0] + o.rect[2] && o.rect[1] == b.rect[1]).count();
                     assert_eq!(n, 1, "{} is covered at {h:?} {size:?}", b.label);
                     assert!(b.rect[0] >= 0.0 && b.rect[0] + b.rect[2] <= size.0, "{} is off the screen", b.label);
                     if b.label.starts_with("DRONE") {
@@ -1102,7 +1183,20 @@ mod tests {
 
     fn weapons(groups: &[u8]) -> WeaponsUi {
         WeaponsUi {
-            rows: groups.iter().enumerate().map(|(i, g)| WeaponInfo { label: format!("W{i}"), info: String::new(), pattern: if i == 1 { None } else { Some(0) }, degrees: Some(0), groups: *g, charge: 1, charge_steps: i == 0, ..Default::default() }).collect(),
+            rows: groups
+                .iter()
+                .enumerate()
+                .map(|(i, g)| WeaponInfo {
+                    label: format!("W{i}"),
+                    info: String::new(),
+                    pattern: if i == 1 { None } else { Some(0) },
+                    degrees: Some(0),
+                    groups: *g,
+                    charge: 1,
+                    charge_steps: i == 0,
+                    ..Default::default()
+                })
+                .collect(),
             tab: 0,
             dial: None,
         }
@@ -1131,7 +1225,24 @@ mod tests {
         // a weapon that cannot change its pattern (a missile rack) has no pattern buttons
         assert_eq!(l.at(mid(&v.rows[1].btns[0])), Some(Hit::WeaponsClose));
         // a charge that cannot change (a mount with no Accumulator) has no buttons, and a rack shows its mode where the pattern goes
-        let l2 = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &Ui { weapons: Some(WeaponsUi { rows: vec![WeaponInfo { label: "R".into(), mode: Some(1), charge: 4, charge_steps: true, degrees: Some(60), groups: 1, ..Default::default() }, WeaponInfo { label: "M".into(), pattern: Some(0), charge: 1, groups: 1, ..Default::default() }], tab: 0, dial: None }), ..Default::default() });
+        let l2 = build(
+            &s,
+            &h,
+            (1366.0, 699.0),
+            [0.0, 0.0],
+            "START WAVE 1",
+            &Ui {
+                weapons: Some(WeaponsUi {
+                    rows: vec![
+                        WeaponInfo { label: "R".into(), mode: Some(1), charge: 4, charge_steps: true, degrees: Some(60), groups: 1, ..Default::default() },
+                        WeaponInfo { label: "M".into(), pattern: Some(0), charge: 1, groups: 1, ..Default::default() },
+                    ],
+                    tab: 0,
+                    dial: None,
+                }),
+                ..Default::default()
+            },
+        );
         let v2 = l2.flat.weapons.as_ref().unwrap();
         assert_eq!(v2.rows[0].btns[1].label, "AREA");
         assert_eq!(v2.rows[0].btns[7].label, "X4");
@@ -1225,7 +1336,11 @@ mod tests {
     #[test]
     fn the_parts_browser_lists_rows_and_any_other_click_closes_it() {
         let (s, h) = session();
-        let ui = Ui { parts: Some(("PARTS FOR MAIN CHASSIS".into(), vec!["A".into(), "B".into()], String::new())), parts_sell: vec![None, Some("SELL 120".into())], ..Default::default() };
+        let ui = Ui {
+            parts: Some(("PARTS FOR MAIN CHASSIS".into(), vec!["A".into(), "B".into()], String::new())),
+            parts_sell: vec![None, Some("SELL 120".into())],
+            ..Default::default()
+        };
         let l = build(&s, &h, (1366.0, 699.0), [0.0, 0.0], "START WAVE 1", &ui);
         let parts = l.flat.parts.as_ref().expect("open");
         assert_eq!(parts.rows.len(), 2);

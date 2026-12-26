@@ -2,9 +2,9 @@
 //! nothing else (no settings file, no paint, no chassis shape picked on one machine only): each bot is its build on the standard chassis.
 //! Every player is on a side of their own (a free-for-all), standing round the table facing the middle.
 
-use pixbots_dmath::Det as _;
 use crate::msg::{Entrant, GameType, Settings};
 use pixbots_build::Build;
+use pixbots_dmath::Det as _;
 use pixbots_sim::command::PlayerCommand;
 use pixbots_sim::World;
 
@@ -43,11 +43,15 @@ pub fn world_with(seed: u64, entrants: &[Entrant], game_type: GameType, map_type
 /// The world for these entrants under full server [`Settings`].
 pub fn world_with_settings(seed: u64, entrants: &[Entrant], settings: &Settings) -> World {
     let builds: Vec<Build> = entrants.iter().map(|e| pixbots_build::load::parse_build(&e.build).unwrap_or_else(|_| starter())).collect();
-    let teams: Vec<u8> = entrants.iter().enumerate().map(|(i, e)| match settings.game_type {
-        GameType::Ffa | GameType::Carrier => i as u8,
-        GameType::Teams => e.team,
-        GameType::Coop => 0,
-    }).collect();
+    let teams: Vec<u8> = entrants
+        .iter()
+        .enumerate()
+        .map(|(i, e)| match settings.game_type {
+            GameType::Ffa | GameType::Carrier => i as u8,
+            GameType::Teams => e.team,
+            GameType::Coop => 0,
+        })
+        .collect();
     world_of_settings(seed, &builds, &teams, settings)
 }
 
@@ -57,11 +61,13 @@ pub fn world_of(seed: u64, builds: &[Build]) -> World {
 
 pub fn world_of_with(seed: u64, builds: &[Build], game_type: GameType, map_type: &str) -> World {
     let s = Settings { game_type, map_type: map_type.to_string(), ..Settings::default() };
-    let teams: Vec<u8> = (0..builds.len()).map(|i| match game_type {
-        GameType::Ffa | GameType::Carrier => i as u8,
-        GameType::Teams => (i % 2) as u8,
-        GameType::Coop => 0,
-    }).collect();
+    let teams: Vec<u8> = (0..builds.len())
+        .map(|i| match game_type {
+            GameType::Ffa | GameType::Carrier => i as u8,
+            GameType::Teams => (i % 2) as u8,
+            GameType::Coop => 0,
+        })
+        .collect();
     world_of_settings(seed, builds, &teams, &s)
 }
 
@@ -193,7 +199,15 @@ pub fn fingerprint() -> u64 {
     let mut w = world_of(42, &[starter(), starter()]);
     for t in 0..240u32 {
         let cmds: Vec<PlayerCommand> = (0..2u8)
-            .map(|p| PlayerCommand { player: p, seq: t + 1, throttle: 100, leg_turn: if p == 0 { 30 } else { -30 }, torso_turn: 5, buttons: if t % 20 < 10 { pixbots_sim::command::BTN_FIRE_1 } else { 0 }, ..Default::default() })
+            .map(|p| PlayerCommand {
+                player: p,
+                seq: t + 1,
+                throttle: 100,
+                leg_turn: if p == 0 { 30 } else { -30 },
+                torso_turn: 5,
+                buttons: if t % 20 < 10 { pixbots_sim::command::BTN_FIRE_1 } else { 0 },
+                ..Default::default()
+            })
             .collect();
         w.tick(&cmds);
     }
@@ -206,10 +220,21 @@ mod tests {
 
     #[test]
     fn the_same_seats_make_the_same_world_and_it_stays_the_same() {
-        let e: Vec<Entrant> = (0..3u8).map(|i| Entrant { slot: i, name: format!("p{i}"), build: pixbots_build::save::to_json(&starter()), look: Default::default(), team: i % 2 }).collect();
+        let e: Vec<Entrant> = (0..3u8)
+            .map(|i| Entrant { slot: i, name: format!("p{i}"), build: pixbots_build::save::to_json(&starter()), look: Default::default(), team: i % 2 })
+            .collect();
         let (mut a, mut b) = (world(9, &e), world(9, &e));
         for t in 0..300u32 {
-            let cmds: Vec<PlayerCommand> = (0..3u8).map(|p| PlayerCommand { player: p, seq: t, throttle: 80, torso_turn: (p as i16 - 1) * 7, buttons: pixbots_sim::command::BTN_FIRE_1, ..Default::default() }).collect();
+            let cmds: Vec<PlayerCommand> = (0..3u8)
+                .map(|p| PlayerCommand {
+                    player: p,
+                    seq: t,
+                    throttle: 80,
+                    torso_turn: (p as i16 - 1) * 7,
+                    buttons: pixbots_sim::command::BTN_FIRE_1,
+                    ..Default::default()
+                })
+                .collect();
             a.tick(&cmds);
             b.tick(&cmds);
         }
@@ -258,7 +283,8 @@ impl MatchWorld {
         let found = if custom.is_empty() && settings.mode.starts_with(pixbots_build::custommode::PREFIX) {
             Err("the host sent no mode file".to_string())
         } else {
-            pixbots_modes::plugin_for(&settings.mode, custom, &settings.rules).or_else(|_| pixbots_modes::plugin_for(&settings.mode, custom, &Default::default()))
+            pixbots_modes::plugin_for(&settings.mode, custom, &settings.rules)
+                .or_else(|_| pixbots_modes::plugin_for(&settings.mode, custom, &Default::default()))
         };
         let Ok((plugin, rules)) = found else {
             return MatchWorld::Plain(Box::new(world_with_settings(seed, entrants, settings)));

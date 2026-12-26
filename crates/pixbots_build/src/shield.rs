@@ -25,7 +25,12 @@ pub fn pool_share(build: &Build, flow: &BuildFlow) -> f32 {
     let mut power = 0.0f64;
     for part in &build.parts {
         for t in part.tiles.iter().filter(|t| t.tile_type == "Shield Generator") {
-            let arrived = flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r))).map_or(0.0, |c| c.energy);
+            let arrived = flow
+                .parts
+                .iter()
+                .find(|f| f.slot == Some(part.slot))
+                .and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r)))
+                .map_or(0.0, |c| c.energy);
             power += arrived * ENERGY_MULT[t.rarity.min(4) as usize] * CONVERSION;
         }
     }
@@ -49,7 +54,10 @@ mod tests {
             tiles.push(t);
         }
         let hexes: Vec<HexCoord> = (0..8).map(|q| HexCoord::new(q, 0)).collect();
-        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }] }
+        Build {
+            name: "b".into(),
+            parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }],
+        }
     }
 
     #[test]

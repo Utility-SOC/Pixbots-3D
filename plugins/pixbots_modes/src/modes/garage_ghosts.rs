@@ -1,12 +1,9 @@
 //! Garage Ghosts (Async PvP): Fight uploaded/saved opponent builds piloted by CPU AI,
 //! with Elo rating calculation (`K = 32`) on match completion.
 
-use pixbots_dmath::Det as _;
 use crate::runner::ring_spawns;
-use crate::{
-    BotSeat, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta,
-    ModeObjective, ModePlugin, WorldSetup,
-};
+use crate::{BotSeat, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin, WorldSetup};
+use pixbots_dmath::Det as _;
 
 #[derive(Default)]
 pub struct GarageGhostsPlugin {
@@ -53,11 +50,7 @@ impl ModePlugin for GarageGhostsPlugin {
     }
 
     fn world_setup(&self) -> WorldSetup {
-        WorldSetup {
-            cover_enabled: true,
-            powerups_enabled: false,
-            ..Default::default()
-        }
+        WorldSetup { cover_enabled: true, powerups_enabled: false, ..Default::default() }
     }
 
     fn seat_spawns(&self, seats: &[BotSeat], extents: [f32; 2]) -> Vec<([f32; 3], f32, u8)> {
@@ -66,10 +59,7 @@ impl ModePlugin for GarageGhostsPlugin {
 
     fn on_start(&mut self, _ctx: &ModeContext) -> Vec<ModeAction> {
         self.ensure_init();
-        vec![ModeAction::Announce(format!(
-            "GARAGE GHOST DUEL (ELO {} vs {})",
-            self.player_elo, self.ghost_elo
-        ))]
+        vec![ModeAction::Announce(format!("GARAGE GHOST DUEL (ELO {} vs {})", self.player_elo, self.ghost_elo))]
     }
 
     fn on_tick(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
@@ -83,11 +73,7 @@ impl ModePlugin for GarageGhostsPlugin {
             self.player_elo = Self::updated_elo(self.player_elo, self.ghost_elo, won);
             let outcome = MatchOutcome {
                 winner_team: if won { Some(0) } else { Some(1) },
-                reason: format!(
-                    "{} — New Elo: {}",
-                    if won { "Ghost defeated!" } else { "Ghost won" },
-                    self.player_elo
-                ),
+                reason: format!("{} — New Elo: {}", if won { "Ghost defeated!" } else { "Ghost won" }, self.player_elo),
                 team_scores: vec![(0, self.player_elo), (1, self.ghost_elo)],
             };
             self.outcome = Some(outcome.clone());

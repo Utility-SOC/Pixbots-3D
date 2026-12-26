@@ -3,9 +3,9 @@
 //! instead of skating) and an amplitude that follows its speed. A bot whose legs are gone crawls: a slow, heavy cycle in which the arms
 //! reach and pull (the renderer animates them from the same phase).
 
-use pixbots_dmath::Det as _;
 use crate::body::{LegRig, SEG_FOOT, SEG_SHIN, SEG_THIGH};
 use crate::world::MechState;
+use pixbots_dmath::Det as _;
 
 const TAU: f32 = std::f32::consts::TAU;
 /// Metres travelled per full cycle (two steps).

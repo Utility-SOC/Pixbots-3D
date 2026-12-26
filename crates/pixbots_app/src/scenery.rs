@@ -310,7 +310,15 @@ impl Mesh {
     /// Spires, roofs, tree canopies and chimneys are all frustums; a top of (0, 0) is a pyramid.
     pub fn frustum(&mut self, base: V3, bottom: [f32; 2], top: [f32; 2], h: f32, yaw: f32, col: V3) {
         if bottom == top {
-            self.record(pixbots_build::figure::Shape::Box, [base[0], base[1] + h * 0.5, base[2]], [bottom[0] * 2.0, h, bottom[1] * 2.0], [bottom[0] * 2.0, bottom[1] * 2.0], yaw, 0.0, col);
+            self.record(
+                pixbots_build::figure::Shape::Box,
+                [base[0], base[1] + h * 0.5, base[2]],
+                [bottom[0] * 2.0, h, bottom[1] * 2.0],
+                [bottom[0] * 2.0, bottom[1] * 2.0],
+                yaw,
+                0.0,
+                col,
+            );
         } else {
             self.record(pixbots_build::figure::Shape::Frustum, base, [bottom[0] * 2.0, h, bottom[1] * 2.0], [top[0] * 2.0, top[1] * 2.0], yaw, 0.0, col);
         }
@@ -343,7 +351,11 @@ impl Mesh {
     pub fn panel(&mut self, c: V3, w: f32, h: f32, col: V3) {
         self.record(pixbots_build::figure::Shape::Box, [c[0], c[1], c[2] - 0.025], [w, h, 0.05], [w, 0.05], 0.0, 0.0, col);
         let (hw, hh) = (w * 0.5, h * 0.5);
-        self.quad([[c[0] - hw, c[1] - hh, c[2]], [c[0] + hw, c[1] - hh, c[2]], [c[0] + hw, c[1] + hh, c[2]], [c[0] - hw, c[1] + hh, c[2]]], [0.0, 0.0, 1.0], col);
+        self.quad(
+            [[c[0] - hw, c[1] - hh, c[2]], [c[0] + hw, c[1] - hh, c[2]], [c[0] + hw, c[1] + hh, c[2]], [c[0] - hw, c[1] + hh, c[2]]],
+            [0.0, 0.0, 1.0],
+            col,
+        );
     }
 }
 
@@ -452,12 +464,13 @@ fn tower(m: &mut Mesh, h: f32, ix: i32, iz: i32) {
     m.cuboid([0.0, body * 0.5 + 1.0, 0.0], [7.6, body - 1.0, 7.6], stone);
     for sx in [-1.0f32, 1.0] {
         for sz in [-1.0f32, 1.0] {
-            m.cuboid([sx * 4.0, body * 0.38, sz * 4.0], [2.0, body * 0.76, 2.0], scale(stone, 1.1)); // corner buttresses
+            m.cuboid([sx * 4.0, body * 0.38, sz * 4.0], [2.0, body * 0.76, 2.0], scale(stone, 1.1));
+            // corner buttresses
         }
     }
     m.cuboid([0.0, body + 0.6, 0.0], [9.2, 1.2, 9.2], scale(stone, 0.9));
     m.frustum([0.0, body + 1.2, 0.0], [4.4, 4.4], [0.0, 0.0], h - body - 1.2, 0.0, slate); // spire
-    // lancet windows: warm light in the stone
+                                                                                           // lancet windows: warm light in the stone
     for (sx, sz, yaw) in [(0.0, 3.85, 0.0f32), (0.0, -3.85, 0.0), (3.85, 0.0, 1.5708), (-3.85, 0.0, 1.5708)] {
         if hash(ix, iz, 30) < 0.8 {
             m.cuboid_yaw([sx, body * 0.62, sz], [1.5, 4.6, 0.3], yaw, glow([1.0, 0.76, 0.35]));
@@ -488,7 +501,7 @@ fn skyscraper(m: &mut Mesh, h: f32, ix: i32, iz: i32) {
     m.cuboid([0.0, h * 0.35, 0.0], [w1, h * 0.7, w1], wall);
     m.cuboid([0.0, h * 0.7 + (h * 0.22), 0.0], [w1 - 3.0, h * 0.44, w1 - 3.0], scale(wall, 0.92)); // setback
     m.cuboid([0.0, h - 0.6, 0.0], [w1 - 6.2, 1.2, w1 - 6.2], scale(wall, 0.8)); // roof plant
-    // window bands on the front and side faces, some of them lit
+                                                                                // window bands on the front and side faces, some of them lit
     let rows = (h / 3.2) as i32;
     for r in 1..rows {
         let y = r as f32 * 3.0 + 1.0;
@@ -568,12 +581,14 @@ fn scale_cues(m: &mut Mesh, theme: Theme, layout: &MapLayout) {
             0 => {
                 let c = dice[(k as usize / 3) % dice.len()];
                 m.cuboid_yaw([x, 4.4, z], [8.8, 8.8, 8.8], yaw, c);
-                m.cuboid_yaw([x, 8.85, z], [2.0, 0.2, 2.0], yaw, [0.05, 0.05, 0.05]); // a pip on top
+                m.cuboid_yaw([x, 8.85, z], [2.0, 0.2, 2.0], yaw, [0.05, 0.05, 0.05]);
+                // a pip on top
             }
             1 => {
                 let c = if theme == Theme::Scifi { [0.95, 0.75, 0.15] } else { dice[(k as usize / 3 + 2) % dice.len()] };
                 for s in 0..(2 + k % 3) {
-                    m.cuboid_yaw([x, 0.8 + s as f32 * 1.6, z], [6.0, 1.6, 6.0], yaw + s as f32 * 0.3, scale(c, 0.9 + 0.05 * s as f32)); // token stack
+                    m.cuboid_yaw([x, 0.8 + s as f32 * 1.6, z], [6.0, 1.6, 6.0], yaw + s as f32 * 0.3, scale(c, 0.9 + 0.05 * s as f32));
+                    // token stack
                 }
             }
             _ => m.cuboid_yaw([x, 1.6, z], [3.2, 3.2, 60.0], yaw, [0.95, 0.78, 0.15]), // a pencil
@@ -716,13 +731,18 @@ fn build_outdoor(room: Room, layout: &MapLayout) -> Mesh {
     }
     if room == Room::Crypt {
         m.place([0.0; 3], 0.0);
-        m.cuboid([cx, 1000.0, cz], [14000.0, 40.0, 14000.0], [0.12, 0.11, 0.13]); // the vault, as a slab
+        m.cuboid([cx, 1000.0, cz], [14000.0, 40.0, 14000.0], [0.12, 0.11, 0.13]);
+        // the vault, as a slab
     }
     // the table's legs, so it stands on the plain
     for r in &layout.rects {
         m.place([r.centre[0], 0.0, r.centre[1]], -r.yaw);
         for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-            m.cuboid([sx * (r.half[0] - 24.0), -TABLE_TOP_TO_FLOOR * 0.5 - 10.0, sz * (r.half[1] - 24.0)], [22.0, TABLE_TOP_TO_FLOOR - 20.0, 22.0], [0.36, 0.27, 0.18]);
+            m.cuboid(
+                [sx * (r.half[0] - 24.0), -TABLE_TOP_TO_FLOOR * 0.5 - 10.0, sz * (r.half[1] - 24.0)],
+                [22.0, TABLE_TOP_TO_FLOOR - 20.0, 22.0],
+                [0.36, 0.27, 0.18],
+            );
         }
         m.cuboid([0.0, -14.0, 0.0], [r.half[0] * 2.0 - 8.0, 26.0, r.half[1] * 2.0 - 8.0], [0.40, 0.30, 0.20]);
     }
@@ -818,10 +838,15 @@ fn build_arena(layout: &MapLayout) -> Mesh {
     for r in &layout.rects {
         m.place([r.centre[0], 0.0, r.centre[1]], -r.yaw);
         for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-            m.cuboid([sx * (r.half[0] - 24.0), -TABLE_TOP_TO_FLOOR * 0.5 - 10.0, sz * (r.half[1] - 24.0)], [22.0, TABLE_TOP_TO_FLOOR - 20.0, 22.0], [0.24, 0.24, 0.28]);
+            m.cuboid(
+                [sx * (r.half[0] - 24.0), -TABLE_TOP_TO_FLOOR * 0.5 - 10.0, sz * (r.half[1] - 24.0)],
+                [22.0, TABLE_TOP_TO_FLOOR - 20.0, 22.0],
+                [0.24, 0.24, 0.28],
+            );
         }
         m.cuboid([0.0, -14.0, 0.0], [r.half[0] * 2.0 - 8.0, 26.0, r.half[1] * 2.0 - 8.0], [0.16, 0.16, 0.20]);
-        m.cuboid([0.0, -2.0, 0.0], [r.half[0] * 2.0 + 2.0, 3.0, r.half[1] * 2.0 + 2.0], glow([0.55, 0.30, 1.0])); // a lit edge
+        m.cuboid([0.0, -2.0, 0.0], [r.half[0] * 2.0 + 2.0, 3.0, r.half[1] * 2.0 + 2.0], glow([0.55, 0.30, 1.0]));
+        // a lit edge
     }
     m
 }
@@ -908,9 +933,9 @@ pub fn build_room_stocked(room: Room, layout: &MapLayout, levels: Option<&[f32; 
     let wall_h = CEILING_H + 8.0;
     let walls: &[(V3, f32, f32)] = &[
         // (centre of wall's local origin on the floor line, yaw so local +z faces into the room, length)
-        ([cx, floor_y, wall_z[0]], 0.0, fx1 - fx0),                        // back wall faces +z
-        ([cx, floor_y, wall_z[1]], std::f32::consts::PI, fx1 - fx0),       // front wall faces -z
-        ([wall_x[0], floor_y, cz], std::f32::consts::FRAC_PI_2, fz1 - fz0), // left wall faces +x
+        ([cx, floor_y, wall_z[0]], 0.0, fx1 - fx0),                          // back wall faces +z
+        ([cx, floor_y, wall_z[1]], std::f32::consts::PI, fx1 - fx0),         // front wall faces -z
+        ([wall_x[0], floor_y, cz], std::f32::consts::FRAC_PI_2, fz1 - fz0),  // left wall faces +x
         ([wall_x[1], floor_y, cz], -std::f32::consts::FRAC_PI_2, fz1 - fz0), // right wall faces -x
     ];
     let corner = room == Room::Corner;
@@ -998,7 +1023,8 @@ pub fn build_room_stocked(room: Room, layout: &MapLayout, levels: Option<&[f32; 
             m.cuboid([hx2 + 6.0, hgt * 0.5, 0.0], [12.0, hgt, hz2 * 2.0], skin);
             for (k, (z, sgn)) in [(-hz2 - 12.2, -1.0f32), (hz2 + 12.2, 1.0)].iter().enumerate() {
                 let _ = (k, sgn);
-                m.cuboid([0.0, hgt * 0.75, *z], [hx2 * 2.0 - 40.0, 12.0, 0.6], [0.96, 0.82, 0.22]); // a trim stripe
+                m.cuboid([0.0, hgt * 0.75, *z], [hx2 * 2.0 - 40.0, 12.0, 0.6], [0.96, 0.82, 0.22]);
+                // a trim stripe
             }
         }
     }
@@ -1044,7 +1070,8 @@ pub fn build_major_tom(pose: TomPose) -> Mesh {
             bx([27.9, 14.5, 0.0], [0.6, 9.0, 11.0], seal); // the dark face mask
             bx([27.9, 20.5, 0.0], [0.6, 3.0, 7.0], scale(seal, 1.15));
             for z in [-5.5f32, 5.5] {
-                bx([28.2, 17.0, z * 0.7], [0.8, 3.0, 2.6], glow([0.35, 0.65, 1.0])); // blue eyes
+                bx([28.2, 17.0, z * 0.7], [0.8, 3.0, 2.6], glow([0.35, 0.65, 1.0]));
+                // blue eyes
             }
             bx([28.2, 13.0, 0.0], [0.8, 1.6, 1.6], [0.50, 0.30, 0.30]); // nose
             bx([20.0, 24.6, 0.0], [17.6, 1.0, 17.6], glass); // the suit
@@ -1058,7 +1085,8 @@ pub fn build_major_tom(pose: TomPose) -> Mesh {
                 bx([16.0, 2.5, z], [10.0, 5.0, 5.0], seal); // dark paws
             }
             for z in [-5.5f32, 5.5] {
-                m.frustum([21.0, 24.0 * ky, z * kz], [2.6, 2.6], [0.0, 0.0], 6.0, 0.0, seal); // upright ears
+                m.frustum([21.0, 24.0 * ky, z * kz], [2.6, 2.6], [0.0, 0.0], 6.0, 0.0, seal);
+                // upright ears
             }
         }
         TomPose::Crouch => {
@@ -1071,14 +1099,16 @@ pub fn build_major_tom(pose: TomPose) -> Mesh {
             m.cuboid([28.9, 13.6, 0.0], [0.6, 2.6, 6.5], scale(seal, 1.15));
             for z in [-5.0f32, 5.0] {
                 m.cuboid([29.2, 10.6, z * 0.75], [0.8, 1.8, 3.0], glow([0.35, 0.65, 1.0])); // narrowed, glaring eyes
-                m.cuboid_yaw([29.3, 12.3, z * 0.8], [0.5, 0.7, 3.8], 0.0, scale(seal, 0.8)); // a low, angry brow
+                m.cuboid_yaw([29.3, 12.3, z * 0.8], [0.5, 0.7, 3.8], 0.0, scale(seal, 0.8));
+                // a low, angry brow
             }
             m.cuboid([29.2, 6.0, 0.0], [0.8, 1.4, 1.5], [0.50, 0.30, 0.30]); // nose
-            // ears pinned flat and out to the sides: the classic angry-cat "airplane ears". Big dark wings that lie along z past the helmet plate, pointing outward
-            // and a little back, level with the top of the head
+                                                                             // ears pinned flat and out to the sides: the classic angry-cat "airplane ears". Big dark wings that lie along z past the helmet plate, pointing outward
+                                                                             // and a little back, level with the top of the head
             for (z, yaw) in [(-12.0f32, 0.35f32), (12.0, -0.35)] {
                 m.cuboid_yaw([15.4, 17.5, z], [5.0, 1.8, 10.0], yaw, seal);
-                m.cuboid_yaw([14.6, 17.5, z * 1.35], [3.2, 1.6, 4.0], yaw * 1.6, scale(seal, 0.85)); // the tip, swept back
+                m.cuboid_yaw([14.6, 17.5, z * 1.35], [3.2, 1.6, 4.0], yaw * 1.6, scale(seal, 0.85));
+                // the tip, swept back
             }
             // the suit, lowered with the head
             m.cuboid([21.0, 17.6, 0.0], [17.6, 1.0, 17.6], glass);
@@ -1105,8 +1135,20 @@ pub fn build_tom_tail(pose: TomPose) -> Mesh {
     m.place([0.0; 3], 0.0);
     let parts: &[([f32; 3], [f32; 3])] = match pose {
         // happy: curved up like a question mark: back, up, then the hook folds forward over the top and points down
-        TomPose::Happy => &[([-4.0, 0.0, 0.0], [8.0, 3.4, 3.4]), ([-8.8, 3.6, 0.0], [3.4, 7.0, 3.4]), ([-9.2, 9.8, 0.0], [3.4, 5.6, 3.4]), ([-7.4, 13.4, 0.0], [5.4, 3.2, 3.4]), ([-4.4, 12.4, 0.0], [3.0, 3.2, 3.4]), ([-3.8, 9.6, 0.0], [2.8, 3.2, 3.0])],
-        TomPose::Crouch => &[([-5.0, 0.0, 0.0], [10.0, 3.4, 3.4]), ([-14.0, 0.0, 0.0], [8.0, 3.2, 3.2]), ([-21.0, 0.0, 0.0], [6.0, 3.0, 3.0]), ([-26.0, 0.0, 0.0], [4.0, 2.8, 2.8])],
+        TomPose::Happy => &[
+            ([-4.0, 0.0, 0.0], [8.0, 3.4, 3.4]),
+            ([-8.8, 3.6, 0.0], [3.4, 7.0, 3.4]),
+            ([-9.2, 9.8, 0.0], [3.4, 5.6, 3.4]),
+            ([-7.4, 13.4, 0.0], [5.4, 3.2, 3.4]),
+            ([-4.4, 12.4, 0.0], [3.0, 3.2, 3.4]),
+            ([-3.8, 9.6, 0.0], [2.8, 3.2, 3.0]),
+        ],
+        TomPose::Crouch => &[
+            ([-5.0, 0.0, 0.0], [10.0, 3.4, 3.4]),
+            ([-14.0, 0.0, 0.0], [8.0, 3.2, 3.2]),
+            ([-21.0, 0.0, 0.0], [6.0, 3.0, 3.0]),
+            ([-26.0, 0.0, 0.0], [4.0, 2.8, 2.8]),
+        ],
     };
     for &(c, size) in parts {
         m.cuboid(c, size, TOM_SEAL);
@@ -1247,7 +1289,12 @@ fn shop_floor_detail(m: &mut Mesh, ext: [f32; 4], floor_y: f32) {
     }
     // linoleum walkway: a cream strip along each wall with a darker edge line and seams
     let (lw, lino, edge) = (260.0, [0.86, 0.84, 0.76], [0.45, 0.45, 0.48]);
-    for (cx, cz, sx, sz) in [((fx0 + fx1) * 0.5, fz0 + lw * 0.5, fx1 - fx0, lw), ((fx0 + fx1) * 0.5, fz1 - lw * 0.5, fx1 - fx0, lw), (fx0 + lw * 0.5, (fz0 + fz1) * 0.5, lw, fz1 - fz0), (fx1 - lw * 0.5, (fz0 + fz1) * 0.5, lw, fz1 - fz0)] {
+    for (cx, cz, sx, sz) in [
+        ((fx0 + fx1) * 0.5, fz0 + lw * 0.5, fx1 - fx0, lw),
+        ((fx0 + fx1) * 0.5, fz1 - lw * 0.5, fx1 - fx0, lw),
+        (fx0 + lw * 0.5, (fz0 + fz1) * 0.5, lw, fz1 - fz0),
+        (fx1 - lw * 0.5, (fz0 + fz1) * 0.5, lw, fz1 - fz0),
+    ] {
         m.cuboid([cx, y + 0.2, cz], [sx, 0.4, sz], lino);
     }
     m.cuboid([(fx0 + fx1) * 0.5, y + 0.5, fz0 + lw], [fx1 - fx0, 0.3, 6.0], edge);
@@ -1275,7 +1322,18 @@ pub fn wall_sides(layout: &MapLayout) -> Vec<WallSide> {
             let len = if side < 2 { hx * 2.0 } else { hz * 2.0 };
             let free = (0..9).all(|k| {
                 let t = -len * 0.5 + (k as f32 + 0.5) * len / 9.0;
-                let outside = r.to_world(match side { 0 | 1 => t, 2 => -hx - 20.0, _ => hx + 20.0 }, match side { 0 => -hz - 20.0, 1 => hz + 20.0, _ => t });
+                let outside = r.to_world(
+                    match side {
+                        0 | 1 => t,
+                        2 => -hx - 20.0,
+                        _ => hx + 20.0,
+                    },
+                    match side {
+                        0 => -hz - 20.0,
+                        1 => hz + 20.0,
+                        _ => t,
+                    },
+                );
                 !layout.rects.iter().enumerate().any(|(j, o)| j != ri && o.contains(outside[0], outside[1], 0.0))
             });
             if free {
@@ -1306,9 +1364,33 @@ fn table_wall(m: &mut Mesh, layout: &MapLayout) {
                     2 => [-hx - thick * 0.5, t],
                     _ => [hx + thick * 0.5, t],
                 };
-                let w = r.to_world(match side { 0 => t, 1 => t, 2 => -hx - 2.0, _ => hx + 2.0 }, match side { 0 => -hz - 2.0, 1 => hz + 2.0, 2 => t, _ => t });
+                let w = r.to_world(
+                    match side {
+                        0 => t,
+                        1 => t,
+                        2 => -hx - 2.0,
+                        _ => hx + 2.0,
+                    },
+                    match side {
+                        0 => -hz - 2.0,
+                        1 => hz + 2.0,
+                        2 => t,
+                        _ => t,
+                    },
+                );
                 // a point just outside this edge: if it is on another table, the edge is a shared seam
-                let outside = r.to_world(match side { 0 | 1 => t, 2 => -hx - 20.0, _ => hx + 20.0 }, match side { 0 => -hz - 20.0, 1 => hz + 20.0, _ => t });
+                let outside = r.to_world(
+                    match side {
+                        0 | 1 => t,
+                        2 => -hx - 20.0,
+                        _ => hx + 20.0,
+                    },
+                    match side {
+                        0 => -hz - 20.0,
+                        1 => hz + 20.0,
+                        _ => t,
+                    },
+                );
                 let _ = w;
                 if layout.rects.iter().enumerate().any(|(j, o)| j != ri && o.contains(outside[0], outside[1], 0.0)) {
                     continue;
@@ -1373,7 +1455,8 @@ fn stage_window(m: &mut Mesh, w: &WindowSky) {
     let far = [pane[0] * 0.55, pane[1] * 0.55, pane[2] * 0.6];
     for k in 0..7 {
         let h = 10.0 + hash(k, 5, 9) * 22.0;
-        m.cuboid([cx - pw * 0.5 + 4.0 + k as f32 * 8.2, cy - ph * 0.5 + h * 0.5, z + 1.1], [7.0, h, 0.4], far); // a skyline
+        m.cuboid([cx - pw * 0.5 + 4.0 + k as f32 * 8.2, cy - ph * 0.5 + h * 0.5, z + 1.1], [7.0, h, 0.4], far);
+        // a skyline
     }
     if w.haze > 0.55 {
         // neon smear low in the street
@@ -1386,7 +1469,8 @@ fn stage_window(m: &mut Mesh, w: &WindowSky) {
         m.cuboid([cx + 6.0, cy - ph * 0.5 + 12.5, z + 1.9], [4.2, 0.8, 0.3], [0.5, 0.55, 0.6]);
     }
     if w.banner {
-        m.cuboid([cx, cy + 4.0, z + 1.5], [30.0, 5.0, 0.4], glow([1.0, 0.92, 0.55])); // the league banner
+        m.cuboid([cx, cy + 4.0, z + 1.5], [30.0, 5.0, 0.4], glow([1.0, 0.92, 0.55]));
+        // the league banner
     }
     // shutters: slats come down from the top
     let slats = 10;
@@ -1409,7 +1493,8 @@ pub fn build_shop_counter_set_sky(sky: &WindowSky, cat_on_shelf: bool) -> Mesh {
     let wood = [0.55, 0.40, 0.26];
     m.cuboid([0.0, -2.0, -20.0], [420.0, 4.0, 220.0], wood); // floor
     for k in 0..14 {
-        m.cuboid([-190.0 + k as f32 * 30.0, 0.05, -20.0], [0.6, 0.1, 220.0], scale(wood, 0.8)); // floorboards
+        m.cuboid([-190.0 + k as f32 * 30.0, 0.05, -20.0], [0.6, 0.1, 220.0], scale(wood, 0.8));
+        // floorboards
     }
     // back wall: a blue band and pale upper wall
     m.cuboid([0.0, 70.0, -92.0], [420.0, 150.0, 4.0], [0.86, 0.84, 0.78]);
@@ -1442,7 +1527,8 @@ pub fn build_shop_counter_set_sky(sky: &WindowSky, cat_on_shelf: bool) -> Mesh {
     m.cuboid([0.0, 27.0, -38.0], [30.0, 2.4, 108.0], [0.70, 0.56, 0.38]);
     m.cuboid([13.3, 20.0, -48.0], [0.6, 14.0, 60.0], [0.60, 0.78, 0.88]); // the glass case front, on the customers' side
     for k in 0..6 {
-        m.cuboid([8.0, 18.0, -73.0 + k as f32 * 10.5], [5.0, 9.0, 8.0], BOX_COLOURS[(hash(k, 5, 8) * 9.0) as usize % 9]); // boxes in the case
+        m.cuboid([8.0, 18.0, -73.0 + k as f32 * 10.5], [5.0, 9.0, 8.0], BOX_COLOURS[(hash(k, 5, 8) * 9.0) as usize % 9]);
+        // boxes in the case
     }
     // register, at the back end, its screen toward the shop's side
     m.cuboid([0.0, 33.0, -74.0], [14.0, 8.0, 22.0], [0.30, 0.31, 0.34]);
@@ -1576,8 +1662,14 @@ pub fn build_workbench() -> Mesh {
     m.cuboid([-54.0, 2.0, -14.0], [24.0, 4.0, 34.0], dark_wood);
     m.cuboid([-58.0, 5.5, -14.0], [14.0, 3.0, 34.0], wood);
     let pot_cols = [
-        [0.25, 0.85, 0.85], [0.35, 0.60, 0.95], [0.55, 0.30, 0.80], [0.95, 0.55, 0.15],
-        [0.35, 0.85, 0.40], [0.95, 0.80, 0.25], [0.85, 0.25, 0.25], [0.92, 0.90, 0.84],
+        [0.25, 0.85, 0.85],
+        [0.35, 0.60, 0.95],
+        [0.55, 0.30, 0.80],
+        [0.95, 0.55, 0.15],
+        [0.35, 0.85, 0.40],
+        [0.95, 0.80, 0.25],
+        [0.85, 0.25, 0.25],
+        [0.92, 0.90, 0.84],
     ];
     for (k, col) in pot_cols.iter().enumerate() {
         let row = k / 4;
@@ -1591,7 +1683,9 @@ pub fn build_workbench() -> Mesh {
 
     // Brush jar and hand tools on the right
     m.cuboid([52.0, 4.5, -18.0], [6.5, 9.0, 6.5], [0.78, 0.78, 0.82]); // ceramic jar
-    for (k, (dx, dz, tilt, col)) in [(-1.2, -1.0, 0.12, [0.85, 0.25, 0.20]), (1.1, 0.8, -0.14, [0.25, 0.55, 0.85]), (0.0, 1.4, 0.08, [0.90, 0.75, 0.25])].iter().enumerate() {
+    for (k, (dx, dz, tilt, col)) in
+        [(-1.2, -1.0, 0.12, [0.85, 0.25, 0.20]), (1.1, 0.8, -0.14, [0.25, 0.55, 0.85]), (0.0, 1.4, 0.08, [0.90, 0.75, 0.25])].iter().enumerate()
+    {
         let bx = 52.0 + dx;
         let bz = -18.0 + dz;
         m.cuboid_yaw([bx, 11.0 + k as f32 * 0.4, bz], [0.7, 10.0, 0.7], *tilt, *col);
@@ -1763,16 +1857,29 @@ mod tests {
         assert!(h_ear > 32.0, "ears up: {h_ear}");
         assert!(c_ear < 18.5, "ears flat: {c_ear}");
         // airplane ears: the tips stick out sideways past the head (half-depth 8), and the happy ears do not
-        let ear_z = |m: &Mesh| m.v.iter().filter(|v| (v.color[0] - 0.27).abs() < 0.04 && v.pos[0] > 10.0 && v.pos[0] < 24.0 && v.pos[1] > 14.0).map(|v| v.pos[2].abs()).fold(0.0f32, f32::max);
+        let ear_z = |m: &Mesh| {
+            m.v.iter()
+                .filter(|v| (v.color[0] - 0.27).abs() < 0.04 && v.pos[0] > 10.0 && v.pos[0] < 24.0 && v.pos[1] > 14.0)
+                .map(|v| v.pos[2].abs())
+                .fold(0.0f32, f32::max)
+        };
         assert!(ear_z(&crouch) > 12.5, "ears out to the sides: {}", ear_z(&crouch));
         assert!(ear_z(&happy) < 11.0, "upright ears sit on top of the head: {}", ear_z(&happy));
         // the haunches are higher than the chest when crouched (a pouncing cat), the front paws splayed wide
-        let (lo, hi) = (max_y(&crouch, |v: &Vertex| v.pos[0] > 0.0 && v.pos[0] < 12.0 && v.color[0] > 0.9), max_y(&crouch, |v: &Vertex| v.pos[0] < -3.0 && v.pos[0] > -16.0 && v.color[0] > 0.9));
+        let (lo, hi) = (
+            max_y(&crouch, |v: &Vertex| v.pos[0] > 0.0 && v.pos[0] < 12.0 && v.color[0] > 0.9),
+            max_y(&crouch, |v: &Vertex| v.pos[0] < -3.0 && v.pos[0] > -16.0 && v.color[0] > 0.9),
+        );
         assert!(hi > lo + 4.0, "haunches up: {hi} vs the chest {lo}");
-        let paw_z = crouch.v.iter().filter(|v| (v.color[0] - 0.27).abs() < 0.04 && v.pos[1] < 5.5 && v.pos[0] > 14.0).map(|v| v.pos[2].abs()).fold(0.0f32, f32::max);
+        let paw_z =
+            crouch.v.iter().filter(|v| (v.color[0] - 0.27).abs() < 0.04 && v.pos[1] < 5.5 && v.pos[0] > 14.0).map(|v| v.pos[2].abs()).fold(0.0f32, f32::max);
         assert!(paw_z > 10.0, "the front paws are splayed: {paw_z}");
         // the air tank does not balloon when he crouches: smaller than the standing one
-        let pack = |m: &Mesh| { let ys: Vec<f32> = m.v.iter().filter(|v| (v.color[0] - 0.72).abs() < 0.02 && (v.color[2] - 0.78).abs() < 0.02 && v.pos[0] < 0.0).map(|v| v.pos[1]).collect(); ys.iter().cloned().fold(f32::MIN, f32::max) - ys.iter().cloned().fold(f32::MAX, f32::min) };
+        let pack = |m: &Mesh| {
+            let ys: Vec<f32> =
+                m.v.iter().filter(|v| (v.color[0] - 0.72).abs() < 0.02 && (v.color[2] - 0.78).abs() < 0.02 && v.pos[0] < 0.0).map(|v| v.pos[1]).collect();
+            ys.iter().cloned().fold(f32::MIN, f32::max) - ys.iter().cloned().fold(f32::MAX, f32::min)
+        };
         assert!(pack(&crouch) < pack(&happy) * 0.65, "tank {} crouched vs {} standing", pack(&crouch), pack(&happy));
         // blue eyes in both
         for m in [&happy, &crouch] {

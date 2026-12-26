@@ -96,7 +96,13 @@ impl WarRoom {
                 eprintln!("[warroom] {e}");
             }
         }
-        format!("[warroom] wave {} learned: dominance {:.2}, pressure {:.2}{}", r.wave, r.dominance, r.pressure, if r.shifted { ", you changed style" } else { "" })
+        format!(
+            "[warroom] wave {} learned: dominance {:.2}, pressure {:.2}{}",
+            r.wave,
+            r.dominance,
+            r.pressure,
+            if r.shifted { ", you changed style" } else { "" }
+        )
     }
 
     fn rows_len(&self) -> usize {
@@ -220,7 +226,18 @@ impl WarRoom {
                         Evidence::Unproven => 3,
                         Evidence::Trial => 0,
                     };
-                    rows.push((format!("{:<14} {:<10} {:>4.0}  {:>3} TRIALS  {}", tname(e.template), pixbots_director::Tactic::from_index(e.tactic).name().split(' ').next().unwrap_or(""), e.score, e.trials, e.evidence().name()), tone, i == self.sel));
+                    rows.push((
+                        format!(
+                            "{:<14} {:<10} {:>4.0}  {:>3} TRIALS  {}",
+                            tname(e.template),
+                            pixbots_director::Tactic::from_index(e.tactic).name().split(' ').next().unwrap_or(""),
+                            e.score,
+                            e.trials,
+                            e.evidence().name()
+                        ),
+                        tone,
+                        i == self.sel,
+                    ));
                 }
                 if rows.is_empty() {
                     rows.push(("NOTHING LEARNED YET - CLEAR A WAVE".to_string(), 3, false));
@@ -232,9 +249,19 @@ impl WarRoom {
             1 => {
                 for (i, d) in self.director.doctrines().iter().enumerate() {
                     let active = d.name == self.director.active;
-                    let tag = if d.builtin { "BUILT IN" } else if d.probation > 0 { "ON PROBATION" } else { "IMPORTED" };
+                    let tag = if d.builtin {
+                        "BUILT IN"
+                    } else if d.probation > 0 {
+                        "ON PROBATION"
+                    } else {
+                        "IMPORTED"
+                    };
                     let w = d.effective_weights();
-                    rows.push((format!("{} {:<20} SW {:.1} PI {:.1} SS {:.1}  {}", if active { ">" } else { " " }, d.name.to_uppercase(), w[0], w[1], w[2], tag), if active { 1 } else { 0 }, i == self.sel));
+                    rows.push((
+                        format!("{} {:<20} SW {:.1} PI {:.1} SS {:.1}  {}", if active { ">" } else { " " }, d.name.to_uppercase(), w[0], w[1], w[2], tag),
+                        if active { 1 } else { 0 },
+                        i == self.sel,
+                    ));
                 }
                 if let Some(d) = self.director.doctrines().get(self.sel) {
                     detail.push(format!("EXPLORES {:.0} PERCENT   WAVE SIZE X{:.2}   UP TO {} SQUADS", d.explore * 100.0, d.count_bias, d.max_squads));
@@ -246,7 +273,12 @@ impl WarRoom {
                     rows.push((l, 0, false));
                 }
                 if let Some(r) = &self.director.last_review {
-                    detail.push(format!("LAST WAVE {}: YOU TOOK {:.0} PERCENT LESS THAN YOUR BOT CAN STAND{}", r.wave, r.dominance * 100.0, if r.shifted { "  - YOU CHANGED STYLE" } else { "" }));
+                    detail.push(format!(
+                        "LAST WAVE {}: YOU TOOK {:.0} PERCENT LESS THAN YOUR BOT CAN STAND{}",
+                        r.wave,
+                        r.dominance * 100.0,
+                        if r.shifted { "  - YOU CHANGED STYLE" } else { "" }
+                    ));
                     let best = r.fielded.iter().max_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal));
                     if let Some((t, tac, f)) = best {
                         detail.push(format!("BEST SQUAD LAST WAVE {} {} ({:.0})", tname(*t), tac.name(), f));
@@ -255,10 +287,14 @@ impl WarRoom {
                 let m = &self.director.model;
                 let total: f64 = m.recent_damage.iter().sum();
                 if total > 0.0 {
-                    let parts: Vec<String> = (0..pixbots_director::STYLE_KEYS).filter(|k| m.recent_damage[*k] > 0.0).map(|k| format!("{} {:.0}", style_name(k), 100.0 * m.recent_damage[k] / total)).collect();
+                    let parts: Vec<String> = (0..pixbots_director::STYLE_KEYS)
+                        .filter(|k| m.recent_damage[*k] > 0.0)
+                        .map(|k| format!("{} {:.0}", style_name(k), 100.0 * m.recent_damage[k] / total))
+                        .collect();
                     detail.push(format!("RECENT DAMAGE BY ELEMENT PERCENT: {}", parts.join("  ")));
                 }
-                let tactics: Vec<String> = TACTICS.iter().map(|t| format!("{} AT PRESSURE {:.1}", t.name().split(' ').next().unwrap_or(""), t.unlock_pressure())).collect();
+                let tactics: Vec<String> =
+                    TACTICS.iter().map(|t| format!("{} AT PRESSURE {:.1}", t.name().split(' ').next().unwrap_or(""), t.unlock_pressure())).collect();
                 detail.push(tactics.join("   "));
             }
         }
@@ -283,7 +319,23 @@ mod tests {
     }
 
     fn wave(n: u32) -> WaveTelemetry {
-        WaveTelemetry { wave: n, dmg_by_weapon: { let mut a = [0.0; pixbots_director::STYLE_KEYS]; a[7] = 100.0; a }, kills_by_weapon: { let mut a = [0; pixbots_director::STYLE_KEYS]; a[7] = 3; a }, taken: 50.0, player_ehp: 1000.0, enemies: vec![EnemyRecord { template: 1, dealt: 30.0, alive_ticks: 600, hp: 100.0, ..Default::default() }], ..Default::default() }
+        WaveTelemetry {
+            wave: n,
+            dmg_by_weapon: {
+                let mut a = [0.0; pixbots_director::STYLE_KEYS];
+                a[7] = 100.0;
+                a
+            },
+            kills_by_weapon: {
+                let mut a = [0; pixbots_director::STYLE_KEYS];
+                a[7] = 3;
+                a
+            },
+            taken: 50.0,
+            player_ehp: 1000.0,
+            enemies: vec![EnemyRecord { template: 1, dealt: 30.0, alive_ticks: 600, hp: 100.0, ..Default::default() }],
+            ..Default::default()
+        }
     }
 
     #[test]

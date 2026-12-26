@@ -15,29 +15,13 @@ fn main() {
     if args.iter().any(|a| a == "--list") {
         println!("Available mode plugins:");
         for m in all_metadata() {
-            println!(
-                "  {:<20} {:<20} ({}–{} players, cpu_bots={}) — {}",
-                m.id.slug(),
-                m.name,
-                m.min_players,
-                m.max_players,
-                m.supports_cpu_bots,
-                m.summary
-            );
+            println!("  {:<20} {:<20} ({}–{} players, cpu_bots={}) — {}", m.id.slug(), m.name, m.min_players, m.max_players, m.supports_cpu_bots, m.summary);
         }
         return;
     }
 
-    let seconds: u32 = args
-        .windows(2)
-        .find(|w| w[0] == "--seconds")
-        .and_then(|w| w[1].parse().ok())
-        .unwrap_or(10);
-    let seed: u64 = args
-        .windows(2)
-        .find(|w| w[0] == "--seed")
-        .and_then(|w| w[1].parse().ok())
-        .unwrap_or(20261130);
+    let seconds: u32 = args.windows(2).find(|w| w[0] == "--seconds").and_then(|w| w[1].parse().ok()).unwrap_or(10);
+    let seed: u64 = args.windows(2).find(|w| w[0] == "--seed").and_then(|w| w[1].parse().ok()).unwrap_or(20261130);
 
     let run_all = args.iter().any(|a| a == "--all");
     let modes: Vec<ModeId> = if run_all {
@@ -57,10 +41,7 @@ fn main() {
     for id in modes {
         let plugin = build_plugin(id);
         let seats = solo_seats_for(plugin.as_ref(), None, BotSkill::Normal);
-        let seat_desc: Vec<String> = seats
-            .iter()
-            .map(|s| format!("{} (T{})", s.kind.display_name(), s.team))
-            .collect();
+        let seat_desc: Vec<String> = seats.iter().map(|s| format!("{} (T{})", s.kind.display_name(), s.team)).collect();
         let mut runner = ModeRunner::new(plugin, seats, seed);
         for _ in 0..(seconds * TICK_HZ) {
             runner.step_solo_autopilot();

@@ -169,7 +169,12 @@ impl World {
                 let yaw = if g == GROUP_LEGS { mm.leg_yaw } else { mm.torso_yaw };
                 let (st, ct) = yaw.dsin_cos();
                 let l = cell_centre(c).map(|v| v * mm.s());
-                self.detached.push(DetachedCube { mech: j as u8, group: g, cell: c, pos: [mm.pos[0] + l[0] * ct - l[2] * st, mm.pos[1] + l[1] - mm.drop, mm.pos[2] + l[0] * st + l[2] * ct] });
+                self.detached.push(DetachedCube {
+                    mech: j as u8,
+                    group: g,
+                    cell: c,
+                    pos: [mm.pos[0] + l[0] * ct - l[2] * st, mm.pos[1] + l[1] - mm.drop, mm.pos[2] + l[0] * st + l[2] * ct],
+                });
             }
         }
     }
@@ -275,7 +280,8 @@ impl World {
         self.blasts.push(Blast { pos, radius: st.radius, kind });
         self.ground.explosion_near([pos[0], pos[2]], st.radius);
         if let Some(c) = self.cat {
-            if c.solid() && (c.pos[0] - pos[0]).dhypot(c.pos[1] - pos[2]) <= st.radius + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + st.radius {
+            if c.solid() && (c.pos[0] - pos[0]).dhypot(c.pos[1] - pos[2]) <= st.radius + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + st.radius
+            {
                 self.cat_struck(3.0, pos, owner);
             }
         }
@@ -297,7 +303,10 @@ impl World {
 
         self.ground.explosion_near([pos[0], pos[2]], r * NUKE_OUTER);
         if let Some(c) = self.cat {
-            if c.solid() && (c.pos[0] - pos[0]).dhypot(c.pos[1] - pos[2]) <= r * NUKE_OUTER + crate::cat::HIT_RADIUS && pos[1] <= crate::cat::HIT_HEIGHT + r * NUKE_OUTER {
+            if c.solid()
+                && (c.pos[0] - pos[0]).dhypot(c.pos[1] - pos[2]) <= r * NUKE_OUTER + crate::cat::HIT_RADIUS
+                && pos[1] <= crate::cat::HIT_HEIGHT + r * NUKE_OUTER
+            {
                 self.cat_struck(3.0, pos, owner);
             }
         }
@@ -440,7 +449,8 @@ impl World {
                     // the side the warhead is on, as seen from the middle of the bot
                     let off = [local[0], local[1] - 8.0, local[2]];
                     let axis = (0..3).max_by(|a, b| off[*a].abs().total_cmp(&off[*b].abs())).unwrap_or(0);
-                    let facing: std::collections::HashSet<usize> = body.facing_cubes(group, axis, if off[axis] < 0.0 { -1 } else { 1 }, self.blast_full as usize).into_iter().collect();
+                    let facing: std::collections::HashSet<usize> =
+                        body.facing_cubes(group, axis, if off[axis] < 0.0 { -1 } else { 1 }, self.blast_full as usize).into_iter().collect();
                     near.retain(|(idx, _)| facing.contains(idx));
                 }
                 for (idx, d) in near {
@@ -698,7 +708,8 @@ impl World {
                 if pulse {
                     // systemic (2026-11-27, the user): the pull wrings the whole bot, every living cube takes its share
                     let base = if f.dmg > 0.0 { f.dmg } else { WeaponKind::Vortex.stats().damage };
-                    let dmg = base * (0.5 + 0.5 * fall) * self.rule_mult(f.owner as usize) * VORTEX_SYSTEMIC * if j == 0 { 1.0 - self.anchor * 0.5 } else { 1.0 };
+                    let dmg =
+                        base * (0.5 + 0.5 * fall) * self.rule_mult(f.owner as usize) * VORTEX_SYSTEMIC * if j == 0 { 1.0 - self.anchor * 0.5 } else { 1.0 };
                     self.systemic_damage(f.owner as usize, j, dmg, classic_style(WeaponKind::Vortex), centre);
                 }
             }
@@ -723,7 +734,8 @@ impl World {
                     if !v.active() || v.team == team {
                         continue;
                     }
-                    let d = (((v.pos[0] - f.pos[0]).powi(2) + (v.pos[1] - f.pos[1]).powi(2) + (v.pos[2] - f.pos[2]).powi(2)).sqrt() - v.kind.stats().radius).max(0.0);
+                    let d = (((v.pos[0] - f.pos[0]).powi(2) + (v.pos[1] - f.pos[1]).powi(2) + (v.pos[2] - f.pos[2]).powi(2)).sqrt() - v.kind.stats().radius)
+                        .max(0.0);
                     if d < f.radius {
                         let fall = 1.0 - d / f.radius;
                         self.vehicle_struck(i, base * (0.5 + 0.5 * fall) * mult * VORTEX_SYSTEMIC, v.pos);

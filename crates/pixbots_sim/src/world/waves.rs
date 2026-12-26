@@ -39,7 +39,11 @@ impl World {
         self.status.clear();
         self.dot.clear();
         self.dot_by.clear();
-        self.extraction = if self.extraction_enabled && !self.match_mode && crate::extraction::is_extraction_wave(self.director.wave) { Some(crate::extraction::Extraction::new().with_countdown(self.extraction_countdown)) } else { None };
+        self.extraction = if self.extraction_enabled && !self.match_mode && crate::extraction::is_extraction_wave(self.director.wave) {
+            Some(crate::extraction::Extraction::new().with_countdown(self.extraction_countdown))
+        } else {
+            None
+        };
         self.extract_reinf_cd = 0.0;
         self.extract_reinf_squads = 0;
         if self.director.wave <= 1 {
@@ -72,7 +76,8 @@ impl World {
             self.cat = Some(crate::cat::Cat::arriving(at));
         }
         // a house rule for this wave (wave 1 is always plain); drawn from its own seeded stream so replays agree
-        self.director.rule = if self.director.wave <= 1 { TableRule::Plain } else { TableRule::ALL[self.rng.stream("rule").below(TableRule::ALL.len() as u32) as usize] };
+        self.director.rule =
+            if self.director.wave <= 1 { TableRule::Plain } else { TableRule::ALL[self.rng.stream("rule").below(TableRule::ALL.len() as u32) as usize] };
         // no tough paint (Heavyweights) in the first five waves (the game; the user, 2026-11-29)
         if self.gentle_start && self.director.rule == TableRule::Heavyweights && self.director.wave < HEAVYWEIGHTS_FROM {
             self.director.rule = TableRule::Plain;
@@ -142,7 +147,13 @@ impl World {
             self.plan = None;
             return;
         }
-        let count = self.director.fixed_enemies.unwrap_or_else(|| if self.wave_curve { self.difficulty.curve_in_wave(self.director.wave) } else { self.difficulty.enemies_in_wave(self.director.wave) });
+        let count = self.director.fixed_enemies.unwrap_or_else(|| {
+            if self.wave_curve {
+                self.difficulty.curve_in_wave(self.director.wave)
+            } else {
+                self.difficulty.enemies_in_wave(self.director.wave)
+            }
+        });
         // enemy hit points grow with the wave at this tier, up to the cap (until the garage editor lets the player's own power grow, the cap
         // keeps waves winnable; the default tier has the cap at 1, so the default game is unchanged)
         let hp_mult = self.difficulty.wave_hp_multiplier(self.director.wave).min(self.hp_cap) * self.power_multipliers().0;
@@ -224,7 +235,8 @@ impl World {
                 let a = yaw0 + rel;
                 let dist = 250.0 + r.next_f32() * 60.0;
                 let c = self.layout.clamp_inset(player_pos[0] + a.dsin() * dist, player_pos[2] - a.dcos() * dist, self.edge_margin);
-                let mut spot = self.layout.clamp_inset(c[0] + (r.next_f32() - 0.5) * sq.spread * 2.0, c[1] + (r.next_f32() - 0.5) * sq.spread * 2.0, self.edge_margin);
+                let mut spot =
+                    self.layout.clamp_inset(c[0] + (r.next_f32() - 0.5) * sq.spread * 2.0, c[1] + (r.next_f32() - 0.5) * sq.spread * 2.0, self.edge_margin);
                 for _ in 0..24 {
                     let (gx, gz) = self.nav.cell_of(spot[0], spot[1]);
                     if (spot[0] - player_pos[0]).dhypot(spot[1] - player_pos[2]) > 200.0 && !self.nav.is_solid(gx, gz) {
@@ -520,7 +532,8 @@ impl World {
     /// A way-out marker stands where the bot can walk to it: off the water and out of the pieces (2026-11-27: one landed in the sea and the
     /// player could not get out). The nav grid already counts both as closed.
     pub(super) fn marker_on_ground(&self, m: [f32; 2]) -> [f32; 2] {
-        let closed = self.terrain.water_at(m[0], m[1]) || self.terrain.pieces.iter().any(|p| p.class.solid() && p.covers(m[0], m[1], crate::extraction::MARKER_RADIUS * 0.5));
+        let closed = self.terrain.water_at(m[0], m[1])
+            || self.terrain.pieces.iter().any(|p| p.class.solid() && p.covers(m[0], m[1], crate::extraction::MARKER_RADIUS * 0.5));
         if !closed {
             return m;
         }
@@ -549,10 +562,7 @@ impl World {
             return;
         }
         if let Some(marker) = e.marker {
-            if self.extract_reinf_squads < crate::extraction::MAX_REINFORCEMENT_SQUADS
-                && !self.director.templates.is_empty()
-                && !self.match_mode
-            {
+            if self.extract_reinf_squads < crate::extraction::MAX_REINFORCEMENT_SQUADS && !self.director.templates.is_empty() && !self.match_mode {
                 self.extract_reinf_cd += DT;
                 if self.extract_reinf_cd >= self.extract_reinf_interval {
                     self.extract_reinf_cd -= self.extract_reinf_interval;
@@ -627,10 +637,8 @@ impl World {
         }
         let alive = !self.mechs[0].dead;
         let at = alive.then_some(self.mechs[0].pos);
-        let enemy_pos: Vec<[f32; 3]> = self.mechs.iter().enumerate()
-            .filter(|(j, m)| !m.dead && self.ai.get(*j).and_then(|a| a.as_ref()).is_some())
-            .map(|(_, m)| m.pos)
-            .collect();
+        let enemy_pos: Vec<[f32; 3]> =
+            self.mechs.iter().enumerate().filter(|(j, m)| !m.dead && self.ai.get(*j).and_then(|a| a.as_ref()).is_some()).map(|(_, m)| m.pos).collect();
         self.zone_state.step_with_enemies(at, &enemy_pos, DT);
         let regen = self.zone_state.regen_per_second();
         if regen > 0.0 && alive {

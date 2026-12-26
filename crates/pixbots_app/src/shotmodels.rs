@@ -102,12 +102,14 @@ pub fn element_parts(elem: u8, t: f32, seed: f32) -> Vec<Part> {
                 let dir = if k % 2 == 0 { 1.0 } else { -1.0 };
                 let yaw = dir * amp * (0.8 + 0.4 * fl(k as f32));
                 let len = 2.4;
-                let seg = Part { c: [x + yaw.sin() * len * 0.5, 0.0, z + len * 0.5], size: [0.55, 0.55, len], roll: 0.0, yaw, col: [1.0, 1.0, 0.65], glow: true };
+                let seg =
+                    Part { c: [x + yaw.sin() * len * 0.5, 0.0, z + len * 0.5], size: [0.55, 0.55, len], roll: 0.0, yaw, col: [1.0, 1.0, 0.65], glow: true };
                 x += yaw.sin() * len;
                 z += yaw.cos() * len;
                 v.push(seg);
                 if k >= 2 {
-                    v.push(Part { c: [x, 0.0, z], size: [0.9, 0.9, 0.9], roll: 0.785, yaw: 0.0, col: [0.55, 0.7, 1.0], glow: true }); // a chain link at each break
+                    v.push(Part { c: [x, 0.0, z], size: [0.9, 0.9, 0.9], roll: 0.785, yaw: 0.0, col: [0.55, 0.7, 1.0], glow: true });
+                    // a chain link at each break
                 }
             }
             v
@@ -120,12 +122,14 @@ pub fn element_parts(elem: u8, t: f32, seed: f32) -> Vec<Part> {
                 v.push(p([a.cos() * 3.0, a.sin() * 3.0, 0.0], [0.8, 0.8, 0.5], [0.75, 0.45, 1.0], true));
                 if k % 2 == 0 {
                     let b = -t * 13.0 + k as f32;
-                    v.push(p([b.cos() * 1.9, b.sin() * 1.9, 0.0], [0.5, 0.5, 0.4], [1.0, 0.85, 0.6], true)); // the white-hot inner rim
+                    v.push(p([b.cos() * 1.9, b.sin() * 1.9, 0.0], [0.5, 0.5, 0.4], [1.0, 0.85, 0.6], true));
+                    // the white-hot inner rim
                 }
             }
             for k in 0..3 {
                 let a = t * 6.0 + k as f32 * 2.1;
-                v.push(p([a.cos() * (3.6 - k as f32 * 0.4), a.sin() * (3.6 - k as f32 * 0.4), 1.8 + k as f32 * 1.4], [0.5, 0.5, 0.5], [0.5, 0.3, 0.9], true)); // spiralling motes
+                v.push(p([a.cos() * (3.6 - k as f32 * 0.4), a.sin() * (3.6 - k as f32 * 0.4), 1.8 + k as f32 * 1.4], [0.5, 0.5, 0.5], [0.5, 0.3, 0.9], true));
+                // spiralling motes
             }
             v
         }
@@ -202,7 +206,7 @@ pub fn element_parts(elem: u8, t: f32, seed: f32) -> Vec<Part> {
                 p([0.0, 0.0, -4.6], [2.0, 2.0, 1.0], [0.60, 0.56, 0.20], false),
                 p([0.0, 0.0, 3.4], [3.4, 3.4, 2.2], olive, false),
                 p([0.0, 0.0, -0.6], [4.9, 4.9, 0.7], dark, false), // the black band
-                p([0.0, 2.9, 6.4], [5.6, 0.4, 2.6], dark, false), // the square box-fin tail: four walls
+                p([0.0, 2.9, 6.4], [5.6, 0.4, 2.6], dark, false),  // the square box-fin tail: four walls
                 p([0.0, -2.9, 6.4], [5.6, 0.4, 2.6], dark, false),
                 p([2.9, 0.0, 6.4], [0.4, 5.6, 2.6], dark, false),
                 p([-2.9, 0.0, 6.4], [0.4, 5.6, 2.6], dark, false),
@@ -219,7 +223,15 @@ pub fn compose(mix: &[u8; SYNERGIES], classic: u8, nuclear: bool, dmg: f32, t: f
     let total: f32 = mix.iter().map(|m| *m as f32).sum();
     let mut shares: Vec<(u8, f32)> = Vec::new();
     if total <= 0.0 {
-        shares.push((match classic { 1 => 4, 2 => 6, 3 => BOMB, _ => 7 }, 1.0));
+        shares.push((
+            match classic {
+                1 => 4,
+                2 => 6,
+                3 => BOMB,
+                _ => 7,
+            },
+            1.0,
+        ));
     } else {
         let mut s: Vec<f32> = mix.iter().map(|m| *m as f32 / total).collect();
         if nuclear && s[BOMB as usize] <= 0.0 {
@@ -316,9 +328,15 @@ mod tests {
         let spear = element_parts(8, 0.0, 0.0);
         let (lo, hi) = extent(&spear);
         assert!(hi - lo > 11.0, "a spear is long: {}", hi - lo);
-        assert!(element_parts(9, 0.0, 0.0).iter().filter(|q| q.col[0] > 0.95 && q.col[1] > 0.95 && q.size[1] > q.size[0]).count() == 2, "a drop with two fangs");
+        assert!(
+            element_parts(9, 0.0, 0.0).iter().filter(|q| q.col[0] > 0.95 && q.col[1] > 0.95 && q.size[1] > q.size[0]).count() == 2,
+            "a drop with two fangs"
+        );
         let bomb = element_parts(BOMB, 0.0, 0.0);
-        assert!(bomb.iter().filter(|q| q.size[0] > 5.0 && q.size[1] < 0.5).count() == 2 && bomb.iter().filter(|q| q.size[1] > 5.0 && q.size[0] < 0.5).count() == 2, "a box-fin tail");
+        assert!(
+            bomb.iter().filter(|q| q.size[0] > 5.0 && q.size[1] < 0.5).count() == 2 && bomb.iter().filter(|q| q.size[1] > 5.0 && q.size[0] < 0.5).count() == 2,
+            "a box-fin tail"
+        );
         assert!(bomb.iter().map(|q| q.size[0]).fold(0.0f32, f32::max) >= 5.0 && bomb[0].size[0] > 4.0, "chubby");
     }
 

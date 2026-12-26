@@ -4,9 +4,9 @@
 //! physics, hex-build stats, and weapon rules as human players, with optional objective-seeking
 //! navigation for modes like Rooftop Hold, Micro-MOBA, and X-Hero Siege.
 
-use pixbots_dmath::Det as _;
 use crate::{starter_build, BotSeat, BotSkill, ModeId, ModeObjective, ModePlugin, SeatKind};
 use pixbots_build::Build;
+use pixbots_dmath::Det as _;
 use pixbots_sim::ai::{command_for, nearest_enemy, AiParams};
 use pixbots_sim::command::PlayerCommand;
 use pixbots_sim::MechState;
@@ -97,13 +97,7 @@ pub struct CpuBotBrain {
 
 impl CpuBotBrain {
     pub fn new(slot: usize, skill: BotSkill, seed: u64) -> Self {
-        Self {
-            slot,
-            skill,
-            seq: 0,
-            noise: (0.0, 0.0),
-            rng_state: seed ^ ((slot as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)),
-        }
+        Self { slot, skill, seq: 0, noise: (0.0, 0.0), rng_state: seed ^ ((slot as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)) }
     }
 
     fn next_f32(&mut self) -> f32 {
@@ -116,26 +110,13 @@ impl CpuBotBrain {
     }
 
     /// Compute one tick's [`PlayerCommand`] for `self.slot`.
-    pub fn next_command(
-        &mut self,
-        mechs: &[MechState],
-        objectives: &[ModeObjective],
-        tick: u32,
-    ) -> PlayerCommand {
+    pub fn next_command(&mut self, mechs: &[MechState], objectives: &[ModeObjective], tick: u32) -> PlayerCommand {
         self.seq = self.seq.wrapping_add(1);
         let Some(me) = mechs.get(self.slot) else {
-            return PlayerCommand {
-                player: self.slot as u8,
-                seq: self.seq,
-                ..Default::default()
-            };
+            return PlayerCommand { player: self.slot as u8, seq: self.seq, ..Default::default() };
         };
         if me.dead {
-            return PlayerCommand {
-                player: self.slot as u8,
-                seq: self.seq,
-                ..Default::default()
-            };
+            return PlayerCommand { player: self.slot as u8, seq: self.seq, ..Default::default() };
         }
 
         let params = ai_params_for(self.skill);
@@ -146,10 +127,7 @@ impl CpuBotBrain {
             BotSkill::Ace => 14,
         };
         if tick % refresh == 0 {
-            self.noise = (
-                (self.next_f32() * 2.0 - 1.0) * params.aim_noise,
-                (self.next_f32() * 2.0 - 1.0) * params.aim_noise * 0.5,
-            );
+            self.noise = ((self.next_f32() * 2.0 - 1.0) * params.aim_noise, (self.next_f32() * 2.0 - 1.0) * params.aim_noise * 0.5);
         }
 
         // If an objective is active (neutral or belonging to the enemy team) and we are not already
@@ -161,12 +139,7 @@ impl CpuBotBrain {
     }
 }
 
-fn pick_objective_dir(
-    me: &MechState,
-    objectives: &[ModeObjective],
-    foe: Option<usize>,
-    mechs: &[MechState],
-) -> Option<[f32; 2]> {
+fn pick_objective_dir(me: &MechState, objectives: &[ModeObjective], foe: Option<usize>, mechs: &[MechState]) -> Option<[f32; 2]> {
     let away = |o: &&ModeObjective| (o.pos[0] - me.pos[0]).dhypot(o.pos[2] - me.pos[2]);
     let nearest = |ours: bool| objectives.iter().filter(|o| o.team.is_none_or(|t| t != me.team) != ours).min_by(|a, b| away(a).total_cmp(&away(b)));
     let Some(target_obj) = nearest(false) else {
@@ -180,9 +153,7 @@ fn pick_objective_dir(
     let dz = target_obj.pos[2] - me.pos[2];
     let dist = dx.dhypot(dz);
     // Stay inside capture radius if already there and fighting an enemy; otherwise head toward it.
-    let close_foe = foe
-        .and_then(|i| mechs.get(i))
-        .is_some_and(|e| (e.pos[0] - me.pos[0]).dhypot(e.pos[2] - me.pos[2]) < 75.0);
+    let close_foe = foe.and_then(|i| mechs.get(i)).is_some_and(|e| (e.pos[0] - me.pos[0]).dhypot(e.pos[2] - me.pos[2]) < 75.0);
     if dist > target_obj.radius.max(12.0) * 0.75 && (!close_foe || dist > 110.0) && dist > 1e-3 {
         Some([dx / dist, dz / dist])
     } else {
@@ -219,22 +190,31 @@ pub fn seats_for(mode: &dyn ModePlugin, humans: Vec<(String, Build)>, skill: Bot
     for i in 0..total {
         let team = match meta.id {
             ModeId::CoopWaves | ModeId::XHeroSiege | ModeId::DailyTable => 0,
-            ModeId::ArchEnemyHunt => if i == 0 { 0 } else if i == total - 1 { 1 } else { 0 },
+            ModeId::ArchEnemyHunt => {
+                if i == 0 {
+                    0
+                } else if i == total - 1 {
+                    1
+                } else {
+                    0
+                }
+            }
             ModeId::PvpLaneDefense | ModeId::MicroMoba | ModeId::RooftopHold | ModeId::SalvageWar => (i % 2) as u8,
             ModeId::ArenaBrawl | ModeId::ChampionshipNight | ModeId::GarageGhosts => i as u8,
             // a player's mode: two sides take turns, otherwise everyone is together
-            ModeId::Custom => if meta.supports_pvp { (i % 2) as u8 } else { 0 },
+            ModeId::Custom => {
+                if meta.supports_pvp {
+                    (i % 2) as u8
+                } else {
+                    0
+                }
+            }
         };
         let (kind, build) = match humans.get(i) {
             Some((name, build)) => (SeatKind::Human { name: name.clone() }, build.clone()),
             None => (SeatKind::CpuBot { name: BOT_NAMES[(i - humans.len()) % BOT_NAMES.len()].to_string(), skill }, base.clone()),
         };
-        seats.push(BotSeat {
-            slot: i,
-            team,
-            kind,
-            build,
-        });
+        seats.push(BotSeat { slot: i, team, kind, build });
     }
     seats
 }

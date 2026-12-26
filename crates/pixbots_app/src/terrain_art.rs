@@ -13,7 +13,9 @@ fn mul(c: V3, k: f32) -> V3 {
 }
 
 fn hash(p: &Piece, k: u32) -> f32 {
-    let mut h = ((p.centre[0] * 13.0) as i32 as u32).wrapping_mul(0x9E37_79B1) ^ ((p.centre[2] * 7.0) as i32 as u32).wrapping_mul(0x85EB_CA77) ^ k.wrapping_mul(0xC2B2_AE3D);
+    let mut h = ((p.centre[0] * 13.0) as i32 as u32).wrapping_mul(0x9E37_79B1)
+        ^ ((p.centre[2] * 7.0) as i32 as u32).wrapping_mul(0x85EB_CA77)
+        ^ k.wrapping_mul(0xC2B2_AE3D);
     h ^= h >> 15;
     h = h.wrapping_mul(0x2C1B_3C6D);
     ((h ^ (h >> 12)) % 1000) as f32 / 1000.0
@@ -76,7 +78,8 @@ fn water(m: &mut Mesh, p: &Piece, pieces: &[Piece]) {
         }
         if dz != 0.0 {
             bx(m, [x, z + dz * (hz - t * 0.5)], 0.7, [hx * 2.0, 0.18, t], surf);
-            bx(m, [x, z + dz * (hz + 2.5)], 0.0, [hx * 2.0, 0.12, 5.0], [0.86, 0.78, 0.58]); // the wet sand
+            bx(m, [x, z + dz * (hz + 2.5)], 0.0, [hx * 2.0, 0.12, 5.0], [0.86, 0.78, 0.58]);
+        // the wet sand
         } else {
             bx(m, [x + dx * (hx - t * 0.5), z], 0.7, [t, 0.18, hz * 2.0], surf);
             bx(m, [x + dx * (hx + 2.5), z], 0.0, [5.0, 0.12, hz * 2.0], [0.86, 0.78, 0.58]);
@@ -92,7 +95,14 @@ fn palm(m: &mut Mesh, at: [f32; 2], h: f32, lean: f32) {
         let y0 = k as f32 * h * 0.85 / segs as f32;
         let off = tilt * y0 * 0.35;
         let w = 1.6 - k as f32 * 0.12;
-        m.frustum([at[0] + off, y0, at[1]], [w, w], [w * 0.9, w * 0.9], h * 0.85 / segs as f32, k as f32 * 0.3, mul([0.50, 0.36, 0.22], 0.85 + 0.05 * (k % 2) as f32));
+        m.frustum(
+            [at[0] + off, y0, at[1]],
+            [w, w],
+            [w * 0.9, w * 0.9],
+            h * 0.85 / segs as f32,
+            k as f32 * 0.3,
+            mul([0.50, 0.36, 0.22], 0.85 + 0.05 * (k % 2) as f32),
+        );
     }
     let top = [at[0] + tilt * h * 0.85 * 0.35, h * 0.85, at[1]];
     for k in 0..7 {
@@ -134,7 +144,8 @@ fn model(m: &mut Mesh, p: &Piece) {
         art::ARENA_STEP => {
             let y0 = p.centre[1] - p.half[1];
             bx(m, c, y0, [hx * 2.0, h - 0.4, hz * 2.0], [0.42, 0.42, 0.48]);
-            bx(m, c, y0 + h - 0.4, [hx * 2.0, 0.4, hz * 2.0], [0.62, 0.60, 0.66]); // a pale tread
+            bx(m, c, y0 + h - 0.4, [hx * 2.0, 0.4, hz * 2.0], [0.62, 0.60, 0.66]);
+            // a pale tread
         }
         art::MAZE_WALL => {
             bx(m, c, 0.0, [hx * 2.0, h, hz * 2.0], [0.14, 0.15, 0.20]);
@@ -154,7 +165,13 @@ fn model(m: &mut Mesh, p: &Piece) {
             bx(m, c, 0.0, [hx * 2.0, 0.6, hz * 2.0], [0.42, 0.40, 0.38]);
             for k in 0..7 {
                 let (fx, fz) = (hash(p, k) - 0.5, hash(p, k + 20) - 0.5);
-                bx(m, [x + fx * hx * 1.7, z + fz * hz * 1.7], 0.3, [2.0 + hash(p, k + 40) * 3.0, 1.4 + hash(p, k + 50) * 2.0, 2.0 + hash(p, k + 60) * 3.0], mul(stone, 0.7 + hash(p, k) * 0.4));
+                bx(
+                    m,
+                    [x + fx * hx * 1.7, z + fz * hz * 1.7],
+                    0.3,
+                    [2.0 + hash(p, k + 40) * 3.0, 1.4 + hash(p, k + 50) * 2.0, 2.0 + hash(p, k + 60) * 3.0],
+                    mul(stone, 0.7 + hash(p, k) * 0.4),
+                );
             }
         }
         art::CRATES => {
@@ -164,7 +181,13 @@ fn model(m: &mut Mesh, p: &Piece) {
             }
         }
         art::BARRICADE | art::JERSEY | art::SANDBAGS => {
-            let col = if p.art == art::SANDBAGS { [0.74, 0.66, 0.45] } else if p.art == art::JERSEY { [0.72, 0.72, 0.70] } else { [0.62, 0.34, 0.24] };
+            let col = if p.art == art::SANDBAGS {
+                [0.74, 0.66, 0.45]
+            } else if p.art == art::JERSEY {
+                [0.72, 0.72, 0.70]
+            } else {
+                [0.62, 0.34, 0.24]
+            };
             bx(m, c, 0.0, [hx * 2.0, h, hz * 2.0], col);
             let n = (hx / 3.0) as i32;
             for k in 0..n.max(2) {
@@ -182,7 +205,11 @@ fn model(m: &mut Mesh, p: &Piece) {
             bx(m, c, 0.0, [hx * 2.0, 0.5, hz * 2.0], col);
             for k in 0..8 {
                 let (fx, fz) = (hash(p, k) - 0.5, hash(p, k + 30) - 0.5);
-                let big = if p.art == art::GRAVES { [1.6, 3.0 + hash(p, k + 9) * 2.0, 0.8] } else { [2.0 + hash(p, k + 9) * 3.0, 1.0 + hash(p, k + 5) * 1.5, 2.0 + hash(p, k + 7) * 3.0] };
+                let big = if p.art == art::GRAVES {
+                    [1.6, 3.0 + hash(p, k + 9) * 2.0, 0.8]
+                } else {
+                    [2.0 + hash(p, k + 9) * 3.0, 1.0 + hash(p, k + 5) * 1.5, 2.0 + hash(p, k + 7) * 3.0]
+                };
                 bx(m, [x + fx * hx * 1.7, z + fz * hz * 1.7], 0.4, big, mul(col, 0.8 + hash(p, k + 3) * 0.5));
             }
         }
@@ -228,7 +255,13 @@ fn model(m: &mut Mesh, p: &Piece) {
             let col = if p.art == art::HEDGE { [0.18, 0.42, 0.18] } else { [0.52, 0.60, 0.28] };
             for k in 0..((hx / 1.5) as i32).max(4) {
                 let fx = -hx + (k as f32 + 0.5) * hx * 2.0 / (((hx / 1.5) as i32).max(4) as f32);
-                bx(m, [x + fx, z + (hash(p, k as u32) - 0.5) * hz], 0.0, [2.2, h * (0.7 + hash(p, k as u32 + 9) * 0.5), hz * 1.4], mul(col, 0.8 + hash(p, k as u32 + 4) * 0.4));
+                bx(
+                    m,
+                    [x + fx, z + (hash(p, k as u32) - 0.5) * hz],
+                    0.0,
+                    [2.2, h * (0.7 + hash(p, k as u32 + 9) * 0.5), hz * 1.4],
+                    mul(col, 0.8 + hash(p, k as u32 + 4) * 0.4),
+                );
             }
             if p.art == art::HEDGE {
                 bx(m, c, h * 0.8, [hx * 1.9, 0.5, hz * 0.6], [0.85, 0.35, 0.50]);
@@ -263,7 +296,8 @@ fn model(m: &mut Mesh, p: &Piece) {
             m.frustum([x, 0.0, z], [hx, hz], [hx * 0.8, hz * 0.8], h * 0.85, 0.0, stone);
             bx(m, c, h * 0.85, [hx * 2.4, 1.4, hz * 2.4], mul(stone, 1.1));
             bx(m, c, 0.0, [hx * 2.4, 1.2, hz * 2.4], mul(stone, 0.9));
-            bx(m, [x + hx * 0.4, z], h * 0.6, [hx * 0.6, 1.0, hz * 0.6], mul(stone, 0.7)); // a chip
+            bx(m, [x + hx * 0.4, z], h * 0.6, [hx * 0.6, 1.0, hz * 0.6], mul(stone, 0.7));
+            // a chip
         }
         art::RUIN_SHELL => {
             let t = 2.2;
@@ -295,7 +329,8 @@ fn model(m: &mut Mesh, p: &Piece) {
             bx(m, [x, z - hz * 0.4], y, [hx * 0.7, h * 0.5, hz * 0.2], [0.40, 0.12, 0.14]); // back
             for s in [-1.0f32, 1.0] {
                 bx(m, [x + s * hx * 0.38, z], y, [hx * 0.1, h * 0.26, hz * 0.6], gold); // arms
-                bx(m, [x + s * hx * 0.3, z - hz * 0.4], y + h * 0.5, [hx * 0.1, h * 0.1, hz * 0.22], gold); // back finials
+                bx(m, [x + s * hx * 0.3, z - hz * 0.4], y + h * 0.5, [hx * 0.1, h * 0.1, hz * 0.22], gold);
+                // back finials
             }
             m.frustum([x, y + h * 0.5, z - hz * 0.4], [hx * 0.35, hz * 0.1], [0.0, 0.0], h * 0.14, 0.0, gold);
         }
@@ -323,7 +358,12 @@ fn model(m: &mut Mesh, p: &Piece) {
         art::BOULDER => {
             for k in 0..3 {
                 let s = 0.55 + hash(p, k) * 0.45;
-                m.cuboid_yaw([x + (hash(p, k + 8) - 0.5) * hx * 0.9, h * 0.5 * s, z + (hash(p, k + 3) - 0.5) * hz * 0.9], [hx * 1.4 * s, h * s, hz * 1.4 * s], hash(p, k + 5) * 3.0, mul([0.52, 0.50, 0.48], 0.85 + hash(p, k) * 0.3));
+                m.cuboid_yaw(
+                    [x + (hash(p, k + 8) - 0.5) * hx * 0.9, h * 0.5 * s, z + (hash(p, k + 3) - 0.5) * hz * 0.9],
+                    [hx * 1.4 * s, h * s, hz * 1.4 * s],
+                    hash(p, k + 5) * 3.0,
+                    mul([0.52, 0.50, 0.48], 0.85 + hash(p, k) * 0.3),
+                );
             }
         }
         art::STALAGMITE => {
@@ -334,7 +374,14 @@ fn model(m: &mut Mesh, p: &Piece) {
             for k in 0..5 {
                 let a = k as f32 * 1.26;
                 let hh = h * (0.5 + hash(p, k) * 0.5);
-                m.frustum([x + a.cos() * hx * 0.5, 0.0, z + a.sin() * hz * 0.5], [hx * 0.35, hz * 0.35], [0.0, 0.0], hh, a, [0.55 + hash(p, k) * 0.5, 0.95, 1.65]);
+                m.frustum(
+                    [x + a.cos() * hx * 0.5, 0.0, z + a.sin() * hz * 0.5],
+                    [hx * 0.35, hz * 0.35],
+                    [0.0, 0.0],
+                    hh,
+                    a,
+                    [0.55 + hash(p, k) * 0.5, 0.95, 1.65],
+                );
             }
         }
         art::SCARAB_PILLAR => {
@@ -349,7 +396,8 @@ fn model(m: &mut Mesh, p: &Piece) {
             }
             for k in 0..4 {
                 let a = k as f32 * 1.57;
-                bx(m, [x + a.cos() * hx * 1.1, z + a.sin() * hz * 1.1], 0.0, [1.4, 0.9, 2.0], [0.12, 0.28, 0.32]); // small scarabs at the foot
+                bx(m, [x + a.cos() * hx * 1.1, z + a.sin() * hz * 1.1], 0.0, [1.4, 0.9, 2.0], [0.12, 0.28, 0.32]);
+                // small scarabs at the foot
             }
         }
         art::PYLON => {
@@ -389,10 +437,12 @@ fn model(m: &mut Mesh, p: &Piece) {
                 bx(m, [cx, z], th, [0.8, th * 0.12, 0.8], [0.6, 0.6, 0.62]); // antenna
             }
             if towers.len() > 1 {
-                bx(m, c, h * 0.55, [hx * 0.8, 3.0, hz * 1.2], [0.30, 0.32, 0.38]); // the skybridge
+                bx(m, c, h * 0.55, [hx * 0.8, 3.0, hz * 1.2], [0.30, 0.32, 0.38]);
+                // the skybridge
             }
             if p.art == art::AD_TOWER || p.art == art::BILLBOARD_TOWER {
-                bx(m, [x, z + hz + 0.5], h * 0.6, [hx * 1.6, h * 0.25, 0.6], [1.9, 0.5, 1.6]); // a lit ad panel
+                bx(m, [x, z + hz + 0.5], h * 0.6, [hx * 1.6, h * 0.25, 0.6], [1.9, 0.5, 1.6]);
+                // a lit ad panel
             }
         }
         art::BOMBED_BLOCK => {
@@ -457,14 +507,27 @@ fn model(m: &mut Mesh, p: &Piece) {
             let bands = [[0.72, 0.38, 0.24], [0.80, 0.50, 0.32], [0.66, 0.32, 0.22], [0.84, 0.60, 0.40]];
             for (k, col) in bands.iter().enumerate() {
                 let t = k as f32 / 4.0;
-                m.frustum([x, h * t, z], [hx * (1.0 - 0.12 * t), hz * (1.0 - 0.12 * t)], [hx * (1.0 - 0.12 * (t + 0.25)), hz * (1.0 - 0.12 * (t + 0.25))], h * 0.25, 0.0, *col);
+                m.frustum(
+                    [x, h * t, z],
+                    [hx * (1.0 - 0.12 * t), hz * (1.0 - 0.12 * t)],
+                    [hx * (1.0 - 0.12 * (t + 0.25)), hz * (1.0 - 0.12 * (t + 0.25))],
+                    h * 0.25,
+                    0.0,
+                    *col,
+                );
             }
             bx(m, c, h, [hx * 1.6, 1.0, hz * 1.6], [0.50, 0.45, 0.30]);
         }
         art::HOODOO => {
             for k in 0..5 {
                 let t = k as f32 / 5.0;
-                bx(m, [x + (hash(p, k) - 0.5) * 1.5, z], h * t, [hx * 2.0 * (1.0 - 0.35 * t), h * 0.2, hz * 2.0 * (1.0 - 0.35 * t)], [0.76 - t * 0.1, 0.46, 0.30]);
+                bx(
+                    m,
+                    [x + (hash(p, k) - 0.5) * 1.5, z],
+                    h * t,
+                    [hx * 2.0 * (1.0 - 0.35 * t), h * 0.2, hz * 2.0 * (1.0 - 0.35 * t)],
+                    [0.76 - t * 0.1, 0.46, 0.30],
+                );
             }
             bx(m, c, h * 0.98, [hx * 1.6, 2.0, hz * 1.6], [0.55, 0.45, 0.36]);
         }
@@ -480,7 +543,8 @@ fn model(m: &mut Mesh, p: &Piece) {
             for r in 0..4 {
                 bx(m, [x, z + hz * (1.0 - 0.45 * r as f32 / 4.0)], 6.0 + r as f32 * 8.0, [2.0, 3.0, 0.4], [1.8, 1.4, 0.6]);
             }
-            bx(m, [x + hx * 1.4, z], h * 0.8, [2.6, 2.6, 2.6], [0.5, 1.2, 1.9]); // a floating orb
+            bx(m, [x + hx * 1.4, z], h * 0.8, [2.6, 2.6, 2.6], [0.5, 1.2, 1.9]);
+            // a floating orb
         }
         art::MAGIC_CIRCLE => {
             bx(m, c, 0.0, [hx * 2.0, 0.4, hz * 2.0], [0.14, 0.10, 0.22]);
@@ -493,7 +557,12 @@ fn model(m: &mut Mesh, p: &Piece) {
         art::STANDING_STONES => {
             for k in 0..5 {
                 let a = k as f32 * std::f32::consts::TAU / 5.0;
-                m.cuboid_yaw([x + a.cos() * hx * 0.7, h * (0.4 + hash(p, k) * 0.2), z + a.sin() * hz * 0.7], [2.6, h * (0.8 + hash(p, k) * 0.4), 1.6], -a, [0.46, 0.46, 0.50]);
+                m.cuboid_yaw(
+                    [x + a.cos() * hx * 0.7, h * (0.4 + hash(p, k) * 0.2), z + a.sin() * hz * 0.7],
+                    [2.6, h * (0.8 + hash(p, k) * 0.4), 1.6],
+                    -a,
+                    [0.46, 0.46, 0.50],
+                );
             }
             bx(m, c, h * 0.7, [hx * 1.4, 1.0, hz * 1.4], [0.42, 0.42, 0.46]);
         }
@@ -501,10 +570,12 @@ fn model(m: &mut Mesh, p: &Piece) {
             for t in 0..4 {
                 let f = 1.0 - t as f32 * 0.22;
                 bx(m, c, h * t as f32 / 4.0, [hx * 2.0 * f, h * 0.25, hz * 2.0 * f], [0.16 + t as f32 * 0.02, 0.17, 0.22]);
-                bx(m, [x, z + hz * f + 0.2], h * t as f32 / 4.0 + h * 0.2, [hx * 2.0 * f * 0.96, 1.2, 0.4], [0.9, 0.5, 1.8]); // lit tier edge
+                bx(m, [x, z + hz * f + 0.2], h * t as f32 / 4.0 + h * 0.2, [hx * 2.0 * f * 0.96, 1.2, 0.4], [0.9, 0.5, 1.8]);
+                // lit tier edge
             }
             m.frustum([x, h * 0.98, z], [hx * 0.1, hz * 0.1], [0.0, 0.0], h * 0.1, 0.0, [1.6, 1.4, 0.8]);
-            bx(m, [x, z + hz * 0.78 + 0.5], h * 0.35, [hx * 0.6, h * 0.35, 0.6], [1.9, 0.5, 1.5]); // a giant lit ad face
+            bx(m, [x, z + hz * 0.78 + 0.5], h * 0.35, [hx * 0.6, h * 0.35, 0.6], [1.9, 0.5, 1.5]);
+            // a giant lit ad face
         }
         art::CRASHED_SHIP => {
             m.cuboid_yaw([x, h * 0.45, z], [hx * 1.6, h * 0.8, hz * 1.0], 0.15, [0.58, 0.60, 0.66]);
@@ -516,7 +587,13 @@ fn model(m: &mut Mesh, p: &Piece) {
         art::SHIP_SCAR => {
             bx(m, c, 0.0, [hx * 2.0, 0.4, hz * 2.0], [0.10, 0.09, 0.08]);
             for k in 0..9 {
-                bx(m, [x - hx + (k as f32 + 0.5) * hx * 2.0 / 9.0, z + (hash(p, k) - 0.5) * hz], 0.3, [2.0 + hash(p, k + 5) * 3.0, 0.8, 1.5], [0.40, 0.40, 0.44]);
+                bx(
+                    m,
+                    [x - hx + (k as f32 + 0.5) * hx * 2.0 / 9.0, z + (hash(p, k) - 0.5) * hz],
+                    0.3,
+                    [2.0 + hash(p, k + 5) * 3.0, 0.8, 1.5],
+                    [0.40, 0.40, 0.44],
+                );
             }
         }
         art::WRECKED_HULL => {
@@ -524,7 +601,8 @@ fn model(m: &mut Mesh, p: &Piece) {
             m.frustum([x + hx * 0.85, 0.0, z], [hz * 0.65, hz * 0.65], [0.0, 0.0], h * 0.7, 0.0, [0.40, 0.20, 0.16]); // the bow
             bx(m, [x - hx * 0.2, z], h * 0.8, [hx * 0.5, h * 0.4, hz * 0.8], [0.62, 0.62, 0.64]); // the bridge
             bx(m, [x - hx * 0.2, z], h * 1.2, [1.0, h * 0.5, 1.0], [0.30, 0.30, 0.32]); // a funnel
-            bx(m, [x + hx * 0.3, z + hz * 0.5], h * 0.8, [3.0, 3.0, 3.0], [1.8, 0.6, 0.2]); // a fire
+            bx(m, [x + hx * 0.3, z + hz * 0.5], h * 0.8, [3.0, 3.0, 3.0], [1.8, 0.6, 0.2]);
+            // a fire
         }
         art::ISLAND => {
             // a rocky islet: a ring of sand, stacked rocks, a palm
@@ -532,7 +610,14 @@ fn model(m: &mut Mesh, p: &Piece) {
             for k in 0..5 {
                 let (fx, fz) = (hash(p, k) - 0.5, hash(p, k + 30) - 0.5);
                 let s = [hx * (0.5 + hash(p, k + 7) * 0.4), h * (0.4 + hash(p, k + 3) * 0.6), hz * (0.5 + hash(p, k + 5) * 0.4)];
-                m.frustum([x + fx * hx, 0.8, z + fz * hz], [s[0] * 0.5, s[2] * 0.5], [s[0] * 0.25, s[2] * 0.25], s[1], hash(p, k + 11), mul([0.46, 0.43, 0.40], 0.8 + hash(p, k) * 0.4));
+                m.frustum(
+                    [x + fx * hx, 0.8, z + fz * hz],
+                    [s[0] * 0.5, s[2] * 0.5],
+                    [s[0] * 0.25, s[2] * 0.25],
+                    s[1],
+                    hash(p, k + 11),
+                    mul([0.46, 0.43, 0.40], 0.8 + hash(p, k) * 0.4),
+                );
             }
             palm(m, [x + hx * 0.35, z - hz * 0.2], h * 1.6, hash(p, 77));
         }
@@ -549,7 +634,8 @@ fn model(m: &mut Mesh, p: &Piece) {
             }
             bx(m, c, h - 9.0, [hx * 1.8, 1.0, hz * 1.8], dark); // the gallery
             bx(m, c, h - 8.0, [hx * 1.1, 4.5, hz * 1.1], [2.2, 1.9, 0.9]); // the lamp
-            m.frustum([x, h - 3.5, z], [hx * 0.8, hz * 0.8], [0.2, 0.2], 3.5, 0.0, [0.80, 0.14, 0.14]); // the cap
+            m.frustum([x, h - 3.5, z], [hx * 0.8, hz * 0.8], [0.2, 0.2], 3.5, 0.0, [0.80, 0.14, 0.14]);
+            // the cap
         }
         art::PALM => palm(m, c, h, hash(p, 3)),
         art::BEACH_HUT => {
@@ -578,7 +664,13 @@ fn model(m: &mut Mesh, p: &Piece) {
             }
             if burning {
                 for k in 0..4 {
-                    bx(m, [x + (hash(p, k) - 0.5) * hx, z + (hash(p, k + 4) - 0.5) * hz], h * 0.9, [1.6, 2.0 + hash(p, k + 8) * 3.0, 1.6], [2.0, 0.8 + hash(p, k) * 0.5, 0.15]);
+                    bx(
+                        m,
+                        [x + (hash(p, k) - 0.5) * hx, z + (hash(p, k + 4) - 0.5) * hz],
+                        h * 0.9,
+                        [1.6, 2.0 + hash(p, k + 8) * 3.0, 1.6],
+                        [2.0, 0.8 + hash(p, k) * 0.5, 0.15],
+                    );
                 }
                 bx(m, c, h * 1.6, [2.5, 8.0, 2.5], [0.08, 0.08, 0.09]); // a smoke column
             } else {
@@ -590,10 +682,12 @@ fn model(m: &mut Mesh, p: &Piece) {
             bx(m, c, 0.0, [hx * 2.0, h * 0.75, hz * 2.0], scale);
             for k in 0..8 {
                 let fx = -hx + (k as f32 + 0.5) * hx * 2.0 / 8.0;
-                m.frustum([x + fx, h * 0.75, z], [1.6, 1.6], [0.0, 0.0], 3.0 + hash(p, k) * 3.0, 0.0, [0.55, 0.50, 0.30]); // back spikes
+                m.frustum([x + fx, h * 0.75, z], [1.6, 1.6], [0.0, 0.0], 3.0 + hash(p, k) * 3.0, 0.0, [0.55, 0.50, 0.30]);
+                // back spikes
             }
             for s in [-1.0f32, 1.0] {
-                m.cuboid_yaw([x - hx * 0.3, h * 0.85, z + s * hz * 1.1], [hx * 1.2, 1.0, hz * 0.9], s * 0.35, [0.30, 0.18, 0.24]); // folded wings
+                m.cuboid_yaw([x - hx * 0.3, h * 0.85, z + s * hz * 1.1], [hx * 1.2, 1.0, hz * 0.9], s * 0.35, [0.30, 0.18, 0.24]);
+                // folded wings
             }
             bx(m, [x + hx * 0.6, z + hz + 0.1], h * 0.2, [hx * 0.8, h * 0.35, 0.4], [0.75, 0.70, 0.45]);
         }
@@ -608,7 +702,8 @@ fn model(m: &mut Mesh, p: &Piece) {
             bx(m, [x, z + hz * 0.9], 0.0, [hx * 1.0, h * 0.45, hz * 0.7], [0.20, 0.40, 0.28]); // snout
             for s in [-1.0f32, 1.0] {
                 m.frustum([x + s * hx * 0.7, h * 0.7, z - hz * 0.3], [1.2, 1.2], [0.0, 0.0], h * 0.7, 0.0, [0.85, 0.80, 0.60]); // horns
-                bx(m, [x + s * hx * 0.5, z + hz * 0.55], h * 0.45, [1.4, 1.6, 0.8], [2.0, 1.3, 0.2]); // glowing eyes
+                bx(m, [x + s * hx * 0.5, z + hz * 0.55], h * 0.45, [1.4, 1.6, 0.8], [2.0, 1.3, 0.2]);
+                // glowing eyes
             }
         }
         art::DRAGON_TAIL => {
@@ -616,7 +711,13 @@ fn model(m: &mut Mesh, p: &Piece) {
             for k in 0..n {
                 let t = k as f32 / (n - 1) as f32;
                 let w = hz * 2.0 * (1.0 - 0.6 * t);
-                bx(m, [x - hx + (k as f32 + 0.5) * hx * 2.0 / n as f32, z + t * hz * 0.5], 0.0, [hx * 2.0 / n as f32 + 0.6, h * (1.0 - 0.5 * t), w], [0.20, 0.42, 0.30]);
+                bx(
+                    m,
+                    [x - hx + (k as f32 + 0.5) * hx * 2.0 / n as f32, z + t * hz * 0.5],
+                    0.0,
+                    [hx * 2.0 / n as f32 + 0.6, h * (1.0 - 0.5 * t), w],
+                    [0.20, 0.42, 0.30],
+                );
             }
             m.frustum([x + hx * 0.9, 0.0, z + hz * 0.5], [hz * 0.9, hz * 0.9], [0.0, 0.0], h * 1.4, 0.7, [0.55, 0.50, 0.30]);
         }
@@ -638,7 +739,12 @@ mod tests {
             for v in &m.v {
                 assert!(v.pos.iter().all(|c| c.is_finite()), "{}", a.name);
                 // within the footprint plus a margin (wings and blades may overhang a little), and not buried or floating
-                assert!((v.pos[0] - 300.0).abs() <= a.half[0] * 1.6 + 12.0 && (v.pos[2] - 120.0).abs() <= a.half[2] * 2.4 + 12.0, "{} spills out at {:?}", a.name, v.pos);
+                assert!(
+                    (v.pos[0] - 300.0).abs() <= a.half[0] * 1.6 + 12.0 && (v.pos[2] - 120.0).abs() <= a.half[2] * 2.4 + 12.0,
+                    "{} spills out at {:?}",
+                    a.name,
+                    v.pos
+                );
                 assert!(v.pos[1] >= -0.01 && v.pos[1] <= a.half[1] * 2.0 * 1.6 + 14.0, "{} height {}", a.name, v.pos[1]);
             }
             assert!(m.v.len() < 3_600, "{} is {} vertices: keep models cheap", a.name, m.v.len());

@@ -13,7 +13,11 @@ pub const BAND: u32 = 5;
 
 /// The band a wave falls in (0 below `FIRST_WAVE`).
 pub fn band_of(wave: u32) -> u32 {
-    if wave < FIRST_WAVE { 0 } else { (wave - FIRST_WAVE) / BAND + 1 }
+    if wave < FIRST_WAVE {
+        0
+    } else {
+        (wave - FIRST_WAVE) / BAND + 1
+    }
 }
 
 /// The stock an enemy is given in a band: amplifiers grow one per band to a ceiling, their rarity steps up through the game, reflectors come in
@@ -79,7 +83,9 @@ pub fn with_splitters(build: &Build, n: usize, rarity: u8) -> Build {
         // only a Reflector the energy really runs through can split it
         let flow = crate::flow::simulate_build(&best);
         for (pi, part) in best.parts.iter().enumerate() {
-            let fed = |q: i32, r: i32| flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (q, r))).is_some_and(|c| c.energy > 0.0);
+            let fed = |q: i32, r: i32| {
+                flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (q, r))).is_some_and(|c| c.energy > 0.0)
+            };
             for (ti, t) in part.tiles.iter().enumerate() {
                 if t.tile_type != "Reflector" || t.is_fixed || !fed(t.coord.q, t.coord.r) {
                     continue;
@@ -111,9 +117,9 @@ pub fn with_splitters(build: &Build, n: usize, rarity: u8) -> Build {
     best
 }
 
-
 /// The order a wave's upgraded components are handed out in: the torso first, then the head and the arms, then the legs and the backpack.
-pub const UPGRADE_ORDER: [BodySlot; 7] = [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Backpack];
+pub const UPGRADE_ORDER: [BodySlot; 7] =
+    [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Backpack];
 
 /// How many of a wave's components (spread over its `bots` enemies) are upgraded (the user, 2026-11-25): none in wave 1, one in wave 2, rising evenly to a full
 /// set of seven by wave 10 (between the bots of that wave), then more of every bot's components each wave until all of them are upgraded at wave 30.

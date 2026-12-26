@@ -1,8 +1,8 @@
 //! Placing a module on a part: rotation, bounds, overlap, and the cost curve.
 
-use pixbots_dmath::Det as _;
 use crate::footprint::{Footprint, FootprintKind};
 use pixbots_core::hex::HexCoord;
+use pixbots_dmath::Det as _;
 use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,7 +22,13 @@ pub enum PlaceError {
 }
 
 /// Valid if every covered cell is inside the part and free. Returns the covered cells.
-pub fn validate_placement(part_cells: &HashSet<HexCoord>, occupied: &HashSet<HexCoord>, fp: &Footprint, anchor: HexCoord, rotation: u8) -> Result<Vec<HexCoord>, PlaceError> {
+pub fn validate_placement(
+    part_cells: &HashSet<HexCoord>,
+    occupied: &HashSet<HexCoord>,
+    fp: &Footprint,
+    anchor: HexCoord,
+    rotation: u8,
+) -> Result<Vec<HexCoord>, PlaceError> {
     let cells = fp.cells_at(anchor, rotation);
     for c in &cells {
         if !part_cells.contains(c) {

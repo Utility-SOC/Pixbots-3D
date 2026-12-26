@@ -41,7 +41,14 @@ pub fn parse(text: &str) -> Result<Vec<Instrument>, String> {
         return Err(format!("at most {MAX_INSTRUMENTS} instruments"));
     }
     for i in &f.instruments {
-        let ok = i.low <= i.high && i.high <= 127 && (1..=HARMONICS).contains(&i.harmonics.len()) && i.harmonics.iter().all(|h| *h <= 100) && i.attack_ms <= 2000 && i.decay_ms <= 5000 && i.sustain <= 100 && i.release_ms <= 3000;
+        let ok = i.low <= i.high
+            && i.high <= 127
+            && (1..=HARMONICS).contains(&i.harmonics.len())
+            && i.harmonics.iter().all(|h| *h <= 100)
+            && i.attack_ms <= 2000
+            && i.decay_ms <= 5000
+            && i.sustain <= 100
+            && i.release_ms <= 3000;
         if !ok {
             return Err("an instrument's numbers are out of range".into());
         }
@@ -124,7 +131,9 @@ pub fn analyse(samples: &[f32], rate: u32, song: &Song) -> Vec<Instrument> {
 impl Instrument {
     /// One cycle of the wave, using harmonics up to `count`, its loudest sample at 1.
     pub(crate) fn wave(&self, count: usize) -> Vec<f32> {
-        let mut w: Vec<f32> = (0..1024).map(|i| self.harmonics.iter().take(count.max(1)).enumerate().map(|(h, a)| *a as f32 * (TAU * (h + 1) as f32 * i as f32 / 1024.0).sin()).sum()).collect();
+        let mut w: Vec<f32> = (0..1024)
+            .map(|i| self.harmonics.iter().take(count.max(1)).enumerate().map(|(h, a)| *a as f32 * (TAU * (h + 1) as f32 * i as f32 / 1024.0).sin()).sum())
+            .collect();
         let peak = w.iter().fold(0.0f32, |m, x| m.max(x.abs()));
         if peak > 0.0 {
             w.iter_mut().for_each(|x| *x /= peak);
@@ -134,7 +143,12 @@ impl Instrument {
 
     /// Loudness `t` seconds into a note that is let go at `len`.
     pub(crate) fn envelope(&self, t: f32, len: f32) -> f32 {
-        let (a, d, s, r) = ((self.attack_ms as f32 / 1000.0).max(0.002), (self.decay_ms as f32 / 1000.0).max(0.01), self.sustain as f32 / 100.0, (self.release_ms as f32 / 1000.0).max(0.01));
+        let (a, d, s, r) = (
+            (self.attack_ms as f32 / 1000.0).max(0.002),
+            (self.decay_ms as f32 / 1000.0).max(0.01),
+            self.sustain as f32 / 100.0,
+            (self.release_ms as f32 / 1000.0).max(0.01),
+        );
         let body = if t < a { t / a } else { s + (1.0 - s) * (-(t - a) * 2.5 / d).exp() };
         body * if t > len { (1.0 - (t - len) / r).max(0.0) } else { 1.0 }
     }
@@ -149,10 +163,12 @@ mod tests {
     fn a_recording_s_harmonics_and_shape_come_through_and_bad_files_are_refused() {
         // one second of A3 with a strong third harmonic, slow to speak and held
         let rate = 22050u32;
-        let samples: Vec<f32> = (0..rate).map(|i| {
-            let t = i as f32 / rate as f32;
-            (t / 0.1).min(1.0) * ((TAU * 220.0 * t).sin() + 0.6 * (TAU * 660.0 * t).sin()) * 0.4
-        }).collect();
+        let samples: Vec<f32> = (0..rate)
+            .map(|i| {
+                let t = i as f32 / rate as f32;
+                (t / 0.1).min(1.0) * ((TAU * 220.0 * t).sin() + 0.6 * (TAU * 660.0 * t).sin()) * 0.4
+            })
+            .collect();
         let song = midi::parse(&midi::write(&[(0, 57, 0.0, 2.0)])).unwrap();
         let made = analyse(&samples, rate, &song);
         assert_eq!(made.len(), 1);
@@ -160,7 +176,11 @@ mod tests {
         assert!(i.harmonics[0] >= 95 && (50..=70).contains(&i.harmonics[2]) && i.harmonics[1] < 10, "{:?}", i.harmonics);
         assert!((50..=150).contains(&i.attack_ms) && i.sustain > 80, "{i:?}");
         assert_eq!(parse(&write(&made)).unwrap(), made);
-        for bad in [r#"{"instruments":[{"low":0,"high":1,"harmonics":[],"attack_ms":1,"decay_ms":1,"sustain":1,"release_ms":1}]}"#, r#"{"instruments":[],"run":1}"#, "[]"] {
+        for bad in [
+            r#"{"instruments":[{"low":0,"high":1,"harmonics":[],"attack_ms":1,"decay_ms":1,"sustain":1,"release_ms":1}]}"#,
+            r#"{"instruments":[],"run":1}"#,
+            "[]",
+        ] {
             assert!(parse(bad).is_err(), "{bad}");
         }
     }

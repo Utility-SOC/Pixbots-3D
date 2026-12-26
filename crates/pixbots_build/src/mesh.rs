@@ -4,10 +4,10 @@
 //! The block depths and colours below are VISUAL stand-ins keyed on tile category/rarity/name. They are not game rules
 //! (no weapon or stat comes from here); real per-tile weight and element tint arrive when the tile rules are ported.
 
-use pixbots_dmath::Det as _;
 use crate::chassis::Chassis;
 use crate::model::{BodySlot, Build, Part, Tile};
 use pixbots_core::hex::HexCoord;
+use pixbots_dmath::Det as _;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -186,7 +186,7 @@ fn build_part(part: &Part, chassis: &Chassis) -> PartMesh {
     let swapped = is_limb(part.slot) && (xmax - xmin) > (ymax - ymin) + 0.01;
     let ax = hex_to_plane(attach_hex(part)).0;
     let sgn = if (xmax - ax) < (ax - xmin) { 1.0 } else { -1.0 }; // attachment nearer the max end -> max end goes up
-    // Garage +y points down on screen, so world "up" is -y in plane coordinates.
+                                                                  // Garage +y points down on screen, so world "up" is -y in plane coordinates.
     let place = |h: HexCoord| -> [f32; 3] {
         let (x, y) = hex_to_plane(h);
         if swapped {
@@ -259,7 +259,13 @@ fn cuboid_faces(out: &mut Vec<Vertex>, c: [f32; 3], size: [f32; 3], color: [f32;
         if !draw[i] {
             continue;
         }
-        let shade = if i == 4 { 1.0 } else if i == 5 { 0.6 } else { 0.8 };
+        let shade = if i == 4 {
+            1.0
+        } else if i == 5 {
+            0.6
+        } else {
+            0.8
+        };
         let col = [color[0] * shade, color[1] * shade, color[2] * shade];
         tri(out, q[0], q[1], q[2], *n, col);
         tri(out, q[0], q[2], q[3], *n, col);
@@ -275,7 +281,15 @@ const EDGE_WIDTH: f32 = 0.08;
 
 /// A bot's cube, face by face like `cuboid_faces`, with each corner darkened by the cells round it (ambient occlusion, the quad split along the
 /// lighter diagonal so the shading never creases) and a lighter strip along every convex edge.
-fn cuboid_faces_ao(out: &mut Vec<Vertex>, c: [f32; 3], size: [f32; 3], color: [f32; 3], draw: [bool; 6], cell: Cell, occupied: &std::collections::HashSet<Cell>) {
+fn cuboid_faces_ao(
+    out: &mut Vec<Vertex>,
+    c: [f32; 3],
+    size: [f32; 3],
+    color: [f32; 3],
+    draw: [bool; 6],
+    cell: Cell,
+    occupied: &std::collections::HashSet<Cell>,
+) {
     let h = [size[0] * 0.5, size[1] * 0.5, size[2] * 0.5];
     let corner = |sx: f32, sy: f32, sz: f32| [c[0] + sx * h[0], c[1] + sy * h[1], c[2] + sz * h[2]];
     let faces: [([f32; 3], [[f32; 3]; 4]); 6] = [
@@ -292,7 +306,13 @@ fn cuboid_faces_ao(out: &mut Vec<Vertex>, c: [f32; 3], size: [f32; 3], color: [f
         if !draw[i] {
             continue;
         }
-        let shade = if i == 4 { 1.0 } else if i == 5 { 0.6 } else { 0.8 };
+        let shade = if i == 4 {
+            1.0
+        } else if i == 5 {
+            0.6
+        } else {
+            0.8
+        };
         let ni = [n[0] as i32, n[1] as i32, n[2] as i32];
         let axis = (0..3).find(|a| ni[*a] != 0).unwrap_or(0);
         let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
@@ -382,8 +402,14 @@ fn fold_frame(part: &Part) -> FoldFrame {
         .hexes
         .iter()
         .min_by(|a, b| {
-            let da = { let (x, y) = hex_to_plane(**a); (x - cx).powi(2) + (y - cy).powi(2) };
-            let db = { let (x, y) = hex_to_plane(**b); (x - cx).powi(2) + (y - cy).powi(2) };
+            let da = {
+                let (x, y) = hex_to_plane(**a);
+                (x - cx).powi(2) + (y - cy).powi(2)
+            };
+            let db = {
+                let (x, y) = hex_to_plane(**b);
+                (x - cx).powi(2) + (y - cy).powi(2)
+            };
             da.partial_cmp(&db).unwrap()
         })
         .copied()
@@ -450,11 +476,17 @@ fn leave_dir(slot: BodySlot) -> Cell {
 /// the point) per row (a height) across that row's own extent, so a star's tips stay tips, a ring stays a ring. Returns (y, x0, x1, z0, z1) for each row.
 fn fill_rows(cells: &[Cell], follow: bool) -> Vec<(i32, i32, i32, i32, i32)> {
     let (Some(ylo), Some(yhi)) = (cells.iter().map(|c| c[1]).min(), cells.iter().map(|c| c[1]).max()) else { return Vec::new() };
-    let (Some(xlo), Some(xhi), Some(zlo), Some(zhi)) = (cells.iter().map(|c| c[0]).min(), cells.iter().map(|c| c[0]).max(), cells.iter().map(|c| c[2]).min(), cells.iter().map(|c| c[2]).max()) else { return Vec::new() };
+    let (Some(xlo), Some(xhi), Some(zlo), Some(zhi)) =
+        (cells.iter().map(|c| c[0]).min(), cells.iter().map(|c| c[0]).max(), cells.iter().map(|c| c[2]).min(), cells.iter().map(|c| c[2]).max())
+    else {
+        return Vec::new();
+    };
     let mut rows = Vec::new();
     for y in ylo..=yhi {
         let row: Vec<&Cell> = cells.iter().filter(|c| c[1] == y).collect();
-        if let (Some(x0), Some(x1), Some(z0), Some(z1)) = (row.iter().map(|c| c[0]).min(), row.iter().map(|c| c[0]).max(), row.iter().map(|c| c[2]).min(), row.iter().map(|c| c[2]).max()) {
+        if let (Some(x0), Some(x1), Some(z0), Some(z1)) =
+            (row.iter().map(|c| c[0]).min(), row.iter().map(|c| c[0]).max(), row.iter().map(|c| c[2]).min(), row.iter().map(|c| c[2]).max())
+        {
             rows.push((y, x0, x1, z0, z1));
         }
     }
@@ -465,7 +497,10 @@ fn fill_rows(cells: &[Cell], follow: bool) -> Vec<(i32, i32, i32, i32, i32)> {
 }
 
 fn h3(c: Cell, k: u32) -> u32 {
-    let mut h = (c[0] as u32).wrapping_mul(0x9E37_79B1) ^ (c[1] as u32).wrapping_mul(0x85EB_CA77) ^ (c[2] as u32).wrapping_mul(0xC2B2_AE3D) ^ k.wrapping_mul(0x27D4_EB2F);
+    let mut h = (c[0] as u32).wrapping_mul(0x9E37_79B1)
+        ^ (c[1] as u32).wrapping_mul(0x85EB_CA77)
+        ^ (c[2] as u32).wrapping_mul(0xC2B2_AE3D)
+        ^ k.wrapping_mul(0x27D4_EB2F);
     h ^= h >> 15;
     h = h.wrapping_mul(0x2C1B_3C6D);
     h ^ (h >> 12)
@@ -671,7 +706,12 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
         let link_cell = torso_idx
             .and_then(|ti| {
                 let torso = &build.parts[ti];
-                torso.tiles.iter().find(|t| t.target_slot == Some(part.slot as u8)).map(|t| t.coord).and_then(|hc| frames[ti].cells.iter().find(|(h, _)| *h == hc).map(|(_, c)| *c))
+                torso
+                    .tiles
+                    .iter()
+                    .find(|t| t.target_slot == Some(part.slot as u8))
+                    .map(|t| t.coord)
+                    .and_then(|hc| frames[ti].cells.iter().find(|(h, _)| *h == hc).map(|(_, c)| *c))
             })
             .unwrap_or([0, 0, 0]);
         let mut link_cell = link_cell;
@@ -848,7 +888,11 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
         }
         if part.slot == BodySlot::LeftArm && style.shield {
             // a heater shield outboard of the upper arm: free armour inside, an accent rim and boss. Face-connected to the arm's outer column.
-            let (xlo, ylo, yhi) = (placed[i].iter().map(|(_, c)| c[0]).min().unwrap_or(0), placed[i].iter().map(|(_, c)| c[1]).min().unwrap_or(0), placed[i].iter().map(|(_, c)| c[1]).max().unwrap_or(0));
+            let (xlo, ylo, yhi) = (
+                placed[i].iter().map(|(_, c)| c[0]).min().unwrap_or(0),
+                placed[i].iter().map(|(_, c)| c[1]).min().unwrap_or(0),
+                placed[i].iter().map(|(_, c)| c[1]).max().unwrap_or(0),
+            );
             let (zlo, zhi) = (placed[i].iter().map(|(_, c)| c[2]).min().unwrap_or(0), placed[i].iter().map(|(_, c)| c[2]).max().unwrap_or(0));
             let (y0, y1, z0, z1) = ((yhi - 3).max(ylo), yhi, zlo - 1, zhi + 1);
             let x = xlo - 1;
@@ -902,10 +946,12 @@ pub(crate) fn fold_layout(build: &Build, style: &crate::chassis::Style) -> (Vec<
                     HeadKind::Helm => {
                         let (zlo, zhi) = (real.iter().map(|c| c[2]).min().unwrap_or(0), real.iter().map(|c| c[2]).max().unwrap_or(0));
                         for c in &top {
-                            add(&mut placed, &mut occupied, HexCoord::new(i32::MAX, i32::MAX), [c[0], ytop + 1, c[2]]); // the cap over the head
+                            add(&mut placed, &mut occupied, HexCoord::new(i32::MAX, i32::MAX), [c[0], ytop + 1, c[2]]);
+                            // the cap over the head
                         }
                         for z in zlo..=zhi {
-                            add(&mut placed, &mut occupied, ACCENT, [t0[0], ytop + 2, z]); // the crest, brow to nape
+                            add(&mut placed, &mut occupied, ACCENT, [t0[0], ytop + 2, z]);
+                            // the crest, brow to nape
                         }
                         add(&mut placed, &mut occupied, ACCENT, [t0[0], ytop + 3, zhi]); // the plume rises at the back and curls over
                         add(&mut placed, &mut occupied, ACCENT, [t0[0], ytop + 4, zhi]);
@@ -1037,7 +1083,10 @@ fn shared_leg_joints(build: &Build, placed: &[Vec<(HexCoord, Cell)>], ymin: i32,
         (Some(&foot), Some(&thigh), Some(&zlo), Some(&zhi)) => {
             let n = thigh - foot + 1;
             let edge = |row: i32| (row - ymin) as f32 * HEX_FLAT;
-            Some((LegJoints { ankle: edge(foot + 1), knee: edge(foot + (n + 1) / 2), hip: edge(thigh + 1), pivot_z: (zlo + zhi) as f32 * 0.5 * HEX_FLAT }, left_max_x.unwrap_or(-1)))
+            Some((
+                LegJoints { ankle: edge(foot + 1), knee: edge(foot + (n + 1) / 2), hip: edge(thigh + 1), pivot_z: (zlo + zhi) as f32 * 0.5 * HEX_FLAT },
+                left_max_x.unwrap_or(-1),
+            ))
         }
         _ => None,
     }
@@ -1051,7 +1100,12 @@ fn build_fold(build: &Build, style: &crate::chassis::Style, dead_rel: &std::coll
     build_fold_ranges(build, style, dead_rel, None)
 }
 
-pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, dead_rel: &std::collections::HashSet<Cell>, mut ranges: Option<&mut Vec<Vec<CellRange>>>) -> Vec<PartMesh> {
+pub(crate) fn build_fold_ranges(
+    build: &Build,
+    style: &crate::chassis::Style,
+    dead_rel: &std::collections::HashSet<Cell>,
+    mut ranges: Option<&mut Vec<Vec<CellRange>>>,
+) -> Vec<PartMesh> {
     let (mut placed, mut occupied) = fold_layout(build, style);
     let intact = placed.clone();
     // Stand the whole bot on the table (from the intact bot, so damage never changes its height).
@@ -1066,7 +1120,9 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
     }
     // cubes that are gone, and the living ones beside them: their edges are burnt
     let gone: std::collections::HashSet<Cell> = dead_rel.iter().map(|c| [c[0], c[1] + ymin, c[2]]).collect();
-    let burnt = |c: &Cell| !gone.is_empty() && (0..6).any(|k| gone.contains(&[c[0] + [1, -1, 0, 0, 0, 0][k], c[1] + [0, 0, 1, -1, 0, 0][k], c[2] + [0, 0, 0, 0, 1, -1][k]]));
+    let burnt = |c: &Cell| {
+        !gone.is_empty() && (0..6).any(|k| gone.contains(&[c[0] + [1, -1, 0, 0, 0, 0][k], c[1] + [0, 0, 1, -1, 0, 0][k], c[2] + [0, 0, 0, 0, 1, -1][k]]))
+    };
     // the garage's flat layout keeps every hex's own colour; only the standing bot hides its workings under a kit
     let flat = ranges.is_some();
     let shared = shared_leg_joints(build, &intact, ymin, style);
@@ -1201,7 +1257,17 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                     let cells: std::collections::HashSet<Cell> = intact[i].iter().map(|(_, c)| *c).collect();
                     // (the kit's loose pieces, on the end, stand clear: branches and antennas are not pulled back onto the cubes)
                     let end = m.verts.len() - loose[m.slot as usize - 1].min(m.verts.len() - start);
-                    crate::kit::conform_to_cells(&mut m.verts[..end], start, &cells, ymin, if matches!(kit_edges(style, m.slot), crate::kit::Edges::Cut { face: crate::kit::Face::Ridge | crate::kit::Face::Facet, .. }) { KIT_REACH + 0.5 } else { KIT_REACH });
+                    crate::kit::conform_to_cells(
+                        &mut m.verts[..end],
+                        start,
+                        &cells,
+                        ymin,
+                        if matches!(kit_edges(style, m.slot), crate::kit::Edges::Cut { face: crate::kit::Face::Ridge | crate::kit::Face::Facet, .. }) {
+                            KIT_REACH + 0.5
+                        } else {
+                            KIT_REACH
+                        },
+                    );
                     // what the wrap still leaves bare is dressed in the maker's style (painted bots in their own colours)
                     if let Some(kit) = style.kits.slots[m.slot as usize - 1].and_then(crate::kit::by_id) {
                         let p = style.palette;
@@ -1359,7 +1425,11 @@ fn frame_pieces(out: &mut [PartMesh], build: &Build, placed: &[Vec<(HexCoord, Ce
                 let Some(a) = bounds(m.slot) else { continue };
                 let (c, h) = (a.c(), a.h());
                 // a low rounded cap in the body's own colour, a little wider than the arm
-                Rb::new([c[0], a.hi[1] - 0.1, c[2]], [h[0] + 0.3, 0.85, (h[2] + 0.3).min(3.2)]).r(0.75).n(4).taper(0.9, 0.9).col(&mut m.verts, shade(style.palette.primary, 0.9));
+                Rb::new([c[0], a.hi[1] - 0.1, c[2]], [h[0] + 0.3, 0.85, (h[2] + 0.3).min(3.2)])
+                    .r(0.75)
+                    .n(4)
+                    .taper(0.9, 0.9)
+                    .col(&mut m.verts, shade(style.palette.primary, 0.9));
             }
             _ => {}
         }
@@ -1380,17 +1450,24 @@ fn kit_ctx(build: &Build, placed: &[Vec<(HexCoord, Cell)>], ymin: i32, joints: O
         Some(j) => (j.ankle, j.knee, j.hip),
         None => (leg_top / 6.0, leg_top / 2.0, leg_top),
     };
-    Some(crate::kit::KitCtx { torso, head: of(BodySlot::Head), larm: of(BodySlot::LeftArm), rarm: of(BodySlot::RightArm), lleg, rleg, pack: of(BodySlot::Backpack), ankle, knee, hip })
+    Some(crate::kit::KitCtx {
+        torso,
+        head: of(BodySlot::Head),
+        larm: of(BodySlot::LeftArm),
+        rarm: of(BodySlot::RightArm),
+        lleg,
+        rleg,
+        pack: of(BodySlot::Backpack),
+        ankle,
+        knee,
+        hip,
+    })
 }
 
 /// The face on the front of the head, reflecting the cockpit inside: a dark glass visor with two glowing eyes. Every bot's head gets one.
 fn head_face(out: &mut Vec<Vertex>, cells: &[(HexCoord, Cell)], occupied: &std::collections::HashSet<Cell>, part: &Part, pos: impl Fn(Cell) -> [f32; 3]) {
     // Front-most head cube (smallest z, then highest y); real tiles only, not struts.
-    let front = cells
-        .iter()
-        .filter(|(h, _)| h.q != i32::MAX)
-        .map(|(_, c)| *c)
-        .min_by_key(|c| (c[2], -c[1]));
+    let front = cells.iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| *c).min_by_key(|c| (c[2], -c[1]));
     let Some(c) = front else { return };
     let mut n = c;
     n[2] -= 1;
@@ -1467,7 +1544,11 @@ pub fn weapon_muzzles(build: &Build, chassis: &Chassis) -> Vec<MountMuzzle> {
     let ymin = occupied.iter().map(|c| c[1]).min().unwrap_or(0);
     let mut out = Vec::new();
     for (i, part) in build.parts.iter().enumerate() {
-        let hand_y = if matches!(part.slot, BodySlot::LeftArm | BodySlot::RightArm) { placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| c[1]).min() } else { None };
+        let hand_y = if matches!(part.slot, BodySlot::LeftArm | BodySlot::RightArm) {
+            placed[i].iter().filter(|(h, _)| h.q != i32::MAX).map(|(_, c)| c[1]).min()
+        } else {
+            None
+        };
         let group = if part.slot.is_leg() { pixbots_sim::GROUP_LEGS } else { pixbots_sim::GROUP_TORSO };
         for (h, c) in &placed[i] {
             let Some(t) = part.tiles.iter().find(|t| t.coord == *h) else { continue };
@@ -1522,15 +1603,29 @@ pub fn body_spec(build: &Build, chassis: &Chassis) -> pixbots_sim::BodySpec {
             cubes.push(pixbots_sim::CubeSpec { cell: [c[0], c[1] - ymin, c[2]], group, hp, core, head });
         }
     }
-    let rig = shared_leg_joints(build, &placed, ymin, &chassis.style).map(|(j, left_max_x)| pixbots_sim::LegRig { ankle: j.ankle, knee: j.knee, hip: j.hip, pivot_z: j.pivot_z, left_max_x });
+    let rig = shared_leg_joints(build, &placed, ymin, &chassis.style).map(|(j, left_max_x)| pixbots_sim::LegRig {
+        ankle: j.ankle,
+        knee: j.knee,
+        hip: j.hip,
+        pivot_z: j.pivot_z,
+        left_max_x,
+    });
     // the arms, so their hit cubes can swing with the crawl (hinged where the renderer hinges them: the arm's top and z centre)
-    let arm_cells = |slot: BodySlot| -> Vec<[i32; 3]> { build.parts.iter().enumerate().filter(|(_, p)| p.slot == slot).flat_map(|(i, _)| placed[i].iter().map(|(_, c)| [c[0], c[1] - ymin, c[2]])).collect() };
+    let arm_cells = |slot: BodySlot| -> Vec<[i32; 3]> {
+        build.parts.iter().enumerate().filter(|(_, p)| p.slot == slot).flat_map(|(i, _)| placed[i].iter().map(|(_, c)| [c[0], c[1] - ymin, c[2]])).collect()
+    };
     let (left, right) = (arm_cells(BodySlot::LeftArm), arm_cells(BodySlot::RightArm));
     let arms = if left.is_empty() && right.is_empty() {
         None
     } else {
         let top = left.iter().chain(right.iter()).map(|c| c[1]).max().unwrap_or(0);
-        let zc = |v: &Vec<[i32; 3]>| if v.is_empty() { 0.0 } else { (v.iter().map(|c| c[2]).min().unwrap() + v.iter().map(|c| c[2]).max().unwrap()) as f32 * 0.5 * HEX_FLAT };
+        let zc = |v: &Vec<[i32; 3]>| {
+            if v.is_empty() {
+                0.0
+            } else {
+                (v.iter().map(|c| c[2]).min().unwrap() + v.iter().map(|c| c[2]).max().unwrap()) as f32 * 0.5 * HEX_FLAT
+            }
+        };
         Some(pixbots_sim::ArmRig { shoulder_y: (top + 1) as f32 * HEX_FLAT, pivot_z: [zc(&left), zc(&right)], left, right })
     };
     pixbots_sim::BodySpec { cubes, rig, arms }
@@ -1825,7 +1920,10 @@ mod tests {
         assert_eq!(spec.cubes.iter().filter(|c| c.core).count(), 1, "exactly one reactor core");
         assert!(spec.cubes.iter().any(|c| c.head), "the head has cockpit cubes");
         let mz = muzzles(&b, &ch);
-        assert!(!mz.is_empty() && mz.iter().all(|m| m.mount.map(|(g, c)| spec.cubes.iter().any(|q| q.group == g && q.cell == c)).unwrap_or(false)), "every muzzle is tied to a real cube");
+        assert!(
+            !mz.is_empty() && mz.iter().all(|m| m.mount.map(|(g, c)| spec.cubes.iter().any(|q| q.group == g && q.cell == c)).unwrap_or(false)),
+            "every muzzle is tied to a real cube"
+        );
         assert!(spec.cubes.iter().any(|c| c.group == pixbots_sim::GROUP_LEGS) && spec.cubes.iter().any(|c| c.group == pixbots_sim::GROUP_TORSO));
         assert!(spec.cubes.iter().all(|c| c.cell[1] >= 0), "cells are measured up from the lowest cube");
         let unique: std::collections::HashSet<_> = spec.cubes.iter().map(|c| (c.group, c.cell)).collect();
@@ -1886,10 +1984,16 @@ mod tests {
         let hurt = build_meshes_masked(&b, &ch, &[[top[0], top[1] - ymin, top[2]]].into_iter().collect());
         let at = [top[0] as f32 * HEX_FLAT, (top[1] - ymin) as f32 * HEX_FLAT + HEX_FLAT * 0.5, top[2] as f32 * HEX_FLAT];
         // triangles whose middle is inside the lost cube's plate, above its middle
-        let over = |ms: &[PartMesh]| ms.iter().filter(|m| m.slot == BodySlot::Torso).flat_map(|m| m.verts.chunks_exact(3)).filter(|t| {
-            let c = mul(add(add(t[0].pos, t[1].pos), t[2].pos), 1.0 / 3.0);
-            (c[0] - at[0]).abs() < 0.9 && (c[2] - at[2]).abs() < 0.9 && c[1] > at[1] + 0.5
-        }).count();
+        let over = |ms: &[PartMesh]| {
+            ms.iter()
+                .filter(|m| m.slot == BodySlot::Torso)
+                .flat_map(|m| m.verts.chunks_exact(3))
+                .filter(|t| {
+                    let c = mul(add(add(t[0].pos, t[1].pos), t[2].pos), 1.0 / 3.0);
+                    (c[0] - at[0]).abs() < 0.9 && (c[2] - at[2]).abs() < 0.9 && c[1] > at[1] + 0.5
+                })
+                .count()
+        };
         assert!(over(&whole) > 0 && over(&hurt) == 0, "{} then {}", over(&whole), over(&hurt));
         // and nothing is drawn for a bot whose every cube is gone
         let all: std::collections::HashSet<[i32; 3]> = fold_layout(&b, &ch.style).1.iter().map(|c| [c[0], c[1] - ymin, c[2]]).collect();
@@ -1909,7 +2013,8 @@ mod tests {
         let kitted_torso = kitted.iter().find(|p| p.slot == BodySlot::Torso).unwrap();
         assert!(!kitted_torso.verts.is_empty() && !bare_torso.verts.is_empty());
         // Check that no kitted torso vertex has the Weapon Mount's barrel-end colour (an unset mount's dull red).
-        let has_muzzle_colour = |verts: &[Vertex]| verts.iter().any(|v| (v.color[0] - 0.75).abs() < 0.01 && (v.color[1] - 0.16).abs() < 0.01 && (v.color[2] - 0.12).abs() < 0.01);
+        let has_muzzle_colour =
+            |verts: &[Vertex]| verts.iter().any(|v| (v.color[0] - 0.75).abs() < 0.01 && (v.color[1] - 0.16).abs() < 0.01 && (v.color[2] - 0.12).abs() < 0.01);
         assert!(has_muzzle_colour(&bare_torso.verts), "bare bot draws weapon muzzle");
         assert!(!has_muzzle_colour(&kitted_torso.verts), "body kit hides weapon muzzle");
     }

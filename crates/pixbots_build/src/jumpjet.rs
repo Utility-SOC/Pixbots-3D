@@ -16,7 +16,12 @@ pub fn spec(build: &Build, flow: &BuildFlow) -> JumpjetSpec {
     for part in &build.parts {
         for t in part.tiles.iter().filter(|t| t.tile_type == "Jumpjet") {
             n += 1.0;
-            power += flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r))).map_or(0.0, |c| c.energy);
+            power += flow
+                .parts
+                .iter()
+                .find(|f| f.slot == Some(part.slot))
+                .and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r)))
+                .map_or(0.0, |c| c.energy);
         }
     }
     let base = JumpjetSpec::BASE;
@@ -73,6 +78,9 @@ mod tests {
         let powered = of(&rig(6, 1));
         let seconds = |s: &JumpjetSpec| 1.0 / s.burn;
         assert!(seconds(&one) > seconds(&none) && seconds(&three) > seconds(&one), "more tiles, longer flights");
-        assert!(seconds(&powered) > seconds(&one) && powered.regen_ground > one.regen_ground && powered.thrust > one.thrust, "more power, longer, faster recharge, harder push");
+        assert!(
+            seconds(&powered) > seconds(&one) && powered.regen_ground > one.regen_ground && powered.thrust > one.thrust,
+            "more power, longer, faster recharge, harder push"
+        );
     }
 }

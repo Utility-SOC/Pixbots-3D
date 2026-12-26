@@ -137,7 +137,11 @@ impl GenePool {
         let parent = |r: &mut dyn FnMut() -> f32| {
             let a = proven[((r() * proven.len() as f32) as usize).min(proven.len() - 1)];
             let b = proven[((r() * proven.len() as f32) as usize).min(proven.len() - 1)];
-            if self.genomes[a].fitness >= self.genomes[b].fitness { a } else { b }
+            if self.genomes[a].fitness >= self.genomes[b].fitness {
+                a
+            } else {
+                b
+            }
         };
         let (pa, pb) = (parent(r), parent(r));
         let (a, b) = (self.genomes[pa].clone(), self.genomes[pb].clone());
@@ -211,7 +215,10 @@ mod tests {
         p.score(0, 100.0);
         p.score(0, 100.0);
         assert!(p.breed(&mut r).is_none());
-        let mut bad = GenePool { genomes: vec![Genome { bearing: f32::NAN, range: 9.0, spread: -1.0, fitness: f32::INFINITY, ..Genome::default() }; 30], generation: u32::MAX };
+        let mut bad = GenePool {
+            genomes: vec![Genome { bearing: f32::NAN, range: 9.0, spread: -1.0, fitness: f32::INFINITY, ..Genome::default() }; 30],
+            generation: u32::MAX,
+        };
         bad.sanitize();
         assert_eq!(bad.genomes.len(), POOL_SIZE);
         assert!(bad.genomes.iter().all(|g| g.bearing.is_finite() && g.range <= RANGE_MAX && g.spread >= SPREAD_MIN && g.fitness <= 400.0));

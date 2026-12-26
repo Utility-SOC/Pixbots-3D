@@ -2,10 +2,7 @@
 //! where humans and named AI rivals fight 1v1 elimination bouts while others spectate.
 
 use crate::runner::ring_spawns;
-use crate::{
-    BotSeat, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta,
-    ModeObjective, ModePlugin, WorldSetup,
-};
+use crate::{BotSeat, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin, WorldSetup};
 use pixbots_tournament::bracket::Entry;
 
 #[derive(Default)]
@@ -44,13 +41,7 @@ impl ChampionshipNightPlugin {
     }
 
     fn pick_next_pair(&self) -> Option<(usize, usize)> {
-        let alive: Vec<usize> = self
-            .entries
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| e.alive())
-            .map(|(i, _)| i)
-            .collect();
+        let alive: Vec<usize> = self.entries.iter().enumerate().filter(|(_, e)| e.alive()).map(|(i, _)| i).collect();
         if alive.len() >= 2 {
             Some((alive[0], alive[1]))
         } else {
@@ -80,11 +71,7 @@ impl ModePlugin for ChampionshipNightPlugin {
     }
 
     fn world_setup(&self) -> WorldSetup {
-        WorldSetup {
-            cover_enabled: true,
-            powerups_enabled: false,
-            ..Default::default()
-        }
+        WorldSetup { cover_enabled: true, powerups_enabled: false, ..Default::default() }
     }
 
     fn seat_spawns(&self, seats: &[BotSeat], extents: [f32; 2]) -> Vec<([f32; 3], f32, u8)> {
@@ -93,23 +80,14 @@ impl ModePlugin for ChampionshipNightPlugin {
 
     fn on_start(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
         self.ensure_init(ctx.seats);
-        vec![ModeAction::Announce(format!(
-            "CHAMPIONSHIP NIGHT — ROUND {} ({} ENTRANTS)",
-            self.round,
-            self.entries.len()
-        ))]
+        vec![ModeAction::Announce(format!("CHAMPIONSHIP NIGHT — ROUND {} ({} ENTRANTS)", self.round, self.entries.len()))]
     }
 
     fn on_tick(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
         if self.outcome.is_some() {
             return Vec::new();
         }
-        let alive_seats: Vec<usize> = ctx
-            .seats
-            .iter()
-            .filter(|s| ctx.mechs.get(s.slot).is_some_and(|m| !m.dead))
-            .map(|s| s.slot)
-            .collect();
+        let alive_seats: Vec<usize> = ctx.seats.iter().filter(|s| ctx.mechs.get(s.slot).is_some_and(|m| !m.dead)).map(|s| s.slot).collect();
         if alive_seats.len() <= 1 {
             // Advance bracket round: award win to survivor, eliminate or drop others.
             let survivor = alive_seats.first().copied();
@@ -135,39 +113,14 @@ impl ModePlugin for ChampionshipNightPlugin {
                 self.active_pair = (a, b);
                 let r = ctx.extents[0].min(ctx.extents[1]) * 0.55;
                 return vec![
-                    ModeAction::RespawnSeat {
-                        slot: a,
-                        pos: [0.0, 0.0, -r],
-                        yaw: std::f32::consts::PI,
-                    },
-                    ModeAction::RespawnSeat {
-                        slot: b,
-                        pos: [0.0, 0.0, r],
-                        yaw: 0.0,
-                    },
-                    ModeAction::Announce(format!(
-                        "ROUND {}: {} vs {}",
-                        self.round, self.entries[a].name, self.entries[b].name
-                    )),
+                    ModeAction::RespawnSeat { slot: a, pos: [0.0, 0.0, -r], yaw: std::f32::consts::PI },
+                    ModeAction::RespawnSeat { slot: b, pos: [0.0, 0.0, r], yaw: 0.0 },
+                    ModeAction::Announce(format!("ROUND {}: {} vs {}", self.round, self.entries[a].name, self.entries[b].name)),
                 ];
             } else {
-                let champ = self
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .find(|(_, e)| e.alive())
-                    .map(|(i, _)| i as u8);
-                let scores = self
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(i, e)| (i as u8, e.wins as i32))
-                    .collect();
-                let outcome = MatchOutcome {
-                    winner_team: champ,
-                    reason: format!("Champion crowned after {} rounds!", self.round),
-                    team_scores: scores,
-                };
+                let champ = self.entries.iter().enumerate().find(|(_, e)| e.alive()).map(|(i, _)| i as u8);
+                let scores = self.entries.iter().enumerate().map(|(i, e)| (i as u8, e.wins as i32)).collect();
+                let outcome = MatchOutcome { winner_team: champ, reason: format!("Champion crowned after {} rounds!", self.round), team_scores: scores };
                 self.outcome = Some(outcome.clone());
                 return vec![ModeAction::EndMatch(outcome)];
             }
@@ -190,12 +143,7 @@ impl ModePlugin for ChampionshipNightPlugin {
             phase: format!("ROUND {}", self.round),
             wave_or_round: self.round,
             timer_secs: None,
-            team_scores: self
-                .entries
-                .iter()
-                .enumerate()
-                .map(|(i, e)| (i as u8, e.wins as i32))
-                .collect(),
+            team_scores: self.entries.iter().enumerate().map(|(i, e)| (i as u8, e.wins as i32)).collect(),
             objectives: Vec::new(),
             banner: Some(format!("ROUND {}   {} CONTENDERS LEFT", self.round, alive)),
         }

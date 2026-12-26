@@ -3,18 +3,18 @@
 //! +X right, +Y up, -Z forward, 1 unit = 1 m, positive yaw turns clockwise seen from above.
 
 use crate::effects::Effects;
+use crate::hud::{GameHud, Hud, HudFrame, HudTheme};
+use crate::scenery::{self, Room, Theme};
 use glam::{Mat4, Vec3};
-use std::cell::{Cell, RefCell};
 use glow::HasContext;
+use pixbots_build::BodySlot;
+use pixbots_build::PartMesh;
 use pixbots_sim::world::{TABLE_HALF_X, TABLE_HALF_Z};
-use pixbots_sim::{MapLayout, TableRect};
 use pixbots_sim::MAX_WEAPON_RANGE;
 use pixbots_sim::SYNERGIES;
-use crate::hud::{GameHud, Hud, HudFrame, HudTheme};
-use pixbots_build::PartMesh;
-use pixbots_build::BodySlot;
+use pixbots_sim::{MapLayout, TableRect};
 use pixbots_sim::{Pillar, Snapshot};
-use crate::scenery::{self, Room, Theme};
+use std::cell::{Cell, RefCell};
 
 /// One person on the cutscene stage this frame.
 pub struct CutsceneActor {
@@ -425,7 +425,14 @@ pub enum View {
     /// Garage turntable: bot shown with straight legs and torso, camera orbiting by `orbit` radians.
     /// A cutscene: the frame comes from `Renderer::set_cutscene`.
     Cutscene,
-    Garage { orbit: f32, unroll: f32, /** radius of the flat layout (m), so the camera frames it */ fit: f32, /** the flat screen: the bot large behind the grid */ flat: bool },
+    Garage {
+        orbit: f32,
+        unroll: f32,
+        /** radius of the flat layout (m), so the camera frames it */
+        fit: f32,
+        /** the flat screen: the bot large behind the grid */
+        flat: bool,
+    },
     /// Free camera: orbit the bot by yaw/pitch (radians) at `dist` metres; the torso is not steered by the mouse.
     Free { yaw: f32, pitch: f32, dist: f32, focus: Option<[f32; 3]> },
     /// Strategic top-down RTS view (Carrier mode): camera looks down at `[pan[0], 0.0, pan[1]]` from height `zoom`.
@@ -892,7 +899,8 @@ impl Renderer {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (target, dist) = if (9..=10).contains(&k) { (Vec3::new(0.0, 15.0, 0.0), 230.0) } else { (Vec3::new(0.0, 33.0, 0.0), 170.0) };
         let eye = target + Vec3::new(yaw.sin() * dist, 6.0, yaw.cos() * dist);
-        let vp = glam::camera::rh::proj::opengl::perspective(26f32.to_radians(), aspect.max(0.1), 1.0, 3000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(26f32.to_radians(), aspect.max(0.1), 1.0, 3000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
@@ -927,7 +935,8 @@ impl Renderer {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (target, dist) = (Vec3::new(0.0, 0.0, 0.0), 78.0);
         let eye = target + Vec3::new(yaw.sin() * dist, 36.0, yaw.cos() * dist);
-        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.disable(glow::CULL_FACE);
@@ -945,7 +954,11 @@ impl Renderer {
                 let y = 12.0 - row as f32 * 26.0;
                 let base = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_y(-0.6);
                 for q in &crate::dronemodels::parts(*kind, 0.35) {
-                    let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                    let m = base
+                        * Mat4::from_translation(Vec3::from(q.c))
+                        * Mat4::from_rotation_y(q.yaw)
+                        * Mat4::from_rotation_z(q.roll)
+                        * Mat4::from_scale(Vec3::from(q.size));
                     self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                 }
             }
@@ -958,7 +971,8 @@ impl Renderer {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (target, dist) = (Vec3::new(0.0, 0.0, 0.0), 150.0);
         let eye = target + Vec3::new(yaw.sin() * dist, 60.0, yaw.cos() * dist);
-        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.disable(glow::CULL_FACE);
@@ -978,7 +992,11 @@ impl Renderer {
                     let y = if team == 1 { 18.0 } else { -22.0 };
                     let base = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_y(-0.7);
                     for q in &crate::vehiclemodels::parts(&v, 0.35) {
-                        let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                        let m = base
+                            * Mat4::from_translation(Vec3::from(q.c))
+                            * Mat4::from_rotation_y(q.yaw)
+                            * Mat4::from_rotation_z(q.roll)
+                            * Mat4::from_scale(Vec3::from(q.size));
                         self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                     }
                 }
@@ -994,7 +1012,8 @@ impl Renderer {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (target, dist) = (Vec3::new(0.0, 0.0, -45.0), 640.0);
         let eye = target + Vec3::new(yaw.sin() * dist, 240.0, yaw.cos() * dist);
-        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         let ships = [VehicleKind::Frigate, VehicleKind::Destroyer, VehicleKind::Cruiser, VehicleKind::Battleship, VehicleKind::Carrier];
         unsafe {
             gl.enable(glow::DEPTH_TEST);
@@ -1016,9 +1035,14 @@ impl Renderer {
                     // ships lie side on in a row, bows to the left
                     let mut v = Vehicle::new(kind, team, [0.0, 0.0], 0.0, 10.0, 100.0);
                     v.aim = v.yaw + 1.2; // turrets turned toward the camera
-                    let base = Mat4::from_translation(Vec3::new(x + hl, kind.stats().altitude - 6.0, row)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+                    let base =
+                        Mat4::from_translation(Vec3::new(x + hl, kind.stats().altitude - 6.0, row)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2);
                     for q in &crate::vehiclemodels::parts(&v, 0.35) {
-                        let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                        let m = base
+                            * Mat4::from_translation(Vec3::from(q.c))
+                            * Mat4::from_rotation_y(q.yaw)
+                            * Mat4::from_rotation_z(q.roll)
+                            * Mat4::from_scale(Vec3::from(q.size));
                         self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                     }
                     x += hl * 2.0 + 14.0;
@@ -1033,7 +1057,8 @@ impl Renderer {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (target, dist) = (Vec3::new(0.0, -14.0, 0.0), 190.0);
         let eye = target + Vec3::new(yaw.sin() * dist, 0.0, yaw.cos() * dist);
-        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         let mut rows: Vec<Vec<Vec<crate::shotmodels::Part>>> = Vec::new();
         let mut singles = Vec::new();
         for e in 0..=10usize {
@@ -1078,7 +1103,11 @@ impl Renderer {
                     // the shot flies to the left of the picture: its front (local -Z) points toward -X
                     let aim = Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2);
                     for q in parts {
-                        let m = aim * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                        let m = aim
+                            * Mat4::from_translation(Vec3::from(q.c))
+                            * Mat4::from_rotation_y(q.yaw)
+                            * Mat4::from_rotation_z(q.roll)
+                            * Mat4::from_scale(Vec3::from(q.size));
                         self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                     }
                 }
@@ -1102,7 +1131,8 @@ impl Renderer {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (target, dist) = (Vec3::new(0.0, 30.0, -20.0), 620.0);
         let eye = target + Vec3::new(yaw.sin() * dist, 260.0, yaw.cos() * dist);
-        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
@@ -1148,7 +1178,8 @@ impl Renderer {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (target, dist) = (Vec3::new(0.0, 27.0, 0.0), 560.0);
         let eye = target + Vec3::new(yaw.sin() * dist, 70.0, yaw.cos() * dist);
-        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(24f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
@@ -1174,7 +1205,15 @@ impl Renderer {
                 gl.draw_arrays(glow::TRIANGLES, 0, mesh.count);
             }
             // the cat, turned to face the camera
-            self.draw_tom(gl, Mat4::from_translation(Vec3::new(4.5 * 42.0, 0.0, 0.0)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2), false, 0.55, 0.0, false, false);
+            self.draw_tom(
+                gl,
+                Mat4::from_translation(Vec3::new(4.5 * 42.0, 0.0, 0.0)) * Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2),
+                false,
+                0.55,
+                0.0,
+                false,
+                false,
+            );
             gl.bind_vertex_array(Some(self.vao));
         }
     }
@@ -1190,7 +1229,12 @@ impl Renderer {
     unsafe fn draw_tom_posed(&self, gl: &glow::Context, base: Mat4, crouch: bool, t: f32, windup: f32, airborne: bool, flush: bool, turn: Mat4) {
         if self.tom.borrow().is_none() {
             let up = |m: scenery::Mesh| self.upload_static(gl, &m).ok().flatten();
-            *self.tom.borrow_mut() = Some([up(scenery::build_major_tom(scenery::TomPose::Happy)), up(scenery::build_major_tom(scenery::TomPose::Crouch)), up(scenery::build_tom_tail(scenery::TomPose::Happy)), up(scenery::build_tom_tail(scenery::TomPose::Crouch))]);
+            *self.tom.borrow_mut() = Some([
+                up(scenery::build_major_tom(scenery::TomPose::Happy)),
+                up(scenery::build_major_tom(scenery::TomPose::Crouch)),
+                up(scenery::build_tom_tail(scenery::TomPose::Happy)),
+                up(scenery::build_tom_tail(scenery::TomPose::Crouch)),
+            ]);
         }
         let guard = self.tom.borrow();
         let Some(meshes) = guard.as_ref() else { return };
@@ -1222,11 +1266,13 @@ impl Renderer {
     /// Major Tom's visit: the landing shadow and a warning ring while he falls, the cat himself, and the swipe arc before a swipe lands.
     fn draw_cat(&self, gl: &glow::Context, snap: &Snapshot) {
         let Some(cat) = snap.cat else { return };
-        use pixbots_sim::cat::{Phase, LANDING_RADIUS, LEAP_SECONDS, SLAM_RADIUS, SWIPE_RADIUS, TELEGRAPH_SECONDS, LEAVE_SECONDS};
+        use pixbots_sim::cat::{Phase, LANDING_RADIUS, LEAP_SECONDS, LEAVE_SECONDS, SLAM_RADIUS, SWIPE_RADIUS, TELEGRAPH_SECONDS};
         let ring_at = |this: &Self, at: [f32; 2], r: f32, col: [f32; 3], pulse: f32| {
             for k in 0..28 {
                 let a = k as f32 * std::f32::consts::TAU / 28.0;
-                let m = Mat4::from_translation(Vec3::new(at[0] + a.cos() * r, 0.4, at[1] + a.sin() * r)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(2.4, 0.5 + pulse, r * 0.23));
+                let m = Mat4::from_translation(Vec3::new(at[0] + a.cos() * r, 0.4, at[1] + a.sin() * r))
+                    * Mat4::from_rotation_y(-a)
+                    * Mat4::from_scale(Vec3::new(2.4, 0.5 + pulse, r * 0.23));
                 unsafe { this.draw_box(gl, m, col, 3) };
             }
         };
@@ -1239,7 +1285,15 @@ impl Renderer {
             Phase::Telegraph => {
                 let k = (cat.t / TELEGRAPH_SECONDS).clamp(0.0, 1.0);
                 // a dark shadow disc that sharpens, and a red ring that tightens onto the landing circle
-                unsafe { self.draw_box(gl, Mat4::from_translation(Vec3::new(cat.pos[0], 0.25, cat.pos[1])) * Mat4::from_scale(Vec3::new(LANDING_RADIUS * 1.8, 0.3, LANDING_RADIUS * 1.8)), [0.18 - 0.1 * k, 0.12, 0.12], 3) };
+                unsafe {
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(Vec3::new(cat.pos[0], 0.25, cat.pos[1]))
+                            * Mat4::from_scale(Vec3::new(LANDING_RADIUS * 1.8, 0.3, LANDING_RADIUS * 1.8)),
+                        [0.18 - 0.1 * k, 0.12, 0.12],
+                        3,
+                    )
+                };
                 ring(self, LANDING_RADIUS, [1.0, 0.25 + 0.5 * (cat.t * 8.0).sin().abs(), 0.2], 0.3);
                 y = 400.0 * (1.0 - k) * (1.0 - k); // he drops in from above
             }
@@ -1269,9 +1323,13 @@ impl Renderer {
             Phase::Leaving => x_off = (cat.t / LEAVE_SECONDS) * 150.0,
         }
         let t = snap.tick as f32 / pixbots_sim::TICK_HZ as f32;
-        let base = Mat4::from_translation(Vec3::new(cat.pos[0] + x_off + (t * 47.0).sin() * shake, y, cat.pos[1] + (t * 53.0).cos() * shake)) * Mat4::from_rotation_y(-cat.facing);
+        let base = Mat4::from_translation(Vec3::new(cat.pos[0] + x_off + (t * 47.0).sin() * shake, y, cat.pos[1] + (t * 53.0).cos() * shake))
+            * Mat4::from_rotation_y(-cat.facing);
         // playing with the wreck: a lunge when he bats it; on his back with the hind legs wound up and then snapping when he kicks it
-        let smooth = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
+        let smooth = |x: f32| {
+            let x = x.clamp(0.0, 1.0);
+            x * x * (3.0 - 2.0 * x)
+        };
         let mut pose = Mat4::IDENTITY;
         if cat.toy > 0 {
             use pixbots_sim::cat::{PlayAct, KICK_AFTER};
@@ -1288,9 +1346,19 @@ impl Renderer {
                 };
                 if roll > 0.0 {
                     // the back to the table (the air tank is the tallest thing on it), the hind legs wriggling then kicking out
-                    let pitch = if cat.play_stage == 1 { 0.3 * cat.kick_phase() * (t * 24.0).sin() } else if cat.play_stage == 3 { 0.9 * (-cat.play_t * 7.0).exp() } else { 0.0 };
+                    let pitch = if cat.play_stage == 1 {
+                        0.3 * cat.kick_phase() * (t * 24.0).sin()
+                    } else if cat.play_stage == 3 {
+                        0.9 * (-cat.play_t * 7.0).exp()
+                    } else {
+                        0.0
+                    };
                     let hip = Vec3::new(-12.0, 12.0, 0.0);
-                    pose = Mat4::from_translation(Vec3::new(0.0, 26.0 * roll, 0.0)) * Mat4::from_rotation_x(std::f32::consts::PI * roll) * Mat4::from_translation(hip) * Mat4::from_rotation_z(pitch) * Mat4::from_translation(-hip);
+                    pose = Mat4::from_translation(Vec3::new(0.0, 26.0 * roll, 0.0))
+                        * Mat4::from_rotation_x(std::f32::consts::PI * roll)
+                        * Mat4::from_translation(hip)
+                        * Mat4::from_rotation_z(pitch)
+                        * Mat4::from_translation(-hip);
                 }
             }
         }
@@ -1316,7 +1384,10 @@ impl Renderer {
                 2 => (Vec3::new(-hx + 0.3, 0.0, 0.0), std::f32::consts::FRAC_PI_2),
                 _ => (Vec3::new(hx - 0.3, 0.0, 0.0), -std::f32::consts::FRAC_PI_2),
             };
-            let base = Mat4::from_translation(Vec3::new(r.centre[0], 0.0, r.centre[1])) * Mat4::from_rotation_y(-r.yaw) * Mat4::from_translation(off) * Mat4::from_rotation_y(rot);
+            let base = Mat4::from_translation(Vec3::new(r.centre[0], 0.0, r.centre[1]))
+                * Mat4::from_rotation_y(-r.yaw)
+                * Mat4::from_translation(off)
+                * Mat4::from_rotation_y(rot);
             // skip sides far from the camera
             let mid = base.transform_point3(Vec3::ZERO);
             if (mid.x - eye.x).hypot(mid.z - eye.z) > s.len * 0.5 + VIEW_DISTANCE {
@@ -1411,7 +1482,8 @@ impl Renderer {
     fn draw_builder(&self, gl: &glow::Context, size: (u32, u32), f: &crate::builder::BuilderFrame) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (eye, target) = (Vec3::from(f.eye), Vec3::from(f.target));
-        let vp = glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         let b = crate::builder::BLOCK;
         unsafe {
             gl.viewport(0, 0, size.0 as i32, size.1 as i32);
@@ -1448,7 +1520,8 @@ impl Renderer {
     fn draw_sculpt(&self, gl: &glow::Context, size: (u32, u32), f: &crate::sculpt::SculptFrame) {
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (eye, target) = (Vec3::from(f.eye), Vec3::from(f.target));
-        let vp = glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         unsafe {
             gl.viewport(0, 0, size.0 as i32, size.1 as i32);
             gl.enable(glow::DEPTH_TEST);
@@ -1481,7 +1554,8 @@ impl Renderer {
         let yaw = 0.45 + time * 0.28;
         let target = Vec3::new(0.0, 12.0, 0.0);
         let eye = target + Vec3::new(yaw.sin() * 44.0, 14.0, yaw.cos() * 44.0);
-        let vp = glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(40f32.to_radians(), aspect.max(0.1), 1.0, 4000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         unsafe {
             gl.viewport(0, 0, size.0 as i32, size.1 as i32);
             gl.enable(glow::DEPTH_TEST);
@@ -1576,12 +1650,15 @@ impl Renderer {
                         None
                     }
                 });
-                let mesh = self.upload_stage_mesh(gl, &match (a.rep, a.person) {
-                    _ if custom.is_some() => custom.unwrap_or_else(|| scenery::build_figure(a.colour)),
-                    (Some((b, cold)), _) => crate::reps::build_rep_mood(b, if cold { crate::reps::Mood::Cold } else { crate::reps::Mood::Friendly }),
-                    (None, Some(p)) => crate::cast::build_person(p),
-                    (None, None) => scenery::build_figure(a.colour),
-                });
+                let mesh = self.upload_stage_mesh(
+                    gl,
+                    &match (a.rep, a.person) {
+                        _ if custom.is_some() => custom.unwrap_or_else(|| scenery::build_figure(a.colour)),
+                        (Some((b, cold)), _) => crate::reps::build_rep_mood(b, if cold { crate::reps::Mood::Cold } else { crate::reps::Mood::Friendly }),
+                        (None, Some(p)) => crate::cast::build_person(p),
+                        (None, None) => scenery::build_figure(a.colour),
+                    },
+                );
                 if let Some(st) = self.stage.borrow_mut().as_mut() {
                     st.figures.push((key, mesh));
                 }
@@ -1593,17 +1670,23 @@ impl Renderer {
             // the wide shot keeps everyone on stage in frame (2026-11-27: five kids along the counter ran off its edge): it backs away
             // along its line of sight until they fit. Actors still walking on from off stage (past 2.2) do not count.
             let aspect = size.0 as f32 / size.1.max(1) as f32;
-            let spots: Vec<(f32, f32, f32)> = f.actors.iter().filter(|a| a.pos[0] >= -0.05 && a.pos[0] <= 2.2).map(|a| {
-                let (x, z, _) = stage_place(a.pos);
-                (x, z, a.scale)
-            }).collect();
+            let spots: Vec<(f32, f32, f32)> = f
+                .actors
+                .iter()
+                .filter(|a| a.pos[0] >= -0.05 && a.pos[0] <= 2.2)
+                .map(|a| {
+                    let (x, z, _) = stage_place(a.pos);
+                    (x, z, a.scale)
+                })
+                .collect();
             (want_eye, want_target) = fit_wide(want_eye, want_target, want_fov, aspect, &spots);
         }
         let ((eye, target, fov), last) = Self::cut_cam_step(self.cut_cam.get(), self.cut_last.get(), (want_eye, want_target, want_fov), f.elapsed, f.glide);
         self.cut_last.set(last);
         self.cut_cam.set((eye, target, fov));
         let aspect = size.0 as f32 / size.1.max(1) as f32;
-        let vp = glam::camera::rh::proj::opengl::perspective(fov.to_radians(), aspect.max(0.1), 1.0, 2000.0) * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(fov.to_radians(), aspect.max(0.1), 1.0, 2000.0)
+            * glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
@@ -1648,7 +1731,10 @@ impl Renderer {
                     let s = a.scale / 5.0;
                     // an actor entered at a y past the counter's line (0.62, Frank's) stands in front of the counter, so a kid's whole body shows
                     let z = sz;
-                    let m = Mat4::from_translation(Vec3::new(x, hop * s, z)) * Mat4::from_rotation_y(yaw) * Mat4::from_rotation_z(a.motion.tilt + if still { 0.0 } else { tilt }) * Mat4::from_scale(Vec3::new(s / squash.sqrt(), s * squash, s / squash.sqrt()));
+                    let m = Mat4::from_translation(Vec3::new(x, hop * s, z))
+                        * Mat4::from_rotation_y(yaw)
+                        * Mat4::from_rotation_z(a.motion.tilt + if still { 0.0 } else { tilt })
+                        * Mat4::from_scale(Vec3::new(s / squash.sqrt(), s * squash, s / squash.sqrt()));
                     gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &m.to_cols_array());
                     gl.bind_vertex_array(Some(fig.vao));
                     gl.draw_arrays(glow::TRIANGLES, 0, fig.count);
@@ -1696,7 +1782,8 @@ impl Renderer {
         if self.terrain_mesh.borrow().as_ref().map_or(false, |(k, _)| *k == key) {
             return;
         }
-        let mesh = if snap.terrain.iter().any(|p| p.art != 0) { self.upload_static(gl, &crate::terrain_art::build(&snap.terrain)).ok().flatten() } else { None };
+        let mesh =
+            if snap.terrain.iter().any(|p| p.art != 0) { self.upload_static(gl, &crate::terrain_art::build(&snap.terrain)).ok().flatten() } else { None };
         if let Some((_, Some(old))) = self.terrain_mesh.borrow_mut().replace((key, mesh)) {
             unsafe {
                 gl.delete_vertex_array(old.vao);
@@ -1727,7 +1814,8 @@ impl Renderer {
         let mut out = Vec::new();
         for m in snap.mechs.iter().filter(|m| !m.dead && m.stealth > 0.0) {
             // the player always; an enemy only once it is close enough to be seen at all (it is drawn as a ghost from there)
-            let seen = m.team == 0 || snap.mechs.first().is_some_and(|me| (m.pos[0] - me.pos[0]).hypot(m.pos[2] - me.pos[2]) <= pixbots_sim::ai::detect_range(m));
+            let seen =
+                m.team == 0 || snap.mechs.first().is_some_and(|me| (m.pos[0] - me.pos[0]).hypot(m.pos[2] - me.pos[2]) <= pixbots_sim::ai::detect_range(m));
             if seen {
                 out.extend(lens(Vec3::new(m.pos[0], m.pos[1] + m.aim_y.max(4.0), m.pos[2]), 16.0 * m.s(), m.stealth.min(1.0), LensKind::Cloak));
             }
@@ -1801,7 +1889,15 @@ impl Renderer {
                     let mut segs: [Vec<pixbots_build::Vertex>; 4] = Default::default();
                     for t in m.verts.chunks(3) {
                         let y = t.iter().map(|v| v.pos[1]).sum::<f32>() / t.len() as f32;
-                        let k = if y >= j.hip { 0 } else if y >= j.knee { 1 } else if y >= j.ankle { 2 } else { 3 };
+                        let k = if y >= j.hip {
+                            0
+                        } else if y >= j.knee {
+                            1
+                        } else if y >= j.ankle {
+                            2
+                        } else {
+                            3
+                        };
                         segs[k].extend_from_slice(t);
                     }
                     for (verts, seg) in segs.into_iter().zip([LegSeg::Pelvis, LegSeg::Thigh, LegSeg::Shin, LegSeg::Foot]) {
@@ -1816,7 +1912,14 @@ impl Renderer {
         Ok(GpuBot { parts, roll: None })
     }
 
-    fn upload_part(&self, gl: &glow::Context, slot: BodySlot, seg: LegSeg, joints: Option<pixbots_build::LegJoints>, verts: &[pixbots_build::Vertex]) -> Result<GpuPart, String> {
+    fn upload_part(
+        &self,
+        gl: &glow::Context,
+        slot: BodySlot,
+        seg: LegSeg,
+        joints: Option<pixbots_build::LegJoints>,
+        verts: &[pixbots_build::Vertex],
+    ) -> Result<GpuPart, String> {
         unsafe {
             let vao = gl.create_vertex_array()?;
             let vbo = gl.create_buffer()?;
@@ -1847,7 +1950,9 @@ impl Renderer {
             return Mat4::IDENTITY;
         }
         let (hip, knee, ankle) = pixbots_sim::gait::leg_angles(b.gait.0, b.gait.1, part.slot == BodySlot::RightLeg);
-        let hinge = |y: f32, a: f32| Mat4::from_translation(Vec3::new(0.0, y, j.pivot_z)) * Mat4::from_rotation_x(a) * Mat4::from_translation(Vec3::new(0.0, -y, -j.pivot_z));
+        let hinge = |y: f32, a: f32| {
+            Mat4::from_translation(Vec3::new(0.0, y, j.pivot_z)) * Mat4::from_rotation_x(a) * Mat4::from_translation(Vec3::new(0.0, -y, -j.pivot_z))
+        };
         let mut m = hinge(j.hip, hip);
         if part.seg != LegSeg::Thigh {
             m *= hinge(j.knee, knee);
@@ -1898,7 +2003,11 @@ impl Renderer {
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(roll.vbo));
         let bytes: &[u8] = std::slice::from_raw_parts(scratch.as_ptr() as *const u8, scratch.len() * std::mem::size_of::<pixbots_build::Vertex>());
         gl.buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, 0, bytes);
-        gl.uniform_matrix_4_f32_slice(self.u_model.as_ref(), false, &(Mat4::from_translation(Vec3::new(pos[0], 0.0, pos[2])) * Mat4::from_scale(Vec3::splat(scale))).to_cols_array());
+        gl.uniform_matrix_4_f32_slice(
+            self.u_model.as_ref(),
+            false,
+            &(Mat4::from_translation(Vec3::new(pos[0], 0.0, pos[2])) * Mat4::from_scale(Vec3::splat(scale))).to_cols_array(),
+        );
         gl.uniform_3_f32(self.u_color.as_ref(), 1.0, 1.0, 1.0);
         gl.uniform_1_i32(self.u_kind.as_ref(), 2);
         gl.draw_arrays(glow::TRIANGLES, 0, scratch.len() as i32);
@@ -1983,7 +2092,18 @@ impl Renderer {
     }
 
     /// One full scene pass (clear, floor, pillars, the bot) with the given view-projection; used for the main view and the zoom window.
-    fn draw_scene(&self, gl: &glow::Context, vp: &Mat4, eye: Vec3, bots: &[BotDraw], hide_first: bool, garage: bool, snap: &Snapshot, fx: &Effects, rects: &[TableRect]) {
+    fn draw_scene(
+        &self,
+        gl: &glow::Context,
+        vp: &Mat4,
+        eye: Vec3,
+        bots: &[BotDraw],
+        hide_first: bool,
+        garage: bool,
+        snap: &Snapshot,
+        fx: &Effects,
+        rects: &[TableRect],
+    ) {
         unsafe {
             gl.enable(glow::DEPTH_TEST);
             gl.enable(glow::CULL_FACE);
@@ -1991,12 +2111,16 @@ impl Renderer {
             let overhead = !garage && eye.y > OVERHEAD_HEIGHT;
             let sky = if self.look.get().1 == Room::None || overhead { self.look.get().0.fog().0 } else { self.look.get().1.atmosphere().0 }; // the void takes the theme's fog colour (dusty, navy, grey...)
             let night = self.night.get();
-            let dark = |c: [f32; 3]| { let k = 1.0 - 0.88 * night[3]; [c[0] * k, c[1] * k, c[2] * (k + 0.05 * night[3])] };
+            let dark = |c: [f32; 3]| {
+                let k = 1.0 - 0.88 * night[3];
+                [c[0] * k, c[1] * k, c[2] * (k + 0.05 * night[3])]
+            };
             let sky = dark(sky);
             gl.clear_color(sky[0], sky[1], sky[2], 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
             if self.post_active.get() {
-                gl.clear_buffer_f32_slice(glow::COLOR, 1, &[0.0, 0.0, 0.0, 0.0]); // the glow target starts dark, not sky-coloured
+                gl.clear_buffer_f32_slice(glow::COLOR, 1, &[0.0, 0.0, 0.0, 0.0]);
+                // the glow target starts dark, not sky-coloured
             }
             gl.use_program(Some(self.prog));
             gl.bind_vertex_array(Some(self.vao));
@@ -2019,7 +2143,11 @@ impl Renderer {
             gl.uniform_2_f32(self.u_fog.as_ref(), fog_dist, fog_amt);
             gl.uniform_4_f32(self.u_night.as_ref(), night[0], night[1], night[2], night[3]);
             for r in rects {
-                let at = |y: f32, grow: f32| Mat4::from_translation(Vec3::new(r.centre[0], y, r.centre[1])) * Mat4::from_rotation_y(-r.yaw) * Mat4::from_scale(Vec3::new(r.half[0] * 2.0 + grow, 1.0, r.half[1] * 2.0 + grow));
+                let at = |y: f32, grow: f32| {
+                    Mat4::from_translation(Vec3::new(r.centre[0], y, r.centre[1]))
+                        * Mat4::from_rotation_y(-r.yaw)
+                        * Mat4::from_scale(Vec3::new(r.half[0] * 2.0 + grow, 1.0, r.half[1] * 2.0 + grow))
+                };
                 self.draw_box(gl, at(-1.3, 4.0), [0.16, 0.18, 0.20], 0);
                 self.draw_box(gl, at(-0.5, -1.2), floor.base, 1);
             }
@@ -2066,9 +2194,20 @@ impl Renderer {
             // a miniature's base under every bot (2026-11-28, from the road map: "a base under every mini"): a dark round slab glued to its feet,
             // with a rim in its side's colour (blue yours, red theirs, grey a wreck); a ghost (cloaked, hidden or a decoy) has none
             let bases = self.bases.get();
-            for b in bots.iter().filter(|b| !(garage && b.is_player) && b.ghost < 0.5 && if b.is_player { bases[0] } else { bases[1] } && (b.pos[0] - eye.x).powi(2) + (b.pos[2] - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE) {
+            for b in bots.iter().filter(|b| {
+                !(garage && b.is_player)
+                    && b.ghost < 0.5
+                    && if b.is_player { bases[0] } else { bases[1] }
+                    && (b.pos[0] - eye.x).powi(2) + (b.pos[2] - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE
+            }) {
                 let (r, h) = (9.5 * b.scale, 1.0 * b.scale);
-                let rim = if b.dead { [0.32, 0.32, 0.34] } else if b.is_player { [0.20, 0.42, 0.86] } else { [0.74, 0.16, 0.12] };
+                let rim = if b.dead {
+                    [0.32, 0.32, 0.34]
+                } else if b.is_player {
+                    [0.20, 0.42, 0.86]
+                } else {
+                    [0.74, 0.16, 0.12]
+                };
                 let y = b.pos[1] - b.drop.min(0.0);
                 let turn = Mat4::from_rotation_y(b.leg_yaw);
                 // a stepped disc of nine slices (the voxel look); the rim is the same a little wider and lower
@@ -2086,7 +2225,11 @@ impl Renderer {
             // vehicles' bases: a tank on a base like a bot's; a gunship or bomber on a clear flight stand from a base on the table (the way a
             // flying miniature is mounted); ships float, and have none
             if bases[2] {
-                for v in snap.vehicles.iter().filter(|v| v.active() && !v.kind.naval() && (v.pos[0] - eye.x).powi(2) + (v.pos[2] - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE) {
+                for v in snap
+                    .vehicles
+                    .iter()
+                    .filter(|v| v.active() && !v.kind.naval() && (v.pos[0] - eye.x).powi(2) + (v.pos[2] - eye.z).powi(2) <= VIEW_DISTANCE * VIEW_DISTANCE)
+                {
                     let r = crate::vehiclemodels::radius(v.kind) * 0.75;
                     let h = 1.2;
                     const N: usize = 9;
@@ -2104,7 +2247,12 @@ impl Renderer {
                     if v.pos[1] > 12.0 {
                         // the flight stand: a slim pale post from the base to the aircraft's belly
                         let top = v.pos[1] - 3.0;
-                        self.draw_box(gl, Mat4::from_translation(Vec3::new(v.pos[0], top * 0.5, v.pos[2])) * Mat4::from_scale(Vec3::new(0.8, top, 0.8)), [0.80, 0.86, 0.90], 0);
+                        self.draw_box(
+                            gl,
+                            Mat4::from_translation(Vec3::new(v.pos[0], top * 0.5, v.pos[2])) * Mat4::from_scale(Vec3::new(0.8, top, 0.8)),
+                            [0.80, 0.86, 0.90],
+                            0,
+                        );
                     }
                 }
             }
@@ -2203,7 +2351,12 @@ impl Renderer {
                 let posed = !(garage && b.is_player) && !b.dead && !b.toppled;
                 let (recoil, lean) = if posed { (b.recoil, b.lean) } else { (0.0, (0.0, 0.0)) };
                 let hip = b.gpu.parts.iter().find_map(|p| p.joints).map_or(0.0, |j| j.hip);
-                let sway = Mat4::from_translation(Vec3::new(0.0, hip, 0.0)) * Mat4::from_rotation_y(-ly) * Mat4::from_rotation_z(lean.0) * Mat4::from_rotation_x(lean.1) * Mat4::from_rotation_y(ly) * Mat4::from_translation(Vec3::new(0.0, -hip, 0.0));
+                let sway = Mat4::from_translation(Vec3::new(0.0, hip, 0.0))
+                    * Mat4::from_rotation_y(-ly)
+                    * Mat4::from_rotation_z(lean.0)
+                    * Mat4::from_rotation_x(lean.1)
+                    * Mat4::from_rotation_y(ly)
+                    * Mat4::from_translation(Vec3::new(0.0, -hip, 0.0));
                 let torso = base * sway * Mat4::from_rotation_y(-ty) * Mat4::from_translation(Vec3::new(0.0, 0.0, 0.18 * recoil));
                 let tint = if b.dead { [0.28, 0.27, 0.27] } else { [1.0, 1.0, 1.0] };
                 gl.uniform_3_f32(self.u_color.as_ref(), tint[0], tint[1], tint[2]);
@@ -2274,7 +2427,11 @@ impl Renderer {
                     let parts = crate::shotmodels::compose(&sh.mix, sh.kind, sh.kind == 3, sh.dmg, time, seed, sh.owner != 0);
                     let aim = Mat4::from_translation(pos) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir));
                     for q in &parts {
-                        let m = aim * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                        let m = aim
+                            * Mat4::from_translation(Vec3::from(q.c))
+                            * Mat4::from_rotation_y(q.yaw)
+                            * Mat4::from_rotation_z(q.roll)
+                            * Mat4::from_scale(Vec3::from(q.size));
                         self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                     }
                     continue;
@@ -2287,7 +2444,9 @@ impl Renderer {
                         let centre = pos - dir * (len * 0.5);
                         let girth = if sh.dmg > 0.0 { (sh.dmg / 30.0).sqrt().clamp(0.8, 2.4) } else { 1.0 };
                         let col = if sh.dmg > 0.0 { crate::garage::element_rgb(Some(sh.elem)).map(|c| c * 0.62) } else { [0.62, 0.22, 0.18] };
-                        let m = Mat4::from_translation(centre) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(0.8 * girth, 0.8 * girth, len));
+                        let m = Mat4::from_translation(centre)
+                            * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir))
+                            * Mat4::from_scale(Vec3::new(0.8 * girth, 0.8 * girth, len));
                         self.draw_box(gl, m, col, 0);
                     }
                     _ => {
@@ -2295,7 +2454,9 @@ impl Renderer {
                         let centre = pos - dir * (len * 0.5);
                         let girth = if sh.dmg > 0.0 { (sh.dmg / 30.0).sqrt().clamp(0.8, 3.0) } else { 1.0 };
                         let col = if sh.dmg > 0.0 { crate::garage::element_rgb(Some(sh.elem)) } else { [1.0, 0.86, 0.45] };
-                        let m = Mat4::from_translation(centre) * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir)) * Mat4::from_scale(Vec3::new(0.45 * girth, 0.45 * girth, len));
+                        let m = Mat4::from_translation(centre)
+                            * Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::NEG_Z, dir))
+                            * Mat4::from_scale(Vec3::new(0.45 * girth, 0.45 * girth, len));
                         self.draw_box(gl, m, col, 3);
                     }
                 }
@@ -2307,7 +2468,11 @@ impl Renderer {
                 }
                 let base = Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(-d.yaw);
                 for q in &crate::dronemodels::parts(d.kind, time + d.phase) {
-                    let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                    let m = base
+                        * Mat4::from_translation(Vec3::from(q.c))
+                        * Mat4::from_rotation_y(q.yaw)
+                        * Mat4::from_rotation_z(q.roll)
+                        * Mat4::from_scale(Vec3::from(q.size));
                     self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                 }
             }
@@ -2322,12 +2487,24 @@ impl Renderer {
                         let r = v.kind.hull()[0].max(v.kind.stats().radius) + 6.0;
                         for k in 0..16u32 {
                             let a = k as f32 / 16.0 * std::f32::consts::TAU + time * 1.2;
-                            self.draw_box(gl, Mat4::from_translation(Vec3::new(v.pos[0] + a.cos() * r, 0.8, v.pos[2] + a.sin() * r)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.8, 0.6, 4.0)), [0.25, 0.95, 0.65], 3);
+                            self.draw_box(
+                                gl,
+                                Mat4::from_translation(Vec3::new(v.pos[0] + a.cos() * r, 0.8, v.pos[2] + a.sin() * r))
+                                    * Mat4::from_rotation_y(-a)
+                                    * Mat4::from_scale(Vec3::new(1.8, 0.6, 4.0)),
+                                [0.25, 0.95, 0.65],
+                                3,
+                            );
                         }
                     }
                     if let Some([ox, oz]) = v.order_pos {
                         let col = if sel { [0.25, 1.0, 0.7] } else { [0.2, 0.65, 0.85] };
-                        self.draw_box(gl, Mat4::from_translation(Vec3::new(ox, 1.5, oz)) * Mat4::from_rotation_y(time * 2.0) * Mat4::from_scale(Vec3::new(4.0, 3.0, 4.0)), col, 3);
+                        self.draw_box(
+                            gl,
+                            Mat4::from_translation(Vec3::new(ox, 1.5, oz)) * Mat4::from_rotation_y(time * 2.0) * Mat4::from_scale(Vec3::new(4.0, 3.0, 4.0)),
+                            col,
+                            3,
+                        );
                     }
                 }
                 // aircraft bank a little with their orbit, a fighter-bomber leans into its turn; a tank sits flat
@@ -2338,7 +2515,11 @@ impl Renderer {
                 };
                 let base = Mat4::from_translation(Vec3::from(v.pos)) * Mat4::from_rotation_y(-v.yaw) * Mat4::from_rotation_z(bank);
                 for q in &crate::vehiclemodels::parts(v, time + v.phase) {
-                    let m = base * Mat4::from_translation(Vec3::from(q.c)) * Mat4::from_rotation_y(q.yaw) * Mat4::from_rotation_z(q.roll) * Mat4::from_scale(Vec3::from(q.size));
+                    let m = base
+                        * Mat4::from_translation(Vec3::from(q.c))
+                        * Mat4::from_rotation_y(q.yaw)
+                        * Mat4::from_rotation_z(q.roll)
+                        * Mat4::from_scale(Vec3::from(q.size));
                     self.draw_box(gl, m, q.col, if q.glow { 3 } else { 0 });
                 }
                 // how hurt it is (2026-11-28, the user: no way to tell how damaged a carrier is): weak spots pulse amber, smoke rises from a
@@ -2347,7 +2528,12 @@ impl Renderer {
                     let pulse = 0.55 + 0.45 * (time * 5.0 + v.phase).sin().abs();
                     for (c, r) in v.weak_points() {
                         let size = (r * 0.55).clamp(1.2, 5.0);
-                        self.draw_box(gl, Mat4::from_translation(Vec3::from(c)) * Mat4::from_rotation_y(time * 2.0) * Mat4::from_scale(Vec3::splat(size)), [1.0 * pulse, 0.62 * pulse, 0.12 * pulse], 3);
+                        self.draw_box(
+                            gl,
+                            Mat4::from_translation(Vec3::from(c)) * Mat4::from_rotation_y(time * 2.0) * Mat4::from_scale(Vec3::splat(size)),
+                            [1.0 * pulse, 0.62 * pulse, 0.12 * pulse],
+                            3,
+                        );
                     }
                 }
                 let frac = if v.max_hp > 0.0 { (v.hp / v.max_hp).clamp(0.0, 1.0) } else { 1.0 };
@@ -2360,13 +2546,19 @@ impl Renderer {
                         let off = ((k as f32 * 2.3).sin() * span * 0.5, (k as f32 * 1.7).cos() * span * 0.3);
                         let at = Vec3::new(v.pos[0] + off.0, top + ph * 22.0, v.pos[2] + off.1);
                         let g = 0.18 + 0.2 * ph;
-                        self.draw_box(gl, Mat4::from_translation(at) * Mat4::from_rotation_y(ph * 3.0) * Mat4::from_scale(Vec3::splat(2.0 + ph * 6.0)), [g, g, g], 0);
+                        self.draw_box(
+                            gl,
+                            Mat4::from_translation(at) * Mat4::from_rotation_y(ph * 3.0) * Mat4::from_scale(Vec3::splat(2.0 + ph * 6.0)),
+                            [g, g, g],
+                            0,
+                        );
                     }
                 }
                 if frac < 0.3 {
                     for k in 0..4 {
                         let fl = 0.6 + 0.4 * (time * 17.0 + k as f32 * 1.9).sin().abs();
-                        let at = Vec3::new(v.pos[0] + (k as f32 * 2.9).sin() * span * 0.4, top - 2.0 + fl * 2.0, v.pos[2] + (k as f32 * 1.3).cos() * span * 0.3);
+                        let at =
+                            Vec3::new(v.pos[0] + (k as f32 * 2.9).sin() * span * 0.4, top - 2.0 + fl * 2.0, v.pos[2] + (k as f32 * 1.3).cos() * span * 0.3);
                         self.draw_box(gl, Mat4::from_translation(at) * Mat4::from_scale(Vec3::new(2.2, 3.5 * fl, 2.2)), [1.0, 0.45 * fl, 0.08], 3);
                     }
                 }
@@ -2375,8 +2567,19 @@ impl Renderer {
                     let w = (span * 1.2).clamp(10.0, 40.0);
                     let bar = Mat4::from_translation(Vec3::new(v.pos[0], top + 8.0, v.pos[2])) * Mat4::from_rotation_y(face);
                     self.draw_box(gl, bar * Mat4::from_scale(Vec3::new(w + 0.8, 1.6, 0.4)), [0.08, 0.08, 0.1], 3);
-                    let col = if frac > 0.6 { [0.3, 1.0, 0.4] } else if frac > 0.3 { [1.0, 0.85, 0.2] } else { [1.0, 0.25, 0.15] };
-                    self.draw_box(gl, bar * Mat4::from_translation(Vec3::new(-w * 0.5 * (1.0 - frac), 0.0, 0.25)) * Mat4::from_scale(Vec3::new(w * frac, 1.0, 0.4)), col, 3);
+                    let col = if frac > 0.6 {
+                        [0.3, 1.0, 0.4]
+                    } else if frac > 0.3 {
+                        [1.0, 0.85, 0.2]
+                    } else {
+                        [1.0, 0.25, 0.15]
+                    };
+                    self.draw_box(
+                        gl,
+                        bar * Mat4::from_translation(Vec3::new(-w * 0.5 * (1.0 - frac), 0.0, 0.25)) * Mat4::from_scale(Vec3::new(w * frac, 1.0, 0.4)),
+                        col,
+                        3,
+                    );
                 }
             }
             // A fighter-bomber's line, from a moment before it comes until it has gone: flashing dashes along the table (red: the enemy's, blue: yours)
@@ -2395,13 +2598,23 @@ impl Renderer {
                     // the lane's two edges: thin dashes
                     for s in [-1.0f32, 1.0] {
                         let at = Vec3::new(mid[0] + side[0] * half * s, 0.6, mid[1] + side[1] * half * s);
-                        self.draw_box(gl, Mat4::from_translation(at) * Mat4::from_rotation_y(-v.yaw) * Mat4::from_scale(Vec3::new(1.1, 0.3, 6.0)), col.map(|c| c * pulse), 3);
+                        self.draw_box(
+                            gl,
+                            Mat4::from_translation(at) * Mat4::from_rotation_y(-v.yaw) * Mat4::from_scale(Vec3::new(1.1, 0.3, 6.0)),
+                            col.map(|c| c * pulse),
+                            3,
+                        );
                     }
                     // a chevron every fourth dash, pointing the way it flies
                     if k % 4 == 0 {
                         for s in [-1.0f32, 1.0] {
                             let at = Vec3::new(mid[0] + side[0] * 2.6 * s - f[0] * 2.0, 0.6, mid[1] + side[1] * 2.6 * s - f[1] * 2.0);
-                            self.draw_box(gl, Mat4::from_translation(at) * Mat4::from_rotation_y(-v.yaw + s * 0.7) * Mat4::from_scale(Vec3::new(1.0, 0.3, 6.0)), col.map(|c| c * pulse * 0.8), 3);
+                            self.draw_box(
+                                gl,
+                                Mat4::from_translation(at) * Mat4::from_rotation_y(-v.yaw + s * 0.7) * Mat4::from_scale(Vec3::new(1.0, 0.3, 6.0)),
+                                col.map(|c| c * pulse * 0.8),
+                                3,
+                            );
                         }
                     }
                 }
@@ -2419,8 +2632,18 @@ impl Renderer {
                 let bob = (time * 3.0 + d.pos[0] * 0.1).sin() * 1.5;
                 let spin = Mat4::from_rotation_y(time * 2.0) * Mat4::from_rotation_x(0.6) * Mat4::from_rotation_z(0.6);
                 self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 7.0 + bob, d.pos[2])) * spin * Mat4::from_scale(Vec3::splat(5.0)), c, 3);
-                self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 7.0 + bob, d.pos[2])) * spin * Mat4::from_scale(Vec3::splat(2.6)), [1.0, 1.0, 1.0], 3);
-                self.draw_box(gl, Mat4::from_translation(Vec3::new(d.pos[0], 40.0, d.pos[2])) * Mat4::from_scale(Vec3::new(0.9, 70.0, 0.9)), c.map(|v| v * 0.7), 3);
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(d.pos[0], 7.0 + bob, d.pos[2])) * spin * Mat4::from_scale(Vec3::splat(2.6)),
+                    [1.0, 1.0, 1.0],
+                    3,
+                );
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(d.pos[0], 40.0, d.pos[2])) * Mat4::from_scale(Vec3::new(0.9, 70.0, 0.9)),
+                    c.map(|v| v * 0.7),
+                    3,
+                );
             }
             // (smoke clouds are drawn as a haze in the final pass: `post.rs`, LensKind::Smoke)
             // a Mythic Tractor Beam's line to the bot it is drawing in: a thin violet ray
@@ -2474,7 +2697,12 @@ impl Renderer {
                 let k = (left / pixbots_sim::weapons::RESIDUE_SECONDS).clamp(0.0, 1.0);
                 let turn = Mat4::from_quat(glam::Quat::from_rotation_arc(Vec3::Z, d.normalize()));
                 let w = 0.5 + 0.3 * (time * 9.0).sin().abs() * k;
-                self.draw_box(gl, Mat4::from_translation(a + d * 0.5) * turn * Mat4::from_scale(Vec3::new(w, w, d.length())), [0.15 * k + 0.05, 0.45 * k + 0.05, 0.6 * k + 0.08], 3);
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(a + d * 0.5) * turn * Mat4::from_scale(Vec3::new(w, w, d.length())),
+                    [0.15 * k + 0.05, 0.45 * k + 0.05, 0.6 * k + 0.08],
+                    3,
+                );
             }
             // an Orbiting Array's dome: small, dull pellets (lit, never glowing) faintly tinted by their element, so a full dome stays out of the way
             for o in &snap.orbs {
@@ -2499,7 +2727,12 @@ impl Renderer {
                     let a = time * (1.6 + 1.4 * ((n * 7) % 5) as f32 / 5.0) + k * std::f32::consts::TAU * 3.0;
                     let r = f.radius * (0.3 + 0.7 * ((n * 11) % 18) as f32 / 18.0) * fade;
                     let y = ((n * 5) % 9) as f32 - 4.0;
-                    self.draw_box(gl, Mat4::from_translation(c + Vec3::new(a.cos() * r, y * 1.6, a.sin() * r)) * spin(5.0) * Mat4::from_scale(Vec3::splat(0.9 * fade)), [0.65, 0.45, 1.0], 3);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(c + Vec3::new(a.cos() * r, y * 1.6, a.sin() * r)) * spin(5.0) * Mat4::from_scale(Vec3::splat(0.9 * fade)),
+                        [0.65, 0.45, 1.0],
+                        3,
+                    );
                 }
             }
             // Mortar shells: a ring on the ground marking where each will land (it tightens and brightens as the shell comes down).
@@ -2511,10 +2744,22 @@ impl Renderer {
                 let glow = 0.4 + 0.6 * progress;
                 for n in 0..20u32 {
                     let a = n as f32 / 20.0 * std::f32::consts::TAU + time * 0.5;
-                    self.draw_box(gl, Mat4::from_translation(Vec3::new(at[0] + a.cos() * r, 0.6, at[2] + a.sin() * r)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.2, 0.5, 4.0)), [1.0 * glow, 0.35 * glow, 0.1 * glow], 3);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(Vec3::new(at[0] + a.cos() * r, 0.6, at[2] + a.sin() * r))
+                            * Mat4::from_rotation_y(-a)
+                            * Mat4::from_scale(Vec3::new(1.2, 0.5, 4.0)),
+                        [1.0 * glow, 0.35 * glow, 0.1 * glow],
+                        3,
+                    );
                 }
                 // the shell itself, on its way down
-                self.draw_box(gl, Mat4::from_translation(Vec3::new(at[0], 90.0 * (1.0 - progress) * (1.0 - progress) + 2.0, at[2])) * Mat4::from_scale(Vec3::splat(2.2)), [0.9, 0.6, 0.2], 3);
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(at[0], 90.0 * (1.0 - progress) * (1.0 - progress) + 2.0, at[2])) * Mat4::from_scale(Vec3::splat(2.2)),
+                    [0.9, 0.6, 0.2],
+                    3,
+                );
             }
             // Battleship salvos: fire and smoke at the muzzle, a glowing shell riding a high arc with its trail, a ring where it will land.
             for &(from, to, age, total, side) in &snap.shells {
@@ -2534,7 +2779,12 @@ impl Renderer {
                     for n in 0..4 {
                         let size = (9.0 - n as f32 * 1.6) * (0.5 + k);
                         let rot = Mat4::from_rotation_y(n as f32 * 0.8) * Mat4::from_rotation_z(n as f32 * 0.6);
-                        self.draw_box(gl, Mat4::from_translation(from + dir * (n as f32 * 5.0)) * rot * Mat4::from_scale(Vec3::splat(size)), [1.0, 0.85 - n as f32 * 0.14, 0.4 - n as f32 * 0.08], 3);
+                        self.draw_box(
+                            gl,
+                            Mat4::from_translation(from + dir * (n as f32 * 5.0)) * rot * Mat4::from_scale(Vec3::splat(size)),
+                            [1.0, 0.85 - n as f32 * 0.14, 0.4 - n as f32 * 0.08],
+                            3,
+                        );
                     }
                 }
                 if age < 1.4 {
@@ -2543,7 +2793,12 @@ impl Renderer {
                         let drift = dir * (6.0 + n as f32 * 4.0 + k * 9.0) + Vec3::Y * (k * (4.0 + n as f32));
                         let size = (2.5 + k * 6.0) * (1.0 - k * k);
                         let grey = 0.55 - 0.05 * n as f32;
-                        self.draw_box(gl, Mat4::from_translation(from + drift) * Mat4::from_rotation_y(n as f32 * 1.3 + k) * Mat4::from_scale(Vec3::splat(size)), [grey, grey, grey * 0.95], 0);
+                        self.draw_box(
+                            gl,
+                            Mat4::from_translation(from + drift) * Mat4::from_rotation_y(n as f32 * 1.3 + k) * Mat4::from_scale(Vec3::splat(size)),
+                            [grey, grey, grey * 0.95],
+                            0,
+                        );
                     }
                 }
                 let t = age / total;
@@ -2554,20 +2809,39 @@ impl Renderer {
                     }
                     let fade = 1.0 - n as f32 * 0.09;
                     let size = if n == 0 { 4.0 } else { 2.2 * fade };
-                    self.draw_box(gl, Mat4::from_translation(along(back)) * Mat4::from_rotation_y(time * 6.0) * Mat4::from_scale(Vec3::splat(size)), [1.0 * fade, 0.7 * fade * fade, 0.25 * fade * fade], 3);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(along(back)) * Mat4::from_rotation_y(time * 6.0) * Mat4::from_scale(Vec3::splat(size)),
+                        [1.0 * fade, 0.7 * fade * fade, 0.25 * fade * fade],
+                        3,
+                    );
                 }
                 let col = if side == 0 { [0.3, 0.75, 1.0] } else { [1.0, 0.25, 0.1] };
                 let r = 26.0 - 8.0 * t;
                 for n in 0..18u32 {
                     let a = n as f32 / 18.0 * std::f32::consts::TAU;
-                    self.draw_box(gl, Mat4::from_translation(Vec3::new(to.x + a.cos() * r, 0.6, to.z + a.sin() * r)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.2, 0.5, 4.0)), col, 3);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(Vec3::new(to.x + a.cos() * r, 0.6, to.z + a.sin() * r))
+                            * Mat4::from_rotation_y(-a)
+                            * Mat4::from_scale(Vec3::new(1.2, 0.5, 4.0)),
+                        col,
+                        3,
+                    );
                 }
             }
             // the piloted battery's fall of shot: a ring and cross where the next salvo would land
             if let Some(m) = snap.gun_mark {
                 for n in 0..24u32 {
                     let a = n as f32 / 24.0 * std::f32::consts::TAU;
-                    self.draw_box(gl, Mat4::from_translation(Vec3::new(m[0] + a.cos() * 22.0, 0.8, m[1] + a.sin() * 22.0)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.4, 0.6, 3.6)), [1.0, 0.9, 0.3], 3);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(Vec3::new(m[0] + a.cos() * 22.0, 0.8, m[1] + a.sin() * 22.0))
+                            * Mat4::from_rotation_y(-a)
+                            * Mat4::from_scale(Vec3::new(1.4, 0.6, 3.6)),
+                        [1.0, 0.9, 0.3],
+                        3,
+                    );
                 }
                 for size in [Vec3::new(16.0, 0.6, 1.4), Vec3::new(1.4, 0.6, 16.0)] {
                     self.draw_box(gl, Mat4::from_translation(Vec3::new(m[0], 0.8, m[1])) * Mat4::from_scale(size), [1.0, 0.9, 0.3], 3);
@@ -2582,10 +2856,22 @@ impl Renderer {
                     let f = k as f32 / n as f32;
                     let a = f * std::f32::consts::TAU;
                     let lit = if f < p { 1.0 } else { 0.62 };
-                    self.draw_box(gl, Mat4::from_translation(Vec3::new(z.centre[0] + a.cos() * z.radius, 0.8, z.centre[1] + a.sin() * z.radius)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(2.4, 1.0 + 3.0 * lit, 6.0)), [col[0] * lit, col[1] * lit, col[2] * lit], 3);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(Vec3::new(z.centre[0] + a.cos() * z.radius, 0.8, z.centre[1] + a.sin() * z.radius))
+                            * Mat4::from_rotation_y(-a)
+                            * Mat4::from_scale(Vec3::new(2.4, 1.0 + 3.0 * lit, 6.0)),
+                        [col[0] * lit, col[1] * lit, col[2] * lit],
+                        3,
+                    );
                 }
                 let beam = 0.8 + 0.2 * (time * 2.0).sin();
-                self.draw_box(gl, Mat4::from_translation(Vec3::new(z.centre[0], 60.0, z.centre[1])) * Mat4::from_scale(Vec3::new(2.0, 120.0, 2.0)), [col[0] * beam, col[1] * beam, col[2] * beam], 3);
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(z.centre[0], 60.0, z.centre[1])) * Mat4::from_scale(Vec3::new(2.0, 120.0, 2.0)),
+                    [col[0] * beam, col[1] * beam, col[2] * beam],
+                    3,
+                );
             }
             // Ground vents: a dark crack always; a ring closing in while it warns; a bright column while it bursts.
             for v in snap.vents.iter().filter(|v| near([v.pos[0], 0.0, v.pos[1]])) {
@@ -2594,7 +2880,12 @@ impl Renderer {
                     VentKind::Lava => ([1.0, 0.45, 0.1], [0.25, 0.08, 0.04]),
                     VentKind::Geyser => ([0.85, 0.93, 1.0], [0.12, 0.16, 0.2]),
                 };
-                self.draw_box(gl, Mat4::from_translation(Vec3::new(v.pos[0], 0.3, v.pos[1])) * Mat4::from_scale(Vec3::new(14.0, 0.8, 14.0)), hot_dim(hot, cool), 0);
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(v.pos[0], 0.3, v.pos[1])) * Mat4::from_scale(Vec3::new(14.0, 0.8, 14.0)),
+                    hot_dim(hot, cool),
+                    0,
+                );
                 let r = v.kind.radius();
                 match v.phase {
                     Phase::Idle => {}
@@ -2603,12 +2894,25 @@ impl Renderer {
                         for k in 0..24u32 {
                             let a = k as f32 / 24.0 * std::f32::consts::TAU;
                             let rr = r * (1.0 - 0.3 * t);
-                            self.draw_box(gl, Mat4::from_translation(Vec3::new(v.pos[0] + a.cos() * rr, 0.6, v.pos[1] + a.sin() * rr)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.2, 0.8 + 1.5 * t, 4.0)), [hot[0] * (0.4 + 0.6 * t), hot[1] * (0.4 + 0.6 * t), hot[2] * (0.4 + 0.6 * t)], 3);
+                            self.draw_box(
+                                gl,
+                                Mat4::from_translation(Vec3::new(v.pos[0] + a.cos() * rr, 0.6, v.pos[1] + a.sin() * rr))
+                                    * Mat4::from_rotation_y(-a)
+                                    * Mat4::from_scale(Vec3::new(1.2, 0.8 + 1.5 * t, 4.0)),
+                                [hot[0] * (0.4 + 0.6 * t), hot[1] * (0.4 + 0.6 * t), hot[2] * (0.4 + 0.6 * t)],
+                                3,
+                            );
                         }
                     }
                     Phase::Burst => {
                         let f = (v.timer / v.kind.burst()).clamp(0.0, 1.0);
-                        self.draw_box(gl, Mat4::from_translation(Vec3::new(v.pos[0], 30.0 * f + 4.0, v.pos[1])) * Mat4::from_scale(Vec3::new(r * 1.4, 60.0 * f + 8.0, r * 1.4)), [hot[0] * (0.5 + 0.5 * f), hot[1] * (0.5 + 0.5 * f), hot[2] * (0.5 + 0.5 * f)], 3);
+                        self.draw_box(
+                            gl,
+                            Mat4::from_translation(Vec3::new(v.pos[0], 30.0 * f + 4.0, v.pos[1]))
+                                * Mat4::from_scale(Vec3::new(r * 1.4, 60.0 * f + 8.0, r * 1.4)),
+                            [hot[0] * (0.5 + 0.5 * f), hot[1] * (0.5 + 0.5 * f), hot[2] * (0.5 + 0.5 * f)],
+                            3,
+                        );
                     }
                 }
             }
@@ -2619,24 +2923,55 @@ impl Renderer {
                     for k in 0..16u32 {
                         let a = k as f32 / 16.0 * std::f32::consts::TAU + time;
                         let flick = 0.6 + 0.4 * (time * 9.0 + k as f32 * 1.7).sin();
-                        self.draw_box(gl, Mat4::from_translation(Vec3::new(sl.pos[0] + a.cos() * r * 0.8, 2.0 + 3.0 * flick, sl.pos[1] + a.sin() * r * 0.8)) * Mat4::from_scale(Vec3::new(3.0, 5.0 * flick + 2.0, 3.0)), [1.0 * flick, 0.45 * flick, 0.1], 3);
+                        self.draw_box(
+                            gl,
+                            Mat4::from_translation(Vec3::new(sl.pos[0] + a.cos() * r * 0.8, 2.0 + 3.0 * flick, sl.pos[1] + a.sin() * r * 0.8))
+                                * Mat4::from_scale(Vec3::new(3.0, 5.0 * flick + 2.0, 3.0)),
+                            [1.0 * flick, 0.45 * flick, 0.1],
+                            3,
+                        );
                     }
                 }
-                self.draw_box(gl, Mat4::from_translation(Vec3::new(sl.pos[0], 0.25, sl.pos[1])) * Mat4::from_scale(Vec3::new(r * 2.0, 0.5, r * 2.0)), if sl.burning > 0.0 { [0.35, 0.12, 0.05] } else { [0.05, 0.05, 0.07] }, 0);
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(sl.pos[0], 0.25, sl.pos[1])) * Mat4::from_scale(Vec3::new(r * 2.0, 0.5, r * 2.0)),
+                    if sl.burning > 0.0 { [0.35, 0.12, 0.05] } else { [0.05, 0.05, 0.07] },
+                    0,
+                );
             }
             for o in snap.ground.ordnance.iter().filter(|o| !o.exploded && near([o.pos[0], 0.0, o.pos[1]])) {
                 let lit = o.fuse >= 0.0;
                 let pulse = if lit { 0.5 + 0.5 * (time * 30.0).sin() } else { 0.0 };
-                self.draw_box(gl, Mat4::from_translation(Vec3::new(o.pos[0], 2.0, o.pos[1])) * Mat4::from_rotation_z(0.5) * Mat4::from_scale(Vec3::new(5.0, 4.0, 12.0)), [0.3 + 0.7 * pulse, 0.32 * (1.0 - pulse), 0.2 * (1.0 - pulse)], 0);
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(o.pos[0], 2.0, o.pos[1])) * Mat4::from_rotation_z(0.5) * Mat4::from_scale(Vec3::new(5.0, 4.0, 12.0)),
+                    [0.3 + 0.7 * pulse, 0.32 * (1.0 - pulse), 0.2 * (1.0 - pulse)],
+                    0,
+                );
             }
             // The extraction marker: a green ring of posts and a tall beam.
             if let Some(mk) = snap.extraction.and_then(|e| e.marker) {
                 for k in 0..40u32 {
                     let a = k as f32 / 40.0 * std::f32::consts::TAU;
-                    self.draw_box(gl, Mat4::from_translation(Vec3::new(mk[0] + a.cos() * pixbots_sim::extraction::MARKER_RADIUS, 0.8, mk[1] + a.sin() * pixbots_sim::extraction::MARKER_RADIUS)) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.6, 4.0, 4.0)), [0.2, 1.0, 0.4], 3);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(Vec3::new(
+                            mk[0] + a.cos() * pixbots_sim::extraction::MARKER_RADIUS,
+                            0.8,
+                            mk[1] + a.sin() * pixbots_sim::extraction::MARKER_RADIUS,
+                        )) * Mat4::from_rotation_y(-a)
+                            * Mat4::from_scale(Vec3::new(1.6, 4.0, 4.0)),
+                        [0.2, 1.0, 0.4],
+                        3,
+                    );
                 }
                 let beam = 0.8 + 0.2 * (time * 3.0).sin();
-                self.draw_box(gl, Mat4::from_translation(Vec3::new(mk[0], 80.0, mk[1])) * Mat4::from_scale(Vec3::new(2.5, 160.0, 2.5)), [0.2 * beam, 1.0 * beam, 0.4 * beam], 3);
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::new(mk[0], 80.0, mk[1])) * Mat4::from_scale(Vec3::new(2.5, 160.0, 2.5)),
+                    [0.2 * beam, 1.0 * beam, 0.4 * beam],
+                    3,
+                );
             }
             // Loot on the table: a spinning, bobbing cube in its rarity colour (parts are bigger); Rare and up get a light beam.
             for pk in snap.pickups.iter().filter(|p| near(p.pos)) {
@@ -2648,10 +2983,23 @@ impl Renderer {
                 let hop = (1.0 - pop) * (1.0 - pop) * 9.0; // a little toss when it drops
                 let y = 3.2 + hop + (time * 2.2 + pk.pos[0] * 0.3).sin() * 0.5;
                 let c = Vec3::new(pk.pos[0], y, pk.pos[2]);
-                self.draw_box(gl, Mat4::from_translation(c) * Mat4::from_rotation_y(time * 1.6) * Mat4::from_rotation_x(0.5) * Mat4::from_scale(Vec3::splat(size * (0.4 + 0.6 * pop))), col, if rar >= 2 { 3 } else { 0 });
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(c)
+                        * Mat4::from_rotation_y(time * 1.6)
+                        * Mat4::from_rotation_x(0.5)
+                        * Mat4::from_scale(Vec3::splat(size * (0.4 + 0.6 * pop))),
+                    col,
+                    if rar >= 2 { 3 } else { 0 },
+                );
                 if rar >= 2 {
                     let beam = 10.0 + 6.0 * (rar - 2) as f32;
-                    self.draw_box(gl, Mat4::from_translation(Vec3::new(pk.pos[0], beam * 0.5, pk.pos[2])) * Mat4::from_scale(Vec3::new(0.5, beam, 0.5)), [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8], 3);
+                    self.draw_box(
+                        gl,
+                        Mat4::from_translation(Vec3::new(pk.pos[0], beam * 0.5, pk.pos[2])) * Mat4::from_scale(Vec3::new(0.5, beam, 0.5)),
+                        [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8],
+                        3,
+                    );
                 }
             }
             // Blasts: a fireball (three crossed cubes read as a sphere) fading from white through orange to dark, and for a blast wider than
@@ -2661,7 +3009,12 @@ impl Renderer {
                 let t = (b.age / b.life).clamp(0.0, 1.0);
                 let e = 1.0 - (1.0 - t) * (1.0 - t);
                 let r = b.radius * (0.15 + 0.85 * e);
-                let col = if t < 0.25 { [1.0, 0.95, 0.8] } else { let u = (t - 0.25) / 0.75; [1.0 - 0.7 * u, 0.55 - 0.45 * u, 0.15 - 0.1 * u] };
+                let col = if t < 0.25 {
+                    [1.0, 0.95, 0.8]
+                } else {
+                    let u = (t - 0.25) / 0.75;
+                    [1.0 - 0.7 * u, 0.55 - 0.45 * u, 0.15 - 0.1 * u]
+                };
                 let cam = eye.distance(Vec3::from(b.pos));
                 let (core, ring) = blast_look(r, cam);
                 if let Some(c) = core {
@@ -2676,7 +3029,12 @@ impl Renderer {
                     for k in 0..n {
                         let a = k as f32 / n as f32 * std::f32::consts::TAU;
                         let p = Vec3::new(b.pos[0] + a.cos() * rr, 1.0, b.pos[2] + a.sin() * rr);
-                        self.draw_box(gl, Mat4::from_translation(p) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.6, 2.0 * (1.0 - t) + 0.4, seg * 1.05)), col, 3);
+                        self.draw_box(
+                            gl,
+                            Mat4::from_translation(p) * Mat4::from_rotation_y(-a) * Mat4::from_scale(Vec3::new(1.6, 2.0 * (1.0 - t) + 0.4, seg * 1.05)),
+                            col,
+                            3,
+                        );
                     }
                 }
             }
@@ -2686,16 +3044,35 @@ impl Renderer {
             }
             for d in fx.debris.iter().filter(|d| near(d.pos)) {
                 let sc = d.size * Effects::debris_scale(d);
-                self.draw_box(gl, Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(d.age * 4.0) * Mat4::from_scale(Vec3::splat(sc)), [0.55, 0.58, 0.64], 0);
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(d.age * 4.0) * Mat4::from_scale(Vec3::splat(sc)),
+                    [0.55, 0.58, 0.64],
+                    0,
+                );
             }
             for d in fx.rubble.iter().filter(|d| near(d.pos)) {
                 // resting chunks, a little darker for the scorch, each turned its own way
-                self.draw_box(gl, Mat4::from_translation(Vec3::from(d.pos)) * Mat4::from_rotation_y(d.pos[0] * 0.37 + d.pos[2] * 0.21) * Mat4::from_scale(Vec3::splat(d.size)), [0.40, 0.42, 0.46], 0);
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::from(d.pos))
+                        * Mat4::from_rotation_y(d.pos[0] * 0.37 + d.pos[2] * 0.21)
+                        * Mat4::from_scale(Vec3::splat(d.size)),
+                    [0.40, 0.42, 0.46],
+                    0,
+                );
             }
             for p in fx.smoke.iter().filter(|p| near(p.pos)) {
                 let k = p.age / crate::effects::SMOKE_LIFE;
                 let grey = 0.16 + 0.22 * k;
-                self.draw_box(gl, Mat4::from_translation(Vec3::from(p.pos)) * Mat4::from_rotation_y(p.age * 1.7 + p.pos[0]) * Mat4::from_scale(Vec3::splat((0.7 + 1.5 * k) * (1.0 - k * k))), [grey; 3], 0);
+                self.draw_box(
+                    gl,
+                    Mat4::from_translation(Vec3::from(p.pos))
+                        * Mat4::from_rotation_y(p.age * 1.7 + p.pos[0])
+                        * Mat4::from_scale(Vec3::splat((0.7 + 1.5 * k) * (1.0 - k * k))),
+                    [grey; 3],
+                    0,
+                );
             }
             for sp in fx.sparks.iter().filter(|sp| near(sp.pos)) {
                 let sc = 0.6 * Effects::spark_scale(sp);
@@ -2704,7 +3081,21 @@ impl Renderer {
         }
     }
 
-    pub fn draw(&self, gl: &glow::Context, size: (u32, u32), snap: &Snapshot, bots: &[BotDraw], view_mode: View, hud_on: bool, zoom: f32, magnification: f32, theme: HudTheme, cruise: bool, fx: &Effects, cursor: Option<[f32; 2]>) {
+    pub fn draw(
+        &self,
+        gl: &glow::Context,
+        size: (u32, u32),
+        snap: &Snapshot,
+        bots: &[BotDraw],
+        view_mode: View,
+        hud_on: bool,
+        zoom: f32,
+        magnification: f32,
+        theme: HudTheme,
+        cruise: bool,
+        fx: &Effects,
+        cursor: Option<[f32; 2]>,
+    ) {
         if let Some(k) = self.lineup.get() {
             self.draw_studio(gl, size, k, self.lineup_yaw.get());
             return;
@@ -2795,13 +3186,21 @@ impl Renderer {
                 let (down, back) = (1.39 * r, 0.8 * r); // about 60 degrees down, far enough that the layout's radius fits the frame
                 let gs = ps + (1.0 - ps) * unroll; // the folded bot is small, the plates lie flat at full size
                 (
-                    pos + Mat4::from_rotation_y(-orbit).transform_vector3(Vec3::new(0.0, 20.0 * gs + (down - 20.0 * gs) * unroll, 62.0 * gs + (back - 62.0 * gs) * unroll)),
+                    pos + Mat4::from_rotation_y(-orbit).transform_vector3(Vec3::new(
+                        0.0,
+                        20.0 * gs + (down - 20.0 * gs) * unroll,
+                        62.0 * gs + (back - 62.0 * gs) * unroll,
+                    )),
                     pos + Vec3::new(0.0, 14.0 * gs * (1.0 - unroll), 0.2 * r * unroll),
                 )
             }
         };
         // The shop rooms put a wall round the table: a camera below the wall's top that would end up outside the table is held at the edge.
-        let eye = if matches!(self.look.get().1, Room::Shop | Room::Corner) && !matches!(view_mode, View::Cutscene | View::Garage { .. }) && eye.y < pixbots_sim::map::TABLE_WALL_HEIGHT + 2.0 && !snap.map.contains(eye.x, eye.z) {
+        let eye = if matches!(self.look.get().1, Room::Shop | Room::Corner)
+            && !matches!(view_mode, View::Cutscene | View::Garage { .. })
+            && eye.y < pixbots_sim::map::TABLE_WALL_HEIGHT + 2.0
+            && !snap.map.contains(eye.x, eye.z)
+        {
             let c = snap.map.clamp(eye.x, eye.z);
             let inward = Vec3::new(pos.x - c[0], 0.0, pos.z - c[1]).normalize_or_zero() * 4.0;
             Vec3::new(c[0] + inward.x, eye.y, c[1] + inward.z)
@@ -2815,7 +3214,11 @@ impl Renderer {
         // never throws the player's aim; the garage and cutscenes never shake
         let (sy, sp, sr) = if matches!(view_mode, View::Drive { .. }) { self.feel.borrow().shake } else { (0.0, 0.0, 0.0) };
         let bob = if matches!(view_mode, View::Drive { cam, .. } if !cam.is_first_person()) { self.feel.borrow().bob } else { 0.0 };
-        let vp_draw = if sy == 0.0 && sp == 0.0 && sr == 0.0 && bob == 0.0 { vp } else { proj * Mat4::from_translation(Vec3::new(0.0, bob, 0.0)) * Mat4::from_rotation_z(sr) * Mat4::from_rotation_x(sp) * Mat4::from_rotation_y(sy) * view };
+        let vp_draw = if sy == 0.0 && sp == 0.0 && sr == 0.0 && bob == 0.0 {
+            vp
+        } else {
+            proj * Mat4::from_translation(Vec3::new(0.0, bob, 0.0)) * Mat4::from_rotation_z(sr) * Mat4::from_rotation_x(sp) * Mat4::from_rotation_y(sy) * view
+        };
         let first_person = matches!(view_mode, View::Drive { cam, .. } if cam.is_first_person());
         self.last_vp.set(vp);
         self.last_eye.set(eye);
@@ -2862,8 +3265,8 @@ impl Renderer {
         };
         const RETICLE_RANGE: f32 = 400.0; // any distance gives the same pixel; far keeps it inside the far plane's reach
         const RANGE: f32 = 220.0; // metres ahead where the reticle is drawn until real targets set the range
-        // The reticle is where the aim points on screen. The sim's aim ray starts at the camera (this eye), so every point along it lands on
-        // the same pixel: nothing the ray hits, near or far, moves the reticle, and the shots converge exactly under it.
+                                  // The reticle is where the aim points on screen. The sim's aim ray starts at the camera (this eye), so every point along it lands on
+                                  // the same pixel: nothing the ray hits, near or far, moves the reticle, and the shots converge exactly under it.
         let ahead = |yaw: f32, pitch: f32| eye + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * RETICLE_RANGE;
         // In-situ zoom (MechWarrior style): hold right mouse and a framed lens opens right over the aim point, showing a magnified
         // view of what is under the reticle. Same camera position, narrower field of view, looking at the aim point; the rest of the
@@ -2912,7 +3315,21 @@ impl Renderer {
                     _ => 0.0,
                 };
                 let (lenses, player) = if matches!(view_mode, View::Garage { .. }) { (Vec::new(), None) } else { self.lenses(snap, &vp_draw, &view, (w, h)) };
-                p.finish(gl, out_fb, crate::post::PostParams { near: 1.0, far, focus: (pos - eye).length().max(10.0), tilt, bloom, time: snap.tick as f32 / pixbots_sim::TICK_HZ as f32, no_tilt: inset, lenses, player });
+                p.finish(
+                    gl,
+                    out_fb,
+                    crate::post::PostParams {
+                        near: 1.0,
+                        far,
+                        focus: (pos - eye).length().max(10.0),
+                        tilt,
+                        bloom,
+                        time: snap.tick as f32 / pixbots_sim::TICK_HZ as f32,
+                        no_tilt: inset,
+                        lenses,
+                        player,
+                    },
+                );
             }
         }
         let frame = HudFrame {
@@ -2937,23 +3354,38 @@ impl Renderer {
             weapon: if self.packet_mode.get() { None } else { Some(m.weapon as usize) },
             subtitle: self.subtitle.borrow().clone().or_else(|| Some(self.banner.borrow().clone()).filter(|b| !b.is_empty())),
             inspector: self.inspector.borrow().clone(),
-            garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_panel.borrow().clone() } else { None },
+            garage_panel: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) {
+                self.garage_panel.borrow().clone()
+            } else {
+                None
+            },
             flat: if matches!(view_mode, View::Garage { .. }) { self.flat.borrow().clone() } else { None },
             carrier_setup: self.carrier_setup.borrow().clone(),
             carrier_bar: self.carrier_bar.borrow().clone(),
-            numbers: self.feel.borrow().numbers.iter().filter_map(|(pos, text, scale, alpha, kill)| {
-                let at = project(Vec3::from(*pos))?;
-                let col = if *kill { [1.0, 0.82, 0.25, *alpha] } else { [1.0, 1.0, 1.0, *alpha * 0.92] };
-                Some((at, text.clone(), 13.0 * scale, col))
-            }).collect(),
+            numbers: self
+                .feel
+                .borrow()
+                .numbers
+                .iter()
+                .filter_map(|(pos, text, scale, alpha, kill)| {
+                    let at = project(Vec3::from(*pos))?;
+                    let col = if *kill { [1.0, 0.82, 0.25, *alpha] } else { [1.0, 1.0, 1.0, *alpha * 0.92] };
+                    Some((at, text.clone(), 13.0 * scale, col))
+                })
+                .collect(),
             hurt: {
                 // where each hit came from, as a point near the screen's edge (straight ahead is the top)
                 let f = target - eye;
                 let cam = f.x.atan2(f.z);
-                self.feel.borrow().hurt.iter().map(|(bearing, a)| {
-                    let rel = bearing - cam;
-                    ([w * 0.5 - rel.sin() * w * 0.42, h * 0.5 - rel.cos() * h * 0.40], *a)
-                }).collect()
+                self.feel
+                    .borrow()
+                    .hurt
+                    .iter()
+                    .map(|(bearing, a)| {
+                        let rel = bearing - cam;
+                        ([w * 0.5 - rel.sin() * w * 0.42, h * 0.5 - rel.cos() * h * 0.40], *a)
+                    })
+                    .collect()
             },
             hurt_edge: self.feel.borrow().hurt_flash,
             low_pulse: self.feel.borrow().low_pulse,
@@ -2963,18 +3395,30 @@ impl Renderer {
             down: self.feel.borrow().down.clone(),
             powers: snap.powers.on.then(|| {
                 let p = &snap.powers;
-                let slots = p.held.iter().enumerate().map(|(i, k)| (k.name().to_string(), k.colour(), i == p.sel.min(p.held.len().saturating_sub(1)))).collect();
-                let note = if p.held.is_empty() { format!("POWER-UPS: NONE  (THEY LAST TO WAVE {})", pixbots_sim::powerup::block_end(snap.game.wave)) } else { format!("{} USE  {} NEXT  -  USE BY WAVE {}", self.hint_keys.borrow()[0], self.hint_keys.borrow()[1], pixbots_sim::powerup::block_end(snap.game.wave)) };
+                let slots =
+                    p.held.iter().enumerate().map(|(i, k)| (k.name().to_string(), k.colour(), i == p.sel.min(p.held.len().saturating_sub(1)))).collect();
+                let note = if p.held.is_empty() {
+                    format!("POWER-UPS: NONE  (THEY LAST TO WAVE {})", pixbots_sim::powerup::block_end(snap.game.wave))
+                } else {
+                    format!(
+                        "{} USE  {} NEXT  -  USE BY WAVE {}",
+                        self.hint_keys.borrow()[0],
+                        self.hint_keys.borrow()[1],
+                        pixbots_sim::powerup::block_end(snap.game.wave)
+                    )
+                };
                 (slots, note)
             }),
             chips: {
-                let mut c: Vec<(String, [f32; 3], f32, f32)> = snap.buffs.iter().map(|b| (b.kind.label().to_string(), zone_rgb(b.kind), b.left, pixbots_sim::zones::BUFF_SECONDS)).collect();
+                let mut c: Vec<(String, [f32; 3], f32, f32)> =
+                    snap.buffs.iter().map(|b| (b.kind.label().to_string(), zone_rgb(b.kind), b.left, pixbots_sim::zones::BUFF_SECONDS)).collect();
                 // power-ups running
                 for (k, left) in &snap.powers.active {
                     c.push((k.name().to_string(), k.colour(), *left, k.seconds()));
                 }
                 if let Some(o) = snap.game.orders {
-                    let (label, col) = [("DRONES: FOLLOW", [0.5, 0.7, 0.9]), ("DRONES: GUARD", [0.9, 0.8, 0.3]), ("DRONES: ATTACK", [1.0, 0.45, 0.35])][o.min(2) as usize];
+                    let (label, col) =
+                        [("DRONES: FOLLOW", [0.5, 0.7, 0.9]), ("DRONES: GUARD", [0.9, 0.8, 0.3]), ("DRONES: ATTACK", [1.0, 0.45, 0.35])][o.min(2) as usize];
                     c.push((format!("{label}  {}", self.hint_keys.borrow()[2]), col, 1.0, 1.0));
                 }
                 if let Some((on, ms, full)) = snap.game.cloak {
@@ -3022,41 +3466,69 @@ impl Renderer {
                 Some(crate::hud::Minimap {
                     half: snap.extents,
                     player: [m.pos[0], m.pos[2], m.torso_yaw],
-                    enemies: snap.mechs.iter().filter(|e| e.team != m.team && !e.dead && !(e.stealth > 0.0 && (e.pos[0] - m.pos[0]).hypot(e.pos[2] - m.pos[2]) > pixbots_sim::ai::CLOAK_DETECT)).map(|e| [e.pos[0], e.pos[2]]).chain(snap.vehicles.iter().filter(|v| v.team != 0 && v.alive).map(|v| [v.pos[0], v.pos[2]])).collect(),
-                    friends: snap.vehicles.iter().filter(|v| v.team == 0 && v.alive).map(|v| [v.pos[0], v.pos[2]]).chain(snap.mechs.iter().skip(1).filter(|e| e.team == m.team && !e.dead).map(|e| [e.pos[0], e.pos[2]])).collect(),
-                    zones: snap.zones.iter().map(|z| {
-                        let enemy = z.owner == pixbots_sim::zones::ZoneOwner::Enemy;
-                        let col = if enemy { [1.0, 0.2, 0.18] } else { zone_rgb(z.buff) };
-                        (z.centre, z.radius, col, if enemy { 1.0 } else { z.progress })
-                    }).collect(),
+                    enemies: snap
+                        .mechs
+                        .iter()
+                        .filter(|e| {
+                            e.team != m.team
+                                && !e.dead
+                                && !(e.stealth > 0.0 && (e.pos[0] - m.pos[0]).hypot(e.pos[2] - m.pos[2]) > pixbots_sim::ai::CLOAK_DETECT)
+                        })
+                        .map(|e| [e.pos[0], e.pos[2]])
+                        .chain(snap.vehicles.iter().filter(|v| v.team != 0 && v.alive).map(|v| [v.pos[0], v.pos[2]]))
+                        .collect(),
+                    friends: snap
+                        .vehicles
+                        .iter()
+                        .filter(|v| v.team == 0 && v.alive)
+                        .map(|v| [v.pos[0], v.pos[2]])
+                        .chain(snap.mechs.iter().skip(1).filter(|e| e.team == m.team && !e.dead).map(|e| [e.pos[0], e.pos[2]]))
+                        .collect(),
+                    zones: snap
+                        .zones
+                        .iter()
+                        .map(|z| {
+                            let enemy = z.owner == pixbots_sim::zones::ZoneOwner::Enemy;
+                            let col = if enemy { [1.0, 0.2, 0.18] } else { zone_rgb(z.buff) };
+                            (z.centre, z.radius, col, if enemy { 1.0 } else { z.progress })
+                        })
+                        .collect(),
                     marker: snap.extraction.and_then(|e| e.marker),
-                    vents: snap.vents.iter().map(|v| (v.pos, v.kind == pixbots_sim::vents::VentKind::Lava, v.phase != pixbots_sim::vents::Phase::Idle)).collect(),
+                    vents: snap
+                        .vents
+                        .iter()
+                        .map(|v| (v.pos, v.kind == pixbots_sim::vents::VentKind::Lava, v.phase != pixbots_sim::vents::Phase::Idle))
+                        .collect(),
                 })
             } else {
                 None
             },
             extract: match (snap.game.phase, snap.extraction) {
-                (pixbots_sim::Phase::Fighting, Some(e)) | (pixbots_sim::Phase::Cleared, Some(e)) if snap.game.phase == pixbots_sim::Phase::Fighting || snap.game.auto_next.is_some() => Some(crate::hud::ExtractHud {
-                    left: e.left,
-                    optional: snap.game.exit_open,
-                    arrow: e.marker.map(|mk| {
-                        let c = vp * glam::Vec4::new(mk[0], 0.0, mk[1], 1.0);
-                        let (mut dx, mut dy) = (c.x, c.y);
-                        if c.w < 0.0 {
-                            dx = -dx;
-                            dy = -dy;
-                        }
-                        let on = c.w > 0.01 && dx.abs() < c.w * 0.92 && dy.abs() < c.w * 0.85;
-                        let len = dx.hypot(dy).max(1e-4);
-                        let (ux, uy) = (dx / len, dy / len);
-                        let pos_px = if on {
-                            [(dx / c.w * 0.5 + 0.5) * w, (1.0 - (dy / c.w * 0.5 + 0.5)) * h]
-                        } else {
-                            [w * 0.5 + ux * (w * 0.5 - 60.0), h * 0.5 - uy * (h * 0.5 - 60.0)]
-                        };
-                        (pos_px, (-uy).atan2(ux), (m.pos[0] - mk[0]).hypot(m.pos[2] - mk[1]), on)
-                    }),
-                }),
+                (pixbots_sim::Phase::Fighting, Some(e)) | (pixbots_sim::Phase::Cleared, Some(e))
+                    if snap.game.phase == pixbots_sim::Phase::Fighting || snap.game.auto_next.is_some() =>
+                {
+                    Some(crate::hud::ExtractHud {
+                        left: e.left,
+                        optional: snap.game.exit_open,
+                        arrow: e.marker.map(|mk| {
+                            let c = vp * glam::Vec4::new(mk[0], 0.0, mk[1], 1.0);
+                            let (mut dx, mut dy) = (c.x, c.y);
+                            if c.w < 0.0 {
+                                dx = -dx;
+                                dy = -dy;
+                            }
+                            let on = c.w > 0.01 && dx.abs() < c.w * 0.92 && dy.abs() < c.w * 0.85;
+                            let len = dx.hypot(dy).max(1e-4);
+                            let (ux, uy) = (dx / len, dy / len);
+                            let pos_px = if on {
+                                [(dx / c.w * 0.5 + 0.5) * w, (1.0 - (dy / c.w * 0.5 + 0.5)) * h]
+                            } else {
+                                [w * 0.5 + ux * (w * 0.5 - 60.0), h * 0.5 - uy * (h * 0.5 - 60.0)]
+                            };
+                            (pos_px, (-uy).atan2(ux), (m.pos[0] - mk[0]).hypot(m.pos[2] - mk[1]), on)
+                        }),
+                    })
+                }
                 _ => None,
             },
             capture: snap.zones.iter().find(|z| (m.pos[0] - z.centre[0]).hypot(m.pos[2] - z.centre[1]) <= z.radius).map(|z| {
@@ -3067,19 +3539,60 @@ impl Renderer {
             menu: self.menu.borrow().clone(),
             run_label: self.run_label.borrow().clone(),
             board: self.board.borrow().clone(),
-            warroom: if matches!(view_mode, View::Garage { unroll, flat, .. } if unroll > 0.9 || flat || self.flat.borrow().is_some()) { self.warroom.borrow().clone() } else { None },
+            warroom: if matches!(view_mode, View::Garage { unroll, flat, .. } if unroll > 0.9 || flat || self.flat.borrow().is_some()) {
+                self.warroom.borrow().clone()
+            } else {
+                None
+            },
             note: self.note.borrow().clone(),
-            garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) { self.garage_cursor.get() } else { None },
+            garage_cross: if matches!(view_mode, View::Garage { unroll, .. } if unroll > 0.9 || self.flat.borrow().is_some()) {
+                self.garage_cursor.get()
+            } else {
+                None
+            },
             game: if matches!(snap.game.phase, pixbots_sim::Phase::Fighting) {
-                Some(GameHud { wave: snap.game.wave, enemies: snap.game.enemies_left, score: snap.game.score, integrity: m.integrity, regions: m.regions, lives: snap.game.lives, reboot: snap.game.reboot as f32 / 60.0, shield: snap.game.shield.map(|(l, f)| l as f32 / f.max(1) as f32), rule: if snap.game.rule == pixbots_sim::TableRule::Plain { None } else { Some((snap.game.rule.name(), snap.game.rule.blurb())) } })
+                Some(GameHud {
+                    wave: snap.game.wave,
+                    enemies: snap.game.enemies_left,
+                    score: snap.game.score,
+                    integrity: m.integrity,
+                    regions: m.regions,
+                    lives: snap.game.lives,
+                    reboot: snap.game.reboot as f32 / 60.0,
+                    shield: snap.game.shield.map(|(l, f)| l as f32 / f.max(1) as f32),
+                    rule: if snap.game.rule == pixbots_sim::TableRule::Plain { None } else { Some((snap.game.rule.name(), snap.game.rule.blurb())) },
+                })
             } else {
                 None
             },
             banner: match snap.game.phase {
-                pixbots_sim::Phase::Ready if hud_on && self.flat.borrow().is_none() && self.carrier_bar.borrow().is_none() => Some(("GARAGE".to_string(), "PRESS ENTER TO START WAVE 1".to_string())),
-                pixbots_sim::Phase::Cleared if hud_on && snap.game.auto_next.is_some() => Some((format!("WAVE {} CLEARED", snap.game.wave), format!("NEXT WAVE IN {}{}", (snap.game.auto_next.unwrap_or(0) + 59) / 60, if snap.game.exit_open { "   THE GARAGE EXIT IS OPEN (OPTIONAL)" } else { "" }))),
-                pixbots_sim::Phase::Cleared if hud_on && self.flat.borrow().is_none() => Some((format!("WAVE {} CLEARED", snap.game.wave), format!("PRESS ENTER FOR WAVE {}{}{}", snap.game.wave + 1, if snap.game.next_rule == pixbots_sim::TableRule::Plain { String::new() } else { format!("   NEXT HOUSE RULE: {}", snap.game.next_rule.name()) }, if snap.game.next_extraction { "   EXTRACTION WAVE" } else { "" }))),
-                pixbots_sim::Phase::GameOver if hud_on => Some(("CORE DESTROYED".to_string(), format!("WAVE {}  SCORE {}   PRESS ENTER TO RESTART", snap.game.wave, snap.game.score))),
+                pixbots_sim::Phase::Ready if hud_on && self.flat.borrow().is_none() && self.carrier_bar.borrow().is_none() => {
+                    Some(("GARAGE".to_string(), "PRESS ENTER TO START WAVE 1".to_string()))
+                }
+                pixbots_sim::Phase::Cleared if hud_on && snap.game.auto_next.is_some() => Some((
+                    format!("WAVE {} CLEARED", snap.game.wave),
+                    format!(
+                        "NEXT WAVE IN {}{}",
+                        (snap.game.auto_next.unwrap_or(0) + 59) / 60,
+                        if snap.game.exit_open { "   THE GARAGE EXIT IS OPEN (OPTIONAL)" } else { "" }
+                    ),
+                )),
+                pixbots_sim::Phase::Cleared if hud_on && self.flat.borrow().is_none() => Some((
+                    format!("WAVE {} CLEARED", snap.game.wave),
+                    format!(
+                        "PRESS ENTER FOR WAVE {}{}{}",
+                        snap.game.wave + 1,
+                        if snap.game.next_rule == pixbots_sim::TableRule::Plain {
+                            String::new()
+                        } else {
+                            format!("   NEXT HOUSE RULE: {}", snap.game.next_rule.name())
+                        },
+                        if snap.game.next_extraction { "   EXTRACTION WAVE" } else { "" }
+                    ),
+                )),
+                pixbots_sim::Phase::GameOver if hud_on => {
+                    Some(("CORE DESTROYED".to_string(), format!("WAVE {}  SCORE {}   PRESS ENTER TO RESTART", snap.game.wave, snap.game.score)))
+                }
                 _ => None,
             },
             fuel: if m.jump_capable { Some(m.fuel) } else { None },
@@ -3148,7 +3661,8 @@ fn fit_pan(eye: Vec3, target: Vec3, _fov: f32, _aspect: f32, actors: &[(f32, f32
 fn fit_back(eye: Vec3, target: Vec3, fov: f32, aspect: f32, actors: &[(f32, f32, f32)]) -> Vec3 {
     let back = (eye - target).normalize_or_zero();
     let fits = |e: Vec3| {
-        let vp = glam::camera::rh::proj::opengl::perspective(fov.to_radians(), aspect.max(0.1), 1.0, 4000.0) * glam::camera::rh::view::look_at_mat4(e, target, Vec3::Y);
+        let vp = glam::camera::rh::proj::opengl::perspective(fov.to_radians(), aspect.max(0.1), 1.0, 4000.0)
+            * glam::camera::rh::view::look_at_mat4(e, target, Vec3::Y);
         // each figure's corners: about 2.4 metres wide and 9 tall per unit of scale
         actors.iter().all(|&(x, z, scale)| {
             [(-2.4, 0.0), (2.4, 0.0), (-2.4, 9.0), (2.4, 9.0)].iter().all(|&(dx, h)| {

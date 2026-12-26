@@ -125,7 +125,17 @@ pub fn colours(palette: [Option<V3>; 3]) -> [V3; 3] {
 /// Cover the bare cubes of one part in `kit`'s style. `dressed` is the kit geometry already on the part; new pieces go on the end of `out`.
 /// `edges`: how the maker cuts this part; `gone`: cubes that are lost (they get no plate); `tall`: whether a plate may span rows (not on a leg, where it would tear at a joint).
 #[allow(clippy::too_many_arguments)]
-pub fn dress(kit: &str, edges: crate::kit::Edges, cells: &HashSet<Cell>, gone: &HashSet<Cell>, tall: bool, dressed: &[Vertex], ymin: i32, col: [V3; 3], out: &mut Vec<Vertex>) {
+pub fn dress(
+    kit: &str,
+    edges: crate::kit::Edges,
+    cells: &HashSet<Cell>,
+    gone: &HashSet<Cell>,
+    tall: bool,
+    dressed: &[Vertex],
+    ymin: i32,
+    col: [V3; 3],
+    out: &mut Vec<Vertex>,
+) {
     crate::kit::with_edges(edges, || dress_with(kit, cells, gone, tall, dressed, ymin, col, out));
 }
 
@@ -198,7 +208,9 @@ fn dress_with(kit: &str, cells: &HashSet<Cell>, gone: &HashSet<Cell>, tall: bool
             let away = sub(p, mid);
             let free = FACES.iter().filter(|d| !cells.contains(&[t[0] + d[0], t[1] + d[1], t[2] + d[2]]));
             // outward, and sideways or back before upward: nothing stands in the player's line of sight over the bot
-            let score = |d: &Cell| d[0] as f32 * away[0] + d[2] as f32 * away[2] + if d[1] > 0 { -4.0 } else { d[1] as f32 * away[1] * 0.3 } + if d[2] < 0 { -2.0 } else { 0.0 };
+            let score = |d: &Cell| {
+                d[0] as f32 * away[0] + d[2] as f32 * away[2] + if d[1] > 0 { -4.0 } else { d[1] as f32 * away[1] * 0.3 } + if d[2] < 0 { -2.0 } else { 0.0 }
+            };
             let Some(dir) = free.max_by(|a, b| score(a).total_cmp(&score(b))) else { continue };
             let dir = [dir[0] as f32, dir[1] as f32, dir[2] as f32];
             flourish(kit, add(p, mul(dir, HEX_FLAT * 0.55)), dir, group.len() >= BIG && used.is_empty(), col, out);

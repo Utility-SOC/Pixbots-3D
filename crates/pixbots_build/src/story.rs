@@ -50,7 +50,16 @@ pub struct Act {
 }
 
 /// The eight makers' names as the wall's ad boards show them.
-pub const MAKER_BOARDS: [&str; 8] = ["FARSIGHT OPTICS", "AEGIS DYNAMICS", "SHADOW SYSTEMS", "VELOCITY WORKS", "KEENEYE SENSING", "PRIME CIRCUITS", "GRIDWORK DISTRIBUTION", "HEARTWOOD BIOLOGICS"];
+pub const MAKER_BOARDS: [&str; 8] = [
+    "FARSIGHT OPTICS",
+    "AEGIS DYNAMICS",
+    "SHADOW SYSTEMS",
+    "VELOCITY WORKS",
+    "KEENEYE SENSING",
+    "PRIME CIRCUITS",
+    "GRIDWORK DISTRIBUTION",
+    "HEARTWOOD BIOLOGICS",
+];
 
 #[derive(Clone, Debug)]
 pub struct StoryData {
@@ -111,12 +120,22 @@ pub fn parse(json: &str) -> Result<StoryData, String> {
         });
     }
     beats.sort_by_key(|b| b.wave);
-    let slips = v.pointer("/frank_slips/lines").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    let slips = v
+        .pointer("/frank_slips/lines")
+        .and_then(|a| a.as_array())
+        .map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
     let scrolling_from = v.pointer("/wall_ads/scrolling_from_wave").and_then(|x| x.as_u64()).map(|n| n as u32);
     let mut ad_channels: Vec<(u32, Vec<String>)> = v
         .pointer("/wall_ads/text_channels")
         .and_then(|a| a.as_array())
-        .map(|a| a.iter().filter_map(|c| Some((c.get("from_wave")?.as_u64()? as u32, c.get("lines")?.as_array()?.iter().filter_map(|l| l.as_str().map(str::to_string)).collect()))).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|c| {
+                    Some((c.get("from_wave")?.as_u64()? as u32, c.get("lines")?.as_array()?.iter().filter_map(|l| l.as_str().map(str::to_string)).collect()))
+                })
+                .collect()
+        })
         .unwrap_or_default();
     ad_channels.sort_by_key(|c| c.0);
     let ad_channels_shown = v.pointer("/wall_ads/channels_shown").and_then(|x| x.as_u64()).map_or(2, |n| n.max(1) as usize);
@@ -260,7 +279,9 @@ impl StoryState {
 
     pub fn from_json(s: &str) -> Result<StoryState, String> {
         let v: Value = serde_json::from_str(s).map_err(|e| format!("story state: {e}"))?;
-        let nums = |k: &str| -> Vec<u32> { v.get(k).and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as u32)).collect()).unwrap_or_default() };
+        let nums = |k: &str| -> Vec<u32> {
+            v.get(k).and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64().map(|n| n as u32)).collect()).unwrap_or_default()
+        };
         let delivered: BTreeSet<u32> = nums("delivered").into_iter().collect();
         let mut queued = Vec::new();
         for w in nums("queued") {
@@ -321,12 +342,20 @@ pub fn scene_json(beat: &Beat) -> String {
     }
     let per = ((beat.max_seconds - WINDOW_SECONDS - 3.0).max(3.0) / lines.len() as f32).clamp(2.0, 5.0);
     // open on the shop window (the quiet channel: where the world shows), then cut to the counter
-    let mut steps = vec!["{ \"cmd\": \"shot\", \"name\": \"window\" }".to_string(), format!("{{ \"cmd\": \"wait\", \"duration\": {WINDOW_SECONDS:.1} }}"), "{ \"cmd\": \"shot\", \"name\": \"two\" }".to_string(), "{ \"cmd\": \"enter\", \"actor\": \"frank\", \"from\": [-0.08, 0.62], \"to\": [0.30, 0.62], \"duration\": 1.0 }".to_string()];
+    let mut steps = vec![
+        "{ \"cmd\": \"shot\", \"name\": \"window\" }".to_string(),
+        format!("{{ \"cmd\": \"wait\", \"duration\": {WINDOW_SECONDS:.1} }}"),
+        "{ \"cmd\": \"shot\", \"name\": \"two\" }".to_string(),
+        "{ \"cmd\": \"enter\", \"actor\": \"frank\", \"from\": [-0.08, 0.62], \"to\": [0.30, 0.62], \"duration\": 1.0 }".to_string(),
+    ];
     for l in &lines {
         steps.push(format!("{{ \"cmd\": \"say\", \"actor\": \"frank\", \"name\": \"Frank\", \"text\": \"{}\", \"auto\": {:.1} }}", esc(l), per));
     }
     steps.push("{ \"cmd\": \"exit\", \"actor\": \"frank\", \"to\": [1.1, 0.62], \"duration\": 0.8 }".to_string());
-    format!("{{ \"background\": {{ \"scene\": \"shop\" }}, \"actors\": {{ \"frank\": {{ \"scale\": 5, \"placeholder_color\": \"#4d8bd4\" }} }}, \"steps\": [{}] }}", steps.join(", "))
+    format!(
+        "{{ \"background\": {{ \"scene\": \"shop\" }}, \"actors\": {{ \"frank\": {{ \"scale\": 5, \"placeholder_color\": \"#4d8bd4\" }} }}, \"steps\": [{}] }}",
+        steps.join(", ")
+    )
 }
 
 /// A relative path that stays inside the game's folder.

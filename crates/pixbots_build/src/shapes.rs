@@ -248,7 +248,13 @@ mod tests {
                     let shoulders = arms.iter().map(|c| c[0].abs()).max().unwrap();
                     assert!(stance < shoulders, "{ctx}: stance {stance} narrower than shoulders {shoulders}");
                     let ext = |k: usize| occupied.iter().map(|c| c[k]).max().unwrap() - occupied.iter().map(|c| c[k]).min().unwrap() + 1;
-                    assert!(ext(1) as f32 >= ext(0) as f32 * shape.min_aspect(), "{ctx}: height {} against width {} (floor {})", ext(1), ext(0), shape.min_aspect());
+                    assert!(
+                        ext(1) as f32 >= ext(0) as f32 * shape.min_aspect(),
+                        "{ctx}: height {} against width {} (floor {})",
+                        ext(1),
+                        ext(0),
+                        shape.min_aspect()
+                    );
                 }
             }
         }
@@ -319,7 +325,16 @@ mod table {
                 let ch = Chassis::shaped(shape.id, Look::Plain);
                 let (_, occ) = fold_layout(&b, &ch.style);
                 let ext = |k: usize| occ.iter().map(|c| c[k]).max().unwrap() - occ.iter().map(|c| c[k]).min().unwrap() + 1;
-                println!("SHAPE {:11} {:32} w{:2} h{:2} d{:2} cubes{:4} aspect {:.2}", shape.id, rel.rsplit('/').next().unwrap(), ext(0), ext(1), ext(2), occ.len(), ext(1) as f32 / ext(0) as f32);
+                println!(
+                    "SHAPE {:11} {:32} w{:2} h{:2} d{:2} cubes{:4} aspect {:.2}",
+                    shape.id,
+                    rel.rsplit('/').next().unwrap(),
+                    ext(0),
+                    ext(1),
+                    ext(2),
+                    occ.len(),
+                    ext(1) as f32 / ext(0) as f32
+                );
             }
         }
     }

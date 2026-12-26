@@ -104,7 +104,8 @@ pub fn parts(kind: DroneKind, t: f32) -> Vec<Part> {
                 o.push(yawed(p([s * 3.4, -0.1, 1.2], [5.2, 0.3, 2.6], blue), s * -0.55)); // swept wings
                 o.push(p([s * 6.2, 0.0, 2.4], [0.4, 0.4, 3.0], white)); // wingtip pods
                 o.push(yawed(p([s * 1.2, 1.2, 3.4], [0.25, 2.2, 1.6], blue), 0.0)); // twin tails
-                o.push(glow([s * 0.7, 0.0, 4.4], [0.8, 0.8, 0.5], [1.0, 0.55, 0.15])); // engines
+                o.push(glow([s * 0.7, 0.0, 4.4], [0.8, 0.8, 0.5], [1.0, 0.55, 0.15]));
+                // engines
             }
         }
         DroneKind::Recon => {
@@ -116,7 +117,8 @@ pub fn parts(kind: DroneKind, t: f32) -> Vec<Part> {
             o.push(p([0.0, 0.9, 4.0], [0.2, 1.8, 1.3], olive)); // fin
             o.push(p([0.0, 0.0, -4.7], [0.7, 0.7, 0.7], [0.2, 0.2, 0.22]));
             for k in 0..2 {
-                o.push(rolled(p([0.0, 0.0, -5.2], [0.3, 3.4, 0.12], [0.1, 0.1, 0.12]), t * 40.0 + k as f32 * 1.5708)); // the propeller
+                o.push(rolled(p([0.0, 0.0, -5.2], [0.3, 3.4, 0.12], [0.1, 0.1, 0.12]), t * 40.0 + k as f32 * 1.5708));
+                // the propeller
             }
             o.push(glow([6.4, 0.1, 0.4], [0.3, 0.3, 0.3], [0.9, 0.2, 0.2])); // wingtip lights
             o.push(glow([-6.4, 0.1, 0.4], [0.3, 0.3, 0.3], [0.2, 0.9, 0.3]));
@@ -144,7 +146,8 @@ pub fn parts(kind: DroneKind, t: f32) -> Vec<Part> {
                 o.push(p([s * 1.5, -2.2, 3.0], [0.5, 0.9, 0.5], dark));
             }
             let beat = (t * 4.0).sin() * 0.5 + 0.5;
-            o.push(glow([0.0, 3.1, 0.6], [0.8, 0.5, 0.8], [0.2 + 0.4 * beat, 1.0, 0.3])); // the heal beacon
+            o.push(glow([0.0, 3.1, 0.6], [0.8, 0.5, 0.8], [0.2 + 0.4 * beat, 1.0, 0.3]));
+            // the heal beacon
         }
     }
     o

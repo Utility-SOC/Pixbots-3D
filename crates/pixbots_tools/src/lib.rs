@@ -3,10 +3,10 @@
 
 pub mod edit;
 pub mod events;
-pub mod pack;
-pub mod sound;
 #[cfg(feature = "gui")]
 pub mod gui;
+pub mod pack;
+pub mod sound;
 
 use pixbots_build::character::Sheet;
 use pixbots_build::cutscene::{parse_scene, Step};
@@ -31,7 +31,8 @@ impl Report {
 }
 
 fn json_files(dir: &Path) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).map(|d| d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect()).unwrap_or_default();
+    let mut v: Vec<PathBuf> =
+        std::fs::read_dir(dir).map(|d| d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect()).unwrap_or_default();
     v.sort();
     v
 }
@@ -39,7 +40,14 @@ fn json_files(dir: &Path) -> Vec<PathBuf> {
 /// The step's actor, if it names one.
 fn step_actor(s: &Step) -> Option<&str> {
     match s {
-        Step::Enter { actor, .. } | Step::Move { actor, .. } | Step::Exit { actor, .. } | Step::Say { actor, .. } | Step::Shake { actor, .. } | Step::Flip { actor } | Step::Motion { actor, .. } | Step::Play { actor, .. } => Some(actor),
+        Step::Enter { actor, .. }
+        | Step::Move { actor, .. }
+        | Step::Exit { actor, .. }
+        | Step::Say { actor, .. }
+        | Step::Shake { actor, .. }
+        | Step::Flip { actor }
+        | Step::Motion { actor, .. }
+        | Step::Play { actor, .. } => Some(actor),
         Step::Wait { .. } | Step::Shot { .. } => None,
     }
 }

@@ -330,11 +330,15 @@ impl Sculptor {
 
     pub fn frame(&self) -> SculptFrame {
         let (eye, target) = self.camera();
-        let base_verts = self.base_verts.iter().map(|v| {
-            let mut vv = *v;
-            vv.pos[1] += PLATE_LIFT;
-            vv
-        }).collect();
+        let base_verts = self
+            .base_verts
+            .iter()
+            .map(|v| {
+                let mut vv = *v;
+                vv.pos[1] += PLATE_LIFT;
+                vv
+            })
+            .collect();
         let mut piece_verts = Vec::new();
         for p in self.pieces.iter().filter(|p| p.slot == self.slot) {
             for mut v in p.to_mesh_verts() {
@@ -360,15 +364,7 @@ impl Sculptor {
             "L-DRAG SCULPT  R-DRAG ORBIT  [ ] TAPER  , . STRENGTH  R AXIS  +/- SCALE  Q/E TURN  X SYM  U SUBDIV  C COLOR  F SNAP  M MIRROR".to_string(),
             format!("CTRL+Z UNDO  CTRL+Y REDO  SHIFT+D DUP  DEL REMOVE  ENTER SAVE  ESC EXIT   |   {}", self.message),
         ];
-        SculptFrame {
-            base_verts,
-            piece_verts,
-            hover,
-            brush_radius: self.brush_radius,
-            eye: eye.into(),
-            target: target.into(),
-            lines,
-        }
+        SculptFrame { base_verts, piece_verts, hover, brush_radius: self.brush_radius, eye: eye.into(), target: target.into(), lines }
     }
 }
 

@@ -58,7 +58,11 @@ impl App {
             let Some(bot) = snap.mechs.get(i as usize) else { continue };
             for k in 0..2 {
                 let a = (snap.tick + k * 17 + i as u32) as f32 * 2.4;
-                self.effects.sparks.push(effects::Spark { pos: [bot.pos[0], bot.pos[1] + 16.0, bot.pos[2]], vel: [a.cos() * 11.0, 16.0 + (k * 9) as f32, a.sin() * 11.0], age: 0.0 });
+                self.effects.sparks.push(effects::Spark {
+                    pos: [bot.pos[0], bot.pos[1] + 16.0, bot.pos[2]],
+                    vel: [a.cos() * 11.0, 16.0 + (k * 9) as f32, a.sin() * 11.0],
+                    age: 0.0,
+                });
             }
         }
         for h in &snap.hits {
@@ -143,7 +147,15 @@ impl App {
                     if self.args.masochism > 0 && snap.game.wave == 25 {
                         if let (Some(d), Some((maker, _))) = (warroom::data_dir(), load_pick()) {
                             if masochism::record_clear(&d, maker, self.args.masochism) {
-                                self.toasts.push((format!("MASOCHISM {} CLEARED: LEVEL {} UNLOCKED", self.args.masochism, (self.args.masochism + 1).min(masochism::MAX_LEVEL)), 2, 0.0));
+                                self.toasts.push((
+                                    format!(
+                                        "MASOCHISM {} CLEARED: LEVEL {} UNLOCKED",
+                                        self.args.masochism,
+                                        (self.args.masochism + 1).min(masochism::MAX_LEVEL)
+                                    ),
+                                    2,
+                                    0.0,
+                                ));
                             }
                         }
                     }
@@ -151,7 +163,11 @@ impl App {
                 (_, pixbots_sim::Phase::GameOver) if self.args.daily => {
                     if let Some(d) = warroom::data_dir() {
                         let fresh = daily::record(&d, daily::today(), snap.game.wave, snap.game.score);
-                        self.toasts.push((format!("DAILY: WAVE {}, {} POINTS{}", snap.game.wave, snap.game.score, if fresh { " (YOUR BEST TODAY)" } else { "" }), 2, 0.0));
+                        self.toasts.push((
+                            format!("DAILY: WAVE {}, {} POINTS{}", snap.game.wave, snap.game.score, if fresh { " (YOUR BEST TODAY)" } else { "" }),
+                            2,
+                            0.0,
+                        ));
                     }
                 }
                 _ => {}
@@ -207,7 +223,13 @@ impl App {
         }
         let Some(sn) = self.last_snap.as_ref() else { return };
         let fighting = sn.game.phase == pixbots_sim::Phase::Fighting && !self.garage;
-        let ctx = if fighting && sn.game.boss_alive { pixbots_audio::music::Ctx::Boss } else if fighting { pixbots_audio::music::Ctx::Combat } else { pixbots_audio::music::Ctx::Garage };
+        let ctx = if fighting && sn.game.boss_alive {
+            pixbots_audio::music::Ctx::Boss
+        } else if fighting {
+            pixbots_audio::music::Ctx::Combat
+        } else {
+            pixbots_audio::music::Ctx::Garage
+        };
         let mut count = [0u32; 11];
         for m in self.world.mounts_of(0) {
             count[(m.elem as usize).min(10)] += 1;
@@ -219,24 +241,27 @@ impl App {
 
     fn on_cat_event(&mut self, e: pixbots_sim::cat::CatEvent) {
         use pixbots_sim::cat::{CatEvent, PlayMove};
-        println!("[cat] {}", match e {
-            CatEvent::Meow { protest: false, .. } => "meow",
-            CatEvent::Meow { protest: true, .. } => "protest meow (hit)",
-            CatEvent::Hiss { .. } => "hiss: too many hits, he turns hostile",
-            CatEvent::Swat { .. } => "swat: bots thrown",
-            CatEvent::Calmed { .. } => "calmed",
-            CatEvent::Pounce { .. } => "pounce: he leaps",
-            CatEvent::Slam { .. } => "slam: he lands on a bot",
-            CatEvent::TailHit { .. } => "tail whip: a bot is swept and thrown",
-            CatEvent::Thump { .. } => "thump",
-            CatEvent::Swipe { .. } => "swipe",
-            CatEvent::Petted => "petted",
-            CatEvent::Play { act: PlayMove::Bat, .. } => "play: bats the wreck",
-            CatEvent::Play { act: PlayMove::Grab, .. } => "play: grabs the wreck in his mouth",
-            CatEvent::Play { act: PlayMove::Toss, .. } => "play: tosses the wreck",
-            CatEvent::Play { act: PlayMove::Flip, .. } => "play: flops on his back",
-            CatEvent::Play { act: PlayMove::Kick, .. } => "play: kicks the wreck",
-        });
+        println!(
+            "[cat] {}",
+            match e {
+                CatEvent::Meow { protest: false, .. } => "meow",
+                CatEvent::Meow { protest: true, .. } => "protest meow (hit)",
+                CatEvent::Hiss { .. } => "hiss: too many hits, he turns hostile",
+                CatEvent::Swat { .. } => "swat: bots thrown",
+                CatEvent::Calmed { .. } => "calmed",
+                CatEvent::Pounce { .. } => "pounce: he leaps",
+                CatEvent::Slam { .. } => "slam: he lands on a bot",
+                CatEvent::TailHit { .. } => "tail whip: a bot is swept and thrown",
+                CatEvent::Thump { .. } => "thump",
+                CatEvent::Swipe { .. } => "swipe",
+                CatEvent::Petted => "petted",
+                CatEvent::Play { act: PlayMove::Bat, .. } => "play: bats the wreck",
+                CatEvent::Play { act: PlayMove::Grab, .. } => "play: grabs the wreck in his mouth",
+                CatEvent::Play { act: PlayMove::Toss, .. } => "play: tosses the wreck",
+                CatEvent::Play { act: PlayMove::Flip, .. } => "play: flops on his back",
+                CatEvent::Play { act: PlayMove::Kick, .. } => "play: kicks the wreck",
+            }
+        );
         let sound = match e {
             CatEvent::Meow { protest: false, .. } => Some(audio::Sound::Meow),
             CatEvent::Meow { protest: true, .. } => Some(audio::Sound::Protest),
@@ -318,7 +343,9 @@ impl App {
                 // a new band: the roster is routed again with this band's stock (between waves; it takes well under a second a bot)
                 let t0 = std::time::Instant::now();
                 let roster = match self.roster_job.take() {
-                    Some((b, job)) if b == band => job.join().unwrap_or_else(|_| enemies::Roster::load(self.args.enemy_bonus(), true, next.max(self.args.enemy_wave), graded)),
+                    Some((b, job)) if b == band => {
+                        job.join().unwrap_or_else(|_| enemies::Roster::load(self.args.enemy_bonus(), true, next.max(self.args.enemy_wave), graded))
+                    }
                     _ => enemies::Roster::load(self.args.enemy_bonus(), true, next.max(self.args.enemy_wave), graded),
                 };
                 if !roster.templates.is_empty() {
@@ -332,10 +359,23 @@ impl App {
                 }
                 self.enemy_band = band;
             }
-            let base = if self.wave_curve { ((self.args.difficulty.curve_in_wave(next) as f32 * masochism::level(self.args.masochism).enemy_count).round() as usize).clamp(1, pixbots_sim::MAX_ENEMIES) } else if self.args.enemies > 0 { self.args.enemies } else { self.args.difficulty.enemies_in_wave(next) };
+            let base = if self.wave_curve {
+                ((self.args.difficulty.curve_in_wave(next) as f32 * masochism::level(self.args.masochism).enemy_count).round() as usize)
+                    .clamp(1, pixbots_sim::MAX_ENEMIES)
+            } else if self.args.enemies > 0 {
+                self.args.enemies
+            } else {
+                self.args.difficulty.enemies_in_wave(next)
+            };
             let base_len = self.roster.base_len;
             let mut plan = match self.warroom.as_mut() {
-                Some(wr) => wr.plan_for(next, base, pixbots_sim::MAX_ENEMIES, &self.roster.templates[..base_len], pixbots_director::exploit_for(enemies::lesson_tier(self.args.difficulty))),
+                Some(wr) => wr.plan_for(
+                    next,
+                    base,
+                    pixbots_sim::MAX_ENEMIES,
+                    &self.roster.templates[..base_len],
+                    pixbots_director::exploit_for(enemies::lesson_tier(self.args.difficulty)),
+                ),
                 None => fallback_plan(next, base, base_len),
             };
             // a role that is not unlocked yet (docs/ACT1.md: one new role every second wave from 12) is played by the gunner
@@ -346,18 +386,30 @@ impl App {
                     }
                 }
             }
-            println!("[warroom] wave {next}: {}", plan.squads.iter().map(|s| format!("{}x type {} {}", s.count, s.template + 1, s.tactic.name().to_lowercase())).collect::<Vec<_>>().join(", "));
+            println!(
+                "[warroom] wave {next}: {}",
+                plan.squads.iter().map(|s| format!("{}x type {} {}", s.count, s.template + 1, s.tactic.name().to_lowercase())).collect::<Vec<_>>().join(", ")
+            );
             if self.warroom.is_some() && self.tournament.is_none() {
                 let tactics: Vec<pixbots_director::Tactic> = plan.squads.iter().map(|s| s.tactic).collect();
                 let top = self.warroom.as_ref().and_then(|w| w.director.model.top_style());
                 // a role sent because it has hurt you before is said first (the composition learning, out loud)
                 let proven = self.warroom.as_ref().and_then(|wr| {
-                    plan.squads.iter().filter_map(|sq| wr.director.pool.get(sq.template, sq.tactic).map(|e| (sq.template, e.score, e.trials))).max_by(|a, b| a.1.total_cmp(&b.1))
+                    plan.squads
+                        .iter()
+                        .filter_map(|sq| wr.director.pool.get(sq.template, sq.tactic).map(|e| (sq.template, e.score, e.trials)))
+                        .max_by(|a, b| a.1.total_cmp(&b.1))
                 });
                 let said = proven.and_then(|(t, score, trials)| self.roster.roles.get(t as usize).and_then(|r| self.chatter.proven_role(r, score, trials)));
                 // a squad on a genome that has proven itself against you says so (the evolution, out loud; every other wave at most)
                 let evolved = self.warroom.as_ref().filter(|_| next % 2 == 0).and_then(|wr| {
-                    plan.squads.iter().filter_map(|sq| sq.genome).filter_map(|g| wr.director.genes.genomes.get(g as usize)).filter(|g| g.trials >= pixbots_director::genes::PROVEN && g.fitness >= 130.0).max_by(|a, b| a.fitness.total_cmp(&b.fitness)).map(evolved_line)
+                    plan.squads
+                        .iter()
+                        .filter_map(|sq| sq.genome)
+                        .filter_map(|g| wr.director.genes.genomes.get(g as usize))
+                        .filter(|g| g.trials >= pixbots_director::genes::PROVEN && g.fitness >= 130.0)
+                        .max_by(|a, b| a.fitness.total_cmp(&b.fitness))
+                        .map(evolved_line)
                 });
                 if let Some(line) = said {
                     self.subtitle = Some((line, -2.5));
@@ -372,7 +424,11 @@ impl App {
                 let t0 = std::time::Instant::now();
                 let roster = self.roster.with_variants(next, &mut plan);
                 let variants = roster.templates.len() - roster.base_len;
-                println!("[enemy] wave {next}: {variants} graded variant(s) of grade {} in {} ms", pixbots_build::enemygen::upgrade_grade(next), t0.elapsed().as_millis());
+                println!(
+                    "[enemy] wave {next}: {variants} graded variant(s) of grade {} in {} ms",
+                    pixbots_build::enemygen::upgrade_grade(next),
+                    t0.elapsed().as_millis()
+                );
                 self.world.set_templates(roster.templates.clone());
                 self.roster = roster;
                 self.mesh_cache.clear();
@@ -462,7 +518,9 @@ impl App {
             }
             // the Lance turns up: in the haul or on the bot (Grog's lesson)
             let lance = |t: &str| t == "Lance Mount";
-            if self.world.haul().tiles.iter().any(|(t, _)| lance(&t.tile_type)) || self.session.as_ref().is_some_and(|s| s.editor.build.parts.iter().any(|p| p.tiles.iter().any(|t| lance(&t.tile_type)))) {
+            if self.world.haul().tiles.iter().any(|(t, _)| lance(&t.tile_type))
+                || self.session.as_ref().is_some_and(|s| s.editor.build.parts.iter().any(|p| p.tiles.iter().any(|t| lance(&t.tile_type))))
+            {
                 topics.push("lance");
             }
             // a DIY kit arrives (waves 100, 200 and 250): say so once, with where to find it
@@ -503,7 +561,13 @@ impl App {
             }
         }
         let snap = self.last_snap.as_ref().unwrap();
-        let base = self.lesson_base.get_or_insert_with(|| LessonBase { kills: snap.game.kills, fire, edits, last: me.pos, build: self.session.as_ref().map(|s| s.editor.build.clone()) });
+        let base = self.lesson_base.get_or_insert_with(|| LessonBase {
+            kills: snap.game.kills,
+            fire,
+            edits,
+            last: me.pos,
+            build: self.session.as_ref().map(|s| s.editor.build.clone()),
+        });
         if base.build.is_none() {
             base.build = self.session.as_ref().map(|s| s.editor.build.clone()); // the garage opened after the lesson began
         }
@@ -522,9 +586,12 @@ impl App {
         sig.cleared |= snap.game.phase == pixbots_sim::Phase::Cleared;
         sig.edits = edits.saturating_sub(base.edits) as u32;
         if let (Some(b0), Some(s)) = (base.build.as_ref(), self.session.as_ref()) {
-            let elem = |b: &pixbots_build::model::Build| -> Vec<(u8, i32, i32, Option<u8>)> { b.parts.iter().flat_map(|p| p.tiles.iter().map(move |t| (p.slot as u8, t.coord.q, t.coord.r, t.syn))).collect() };
+            let elem = |b: &pixbots_build::model::Build| -> Vec<(u8, i32, i32, Option<u8>)> {
+                b.parts.iter().flat_map(|p| p.tiles.iter().map(move |t| (p.slot as u8, t.coord.q, t.coord.r, t.syn))).collect()
+            };
             let before = elem(b0);
-            sig.elements_changed = elem(&s.editor.build).iter().filter(|t| before.iter().any(|b| b.0 == t.0 && b.1 == t.1 && b.2 == t.2 && b.3 != t.3)).count() as u32;
+            sig.elements_changed =
+                elem(&s.editor.build).iter().filter(|t| before.iter().any(|b| b.0 == t.0 && b.1 == t.1 && b.2 == t.2 && b.3 != t.3)).count() as u32;
         }
         sig.puzzle_solved |= self.puzzle.as_ref().is_some_and(|p| p.2);
         sig.status_seen |= !snap.statuses.is_empty();
@@ -556,7 +623,8 @@ impl App {
     fn lesson_hud(&self) -> Option<hud::LessonHud> {
         let run = self.lesson.as_ref()?;
         let key = |name: &str| scenario::action_named(name).and_then(|a| self.bindings.key_for(a)).map(menu::key_name);
-        let lines: Vec<String> = if run.done { vec![training::with_keys(&run.lesson.done, &key)] } else { run.lesson.say.iter().map(|l| training::with_keys(l, &key)).collect() };
+        let lines: Vec<String> =
+            if run.done { vec![training::with_keys(&run.lesson.done, &key)] } else { run.lesson.say.iter().map(|l| training::with_keys(l, &key)).collect() };
         let last = self.course.next_after(&run.lesson.id).is_none();
         let goal = if self.story_training && !run.done {
             format!("{}   (I: I KNOW THIS — SKIP)", training::goal_line(&run.lesson.goal, &run.signals))
@@ -569,7 +637,13 @@ impl App {
             lines,
             goal,
             progress: training::progress(&run.lesson.goal, &run.signals),
-            done: run.done.then(|| if last { "DONE.  ENTER: BACK TO TRAINING".to_string() } else { "DONE.  ENTER: NEXT LESSON    ESC, QUIT: BACK TO TRAINING".to_string() }),
+            done: run.done.then(|| {
+                if last {
+                    "DONE.  ENTER: BACK TO TRAINING".to_string()
+                } else {
+                    "DONE.  ENTER: NEXT LESSON    ESC, QUIT: BACK TO TRAINING".to_string()
+                }
+            }),
         })
     }
 
@@ -589,7 +663,15 @@ impl App {
         self.silent_for += dt.min(0.1);
         if self.silent_for >= 2.0 && !self.silent_told {
             self.silent_told = true;
-            let app = format!("in garage {}, cutscene {}, photo {}, freecam {}, cursor {}, lesson {}", self.in_garage(), self.cutscene.is_some(), self.photo.is_some(), self.freecam, self.cursor_mode, self.lesson.is_some());
+            let app = format!(
+                "in garage {}, cutscene {}, photo {}, freecam {}, cursor {}, lesson {}",
+                self.in_garage(),
+                self.cutscene.is_some(),
+                self.photo.is_some(),
+                self.freecam,
+                self.cursor_mode,
+                self.lesson.is_some()
+            );
             let sim = self.world.guns_report();
             println!("[guns] fire held 2 s and nothing went out. sim: {sim}. app: {app}");
             let toast = self.world.guns_silent_hint().unwrap_or_else(|| "YOUR GUNS ARE NOT FIRING — PRESS TAB TO CHECK ENERGY ROUTING".to_string());
@@ -660,7 +742,10 @@ impl App {
                 kitted(pixbots_build::Chassis::standard(), &l.kit).with_palette(p)
             } else {
                 let role = self.roster.roles.get(v.kind as usize - 1).copied().unwrap_or("");
-                kitted(pixbots_build::Chassis::shaped(role_shape(role), pixbots_build::Look::Plain), &enemy_kit_for(self.args.enemy_kit.as_deref(), self.wave_curve, role))
+                kitted(
+                    pixbots_build::Chassis::shaped(role_shape(role), pixbots_build::Look::Plain),
+                    &enemy_kit_for(self.args.enemy_kit.as_deref(), self.wave_curve, role),
+                )
             };
             let build = if v.kind == 0 { self.build.as_ref() } else { self.roster.builds.get(v.kind as usize - 1) };
             let Some(b) = build else {
@@ -733,21 +818,47 @@ impl App {
             self.mouse_dy = 0.0;
         }
         let mut buttons = 0;
-        if h.held(Action::Fire1) { buttons |= BTN_FIRE_1; }
-        if h.held(Action::Fire2) || self.tap_alpha > 0 { buttons |= BTN_FIRE_2; }
+        if h.held(Action::Fire1) {
+            buttons |= BTN_FIRE_1;
+        }
+        if h.held(Action::Fire2) || self.tap_alpha > 0 {
+            buttons |= BTN_FIRE_2;
+        }
         self.tap_alpha = self.tap_alpha.saturating_sub(1);
-        if h.held(Action::GroupPrev) { buttons |= BTN_GROUP_PREV; }
-        if h.held(Action::GroupNext) { buttons |= BTN_GROUP_NEXT; }
-        if h.held(Action::FireMode) { buttons |= BTN_FIRE_MODE; }
-        if h.held(Action::Jumpjet) { buttons |= BTN_JUMPJET; }
-        if h.held(Action::Brake) { buttons |= BTN_BRAKE; }
-        if h.held(Action::HealPulse) { buttons |= pixbots_sim::command::BTN_HEAL; }
-        if h.held(Action::Cloak) { buttons |= pixbots_sim::command::BTN_CLOAK; }
-        if h.held(Action::Smoke) { buttons |= pixbots_sim::command::BTN_SMOKE; }
-        if h.held(Action::DroneOrders) { buttons |= pixbots_sim::command::BTN_ORDERS; }
-        if h.held(Action::UsePower) { buttons |= pixbots_sim::command::BTN_POWER; }
+        if h.held(Action::GroupPrev) {
+            buttons |= BTN_GROUP_PREV;
+        }
+        if h.held(Action::GroupNext) {
+            buttons |= BTN_GROUP_NEXT;
+        }
+        if h.held(Action::FireMode) {
+            buttons |= BTN_FIRE_MODE;
+        }
+        if h.held(Action::Jumpjet) {
+            buttons |= BTN_JUMPJET;
+        }
+        if h.held(Action::Brake) {
+            buttons |= BTN_BRAKE;
+        }
+        if h.held(Action::HealPulse) {
+            buttons |= pixbots_sim::command::BTN_HEAL;
+        }
+        if h.held(Action::Cloak) {
+            buttons |= pixbots_sim::command::BTN_CLOAK;
+        }
+        if h.held(Action::Smoke) {
+            buttons |= pixbots_sim::command::BTN_SMOKE;
+        }
+        if h.held(Action::DroneOrders) {
+            buttons |= pixbots_sim::command::BTN_ORDERS;
+        }
+        if h.held(Action::UsePower) {
+            buttons |= pixbots_sim::command::BTN_POWER;
+        }
         buttons |= std::mem::take(&mut self.shop_keys);
-        if h.held(Action::NextPower) { buttons |= pixbots_sim::command::BTN_POWER_NEXT; }
+        if h.held(Action::NextPower) {
+            buttons |= pixbots_sim::command::BTN_POWER_NEXT;
+        }
         if self.cruise {
             buttons |= pixbots_sim::command::BTN_CRUISE;
         }
@@ -757,7 +868,8 @@ impl App {
             buttons |= pixbots_sim::command::BTN_TORSO_LOCK;
         }
         let sens = self.sens * (1.0 - ZOOM_SENS_DROP * self.zoom);
-        let (mut torso, mut pitch) = (if self.freecam || locked { 0 } else { mouse_to_torso(self.mouse_dx, sens) }, if self.freecam { 0 } else { mouse_to_torso(-self.mouse_dy, sens) });
+        let (mut torso, mut pitch) =
+            (if self.freecam || locked { 0 } else { mouse_to_torso(self.mouse_dx, sens) }, if self.freecam { 0 } else { mouse_to_torso(-self.mouse_dy, sens) });
         if self.pending_pitch != 0 {
             pitch = pitch.saturating_add(self.pending_pitch);
             self.pending_pitch = 0;
@@ -874,7 +986,13 @@ impl App {
         let (open, step) = (self.in_garage(), dt.as_secs_f32().min(0.1) / GARAGE_ROLL_SECONDS);
         self.garage_u = match self.args.garage_u {
             Some(u) => u,
-            None if self.flat2d => if open { 1.0 } else { 0.0 }, // the flat screen needs no roll: it is up at once
+            None if self.flat2d => {
+                if open {
+                    1.0
+                } else {
+                    0.0
+                }
+            } // the flat screen needs no roll: it is up at once
             None if open => (self.garage_u + step).min(1.0),
             None => (self.garage_u - step).max(0.0),
         };
@@ -905,7 +1023,12 @@ impl App {
                     // (a Training lesson's waves pay nothing: the lessons pay by chapter)
                     let (was_open, earned) = (self.paint.open, if self.lesson.is_none() { self.paint.on_wave_cleared(wave) } else { 0 });
                     save_paint(&self.paint);
-                    println!("[paint] wave {} cleared: +{earned} money ({} in the wallet){}", wave, self.paint.money, if self.paint.open && !was_open { ", the paint shop is open" } else { "" });
+                    println!(
+                        "[paint] wave {} cleared: +{earned} money ({} in the wallet){}",
+                        wave,
+                        self.paint.money,
+                        if self.paint.open && !was_open { ", the paint shop is open" } else { "" }
+                    );
                     // the run is saved at every wave cleared (not during a tournament: its matches are not waves of the run)
                     if self.saves_runs() && self.tournament.is_none() {
                         match self.save_run(true, Some(runsave::AUTO)) {
@@ -1006,15 +1129,26 @@ impl App {
                     let modes = self.world.group_modes(0);
                     let counts = self.world.group_counts(0);
                     let key = |a: Action| self.bindings.key_for(a).map_or("-".to_string(), menu::key_name);
-                    let mut v = vec![(format!("GROUP {}  {}", active + 1, mode.name()), true), (format!("{} {} GROUP   {} MODE", key(Action::GroupPrev), key(Action::GroupNext), key(Action::FireMode)), false)];
-                    let used: Vec<String> = (0..pixbots_sim::GROUP_COUNT).filter(|k| counts[*k] > 0).map(|k| format!("{} {}", k + 1, modes[k].name())).collect();
+                    let mut v = vec![
+                        (format!("GROUP {}  {}", active + 1, mode.name()), true),
+                        (format!("{} {} GROUP   {} MODE", key(Action::GroupPrev), key(Action::GroupNext), key(Action::FireMode)), false),
+                    ];
+                    let used: Vec<String> =
+                        (0..pixbots_sim::GROUP_COUNT).filter(|k| counts[*k] > 0).map(|k| format!("{} {}", k + 1, modes[k].name())).collect();
                     if used.len() > 1 {
                         v.push((used.join("  "), false));
                     }
                     for mt in mounts {
-                        let gs: String = (0..pixbots_sim::GROUP_COUNT).filter(|g| mt.groups >> g & 1 != 0).map(|g| (g + 1).to_string()).collect::<Vec<_>>().join(" ");
+                        let gs: String =
+                            (0..pixbots_sim::GROUP_COUNT).filter(|g| mt.groups >> g & 1 != 0).map(|g| (g + 1).to_string()).collect::<Vec<_>>().join(" ");
                         let elem = pixbots_build::flow::SYN_NAMES[mt.elem as usize % pixbots_build::flow::SYN_NAMES.len()].to_uppercase();
-                        let how = if mt.seek { " SEEKING".to_string() } else if mt.pattern != pixbots_sim::FirePattern::Normal { format!(" {}", mt.pattern.name()) } else { String::new() };
+                        let how = if mt.seek {
+                            " SEEKING".to_string()
+                        } else if mt.pattern != pixbots_sim::FirePattern::Normal {
+                            format!(" {}", mt.pattern.name())
+                        } else {
+                            String::new()
+                        };
                         v.push((format!("{} {:.0}{}   G {}", elem, mt.damage * pixbots_sim::tune().player_shot, how, gs), mt.groups >> active & 1 != 0));
                     }
                     v
@@ -1034,10 +1168,15 @@ impl App {
             g.scene.set_feel(renderer::FeelView {
                 shake: self.juice.shake(),
                 scorches: self.juice.scorches.clone(),
-                numbers: self.juice.numbers.iter().map(|d| {
-                    let (rise, scale, alpha) = feel::Feel::number_look(d);
-                    ([d.pos[0], d.pos[1] + 6.0 + rise, d.pos[2]], feel::short(d.amount), scale, alpha, d.kill)
-                }).collect(),
+                numbers: self
+                    .juice
+                    .numbers
+                    .iter()
+                    .map(|d| {
+                        let (rise, scale, alpha) = feel::Feel::number_look(d);
+                        ([d.pos[0], d.pos[1] + 6.0 + rise, d.pos[2]], feel::short(d.amount), scale, alpha, d.kill)
+                    })
+                    .collect(),
                 hurt: self.juice.hurt.iter().map(|(b, age)| (*b, 1.0 - age / feel::HURT_LIFE)).collect(),
                 hurt_flash: self.juice.hurt_flash,
                 low_pulse: self.juice.low_pulse(),
@@ -1046,14 +1185,24 @@ impl App {
                 bob: self.juice.bob(),
                 down: self.last_snap.as_ref().filter(|s| s.mechs.first().is_some_and(|m| m.dead)).map(|_| self.juice.hurt_report()).filter(|r| !r.is_empty()),
                 boss: self.juice.boss.as_ref().map(|b| {
-                    let card = if b.age < 0.3 { b.age / 0.3 } else if b.age < feel::BOSS_CARD_SECONDS - 0.5 { 1.0 } else { ((feel::BOSS_CARD_SECONDS - b.age) / 0.5).max(0.0) };
+                    let card = if b.age < 0.3 {
+                        b.age / 0.3
+                    } else if b.age < feel::BOSS_CARD_SECONDS - 0.5 {
+                        1.0
+                    } else {
+                        ((feel::BOSS_CARD_SECONDS - b.age) / 0.5).max(0.0)
+                    };
                     (b.name.to_string(), b.hp, b.chip, card)
                 }),
             });
             let controls_card = {
                 let fighting_w1 = self.last_snap.as_ref().is_some_and(|s| s.game.phase == pixbots_sim::Phase::Fighting && s.game.wave == 1);
                 if fighting_w1 {
-                    if self.held.held(Action::Forward) || self.held.held(Action::Back) || self.held.held(Action::StrafeLeft) || self.held.held(Action::StrafeRight) {
+                    if self.held.held(Action::Forward)
+                        || self.held.held(Action::Back)
+                        || self.held.held(Action::StrafeLeft)
+                        || self.held.held(Action::StrafeRight)
+                    {
                         self.controls_used[0] = true;
                     }
                     if self.captured && (self.mouse_dx.abs() > 0.5 || self.mouse_dy.abs() > 0.5) {
@@ -1078,7 +1227,14 @@ impl App {
                     Vec::new()
                 }
             };
-            g.scene.set_loot_ui(hud::LootHud { haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None }, toasts: self.toasts.clone(), debug, lesson: self.lesson_hud(), draft: if self.draft_open() { self.draft_offer.as_ref().map(|d| draft::lines(&d.1)).unwrap_or_default() } else { Vec::new() }, controls_card });
+            g.scene.set_loot_ui(hud::LootHud {
+                haul: if tiles + parts > 0 || self.game_enabled { Some((tiles, parts)) } else { None },
+                toasts: self.toasts.clone(),
+                debug,
+                lesson: self.lesson_hud(),
+                draft: if self.draft_open() { self.draft_offer.as_ref().map(|d| draft::lines(&d.1)).unwrap_or_default() } else { Vec::new() },
+                controls_card,
+            });
             let alpha = self.frank_note.as_ref().map(|n| (((FRANK_NOTE_SECONDS - n.1) / 1.5).clamp(0.0, 1.0), n.0.clone()));
             g.scene.set_note(alpha.map(|(a, t)| (t, a)));
         }
@@ -1253,7 +1409,8 @@ impl App {
                 self.toasts.push(("MAJOR TOM APPROVES. LUCKY FIND.".to_string(), 3, 0.0));
             }
             self.effects.ingest(&snap);
-            let bosses: Vec<bool> = snap.mechs.iter().map(|m| self.world.director().templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)).collect();
+            let bosses: Vec<bool> =
+                snap.mechs.iter().map(|m| self.world.director().templates.get((m.kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss)).collect();
             self.juice.ingest(&snap, &bosses);
             self.sounds_for(&snap);
             for h in &snap.hits {
@@ -1325,11 +1482,21 @@ impl App {
         if self.args.carrier_mode {
             if self.world.rts_pilot().is_none() {
                 let spd = self.rts_zoom * 0.75 * dt.as_secs_f32();
-                if self.rts_pan_keys[0] { self.rts_pan[1] -= spd; }
-                if self.rts_pan_keys[1] { self.rts_pan[1] += spd; }
-                if self.rts_pan_keys[2] { self.rts_pan[0] -= spd; }
-                if self.rts_pan_keys[3] { self.rts_pan[0] += spd; }
-                if let Some(size) = self.gl.as_ref().map(|g| g.size).filter(|_| self.cursor_inside && !self.in_garage() && self.menu.is_none() && !self.carrier_setup_open) {
+                if self.rts_pan_keys[0] {
+                    self.rts_pan[1] -= spd;
+                }
+                if self.rts_pan_keys[1] {
+                    self.rts_pan[1] += spd;
+                }
+                if self.rts_pan_keys[2] {
+                    self.rts_pan[0] -= spd;
+                }
+                if self.rts_pan_keys[3] {
+                    self.rts_pan[0] += spd;
+                }
+                if let Some(size) =
+                    self.gl.as_ref().map(|g| g.size).filter(|_| self.cursor_inside && !self.in_garage() && self.menu.is_none() && !self.carrier_setup_open)
+                {
                     let [x, y] = edge_scroll(self.mouse_px, size);
                     self.rts_pan = [self.rts_pan[0] + x * spd, self.rts_pan[1] + y * spd];
                 }
@@ -1343,7 +1510,10 @@ impl App {
         }
         if let Some(g) = &self.gl {
             g.scene.set_packet_mode(self.args.packets);
-            g.scene.set_hint_keys([Action::UsePower, Action::NextPower, Action::DroneOrders, Action::Cloak, Action::Smoke, Action::HealPulse].map(|a| self.bindings.key_for(a).map_or("-".to_string(), menu::key_name)));
+            g.scene.set_hint_keys(
+                [Action::UsePower, Action::NextPower, Action::DroneOrders, Action::Cloak, Action::Smoke, Action::HealPulse]
+                    .map(|a| self.bindings.key_for(a).map_or("-".to_string(), menu::key_name)),
+            );
             let (theme, room) = self.look();
             g.scene.set_look(theme, room); // the table changes with the waves and for tournaments
             g.scene.set_shelves(self.shop_levels());
@@ -1368,16 +1538,20 @@ impl App {
             let size = (lw, lh);
             let cursor = self.garage_point();
             // the next wave's house rule is told here too (the banner is hidden on this screen)
-            let told = snap.as_ref().map(|sn| {
-                let mut parts: Vec<String> = Vec::new();
-                if sn.game.next_rule != pixbots_sim::TableRule::Plain {
-                    parts.push(sn.game.next_rule.name().to_string());
-                }
-                if sn.game.next_extraction {
-                    parts.push("EXTRACTION".to_string());
-                }
-                parts
-            }).filter(|p| !p.is_empty()).map(|p| format!("  ({})", p.join(", ")));
+            let told = snap
+                .as_ref()
+                .map(|sn| {
+                    let mut parts: Vec<String> = Vec::new();
+                    if sn.game.next_rule != pixbots_sim::TableRule::Plain {
+                        parts.push(sn.game.next_rule.name().to_string());
+                    }
+                    if sn.game.next_extraction {
+                        parts.push("EXTRACTION".to_string());
+                    }
+                    parts
+                })
+                .filter(|p| !p.is_empty())
+                .map(|p| format!("  ({})", p.join(", ")));
             let start = match snap.as_ref().map(|sn| (sn.game.phase, sn.game.wave)) {
                 Some((pixbots_sim::Phase::Fighting, _)) => "BACK TO THE FIGHT".to_string(),
                 Some((pixbots_sim::Phase::Cleared, wv)) => format!("START WAVE {}{}", wv + 1, told.unwrap_or_default()),
@@ -1409,12 +1583,20 @@ impl App {
                         let wearing = worn.as_ref().is_some_and(|w| same_part(w, &c.part));
                         match (&c.found, &c.shop) {
                             (Some(d), _) => Some(if wearing { "WEARING IT".to_string() } else { format!("SELL {}", d.sell_value()) }),
-                            (None, Some(b)) if b.owned || self.owned_shop.contains(b.id) => Some(if wearing { "WEARING IT".to_string() } else { format!("SELL BACK {}", b.cost / 2) }),
+                            (None, Some(b)) if b.owned || self.owned_shop.contains(b.id) => {
+                                Some(if wearing { "WEARING IT".to_string() } else { format!("SELL BACK {}", b.cost / 2) })
+                            }
                             _ => None,
                         }
                     })
                     .collect();
-                let note = if fits.len() > 11 { format!("{} MORE NOT SHOWN", fits.len() - 11) } else if fits.is_empty() { "NO SAVED OR STOCK PART FITS THIS SLOT YET: SAVE A BUILD (S) TO ADD ITS PARTS".to_string() } else { "THE OLD PART'S LOOSE TILES GO BACK TO THE HAUL".to_string() };
+                let note = if fits.len() > 11 {
+                    format!("{} MORE NOT SHOWN", fits.len() - 11)
+                } else if fits.is_empty() {
+                    "NO SAVED OR STOCK PART FITS THIS SLOT YET: SAVE A BUILD (S) TO ADD ITS PARTS".to_string()
+                } else {
+                    "THE OLD PART'S LOOSE TILES GO BACK TO THE HAUL".to_string()
+                };
                 (title, rows, note)
             });
             let groups = if self.flat_groups { Some(weapon_list.clone()) } else { None };
@@ -1428,7 +1610,19 @@ impl App {
                 });
                 flat::WeaponsUi { rows: Self::weapon_infos(s), tab, dial }
             });
-            let ui = flat::Ui { popup: self.flat_popup, element_pick: self.flat_element_pick && self.flat_popup.is_some(), drag, codex: self.flat_codex, manual_page: self.flat_manual_page, parts, parts_sell, groups, weapons, drawer: self.flat_drawer, locked_below: (!self.feel[menu::ALL_BUTTONS] && self.lesson.is_none()).then(|| self.world.director().wave) };
+            let ui = flat::Ui {
+                popup: self.flat_popup,
+                element_pick: self.flat_element_pick && self.flat_popup.is_some(),
+                drag,
+                codex: self.flat_codex,
+                manual_page: self.flat_manual_page,
+                parts,
+                parts_sell,
+                groups,
+                weapons,
+                drawer: self.flat_drawer,
+                locked_below: (!self.feel[menu::ALL_BUTTONS] && self.lesson.is_none()).then(|| self.world.director().wave),
+            };
             self.flat_layout = Some(flat::build(s, self.world.haul(), size, cursor, &start, &ui));
         }
         if self.flat_drag == Some(FlatDrag::Dial) {
@@ -1439,7 +1633,8 @@ impl App {
         if let (Some(g), Some(roll), Some(sn)) = (self.gl.as_ref(), self.player_roll.as_ref(), snap.as_ref()) {
             let mut text = None;
             if self.garage_u >= 0.98 && self.cutscene.is_none() && !self.flat2d {
-                let (eye, dir) = (g.scene.eye(), g.scene.cursor_dir([g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]], g.size));
+                let (eye, dir) =
+                    (g.scene.eye(), g.scene.cursor_dir([g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]], g.size));
                 let p = sn.mechs[0].pos;
                 self.roll_pick = pixbots_build::pick_plate(roll, [eye.x - p[0], eye.y, eye.z - p[2]], [dir.x, dir.y, dir.z]);
                 if let Some(info) = self.roll_pick.and_then(|i| roll.cells[i].info.as_ref()) {
@@ -1466,7 +1661,14 @@ impl App {
                 Some(s) if flat => g.scene.set_garage_editor(s.tints(roll), Some(s.panel(self.world.haul()))),
                 _ => g.scene.set_garage_editor(Vec::new(), None),
             }
-            g.scene.set_inspector(text, if self.garage_u >= 0.98 && self.cutscene.is_none() { Some([g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]]) } else { None });
+            g.scene.set_inspector(
+                text,
+                if self.garage_u >= 0.98 && self.cutscene.is_none() {
+                    Some([g.size.0 as f32 * 0.5 + self.garage_cursor[0], g.size.1 as f32 * 0.5 + self.garage_cursor[1]])
+                } else {
+                    None
+                },
+            );
         }
         let carrier_bar = self.carrier_ui_active().then(|| self.carrier_bar_view());
         if let Some(g) = &self.gl {
@@ -1499,12 +1701,22 @@ impl App {
                         g.scene.set_night([m0.pos[0], m0.pos[2]], 45.0, 1.0);
                         View::Free { yaw, pitch: 0.06, dist, focus: Some([m0.pos[0] - right[0] * side, m0.pos[1], m0.pos[2] - right[1] * side]) }
                     } else if self.in_garage() || self.garage_u > 0.001 {
-                        View::Garage { orbit: self.orbit, unroll: if self.flat2d { 0.0 } else { self.garage_u }, fit: self.views.first().and_then(|v| v.gpu.as_ref()).map_or(0.0, Renderer::roll_radius), flat: self.flat2d }
+                        View::Garage {
+                            orbit: self.orbit,
+                            unroll: if self.flat2d { 0.0 } else { self.garage_u },
+                            fit: self.views.first().and_then(|v| v.gpu.as_ref()).map_or(0.0, Renderer::roll_radius),
+                            flat: self.flat2d,
+                        }
                     } else if let Some(c) = sn.cat.filter(|c| c.toy > 0) {
                         // a murder scene: the camera swings round Major Tom and his toy (and gives the view back when he is bored)
                         let mid = [(c.pos[0] + c.toy_p[0]) * 0.5, 0.0, (c.pos[1] + c.toy_p[2]) * 0.5];
                         View::Free { yaw: 0.6 + sn.tick as f32 * 0.011, pitch: 0.38, dist: 115.0, focus: Some(mid) }
-                    } else if self.args.carrier_mode || self.lan.as_ref().is_some_and(|l| l.playing() && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Carrier)) {
+                    } else if self.args.carrier_mode
+                        || self
+                            .lan
+                            .as_ref()
+                            .is_some_and(|l| l.playing() && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Carrier))
+                    {
                         match self.world.rts_pilot() {
                             Some(pixbots_sim::RtsPilot::Vehicle(vid)) => {
                                 if self.is_piloting_carrier() {
@@ -1513,12 +1725,21 @@ impl App {
                                 let focus = sn.vehicles.iter().find(|v| v.id == vid).map(|v| v.pos).unwrap_or(sn.mechs[0].pos);
                                 // a battleship is seen from further off and higher, so the fall of shot is in view
                                 let big = sn.vehicles.iter().any(|v| v.id == vid && v.kind == pixbots_sim::vehicle::VehicleKind::Battleship);
-                                let (pitch, dist) = if big { ((-sn.mechs[0].aim_pitch * 0.4 + 0.42).clamp(0.2, 0.8), 140.0) } else { ((-sn.mechs[0].aim_pitch + 0.25).clamp(-0.2, 1.35), 50.0) };
+                                let (pitch, dist) = if big {
+                                    ((-sn.mechs[0].aim_pitch * 0.4 + 0.42).clamp(0.2, 0.8), 140.0)
+                                } else {
+                                    ((-sn.mechs[0].aim_pitch + 0.25).clamp(-0.2, 1.35), 50.0)
+                                };
                                 View::Free { yaw: sn.mechs[0].aim_yaw, pitch, dist, focus: Some(focus) }
                             }
                             Some(pixbots_sim::RtsPilot::Mech(idx)) => {
                                 let focus = sn.mechs.get(idx).map(|b| b.pos).unwrap_or(sn.mechs[0].pos);
-                                View::Free { yaw: sn.mechs[0].aim_yaw, pitch: (-sn.mechs[0].aim_pitch + 0.25).clamp(-0.2, 1.35), dist: 45.0, focus: Some(focus) }
+                                View::Free {
+                                    yaw: sn.mechs[0].aim_yaw,
+                                    pitch: (-sn.mechs[0].aim_pitch + 0.25).clamp(-0.2, 1.35),
+                                    dist: 45.0,
+                                    focus: Some(focus),
+                                }
                             }
                             None => {
                                 g.scene.set_rts_selected(&self.rts_selected);
@@ -1526,7 +1747,12 @@ impl App {
                             }
                         }
                     } else if self.freecam {
-                        View::Free { yaw: self.cam_yaw, pitch: self.cam_pitch, dist: self.cam_dist, focus: if self.args.look_enemy { sn.mechs.get(1).map(|m| m.pos) } else { None } }
+                        View::Free {
+                            yaw: self.cam_yaw,
+                            pitch: self.cam_pitch,
+                            dist: self.cam_dist,
+                            focus: if self.args.look_enemy { sn.mechs.get(1).map(|m| m.pos) } else { None },
+                        }
                     } else {
                         View::Drive { cam: self.cam, zoom: self.drive_zoom.now }
                     };
@@ -1537,7 +1763,17 @@ impl App {
                                 let (w, h) = (g.size.0 as i32, g.size.1 as i32);
                                 let tex = g.gl.create_texture().ok();
                                 g.gl.bind_texture(glow::TEXTURE_2D, tex);
-                                g.gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA8 as i32, w, h, 0, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(None));
+                                g.gl.tex_image_2d(
+                                    glow::TEXTURE_2D,
+                                    0,
+                                    glow::RGBA8 as i32,
+                                    w,
+                                    h,
+                                    0,
+                                    glow::RGBA,
+                                    glow::UNSIGNED_BYTE,
+                                    glow::PixelUnpackData::Slice(None),
+                                );
                                 g.gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, glow::NEAREST as i32);
                                 let depth = g.gl.create_renderbuffer().ok();
                                 g.gl.bind_renderbuffer(glow::RENDERBUFFER, depth);
@@ -1553,12 +1789,66 @@ impl App {
                         unsafe { g.gl.bind_framebuffer(glow::FRAMEBUFFER, self.shot_fbo) };
                     }
                     // in the carrier game your own bot only marks where the camera is (on the carrier, or inside what you pilot): never drawn
-                    let carrier_view = self.args.carrier_mode || self.lan.as_ref().is_some_and(|l| l.playing() && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Carrier));
-                    let mut bots: Vec<BotDraw> = sn.mechs.iter().enumerate().filter(|(i, _)| !(*i == 0 && (self.args.lineup.is_some() || carrier_view))).filter_map(|(i, m)| self.views.get(i).and_then(|v| v.gpu.as_ref().map(|gpu| BotDraw { gpu, pos: m.pos, torso_yaw: m.torso_yaw, leg_yaw: m.leg_yaw, dead: m.dead, drop: m.drop, is_player: i == 0, roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 }, roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None }, gait: (m.gait_phase, m.gait_amp), toppled: m.toppled, scale: m.s(), flash: self.juice.flash_of(i), ghost: if i != 0 && hidden_by_cloak(m, sn.mechs.first()) { 1.0 } else if m.stealth > 0.0 && !m.dead { 0.6 } else { 0.0 }, recoil: self.juice.weight.get(i).map_or(0.0, |w| w.recoil), lean: self.juice.weight.get(i).map_or((0.0, 0.0), |w| w.lean) }))).collect();
+                    let carrier_view = self.args.carrier_mode
+                        || self
+                            .lan
+                            .as_ref()
+                            .is_some_and(|l| l.playing() && l.settings.as_ref().is_some_and(|s| s.game_type == pixbots_net::msg::GameType::Carrier));
+                    let mut bots: Vec<BotDraw> = sn
+                        .mechs
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| !(*i == 0 && (self.args.lineup.is_some() || carrier_view)))
+                        .filter_map(|(i, m)| {
+                            self.views.get(i).and_then(|v| {
+                                v.gpu.as_ref().map(|gpu| BotDraw {
+                                    gpu,
+                                    pos: m.pos,
+                                    torso_yaw: m.torso_yaw,
+                                    leg_yaw: m.leg_yaw,
+                                    dead: m.dead,
+                                    drop: m.drop,
+                                    is_player: i == 0,
+                                    roll: if i == 0 && !self.flat2d { self.garage_u } else { 0.0 },
+                                    roll_pick: if i == 0 && !self.flat2d { self.roll_pick } else { None },
+                                    gait: (m.gait_phase, m.gait_amp),
+                                    toppled: m.toppled,
+                                    scale: m.s(),
+                                    flash: self.juice.flash_of(i),
+                                    ghost: if i != 0 && hidden_by_cloak(m, sn.mechs.first()) {
+                                        1.0
+                                    } else if m.stealth > 0.0 && !m.dead {
+                                        0.6
+                                    } else {
+                                        0.0
+                                    },
+                                    recoil: self.juice.weight.get(i).map_or(0.0, |w| w.recoil),
+                                    lean: self.juice.weight.get(i).map_or((0.0, 0.0), |w| w.lean),
+                                })
+                            })
+                        })
+                        .collect();
                     // the Decoy Projector's holograms: the player's bot, ghostly, walking opposite
                     if let (Some(me), Some(gpu)) = (sn.mechs.first(), self.views.first().and_then(|v| v.gpu.as_ref())) {
                         for &(at, dyaw) in &sn.decoys {
-                            bots.push(BotDraw { gpu, pos: at, torso_yaw: dyaw, leg_yaw: dyaw, dead: false, drop: 0.0, is_player: false, roll: 0.0, roll_pick: None, gait: (sn.tick as f32 * 0.2, 0.9), toppled: false, scale: me.s(), flash: 0.0, ghost: 0.5, recoil: 0.0, lean: (0.0, 0.0) });
+                            bots.push(BotDraw {
+                                gpu,
+                                pos: at,
+                                torso_yaw: dyaw,
+                                leg_yaw: dyaw,
+                                dead: false,
+                                drop: 0.0,
+                                is_player: false,
+                                roll: 0.0,
+                                roll_pick: None,
+                                gait: (sn.tick as f32 * 0.2, 0.9),
+                                toppled: false,
+                                scale: me.s(),
+                                flash: 0.0,
+                                ghost: 0.5,
+                                recoil: 0.0,
+                                lean: (0.0, 0.0),
+                            });
                         }
                     }
                     g.scene.set_carrier_bar(carrier_bar);
@@ -1567,7 +1857,24 @@ impl App {
                     } else {
                         None
                     });
-                    g.scene.draw(&g.gl, g.size, sn, &bots, view, self.hud_on && !self.newgame_open() && self.photo.is_none(), self.zoom, self.optics.magnification(), self.hud_theme, self.cruise, &self.effects, if self.cursor_mode && !self.freecam && !self.in_garage() { Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]]) } else { None });
+                    g.scene.draw(
+                        &g.gl,
+                        g.size,
+                        sn,
+                        &bots,
+                        view,
+                        self.hud_on && !self.newgame_open() && self.photo.is_none(),
+                        self.zoom,
+                        self.optics.magnification(),
+                        self.hud_theme,
+                        self.cruise,
+                        &self.effects,
+                        if self.cursor_mode && !self.freecam && !self.in_garage() {
+                            Some([g.size.0 as f32 * 0.5 + self.cursor[0], g.size.1 as f32 * 0.5 + self.cursor[1]])
+                        } else {
+                            None
+                        },
+                    );
                     (sn.mechs[0].pos[0], sn.mechs[0].pos[2])
                 }
                 None => (0.0, 0.0),
@@ -1643,7 +1950,12 @@ impl App {
                         g.gl.finish();
                     }
                     unsafe { g.gl.read_pixels(0, 0, w as i32, h as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut px))) };
-                    println!("[shot] fbo_status=0x{:x} fbo_size={:?} win={:?}", unsafe { g.gl.check_framebuffer_status(glow::READ_FRAMEBUFFER) }, self.shot_fbo_size, g.size);
+                    println!(
+                        "[shot] fbo_status=0x{:x} fbo_size={:?} win={:?}",
+                        unsafe { g.gl.check_framebuffer_status(glow::READ_FRAMEBUFFER) },
+                        self.shot_fbo_size,
+                        g.size
+                    );
                     println!("[shot] {}x{} sum={} err={}", w, h, px.iter().map(|b| *b as u64).sum::<u64>(), unsafe { g.gl.get_error() });
                     let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
                     for y in (0..h).rev() {
@@ -1664,7 +1976,10 @@ impl App {
                 let fbo = if self.args.shot.is_some() { self.shot_fbo } else { None };
                 let rgba = shots::read_rgba(&g.gl, fbo, g.size);
                 let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-                let note = match photo::photo_dir().ok_or_else(|| "NO HOME FOLDER".to_string()).and_then(|d| photo::encode_png(g.size.0, g.size.1, &rgba).and_then(|png| photo::save(&d, unix, &png))) {
+                let note = match photo::photo_dir()
+                    .ok_or_else(|| "NO HOME FOLDER".to_string())
+                    .and_then(|d| photo::encode_png(g.size.0, g.size.1, &rgba).and_then(|png| photo::save(&d, unix, &png)))
+                {
                     Ok(path) => {
                         println!("[photo] saved {}", path.display());
                         format!("SAVED {}", path.file_name().map_or(String::new(), |n| n.to_string_lossy().to_uppercase()))

@@ -1,12 +1,12 @@
 //! Arch-Enemy Hunt (1vMany asymmetric): 1 giant/boosted Boss (human or CPU-piloted by default)
 //! vs up to 7 hunters, with boss phases and escort vehicles.
 
-use pixbots_dmath::Det as _;
 use crate::runner::ring_spawns;
 use crate::{
-    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent,
-    ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin, SpawnBotSpec, WorldSetup,
+    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin,
+    SpawnBotSpec, WorldSetup,
 };
+use pixbots_dmath::Det as _;
 use pixbots_sim::TICK_HZ;
 
 #[derive(Default)]
@@ -23,10 +23,7 @@ impl ArchEnemyHuntPlugin {
     fn ensure_init(&mut self, seats: &[BotSeat]) {
         if self.phase == 0 {
             self.phase = 1;
-            self.boss_slot = seats
-                .iter()
-                .find(|s| s.team == 1)
-                .map_or(seats.len().saturating_sub(1), |s| s.slot);
+            self.boss_slot = seats.iter().find(|s| s.team == 1).map_or(seats.len().saturating_sub(1), |s| s.slot);
             self.hunter_lives = (seats.len() as i32 * self.rules.get("lives_per_hunter") as i32).max(1);
         }
     }
@@ -53,12 +50,7 @@ impl ModePlugin for ArchEnemyHuntPlugin {
     }
 
     fn world_setup(&self) -> WorldSetup {
-        WorldSetup {
-            vehicles_enabled: true,
-            powerups_enabled: true,
-            cover_enabled: true,
-            ..Default::default()
-        }
+        WorldSetup { vehicles_enabled: true, powerups_enabled: true, cover_enabled: true, ..Default::default() }
     }
 
     fn seat_spawns(&self, seats: &[BotSeat], extents: [f32; 2]) -> Vec<([f32; 3], f32, u8)> {
@@ -75,9 +67,7 @@ impl ModePlugin for ArchEnemyHuntPlugin {
 
     fn on_start(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
         self.ensure_init(ctx.seats);
-        vec![ModeAction::Announce(
-            "ARCH-ENEMY HUNT — BRING DOWN THE BOSS!".into(),
-        )]
+        vec![ModeAction::Announce("ARCH-ENEMY HUNT — BRING DOWN THE BOSS!".into())]
     }
 
     fn on_tick(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
@@ -93,11 +83,7 @@ impl ModePlugin for ArchEnemyHuntPlugin {
                 let a = slot as f32 * 1.3;
                 let r = ctx.extents[0].min(ctx.extents[1]) * 0.65;
                 let pos = [r * a.dsin(), 0.0, r * a.dcos()];
-                actions.push(ModeAction::RespawnSeat {
-                    slot,
-                    pos,
-                    yaw: (-pos[0]).datan2(pos[2]),
-                });
+                actions.push(ModeAction::RespawnSeat { slot, pos, yaw: (-pos[0]).datan2(pos[2]) });
             } else {
                 self.respawn_timers[i].1 -= 1;
                 i += 1;
@@ -106,11 +92,7 @@ impl ModePlugin for ArchEnemyHuntPlugin {
 
         if let Some(boss) = ctx.mechs.get(self.boss_slot) {
             if boss.dead {
-                let outcome = MatchOutcome {
-                    winner_team: Some(0),
-                    reason: "The Arch-Enemy was defeated!".into(),
-                    team_scores: vec![(0, 1000), (1, 0)],
-                };
+                let outcome = MatchOutcome { winner_team: Some(0), reason: "The Arch-Enemy was defeated!".into(), team_scores: vec![(0, 1000), (1, 0)] };
                 self.outcome = Some(outcome.clone());
                 actions.push(ModeAction::EndMatch(outcome));
                 return actions;
@@ -118,9 +100,7 @@ impl ModePlugin for ArchEnemyHuntPlugin {
             // Escalate boss phases at 66% and 33% integrity.
             if self.phase == 1 && boss.integrity < 0.66 {
                 self.phase = 2;
-                actions.push(ModeAction::Announce(
-                    "BOSS PHASE 2 — ESCORT DRONES DEPLOYED!".into(),
-                ));
+                actions.push(ModeAction::Announce("BOSS PHASE 2 — ESCORT DRONES DEPLOYED!".into()));
                 actions.push(ModeAction::SpawnBot(SpawnBotSpec {
                     team: 1,
                     pos: [boss.pos[0] + 25.0, 0.0, boss.pos[2]],
@@ -132,9 +112,7 @@ impl ModePlugin for ArchEnemyHuntPlugin {
                 }));
             } else if self.phase == 2 && boss.integrity < 0.33 {
                 self.phase = 3;
-                actions.push(ModeAction::Announce(
-                    "BOSS PHASE 3 — GUNSHIP SUPPORT INBOUND!".into(),
-                ));
+                actions.push(ModeAction::Announce("BOSS PHASE 3 — GUNSHIP SUPPORT INBOUND!".into()));
                 actions.push(ModeAction::SpawnVehicle {
                     kind: pixbots_sim::vehicle::VehicleKind::Helicopter,
                     team: 1,
@@ -145,11 +123,7 @@ impl ModePlugin for ArchEnemyHuntPlugin {
         }
 
         if ctx.living_on_team(0) == 0 && self.respawn_timers.is_empty() && self.hunter_lives <= 0 {
-            let outcome = MatchOutcome {
-                winner_team: Some(1),
-                reason: "The Arch-Enemy wiped out the hunters".into(),
-                team_scores: vec![(0, 0), (1, 1000)],
-            };
+            let outcome = MatchOutcome { winner_team: Some(1), reason: "The Arch-Enemy wiped out the hunters".into(), team_scores: vec![(0, 0), (1, 1000)] };
             self.outcome = Some(outcome.clone());
             actions.push(ModeAction::EndMatch(outcome));
         }
@@ -158,12 +132,7 @@ impl ModePlugin for ArchEnemyHuntPlugin {
     }
 
     fn on_event(&mut self, event: ModeEvent, _ctx: &ModeContext) -> Vec<ModeAction> {
-        if let ModeEvent::BotKilled {
-            victim,
-            victim_team,
-            is_seat,
-        } = event
-        {
+        if let ModeEvent::BotKilled { victim, victim_team, is_seat } = event {
             if is_seat && victim_team == 0 && self.hunter_lives > 0 {
                 self.hunter_lives -= 1;
                 self.respawn_timers.push((victim, self.rules.get("respawn_seconds") as u32 * TICK_HZ));
@@ -176,23 +145,12 @@ impl ModePlugin for ArchEnemyHuntPlugin {
         ctx.mechs
             .get(self.boss_slot)
             .filter(|b| !b.dead)
-            .map(|b| {
-                vec![ModeObjective {
-                    label: "ARCH-ENEMY BOSS".into(),
-                    pos: b.pos,
-                    radius: 30.0,
-                    team: Some(1),
-                    progress: b.integrity,
-                }]
-            })
+            .map(|b| vec![ModeObjective { label: "ARCH-ENEMY BOSS".into(), pos: b.pos, radius: 30.0, team: Some(1), progress: b.integrity }])
             .unwrap_or_default()
     }
 
     fn hud(&self, ctx: &ModeContext) -> ModeHudState {
-        let hp = ctx
-            .mechs
-            .get(self.boss_slot)
-            .map_or(0.0, |b| b.integrity * 100.0);
+        let hp = ctx.mechs.get(self.boss_slot).map_or(0.0, |b| b.integrity * 100.0);
         ModeHudState {
             title: "ARCH-ENEMY HUNT".into(),
             phase: format!("PHASE {}", self.phase),
@@ -200,10 +158,7 @@ impl ModePlugin for ArchEnemyHuntPlugin {
             timer_secs: None,
             team_scores: vec![(0, self.hunter_lives), (1, hp.round() as i32)],
             objectives: self.objectives(ctx),
-            banner: Some(format!(
-                "BOSS HP: {:.0}%   HUNTER LIVES: {}",
-                hp, self.hunter_lives
-            )),
+            banner: Some(format!("BOSS HP: {:.0}%   HUNTER LIVES: {}", hp, self.hunter_lives)),
         }
     }
 

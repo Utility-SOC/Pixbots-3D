@@ -185,7 +185,14 @@ struct Server {
 }
 
 impl Server {
-    fn new(settings: Settings, listener: TcpListener, udp: Option<std::net::UdpSocket>, stop: Arc<AtomicBool>, status: Arc<Mutex<Status>>, log: fn(&str)) -> Server {
+    fn new(
+        settings: Settings,
+        listener: TcpListener,
+        udp: Option<std::net::UdpSocket>,
+        stop: Arc<AtomicBool>,
+        status: Arc<Mutex<Status>>,
+        log: fn(&str),
+    ) -> Server {
         let (tx, rx) = channel();
         Server { settings, listener, udp, stop, status, log, conns: HashMap::new(), next_id: 1, tx, rx, phase: Phase::Waiting, last_lobby: None }
     }
@@ -263,10 +270,13 @@ impl Server {
             let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
             let id = self.next_id;
             self.next_id += 1;
-            let (tx, mut reader) = (self.tx.clone(), match stream.try_clone() {
-                Ok(r) => r,
-                Err(_) => continue,
-            });
+            let (tx, mut reader) = (
+                self.tx.clone(),
+                match stream.try_clone() {
+                    Ok(r) => r,
+                    Err(_) => continue,
+                },
+            );
             std::thread::spawn(move || loop {
                 match read_frame(&mut reader) {
                     Ok(f) => {
@@ -280,7 +290,22 @@ impl Server {
                     }
                 }
             });
-            self.conns.insert(id, Conn { stream, from, seat: None, name: String::new(), build: String::new(), look: Default::default(), displacement: 0, ready: false, team: 0, queue: VecDeque::new(), last_cmd: PlayerCommand::default() });
+            self.conns.insert(
+                id,
+                Conn {
+                    stream,
+                    from,
+                    seat: None,
+                    name: String::new(),
+                    build: String::new(),
+                    look: Default::default(),
+                    displacement: 0,
+                    ready: false,
+                    team: 0,
+                    queue: VecDeque::new(),
+                    last_cmd: PlayerCommand::default(),
+                },
+            );
         }
     }
 
@@ -305,7 +330,11 @@ impl Server {
     }
 
     fn seated(&self) -> Vec<Seat> {
-        let mut v: Vec<Seat> = self.conns.values().filter_map(|c| c.seat.map(|s| Seat { slot: s, name: c.name.clone(), ready: c.ready, displacement: c.displacement, team: c.team })).collect();
+        let mut v: Vec<Seat> = self
+            .conns
+            .values()
+            .filter_map(|c| c.seat.map(|s| Seat { slot: s, name: c.name.clone(), ready: c.ready, displacement: c.displacement, team: c.team }))
+            .collect();
         v.sort_by_key(|s| s.slot);
         v
     }
@@ -341,7 +370,9 @@ impl Server {
             return;
         };
         match f {
-            Frame::Control(Control::Hello { version, fingerprint, name, build, look, plugins, has_visual_mods, features }) => self.hello(id, version, features, fingerprint, name, build, look, plugins, has_visual_mods),
+            Frame::Control(Control::Hello { version, fingerprint, name, build, look, plugins, has_visual_mods, features }) => {
+                self.hello(id, version, features, fingerprint, name, build, look, plugins, has_visual_mods)
+            }
             Frame::Control(Control::Ready { ready }) => {
                 if let Some(c) = self.conns.get_mut(&id).filter(|c| c.seat.is_some()) {
                     c.ready = ready;
@@ -366,7 +397,18 @@ impl Server {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn hello(&mut self, id: u32, version: u32, features: u32, fingerprint: u64, name: String, build: String, look: crate::msg::Look, plugins: Vec<String>, has_visual_mods: bool) {
+    fn hello(
+        &mut self,
+        id: u32,
+        version: u32,
+        features: u32,
+        fingerprint: u64,
+        name: String,
+        build: String,
+        look: crate::msg::Look,
+        plugins: Vec<String>,
+        has_visual_mods: bool,
+    ) {
         if self.conns.get(&id).is_some_and(|c| c.seat.is_some()) {
             return;
         }
@@ -417,7 +459,10 @@ impl Server {
             c.seat = Some(slot);
             c.name = name.clone();
             c.build = build;
-            c.look = crate::msg::Look { kit: look.kit.chars().take(200).collect(), paint: look.paint.map(|p| p.map(|c| c.map(|x| if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 }))) };
+            c.look = crate::msg::Look {
+                kit: look.kit.chars().take(200).collect(),
+                paint: look.paint.map(|p| p.map(|c| c.map(|x| if x.is_finite() { x.clamp(0.0, 1.0) } else { 0.5 }))),
+            };
             c.displacement = d;
             c.ready = false;
             c.team = slot % 2;
@@ -465,7 +510,17 @@ impl Server {
     fn start(&mut self) {
         let mut seated: Vec<(u8, u32)> = self.conns.iter().filter_map(|(id, c)| c.seat.map(|s| (s, *id))).collect();
         seated.sort();
-        let entrants: Vec<Entrant> = seated.iter().enumerate().map(|(i, (_, id))| Entrant { slot: i as u8, name: self.conns[id].name.clone(), build: self.conns[id].build.clone(), look: self.conns[id].look.clone(), team: self.conns[id].team }).collect();
+        let entrants: Vec<Entrant> = seated
+            .iter()
+            .enumerate()
+            .map(|(i, (_, id))| Entrant {
+                slot: i as u8,
+                name: self.conns[id].name.clone(),
+                build: self.conns[id].build.clone(),
+                look: self.conns[id].look.clone(),
+                team: self.conns[id].team,
+            })
+            .collect();
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) | 1;
         for (i, (_, id)) in seated.iter().enumerate() {
             if let Some(c) = self.conns.get_mut(id) {
@@ -475,9 +530,24 @@ impl Server {
             self.send(*id, &Frame::Control(Control::Start { seed, entrants: entrants.clone(), you: i as u8, settings: self.settings.clone() }));
         }
         let names: Vec<String> = entrants.iter().map(|e| e.name.clone()).collect();
-        self.say(format!("[server] the match begins ({}, map: {}): {}", self.settings.game_type.label(), if self.settings.map_type.is_empty() { "bare" } else { self.settings.map_type.as_str() }, names.join(", ")));
+        self.say(format!(
+            "[server] the match begins ({}, map: {}): {}",
+            self.settings.game_type.label(),
+            if self.settings.map_type.is_empty() { "bare" } else { self.settings.map_type.as_str() },
+            names.join(", ")
+        ));
         let n = entrants.len();
-        self.phase = Phase::Playing(Box::new(Match { world: crate::setup::MatchWorld::new(seed, &entrants, &self.settings), conns: seated.iter().map(|(_, id)| Some(*id)).collect(), names, tick: 0, start: Instant::now(), hashes: VecDeque::new(), desynced: vec![false; n], vote_wave: None, voted_yes: std::collections::HashSet::new() }));
+        self.phase = Phase::Playing(Box::new(Match {
+            world: crate::setup::MatchWorld::new(seed, &entrants, &self.settings),
+            conns: seated.iter().map(|(_, id)| Some(*id)).collect(),
+            names,
+            tick: 0,
+            start: Instant::now(),
+            hashes: VecDeque::new(),
+            desynced: vec![false; n],
+            vote_wave: None,
+            voted_yes: std::collections::HashSet::new(),
+        }));
         if let Ok(mut s) = self.status.lock() {
             s.playing = true;
         }
@@ -508,7 +578,9 @@ impl Server {
             m.tick += 1;
             over = match &m.world {
                 // a mode says when it is over; the winner is the first person on the winning team, if there is one
-                crate::setup::MatchWorld::Mode(r) => r.outcome.as_ref().map(|o| o.winner_team.and_then(|t| (0..m.names.len()).find(|&i| r.world.mechs().get(i).is_some_and(|b| b.team == t)))),
+                crate::setup::MatchWorld::Mode(r) => {
+                    r.outcome.as_ref().map(|o| o.winner_team.and_then(|t| (0..m.names.len()).find(|&i| r.world.mechs().get(i).is_some_and(|b| b.team == t))))
+                }
                 crate::setup::MatchWorld::Plain(w) => decide(w, m.tick, self.settings.time_limit, self.settings.game_type),
             };
         }
@@ -645,7 +717,19 @@ mod tests {
             (a, l.accept().unwrap())
         };
         let from = a.local_addr().unwrap();
-        let mut c = Conn { stream: a, from, seat: Some(0), name: String::new(), build: String::new(), look: Default::default(), displacement: 0, ready: true, team: 0, queue: VecDeque::new(), last_cmd: PlayerCommand::default() };
+        let mut c = Conn {
+            stream: a,
+            from,
+            seat: Some(0),
+            name: String::new(),
+            build: String::new(),
+            look: Default::default(),
+            displacement: 0,
+            ready: true,
+            team: 0,
+            queue: VecDeque::new(),
+            last_cmd: PlayerCommand::default(),
+        };
         for k in 0..10 {
             c.push(PlayerCommand { torso_turn: 10, throttle: k, ..Default::default() });
         }
@@ -685,7 +769,9 @@ mod mode_tests {
                 for e in c.poll() {
                     match e {
                         Event::Control(Control::Welcome { .. }) => c.ready(true),
-                        Event::Control(Control::Start { seed, entrants, settings, .. }) => world = Some(crate::setup::MatchWorld::new(seed, &entrants, &settings)),
+                        Event::Control(Control::Start { seed, entrants, settings, .. }) => {
+                            world = Some(crate::setup::MatchWorld::new(seed, &entrants, &settings))
+                        }
                         Event::Control(Control::Desync { tick, .. }) => panic!("{mode}: out of step at tick {tick}"),
                         Event::Tick { tick, cmds } => {
                             let w: &mut crate::setup::MatchWorld = world.as_mut().expect("start before ticks");
@@ -713,7 +799,8 @@ mod join_tests {
 
     fn answer(settings: Settings, features: u32) -> String {
         let h = spawn(Settings { port: 0, ..settings }, None, |_| {}).unwrap();
-        let mut c = crate::client::Client::connect_as(&format!("127.0.0.1:{}", h.port), "t", &pixbots_build::save::to_json(&crate::setup::starter()), features).unwrap();
+        let mut c = crate::client::Client::connect_as(&format!("127.0.0.1:{}", h.port), "t", &pixbots_build::save::to_json(&crate::setup::starter()), features)
+            .unwrap();
         let end = Instant::now() + Duration::from_secs(10);
         while Instant::now() < end {
             for e in c.poll() {

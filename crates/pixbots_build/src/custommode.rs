@@ -90,16 +90,34 @@ pub enum When {
     /// Nobody on that side is standing or coming back.
     SideCleared(u8),
     /// That side has downed this many bots.
-    Kills { side: u8, count: u32 },
+    Kills {
+        side: u8,
+        count: u32,
+    },
     /// That side has held the ring this long, in all.
-    ZoneHeld { side: u8, seconds: u32 },
+    ZoneHeld {
+        side: u8,
+        seconds: u32,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Action {
-    Spawn { side: u8, count: u32, #[serde(default)] skill: Skill, #[serde(default)] place: Place },
-    Vehicle { side: u8, kind: Machine, #[serde(default)] place: Place },
+    Spawn {
+        side: u8,
+        count: u32,
+        #[serde(default)]
+        skill: Skill,
+        #[serde(default)]
+        place: Place,
+    },
+    Vehicle {
+        side: u8,
+        kind: Machine,
+        #[serde(default)]
+        place: Place,
+    },
     /// A line on everyone's screen.
     Say(String),
     /// The ring moves to the next zone in the list.
@@ -250,7 +268,26 @@ impl Def {
 
 /// The table families' ids (`pixbots_sim::recipes::Family`, which this crate does not depend on).
 pub fn pixbots_map_ids() -> [&'static str; 18] {
-    ["mat", "farmland", "industrial", "gothic", "desert", "wetland", "forest", "cavern", "hyper", "city", "fort", "canyon", "wizard", "megacity", "crash", "aftermath", "coast", "arena"]
+    [
+        "mat",
+        "farmland",
+        "industrial",
+        "gothic",
+        "desert",
+        "wetland",
+        "forest",
+        "cavern",
+        "hyper",
+        "city",
+        "fort",
+        "canyon",
+        "wizard",
+        "megacity",
+        "crash",
+        "aftermath",
+        "coast",
+        "arena",
+    ]
 }
 
 /// Read a mode file.
@@ -342,7 +379,8 @@ pub fn templates() -> Vec<(&'static str, Def)> {
 
     let mut brawl = base("Race To Twenty", "Two sides; the first to down twenty wins.");
     (brawl.sides, brawl.on_time_up) = (Sides::Teams, TimeUp::MostKills);
-    brawl.triggers = vec![trigger(When::Kills { side: 0, count: 20 }, 1, vec![Action::Win(0)]), trigger(When::Kills { side: 1, count: 20 }, 1, vec![Action::Win(1)])];
+    brawl.triggers =
+        vec![trigger(When::Kills { side: 0, count: 20 }, 1, vec![Action::Win(0)]), trigger(When::Kills { side: 1, count: 20 }, 1, vec![Action::Win(1)])];
 
     let mut assault = base("Break The Line", "Clear three defending squads before the clock runs out.");
     (assault.lives, assault.on_time_up, assault.map) = (6, TimeUp::Others, "fort".into());

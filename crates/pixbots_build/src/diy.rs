@@ -72,7 +72,11 @@ pub fn make(slot: BodySlot, blocks: &[[i32; 3]], cap: u8) -> Result<Part, String
     if blocks.len() > most {
         return Err(format!("{} blocks: your kit allows a {} of {} at most", blocks.len(), slot_word(slot), most));
     }
-    let centre = p.tiles.iter().find(|t| matches!(t.tile_type.as_str(), "Core Reactor" | "Energy Intake" | "Torso Return" | "Accessory Return")).map_or(p.hexes[0], |t| t.coord);
+    let centre = p
+        .tiles
+        .iter()
+        .find(|t| matches!(t.tile_type.as_str(), "Core Reactor" | "Energy Intake" | "Torso Return" | "Accessory Return"))
+        .map_or(p.hexes[0], |t| t.coord);
     // first ensure every plumbing hex and sink is connected to the centre;
     // then project each sculpted 3D block into 2D (E/W = +-X, NE/SW = +-Y, NW/SE = +-Z), resolving collisions to the nearest free connected hex
     let mut ends: Vec<HexCoord> = p.hexes.clone();
@@ -91,10 +95,7 @@ pub fn make(slot: BodySlot, blocks: &[[i32; 3]], cap: u8) -> Result<Part, String
         } else {
             let b = blocks[bi];
             bi += 1;
-            let target = HexCoord::new(
-                centre.q + (b[0] - b0[0]) + (b[1] - b0[1]),
-                centre.r - (b[1] - b0[1]) + (b[2] - b0[2]),
-            );
+            let target = HexCoord::new(centre.q + (b[0] - b0[0]) + (b[1] - b0[1]), centre.r - (b[1] - b0[1]) + (b[2] - b0[2]));
             let mut best: Option<HexCoord> = None;
             let mut best_key = (i32::MAX, i32::MAX, i32::MAX, i32::MAX);
             for &existing in &p.hexes {
@@ -179,7 +180,7 @@ fn line(a: HexCoord, b: HexCoord) -> Vec<HexCoord> {
     let n = hex_dist(a, b);
     (0..=n)
         .map(|i| {
-            let t = if n == 0 { 0.0 } else { i as f32 / n as f32 } ;
+            let t = if n == 0 { 0.0 } else { i as f32 / n as f32 };
             let (q, r) = (a.q as f32 + (b.q - a.q) as f32 * t + 1e-4, a.r as f32 + (b.r - a.r) as f32 * t + 1e-4);
             let s = -q - r;
             let (mut rq, mut rr, rs) = (q.round(), r.round(), s.round());

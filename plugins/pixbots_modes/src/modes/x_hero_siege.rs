@@ -2,12 +2,12 @@
 //! from multi-lane waves, spend Scrap on static defense turrets (`PlayerSpend { option: 0 }`),
 //! and fight periodic lane bosses.
 
-use pixbots_dmath::Det as _;
 use crate::runner::ring_spawns;
 use crate::{
-    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent,
-    ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin, SpawnBotSpec, WorldSetup,
+    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin,
+    SpawnBotSpec, WorldSetup,
 };
+use pixbots_dmath::Det as _;
 use pixbots_sim::TICK_HZ;
 
 #[derive(Default)]
@@ -37,37 +37,22 @@ impl XHeroSiegePlugin {
 
     fn spawn_lane_wave(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
         self.wave += 1;
-        let lanes = [
-            [0.0, 0.0, -ctx.extents[1] * 0.85],
-            [ctx.extents[0] * 0.85, 0.0, 0.0],
-            [0.0, 0.0, ctx.extents[1] * 0.85],
-            [-ctx.extents[0] * 0.85, 0.0, 0.0],
-        ];
+        let lanes =
+            [[0.0, 0.0, -ctx.extents[1] * 0.85], [ctx.extents[0] * 0.85, 0.0, 0.0], [0.0, 0.0, ctx.extents[1] * 0.85], [-ctx.extents[0] * 0.85, 0.0, 0.0]];
         let build = starter_build();
         let per_lane = 1 + (self.wave / 2).min(3);
-        let mut actions = vec![ModeAction::Announce(format!(
-            "SIEGE WAVE {} — DEFEND THE CORE!",
-            self.wave
-        ))];
+        let mut actions = vec![ModeAction::Announce(format!("SIEGE WAVE {} — DEFEND THE CORE!", self.wave))];
         for (li, lane) in lanes.iter().enumerate() {
             for k in 0..per_lane {
                 let offset = (k as f32 - 0.5) * 18.0;
-                let pos = if li % 2 == 0 {
-                    [lane[0] + offset, 0.0, lane[2]]
-                } else {
-                    [lane[0], 0.0, lane[2] + offset]
-                };
+                let pos = if li % 2 == 0 { [lane[0] + offset, 0.0, lane[2]] } else { [lane[0], 0.0, lane[2] + offset] };
                 let yaw = (-pos[0]).datan2(pos[2]);
                 actions.push(ModeAction::SpawnBot(SpawnBotSpec {
                     team: 1,
                     pos,
                     yaw,
                     build: build.clone(),
-                    skill: if self.wave >= 4 {
-                        BotSkill::Hard
-                    } else {
-                        BotSkill::Normal
-                    },
+                    skill: if self.wave >= 4 { BotSkill::Hard } else { BotSkill::Normal },
                     kind_id: 1,
                     scale: 1.0,
                 }));
@@ -107,20 +92,11 @@ impl ModePlugin for XHeroSiegePlugin {
     }
 
     fn world_setup(&self) -> WorldSetup {
-        WorldSetup {
-            double_table: true,
-            vehicles_enabled: true,
-            powerups_enabled: true,
-            cover_enabled: true,
-            ..Default::default()
-        }
+        WorldSetup { double_table: true, vehicles_enabled: true, powerups_enabled: true, cover_enabled: true, ..Default::default() }
     }
 
     fn seat_spawns(&self, seats: &[BotSeat], extents: [f32; 2]) -> Vec<([f32; 3], f32, u8)> {
-        ring_spawns(seats, extents, 0.20)
-            .into_iter()
-            .map(|(p, y, _)| (p, y, 0))
-            .collect()
+        ring_spawns(seats, extents, 0.20).into_iter().map(|(p, y, _)| (p, y, 0)).collect()
     }
 
     fn on_start(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
@@ -152,11 +128,7 @@ impl ModePlugin for XHeroSiegePlugin {
             if self.respawn_timers[i].1 == 0 {
                 let (slot, _) = self.respawn_timers.remove(i);
                 let a = slot as f32 * 1.4;
-                actions.push(ModeAction::RespawnSeat {
-                    slot,
-                    pos: [18.0 * a.dsin(), 0.0, 18.0 * a.dcos()],
-                    yaw: 0.0,
-                });
+                actions.push(ModeAction::RespawnSeat { slot, pos: [18.0 * a.dsin(), 0.0, 18.0 * a.dcos()], yaw: 0.0 });
             } else {
                 self.respawn_timers[i].1 -= 1;
                 i += 1;
@@ -164,21 +136,14 @@ impl ModePlugin for XHeroSiegePlugin {
         }
 
         // Any enemy within 28m of the central Core damages it each tick.
-        let attackers_near_core = ctx
-            .mechs
-            .iter()
-            .filter(|m| !m.dead && m.team == 1 && m.pos[0].dhypot(m.pos[2]) < 28.0)
-            .count();
+        let attackers_near_core = ctx.mechs.iter().filter(|m| !m.dead && m.team == 1 && m.pos[0].dhypot(m.pos[2]) < 28.0).count();
         if attackers_near_core > 0 {
             self.core_hp = (self.core_hp - attackers_near_core as f32 * 0.45).max(0.0);
         }
 
         if self.core_hp <= 0.0 {
-            let outcome = MatchOutcome {
-                winner_team: Some(1),
-                reason: format!("The Core fell on siege wave {}", self.wave),
-                team_scores: vec![(0, self.score)],
-            };
+            let outcome =
+                MatchOutcome { winner_team: Some(1), reason: format!("The Core fell on siege wave {}", self.wave), team_scores: vec![(0, self.score)] };
             self.outcome = Some(outcome.clone());
             actions.push(ModeAction::EndMatch(outcome));
             return actions;
@@ -186,11 +151,7 @@ impl ModePlugin for XHeroSiegePlugin {
 
         let enemies_left = ctx.living_on_team(1);
         if enemies_left == 0 && self.wave >= self.max_waves {
-            let outcome = MatchOutcome {
-                winner_team: Some(0),
-                reason: "Base defended through all siege waves!".into(),
-                team_scores: vec![(0, self.score)],
-            };
+            let outcome = MatchOutcome { winner_team: Some(0), reason: "Base defended through all siege waves!".into(), team_scores: vec![(0, self.score)] };
             self.outcome = Some(outcome.clone());
             actions.push(ModeAction::EndMatch(outcome));
             return actions;
@@ -205,11 +166,7 @@ impl ModePlugin for XHeroSiegePlugin {
 
     fn on_event(&mut self, event: ModeEvent, ctx: &ModeContext) -> Vec<ModeAction> {
         match event {
-            ModeEvent::BotKilled {
-                victim,
-                victim_team,
-                is_seat,
-            } => {
+            ModeEvent::BotKilled { victim, victim_team, is_seat } => {
                 if victim_team == 1 {
                     self.scrap += 25;
                     self.score += 100;
@@ -232,19 +189,13 @@ impl ModePlugin for XHeroSiegePlugin {
                         kind_id: 2,
                         scale: 0.25,
                     }),
-                    ModeAction::Announce(format!(
-                        "DEFENSE TURRET #{} DEPLOYED ({} SCRAP LEFT)",
-                        self.turrets_built, self.scrap
-                    )),
+                    ModeAction::Announce(format!("DEFENSE TURRET #{} DEPLOYED ({} SCRAP LEFT)", self.turrets_built, self.scrap)),
                 ]
             }
             ModeEvent::PlayerSpend { option: 1, .. } if self.scrap >= self.rules.get("repair_cost") as u32 => {
                 self.scrap -= self.rules.get("repair_cost") as u32;
                 self.core_hp = (self.core_hp + 200.0).min(self.max_core_hp);
-                vec![ModeAction::Announce(format!(
-                    "CORE REPAIRED ({:.0}/{:.0})",
-                    self.core_hp, self.max_core_hp
-                ))]
+                vec![ModeAction::Announce(format!("CORE REPAIRED ({:.0}/{:.0})", self.core_hp, self.max_core_hp))]
             }
             _ => {
                 let _ = ctx;
@@ -277,10 +228,7 @@ impl ModePlugin for XHeroSiegePlugin {
                 team: Some(0),
                 progress: (self.core_hp / self.max_core_hp.max(1.0)).clamp(0.0, 1.0),
             }],
-            banner: Some(format!(
-                "CORE: {:.0}/{:.0}   SCRAP: {}   TURRETS: {}",
-                self.core_hp, self.max_core_hp, self.scrap, self.turrets_built
-            )),
+            banner: Some(format!("CORE: {:.0}/{:.0}   SCRAP: {}   TURRETS: {}", self.core_hp, self.max_core_hp, self.scrap, self.turrets_built)),
         }
     }
 

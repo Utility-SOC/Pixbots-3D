@@ -8,7 +8,8 @@ use std::path::Path;
 pub const CURRENT: u32 = 1;
 
 /// The files the game keeps in its data folder that a migration may touch.
-const FILES: [&str; 10] = ["keys.txt", "paint.txt", "kit.txt", "volumes.txt", "newgame.txt", "shop.txt", "tournament_last.txt", "trophies.txt", "learned.json", "champion_kits.txt"];
+const FILES: [&str; 10] =
+    ["keys.txt", "paint.txt", "kit.txt", "volumes.txt", "newgame.txt", "shop.txt", "tournament_last.txt", "trophies.txt", "learned.json", "champion_kits.txt"];
 
 /// What a migration step does to the folder `dir` (from `from` to `from + 1`). Version 0 to 1 changes nothing but the stamp: the formats were already stable.
 fn step(_dir: &Path, from: u32) -> Result<(), String> {
@@ -72,7 +73,11 @@ mod tests {
         let msg = migrate(&d).unwrap();
         assert!(msg.contains("from version 0 to 1"), "{msg}");
         assert_eq!(read_version(&d), 1);
-        assert_eq!(std::fs::read_to_string(d.join("backup-v0/paint.txt")).unwrap(), std::fs::read_to_string(d.join("paint.txt")).unwrap(), "the old file is kept");
+        assert_eq!(
+            std::fs::read_to_string(d.join("backup-v0/paint.txt")).unwrap(),
+            std::fs::read_to_string(d.join("paint.txt")).unwrap(),
+            "the old file is kept"
+        );
         // and the files read back as before
         let shop = pixbots_build::paint::Shop::parse(&std::fs::read_to_string(d.join("paint.txt")).unwrap());
         assert_eq!(shop.money, 120);

@@ -104,7 +104,18 @@ mod tests {
 
     #[test]
     fn wire_round_trip() {
-        let c = PlayerCommand { player: 2, seq: 99, throttle: -100, strafe: 5, leg_turn: 127, torso_turn: -321, torso_pitch: 150, buttons: BTN_FIRE_1 | BTN_JUMPJET, weapon: 3, eye: [-120, 2500, 4000] };
+        let c = PlayerCommand {
+            player: 2,
+            seq: 99,
+            throttle: -100,
+            strafe: 5,
+            leg_turn: 127,
+            torso_turn: -321,
+            torso_pitch: 150,
+            buttons: BTN_FIRE_1 | BTN_JUMPJET,
+            weapon: 3,
+            eye: [-120, 2500, 4000],
+        };
         let mut v = Vec::new();
         c.write(&mut v);
         assert_eq!(v.len(), PlayerCommand::WIRE_BYTES);

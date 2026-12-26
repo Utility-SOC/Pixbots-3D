@@ -8,31 +8,31 @@
 //!   across machines the authoritative snapshots correct drift.
 
 pub mod ai;
+pub mod body;
+pub mod boost;
 pub mod boss;
 pub mod brain;
-pub mod body;
 pub mod cat;
+pub mod command;
 pub mod drone;
 pub mod extraction;
 pub mod flight;
-pub mod boost;
-pub mod command;
-pub mod game;
 pub mod gait;
+pub mod game;
 pub mod ground;
 pub mod hash;
 pub mod loot;
 pub mod map;
+pub mod powerup;
 pub mod projectile;
-pub mod replay;
-pub mod terrain;
 pub mod recipes;
+pub mod replay;
 pub mod rng;
-pub mod status;
 pub mod smoke;
+pub mod status;
+pub mod terrain;
 pub mod transport;
 pub mod vehicle;
-pub mod powerup;
 pub mod vents;
 pub mod weapons;
 pub mod world;
@@ -41,17 +41,22 @@ pub mod zones;
 pub use ai::AiParams;
 /// Metres (at scale 1) a bot's centre is kept from a table edge in the game: about its half width, so its whole body is on the table.
 pub const EDGE_MARGIN: f32 = 14.0;
-pub use game::{curve_enemies, curve_floor, enemies_in_wave, Difficulty, TableRule, Director, EnemyTemplate, GameView, Phase, MAX_ENEMIES};
-pub use body::{ArmRig, LegRig, Body, BodySpec, Cell, CubeSpec, Damage, Muzzle, GROUP_LEGS, GROUP_TORSO};
+pub use body::{ArmRig, Body, BodySpec, Cell, CubeSpec, Damage, LegRig, Muzzle, GROUP_LEGS, GROUP_TORSO};
 pub use command::PlayerCommand;
+pub use drone::{Drone, DroneKind, DroneShot};
+pub use game::{curve_enemies, curve_floor, enemies_in_wave, Difficulty, Director, EnemyTemplate, GameView, Phase, TableRule, MAX_ENEMIES};
+pub use loot::{ComponentDrop, Drop as LootDrop, LootState, LootTile};
+pub use map::{MapLayout, TableRect};
+pub use projectile::{ray_distance, Pillar, Shot, MAX_WEAPON_RANGE, SYNERGIES};
 pub use replay::ReplayLog;
 pub use rng::SimRng;
-pub use drone::{Drone, DroneKind, DroneShot};
-pub use projectile::{ray_distance, Pillar, Shot, MAX_WEAPON_RANGE, SYNERGIES};
-pub use loot::{ComponentDrop, Drop as LootDrop, LootState, LootTile};
-pub use world::{Modifiers, EnemySys, HeatSpec, GameSystems, PowerScaling, Haul, Pickup, BodyHit, DetachedCube, JumpjetSpec, scrap_value, upgrade_cost, promote_cost, MAX_TILE_LEVEL};
-pub use map::{MapLayout, TableRect};
 pub use terrain::Budget as TerrainBudget;
-pub use weapons::{Gadgets, tune, set_tuning, Tuning, Blast, Field, FireMode, FirePattern, GROUP_COUNT, MountSpec, Mortar, WeaponKind, PATTERN_COUNT, WEAPON_COUNT};
 pub use vehicle::RtsTarget;
-pub use world::{Fired, WeaponSpec, MechState, Mobility, RtsPilot, Snapshot, World, MAX_SPEED, STANDARD_BOT_SCALE, TICK_HZ};
+pub use weapons::{
+    set_tuning, tune, Blast, Field, FireMode, FirePattern, Gadgets, Mortar, MountSpec, Tuning, WeaponKind, GROUP_COUNT, PATTERN_COUNT, WEAPON_COUNT,
+};
+pub use world::{
+    promote_cost, scrap_value, upgrade_cost, BodyHit, DetachedCube, EnemySys, GameSystems, Haul, HeatSpec, JumpjetSpec, Modifiers, Pickup, PowerScaling,
+    MAX_TILE_LEVEL,
+};
+pub use world::{Fired, MechState, Mobility, RtsPilot, Snapshot, WeaponSpec, World, MAX_SPEED, STANDARD_BOT_SCALE, TICK_HZ};

@@ -2,9 +2,9 @@
 //! A rectangle has a centre, half sizes along its own axes, and a yaw (the same convention as bot yaw: local -> world is
 //! `[x*c - z*s, x*s + z*c]`), so a table can be rotated onto the end of the others to make an L.
 
-use pixbots_dmath::Det as _;
 use crate::projectile::Pillar;
 use crate::rng::Rng;
+use pixbots_dmath::Det as _;
 
 /// Table 8 ft x 4 ft = 2438 x 1219 mm = ~975 x 488 m.
 pub const TABLE_HALF_X: f32 = 487.5;

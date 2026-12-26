@@ -80,7 +80,8 @@ pub fn eval_kind(kind: MotionKind, t: f32, duration: f32, amount: f32, rate: f32
             let phase = (t * rate).fract();
             let decay = (1.0 - k).powi(2);
             m.y = amount * decay * 4.0 * phase * (1.0 - phase);
-            m.squash = 1.0 - 0.12 * decay * (1.0 - 4.0 * phase * (1.0 - phase)); // squashed as it lands
+            m.squash = 1.0 - 0.12 * decay * (1.0 - 4.0 * phase * (1.0 - phase));
+            // squashed as it lands
         }
         MotionKind::Vibrate => {
             m.x = amount * (1.0 - k) * (t * rate * std::f32::consts::TAU).dsin();
@@ -256,7 +257,10 @@ mod tests {
             name: "startled".into(),
             length: 1.0,
             looping: false,
-            tracks: vec![Track { channel: "y".into(), keys: vec![Key { t: 0.0, v: 0.0, ease: Ease::Linear }, Key { t: 0.5, v: 4.0, ease: Ease::Smooth }, Key { t: 1.0, v: 0.0, ease: Ease::Step }] }],
+            tracks: vec![Track {
+                channel: "y".into(),
+                keys: vec![Key { t: 0.0, v: 0.0, ease: Ease::Linear }, Key { t: 0.5, v: 4.0, ease: Ease::Smooth }, Key { t: 1.0, v: 0.0, ease: Ease::Step }],
+            }],
         };
         assert_eq!(c.eval(0.0).y, 0.0);
         assert!((c.eval(0.25).y - 2.0).abs() < 1e-5, "linear half way up");

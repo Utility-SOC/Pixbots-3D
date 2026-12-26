@@ -4,8 +4,8 @@
 
 use crate::runner::two_team_spawns;
 use crate::{
-    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent,
-    ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin, SpawnBotSpec, WorldSetup,
+    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin,
+    SpawnBotSpec, WorldSetup,
 };
 use pixbots_sim::TICK_HZ;
 
@@ -32,10 +32,7 @@ impl PvpLaneDefensePlugin {
     fn spawn_both_lanes(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
         self.wave += 1;
         let build = starter_build();
-        let mut actions = vec![ModeAction::Announce(format!(
-            "LANE WAVE {} — DEFEND YOUR SIDE OR SEND MERCENARIES!",
-            self.wave
-        ))];
+        let mut actions = vec![ModeAction::Announce(format!("LANE WAVE {} — DEFEND YOUR SIDE OR SEND MERCENARIES!", self.wave))];
         let count = 1 + (self.wave / 2).min(3);
         for k in 0..count {
             let x = (k as f32 - 0.5) * 20.0;
@@ -85,12 +82,7 @@ impl ModePlugin for PvpLaneDefensePlugin {
     }
 
     fn world_setup(&self) -> WorldSetup {
-        WorldSetup {
-            double_table: true,
-            vehicles_enabled: true,
-            powerups_enabled: true,
-            ..Default::default()
-        }
+        WorldSetup { double_table: true, vehicles_enabled: true, powerups_enabled: true, ..Default::default() }
     }
 
     fn seat_spawns(&self, seats: &[BotSeat], extents: [f32; 2]) -> Vec<([f32; 3], f32, u8)> {
@@ -113,16 +105,8 @@ impl ModePlugin for PvpLaneDefensePlugin {
             if self.respawn_timers[i].1 == 0 {
                 let (slot, _) = self.respawn_timers.remove(i);
                 let team = ctx.seats.get(slot).map_or(0, |s| s.team);
-                let z = if team == 0 {
-                    -ctx.extents[1] * 0.5
-                } else {
-                    ctx.extents[1] * 0.5
-                };
-                actions.push(ModeAction::RespawnSeat {
-                    slot,
-                    pos: [0.0, 0.0, z],
-                    yaw: if team == 0 { std::f32::consts::PI } else { 0.0 },
-                });
+                let z = if team == 0 { -ctx.extents[1] * 0.5 } else { ctx.extents[1] * 0.5 };
+                actions.push(ModeAction::RespawnSeat { slot, pos: [0.0, 0.0, z], yaw: if team == 0 { std::f32::consts::PI } else { 0.0 } });
             } else {
                 self.respawn_timers[i].1 -= 1;
                 i += 1;
@@ -134,11 +118,7 @@ impl ModePlugin for PvpLaneDefensePlugin {
             if self.team_scrap[team] >= 120 {
                 self.team_scrap[team] -= 120;
                 let enemy_wave_team = if team == 0 { 3 } else { 2 };
-                let z = if team == 0 {
-                    ctx.extents[1] * 0.80
-                } else {
-                    -ctx.extents[1] * 0.80
-                };
+                let z = if team == 0 { ctx.extents[1] * 0.80 } else { -ctx.extents[1] * 0.80 };
                 actions.push(ModeAction::SpawnBot(SpawnBotSpec {
                     team: enemy_wave_team,
                     pos: [0.0, 0.0, z],
@@ -152,11 +132,7 @@ impl ModePlugin for PvpLaneDefensePlugin {
         }
 
         if self.team_lives[0] <= 0 || self.team_lives[1] <= 0 {
-            let winner = if self.team_lives[0] <= 0 {
-                Some(1)
-            } else {
-                Some(0)
-            };
+            let winner = if self.team_lives[0] <= 0 { Some(1) } else { Some(0) };
             let outcome = MatchOutcome {
                 winner_team: winner,
                 reason: "Opponent ran out of lane lives".into(),
@@ -176,11 +152,7 @@ impl ModePlugin for PvpLaneDefensePlugin {
 
     fn on_event(&mut self, event: ModeEvent, ctx: &ModeContext) -> Vec<ModeAction> {
         match event {
-            ModeEvent::BotKilled {
-                victim,
-                victim_team,
-                is_seat,
-            } => {
+            ModeEvent::BotKilled { victim, victim_team, is_seat } => {
                 if is_seat && (victim_team == 0 || victim_team == 1) {
                     let t = victim_team as usize;
                     self.team_lives[t] -= 1;
@@ -203,21 +175,13 @@ impl ModePlugin for PvpLaneDefensePlugin {
                 if self.team_scrap[team] >= cost {
                     self.team_scrap[team] -= cost;
                     let target_wave_team = if team == 0 { 3 } else { 2 };
-                    let z = if team == 0 {
-                        ctx.extents[1] * 0.80
-                    } else {
-                        -ctx.extents[1] * 0.80
-                    };
+                    let z = if team == 0 { ctx.extents[1] * 0.80 } else { -ctx.extents[1] * 0.80 };
                     return vec![ModeAction::SpawnBot(SpawnBotSpec {
                         team: target_wave_team,
                         pos: [0.0, 0.0, z],
                         yaw: 0.0,
                         build: starter_build(),
-                        skill: if option == 0 {
-                            BotSkill::Normal
-                        } else {
-                            BotSkill::Ace
-                        },
+                        skill: if option == 0 { BotSkill::Normal } else { BotSkill::Ace },
                         kind_id: 2,
                         scale: 1.0,
                     })];
@@ -255,10 +219,7 @@ impl ModePlugin for PvpLaneDefensePlugin {
             timer_secs: None,
             team_scores: vec![(0, self.team_scores[0]), (1, self.team_scores[1])],
             objectives: self.objectives(ctx),
-            banner: Some(format!(
-                "LIVES: {} vs {}   SCRAP: {} vs {}",
-                self.team_lives[0], self.team_lives[1], self.team_scrap[0], self.team_scrap[1]
-            )),
+            banner: Some(format!("LIVES: {} vs {}   SCRAP: {} vs {}", self.team_lives[0], self.team_lives[1], self.team_scrap[0], self.team_scrap[1])),
         }
     }
 

@@ -34,7 +34,12 @@ pub fn beacon(build: &Build, flow: &BuildFlow) -> Option<Beacon> {
     let mut any = false;
     for part in &build.parts {
         for t in part.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Heal Beacon" | "Heartwood Beacon")) {
-            let arrived = flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r))).map_or(0.0, |c| c.energy);
+            let arrived = flow
+                .parts
+                .iter()
+                .find(|f| f.slot == Some(part.slot))
+                .and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r)))
+                .map_or(0.0, |c| c.energy);
             power += arrived * (1.0 + 0.5 * t.rarity.min(4) as f64) * 0.1;
             // Heartwood's signature (decided 2026-11-25): the same beacon at double the fire rate, so it pulses twice as often (never faster than once a second)
             let base = interval_for(t.rarity);
@@ -62,7 +67,10 @@ mod tests {
             tiles.push(t);
         }
         let hexes: Vec<HexCoord> = (0..8).map(|q| HexCoord::new(q, 0)).collect();
-        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }] }
+        Build {
+            name: "b".into(),
+            parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }],
+        }
     }
 
     #[test]

@@ -5,9 +5,9 @@
 //! different hue on every piece) and Grand (platinum, with a crown). They are tournament prizes only.
 //! The tier is a rule over the vendor's own accent colour, not a file per kit; the numbers below are the only hand-tuned part.
 
-use pixbots_dmath::Det as _;
 use crate::kit::{cyl, ell, glow, mirror, KitCtx, Pieces, Rb, V3};
 use crate::model::BodySlot;
+use pixbots_dmath::Det as _;
 
 /// The first champion kit's tier (the Common league's Bronze); `CHAMPION + league` is each league's.
 pub const CHAMPION: u8 = 5;
@@ -76,7 +76,9 @@ pub fn tier_pieces(kit: &str, tier: u8, c: &KitCtx, paint: Option<V3>) -> Pieces
     let (tc, th) = (t.c(), t.h());
     // Uncommon: accent rings on every limb (a second ring from Rare)
     mirror(|s| {
-        for (arm, slot) in [(true, if s < 0.0 { BodySlot::LeftArm } else { BodySlot::RightArm }), (false, if s < 0.0 { BodySlot::LeftLeg } else { BodySlot::RightLeg })] {
+        for (arm, slot) in
+            [(true, if s < 0.0 { BodySlot::LeftArm } else { BodySlot::RightArm }), (false, if s < 0.0 { BodySlot::LeftLeg } else { BodySlot::RightLeg })]
+        {
             let b = if arm { c.arm(s) } else { c.leg(s) };
             let Some(b) = b else { continue };
             let (bc, bh) = (b.c(), b.h());
@@ -156,7 +158,18 @@ mod tests {
 
     fn ctx() -> KitCtx {
         let b = |lo: V3, hi: V3| Some(Bounds { lo, hi });
-        KitCtx { torso: Bounds { lo: [-4.0, 8.0, -3.0], hi: [4.0, 16.0, 3.0] }, head: b([-2.0, 16.0, -2.0], [2.0, 20.0, 2.0]), larm: b([-8.0, 8.0, -1.5], [-5.0, 16.0, 1.5]), rarm: b([5.0, 8.0, -1.5], [8.0, 16.0, 1.5]), lleg: b([-3.5, 0.0, -1.5], [-0.5, 8.0, 1.5]), rleg: b([0.5, 0.0, -1.5], [3.5, 8.0, 1.5]), pack: b([-3.0, 9.0, 3.0], [3.0, 15.0, 5.0]), ankle: 2.0, knee: 4.0, hip: 7.0 }
+        KitCtx {
+            torso: Bounds { lo: [-4.0, 8.0, -3.0], hi: [4.0, 16.0, 3.0] },
+            head: b([-2.0, 16.0, -2.0], [2.0, 20.0, 2.0]),
+            larm: b([-8.0, 8.0, -1.5], [-5.0, 16.0, 1.5]),
+            rarm: b([5.0, 8.0, -1.5], [8.0, 16.0, 1.5]),
+            lleg: b([-3.5, 0.0, -1.5], [-0.5, 8.0, 1.5]),
+            rleg: b([0.5, 0.0, -1.5], [3.5, 8.0, 1.5]),
+            pack: b([-3.0, 9.0, 3.0], [3.0, 15.0, 5.0]),
+            ankle: 2.0,
+            knee: 4.0,
+            hip: 7.0,
+        }
     }
 
     #[test]
@@ -194,7 +207,10 @@ mod tests {
         let cx = ctx();
         let colours = |k: &str, t: u8| -> Vec<[u32; 3]> {
             let p = tier_pieces(k, t, &cx, None);
-            [BodySlot::Torso, BodySlot::LeftArm].iter().flat_map(|s| p.of(*s).iter().map(|v| [(v.color[0] * 100.0) as u32, (v.color[1] * 100.0) as u32, (v.color[2] * 100.0) as u32])).collect()
+            [BodySlot::Torso, BodySlot::LeftArm]
+                .iter()
+                .flat_map(|s| p.of(*s).iter().map(|v| [(v.color[0] * 100.0) as u32, (v.color[1] * 100.0) as u32, (v.color[2] * 100.0) as u32]))
+                .collect()
         };
         assert_ne!(accent("shadow"), accent("heartwood"));
         let g = [(gold()[0] * 100.0) as u32, (gold()[1] * 100.0) as u32, (gold()[2] * 100.0) as u32];

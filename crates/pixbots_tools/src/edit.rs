@@ -255,7 +255,10 @@ mod tests {
         let parsed = parse_scene(&s.to_string()).unwrap();
         assert_eq!(parsed.steps.len(), 4);
         for c in COMMANDS {
-            assert!(parse_scene(&json!({"actors": {"frank": {}}, "steps": [new_step(c, "frank")]}).to_string()).unwrap().steps.len() == 1, "{c} parses as a step");
+            assert!(
+                parse_scene(&json!({"actors": {"frank": {}}, "steps": [new_step(c, "frank")]}).to_string()).unwrap().steps.len() == 1,
+                "{c} parses as a step"
+            );
         }
     }
 

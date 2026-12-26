@@ -116,7 +116,17 @@ impl App {
         };
         let changes = matches!(
             hit,
-            Some(flat::Hit::Face(_) | flat::Hit::PopTurn | flat::Hit::PickElement(_) | flat::Hit::PickDecoySync(_) | flat::Hit::PopLift | flat::Hit::PopUpgrade | flat::Hit::PopPromote | flat::Hit::PartRow(_) | flat::Hit::GroupMember(..))
+            Some(
+                flat::Hit::Face(_)
+                    | flat::Hit::PopTurn
+                    | flat::Hit::PickElement(_)
+                    | flat::Hit::PickDecoySync(_)
+                    | flat::Hit::PopLift
+                    | flat::Hit::PopUpgrade
+                    | flat::Hit::PopPromote
+                    | flat::Hit::PartRow(_)
+                    | flat::Hit::GroupMember(..)
+            )
         );
         if changes && self.rebuild_locked() {
             return;
@@ -232,7 +242,8 @@ impl App {
                 };
                 // a bought shop part: back to the shop for half its price (not while any of its parts is worn)
                 if let (Some(choice), Some(buy)) = (choice.as_ref(), choice.as_ref().and_then(|c| c.shop.clone())) {
-                    let worn_any = self.session.as_ref().is_some_and(|s| buy.parts.iter().any(|p| s.editor.build.part(p.slot).is_some_and(|w| same_part(w, p))));
+                    let worn_any =
+                        self.session.as_ref().is_some_and(|s| buy.parts.iter().any(|p| s.editor.build.part(p.slot).is_some_and(|w| same_part(w, p))));
                     if !(buy.owned || self.owned_shop.contains(buy.id)) {
                     } else if worn_any {
                         if let Some(s) = self.session.as_mut() {
@@ -289,7 +300,16 @@ impl App {
                 self.flat_layout = None;
             }
             Some(flat::Hit::GroupBox(_)) => {}
-            Some(h @ (flat::Hit::WeaponPattern(..) | flat::Hit::WeaponAim(..) | flat::Hit::WeaponCharge(..) | flat::Hit::GroupCharge(_) | flat::Hit::WeaponGroup(..) | flat::Hit::WeaponTab(_) | flat::Hit::GroupPattern(_) | flat::Hit::GroupAim(_))) => self.weapons_click(h),
+            Some(
+                h @ (flat::Hit::WeaponPattern(..)
+                | flat::Hit::WeaponAim(..)
+                | flat::Hit::WeaponCharge(..)
+                | flat::Hit::GroupCharge(_)
+                | flat::Hit::WeaponGroup(..)
+                | flat::Hit::WeaponTab(_)
+                | flat::Hit::GroupPattern(_)
+                | flat::Hit::GroupAim(_)),
+            ) => self.weapons_click(h),
             Some(flat::Hit::WeaponDial(i)) => self.weapons_dial = Some(flat::DialTarget::Weapon(i)),
             Some(flat::Hit::GroupDial) => self.weapons_dial = Some(flat::DialTarget::Group),
             Some(flat::Hit::DialDrag) => {
@@ -386,7 +406,14 @@ impl App {
     /// The same list as `weapon_rows`, as the (part, hex) of each weapon.
     fn group_weapons(&self) -> Vec<(pixbots_build::BodySlot, (i32, i32))> {
         let Some(s) = self.session.as_ref() else { return Vec::new() };
-        s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| (p.slot, (t.coord.q, t.coord.r)))).collect()
+        s.editor
+            .build
+            .parts
+            .iter()
+            .flat_map(|p| {
+                p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| (p.slot, (t.coord.q, t.coord.r)))
+            })
+            .collect()
     }
 
     /// The weapons screen's rows, in the same order as `group_weapons`: what each mount is set to and what it would fire.
@@ -476,7 +503,9 @@ impl App {
                 if let (Some((slot, hex)), Some(s)) = (self.group_weapons().get(i).copied(), self.session.as_mut()) {
                     let c = pixbots_build::HexCoord::new(hex.0, hex.1);
                     let already = s.editor.build.part(slot).and_then(|p| p.tiles.iter().find(|t| t.coord == c)).is_some_and(|t| t.groups >> g & 1 != 0);
-                    s.message = Some(if already { (format!("already in group {}", g + 1), 0.0) } else {
+                    s.message = Some(if already {
+                        (format!("already in group {}", g + 1), 0.0)
+                    } else {
                         match s.editor.toggle_group(slot, c, g) {
                             Ok(_) => (format!("added to group {}", g + 1), 0.0),
                             Err(e) => (e.say().to_string(), 0.0),
@@ -521,7 +550,16 @@ impl App {
     }
 
     pub(crate) fn garage_do(&mut self, a: garage::GarageAction) {
-        if !matches!(a, garage::GarageAction::Flow | garage::GarageAction::InvNext | garage::GarageAction::InvPrev | garage::GarageAction::TabNext | garage::GarageAction::TabPrev | garage::GarageAction::ToggleFlat) && self.rebuild_locked() {
+        if !matches!(
+            a,
+            garage::GarageAction::Flow
+                | garage::GarageAction::InvNext
+                | garage::GarageAction::InvPrev
+                | garage::GarageAction::TabNext
+                | garage::GarageAction::TabPrev
+                | garage::GarageAction::ToggleFlat
+        ) && self.rebuild_locked()
+        {
             return;
         }
         if matches!(a, garage::GarageAction::Kit | garage::GarageAction::KitAll) {
@@ -534,10 +572,7 @@ impl App {
         }
         if let Some(s) = self.session.as_mut() {
             if s.held_link.is_some()
-                && matches!(
-                    a,
-                    garage::GarageAction::Parts | garage::GarageAction::Groups | garage::GarageAction::Weapons | garage::GarageAction::Diy
-                )
+                && matches!(a, garage::GarageAction::Parts | garage::GarageAction::Groups | garage::GarageAction::Weapons | garage::GarageAction::Diy)
             {
                 s.message = Some(("place the link on the chassis first".to_string(), 0.0));
                 return;
@@ -619,7 +654,17 @@ impl App {
         }
         let mut target = self.garage_target();
         // on the flat screen the part tab stands in for "the part under the cursor" when the cursor is not over a hex (the action bar, a key press)
-        if self.flat2d && target.is_none() && matches!(a, garage::GarageAction::AutoFill | garage::GarageAction::Rebuild | garage::GarageAction::ScrubNext | garage::GarageAction::ScrubPrev | garage::GarageAction::Drone) {
+        if self.flat2d
+            && target.is_none()
+            && matches!(
+                a,
+                garage::GarageAction::AutoFill
+                    | garage::GarageAction::Rebuild
+                    | garage::GarageAction::ScrubNext
+                    | garage::GarageAction::ScrubPrev
+                    | garage::GarageAction::Drone
+            )
+        {
             target = self.session.as_ref().map(|s| (s.tab, (0, 0)));
         }
         if let Some(s) = self.session.as_mut() {
@@ -761,7 +806,12 @@ impl App {
             let ck = pixbots_build::cloak::cloak(&b, &f);
             self.world.set_smoke(pixbots_build::smoke::smoke(&b, &f));
             self.world.set_gadgets(pixbots_build::gadgets::gadgets(&b, &f));
-            self.world.set_utility(pixbots_build::utility::agility(&b, &f), pixbots_build::utility::anchor(&b, &f), pixbots_build::utility::reactive(&b), pixbots_build::utility::phase(&b, &f));
+            self.world.set_utility(
+                pixbots_build::utility::agility(&b, &f),
+                pixbots_build::utility::anchor(&b, &f),
+                pixbots_build::utility::reactive(&b),
+                pixbots_build::utility::phase(&b, &f),
+            );
             self.world.set_cloak(ck.map(|c| c.seconds));
             if let Some(c) = ck {
                 self.world.set_cloak_power(c.recharge, c.detect);
@@ -802,7 +852,13 @@ impl App {
             s.use_part(part, self.world.haul_mut());
         }
         s.flow = s.editor.flow();
-        s.message = Some((format!("copied {} from the manual. Old tiles are in the haul; Z undoes a part at a time", ["the hunter", "the siege", "frost and flame"][recipe.min(2)]), 0.0));
+        s.message = Some((
+            format!(
+                "copied {} from the manual. Old tiles are in the haul; Z undoes a part at a time",
+                ["the hunter", "the siege", "frost and flame"][recipe.min(2)]
+            ),
+            0.0,
+        ));
         self.refresh_player_build();
         if let Some(tr) = self.telemetry.as_mut() {
             tr.log_event(self.run_time, "copy_build", &format!("\"recipe\":{recipe}"));
@@ -837,7 +893,8 @@ impl App {
                 tr.log_event(self.run_time, "manual_open", "\"source\":\"auto\"");
             }
         }
-        if self.frank_welcomed || self.story.is_none() || self.cutscene.is_some() || self.args.shot.is_some() || self.tournament.is_some() || !self.in_garage() {
+        if self.frank_welcomed || self.story.is_none() || self.cutscene.is_some() || self.args.shot.is_some() || self.tournament.is_some() || !self.in_garage()
+        {
             return;
         }
         self.frank_welcomed = true;
@@ -901,7 +958,14 @@ impl App {
                 self.refresh_player_build();
                 if let Some(s) = self.session.as_mut() {
                     s.flow = s.editor.flow();
-                    s.message = Some((format!("your built {:?} is on: {n} hexes, {}. Its old tiles are in the haul", slot, pixbots_sim::loot::RARITY_NAMES[rarity.min(4) as usize].to_lowercase()), 0.0));
+                    s.message = Some((
+                        format!(
+                            "your built {:?} is on: {n} hexes, {}. Its old tiles are in the haul",
+                            slot,
+                            pixbots_sim::loot::RARITY_NAMES[rarity.min(4) as usize].to_lowercase()
+                        ),
+                        0.0,
+                    ));
                 }
                 println!("[diy] fitted a built {slot:?}: {n} blocks, rarity {rarity}");
             }
@@ -949,11 +1013,23 @@ impl App {
             K::ArrowUp => sc.nudge_active(0.0, 0.3, 0.0),
             K::ArrowDown => sc.nudge_active(0.0, -0.3, 0.0),
             K::ArrowLeft | K::KeyQ => {
-                let axis = if shift { 0 } else if ctrl { 2 } else { 1 };
+                let axis = if shift {
+                    0
+                } else if ctrl {
+                    2
+                } else {
+                    1
+                };
                 sc.rotate_active(axis, -0.2);
             }
             K::ArrowRight | K::KeyE => {
-                let axis = if shift { 0 } else if ctrl { 2 } else { 1 };
+                let axis = if shift {
+                    0
+                } else if ctrl {
+                    2
+                } else {
+                    1
+                };
                 sc.rotate_active(axis, 0.2);
             }
             K::Equal | K::NumpadAdd => sc.scale_active(1.1),
@@ -1081,7 +1157,13 @@ impl App {
             .filter_map(|d| {
                 let slot = pixbots_build::partgen::slot_of_drop(d.slot)?;
                 let part = pixbots_build::kitted::part_for(slot, d.rarity, d.maker(), d.seed, d.kit)?;
-                let label = format!("FOUND  {} {}   {} HEXES  {}", ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][d.rarity.min(4) as usize], part.name.to_uppercase(), part.hexes.len(), d.prefix.to_uppercase());
+                let label = format!(
+                    "FOUND  {} {}   {} HEXES  {}",
+                    ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"][d.rarity.min(4) as usize],
+                    part.name.to_uppercase(),
+                    part.hexes.len(),
+                    d.prefix.to_uppercase()
+                );
                 Some(PartChoice { part, label, found: Some(d.clone()), shop: None })
             })
             .collect();
@@ -1096,7 +1178,12 @@ impl App {
             let price = if have { "OWNED".to_string() } else { format!("{}  {} MONEY", item.price().trim_start_matches('$'), item.cost()) };
             for part in &item.parts {
                 let label = format!("SHOP {tag}  {}  {}  {}", item.name.to_uppercase(), price, pixbots_build::catalog::tagline(item.id));
-                out.push(PartChoice { part: part.clone(), label, found: None, shop: Some(ShopBuy { id: item.id, cost: item.cost(), parts: item.parts.clone(), owned: have }) });
+                out.push(PartChoice {
+                    part: part.clone(),
+                    label,
+                    found: None,
+                    shop: Some(ShopBuy { id: item.id, cost: item.cost(), parts: item.parts.clone(), owned: have }),
+                });
             }
         }
         let mine = pixbots_build::save::user_dir();
@@ -1115,7 +1202,13 @@ impl App {
     fn save_player_build(&mut self) {
         let Some(s) = self.session.as_mut() else { return };
         // saved under the name it was launched with, so `--build NAME` finds the edited copy next time
-        let launched = self.args.build.as_deref().filter(|b| !pixbots_build::share::looks_like_code(b)).map(|b| std::path::Path::new(b).file_stem().and_then(|x| x.to_str()).unwrap_or(b).to_string()).unwrap_or_else(|| "testbed".to_string());
+        let launched = self
+            .args
+            .build
+            .as_deref()
+            .filter(|b| !pixbots_build::share::looks_like_code(b))
+            .map(|b| std::path::Path::new(b).file_stem().and_then(|x| x.to_str()).unwrap_or(b).to_string())
+            .unwrap_or_else(|| "testbed".to_string());
         let name: String = launched.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
         let name = if name.is_empty() { "build".to_string() } else { name };
         let Some(dir) = pixbots_build::save::user_dir() else {
@@ -1131,7 +1224,8 @@ impl App {
                 let code = pixbots_build::share::encode(&s.editor.build);
                 let _ = std::fs::write(dir.join(format!("{name}.code.txt")), &code);
                 // one code per part, a line each ("slot name code"): any of them can be grafted into another bot with --graft
-                let parts: String = s.editor.build.parts.iter().map(|p| format!("{:?}\t{}\t{}\n", p.slot, p.name, pixbots_build::share::encode_part(p))).collect();
+                let parts: String =
+                    s.editor.build.parts.iter().map(|p| format!("{:?}\t{}\t{}\n", p.slot, p.name, pixbots_build::share::encode_part(p))).collect();
                 let _ = std::fs::write(dir.join(format!("{name}.parts.txt")), parts);
                 println!("[share] {code}");
                 s.message = Some((format!("saved {name}"), 0.0));
@@ -1154,7 +1248,11 @@ impl App {
         }
         // (while the title or the first-bot pick is up the table is just the stage behind it: no garage, no HUD)
         // (a wave cleared in continuous mode is a breather on the table, not the garage)
-        !self.newgame_open() && (self.garage || (self.game_enabled && self.tournament.is_none() && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting && s.game.auto_next.is_none()).unwrap_or(true)))
+        !self.newgame_open()
+            && (self.garage
+                || (self.game_enabled
+                    && self.tournament.is_none()
+                    && self.last_snap.as_ref().map(|s| s.game.phase != pixbots_sim::Phase::Fighting && s.game.auto_next.is_none()).unwrap_or(true)))
     }
 
     /// Keep one GPU mesh per bot in the snapshot: add new bots, reset when a bot is rebuilt or repaired, and rebuild any mesh whose cubes

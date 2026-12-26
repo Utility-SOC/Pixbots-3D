@@ -59,7 +59,16 @@ fn an_enemy_goes_up_after_a_player_on_a_roof() {
     let mut w = yard();
     w.place_bot(0, [0.0, 14.0, -100.0], 0.0, 0); // the player on the roof
     let spec = crate::body::BodySpec::default();
-    let e = w.add_bot(1, [40.0, 0.0, -180.0], 0.0, &spec, vec![[0.0f32, 10.0, -4.0].into()], Mobility::default(), Some(crate::ai::AiParams { preferred_range: 60.0, ..Default::default() }), 1);
+    let e = w.add_bot(
+        1,
+        [40.0, 0.0, -180.0],
+        0.0,
+        &spec,
+        vec![[0.0f32, 10.0, -4.0].into()],
+        Mobility::default(),
+        Some(crate::ai::AiParams { preferred_range: 60.0, ..Default::default() }),
+        1,
+    );
     let mut top = 0.0f32;
     for s in 1..=(60 * 20) {
         w.tick(&[PlayerCommand { player: 0, seq: s, ..Default::default() }]);
@@ -153,7 +162,10 @@ fn smart_ai_evades_active_hazards() {
     let mut w = World::new(7, 1);
     w.set_ai_smart(true);
     w.set_terrain(Vec::new());
-    let spec = crate::body::BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: true }], ..Default::default() };
+    let spec = crate::body::BodySpec {
+        cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: true }],
+        ..Default::default()
+    };
     w.set_body(0, &spec);
     let e = w.add_bot(1, [40.0, 0.0, 0.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams::default()), 1);
     w.mortars.push(crate::weapons::Mortar { target: [35.0, 0.0, 0.0], left: 2.0, total: 2.0, owner: 0, dmg: 100.0, elem: 1 });
@@ -178,7 +190,10 @@ fn wary_bot_routes_around_hazard_while_unwary_walks_through() {
         param: 0.0,
         timer: 0.0,
     }]);
-    let spec = crate::body::BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: true }], ..Default::default() };
+    let spec = crate::body::BodySpec {
+        cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: true }],
+        ..Default::default()
+    };
     w.set_body(0, &spec);
     let wary = w.add_bot(1, [0.0, 0.0, -38.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams::default()), 1);
     w.set_wary(wary, true);
@@ -196,14 +211,21 @@ fn wary_bot_routes_around_hazard_while_unwary_walks_through() {
 #[test]
 fn scouts_are_wary_more_often_than_brutes_over_100_seeded_bots() {
     let mut w = World::new(19, 1);
-    let spec = crate::body::BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: true }], ..Default::default() };
+    let spec = crate::body::BodySpec {
+        cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: true }],
+        ..Default::default()
+    };
     let mut scout_wary = 0u32;
     let mut brute_wary = 0u32;
     for k in 0..100 {
         let s = w.add_bot(1, [k as f32, 0.0, 0.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams { wariness: 0.85, ..Default::default() }), 1);
-        if w.is_wary(s) { scout_wary += 1; }
+        if w.is_wary(s) {
+            scout_wary += 1;
+        }
         let b = w.add_bot(1, [k as f32, 0.0, 10.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams { wariness: 0.25, ..Default::default() }), 1);
-        if w.is_wary(b) { brute_wary += 1; }
+        if w.is_wary(b) {
+            brute_wary += 1;
+        }
     }
     assert!(scout_wary > brute_wary + 20, "scouts ({scout_wary}) should be wary much more often than brutes ({brute_wary})");
 }
@@ -214,7 +236,10 @@ fn squad_tactics_aggressive_cautious_defensive_rules() {
     let mut w = World::new(5, 1);
     w.set_ai_smart(true);
     w.set_terrain(Vec::new());
-    let spec = crate::body::BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: true }], ..Default::default() };
+    let spec = crate::body::BodySpec {
+        cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: crate::body::GROUP_TORSO, hp: 100.0, core: true, head: true }],
+        ..Default::default()
+    };
     w.set_body(0, &spec);
     let base_p = AiParams { preferred_range: 100.0, ..Default::default() };
 

@@ -24,7 +24,12 @@ fn fed(build: &Build, flow: &BuildFlow, kind: &str) -> (f64, usize, u8) {
         for t in part.tiles.iter().filter(|t| t.tile_type == kind) {
             n += 1;
             best = best.max(t.rarity);
-            e += flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r))).map_or(0.0, |c| c.energy);
+            e += flow
+                .parts
+                .iter()
+                .find(|f| f.slot == Some(part.slot))
+                .and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r)))
+                .map_or(0.0, |c| c.energy);
         }
     }
     (e, n, best)
@@ -69,7 +74,13 @@ pub fn reactive(build: &Build) -> Option<f32> {
 /// A Mythic Phase Shifter with energy reaching it.
 pub fn phase(build: &Build, flow: &BuildFlow) -> bool {
     build.parts.iter().any(|part| {
-        part.tiles.iter().filter(|t| t.tile_type == "Phase Shifter" && t.rarity >= 4).any(|t| flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r))).is_some_and(|c| c.energy > 0.0))
+        part.tiles.iter().filter(|t| t.tile_type == "Phase Shifter" && t.rarity >= 4).any(|t| {
+            flow.parts
+                .iter()
+                .find(|f| f.slot == Some(part.slot))
+                .and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r)))
+                .is_some_and(|c| c.energy > 0.0)
+        })
     })
 }
 

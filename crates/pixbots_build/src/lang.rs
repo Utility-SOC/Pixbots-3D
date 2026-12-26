@@ -33,7 +33,8 @@ pub fn parse(text: &str) -> Result<Table, String> {
     let name = top.get("name").and_then(Value::as_str).filter(|n| !n.is_empty() && good(n)).ok_or("a language needs a \"name\"")?.to_string();
     let mut strings = BTreeMap::new();
     for (k, v) in top.get("strings").and_then(Value::as_object).ok_or("\"strings\" must be an object")? {
-        let v = v.as_str().filter(|v| good(v) && good(k)).ok_or_else(|| format!("{:?}: must be a short line of text", k.chars().take(40).collect::<String>()))?;
+        let v =
+            v.as_str().filter(|v| good(v) && good(k)).ok_or_else(|| format!("{:?}: must be a short line of text", k.chars().take(40).collect::<String>()))?;
         strings.insert(k.to_uppercase(), v.to_string());
     }
     Ok(Table { name, strings })
@@ -195,7 +196,9 @@ pub fn decompose(c: char) -> Option<(char, Accent)> {
         (Cedilla, "ÇŞ", "CS"),
     ];
     let up = c.to_uppercase().next().unwrap_or(c);
-    SETS.iter().find_map(|(a, from, to)| from.chars().position(|x| x == up).and_then(|i| to.chars().nth(i)).map(|p| (if c.is_lowercase() { p.to_ascii_lowercase() } else { p }, *a)))
+    SETS.iter().find_map(|(a, from, to)| {
+        from.chars().position(|x| x == up).and_then(|i| to.chars().nth(i)).map(|p| (if c.is_lowercase() { p.to_ascii_lowercase() } else { p }, *a))
+    })
 }
 
 /// Whether the game can draw this character. Its own stroke font has Latin; GNU Unifont has the rest of the basic plane, which is enough for
@@ -220,12 +223,48 @@ pub fn breaks_anywhere(c: char) -> bool {
 /// The Arabic letters' joined forms: (letter, where its forms start among the presentation forms, how many: 1 alone, 2 joins the letter
 /// before only, 4 joins both sides).
 const ARABIC: [(u32, u32, u8); 41] = [
-    (0x621, 0xFE80, 1), (0x622, 0xFE81, 2), (0x623, 0xFE83, 2), (0x624, 0xFE85, 2), (0x625, 0xFE87, 2), (0x626, 0xFE89, 4), (0x627, 0xFE8D, 2), (0x628, 0xFE8F, 4), (0x629, 0xFE93, 2), (0x62A, 0xFE95, 4),
-    (0x62B, 0xFE99, 4), (0x62C, 0xFE9D, 4), (0x62D, 0xFEA1, 4), (0x62E, 0xFEA5, 4), (0x62F, 0xFEA9, 2), (0x630, 0xFEAB, 2), (0x631, 0xFEAD, 2), (0x632, 0xFEAF, 2), (0x633, 0xFEB1, 4), (0x634, 0xFEB5, 4),
-    (0x635, 0xFEB9, 4), (0x636, 0xFEBD, 4), (0x637, 0xFEC1, 4), (0x638, 0xFEC5, 4), (0x639, 0xFEC9, 4), (0x63A, 0xFECD, 4), (0x641, 0xFED1, 4), (0x642, 0xFED5, 4), (0x643, 0xFED9, 4), (0x644, 0xFEDD, 4),
-    (0x645, 0xFEE1, 4), (0x646, 0xFEE5, 4), (0x647, 0xFEE9, 4), (0x648, 0xFEED, 2), (0x649, 0xFEEF, 2), (0x64A, 0xFEF1, 4),
+    (0x621, 0xFE80, 1),
+    (0x622, 0xFE81, 2),
+    (0x623, 0xFE83, 2),
+    (0x624, 0xFE85, 2),
+    (0x625, 0xFE87, 2),
+    (0x626, 0xFE89, 4),
+    (0x627, 0xFE8D, 2),
+    (0x628, 0xFE8F, 4),
+    (0x629, 0xFE93, 2),
+    (0x62A, 0xFE95, 4),
+    (0x62B, 0xFE99, 4),
+    (0x62C, 0xFE9D, 4),
+    (0x62D, 0xFEA1, 4),
+    (0x62E, 0xFEA5, 4),
+    (0x62F, 0xFEA9, 2),
+    (0x630, 0xFEAB, 2),
+    (0x631, 0xFEAD, 2),
+    (0x632, 0xFEAF, 2),
+    (0x633, 0xFEB1, 4),
+    (0x634, 0xFEB5, 4),
+    (0x635, 0xFEB9, 4),
+    (0x636, 0xFEBD, 4),
+    (0x637, 0xFEC1, 4),
+    (0x638, 0xFEC5, 4),
+    (0x639, 0xFEC9, 4),
+    (0x63A, 0xFECD, 4),
+    (0x641, 0xFED1, 4),
+    (0x642, 0xFED5, 4),
+    (0x643, 0xFED9, 4),
+    (0x644, 0xFEDD, 4),
+    (0x645, 0xFEE1, 4),
+    (0x646, 0xFEE5, 4),
+    (0x647, 0xFEE9, 4),
+    (0x648, 0xFEED, 2),
+    (0x649, 0xFEEF, 2),
+    (0x64A, 0xFEF1, 4),
     // Persian and Urdu letters
-    (0x67E, 0xFB56, 4), (0x686, 0xFB7A, 4), (0x698, 0xFB8A, 2), (0x6A9, 0xFB8E, 4), (0x6AF, 0xFB92, 4),
+    (0x67E, 0xFB56, 4),
+    (0x686, 0xFB7A, 4),
+    (0x698, 0xFB8A, 2),
+    (0x6A9, 0xFB8E, 4),
+    (0x6AF, 0xFB92, 4),
 ];
 
 /// Arabic letters as the shapes they take beside each other (lam and alef become one).
@@ -250,7 +289,8 @@ fn shape(s: &[char]) -> Vec<char> {
         let before = n >= 2 && neighbour(i, -1).is_some_and(|p| p.2 == 4);
         // lam followed by an alef is a single shape
         if c == '\u{644}' {
-            let lam_alef = s.get(i + 1).and_then(|a| [('\u{622}', 0xFEF5), ('\u{623}', 0xFEF7), ('\u{625}', 0xFEF9), ('\u{627}', 0xFEFB)].iter().find(|x| x.0 == *a));
+            let lam_alef =
+                s.get(i + 1).and_then(|a| [('\u{622}', 0xFEF5), ('\u{623}', 0xFEF7), ('\u{625}', 0xFEF9), ('\u{627}', 0xFEFB)].iter().find(|x| x.0 == *a));
             if let Some((_, f)) = lam_alef {
                 out.extend(char::from_u32(f + u32::from(before)));
                 i += 2;

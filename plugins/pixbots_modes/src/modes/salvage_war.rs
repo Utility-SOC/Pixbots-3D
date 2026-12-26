@@ -2,12 +2,12 @@
 //! factories by their own base, and win by standing undefended in the other side's base. Your bot is the builder: comma builds a mine on
 //! the deposit you stand on, period a factory near home.
 
-use pixbots_dmath::Det as _;
 use crate::runner::two_team_spawns;
 use crate::{
-    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent,
-    ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin, SpawnBotSpec, WorldSetup,
+    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin,
+    SpawnBotSpec, WorldSetup,
 };
+use pixbots_dmath::Det as _;
 use pixbots_sim::TICK_HZ;
 
 pub const MINE_COST: u32 = 100;
@@ -91,7 +91,9 @@ impl SalvageWarPlugin {
         let at = [m.pos[0], m.pos[2]];
         let (cost, pos) = match kind {
             Kind::Mine => {
-                let Some(dep) = self.deposits.iter().copied().find(|d| near(*d, m.pos, RADIUS) && !self.buildings.iter().any(|b| b.pos == *d)) else { return false };
+                let Some(dep) = self.deposits.iter().copied().find(|d| near(*d, m.pos, RADIUS) && !self.buildings.iter().any(|b| b.pos == *d)) else {
+                    return false;
+                };
                 (self.rules.get("mine_cost") as u32, dep)
             }
             Kind::Factory => {
@@ -188,7 +190,15 @@ impl ModePlugin for SalvageWarPlugin {
                 b.next = ctx.tick + FACTORY_EVERY * TICK_HZ;
                 alive[t] += 1;
                 self.made[t] += 1;
-                actions.push(ModeAction::SpawnBot(SpawnBotSpec { team: b.team, pos: [b.pos[0], 0.0, b.pos[1]], yaw: if t == 0 { std::f32::consts::PI } else { 0.0 }, build: starter_build(), skill: BotSkill::Normal, kind_id: 1, scale: 0.85 }));
+                actions.push(ModeAction::SpawnBot(SpawnBotSpec {
+                    team: b.team,
+                    pos: [b.pos[0], 0.0, b.pos[1]],
+                    yaw: if t == 0 { std::f32::consts::PI } else { 0.0 },
+                    build: starter_build(),
+                    skill: BotSkill::Normal,
+                    kind_id: 1,
+                    scale: 0.85,
+                }));
             }
         }
         let wrecked = self.buildings.iter().filter(|b| b.raid >= WRECK_SECONDS * TICK_HZ).count();
@@ -247,10 +257,22 @@ impl ModePlugin for SalvageWarPlugin {
         }
         for b in &self.buildings {
             let label = if b.kind == Kind::Mine { "MINE" } else { "FACTORY" };
-            out.push(ModeObjective { label: label.into(), pos: [b.pos[0], 0.0, b.pos[1]], radius: RADIUS, team: Some(b.team), progress: 1.0 - b.raid as f32 / (WRECK_SECONDS * TICK_HZ) as f32 });
+            out.push(ModeObjective {
+                label: label.into(),
+                pos: [b.pos[0], 0.0, b.pos[1]],
+                radius: RADIUS,
+                team: Some(b.team),
+                progress: 1.0 - b.raid as f32 / (WRECK_SECONDS * TICK_HZ) as f32,
+            });
         }
         for (t, p) in self.bases.iter().enumerate() {
-            out.push(ModeObjective { label: "BASE".into(), pos: [p[0], 0.0, p[1]], radius: RADIUS * 1.5, team: Some(t as u8), progress: 1.0 - self.taken[t] as f32 / (BASE_SECONDS * TICK_HZ) as f32 });
+            out.push(ModeObjective {
+                label: "BASE".into(),
+                pos: [p[0], 0.0, p[1]],
+                radius: RADIUS * 1.5,
+                team: Some(t as u8),
+                progress: 1.0 - self.taken[t] as f32 / (BASE_SECONDS * TICK_HZ) as f32,
+            });
         }
         out
     }
@@ -260,7 +282,16 @@ impl ModePlugin for SalvageWarPlugin {
         let left = (self.match_seconds() * TICK_HZ).saturating_sub(ctx.tick) / TICK_HZ;
         let team = ctx.seats.first().map_or(0, |s| (s.team as usize).min(1));
         ModeHudState {
-            banner: Some(format!("SALVAGE {}   MINES {} (, {})   FACTORIES {} (. {})   {}:{:02}", self.salvage[team], count(team as u8, Kind::Mine), self.rules.get("mine_cost"), count(team as u8, Kind::Factory), self.rules.get("factory_cost"), left / 60, left % 60)),
+            banner: Some(format!(
+                "SALVAGE {}   MINES {} (, {})   FACTORIES {} (. {})   {}:{:02}",
+                self.salvage[team],
+                count(team as u8, Kind::Mine),
+                self.rules.get("mine_cost"),
+                count(team as u8, Kind::Factory),
+                self.rules.get("factory_cost"),
+                left / 60,
+                left % 60
+            )),
             title: "SALVAGE WAR".into(),
             timer_secs: Some(left as f32),
             ..Default::default()
@@ -285,14 +316,29 @@ mod tests {
 
     #[test]
     fn mines_cost_salvage_need_a_deposit_and_pay_and_a_factory_turns_out_bots() {
-        let mut p = { let mut p = SalvageWarPlugin::default(); p.apply_rules(&pixbots_build::moderules::Rules::defaults("salvage_war")); p };
+        let mut p = {
+            let mut p = SalvageWarPlugin::default();
+            p.apply_rules(&pixbots_build::moderules::Rules::defaults("salvage_war"));
+            p
+        };
         let plugin = build_plugin(ModeId::SalvageWar);
         let seats = solo_seats_for(plugin.as_ref(), None, BotSkill::Normal);
         let r = ModeRunner::new(plugin, seats, 3);
         let mut mechs = r.world.mechs().to_vec();
         let extents = r.world.snapshot().extents;
         p.lay_out(extents);
-        fn ctx<'a>(r: &'a ModeRunner, mechs: &'a [pixbots_sim::MechState], extents: [f32; 2], tick: u32) -> ModeContext<'a> { ModeContext { tick, seed: 3, seats: &r.seats, mechs, extents, seat_kills: &r.seat_kills, seat_deaths: &r.seat_deaths, rule: pixbots_sim::TableRule::Plain } }
+        fn ctx<'a>(r: &'a ModeRunner, mechs: &'a [pixbots_sim::MechState], extents: [f32; 2], tick: u32) -> ModeContext<'a> {
+            ModeContext {
+                tick,
+                seed: 3,
+                seats: &r.seats,
+                mechs,
+                extents,
+                seat_kills: &r.seat_kills,
+                seat_deaths: &r.seat_deaths,
+                rule: pixbots_sim::TableRule::Plain,
+            }
+        }
         assert!(!p.build(&ctx(&r, &mechs, extents, 1), 0, Kind::Mine), "not on a deposit");
         let d = p.deposits[0];
         mechs[0].pos = [d[0], 0.0, d[1]];
@@ -308,7 +354,11 @@ mod tests {
 
     #[test]
     fn standing_alone_in_the_other_base_wins() {
-        let mut p = { let mut p = SalvageWarPlugin::default(); p.apply_rules(&pixbots_build::moderules::Rules::defaults("salvage_war")); p };
+        let mut p = {
+            let mut p = SalvageWarPlugin::default();
+            p.apply_rules(&pixbots_build::moderules::Rules::defaults("salvage_war"));
+            p
+        };
         let plugin = build_plugin(ModeId::SalvageWar);
         let seats = solo_seats_for(plugin.as_ref(), None, BotSkill::Normal);
         let r = ModeRunner::new(plugin, seats, 3);
@@ -320,7 +370,16 @@ mod tests {
             m.pos = if m.team == 0 { [at[0], 0.0, at[1]] } else { [0.0, 0.0, 0.0] };
         }
         for tick in 1..=BASE_SECONDS * TICK_HZ {
-            p.on_tick(&ModeContext { tick, seed: 3, seats: &r.seats, mechs: &mechs, extents, seat_kills: &r.seat_kills, seat_deaths: &r.seat_deaths, rule: pixbots_sim::TableRule::Plain });
+            p.on_tick(&ModeContext {
+                tick,
+                seed: 3,
+                seats: &r.seats,
+                mechs: &mechs,
+                extents,
+                seat_kills: &r.seat_kills,
+                seat_deaths: &r.seat_deaths,
+                rule: pixbots_sim::TableRule::Plain,
+            });
         }
         assert_eq!(p.outcome().and_then(|o| o.winner_team), Some(0));
     }

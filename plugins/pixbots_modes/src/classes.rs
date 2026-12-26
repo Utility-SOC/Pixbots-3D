@@ -31,10 +31,46 @@ pub struct Class {
 }
 
 pub const CLASSES: [Class; 4] = [
-    Class { name: "GUNNER", ability: Ability::AirStrike, ability_name: "AIR STRIKE", cooldown: 45 * TICK_HZ, drive: (0.05, 0.03), firepower: 0.14, guard: (0.07, 0.0, 0.0), taste: [1, 0, 2] },
-    Class { name: "STRIKER", ability: Ability::Overdrive, ability_name: "OVERDRIVE", cooldown: 25 * TICK_HZ, drive: (0.09, 0.07), firepower: 0.08, guard: (0.0, 0.0, 0.05), taste: [0, 1, 2] },
-    Class { name: "BULWARK", ability: Ability::Bubble, ability_name: "BUBBLE", cooldown: 30 * TICK_HZ, drive: (0.05, 0.03), firepower: 0.07, guard: (0.14, 0.05, 0.0), taste: [2, 1, 0] },
-    Class { name: "MEDIC", ability: Ability::Repair, ability_name: "REPAIR", cooldown: 35 * TICK_HZ, drive: (0.07, 0.03), firepower: 0.08, guard: (0.10, 0.0, 0.02), taste: [2, 0, 1] },
+    Class {
+        name: "GUNNER",
+        ability: Ability::AirStrike,
+        ability_name: "AIR STRIKE",
+        cooldown: 45 * TICK_HZ,
+        drive: (0.05, 0.03),
+        firepower: 0.14,
+        guard: (0.07, 0.0, 0.0),
+        taste: [1, 0, 2],
+    },
+    Class {
+        name: "STRIKER",
+        ability: Ability::Overdrive,
+        ability_name: "OVERDRIVE",
+        cooldown: 25 * TICK_HZ,
+        drive: (0.09, 0.07),
+        firepower: 0.08,
+        guard: (0.0, 0.0, 0.05),
+        taste: [0, 1, 2],
+    },
+    Class {
+        name: "BULWARK",
+        ability: Ability::Bubble,
+        ability_name: "BUBBLE",
+        cooldown: 30 * TICK_HZ,
+        drive: (0.05, 0.03),
+        firepower: 0.07,
+        guard: (0.14, 0.05, 0.0),
+        taste: [2, 1, 0],
+    },
+    Class {
+        name: "MEDIC",
+        ability: Ability::Repair,
+        ability_name: "REPAIR",
+        cooldown: 35 * TICK_HZ,
+        drive: (0.07, 0.03),
+        firepower: 0.08,
+        guard: (0.10, 0.0, 0.02),
+        taste: [2, 0, 1],
+    },
 ];
 
 pub fn price(level: u8) -> u32 {
@@ -130,7 +166,13 @@ impl Hero {
                 }
             }
         }
-        asked.spend = if pressed & BTN_SHOP_5 != 0 { Some(0) } else if pressed & BTN_SHOP_6 != 0 { Some(1) } else { None };
+        asked.spend = if pressed & BTN_SHOP_5 != 0 {
+            Some(0)
+        } else if pressed & BTN_SHOP_6 != 0 {
+            Some(1)
+        } else {
+            None
+        };
         asked
     }
 
@@ -162,12 +204,24 @@ impl Hero {
     /// The shop, as the player reads it.
     pub fn lines(&self) -> String {
         match self.class {
-            None => format!("PICK A CLASS:  {}", CLASSES.iter().enumerate().map(|(i, c)| format!("F{} {} ({})", i + 5, c.name, c.ability_name)).collect::<Vec<_>>().join("   ")),
+            None => format!(
+                "PICK A CLASS:  {}",
+                CLASSES.iter().enumerate().map(|(i, c)| format!("F{} {} ({})", i + 5, c.name, c.ability_name)).collect::<Vec<_>>().join("   ")
+            ),
             Some(c) => {
-                let shop = UPGRADES.iter().enumerate().map(|(i, n)| {
-                    let l = self.levels[i];
-                    if l >= MAX_LEVEL { format!("{n} MAX") } else { format!("F{} {n} {l} ({})", i + 5, self.cost(l)) }
-                }).collect::<Vec<_>>().join("   ");
+                let shop = UPGRADES
+                    .iter()
+                    .enumerate()
+                    .map(|(i, n)| {
+                        let l = self.levels[i];
+                        if l >= MAX_LEVEL {
+                            format!("{n} MAX")
+                        } else {
+                            format!("F{} {n} {l} ({})", i + 5, self.cost(l))
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("   ");
                 let ability = if self.wait == 0 { "READY".to_string() } else { format!("{}S", self.wait / TICK_HZ + 1) };
                 format!("{}  GOLD {}   {shop}   G {} {ability}", CLASSES[c].name, self.gold, CLASSES[c].ability_name)
             }

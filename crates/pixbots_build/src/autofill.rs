@@ -15,8 +15,8 @@
 //! never scores below the part it was given (it hands the part back unchanged otherwise); the same inputs always give the same part.
 
 use crate::flow::{self, OutputKind};
-use crate::shots::{self, shot_tuning};
 use crate::model::{BodySlot, Build, Part, Tile};
+use crate::shots::{self, shot_tuning};
 use pixbots_core::hex::HexCoord;
 use pixbots_core::hexgrid_sim::Packet;
 use std::collections::{HashMap, HashSet};
@@ -87,7 +87,10 @@ pub struct Plan {
 fn is_sink(goal: Goal, t: &Tile) -> bool {
     match goal {
         // a mount, or a link out to another part (energy handed on to the limb's own mounts)
-        Goal::Weapons => matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack") || (flow::is_link(&t.tile_type) && t.target_slot.is_some_and(|s| s != BodySlot::Torso as u8)),
+        Goal::Weapons => {
+            matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")
+                || (flow::is_link(&t.tile_type) && t.target_slot.is_some_and(|s| s != BodySlot::Torso as u8))
+        }
         Goal::Returns => flow::is_link(&t.tile_type) && t.target_slot.is_some(),
     }
 }
@@ -333,7 +336,12 @@ impl Search<'_> {
 
     fn record(&mut self, done: &Walk, w: &Walk, new_mount: bool) {
         let cells = done.cells.clone();
-        let slots: Vec<((i32, i32), u32)> = w.slot_order.iter().map(|c| (*c, cells.iter().filter(|x| *x == c).count() as u32)).filter(|(c, k)| *k > 0 && !(new_mount && cells.last() == Some(c))).collect();
+        let slots: Vec<((i32, i32), u32)> = w
+            .slot_order
+            .iter()
+            .map(|c| (*c, cells.iter().filter(|x| *x == c).count() as u32))
+            .filter(|(c, k)| *k > 0 && !(new_mount && cells.last() == Some(c)))
+            .collect();
         if slots.len() as u32 >= self.enough {
             self.good += 1;
         }
@@ -381,7 +389,14 @@ fn put(part: &mut Part, tile_type: &str, rarity: u8, at: (i32, i32), rotation: u
 }
 
 /// One candidate laid onto the part, with the stock it leaves.
-fn lay(part: &Part, stock: &[StockItem], route: &Route, infusers: usize, amp_cap: usize, o: &Options) -> Option<(Part, Vec<StockItem>, Vec<(String, u8, (i32, i32))>)> {
+fn lay(
+    part: &Part,
+    stock: &[StockItem],
+    route: &Route,
+    infusers: usize,
+    amp_cap: usize,
+    o: &Options,
+) -> Option<(Part, Vec<StockItem>, Vec<(String, u8, (i32, i32))>)> {
     let mut p = part.clone();
     let mut left = stock.to_vec();
     let mut placed = Vec::new();
@@ -490,7 +505,9 @@ pub fn autofill(part: &Part, stock: &[StockItem], o: &Options) -> Plan {
         found.sort_by(|a, b| (a.cells.clone(), a.turns.clone()).cmp(&(b.cells.clone(), b.turns.clone())));
         found.dedup_by(|a, b| a.cells == b.cells && a.turns == b.turns);
         // the routes with the most amplifier slots first (capped at what the stock can fill), then fewer turns, then shorter: stable and deterministic
-        found.sort_by_key(|r| (-(r.slots.len().min(amps_total) as i64), -(r.slots.iter().map(|(_, k)| *k as i64).sum::<i64>()), r.turns.len(), r.cells.len(), r.cells.clone()));
+        found.sort_by_key(|r| {
+            (-(r.slots.len().min(amps_total) as i64), -(r.slots.iter().map(|(_, k)| *k as i64).sum::<i64>()), r.turns.len(), r.cells.len(), r.cells.clone())
+        });
         found.truncate(o.keep);
 
         // stage 1: every route with all the amplifiers it can take, judged by the simulator
@@ -695,7 +712,11 @@ pub fn fill_build(build: &Build, stock: &[StockItem], want_elem: Option<u8>) -> 
                 let rest_t = ((spare as f64) * (1.0 - share)).round() as usize;
                 let rest_a = ((amps as f64) * (1.0 - share)).ceil() as usize;
                 let last = i == order.len() - 1 || others.last() == Some(&slot);
-                if last { (usize::MAX / 2, usize::MAX / 2) } else { (rest_t / n_other + 1, rest_a / n_other + 1) }
+                if last {
+                    (usize::MAX / 2, usize::MAX / 2)
+                } else {
+                    (rest_t / n_other + 1, rest_a / n_other + 1)
+                }
             };
             o.max_turns = Some(need.get(&slot).copied().unwrap_or(0).saturating_add(extra_t));
             o.max_amps = Some(extra_a);
@@ -773,7 +794,18 @@ fn split_pass(plan: &mut BuildPlan) {
                 p.placed.push((t.tile_type.clone(), t.rarity, (t.coord.q, t.coord.r)));
                 p.part = part;
             }
-            None => plan.parts.push((slot, Plan { part, placed: vec![(t.tile_type.clone(), t.rarity, (t.coord.q, t.coord.r))], routes: Vec::new(), judged: 0, before: plan.before, after: score, left: plan.left.clone() })),
+            None => plan.parts.push((
+                slot,
+                Plan {
+                    part,
+                    placed: vec![(t.tile_type.clone(), t.rarity, (t.coord.q, t.coord.r))],
+                    routes: Vec::new(),
+                    judged: 0,
+                    before: plan.before,
+                    after: score,
+                    left: plan.left.clone(),
+                },
+            )),
         }
     }
 }
@@ -977,7 +1009,15 @@ mod tests {
         let mut ret = Tile::fresh("Torso Return", 0);
         ret.coord = HexCoord::new(-1, 3);
         ret.target_slot = Some(BodySlot::Torso as u8);
-        let part = Part { slot: BodySlot::Backpack, rarity: 2, name: "pack".into(), hexes: disc(3), fixed_sinks: vec![HexCoord::new(-1, 3)], tiles: vec![ret], blocks: None };
+        let part = Part {
+            slot: BodySlot::Backpack,
+            rarity: 2,
+            name: "pack".into(),
+            hexes: disc(3),
+            fixed_sinks: vec![HexCoord::new(-1, 3)],
+            tiles: vec![ret],
+            blocks: None,
+        };
         let mut incoming = flow::probe_packet(100.0, 0); // raw energy: an infuser converts it
         incoming.dir = 0;
         let mut o = Options::new(Goal::Returns);
@@ -997,23 +1037,44 @@ mod tests {
     #[test]
     fn a_whole_build_is_filled_head_and_backpack_first_and_never_ends_worse() {
         let core = core_at(0, 0, 0);
-        let torso = Part { slot: BodySlot::Torso, rarity: 2, name: "t".into(), hexes: disc(4), fixed_sinks: vec![], tiles: vec![core, mount_at(0, -4), {
-            let mut l = Tile::fresh("Backpack Link", 0);
-            l.coord = HexCoord::new(4, 0);
-            l.target_slot = Some(BodySlot::Backpack as u8);
-            l.is_fixed = true;
-            l
-        }], blocks: None };
+        let torso = Part {
+            slot: BodySlot::Torso,
+            rarity: 2,
+            name: "t".into(),
+            hexes: disc(4),
+            fixed_sinks: vec![],
+            tiles: vec![core, mount_at(0, -4), {
+                let mut l = Tile::fresh("Backpack Link", 0);
+                l.coord = HexCoord::new(4, 0);
+                l.target_slot = Some(BodySlot::Backpack as u8);
+                l.is_fixed = true;
+                l
+            }],
+            blocks: None,
+        };
         let mut ret = Tile::fresh("Torso Return", 0);
         ret.coord = HexCoord::new(-1, 3);
         ret.target_slot = Some(BodySlot::Torso as u8);
-        let pack = Part { slot: BodySlot::Backpack, rarity: 2, name: "pack".into(), hexes: disc(3), fixed_sinks: vec![HexCoord::new(-1, 3)], tiles: vec![ret], blocks: None };
+        let pack = Part {
+            slot: BodySlot::Backpack,
+            rarity: 2,
+            name: "pack".into(),
+            hexes: disc(3),
+            fixed_sinks: vec![HexCoord::new(-1, 3)],
+            tiles: vec![ret],
+            blocks: None,
+        };
         let b = Build { name: "b".into(), parts: vec![torso, pack] };
         assert_eq!(goal_for(&b.parts[1]), Goal::Returns);
         assert_eq!(goal_for(&b.parts[0]), Goal::Weapons);
         let plan = fill_build(&b, &stock(30, 8), None);
         assert!(plan.after >= plan.before, "{} -> {}", plan.before, plan.after);
-        assert!(plan.parts.iter().any(|(s, _)| *s == BodySlot::Torso), "the torso route was laid: {:?} left {:?}", plan.parts.iter().map(|(s, p)| (*s, p.placed.len(), p.before, p.after)).collect::<Vec<_>>(), plan.left);
+        assert!(
+            plan.parts.iter().any(|(s, _)| *s == BodySlot::Torso),
+            "the torso route was laid: {:?} left {:?}",
+            plan.parts.iter().map(|(s, p)| (*s, p.placed.len(), p.before, p.after)).collect::<Vec<_>>(),
+            plan.left
+        );
         let spent: u32 = plan.left.iter().map(|s| s.count).sum();
         assert!(spent < 38, "something was used");
         // the same inputs, the same build; and with no stock nothing changes
@@ -1050,7 +1111,11 @@ mod tests {
                 tiles.push(t);
             }
             let part = torso(radius, tiles);
-            let mut st = vec![StockItem::new("Amplifier", rnd(5) as u8, rnd(25) as u32), StockItem::new("Amplifier", rnd(5) as u8, rnd(6) as u32), StockItem::new("Reflector", rnd(5) as u8, rnd(7) as u32)];
+            let mut st = vec![
+                StockItem::new("Amplifier", rnd(5) as u8, rnd(25) as u32),
+                StockItem::new("Amplifier", rnd(5) as u8, rnd(6) as u32),
+                StockItem::new("Reflector", rnd(5) as u8, rnd(7) as u32),
+            ];
             if rnd(2) == 0 {
                 st.push(StockItem::new("Weapon Mount", 1, 1));
             }
@@ -1059,7 +1124,10 @@ mod tests {
             let plan = autofill(&part, &st, &o);
             assert!(plan.after >= plan.before - 1e-9, "case {case}: worse {} -> {}", plan.before, plan.after);
             let mut seen = HashSet::new();
-            assert!(plan.part.tiles.iter().all(|t| plan.part.hexes.contains(&t.coord) && seen.insert((t.coord.q, t.coord.r))), "case {case}: tiles on free hexes of the part");
+            assert!(
+                plan.part.tiles.iter().all(|t| plan.part.hexes.contains(&t.coord) && seen.insert((t.coord.q, t.coord.r))),
+                "case {case}: tiles on free hexes of the part"
+            );
             for t in &part.tiles {
                 assert!(plan.part.tiles.iter().any(|x| x == t), "case {case}: {} untouched", t.tile_type);
             }
@@ -1091,7 +1159,11 @@ mod tests {
         }
         let stripped = build_score(&b);
         let plan = fill_build(&b, &stock(20, 4), None);
-        eprintln!("[starter] full {before_full:.0}, stripped {stripped:.0}, refilled {:.0}; {:?}", plan.after, plan.parts.iter().map(|(s, p)| (*s, p.placed.len())).collect::<Vec<_>>());
+        eprintln!(
+            "[starter] full {before_full:.0}, stripped {stripped:.0}, refilled {:.0}; {:?}",
+            plan.after,
+            plan.parts.iter().map(|(s, p)| (*s, p.placed.len())).collect::<Vec<_>>()
+        );
         assert!(plan.after > stripped, "amplifiers go back on the routes: {stripped} -> {}", plan.after);
     }
 
@@ -1105,14 +1177,27 @@ mod tests {
     #[test]
     fn a_rebuild_reuses_the_tiles_it_lifts_and_beats_a_badly_routed_part() {
         // the old layout wastes its pieces off the line: the core fires east along the middle row, the mount is in the top corner
-        let bad = torso(4, vec![core_at(-4, 0, 0), mount_at(0, -4), placed("Amplifier", 1, 0, 3, 0), placed("Amplifier", 1, 1, 3, 0), placed("Reflector", 0, 3, 1, 0), placed("Amplifier", 1, 2, 2, 0)]);
+        let bad = torso(
+            4,
+            vec![
+                core_at(-4, 0, 0),
+                mount_at(0, -4),
+                placed("Amplifier", 1, 0, 3, 0),
+                placed("Amplifier", 1, 1, 3, 0),
+                placed("Reflector", 0, 3, 1, 0),
+                placed("Amplifier", 1, 2, 2, 0),
+            ],
+        );
         let build = Build { name: "t".into(), parts: vec![bad.clone()] };
         let r = rebuild(&build, Some(BodySlot::Torso), &[], None);
         assert!(r.after > r.before, "the same pieces, laid again, make more: {} -> {}", r.before, r.after);
         assert_eq!(r.changed, vec![BodySlot::Torso]);
         let count = |b: &Build, n: &str| b.parts[0].tiles.iter().filter(|t| t.tile_type == n).count();
         assert!(count(&r.build, "Amplifier") <= 3 && count(&r.build, "Reflector") <= 1, "no more than it lifted: it had no stock");
-        assert!(r.build.parts[0].tiles.iter().any(|t| t.tile_type == "Core Reactor") && r.build.parts[0].tiles.iter().any(|t| t.tile_type == "Weapon Mount"), "reactor and mount stay");
+        assert!(
+            r.build.parts[0].tiles.iter().any(|t| t.tile_type == "Core Reactor") && r.build.parts[0].tiles.iter().any(|t| t.tile_type == "Weapon Mount"),
+            "reactor and mount stay"
+        );
         // more stock reaches further than the lifted pieces alone
         let more = rebuild(&build, Some(BodySlot::Torso), &stock(30, 4), None);
         assert!(more.after >= r.after);

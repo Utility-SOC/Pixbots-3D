@@ -31,7 +31,12 @@ pub fn resists(build: &Build, flow: &BuildFlow) -> Resists {
     let mut out = Resists::default();
     for part in &build.parts {
         for t in &part.tiles {
-            let arrived = flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r))).map_or(0.0, |c| c.energy);
+            let arrived = flow
+                .parts
+                .iter()
+                .find(|f| f.slot == Some(part.slot))
+                .and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r)))
+                .map_or(0.0, |c| c.energy);
             let s = strength(arrived, t.rarity);
             match t.tile_type.as_str() {
                 "Freeze Guard" => out.freeze = stack(out.freeze, s),
@@ -74,7 +79,10 @@ mod tests {
             tiles.push(t);
         }
         let hexes: Vec<HexCoord> = (0..8).map(|q| HexCoord::new(q, 0)).collect();
-        Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }] }
+        Build {
+            name: "b".into(),
+            parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "torso".into(), hexes, fixed_sinks: vec![], tiles, blocks: None }],
+        }
     }
 
     #[test]

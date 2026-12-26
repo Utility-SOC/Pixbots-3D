@@ -39,11 +39,13 @@ pub fn date_label(days: i64) -> String {
 /// Today's best result so far, from `<dir>/daily_best.txt` (one line per day: `day wave score`).
 pub fn best(dir: &std::path::Path, day: i64) -> Option<(u32, u32)> {
     let t = std::fs::read_to_string(dir.join("daily_best.txt")).ok()?;
-    t.lines().filter_map(|l| {
-        let mut w = l.split_whitespace();
-        let (d, wave, score) = (w.next()?.parse::<i64>().ok()?, w.next()?.parse::<u32>().ok()?, w.next()?.parse::<u32>().ok()?);
-        (d == day).then_some((wave, score))
-    }).next()
+    t.lines()
+        .filter_map(|l| {
+            let mut w = l.split_whitespace();
+            let (d, wave, score) = (w.next()?.parse::<i64>().ok()?, w.next()?.parse::<u32>().ok()?, w.next()?.parse::<u32>().ok()?);
+            (d == day).then_some((wave, score))
+        })
+        .next()
 }
 
 /// Record a finished daily run: kept if it beats the day's best (a later wave, or the same wave with a higher score). Returns whether it is the new best.
@@ -53,7 +55,11 @@ pub fn record(dir: &std::path::Path, day: i64, wave: u32, score: u32) -> bool {
     }
     let old = std::fs::read_to_string(dir.join("daily_best.txt")).unwrap_or_default();
     // one line per day, the last 60 days
-    let mut lines: Vec<String> = old.lines().filter(|l| l.split_whitespace().next().and_then(|d| d.parse::<i64>().ok()).is_some_and(|d| d != day && d > day - 60)).map(String::from).collect();
+    let mut lines: Vec<String> = old
+        .lines()
+        .filter(|l| l.split_whitespace().next().and_then(|d| d.parse::<i64>().ok()).is_some_and(|d| d != day && d > day - 60))
+        .map(String::from)
+        .collect();
     lines.push(format!("{day} {wave} {score}"));
     let _ = std::fs::create_dir_all(dir);
     std::fs::write(dir.join("daily_best.txt"), lines.join("\n") + "\n").is_ok()

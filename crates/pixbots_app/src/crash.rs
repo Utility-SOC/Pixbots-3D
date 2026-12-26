@@ -29,7 +29,12 @@ pub fn write_report(dir: &Path, text: &str) -> std::io::Result<PathBuf> {
 pub fn install(dir: Option<PathBuf>) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let message = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_else(|| "(no message)".into());
+        let message = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "(no message)".into());
         let location = info.location().map_or("unknown".to_string(), |l| format!("{}:{}", l.file(), l.line()));
         let bt = std::backtrace::Backtrace::force_capture().to_string();
         let text = report_text(&message, &location, &bt, env!("CARGO_PKG_VERSION"));

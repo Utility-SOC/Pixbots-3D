@@ -142,7 +142,12 @@ impl World {
                         }
                     }
                 }
-                CatEvent::TailHit { .. } | CatEvent::Meow { .. } | CatEvent::Hiss { .. } | CatEvent::Calmed { .. } | CatEvent::Pounce { .. } | CatEvent::Play { .. } => {}
+                CatEvent::TailHit { .. }
+                | CatEvent::Meow { .. }
+                | CatEvent::Hiss { .. }
+                | CatEvent::Calmed { .. }
+                | CatEvent::Pounce { .. }
+                | CatEvent::Play { .. } => {}
             }
         }
         self.cat_events.extend(events);

@@ -263,7 +263,12 @@ impl Form {
             for _ in 0..ng {
                 let repeat = r.var()? as usize;
                 let nruns = r.var()? as usize;
-                if repeat == 0 || repeat > (CHUNK * CHUNK) as usize || nruns == 0 || nruns > CHUNK as usize || chunk.len() / CHUNK as usize + repeat > (CHUNK * CHUNK) as usize {
+                if repeat == 0
+                    || repeat > (CHUNK * CHUNK) as usize
+                    || nruns == 0
+                    || nruns > CHUNK as usize
+                    || chunk.len() / CHUNK as usize + repeat > (CHUNK * CHUNK) as usize
+                {
                     return Err(FormError::BadRun);
                 }
                 let mut row: Vec<u8> = Vec::with_capacity(CHUNK as usize);
@@ -549,16 +554,28 @@ mod tests {
         for t in f.mesh(1.0).chunks(3) {
             let (a, b, c) = (t[0].pos, t[1].pos, t[2].pos);
             let n = t[0].normal;
-            let cross = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])];
+            let cross = [
+                (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+                (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+                (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+            ];
             assert!(cross[0] * n[0] + cross[1] * n[1] + cross[2] * n[2] > 0.0, "a triangle faces the wrong way");
         }
         assert!(f.within_budget());
         // total surface area equals the exact area of the shape (merging loses nothing)
-        let area: f32 = f.mesh(1.0).chunks(3).map(|t| {
-            let (a, b, c) = (t[0].pos, t[1].pos, t[2].pos);
-            let cr = [(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])];
-            0.5 * (cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]).sqrt()
-        }).sum();
+        let area: f32 = f
+            .mesh(1.0)
+            .chunks(3)
+            .map(|t| {
+                let (a, b, c) = (t[0].pos, t[1].pos, t[2].pos);
+                let cr = [
+                    (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+                    (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+                    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+                ];
+                0.5 * (cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]).sqrt()
+            })
+            .sum();
         let mut exact = 0.0;
         for (p, _) in f.cells() {
             for axis in 0..3 {

@@ -223,20 +223,92 @@ pub fn all() -> Vec<Item> {
         t.loadout = Some(Box::new(crate::bay::starter_loadout(r)));
         t
     };
-    add("medic_pack", "Field Medic Pack", Kind::Backpack, 7, "A heal beacon and two jammers on their own reactor: mends you as you fight and fouls the enemy's aim.", pack(7, 3, vec![tile("Heal Beacon", 3), tile("Jammer Module", 3), tile("Jammer Module", 3)]).map(|p| vec![p]), 20);
-    add("hangar_pack", "Hangar Pack", Kind::Backpack, 4, "Two drone bays with their drones in the box: two companions on the field from the first wave.", pack(4, 3, vec![bay(3), bay(3)]).map(|p| vec![p]), 22);
-    add("bulwark_pack", "Bulwark Pack", Kind::Backpack, 1, "Six Mythic shield generators on a Mythic reactor: a massive shield that soaks whatever the table throws at you.", pack(1, 4, (0..6).map(|_| tile("Shield Generator", 4)).collect()).map(|p| vec![p]), 30);
-    add("ghost_pack", "Ghost Pack", Kind::Backpack, 2, "A cloak generator: enemies lose you unless they are almost on top of you.", pack(2, 3, vec![tile("Cloak Generator", 4)]).map(|p| vec![p]), 20);
+    add(
+        "medic_pack",
+        "Field Medic Pack",
+        Kind::Backpack,
+        7,
+        "A heal beacon and two jammers on their own reactor: mends you as you fight and fouls the enemy's aim.",
+        pack(7, 3, vec![tile("Heal Beacon", 3), tile("Jammer Module", 3), tile("Jammer Module", 3)]).map(|p| vec![p]),
+        20,
+    );
+    add(
+        "hangar_pack",
+        "Hangar Pack",
+        Kind::Backpack,
+        4,
+        "Two drone bays with their drones in the box: two companions on the field from the first wave.",
+        pack(4, 3, vec![bay(3), bay(3)]).map(|p| vec![p]),
+        22,
+    );
+    add(
+        "bulwark_pack",
+        "Bulwark Pack",
+        Kind::Backpack,
+        1,
+        "Six Mythic shield generators on a Mythic reactor: a massive shield that soaks whatever the table throws at you.",
+        pack(1, 4, (0..6).map(|_| tile("Shield Generator", 4)).collect()).map(|p| vec![p]),
+        30,
+    );
+    add(
+        "ghost_pack",
+        "Ghost Pack",
+        Kind::Backpack,
+        2,
+        "A cloak generator: enemies lose you unless they are almost on top of you.",
+        pack(2, 3, vec![tile("Cloak Generator", 4)]).map(|p| vec![p]),
+        20,
+    );
     // --- arm packs: two arms that work together ---
     let twin = |slot, r| arm(slot, 3, r, &[amp(r), amp(r)], None);
     let pair = |l: Option<Part>, r: Option<Part>| l.zip(r).map(|(l, r)| vec![l, r]);
-    add("twin_cannons", "Twin Cannon Arms", Kind::ArmPack, 3, "A matched pair: two amplifiers and a mount each.", pair(twin(BodySlot::LeftArm, 2), twin(BodySlot::RightArm, 2)), 10);
-    add("hunter_arms", "Hunter Arms", Kind::ArmPack, 5, "A seeking giant on the left, a piercing machine gun on the right (set the reactor to raw): the first bot the shop ever sold.", pair(arm(BodySlot::LeftArm, 5, 2, &[infuser(9, 2), amp(2), amp(2)], None), arm(BodySlot::RightArm, 5, 2, &[infuser(8, 1), infuser(8, 1)], None)), 16);
-    add("siege_arms", "Siege Arms", Kind::ArmPack, 6, "Two heavy mounts each beside an Accumulator, charged to bank four volleys into one blast.", pair(arm(BodySlot::LeftArm, 6, 3, &[amp(3), amp(3), amp(3)], Some((3, 4))), arm(BodySlot::RightArm, 6, 3, &[amp(3), amp(3), amp(3)], Some((3, 4)))), 18);
+    add(
+        "twin_cannons",
+        "Twin Cannon Arms",
+        Kind::ArmPack,
+        3,
+        "A matched pair: two amplifiers and a mount each.",
+        pair(twin(BodySlot::LeftArm, 2), twin(BodySlot::RightArm, 2)),
+        10,
+    );
+    add(
+        "hunter_arms",
+        "Hunter Arms",
+        Kind::ArmPack,
+        5,
+        "A seeking giant on the left, a piercing machine gun on the right (set the reactor to raw): the first bot the shop ever sold.",
+        pair(arm(BodySlot::LeftArm, 5, 2, &[infuser(9, 2), amp(2), amp(2)], None), arm(BodySlot::RightArm, 5, 2, &[infuser(8, 1), infuser(8, 1)], None)),
+        16,
+    );
+    add(
+        "siege_arms",
+        "Siege Arms",
+        Kind::ArmPack,
+        6,
+        "Two heavy mounts each beside an Accumulator, charged to bank four volleys into one blast.",
+        pair(arm(BodySlot::LeftArm, 6, 3, &[amp(3), amp(3), amp(3)], Some((3, 4))), arm(BodySlot::RightArm, 6, 3, &[amp(3), amp(3), amp(3)], Some((3, 4)))),
+        18,
+    );
     // --- single arms ---
     add("rapid_arm", "Rapid Arm", Kind::Arm, 3, "No amplifiers: a light mount that fires fast.", arm(BodySlot::RightArm, 3, 1, &[], None).map(|p| vec![p]), 4);
-    add("heavy_arm", "Heavy Arm", Kind::Arm, 1, "Three amplifiers into a mount: slow, heavy shots.", arm(BodySlot::LeftArm, 1, 2, &[amp(2), amp(2), amp(2)], None).map(|p| vec![p]), 4);
-    add("charged_arm", "Charged Arm", Kind::Arm, 6, "A mount with an Accumulator beside it, charged to bank two volleys into one blast.", arm(BodySlot::LeftArm, 6, 2, &[amp(2), amp(2)], Some((1, 2))).map(|p| vec![p]), 6);
+    add(
+        "heavy_arm",
+        "Heavy Arm",
+        Kind::Arm,
+        1,
+        "Three amplifiers into a mount: slow, heavy shots.",
+        arm(BodySlot::LeftArm, 1, 2, &[amp(2), amp(2), amp(2)], None).map(|p| vec![p]),
+        4,
+    );
+    add(
+        "charged_arm",
+        "Charged Arm",
+        Kind::Arm,
+        6,
+        "A mount with an Accumulator beside it, charged to bank two volleys into one blast.",
+        arm(BodySlot::LeftArm, 6, 2, &[amp(2), amp(2)], Some((1, 2))).map(|p| vec![p]),
+        6,
+    );
     out
 }
 

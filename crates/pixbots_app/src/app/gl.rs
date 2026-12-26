@@ -74,7 +74,10 @@ impl App {
             };
             let gl = unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) };
             let (renderer, version) = unsafe { (gl.get_parameter_string(glow::RENDERER), gl.get_parameter_string(glow::VERSION)) };
-            println!("[GL] headless (EGL device {}): renderer: {renderer} | version: {version}", dev.drm_render_device_node_path().map_or("software".to_string(), |p| p.display().to_string()));
+            println!(
+                "[GL] headless (EGL device {}): renderer: {renderer} | version: {version}",
+                dev.drm_render_device_node_path().map_or("software".to_string(), |p| p.display().to_string())
+            );
             let mut scene = Renderer::new(&gl)?;
             let (theme, room) = self.look();
             scene.set_look(theme, room);
@@ -87,7 +90,15 @@ impl App {
             }
             let (w, h) = self.args.size;
             unsafe { gl.viewport(0, 0, w as i32, h as i32) };
-            return Ok(GlState { window: None, surface: None, ctx: PossiblyCurrentContext::Egl(ctx), gl, renderer: format!("{renderer} / {version} (headless)"), scene, size: (w, h) });
+            return Ok(GlState {
+                window: None,
+                surface: None,
+                ctx: PossiblyCurrentContext::Egl(ctx),
+                gl,
+                renderer: format!("{renderer} / {version} (headless)"),
+                scene,
+                size: (w, h),
+            });
         }
         Err(format!("--headless-gl: {last} (this driver cannot render without a window; run without --headless-gl)"))
     }
@@ -102,9 +113,8 @@ impl App {
         let attrs = Window::default_attributes().with_title("Pixbots").with_inner_size(winit::dpi::PhysicalSize::new(self.args.size.0, self.args.size.1));
         let template = ConfigTemplateBuilder::new().with_depth_size(24);
         let builder = DisplayBuilder::new().with_window_attributes(Some(attrs));
-        let (window, config) = builder
-            .build(el, template, |mut configs| configs.next().expect("no GL config"))
-            .map_err(|e| format!("display build failed: {e}"))?;
+        let (window, config) =
+            builder.build(el, template, |mut configs| configs.next().expect("no GL config")).map_err(|e| format!("display build failed: {e}"))?;
         let window = window.ok_or("no window created")?;
         let raw = window.window_handle().ok().map(|h| h.as_raw());
         let display = config.display();

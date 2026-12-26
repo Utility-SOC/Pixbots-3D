@@ -9,24 +9,13 @@ use pixbots_sim::vehicle::VehicleKind;
 use pixbots_sim::{DroneShot, WeaponKind, SYNERGIES};
 
 /// Bot squad roles selectable in Carrier slot 1.
-pub const SQUAD_ROLES: [&str; 10] = [
-    "scout", "ranger", "pyro", "grunt", "knight", "warden", "assassin", "gunner", "support", "jammer",
-];
+pub const SQUAD_ROLES: [&str; 10] = ["scout", "ranger", "pyro", "grunt", "knight", "warden", "assassin", "gunner", "support", "jammer"];
 
 /// Vehicle types selectable in the three land/air Carrier slots (slots 2-4).
-pub const LAND_AIR_KINDS: [VehicleKind; 3] = [
-    VehicleKind::Helicopter,
-    VehicleKind::Bomber,
-    VehicleKind::Tank,
-];
+pub const LAND_AIR_KINDS: [VehicleKind; 3] = [VehicleKind::Helicopter, VehicleKind::Bomber, VehicleKind::Tank];
 
 /// Aquatic vehicle types selectable in Carrier slot 5.
-pub const NAVAL_KINDS: [VehicleKind; 4] = [
-    VehicleKind::Frigate,
-    VehicleKind::Destroyer,
-    VehicleKind::Cruiser,
-    VehicleKind::Battleship,
-];
+pub const NAVAL_KINDS: [VehicleKind; 4] = [VehicleKind::Frigate, VehicleKind::Destroyer, VehicleKind::Cruiser, VehicleKind::Battleship];
 
 /// Forbidden synergy indices on vehicle hex grids (4 = Vortex, 10 = Nuclear).
 pub const FORBIDDEN_SYNERGIES: [u8; 2] = [4, 10];
@@ -52,9 +41,7 @@ pub fn sanitize_loadout(part: &mut Part) {
 /// - **Aquatic ships**: 5 hexes (Frigate) or 7 hexes (Destroyer/Cruiser/Battleship) long
 pub fn grid_hexes(kind: VehicleKind) -> Vec<HexCoord> {
     match kind {
-        VehicleKind::Tank => (-1..=1)
-            .flat_map(|r| (-1..=1).map(move |q| HexCoord::new(q, r)))
-            .collect(),
+        VehicleKind::Tank => (-1..=1).flat_map(|r| (-1..=1).map(move |q| HexCoord::new(q, r))).collect(),
         VehicleKind::Helicopter => {
             let mut hexes = vec![HexCoord::new(0, 0)];
             for d in 0..6 {
@@ -66,12 +53,8 @@ pub fn grid_hexes(kind: VehicleKind) -> Vec<HexCoord> {
             hexes.push(HexCoord::new(-2, 0));
             hexes
         }
-        VehicleKind::Bomber | VehicleKind::Frigate => {
-            (-2..=2).map(|q| HexCoord::new(q, 0)).collect()
-        }
-        VehicleKind::Destroyer | VehicleKind::Cruiser | VehicleKind::Battleship => {
-            (-3..=3).map(|q| HexCoord::new(q, 0)).collect()
-        }
+        VehicleKind::Bomber | VehicleKind::Frigate => (-2..=2).map(|q| HexCoord::new(q, 0)).collect(),
+        VehicleKind::Destroyer | VehicleKind::Cruiser | VehicleKind::Battleship => (-3..=3).map(|q| HexCoord::new(q, 0)).collect(),
         VehicleKind::Carrier => (-2..=2).map(|q| HexCoord::new(q, 0)).collect(),
     }
 }
@@ -102,15 +85,7 @@ pub fn default_loadout(kind: VehicleKind) -> Part {
         amp.coord = a;
         tiles.push(amp);
     }
-    Part {
-        slot: BodySlot::Torso,
-        rarity: 1,
-        name: name.into(),
-        hexes,
-        fixed_sinks: vec![reactor_at],
-        tiles,
-        blocks: None,
-    }
+    Part { slot: BodySlot::Torso, rarity: 1, name: name.into(), hexes, fixed_sinks: vec![reactor_at], tiles, blocks: None }
 }
 
 /// Evaluate a vehicle's hex-grid loadout into a `DroneShot` (without Nuclear or Vortex).
@@ -134,13 +109,7 @@ pub fn vehicle_shot(loadout: &Part) -> Option<DroneShot> {
     if SYNERGIES > 10 {
         mix[10] = 0;
     }
-    Some(DroneShot {
-        damage: shots.iter().map(|p| p.damage).sum::<f32>(),
-        interval: 1.0 / rate,
-        kind,
-        elem,
-        mix,
-    })
+    Some(DroneShot { damage: shots.iter().map(|p| p.damage).sum::<f32>(), interval: 1.0 / rate, kind, elem, mix })
 }
 
 /// One configurable Carrier vehicle slot.
@@ -178,11 +147,7 @@ impl Default for CarrierConfig {
     fn default() -> Self {
         Self {
             squad_role: 0,
-            land_air: [
-                VehicleSlot::new(VehicleKind::Helicopter),
-                VehicleSlot::new(VehicleKind::Bomber),
-                VehicleSlot::new(VehicleKind::Tank),
-            ],
+            land_air: [VehicleSlot::new(VehicleKind::Helicopter), VehicleSlot::new(VehicleKind::Bomber), VehicleSlot::new(VehicleKind::Tank)],
             naval: VehicleSlot::new(VehicleKind::Frigate),
         }
     }

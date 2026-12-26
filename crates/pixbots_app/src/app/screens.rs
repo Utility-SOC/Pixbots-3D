@@ -159,10 +159,7 @@ impl App {
             newgame::Outcome::LanLook => {
                 let found = pixbots_net::discover::discover(std::time::Duration::from_millis(700));
                 if let Some(n) = self.newgame.as_mut() {
-                    n.servers = found
-                        .iter()
-                        .map(|(a, i)| (a.to_string(), i.name.to_uppercase(), format_lan_row(i)))
-                        .collect();
+                    n.servers = found.iter().map(|(a, i)| (a.to_string(), i.name.to_uppercase(), format_lan_row(i))).collect();
                     n.sel = n.sel.min(n.servers.len() + 1);
                 }
             }

@@ -318,7 +318,6 @@ pub fn neighbor(q: i64, r: i64, d: i64) -> (i64, i64) {
     (q + dd.0, r + dd.1)
 }
 
-
 pub const CAPTURE_STRIDE: usize = 52;
 
 pub struct SimOutputs {
@@ -334,7 +333,9 @@ pub const RESONATOR_COST: f64 = 0.15;
 
 /// The elements whose effect a packet carries: its own elements (not raw, not kinetic) and the procs it has picked up, as bits.
 fn effect_bits(p: &Packet) -> u16 {
-    (1..SYN_COUNT).filter(|&k| k != SYN_KINETIC && ((p.syn_present[k] && p.syn[k] > 0.0) || (p.proc_present[k] && p.proc_syn[k] > 0.0))).fold(0u16, |b, k| b | (1 << k))
+    (1..SYN_COUNT)
+        .filter(|&k| k != SYN_KINETIC && ((p.syn_present[k] && p.syn[k] > 0.0) || (p.proc_present[k] && p.proc_syn[k] > 0.0)))
+        .fold(0u16, |b, k| b | (1 << k))
 }
 
 /// One packet through a Resonator, shared by RESONATOR, the Mythic one and the Resonator stage of PRIME_CIRCUIT.
@@ -482,11 +483,7 @@ pub fn process_energy(
                 // Inverted (Mythic): filter mode - keep only the target
                 // element, void everything else outright (no conversion,
                 // no efficiency gain).
-                let kept = if p.syn_present[tile.catalyst_target] {
-                    p.syn[tile.catalyst_target]
-                } else {
-                    0.0
-                };
+                let kept = if p.syn_present[tile.catalyst_target] { p.syn[tile.catalyst_target] } else { 0.0 };
                 p.syn = [0.0; SYN_COUNT];
                 p.syn_present = [false; SYN_COUNT];
                 p.magnitude = 0.0;
@@ -551,11 +548,7 @@ pub fn process_energy(
             for i in 0..split_count {
                 let exit_dir = tile.faces[i];
                 let npos = neighbor(tile_anchor.0, tile_anchor.1, exit_dir);
-                let mut target = if i < split_count - 1 {
-                    p.split(ratio / (1.0 - ratio * i as f64))
-                } else {
-                    p.clone()
-                };
+                let mut target = if i < split_count - 1 { p.split(ratio / (1.0 - ratio * i as f64)) } else { p.clone() };
                 target.dir = exit_dir;
                 if !grid.contains_key(&npos) {
                     out.captures.push((tile_idx, target.clone(), target.steps));
@@ -738,7 +731,6 @@ pub fn process_energy(
     }
 }
 
-
 pub struct SimResult {
     pub outs: SimOutputs,
     pub flow_visits: Vec<f64>,
@@ -784,163 +776,157 @@ pub fn simulate_traced(
     mut active: Vec<Packet>,
     mut trace: Option<&mut Vec<Vec<TracePacket>>>,
 ) -> SimResult {
-        let mut outs = SimOutputs {
-            captures: Vec::new(),
-            stores: Vec::new(),
-            mech_merges: Vec::new(),
-            lance_hits: Vec::new(),
-            conduit_dominant: HashMap::new(),
-        };
+    let mut outs = SimOutputs { captures: Vec::new(), stores: Vec::new(), mech_merges: Vec::new(), lance_hits: Vec::new(), conduit_dominant: HashMap::new() };
 
-        // Per-tile flow stats for the garage: packets entering, energy entering,
-        // synergy-weighted energy, and (for loop detection) the number of
-        // distinct steps each entry face was used.
-        let mut flow_visits: Vec<f64> = vec![0.0; descs.len()];
-        let mut flow_energy: Vec<f64> = vec![0.0; descs.len()];
-        let mut flow_syn: Vec<[f64; SYN_COUNT]> = vec![[0.0; SYN_COUNT]; descs.len()];
-        let mut entry_steps: Vec<[i64; 6]> = vec![[0; 6]; descs.len()];
-        // Largest magnitude that tried to enter each non-Mythic tile above
-        // NORMAL_MAGNITUDE_CAP (the tile can't carry it; the excess reflects).
-        let mut overload_peak: Vec<f64> = vec![0.0; descs.len()];
+    // Per-tile flow stats for the garage: packets entering, energy entering,
+    // synergy-weighted energy, and (for loop detection) the number of
+    // distinct steps each entry face was used.
+    let mut flow_visits: Vec<f64> = vec![0.0; descs.len()];
+    let mut flow_energy: Vec<f64> = vec![0.0; descs.len()];
+    let mut flow_syn: Vec<[f64; SYN_COUNT]> = vec![[0.0; SYN_COUNT]; descs.len()];
+    let mut entry_steps: Vec<[i64; 6]> = vec![[0; 6]; descs.len()];
+    // Largest magnitude that tried to enter each non-Mythic tile above
+    // NORMAL_MAGNITUDE_CAP (the tile can't carry it; the excess reflects).
+    let mut overload_peak: Vec<f64> = vec![0.0; descs.len()];
 
-        let mut steps = 0i64;
-        while !active.is_empty() && steps < STEP_CAP {
-            steps += 1;
-            if let Some(t) = trace.as_deref_mut() {
-                t.push(active.iter().filter(|p| p.active).map(|p| TracePacket { q: p.q, r: p.r, dir: p.dir, magnitude: p.magnitude, dominant: p.dominant_synergy() }).collect());
+    let mut steps = 0i64;
+    while !active.is_empty() && steps < STEP_CAP {
+        steps += 1;
+        if let Some(t) = trace.as_deref_mut() {
+            t.push(
+                active
+                    .iter()
+                    .filter(|p| p.active)
+                    .map(|p| TracePacket { q: p.q, r: p.r, dir: p.dir, magnitude: p.magnitude, dominant: p.dominant_synergy() })
+                    .collect(),
+            );
+        }
+
+        let mut next: Vec<Packet> = Vec::new();
+
+        for p0 in active.iter() {
+            if !p0.active {
+                continue;
             }
-
-            let mut next: Vec<Packet> = Vec::new();
-
-            for p0 in active.iter() {
-                if !p0.active {
-                    continue;
-                }
-                if p0.wait > 0 {
-                    // held on a Buffer Cell: it stays a step, then goes on the way it was going
-                    let mut held = p0.clone();
-                    held.wait -= 1;
-                    next.push(held);
-                    continue;
-                }
-                let mut p = p0.clone();
-                let dir = p.dir;
-                let npos = neighbor(p.q, p.r, dir);
-
-                if let Some(&tidx) = grid.get(&npos) {
-                    let anchor = anchors[tidx];
-                    p.steps += 1;
-                    p.steps = (p.steps + descs[tidx].sync_adjustment).max(0);
-
-                    let mut entering = p.clone();
-                    if descs[tidx].rarity != MYTHIC_RARITY && p.magnitude > NORMAL_MAGNITUDE_CAP {
-                        // Mark only the choke tile: excess already reflected back is not a new fault
-                        // for the tile it flows back into (owner ruling 2026-10-07).
-                        if !p.reflected && p.magnitude > overload_peak[tidx] {
-                            overload_peak[tidx] = p.magnitude;
-                        }
-                        entering = p.split(NORMAL_MAGNITUDE_CAP / p.magnitude);
-                        entering.steps = p.steps;
-                        p.dir = (dir + 3).rem_euclid(6);
-                        p.reflected = true;
-                        next.push(p.clone());
-                    }
-                    entering.reflected = false;
-
-                    let entry = (dir + 3).rem_euclid(6);
-                    flow_visits[tidx] += 1.0;
-                    flow_energy[tidx] += entering.magnitude;
-                    for k in 0..SYN_COUNT {
-                        flow_syn[tidx][k] += entering.syn[k];
-                    }
-                    entry_steps[tidx][entry as usize] += 1;
-                    let (desc_ref, state_ref) = (&descs[tidx], &mut states[tidx]);
-                    let processed = process_energy(
-                        tidx, desc_ref, state_ref, entering, entry, npos, anchor, &grid, &mut outs,
-                    );
-                    for mut out_p in processed {
-                        out_p.q = anchor.0;
-                        out_p.r = anchor.1;
-                        out_p.steps = p.steps;
-                        next.push(out_p);
-                    }
-                } else if valid.contains_key(&npos) {
-                    let mut pass = p.clone();
-                    pass.q = npos.0;
-                    pass.r = npos.1;
-                    pass.steps += 1;
-                    pass.set_magnitude(pass.magnitude * 0.95);
-                    for v in pass.syn.iter_mut() {
-                        *v *= 0.95;
-                    }
-                    next.push(pass);
-                } else {
-                    let mut bounce = p.clone();
-                    bounce.dir = (dir + 3).rem_euclid(6);
-                    next.push(bounce);
-                }
+            if p0.wait > 0 {
+                // held on a Buffer Cell: it stays a step, then goes on the way it was going
+                let mut held = p0.clone();
+                held.wait -= 1;
+                next.push(held);
+                continue;
             }
+            let mut p = p0.clone();
+            let dir = p.dir;
+            let npos = neighbor(p.q, p.r, dir);
 
-            let mut merged: HashMap<i64, Packet> = HashMap::new();
-            let mut order: Vec<i64> = Vec::new();
-            for p in next {
-                if !p.active {
-                    continue;
-                }
-                let key = (((p.q + 4096) * 8192 + (p.r + 4096)) * 8 + p.dir) * 4 + p.wait.clamp(0, 3);
-                match merged.get_mut(&key) {
-                    Some(existing) => existing.merge(&p),
-                    None => {
-                        merged.insert(key, p);
-                        order.push(key);
+            if let Some(&tidx) = grid.get(&npos) {
+                let anchor = anchors[tidx];
+                p.steps += 1;
+                p.steps = (p.steps + descs[tidx].sync_adjustment).max(0);
+
+                let mut entering = p.clone();
+                if descs[tidx].rarity != MYTHIC_RARITY && p.magnitude > NORMAL_MAGNITUDE_CAP {
+                    // Mark only the choke tile: excess already reflected back is not a new fault
+                    // for the tile it flows back into (owner ruling 2026-10-07).
+                    if !p.reflected && p.magnitude > overload_peak[tidx] {
+                        overload_peak[tidx] = p.magnitude;
                     }
+                    entering = p.split(NORMAL_MAGNITUDE_CAP / p.magnitude);
+                    entering.steps = p.steps;
+                    p.dir = (dir + 3).rem_euclid(6);
+                    p.reflected = true;
+                    next.push(p.clone());
                 }
-            }
-            active = order.into_iter().map(|k| merged.remove(&k).unwrap()).collect();
+                entering.reflected = false;
 
-            // Negligible-packet cull, moved to run AFTER this step's
-            // movement. Exempts any packet whose NEXT hop would land on a real tile
-            // (2026-08-11 fix) - mirrors Mech._simulate_grid's own GDScript
-            // fallback loop exactly, see that function's matching comment
-            // for the full root-cause writeup (an earlier attempt that just
-            // moved this check to run after movement instead of before it
-            // turned out to be a no-op - "after this step" and "before next
-            // step's movement" are the same point in the timeline). A
-            // packet freshly split off by a Splitter is created AT the
-            // splitter's own hex, not yet moved into whatever real tile is
-            // one hex further along its path - it needs a genuine SECOND
-            // loop iteration to actually reach and register there. The
-            // floor was killing it in that gap even though it was already
-            // correctly routed - not "wandering pointlessly," which is
-            // what this cull is actually for (Reflector/edge-bounce loops
-            // and empty-hex passes that never resolve on their own).
-            let mut total_active_magnitude = 0.0f64;
-            for p in active.iter() {
-                if p.active {
-                    total_active_magnitude += p.magnitude;
+                let entry = (dir + 3).rem_euclid(6);
+                flow_visits[tidx] += 1.0;
+                flow_energy[tidx] += entering.magnitude;
+                for k in 0..SYN_COUNT {
+                    flow_syn[tidx][k] += entering.syn[k];
                 }
-            }
-            let relative_floor = if total_active_magnitude > HIGH_TOTAL_ENERGY_THRESHOLD {
-                total_active_magnitude * HIGH_TOTAL_RELATIVE_CULL_FRACTION
+                entry_steps[tidx][entry as usize] += 1;
+                let (desc_ref, state_ref) = (&descs[tidx], &mut states[tidx]);
+                let processed = process_energy(tidx, desc_ref, state_ref, entering, entry, npos, anchor, &grid, &mut outs);
+                for mut out_p in processed {
+                    out_p.q = anchor.0;
+                    out_p.r = anchor.1;
+                    out_p.steps = p.steps;
+                    next.push(out_p);
+                }
+            } else if valid.contains_key(&npos) {
+                let mut pass = p.clone();
+                pass.q = npos.0;
+                pass.r = npos.1;
+                pass.steps += 1;
+                pass.set_magnitude(pass.magnitude * 0.95);
+                for v in pass.syn.iter_mut() {
+                    *v *= 0.95;
+                }
+                next.push(pass);
             } else {
-                0.0
-            };
-            let cull_floor = NEGLIGIBLE_MAGNITUDE_FLOOR.max(relative_floor);
-            for p in active.iter_mut() {
-                if p.active && p.magnitude < cull_floor {
-                    let npos = neighbor(p.q, p.r, p.dir);
-                    let about_to_hit_tile = grid.contains_key(&npos);
-                    if !about_to_hit_tile {
-                        p.active = false;
-                    }
-                }
+                let mut bounce = p.clone();
+                bounce.dir = (dir + 3).rem_euclid(6);
+                next.push(bounce);
             }
         }
 
-        let hit_step_cap = !active.is_empty();
+        let mut merged: HashMap<i64, Packet> = HashMap::new();
+        let mut order: Vec<i64> = Vec::new();
+        for p in next {
+            if !p.active {
+                continue;
+            }
+            let key = (((p.q + 4096) * 8192 + (p.r + 4096)) * 8 + p.dir) * 4 + p.wait.clamp(0, 3);
+            match merged.get_mut(&key) {
+                Some(existing) => existing.merge(&p),
+                None => {
+                    merged.insert(key, p);
+                    order.push(key);
+                }
+            }
+        }
+        active = order.into_iter().map(|k| merged.remove(&k).unwrap()).collect();
+
+        // Negligible-packet cull, moved to run AFTER this step's
+        // movement. Exempts any packet whose NEXT hop would land on a real tile
+        // (2026-08-11 fix) - mirrors Mech._simulate_grid's own GDScript
+        // fallback loop exactly, see that function's matching comment
+        // for the full root-cause writeup (an earlier attempt that just
+        // moved this check to run after movement instead of before it
+        // turned out to be a no-op - "after this step" and "before next
+        // step's movement" are the same point in the timeline). A
+        // packet freshly split off by a Splitter is created AT the
+        // splitter's own hex, not yet moved into whatever real tile is
+        // one hex further along its path - it needs a genuine SECOND
+        // loop iteration to actually reach and register there. The
+        // floor was killing it in that gap even though it was already
+        // correctly routed - not "wandering pointlessly," which is
+        // what this cull is actually for (Reflector/edge-bounce loops
+        // and empty-hex passes that never resolve on their own).
+        let mut total_active_magnitude = 0.0f64;
+        for p in active.iter() {
+            if p.active {
+                total_active_magnitude += p.magnitude;
+            }
+        }
+        let relative_floor =
+            if total_active_magnitude > HIGH_TOTAL_ENERGY_THRESHOLD { total_active_magnitude * HIGH_TOTAL_RELATIVE_CULL_FRACTION } else { 0.0 };
+        let cull_floor = NEGLIGIBLE_MAGNITUDE_FLOOR.max(relative_floor);
+        for p in active.iter_mut() {
+            if p.active && p.magnitude < cull_floor {
+                let npos = neighbor(p.q, p.r, p.dir);
+                let about_to_hit_tile = grid.contains_key(&npos);
+                if !about_to_hit_tile {
+                    p.active = false;
+                }
+            }
+        }
+    }
+
+    let hit_step_cap = !active.is_empty();
     SimResult { outs, flow_visits, flow_energy, flow_syn, entry_steps, overload_peak, hit_step_cap, steps }
 }
-
 
 #[cfg(test)]
 mod tests {

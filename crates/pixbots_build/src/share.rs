@@ -313,7 +313,16 @@ mod tests {
     fn the_packer_round_trips_any_bytes() {
         let mut seed = 99u64;
         for len in [0usize, 1, 2, 3, 100, 5000] {
-            let data: Vec<u8> = (0..len).map(|i| { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1); if i % 7 < 4 { (seed >> 60) as u8 } else { (seed >> 33) as u8 } }).collect();
+            let data: Vec<u8> = (0..len)
+                .map(|i| {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    if i % 7 < 4 {
+                        (seed >> 60) as u8
+                    } else {
+                        (seed >> 33) as u8
+                    }
+                })
+                .collect();
             assert_eq!(lz_unpack(&lz_pack(&data), 1 << 20).unwrap(), data, "len {len}");
             assert_eq!(unb64(&b64(&data)).unwrap(), data);
         }

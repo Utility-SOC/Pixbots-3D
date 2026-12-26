@@ -63,7 +63,10 @@ impl App {
                 Err(e) => (HostFile::default(), e),
             }
         } else {
-            (HostFile { servers: vec![Settings { name: "Pixbots server 1".into(), port: 0, cpu_bots: 3, min_players: 1, ..Default::default() }] }, String::new())
+            (
+                HostFile { servers: vec![Settings { name: "Pixbots server 1".into(), port: 0, cpu_bots: 3, min_players: 1, ..Default::default() }] },
+                String::new(),
+            )
         };
         let cards = file.servers.into_iter().map(|settings| Card { settings, running: None, said: String::new() }).collect();
         App {
@@ -81,7 +84,8 @@ impl App {
 
     fn save(&mut self) {
         let file = HostFile { servers: self.cards.iter().map(|c| c.settings.clone()).collect() };
-        self.said = std::fs::write(&self.path, host::write(&file)).map_or_else(|e| format!("{}: {e}", self.path.display()), |_| format!("Saved {}", self.path.display()));
+        self.said = std::fs::write(&self.path, host::write(&file))
+            .map_or_else(|e| format!("{}: {e}", self.path.display()), |_| format!("Saved {}", self.path.display()));
     }
 
     fn reload(&mut self) {
@@ -121,7 +125,8 @@ impl App {
         });
         ui.horizontal(|ui| {
             if ui.add_enabled(self.cards.len() < host::MAX_SERVERS, egui::Button::new("+ Add server")).clicked() {
-                let settings = Settings { name: format!("Pixbots server {}", self.cards.len() + 1), port: 0, cpu_bots: 3, min_players: 1, ..Default::default() };
+                let settings =
+                    Settings { name: format!("Pixbots server {}", self.cards.len() + 1), port: 0, cpu_bots: 3, min_players: 1, ..Default::default() };
                 self.cards.push(Card { settings, running: None, said: String::new() });
                 self.selected = self.cards.len() - 1;
             }
@@ -180,7 +185,12 @@ impl App {
                             let cpu = self.cards[i].settings.cpu_bots;
                             let status_line = if let Some(id) = running_id {
                                 if let Some((port, st)) = self.host.status(id) {
-                                    format!("LIVE :{port}  {}/{} (+{cpu} CPU)  {}", st.seated, st.info.max_players, if st.playing { "playing" } else { "waiting" })
+                                    format!(
+                                        "LIVE :{port}  {}/{} (+{cpu} CPU)  {}",
+                                        st.seated,
+                                        st.info.max_players,
+                                        if st.playing { "playing" } else { "waiting" }
+                                    )
                                 } else {
                                     "LIVE".to_string()
                                 }
@@ -306,18 +316,21 @@ impl App {
                                         }
 
                                         ui.label("Table / Map");
-                                        egui::ComboBox::from_id_salt(("map_sel", idx)).selected_text(if s.map_type.is_empty() { "bare" } else { s.map_type.as_str() }).width(260.0).show_ui(ui, |ui| {
-                                            ui.selectable_value(&mut s.map_type, String::new(), "bare");
-                                            for m in pixbots_build::custommode::pixbots_map_ids() {
-                                                ui.selectable_value(&mut s.map_type, m.to_string(), m);
-                                            }
-                                            if !self.terrain_files.is_empty() {
-                                                ui.separator();
-                                                for tf in &self.terrain_files {
-                                                    ui.selectable_value(&mut s.map_type, tf.clone(), tf.as_str());
+                                        egui::ComboBox::from_id_salt(("map_sel", idx))
+                                            .selected_text(if s.map_type.is_empty() { "bare" } else { s.map_type.as_str() })
+                                            .width(260.0)
+                                            .show_ui(ui, |ui| {
+                                                ui.selectable_value(&mut s.map_type, String::new(), "bare");
+                                                for m in pixbots_build::custommode::pixbots_map_ids() {
+                                                    ui.selectable_value(&mut s.map_type, m.to_string(), m);
                                                 }
-                                            }
-                                        });
+                                                if !self.terrain_files.is_empty() {
+                                                    ui.separator();
+                                                    for tf in &self.terrain_files {
+                                                        ui.selectable_value(&mut s.map_type, tf.clone(), tf.as_str());
+                                                    }
+                                                }
+                                            });
                                         ui.end_row();
 
                                         ui.label("League (Part Rarity)");

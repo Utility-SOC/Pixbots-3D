@@ -51,7 +51,11 @@ pub enum Step {
     DiyGrow(u32),
     DiyDone,
     Shot(String),
-    Burst { n: u32, every: f32, label: String },
+    Burst {
+        n: u32,
+        every: f32,
+        label: String,
+    },
     /// Photo mode: `on`, `off`, `save`, `tilt` (next strength), `orbit R` (radians round), `zoom L` (wheel lines in).
     Photo(String, f32),
     /// Count sample loot of these rarities into the wave being fought (to show the crate reveal when it is cleared).
@@ -77,8 +81,18 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
             continue;
         }
         let w: Vec<&str> = line.split_whitespace().collect();
-        let num = |i: usize| -> Result<f32, String> { w.get(i).and_then(|x| x.parse::<f32>().ok()).filter(|x| x.is_finite() && *x >= 0.0).ok_or_else(|| format!("\"{line}\": a number of 0 or more is missing")) };
-        let label = |i: usize| -> String { w.get(i).map(|s| s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect::<String>()).filter(|s| !s.is_empty()).unwrap_or_else(|| "shot".into()) };
+        let num = |i: usize| -> Result<f32, String> {
+            w.get(i)
+                .and_then(|x| x.parse::<f32>().ok())
+                .filter(|x| x.is_finite() && *x >= 0.0)
+                .ok_or_else(|| format!("\"{line}\": a number of 0 or more is missing"))
+        };
+        let label = |i: usize| -> String {
+            w.get(i)
+                .map(|s| s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect::<String>())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "shot".into())
+        };
         let step = match w[0].to_ascii_lowercase().as_str() {
             "wait" => Step::Wait(num(1)?),
             "pause" => Step::Pause(num(1)?),
@@ -118,7 +132,9 @@ pub fn parse(text: &str) -> Result<Vec<Step>, String> {
                 let what = w.get(1).map(|s| s.to_ascii_lowercase()).unwrap_or_default();
                 let v = match what.as_str() {
                     "on" | "off" | "save" | "tilt" => 0.0,
-                    "orbit" | "zoom" => w.get(2).and_then(|x| x.parse::<f32>().ok()).filter(|x| x.is_finite()).ok_or_else(|| format!("\"{line}\": a number is missing"))?,
+                    "orbit" | "zoom" => {
+                        w.get(2).and_then(|x| x.parse::<f32>().ok()).filter(|x| x.is_finite()).ok_or_else(|| format!("\"{line}\": a number is missing"))?
+                    }
                     _ => return Err(format!("\"{line}\": photo on, off, save, tilt, orbit R or zoom L")),
                 };
                 Step::Photo(what, v)
@@ -210,7 +226,14 @@ impl crate::App {
                 Step::Autopilot(on) => {
                     self.autopilot = *on;
                     // a brawler that closes in and keeps firing: the camera follows its aim, so the enemies are in the picture
-                    self.world.set_autopilot(on.then_some(pixbots_sim::AiParams { preferred_range: 45.0, strafe: 0.6, aim_noise: 0.02, burst_on: 1000, burst_off: 0, ..Default::default() }));
+                    self.world.set_autopilot(on.then_some(pixbots_sim::AiParams {
+                        preferred_range: 45.0,
+                        strafe: 0.6,
+                        aim_noise: 0.02,
+                        burst_on: 1000,
+                        burst_off: 0,
+                        ..Default::default()
+                    }));
                     true
                 }
                 Step::Hud(on) => {
@@ -286,7 +309,13 @@ impl crate::App {
                     if let Some(b) = self.builder.as_mut() {
                         for _ in 0..*n {
                             // out of the front of the front-most block, then its mirror image
-                            let (i, _) = b.blocks.iter().enumerate().max_by_key(|(_, c)| (c[2], -(c[0] - b.blocks[0][0]).abs(), c[1])).map(|(i, c)| (i, *c)).unwrap_or((0, [0; 3]));
+                            let (i, _) = b
+                                .blocks
+                                .iter()
+                                .enumerate()
+                                .max_by_key(|(_, c)| (c[2], -(c[0] - b.blocks[0][0]).abs(), c[1]))
+                                .map(|(i, c)| (i, *c))
+                                .unwrap_or((0, [0; 3]));
                             b.hover = Some((i, [0, 0, 1]));
                             b.place();
                         }
@@ -362,7 +391,6 @@ impl crate::App {
             self.scenario = Some(run);
         }
     }
-
 }
 
 #[cfg(test)]

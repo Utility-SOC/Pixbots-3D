@@ -105,12 +105,19 @@ pub fn convert(tools: &Prereqs, input: &Path, out: &Path) -> Result<String, Stri
     dir.create(&work).map_err(|e| format!("{}: {e}", work.display()))?;
     let result = (|| {
         let wav = work.join("in.wav");
-        let mut args: Vec<&std::ffi::OsStr> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file", "-i"].iter().map(std::ffi::OsStr::new).collect();
+        let mut args: Vec<&std::ffi::OsStr> =
+            ["-nostdin", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file", "-i"].iter().map(std::ffi::OsStr::new).collect();
         args.push(input.as_os_str());
         args.extend(["-vn", "-ac", "1", "-ar", "22050", "-t", "300"].iter().map(std::ffi::OsStr::new));
         args.push(wav.as_os_str());
         run(ffmpeg, &args)?;
-        run(basic_pitch, &[work.as_os_str(), wav.as_os_str()]).map_err(|e| if e.contains("cannot be loaded") { "basic-pitch cannot load its model: numpy is too new for it. Run: pip install \"numpy<2\" in the same Python".to_string() } else { e })?;
+        run(basic_pitch, &[work.as_os_str(), wav.as_os_str()]).map_err(|e| {
+            if e.contains("cannot be loaded") {
+                "basic-pitch cannot load its model: numpy is too new for it. Run: pip install \"numpy<2\" in the same Python".to_string()
+            } else {
+                e
+            }
+        })?;
         let made = work.join("in_basic_pitch.mid");
         let bytes = std::fs::read(&made).map_err(|_| "basic-pitch wrote no MIDI file".to_string())?;
         let song = midi::parse(&bytes)?;

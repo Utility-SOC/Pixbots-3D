@@ -70,20 +70,59 @@ pub struct ActorDef {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
-    Enter { actor: String, from: [f32; 2], to: [f32; 2], duration: f32 },
-    Move { actor: String, to: [f32; 2], duration: f32 },
-    Exit { actor: String, to: [f32; 2], duration: f32 },
-    Say { actor: String, name: String, text: String, auto: f32 },
-    Shake { actor: String, duration: f32, strength: f32 },
-    Flip { actor: String },
-    Wait { duration: f32 },
+    Enter {
+        actor: String,
+        from: [f32; 2],
+        to: [f32; 2],
+        duration: f32,
+    },
+    Move {
+        actor: String,
+        to: [f32; 2],
+        duration: f32,
+    },
+    Exit {
+        actor: String,
+        to: [f32; 2],
+        duration: f32,
+    },
+    Say {
+        actor: String,
+        name: String,
+        text: String,
+        auto: f32,
+    },
+    Shake {
+        actor: String,
+        duration: f32,
+        strength: f32,
+    },
+    Flip {
+        actor: String,
+    },
+    Wait {
+        duration: f32,
+    },
     /// A named camera (3D only): `wide`, `two`, `close`, `low`.
     /// Cut to a named camera (`config/tables/cameras.json`). A cut is instant, as in film; `glide` > 0 moves the camera there over that many seconds instead.
-    Shot { name: String, glide: f32 },
+    Shot {
+        name: String,
+        glide: f32,
+    },
     /// A procedural motion (`jump`, `bounce`, `vibrate`, `sway`; P3.11): `amount` and `rate` as `MotionKind::defaults` when a step gives none.
-    Motion { actor: String, kind: MotionKind, duration: f32, amount: f32, rate: f32 },
+    Motion {
+        actor: String,
+        kind: MotionKind,
+        duration: f32,
+        amount: f32,
+        rate: f32,
+    },
     /// A named clip of the actor's (`config/characters/<actor>/clips/`) played to its end (or for `duration`, which a looping clip needs).
-    Play { actor: String, clip: String, duration: Option<f32> },
+    Play {
+        actor: String,
+        clip: String,
+        duration: Option<f32>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -141,15 +180,32 @@ pub fn parse_scene(json: &str) -> Result<Scene, String> {
                 let auto = s.get("auto").and_then(|t| t.as_f64()).unwrap_or(0.0) as f32;
                 Step::Say { actor, name, text, auto }
             }
-            "shake" => Step::Shake { actor, duration: s.get("duration").and_then(|d| d.as_f64()).unwrap_or(0.35) as f32, strength: s.get("strength").and_then(|d| d.as_f64()).unwrap_or(4.0) as f32 },
+            "shake" => Step::Shake {
+                actor,
+                duration: s.get("duration").and_then(|d| d.as_f64()).unwrap_or(0.35) as f32,
+                strength: s.get("strength").and_then(|d| d.as_f64()).unwrap_or(4.0) as f32,
+            },
             "flip" => Step::Flip { actor },
             "wait" => Step::Wait { duration: dur },
-            "shot" => Step::Shot { name: s.get("name").and_then(|n| n.as_str()).unwrap_or("wide").to_string(), glide: s.get("glide").and_then(|g| g.as_f64()).unwrap_or(0.0).max(0.0) as f32 },
-            "play" => Step::Play { actor, clip: s.get("clip").and_then(|n| n.as_str()).unwrap_or("").to_string(), duration: s.get("duration").and_then(|d| d.as_f64()).map(|d| d as f32) },
+            "shot" => Step::Shot {
+                name: s.get("name").and_then(|n| n.as_str()).unwrap_or("wide").to_string(),
+                glide: s.get("glide").and_then(|g| g.as_f64()).unwrap_or(0.0).max(0.0) as f32,
+            },
+            "play" => Step::Play {
+                actor,
+                clip: s.get("clip").and_then(|n| n.as_str()).unwrap_or("").to_string(),
+                duration: s.get("duration").and_then(|d| d.as_f64()).map(|d| d as f32),
+            },
             other => match MotionKind::parse(other) {
                 Some(kind) => {
                     let (a, r) = kind.defaults();
-                    Step::Motion { actor, kind, duration: s.get("duration").and_then(|d| d.as_f64()).unwrap_or(0.6) as f32, amount: s.get("amount").and_then(|d| d.as_f64()).map_or(a, |d| d as f32), rate: s.get("rate").and_then(|d| d.as_f64()).map_or(r, |d| d as f32) }
+                    Step::Motion {
+                        actor,
+                        kind,
+                        duration: s.get("duration").and_then(|d| d.as_f64()).unwrap_or(0.6) as f32,
+                        amount: s.get("amount").and_then(|d| d.as_f64()).map_or(a, |d| d as f32),
+                        rate: s.get("rate").and_then(|d| d.as_f64()).map_or(r, |d| d as f32),
+                    }
                 }
                 None => continue,
             },
@@ -201,8 +257,24 @@ pub struct Player {
 
 impl Player {
     pub fn new(scene: Scene) -> Player {
-        let actors = scene.actors.iter().map(|a| ActorState { id: a.id.clone(), pos: [-0.2, 0.62], visible: false, flipped: false, shake: 0.0, speaking: false, motion: Motion::default() }).collect();
-        let mut p = Player { scene, step: 0, t: 0.0, from: [0.0; 2], actors, line: None, shot: "two".to_string(), glide: 0.0, elapsed: 0.0, done: false, clips: Vec::new() };
+        let actors = scene
+            .actors
+            .iter()
+            .map(|a| ActorState { id: a.id.clone(), pos: [-0.2, 0.62], visible: false, flipped: false, shake: 0.0, speaking: false, motion: Motion::default() })
+            .collect();
+        let mut p = Player {
+            scene,
+            step: 0,
+            t: 0.0,
+            from: [0.0; 2],
+            actors,
+            line: None,
+            shot: "two".to_string(),
+            glide: 0.0,
+            elapsed: 0.0,
+            done: false,
+            clips: Vec::new(),
+        };
         p.begin_step();
         p
     }
@@ -312,7 +384,9 @@ impl Player {
                 }
             }
             Step::Say { auto, .. } => {
-                let (total, typed, typed_by) = self.line.as_ref().map_or((0, 0, 0.0), |l| (l.text.chars().count(), l.times.iter().filter(|x| **x <= self.t).count(), l.times.last().copied().unwrap_or(0.0)));
+                let (total, typed, typed_by) = self.line.as_ref().map_or((0, 0, 0.0), |l| {
+                    (l.text.chars().count(), l.times.iter().filter(|x| **x <= self.t).count(), l.times.last().copied().unwrap_or(0.0))
+                });
                 let mut was_complete = false;
                 if let Some(l) = self.line.as_mut() {
                     was_complete = l.shown >= total; // already fully revealed (by typing, or by an earlier click)
@@ -443,11 +517,18 @@ mod tests {
 
     #[test]
     fn the_shipped_scenes_parse_and_finish() {
-        let mut files = vec![std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/cutscenes/frank_garage_a.json"), std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/cutscenes/frank_garage_b.json")];
+        let mut files = vec![
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/cutscenes/frank_garage_a.json"),
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/cutscenes/frank_garage_b.json"),
+        ];
         {
             let g = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../config/g/cutscenes");
             if let Ok(rd) = std::fs::read_dir(&g) {
-                files.extend(rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "json") && p.file_name().map_or(false, |n| n != "manifest.json")));
+                files.extend(
+                    rd.filter_map(|e| e.ok())
+                        .map(|e| e.path())
+                        .filter(|p| p.extension().map_or(false, |x| x == "json") && p.file_name().map_or(false, |n| n != "manifest.json")),
+                );
             }
         }
         let mut n = 0;
@@ -472,7 +553,15 @@ mod tests {
         let scene = parse_scene(r#"{"actors":{"frank":{}},"steps":[{"cmd":"enter","actor":"frank","from":[0.3,0.6],"to":[0.3,0.6],"duration":0.0},{"cmd":"jump","actor":"frank","duration":1.0,"amount":8},{"cmd":"play","actor":"frank","clip":"nod"},{"cmd":"vibrate","actor":"frank"}]}"#).unwrap();
         assert!(matches!(scene.steps[1], Step::Motion { kind: MotionKind::Jump, amount, .. } if amount == 8.0));
         assert!(matches!(scene.steps[3], Step::Motion { kind: MotionKind::Vibrate, rate, .. } if rate == 24.0), "defaults when a step gives none");
-        let nod = Clip { name: "nod".into(), length: 0.5, looping: false, tracks: vec![Track { channel: "tilt".into(), keys: vec![Key { t: 0.0, v: 0.0, ease: Ease::Linear }, Key { t: 0.25, v: 0.3, ease: Ease::Linear }, Key { t: 0.5, v: 0.0, ease: Ease::Linear }] }] };
+        let nod = Clip {
+            name: "nod".into(),
+            length: 0.5,
+            looping: false,
+            tracks: vec![Track {
+                channel: "tilt".into(),
+                keys: vec![Key { t: 0.0, v: 0.0, ease: Ease::Linear }, Key { t: 0.25, v: 0.3, ease: Ease::Linear }, Key { t: 0.5, v: 0.0, ease: Ease::Linear }],
+            }],
+        };
         let mut p = Player::new(scene).with_clips(vec![("frank".into(), nod)]);
         let mut peak_y = 0.0f32;
         let mut peak_tilt = 0.0f32;

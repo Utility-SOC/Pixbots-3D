@@ -4,10 +4,10 @@
 //!
 //! The art ids below are the contract with the renderer's model table (`pixbots_app::scenery::terrain`).
 
-use pixbots_dmath::Det as _;
 use crate::map::MapLayout;
 use crate::rng::Rng;
 use crate::terrain::{Class, NavGrid, Piece, Terrain};
+use pixbots_dmath::Det as _;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
@@ -72,7 +72,26 @@ impl TablePlan {
 }
 
 impl Family {
-    pub const ALL: [Family; 18] = [Family::Mat, Family::Farmland, Family::Industrial, Family::Gothic, Family::Desert, Family::Wetland, Family::Forest, Family::Cavern, Family::Hyper, Family::City, Family::Fort, Family::Canyon, Family::Wizard, Family::Megacity, Family::Crash, Family::Aftermath, Family::Coast, Family::Arena];
+    pub const ALL: [Family; 18] = [
+        Family::Mat,
+        Family::Farmland,
+        Family::Industrial,
+        Family::Gothic,
+        Family::Desert,
+        Family::Wetland,
+        Family::Forest,
+        Family::Cavern,
+        Family::Hyper,
+        Family::City,
+        Family::Fort,
+        Family::Canyon,
+        Family::Wizard,
+        Family::Megacity,
+        Family::Crash,
+        Family::Aftermath,
+        Family::Coast,
+        Family::Arena,
+    ];
 
     pub fn parse(s: &str) -> Option<Family> {
         Family::ALL.into_iter().find(|f| f.id() == s.to_ascii_lowercase())
@@ -387,7 +406,15 @@ pub fn arena(layout: &MapLayout, seed: u64) -> Vec<Piece> {
     for rect in &layout.rects {
         // the maze goes at the table's outer end (away from the spawn in the middle of the layout); a lone table picks a side by the seed
         let coin = r.next_f32() < 0.5;
-        let flip = if rect.centre[0] > 1.0 { -1.0 } else if rect.centre[0] < -1.0 { 1.0 } else if coin { -1.0 } else { 1.0 };
+        let flip = if rect.centre[0] > 1.0 {
+            -1.0
+        } else if rect.centre[0] < -1.0 {
+            1.0
+        } else if coin {
+            -1.0
+        } else {
+            1.0
+        };
         let at = |lx: f32, lz: f32| rect.to_world(lx * flip, lz);
         let (hx, hz) = (rect.half[0], rect.half[1]);
         // 1. the maze: cells of 56 m from x = -hx + 30, 5 across and as many down as fit
@@ -510,11 +537,7 @@ pub fn arena(layout: &MapLayout, seed: u64) -> Vec<Piece> {
             let lz = (r.next_f32() - 0.5) * 2.0 * (hz - 40.0);
             let c = at(lx, lz);
             let half = if r.next_f32() < 0.5 { [26.0, 8.0, 4.0] } else { [4.0, 8.0, 26.0] };
-            let p = if placed % 2 == 0 {
-                Piece::blocker(ARENA_SHIELD, c, half)
-            } else {
-                Piece::cover(ARENA_SHIELD, c, [half[0], 2.5, half[2]])
-            };
+            let p = if placed % 2 == 0 { Piece::blocker(ARENA_SHIELD, c, half) } else { Piece::cover(ARENA_SHIELD, c, [half[0], 2.5, half[2]]) };
             if fits(&pieces, layout, &p, 40.0) {
                 pieces.push(p);
                 placed += 1;
@@ -522,7 +545,11 @@ pub fn arena(layout: &MapLayout, seed: u64) -> Vec<Piece> {
         }
     }
     // maze walls stay on the table and clear of the spawn (on an L of tables a maze can still reach the middle: those walls go, opening it there)
-    pieces.retain(|p| p.art != MAZE_WALL || (layout.contains(p.centre[0], p.centre[2]) && (p.centre[0].abs() - p.half[0]).max(0.0).dhypot((p.centre[2].abs() - p.half[2]).max(0.0)) >= SPAWN_CLEAR));
+    pieces.retain(|p| {
+        p.art != MAZE_WALL
+            || (layout.contains(p.centre[0], p.centre[2])
+                && (p.centre[0].abs() - p.half[0]).max(0.0).dhypot((p.centre[2].abs() - p.half[2]).max(0.0)) >= SPAWN_CLEAR)
+    });
     pieces
 }
 
@@ -561,22 +588,134 @@ fn palette(f: Family) -> Palette {
     use art::*;
     match f {
         Family::Mat | Family::Arena => Palette { centre: &[], blockers: &[], cover: &[], area: &[], destructibles: &[], nests: &[] },
-        Family::Farmland => Palette { centre: &[BARN, WINDMILL], blockers: &[BARN, WINDMILL, CRATES], cover: &[HEDGE, HEDGE, BARRICADE], area: &[MUD, RUBBLE_FIELD], destructibles: &[HAYSTACK, HAYSTACK, FUEL_TANK], nests: &[SCARAB_PILLAR] },
-        Family::Industrial => Palette { centre: &[COOLING_TOWER, CONTAINERS], blockers: &[CONTAINERS, COOLING_TOWER, CRATES], cover: &[JERSEY, SANDBAGS, BARRICADE], area: &[OIL_POOL, RUBBLE_FIELD], destructibles: &[FUEL_TANK, FUEL_TANK, CRATES], nests: &[SCARAB_PILLAR] },
-        Family::Gothic => Palette { centre: &[THRONE_PLINTH, RUIN_SHELL, SPIRE], blockers: &[RUIN_SHELL, SPIRE, COLUMN], cover: &[BARRICADE, SANDBAGS], area: &[GRAVES, RUBBLE_FIELD], destructibles: &[COLUMN, COLUMN], nests: &[SCARAB_PILLAR] },
-        Family::Desert => Palette { centre: &[SANDSTONE, OBELISK], blockers: &[OBELISK, SANDSTONE, BOULDER], cover: &[SANDBAGS, BARRICADE], area: &[SAND_DRIFT, RUBBLE_FIELD], destructibles: &[COLUMN, CRATES], nests: &[SCARAB_PILLAR, SCARAB_PILLAR] },
-        Family::Wetland => Palette { centre: &[MANGROVE], blockers: &[MANGROVE, BOULDER], cover: &[REEDS, REEDS, BARRICADE], area: &[SHALLOWS, MUD], destructibles: &[CRATES, FUEL_TANK], nests: &[SCARAB_PILLAR] },
-        Family::Forest => Palette { centre: &[BIG_TREE, BOULDER], blockers: &[BIG_TREE, BOULDER, BIG_TREE], cover: &[HEDGE, REEDS, BARRICADE], area: &[THORNS, GEYSER, MUD], destructibles: &[CRATES, HAYSTACK], nests: &[SCARAB_PILLAR] },
-        Family::Cavern => Palette { centre: &[STALAGMITE, BOULDER], blockers: &[STALAGMITE, BOULDER, STALAGMITE], cover: &[BARRICADE, SANDBAGS], area: &[LAVA, RUBBLE_FIELD], destructibles: &[CRYSTALS, CRYSTALS], nests: &[SCARAB_PILLAR, SCARAB_PILLAR] },
-        Family::City => Palette { centre: &[SKYSCRAPER, TWIN_TOWER], blockers: &[SKYSCRAPER, TWIN_TOWER, BILLBOARD_TOWER, CONTAINERS], cover: &[JERSEY, BARRICADE, SANDBAGS], area: &[RUBBLE_FIELD, OIL_POOL], destructibles: &[BOMBED_BLOCK, FUEL_TANK], nests: &[SCARAB_PILLAR] },
-        Family::Fort => Palette { centre: &[STAR_BASTION, HANGAR, RADAR_DOME], blockers: &[MISSION_WALL, BUNKER, STAR_BASTION, HANGAR], cover: &[TRENCH, SANDBAGS, JERSEY], area: &[EARTHWORK, RUBBLE_FIELD], destructibles: &[FUEL_TANK, CRATES], nests: &[SCARAB_PILLAR] },
-        Family::Canyon => Palette { centre: &[MESA], blockers: &[MESA, HOODOO, ROCK_ARCH, BOULDER], cover: &[SANDBAGS, BARRICADE], area: &[SAND_DRIFT, RUBBLE_FIELD], destructibles: &[COLUMN, CRATES], nests: &[SCARAB_PILLAR] },
-        Family::Wizard => Palette { centre: &[WIZARD_TOWER], blockers: &[WIZARD_TOWER, STANDING_STONES, SPIRE], cover: &[HEDGE, BARRICADE], area: &[MAGIC_CIRCLE, GRAVES], destructibles: &[CRYSTALS], nests: &[SCARAB_PILLAR] },
-        Family::Megacity => Palette { centre: &[PYRAMID, SKYSCRAPER, AD_TOWER], blockers: &[AD_TOWER, SKYSCRAPER, PYLON, MONOLITH], cover: &[JERSEY, BARRICADE], area: &[OIL_POOL, RUBBLE_FIELD], destructibles: &[CRYSTALS, FUEL_TANK], nests: &[SCARAB_PILLAR] },
-        Family::Crash => Palette { centre: &[CRASHED_SHIP, WRECKED_HULL], blockers: &[CRASHED_SHIP, WRECKED_HULL, BOULDER], cover: &[WRECK, BARRICADE], area: &[SHIP_SCAR, CRATER, RUBBLE_FIELD], destructibles: &[FUEL_TANK, CRATES], nests: &[] },
-        Family::Aftermath => Palette { centre: &[WRECKED_HULL, CRASHED_SHIP], blockers: &[CONTAINERS, WRECKED_HULL, BOULDER], cover: &[WRECK, WRECK, SANDBAGS], area: &[CRATER, CRATER, BURNING_WRECK, RUBBLE_FIELD], destructibles: &[FUEL_TANK, CRATES], nests: &[] },
-        Family::Coast => Palette { centre: &[LIGHTHOUSE, WRECKED_HULL], blockers: &[PALM, BEACH_HUT, PALM, BOULDER], cover: &[SANDBAGS, BARRICADE, SANDBAGS], area: &[SAND_DRIFT, SHALLOWS], destructibles: &[CRATES, FUEL_TANK], nests: &[SCARAB_PILLAR] },
-        Family::Hyper => Palette { centre: &[FLOATING_ARCH, PYLON], blockers: &[PYLON, MONOLITH, FLOATING_ARCH], cover: &[JERSEY, BARRICADE], area: &[OIL_POOL, RUBBLE_FIELD], destructibles: &[CRYSTALS, FUEL_TANK], nests: &[SCARAB_PILLAR] },
+        Family::Farmland => Palette {
+            centre: &[BARN, WINDMILL],
+            blockers: &[BARN, WINDMILL, CRATES],
+            cover: &[HEDGE, HEDGE, BARRICADE],
+            area: &[MUD, RUBBLE_FIELD],
+            destructibles: &[HAYSTACK, HAYSTACK, FUEL_TANK],
+            nests: &[SCARAB_PILLAR],
+        },
+        Family::Industrial => Palette {
+            centre: &[COOLING_TOWER, CONTAINERS],
+            blockers: &[CONTAINERS, COOLING_TOWER, CRATES],
+            cover: &[JERSEY, SANDBAGS, BARRICADE],
+            area: &[OIL_POOL, RUBBLE_FIELD],
+            destructibles: &[FUEL_TANK, FUEL_TANK, CRATES],
+            nests: &[SCARAB_PILLAR],
+        },
+        Family::Gothic => Palette {
+            centre: &[THRONE_PLINTH, RUIN_SHELL, SPIRE],
+            blockers: &[RUIN_SHELL, SPIRE, COLUMN],
+            cover: &[BARRICADE, SANDBAGS],
+            area: &[GRAVES, RUBBLE_FIELD],
+            destructibles: &[COLUMN, COLUMN],
+            nests: &[SCARAB_PILLAR],
+        },
+        Family::Desert => Palette {
+            centre: &[SANDSTONE, OBELISK],
+            blockers: &[OBELISK, SANDSTONE, BOULDER],
+            cover: &[SANDBAGS, BARRICADE],
+            area: &[SAND_DRIFT, RUBBLE_FIELD],
+            destructibles: &[COLUMN, CRATES],
+            nests: &[SCARAB_PILLAR, SCARAB_PILLAR],
+        },
+        Family::Wetland => Palette {
+            centre: &[MANGROVE],
+            blockers: &[MANGROVE, BOULDER],
+            cover: &[REEDS, REEDS, BARRICADE],
+            area: &[SHALLOWS, MUD],
+            destructibles: &[CRATES, FUEL_TANK],
+            nests: &[SCARAB_PILLAR],
+        },
+        Family::Forest => Palette {
+            centre: &[BIG_TREE, BOULDER],
+            blockers: &[BIG_TREE, BOULDER, BIG_TREE],
+            cover: &[HEDGE, REEDS, BARRICADE],
+            area: &[THORNS, GEYSER, MUD],
+            destructibles: &[CRATES, HAYSTACK],
+            nests: &[SCARAB_PILLAR],
+        },
+        Family::Cavern => Palette {
+            centre: &[STALAGMITE, BOULDER],
+            blockers: &[STALAGMITE, BOULDER, STALAGMITE],
+            cover: &[BARRICADE, SANDBAGS],
+            area: &[LAVA, RUBBLE_FIELD],
+            destructibles: &[CRYSTALS, CRYSTALS],
+            nests: &[SCARAB_PILLAR, SCARAB_PILLAR],
+        },
+        Family::City => Palette {
+            centre: &[SKYSCRAPER, TWIN_TOWER],
+            blockers: &[SKYSCRAPER, TWIN_TOWER, BILLBOARD_TOWER, CONTAINERS],
+            cover: &[JERSEY, BARRICADE, SANDBAGS],
+            area: &[RUBBLE_FIELD, OIL_POOL],
+            destructibles: &[BOMBED_BLOCK, FUEL_TANK],
+            nests: &[SCARAB_PILLAR],
+        },
+        Family::Fort => Palette {
+            centre: &[STAR_BASTION, HANGAR, RADAR_DOME],
+            blockers: &[MISSION_WALL, BUNKER, STAR_BASTION, HANGAR],
+            cover: &[TRENCH, SANDBAGS, JERSEY],
+            area: &[EARTHWORK, RUBBLE_FIELD],
+            destructibles: &[FUEL_TANK, CRATES],
+            nests: &[SCARAB_PILLAR],
+        },
+        Family::Canyon => Palette {
+            centre: &[MESA],
+            blockers: &[MESA, HOODOO, ROCK_ARCH, BOULDER],
+            cover: &[SANDBAGS, BARRICADE],
+            area: &[SAND_DRIFT, RUBBLE_FIELD],
+            destructibles: &[COLUMN, CRATES],
+            nests: &[SCARAB_PILLAR],
+        },
+        Family::Wizard => Palette {
+            centre: &[WIZARD_TOWER],
+            blockers: &[WIZARD_TOWER, STANDING_STONES, SPIRE],
+            cover: &[HEDGE, BARRICADE],
+            area: &[MAGIC_CIRCLE, GRAVES],
+            destructibles: &[CRYSTALS],
+            nests: &[SCARAB_PILLAR],
+        },
+        Family::Megacity => Palette {
+            centre: &[PYRAMID, SKYSCRAPER, AD_TOWER],
+            blockers: &[AD_TOWER, SKYSCRAPER, PYLON, MONOLITH],
+            cover: &[JERSEY, BARRICADE],
+            area: &[OIL_POOL, RUBBLE_FIELD],
+            destructibles: &[CRYSTALS, FUEL_TANK],
+            nests: &[SCARAB_PILLAR],
+        },
+        Family::Crash => Palette {
+            centre: &[CRASHED_SHIP, WRECKED_HULL],
+            blockers: &[CRASHED_SHIP, WRECKED_HULL, BOULDER],
+            cover: &[WRECK, BARRICADE],
+            area: &[SHIP_SCAR, CRATER, RUBBLE_FIELD],
+            destructibles: &[FUEL_TANK, CRATES],
+            nests: &[],
+        },
+        Family::Aftermath => Palette {
+            centre: &[WRECKED_HULL, CRASHED_SHIP],
+            blockers: &[CONTAINERS, WRECKED_HULL, BOULDER],
+            cover: &[WRECK, WRECK, SANDBAGS],
+            area: &[CRATER, CRATER, BURNING_WRECK, RUBBLE_FIELD],
+            destructibles: &[FUEL_TANK, CRATES],
+            nests: &[],
+        },
+        Family::Coast => Palette {
+            centre: &[LIGHTHOUSE, WRECKED_HULL],
+            blockers: &[PALM, BEACH_HUT, PALM, BOULDER],
+            cover: &[SANDBAGS, BARRICADE, SANDBAGS],
+            area: &[SAND_DRIFT, SHALLOWS],
+            destructibles: &[CRATES, FUEL_TANK],
+            nests: &[SCARAB_PILLAR],
+        },
+        Family::Hyper => Palette {
+            centre: &[FLOATING_ARCH, PYLON],
+            blockers: &[PYLON, MONOLITH, FLOATING_ARCH],
+            cover: &[JERSEY, BARRICADE],
+            area: &[OIL_POOL, RUBBLE_FIELD],
+            destructibles: &[CRYSTALS, FUEL_TANK],
+            nests: &[SCARAB_PILLAR],
+        },
     }
 }
 
@@ -616,7 +755,15 @@ fn fits(pieces: &[Piece], layout: &MapLayout, p: &Piece, gap: f32) -> bool {
     !pieces.iter().any(|o| {
         let both_flat = matches!(o.class, Class::Rough | Class::Hazard) && matches!(p.class, Class::Rough | Class::Hazard);
         // the sea is laid in tiles that touch; the shore keeps a small strip of beach between the water and anything else
-        let g = if o.class == Class::Water && p.class == Class::Water { -0.01 } else if o.class == Class::Water || p.class == Class::Water { 2.0 } else if both_flat { 4.0 } else { gap };
+        let g = if o.class == Class::Water && p.class == Class::Water {
+            -0.01
+        } else if o.class == Class::Water || p.class == Class::Water {
+            2.0
+        } else if both_flat {
+            4.0
+        } else {
+            gap
+        };
         (x - o.centre[0]).abs() < p.half[0] + o.half[0] + g && (z - o.centre[2]).abs() < p.half[2] + o.half[2] + g
     })
 }
@@ -635,7 +782,12 @@ fn scaled(id: u16, x: f32, z: f32, k: f32) -> Piece {
 /// The coiled dragon (the one colossus): body, neck, head and a cover-height tail curl, scaled up. Returns the pieces, or none if it does not fit.
 fn dragon(pieces: &[Piece], layout: &MapLayout, x: f32, z: f32) -> Vec<Piece> {
     let k = DRAGON_SCALE;
-    let set = vec![scaled(art::DRAGON_BODY, x, z, k), scaled(art::DRAGON_NECK, x + 20.0 * k, z - 20.0 * k, k), scaled(art::DRAGON_HEAD, x + 26.0 * k, z - 42.0 * k, k), scaled(art::DRAGON_TAIL, x - 30.0 * k, z + 18.0 * k, k)];
+    let set = vec![
+        scaled(art::DRAGON_BODY, x, z, k),
+        scaled(art::DRAGON_NECK, x + 20.0 * k, z - 20.0 * k, k),
+        scaled(art::DRAGON_HEAD, x + 26.0 * k, z - 42.0 * k, k),
+        scaled(art::DRAGON_TAIL, x - 30.0 * k, z + 18.0 * k, k),
+    ];
     let mut so_far: Vec<Piece> = pieces.to_vec();
     for p in &set {
         if !fits(&so_far, layout, p, 2.0) {
@@ -688,7 +840,11 @@ pub fn build_with(family: Family, layout: &MapLayout, seed: u64, nests: usize, b
         // 1. the centrepiece: the one colossus (a dragon, on some gothic, forest and desert maps) or a big line-of-sight blocker
         let mut centre_pos = rect.to_world(0.0, 100.0);
         let mut placed_centre = false;
-        if ti == 0 && matches!(family, Family::Gothic | Family::Forest | Family::Desert) && r.next_f32() < 0.6 && !pieces.iter().any(|p| p.art == art::DRAGON_BODY) {
+        if ti == 0
+            && matches!(family, Family::Gothic | Family::Forest | Family::Desert)
+            && r.next_f32() < 0.6
+            && !pieces.iter().any(|p| p.art == art::DRAGON_BODY)
+        {
             for _ in 0..12 {
                 let sx = if r.next_f32() < 0.5 { -1.0 } else { 1.0 };
                 let c = rect.to_world(sx * (170.0 + r.next_f32() * 130.0), (r.next_f32() - 0.5) * 120.0);
@@ -728,7 +884,15 @@ pub fn build_with(family: Family, layout: &MapLayout, seed: u64, nests: usize, b
         while pieces.len() < target && guard < 200 {
             guard += 1;
             let roll = r.next_f32();
-            let id = if roll < 0.35 { pick_for(&mut r, pal.area, &pieces) } else if roll < 0.55 { pick_for(&mut r, pal.destructibles, &pieces) } else if roll < 0.75 { pick_for(&mut r, GENERIC_COVER, &pieces) } else { pick_for(&mut r, pal.blockers, &pieces) };
+            let id = if roll < 0.35 {
+                pick_for(&mut r, pal.area, &pieces)
+            } else if roll < 0.55 {
+                pick_for(&mut r, pal.destructibles, &pieces)
+            } else if roll < 0.75 {
+                pick_for(&mut r, GENERIC_COVER, &pieces)
+            } else {
+                pick_for(&mut r, pal.blockers, &pieces)
+            };
             try_place(&mut pieces, &mut r, id, None, 0.0);
         }
         // 5. nests
@@ -801,7 +965,8 @@ mod tests {
             while let Some(i) = stack.pop() {
                 for j in 0..water.len() {
                     let (a, b) = (water[i], water[j]);
-                    let touch = (a.centre[0] - b.centre[0]).abs() <= a.half[0] + b.half[0] + 0.5 && (a.centre[2] - b.centre[2]).abs() <= a.half[2] + b.half[2] + 0.5;
+                    let touch =
+                        (a.centre[0] - b.centre[0]).abs() <= a.half[0] + b.half[0] + 0.5 && (a.centre[2] - b.centre[2]).abs() <= a.half[2] + b.half[2] + 0.5;
                     if !seen[j] && touch {
                         seen[j] = true;
                         stack.push(j);
@@ -903,7 +1068,11 @@ mod tests {
             }
             for c in [Class::Blocker, Class::Cover, Class::Rough, Class::Destructible] {
                 // (the arena is walls, buildings and a few large covers, by design: no rough ground or destructibles)
-                assert!(seen.contains(&(c as u32)) || matches!(f, Family::Hyper) || (f == Family::Arena && matches!(c, Class::Rough | Class::Destructible)), "{f:?} never produced {:?}", c);
+                assert!(
+                    seen.contains(&(c as u32)) || matches!(f, Family::Hyper) || (f == Family::Arena && matches!(c, Class::Rough | Class::Destructible)),
+                    "{f:?} never produced {:?}",
+                    c
+                );
             }
         }
     }

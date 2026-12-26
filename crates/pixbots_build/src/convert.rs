@@ -36,7 +36,10 @@ pub fn placements_from_build(b: &Build) -> Vec<(u8, Placement)> {
     let mut out = Vec::new();
     for p in &b.parts {
         for t in &p.tiles {
-            out.push((p.slot as u8, Placement { module: format!("g:{}", t.tile_type), kind: FootprintKind::Single, anchor: HexCoord::new(t.coord.q, t.coord.r), rotation: 0 }));
+            out.push((
+                p.slot as u8,
+                Placement { module: format!("g:{}", t.tile_type), kind: FootprintKind::Single, anchor: HexCoord::new(t.coord.q, t.coord.r), rotation: 0 },
+            ));
         }
     }
     out

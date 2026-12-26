@@ -45,7 +45,20 @@ impl World {
                     Some(s) => (s.kind as u8, s.damage, s.elem, s.mix),
                     None => (0, st.damage * d.power, 0, [0; crate::projectile::SYNERGIES]),
                 };
-                self.shots.push(Shot { pos: from, vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed], ttl: SHOT_TTL, owner: 0, kind, dmg, elem, mix, pierce: 0, seek: false, straight: false, procs: 0 });
+                self.shots.push(Shot {
+                    pos: from,
+                    vel: [dir[0] * st.shot_speed, dir[1] * st.shot_speed, dir[2] * st.shot_speed],
+                    ttl: SHOT_TTL,
+                    owner: 0,
+                    kind,
+                    dmg,
+                    elem,
+                    mix,
+                    pierce: 0,
+                    seek: false,
+                    straight: false,
+                    procs: 0,
+                });
                 self.flashes.push(from);
                 self.fired.push(Fired { pos: from, owner: 0, elem, kind });
             }

@@ -28,7 +28,15 @@ pub(crate) fn sim_bench(players: usize, ticks: u32, wave: bool, game: bool) {
         cmds.clear();
         for p in 0..players {
             let confirm = if (wave || game) && t % 600 == 0 { pixbots_sim::command::BTN_CONFIRM } else { 0 };
-            cmds.push(PlayerCommand { player: p as u8, seq: t + 1, buttons: confirm, throttle: 90, leg_turn: (((t / 30 + p as u32) % 3) as i8 - 1) * 60, strafe: 20, ..Default::default() });
+            cmds.push(PlayerCommand {
+                player: p as u8,
+                seq: t + 1,
+                buttons: confirm,
+                throttle: 90,
+                leg_turn: (((t / 30 + p as u32) % 3) as i8 - 1) * 60,
+                strafe: 20,
+                ..Default::default()
+            });
         }
         let t0 = Instant::now();
         world.tick(&cmds);

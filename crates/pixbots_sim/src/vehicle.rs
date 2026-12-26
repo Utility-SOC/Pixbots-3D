@@ -70,7 +70,16 @@ pub struct VehicleStats {
 }
 
 impl VehicleKind {
-    pub const ALL: [VehicleKind; 8] = [VehicleKind::Tank, VehicleKind::Helicopter, VehicleKind::Bomber, VehicleKind::Frigate, VehicleKind::Destroyer, VehicleKind::Cruiser, VehicleKind::Battleship, VehicleKind::Carrier];
+    pub const ALL: [VehicleKind; 8] = [
+        VehicleKind::Tank,
+        VehicleKind::Helicopter,
+        VehicleKind::Bomber,
+        VehicleKind::Frigate,
+        VehicleKind::Destroyer,
+        VehicleKind::Cruiser,
+        VehicleKind::Battleship,
+        VehicleKind::Carrier,
+    ];
 
     pub fn id(self) -> &'static str {
         ["tank", "helicopter", "bomber", "frigate", "destroyer", "cruiser", "battleship", "carrier"][self as usize]
@@ -120,15 +129,127 @@ impl VehicleKind {
 
     pub fn stats(self) -> VehicleStats {
         match self {
-            VehicleKind::Tank => VehicleStats { hp: 1.3, speed: 12.0, turn: 0.7, turret: 1.3, altitude: 5.0, radius: 11.0, interval: 3.2, burst: 1, gap: 0.0, damage: 0.8, shot_speed: 150.0, range: 320.0, standoff: 120.0 },
-            VehicleKind::Helicopter => VehicleStats { hp: 0.6, speed: 30.0, turn: 1.6, turret: 1.6, altitude: 46.0, radius: 9.0, interval: 4.2, burst: 4, gap: 0.2, damage: 0.22, shot_speed: 170.0, range: 270.0, standoff: 150.0 },
-            VehicleKind::Bomber => VehicleStats { hp: 0.35, speed: 140.0, turn: 0.0, turret: 0.0, altitude: 64.0, radius: 10.0, interval: 0.13, burst: 1, gap: 0.0, damage: 0.45, shot_speed: 0.0, range: 75.0, standoff: 0.0 },
+            VehicleKind::Tank => VehicleStats {
+                hp: 1.3,
+                speed: 12.0,
+                turn: 0.7,
+                turret: 1.3,
+                altitude: 5.0,
+                radius: 11.0,
+                interval: 3.2,
+                burst: 1,
+                gap: 0.0,
+                damage: 0.8,
+                shot_speed: 150.0,
+                range: 320.0,
+                standoff: 120.0,
+            },
+            VehicleKind::Helicopter => VehicleStats {
+                hp: 0.6,
+                speed: 30.0,
+                turn: 1.6,
+                turret: 1.6,
+                altitude: 46.0,
+                radius: 9.0,
+                interval: 4.2,
+                burst: 4,
+                gap: 0.2,
+                damage: 0.22,
+                shot_speed: 170.0,
+                range: 270.0,
+                standoff: 150.0,
+            },
+            VehicleKind::Bomber => VehicleStats {
+                hp: 0.35,
+                speed: 140.0,
+                turn: 0.0,
+                turret: 0.0,
+                altitude: 64.0,
+                radius: 10.0,
+                interval: 0.13,
+                burst: 1,
+                gap: 0.0,
+                damage: 0.45,
+                shot_speed: 0.0,
+                range: 75.0,
+                standoff: 0.0,
+            },
             // ships: up the line they are tougher and slower, with more guns, longer reach and bigger shells; the carrier fights with its aircraft
-            VehicleKind::Frigate => VehicleStats { hp: 1.2, speed: 20.0, turn: 0.35, turret: 0.9, altitude: 2.5, radius: 14.0, interval: 3.5, burst: 2, gap: 0.4, damage: 0.30, shot_speed: 160.0, range: 320.0, standoff: 220.0 },
-            VehicleKind::Destroyer => VehicleStats { hp: 1.8, speed: 24.0, turn: 0.30, turret: 0.9, altitude: 3.0, radius: 17.0, interval: 3.5, burst: 3, gap: 0.35, damage: 0.35, shot_speed: 165.0, range: 340.0, standoff: 240.0 },
-            VehicleKind::Cruiser => VehicleStats { hp: 2.8, speed: 15.0, turn: 0.22, turret: 0.8, altitude: 3.5, radius: 21.0, interval: 4.0, burst: 4, gap: 0.3, damage: 0.40, shot_speed: 160.0, range: 380.0, standoff: 280.0 },
-            VehicleKind::Battleship => VehicleStats { hp: 5.0, speed: 10.0, turn: 0.15, turret: 0.6, altitude: 4.0, radius: 26.0, interval: 6.0, burst: 3, gap: 0.6, damage: 0.90, shot_speed: 140.0, range: 460.0, standoff: 340.0 },
-            VehicleKind::Carrier => VehicleStats { hp: 4.0, speed: 9.0, turn: 0.14, turret: 0.0, altitude: 4.5, radius: 28.0, interval: CARRIER_LAUNCH_EVERY, burst: 0, gap: 0.0, damage: 0.0, shot_speed: 0.0, range: 0.0, standoff: 380.0 },
+            VehicleKind::Frigate => VehicleStats {
+                hp: 1.2,
+                speed: 20.0,
+                turn: 0.35,
+                turret: 0.9,
+                altitude: 2.5,
+                radius: 14.0,
+                interval: 3.5,
+                burst: 2,
+                gap: 0.4,
+                damage: 0.30,
+                shot_speed: 160.0,
+                range: 320.0,
+                standoff: 220.0,
+            },
+            VehicleKind::Destroyer => VehicleStats {
+                hp: 1.8,
+                speed: 24.0,
+                turn: 0.30,
+                turret: 0.9,
+                altitude: 3.0,
+                radius: 17.0,
+                interval: 3.5,
+                burst: 3,
+                gap: 0.35,
+                damage: 0.35,
+                shot_speed: 165.0,
+                range: 340.0,
+                standoff: 240.0,
+            },
+            VehicleKind::Cruiser => VehicleStats {
+                hp: 2.8,
+                speed: 15.0,
+                turn: 0.22,
+                turret: 0.8,
+                altitude: 3.5,
+                radius: 21.0,
+                interval: 4.0,
+                burst: 4,
+                gap: 0.3,
+                damage: 0.40,
+                shot_speed: 160.0,
+                range: 380.0,
+                standoff: 280.0,
+            },
+            VehicleKind::Battleship => VehicleStats {
+                hp: 5.0,
+                speed: 10.0,
+                turn: 0.15,
+                turret: 0.6,
+                altitude: 4.0,
+                radius: 26.0,
+                interval: 6.0,
+                burst: 3,
+                gap: 0.6,
+                damage: 0.90,
+                shot_speed: 140.0,
+                range: 460.0,
+                standoff: 340.0,
+            },
+            VehicleKind::Carrier => VehicleStats {
+                hp: 4.0,
+                speed: 9.0,
+                turn: 0.14,
+                turret: 0.0,
+                altitude: 4.5,
+                radius: 28.0,
+                interval: CARRIER_LAUNCH_EVERY,
+                burst: 0,
+                gap: 0.0,
+                damage: 0.0,
+                shot_speed: 0.0,
+                range: 0.0,
+                standoff: 380.0,
+            },
         }
     }
 }
@@ -287,7 +408,35 @@ impl Vehicle {
     pub fn new(kind: VehicleKind, team: u8, pos: [f32; 2], yaw: f32, power: f32, ref_hp: f32) -> Vehicle {
         let st = kind.stats();
         let hp = st.hp * ref_hp.max(1.0);
-        Vehicle { kind, team, pos: [pos[0], st.altitude, pos[1]], yaw, aim: yaw, hp, max_hp: hp, power, cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).dsin().abs() * 1.5, burst_left: 0, phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU), wait: 0.0, passes: 0, one_pass: false, life: 0.0, alive: true, hurt_age: 9.0, escort: false, stealth: false, decoy_fooled: false, order_pos: None, attack_move: false, hold: false, order_target: None, patrol: None, id: 0, loadout: None }
+        Vehicle {
+            kind,
+            team,
+            pos: [pos[0], st.altitude, pos[1]],
+            yaw,
+            aim: yaw,
+            hp,
+            max_hp: hp,
+            power,
+            cool: 1.0 + (pos[0] * 0.013 + pos[1] * 0.007).dsin().abs() * 1.5,
+            burst_left: 0,
+            phase: (pos[0] * 0.031 + pos[1] * 0.017).rem_euclid(TAU),
+            wait: 0.0,
+            passes: 0,
+            one_pass: false,
+            life: 0.0,
+            alive: true,
+            hurt_age: 9.0,
+            escort: false,
+            stealth: false,
+            decoy_fooled: false,
+            order_pos: None,
+            attack_move: false,
+            hold: false,
+            order_target: None,
+            patrol: None,
+            id: 0,
+            loadout: None,
+        }
     }
 
     /// A fighter-bomber waiting off the table, `delay` seconds before its first pass.
@@ -393,7 +542,17 @@ impl Vehicle {
     }
 
     /// Direct player piloting of this vehicle (Carrier RTS hop-in).
-    pub fn step_manual(&mut self, throttle: i8, strafe: i8, aim_yaw: f32, aim_pitch: f32, fire: bool, alt_fire: bool, half: [f32; 2], sea: &dyn Fn(f32, f32) -> bool) -> Act {
+    pub fn step_manual(
+        &mut self,
+        throttle: i8,
+        strafe: i8,
+        aim_yaw: f32,
+        aim_pitch: f32,
+        fire: bool,
+        alt_fire: bool,
+        half: [f32; 2],
+        sea: &dyn Fn(f32, f32) -> bool,
+    ) -> Act {
         let mut act = Act::default();
         if !self.alive {
             return act;
@@ -603,7 +762,9 @@ impl Vehicle {
             let f = forward(yaw);
             let r = [-f[1], f[0]];
             let reach = hull[0] + 12.0;
-            sea(px + f[0] * reach, pz + f[1] * reach) && sea(px + f[0] * hull[0] * 0.6 + r[0] * hull[1], pz + f[1] * hull[0] * 0.6 + r[1] * hull[1]) && sea(px + f[0] * hull[0] * 0.6 - r[0] * hull[1], pz + f[1] * hull[0] * 0.6 - r[1] * hull[1])
+            sea(px + f[0] * reach, pz + f[1] * reach)
+                && sea(px + f[0] * hull[0] * 0.6 + r[0] * hull[1], pz + f[1] * hull[0] * 0.6 + r[1] * hull[1])
+                && sea(px + f[0] * hull[0] * 0.6 - r[0] * hull[1], pz + f[1] * hull[0] * 0.6 - r[1] * hull[1])
         };
         let heading_ok = [0.0f32, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8, -1.8, PI].iter().map(|k| goal + k).find(|y| clear(*y));
         match heading_ok {
@@ -887,5 +1048,4 @@ mod tests {
         }
         assert!(wrap(v.yaw - PI).abs() < 0.05 && widest > 150.0, "about, by a wide circle: yaw {} width {widest}", v.yaw);
     }
-
 }

@@ -185,11 +185,7 @@ impl World {
                 let base_yaw = me.leg_yaw + std::f32::consts::PI;
                 let n = firing.len();
                 for (k, dur) in firing.into_iter().enumerate() {
-                    let yaw = if n == 1 {
-                        base_yaw
-                    } else {
-                        base_yaw + (k as f32 - (n as f32 - 1.0) * 0.5) * 0.45
-                    };
+                    let yaw = if n == 1 { base_yaw } else { base_yaw + (k as f32 - (n as f32 - 1.0) * 0.5) * 0.45 };
                     self.decoys.push((me.pos, yaw, dur));
                 }
                 let rng = self.rng.stream("decoy");
@@ -205,7 +201,14 @@ impl World {
             if self.pd_cd <= 0.0 && !me.dead {
                 let r = reach * me.s().max(0.3);
                 let chest = [me.pos[0], me.pos[1] + 10.0 * me.s() - me.drop, me.pos[2]];
-                let best = self.shots.iter().enumerate().filter(|(_, sh)| self.team_of(sh.owner as usize) != me.team).map(|(k, sh)| (k, ((sh.pos[0] - chest[0]).powi(2) + (sh.pos[1] - chest[1]).powi(2) + (sh.pos[2] - chest[2]).powi(2)).sqrt())).filter(|(_, d)| *d <= r).min_by(|a, b| a.1.total_cmp(&b.1));
+                let best = self
+                    .shots
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, sh)| self.team_of(sh.owner as usize) != me.team)
+                    .map(|(k, sh)| (k, ((sh.pos[0] - chest[0]).powi(2) + (sh.pos[1] - chest[1]).powi(2) + (sh.pos[2] - chest[2]).powi(2)).sqrt()))
+                    .filter(|(_, d)| *d <= r)
+                    .min_by(|a, b| a.1.total_cmp(&b.1));
                 if let Some((k, _)) = best {
                     let sh = self.shots.swap_remove(k);
                     self.arcs.push((chest, sh.pos));

@@ -105,7 +105,12 @@ impl Effects {
                     let (u, v, sp) = (hash01(c[0], c[2], k * 3 + 101), hash01(c[2], c[0], k * 3 + 102), hash01(c[1], c[0], k * 3 + 103));
                     let ang = u * std::f32::consts::TAU;
                     let speed = (10.0 + 34.0 * sp) * s.sqrt();
-                    self.debris.push(Debris { pos: [c[0] + ang.cos() * 3.0 * s, c[1], c[2] + ang.sin() * 3.0 * s], vel: [ang.cos() * speed, (8.0 + 30.0 * v) * s.sqrt(), ang.sin() * speed], age: 0.0, size: (0.8 + 1.4 * sp) * s.sqrt() });
+                    self.debris.push(Debris {
+                        pos: [c[0] + ang.cos() * 3.0 * s, c[1], c[2] + ang.sin() * 3.0 * s],
+                        vel: [ang.cos() * speed, (8.0 + 30.0 * v) * s.sqrt(), ang.sin() * speed],
+                        age: 0.0,
+                        size: (0.8 + 1.4 * sp) * s.sqrt(),
+                    });
                 }
             }
             self.dead[i] = m.dead;
@@ -278,7 +283,80 @@ mod tests {
     use pixbots_sim::{GameView, Phase, Snapshot};
 
     fn snap(flashes: Vec<[f32; 3]>, impacts: Vec<[f32; 3]>) -> Snapshot {
-        Snapshot { tick: 0, mechs: vec![], shots: vec![], flashes, fired: vec![], backfires: vec![], coughing: vec![], impacts, arcs: vec![], hits: vec![], detached: vec![], game: GameView { boss_lane: None, wave: 0, phase: Phase::Ready, score: 0, enemies_left: 0, kills: 0, rule: pixbots_sim::TableRule::Plain, next_rule: pixbots_sim::TableRule::Plain, next_extraction: false, lives: 0, reboot: 0, heal: None, shield: None, cloak: None, smoke: None, orders: None, auto_next: None, exit_open: false, in_match: false, match_won: None, boss_alive: false, boss_tell: None, jammed: 0, heat: [0; 8], venting: 0 }, extents: [1.0, 1.0], map: pixbots_sim::MapLayout::single(), fields: vec![], blasts: vec![], cat: None, cat_events: vec![], ground: Default::default(), terrain: vec![], terrain_gen: 0, pickups: vec![], picked: vec![], haul: (0, 0), drones: vec![], dealt: vec![], taken: vec![], vehicles: vec![], powers: Default::default(), mortars: vec![], shells: vec![], gun_mark: None, zones: vec![], buffs: vec![], extraction: None, vents: vec![], statuses: vec![], jammers: vec![], clouds: vec![], lances: vec![], residue: vec![], crits: vec![], decoy: None, decoys: vec![], tractor: None, orbs: vec![] }
+        Snapshot {
+            tick: 0,
+            mechs: vec![],
+            shots: vec![],
+            flashes,
+            fired: vec![],
+            backfires: vec![],
+            coughing: vec![],
+            impacts,
+            arcs: vec![],
+            hits: vec![],
+            detached: vec![],
+            game: GameView {
+                boss_lane: None,
+                wave: 0,
+                phase: Phase::Ready,
+                score: 0,
+                enemies_left: 0,
+                kills: 0,
+                rule: pixbots_sim::TableRule::Plain,
+                next_rule: pixbots_sim::TableRule::Plain,
+                next_extraction: false,
+                lives: 0,
+                reboot: 0,
+                heal: None,
+                shield: None,
+                cloak: None,
+                smoke: None,
+                orders: None,
+                auto_next: None,
+                exit_open: false,
+                in_match: false,
+                match_won: None,
+                boss_alive: false,
+                boss_tell: None,
+                jammed: 0,
+                heat: [0; 8],
+                venting: 0,
+            },
+            extents: [1.0, 1.0],
+            map: pixbots_sim::MapLayout::single(),
+            fields: vec![],
+            blasts: vec![],
+            cat: None,
+            cat_events: vec![],
+            ground: Default::default(),
+            terrain: vec![],
+            terrain_gen: 0,
+            pickups: vec![],
+            picked: vec![],
+            haul: (0, 0),
+            drones: vec![],
+            dealt: vec![],
+            taken: vec![],
+            vehicles: vec![],
+            powers: Default::default(),
+            mortars: vec![],
+            shells: vec![],
+            gun_mark: None,
+            zones: vec![],
+            buffs: vec![],
+            extraction: None,
+            vents: vec![],
+            statuses: vec![],
+            jammers: vec![],
+            clouds: vec![],
+            lances: vec![],
+            residue: vec![],
+            crits: vec![],
+            decoy: None,
+            decoys: vec![],
+            tractor: None,
+            orbs: vec![],
+        }
     }
 
     #[test]

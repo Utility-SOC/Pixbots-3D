@@ -74,7 +74,20 @@ impl World {
                     for k in 0..n {
                         let a = k as f32 / n as f32 * std::f32::consts::TAU;
                         let speed = crate::projectile::SHOT_SPEED * 0.7;
-                        self.shots.push(Shot { pos: [pos[0], y, pos[2]], vel: [a.dsin() * speed, 0.0, -a.dcos() * speed], ttl: SHOT_TTL, owner: idx as u8, kind: 0, dmg: per * 0.5, elem: 1, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: false, straight: true, procs: 0 });
+                        self.shots.push(Shot {
+                            pos: [pos[0], y, pos[2]],
+                            vel: [a.dsin() * speed, 0.0, -a.dcos() * speed],
+                            ttl: SHOT_TTL,
+                            owner: idx as u8,
+                            kind: 0,
+                            dmg: per * 0.5,
+                            elem: 1,
+                            mix: [0; crate::projectile::SYNERGIES],
+                            pierce: 0,
+                            seek: false,
+                            straight: true,
+                            procs: 0,
+                        });
                     }
                 }
                 crate::boss::Move::Summon => {
@@ -123,7 +136,14 @@ impl World {
                     });
                     let len = clear.last().unwrap_or(0.0);
                     self.boss_lanes.retain(|l| l.boss != idx);
-                    self.boss_lanes.push(BossLane { boss: idx, from: [b.pos[0], b.pos[2]], dir: [dx / d, dz / d], len, step: whole / (CHARGE_TICKS + 1) as f32, hit: 0 });
+                    self.boss_lanes.push(BossLane {
+                        boss: idx,
+                        from: [b.pos[0], b.pos[2]],
+                        dir: [dx / d, dz / d],
+                        len,
+                        step: whole / (CHARGE_TICKS + 1) as f32,
+                        hit: 0,
+                    });
                 }
                 continue;
             }
@@ -183,7 +203,13 @@ impl World {
                 continue;
             }
             let me = self.mechs[i].pos;
-            let near = self.mechs.iter().enumerate().filter(|(j, o)| *j != i && !o.dead && o.team != self.mechs[i].team).map(|(_, o)| (o.pos[0] - me[0]).dhypot(o.pos[2] - me[2])).fold(f32::MAX, f32::min);
+            let near = self
+                .mechs
+                .iter()
+                .enumerate()
+                .filter(|(j, o)| *j != i && !o.dead && o.team != self.mechs[i].team)
+                .map(|(_, o)| (o.pos[0] - me[0]).dhypot(o.pos[2] - me[2]))
+                .fold(f32::MAX, f32::min);
             let firing = self.fire[i].trigger || self.fire[i].alpha;
             let c = &mut self.ecloak[i];
             c.armed_in = c.armed_in.saturating_sub(1);
@@ -206,7 +232,16 @@ impl World {
     /// An enemy's support systems from its template: the shield pool is a share of its (scaled) hit points.
     pub(super) fn enemy_sys(t: &EnemyTemplate, hp: f32) -> EnemySys {
         let shield_max = hp * t.shield.max(0.0);
-        EnemySys { shield: shield_max, shield_max, idle: 0, heal: t.heal.map(|(s, i, r)| (s, (i * TICK_HZ as f32).round().max(1.0) as u32, r)), heal_cd: 0, jam: t.jam, smoke: t.smoke, smoke_cd: 0.0 }
+        EnemySys {
+            shield: shield_max,
+            shield_max,
+            idle: 0,
+            heal: t.heal.map(|(s, i, r)| (s, (i * TICK_HZ as f32).round().max(1.0) as u32, r)),
+            heal_cd: 0,
+            jam: t.jam,
+            smoke: t.smoke,
+            smoke_cd: 0.0,
+        }
     }
 
     /// How far the nearest living enemy jammer has the player's aim fouled, 0 to 1 (strength, fading to nothing at the edge of its radius).

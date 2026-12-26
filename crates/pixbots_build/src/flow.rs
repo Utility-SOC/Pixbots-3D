@@ -30,7 +30,21 @@ pub fn category_of(tile_type: &str) -> u8 {
     match tile_type {
         "Directional Conduit" | "Reflector" | "Structural Strut" => 0,
         "Amplifier" | "Elemental Infuser" | "Catalyst" | "Resonator" | "Filter" | "Prime Circuit" | "Accumulator" | "Magnet" | "Overclock" => 1,
-        "Shield Generator" | "Anchor" | "Buffer Cell" | "Heal Beacon" | "Heartwood Beacon" | "Drone Bay" | "Cloak Generator" | "Jammer Module" | "Smoke Grenade" | "Ram Plate" | "Capacitor" | "Decoy Projector" | "Point-Defence Turret" | "Tractor Beam" | "Spotter Uplink" => 2,
+        "Shield Generator"
+        | "Anchor"
+        | "Buffer Cell"
+        | "Heal Beacon"
+        | "Heartwood Beacon"
+        | "Drone Bay"
+        | "Cloak Generator"
+        | "Jammer Module"
+        | "Smoke Grenade"
+        | "Ram Plate"
+        | "Capacitor"
+        | "Decoy Projector"
+        | "Point-Defence Turret"
+        | "Tractor Beam"
+        | "Spotter Uplink" => 2,
         "Splitter" | "Energy Intake" | "Accessory Return" | "Torso Return" | "Component Link" => 3,
         "Core Reactor" | "Microcore" => 4,
         "Weapon Mount" | "Missile Rack" | "Lance Mount" | "Orbiting Array" | "Chopper" => 5,
@@ -79,7 +93,14 @@ pub fn infusion_setting(mode: u8) -> usize {
 }
 
 /// The six orders a Mythic Resonator's streams can take, as the face pairs in turn: A = E/W, B = NE/SW, C = SE/NW.
-pub const RESONATOR_ORDERS: [&str; 6] = ["E/W, then NE/SW, then SE/NW", "E/W, then SE/NW, then NE/SW", "NE/SW, then E/W, then SE/NW", "NE/SW, then SE/NW, then E/W", "SE/NW, then E/W, then NE/SW", "SE/NW, then NE/SW, then E/W"];
+pub const RESONATOR_ORDERS: [&str; 6] = [
+    "E/W, then NE/SW, then SE/NW",
+    "E/W, then SE/NW, then NE/SW",
+    "NE/SW, then E/W, then SE/NW",
+    "NE/SW, then SE/NW, then E/W",
+    "SE/NW, then E/W, then NE/SW",
+    "SE/NW, then NE/SW, then E/W",
+];
 
 /// The slot (0 first .. 2 last) each face pair takes in order `mode` (0 is the plain order), indexed by `entry_dir % 3` (E/W 0, SE/NW 1, NE/SW 2).
 pub fn resonator_order(mode: u8) -> [i64; 3] {
@@ -112,12 +133,20 @@ pub const DRONE_CLASSES: [&str; 6] = ["quad rotor", "hover orb", "spider", "flye
 
 /// How many settings a tile's element choice cycles through (the ten-plus synergies, or six drone classes for a bay).
 pub fn element_count(tile_type: &str) -> u8 {
-    if tile_type == "Drone Bay" { DRONE_CLASSES.len() as u8 } else { SYN_NAMES.len() as u8 }
+    if tile_type == "Drone Bay" {
+        DRONE_CLASSES.len() as u8
+    } else {
+        SYN_NAMES.len() as u8
+    }
 }
 
 /// The name of a tile's element setting `s` (a synergy, or a drone class for a bay).
 pub fn element_name(tile_type: &str, s: u8) -> &'static str {
-    if tile_type == "Drone Bay" { DRONE_CLASSES[s as usize % DRONE_CLASSES.len()] } else { SYN_NAMES[s as usize % SYN_NAMES.len()] }
+    if tile_type == "Drone Bay" {
+        DRONE_CLASSES[s as usize % DRONE_CLASSES.len()]
+    } else {
+        SYN_NAMES[s as usize % SYN_NAMES.len()]
+    }
 }
 
 /// Give a freshly made tile G's defaults for its type (faces, element).
@@ -169,7 +198,16 @@ pub struct FlowTuning {
 
 impl Default for FlowTuning {
     fn default() -> Self {
-        FlowTuning { core_power: [10.0, 14.0, 20.0, 35.0, 55.0], microcore_power: [50.0, 75.0, 120.0, 200.0, 320.0], rarity_multiplier: [1.0, 1.2, 1.5, 3.0, 5.0], level_step: 0.1, amplifier_base: 1.2, catalyst_base: 1.5, infuser_conversion: [0.4, 0.15, 0.05], infuser_amount: [2.0, 0.5] }
+        FlowTuning {
+            core_power: [10.0, 14.0, 20.0, 35.0, 55.0],
+            microcore_power: [50.0, 75.0, 120.0, 200.0, 320.0],
+            rarity_multiplier: [1.0, 1.2, 1.5, 3.0, 5.0],
+            level_step: 0.1,
+            amplifier_base: 1.2,
+            catalyst_base: 1.5,
+            infuser_conversion: [0.4, 0.15, 0.05],
+            infuser_amount: [2.0, 0.5],
+        }
     }
 }
 
@@ -305,7 +343,8 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.kind = 5;
             d.infuse_syn = syn;
             let ft = flow_tuning();
-            d.conv_rate = (ft.infuser_conversion[0] + t.rarity as f64 * ft.infuser_conversion[1] + (t.level.max(1) as f64 - 1.0) * ft.infuser_conversion[2]).min(1.0);
+            d.conv_rate =
+                (ft.infuser_conversion[0] + t.rarity as f64 * ft.infuser_conversion[1] + (t.level.max(1) as f64 - 1.0) * ft.infuser_conversion[2]).min(1.0);
             d.infuse_amount = ft.infuser_amount[0] * (1.0 + t.rarity as f64 * ft.infuser_amount[1]) * (1.0 + (t.level.max(1) as f64 - 1.0) * ft.level_step);
             // a Mythic infuser's setting (the user, 2026-11-29): how much raw, and how much of every other element, becomes its element
             if mythic {
@@ -329,7 +368,22 @@ pub fn desc_for(t: &Tile) -> (TileDesc, Fidelity) {
             d.kind = 10;
             d.faces = faces;
         }
-        "Heal Beacon" | "Heartwood Beacon" | "Stun Guard" | "Shock Guard" | "Freeze Guard" | "Status Resist" | "Remediation Matrix" | "Jammer Module" | "Cloak Generator" | "Smoke Grenade" | "Ram Plate" | "Capacitor" | "Decoy Projector" | "Point-Defence Turret" | "Tractor Beam" | "Spotter Uplink" => {
+        "Heal Beacon"
+        | "Heartwood Beacon"
+        | "Stun Guard"
+        | "Shock Guard"
+        | "Freeze Guard"
+        | "Status Resist"
+        | "Remediation Matrix"
+        | "Jammer Module"
+        | "Cloak Generator"
+        | "Smoke Grenade"
+        | "Ram Plate"
+        | "Capacitor"
+        | "Decoy Projector"
+        | "Point-Defence Turret"
+        | "Tractor Beam"
+        | "Spotter Uplink" => {
             d.kind = 11;
             d.store_coef = 1.0 + t.rarity as f64 * 0.5;
         }
@@ -536,7 +590,17 @@ impl BuildFlow {
 }
 
 fn packet(q: i32, r: i32, dir: i64, magnitude: f64, syn: usize) -> Packet {
-    let mut p = Packet { dir, q: q as i64, r: r as i64, active: true, accumulator_quality: 1.0, acc_charge_mult: 1.0, acc_damage_mult: 1.0, range_mult: 1.0, ..Packet::default() };
+    let mut p = Packet {
+        dir,
+        q: q as i64,
+        r: r as i64,
+        active: true,
+        accumulator_quality: 1.0,
+        acc_charge_mult: 1.0,
+        acc_damage_mult: 1.0,
+        range_mult: 1.0,
+        ..Packet::default()
+    };
     p.add_synergy(syn.min(SYN_COUNT - 1), magnitude);
     p
 }
@@ -636,22 +700,66 @@ fn run_part_traced(part: &Part, start: Vec<Packet>, made: f64, trace: Option<&mu
         let slot_target = t.target_slot.and_then(|s| BodySlot::from_index(s as i64));
         if descs[*i].kind == 9 {
             if let Some(target) = slot_target {
-                outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Link(target), magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude, fed: vec![(p.q, p.r, p.dir)], procs: 0 });
+                outputs.push(Output {
+                    part: part.slot,
+                    tile: t.tile_type.clone(),
+                    coord: (t.coord.q, t.coord.r),
+                    kind: OutputKind::Link(target),
+                    magnitude: p.magnitude,
+                    syn: p.syn,
+                    entry_dir: p.dir,
+                    lead: p.magnitude,
+                    fed: vec![(p.q, p.r, p.dir)],
+                    procs: 0,
+                });
                 transfers.push((target, p.clone()));
             }
         } else {
-            outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Weapon, magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude, fed: vec![(p.q, p.r, p.dir)], procs: proc_bits(p) });
+            outputs.push(Output {
+                part: part.slot,
+                tile: t.tile_type.clone(),
+                coord: (t.coord.q, t.coord.r),
+                kind: OutputKind::Weapon,
+                magnitude: p.magnitude,
+                syn: p.syn,
+                entry_dir: p.dir,
+                lead: p.magnitude,
+                fed: vec![(p.q, p.r, p.dir)],
+                procs: proc_bits(p),
+            });
         }
     }
     for (i, amount) in &res.outs.stores {
         let t = &part.tiles[*i];
         let mut syn = [0.0; SYN_COUNT];
         syn[0] = *amount;
-        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Store, magnitude: *amount, syn, entry_dir: 0, lead: *amount, fed: Vec::new(), procs: 0 });
+        outputs.push(Output {
+            part: part.slot,
+            tile: t.tile_type.clone(),
+            coord: (t.coord.q, t.coord.r),
+            kind: OutputKind::Store,
+            magnitude: *amount,
+            syn,
+            entry_dir: 0,
+            lead: *amount,
+            fed: Vec::new(),
+            procs: 0,
+        });
     }
     for (i, p) in &res.outs.mech_merges {
         let t = &part.tiles[*i];
-        outputs.push(Output { part: part.slot, tile: t.tile_type.clone(), coord: (t.coord.q, t.coord.r), kind: OutputKind::Mobility, magnitude: p.magnitude, syn: p.syn, entry_dir: p.dir, lead: p.magnitude, fed: vec![(p.q, p.r, p.dir)], procs: 0 });
+        outputs.push(Output {
+            part: part.slot,
+            tile: t.tile_type.clone(),
+            coord: (t.coord.q, t.coord.r),
+            kind: OutputKind::Mobility,
+            magnitude: p.magnitude,
+            syn: p.syn,
+            entry_dir: p.dir,
+            lead: p.magnitude,
+            fed: vec![(p.q, p.r, p.dir)],
+            procs: 0,
+        });
     }
     Run { flow, outputs, transfers }
 }
@@ -702,7 +810,18 @@ pub fn trace_part(part: &Part, incoming: Vec<Packet>) -> Vec<Vec<TracePoint>> {
     start.extend(generated_packets(part));
     let mut raw: Vec<Vec<hs::TracePacket>> = Vec::new();
     let _ = run_part_traced(part, start, made_energy(part), Some(&mut raw));
-    raw.into_iter().map(|step| step.into_iter().map(|p| TracePoint { coord: (p.q as i32, p.r as i32), dir: p.dir.rem_euclid(6) as u8, magnitude: p.magnitude, dominant: if p.dominant >= 0 { Some(p.dominant as u8) } else { None } }).collect()).collect()
+    raw.into_iter()
+        .map(|step| {
+            step.into_iter()
+                .map(|p| TracePoint {
+                    coord: (p.q as i32, p.r as i32),
+                    dir: p.dir.rem_euclid(6) as u8,
+                    magnitude: p.magnitude,
+                    dominant: if p.dominant >= 0 { Some(p.dominant as u8) } else { None },
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// The whole mech, in G's order: the torso's reactors first, then the head and backpack (and their returns into the torso), then everything else.
@@ -976,7 +1095,9 @@ mod tests {
             name: "t".into(),
             hexes: vec![HexCoord::new(0, 0), HexCoord::new(1, 0), HexCoord::new(2, 0), HexCoord::new(1, 1)],
             fixed_sinks: vec![],
-            tiles: vec![tile("Core Reactor", 0, 0), sp, tile("Weapon Mount", 2, 0), tile("Weapon Mount", 1, 1)], blocks: None };
+            tiles: vec![tile("Core Reactor", 0, 0), sp, tile("Weapon Mount", 2, 0), tile("Weapon Mount", 1, 1)],
+            blocks: None,
+        };
         let f = simulate_build(&Build { name: "s".into(), parts: vec![part] });
         let mounts: Vec<f64> = f.outputs.iter().filter(|o| o.kind == OutputKind::Weapon).map(|o| o.magnitude).collect();
         assert_eq!(mounts.len(), 2, "both mounts fed: {mounts:?}");
@@ -1027,7 +1148,9 @@ mod tests {
                 name: "t".into(),
                 hexes: vec![HexCoord::new(0, 0), HexCoord::new(1, 0), HexCoord::new(1, 1)],
                 fixed_sinks: vec![],
-                tiles: vec![tile("Core Reactor", 0, 0), rf, tile("Weapon Mount", 1, 1)], blocks: None };
+                tiles: vec![tile("Core Reactor", 0, 0), rf, tile("Weapon Mount", 1, 1)],
+                blocks: None,
+            };
             let f = simulate_build(&Build { name: "r".into(), parts: vec![part] });
             if weapons(&f) > 5.0 {
                 best = Some(rot);
@@ -1041,9 +1164,25 @@ mod tests {
         let mut link = tile("Left Arm Link", 1, 0);
         link.is_fixed = true;
         link.target_slot = Some(BodySlot::LeftArm as u8);
-        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: vec![HexCoord::new(0, 0), HexCoord::new(1, 0)], fixed_sinks: vec![], tiles: vec![tile("Core Reactor", 0, 0), link], blocks: None };
+        let torso = Part {
+            slot: BodySlot::Torso,
+            rarity: 0,
+            name: "torso".into(),
+            hexes: vec![HexCoord::new(0, 0), HexCoord::new(1, 0)],
+            fixed_sinks: vec![],
+            tiles: vec![tile("Core Reactor", 0, 0), link],
+            blocks: None,
+        };
         // the arm: energy enters from the west of the origin heading east
-        let arm = Part { slot: BodySlot::LeftArm, rarity: 0, name: "arm".into(), hexes: (-1..=3).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![tile("Weapon Mount", 2, 0)], blocks: None };
+        let arm = Part {
+            slot: BodySlot::LeftArm,
+            rarity: 0,
+            name: "arm".into(),
+            hexes: (-1..=3).map(|q| HexCoord::new(q, 0)).collect(),
+            fixed_sinks: vec![],
+            tiles: vec![tile("Weapon Mount", 2, 0)],
+            blocks: None,
+        };
         let f = simulate_build(&Build { name: "a".into(), parts: vec![torso, arm] });
         assert!(f.delivered(OutputKind::Link(BodySlot::LeftArm)) > 9.0, "the link took the packet");
         let w = f.outputs.iter().find(|o| o.kind == OutputKind::Weapon && o.part == BodySlot::LeftArm);
@@ -1055,7 +1194,15 @@ mod tests {
         let make = |rarity: u8, faces: Vec<u8>| {
             let mut c = Tile::fresh("Core Reactor", rarity);
             c.faces = faces;
-            let part = Part { slot: BodySlot::Torso, rarity: 0, name: "t".into(), hexes: vec![HexCoord::new(0, 0)], fixed_sinks: vec![], tiles: vec![c], blocks: None };
+            let part = Part {
+                slot: BodySlot::Torso,
+                rarity: 0,
+                name: "t".into(),
+                hexes: vec![HexCoord::new(0, 0)],
+                fixed_sinks: vec![],
+                tiles: vec![c],
+                blocks: None,
+            };
             made_energy(&part)
         };
         let one = make(4, vec![0]);
@@ -1077,9 +1224,23 @@ mod tests {
         let (d, _) = desc_for(&core);
         let mut state = hs::TileState::default();
         let fed = packet(0, 0, 0, 500.0, SYN_KINETIC as usize);
-        let outs = hs::process_energy(0, &d, &mut state, fed, 3, (0, 0), (0, 0), &HashMap::new(), &mut hs::SimOutputs { captures: Vec::new(), stores: Vec::new(), mech_merges: Vec::new(), lance_hits: Vec::new(), conduit_dominant: HashMap::new() });
+        let outs = hs::process_energy(
+            0,
+            &d,
+            &mut state,
+            fed,
+            3,
+            (0, 0),
+            (0, 0),
+            &HashMap::new(),
+            &mut hs::SimOutputs { captures: Vec::new(), stores: Vec::new(), mech_merges: Vec::new(), lance_hits: Vec::new(), conduit_dominant: HashMap::new() },
+        );
         assert_eq!(outs.len(), 4);
-        assert!(outs.iter().all(|p| (p.magnitude - 125.0).abs() < 1e-9 && (p.syn[SYN_KINETIC as usize] - 125.0).abs() < 1e-9), "{:?}", outs.iter().map(|p| p.magnitude).collect::<Vec<_>>());
+        assert!(
+            outs.iter().all(|p| (p.magnitude - 125.0).abs() < 1e-9 && (p.syn[SYN_KINETIC as usize] - 125.0).abs() < 1e-9),
+            "{:?}",
+            outs.iter().map(|p| p.magnitude).collect::<Vec<_>>()
+        );
     }
 
     #[test]
@@ -1087,10 +1248,21 @@ mod tests {
         let mut core = tile("Microcore", 0, 0);
         core.rarity = 4;
         core.faces = vec![0];
-        let mut amps: Vec<Tile> = (1..=6).map(|q| { let mut a = tile("Amplifier", q, 0); a.rarity = 4; a.level = 5; a }).collect();
+        let mut amps: Vec<Tile> = (1..=6)
+            .map(|q| {
+                let mut a = tile("Amplifier", q, 0);
+                a.rarity = 4;
+                a.level = 5;
+                a
+            })
+            .collect();
         let mut tiles = vec![core];
         tiles.append(&mut amps);
-        tiles.push({ let mut m = tile("Weapon Mount", 7, 0); m.rarity = 0; m });
+        tiles.push({
+            let mut m = tile("Weapon Mount", 7, 0);
+            m.rarity = 0;
+            m
+        });
         let part = line_part(BodySlot::Torso, 7, tiles);
         let f = simulate_build(&Build { name: "o".into(), parts: vec![part] });
         assert!(f.warnings().iter().any(|w| w.contains("more than this tile can carry")), "{:?}", f.warnings());

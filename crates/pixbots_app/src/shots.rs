@@ -50,7 +50,6 @@ impl crate::App {
             let _ = writeln!(f, "{line}");
         }
     }
-
 }
 
 /// The offscreen picture as a binary PPM (rows flipped to top-down).
@@ -89,4 +88,3 @@ pub(crate) fn read_ppm(gl: &glow::Context, fbo: Option<glow::Framebuffer>, size:
     }
     out
 }
-

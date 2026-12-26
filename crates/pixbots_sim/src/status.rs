@@ -89,7 +89,9 @@ impl Status {
 
     /// Damage per second the running statuses deal right now.
     pub fn dps(&self) -> f32 {
-        (if self.burning > 0.0 { self.burn_dps } else { 0.0 }) + (if self.poisoned > 0.0 { self.poison_dps } else { 0.0 }) + (if self.scalded > 0.0 { SCALD_DPS } else { 0.0 })
+        (if self.burning > 0.0 { self.burn_dps } else { 0.0 })
+            + (if self.poisoned > 0.0 { self.poison_dps } else { 0.0 })
+            + (if self.scalded > 0.0 { SCALD_DPS } else { 0.0 })
     }
 
     /// Multiplier on the bot's speed.

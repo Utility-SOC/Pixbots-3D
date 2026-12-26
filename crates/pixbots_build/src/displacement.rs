@@ -7,7 +7,8 @@
 use crate::model::{BodySlot, Build};
 
 /// The seven body slots a bot is made of.
-pub const SLOTS: [BodySlot; 7] = [BodySlot::Torso, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Head, BodySlot::Backpack];
+pub const SLOTS: [BodySlot; 7] =
+    [BodySlot::Torso, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Head, BodySlot::Backpack];
 
 fn slot_index(s: BodySlot) -> usize {
     SLOTS.iter().position(|x| *x == s).unwrap_or(0)
@@ -158,7 +159,15 @@ mod tests {
     }
 }
 
-const TABLE_DATA: [[(u32, u32); 5]; 7] = [[(36, 83), (41, 83), (43, 94), (44, 104), (46, 114)], [(10, 12), (12, 20), (15, 28), (16, 35), (20, 48)], [(10, 20), (12, 20), (14, 30), (16, 35), (19, 44)], [(14, 43), (16, 55), (18, 74), (20, 88), (22, 102)], [(14, 42), (16, 54), (18, 76), (20, 90), (22, 102)], [(3, 4), (5, 6), (7, 13), (9, 20), (11, 26)], [(9, 9), (11, 11), (13, 13), (15, 15), (25, 25)]];
+const TABLE_DATA: [[(u32, u32); 5]; 7] = [
+    [(36, 83), (41, 83), (43, 94), (44, 104), (46, 114)],
+    [(10, 12), (12, 20), (15, 28), (16, 35), (20, 48)],
+    [(10, 20), (12, 20), (14, 30), (16, 35), (19, 44)],
+    [(14, 43), (16, 55), (18, 74), (20, 88), (22, 102)],
+    [(14, 42), (16, 54), (18, 76), (20, 90), (22, 102)],
+    [(3, 4), (5, 6), (7, 13), (9, 20), (11, 26)],
+    [(9, 9), (11, 11), (13, 13), (15, 15), (25, 25)],
+];
 
 #[cfg(test)]
 mod per_maker {

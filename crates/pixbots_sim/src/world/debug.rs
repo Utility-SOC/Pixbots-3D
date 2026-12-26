@@ -64,7 +64,9 @@ impl World {
                 // a half-dead tank and a burning gunship ahead, holding still
                 if self.vehicles.is_empty() {
                     let (s, c) = p.torso_yaw.dsin_cos();
-                    for (kind, ahead, side, frac) in [(crate::vehicle::VehicleKind::Tank, 70.0f32, -14.0f32, 0.5f32), (crate::vehicle::VehicleKind::Helicopter, 90.0, 18.0, 0.2)] {
+                    for (kind, ahead, side, frac) in
+                        [(crate::vehicle::VehicleKind::Tank, 70.0f32, -14.0f32, 0.5f32), (crate::vehicle::VehicleKind::Helicopter, 90.0, 18.0, 0.2)]
+                    {
                         let at = [p.pos[0] + s * ahead + c * side, p.pos[2] - c * ahead + s * side];
                         let i = self.spawn_vehicle(kind, 1, at, p.torso_yaw + 2.6);
                         self.vehicles[i].wait = 0.0;

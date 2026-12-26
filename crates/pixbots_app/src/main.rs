@@ -7,64 +7,64 @@
 
 mod actions;
 mod app;
-mod args;
-mod bench;
-mod prefs;
-mod playsession;
-mod audio;
-mod cast;
-mod codex;
-mod manual;
-mod modes;
-mod font;
-mod daily;
-mod drivezoom;
-mod draft;
-mod builder;
-mod sculpt;
-mod lan;
-mod training;
-mod gamepad;
 mod archenemy;
-mod crash;
-mod kpi;
-mod masochism;
-mod savever;
-mod tournament;
-mod enemies;
-mod dronemodels;
-mod feel;
+mod args;
+mod audio;
+mod bench;
+mod builder;
+mod cast;
 mod chatter;
-mod post;
-mod vehiclemodels;
+mod codex;
+mod crash;
+mod daily;
+mod draft;
+mod drivezoom;
+mod dronemodels;
 mod effects;
+mod enemies;
+mod feel;
 mod flat;
+mod font;
+mod gamepad;
 mod garage;
-mod warroom;
-mod telemetry;
 mod hud;
+mod kpi;
+mod lan;
+mod manual;
+mod masochism;
 mod menu;
+mod modes;
 mod newgame;
 mod photo;
+mod playsession;
+mod post;
+mod prefs;
 mod range;
-mod scenery;
 mod renderer;
 mod reps;
-mod shelves;
-mod shotmodels;
-mod stage;
-mod stats;
-mod terrain_art;
-mod sandbox;
 mod rivals;
 mod runsave;
+mod sandbox;
+mod savever;
 mod scenario;
+mod scenery;
+mod sculpt;
+mod shelves;
+mod shotmodels;
 mod shots;
+mod stage;
+mod stats;
+mod telemetry;
+mod terrain_art;
 mod ticker;
-use effects::Effects;
-use hud::HudTheme;
+mod tournament;
+mod training;
+mod vehiclemodels;
+mod warroom;
 use args::*;
 use bench::*;
+use effects::Effects;
+use hud::HudTheme;
 use prefs::*;
 
 use actions::{Action, Bindings, HeldActions};
@@ -74,12 +74,12 @@ use glutin::context::{ContextApi, ContextAttributesBuilder, GlProfile, NotCurren
 use glutin::display::{GetGlDisplay, GlDisplay};
 use glutin::surface::{GlSurface, Surface, SwapInterval, WindowSurface};
 use glutin_winit::{DisplayBuilder, GlWindow};
-use pixbots_sim::command::{BTN_FIRE_1, BTN_FIRE_2, BTN_FIRE_MODE, BTN_GROUP_NEXT, BTN_GROUP_PREV, BTN_JUMPJET, BTN_BRAKE};
+use pixbots_sim::command::{BTN_BRAKE, BTN_FIRE_1, BTN_FIRE_2, BTN_FIRE_MODE, BTN_GROUP_NEXT, BTN_GROUP_PREV, BTN_JUMPJET};
 use pixbots_sim::transport::{local_pair, ClientTransport, LocalClient, LocalServer, ServerTransport};
 use pixbots_sim::{PlayerCommand, World, TICK_HZ};
 use renderer::{BotDraw, CamMode, GpuBot, Renderer, View};
-use std::collections::{HashMap, HashSet};
 use stats::FrameStats;
+use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
@@ -150,8 +150,32 @@ fn ai_for(name: &str) -> pixbots_sim::AiParams {
         _ => 0.5,
     };
     match r {
-        Some(r) => pixbots_sim::AiParams { preferred_range: r.ai.preferred_range, strafe: r.ai.strafe, aim_noise: r.ai.aim_noise, burst_on: r.ai.burst_on, burst_off: r.ai.burst_off, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false, wariness },
-        None => pixbots_sim::AiParams { preferred_range: 150.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false, wariness },
+        Some(r) => pixbots_sim::AiParams {
+            preferred_range: r.ai.preferred_range,
+            strafe: r.ai.strafe,
+            aim_noise: r.ai.aim_noise,
+            burst_on: r.ai.burst_on,
+            burst_off: r.ai.burst_off,
+            lead: 0.0,
+            chase_below: 0.0,
+            mirror: 0.0,
+            focus: 0.0,
+            irregular: false,
+            wariness,
+        },
+        None => pixbots_sim::AiParams {
+            preferred_range: 150.0,
+            strafe: 0.5,
+            aim_noise: 0.03,
+            burst_on: 40,
+            burst_off: 50,
+            lead: 0.0,
+            chase_below: 0.0,
+            mirror: 0.0,
+            focus: 0.0,
+            irregular: false,
+            wariness,
+        },
     }
 }
 
@@ -231,7 +255,17 @@ fn evolved_line(g: &pixbots_director::Genome) -> String {
 }
 
 fn fallback_plan(wave: u32, bots: usize, kinds: usize) -> pixbots_director::WavePlan {
-    let squads = (0..bots).map(|i| pixbots_director::SquadPlan { template: (i % kinds.max(1)) as u16, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: i as f32 * std::f32::consts::TAU / bots.max(1) as f32, spread: 14.0, per_bot: Vec::new(), ..Default::default() }).collect();
+    let squads = (0..bots)
+        .map(|i| pixbots_director::SquadPlan {
+            template: (i % kinds.max(1)) as u16,
+            count: 1,
+            tactic: pixbots_director::Tactic::Swarm,
+            bearing: i as f32 * std::f32::consts::TAU / bots.max(1) as f32,
+            spread: 14.0,
+            per_bot: Vec::new(),
+            ..Default::default()
+        })
+        .collect();
     pixbots_director::WavePlan { wave, squads, boss: None }
 }
 
@@ -562,7 +596,13 @@ fn step_choice(cur: Option<usize>, n: usize, forward: bool) -> Option<usize> {
     match (cur, forward) {
         (None, true) => Some(0),
         (None, false) => Some(n - 1),
-        (Some(i), true) => if i + 1 >= n { None } else { Some(i + 1) },
+        (Some(i), true) => {
+            if i + 1 >= n {
+                None
+            } else {
+                Some(i + 1)
+            }
+        }
         (Some(0), false) => None,
         (Some(i), false) => Some(i - 1),
     }
@@ -691,7 +731,15 @@ impl ApplicationHandler for App {
                         }
                         return; // the menu owns the keyboard while it is open
                     }
-                    if event.state == ElementState::Pressed && !event.repeat && code == winit::keyboard::KeyCode::KeyV && self.warroom.is_some() && self.garage_u >= 0.98 && self.in_garage() && self.cutscene.is_none() && !self.warroom_open() {
+                    if event.state == ElementState::Pressed
+                        && !event.repeat
+                        && code == winit::keyboard::KeyCode::KeyV
+                        && self.warroom.is_some()
+                        && self.garage_u >= 0.98
+                        && self.in_garage()
+                        && self.cutscene.is_none()
+                        && !self.warroom_open()
+                    {
                         if let Some(w) = self.warroom.as_mut() {
                             w.open = true;
                         }
@@ -731,7 +779,12 @@ impl ApplicationHandler for App {
                         && !event.repeat
                         && code == winit::keyboard::KeyCode::Escape
                         && self.editing()
-                        && (self.flat_codex || self.flat_parts.is_some() || self.flat_groups || self.flat_weapons.is_some() || self.flat_popup.is_some() || self.flat_drawer.is_some())
+                        && (self.flat_codex
+                            || self.flat_parts.is_some()
+                            || self.flat_groups
+                            || self.flat_weapons.is_some()
+                            || self.flat_popup.is_some()
+                            || self.flat_drawer.is_some())
                     {
                         self.flat_codex = false;
                         self.flat_manual_page = 0;
@@ -790,23 +843,28 @@ impl ApplicationHandler for App {
                     if self.args.carrier_mode {
                         let down = event.state == ElementState::Pressed;
                         if event.state == ElementState::Pressed
-                        && !event.repeat
-                        && code == winit::keyboard::KeyCode::Escape
-                        && self.editing()
-                        && (self.flat_codex || self.flat_parts.is_some() || self.flat_groups || self.flat_weapons.is_some() || self.flat_popup.is_some() || self.flat_drawer.is_some())
-                    {
-                        self.flat_codex = false;
-                        self.flat_manual_page = 0;
-                        self.flat_parts = None;
-                        self.flat_groups = false;
-                        self.flat_weapons = None;
-                        self.flat_drawer = None;
-                        self.flat_popup = None;
-                        self.flat_element_pick = false;
-                        self.flat_layout = None;
-                        return;
-                    }
-                    if self.carrier_editing_slot.is_some() && code == winit::keyboard::KeyCode::KeyB && down && !event.repeat {
+                            && !event.repeat
+                            && code == winit::keyboard::KeyCode::Escape
+                            && self.editing()
+                            && (self.flat_codex
+                                || self.flat_parts.is_some()
+                                || self.flat_groups
+                                || self.flat_weapons.is_some()
+                                || self.flat_popup.is_some()
+                                || self.flat_drawer.is_some())
+                        {
+                            self.flat_codex = false;
+                            self.flat_manual_page = 0;
+                            self.flat_parts = None;
+                            self.flat_groups = false;
+                            self.flat_weapons = None;
+                            self.flat_drawer = None;
+                            self.flat_popup = None;
+                            self.flat_element_pick = false;
+                            self.flat_layout = None;
+                            return;
+                        }
+                        if self.carrier_editing_slot.is_some() && code == winit::keyboard::KeyCode::KeyB && down && !event.repeat {
                             self.close_garage();
                             return;
                         }
@@ -838,7 +896,10 @@ impl ApplicationHandler for App {
                         }
                         if code == winit::keyboard::KeyCode::Tab && down && !event.repeat {
                             if let Some(cur) = self.world.rts_pilot() {
-                                let mut units: Vec<(pixbots_sim::RtsPilot, &'static str)> = self.world.vehicles().iter()
+                                let mut units: Vec<(pixbots_sim::RtsPilot, &'static str)> = self
+                                    .world
+                                    .vehicles()
+                                    .iter()
                                     .filter(|v| v.team == 0 && v.alive)
                                     .map(|v| {
                                         let name = match v.kind {
@@ -866,13 +927,13 @@ impl ApplicationHandler for App {
                                     self.toasts.push((format!("PILOTING {label} (TAB NEXT, V EXIT)"), 2, 0.0));
                                 }
                             } else {
-                                let friendly: Vec<usize> = self.world.vehicles().iter().enumerate()
-                                    .filter(|(_, v)| v.team == 0 && v.alive)
-                                    .map(|(i, _)| i)
-                                    .collect();
+                                let friendly: Vec<usize> =
+                                    self.world.vehicles().iter().enumerate().filter(|(_, v)| v.team == 0 && v.alive).map(|(i, _)| i).collect();
                                 if !friendly.is_empty() {
                                     let cur = self.rts_selected.first().copied();
-                                    let next = cur.and_then(|c| friendly.iter().position(|&i| i == c).map(|p| friendly[(p + 1) % friendly.len()])).unwrap_or(friendly[0]);
+                                    let next = cur
+                                        .and_then(|c| friendly.iter().position(|&i| i == c).map(|p| friendly[(p + 1) % friendly.len()]))
+                                        .unwrap_or(friendly[0]);
                                     self.rts_selected = vec![next];
                                     self.toasts.push(("CARRIER: SELECTED NEXT UNIT (V TO PILOT)".to_string(), 2, 0.0));
                                 }
@@ -898,20 +959,43 @@ impl ApplicationHandler for App {
                             }
                         }
                         if self.world.rts_pilot().is_none() {
-                            if down && !event.repeat && code == winit::keyboard::KeyCode::Enter && !self.carrier_exhibition_active && self.last_snap.as_ref().is_some_and(|s| s.game.match_won.is_some()) {
+                            if down
+                                && !event.repeat
+                                && code == winit::keyboard::KeyCode::Enter
+                                && !self.carrier_exhibition_active
+                                && self.last_snap.as_ref().is_some_and(|s| s.game.match_won.is_some())
+                            {
                                 self.relaunch("--carrier-duel", el);
                                 return;
                             }
                             match code {
-                                winit::keyboard::KeyCode::ArrowUp => { self.rts_pan_keys[0] = down; return; }
-                                winit::keyboard::KeyCode::ArrowDown => { self.rts_pan_keys[1] = down; return; }
-                                winit::keyboard::KeyCode::ArrowLeft => { self.rts_pan_keys[2] = down; return; }
-                                winit::keyboard::KeyCode::ArrowRight => { self.rts_pan_keys[3] = down; return; }
+                                winit::keyboard::KeyCode::ArrowUp => {
+                                    self.rts_pan_keys[0] = down;
+                                    return;
+                                }
+                                winit::keyboard::KeyCode::ArrowDown => {
+                                    self.rts_pan_keys[1] = down;
+                                    return;
+                                }
+                                winit::keyboard::KeyCode::ArrowLeft => {
+                                    self.rts_pan_keys[2] = down;
+                                    return;
+                                }
+                                winit::keyboard::KeyCode::ArrowRight => {
+                                    self.rts_pan_keys[3] = down;
+                                    return;
+                                }
                                 _ => {}
                             }
                         }
                     }
-                    if event.state == ElementState::Pressed && !event.repeat && code == winit::keyboard::KeyCode::KeyI && self.story_training && self.lesson.is_some() && !self.in_garage() {
+                    if event.state == ElementState::Pressed
+                        && !event.repeat
+                        && code == winit::keyboard::KeyCode::KeyI
+                        && self.story_training
+                        && self.lesson.is_some()
+                        && !self.in_garage()
+                    {
                         self.story_training = false;
                         self.lesson = None;
                         self.lesson_base = None;
@@ -955,7 +1039,9 @@ impl ApplicationHandler for App {
                                     Action::Confirm if self.lesson.as_ref().is_some_and(|l| l.done) && self.cutscene.is_none() => {
                                         self.held.set(action, false);
                                         if self.story_training {
-                                            let next_ch1 = self.lesson.as_ref()
+                                            let next_ch1 = self
+                                                .lesson
+                                                .as_ref()
                                                 .and_then(|l| self.course.next_after(&l.lesson.id))
                                                 .filter(|l| l.chapter == 1 && !self.train_progress.done.contains(&l.id))
                                                 .map(|l| l.id.clone());
@@ -1038,16 +1124,18 @@ impl ApplicationHandler for App {
                                     Action::ToggleGarage => {
                                         if self.garage {
                                             if let Some(s) = self.session.as_mut() {
-                                s.return_held_link();
-                            }
-                            self.garage = false;
+                                                s.return_held_link();
+                                            }
+                                            self.garage = false;
                                         } else {
                                             self.garage = true;
                                             self.world.note_garage_visit();
                                         }
                                     }
                                     Action::DebugLoot => self.debug_open = !self.debug_open,
-                                    Action::DebugUp if self.debug_open => self.debug_sel.0 = (self.debug_sel.0 + pixbots_sim::loot::TILE_TYPES.len() - 1) % pixbots_sim::loot::TILE_TYPES.len(),
+                                    Action::DebugUp if self.debug_open => {
+                                        self.debug_sel.0 = (self.debug_sel.0 + pixbots_sim::loot::TILE_TYPES.len() - 1) % pixbots_sim::loot::TILE_TYPES.len()
+                                    }
                                     Action::DebugDown if self.debug_open => self.debug_sel.0 = (self.debug_sel.0 + 1) % pixbots_sim::loot::TILE_TYPES.len(),
                                     Action::DebugLeft if self.debug_open => self.debug_sel.1 = self.debug_sel.1.saturating_sub(1),
                                     Action::DebugRight if self.debug_open => self.debug_sel.1 = (self.debug_sel.1 + 1).min(4),
@@ -1057,7 +1145,11 @@ impl ApplicationHandler for App {
                                     }
                                     Action::DebugMakerPrev | Action::DebugMakerNext | Action::DebugSlotPrev | Action::DebugSlotNext if self.debug_open => {
                                         let forward = matches!(action, Action::DebugMakerNext | Action::DebugSlotNext);
-                                        let (cur, n) = if matches!(action, Action::DebugMakerPrev | Action::DebugMakerNext) { (&mut self.debug_part.0, pixbots_build::partgen::MAKER_NAMES.len()) } else { (&mut self.debug_part.1, DEBUG_SLOTS.len()) };
+                                        let (cur, n) = if matches!(action, Action::DebugMakerPrev | Action::DebugMakerNext) {
+                                            (&mut self.debug_part.0, pixbots_build::partgen::MAKER_NAMES.len())
+                                        } else {
+                                            (&mut self.debug_part.1, DEBUG_SLOTS.len())
+                                        };
                                         *cur = step_choice(*cur, n, forward);
                                     }
                                     Action::DebugGrantPart if self.debug_open => {
@@ -1074,9 +1166,9 @@ impl ApplicationHandler for App {
                                         if self.freecam || self.garage {
                                             self.freecam = false;
                                             if let Some(s) = self.session.as_mut() {
-                                s.return_held_link();
-                            }
-                            self.garage = false;
+                                                s.return_held_link();
+                                            }
+                                            self.garage = false;
                                         } else {
                                             self.cam = self.cam.next();
                                         }
@@ -1094,11 +1186,21 @@ impl ApplicationHandler for App {
                                     Action::AimMode => {
                                         self.cursor_mode = !self.cursor_mode;
                                         self.cursor = [0.0, 0.0];
-                                        println!("[aim] {}", if self.cursor_mode { "joystick cursor: the torso turns for as long as the cursor is off centre" } else { "aim point: the mouse moves a world-locked aim, the torso catches up" });
+                                        println!(
+                                            "[aim] {}",
+                                            if self.cursor_mode {
+                                                "joystick cursor: the torso turns for as long as the cursor is off centre"
+                                            } else {
+                                                "aim point: the mouse moves a world-locked aim, the torso catches up"
+                                            }
+                                        );
                                     }
                                     Action::ThrottleMode => {
                                         self.cruise = !self.cruise;
-                                        println!("[throttle] {}", if self.cruise { "engine power: W/S set the speed, X = all stop" } else { "direct: hold W/S" });
+                                        println!(
+                                            "[throttle] {}",
+                                            if self.cruise { "engine power: W/S set the speed, X = all stop" } else { "direct: hold W/S" }
+                                        );
                                     }
                                     Action::HudColor => {
                                         self.hud_theme = self.hud_theme.next();
@@ -1110,7 +1212,12 @@ impl ApplicationHandler for App {
                                     }
                                     Action::TorsoLock => {
                                         self.torso_lock = !self.torso_lock;
-                                        println!("[torso] {} (A/D {} , Q/E {})", if self.torso_lock { "locked" } else { "free" }, if self.torso_lock { "turn" } else { "strafe" }, if self.torso_lock { "strafe" } else { "turn legs" });
+                                        println!(
+                                            "[torso] {} (A/D {} , Q/E {})",
+                                            if self.torso_lock { "locked" } else { "free" },
+                                            if self.torso_lock { "turn" } else { "strafe" },
+                                            if self.torso_lock { "strafe" } else { "turn legs" }
+                                        );
                                     }
                                     Action::FreeCam => {
                                         self.freecam = !self.freecam;
@@ -1165,7 +1272,8 @@ impl ApplicationHandler for App {
                         let s = hud::ui_scale(h);
                         let (ux, uy) = (self.mouse_px[0] / s, self.mouse_px[1] / s);
                         let (rects, _) = hud::carrier_setup_rects(w / s, h / s, 5);
-                        self.carrier_hover_slot = rects.iter().position(|r| ux >= r.card[0] && ux <= r.card[0] + r.card[2] && uy >= r.card[1] && uy <= r.card[1] + r.card[3]);
+                        self.carrier_hover_slot =
+                            rects.iter().position(|r| ux >= r.card[0] && ux <= r.card[0] + r.card[2] && uy >= r.card[1] && uy <= r.card[1] + r.card[3]);
                     }
                 }
                 if self.in_ui_menu() {
@@ -1182,35 +1290,38 @@ impl ApplicationHandler for App {
                     }
                 }
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.in_ui_menu() => {
-                match button {
-                    winit::event::MouseButton::Left => {
-                        if let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) {
-                            let s = hud::ui_scale(h);
-                            let mv = self.menu.as_ref().map(|m| m.view(&self.bindings, self.sens)).or_else(|| self.newgame.as_ref().and_then(|n| n.view()));
-                            if let Some((row, xf)) = mv.and_then(|v| hud::Hud::menu_hit(w / s, h / s, &v, [self.mouse_px[0] / s, self.mouse_px[1] / s])) {
-                                if self.menu.is_some() {
-                                    let outcome = self.menu.as_mut().map(|m| m.click(row, xf, &mut self.bindings, &mut self.sens)).unwrap_or(menu::Outcome::Nothing);
-                                    self.handle_menu_outcome(outcome, el);
-                                } else if self.newgame_open() {
-                                    let outcome = self.newgame.as_mut().map(|n| n.click(row)).unwrap_or(newgame::Outcome::Nothing);
-                                    self.newgame_outcome(el, outcome);
-                                }
+            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.in_ui_menu() => match button {
+                winit::event::MouseButton::Left => {
+                    if let Some((w, h)) = self.gl.as_ref().map(|g| (g.size.0 as f32, g.size.1 as f32)) {
+                        let s = hud::ui_scale(h);
+                        let mv = self.menu.as_ref().map(|m| m.view(&self.bindings, self.sens)).or_else(|| self.newgame.as_ref().and_then(|n| n.view()));
+                        if let Some((row, xf)) = mv.and_then(|v| hud::Hud::menu_hit(w / s, h / s, &v, [self.mouse_px[0] / s, self.mouse_px[1] / s])) {
+                            if self.menu.is_some() {
+                                let outcome =
+                                    self.menu.as_mut().map(|m| m.click(row, xf, &mut self.bindings, &mut self.sens)).unwrap_or(menu::Outcome::Nothing);
+                                self.handle_menu_outcome(outcome, el);
+                            } else if self.newgame_open() {
+                                let outcome = self.newgame.as_mut().map(|n| n.click(row)).unwrap_or(newgame::Outcome::Nothing);
+                                self.newgame_outcome(el, outcome);
                             }
                         }
                     }
-                    winit::event::MouseButton::Right => {
-                        if self.menu.is_some() {
-                            let outcome = self.menu.as_mut().map(|m| m.key(winit::keyboard::KeyCode::Escape, &mut self.bindings, &mut self.sens)).unwrap_or(menu::Outcome::Nothing);
-                            self.handle_menu_outcome(outcome, el);
-                        } else if self.newgame_open() {
-                            let outcome = self.newgame.as_mut().map(|n| n.back()).unwrap_or(newgame::Outcome::Nothing);
-                            self.newgame_outcome(el, outcome);
-                        }
-                    }
-                    _ => {}
                 }
-            }
+                winit::event::MouseButton::Right => {
+                    if self.menu.is_some() {
+                        let outcome = self
+                            .menu
+                            .as_mut()
+                            .map(|m| m.key(winit::keyboard::KeyCode::Escape, &mut self.bindings, &mut self.sens))
+                            .unwrap_or(menu::Outcome::Nothing);
+                        self.handle_menu_outcome(outcome, el);
+                    } else if self.newgame_open() {
+                        let outcome = self.newgame.as_mut().map(|n| n.back()).unwrap_or(newgame::Outcome::Nothing);
+                        self.newgame_outcome(el, outcome);
+                    }
+                }
+                _ => {}
+            },
             WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.builder.is_some() => {
                 if let Some(b) = self.builder.as_mut() {
                     match button {
@@ -1242,7 +1353,9 @@ impl ApplicationHandler for App {
             WindowEvent::MouseInput { state, button: winit::event::MouseButton::Right, .. } if self.sculptor.is_some() => {
                 self.sculpt_orbiting = state == ElementState::Pressed;
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } if self.want_capture && !self.captured && !self.needs_free_cursor() && self.args.shot.is_none() => {
+            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. }
+                if self.want_capture && !self.captured && !self.needs_free_cursor() && self.args.shot.is_none() =>
+            {
                 // a click takes the mouse back after it was released, and still does what a click does on the table (it used to be swallowed:
                 // with the mouse lost again and again, no click ever reached the trigger)
                 self.set_capture(true);
@@ -1395,7 +1508,10 @@ fn plate_text(info: &pixbots_build::PlateInfo) -> (String, String) {
     const RARITY: [&str; 5] = ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"];
     let slot = format!("{:?}", info.slot).to_uppercase();
     match &info.tile {
-        Some((name, cat, rarity)) => (name.to_uppercase(), format!("{slot}  HEX {},{}  {}  {}", info.hex.0, info.hex.1, CATEGORY[(*cat as usize).min(6)], RARITY[(*rarity as usize).min(4)])),
+        Some((name, cat, rarity)) => (
+            name.to_uppercase(),
+            format!("{slot}  HEX {},{}  {}  {}", info.hex.0, info.hex.1, CATEGORY[(*cat as usize).min(6)], RARITY[(*rarity as usize).min(4)]),
+        ),
         None => ("EMPTY HEX".to_string(), format!("{slot}  HEX {},{}  ARMOUR PLATE", info.hex.0, info.hex.1)),
     }
 }
@@ -1417,7 +1533,13 @@ fn load_story(enabled: bool) -> Option<(pixbots_build::story::StoryData, pixbots
 /// The characters that have a figure file (`config/characters/<id>/figure.json`, through the mod overlay), read once.
 fn figure_files() -> &'static Vec<String> {
     static F: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    F.get_or_init(|| pixbots_build::modfs::list("config/characters").into_iter().filter(|d| d.join("figure.json").exists()).filter_map(|d| d.file_name().map(|n| n.to_string_lossy().to_string())).collect())
+    F.get_or_init(|| {
+        pixbots_build::modfs::list("config/characters")
+            .into_iter()
+            .filter(|d| d.join("figure.json").exists())
+            .filter_map(|d| d.file_name().map(|n| n.to_string_lossy().to_string()))
+            .collect()
+    })
 }
 
 fn format_lan_row(i: &pixbots_net::discover::ServerInfo) -> String {
@@ -1447,7 +1569,19 @@ fn cutscene_frame(p: &pixbots_build::cutscene::Player, window: scenery::WindowSk
                     let id = cast::figure_id(&a.id, person, rep);
                     figure_files().contains(&id).then_some(id)
                 });
-                renderer::CutsceneActor { pos: a.pos, flipped: a.flipped, shake: a.shake, motion: a.motion, idle: sheets.iter().find(|(id, _)| *id == a.id).map_or_else(Default::default, |(_, s)| s.idle), speaking: a.speaking, colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour), scale: def.map_or(5.0, |d| d.scale), rep, person, custom }
+                renderer::CutsceneActor {
+                    pos: a.pos,
+                    flipped: a.flipped,
+                    shake: a.shake,
+                    motion: a.motion,
+                    idle: sheets.iter().find(|(id, _)| *id == a.id).map_or_else(Default::default, |(_, s)| s.idle),
+                    speaking: a.speaking,
+                    colour: def.map_or([0.3, 0.55, 0.83], |d| d.colour),
+                    scale: def.map_or(5.0, |d| d.scale),
+                    rep,
+                    person,
+                    custom,
+                }
             })
             .collect(),
         shot: p.shot.clone(),
@@ -1480,8 +1614,14 @@ fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
     let home = std::env::var("HOME").ok()?;
     let root = format!("{home}/.local/share/godot/app_userdata/Pixbots-G");
     let name = arg.unwrap_or("testbed"); // the default build is the all-Mythic testbed (config/builds/testbed.json); `--build starter` is the plain one
-    // a share code (PXB1-...), or a text file holding one: decoded, and its energy worked out again here
-    let code_text = if pixbots_build::share::looks_like_code(name) { Some(name.to_string()) } else if name.ends_with(".txt") { std::fs::read_to_string(name).ok().filter(|t| pixbots_build::share::looks_like_code(t)) } else { None };
+                                         // a share code (PXB1-...), or a text file holding one: decoded, and its energy worked out again here
+    let code_text = if pixbots_build::share::looks_like_code(name) {
+        Some(name.to_string())
+    } else if name.ends_with(".txt") {
+        std::fs::read_to_string(name).ok().filter(|t| pixbots_build::share::looks_like_code(t))
+    } else {
+        None
+    };
     if let Some(text) = code_text {
         return match pixbots_build::share::decode(&text) {
             Ok(s) => {
@@ -1496,7 +1636,16 @@ fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
     }
     // a bare name finds the garage editor's own saved copy first (~/.local/share/pixbots3d/loadouts), then the game's own builds (config/builds: the default `starter`), then G's loadouts and saves
     let mine = pixbots_build::save::user_dir().map(|d| d.display().to_string()).unwrap_or_else(|| format!("{home}/.local/share/pixbots3d/loadouts"));
-    let candidates = if name.contains('/') { vec![name.to_string()] } else { vec![format!("{mine}/{name}.json"), pixbots_build::modfs::resolve(&format!("config/builds/{name}.json")).to_string_lossy().to_string(), format!("{root}/loadouts/{name}.json"), format!("{root}/saves/{name}.json")] };
+    let candidates = if name.contains('/') {
+        vec![name.to_string()]
+    } else {
+        vec![
+            format!("{mine}/{name}.json"),
+            pixbots_build::modfs::resolve(&format!("config/builds/{name}.json")).to_string_lossy().to_string(),
+            format!("{root}/loadouts/{name}.json"),
+            format!("{root}/saves/{name}.json"),
+        ]
+    };
     for c in candidates {
         if std::path::Path::new(&c).exists() {
             match pixbots_build::load_build(&c) {
@@ -1510,23 +1659,23 @@ fn resolve_build(arg: Option<&str>) -> Option<pixbots_build::Build> {
 }
 
 #[cfg(test)]
-    use pixbots_sim::Phase;
+use pixbots_sim::Phase;
 
-    #[test]
-    fn an_open_garage_stops_the_game_in_a_wave_and_in_the_breather_but_not_where_nothing_is_running() {
-        // in a wave, with the garage open: paused; closed: running
-        assert!(sim_paused(true, false, Phase::Fighting, false));
-        assert!(!sim_paused(false, false, Phase::Fighting, false));
-        // in the breather the countdown waits while the garage is open (a wave must not start under it), and runs when it is shut
-        assert!(sim_paused(true, false, Phase::Cleared, true));
-        assert!(!sim_paused(false, false, Phase::Cleared, true));
-        // the garage between waves with nothing counting down (the exit, the tournament, wave 1): the sim must keep ticking, Enter is read by it
-        assert!(!sim_paused(true, false, Phase::Cleared, false));
-        assert!(!sim_paused(true, false, Phase::Ready, false));
-        // a story scene holds everything: the next wave in the breather, and a fight already started
-        assert!(sim_paused(false, true, Phase::Cleared, true));
-        assert!(sim_paused(false, true, Phase::Fighting, false));
-    }
+#[test]
+fn an_open_garage_stops_the_game_in_a_wave_and_in_the_breather_but_not_where_nothing_is_running() {
+    // in a wave, with the garage open: paused; closed: running
+    assert!(sim_paused(true, false, Phase::Fighting, false));
+    assert!(!sim_paused(false, false, Phase::Fighting, false));
+    // in the breather the countdown waits while the garage is open (a wave must not start under it), and runs when it is shut
+    assert!(sim_paused(true, false, Phase::Cleared, true));
+    assert!(!sim_paused(false, false, Phase::Cleared, true));
+    // the garage between waves with nothing counting down (the exit, the tournament, wave 1): the sim must keep ticking, Enter is read by it
+    assert!(!sim_paused(true, false, Phase::Cleared, false));
+    assert!(!sim_paused(true, false, Phase::Ready, false));
+    // a story scene holds everything: the next wave in the breather, and a fight already started
+    assert!(sim_paused(false, true, Phase::Cleared, true));
+    assert!(sim_paused(false, true, Phase::Fighting, false));
+}
 
 #[cfg(test)]
 mod tests {
@@ -1571,7 +1720,10 @@ const CONTROL_TIPS: [(&str, Option<Action>, &str); 6] = [
 
 /// A tournament's wall boards: the league and the sponsor, then the sponsor's name between each of its slogans (nobody else's name is up).
 fn sponsor_boards(league: &str, sponsor: &str, slogans: &[String]) -> Vec<String> {
-    let name = pixbots_build::story::MAKER_BOARDS.iter().find(|m| m.to_lowercase().starts_with(&sponsor.to_lowercase())).map_or(sponsor.to_uppercase(), |m| m.to_string());
+    let name = pixbots_build::story::MAKER_BOARDS
+        .iter()
+        .find(|m| m.to_lowercase().starts_with(&sponsor.to_lowercase()))
+        .map_or(sponsor.to_uppercase(), |m| m.to_string());
     let mut out = vec![format!("{}  SPONSORED BY {}", league.to_uppercase(), name)];
     for s in slogans {
         out.push(name.clone());
@@ -1636,9 +1788,12 @@ pub fn resolve_scene(beat: &pixbots_build::story::Beat, stock: &mut pixbots_buil
 impl Args {
     /// The rarity steps added to every enemy tile: the difficulty's, or all the way to Mythic with `--mythic-enemies`.
     fn enemy_bonus(&self) -> u8 {
-        if self.mythic_enemies { 4 } else { self.difficulty.rarity_bonus() }
+        if self.mythic_enemies {
+            4
+        } else {
+            self.difficulty.rarity_bonus()
+        }
     }
-
 }
 
 fn mod_roots() -> Vec<std::path::PathBuf> {
@@ -1725,7 +1880,11 @@ fn main() {
             let _ = std::fs::create_dir_all(&dir);
             args.shot = Some(dir.join("s.ppm").display().to_string());
         }
-        println!("[scenario] pictures: {}_NN_LABEL.ppm, what each shows: {}.txt", args.shot.as_deref().unwrap_or("").trim_end_matches(".ppm"), args.shot.as_deref().unwrap_or("").trim_end_matches(".ppm"));
+        println!(
+            "[scenario] pictures: {}_NN_LABEL.ppm, what each shows: {}.txt",
+            args.shot.as_deref().unwrap_or("").trim_end_matches(".ppm"),
+            args.shot.as_deref().unwrap_or("").trim_end_matches(".ppm")
+        );
     }
     if args.masochism > 0 && std::env::var("PIXBOTS_MASOCHISM_FORCE").is_err() {
         // a level is played only once the one below it is cleared with the maker you started with
@@ -1795,7 +1954,17 @@ fn main() {
         let roster = enemies::Roster::load(args.enemy_bonus(), true, 1, true);
         let pairs = kpi::run_learning(&b, &roster, args.kpi_learn, args.kpi_waves, args.difficulty);
         for (i, (c, r)) in pairs.iter().enumerate() {
-            println!("[learn] run {} (seed {}): learned {:>2} waves, mean damage {:.3}, wave 1 {:.2} {:?} | control {:>2} waves, mean damage {:.3}", i + 1, 7 + i, r.waves, r.mean, r.wave1, r.lessons, c.waves, c.mean);
+            println!(
+                "[learn] run {} (seed {}): learned {:>2} waves, mean damage {:.3}, wave 1 {:.2} {:?} | control {:>2} waves, mean damage {:.3}",
+                i + 1,
+                7 + i,
+                r.waves,
+                r.mean,
+                r.wave1,
+                r.lessons,
+                c.waves,
+                c.mean
+            );
         }
         let (controls, runs): (Vec<_>, Vec<_>) = pairs.iter().cloned().unzip();
         let (lw, lm, _) = kpi::mean_run(&runs);
@@ -1810,11 +1979,19 @@ fn main() {
         let ln = later.len().max(1) as f32;
         let lmean = later.iter().sum::<f32>() / ln;
         let lse = if later.len() > 1 { (later.iter().map(|x| (x - lmean).powi(2)).sum::<f32>() / (ln - 1.0) / ln).sqrt() } else { 0.0 };
-        println!("[learn] waves survived, learned minus control: {mean:+.2} +/- {se:.2} (all runs), {lmean:+.2} +/- {lse:.2} (second half, once it has learned)");
+        println!(
+            "[learn] waves survived, learned minus control: {mean:+.2} +/- {se:.2} (all runs), {lmean:+.2} +/- {lse:.2} (second half, once it has learned)"
+        );
         let control = kpi::LearnRun { mean: cm, ..Default::default() };
         let w1: Vec<String> = runs.iter().map(|r| format!("{:.3}", r.wave1)).collect();
         let means: Vec<String> = runs.iter().map(|r| format!("{:.3}", r.mean)).collect();
-        println!("LEARN_SUMMARY {{\"build\":\"{name}\",\"runs\":{},\"control_mean\":{:.3},\"wave1_damage\":[{}],\"run_mean\":[{}]}}", runs.len(), control.mean, w1.join(","), means.join(","));
+        println!(
+            "LEARN_SUMMARY {{\"build\":\"{name}\",\"runs\":{},\"control_mean\":{:.3},\"wave1_damage\":[{}],\"run_mean\":[{}]}}",
+            runs.len(),
+            control.mean,
+            w1.join(","),
+            means.join(",")
+        );
         return;
     }
     if args.play_session {
@@ -1879,7 +2056,15 @@ fn main() {
 /// Which way the pointer at `p` scrolls the commander's view: -1, 0 or 1 on each axis, from a few pixels at the window's edges.
 fn edge_scroll(p: [f32; 2], size: (u32, u32)) -> [f32; 2] {
     const EDGE: f32 = 8.0;
-    let axis = |v: f32, len: u32| if v <= EDGE { -1.0 } else if v >= len as f32 - 1.0 - EDGE { 1.0 } else { 0.0 };
+    let axis = |v: f32, len: u32| {
+        if v <= EDGE {
+            -1.0
+        } else if v >= len as f32 - 1.0 - EDGE {
+            1.0
+        } else {
+            0.0
+        }
+    };
     [axis(p[0], size.0), axis(p[1], size.1)]
 }
 

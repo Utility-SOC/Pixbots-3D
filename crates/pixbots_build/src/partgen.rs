@@ -17,10 +17,10 @@
 //!
 //! A part gets two hexes more per rarity step. Everything is a pure function of (slot, rarity, maker, seed): the same drop is always the same part.
 
-use pixbots_dmath::Det as _;
 use crate::model::{BodySlot, Part};
 use crate::stock::MAKERS;
 use pixbots_core::hex::HexCoord;
+use pixbots_dmath::Det as _;
 use std::collections::HashSet;
 
 /// Display names, in bay order (`stock::NAMES`).
@@ -160,7 +160,8 @@ fn grow(mut set: Vec<HexCoord>, sinks: &[HexCoord], n: usize, maker: usize, seed
             sx += x;
             sy += y;
         }
-        let ctx = Ctx { centre: (sx / set.len() as f32, sy / set.len() as f32), axis, seed, radius: ((n as f32 / std::f32::consts::PI).sqrt() * 0.95).max(1.9) };
+        let ctx =
+            Ctx { centre: (sx / set.len() as f32, sy / set.len() as f32), axis, seed, radius: ((n as f32 / std::f32::consts::PI).sqrt() * 0.95).max(1.9) };
         let mut pick: Option<(f32, HexCoord)> = None;
         for h in &set {
             for d in 0..6 {
@@ -289,7 +290,10 @@ pub fn volume_of(p: &Part) -> usize {
         }
     }
     parts.push(p.clone());
-    crate::part_volumes(&crate::model::Build { name: "v".into(), parts }, &crate::Chassis::standard()).into_iter().find(|(s, _)| *s == p.slot).map_or(0, |(_, n)| n)
+    crate::part_volumes(&crate::model::Build { name: "v".into(), parts }, &crate::Chassis::standard())
+        .into_iter()
+        .find(|(s, _)| *s == p.slot)
+        .map_or(0, |(_, n)| n)
 }
 
 fn grown(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<Part> {
@@ -323,7 +327,8 @@ fn grown(slot: BodySlot, rarity: u8, maker: usize, seed: u32) -> Option<Part> {
         if volume_of(&p) > need {
             break;
         }
-        let mut free: Vec<HexCoord> = p.hexes.iter().flat_map(|h| (0..6).map(move |d| h.neighbor(d))).filter(|n| !p.hexes.contains(n) && !beyond.contains(n)).collect();
+        let mut free: Vec<HexCoord> =
+            p.hexes.iter().flat_map(|h| (0..6).map(move |d| h.neighbor(d))).filter(|n| !p.hexes.contains(n) && !beyond.contains(n)).collect();
         free.sort_by_key(|h| (h.r, h.q.abs(), h.q));
         free.dedup();
         let Some(h) = free.first().copied() else { break };
@@ -477,11 +482,17 @@ mod tests {
                         let links: Vec<&crate::model::Tile> = p.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).collect();
                         let blocked: HashSet<HexCoord> = links.iter().map(|t| t.coord).collect();
                         assert_eq!(links.len(), 6);
-                        assert!(links.iter().all(|t| field.contains(&t.coord) && reachable(&field, HexCoord::new(0, 0), t.coord, &blocked)), "{maker} r{rarity}: every link has a legal path");
+                        assert!(
+                            links.iter().all(|t| field.contains(&t.coord) && reachable(&field, HexCoord::new(0, 0), t.coord, &blocked)),
+                            "{maker} r{rarity}: every link has a legal path"
+                        );
                         let distinct: HashSet<HexCoord> = blocked.clone();
                         assert_eq!(distinct.len(), 6, "a hex each");
                         assert!(links.iter().all(|t| is_edge(&field, t.coord)), "{maker} r{rarity}: every link is on the remote edge of its line");
-                        assert!(links.iter().all(|t| ray_hex(dir_of(t.coord), t.coord.q.abs().max(t.coord.r.abs()).max((t.coord.q + t.coord.r).abs())) == t.coord), "each link is on a straight line out from the reactor");
+                        assert!(
+                            links.iter().all(|t| ray_hex(dir_of(t.coord), t.coord.q.abs().max(t.coord.r.abs()).max((t.coord.q + t.coord.r).abs())) == t.coord),
+                            "each link is on a straight line out from the reactor"
+                        );
                         assert!(p.hexes.len() <= MAX_HEXES + 12, "no runaway fields: {}", p.hexes.len());
                         let mut want: Vec<&str> = stock.tiles.iter().filter(|t| crate::flow::is_link(&t.tile_type)).map(|t| t.tile_type.as_str()).collect();
                         let mut got: Vec<&str> = links.iter().map(|t| t.tile_type.as_str()).collect();
@@ -491,19 +502,43 @@ mod tests {
                     } else {
                         assert_eq!(p.fixed_sinks, stock.fixed_sinks, "same plumbing hexes as the stock part");
                     }
-                    let plumbing = |x: &Part| x.tiles.iter().filter(|t| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake").map(|t| (t.tile_type.clone(), t.coord)).collect::<Vec<_>>();
+                    let plumbing = |x: &Part| {
+                        x.tiles
+                            .iter()
+                            .filter(|t| t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake")
+                            .map(|t| (t.tile_type.clone(), t.coord))
+                            .collect::<Vec<_>>()
+                    };
                     if slot != BodySlot::Torso {
                         assert_eq!(plumbing(&p), plumbing(&stock), "the links and intakes are where they were");
                     }
-                    let loose: Vec<&str> = p.tiles.iter().filter(|t| !(t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake")).map(|t| t.tile_type.as_str()).collect();
+                    let loose: Vec<&str> = p
+                        .tiles
+                        .iter()
+                        .filter(|t| !(t.is_fixed || crate::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake"))
+                        .map(|t| t.tile_type.as_str())
+                        .collect();
                     let arm = matches!(slot, BodySlot::LeftArm | BodySlot::RightArm);
-                    assert_eq!(loose, if slot == BodySlot::Torso { vec!["Core Reactor"] } else if arm { vec!["Weapon Mount"] } else { vec![] }, "a chassis brings a reactor, an arm a mount, nothing else loose");
+                    assert_eq!(
+                        loose,
+                        if slot == BodySlot::Torso {
+                            vec!["Core Reactor"]
+                        } else if arm {
+                            vec!["Weapon Mount"]
+                        } else {
+                            vec![]
+                        },
+                        "a chassis brings a reactor, an arm a mount, nothing else loose"
+                    );
                     if arm {
                         let m = p.tiles.iter().find(|t| t.tile_type == "Weapon Mount").unwrap();
                         assert_eq!(m.rarity, rarity, "the arm's mount is its own rarity");
                         assert!(p.hexes.contains(&m.coord) && !p.fixed_sinks.contains(&m.coord));
                         let field: HashSet<HexCoord> = p.hexes.iter().copied().collect();
-                        assert!(reachable(&field, HexCoord::new(0, 0), m.coord, &p.fixed_sinks.iter().copied().collect()), "the intake has a legal way to the mount");
+                        assert!(
+                            reachable(&field, HexCoord::new(0, 0), m.coord, &p.fixed_sinks.iter().copied().collect()),
+                            "the intake has a legal way to the mount"
+                        );
                         let sign = if slot == BodySlot::RightArm { 1 } else { -1 };
                         assert_eq!(m.coord.r, 0);
                         assert!(m.coord.q * sign >= 4, "the mount is at the far end of the intake's ray");
@@ -515,7 +550,11 @@ mod tests {
                     assert!(p.hexes.len() >= last, "bigger with rarity");
                     last = p.hexes.len();
                     let bonus = if slot == BodySlot::Backpack && rarity >= 4 { MYTHIC_BACKPACK_BONUS } else { 0 };
-                    assert!(p.hexes.len() >= (stock.hexes.len() + rarity as usize * HEXES_PER_RARITY + bonus).min(MAX_HEXES), "two more hexes a rarity step: {}", p.hexes.len());
+                    assert!(
+                        p.hexes.len() >= (stock.hexes.len() + rarity as usize * HEXES_PER_RARITY + bonus).min(MAX_HEXES),
+                        "two more hexes a rarity step: {}",
+                        p.hexes.len()
+                    );
                 }
             }
         }
@@ -534,11 +573,22 @@ mod tests {
                 let get = |m: usize| generate(slot, rarity, m, 7).unwrap();
                 // Shadow: a ring, so the ring has a hole in it (an empty hex at least four of whose neighbours are in the field)
                 let shadow = get(2);
-                let hollow = shadow.hexes.iter().flat_map(|h| (0..6).map(move |d| h.neighbor(d))).filter(|n| !shadow.hexes.contains(n)).any(|n| (0..6).filter(|d| shadow.hexes.contains(&n.neighbor(*d))).count() >= 4);
+                let hollow = shadow
+                    .hexes
+                    .iter()
+                    .flat_map(|h| (0..6).map(move |d| h.neighbor(d)))
+                    .filter(|n| !shadow.hexes.contains(n))
+                    .any(|n| (0..6).filter(|d| shadow.hexes.contains(&n.neighbor(*d))).count() >= 4);
                 assert!(hollow || rarity < 2, "{slot:?} r{rarity}: Shadow has no hollow middle");
                 // Gridwork: a honeycomb with its holes
                 let grid = get(6);
-                let holes = grid.hexes.iter().flat_map(|h| (0..6).map(move |d| h.neighbor(d))).filter(|n| !grid.hexes.contains(n)).filter(|n| (0..6).filter(|d| grid.hexes.contains(&n.neighbor(*d))).count() >= 4).count();
+                let holes = grid
+                    .hexes
+                    .iter()
+                    .flat_map(|h| (0..6).map(move |d| h.neighbor(d)))
+                    .filter(|n| !grid.hexes.contains(n))
+                    .filter(|n| (0..6).filter(|d| grid.hexes.contains(&n.neighbor(*d))).count() >= 4)
+                    .count();
                 assert!(holes >= 1 || rarity < 2, "{slot:?} r{rarity}: Gridwork has no deliberate holes");
                 // Heartwood: branches, not a clump: far less fat middle than the compact disc of Aegis
                 let (tree, disc) = (get(7), get(1));
@@ -555,9 +605,11 @@ mod tests {
     fn the_same_drop_is_always_the_same_part_and_makers_make_different_shapes() {
         let a = generate(BodySlot::Torso, 2, 3, 99).unwrap();
         assert_eq!(a, generate(BodySlot::Torso, 2, 3, 99).unwrap());
-        let shapes: HashSet<Vec<(i32, i32)>> = (0..MAKERS).map(|m| generate(BodySlot::Torso, 4, m, 7).unwrap().hexes.iter().map(|h| (h.q, h.r)).collect()).collect();
+        let shapes: HashSet<Vec<(i32, i32)>> =
+            (0..MAKERS).map(|m| generate(BodySlot::Torso, 4, m, 7).unwrap().hexes.iter().map(|h| (h.q, h.r)).collect()).collect();
         assert!(shapes.len() >= 7, "eight makers, {} different torsos", shapes.len());
-        let seeds: HashSet<Vec<(i32, i32)>> = (0..8u32).map(|s| generate(BodySlot::Torso, 4, 7, s).unwrap().hexes.iter().map(|h| (h.q, h.r)).collect()).collect();
+        let seeds: HashSet<Vec<(i32, i32)>> =
+            (0..8u32).map(|s| generate(BodySlot::Torso, 4, 7, s).unwrap().hexes.iter().map(|h| (h.q, h.r)).collect()).collect();
         assert!(seeds.len() >= 4, "Heartwood varies with the seed: {}", seeds.len());
     }
 
@@ -608,7 +660,15 @@ mod tests {
         assert_ne!(needle, brick);
         assert_ne!(brick, tree);
         let width = |c: &Vec<[i32; 3]>, k: usize| c.iter().map(|x| x[k]).max().unwrap() - c.iter().map(|x| x[k]).min().unwrap();
-        println!("needle {} cubes, brick {} cubes, tree {} cubes; x-extent {} / {} / {}", needle.len(), brick.len(), tree.len(), width(&needle, 0), width(&brick, 0), width(&tree, 0));
+        println!(
+            "needle {} cubes, brick {} cubes, tree {} cubes; x-extent {} / {} / {}",
+            needle.len(),
+            brick.len(),
+            tree.len(),
+            width(&needle, 0),
+            width(&brick, 0),
+            width(&tree, 0)
+        );
     }
 
     #[test]
@@ -633,7 +693,12 @@ mod tests {
     fn a_mythic_backpack_is_much_bigger_than_a_legendary_one_and_other_slots_are_unchanged() {
         for maker in 0..MAKERS {
             let size = |slot, r| generate(slot, r, maker, 9).unwrap().hexes.len();
-            assert!(size(BodySlot::Backpack, 4) >= size(BodySlot::Backpack, 3) + MYTHIC_BACKPACK_BONUS, "maker {maker}: {} vs {}", size(BodySlot::Backpack, 4), size(BodySlot::Backpack, 3));
+            assert!(
+                size(BodySlot::Backpack, 4) >= size(BodySlot::Backpack, 3) + MYTHIC_BACKPACK_BONUS,
+                "maker {maker}: {} vs {}",
+                size(BodySlot::Backpack, 4),
+                size(BodySlot::Backpack, 3)
+            );
             assert!(size(BodySlot::Backpack, 4) > 2 * template(BodySlot::Backpack).unwrap().hexes.len() - 4);
             // (arms grow by at least two hexes a step, and more where that is what it takes to be bigger: 2026-11-29)
             assert!(size(BodySlot::LeftArm, 4) >= size(BodySlot::LeftArm, 3) + HEXES_PER_RARITY, "arms grow");

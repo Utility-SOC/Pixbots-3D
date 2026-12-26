@@ -136,7 +136,16 @@ impl Figure {
                 return Err(at(format!("colour must be three numbers from 0 to 1 (up to {MAX_COLOUR} for a light that glows)")));
             }
             let top = if p.get("top").is_some() { arr::<2>(p.get("top"), "top").map_err(at)? } else { [size[0], size[2]] };
-            parts.push(Prim { label: p.get("label").and_then(|l| l.as_str()).unwrap_or("").to_string(), shape, pos: arr::<3>(p.get("pos"), "pos").map_err(at)?, size, top, yaw: p.get("yaw").and_then(|y| y.as_f64()).unwrap_or(0.0) as f32, roll: p.get("roll").and_then(|y| y.as_f64()).unwrap_or(0.0) as f32, colour });
+            parts.push(Prim {
+                label: p.get("label").and_then(|l| l.as_str()).unwrap_or("").to_string(),
+                shape,
+                pos: arr::<3>(p.get("pos"), "pos").map_err(at)?,
+                size,
+                top,
+                yaw: p.get("yaw").and_then(|y| y.as_f64()).unwrap_or(0.0) as f32,
+                roll: p.get("roll").and_then(|y| y.as_f64()).unwrap_or(0.0) as f32,
+                colour,
+            });
         }
         Ok(Figure { name, parts })
     }
@@ -147,7 +156,10 @@ impl Figure {
         let mut hi = [f32::MIN; 3];
         for p in &self.parts {
             let (c0, c1) = match p.shape {
-                Shape::Box => ([p.pos[0] - p.size[0] / 2.0, p.pos[1] - p.size[1] / 2.0, p.pos[2] - p.size[2] / 2.0], [p.pos[0] + p.size[0] / 2.0, p.pos[1] + p.size[1] / 2.0, p.pos[2] + p.size[2] / 2.0]),
+                Shape::Box => (
+                    [p.pos[0] - p.size[0] / 2.0, p.pos[1] - p.size[1] / 2.0, p.pos[2] - p.size[2] / 2.0],
+                    [p.pos[0] + p.size[0] / 2.0, p.pos[1] + p.size[1] / 2.0, p.pos[2] + p.size[2] / 2.0],
+                ),
                 Shape::Frustum => {
                     let w = p.size[0].max(p.top[0]) / 2.0;
                     let d = p.size[2].max(p.top[1]) / 2.0;
@@ -172,7 +184,16 @@ impl Figure {
         Figure {
             name: name.to_string(),
             parts: vec![
-                Prim { label: "body".into(), shape: Shape::Frustum, pos: [0.0, 0.0, 0.0], size: [20.0, 28.0, 16.0], top: [14.0, 10.0], yaw: 0.0, roll: 0.0, colour },
+                Prim {
+                    label: "body".into(),
+                    shape: Shape::Frustum,
+                    pos: [0.0, 0.0, 0.0],
+                    size: [20.0, 28.0, 16.0],
+                    top: [14.0, 10.0],
+                    yaw: 0.0,
+                    roll: 0.0,
+                    colour,
+                },
                 Prim::new_box("head", [0.0, 36.0, 0.0], [12.0, 12.0, 12.0], [0.95, 0.80, 0.68]),
                 Prim::new_box("left arm", [-12.0, 18.0, 0.0], [5.0, 18.0, 6.0], dark),
                 Prim::new_box("right arm", [12.0, 18.0, 0.0], [5.0, 18.0, 6.0], dark),
@@ -272,10 +293,13 @@ mod tests {
     #[test]
     fn a_bad_figure_names_the_part_and_the_problem() {
         assert!(Figure::parse("{}").unwrap_err().contains("parts"));
-        assert!(Figure::parse(r#"{"parts":[{"shape":"sphere","size":[1,1,1],"pos":[0,0,0],"colour":[1,1,1]}]}"#).unwrap_err().contains("part 1") );
+        assert!(Figure::parse(r#"{"parts":[{"shape":"sphere","size":[1,1,1],"pos":[0,0,0],"colour":[1,1,1]}]}"#).unwrap_err().contains("part 1"));
         assert!(Figure::parse(r#"{"parts":[{"size":[0,1,1],"pos":[0,0,0],"colour":[1,1,1]}]}"#).unwrap_err().contains("size"));
         assert!(Figure::parse(r#"{"parts":[{"size":[1,1,1],"pos":[0,0,0],"colour":[5,1,1]}]}"#).unwrap_err().contains("colour"));
-        assert!(Figure::parse(r#"{"parts":[{"size":[1,1,1],"pos":[0,0,0],"colour":[2,1,1],"roll":0.3}]}"#).unwrap().parts[0].roll == 0.3, "a glowing, tilted part");
+        assert!(
+            Figure::parse(r#"{"parts":[{"size":[1,1,1],"pos":[0,0,0],"colour":[2,1,1],"roll":0.3}]}"#).unwrap().parts[0].roll == 0.3,
+            "a glowing, tilted part"
+        );
         assert!(Figure::parse(r#"{"parts":[{"size":[1,1,1],"pos":[0,0],"colour":[1,1,1]}]}"#).unwrap_err().contains("pos"));
     }
 }

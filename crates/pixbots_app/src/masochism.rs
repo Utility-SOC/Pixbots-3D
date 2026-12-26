@@ -19,7 +19,14 @@ pub struct Level {
 
 /// The five steps: more enemies, then quicker, then harder-hitting, then more again, then everything harder still.
 /// Then ON A BUDGET (the user, 2026-11-28): the point buy, `pixbots_build::budget`.
-pub const STEPS: [(&str, f32, f32, f32); 6] = [("SWARM", 1.25, 1.0, 1.0), ("QUICK", 1.0, 1.15, 1.0), ("BRUTAL", 1.0, 1.0, 1.3), ("CROWDED", 1.2, 1.0, 1.0), ("NO MERCY", 1.0, 1.1, 1.4), ("ON A BUDGET", 1.0, 1.0, 1.0)];
+pub const STEPS: [(&str, f32, f32, f32); 6] = [
+    ("SWARM", 1.25, 1.0, 1.0),
+    ("QUICK", 1.0, 1.15, 1.0),
+    ("BRUTAL", 1.0, 1.0, 1.3),
+    ("CROWDED", 1.2, 1.0, 1.0),
+    ("NO MERCY", 1.0, 1.1, 1.4),
+    ("ON A BUDGET", 1.0, 1.0, 1.0),
+];
 
 pub fn names(level: u8) -> Vec<&'static str> {
     STEPS.iter().take(level.min(MAX_LEVEL) as usize).map(|s| s.0).collect()
@@ -45,11 +52,14 @@ pub fn unlocked(dir: &Path, maker: usize) -> u8 {
 /// The highest level cleared with `maker`.
 pub fn cleared(dir: &Path, maker: usize) -> u8 {
     let Ok(t) = std::fs::read_to_string(dir.join("masochism.txt")) else { return 0 };
-    t.lines().filter_map(|l| {
-        let mut w = l.split_whitespace();
-        let (m, lv) = (w.next()?.parse::<usize>().ok()?, w.next()?.parse::<u8>().ok()?);
-        (m == maker).then_some(lv)
-    }).max().unwrap_or(0)
+    t.lines()
+        .filter_map(|l| {
+            let mut w = l.split_whitespace();
+            let (m, lv) = (w.next()?.parse::<usize>().ok()?, w.next()?.parse::<u8>().ok()?);
+            (m == maker).then_some(lv)
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 /// Record that level `lv` was cleared with `maker`; returns whether it opened a new level.
@@ -58,7 +68,8 @@ pub fn record_clear(dir: &Path, maker: usize, lv: u8) -> bool {
         return false;
     }
     let old = std::fs::read_to_string(dir.join("masochism.txt")).unwrap_or_default();
-    let mut lines: Vec<String> = old.lines().filter(|l| l.split_whitespace().next().and_then(|m| m.parse::<usize>().ok()) != Some(maker)).map(String::from).collect();
+    let mut lines: Vec<String> =
+        old.lines().filter(|l| l.split_whitespace().next().and_then(|m| m.parse::<usize>().ok()) != Some(maker)).map(String::from).collect();
     lines.push(format!("{maker} {lv}"));
     let _ = std::fs::create_dir_all(dir);
     std::fs::write(dir.join("masochism.txt"), lines.join("\n") + "\n").is_ok()

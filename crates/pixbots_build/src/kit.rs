@@ -9,9 +9,9 @@
 //! Coordinates: bot-local metres, +Y up, the bot's front is -Z (its back, where the tile grid shows, is +Z), left is -X. Kits keep clear of the back
 //! plane's middle so the module grid stays readable from the chase camera.
 
-use pixbots_dmath::Det as _;
 use crate::mesh::{PartMesh, Vertex, HEX_FLAT};
 use crate::model::BodySlot;
+use pixbots_dmath::Det as _;
 
 pub type V3 = [f32; 3];
 
@@ -76,10 +76,18 @@ pub struct KitCtx {
 
 impl KitCtx {
     pub fn arm(&self, side: f32) -> Option<Bounds> {
-        if side < 0.0 { self.larm } else { self.rarm }
+        if side < 0.0 {
+            self.larm
+        } else {
+            self.rarm
+        }
     }
     pub fn leg(&self, side: f32) -> Option<Bounds> {
-        if side < 0.0 { self.lleg } else { self.rleg }
+        if side < 0.0 {
+            self.lleg
+        } else {
+            self.rleg
+        }
     }
 }
 
@@ -291,7 +299,11 @@ impl Rb {
             }
             // the broad face of the two is the one across the thinner axis; its setback and the other's are the two legs of the cut
             let (along, down) = if slope <= 1.0 { (most, most * slope) } else { (most / slope, most) };
-            if h[a] < h[k] || (h[a] == h[k] && a < k) { along } else { down }
+            if h[a] < h[k] || (h[a] == h[k] && a < k) {
+                along
+            } else {
+                down
+            }
         };
         let m = rot_matrix(self.rot);
         let place = |p: V3| {
@@ -803,7 +815,7 @@ fn aegis(c: &KitCtx, o: &mut Pieces) {
         ell(v, [tc[0], tc[1] + th[1] * 0.3, t.lo[2] - 1.4], [1.5, 1.7, 0.8], [0.0; 3], true, GOLD); // the crest boss
         mirror(|s| {
             Rb::new([tc[0] + s * (th[0] + 0.5), tc[1] - th[1] * 0.1, tc[2]], [0.9, th[1] * 0.55, th[2] * 0.9]).r(0.5).col(v, STEEL); // side panels
-            // the pauldrons: a dome, a gold flange and a second tier
+                                                                                                                                     // the pauldrons: a dome, a gold flange and a second tier
             ell(v, [tc[0] + s * (th[0] + 1.6), t.hi[1] - 0.3, tc[2]], [3.4, 2.7, 3.6], [0.0; 3], true, STEEL);
             Rb::new([tc[0] + s * (th[0] + 2.4), t.hi[1] - 1.4, tc[2]], [2.6, 0.9, 3.4]).r(0.5).col(v, GOLD);
             Rb::new([tc[0] + s * (th[0] + 1.2), t.hi[1] + 1.8, tc[2]], [1.9, 0.8, 2.4]).r(0.5).col(v, ROYAL);
@@ -830,7 +842,8 @@ fn aegis(c: &KitCtx, o: &mut Pieces) {
         Rb::new([hc[0], hc[1], hc[2]], [hh[0] + 0.7, hh[1] + 0.5, hh[2] + 0.7]).r(1.1).col(v, STEEL); // the bucket helm
         Rb::new([hc[0], hc[1] + 0.2, h.lo[2] - 0.6], [hh[0] * 0.85, 0.28, 0.3]).r(0.1).col(v, DARK); // the visor slit
         Rb::new([hc[0], hc[1] + hh[1] + 0.9, hc[2]], [0.5, 0.7, hh[2] + 0.4]).r(0.3).col(v, GOLD); // the crest
-        ell(v, [hc[0], hc[1] + hh[1] + 1.6, h.hi[2] + 0.6], [0.7, 1.9, 0.7], [0.5, 0.0, 0.0], false, GOLD); // the plume
+        ell(v, [hc[0], hc[1] + hh[1] + 1.6, h.hi[2] + 0.6], [0.7, 1.9, 0.7], [0.5, 0.0, 0.0], false, GOLD);
+        // the plume
     }
     mirror(|s| {
         if let Some(l) = c.leg(s) {
@@ -842,7 +855,8 @@ fn aegis(c: &KitCtx, o: &mut Pieces) {
             let (a0, a1) = seg_range(c, 1);
             Rb::new([lc[0], (a0 + a1) * 0.5, lc[2]], [lh[0] + 0.5, (a1 - a0) * 0.5 - 0.4, lh[2] + 0.5]).r(0.6).col(v, ROYAL); // the greave
             let (f0, f1) = seg_range(c, 0);
-            Rb::new([lc[0], (f0 + f1) * 0.5, lc[2] - 0.6], [lh[0] + 0.6, (f1 - f0) * 0.5 - 0.15, lh[2] + 1.4]).r(0.6).col(v, GOLD); // the sabaton
+            Rb::new([lc[0], (f0 + f1) * 0.5, lc[2] - 0.6], [lh[0] + 0.6, (f1 - f0) * 0.5 - 0.15, lh[2] + 1.4]).r(0.6).col(v, GOLD);
+            // the sabaton
         }
     });
 }
@@ -874,29 +888,42 @@ fn farsight(c: &KitCtx, o: &mut Pieces) {
             let (ac, ah) = (a.c(), a.h());
             let v = o.slot(if s < 0.0 { BodySlot::LeftArm } else { BodySlot::RightArm });
             Rb::new([ac[0], ac[1], ac[2]], [ah[0] + 0.3, ah[1] * 0.98, ah[2] + 0.3]).r(0.9).n(8).paint(v, &camo(3 + s as i32)); // the sleeve
-            Rb::new([ac[0], a.lo[1] + 0.6, ac[2]], [ah[0] + 0.45, 0.35, ah[2] + 0.45]).r(0.2).col(v, [0.25, 0.85, 0.85]); // a cyan cuff
+            Rb::new([ac[0], a.lo[1] + 0.6, ac[2]], [ah[0] + 0.45, 0.35, ah[2] + 0.45]).r(0.2).col(v, [0.25, 0.85, 0.85]);
+            // a cyan cuff
         }
         if let Some(l) = c.leg(s) {
             let (lc, lh) = (l.c(), l.h());
             let v = o.slot(if s < 0.0 { BodySlot::LeftLeg } else { BodySlot::RightLeg });
             for seg in [1usize, 2] {
                 let (y0, y1) = seg_range(c, seg);
-                Rb::new([lc[0], (y0 + y1) * 0.5, lc[2]], [lh[0] + 0.25, (y1 - y0) * 0.5 - 0.3, lh[2] + 0.25]).r(0.8).n(8).paint(v, &camo(11 + seg as i32 + s as i32)); // sleek camouflage sleeves
+                Rb::new([lc[0], (y0 + y1) * 0.5, lc[2]], [lh[0] + 0.25, (y1 - y0) * 0.5 - 0.3, lh[2] + 0.25])
+                    .r(0.8)
+                    .n(8)
+                    .paint(v, &camo(11 + seg as i32 + s as i32)); // sleek camouflage sleeves
             }
             let (f0, f1) = seg_range(c, 0);
-            Rb::new([lc[0], (f0 + f1) * 0.5, lc[2] - 0.5], [lh[0] + 0.3, (f1 - f0) * 0.5 - 0.05, lh[2] + 1.0]).r(0.5).col(v, WHITE); // slim white boots
+            Rb::new([lc[0], (f0 + f1) * 0.5, lc[2] - 0.5], [lh[0] + 0.3, (f1 - f0) * 0.5 - 0.05, lh[2] + 1.0]).r(0.5).col(v, WHITE);
+            // slim white boots
         }
     });
     if let Some(h) = c.head {
         let (hc, hh) = (h.c(), h.h());
         let v = o.slot(BodySlot::Head);
         Rb::new([hc[0], hc[1], hc[2]], [hh[0] + 0.3, hh[1] + 0.2, hh[2] + 0.3]).r(1.0).col(v, WHITE); // a smooth white head
-        // one huge optic: a barrel, a rim, a glowing lens
+                                                                                                      // one huge optic: a barrel, a rim, a glowing lens
         let lens = [hc[0] - hh[0] * 0.25, hc[1] + 0.1, h.lo[2] - 0.2];
         cyl(v, lens, add(lens, [0.0, 0.0, -2.6]), hh[1] * 0.85, 14, [0.82, 0.85, 0.90]);
         cyl(v, add(lens, [0.0, 0.0, -2.6]), add(lens, [0.0, 0.0, -3.0]), hh[1] * 0.95, 14, [0.85, 0.2, 0.22]);
-        ell(v, add(lens, [0.0, 0.0, -3.0]), [hh[1] * 0.7, hh[1] * 0.7, 0.9], [std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2, 0.0], true, glow([0.25, 0.85, 0.85]));
-        Rb::new([hc[0], hc[1] + hh[1] + 0.9, hc[2] + hh[2] * 0.4], [0.3, 1.2, 1.6]).r(0.2).col(v, [0.85, 0.2, 0.22]); // the sensor fin
+        ell(
+            v,
+            add(lens, [0.0, 0.0, -3.0]),
+            [hh[1] * 0.7, hh[1] * 0.7, 0.9],
+            [std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2, 0.0],
+            true,
+            glow([0.25, 0.85, 0.85]),
+        );
+        Rb::new([hc[0], hc[1] + hh[1] + 0.9, hc[2] + hh[2] * 0.4], [0.3, 1.2, 1.6]).r(0.2).col(v, [0.85, 0.2, 0.22]);
+        // the sensor fin
     }
 }
 
@@ -927,7 +954,8 @@ fn velocity(c: &KitCtx, o: &mut Pieces) {
             let v = o.slot(if s < 0.0 { BodySlot::LeftArm } else { BodySlot::RightArm });
             // slender (the owner): a narrow white blade front to back, over the arm's dark frame, running to a point at the hand
             Rb::new([ac[0], ac[1], ac[2]], [ah[0] * 0.42, ah[1] * 0.97, ah[2] + 0.55]).r(0.4).taper(1.7, 1.0).col(v, WHITE);
-            Rb::new([ac[0] + s * (ah[0] + 0.5), a.lo[1] + ah[1] * 0.5, ac[2]], [0.22, ah[1] * 0.7, 1.7]).r(0.2).taper(1.0, 0.15).col(v, orange); // a forearm fin
+            Rb::new([ac[0] + s * (ah[0] + 0.5), a.lo[1] + ah[1] * 0.5, ac[2]], [0.22, ah[1] * 0.7, 1.7]).r(0.2).taper(1.0, 0.15).col(v, orange);
+            // a forearm fin
         }
         if let Some(l) = c.leg(s) {
             let (lc, lh) = (l.c(), l.h());
@@ -947,9 +975,13 @@ fn velocity(c: &KitCtx, o: &mut Pieces) {
             let v = o.slot(BodySlot::Head);
             Rb::new([hc[0], hc[1], hc[2]], [hh[0] + 0.4, hh[1] + 0.3, hh[2] + 0.4]).r(1.1).taper(0.85, 1.0).col(v, WHITE);
             Rb::new([hc[0], hc[1] + 0.1, h.lo[2] - 0.5], [hh[0] * 0.8, 0.5, 0.35]).r(0.15).col(v, glow([0.3, 0.9, 1.0])); // a glowing visor band
-            // the V-fin: two blades, angled outward
+                                                                                                                          // the V-fin: two blades, angled outward
             mirror(|s| {
-                Rb::new([hc[0] + s * 1.1, hc[1] + hh[1] + 1.5, h.lo[2] + hh[2] * 0.5], [0.25, 1.8, 0.7]).r(0.15).taper(0.4, 0.5).rot(0.0, 0.0, s * -0.5).col(v, orange);
+                Rb::new([hc[0] + s * 1.1, hc[1] + hh[1] + 1.5, h.lo[2] + hh[2] * 0.5], [0.25, 1.8, 0.7])
+                    .r(0.15)
+                    .taper(0.4, 0.5)
+                    .rot(0.0, 0.0, s * -0.5)
+                    .col(v, orange);
             });
             Rb::new([hc[0], hc[1] + hh[1] + 0.6, hc[2]], [0.5, 0.45, hh[2]]).r(0.2).col(v, WHITE);
         });
@@ -964,7 +996,13 @@ fn keeneye(c: &KitCtx, o: &mut Pieces) {
     {
         let v = o.slot(BodySlot::Torso);
         // the fuselage chest, with panel lines
-        Rb::new([tc[0], tc[1] + th[1] * 0.1, t.lo[2] - 0.1], [th[0] * 1.0, th[1] * 0.75, 1.4]).r(1.0).n(8).paint(v, &|_, i, j| if i % 4 == 0 || j % 4 == 0 { [0.35, 0.33, 0.26] } else { ivory });
+        Rb::new([tc[0], tc[1] + th[1] * 0.1, t.lo[2] - 0.1], [th[0] * 1.0, th[1] * 0.75, 1.4]).r(1.0).n(8).paint(v, &|_, i, j| {
+            if i % 4 == 0 || j % 4 == 0 {
+                [0.35, 0.33, 0.26]
+            } else {
+                ivory
+            }
+        });
         Rb::new([tc[0], tc[1] - th[1] * 0.1, t.lo[2] - 1.0], [th[0] * 0.7, 0.35, 0.45]).r(0.2).col(v, brass);
     }
     {
@@ -977,8 +1015,16 @@ fn keeneye(c: &KitCtx, o: &mut Pieces) {
             ell(v, [px, t.hi[1] + 1.9, pz], [2.5, 1.2, 2.5], [0.0; 3], true, ivory);
             cyl(v, [px, t.hi[1] + 1.8, pz], [px, t.hi[1] + 2.1, pz], 2.6, 20, glow(green)); // a lit rim
             ell(v, [tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.8, tc[2] + 3.2], [2.0, 2.0, 2.2], [0.0; 3], false, ivory); // round sensor pods, set back from the pylons
-            cyl(v, [tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.8, tc[2] + 3.2 - 2.3], [tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.8, tc[2] + 3.2 - 2.8], 1.0, 10, glow(green));
-            cyl(v, [tc[0] + s * th[0] * 0.9, t.hi[1], t.hi[2] + 0.5], [tc[0] + s * (th[0] * 1.1 + 0.8), t.hi[1] + 3.5, t.hi[2] + 0.5], 0.18, 6, GRAPHITE); // whip antennas, out at the sides
+            cyl(
+                v,
+                [tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.8, tc[2] + 3.2 - 2.3],
+                [tc[0] + s * (th[0] + 1.3), t.hi[1] - 0.8, tc[2] + 3.2 - 2.8],
+                1.0,
+                10,
+                glow(green),
+            );
+            cyl(v, [tc[0] + s * th[0] * 0.9, t.hi[1], t.hi[2] + 0.5], [tc[0] + s * (th[0] * 1.1 + 0.8), t.hi[1] + 3.5, t.hi[2] + 0.5], 0.18, 6, GRAPHITE);
+            // whip antennas, out at the sides
         });
     }
     mirror(|s| {
@@ -1008,9 +1054,17 @@ fn keeneye(c: &KitCtx, o: &mut Pieces) {
         Rb::new([hc[0], hc[1], hc[2]], [hh[0] + 0.4, hh[1] + 0.3, hh[2] + 0.4]).r(1.0).col(v, ivory);
         ell(v, [hc[0], hc[1] - 0.1, h.lo[2] - 0.9], [hh[0] * 0.85, hh[1] * 0.75, 2.4], [0.0; 3], false, ivory); // the radar nose
         for k in 0..2 {
-            cyl(v, [hc[0], hc[1] - 0.1, h.lo[2] - 0.2 - k as f32 * 0.9], [hc[0], hc[1] - 0.1, h.lo[2] - 0.35 - k as f32 * 0.9], hh[0] * (0.88 - 0.12 * k as f32), 16, brass);
+            cyl(
+                v,
+                [hc[0], hc[1] - 0.1, h.lo[2] - 0.2 - k as f32 * 0.9],
+                [hc[0], hc[1] - 0.1, h.lo[2] - 0.35 - k as f32 * 0.9],
+                hh[0] * (0.88 - 0.12 * k as f32),
+                16,
+                brass,
+            );
         }
-        ell(v, [hc[0], hc[1] + 0.4, h.lo[2] - 3.2], [0.8, 0.8, 0.5], [std::f32::consts::FRAC_PI_2, 0.0, 0.0], true, glow(green)); // a sensor eye
+        ell(v, [hc[0], hc[1] + 0.4, h.lo[2] - 3.2], [0.8, 0.8, 0.5], [std::f32::consts::FRAC_PI_2, 0.0, 0.0], true, glow(green));
+        // a sensor eye
     }
 }
 
@@ -1026,7 +1080,8 @@ fn prime(c: &KitCtx, o: &mut Pieces) {
         Rb::new([tc[0], tc[1] - th[1] * 0.6, tc[2]], [th[0] * 1.03, th[1] * 0.2, th[2] * 1.03]).r(0.3).n(10).paint(v, &hazard); // a hazard-striped belt
         mirror(|s| {
             Rb::new([tc[0] + s * (th[0] + 0.7), tc[1] + th[1] * 0.2, tc[2]], [0.8, th[1] * 0.5, th[2] * 0.8]).r(0.3).col(v, yellow); // side plates
-            Rb::new([tc[0] + s * (th[0] + 1.4), t.hi[1] - 0.2, tc[2]], [2.0, 1.4, 3.0]).r(0.4).col(v, yellow); // blocky shoulder housings
+            Rb::new([tc[0] + s * (th[0] + 1.4), t.hi[1] - 0.2, tc[2]], [2.0, 1.4, 3.0]).r(0.4).col(v, yellow);
+            // blocky shoulder housings
         });
         // the safety rails: four posts and two loops around the top of the torso
         let (rx, rz, y0, y1) = (th[0] + 0.4, th[2] + 0.4, t.hi[1], t.hi[1] + 2.6);
@@ -1067,14 +1122,20 @@ fn prime(c: &KitCtx, o: &mut Pieces) {
             cyl(v, [lc[0] + s * (lh[0] + 0.8), k0 + 0.5, l.lo[2] - 0.6], [lc[0] + s * (lh[0] + 0.8), k1 - 0.5, l.lo[2] - 0.6], 0.4, 10, GRAPHITE); // a ram on the thigh
             let (f0, f1) = seg_range(c, 0);
             // tracked feet: wide dark pads with tread bands
-            Rb::new([lc[0], (f0 + f1) * 0.5, lc[2] - 0.4], [lh[0] + 0.8, (f1 - f0) * 0.5 - 0.05, lh[2] + 1.6]).r(0.3).n(10).paint(v, &|_, i, _| if i % 2 == 0 { [0.10, 0.10, 0.11] } else { GRAPHITE });
+            Rb::new([lc[0], (f0 + f1) * 0.5, lc[2] - 0.4], [lh[0] + 0.8, (f1 - f0) * 0.5 - 0.05, lh[2] + 1.6]).r(0.3).n(10).paint(v, &|_, i, _| {
+                if i % 2 == 0 {
+                    [0.10, 0.10, 0.11]
+                } else {
+                    GRAPHITE
+                }
+            });
         }
     });
     if let Some(h) = c.head {
         let (hc, hh) = (h.c(), h.h());
         let v = o.slot(BodySlot::Head);
         Rb::new([hc[0], hc[1] - 0.2, hc[2]], [hh[0] + 0.3, hh[1] * 0.85, hh[2] + 0.3]).r(0.5).col(v, yellow); // a hard-hat head
-        // the roll cage over the cab
+                                                                                                              // the roll cage over the cab
         let (rx, rz, y0, y1) = (hh[0] + 0.5, hh[2] + 0.5, hc[1], h.hi[1] + 2.2);
         for (sx, sz) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
             cyl(v, [hc[0] + sx * rx, y0, hc[2] + sz * rz], [hc[0] + sx * rx, y1, hc[2] + sz * rz], 0.2, 8, steel);
@@ -1082,7 +1143,8 @@ fn prime(c: &KitCtx, o: &mut Pieces) {
         for (a, b2) in [((-1.0f32, -1.0f32), (1.0f32, -1.0f32)), ((1.0, 1.0), (-1.0, 1.0)), ((-1.0, -1.0), (-1.0, 1.0)), ((1.0, -1.0), (1.0, 1.0))] {
             cyl(v, [hc[0] + a.0 * rx, y1, hc[2] + a.1 * rz], [hc[0] + b2.0 * rx, y1, hc[2] + b2.1 * rz], 0.2, 8, steel);
         }
-        ell(v, [hc[0], y1 + 0.1, hc[2]], [0.9, 0.9, 0.9], [0.0; 3], true, glow(amber)); // the amber beacon
+        ell(v, [hc[0], y1 + 0.1, hc[2]], [0.9, 0.9, 0.9], [0.0; 3], true, glow(amber));
+        // the amber beacon
     }
 }
 
@@ -1100,7 +1162,9 @@ fn shadow(c: &KitCtx, o: &mut Pieces) {
         mirror(|s| {
             // ziggurat shoulders: three steps going up and in
             for (k, (hx, hy, col)) in [(2.6f32, 0.7f32, black), (2.0, 0.7, violet), (1.4, 0.7, black)].iter().enumerate() {
-                Rb::new([tc[0] + s * (th[0] + 1.4 + 0.3 * k as f32), t.hi[1] - 1.2 + k as f32 * 0.95, tc[2]], [*hx, *hy, 3.2 - 0.5 * k as f32]).r(0.15).col(v, *col);
+                Rb::new([tc[0] + s * (th[0] + 1.4 + 0.3 * k as f32), t.hi[1] - 1.2 + k as f32 * 0.95, tc[2]], [*hx, *hy, 3.2 - 0.5 * k as f32])
+                    .r(0.15)
+                    .col(v, *col);
             }
         });
     }
@@ -1108,7 +1172,11 @@ fn shadow(c: &KitCtx, o: &mut Pieces) {
         // the tail: two blades canted outward, as a stealth aircraft's are
         let v = o.loose(BodySlot::Torso);
         mirror(|s| {
-            Rb::new([tc[0] + s * (th[0] * 0.45 + 1.0), t.hi[1] + 2.0, t.hi[2] + 0.8], [0.28, 2.9, 1.5]).r(0.2).taper(0.5, 0.45).rot(0.0, 0.25, s * -0.62).col(v, black);
+            Rb::new([tc[0] + s * (th[0] * 0.45 + 1.0), t.hi[1] + 2.0, t.hi[2] + 0.8], [0.28, 2.9, 1.5])
+                .r(0.2)
+                .taper(0.5, 0.45)
+                .rot(0.0, 0.25, s * -0.62)
+                .col(v, black);
             Rb::new([tc[0] + s * (th[0] * 0.45 + 2.55), t.hi[1] + 4.2, t.hi[2] + 1.35], [0.32, 0.14, 0.95]).r(0.05).rot(0.0, 0.25, s * -0.62).col(v, gold);
         });
     }
@@ -1117,7 +1185,8 @@ fn shadow(c: &KitCtx, o: &mut Pieces) {
             let (ac, ah) = (a.c(), a.h());
             let v = o.slot(if s < 0.0 { BodySlot::LeftArm } else { BodySlot::RightArm });
             Rb::new([ac[0], ac[1], ac[2]], [ah[0] + 0.35, ah[1] * 0.97, ah[2] + 0.35]).r(0.7).col(v, black);
-            Rb::new([ac[0], a.lo[1] + ah[1] * 0.5, ac[2]], [ah[0] + 0.5, 0.14, ah[2] + 0.5]).r(0.05).col(v, gold); // one thin gold ring
+            Rb::new([ac[0], a.lo[1] + ah[1] * 0.5, ac[2]], [ah[0] + 0.5, 0.14, ah[2] + 0.5]).r(0.05).col(v, gold);
+            // one thin gold ring
         }
         if let Some(l) = c.leg(s) {
             let (lc, lh) = (l.c(), l.h());
@@ -1125,10 +1194,12 @@ fn shadow(c: &KitCtx, o: &mut Pieces) {
             for seg in [2usize, 1] {
                 let (y0, y1) = seg_range(c, seg);
                 Rb::new([lc[0], (y0 + y1) * 0.5, lc[2]], [lh[0] + 0.4, (y1 - y0) * 0.5 - 0.3, lh[2] + 0.4]).r(0.7).taper(0.85, 0.85).col(v, black);
-                Rb::new([lc[0], (y0 + y1) * 0.5, l.lo[2] - 0.3], [0.12, (y1 - y0) * 0.4, 0.25]).r(0.05).col(v, violet); // a violet stripe
+                Rb::new([lc[0], (y0 + y1) * 0.5, l.lo[2] - 0.3], [0.12, (y1 - y0) * 0.4, 0.25]).r(0.05).col(v, violet);
+                // a violet stripe
             }
             let (f0, f1) = seg_range(c, 0);
-            Rb::new([lc[0], (f0 + f1) * 0.5, lc[2] - 0.5], [lh[0] + 0.45, (f1 - f0) * 0.5 - 0.05, lh[2] + 1.2]).r(0.5).col(v, violet); // spats
+            Rb::new([lc[0], (f0 + f1) * 0.5, lc[2] - 0.5], [lh[0] + 0.45, (f1 - f0) * 0.5 - 0.05, lh[2] + 1.2]).r(0.5).col(v, violet);
+            // spats
         }
     });
     if let Some(h) = c.head {
@@ -1137,7 +1208,7 @@ fn shadow(c: &KitCtx, o: &mut Pieces) {
             let v = o.slot(BodySlot::Head);
             Rb::new([hc[0], hc[1], hc[2]], [hh[0] + 0.4, hh[1] + 0.3, hh[2] + 0.4]).r(0.8).col(v, black);
             Rb::new([hc[0], hc[1] + 0.1, h.lo[2] - 0.5], [hh[0] * 0.85, 0.4, 0.3]).r(0.1).col(v, glow(violet)); // a violet visor band
-            // a tiered crown
+                                                                                                                // a tiered crown
             for (k, (hx, col)) in [(1.0f32, gold), (0.75, violet), (0.5, gold)].iter().enumerate() {
                 Rb::new([hc[0], hc[1] + hh[1] + 0.7 + k as f32 * 0.9, hc[2]], [(hh[0] + 0.2) * hx, 0.4, (hh[2] + 0.2) * hx]).r(0.15).col(v, *col);
             }
@@ -1158,7 +1229,7 @@ fn gridwork(c: &KitCtx, o: &mut Pieces) {
         mirror(|s| {
             ell(v, [tc[0] + s * (th[0] + 1.4), t.hi[1] - 0.8, tc[2]], [2.6, 2.6, 3.0], [0.0; 3], false, black); // smooth round shoulders
             Rb::new([tc[0] + s * (th[0] + 1.4), t.hi[1] - 0.8, tc[2]], [2.75, 0.12, 3.15]).r(0.05).col(v, glow(amber)); // with an amber ring
-            // long swept blades down the back, off the grid
+                                                                                                                        // long swept blades down the back, off the grid
             Rb::new([tc[0] + s * (th[0] * 0.85), tc[1] - th[1] * 0.1, t.hi[2] + 1.3], [0.35, th[1] * 0.9, 1.0]).r(0.3).taper(0.5, 1.0).col(v, black);
             Rb::new([tc[0] + s * (th[0] * 0.85), tc[1] - th[1] * 0.1, t.hi[2] + 2.35], [0.12, th[1] * 0.85, 0.1]).r(0.05).col(v, glow(amber));
         });
@@ -1168,7 +1239,8 @@ fn gridwork(c: &KitCtx, o: &mut Pieces) {
             let (ac, ah) = (a.c(), a.h());
             let v = o.slot(if s < 0.0 { BodySlot::LeftArm } else { BodySlot::RightArm });
             Rb::new([ac[0], ac[1], ac[2]], [ah[0] + 0.3, ah[1] * 0.97, ah[2] + 0.3]).r(0.9).n(8).paint(v, &grid);
-            Rb::new([ac[0] + s * (ah[0] + 0.4), ac[1], ac[2]], [0.1, ah[1] * 0.9, 0.1]).r(0.05).col(v, glow(red)); // a long red line
+            Rb::new([ac[0] + s * (ah[0] + 0.4), ac[1], ac[2]], [0.1, ah[1] * 0.9, 0.1]).r(0.05).col(v, glow(red));
+            // a long red line
         }
         if let Some(l) = c.leg(s) {
             let (lc, lh) = (l.c(), l.h());
@@ -1239,7 +1311,14 @@ fn heartwood(c: &KitCtx, o: &mut Pieces) {
             for (tip, n) in [(tip_a, 4usize), (tip_b, 3)] {
                 for k in 0..n {
                     let a = k as f32 / n as f32 * std::f32::consts::TAU;
-                    ell(v, [tip[0] + a.dcos() * 1.3, tip[1] + 0.2 + (k % 2) as f32 * 0.6, tip[2] + a.dsin() * 1.3], [1.0, 1.3, 0.6], [0.0, a, -a.dcos() * 0.6], true, leaf);
+                    ell(
+                        v,
+                        [tip[0] + a.dcos() * 1.3, tip[1] + 0.2 + (k % 2) as f32 * 0.6, tip[2] + a.dsin() * 1.3],
+                        [1.0, 1.3, 0.6],
+                        [0.0, a, -a.dcos() * 0.6],
+                        true,
+                        leaf,
+                    );
                 }
             }
             // vines: hanging from the fork and the shoulder, a few links each, swaying a little, with a leaf on every other link
@@ -1247,7 +1326,11 @@ fn heartwood(c: &KitCtx, o: &mut Pieces) {
                 let links = 4;
                 let mut p = [top[0], top[1] - 0.2, top[2] + 1.0];
                 for i in 0..links {
-                    let n = [top[0] + s * (0.2 + 0.15 * i as f32), top[1] - hang * (i + 1) as f32 / links as f32, top[2] + 1.0 + sway * ((i + 1) as f32 * 1.6).dsin()];
+                    let n = [
+                        top[0] + s * (0.2 + 0.15 * i as f32),
+                        top[1] - hang * (i + 1) as f32 / links as f32,
+                        top[2] + 1.0 + sway * ((i + 1) as f32 * 1.6).dsin(),
+                    ];
                     cyl(v, p, n, 0.12, 5, dark_bark);
                     if i == 3 {
                         ell(v, n, [0.3, 0.5, 0.18], [0.0, 0.0, 0.5 * s], true, leaf);
@@ -1265,7 +1348,14 @@ fn heartwood(c: &KitCtx, o: &mut Pieces) {
             Rb::new([ac[0], ac[1] + ah[1] * 0.1, ac[2]], [ah[0] + 0.4, ah[1] * 0.8, ah[2] + 0.4]).r(0.7).n(5).paint(v, &ridged);
             Rb::new([ac[0] + s * (ah[0] + 0.5), ac[1] + ah[1] * 0.2, ac[2]], [0.18, ah[1] * 0.7, 0.18]).r(0.1).rot(0.0, 0.0, s * 0.12).col(v, dark_bark);
             for k in 0..3 {
-                ell(v, [ac[0] + (k as f32 - 1.0) * 0.55, a.lo[1] + 0.4, ac[2] - ah[2] * 0.6], [0.35, 0.9, 0.25], [0.0, 0.0, (k as f32 - 1.0) * 0.5], false, leaf);
+                ell(
+                    v,
+                    [ac[0] + (k as f32 - 1.0) * 0.55, a.lo[1] + 0.4, ac[2] - ah[2] * 0.6],
+                    [0.35, 0.9, 0.25],
+                    [0.0, 0.0, (k as f32 - 1.0) * 0.5],
+                    false,
+                    leaf,
+                );
             }
         }
         if let Some(l) = c.leg(s) {
@@ -1284,7 +1374,11 @@ fn heartwood(c: &KitCtx, o: &mut Pieces) {
             Rb::new([lc[0], fy, lc[2] - 0.3], [lh[0] + 0.5, (f1 - f0) * 0.5 - 0.05, lh[2] + 0.8]).r(0.6).col(v, dark_bark);
             for (k, yaw) in [-0.7f32, 0.0, 0.7].iter().enumerate() {
                 let _ = k;
-                Rb::new([lc[0] + yaw.dsin() * (lh[0] + 1.2), f0 + 0.3, l.lo[2] - 1.4 - yaw.dcos() * 0.4], [0.35, 0.25, 1.3]).r(0.2).rot(*yaw, 0.0, 0.0).taper(0.6, 0.5).col(v, bark);
+                Rb::new([lc[0] + yaw.dsin() * (lh[0] + 1.2), f0 + 0.3, l.lo[2] - 1.4 - yaw.dcos() * 0.4], [0.35, 0.25, 1.3])
+                    .r(0.2)
+                    .rot(*yaw, 0.0, 0.0)
+                    .taper(0.6, 0.5)
+                    .col(v, bark);
             }
         }
     });
@@ -1413,7 +1507,11 @@ mod tests {
         let angles = |id: &str| {
             let mut v = Vec::new();
             with_edges(edges_of(id), || Rb::new([0.0; 3], [4.0, 6.0, 1.0]).r(0.8).col(&mut v, [1.0; 3]));
-            let mut out: Vec<i32> = v.iter().filter(|p| p.normal[0].abs() < 1e-3 || p.normal[1].abs() < 1e-3).map(|p| p.normal[2].abs().min(1.0).acos().to_degrees().round() as i32).collect();
+            let mut out: Vec<i32> = v
+                .iter()
+                .filter(|p| p.normal[0].abs() < 1e-3 || p.normal[1].abs() < 1e-3)
+                .map(|p| p.normal[2].abs().min(1.0).acos().to_degrees().round() as i32)
+                .collect();
             out.sort_unstable();
             out.dedup();
             out
@@ -1598,7 +1696,16 @@ mod tests {
             let p = build_pieces(&k, &c);
             assert!(p.total() > 300, "{} is nearly empty", k.id);
             assert!(p.total() < 40_000, "{} is {} vertices", k.id, p.total());
-            for s in [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Backpack, BodySlot::Drone] {
+            for s in [
+                BodySlot::Torso,
+                BodySlot::Head,
+                BodySlot::LeftArm,
+                BodySlot::RightArm,
+                BodySlot::LeftLeg,
+                BodySlot::RightLeg,
+                BodySlot::Backpack,
+                BodySlot::Drone,
+            ] {
                 let v = p.of(s);
                 assert_eq!(v.len() % 3, 0, "{} {:?}", k.id, s);
                 for x in v {
@@ -1646,13 +1753,30 @@ mod tests {
         // The renderer assigns each leg triangle to pelvis, thigh, shin or foot by its height. A piece wholly inside one segment bends rigidly with it,
         // so every leg triangle's three heights must fall in the same segment.
         let c = ctx();
-        let seg = |y: f32| if y >= c.hip { 0 } else if y >= c.knee { 1 } else if y >= c.ankle { 2 } else { 3 };
+        let seg = |y: f32| {
+            if y >= c.hip {
+                0
+            } else if y >= c.knee {
+                1
+            } else if y >= c.ankle {
+                2
+            } else {
+                3
+            }
+        };
         for k in kits() {
             let p = build_pieces(&k, &c);
             for s in [BodySlot::LeftLeg, BodySlot::RightLeg] {
                 for t in p.of(s).chunks(3) {
                     let segs: Vec<i32> = t.iter().map(|v| seg(v.pos[1])).collect();
-                    assert!(segs.iter().all(|x| *x == segs[0]), "{} {:?}: a triangle crosses a joint ({:?} at heights {:?})", k.id, s, segs, t.iter().map(|v| v.pos[1]).collect::<Vec<_>>());
+                    assert!(
+                        segs.iter().all(|x| *x == segs[0]),
+                        "{} {:?}: a triangle crosses a joint ({:?} at heights {:?})",
+                        k.id,
+                        s,
+                        segs,
+                        t.iter().map(|v| v.pos[1]).collect::<Vec<_>>()
+                    );
                 }
             }
         }
@@ -1661,7 +1785,11 @@ mod tests {
     #[test]
     fn each_kit_carries_its_makers_colours() {
         let c = ctx();
-        let has = |p: &Pieces, f: &dyn Fn(V3) -> bool| [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg].iter().any(|s| p.of(*s).iter().any(|v| f(v.color)));
+        let has = |p: &Pieces, f: &dyn Fn(V3) -> bool| {
+            [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg]
+                .iter()
+                .any(|s| p.of(*s).iter().any(|v| f(v.color)))
+        };
         let near = |a: V3, b: V3| len(sub(a, b)) < 0.06;
         let glows = |c: V3| c[0].max(c[1]).max(c[2]) > 1.0;
         for k in kits() {
@@ -1692,7 +1820,11 @@ mod tests {
         c.rleg = None;
         for k in kits() {
             let p = build_pieces(&k, &c);
-            assert!(p.of(BodySlot::Head).is_empty() && p.of(BodySlot::LeftArm).is_empty() && p.of(BodySlot::RightLeg).is_empty(), "{} decorates parts that are not there", k.id);
+            assert!(
+                p.of(BodySlot::Head).is_empty() && p.of(BodySlot::LeftArm).is_empty() && p.of(BodySlot::RightLeg).is_empty(),
+                "{} decorates parts that are not there",
+                k.id
+            );
             assert!(!p.of(BodySlot::Torso).is_empty());
         }
     }
@@ -1775,7 +1907,10 @@ mod tests {
         let aegis = by_id("aegis").unwrap();
         let ch = aegis.palette;
         assert!(ch[1].is_some() && ch[2].is_some());
-        let mut parts: Vec<PartMesh> = [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg].iter().map(|s| PartMesh { slot: *s, verts: Vec::new(), joints: None }).collect();
+        let mut parts: Vec<PartMesh> = [BodySlot::Torso, BodySlot::Head, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg]
+            .iter()
+            .map(|s| PartMesh { slot: *s, verts: Vec::new(), joints: None })
+            .collect();
         let set = KitSet::parse("aegis");
         apply_set(&mut parts, &set, &c);
         let before: Vec<Vec<[f32; 3]>> = parts.iter().map(|m| m.verts.iter().map(|v| v.color).collect()).collect();

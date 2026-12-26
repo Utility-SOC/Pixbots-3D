@@ -13,8 +13,8 @@
 //! Not ported: lightning's blink hops and zig-zag (the zig-zag is only a visual in G) and poison mines.
 //! Pure functions of the shot, so the sim stays deterministic.
 
-use pixbots_dmath::Det as _;
 use crate::projectile::SYNERGIES;
+use pixbots_dmath::Det as _;
 
 pub const FIRE: usize = 1;
 pub const ICE: usize = 2;

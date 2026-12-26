@@ -4,8 +4,8 @@
 use crate::edit;
 use eframe::egui;
 use pixbots_build::character::Sheet;
-use pixbots_build::{BodySlot, Editor, HexCoord};
 use pixbots_build::motion::{Clip, Motion, CHANNELS};
+use pixbots_build::{BodySlot, Editor, HexCoord};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -112,7 +112,15 @@ pub struct App {
     beats_json: Value,
 }
 
-const SLOTS: [(BodySlot, &str); 7] = [(BodySlot::Torso, "Torso"), (BodySlot::Head, "Head"), (BodySlot::LeftArm, "Left arm"), (BodySlot::RightArm, "Right arm"), (BodySlot::LeftLeg, "Left leg"), (BodySlot::RightLeg, "Right leg"), (BodySlot::Backpack, "Backpack")];
+const SLOTS: [(BodySlot, &str); 7] = [
+    (BodySlot::Torso, "Torso"),
+    (BodySlot::Head, "Head"),
+    (BodySlot::LeftArm, "Left arm"),
+    (BodySlot::RightArm, "Right arm"),
+    (BodySlot::LeftLeg, "Left leg"),
+    (BodySlot::RightLeg, "Right leg"),
+    (BodySlot::Backpack, "Backpack"),
+];
 
 /// Save a figure the safe way (checked by the game's parser, the old file kept as `.bak`).
 /// Run the scene generators (`tools/story_scenes.py`, `tools/rep_scenes.py`); the status line says what they wrote and kept.
@@ -126,7 +134,12 @@ fn regenerate_scenes(root: &std::path::Path) -> String {
             Ok(o) if o.status.success() => {
                 let text = String::from_utf8_lossy(&o.stdout);
                 let kept = text.lines().filter(|l| l.starts_with("kept")).count();
-                out.push(format!("{}: {}{}", tool.trim_start_matches("tools/"), text.lines().last().unwrap_or("done"), if kept > 0 { format!(", {kept} edited kept") } else { String::new() }));
+                out.push(format!(
+                    "{}: {}{}",
+                    tool.trim_start_matches("tools/"),
+                    text.lines().last().unwrap_or("done"),
+                    if kept > 0 { format!(", {kept} edited kept") } else { String::new() }
+                ));
             }
             Ok(o) => out.push(format!("{tool} failed: {}", String::from_utf8_lossy(&o.stderr).lines().last().unwrap_or(""))),
             Err(e) => out.push(format!("could not run {tool}: {e}")),
@@ -204,7 +217,9 @@ fn json_tree(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
 }
 
 fn list(dir: &Path, ext_json: bool) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).map(|d| d.flatten().map(|e| e.path()).filter(|p| if ext_json { p.extension().is_some_and(|e| e == "json") } else { p.is_dir() }).collect()).unwrap_or_default();
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map(|d| d.flatten().map(|e| e.path()).filter(|p| if ext_json { p.extension().is_some_and(|e| e == "json") } else { p.is_dir() }).collect())
+        .unwrap_or_default();
     v.sort();
     v
 }
@@ -239,14 +254,20 @@ impl App {
                 Tab::Scenes => self.open_scene(p),
                 Tab::Files => {
                     if let Some(i) = self.file_list.iter().position(|(r, _)| *r == f) {
-                        if let Ok(v) = std::fs::read_to_string(&self.file_list[i].1).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string())) {
+                        if let Ok(v) = std::fs::read_to_string(&self.file_list[i].1)
+                            .map_err(|e| e.to_string())
+                            .and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
+                        {
                             self.file_json = v;
                             self.file_sel = Some(i);
                         }
                     }
                 }
                 Tab::Terrain => {
-                    if let Ok(t) = std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| pixbots_build::terrainfile::TerrainFile::parse(&t, pixbots_build::terrainfile::default_extents())) {
+                    if let Ok(t) = std::fs::read_to_string(&p)
+                        .map_err(|e| e.to_string())
+                        .and_then(|t| pixbots_build::terrainfile::TerrainFile::parse(&t, pixbots_build::terrainfile::default_extents()))
+                    {
                         self.terr = t;
                         self.terr_path = Some(p);
                     }
@@ -280,12 +301,90 @@ impl App {
         progress(0.45, "Loading cameras, terrain, and figures...");
         let cam_json = std::fs::read_to_string(root.join("config/tables/cameras.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
         let terr_list = pixbots_build::modfs::list("config/terrain").into_iter().filter(|p| p.extension().is_some_and(|e| e == "json")).collect();
-        let fig_ids = { let mut v = Vec::new(); for d in pixbots_build::modfs::list("config/characters") { if d.join("figure.json").exists() { if let Some(n) = d.file_name() { v.push(n.to_string_lossy().to_string()); } } } v };
+        let fig_ids = {
+            let mut v = Vec::new();
+            for d in pixbots_build::modfs::list("config/characters") {
+                if d.join("figure.json").exists() {
+                    if let Some(n) = d.file_name() {
+                        v.push(n.to_string_lossy().to_string());
+                    }
+                }
+            }
+            v
+        };
         progress(0.75, "Indexing config files and builds...");
-        let file_list = { let mut v = Vec::new(); json_tree(&root, &root.join("config"), &mut v); v.retain(|(r, _)| !r.starts_with("config/g/")); v };
-        let build_list = { let mut v = Vec::new(); json_tree(&root, &root.join("config/builds"), &mut v); json_tree(&root, &root.join("config/enemies"), &mut v); v };
+        let file_list = {
+            let mut v = Vec::new();
+            json_tree(&root, &root.join("config"), &mut v);
+            v.retain(|(r, _)| !r.starts_with("config/g/"));
+            v
+        };
+        let build_list = {
+            let mut v = Vec::new();
+            json_tree(&root, &root.join("config/builds"), &mut v);
+            json_tree(&root, &root.join("config/enemies"), &mut v);
+            v
+        };
         progress(1.0, "Ready.");
-        App { pages: Default::default(), cam_json, cam_sel: 0, terr_list, terr_path: None, terr: Default::default(), terr_sel: None, terr_art: 0, new_terr: String::new(), terr_seed: 1, fig_ids, fig_id: None, fig: None, fig_sel: 0, new_fig: String::new(), kit_id: 0, kit_tier: 0, kit_pots: [String::new(), String::new(), String::new()], preview: None, tab: Tab::Scenes, status: "Ready.".into(), scene_files, scene_path: None, scene: Value::Null, step: 0, add_cmd: 0, chars, file_list, file_sel: None, file_json: Value::Null, file_filter: String::new(), new_key: String::new(), build_list, build_path: None, editor: None, slot: 0, pick: None, tile_type: 0, tile_rarity: 2, mod_report: Vec::new(), new_mod: String::new(), char_sel: None, sheet: None, clip_path: None, clip: None, track: 0, key: None, scrub: 0.0, playing: false, report: Vec::new(), ev_wave: 0, ev_title: String::new(), dirty: false, discard: None, stages_json: Value::Null, beats_json: Value::Null, root }
+        App {
+            pages: Default::default(),
+            cam_json,
+            cam_sel: 0,
+            terr_list,
+            terr_path: None,
+            terr: Default::default(),
+            terr_sel: None,
+            terr_art: 0,
+            new_terr: String::new(),
+            terr_seed: 1,
+            fig_ids,
+            fig_id: None,
+            fig: None,
+            fig_sel: 0,
+            new_fig: String::new(),
+            kit_id: 0,
+            kit_tier: 0,
+            kit_pots: [String::new(), String::new(), String::new()],
+            preview: None,
+            tab: Tab::Scenes,
+            status: "Ready.".into(),
+            scene_files,
+            scene_path: None,
+            scene: Value::Null,
+            step: 0,
+            add_cmd: 0,
+            chars,
+            file_list,
+            file_sel: None,
+            file_json: Value::Null,
+            file_filter: String::new(),
+            new_key: String::new(),
+            build_list,
+            build_path: None,
+            editor: None,
+            slot: 0,
+            pick: None,
+            tile_type: 0,
+            tile_rarity: 2,
+            mod_report: Vec::new(),
+            new_mod: String::new(),
+            char_sel: None,
+            sheet: None,
+            clip_path: None,
+            clip: None,
+            track: 0,
+            key: None,
+            scrub: 0.0,
+            playing: false,
+            report: Vec::new(),
+            ev_wave: 0,
+            ev_title: String::new(),
+            dirty: false,
+            discard: None,
+            stages_json: Value::Null,
+            beats_json: Value::Null,
+            root,
+        }
     }
 
     /// Read every file again from disk (2026-11-28, the user: a "reload assets" button): the lists, tables, scenes, characters, figures and
@@ -354,7 +453,11 @@ impl App {
             ui.heading("Scenes");
             // rebuild the story's scenes and the reps' visits from their sources (config/story/scenes.json and the reps' data); a scene
             // edited here is kept as it is (the generators skip any file not marked GENERATED)
-            if ui.button("Regenerate story scenes").on_hover_text("Rewrites the generated scenes from config/story/scenes.json; scenes you edited here are kept").clicked() {
+            if ui
+                .button("Regenerate story scenes")
+                .on_hover_text("Rewrites the generated scenes from config/story/scenes.json; scenes you edited here are kept")
+                .clicked()
+            {
                 self.status = regenerate_scenes(&self.root);
                 self.scene_files = list(&self.root.join("config/cutscenes"), true);
             }
@@ -383,7 +486,11 @@ impl App {
                         Ok(n) => {
                             self.scene = out;
                             self.dirty = false;
-                            format!("Saved {} ({n} bytes; the old file is kept as .bak){}", p.display(), if was.is_some() { "; marked as edited here, so the generator keeps it" } else { "" })
+                            format!(
+                                "Saved {} ({n} bytes; the old file is kept as .bak){}",
+                                p.display(),
+                                if was.is_some() { "; marked as edited here, so the generator keeps it" } else { "" }
+                            )
                         }
                         Err(e) => e,
                     };
@@ -419,7 +526,10 @@ impl App {
                 }
             });
             if let Some(g) = crate::events::generated(&self.scene) {
-                ui.colored_label(egui::Color32::from_rgb(230, 190, 90), format!("Made by {g}. Saving here marks it as edited, and the generator leaves it alone from then on."));
+                ui.colored_label(
+                    egui::Color32::from_rgb(230, 190, 90),
+                    format!("Made by {g}. Saving here marks it as edited, and the generator leaves it alone from then on."),
+                );
             }
             ui.separator();
             let steps: Vec<String> = self.scene.get("steps").and_then(|s| s.as_array()).map(|a| a.iter().map(edit::describe).collect()).unwrap_or_default();
@@ -442,7 +552,10 @@ impl App {
                         let options: Vec<String> = if k == "actor" {
                             self.scene["actors"].as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default()
                         } else {
-                            self.cam_json["shots"].as_array().map(|a| a.iter().filter_map(|c| c["name"].as_str().map(str::to_string)).collect()).unwrap_or_default()
+                            self.cam_json["shots"]
+                                .as_array()
+                                .map(|a| a.iter().filter_map(|c| c["name"].as_str().map(str::to_string)).collect())
+                                .unwrap_or_default()
                         };
                         ui.horizontal(|ui| {
                             ui.label(&k);
@@ -465,7 +578,11 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.label(&k);
                             let multi = k == "text";
-                            let changed = if multi { ui.add(egui::TextEdit::multiline(&mut s).desired_width(f32::INFINITY)).changed() } else { ui.text_edit_singleline(&mut s).changed() };
+                            let changed = if multi {
+                                ui.add(egui::TextEdit::multiline(&mut s).desired_width(f32::INFINITY)).changed()
+                            } else {
+                                ui.text_edit_singleline(&mut s).changed()
+                            };
                             if changed {
                                 let _ = edit::set_field(&mut self.scene, at, &k, Value::from(s));
                             }
@@ -502,7 +619,9 @@ impl App {
     /// Each table's backdrop and surface, and the wall's scrolling ad text (the user, 2026-11-26). Writes `config/tables/stages.json` (looks) and
     /// `config/story/beats.json` (wall_ads), both checked by the game's own parsers before they are saved.
     fn tables_ui(&mut self, ui: &mut egui::Ui) {
-        let read = |root: &PathBuf, rel: &str| std::fs::read_to_string(root.join(rel)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or(Value::Null);
+        let read = |root: &PathBuf, rel: &str| {
+            std::fs::read_to_string(root.join(rel)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or(Value::Null)
+        };
         if self.stages_json.is_null() {
             self.stages_json = read(&self.root, "config/tables/stages.json");
         }
@@ -532,7 +651,11 @@ impl App {
                 ui.end_row();
                 for (k, l) in looks.iter_mut() {
                     ui.label(k);
-                    for (field, opts) in [("room", &pixbots_build::tables::ROOMS[..]), ("tournament_room", &pixbots_build::tables::ROOMS[..]), ("surface", &pixbots_build::tables::SURFACES[..])] {
+                    for (field, opts) in [
+                        ("room", &pixbots_build::tables::ROOMS[..]),
+                        ("tournament_room", &pixbots_build::tables::ROOMS[..]),
+                        ("surface", &pixbots_build::tables::SURFACES[..]),
+                    ] {
                         if l.get(field).is_none() {
                             l[field] = Value::Null;
                         }
@@ -543,7 +666,11 @@ impl App {
                             show = Some((k.clone(), l["room"].as_str().unwrap_or("shop").to_string(), l["surface"].as_str().unwrap_or("mat").to_string()));
                         }
                         if ui.button("Show tournament").clicked() {
-                            show = Some((k.clone(), l["tournament_room"].as_str().unwrap_or("shop").to_string(), l["surface"].as_str().unwrap_or("mat").to_string()));
+                            show = Some((
+                                k.clone(),
+                                l["tournament_room"].as_str().unwrap_or("shop").to_string(),
+                                l["surface"].as_str().unwrap_or("mat").to_string(),
+                            ));
                         }
                     });
                     ui.end_row();
@@ -554,7 +681,11 @@ impl App {
         }
         if let Some((fam, room, theme)) = show {
             let exe = game_exe(&self.root).unwrap_or_default();
-            match std::process::Command::new(exe).args(["--terrain", &fam, "--room", &room, "--theme", &theme, "--build", "starter", "--wave", "--seconds", "120"]).current_dir(&self.root).spawn() {
+            match std::process::Command::new(exe)
+                .args(["--terrain", &fam, "--room", &room, "--theme", &theme, "--build", "starter", "--wave", "--seconds", "120"])
+                .current_dir(&self.root)
+                .spawn()
+            {
                 Ok(_) => self.status = format!("Opening the {fam} table in the {room} room (a two-minute preview on a throwaway save)..."),
                 Err(e) => self.status = format!("Could not start the game: {e}"),
             }
@@ -626,9 +757,14 @@ impl App {
                             remove = Some(i);
                         }
                     });
-                    let mut text = ch.get("lines").and_then(|l| l.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("\n")).unwrap_or_default();
+                    let mut text = ch
+                        .get("lines")
+                        .and_then(|l| l.as_array())
+                        .map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("\n"))
+                        .unwrap_or_default();
                     if ui.add(egui::TextEdit::multiline(&mut text).desired_rows(3).desired_width(f32::INFINITY).hint_text("one slogan a line")).changed() {
-                        let lines: Vec<Value> = text.lines().map(|l| Value::from(l.to_uppercase())).filter(|l| !l.as_str().unwrap_or("").trim().is_empty()).collect();
+                        let lines: Vec<Value> =
+                            text.lines().map(|l| Value::from(l.to_uppercase())).filter(|l| !l.as_str().unwrap_or("").trim().is_empty()).collect();
                         ch["lines"] = Value::Array(lines);
                     }
                     let bad: String = text.to_uppercase().chars().filter(|c| *c != '\n' && !ok_char(*c)).collect();
@@ -710,13 +846,13 @@ impl App {
     fn characters_ui(&mut self, ui: &mut egui::Ui) {
         egui::Panel::left("char_list").default_size(200.0).show_inside(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("char_list_scroll").auto_shrink([false; 2]).show(ui, |ui| {
-            ui.heading("Characters");
-            for id in self.chars.clone() {
-                if ui.selectable_label(self.char_sel.as_deref() == Some(&id), &id).clicked() {
-                    self.open_character(id);
+                ui.heading("Characters");
+                for id in self.chars.clone() {
+                    if ui.selectable_label(self.char_sel.as_deref() == Some(&id), &id).clicked() {
+                        self.open_character(id);
+                    }
                 }
-            }
-                    });
+            });
         });
         egui::CentralPanel::default().show_inside(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("char_sheet_scroll").auto_shrink([false; 2]).show(ui, |ui| {
@@ -861,14 +997,18 @@ impl App {
         let Some(tr) = clip.tracks.get(self.track).cloned() else { return };
         let length = clip.length;
         let (lo, hi) = tr.keys.iter().fold((-1.0f32, 1.0f32), |(a, b), k| (a.min(k.v - 0.5), b.max(k.v + 0.5)));
-        let to_screen = |t: f32, v: f32| egui::pos2(r.left() + 10.0 + (r.width() - 20.0) * t / length, r.bottom() - 10.0 - (r.height() - 20.0) * (v - lo) / (hi - lo));
-        let from_screen = |p: egui::Pos2| ((p.x - r.left() - 10.0) / (r.width() - 20.0) * length, lo + (r.bottom() - 10.0 - p.y) / (r.height() - 20.0) * (hi - lo));
+        let to_screen =
+            |t: f32, v: f32| egui::pos2(r.left() + 10.0 + (r.width() - 20.0) * t / length, r.bottom() - 10.0 - (r.height() - 20.0) * (v - lo) / (hi - lo));
+        let from_screen =
+            |p: egui::Pos2| ((p.x - r.left() - 10.0) / (r.width() - 20.0) * length, lo + (r.bottom() - 10.0 - p.y) / (r.height() - 20.0) * (hi - lo));
         let zero = to_screen(0.0, 0.0).y;
         painter.line_segment([egui::pos2(r.left(), zero), egui::pos2(r.right(), zero)], (1.0, egui::Color32::from_gray(70)));
-        let pts: Vec<egui::Pos2> = (0..=120).filter_map(|i| {
-            let t = length * i as f32 / 120.0;
-            tr.eval(t).map(|v| to_screen(t, v))
-        }).collect();
+        let pts: Vec<egui::Pos2> = (0..=120)
+            .filter_map(|i| {
+                let t = length * i as f32 / 120.0;
+                tr.eval(t).map(|v| to_screen(t, v))
+            })
+            .collect();
         painter.add(egui::Shape::line(pts, (2.0, egui::Color32::LIGHT_BLUE)));
         let x = to_screen(self.scrub, 0.0).x;
         painter.line_segment([egui::pos2(x, r.top()), egui::pos2(x, r.bottom())], (1.0, egui::Color32::YELLOW));
@@ -919,41 +1059,47 @@ impl App {
         match v {
             Value::Object(o) => {
                 let who = o.get("name").or_else(|| o.get("id")).and_then(|n| n.as_str()).map(|n| format!("  {n}")).unwrap_or_default();
-                egui::CollapsingHeader::new(format!("{label}{who}  {}", edit::summary(v))).id_salt(format!("{path:?}")).default_open(path.len() < 2).show(ui, |ui| {
-                    for (k, child) in o {
-                        path.push(edit::Seg::Key(k.clone()));
-                        ui.horizontal(|ui| {
-                            if ui.small_button("x").clicked() {
-                                *act = Some((path.clone(), JsonAct::Remove));
-                            }
-                            Self::json_node(ui, child, path, k, act, new_key);
-                        });
-                        path.pop();
-                    }
-                    ui.horizontal(|ui| {
-                        ui.text_edit_singleline(new_key);
-                        if ui.small_button("+ key").clicked() && !new_key.is_empty() {
-                            *act = Some((path.clone(), JsonAct::AddKey(std::mem::take(new_key))));
+                egui::CollapsingHeader::new(format!("{label}{who}  {}", edit::summary(v))).id_salt(format!("{path:?}")).default_open(path.len() < 2).show(
+                    ui,
+                    |ui| {
+                        for (k, child) in o {
+                            path.push(edit::Seg::Key(k.clone()));
+                            ui.horizontal(|ui| {
+                                if ui.small_button("x").clicked() {
+                                    *act = Some((path.clone(), JsonAct::Remove));
+                                }
+                                Self::json_node(ui, child, path, k, act, new_key);
+                            });
+                            path.pop();
                         }
-                    });
-                });
+                        ui.horizontal(|ui| {
+                            ui.text_edit_singleline(new_key);
+                            if ui.small_button("+ key").clicked() && !new_key.is_empty() {
+                                *act = Some((path.clone(), JsonAct::AddKey(std::mem::take(new_key))));
+                            }
+                        });
+                    },
+                );
             }
             Value::Array(a) => {
-                egui::CollapsingHeader::new(format!("{label}  {}", edit::summary(v))).id_salt(format!("{path:?}")).default_open(path.len() < 2).show(ui, |ui| {
-                    for (i, child) in a.iter().enumerate() {
-                        path.push(edit::Seg::Idx(i));
-                        ui.horizontal(|ui| {
-                            if ui.small_button("x").clicked() {
-                                *act = Some((path.clone(), JsonAct::Remove));
-                            }
-                            Self::json_node(ui, child, path, &format!("[{i}]"), act, new_key);
-                        });
-                        path.pop();
-                    }
-                    if ui.small_button("+ item (a copy of the last)").clicked() {
-                        *act = Some((path.clone(), JsonAct::Push));
-                    }
-                });
+                egui::CollapsingHeader::new(format!("{label}  {}", edit::summary(v))).id_salt(format!("{path:?}")).default_open(path.len() < 2).show(
+                    ui,
+                    |ui| {
+                        for (i, child) in a.iter().enumerate() {
+                            path.push(edit::Seg::Idx(i));
+                            ui.horizontal(|ui| {
+                                if ui.small_button("x").clicked() {
+                                    *act = Some((path.clone(), JsonAct::Remove));
+                                }
+                                Self::json_node(ui, child, path, &format!("[{i}]"), act, new_key);
+                            });
+                            path.pop();
+                        }
+                        if ui.small_button("+ item (a copy of the last)").clicked() {
+                            *act = Some((path.clone(), JsonAct::Push));
+                        }
+                    },
+                );
             }
             Value::String(s) => {
                 let mut t = s.clone();
@@ -1010,7 +1156,8 @@ impl App {
                     }
                     if ui.selectable_label(self.file_sel == Some(i), rel).clicked() {
                         let p = self.file_list[i].1.clone();
-                        match std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string())) {
+                        match std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str::<Value>(&t).map_err(|e| e.to_string()))
+                        {
                             Ok(v) => {
                                 self.file_json = v;
                                 self.file_sel = Some(i);
@@ -1111,31 +1258,70 @@ impl App {
                 return;
             };
             let weapons: f64 = flow.outputs.iter().filter(|o| o.part == slot && o.kind == pixbots_build::flow::OutputKind::Weapon).map(|o| o.magnitude).sum();
-            ui.label(format!("{} hexes, {} tiles, energy to weapons here {:.0} ({} total from reactors {:.0})", part.hexes.len(), part.tiles.len(), weapons, flow.outputs.len(), flow.generated));
+            ui.label(format!(
+                "{} hexes, {} tiles, energy to weapons here {:.0} ({} total from reactors {:.0})",
+                part.hexes.len(),
+                part.tiles.len(),
+                weapons,
+                flow.outputs.len(),
+                flow.generated
+            ));
             let size = 22.0f32;
             let (resp, painter) = ui.allocate_painter(egui::vec2(ui.available_width(), 420.0), egui::Sense::click());
             let c = resp.rect.center();
             let at = |h: HexCoord| egui::pos2(c.x + size * 3f32.sqrt() * (h.q as f32 + h.r as f32 / 2.0), c.y + size * 1.5 * h.r as f32);
-            let pal = [egui::Color32::from_rgb(120, 140, 160), egui::Color32::from_rgb(200, 160, 60), egui::Color32::from_rgb(90, 170, 110), egui::Color32::from_rgb(170, 110, 190), egui::Color32::from_rgb(60, 170, 190), egui::Color32::from_rgb(220, 90, 70), egui::Color32::from_rgb(230, 200, 90)];
+            let pal = [
+                egui::Color32::from_rgb(120, 140, 160),
+                egui::Color32::from_rgb(200, 160, 60),
+                egui::Color32::from_rgb(90, 170, 110),
+                egui::Color32::from_rgb(170, 110, 190),
+                egui::Color32::from_rgb(60, 170, 190),
+                egui::Color32::from_rgb(220, 90, 70),
+                egui::Color32::from_rgb(230, 200, 90),
+            ];
             for h in &part.hexes {
                 let p = at(*h);
                 let tile = part.tiles.iter().find(|t| t.coord == *h);
                 let col = tile.map_or(egui::Color32::from_gray(45), |t| pal[(pixbots_build::flow::category_of(&t.tile_type) as usize) % pal.len()]);
-                let pts: Vec<egui::Pos2> = (0..6).map(|k| { let a = (60.0 * k as f32 - 30.0).to_radians(); egui::pos2(p.x + size * 0.95 * a.cos(), p.y + size * 0.95 * a.sin()) }).collect();
-                painter.add(egui::Shape::convex_polygon(pts, col, egui::Stroke::new(if Some(*h) == self.pick { 3.0 } else { 1.0 }, if Some(*h) == self.pick { egui::Color32::WHITE } else { egui::Color32::BLACK })));
+                let pts: Vec<egui::Pos2> = (0..6)
+                    .map(|k| {
+                        let a = (60.0 * k as f32 - 30.0).to_radians();
+                        egui::pos2(p.x + size * 0.95 * a.cos(), p.y + size * 0.95 * a.sin())
+                    })
+                    .collect();
+                painter.add(egui::Shape::convex_polygon(
+                    pts,
+                    col,
+                    egui::Stroke::new(
+                        if Some(*h) == self.pick { 3.0 } else { 1.0 },
+                        if Some(*h) == self.pick { egui::Color32::WHITE } else { egui::Color32::BLACK },
+                    ),
+                ));
                 if let Some(t) = tile {
-                    painter.text(p, egui::Align2::CENTER_CENTER, t.tile_type.chars().filter(|c| c.is_uppercase()).collect::<String>(), egui::FontId::monospace(11.0), egui::Color32::BLACK);
+                    painter.text(
+                        p,
+                        egui::Align2::CENTER_CENTER,
+                        t.tile_type.chars().filter(|c| c.is_uppercase()).collect::<String>(),
+                        egui::FontId::monospace(11.0),
+                        egui::Color32::BLACK,
+                    );
                 }
             }
             if resp.clicked() {
                 if let Some(pos) = resp.interact_pointer_pos() {
-                    self.pick = part.hexes.iter().copied().min_by(|a, b| at(*a).distance(pos).total_cmp(&at(*b).distance(pos))).filter(|h| at(*h).distance(pos) < size);
+                    self.pick =
+                        part.hexes.iter().copied().min_by(|a, b| at(*a).distance(pos).total_cmp(&at(*b).distance(pos))).filter(|h| at(*h).distance(pos) < size);
                 }
             }
             if let Some(h) = self.pick {
                 let tile = part.tiles.iter().find(|t| t.coord == h).cloned();
                 ui.horizontal(|ui| {
-                    ui.label(format!("hex {},{}: {}", h.q, h.r, tile.as_ref().map_or("empty".to_string(), |t| format!("{} (rarity {}, level {})", t.tile_type, t.rarity, t.level))));
+                    ui.label(format!(
+                        "hex {},{}: {}",
+                        h.q,
+                        h.r,
+                        tile.as_ref().map_or("empty".to_string(), |t| format!("{} (rarity {}, level {})", t.tile_type, t.rarity, t.level))
+                    ));
                     if tile.is_some() {
                         if ui.button("Remove").clicked() {
                             if let Err(e) = ed.remove(slot, h) {
@@ -1195,7 +1381,12 @@ impl App {
                 self.mod_report.clear();
                 for (dir, m) in pixbots_build::modfs::discover(&mods_dir) {
                     let problems = crate::check_mod(&dir);
-                    self.mod_report.push(format!("{} {}: {} problem(s)", dir.display(), m.as_ref().map_or(String::new(), |m| format!("{} {}", m.name, m.version)), problems.len()));
+                    self.mod_report.push(format!(
+                        "{} {}: {} problem(s)",
+                        dir.display(),
+                        m.as_ref().map_or(String::new(), |m| format!("{} {}", m.name, m.version)),
+                        problems.len()
+                    ));
                     self.mod_report.extend(problems.into_iter().map(|p| format!("    {p}")));
                 }
             }
@@ -1224,7 +1415,14 @@ impl App {
         let exe = game_exe(&self.root).ok_or("the game is not here: the modtools belong in the game's folder")?;
         let out = std::env::temp_dir().join(format!("pixbots_tools_preview_{}.ppm", std::process::id()));
         let _ = std::fs::remove_file(&out);
-        let status = std::process::Command::new(exe).current_dir(&self.root).args(args).arg("--shot").arg(&out).args(["--warmup", "8", "--seconds", "2", "--mute"]).output().map_err(|e| e.to_string())?;
+        let status = std::process::Command::new(exe)
+            .current_dir(&self.root)
+            .args(args)
+            .arg("--shot")
+            .arg(&out)
+            .args(["--warmup", "8", "--seconds", "2", "--mute"])
+            .output()
+            .map_err(|e| e.to_string())?;
         if !out.exists() {
             return Err(format!("the game made no picture: {}", String::from_utf8_lossy(&status.stderr).lines().last().unwrap_or("")));
         }
@@ -1246,32 +1444,32 @@ impl App {
     fn figures_ui(&mut self, ui: &mut egui::Ui) {
         egui::Panel::left("fig_list").default_size(200.0).show_inside(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("fig_list_scroll").auto_shrink([false; 2]).show(ui, |ui| {
-            ui.heading("Characters");
-            for id in self.fig_ids.clone() {
-                if ui.selectable_label(self.fig_id.as_deref() == Some(&id), &id).clicked() {
-                    match pixbots_build::figure::load(&id) {
-                        Ok(f) => {
-                            self.fig = Some(f);
-                            self.fig_id = Some(id);
-                            self.fig_sel = 0;
+                ui.heading("Characters");
+                for id in self.fig_ids.clone() {
+                    if ui.selectable_label(self.fig_id.as_deref() == Some(&id), &id).clicked() {
+                        match pixbots_build::figure::load(&id) {
+                            Ok(f) => {
+                                self.fig = Some(f);
+                                self.fig_id = Some(id);
+                                self.fig_sel = 0;
+                            }
+                            Err(e) => self.status = e,
                         }
-                        Err(e) => self.status = e,
                     }
                 }
-            }
-            ui.separator();
-            ui.text_edit_singleline(&mut self.new_fig);
-            if ui.button("New character").clicked() && !self.new_fig.trim().is_empty() {
-                let id = self.new_fig.trim().to_lowercase().replace(' ', "_");
-                self.fig = Some(pixbots_build::figure::Figure::starter(&self.new_fig, [0.30, 0.55, 0.83]));
-                if !self.fig_ids.contains(&id) {
-                    self.fig_ids.push(id.clone());
+                ui.separator();
+                ui.text_edit_singleline(&mut self.new_fig);
+                if ui.button("New character").clicked() && !self.new_fig.trim().is_empty() {
+                    let id = self.new_fig.trim().to_lowercase().replace(' ', "_");
+                    self.fig = Some(pixbots_build::figure::Figure::starter(&self.new_fig, [0.30, 0.55, 0.83]));
+                    if !self.fig_ids.contains(&id) {
+                        self.fig_ids.push(id.clone());
+                    }
+                    self.fig_id = Some(id);
+                    self.new_fig.clear();
+                    self.fig_sel = 0;
                 }
-                self.fig_id = Some(id);
-                self.new_fig.clear();
-                self.fig_sel = 0;
-            }
-                    });
+            });
         });
         let ctx = ui.ctx().clone();
         egui::CentralPanel::default().show_inside(ui, |ui| {
@@ -1432,58 +1630,66 @@ impl App {
         use pixbots_sim::recipes::ART;
         egui::Panel::left("terr_list").default_size(220.0).show_inside(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("terr_list_scroll").auto_shrink([false; 2]).show(ui, |ui| {
-            ui.heading("Tables");
-            for p in self.terr_list.clone() {
-                let n = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                if ui.selectable_label(self.terr_path.as_ref() == Some(&p), &n).clicked() {
-                    match std::fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| pixbots_build::terrainfile::TerrainFile::parse(&t, pixbots_build::terrainfile::default_extents())) {
-                        Ok(t) => {
-                            self.terr = t;
-                            self.terr_path = Some(p);
-                            self.terr_sel = None;
+                ui.heading("Tables");
+                for p in self.terr_list.clone() {
+                    let n = p.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                    if ui.selectable_label(self.terr_path.as_ref() == Some(&p), &n).clicked() {
+                        match std::fs::read_to_string(&p)
+                            .map_err(|e| e.to_string())
+                            .and_then(|t| pixbots_build::terrainfile::TerrainFile::parse(&t, pixbots_build::terrainfile::default_extents()))
+                        {
+                            Ok(t) => {
+                                self.terr = t;
+                                self.terr_path = Some(p);
+                                self.terr_sel = None;
+                            }
+                            Err(e) => self.status = e,
                         }
-                        Err(e) => self.status = e,
                     }
                 }
-            }
-            ui.separator();
-            // the game's own tables are not files: each is made by its family's recipe from a seed. Generate one to look at it; Save keeps an
-            // editable copy in config/terrain (play it with --terrain-file).
-            ui.heading("Built-in tables");
-            ui.horizontal(|ui| {
-                ui.label("seed");
-                ui.add(egui::DragValue::new(&mut self.terr_seed).range(1..=9999));
-            });
-            for family in pixbots_sim::recipes::Family::ALL {
-                if family == pixbots_sim::recipes::Family::Mat {
-                    continue; // the plain shop table is the pillar lattice, not pieces
+                ui.separator();
+                // the game's own tables are not files: each is made by its family's recipe from a seed. Generate one to look at it; Save keeps an
+                // editable copy in config/terrain (play it with --terrain-file).
+                ui.heading("Built-in tables");
+                ui.horizontal(|ui| {
+                    ui.label("seed");
+                    ui.add(egui::DragValue::new(&mut self.terr_seed).range(1..=9999));
+                });
+                for family in pixbots_sim::recipes::Family::ALL {
+                    if family == pixbots_sim::recipes::Family::Mat {
+                        continue; // the plain shop table is the pillar lattice, not pieces
+                    }
+                    if ui.selectable_label(false, format!("{} (generated)", family.id())).on_hover_text(family.g_maps()).clicked() {
+                        let pieces = pixbots_sim::recipes::build(family, &pixbots_sim::MapLayout::single(), self.terr_seed, 1);
+                        let placed: Vec<pixbots_build::terrainfile::Placed> = pieces
+                            .iter()
+                            .filter(|p| pixbots_sim::recipes::art_info(p.art).is_some())
+                            .map(|p| pixbots_build::terrainfile::Placed { art: p.art, x: p.centre[0], z: p.centre[2], turned: false })
+                            .collect();
+                        let n = format!("{}_seed{}", family.id(), self.terr_seed);
+                        self.terr = pixbots_build::terrainfile::TerrainFile { name: format!("{} (seed {})", family.id(), self.terr_seed), pieces: placed };
+                        self.terr_path = Some(self.root.join(format!("config/terrain/{n}.json")));
+                        self.terr_sel = None;
+                        self.status = format!(
+                            "{}: generated with seed {} ({} pieces). Save keeps an editable copy in config/terrain.",
+                            family.id(),
+                            self.terr_seed,
+                            self.terr.pieces.len()
+                        );
+                    }
                 }
-                if ui.selectable_label(false, format!("{} (generated)", family.id())).on_hover_text(family.g_maps()).clicked() {
-                    let pieces = pixbots_sim::recipes::build(family, &pixbots_sim::MapLayout::single(), self.terr_seed, 1);
-                    let placed: Vec<pixbots_build::terrainfile::Placed> = pieces
-                        .iter()
-                        .filter(|p| pixbots_sim::recipes::art_info(p.art).is_some())
-                        .map(|p| pixbots_build::terrainfile::Placed { art: p.art, x: p.centre[0], z: p.centre[2], turned: false })
-                        .collect();
-                    let n = format!("{}_seed{}", family.id(), self.terr_seed);
-                    self.terr = pixbots_build::terrainfile::TerrainFile { name: format!("{} (seed {})", family.id(), self.terr_seed), pieces: placed };
-                    self.terr_path = Some(self.root.join(format!("config/terrain/{n}.json")));
+                ui.separator();
+                ui.text_edit_singleline(&mut self.new_terr);
+                if ui.button("New table").clicked() && !self.new_terr.trim().is_empty() {
+                    let n = self.new_terr.trim().to_lowercase().replace(' ', "_");
+                    let p = self.root.join(format!("config/terrain/{n}.json"));
+                    self.terr = pixbots_build::terrainfile::TerrainFile { name: self.new_terr.trim().to_string(), pieces: Vec::new() };
+                    self.terr_path = Some(p.clone());
+                    self.terr_list.push(p);
                     self.terr_sel = None;
-                    self.status = format!("{}: generated with seed {} ({} pieces). Save keeps an editable copy in config/terrain.", family.id(), self.terr_seed, self.terr.pieces.len());
+                    self.new_terr.clear();
                 }
-            }
-            ui.separator();
-            ui.text_edit_singleline(&mut self.new_terr);
-            if ui.button("New table").clicked() && !self.new_terr.trim().is_empty() {
-                let n = self.new_terr.trim().to_lowercase().replace(' ', "_");
-                let p = self.root.join(format!("config/terrain/{n}.json"));
-                self.terr = pixbots_build::terrainfile::TerrainFile { name: self.new_terr.trim().to_string(), pieces: Vec::new() };
-                self.terr_path = Some(p.clone());
-                self.terr_list.push(p);
-                self.terr_sel = None;
-                self.new_terr.clear();
-            }
-                    });
+            });
         });
         let ctx = ui.ctx().clone();
         egui::CentralPanel::default().show_inside(ui, |ui| {
@@ -1540,7 +1746,15 @@ impl App {
                 let (hx, hz) = if p.turned { (a.half[2], a.half[0]) } else { (a.half[0], a.half[2]) };
                 let rect = egui::Rect::from_two_pos(to(p.x - hx, p.z - hz), to(p.x + hx, p.z + hz));
                 painter.rect_filled(rect, 1.0, class_col(a.class));
-                painter.rect_stroke(rect, 1.0, egui::Stroke::new(if Some(i) == self.terr_sel { 2.5 } else { 0.5 }, if Some(i) == self.terr_sel { egui::Color32::WHITE } else { egui::Color32::BLACK }), egui::StrokeKind::Inside);
+                painter.rect_stroke(
+                    rect,
+                    1.0,
+                    egui::Stroke::new(
+                        if Some(i) == self.terr_sel { 2.5 } else { 0.5 },
+                        if Some(i) == self.terr_sel { egui::Color32::WHITE } else { egui::Color32::BLACK },
+                    ),
+                    egui::StrokeKind::Inside,
+                );
             }
             if resp.clicked() {
                 if let Some(pos) = resp.interact_pointer_pos() {
@@ -1554,7 +1768,12 @@ impl App {
                         Some(i) => self.terr_sel = Some(i),
                         None => {
                             let snap = |v: f32| (v / 5.0).round() * 5.0;
-                            self.terr.pieces.push(pixbots_build::terrainfile::Placed { art: ART[self.terr_art].id, x: snap(x).clamp(-ext[0], ext[0]), z: snap(z).clamp(-ext[1], ext[1]), turned: false });
+                            self.terr.pieces.push(pixbots_build::terrainfile::Placed {
+                                art: ART[self.terr_art].id,
+                                x: snap(x).clamp(-ext[0], ext[0]),
+                                z: snap(z).clamp(-ext[1], ext[1]),
+                                turned: false,
+                            });
                             self.terr_sel = Some(self.terr.pieces.len() - 1);
                         }
                     }
@@ -1601,9 +1820,16 @@ impl App {
 
     fn cameras_ui(&mut self, ui: &mut egui::Ui) {
         ui.heading("Cutscene cameras");
-        ui.label("A scene step {\"cmd\": \"shot\", \"name\": ...} cuts to one of these. Move the eye and the target, change the lens, and look at it in the game.");
+        ui.label(
+            "A scene step {\"cmd\": \"shot\", \"name\": ...} cuts to one of these. Move the eye and the target, change the lens, and look at it in the game.",
+        );
         let ctx = ui.ctx().clone();
-        let names: Vec<String> = self.cam_json.get("shots").and_then(|s| s.as_array()).map(|a| a.iter().filter_map(|s| s.get("name").and_then(|n| n.as_str()).map(String::from)).collect()).unwrap_or_default();
+        let names: Vec<String> = self
+            .cam_json
+            .get("shots")
+            .and_then(|s| s.as_array())
+            .map(|a| a.iter().filter_map(|s| s.get("name").and_then(|n| n.as_str()).map(String::from)).collect())
+            .unwrap_or_default();
         ui.horizontal(|ui| {
             for (i, n) in names.iter().enumerate() {
                 if ui.selectable_label(self.cam_sel == i, n).clicked() {
@@ -1706,7 +1932,15 @@ impl App {
         });
         let ctx = ui.ctx().clone();
         if ui.button("Render in the game").clicked() {
-            let mut args: Vec<String> = vec!["--kit".into(), format!("{}@{}", makers[self.kit_id], self.kit_tier), "--garage".into(), "--garage-u".into(), "0".into(), "--orbit".into(), "3.7".into()];
+            let mut args: Vec<String> = vec![
+                "--kit".into(),
+                format!("{}@{}", makers[self.kit_id], self.kit_tier),
+                "--garage".into(),
+                "--garage-u".into(),
+                "0".into(),
+                "--orbit".into(),
+                "3.7".into(),
+            ];
             if self.kit_pots.iter().any(|p| !p.trim().is_empty()) {
                 let pots: Vec<String> = self.kit_pots.iter().map(|p| if p.trim().is_empty() { "-".to_string() } else { p.trim().to_string() }).collect();
                 args.push("--paint".into());
@@ -1757,29 +1991,67 @@ impl eframe::App for App {
                 ui.selectable_value(&mut self.tab, Tab::Mods, "Mods");
                 ui.selectable_value(&mut self.tab, Tab::Check, "Check");
                 ui.separator();
-                if ui.button("Reload files").on_hover_text("Read every file again from disk (after editing them elsewhere). Keeps what you have open.").clicked() {
+                if ui
+                    .button("Reload files")
+                    .on_hover_text("Read every file again from disk (after editing them elsewhere). Keeps what you have open.")
+                    .clicked()
+                {
                     self.reload();
                 }
                 ui.label(&self.status);
             });
         });
         match self.tab {
-            Tab::Modes => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("modes_page").auto_shrink([false; 2]).show(ui, |ui| self.pages.modes_ui(&self.root, ui)).inner).inner,
+            Tab::Modes => {
+                egui::CentralPanel::default()
+                    .show_inside(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt("modes_page").auto_shrink([false; 2]).show(ui, |ui| self.pages.modes_ui(&self.root, ui)).inner
+                    })
+                    .inner
+            }
             Tab::Language => egui::CentralPanel::default().show_inside(ui, |ui| self.pages.language_ui(&self.root, ui)).inner,
-            Tab::Sound => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("sound_page").auto_shrink([false; 2]).show(ui, |ui| self.pages.sound_ui(&self.root, ui)).inner).inner,
+            Tab::Sound => {
+                egui::CentralPanel::default()
+                    .show_inside(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt("sound_page").auto_shrink([false; 2]).show(ui, |ui| self.pages.sound_ui(&self.root, ui)).inner
+                    })
+                    .inner
+            }
             Tab::Events => egui::CentralPanel::default().show_inside(ui, |ui| self.events_ui(ui)).inner,
-            Tab::Tables => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("tables_page").auto_shrink([false; 2]).show(ui, |ui| self.tables_ui(ui)).inner).inner,
+            Tab::Tables => {
+                egui::CentralPanel::default()
+                    .show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("tables_page").auto_shrink([false; 2]).show(ui, |ui| self.tables_ui(ui)).inner)
+                    .inner
+            }
             Tab::Scenes => self.scenes_ui(ui),
             Tab::Characters => self.characters_ui(ui),
             Tab::Animation => egui::CentralPanel::default().show_inside(ui, |ui| self.animation_ui(ui)).inner,
             Tab::Figures => self.figures_ui(ui),
-            Tab::Kits => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("kits_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.kits_ui(ui)).inner).inner,
+            Tab::Kits => {
+                egui::CentralPanel::default()
+                    .show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("kits_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.kits_ui(ui)).inner)
+                    .inner
+            }
             Tab::Terrain => self.terrain_ui(ui),
-            Tab::Cameras => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("cameras_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.cameras_ui(ui)).inner).inner,
+            Tab::Cameras => {
+                egui::CentralPanel::default()
+                    .show_inside(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt("cameras_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.cameras_ui(ui)).inner
+                    })
+                    .inner
+            }
             Tab::Files => self.files_ui(ui),
             Tab::Builds => self.builds_ui(ui),
-            Tab::Mods => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("mods_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.mods_ui(ui)).inner).inner,
-            Tab::Check => egui::CentralPanel::default().show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("check_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.check_ui(ui)).inner).inner,
+            Tab::Mods => {
+                egui::CentralPanel::default()
+                    .show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("mods_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.mods_ui(ui)).inner)
+                    .inner
+            }
+            Tab::Check => {
+                egui::CentralPanel::default()
+                    .show_inside(ui, |ui| egui::ScrollArea::vertical().id_salt("check_ui_page").auto_shrink([false; 2]).show(ui, |ui| self.check_ui(ui)).inner)
+                    .inner
+            }
         }
     }
 }
@@ -1805,7 +2077,8 @@ impl BootApp {
         std::thread::spawn(move || {
             let app = App::new_with_progress(root, |p, m| {
                 let _ = tx.send(BootMsg::Progress(p, m));
-            }).start_at();
+            })
+            .start_at();
             let _ = tx.send(BootMsg::Done(app));
         });
         Self { rx, pct: 0.05, msg: "Starting Pixbots modtools...", app: None }
@@ -1847,7 +2120,10 @@ impl eframe::App for BootApp {
 
 /// Open the window on the game's folder.
 pub fn run(root: PathBuf) -> Result<(), String> {
-    let opts = eframe::NativeOptions { viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_title("Pixbots modtools"), ..Default::default() };
+    let opts = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_title("Pixbots modtools"),
+        ..Default::default()
+    };
     eframe::run_native("Pixbots modtools", opts, Box::new(move |_cc| Ok(Box::new(BootApp::start(root))))).map_err(|e| e.to_string())
 }
 

@@ -112,7 +112,10 @@ pub fn pack_mod(dir: &Path, out: &Path) -> Result<usize, String> {
     let mut paths = Vec::new();
     collect(dir, dir, &mut paths);
     let name = pixbots_build::modfs::read_mod(dir)?.name;
-    let files: Vec<(String, Vec<u8>)> = paths.into_iter().map(|(rel, p)| std::fs::read(&p).map(|d| (format!("{name}/{rel}"), d)).map_err(|e| format!("{}: {e}", p.display()))).collect::<Result<_, _>>()?;
+    let files: Vec<(String, Vec<u8>)> = paths
+        .into_iter()
+        .map(|(rel, p)| std::fs::read(&p).map(|d| (format!("{name}/{rel}"), d)).map_err(|e| format!("{}: {e}", p.display())))
+        .collect::<Result<_, _>>()?;
     let n = files.len();
     std::fs::write(out, zip_bytes(&files)).map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(n)
@@ -125,7 +128,8 @@ mod tests {
     #[test]
     fn crc32_matches_the_known_check_value_and_a_zip_round_trips() {
         assert_eq!(crc32(b"123456789"), 0xCBF43926);
-        let files = vec![("m/mod.json".to_string(), b"{\"name\":\"m\"}".to_vec()), ("m/config/a.json".to_string(), b"{}".to_vec()), ("m/empty".to_string(), vec![])];
+        let files =
+            vec![("m/mod.json".to_string(), b"{\"name\":\"m\"}".to_vec()), ("m/config/a.json".to_string(), b"{}".to_vec()), ("m/empty".to_string(), vec![])];
         assert_eq!(unzip_bytes(&zip_bytes(&files)).unwrap(), files);
         let mut bad = zip_bytes(&files);
         bad[40] ^= 0xFF;

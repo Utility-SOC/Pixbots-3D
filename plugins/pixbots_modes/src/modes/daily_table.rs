@@ -1,12 +1,12 @@
 //! Daily Table: Deterministic daily seed (`YYYYMMDD`), fixed house rule, single attempt,
 //! and leaderboard score calculation.
 
-use pixbots_dmath::Det as _;
 use crate::runner::ring_spawns;
 use crate::{
-    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent,
-    ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin, SpawnBotSpec, WorldSetup,
+    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin,
+    SpawnBotSpec, WorldSetup,
 };
+use pixbots_dmath::Det as _;
 
 #[derive(Default)]
 pub struct DailyTablePlugin {
@@ -29,10 +29,7 @@ impl DailyTablePlugin {
         let count = self.rules.get("base_enemies") as u32 + self.wave.min(6);
         let r = ctx.extents[0].min(ctx.extents[1]) * 0.72;
         let build = starter_build();
-        let mut actions = vec![ModeAction::Announce(format!(
-            "DAILY TABLE #{} — WAVE {}",
-            self.day_code, self.wave
-        ))];
+        let mut actions = vec![ModeAction::Announce(format!("DAILY TABLE #{} — WAVE {}", self.day_code, self.wave))];
         for k in 0..count {
             let a = (k as f32 / count as f32) * std::f32::consts::TAU + self.wave as f32 * 0.5;
             let pos = [r * a.dsin(), 0.0, r * a.dcos()];
@@ -71,19 +68,11 @@ impl ModePlugin for DailyTablePlugin {
     }
 
     fn world_setup(&self) -> WorldSetup {
-        WorldSetup {
-            vehicles_enabled: true,
-            powerups_enabled: true,
-            cover_enabled: true,
-            ..Default::default()
-        }
+        WorldSetup { vehicles_enabled: true, powerups_enabled: true, cover_enabled: true, ..Default::default() }
     }
 
     fn seat_spawns(&self, seats: &[BotSeat], extents: [f32; 2]) -> Vec<([f32; 3], f32, u8)> {
-        ring_spawns(seats, extents, 0.15)
-            .into_iter()
-            .map(|(p, y, _)| (p, y, 0))
-            .collect()
+        ring_spawns(seats, extents, 0.15).into_iter().map(|(p, y, _)| (p, y, 0)).collect()
     }
 
     fn on_start(&mut self, ctx: &ModeContext) -> Vec<ModeAction> {
@@ -131,13 +120,7 @@ impl ModePlugin for DailyTablePlugin {
             .iter()
             .filter(|m| !m.dead && m.team == 1)
             .take(2)
-            .map(|m| ModeObjective {
-                label: "DAILY TARGET".into(),
-                pos: m.pos,
-                radius: 25.0,
-                team: Some(1),
-                progress: 1.0,
-            })
+            .map(|m| ModeObjective { label: "DAILY TARGET".into(), pos: m.pos, radius: 25.0, team: Some(1), progress: 1.0 })
             .collect()
     }
 

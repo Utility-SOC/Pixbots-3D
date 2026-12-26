@@ -85,9 +85,35 @@ impl Tournament {
         let mut rng = Rng::new(seed ^ ((info.number as u64) << 32));
         let mut entries: Vec<Entry> = competitors
             .iter()
-            .map(|c| Entry { id: c.id.to_string(), name: c.name.to_string(), skill: c.skill, player: false, seed: 0, losses: 0, bracket: 0, played: 0, wins: 0, wins_below: 0, out_round: None, out_order: None })
+            .map(|c| Entry {
+                id: c.id.to_string(),
+                name: c.name.to_string(),
+                skill: c.skill,
+                player: false,
+                seed: 0,
+                losses: 0,
+                bracket: 0,
+                played: 0,
+                wins: 0,
+                wins_below: 0,
+                out_round: None,
+                out_order: None,
+            })
             .collect();
-        entries.push(Entry { id: PLAYER_ID.to_string(), name: "YOU".to_string(), skill: player_skill, player: true, seed: 0, losses: 0, bracket: 0, played: 0, wins: 0, wins_below: 0, out_round: None, out_order: None });
+        entries.push(Entry {
+            id: PLAYER_ID.to_string(),
+            name: "YOU".to_string(),
+            skill: player_skill,
+            player: true,
+            seed: 0,
+            losses: 0,
+            bracket: 0,
+            played: 0,
+            wins: 0,
+            wins_below: 0,
+            out_round: None,
+            out_order: None,
+        });
         // the seed order
         let mut order: Vec<usize> = (0..entries.len()).collect();
         match previous {
@@ -290,10 +316,18 @@ impl Tournament {
     }
 
     fn player_of(&self, p: Pairing) -> usize {
-        if self.entries[p.a].player { p.a } else { p.b }
+        if self.entries[p.a].player {
+            p.a
+        } else {
+            p.b
+        }
     }
     fn other_of(&self, p: Pairing) -> usize {
-        if self.entries[p.a].player { p.b } else { p.a }
+        if self.entries[p.a].player {
+            p.b
+        } else {
+            p.a
+        }
     }
 }
 
@@ -313,7 +347,11 @@ mod tests {
         let a = make(1, 7, None);
         let b = make(1, 7, None);
         let c = make(1, 8, None);
-        let order = |t: &Tournament| -> Vec<String> { let mut v: Vec<&Entry> = t.entries.iter().collect(); v.sort_by_key(|e| e.seed); v.iter().map(|e| e.id.clone()).collect() };
+        let order = |t: &Tournament| -> Vec<String> {
+            let mut v: Vec<&Entry> = t.entries.iter().collect();
+            v.sort_by_key(|e| e.seed);
+            v.iter().map(|e| e.id.clone()).collect()
+        };
         assert_eq!(order(&a)[0], "arthur");
         assert_eq!(order(&a), order(&b), "the same seed seeds the same");
         assert_ne!(order(&a), order(&c), "another seed shuffles differently");
@@ -423,7 +461,8 @@ mod tests {
         assert!(a.seed < s.entries.len() / 2);
         // newcomers (the Grand five in the Grand Championship) are seeded after those who were there
         let grand = make(8, 5, Some(&ids));
-        let newcomers: Vec<usize> = grand.entries.iter().filter(|e| ["dan", "evan", "hrothgar", "frank", "joe"].contains(&e.id.as_str())).map(|e| e.seed).collect();
+        let newcomers: Vec<usize> =
+            grand.entries.iter().filter(|e| ["dan", "evan", "hrothgar", "frank", "joe"].contains(&e.id.as_str())).map(|e| e.seed).collect();
         assert!(newcomers.iter().all(|s| *s >= 22), "{newcomers:?}");
     }
 

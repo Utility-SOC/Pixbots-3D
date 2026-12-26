@@ -130,7 +130,13 @@ impl Pool {
                 None => {
                     if self.entries.len() >= MAX_ENTRIES {
                         // make room by dropping the entry that has scored worst for longest
-                        let worst = self.entries.iter().enumerate().min_by(|a, b| a.1.score.partial_cmp(&b.1.score).unwrap_or(std::cmp::Ordering::Equal)).map(|(i, _)| i).unwrap_or(0);
+                        let worst = self
+                            .entries
+                            .iter()
+                            .enumerate()
+                            .min_by(|a, b| a.1.score.partial_cmp(&b.1.score).unwrap_or(std::cmp::Ordering::Equal))
+                            .map(|(i, _)| i)
+                            .unwrap_or(0);
                         self.entries.remove(worst);
                     }
                     self.entries.push(Entry { template, tactic, ..Default::default() });
@@ -221,7 +227,13 @@ mod tests {
             p.learn(&wave(i as u32, vec![rec(i, 0, i as f32, 5.0)]));
         }
         assert!(p.entries.len() <= MAX_ENTRIES);
-        let mut h = Pool { entries: vec![Entry { template: 1, tactic: 9, trials: u32::MAX, score: f32::NAN, last_wave: 0 }, Entry { template: 1, tactic: 2, ..Default::default() }], par: f32::INFINITY };
+        let mut h = Pool {
+            entries: vec![
+                Entry { template: 1, tactic: 9, trials: u32::MAX, score: f32::NAN, last_wave: 0 },
+                Entry { template: 1, tactic: 2, ..Default::default() },
+            ],
+            par: f32::INFINITY,
+        };
         h.sanitize();
         assert!(h.entries.iter().all(|e| e.tactic <= 2 && e.score.is_finite() && e.trials <= 100_000));
         assert_eq!(h.entries.len(), 1, "the duplicate (1, sync) collapsed");

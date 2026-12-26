@@ -68,7 +68,11 @@ pub mod acting {
     pub fn hop(text: &str, shown: usize, cps: f32) -> f32 {
         let Some(b) = beats(text).into_iter().filter(|b| *b < shown).last() else { return 0.0 };
         let u = (shown - b) as f32 / cps / HOP_SECONDS;
-        if u < 1.0 { (u * std::f32::consts::PI).dsin() } else { 0.0 }
+        if u < 1.0 {
+            (u * std::f32::consts::PI).dsin()
+        } else {
+            0.0
+        }
     }
 
     /// Height and squash (y scale; x and z take its inverse root) for a hop of height `h` (0..1) with squash amount `k`: squat as it starts and
@@ -156,7 +160,8 @@ impl Sheet {
         let d = Idle::default();
         let i = v.get("idle");
         let num = |k: &str, default: f32| i.and_then(|i| i.get(k)).and_then(|x| x.as_f64()).map_or(default, |x| x as f32);
-        let idle = Idle { hum: num("hum", d.hum), talk_hop: num("talk_hop", d.talk_hop), talk_rate: num("talk_rate", d.talk_rate), squash: num("squash", d.squash) };
+        let idle =
+            Idle { hum: num("hum", d.hum), talk_hop: num("talk_hop", d.talk_hop), talk_rate: num("talk_rate", d.talk_rate), squash: num("squash", d.squash) };
         if [idle.hum, idle.talk_hop, idle.talk_rate, idle.squash].iter().any(|x| !x.is_finite() || *x < 0.0) {
             return Err(format!("sheet {id}: idle settings must be zero or more"));
         }
@@ -170,7 +175,13 @@ mod tests {
 
     #[test]
     fn a_sheet_round_trips_and_defaults_fill_the_gaps() {
-        let s = Sheet { id: "frank".into(), name: "Frank".into(), colour: [0.3, 0.5, 0.8], voice: "gruff".into(), idle: Idle { hum: 0.2, talk_hop: 3.0, talk_rate: 6.0, squash: 0.05 } };
+        let s = Sheet {
+            id: "frank".into(),
+            name: "Frank".into(),
+            colour: [0.3, 0.5, 0.8],
+            voice: "gruff".into(),
+            idle: Idle { hum: 0.2, talk_hop: 3.0, talk_rate: 6.0, squash: 0.05 },
+        };
         assert_eq!(Sheet::parse(&s.to_json().to_string()).unwrap(), s);
         let min = Sheet::parse(r#"{"id":"x"}"#).unwrap();
         assert_eq!(min.idle, Idle::default());

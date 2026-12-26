@@ -2,10 +2,10 @@
 //! physics, weight and weapon rules as the player. Behaviour: face the nearest enemy-team bot, close to a preferred range or back off
 //! from it, strafe, aim with a little noise, and fire in bursts when roughly aligned and in range.
 
-use pixbots_dmath::Det as _;
 use crate::command::{PlayerCommand, BTN_FIRE_1};
 use crate::projectile::MAX_WEAPON_RANGE;
 use crate::world::MechState;
+use pixbots_dmath::Det as _;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AiParams {
@@ -38,7 +38,19 @@ pub struct AiParams {
 
 impl Default for AiParams {
     fn default() -> Self {
-        AiParams { preferred_range: 120.0, strafe: 0.5, aim_noise: 0.03, burst_on: 40, burst_off: 50, lead: 0.0, chase_below: 0.0, mirror: 0.0, focus: 0.0, irregular: false, wariness: 0.5 }
+        AiParams {
+            preferred_range: 120.0,
+            strafe: 0.5,
+            aim_noise: 0.03,
+            burst_on: 40,
+            burst_off: 50,
+            lead: 0.0,
+            chase_below: 0.0,
+            mirror: 0.0,
+            focus: 0.0,
+            irregular: false,
+            wariness: 0.5,
+        }
     }
 }
 
@@ -53,7 +65,11 @@ fn irregular_side(tick: u32, me: usize, block: u32) -> f32 {
     let b = (tick + me as u32 * 97) / block.max(1);
     let mut h = (b as u64 ^ (me as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     h ^= h >> 31;
-    if h & 1 == 0 { 1.0 } else { -1.0 }
+    if h & 1 == 0 {
+        1.0
+    } else {
+        -1.0
+    }
 }
 
 fn wrap(mut a: f32) -> f32 {
@@ -111,10 +127,15 @@ pub fn nearest_enemy(mechs: &[MechState], me: usize) -> Option<usize> {
 /// Index of the nearest living bot on another team, however well hidden (a fresh wave's briefing).
 pub fn nearest_enemy_any(mechs: &[MechState], me: usize) -> Option<usize> {
     let m = mechs[me];
-    mechs.iter().enumerate().filter(|(j, o)| *j != me && !o.dead && o.team != m.team).min_by(|a, b| {
-        let d = |o: &MechState| (o.pos[0] - m.pos[0]).powi(2) + (o.pos[2] - m.pos[2]).powi(2);
-        d(a.1).partial_cmp(&d(b.1)).unwrap_or(std::cmp::Ordering::Equal)
-    }).map(|(j, _)| j)
+    mechs
+        .iter()
+        .enumerate()
+        .filter(|(j, o)| *j != me && !o.dead && o.team != m.team)
+        .min_by(|a, b| {
+            let d = |o: &MechState| (o.pos[0] - m.pos[0]).powi(2) + (o.pos[2] - m.pos[2]).powi(2);
+            d(a.1).partial_cmp(&d(b.1)).unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map(|(j, _)| j)
 }
 
 /// One tick of the enemy controller for bot `me`. `noise` is the current aim error (yaw, pitch) in radians, refreshed by the caller.
@@ -125,7 +146,16 @@ pub fn command_for(mechs: &[MechState], me: usize, params: &AiParams, tick: u32,
 }
 
 /// `command_for` with a retreat floor (see `command_vs_floor`).
-pub fn command_for_floor(mechs: &[MechState], me: usize, params: &AiParams, tick: u32, noise: (f32, f32), seq: u32, nav: Option<[f32; 2]>, floor: f32) -> PlayerCommand {
+pub fn command_for_floor(
+    mechs: &[MechState],
+    me: usize,
+    params: &AiParams,
+    tick: u32,
+    noise: (f32, f32),
+    seq: u32,
+    nav: Option<[f32; 2]>,
+    floor: f32,
+) -> PlayerCommand {
     let Some(ti) = nearest_enemy(mechs, me) else { return PlayerCommand { player: me as u8, seq, ..Default::default() } };
     command_vs_floor(mechs, me, ti, params, tick, noise, seq, nav, floor)
 }
@@ -148,13 +178,32 @@ pub fn command_walk(mechs: &[MechState], me: usize, goal: [f32; 2], hurry: i8, s
 }
 
 /// The fight against bot `ti` (see `command_for`).
-pub fn command_vs(mechs: &[MechState], me: usize, ti: usize, params: &AiParams, tick: u32, noise: (f32, f32), seq: u32, nav: Option<[f32; 2]>) -> PlayerCommand {
+pub fn command_vs(
+    mechs: &[MechState],
+    me: usize,
+    ti: usize,
+    params: &AiParams,
+    tick: u32,
+    noise: (f32, f32),
+    seq: u32,
+    nav: Option<[f32; 2]>,
+) -> PlayerCommand {
     command_vs_floor(mechs, me, ti, params, tick, noise, seq, nav, 0.0)
 }
 
 /// The fight with a **retreat floor** (P1.7: the KPI bench found a wave-1 ranger kiting the player round the whole table for ever): a bot only backs away while
 /// the target is farther than `floor` times its preferred range; closer than that it stands and fights (0 keeps the old, endless retreat).
-pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiParams, tick: u32, noise: (f32, f32), seq: u32, nav: Option<[f32; 2]>, floor: f32) -> PlayerCommand {
+pub fn command_vs_floor(
+    mechs: &[MechState],
+    me: usize,
+    ti: usize,
+    params: &AiParams,
+    tick: u32,
+    noise: (f32, f32),
+    seq: u32,
+    nav: Option<[f32; 2]>,
+    floor: f32,
+) -> PlayerCommand {
     let mut cmd = PlayerCommand { player: me as u8, seq, ..Default::default() };
     let (m, t) = (mechs[me], mechs[ti]);
     let (dx, dz) = (t.pos[0] - m.pos[0], t.pos[2] - m.pos[2]);
@@ -188,7 +237,13 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
         cmd.throttle = 127;
     }
     let phase = (tick / (70 + (me as u32 * 37) % 60)) % 2;
-    let side = if params.irregular { irregular_side(tick, me, 45) } else if phase == 0 { 1.0 } else { -1.0 };
+    let side = if params.irregular {
+        irregular_side(tick, me, 45)
+    } else if phase == 0 {
+        1.0
+    } else {
+        -1.0
+    };
     // the target's sideways speed as this bot sees it (positive: sliding to this bot's right)
     let across = t.vel[0] * bearing.dcos() + t.vel[1] * bearing.dsin();
     if params.mirror > 0.0 && across.abs() > 3.0 {
@@ -201,7 +256,13 @@ pub fn command_vs_floor(mechs: &[MechState], me: usize, ti: usize, params: &AiPa
         // while closing in or backing off, weave a little: it dodges fire and slides a bot off a pillar it is pushing against
         // (a slow weave, a few seconds each way: long enough to carry a bot clear of a pillar's width)
         let slow = ((tick + me as u32 * 53) / 300) % 2;
-        let way = if params.irregular { irregular_side(tick, me + 7, 120) } else if slow == 0 { 1.0 } else { -1.0 };
+        let way = if params.irregular {
+            irregular_side(tick, me + 7, 120)
+        } else if slow == 0 {
+            1.0
+        } else {
+            -1.0
+        };
         cmd.strafe = (way * params.strafe * 0.7 * 127.0) as i8;
     }
 

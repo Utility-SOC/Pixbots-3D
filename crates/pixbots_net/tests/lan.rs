@@ -47,7 +47,10 @@ impl Bot {
                         self.c.hash(tick, h);
                     }
                     let turn = if self.you == 0 { 4 } else { -4 };
-                    self.c.command(tick + 1, PlayerCommand { throttle: 60, torso_turn: turn, buttons: if tick % 30 < 15 { BTN_FIRE_1 } else { 0 }, ..Default::default() });
+                    self.c.command(
+                        tick + 1,
+                        PlayerCommand { throttle: 60, torso_turn: turn, buttons: if tick % 30 < 15 { BTN_FIRE_1 } else { 0 }, ..Default::default() },
+                    );
                 }
                 Event::Control(c @ (Control::Over { .. } | Control::Desync { .. })) => return Some(c),
                 Event::Closed(r) => panic!("closed: {r}"),
@@ -124,7 +127,12 @@ fn bots_over_budget_or_from_another_game_are_turned_away() {
 fn a_server_is_found_on_the_lan_and_through_a_lobby() {
     let lobby = pixbots_net::lobby::spawn(0, |_| {}).unwrap();
     let probe_port = 47000 + (std::process::id() % 900) as u16;
-    let h = server::spawn(Settings { port: 0, name: "Back room".into(), lobby: Some(format!("127.0.0.1:{}", lobby.port)), ..Settings::default() }, Some(probe_port), |_| {}).unwrap();
+    let h = server::spawn(
+        Settings { port: 0, name: "Back room".into(), lobby: Some(format!("127.0.0.1:{}", lobby.port)), ..Settings::default() },
+        Some(probe_port),
+        |_| {},
+    )
+    .unwrap();
     let found = pixbots_net::discover::discover_on(probe_port, Duration::from_millis(600));
     assert!(found.iter().any(|(a, i)| a.port() == h.port && i.name == "Back room"), "{found:?}");
     let end = Instant::now() + Duration::from_secs(5);

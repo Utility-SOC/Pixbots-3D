@@ -94,7 +94,9 @@ mod tests {
         let full = part_for(BodySlot::RightArm, 3, 5, 9, 2).unwrap();
         let less = part_for(BodySlot::RightArm, 3, 5, 9, 1).unwrap();
         assert!(full.tiles.len() > less.tiles.len() && less.tiles.len() > generate(BodySlot::RightArm, 3, 5, 9).unwrap().tiles.len());
-        assert!(count(&full, &["Elemental Infuser", "Catalyst", "Prime Circuit"]) == 3 && count(&less, &["Elemental Infuser", "Catalyst", "Prime Circuit"]) == 0);
+        assert!(
+            count(&full, &["Elemental Infuser", "Catalyst", "Prime Circuit"]) == 3 && count(&less, &["Elemental Infuser", "Catalyst", "Prime Circuit"]) == 0
+        );
         assert!(count(&full, &["Reflector"]) >= 4 && count(&full, &["Splitter"]) == 1, "a ring of reflectors round a splitter: a loop");
         for p in [&full, &less] {
             assert!(p.tiles.iter().all(|t| p.hexes.contains(&t.coord)), "every tile is on the field");
@@ -136,5 +138,3 @@ mod tests {
         assert!(names.len() >= 2, "{names:?}");
     }
 }
-
-

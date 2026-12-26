@@ -172,7 +172,12 @@ impl Stock {
         for part in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
             let (k, v) = part.split_once('=').ok_or_else(|| format!("stock: '{part}' is not maker=level"))?;
             let k = k.trim().to_ascii_lowercase();
-            let maker = k.parse::<usize>().ok().filter(|m| *m < MAKERS).or_else(|| NAMES.iter().position(|n| n.starts_with(&k) && !k.is_empty())).ok_or_else(|| format!("stock: unknown maker '{k}'"))?;
+            let maker = k
+                .parse::<usize>()
+                .ok()
+                .filter(|m| *m < MAKERS)
+                .or_else(|| NAMES.iter().position(|n| n.starts_with(&k) && !k.is_empty()))
+                .ok_or_else(|| format!("stock: unknown maker '{k}'"))?;
             let v: f32 = v.trim().parse().map_err(|_| format!("stock: '{v}' is not a number"))?;
             self.forced[maker] = Some(v.clamp(0.0, 1.0));
         }

@@ -3,10 +3,10 @@
 //! Deterministic: the zones are placed from their own seeded stream when a wave starts, progress and buffs advance by whole ticks, and the state is folded
 //! into the sim hash only while any zone or buff exists (the default hash does not change).
 
-use pixbots_dmath::Det as _;
 use crate::hash::StateHasher;
 use crate::map::MapLayout;
 use crate::rng::Rng;
+use pixbots_dmath::Det as _;
 
 /// Seconds the player must stand in a ring to take it.
 pub const HOLD_SECONDS: f32 = 8.0;
@@ -160,24 +160,37 @@ impl Zones {
     }
 
     pub fn weapons_mult(&self) -> f32 {
-        if self.has(BuffKind::Weapons) { 1.12 } else { 1.0 }
+        if self.has(BuffKind::Weapons) {
+            1.12
+        } else {
+            1.0
+        }
     }
     pub fn damage_taken_mult(&self) -> f32 {
-        if self.has(BuffKind::Armor) { 0.9 } else { 1.0 }
+        if self.has(BuffKind::Armor) {
+            0.9
+        } else {
+            1.0
+        }
     }
     pub fn speed_mult(&self) -> f32 {
-        if self.has(BuffKind::Speed) { 1.12 } else { 1.0 }
+        if self.has(BuffKind::Speed) {
+            1.12
+        } else {
+            1.0
+        }
     }
     pub fn regen_per_second(&self) -> f32 {
-        if self.has(BuffKind::Regen) { 0.01 } else { 0.0 }
+        if self.has(BuffKind::Regen) {
+            0.01
+        } else {
+            0.0
+        }
     }
 
     /// True if `pos` is within `ENEMY_BUFF_RADIUS` (60 m) of any enemy-held ring (P2.8).
     pub fn enemy_buff_at(&self, pos: [f32; 3]) -> bool {
-        self.zones.iter().any(|z| {
-            z.owner == ZoneOwner::Enemy
-                && (pos[0] - z.centre[0]).dhypot(pos[2] - z.centre[1]) <= ENEMY_BUFF_RADIUS
-        })
+        self.zones.iter().any(|z| z.owner == ZoneOwner::Enemy && (pos[0] - z.centre[0]).dhypot(pos[2] - z.centre[1]) <= ENEMY_BUFF_RADIUS)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -257,7 +270,14 @@ mod tests {
                 break;
             }
         }
-        let mut z = Zones { zones: Vec::new(), buffs: vec![ActiveBuff { kind: BuffKind::Weapons, left: 1.0 }, ActiveBuff { kind: BuffKind::Armor, left: 20.0 }, ActiveBuff { kind: BuffKind::Speed, left: 20.0 }] };
+        let mut z = Zones {
+            zones: Vec::new(),
+            buffs: vec![
+                ActiveBuff { kind: BuffKind::Weapons, left: 1.0 },
+                ActiveBuff { kind: BuffKind::Armor, left: 20.0 },
+                ActiveBuff { kind: BuffKind::Speed, left: 20.0 },
+            ],
+        };
         z.zones.push(Zone { centre: [0.0, 0.0], radius: ZONE_RADIUS, buff: BuffKind::Regen, progress: 0.999, owner: ZoneOwner::Neutral, enemy_progress: 0.0 });
         z.step(Some([0.0, 0.0, 0.0]), DT);
         assert_eq!(z.buffs.len(), 3, "a fourth buff pushes the oldest out");
@@ -268,7 +288,17 @@ mod tests {
         }
         assert!(z.buffs.is_empty(), "buffs run out");
         // the same kind renews instead of stacking
-        let mut z = Zones { zones: vec![Zone { centre: [0.0, 0.0], radius: ZONE_RADIUS, buff: BuffKind::Armor, progress: 0.9999, owner: ZoneOwner::Neutral, enemy_progress: 0.0 }], buffs: vec![ActiveBuff { kind: BuffKind::Armor, left: 5.0 }] };
+        let mut z = Zones {
+            zones: vec![Zone {
+                centre: [0.0, 0.0],
+                radius: ZONE_RADIUS,
+                buff: BuffKind::Armor,
+                progress: 0.9999,
+                owner: ZoneOwner::Neutral,
+                enemy_progress: 0.0,
+            }],
+            buffs: vec![ActiveBuff { kind: BuffKind::Armor, left: 5.0 }],
+        };
         z.step(Some([0.0, 0.0, 0.0]), DT);
         assert_eq!(z.buffs.len(), 1);
         assert!(z.buffs[0].left > 40.0);

@@ -10,6 +10,6 @@ pub mod placement;
 
 pub use armature::{Armature, AttachPoint, Locomotion, PartSpec, Symmetry};
 pub use footprint::{Footprint, FootprintKind};
-pub use optics::{OpticsTier, ALL_TIERS};
 pub use mobility::{mobility, torso_capacity, MobilityScale};
+pub use optics::{OpticsTier, ALL_TIERS};
 pub use placement::{module_cost, validate_placement, PlaceError, Placement};

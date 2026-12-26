@@ -74,7 +74,10 @@ impl Host {
         let answering = sock.map(|sock| {
             std::thread::spawn(move || {
                 while !st.load(Ordering::Relaxed) {
-                    let infos: Vec<_> = b.lock().map(|b| b.iter().filter_map(|(_, s)| s.lock().ok().map(|s| s.info.clone())).filter(|i| i.port != 0).collect()).unwrap_or_default();
+                    let infos: Vec<_> = b
+                        .lock()
+                        .map(|b| b.iter().filter_map(|(_, s)| s.lock().ok().map(|s| s.info.clone())).filter(|i| i.port != 0).collect())
+                        .unwrap_or_default();
                     discover::answer_all(&sock, &infos);
                     std::thread::sleep(Duration::from_millis(20));
                 }
@@ -90,7 +93,8 @@ impl Host {
             return Err(format!("at most {MAX_SERVERS} servers"));
         }
         let settings = prepare(settings)?;
-        let ports: Vec<u16> = if settings.port == 0 || settings.port == crate::GAME_PORT { (crate::GAME_PORT..crate::GAME_PORT + 64).collect() } else { vec![settings.port] };
+        let ports: Vec<u16> =
+            if settings.port == 0 || settings.port == crate::GAME_PORT { (crate::GAME_PORT..crate::GAME_PORT + 64).collect() } else { vec![settings.port] };
         let mut last = String::from("no free port");
         for port in ports {
             match server::spawn(Settings { port, ..settings.clone() }, None, self.log) {

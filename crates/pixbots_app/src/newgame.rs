@@ -45,7 +45,11 @@ pub struct StartBuild {
 }
 
 pub const BUILDS: [StartBuild; 2] = [
-    StartBuild { name: "THE HUNTER", line: "A SEEKING MISSILE ON THE LEFT THAT DRINKS WHAT IT HITS, A PIERCING MACHINE GUN ON THE RIGHT. IT FINDS THEM AND PUNCHES THROUGH.", siege: false },
+    StartBuild {
+        name: "THE HUNTER",
+        line: "A SEEKING MISSILE ON THE LEFT THAT DRINKS WHAT IT HITS, A PIERCING MACHINE GUN ON THE RIGHT. IT FINDS THEM AND PUNCHES THROUGH.",
+        siege: false,
+    },
     StartBuild { name: "THE SIEGE", line: "TWO HEAVY ARMS LOBBING BURSTING SHELLS: SLOW, BIG, AND EVERYTHING NEARBY FEELS IT.", siege: true },
 ];
 
@@ -95,11 +99,55 @@ enum Core {
 const CORE_LOOPS: [&[(i32, i32, Core)]; 8] = {
     use Core::{Amp, Ref, Sig, Spl, Tri};
     [
-        &[(0, -1, Amp), (1, -1, Amp), (-2, 0, Tri(1, 2, 3)), (-1, 0, Ref(2)), (1, 0, Amp), (2, 0, Amp), (-3, 1, Sig), (-2, 1, Ref(1)), (-1, 1, Ref(0)), (-1, -1, Ref(5)), (1, -2, Amp)],
-        &[(-1, -1, Spl(2, 3)), (0, -1, Tri(0, 3, 4)), (1, -1, Sig), (-1, 0, Ref(2)), (1, 0, Ref(2)), (-1, 1, Amp), (0, 1, Amp), (1, 1, Spl(0, 5)), (-1, 2, Amp), (-2, 1, Ref(5))],
-        &[(1, -2, Sig), (1, -1, Spl(2, 4)), (2, -1, Ref(3)), (-1, 0, Ref(4)), (1, 0, Ref(4)), (-1, 1, Amp), (0, 1, Amp), (1, 1, Tri(1, 3, 5)), (-1, 2, Amp), (-2, 1, Ref(1))],
+        &[
+            (0, -1, Amp),
+            (1, -1, Amp),
+            (-2, 0, Tri(1, 2, 3)),
+            (-1, 0, Ref(2)),
+            (1, 0, Amp),
+            (2, 0, Amp),
+            (-3, 1, Sig),
+            (-2, 1, Ref(1)),
+            (-1, 1, Ref(0)),
+            (-1, -1, Ref(5)),
+            (1, -2, Amp),
+        ],
+        &[
+            (-1, -1, Spl(2, 3)),
+            (0, -1, Tri(0, 3, 4)),
+            (1, -1, Sig),
+            (-1, 0, Ref(2)),
+            (1, 0, Ref(2)),
+            (-1, 1, Amp),
+            (0, 1, Amp),
+            (1, 1, Spl(0, 5)),
+            (-1, 2, Amp),
+            (-2, 1, Ref(5)),
+        ],
+        &[
+            (1, -2, Sig),
+            (1, -1, Spl(2, 4)),
+            (2, -1, Ref(3)),
+            (-1, 0, Ref(4)),
+            (1, 0, Ref(4)),
+            (-1, 1, Amp),
+            (0, 1, Amp),
+            (1, 1, Tri(1, 3, 5)),
+            (-1, 2, Amp),
+            (-2, 1, Ref(1)),
+        ],
         &[(-1, 0, Spl(1, 3)), (1, 0, Ref(2)), (2, 0, Tri(0, 3, 4)), (-1, 1, Amp), (0, 1, Amp), (1, 1, Spl(1, 3)), (-2, 1, Ref(3)), (-1, 2, Amp)],
-        &[(-1, -1, Ref(5)), (0, -1, Amp), (1, -1, Amp), (-1, 0, Ref(2)), (1, 0, Amp), (-1, 1, Amp), (-1, 2, Spl(3, 4)), (1, -2, Spl(1, 2)), (2, -1, Tri(2, 3, 4))],
+        &[
+            (-1, -1, Ref(5)),
+            (0, -1, Amp),
+            (1, -1, Amp),
+            (-1, 0, Ref(2)),
+            (1, 0, Amp),
+            (-1, 1, Amp),
+            (-1, 2, Spl(3, 4)),
+            (1, -2, Spl(1, 2)),
+            (2, -1, Tri(2, 3, 4)),
+        ],
         &[(0, -1, Tri(0, 3, 5)), (-1, 0, Ref(4)), (1, 0, Amp), (-2, 1, Spl(0, 4)), (0, 1, Amp), (1, 1, Ref(4)), (-1, 2, Spl(1, 5))],
         &[(1, 0, Ref(4)), (-3, 1, Sig), (-3, 2, Tri(0, 2, 5)), (1, 1, Spl(4, 5))],
         &[(0, -1, Amp), (1, -1, Amp), (-1, 0, Ref(2)), (1, 0, Amp), (-1, -1, Spl(0, 1)), (1, -2, Spl(1, 5)), (2, -1, Tri(1, 2, 4))],
@@ -160,11 +208,17 @@ fn shaped_for_maker(base: &Build, build: usize, maker: usize) -> Build {
     let mut b = starting_build(base, build);
     // the torso pieces the core loops were searched with, whatever the plain starter's torso holds
     if let Some(torso) = b.parts.iter_mut().find(|p| p.slot == pixbots_build::BodySlot::Torso) {
-        lay_core(torso, &[(-1, 0, Core::Spl(1, 3)), (1, 0, Core::Ref(2)), (-1, 1, Core::Amp), (0, 1, Core::Amp), (1, 1, Core::Spl(1, 3)), (-1, 2, Core::Amp)], None);
+        lay_core(
+            torso,
+            &[(-1, 0, Core::Spl(1, 3)), (1, 0, Core::Ref(2)), (-1, 1, Core::Amp), (0, 1, Core::Amp), (1, 1, Core::Spl(1, 3)), (-1, 2, Core::Amp)],
+            None,
+        );
     }
     for part in &mut b.parts {
         let Some(gen) = pixbots_build::partgen::generate(part.slot, part.rarity, maker, 1) else { continue };
-        let is_plumbing = |t: &pixbots_build::model::Tile| t.is_fixed || pixbots_build::flow::is_link(&t.tile_type) || t.tile_type == "Core Reactor" || t.tile_type == "Energy Intake";
+        let is_plumbing = |t: &pixbots_build::model::Tile| {
+            t.is_fixed || pixbots_build::flow::is_link(&t.tile_type) || t.tile_type == "Core Reactor" || t.tile_type == "Energy Intake"
+        };
         let mut tiles = gen.tiles.clone();
         // the starter's reactor feeds both arms (east and west faces); the generated one feeds only east, which left the other arm dark
         // and at the starter's rarity (the generated one took the part's own, a rarity lower, and made half the energy)
@@ -324,7 +378,9 @@ fn signature_fed(b: &Build, tile: &str) -> bool {
         return b.parts.iter().any(|p| p.tiles.iter().any(|t| t.tile_type == tile));
     }
     let f = pixbots_build::flow::simulate_build(b);
-    b.parts.iter().any(|p| p.tiles.iter().filter(|t| t.tile_type == tile).any(|t| f.part(p.slot).and_then(|pf| pf.cell((t.coord.q, t.coord.r))).is_some_and(|c| c.energy > 1e-9)))
+    b.parts.iter().any(|p| {
+        p.tiles.iter().filter(|t| t.tile_type == tile).any(|t| f.part(p.slot).and_then(|pf| pf.cell((t.coord.q, t.coord.r))).is_some_and(|c| c.energy > 1e-9))
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -418,7 +474,22 @@ pub struct NewGame {
 
 impl NewGame {
     pub fn new(last: Option<(usize, usize)>) -> NewGame {
-        NewGame { stage: Stage::Title, sel: 0, maker: 0, last, build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)), daily_best: None, saved: None, save_count: 0, difficulty: 1, lessons: Vec::new(), servers: Vec::new(), typing: false, typed: String::new(), host_mode: false }
+        NewGame {
+            stage: Stage::Title,
+            sel: 0,
+            maker: 0,
+            last,
+            build: last.map_or(0, |l| l.1.min(BUILDS.len() - 1)),
+            daily_best: None,
+            saved: None,
+            save_count: 0,
+            difficulty: 1,
+            lessons: Vec::new(),
+            servers: Vec::new(),
+            typing: false,
+            typed: String::new(),
+            host_mode: false,
+        }
     }
 
     /// Start at a later screen (screenshots: `--new-game-at maker` or `build`).
@@ -508,7 +579,12 @@ impl NewGame {
                     (None, Some("DAILY RUN")) => "TODAY'S TABLE FOR EVERYONE: THE DATE PICKS THE SEED. NO RUN YET TODAY".to_string(),
                     (_, Some("MULTIPLAYER")) => "JOIN OR HOST ON YOUR NETWORK, PLAY THE GAME MODES AGAINST CPU BOTS, OR COMMAND A CARRIER".to_string(),
                     (_, Some("TRAINING")) => "SHORT LESSONS ON EVERYTHING: FRANK FIRST, THEN THE REGULARS. A FINISHED CHAPTER PAYS PAINT MONEY".to_string(),
-                    (_, Some("LOAD")) => format!("{} SAVED RUN{}: THE NEWEST PICKS UP AT WAVE {}", self.save_count.max(1), if self.save_count == 1 { "" } else { "S" }, self.saved.unwrap_or(1)),
+                    (_, Some("LOAD")) => format!(
+                        "{} SAVED RUN{}: THE NEWEST PICKS UP AT WAVE {}",
+                        self.save_count.max(1),
+                        if self.save_count == 1 { "" } else { "S" },
+                        self.saved.unwrap_or(1)
+                    ),
                     _ => "A TOY-TABLE WAR IN THE BACK OF A GAME SHOP".to_string(),
                 };
                 v.hint = "UP DOWN CHOOSE   ENTER PICK".into();
@@ -528,7 +604,11 @@ impl NewGame {
             Stage::Difficulty => {
                 v.title = format!("{}: HOW HARD?", MAKERS[self.maker.min(MAKERS.len() - 1)].name);
                 for (i, d) in Difficulty::ALL.iter().enumerate() {
-                    v.rows.push((d.name().to_uppercase(), if d.lives() == 0 { "1 LIFE".to_string() } else { format!("{} LIVES", d.lives() + 1) }, i == self.sel));
+                    v.rows.push((
+                        d.name().to_uppercase(),
+                        if d.lives() == 0 { "1 LIFE".to_string() } else { format!("{} LIVES", d.lives() + 1) },
+                        i == self.sel,
+                    ));
                 }
                 v.note = DIFFICULTY_NOTES[self.sel.min(DIFFICULTY_NOTES.len() - 1)].into();
                 v.hint = "UP DOWN CHOOSE   ENTER START   ESC BACK".into();
@@ -546,7 +626,13 @@ impl NewGame {
                 v.title = if self.host_mode { "HOST A GAME".into() } else { "GAME MODES".into() };
                 let modes = self.mode_rows();
                 for (i, (name, _)) in modes.iter().enumerate().skip(self.first_row()).take(WINDOW) {
-                    let how = if i != self.sel { "" } else if self.host_mode { "HOST FOR FRIENDS" } else { "VS CPU BOTS" };
+                    let how = if i != self.sel {
+                        ""
+                    } else if self.host_mode {
+                        "HOST FOR FRIENDS"
+                    } else {
+                        "VS CPU BOTS"
+                    };
                     v.rows.push((name.to_uppercase(), how.into(), i == self.sel));
                 }
                 v.note = modes.get(self.sel).map_or(String::new(), |m| m.1.to_uppercase());
@@ -832,7 +918,16 @@ mod tests {
         press(&mut g, &[Escape]);
         assert_eq!((g.stage, g.sel), (Stage::Lan, 1));
         // typing an address: letters, digits, dots, a colon from the semicolon; backspace mends, enter goes
-        assert_eq!(press(&mut g, &[ArrowDown, Enter, Digit1, Digit0, Period, Digit0, Period, Digit0, Period, Digit9, Semicolon, Digit4, Digit7, Digit8, Digit0, Digit1, Backspace, Digit0]), Outcome::Nothing);
+        assert_eq!(
+            press(
+                &mut g,
+                &[
+                    ArrowDown, Enter, Digit1, Digit0, Period, Digit0, Period, Digit0, Period, Digit9, Semicolon, Digit4, Digit7, Digit8, Digit0, Digit1,
+                    Backspace, Digit0
+                ]
+            ),
+            Outcome::Nothing
+        );
         assert_eq!(g.typed, "10.0.0.9:47800");
         assert_eq!(press(&mut g, &[Enter]), Outcome::LanTyped);
         assert!(!g.typing);
@@ -877,7 +972,12 @@ mod tests {
                 let b = recipe_bot(&base, recipe, Some(m));
                 let found = maker_of(&b).unwrap_or(usize::MAX);
                 let hexes = |b: &Build| b.parts.iter().map(|p| p.hexes.clone()).collect::<Vec<_>>();
-                assert_eq!(hexes(&recipe_bot(&base, recipe, Some(found))), hexes(&b), "{} / recipe {recipe}: same shapes as the maker found ({found})", MAKERS[m].id);
+                assert_eq!(
+                    hexes(&recipe_bot(&base, recipe, Some(found))),
+                    hexes(&b),
+                    "{} / recipe {recipe}: same shapes as the maker found ({found})",
+                    MAKERS[m].id
+                );
                 let (fed, mounts) = fed_and_total(&b);
                 assert!(mounts >= 2 && fed == mounts, "{} / recipe {recipe}: {fed} of {mounts} mounts fed", MAKERS[m].id);
             }
@@ -907,7 +1007,11 @@ mod tests {
                 let (fed, mounts) = fed_and_total(&b);
                 println!("{name}: {d:.0} damage a second, {fed} of {mounts} guns");
                 assert!(mounts >= plain_mounts && fed == mounts, "{name}: {fed} of {mounts} guns fed");
-                assert!(seated && b.parts.iter().any(|p| p.tiles.iter().any(|t| t.tile_type == MAKERS[m].tile)) && signature_fed(&b, MAKERS[m].tile), "{name}: {} missing or dark", MAKERS[m].tile);
+                assert!(
+                    seated && b.parts.iter().any(|p| p.tiles.iter().any(|t| t.tile_type == MAKERS[m].tile)) && signature_fed(&b, MAKERS[m].tile),
+                    "{name}: {} missing or dark",
+                    MAKERS[m].tile
+                );
                 assert!(b.parts.iter().any(|p| p.tiles.iter().any(|t| t.tile_type == "Splitter" && t.faces.len() == 3)), "{name}: no three-way splitter");
                 assert!((1200.0..2600.0).contains(&d), "{name}: {d:.0} damage a second");
             }
@@ -923,7 +1027,11 @@ mod tests {
         assert_eq!(press(&mut g, &[Enter]), Outcome::QuickStart);
         let mut g = NewGame::new(Some((4, 1)));
         g.saved = Some(12);
-        assert_eq!(g.title_rows(), vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "TRAINING", "MULTIPLAYER", "SETTINGS", "QUIT GAME"], "a saved run puts LOAD first");
+        assert_eq!(
+            g.title_rows(),
+            vec!["LOAD", "QUICK START", "NEW GAME", "DAILY RUN", "TRAINING", "MULTIPLAYER", "SETTINGS", "QUIT GAME"],
+            "a saved run puts LOAD first"
+        );
         assert_eq!(press(&mut g, &[Enter]), Outcome::Load);
         assert_eq!(press(&mut g, &[ArrowUp, ArrowUp, Enter]), Outcome::Settings);
         // a new game remembers the last pick and starts the cursor there
@@ -937,7 +1045,8 @@ mod tests {
     fn every_maker_has_a_signature_tile_the_game_knows_and_the_builds_are_real() {
         for m in &MAKERS {
             // a tile the game has: one that drops, or one of the function tiles the garage builds that loot does not drop
-            let known = pixbots_sim::loot::TILE_TYPES.contains(&m.tile) || ["Cloak Generator", "Heal Beacon", "Heartwood Beacon", "Jammer Module"].contains(&m.tile);
+            let known =
+                pixbots_sim::loot::TILE_TYPES.contains(&m.tile) || ["Cloak Generator", "Heal Beacon", "Heartwood Beacon", "Jammer Module"].contains(&m.tile);
             assert!(known, "{} starts with {}, which is not a tile", m.name, m.tile);
             assert!(pixbots_build::kit::by_id(m.id).is_some(), "{} has a body kit", m.id);
         }
@@ -963,7 +1072,11 @@ mod tests {
         }
         let sf = pixbots_build::simulate_build(&siege);
         let sp = pixbots_build::shots::previews(&siege, &sf);
-        assert!(!sp.is_empty() && sp.iter().all(|p| p.kind == pixbots_sim::WeaponKind::Explosive), "the Siege's shells burst: {:?}", sp.iter().map(|p| (p.elem, p.kind)).collect::<Vec<_>>());
+        assert!(
+            !sp.is_empty() && sp.iter().all(|p| p.kind == pixbots_sim::WeaponKind::Explosive),
+            "the Siege's shells burst: {:?}",
+            sp.iter().map(|p| (p.elem, p.kind)).collect::<Vec<_>>()
+        );
         let specs = pixbots_build::shots::mount_specs(&siege, &pixbots_build::Chassis::standard(), &sf);
         assert!(specs.iter().all(|m| m.kind == pixbots_sim::WeaponKind::Explosive && !m.seek), "and the sim is told so");
         // neither first bot starts at the shot cap: a new game is wave 1

@@ -49,14 +49,94 @@ pub fn style(brand: usize) -> RepStyle {
     let p = BRANDS[b].1;
     let suit = [CHARCOAL[0] * 0.82 + p[0] * 0.09, CHARCOAL[1] * 0.82 + p[1] * 0.09, CHARCOAL[2] * 0.82 + p[2] * 0.09];
     match b {
-        0 => RepStyle { brand: 0, class: "Spotter", primary: p, secondary: [0.92, 0.94, 0.97], accessory: [0.85, 0.20, 0.22], hair: [0.32, 0.22, 0.16], suit, glasses: "big round optics", tell: "a cyan ring-pattern tie, big round glasses with cyan lenses, a long side-swept bob, a camo pocket square" },
-        1 => RepStyle { brand: 1, class: "Knight-errant", primary: p, secondary: [0.86, 0.88, 0.93], accessory: [0.95, 0.78, 0.22], hair: [0.85, 0.72, 0.35], suit, glasses: "heavy square frames", tell: "a steel-blue hex-pattern tie, heavy gold square frames, neat blond hair with a side fringe, a gold pocket square" },
-        2 => RepStyle { brand: 2, class: "Warlock", primary: p, secondary: [0.88, 0.72, 0.30], accessory: [0.90, 0.86, 0.74], hair: [0.07, 0.07, 0.10], suit, glasses: "sunglasses", tell: "a violet diagonal-stripe tie, sunglasses, slicked deco-wave hair with a violet streak, a bone pocket square" },
-        3 => RepStyle { brand: 3, class: "Marshal", primary: p, secondary: [0.93, 0.94, 0.96], accessory: [0.75, 0.78, 0.82], hair: [0.20, 0.14, 0.10], suit, glasses: "sleek wraparound visor", tell: "an orange chevron tie, a thin sleek visor, a swept spike swoosh with orange tips, a silver pocket square" },
-        4 => RepStyle { brand: 4, class: "Croupier", primary: p, secondary: [0.80, 0.62, 0.25], accessory: [0.95, 0.94, 0.88], hair: [0.12, 0.10, 0.09], suit, glasses: "aviators", tell: "a green dot-array tie, brass aviators, a side-swept pompadour, an ivory pocket square" },
-        5 => RepStyle { brand: 5, class: "Foreman", primary: p, secondary: [0.20, 0.20, 0.22], accessory: [0.95, 0.95, 0.95], hair: [0.38, 0.28, 0.16], suit, glasses: "safety glasses", tell: "a gold circuit-line tie, clear yellow-trimmed safety glasses, short tousled hair, a reflective pocket square" },
-        6 => RepStyle { brand: 6, class: "Conductor", primary: p, secondary: [0.95, 0.95, 0.97], accessory: [0.62, 0.94, 0.98], hair: [0.10, 0.08, 0.12], suit, glasses: "holodeck visor band", tell: "a red cross-hatch tie, a thin glowing visor band, sleek swept-back hair with one long bang, a pale-cyan pocket square" },
-        _ => RepStyle { brand: 7, class: "Warden", primary: p, secondary: [0.40, 0.28, 0.16], accessory: [0.95, 0.90, 0.75], hair: [0.80, 0.80, 0.70], suit, glasses: "round wire spectacles", tell: "a leaf-green vine-pattern tie, bark-brown round wire spectacles, a cream pocket square, long silver hair with one braid, a small leaf pin" },
+        0 => RepStyle {
+            brand: 0,
+            class: "Spotter",
+            primary: p,
+            secondary: [0.92, 0.94, 0.97],
+            accessory: [0.85, 0.20, 0.22],
+            hair: [0.32, 0.22, 0.16],
+            suit,
+            glasses: "big round optics",
+            tell: "a cyan ring-pattern tie, big round glasses with cyan lenses, a long side-swept bob, a camo pocket square",
+        },
+        1 => RepStyle {
+            brand: 1,
+            class: "Knight-errant",
+            primary: p,
+            secondary: [0.86, 0.88, 0.93],
+            accessory: [0.95, 0.78, 0.22],
+            hair: [0.85, 0.72, 0.35],
+            suit,
+            glasses: "heavy square frames",
+            tell: "a steel-blue hex-pattern tie, heavy gold square frames, neat blond hair with a side fringe, a gold pocket square",
+        },
+        2 => RepStyle {
+            brand: 2,
+            class: "Warlock",
+            primary: p,
+            secondary: [0.88, 0.72, 0.30],
+            accessory: [0.90, 0.86, 0.74],
+            hair: [0.07, 0.07, 0.10],
+            suit,
+            glasses: "sunglasses",
+            tell: "a violet diagonal-stripe tie, sunglasses, slicked deco-wave hair with a violet streak, a bone pocket square",
+        },
+        3 => RepStyle {
+            brand: 3,
+            class: "Marshal",
+            primary: p,
+            secondary: [0.93, 0.94, 0.96],
+            accessory: [0.75, 0.78, 0.82],
+            hair: [0.20, 0.14, 0.10],
+            suit,
+            glasses: "sleek wraparound visor",
+            tell: "an orange chevron tie, a thin sleek visor, a swept spike swoosh with orange tips, a silver pocket square",
+        },
+        4 => RepStyle {
+            brand: 4,
+            class: "Croupier",
+            primary: p,
+            secondary: [0.80, 0.62, 0.25],
+            accessory: [0.95, 0.94, 0.88],
+            hair: [0.12, 0.10, 0.09],
+            suit,
+            glasses: "aviators",
+            tell: "a green dot-array tie, brass aviators, a side-swept pompadour, an ivory pocket square",
+        },
+        5 => RepStyle {
+            brand: 5,
+            class: "Foreman",
+            primary: p,
+            secondary: [0.20, 0.20, 0.22],
+            accessory: [0.95, 0.95, 0.95],
+            hair: [0.38, 0.28, 0.16],
+            suit,
+            glasses: "safety glasses",
+            tell: "a gold circuit-line tie, clear yellow-trimmed safety glasses, short tousled hair, a reflective pocket square",
+        },
+        6 => RepStyle {
+            brand: 6,
+            class: "Conductor",
+            primary: p,
+            secondary: [0.95, 0.95, 0.97],
+            accessory: [0.62, 0.94, 0.98],
+            hair: [0.10, 0.08, 0.12],
+            suit,
+            glasses: "holodeck visor band",
+            tell: "a red cross-hatch tie, a thin glowing visor band, sleek swept-back hair with one long bang, a pale-cyan pocket square",
+        },
+        _ => RepStyle {
+            brand: 7,
+            class: "Warden",
+            primary: p,
+            secondary: [0.40, 0.28, 0.16],
+            accessory: [0.95, 0.90, 0.75],
+            hair: [0.80, 0.80, 0.70],
+            suit,
+            glasses: "round wire spectacles",
+            tell: "a leaf-green vine-pattern tie, bark-brown round wire spectacles, a cream pocket square, long silver hair with one braid, a small leaf pin",
+        },
     }
 }
 
@@ -105,14 +185,15 @@ fn body(m: &mut Mesh, s: &RepStyle, mood: Mood) {
     b(m, [0.0, 23.0, 0.0], [20.0, 38.0, 15.0], s.suit);
     b(m, [0.0, 7.0, 0.0], [21.4, 3.0, 16.4], s.secondary); // belt band
     b(m, [0.0, 41.0, 0.0], [21.4, 2.4, 16.4], s.secondary); // shoulder band
-    // the window: wide, showing eyes only
+                                                            // the window: wide, showing eyes only
     b(m, [0.0, 32.0, 7.8], [17.0, 9.5, 1.0], scale(s.secondary, 0.55)); // frame
     b(m, [0.0, 32.0, 8.3], [15.0, 7.5, 0.6], if mood == Mood::Cold { GLASS_COLD } else { GLASS });
     for sx in [-1.0f32, 1.0] {
         match mood {
             Mood::Friendly => {
                 b(m, [sx * 3.6, 32.4, 8.8], [2.2, 3.2, 0.5], EYE);
-                b(m, [sx * 3.6 + 0.5, 33.4, 9.1], [0.8, 0.8, 0.4], [1.0, 1.0, 1.0]); // a spark in each eye
+                b(m, [sx * 3.6 + 0.5, 33.4, 9.1], [0.8, 0.8, 0.4], [1.0, 1.0, 1.0]);
+                // a spark in each eye
             }
             // flat, narrow, level and without a spark: nothing else about the face changes
             Mood::Cold => b(m, [sx * 3.6, 32.6, 8.8], [2.8, 0.9, 0.5], EYE),
@@ -135,7 +216,8 @@ fn tie(m: &mut Mesh, s: &RepStyle) {
     match BRANDS[s.brand % 8].2 {
         0 => {
             for k in 0..3 {
-                b(m, [0.0, 20.0, z + 0.05 * k as f32], [1.0 + 1.0 * (2 - k) as f32, 1.0 + 1.0 * (2 - k) as f32, 0.3], if k % 2 == 0 { q } else { p }); // concentric squares
+                b(m, [0.0, 20.0, z + 0.05 * k as f32], [1.0 + 1.0 * (2 - k) as f32, 1.0 + 1.0 * (2 - k) as f32, 0.3], if k % 2 == 0 { q } else { p });
+                // concentric squares
             }
         }
         1 => {
@@ -159,7 +241,8 @@ fn tie(m: &mut Mesh, s: &RepStyle) {
         4 => {
             for i in 0..2 {
                 for j in 0..4 {
-                    b(m, [(i as f32 - 0.5) * 1.6, 22.0 - j as f32 * 2.0, z], [0.9, 0.9, 0.3], q); // a dot array
+                    b(m, [(i as f32 - 0.5) * 1.6, 22.0 - j as f32 * 2.0, z], [0.9, 0.9, 0.3], q);
+                    // a dot array
                 }
             }
         }
@@ -213,7 +296,8 @@ fn glasses(m: &mut Mesh, s: &RepStyle) {
                 let c = [sx * 4.0, 32.4, z];
                 for k in 0..10 {
                     let a = k as f32 * std::f32::consts::TAU / 10.0;
-                    b(m, [c[0] + a.cos() * 3.2, c[1] + a.sin() * 3.2, z], [1.0, 1.0, 0.5], frame); // big round rings
+                    b(m, [c[0] + a.cos() * 3.2, c[1] + a.sin() * 3.2, z], [1.0, 1.0, 0.5], frame);
+                    // big round rings
                 }
                 b(m, [c[0], c[1], z - 0.1], [5.4, 5.4, 0.4], glow(tint)); // lenses
             }
@@ -265,7 +349,8 @@ fn glasses(m: &mut Mesh, s: &RepStyle) {
                 let c = [sx * 4.0, 32.4, z];
                 for k in 0..8 {
                     let a = k as f32 * std::f32::consts::TAU / 8.0;
-                    b(m, [c[0] + a.cos() * 2.5, c[1] + a.sin() * 2.5, z], [0.6, 0.6, 0.45], frame); // thin round wire rims
+                    b(m, [c[0] + a.cos() * 2.5, c[1] + a.sin() * 2.5, z], [0.6, 0.6, 0.45], frame);
+                    // thin round wire rims
                 }
                 b(m, [c[0], c[1], z - 0.1], [4.4, 4.4, 0.3], scale(tint, 0.9)); // faintly green lenses
                 b(m, [sx * 7.4, 32.4, z - 0.3], [0.5, 0.5, 1.8], frame); // the arms
@@ -305,7 +390,8 @@ fn hair(m: &mut Mesh, s: &RepStyle) {
             b(m, [0.0, TOP + 1.0, 0.0], [15.0, 2.0, 11.0], h);
             for (k, (x, ht)) in [(-6.0f32, 3.0f32), (-2.5, 4.6), (1.0, 6.4), (4.5, 5.0), (7.5, 3.0)].iter().enumerate() {
                 m.frustum([*x, TOP + 1.8, 1.0 - k as f32 * 0.3], [1.9, 2.6], [0.5, 0.8], *ht, 0.0, h); // spikes leaning one way, tallest right of centre
-                m.frustum([*x + 0.4, TOP + 1.8 + ht * 0.7, 1.0 - k as f32 * 0.3], [0.7, 1.0], [0.1, 0.2], ht * 0.3, 0.0, s.primary); // orange tips
+                m.frustum([*x + 0.4, TOP + 1.8 + ht * 0.7, 1.0 - k as f32 * 0.3], [0.7, 1.0], [0.1, 0.2], ht * 0.3, 0.0, s.primary);
+                // orange tips
             }
         }
         // Keeneye Sensing: a side-swept pompadour.
@@ -335,12 +421,14 @@ fn hair(m: &mut Mesh, s: &RepStyle) {
             b(m, [1.4, TOP + 1.2, -2.5], [17.5, 2.4, 14.0], h);
             b(m, [3.0, TOP + 2.4, -3.0], [12.0, 1.2, 9.0], scale(h, 1.08));
             for (k, dy) in [0.0f32, 3.2, 6.4, 9.6].iter().enumerate() {
-                b(m, [9.4, TOP - 1.0 - dy, -2.0 + (k % 2) as f32 * 1.2], [2.4, 3.0, 3.4], scale(h, 0.92)); // the braid
+                b(m, [9.4, TOP - 1.0 - dy, -2.0 + (k % 2) as f32 * 1.2], [2.4, 3.0, 3.4], scale(h, 0.92));
+                // the braid
             }
             b(m, [9.4, TOP - 11.0, -1.5], [2.0, 1.4, 3.0], s.primary); // a leaf-green tie at the end of it
             m.cuboid_yaw([-5.5, TOP + 2.0, 4.0], [3.0, 0.9, 1.4], 0.5, s.primary); // a small leaf pin over the left brow
             for sx in [-1.0f32, 1.0] {
-                m.cuboid_yaw([sx * 10.2, TOP - 3.0, 0.5], [0.9, 3.4, 1.6], -sx * 0.25, scale(h, 1.1)); // a pointed ear-tip, subtle
+                m.cuboid_yaw([sx * 10.2, TOP - 3.0, 0.5], [0.9, 3.4, 1.6], -sx * 0.25, scale(h, 1.1));
+                // a pointed ear-tip, subtle
             }
         }
     }
@@ -431,7 +519,13 @@ mod tests {
             assert!(m.v.len() < 12_000, "{}: {} vertices", style(i).class, m.v.len());
             assert!(lo[1].abs() < 0.01, "{} stands on y = 0, not {}", style(i).class, lo[1]);
             assert!(hi[1] > 44.0 && hi[1] < 56.0, "{} is {} tall: a little taller than Frank (42), nothing like a looming figure", style(i).class, hi[1]);
-            assert!(hi[0].max(-lo[0]) < 24.0 && hi[2].max(-lo[2]) < 14.0, "{} fits a counter spot: x {:?} z {:?}", style(i).class, (lo[0], hi[0]), (lo[2], hi[2]));
+            assert!(
+                hi[0].max(-lo[0]) < 24.0 && hi[2].max(-lo[2]) < 14.0,
+                "{} fits a counter spot: x {:?} z {:?}",
+                style(i).class,
+                (lo[0], hi[0]),
+                (lo[2], hi[2])
+            );
         }
     }
 
@@ -472,9 +566,16 @@ mod tests {
             };
             assert_eq!(boxes(&cold, |v| dist(v.color, EYE) < 0.01), 2, "still exactly two eyes and no mouth");
             // flat: the eyes are lower in height than the friendly ones
-            let height = |m: &Mesh| { let e = eyes(m); e.iter().map(|p| p[1]).fold(f32::MIN, f32::max) - e.iter().map(|p| p[1]).fold(f32::MAX, f32::min) };
+            let height = |m: &Mesh| {
+                let e = eyes(m);
+                e.iter().map(|p| p[1]).fold(f32::MIN, f32::max) - e.iter().map(|p| p[1]).fold(f32::MAX, f32::min)
+            };
             assert!(height(&cold) < height(&warm) * 0.5, "{}: the cold eyes are slits ({} vs {})", style(i).class, height(&cold), height(&warm));
-            assert!(!cold.v.iter().any(|v| v.color == [1.0, 1.0, 1.0]) || warm.v.iter().filter(|v| v.color == [1.0, 1.0, 1.0]).count() > cold.v.iter().filter(|v| v.color == [1.0, 1.0, 1.0]).count(), "the eye sparks are gone");
+            assert!(
+                !cold.v.iter().any(|v| v.color == [1.0, 1.0, 1.0])
+                    || warm.v.iter().filter(|v| v.color == [1.0, 1.0, 1.0]).count() > cold.v.iter().filter(|v| v.color == [1.0, 1.0, 1.0]).count(),
+                "the eye sparks are gone"
+            );
             assert!(cold.v.iter().any(|v| dist(v.color, GLASS_COLD) < 0.01) && !cold.v.iter().any(|v| dist(v.color, GLASS) < 0.01), "a colder window");
             // everything else is identical: tie, glasses, hair, pocket square, case (same number of boxes)
             assert_eq!(warm.v.len() - cold.v.len(), 2 * 36, "{}: the only box difference is the two eye sparks", style(i).class);
@@ -505,7 +606,12 @@ mod tests {
             // the glasses sit over the eyes, in front of the window glass
             assert!(m.v.iter().any(|v| v.pos[2] > 9.3 && v.pos[1] > 30.0 && v.pos[1] < 35.0), "{} has no glasses", s.class);
             // a pocket square on the right of the chest
-            assert!(boxes(&m, |v| v.pos[0] > 3.0 && v.pos[0] < 8.5 && v.pos[1] > 22.0 && v.pos[1] < 30.0 && v.pos[2] > 7.5 && dist(v.color, s.accessory) < 0.01) >= 2, "{} has no pocket square", s.class);
+            assert!(
+                boxes(&m, |v| v.pos[0] > 3.0 && v.pos[0] < 8.5 && v.pos[1] > 22.0 && v.pos[1] < 30.0 && v.pos[2] > 7.5 && dist(v.color, s.accessory) < 0.01)
+                    >= 2,
+                "{} has no pocket square",
+                s.class
+            );
             // asymmetrical hair: the hair is not centred
             let hairv: Vec<f32> = m.v.iter().filter(|v| v.pos[1] > TOP + 0.3).map(|v| v.pos[0]).collect();
             let cx = hairv.iter().sum::<f32>() / hairv.len() as f32;
@@ -552,7 +658,12 @@ mod tests {
             for c in (a + 1)..8 {
                 let (x, y) = (style(a), style(c));
                 assert!(dist(x.primary, y.primary) > 0.2, "{} vs {} primary", x.class, y.class);
-                assert!(dist(x.accessory, y.accessory) > 0.05 || dist(x.secondary, y.secondary) > 0.25, "{} vs {}: the accessory colours must tell them apart", x.class, y.class);
+                assert!(
+                    dist(x.accessory, y.accessory) > 0.05 || dist(x.secondary, y.secondary) > 0.25,
+                    "{} vs {}: the accessory colours must tell them apart",
+                    x.class,
+                    y.class
+                );
                 let (sx, sy) = ([x.primary, x.secondary, x.accessory], [y.primary, y.secondary, y.accessory]);
                 let same = sx.iter().zip(&sy).filter(|(p, q)| dist(**p, **q) < 0.15).count();
                 assert!(same < 2, "{} vs {} share two of three colours", x.class, y.class);

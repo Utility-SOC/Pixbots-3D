@@ -58,7 +58,10 @@ fn build_of(part: &Part) -> Build {
 fn tile_from(v: &Value) -> Result<Tile, String> {
     let ty = v.get("type").and_then(|t| t.as_str()).ok_or("a tile has no type")?;
     let mut t = Tile::fresh(ty, v.get("rarity").and_then(|r| r.as_u64()).unwrap_or(0).min(4) as u8);
-    t.coord = HexCoord::new(v.get("q").and_then(|x| x.as_i64()).ok_or("a tile has no q")? as i32, v.get("r").and_then(|x| x.as_i64()).ok_or("a tile has no r")? as i32);
+    t.coord = HexCoord::new(
+        v.get("q").and_then(|x| x.as_i64()).ok_or("a tile has no q")? as i32,
+        v.get("r").and_then(|x| x.as_i64()).ok_or("a tile has no r")? as i32,
+    );
     if let Some(f) = v.get("faces").and_then(|f| f.as_array()) {
         t.faces = f.iter().filter_map(|x| x.as_u64()).map(|x| (x % 6) as u8).collect();
     }
@@ -78,7 +81,13 @@ impl Puzzle {
     pub fn parse(text: &str) -> Result<Puzzle, String> {
         let v: Value = serde_json::from_str(text).map_err(|e| format!("puzzle json: {e}"))?;
         let name = v.get("name").and_then(|n| n.as_str()).ok_or("a puzzle needs a name")?.to_string();
-        let hexes: Vec<HexCoord> = v.get("hexes").and_then(|h| h.as_array()).ok_or("a puzzle needs \"hexes\"")?.iter().filter_map(|p| Some(HexCoord::new(p.get(0)?.as_i64()? as i32, p.get(1)?.as_i64()? as i32))).collect();
+        let hexes: Vec<HexCoord> = v
+            .get("hexes")
+            .and_then(|h| h.as_array())
+            .ok_or("a puzzle needs \"hexes\"")?
+            .iter()
+            .filter_map(|p| Some(HexCoord::new(p.get(0)?.as_i64()? as i32, p.get(1)?.as_i64()? as i32)))
+            .collect();
         if hexes.is_empty() || hexes.len() > 80 {
             return Err("a puzzle has 1 to 80 hexes".into());
         }
@@ -92,12 +101,36 @@ impl Puzzle {
             }
             tiles.push(t);
         }
-        let stock: Vec<StockLine> = v.get("stock").and_then(|s| s.as_array()).ok_or("a puzzle needs a \"stock\"")?.iter().filter_map(|s| Some(StockLine { tile_type: s.get("type")?.as_str()?.to_string(), rarity: s.get("rarity").and_then(|r| r.as_u64()).unwrap_or(0).min(4) as u8, count: s.get("count")?.as_u64()? as u32 })).collect();
+        let stock: Vec<StockLine> = v
+            .get("stock")
+            .and_then(|s| s.as_array())
+            .ok_or("a puzzle needs a \"stock\"")?
+            .iter()
+            .filter_map(|s| {
+                Some(StockLine {
+                    tile_type: s.get("type")?.as_str()?.to_string(),
+                    rarity: s.get("rarity").and_then(|r| r.as_u64()).unwrap_or(0).min(4) as u8,
+                    count: s.get("count")?.as_u64()? as u32,
+                })
+            })
+            .collect();
         let g = v.get("goal").ok_or("a puzzle needs a \"goal\"")?;
         let element = g.get("element").and_then(|e| e.as_array()).and_then(|e| Some((e.first()?.as_u64()? as usize, e.get(1)?.as_f64()?)));
-        let goal = Goal { energy: g.get("energy").and_then(|e| e.as_f64()).unwrap_or(0.0), mounts: g.get("mounts").and_then(|m| m.as_u64()).unwrap_or(1) as usize, element, charge: g.get("charge").and_then(|c| c.as_u64()).unwrap_or(1) as u16 };
+        let goal = Goal {
+            energy: g.get("energy").and_then(|e| e.as_f64()).unwrap_or(0.0),
+            mounts: g.get("mounts").and_then(|m| m.as_u64()).unwrap_or(1) as usize,
+            element,
+            charge: g.get("charge").and_then(|c| c.as_u64()).unwrap_or(1) as u16,
+        };
         let start = Part { slot: BodySlot::Torso, rarity: 0, name: name.clone(), hexes, fixed_sinks: Vec::new(), tiles, blocks: None };
-        Ok(Puzzle { name, lesson: v.get("lesson").and_then(|l| l.as_str()).unwrap_or("").to_string(), start, stock, goal, faces_free: v.get("faces_free").and_then(|f| f.as_bool()).unwrap_or(false) })
+        Ok(Puzzle {
+            name,
+            lesson: v.get("lesson").and_then(|l| l.as_str()).unwrap_or("").to_string(),
+            start,
+            stock,
+            goal,
+            faces_free: v.get("faces_free").and_then(|f| f.as_bool()).unwrap_or(false),
+        })
     }
 
     pub fn to_json(&self) -> Value {
@@ -129,7 +162,13 @@ impl Puzzle {
                 problems.push(format!("the mounts fire with a charge of {c}, {} is needed", self.goal.charge));
             }
         }
-        Verdict { solved: problems.is_empty(), energy, mounts: mounts.len(), tiles_used: part.tiles.iter().filter(|t| !t.is_fixed && !self.start.tiles.iter().any(|s| s.tile_type == t.tile_type && s.coord == t.coord)).count(), problems }
+        Verdict {
+            solved: problems.is_empty(),
+            energy,
+            mounts: mounts.len(),
+            tiles_used: part.tiles.iter().filter(|t| !t.is_fixed && !self.start.tiles.iter().any(|s| s.tile_type == t.tile_type && s.coord == t.coord)).count(),
+            problems,
+        }
     }
 
     /// Whether `part` is a legal try: only the stock's tiles beyond the fixed ones, on free hexes of the field.
@@ -235,11 +274,13 @@ impl Puzzle {
         for (si, s) in self.stock.iter().enumerate() {
             for h in &free {
                 let variants: Vec<Tile> = match s.tile_type.as_str() {
-                    "Reflector" | "Directional Conduit" => (0..6u8).map(|r| {
-                        let mut t = Tile::fresh(&s.tile_type, s.rarity);
-                        t.rotation = r;
-                        t
-                    }).collect(),
+                    "Reflector" | "Directional Conduit" => (0..6u8)
+                        .map(|r| {
+                            let mut t = Tile::fresh(&s.tile_type, s.rarity);
+                            t.rotation = r;
+                            t
+                        })
+                        .collect(),
                     "Splitter" => {
                         let mut v = Vec::new();
                         for mask in 1u8..64 {

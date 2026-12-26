@@ -48,7 +48,9 @@ fn main() {
     }
     if what == "music" || what == "all" {
         let g = Genome::create(7);
-        for (name, ctx, wave, voice) in [("garage", music::Ctx::Garage, 1, None), ("combat", music::Ctx::Combat, 12, Some(music::Voice::Forge)), ("boss", music::Ctx::Boss, 30, None)] {
+        for (name, ctx, wave, voice) in
+            [("garage", music::Ctx::Garage, 1, None), ("combat", music::Ctx::Combat, 12, Some(music::Voice::Forge)), ("boss", music::Ctx::Boss, 30, None)]
+        {
             if let Some(mut loop1) = music::render(ctx, 1, wave, voice, &g, None) {
                 let again = loop1.clone();
                 loop1.extend_from_slice(&again);

@@ -571,7 +571,13 @@ pub fn finish(mut b: Vec<f32>) -> Vec<f32> {
     let norm = 0.9 / peak;
     let edge = 44usize;
     for (i, v) in b.iter_mut().enumerate() {
-        let g = if i < edge { i as f32 / edge as f32 } else if n - 1 - i < edge { (n - 1 - i) as f32 / edge as f32 } else { 1.0 };
+        let g = if i < edge {
+            i as f32 / edge as f32
+        } else if n - 1 - i < edge {
+            (n - 1 - i) as f32 / edge as f32
+        } else {
+            1.0
+        };
         *v = (*v * norm * g).clamp(-1.0, 1.0);
     }
     b

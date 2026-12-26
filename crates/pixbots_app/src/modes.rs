@@ -59,7 +59,17 @@ impl ModePlay {
         snap.game.enemies_left = snap.mechs.iter().filter(|m| m.team != my_team && !m.dead).count() as u32;
         // the objectives are drawn as the table's capture rings
         let ctx_zones = self.runner.objectives();
-        snap.zones = ctx_zones.iter().map(|o| Zone { centre: [o.pos[0], o.pos[2]], radius: o.radius, buff: BuffKind::Armor, progress: o.progress, owner: if o.team.is_some_and(|t| t != my_team) { ZoneOwner::Enemy } else { ZoneOwner::Neutral }, enemy_progress: 0.0 }).collect();
+        snap.zones = ctx_zones
+            .iter()
+            .map(|o| Zone {
+                centre: [o.pos[0], o.pos[2]],
+                radius: o.radius,
+                buff: BuffKind::Armor,
+                progress: o.progress,
+                owner: if o.team.is_some_and(|t| t != my_team) { ZoneOwner::Enemy } else { ZoneOwner::Neutral },
+                enemy_progress: 0.0,
+            })
+            .collect();
         let mut toasts: Vec<String> = self.runner.announcements.iter().skip(self.said).map(|a| a.1.to_uppercase()).collect();
         self.said = self.runner.announcements.len();
         if let (Some(o), false) = (&self.runner.outcome, self.over_told) {

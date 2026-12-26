@@ -26,7 +26,12 @@ fn main() {
         }
     }
     let f = pixbots_build::flow::simulate_build(&b);
-    println!("energy to weapons {:.0} (starter {:.0})", f.delivered(pixbots_build::flow::OutputKind::Weapon), pixbots_build::flow::simulate_build(&pixbots_build::load_build("config/builds/starter.json").unwrap()).delivered(pixbots_build::flow::OutputKind::Weapon));
+    println!(
+        "energy to weapons {:.0} (starter {:.0})",
+        f.delivered(pixbots_build::flow::OutputKind::Weapon),
+        pixbots_build::flow::simulate_build(&pixbots_build::load_build("config/builds/starter.json").unwrap())
+            .delivered(pixbots_build::flow::OutputKind::Weapon)
+    );
     for p in &b.parts {
         println!("{:?}: {} hexes, {} tiles", p.slot, p.hexes.len(), p.tiles.len());
     }

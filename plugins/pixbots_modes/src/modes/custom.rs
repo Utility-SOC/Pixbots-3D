@@ -1,13 +1,13 @@
 //! A mode a player made (`pixbots_build::custommode`): the built-in modes' parts (sides, rings, waves, lives, a clock) driven by the file's
 //! "when this, do that" list. The file was checked as it was read, so nothing here trusts it further than its ranges.
 
-use pixbots_dmath::Det as _;
 use crate::runner::{ring_spawns, two_team_spawns};
 use crate::{
-    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective,
-    ModePlugin, SpawnBotSpec, WorldSetup,
+    starter_build, BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModeId, ModeMeta, ModeObjective, ModePlugin,
+    SpawnBotSpec, WorldSetup,
 };
 use pixbots_build::custommode::{Action, Def, Machine, Place, Sides, Skill, TimeUp, When};
+use pixbots_dmath::Det as _;
 use pixbots_sim::vehicle::VehicleKind;
 use pixbots_sim::TICK_HZ;
 
@@ -56,7 +56,18 @@ fn spot(place: Place, k: u32, n: u32, turn: u32, extents: [f32; 2]) -> [f32; 3] 
 impl CustomPlugin {
     pub fn new(def: Def) -> Self {
         let n = def.triggers.len();
-        Self { def, fired: vec![0; n], armed: vec![true; n], zone: 0, held: [0; 2], kills: [0; 2], comebacks: [0; 2], respawns: Vec::new(), spawned: 0, outcome: None }
+        Self {
+            def,
+            fired: vec![0; n],
+            armed: vec![true; n],
+            zone: 0,
+            held: [0; 2],
+            kills: [0; 2],
+            comebacks: [0; 2],
+            respawns: Vec::new(),
+            spawned: 0,
+            outcome: None,
+        }
     }
 
     fn zone_at(&self, extents: [f32; 2]) -> Option<([f32; 3], f32)> {
@@ -92,7 +103,15 @@ impl CustomPlugin {
                 let build = starter_build();
                 for k in 0..*count {
                     let pos = spot(*place, k, *count, self.spawned, ctx.extents);
-                    out.push(ModeAction::SpawnBot(SpawnBotSpec { team: *side, pos, yaw: (-pos[0]).datan2(pos[2]), build: build.clone(), skill, kind_id: 1, scale: 1.0 }));
+                    out.push(ModeAction::SpawnBot(SpawnBotSpec {
+                        team: *side,
+                        pos,
+                        yaw: (-pos[0]).datan2(pos[2]),
+                        build: build.clone(),
+                        skill,
+                        kind_id: 1,
+                        scale: 1.0,
+                    }));
                 }
                 self.spawned += *count;
             }
@@ -207,7 +226,10 @@ impl ModePlugin for CustomPlugin {
                         let a = slot as f32 * 1.1;
                         ([22.0 * a.dsin(), 0.0, 22.0 * a.dcos()], 0.0)
                     }
-                    Sides::Teams => ([slot as f32 * 9.0 - 30.0, 0.0, if team == 0 { -0.65 } else { 0.65 } * ctx.extents[1]], if team == 0 { std::f32::consts::PI } else { 0.0 }),
+                    Sides::Teams => (
+                        [slot as f32 * 9.0 - 30.0, 0.0, if team == 0 { -0.65 } else { 0.65 } * ctx.extents[1]],
+                        if team == 0 { std::f32::consts::PI } else { 0.0 },
+                    ),
                 };
                 out.push(ModeAction::RespawnSeat { slot, pos, yaw });
             } else {

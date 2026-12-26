@@ -25,7 +25,19 @@ const fn knob(key: &'static str, label: &'static str, default: i64, min: i64, ma
 }
 
 /// Every mode's slug, as `ModeId` spells it.
-pub const MODES: [&str; 11] = ["salvage_war", "coop_waves", "x_hero_siege", "pvp_lane_defense", "micro_moba", "arena_brawl", "rooftop_hold", "arch_enemy_hunt", "championship_night", "garage_ghosts", "daily_table"];
+pub const MODES: [&str; 11] = [
+    "salvage_war",
+    "coop_waves",
+    "x_hero_siege",
+    "pvp_lane_defense",
+    "micro_moba",
+    "arena_brawl",
+    "rooftop_hold",
+    "arch_enemy_hunt",
+    "championship_night",
+    "garage_ghosts",
+    "daily_table",
+];
 
 /// Rules every mode has.
 const COMMON: [Knob; 7] = [
@@ -41,15 +53,62 @@ const COMMON: [Knob; 7] = [
 fn own(mode: &str) -> &'static [Knob] {
     const RESPAWN: Knob = knob("respawn_seconds", "Seconds to come back", 3, 1, 60);
     match mode {
-        "coop_waves" => &const { [knob("waves", "Waves to clear", 10, 1, 100), knob("lives_per_player", "Shared lives per player", 2, 1, 20), knob("base_enemies", "Enemies in a wave, to start", 3, 1, 20), knob("enemies_per_wave_tenths", "Extra enemies per wave, in tenths", 15, 0, 100), knob("tank_from_wave", "First wave with a tank", 3, 1, 101), RESPAWN] },
-        "x_hero_siege" => &const { [knob("waves", "Waves to hold", 8, 1, 100), knob("core_hp", "Core hit points", 1000, 100, 100_000), knob("start_scrap", "Scrap at the start", 150, 0, 10_000), knob("wave_seconds", "Seconds between waves", 18, 5, 120), knob("turret_cost", "Turret cost", 100, 0, 10_000), knob("repair_cost", "Repair cost", 75, 0, 10_000), RESPAWN] },
-        "pvp_lane_defense" => &const { [knob("lives", "Lives per team", 5, 1, 50), knob("start_scrap", "Scrap at the start", 100, 0, 10_000), knob("wave_seconds", "Seconds between waves", 15, 5, 120), RESPAWN] },
-        "micro_moba" => &const { [knob("core_hp", "Core hit points", 800, 100, 100_000), knob("creep_seconds", "Seconds between creep waves", 14, 5, 120), RESPAWN] },
-        "arena_brawl" => &const { [knob("score_limit", "Score to win", 15, 1, 200), knob("time_limit_seconds", "Match length, seconds", 300, 30, 3600), RESPAWN] },
-        "rooftop_hold" => &const { [knob("hold_seconds", "Seconds of holding to win", 45, 5, 600), knob("move_seconds", "Seconds before the ring moves", 20, 5, 300), RESPAWN] },
+        "coop_waves" => {
+            &const {
+                [
+                    knob("waves", "Waves to clear", 10, 1, 100),
+                    knob("lives_per_player", "Shared lives per player", 2, 1, 20),
+                    knob("base_enemies", "Enemies in a wave, to start", 3, 1, 20),
+                    knob("enemies_per_wave_tenths", "Extra enemies per wave, in tenths", 15, 0, 100),
+                    knob("tank_from_wave", "First wave with a tank", 3, 1, 101),
+                    RESPAWN,
+                ]
+            }
+        }
+        "x_hero_siege" => {
+            &const {
+                [
+                    knob("waves", "Waves to hold", 8, 1, 100),
+                    knob("core_hp", "Core hit points", 1000, 100, 100_000),
+                    knob("start_scrap", "Scrap at the start", 150, 0, 10_000),
+                    knob("wave_seconds", "Seconds between waves", 18, 5, 120),
+                    knob("turret_cost", "Turret cost", 100, 0, 10_000),
+                    knob("repair_cost", "Repair cost", 75, 0, 10_000),
+                    RESPAWN,
+                ]
+            }
+        }
+        "pvp_lane_defense" => {
+            &const {
+                [
+                    knob("lives", "Lives per team", 5, 1, 50),
+                    knob("start_scrap", "Scrap at the start", 100, 0, 10_000),
+                    knob("wave_seconds", "Seconds between waves", 15, 5, 120),
+                    RESPAWN,
+                ]
+            }
+        }
+        "micro_moba" => {
+            &const { [knob("core_hp", "Core hit points", 800, 100, 100_000), knob("creep_seconds", "Seconds between creep waves", 14, 5, 120), RESPAWN] }
+        }
+        "arena_brawl" => {
+            &const { [knob("score_limit", "Score to win", 15, 1, 200), knob("time_limit_seconds", "Match length, seconds", 300, 30, 3600), RESPAWN] }
+        }
+        "rooftop_hold" => {
+            &const { [knob("hold_seconds", "Seconds of holding to win", 45, 5, 600), knob("move_seconds", "Seconds before the ring moves", 20, 5, 300), RESPAWN] }
+        }
         "arch_enemy_hunt" => &const { [knob("lives_per_hunter", "Shared lives per seat", 2, 1, 20), RESPAWN] },
         "daily_table" => &const { [knob("base_enemies", "Enemies in a wave, to start", 2, 1, 12)] },
-        "salvage_war" => &const { [knob("mine_cost", "Mine cost", 100, 0, 10_000), knob("factory_cost", "Factory cost", 220, 0, 10_000), knob("start_salvage", "Salvage at the start", 150, 0, 10_000), knob("match_minutes", "Match length, minutes", 8, 1, 60)] },
+        "salvage_war" => {
+            &const {
+                [
+                    knob("mine_cost", "Mine cost", 100, 0, 10_000),
+                    knob("factory_cost", "Factory cost", 220, 0, 10_000),
+                    knob("start_salvage", "Salvage at the start", 150, 0, 10_000),
+                    knob("match_minutes", "Match length, minutes", 8, 1, 60),
+                ]
+            }
+        }
         _ => &[],
     }
 }

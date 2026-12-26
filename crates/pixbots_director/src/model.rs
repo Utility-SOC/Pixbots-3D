@@ -32,7 +32,17 @@ pub struct PlayerModel {
 
 impl Default for PlayerModel {
     fn default() -> Self {
-        Self { recent_damage: [0.0; STYLE_KEYS], slow_damage: [0.0; STYLE_KEYS], recent_kills: [0.0; STYLE_KEYS], slow_kills: [0.0; STYLE_KEYS], pressure: 0.0, waves_since_shift: 99, shift_count: 0, last_dominance: 0.0, scale: 0.0 }
+        Self {
+            recent_damage: [0.0; STYLE_KEYS],
+            slow_damage: [0.0; STYLE_KEYS],
+            recent_kills: [0.0; STYLE_KEYS],
+            slow_kills: [0.0; STYLE_KEYS],
+            pressure: 0.0,
+            waves_since_shift: 99,
+            shift_count: 0,
+            last_dominance: 0.0,
+            scale: 0.0,
+        }
     }
 }
 
@@ -165,7 +175,15 @@ mod tests {
         let (mut d, mut k) = ([0.0; STYLE_KEYS], [0; STYLE_KEYS]);
         d[..4].copy_from_slice(&dmg);
         k[..4].copy_from_slice(&kills);
-        WaveTelemetry { wave: 1, dmg_by_weapon: d, kills_by_weapon: k, taken, player_ehp: 1000.0, enemies: vec![crate::telemetry::EnemyRecord { hp: 400.0, ..Default::default() }], ..Default::default() }
+        WaveTelemetry {
+            wave: 1,
+            dmg_by_weapon: d,
+            kills_by_weapon: k,
+            taken,
+            player_ehp: 1000.0,
+            enemies: vec![crate::telemetry::EnemyRecord { hp: 400.0, ..Default::default() }],
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -225,7 +243,16 @@ mod tests {
     fn the_damage_floor_follows_the_size_of_the_game() {
         let mut small = PlayerModel::default();
         let mut big = PlayerModel::default();
-        let mk = |ehp: f32, d: f32| WaveTelemetry { dmg_by_weapon: { let mut a = [0.0; STYLE_KEYS]; a[0] = d; a }, player_ehp: 1000.0, enemies: vec![crate::telemetry::EnemyRecord { hp: ehp, ..Default::default() }], ..Default::default() };
+        let mk = |ehp: f32, d: f32| WaveTelemetry {
+            dmg_by_weapon: {
+                let mut a = [0.0; STYLE_KEYS];
+                a[0] = d;
+                a
+            },
+            player_ehp: 1000.0,
+            enemies: vec![crate::telemetry::EnemyRecord { hp: ehp, ..Default::default() }],
+            ..Default::default()
+        };
         small.end_wave(&mk(100.0, 80.0));
         big.end_wave(&mk(10_000.0, 80.0));
         assert!(small.scale < big.scale);
@@ -233,7 +260,13 @@ mod tests {
 
     #[test]
     fn hostile_numbers_are_cleaned() {
-        let mut m = PlayerModel { pressure: f32::NAN, recent_damage: [f64::INFINITY; STYLE_KEYS], slow_kills: [-5.0; STYLE_KEYS], scale: f64::NAN, ..Default::default() };
+        let mut m = PlayerModel {
+            pressure: f32::NAN,
+            recent_damage: [f64::INFINITY; STYLE_KEYS],
+            slow_kills: [-5.0; STYLE_KEYS],
+            scale: f64::NAN,
+            ..Default::default()
+        };
         m.sanitize();
         assert_eq!(m.pressure, 0.0);
         assert!(m.recent_damage.iter().all(|v| v.is_finite() && *v <= 1.0e9));

@@ -59,7 +59,7 @@ pub fn template(name: &str, design: &Build, rarity_bonus: u8, packets: bool, wav
         None => design.clone(),
     };
     let b = b.with_rarity_bonus(rarity_bonus); // spicy tiers: every enemy tile one rarity higher
-    // from wave 10 (packet mode) the same design is routed again from scratch with a growing stock of amplifiers and reflectors
+                                               // from wave 10 (packet mode) the same design is routed again from scratch with a growing stock of amplifiers and reflectors
     let b = if packets { enemy_for_wave(&b, wave) } else { b };
     let (b, mut t) = finish(name, b, packets);
     t.cloak = cloaks(name, wave);
@@ -187,7 +187,13 @@ impl Roster {
             let (b, t) = template(name, &d, rarity_bonus, packets, wave, if graded { Some((&[], 0)) } else { None });
             // (the Common routed build is `b` itself when graded)
             r.routed.push(b.clone());
-            println!("[enemy] {name}: {} muzzle(s), {} packet mount(s), full damage {:.0} per volley{}", t.muzzles.len(), t.mounts.len(), t.mounts.iter().map(|m| m.damage).sum::<f32>(), if graded { ", all components Common" } else { "" });
+            println!(
+                "[enemy] {name}: {} muzzle(s), {} packet mount(s), full damage {:.0} per volley{}",
+                t.muzzles.len(),
+                t.mounts.len(),
+                t.mounts.iter().map(|m| m.damage).sum::<f32>(),
+                if graded { ", all components Common" } else { "" }
+            );
             r.base_of.push(r.templates.len() as u16);
             r.roles.push(name);
             r.designs.push((name, d));
@@ -215,7 +221,16 @@ impl Roster {
     /// This roster with the variants a plan needs: for every bot of `plan` that has upgraded components in `wave`, a template of its role with those components
     /// raised, and the plan's squads told which template each bot is (`per_bot`). Bots with none keep their role's base template.
     pub fn with_variants(&self, wave: u32, plan: &mut WavePlan) -> Roster {
-        let mut r = Roster { designs: self.designs.clone(), routed: self.routed.clone(), builds: self.builds[..self.base_len].to_vec(), templates: self.templates[..self.base_len].to_vec(), roles: self.roles[..self.base_len].to_vec(), base_of: self.base_of[..self.base_len].to_vec(), looks: Vec::new(), ..self.clone() };
+        let mut r = Roster {
+            designs: self.designs.clone(),
+            routed: self.routed.clone(),
+            builds: self.builds[..self.base_len].to_vec(),
+            templates: self.templates[..self.base_len].to_vec(),
+            roles: self.roles[..self.base_len].to_vec(),
+            base_of: self.base_of[..self.base_len].to_vec(),
+            looks: Vec::new(),
+            ..self.clone()
+        };
         let bots: usize = plan.squads.iter().map(|s| s.count.max(1) as usize).sum();
         let ups = wave_upgrades(wave, bots);
         let grade = upgrade_grade(wave);
@@ -261,7 +276,22 @@ mod tests {
     }
 
     fn plan(counts: &[(u16, u8)]) -> WavePlan {
-        WavePlan { boss: None, wave: 0, squads: counts.iter().map(|(t, c)| SquadPlan { template: *t, count: *c, tactic: Tactic::Swarm, bearing: 0.0, spread: 10.0, per_bot: Vec::new(), ..Default::default() }).collect() }
+        WavePlan {
+            boss: None,
+            wave: 0,
+            squads: counts
+                .iter()
+                .map(|(t, c)| SquadPlan {
+                    template: *t,
+                    count: *c,
+                    tactic: Tactic::Swarm,
+                    bearing: 0.0,
+                    spread: 10.0,
+                    per_bot: Vec::new(),
+                    ..Default::default()
+                })
+                .collect(),
+        }
     }
 
     #[test]
@@ -303,7 +333,6 @@ mod tests {
         assert_eq!(r.templates.len(), 6);
         assert_eq!(&r.builds[..5], &base.builds[..], "the base roster is kept as it was");
     }
-
 
     #[test]
     fn grading_a_late_wave_does_not_stall_the_game() {

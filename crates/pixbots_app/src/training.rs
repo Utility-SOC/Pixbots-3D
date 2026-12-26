@@ -45,7 +45,8 @@ pub struct Course {
 }
 
 /// The goal kinds the game can check.
-pub const KINDS: [&str; 17] = ["walk", "twist", "jet", "kill", "group", "mode", "clear", "edits", "element", "puzzle", "status", "weak", "smoke", "pickup", "draft", "warroom", "lance"];
+pub const KINDS: [&str; 17] =
+    ["walk", "twist", "jet", "kill", "group", "mode", "clear", "edits", "element", "puzzle", "status", "weak", "smoke", "pickup", "draft", "warroom", "lance"];
 
 impl Course {
     pub fn parse(text: &str) -> Result<Course, String> {
@@ -209,7 +210,17 @@ pub struct Signals {
 
 /// How far along the goal is, 0 to 1.
 pub fn progress(goal: &Goal, s: &Signals) -> f32 {
-    let frac = |have: f32| if goal.n <= 0.0 { if have > 0.0 { 1.0 } else { 0.0 } } else { (have / goal.n).clamp(0.0, 1.0) };
+    let frac = |have: f32| {
+        if goal.n <= 0.0 {
+            if have > 0.0 {
+                1.0
+            } else {
+                0.0
+            }
+        } else {
+            (have / goal.n).clamp(0.0, 1.0)
+        }
+    };
     let flag = |b: bool| if b { 1.0 } else { 0.0 };
     match goal.kind.as_str() {
         "walk" => frac(s.walked),
@@ -300,7 +311,10 @@ mod tests {
         ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), c.lessons.len(), "unique ids");
-        assert!(Course::parse(r#"{"chapters":[{"n":1,"name":"x","teacher":"F"}],"lessons":[{"id":"a","chapter":1,"title":"t","say":[],"goal":{"kind":"fly"},"done":""}]}"#).is_err());
+        assert!(Course::parse(
+            r#"{"chapters":[{"n":1,"name":"x","teacher":"F"}],"lessons":[{"id":"a","chapter":1,"title":"t","say":[],"goal":{"kind":"fly"},"done":""}]}"#
+        )
+        .is_err());
     }
 
     #[test]

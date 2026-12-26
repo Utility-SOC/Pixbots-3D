@@ -2,9 +2,9 @@
 //! its target for a few seconds, chases that spot, searches round it, and then patrols, so ducking behind terrain makes the enemy deal with uncertainty.
 //! Pure functions over plain data; the world owns the state and calls these once per tick. Off unless the world's `ai_smart` is set (benches and tests).
 
-use pixbots_dmath::Det as _;
 use crate::projectile::{env_hit, Pillar};
 use crate::world::MechState;
+use pixbots_dmath::Det as _;
 
 /// How far an enemy sees along a clear line (metres): the whole table.
 pub const SIGHT_RANGE: f32 = 1200.0;

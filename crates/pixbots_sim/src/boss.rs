@@ -106,7 +106,11 @@ impl BossState {
                             }
                             x -= v;
                         }
-                        if total <= 0.0 { move_for(self.round, wave) } else { pick }
+                        if total <= 0.0 {
+                            move_for(self.round, wave)
+                        } else {
+                            pick
+                        }
                     }
                     None => move_for(self.round, wave),
                 };

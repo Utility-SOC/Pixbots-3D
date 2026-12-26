@@ -152,10 +152,26 @@ impl Body {
             let (mut seg, mut side) = (SEG_FIXED, 0u8);
             if let (Some(r), true) = (spec.rig, c.group == GROUP_LEGS) {
                 let y = c.cell[1] as f32 * CUBE + CUBE * 0.5;
-                seg = if y >= r.hip { SEG_FIXED } else if y >= r.knee { SEG_THIGH } else if y >= r.ankle { SEG_SHIN } else { SEG_FOOT };
+                seg = if y >= r.hip {
+                    SEG_FIXED
+                } else if y >= r.knee {
+                    SEG_THIGH
+                } else if y >= r.ankle {
+                    SEG_SHIN
+                } else {
+                    SEG_FOOT
+                };
                 side = (c.cell[0] > r.left_max_x) as u8;
             }
-            let arm = spec.arms.as_ref().map_or(0, |a| if a.left.contains(&c.cell) { 1 } else if a.right.contains(&c.cell) { 2 } else { 0 });
+            let arm = spec.arms.as_ref().map_or(0, |a| {
+                if a.left.contains(&c.cell) {
+                    1
+                } else if a.right.contains(&c.cell) {
+                    2
+                } else {
+                    0
+                }
+            });
             cubes.push(Cube { cell: c.cell, group: c.group, hp: c.hp, max_hp: c.hp, core: c.core, head: c.head, alive: true, seg, side, arm });
         }
         Body {
@@ -265,7 +281,15 @@ impl Body {
         let mut left = amount.max(0.0);
         let mut done = 0.0;
         while left > 0.01 {
-            let Some((i, _)) = self.cubes.iter().enumerate().filter(|(_, c)| c.alive && c.hp < c.max_hp).max_by(|a, b| (a.1.max_hp - a.1.hp).partial_cmp(&(b.1.max_hp - b.1.hp)).unwrap_or(std::cmp::Ordering::Equal)) else { break };
+            let Some((i, _)) = self
+                .cubes
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| c.alive && c.hp < c.max_hp)
+                .max_by(|a, b| (a.1.max_hp - a.1.hp).partial_cmp(&(b.1.max_hp - b.1.hp)).unwrap_or(std::cmp::Ordering::Equal))
+            else {
+                break;
+            };
             let c = &mut self.cubes[i];
             let step = left.min(c.max_hp - c.hp);
             c.hp += step;
@@ -551,7 +575,14 @@ impl Body {
             // (two cubes either side of the core) sets how far it drops. Arms may sink into the table, which reads as them dragging.
             let core = self.core_idx.map(|i| self.cubes[i].cell).unwrap_or([0, 0, 0]);
             let under = |c: &&Cube| c.alive && (c.cell[0] - core[0]).abs() <= 2 && (c.cell[2] - core[2]).abs() <= 2;
-            let lowest = self.cubes.iter().filter(under).map(|c| c.cell[1]).min().or_else(|| self.cubes.iter().filter(|c| c.alive).map(|c| c.cell[1]).min()).unwrap_or(0);
+            let lowest = self
+                .cubes
+                .iter()
+                .filter(under)
+                .map(|c| c.cell[1])
+                .min()
+                .or_else(|| self.cubes.iter().filter(|c| c.alive).map(|c| c.cell[1]).min())
+                .unwrap_or(0);
             self.drop = lowest.max(0) as f32 * CUBE;
         }
     }
@@ -734,9 +765,13 @@ mod tests {
     fn destruction_budget_audit_killing_a_big_body_cube_by_cube_stays_cheap() {
         let mut cubes = vec![];
         let (nx, ny, nz) = (16, 12, 16);
-        for x in 0..nx { for y in 0..ny { for z in 0..nz {
-            cubes.push(CubeSpec { cell: [x, y, z], group: GROUP_TORSO, hp: 10.0, core: x == 0 && y == 0 && z == 0, head: false });
-        } } }
+        for x in 0..nx {
+            for y in 0..ny {
+                for z in 0..nz {
+                    cubes.push(CubeSpec { cell: [x, y, z], group: GROUP_TORSO, hp: 10.0, core: x == 0 && y == 0 && z == 0, head: false });
+                }
+            }
+        }
         let n = cubes.len();
         let mut b = Body::from_spec(&BodySpec { cubes, rig: None, arms: None });
         let t = std::time::Instant::now();
@@ -760,14 +795,21 @@ mod tests {
     #[test]
     fn the_local_connectivity_skip_never_misses_a_detachment() {
         let mut seed = 12345u64;
-        let mut rnd = |m: u64| { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (seed >> 33) % m };
+        let mut rnd = |m: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) % m
+        };
         for _case in 0..60 {
             let mut cubes = vec![CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 10.0, core: true, head: false }];
-            for x in 0..6 { for y in 0..5 { for z in 0..6 {
-                if (x, y, z) != (0, 0, 0) && rnd(100) < 55 {
-                    cubes.push(CubeSpec { cell: [x, y, z], group: GROUP_TORSO, hp: 10.0, core: false, head: false });
+            for x in 0..6 {
+                for y in 0..5 {
+                    for z in 0..6 {
+                        if (x, y, z) != (0, 0, 0) && rnd(100) < 55 {
+                            cubes.push(CubeSpec { cell: [x, y, z], group: GROUP_TORSO, hp: 10.0, core: false, head: false });
+                        }
+                    }
                 }
-            } } }
+            }
             let spec = BodySpec { cubes, rig: None, arms: None };
             let (mut a, mut b) = (Body::from_spec(&spec), Body::from_spec(&spec));
             // the random shape starts with loose cubes: settle both once, in full, so the bodies begin connected
@@ -775,7 +817,9 @@ mod tests {
             b.settle(&mut Damage::default(), None);
             for _ in 0..40 {
                 let i = rnd(a.cubes.len() as u64) as usize;
-                if i == a.core_idx.unwrap_or(usize::MAX) || !a.cubes[i].alive { continue; }
+                if i == a.core_idx.unwrap_or(usize::MAX) || !a.cubes[i].alive {
+                    continue;
+                }
                 a.damage(i, 100.0);
                 b.damage(i, 100.0);
                 let mut extra = Damage::default();

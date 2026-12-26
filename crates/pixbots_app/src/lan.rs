@@ -92,15 +92,11 @@ pub fn active_plugins() -> Vec<String> {
 /// True if any loaded mod overrides files outside `story/` and `cutscenes/`.
 pub fn has_visual_mods() -> bool {
     pixbots_build::modfs::loaded().into_iter().any(|m| {
-        std::fs::read_dir(m.dir.join("config"))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|e| {
-                let name = e.file_name();
-                let n = name.to_string_lossy();
-                n != "story" && n != "cutscenes"
-            })
+        std::fs::read_dir(m.dir.join("config")).into_iter().flatten().flatten().any(|e| {
+            let name = e.file_name();
+            let n = name.to_string_lossy();
+            n != "story" && n != "cutscenes"
+        })
     })
 }
 
@@ -131,13 +127,24 @@ pub fn headless(argv: &[String]) -> bool {
     }
     if has("--lan-list") {
         for (a, i) in pixbots_net::discover::discover(Duration::from_millis(800)) {
-            println!("{a}  {}  {}/{} players  league {}  budget {}{}", i.name, i.players, i.max_players, i.league, i.budget, if i.playing { "  (playing)" } else { "" });
+            println!(
+                "{a}  {}  {}/{} players  league {}  budget {}{}",
+                i.name,
+                i.players,
+                i.max_players,
+                i.league,
+                i.budget,
+                if i.playing { "  (playing)" } else { "" }
+            );
         }
         if let Some(l) = argv.iter().skip_while(|a| *a != "--lobby").nth(1) {
             match pixbots_net::lobby::list(l) {
                 Ok(v) => {
                     for s in v {
-                        println!("{}  {}  {}/{} players  league {}  budget {}  (lobby {l})", s.addr, s.info.name, s.info.players, s.info.max_players, s.info.league, s.info.budget);
+                        println!(
+                            "{}  {}  {}/{} players  league {}  budget {}  (lobby {l})",
+                            s.addr, s.info.name, s.info.players, s.info.max_players, s.info.league, s.info.budget
+                        );
                     }
                 }
                 Err(e) => eprintln!("[lobby] {l}: {e}"),
@@ -151,7 +158,11 @@ pub fn headless(argv: &[String]) -> bool {
 /// Where to connect: "lan" finds the first server on the LAN; an address without a port gets the game's.
 pub fn resolve(target: &str) -> Result<String, String> {
     if target.eq_ignore_ascii_case("lan") {
-        return pixbots_net::discover::discover(Duration::from_millis(800)).into_iter().find(|(_, i)| !i.playing || i.players < i.max_players).map(|(a, _)| a.to_string()).ok_or("no LAN game found".into());
+        return pixbots_net::discover::discover(Duration::from_millis(800))
+            .into_iter()
+            .find(|(_, i)| !i.playing || i.players < i.max_players)
+            .map(|(a, _)| a.to_string())
+            .ok_or("no LAN game found".into());
     }
     Ok(if target.contains(':') { target.to_string() } else { format!("{target}:{}", pixbots_net::GAME_PORT) })
 }
@@ -192,7 +203,19 @@ impl Lan {
     pub fn connect(target: &str, name: &str, build_json: &str, look: pixbots_net::msg::Look) -> Result<Lan, String> {
         let addr = resolve(target)?;
         let client = Client::connect_with_mods(&addr, name, build_json, look, active_plugins(), has_visual_mods()).map_err(|e| format!("{addr}: {e}"))?;
-        Ok(Lan { client, addr, settings: None, seats: Vec::new(), team: 0, vote_pending: None, you: None, names: Vec::new(), ticks: VecDeque::new(), last_tick: None, world: None })
+        Ok(Lan {
+            client,
+            addr,
+            settings: None,
+            seats: Vec::new(),
+            team: 0,
+            vote_pending: None,
+            you: None,
+            names: Vec::new(),
+            ticks: VecDeque::new(),
+            last_tick: None,
+            world: None,
+        })
     }
 
     pub fn set_team(&mut self, team: u8) {
@@ -215,7 +238,17 @@ impl Lan {
                         let names = ["COMMON", "UNCOMMON", "RARE", "LEGENDARY", "MYTHIC"];
                         let map = if settings.map_type.is_empty() { "BARE" } else { settings.map_type.as_str() };
                         let extra = if settings.game_type == GameType::Teams { " PRESS T TO SWITCH TEAM." } else { "" };
-                        out.push(Happening::Say(format!("LAN: SEAT {} AT \"{}\" ({}, MAP {}, LEAGUE {}, BUDGET {}). READY AT {}.{}", slot + 1, settings.name.to_uppercase(), settings.game_type.label().to_uppercase(), map.to_uppercase(), names[settings.league.min(4) as usize], settings.budget_in_force(), settings.min_players, extra)));
+                        out.push(Happening::Say(format!(
+                            "LAN: SEAT {} AT \"{}\" ({}, MAP {}, LEAGUE {}, BUDGET {}). READY AT {}.{}",
+                            slot + 1,
+                            settings.name.to_uppercase(),
+                            settings.game_type.label().to_uppercase(),
+                            map.to_uppercase(),
+                            names[settings.league.min(4) as usize],
+                            settings.budget_in_force(),
+                            settings.min_players,
+                            extra
+                        )));
                         self.team = slot % 2;
                         self.settings = Some(settings);
                         self.client.ready(true);
@@ -241,7 +274,10 @@ impl Lan {
                         self.vote_pending = Some(wave);
                         out.push(Happening::VoteContinue(wave));
                     }
-                    Control::Desync { tick, slot } => out.push(Happening::Say(format!("LAN: {}'S GAME WENT ITS OWN WAY AT TICK {tick}", self.names.get(slot as usize).cloned().unwrap_or_default().to_uppercase()))),
+                    Control::Desync { tick, slot } => out.push(Happening::Say(format!(
+                        "LAN: {}'S GAME WENT ITS OWN WAY AT TICK {tick}",
+                        self.names.get(slot as usize).cloned().unwrap_or_default().to_uppercase()
+                    ))),
                     Control::Over { name, .. } => {
                         self.vote_pending = None;
                         // `you` stays: the last frame of the match stays up (no ticks come) until the next one starts
@@ -305,7 +341,13 @@ pub fn view(snap: &mut pixbots_sim::Snapshot, you: usize, kinds: &[u16]) {
     }
     let swap = |i: u8| -> u8 {
         let i = i as usize;
-        (if i == you { 0 } else if i == 0 { you } else { i }) as u8
+        (if i == you {
+            0
+        } else if i == 0 {
+            you
+        } else {
+            i
+        }) as u8
     };
     // a match is a fight: the fight's HUD (integrity, the others left standing), not the single-player garage banner
     snap.game.phase = pixbots_sim::Phase::Fighting;
@@ -313,7 +355,13 @@ pub fn view(snap: &mut pixbots_sim::Snapshot, you: usize, kinds: &[u16]) {
     snap.game.enemies_left = snap.mechs.iter().enumerate().filter(|(i, m)| *i != you && !m.dead).count() as u32;
     snap.mechs.swap(0, you);
     for (i, m) in snap.mechs.iter_mut().enumerate() {
-        let world_index = if i == 0 { you } else if i == you { 0 } else { i };
+        let world_index = if i == 0 {
+            you
+        } else if i == you {
+            0
+        } else {
+            i
+        };
         m.kind = if i == 0 { 0 } else { kinds.get(world_index).copied().unwrap_or(0) };
     }
     if you != 0 {
@@ -342,16 +390,30 @@ mod tests {
 
     #[test]
     fn server_settings_read_from_the_command_line() {
-        let a: Vec<String> = "--server --league rare --budget 400 --tile-cap uncommon --name Back_room --max-players 4 --lobby 10.0.0.2:47800".split(' ').map(String::from).collect();
+        let a: Vec<String> = "--server --league rare --budget 400 --tile-cap uncommon --name Back_room --max-players 4 --lobby 10.0.0.2:47800"
+            .split(' ')
+            .map(String::from)
+            .collect();
         let s = server_settings(&a).unwrap();
-        assert_eq!((s.league, s.budget, s.tile_cap, s.name.as_str(), s.max_players, s.lobby.as_deref()), (2, 400, Some(1), "Back_room", 4, Some("10.0.0.2:47800")));
+        assert_eq!(
+            (s.league, s.budget, s.tile_cap, s.name.as_str(), s.max_players, s.lobby.as_deref()),
+            (2, 400, Some(1), "Back_room", 4, Some("10.0.0.2:47800"))
+        );
         assert!(server_settings(&["--league".into(), "shiny".into()]).is_err());
         assert_eq!(resolve("10.0.0.7").unwrap(), "10.0.0.7:47810");
     }
 
     #[test]
     fn each_client_draws_its_own_bot_first() {
-        let e: Vec<Entrant> = (0..3u8).map(|i| Entrant { slot: i, name: format!("p{i}"), build: pixbots_build::save::to_json(&pixbots_net::setup::starter()), look: Default::default(), team: i % 2 }).collect();
+        let e: Vec<Entrant> = (0..3u8)
+            .map(|i| Entrant {
+                slot: i,
+                name: format!("p{i}"),
+                build: pixbots_build::save::to_json(&pixbots_net::setup::starter()),
+                look: Default::default(),
+                team: i % 2,
+            })
+            .collect();
         let w = pixbots_net::setup::world(5, &e);
         let mut s = w.snapshot();
         let p2 = s.mechs[2].pos;

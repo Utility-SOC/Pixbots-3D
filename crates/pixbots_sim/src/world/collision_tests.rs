@@ -115,11 +115,23 @@ fn a_bot_over_a_pillar_is_not_blocked() {
 fn bots_do_not_overlap() {
     let mut w = World::new(1, 1);
     w.mechs[0].pos = [50.0, 0.0, 0.0]; // between pillar columns
-    let e = w.add_bot(1, [50.0, 0.0, -40.0], 0.0, &BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None, arms: None }, vec![], Mobility::default(), None, 1);
+    let e = w.add_bot(
+        1,
+        [50.0, 0.0, -40.0],
+        0.0,
+        &BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None, arms: None },
+        vec![],
+        Mobility::default(),
+        None,
+        1,
+    );
     w.mechs[e].leg_yaw = std::f32::consts::PI; // faces +z: toward the player
     for s in 1..=60 * 6 {
         // the player drives at the enemy; the enemy drives at the player
-        w.tick(&[PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() }, PlayerCommand { player: e as u8, seq: s, throttle: 127, ..Default::default() }]);
+        w.tick(&[
+            PlayerCommand { player: 0, seq: s, throttle: 127, ..Default::default() },
+            PlayerCommand { player: e as u8, seq: s, throttle: 127, ..Default::default() },
+        ]);
     }
     let d = (w.mechs()[0].pos[0] - w.mechs()[e].pos[0]).dhypot(w.mechs()[0].pos[2] - w.mechs()[e].pos[2]);
     assert!(d >= 2.0 * MECH_RADIUS - 0.05, "kept apart: {d}");
@@ -154,14 +166,29 @@ fn capture_rings_come_with_wave_two_grant_buffs_that_act_and_leave_the_default_h
     assert!(on.rule_mult(0) > on.rule_mult(1) * 1.1);
     // a ring does not outlive its wave; a buff does, until it runs out
     on.director.phase = Phase::Cleared;
-    on.zone_state.zones.push(crate::zones::Zone { centre: [0.0, 0.0], radius: 10.0, buff: BuffKind::Speed, progress: 0.0, owner: crate::zones::ZoneOwner::Neutral, enemy_progress: 0.0 });
+    on.zone_state.zones.push(crate::zones::Zone {
+        centre: [0.0, 0.0],
+        radius: 10.0,
+        buff: BuffKind::Speed,
+        progress: 0.0,
+        owner: crate::zones::ZoneOwner::Neutral,
+        enemy_progress: 0.0,
+    });
     on.tick(&[]);
     assert!(on.zones().zones.is_empty() && !on.zones().buffs.is_empty());
     // enemy-held ring gives enemies within 60 m armor (0.9) and regen (1%/s)
     on.director.phase = Phase::Fighting;
-    let spec = BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None, arms: None };
+    let spec =
+        BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None, arms: None };
     let e = on.add_bot(1, [200.0, 0.0, 0.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams::default()), 1);
-    on.zone_state.zones.push(crate::zones::Zone { centre: [200.0, 0.0], radius: 32.0, buff: BuffKind::Armor, progress: 0.0, owner: crate::zones::ZoneOwner::Enemy, enemy_progress: 1.0 });
+    on.zone_state.zones.push(crate::zones::Zone {
+        centre: [200.0, 0.0],
+        radius: 32.0,
+        buff: BuffKind::Armor,
+        progress: 0.0,
+        owner: crate::zones::ZoneOwner::Enemy,
+        enemy_progress: 1.0,
+    });
     assert!((on.armor_for(e) - 0.9).abs() < 1e-6);
     on.bodies[e].as_mut().unwrap().damage(0, 50.0);
     let hp_before = on.bodies[e].as_ref().unwrap().integrity();
@@ -173,7 +200,8 @@ fn capture_rings_come_with_wave_two_grant_buffs_that_act_and_leave_the_default_h
 fn an_enemy_still_reaches_you_with_a_pillar_in_the_way() {
     // the enemy walks straight at a standing player with a pillar dead between them (x = 0, pillar at z = -80)
     let mut w = World::new(1, 1);
-    let spec = BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None, arms: None };
+    let spec =
+        BodySpec { cubes: vec![crate::body::CubeSpec { cell: [0, 0, 0], group: GROUP_TORSO, hp: 100.0, core: true, head: false }], rig: None, arms: None };
     let e = w.add_bot(1, [0.0, 0.0, -230.0], 0.0, &spec, vec![], Mobility::default(), Some(AiParams { burst_on: 0, ..Default::default() }), 1);
     w.mechs[e].leg_yaw = std::f32::consts::PI;
     w.mechs[e].aim_yaw = std::f32::consts::PI;

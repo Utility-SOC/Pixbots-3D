@@ -259,14 +259,38 @@ impl Session {
         if let Some(h) = t.heading {
             return h;
         }
-        let deg = pixbots_build::shots::previews(&self.editor.build, &self.flow).into_iter().find(|p| p.slot == slot && p.coord == (hex.q, hex.r)).map_or(t.aim as f32 * 60.0, |p| p.angle.to_degrees());
+        let deg = pixbots_build::shots::previews(&self.editor.build, &self.flow)
+            .into_iter()
+            .find(|p| p.slot == slot && p.coord == (hex.q, hex.r))
+            .map_or(t.aim as f32 * 60.0, |p| p.angle.to_degrees());
         ((deg / pixbots_build::shots::HEADING_STEP).round() as i32).rem_euclid(24) as u8
     }
 
     pub fn new(build: Build) -> Self {
         let editor = Editor::new(build);
         let flow = editor.flow();
-        Self { editor, inv_sel: 0, show_flow: true, flow, message: None, changed: false, unsaved: false, save_requested: false, show_shots: false, parent: None, scrub: None, delta_cache: std::cell::RefCell::new(None), tab: BodySlot::Torso, search: String::new(), sort: SortMode::Name, kind: None, typing: false, show_paths: true, paths_cache: std::cell::RefCell::new(None), held_link: None }
+        Self {
+            editor,
+            inv_sel: 0,
+            show_flow: true,
+            flow,
+            message: None,
+            changed: false,
+            unsaved: false,
+            save_requested: false,
+            show_shots: false,
+            parent: None,
+            scrub: None,
+            delta_cache: std::cell::RefCell::new(None),
+            tab: BodySlot::Torso,
+            search: String::new(),
+            sort: SortMode::Name,
+            kind: None,
+            typing: false,
+            show_paths: true,
+            paths_cache: std::cell::RefCell::new(None),
+            held_link: None,
+        }
     }
 
     /// Return a held chassis link back to its original hex (when closing the garage or cancelling).
@@ -280,7 +304,11 @@ impl Session {
     /// Auto-fill one part (`slot`) or every part (`None`) from the haul: the tiles that were needed leave the haul, the edit is one undo step per part.
     fn auto_fill(&mut self, slot: Option<BodySlot>, haul: &mut Haul) {
         use pixbots_build::autofill::{fill_build, fill_slot, StockItem};
-        let stock: Vec<StockItem> = inventory(haul).into_iter().filter(|(t, _)| matches!(t.tile_type.as_str(), "Amplifier" | "Reflector" | "Elemental Infuser" | "Weapon Mount")).map(|(t, n)| StockItem::new(&t.tile_type, t.rarity, n)).collect();
+        let stock: Vec<StockItem> = inventory(haul)
+            .into_iter()
+            .filter(|(t, _)| matches!(t.tile_type.as_str(), "Amplifier" | "Reflector" | "Elemental Infuser" | "Weapon Mount"))
+            .map(|(t, n)| StockItem::new(&t.tile_type, t.rarity, n))
+            .collect();
         if stock.is_empty() {
             return self.say("the haul has no reflectors, amplifiers or mounts to lay");
         }
@@ -337,7 +365,10 @@ impl Session {
         if let Some(sc) = &self.scrub {
             let n = sc.trace[sc.step].len();
             let e: f64 = sc.trace[sc.step].iter().map(|p| p.magnitude).sum();
-            self.message = Some((format!("{:?} step {}/{}: {} packet{} {:.0}", sc.slot, sc.step + 1, sc.trace.len(), n, if n == 1 { "" } else { "s" }, e).to_lowercase(), 0.0));
+            self.message = Some((
+                format!("{:?} step {}/{}: {} packet{} {:.0}", sc.slot, sc.step + 1, sc.trace.len(), n, if n == 1 { "" } else { "s" }, e).to_lowercase(),
+                0.0,
+            ));
         }
     }
 
@@ -380,7 +411,11 @@ impl Session {
     /// The builder's routing laid as it comes; how many parts it changed.
     fn lay_rebuild(&mut self, slot: Option<BodySlot>, haul: &mut Haul) -> usize {
         use pixbots_build::autofill::{rebuild, StockItem};
-        let mut stock: Vec<StockItem> = inventory(haul).into_iter().filter(|(t, _)| matches!(t.tile_type.as_str(), "Amplifier" | "Reflector" | "Elemental Infuser" | "Weapon Mount")).map(|(t, n)| StockItem::new(&t.tile_type, t.rarity, n)).collect();
+        let mut stock: Vec<StockItem> = inventory(haul)
+            .into_iter()
+            .filter(|(t, _)| matches!(t.tile_type.as_str(), "Amplifier" | "Reflector" | "Elemental Infuser" | "Weapon Mount"))
+            .map(|(t, n)| StockItem::new(&t.tile_type, t.rarity, n))
+            .collect();
         stock.retain(|s| s.count > 0);
         let r = rebuild(&self.editor.build, slot, &stock, None);
         if r.changed.is_empty() {
@@ -494,7 +529,13 @@ impl Session {
     pub fn set_element(&mut self, t: Target, syn: u8) {
         match self.editor.set_element(t.0, HexCoord::new((t.1).0, (t.1).1), syn) {
             Ok(s) => {
-                let name = self.editor.build.part(t.0).and_then(|p| p.tiles.iter().find(|x| (x.coord.q, x.coord.r) == t.1)).map_or("", |x| pixbots_build::flow::element_name(&x.tile_type, s)).to_uppercase();
+                let name = self
+                    .editor
+                    .build
+                    .part(t.0)
+                    .and_then(|p| p.tiles.iter().find(|x| (x.coord.q, x.coord.r) == t.1))
+                    .map_or("", |x| pixbots_build::flow::element_name(&x.tile_type, s))
+                    .to_uppercase();
                 self.edited();
                 self.say(format!("now {name}"));
             }
@@ -532,7 +573,12 @@ impl Session {
     /// The haul as the player sees it: filtered by the search text and the type, in the chosen order. `inv_sel` indexes this list.
     pub fn view(&self, haul: &Haul) -> Vec<(LootTile, u32)> {
         let q = self.search.trim().to_lowercase();
-        let mut v: Vec<(LootTile, u32)> = inventory(haul).into_iter().filter(|(t, _)| (q.is_empty() || t.tile_type.to_lowercase().contains(&q)) && self.kind.map_or(true, |k| pixbots_build::flow::category_of(&t.tile_type) == k)).collect();
+        let mut v: Vec<(LootTile, u32)> = inventory(haul)
+            .into_iter()
+            .filter(|(t, _)| {
+                (q.is_empty() || t.tile_type.to_lowercase().contains(&q)) && self.kind.map_or(true, |k| pixbots_build::flow::category_of(&t.tile_type) == k)
+            })
+            .collect();
         match self.sort {
             SortMode::Name => {}
             SortMode::Rarity => v.sort_by(|a, b| b.0.rarity.cmp(&a.0.rarity).then(a.0.tile_type.cmp(&b.0.tile_type))),
@@ -544,13 +590,22 @@ impl Session {
     /// The directions a tile's packets leave by, over a whole run of the part (for the static path arrows): (hex, face), each once.
     pub fn paths(&self, slot: BodySlot) -> Vec<((i32, i32), u8)> {
         let Some(part) = self.editor.build.part(slot) else { return Vec::new() };
-        let key = (slot, self.flow.generated.to_bits(), self.editor.build.parts.iter().map(|p| p.tiles.len()).sum::<usize>(), self.flow.delivered(OutputKind::Weapon).to_bits());
+        let key = (
+            slot,
+            self.flow.generated.to_bits(),
+            self.editor.build.parts.iter().map(|p| p.tiles.len()).sum::<usize>(),
+            self.flow.delivered(OutputKind::Weapon).to_bits(),
+        );
         if let Some((k, v)) = self.paths_cache.borrow().as_ref() {
             if *k == key {
                 return v.clone();
             }
         }
-        let incoming = if part.tiles.iter().any(|t| pixbots_build::flow::is_reactor(&t.tile_type)) { Vec::new() } else { pixbots_build::autofill::incoming_for(&self.flow, slot) };
+        let incoming = if part.tiles.iter().any(|t| pixbots_build::flow::is_reactor(&t.tile_type)) {
+            Vec::new()
+        } else {
+            pixbots_build::autofill::incoming_for(&self.flow, slot)
+        };
         let mut out: Vec<((i32, i32), u8)> = Vec::new();
         for step in pixbots_build::flow::trace_part(part, incoming) {
             for p in step {
@@ -1030,7 +1085,12 @@ impl Session {
                 // a tile's own element is the one it is placed with (the default for its type): shown so the stash can be read without placing anything
                 let syn = Tile::fresh(&t.tile_type, t.rarity).syn.filter(|_| t.tile_type != "Drone Bay");
                 let name = syn.map_or(String::new(), |s| format!("  {}", SYN_NAMES[s as usize % SYN_NAMES.len()].to_uppercase()));
-                (format!("{}{} x{}{}", t.tile_type.to_uppercase(), if t.level > 1 { format!(" L{}", t.level) } else { String::new() }, n, name), t.rarity, i == self.inv_sel, syn)
+                (
+                    format!("{}{} x{}{}", t.tile_type.to_uppercase(), if t.level > 1 { format!(" L{}", t.level) } else { String::new() }, n, name),
+                    t.rarity,
+                    i == self.inv_sel,
+                    syn,
+                )
             })
             .collect();
         let mut summary = Vec::new();
@@ -1038,13 +1098,26 @@ impl Session {
         if let Some(cap) = self.editor.budget {
             summary.push(format!("POINTS {} OF {}  (ON A BUDGET)", pixbots_build::budget::points(&self.editor.build), cap));
         }
-        summary.push(format!("BANKS {:.0}   MOVEMENT {:.0}   LOST {:.0}", self.flow.delivered(OutputKind::Store), self.flow.delivered(OutputKind::Mobility), self.flow.lost()));
+        summary.push(format!(
+            "BANKS {:.0}   MOVEMENT {:.0}   LOST {:.0}",
+            self.flow.delivered(OutputKind::Store),
+            self.flow.delivered(OutputKind::Mobility),
+            self.flow.lost()
+        ));
         // one line each, naming the parts: the stock builds carry loops of their own, and a line per tile would bury the panel
-        let loops: Vec<String> = self.flow.parts.iter().filter(|p| p.saturated || p.cells.iter().any(|c| c.looping)).filter_map(|p| p.slot).map(|s| format!("{s:?}").to_uppercase()).collect();
+        let loops: Vec<String> = self
+            .flow
+            .parts
+            .iter()
+            .filter(|p| p.saturated || p.cells.iter().any(|c| c.looping))
+            .filter_map(|p| p.slot)
+            .map(|s| format!("{s:?}").to_uppercase())
+            .collect();
         if !loops.is_empty() {
             summary.push(format!("! LOOPS IN {}", loops.join(", ")));
         }
-        let over: Vec<String> = self.flow.parts.iter().filter(|p| p.cells.iter().any(|c| c.overload)).filter_map(|p| p.slot).map(|s| format!("{s:?}").to_uppercase()).collect();
+        let over: Vec<String> =
+            self.flow.parts.iter().filter(|p| p.cells.iter().any(|c| c.overload)).filter_map(|p| p.slot).map(|s| format!("{s:?}").to_uppercase()).collect();
         if !over.is_empty() {
             summary.push(format!("! OVERLOAD IN {}", over.join(", ")));
         }
@@ -1060,7 +1133,13 @@ impl Session {
         let mut shots = Vec::new();
         if self.show_shots {
             for p in &previews {
-                shots.push(format!("{} {:.0} DMG {:.1} PER S {}", slot_short(p.slot), p.hits_for(), p.rate, SYN_NAMES[p.elem as usize % SYN_NAMES.len()].to_uppercase()));
+                shots.push(format!(
+                    "{} {:.0} DMG {:.1} PER S {}",
+                    slot_short(p.slot),
+                    p.hits_for(),
+                    p.rate,
+                    SYN_NAMES[p.elem as usize % SYN_NAMES.len()].to_uppercase()
+                ));
             }
             if previews.is_empty() {
                 shots.push("NO MOUNT IS FED, NOTHING FIRES".to_string());
@@ -1115,7 +1194,9 @@ impl Session {
                 None
             }
         } else {
-            self.selected(haul).filter(|i| haul.count(i) > 0).and_then(|item| ed.place(slot, h, Tile::fresh(&item.tile_type, item.rarity)).ok().map(|_| format!("PLACING {} HERE", item.tile_type.to_uppercase())))
+            self.selected(haul).filter(|i| haul.count(i) > 0).and_then(|item| {
+                ed.place(slot, h, Tile::fresh(&item.tile_type, item.rarity)).ok().map(|_| format!("PLACING {} HERE", item.tile_type.to_uppercase()))
+            })
         };
         let text = label.map(|l| {
             let after = pixbots_build::simulate_build(&ed.build).delivered(OutputKind::Weapon);
@@ -1162,7 +1243,11 @@ impl Session {
         }
         if let Some((fed, armed)) = pixbots_build::shots::arming(&self.editor.build, &self.flow, t.0, (tile.coord.q, tile.coord.r)) {
             // a three-hex weapon arms once energy comes in on enough of its faces
-            let what = if tile.tile_type == "Lance Mount" { "A BEAM THROUGH EVERYTHING EVERY 10 S" } else { "BUILDS A DOME OF ORBS ROUND YOU: EACH STOPS A SHOT OR STRIKES WHAT IT TOUCHES" };
+            let what = if tile.tile_type == "Lance Mount" {
+                "A BEAM THROUGH EVERYTHING EVERY 10 S"
+            } else {
+                "BUILDS A DOME OF ORBS ROUND YOU: EACH STOPS A SHOT OR STRIKES WHAT IT TOUCHES"
+            };
             cfg.push(if armed {
                 format!("ARMED: {fed} FACES FED (NEEDS {})  {what}  R TURNS IT", pixbots_build::shots::ARM_FACES)
             } else {
@@ -1350,11 +1435,17 @@ pub(crate) fn element_rgb(syn: Option<u8>) -> [f32; 3] {
 }
 
 /// How many of each (type, rarity) the build carries, for moving the difference between the build and the haul on undo and redo.
-const ALL_SLOTS: [BodySlot; 7] = [BodySlot::Torso, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Head, BodySlot::Backpack];
+const ALL_SLOTS: [BodySlot; 7] =
+    [BodySlot::Torso, BodySlot::LeftArm, BodySlot::RightArm, BodySlot::LeftLeg, BodySlot::RightLeg, BodySlot::Head, BodySlot::Backpack];
 
 /// The loose tiles of those parts, each as the haul would hold it.
 fn loose_of(b: &Build, slots: &[BodySlot]) -> Vec<LootTile> {
-    b.parts.iter().filter(|p| slots.contains(&p.slot)).flat_map(|p| p.tiles.iter().filter(|t| !t.is_fixed)).map(|t| LootTile::leveled(&t.tile_type, t.rarity, t.level)).collect()
+    b.parts
+        .iter()
+        .filter(|p| slots.contains(&p.slot))
+        .flat_map(|p| p.tiles.iter().filter(|t| !t.is_fixed))
+        .map(|t| LootTile::leveled(&t.tile_type, t.rarity, t.level))
+        .collect()
 }
 
 /// A new layout lays level-1 tiles: give it the best levels there are of each (type, rarity), from what it lifts and what the haul holds.
@@ -1436,7 +1527,9 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
         if w.is_empty() {
             continue;
         }
-        let num = |i: usize| -> Result<i32, String> { w.get(i).ok_or_else(|| format!("'{raw}': missing number {i}"))?.parse::<i32>().map_err(|_| format!("'{raw}': bad number")) };
+        let num = |i: usize| -> Result<i32, String> {
+            w.get(i).ok_or_else(|| format!("'{raw}': missing number {i}"))?.parse::<i32>().map_err(|_| format!("'{raw}': bad number"))
+        };
         let target = |i: usize| -> Result<Target, String> {
             let slot = slot_by_name(w.get(i).ok_or_else(|| format!("'{raw}': missing part"))?).ok_or_else(|| format!("'{raw}': unknown part"))?;
             Ok((slot, (num(i + 1)?, num(i + 2)?)))
@@ -1445,7 +1538,9 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
         out.push(match w[0] {
             "grant" => Step::Grant(name(1)?, num(2)? as u8, if w.len() > 3 { num(3)? as u32 } else { 1 }),
             "scrap" => Step::Scrap(num(1)? as u32),
-            "tab" => Step::Tab(slot_by_name(w.get(1).copied().ok_or_else(|| format!("'{raw}': missing part"))?).ok_or_else(|| format!("'{raw}': unknown part"))?),
+            "tab" => {
+                Step::Tab(slot_by_name(w.get(1).copied().ok_or_else(|| format!("'{raw}': missing part"))?).ok_or_else(|| format!("'{raw}': unknown part"))?)
+            }
             "range" => Step::Act(GarageAction::TestRange, None),
             "cleargrid" => Step::Act(GarageAction::ClearGrid, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
             "autoupgrade" => Step::Act(GarageAction::AutoUpgrade, Some(target_slot_only(w.get(1).copied().unwrap_or("torso"))?)),
@@ -1499,12 +1594,26 @@ pub fn parse_script(text: &str) -> Result<Vec<Step>, String> {
 
 /// The weapons a group button or the group dial acts on: every weapon in fire group `tab` (1 to 6), in the weapons list's order. Empty for the ALL tab.
 pub fn group_members(s: &Session, tab: u8) -> Vec<usize> {
-    s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(|t| t.groups)).enumerate().filter(|(_, g)| tab > 0 && g >> (tab - 1) & 1 != 0).map(|(i, _)| i).collect()
+    s.editor
+        .build
+        .parts
+        .iter()
+        .flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(|t| t.groups))
+        .enumerate()
+        .filter(|(_, g)| tab > 0 && g >> (tab - 1) & 1 != 0)
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// Point weapons `idxs` (indices in the weapons list) at `heading` (15 degree steps, 0 to 23) or back to automatic (`None`). Returns how many changed.
 pub fn set_headings(s: &mut Session, idxs: &[usize], heading: Option<u8>) -> usize {
-    let list: Vec<(BodySlot, HexCoord, Option<u8>)> = s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| (p.slot, t.coord, t.heading))).collect();
+    let list: Vec<(BodySlot, HexCoord, Option<u8>)> = s
+        .editor
+        .build
+        .parts
+        .iter()
+        .flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| (p.slot, t.coord, t.heading)))
+        .collect();
     let mut n = 0;
     for i in idxs {
         if let Some((slot, hex, now)) = list.get(*i) {
@@ -1518,11 +1627,22 @@ pub fn set_headings(s: &mut Session, idxs: &[usize], heading: Option<u8>) -> usi
 
 /// What the aim dial shows for its target: the first weapon it acts on, its heading and the lines of its pattern.
 pub fn dial_ui(s: &Session, idxs: &[usize], title: String) -> Option<crate::flat::DialUi> {
-    let list: Vec<(BodySlot, HexCoord, &Tile)> = s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| (p.slot, t.coord, t)) ).collect();
+    let list: Vec<(BodySlot, HexCoord, &Tile)> = s
+        .editor
+        .build
+        .parts
+        .iter()
+        .flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| (p.slot, t.coord, t)))
+        .collect();
     let (slot, hex, t) = list.get(*idxs.first()?)?;
     let pattern = if t.tile_type == "Weapon Mount" { pixbots_sim::FirePattern::from_index(t.pattern as usize) } else { pixbots_sim::FirePattern::Normal };
     let (count, _) = pattern.shots();
-    Some(crate::flat::DialUi { title, degrees: s.heading_of(*slot, *hex) as u16 * 15, auto: t.heading.is_none(), offsets: (0..count).map(|n| pattern.offset(n)).collect() })
+    Some(crate::flat::DialUi {
+        title,
+        degrees: s.heading_of(*slot, *hex) as u16 * 15,
+        auto: t.heading.is_none(),
+        offsets: (0..count).map(|n| pattern.offset(n)).collect(),
+    })
 }
 
 /// A click on the weapons screen, as an edit of the build (pure, so it is tested without a window). `tab` is 0 for all weapons or 1 to 6 for a fire group, which the
@@ -1543,19 +1663,24 @@ pub fn weapons_edit(s: &mut Session, tab: u8, hit: crate::flat::Hit) -> Option<S
         options: Vec<u16>,
     }
     let read = |s: &Session| -> Vec<W> {
-        s.editor.build.parts.iter().flat_map(|p| {
-            p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| W {
-                slot: p.slot,
-                hex: t.coord,
-                groups: t.groups,
-                rack: t.tile_type == "Missile Rack",
-                pattern: t.pattern,
-                mode: t.mode,
-                heading: s.heading_of(p.slot, t.coord),
-                charge: effective_charge(p, t),
-                options: charge_options(p, t),
+        s.editor
+            .build
+            .parts
+            .iter()
+            .flat_map(|p| {
+                p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")).map(move |t| W {
+                    slot: p.slot,
+                    hex: t.coord,
+                    groups: t.groups,
+                    rack: t.tile_type == "Missile Rack",
+                    pattern: t.pattern,
+                    mode: t.mode,
+                    heading: s.heading_of(p.slot, t.coord),
+                    charge: effective_charge(p, t),
+                    options: charge_options(p, t),
+                })
             })
-        }).collect()
+            .collect()
     };
     let step = |v: u8, d: i8, n: u8| (v as i16 + d as i16).rem_euclid(n as i16) as u8;
     let n_patterns = pixbots_sim::PATTERN_COUNT as u8;
@@ -1569,9 +1694,13 @@ pub fn weapons_edit(s: &mut Session, tab: u8, hit: crate::flat::Hit) -> Option<S
     match hit {
         Hit::WeaponPattern(i, d) if i < ws.len() => {
             let w = &ws[i];
-            if w.rack { s.editor.set_mode(w.slot, w.hex, step(w.mode, d, 2)) } else { s.editor.set_pattern(w.slot, w.hex, step(w.pattern, d, n_patterns)) }.err().map(|e| e.say().to_string())
+            if w.rack { s.editor.set_mode(w.slot, w.hex, step(w.mode, d, 2)) } else { s.editor.set_pattern(w.slot, w.hex, step(w.pattern, d, n_patterns)) }
+                .err()
+                .map(|e| e.say().to_string())
         }
-        Hit::WeaponAim(i, d) if i < ws.len() => s.editor.set_heading(ws[i].slot, ws[i].hex, Some(step(ws[i].heading, d, 24))).err().map(|e| e.say().to_string()),
+        Hit::WeaponAim(i, d) if i < ws.len() => {
+            s.editor.set_heading(ws[i].slot, ws[i].hex, Some(step(ws[i].heading, d, 24))).err().map(|e| e.say().to_string())
+        }
         Hit::WeaponCharge(i, d) if i < ws.len() => {
             let w = &ws[i];
             s.editor.set_charge(w.slot, w.hex, next_charge(w, d)).err().map(|e| e.say().to_string())
@@ -1585,7 +1714,17 @@ pub fn weapons_edit(s: &mut Session, tab: u8, hit: crate::flat::Hit) -> Option<S
                 let w = &ws[*i];
                 let _ = if w.rack { mode.map(|m| s.editor.set_mode(w.slot, w.hex, m)) } else { pat.map(|p| s.editor.set_pattern(w.slot, w.hex, p)) };
             }
-            Some(format!("group {tab}: {}", [pat.map(|p| pixbots_sim::FirePattern::from_index(p as usize).name().to_lowercase()), mode.map(|m| if m == 0 { "seeking".to_string() } else { "area".to_string() })].into_iter().flatten().collect::<Vec<_>>().join(", ")))
+            Some(format!(
+                "group {tab}: {}",
+                [
+                    pat.map(|p| pixbots_sim::FirePattern::from_index(p as usize).name().to_lowercase()),
+                    mode.map(|m| if m == 0 { "seeking".to_string() } else { "area".to_string() })
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(", ")
+            ))
         }
         Hit::GroupAim(d) => {
             // each member turns by the same 15 degrees, so a fan set up weapon by weapon stays a fan
@@ -1633,7 +1772,11 @@ mod tests {
         let mut haul = Haul::default();
         // lift the left arm's loose tiles (amplifiers, infuser) into the haul by hand: the gun is left bare and the arm weak
         let arm = s.editor.build.part(BodySlot::LeftArm).unwrap();
-        let (keep, lifted): (Vec<_>, Vec<_>) = arm.tiles.iter().cloned().partition(|t| t.is_fixed || pixbots_build::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake" || t.tile_type == "Weapon Mount");
+        let (keep, lifted): (Vec<_>, Vec<_>) = arm
+            .tiles
+            .iter()
+            .cloned()
+            .partition(|t| t.is_fixed || pixbots_build::flow::is_link(&t.tile_type) || t.tile_type == "Energy Intake" || t.tile_type == "Weapon Mount");
         s.editor.set_tiles(BodySlot::LeftArm, keep).unwrap();
         for t in lifted {
             haul.give(LootTile::new(&t.tile_type, t.rarity));
@@ -1686,7 +1829,14 @@ mod tests {
         use crate::flat::Hit;
         let mut s = rack_session();
         // weapon order: the arms in part order; find the rack's index
-        let idx = s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack"))).position(|t| t.tile_type == "Missile Rack").unwrap();
+        let idx = s
+            .editor
+            .build
+            .parts
+            .iter()
+            .flat_map(|p| p.tiles.iter().filter(|t| matches!(t.tile_type.as_str(), "Weapon Mount" | "Missile Rack")))
+            .position(|t| t.tile_type == "Missile Rack")
+            .unwrap();
         assert_eq!(racks(&s), vec![(0, 1)], "a new rack seeks and is not charged");
         assert_eq!(weapons_edit(&mut s, 0, Hit::WeaponPattern(idx, 1)), None);
         assert_eq!(racks(&s)[0].0, 1, "now AREA");
@@ -1713,7 +1863,8 @@ mod tests {
         weapons_edit(&mut s, 1, Hit::GroupCharge(1));
         weapons_edit(&mut s, 1, Hit::GroupCharge(1));
         assert_eq!(racks(&s)[0].1, 4);
-        let mount_pattern = s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| t.tile_type == "Weapon Mount")).map(|t| (t.pattern, t.charge)).next().unwrap();
+        let mount_pattern =
+            s.editor.build.parts.iter().flat_map(|p| p.tiles.iter().filter(|t| t.tile_type == "Weapon Mount")).map(|t| (t.pattern, t.charge)).next().unwrap();
         assert_eq!(mount_pattern, (0, 1), "group 2's mount was not touched");
     }
 
@@ -1782,7 +1933,18 @@ mod tests {
     fn the_dial_shows_the_patterns_lines_and_the_heading_of_its_first_weapon() {
         let mut s = armed();
         set_headings(&mut s, &[0], Some(4));
-        s.editor.set_pattern(BodySlot::LeftArm, s.editor.build.part(BodySlot::LeftArm).and_then(|p| p.tiles.iter().find(|t| t.tile_type == "Weapon Mount")).map(|t| t.coord).unwrap_or(HexCoord::new(0, 0)), 1).ok();
+        s.editor
+            .set_pattern(
+                BodySlot::LeftArm,
+                s.editor
+                    .build
+                    .part(BodySlot::LeftArm)
+                    .and_then(|p| p.tiles.iter().find(|t| t.tile_type == "Weapon Mount"))
+                    .map(|t| t.coord)
+                    .unwrap_or(HexCoord::new(0, 0)),
+                1,
+            )
+            .ok();
         let d = dial_ui(&s, &[0], "x".into()).unwrap();
         assert_eq!(d.degrees, 60);
         assert!(!d.auto);
@@ -1813,7 +1975,11 @@ mod tests {
         let b = s.editor.build.clone();
         let chassis = pixbots_build::Chassis::standard();
         let specs = pixbots_build::shots::mount_specs(&b, &chassis, &pixbots_build::simulate_build(&b));
-        assert!(specs.iter().any(|m| m.pattern == pixbots_sim::FirePattern::Radial), "the spec carries the pattern: {:?}", specs.iter().map(|m| m.pattern).collect::<Vec<_>>());
+        assert!(
+            specs.iter().any(|m| m.pattern == pixbots_sim::FirePattern::Radial),
+            "the spec carries the pattern: {:?}",
+            specs.iter().map(|m| m.pattern).collect::<Vec<_>>()
+        );
         let mut w = pixbots_sim::World::new(1, 1);
         w.set_body(0, &pixbots_build::body_spec(&b, &chassis));
         w.set_mounts(0, specs);
@@ -1855,7 +2021,15 @@ mod tests {
     fn part_build() -> Build {
         let mut core = Tile::fresh("Core Reactor", 0);
         core.coord = HexCoord::new(0, 0);
-        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=5).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![core], blocks: None };
+        let torso = Part {
+            slot: BodySlot::Torso,
+            rarity: 0,
+            name: "torso".into(),
+            hexes: (0..=5).map(|q| HexCoord::new(q, 0)).collect(),
+            fixed_sinks: vec![],
+            tiles: vec![core],
+            blocks: None,
+        };
         Build { name: "t".into(), parts: vec![torso] }
     }
 
@@ -1947,7 +2121,8 @@ mod tests {
         assert_eq!(h.count(&kept), 1, "lifted with its level and its new rarity");
         assert!(s.select(&h, "Amplifier", 2));
         s.apply(GarageAction::Place, at(3), &mut h);
-        let t = s.editor.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord.q == at(3).unwrap().1 .0 && t.coord.r == at(3).unwrap().1 .1).unwrap();
+        let t =
+            s.editor.build.part(BodySlot::Torso).unwrap().tiles.iter().find(|t| t.coord.q == at(3).unwrap().1 .0 && t.coord.r == at(3).unwrap().1 .1).unwrap();
         assert_eq!((t.rarity, t.level), (2, 2), "and put back with them");
         s.apply(GarageAction::Undo, None, &mut h);
         assert_eq!(h.count(&kept), 1, "undo hands the same tile back");
@@ -2039,7 +2214,15 @@ mod tests {
     fn b_opens_a_bays_own_field_and_closing_writes_the_edit_back_and_saving_is_refused_meanwhile() {
         let mut bay = Tile::fresh("Drone Bay", 1);
         bay.coord = HexCoord::new(2, 0);
-        let torso = Part { slot: BodySlot::Torso, rarity: 0, name: "torso".into(), hexes: (0..=5).map(|q| HexCoord::new(q, 0)).collect(), fixed_sinks: vec![], tiles: vec![bay], blocks: None };
+        let torso = Part {
+            slot: BodySlot::Torso,
+            rarity: 0,
+            name: "torso".into(),
+            hexes: (0..=5).map(|q| HexCoord::new(q, 0)).collect(),
+            fixed_sinks: vec![],
+            tiles: vec![bay],
+            blocks: None,
+        };
         let mut s = Session::new(Build { name: "b".into(), parts: vec![torso] });
         let mut haul = Haul::default();
         let t = Some((BodySlot::Torso, (2, 0)));
@@ -2295,7 +2478,10 @@ mod accessory_tests {
         let mut cloak = Tile::fresh("Cloak Generator", 1);
         cloak.coord = HexCoord::new(1, 0);
         let hexes: Vec<HexCoord> = (0..4).map(|q| HexCoord::new(q, 0)).collect();
-        let b = Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core, cloak], blocks: None }] };
+        let b = Build {
+            name: "b".into(),
+            parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core, cloak], blocks: None }],
+        };
         let f = pixbots_build::simulate_build(&b);
         let text = accessory_lines("Cloak Generator", &b, &f).expect("a cloak line");
         assert!(text.contains("B CLOAKS") && text.contains("SEEN FROM"), "{text}");
@@ -2309,7 +2495,10 @@ mod accessory_tests {
         core.coord = HexCoord::new(0, 0);
         core.faces = vec![0];
         let hexes: Vec<HexCoord> = (0..4).map(|q| HexCoord::new(q, 0)).collect();
-        let b = Build { name: "b".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core], blocks: None }] };
+        let b = Build {
+            name: "b".into(),
+            parts: vec![Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes, fixed_sinks: vec![], tiles: vec![core], blocks: None }],
+        };
         let s = super::Session::new(b);
         let h = super::Haul::default();
         let basic = ["Core Reactor", "Amplifier", "Reflector", "Splitter", "Elemental Infuser", "Weapon Mount"];

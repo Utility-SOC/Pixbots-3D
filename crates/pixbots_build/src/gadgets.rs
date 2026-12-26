@@ -29,7 +29,12 @@ fn fed(build: &Build, flow: &BuildFlow, kind: &str) -> (f64, usize, u8) {
         for t in part.tiles.iter().filter(|t| t.tile_type == kind) {
             n += 1;
             best = best.max(t.rarity);
-            e += flow.parts.iter().find(|f| f.slot == Some(part.slot)).and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r))).map_or(0.0, |c| c.energy);
+            e += flow
+                .parts
+                .iter()
+                .find(|f| f.slot == Some(part.slot))
+                .and_then(|f| f.cells.iter().find(|c| c.coord == (t.coord.q, t.coord.r)))
+                .map_or(0.0, |c| c.energy);
         }
     }
     (e, n, best)
@@ -70,7 +75,9 @@ pub fn gadgets(build: &Build, flow: &BuildFlow) -> Gadgets {
             for _ in 0..fed_decoys.len() {
                 let Some(target) = fed_decoys[cur].4 else { break };
                 let Some(next) = fed_decoys.iter().position(|d| (d.0, d.1, d.2) == target) else { break };
-                if next == i { break; }
+                if next == i {
+                    break;
+                }
                 cur = next;
             }
             root_of[i] = cur;
@@ -88,12 +95,7 @@ pub fn gadgets(build: &Build, flow: &BuildFlow) -> Gadgets {
             let interval = DECOY_EVERY / (1.0 + ki);
             let duration = DECOY_LASTS * (1.0 + ki);
             let phase = gi as f32 / n_groups as f32 * interval;
-            g.decoy_gens[i] = Some(pixbots_sim::weapons::DecoyGenSpec {
-                interval,
-                duration,
-                phase,
-                group: gi as u8,
-            });
+            g.decoy_gens[i] = Some(pixbots_sim::weapons::DecoyGenSpec { interval, duration, phase, group: gi as u8 });
         }
     }
     let (e, n, _) = fed(build, flow, "Point-Defence Turret");
@@ -161,7 +163,15 @@ mod tests {
         let mut chop = Tile::fresh("Chopper", 4);
         chop.coord = HexCoord::new(6, 5);
         chop.mode = 2;
-        let part = Part { slot: BodySlot::Torso, rarity: 3, name: "t".into(), hexes: vec![mount.coord, chop.coord], fixed_sinks: vec![], tiles: vec![mount.clone(), chop], blocks: None };
+        let part = Part {
+            slot: BodySlot::Torso,
+            rarity: 3,
+            name: "t".into(),
+            hexes: vec![mount.coord, chop.coord],
+            fixed_sinks: vec![],
+            tiles: vec![mount.clone(), chop],
+            blocks: None,
+        };
         assert_eq!(crate::shots::chopper_split(&part, &mount), 8);
     }
 

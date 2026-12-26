@@ -264,7 +264,8 @@ impl Multi {
         let fbo = gl.create_framebuffer().ok()?;
         gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
         let mut bufs = Vec::new();
-        for (format, at) in [(glow::RGBA8, glow::COLOR_ATTACHMENT0), (glow::RGBA8, glow::COLOR_ATTACHMENT1), (glow::DEPTH_COMPONENT24, glow::DEPTH_ATTACHMENT)] {
+        for (format, at) in [(glow::RGBA8, glow::COLOR_ATTACHMENT0), (glow::RGBA8, glow::COLOR_ATTACHMENT1), (glow::DEPTH_COMPONENT24, glow::DEPTH_ATTACHMENT)]
+        {
             if let Ok(b) = gl.create_renderbuffer() {
                 gl.bind_renderbuffer(glow::RENDERBUFFER, Some(b));
                 gl.renderbuffer_storage_multisample(glow::RENDERBUFFER, samples, format, w, h);
@@ -382,7 +383,21 @@ impl Post {
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             let vao = gl.create_vertex_array()?;
             let multi = Multi::new(gl, w, h, samples);
-            Ok(Post { size, want: samples, multi, fbo, color, glow: glow_t, depth, bloom, soft, vao, down: program(gl, DOWN)?, up: program(gl, UP)?, fin: program(gl, FINAL)? })
+            Ok(Post {
+                size,
+                want: samples,
+                multi,
+                fbo,
+                color,
+                glow: glow_t,
+                depth,
+                bloom,
+                soft,
+                vao,
+                down: program(gl, DOWN)?,
+                up: program(gl, UP)?,
+                fin: program(gl, FINAL)?,
+            })
         }
     }
 
@@ -488,7 +503,8 @@ impl Post {
             let f = self.fin;
             gl.use_program(Some(f));
             let loc = |n: &str| gl.get_uniform_location(f, n);
-            for (unit, tex, name) in [(0u32, self.color, "uScene"), (1, self.bloom[0].tex, "uBloom"), (2, self.soft[0].tex, "uSoft"), (3, self.depth, "uDepth")] {
+            for (unit, tex, name) in [(0u32, self.color, "uScene"), (1, self.bloom[0].tex, "uBloom"), (2, self.soft[0].tex, "uSoft"), (3, self.depth, "uDepth")]
+            {
                 gl.active_texture(glow::TEXTURE0 + unit);
                 gl.bind_texture(glow::TEXTURE_2D, Some(tex));
                 gl.uniform_1_i32(loc(name).as_ref(), unit as i32);

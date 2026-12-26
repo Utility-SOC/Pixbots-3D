@@ -7,14 +7,8 @@ pub struct HexCoord {
 }
 
 /// Same direction order as `HexCoord.get_direction_offsets()` in GDScript (index 0 = +q, then clockwise).
-pub const DIRECTIONS: [HexCoord; 6] = [
-    HexCoord { q: 1, r: 0 },
-    HexCoord { q: 0, r: 1 },
-    HexCoord { q: -1, r: 1 },
-    HexCoord { q: -1, r: 0 },
-    HexCoord { q: 0, r: -1 },
-    HexCoord { q: 1, r: -1 },
-];
+pub const DIRECTIONS: [HexCoord; 6] =
+    [HexCoord { q: 1, r: 0 }, HexCoord { q: 0, r: 1 }, HexCoord { q: -1, r: 1 }, HexCoord { q: -1, r: 0 }, HexCoord { q: 0, r: -1 }, HexCoord { q: 1, r: -1 }];
 
 impl HexCoord {
     pub const fn new(q: i32, r: i32) -> Self {

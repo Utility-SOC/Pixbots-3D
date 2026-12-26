@@ -1,12 +1,12 @@
 //! The director: builds each wave's plan from what it has learned, and learns from each finished wave. All of it runs between waves (the learning
 //! budget is under 5 ms per wave); during a fight the sim only follows the plan.
 
-use pixbots_dmath::Det as _;
 use crate::doctrine::{Doctrine, MAX_CUSTOM};
 use crate::model::{ModelUpdate, PlayerModel};
 use crate::plan::{SquadPlan, SquadTactic, Tactic, WavePlan, TACTICS};
 use crate::pool::Pool;
 use crate::telemetry::WaveTelemetry;
+use pixbots_dmath::Det as _;
 use serde::{Deserialize, Serialize};
 
 /// 2: the player model's style keys became G's element numbers (version 1 keyed by weapon kind, so its style memory is dropped on load).
@@ -83,7 +83,19 @@ pub struct Director {
 
 impl Default for Director {
     fn default() -> Self {
-        Self { version: LEARNED_VERSION, model: PlayerModel::default(), pool: Pool::default(), custom: Vec::new(), active: "Balanced".into(), waves_seen: 0, profile: crate::profile::PlayerProfile::default(), genes: crate::genes::GenePool::default(), bosses: crate::bosses::BossLearning::default(), last_review: None, last_plan: None }
+        Self {
+            version: LEARNED_VERSION,
+            model: PlayerModel::default(),
+            pool: Pool::default(),
+            custom: Vec::new(),
+            active: "Balanced".into(),
+            waves_seen: 0,
+            profile: crate::profile::PlayerProfile::default(),
+            genes: crate::genes::GenePool::default(),
+            bosses: crate::bosses::BossLearning::default(),
+            last_review: None,
+            last_plan: None,
+        }
     }
 }
 
@@ -181,7 +193,15 @@ impl Director {
         let mut rng = DirRng(ctx.seed ^ (ctx.wave as u64).wrapping_mul(0xA24B_AED4_963E_E407) ^ 0x5851_F42D_4C95_7F2D);
         let pressure = self.model.pressure;
         let total = ((ctx.base_count as f32 * doc.count_bias * (1.0 + COUNT_PER_PRESSURE * pressure)).round() as usize).clamp(1, ctx.max_count.max(1));
-        let squads = (if total < 5 { 1 } else if total < 9 { 2 } else { 3 }).min(doc.max_squads as usize).max(1);
+        let squads = (if total < 5 {
+            1
+        } else if total < 9 {
+            2
+        } else {
+            3
+        })
+        .min(doc.max_squads as usize)
+        .max(1);
         let tactics: Vec<Tactic> = TACTICS.iter().copied().filter(|t| t.unlock_pressure() <= pressure).collect();
         let tw = doc.effective_weights();
         let explore = (doc.explore + 0.05 * pressure).clamp(0.0, 0.6);
@@ -215,9 +235,21 @@ impl Director {
                 Tactic::SyncStrike => 10.0,
             };
             let stance = Some(match tactic {
-                Tactic::Swarm => match rng.below(10) { 0..=5 => SquadTactic::Aggressive, 6..=7 => SquadTactic::Cautious, _ => SquadTactic::Defensive },
-                Tactic::Pincer => match rng.below(10) { 0..=4 => SquadTactic::Cautious, 5..=7 => SquadTactic::Aggressive, _ => SquadTactic::Defensive },
-                Tactic::SyncStrike => match rng.below(10) { 0..=4 => SquadTactic::Defensive, 5..=7 => SquadTactic::Cautious, _ => SquadTactic::Aggressive },
+                Tactic::Swarm => match rng.below(10) {
+                    0..=5 => SquadTactic::Aggressive,
+                    6..=7 => SquadTactic::Cautious,
+                    _ => SquadTactic::Defensive,
+                },
+                Tactic::Pincer => match rng.below(10) {
+                    0..=4 => SquadTactic::Cautious,
+                    5..=7 => SquadTactic::Aggressive,
+                    _ => SquadTactic::Defensive,
+                },
+                Tactic::SyncStrike => match rng.below(10) {
+                    0..=4 => SquadTactic::Defensive,
+                    5..=7 => SquadTactic::Cautious,
+                    _ => SquadTactic::Aggressive,
+                },
             });
             let mut sq = SquadPlan { template, count: size as u8, tactic, stance, bearing, spread, per_bot: Vec::new(), ..Default::default() };
             // an evolved squad comes in where its genome says, at its range, as loose as it says
@@ -324,11 +356,7 @@ impl Director {
         }
         let tactics: Vec<&str> = TACTICS.iter().filter(|t| t.unlock_pressure() <= m.pressure).map(|t| t.name()).collect();
         v.push(format!("TACTICS IN USE {}", tactics.join(", ")));
-        v.push(if m.pressure >= 1.0 {
-            "TO EASE IT: CHANGE HOW YOU FIGHT".to_string()
-        } else {
-            "IT IS STILL FEELING YOU OUT".to_string()
-        });
+        v.push(if m.pressure >= 1.0 { "TO EASE IT: CHANGE HOW YOU FIGHT".to_string() } else { "IT IS STILL FEELING YOU OUT".to_string() });
         v
     }
 
@@ -451,7 +479,14 @@ mod tests {
                 .enumerate()
                 .flat_map(|(si, s)| {
                     let dealt = if s.bearing.abs() > 2.0 { 40.0 } else { 2.0 };
-                    (0..s.count).map(move |_| EnemyRecord { template: s.template, squad: si as u8, tactic: s.tactic as u8, dealt, alive_ticks: 600, ..Default::default() })
+                    (0..s.count).map(move |_| EnemyRecord {
+                        template: s.template,
+                        squad: si as u8,
+                        tactic: s.tactic as u8,
+                        dealt,
+                        alive_ticks: 600,
+                        ..Default::default()
+                    })
                 })
                 .collect();
             d.end_wave(&WaveTelemetry { wave: w, enemies, ..Default::default() });
@@ -624,7 +659,11 @@ mod tests {
         assert!(Director::from_json("nonsense").is_err());
         assert!(Director::from_json(r#"{"version":99}"#).unwrap_err().contains("version"));
         let old = Director::from_json(r#"{"version":1,"model":{"pressure":2.0,"recent_damage":[5,0,0,0,0,0,0,0,0,0]}}"#).unwrap();
-        assert_eq!((old.model.pressure, old.model.recent_damage[0], old.version), (2.0, 0.0, LEARNED_VERSION), "a version 1 file keeps pressure and drops style");
+        assert_eq!(
+            (old.model.pressure, old.model.recent_damage[0], old.version),
+            (2.0, 0.0, LEARNED_VERSION),
+            "a version 1 file keeps pressure and drops style"
+        );
         let h = Director::from_json(r#"{"active":"\u0007<script>","model":{"pressure":1e30,"scale":-1},"pool":{"entries":[{"template":1,"tactic":77,"score":-5,"trials":4000000000}]},"custom":[{"name":"Balanced"},{"name":"ok"},{"name":"ok"}]}"#).unwrap();
         assert_eq!(h.active, "Balanced", "an unknown active name falls back");
         assert!(h.model.pressure <= 4.0 && h.model.scale == 0.0);
@@ -650,7 +689,9 @@ mod tests {
     fn a_wave_of_learning_and_planning_on_a_full_pool_is_far_under_five_milliseconds() {
         let ts = templates(8);
         let mut d = Director::default();
-        let recs: Vec<EnemyRecord> = (0..12).map(|i| EnemyRecord { template: (i % 8) as u16, tactic: (i % 3) as u8, dealt: i as f32 * 3.0, alive_ticks: 600, ..Default::default() }).collect();
+        let recs: Vec<EnemyRecord> = (0..12)
+            .map(|i| EnemyRecord { template: (i % 8) as u16, tactic: (i % 3) as u8, dealt: i as f32 * 3.0, alive_ticks: 600, ..Default::default() })
+            .collect();
         for w in 0..300 {
             d.end_wave(&wave_result(w, 100.0, recs.clone()));
         }

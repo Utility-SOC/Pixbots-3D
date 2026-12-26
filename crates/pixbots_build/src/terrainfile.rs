@@ -79,7 +79,13 @@ mod tests {
     #[test]
     fn a_terrain_file_round_trips_builds_pieces_and_turns_footprints() {
         let ext = default_extents();
-        let f = TerrainFile { name: "arena".into(), pieces: vec![Placed { art: pixbots_sim::recipes::art::CRATES, x: 10.0, z: -20.0, turned: false }, Placed { art: pixbots_sim::recipes::art::BARRICADE, x: -30.0, z: 5.0, turned: true }] };
+        let f = TerrainFile {
+            name: "arena".into(),
+            pieces: vec![
+                Placed { art: pixbots_sim::recipes::art::CRATES, x: 10.0, z: -20.0, turned: false },
+                Placed { art: pixbots_sim::recipes::art::BARRICADE, x: -30.0, z: 5.0, turned: true },
+            ],
+        };
         let back = TerrainFile::parse(&f.to_json().to_string(), ext).unwrap();
         assert_eq!(back, f);
         let pieces = f.build();
@@ -94,7 +100,9 @@ mod tests {
         let ext = default_extents();
         assert!(TerrainFile::parse("{}", ext).unwrap_err().contains("pieces"));
         assert!(TerrainFile::parse(r#"{"pieces":[{"art":9999,"x":0,"z":0}]}"#, ext).unwrap_err().contains("9999"));
-        assert!(TerrainFile::parse(&format!(r#"{{"pieces":[{{"art":{},"x":99999,"z":0}}]}}"#, pixbots_sim::recipes::art::CRATES), ext).unwrap_err().contains("off the table"));
+        assert!(TerrainFile::parse(&format!(r#"{{"pieces":[{{"art":{},"x":99999,"z":0}}]}}"#, pixbots_sim::recipes::art::CRATES), ext)
+            .unwrap_err()
+            .contains("off the table"));
         assert!(TerrainFile::parse(&format!(r#"{{"pieces":[{{"art":{},"z":0}}]}}"#, pixbots_sim::recipes::art::CRATES), ext).unwrap_err().contains("piece 1"));
     }
 }

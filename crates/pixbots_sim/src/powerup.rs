@@ -40,7 +40,8 @@ pub enum PowerKind {
 }
 
 impl PowerKind {
-    pub const ALL: [PowerKind; 6] = [PowerKind::Repair, PowerKind::Overdrive, PowerKind::Bubble, PowerKind::AirStrike, PowerKind::Gunship, PowerKind::NukeRounds];
+    pub const ALL: [PowerKind; 6] =
+        [PowerKind::Repair, PowerKind::Overdrive, PowerKind::Bubble, PowerKind::AirStrike, PowerKind::Gunship, PowerKind::NukeRounds];
 
     pub fn from_index(i: usize) -> PowerKind {
         Self::ALL[i % Self::ALL.len()]

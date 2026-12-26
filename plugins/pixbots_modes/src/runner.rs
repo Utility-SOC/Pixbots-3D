@@ -4,13 +4,10 @@
 //! Because this uses only the public API of `pixbots_sim::World`, it runs identically for solo
 //! offline play (with CPU allies/opponents) or as the server-side mode driver.
 
-use pixbots_dmath::Det as _;
 use crate::cpu_bots::{ai_params_for, CpuBotBrain};
-use crate::{
-    BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModePlugin,
-    SpawnBotSpec,
-};
+use crate::{BotSeat, BotSkill, MatchOutcome, ModeAction, ModeContext, ModeEvent, ModeHudState, ModePlugin, SpawnBotSpec};
 use pixbots_build::Build;
+use pixbots_dmath::Det as _;
 use pixbots_sim::command::PlayerCommand;
 use pixbots_sim::{MapLayout, Mobility, World};
 
@@ -47,11 +44,7 @@ impl ModeRunner {
         plugin.apply_rules(&rules);
         let setup = plugin.world_setup();
         let n = seats.len().max(1);
-        let layout = if setup.double_table {
-            MapLayout::grid(1, 2)
-        } else {
-            MapLayout::single()
-        };
+        let layout = if setup.double_table { MapLayout::grid(1, 2) } else { MapLayout::single() };
         let mut world = World::with_layout(seed, n, layout);
         world.set_homing_lead(true);
         world.set_vehicles_enabled(setup.vehicles_enabled && rules.get("vehicles") != 0);
@@ -138,16 +131,7 @@ impl ModeRunner {
         extents: [f32; 2],
         rule: pixbots_sim::TableRule,
     ) -> ModeContext<'a> {
-        ModeContext {
-            tick,
-            seed,
-            seats,
-            mechs: world.mechs(),
-            extents,
-            seat_kills,
-            seat_deaths,
-            rule,
-        }
+        ModeContext { tick, seed, seats, mechs: world.mechs(), extents, seat_kills, seat_deaths, rule }
     }
 
     /// Advance one tick (`1/60s`). Human seats read from `human_cmds`; CPU seats are driven automatically.
@@ -169,11 +153,7 @@ impl ModeRunner {
             } else if let Some(h) = human_cmds.iter().find(|c| c.player as usize == seat.slot) {
                 cmds.push(*h);
             } else {
-                cmds.push(PlayerCommand {
-                    player: seat.slot as u8,
-                    seq: tick + 1,
-                    ..Default::default()
-                });
+                cmds.push(PlayerCommand { player: seat.slot as u8, seq: tick + 1, ..Default::default() });
             }
         }
 
@@ -194,11 +174,7 @@ impl ModeRunner {
             let ctx = Self::make_ctx(&self.world, self.seed, &self.seats, &self.seat_kills, &self.seat_deaths, tick, snap.extents, snap.game.rule);
             self.plugin.objectives(&ctx)
         };
-        let cmd0 = self
-            .autopilot
-            .as_mut()
-            .map(|b| b.next_command(self.world.mechs(), &objectives, tick))
-            .unwrap_or_default();
+        let cmd0 = self.autopilot.as_mut().map(|b| b.next_command(self.world.mechs(), &objectives, tick)).unwrap_or_default();
         self.step(&[cmd0]);
     }
 
@@ -218,7 +194,9 @@ impl ModeRunner {
         for i in 0..self.heroes.len() {
             let Some(seat) = self.seats.get(i) else { continue };
             let asked = if seat.kind.is_cpu() {
-                let close = self.world.mechs().get(i).is_some_and(|me| self.world.mechs().iter().any(|o| !o.dead && o.team != me.team && (o.pos[0] - me.pos[0]).dhypot(o.pos[2] - me.pos[2]) < 60.0));
+                let close = self.world.mechs().get(i).is_some_and(|me| {
+                    self.world.mechs().iter().any(|o| !o.dead && o.team != me.team && (o.pos[0] - me.pos[0]).dhypot(o.pos[2] - me.pos[2]) < 60.0)
+                });
                 if tick % pixbots_sim::TICK_HZ == 0 {
                     self.heroes[i].gold += self.heroes[i].income;
                 }
@@ -315,11 +293,7 @@ impl ModeRunner {
                     self.seat_deaths[idx] += 1;
                 }
                 dead_teams.push(m.team);
-                events.push(ModeEvent::BotKilled {
-                    victim: idx,
-                    victim_team: m.team,
-                    is_seat,
-                });
+                events.push(ModeEvent::BotKilled { victim: idx, victim_team: m.team, is_seat });
             }
             self.prev_alive[idx] = now;
         }
@@ -359,11 +333,7 @@ impl ModeRunner {
                 }
                 ModeAction::RespawnSeat { slot, pos, yaw } => {
                     if let Some(seat) = self.seats.get(slot) {
-                        let team = self
-                            .world
-                            .mechs()
-                            .get(slot)
-                            .map_or(seat.team, |m| m.team);
+                        let team = self.world.mechs().get(slot).map_or(seat.team, |m| m.team);
                         apply_build_to_seat(&mut self.world, slot, &seat.build, pos, yaw, team);
                         self.world.revive_bot(slot);
                         self.fit(slot);
@@ -377,11 +347,7 @@ impl ModeRunner {
                         self.world.grant_power(kind);
                     }
                 }
-                ModeAction::SetWorldFlags {
-                    vehicles,
-                    powerups,
-                    cover,
-                } => {
+                ModeAction::SetWorldFlags { vehicles, powerups, cover } => {
                     if let Some(v) = vehicles {
                         self.world.set_vehicles_enabled(v);
                     }
@@ -407,16 +373,9 @@ impl ModeRunner {
         let flow = pixbots_build::simulate_build(&spec.build);
         let mass = pixbots_build::bot_mass(&spec.build, &chassis) as f32;
         let torso = spec.build.part(pixbots_build::BodySlot::Torso);
-        let cap = pixbots3d_core::torso_capacity(
-            torso.map(|t| t.hexes.len()).unwrap_or(1),
-            torso.map(|t| t.rarity).unwrap_or(0),
-        );
+        let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
         let m = pixbots3d_core::mobility(mass, cap);
-        let mobility = Mobility {
-            speed: m.speed * spec.scale,
-            accel: m.accel,
-            turn: m.turn,
-        };
+        let mobility = Mobility { speed: m.speed * spec.scale, accel: m.accel, turn: m.turn };
         let mz = pixbots_build::muzzles(&spec.build, &chassis);
         let body = pixbots_build::body_spec(&spec.build, &chassis);
         // a wave bot that has fallen gives up its place to the next
@@ -455,32 +414,15 @@ fn mobility_of(build: &Build) -> Mobility {
 }
 
 /// Apply a [`Build`] to seated bot `slot` at `(pos, yaw, team)` — mirrors `pixbots_net::setup::world_of`.
-pub fn apply_build_to_seat(
-    world: &mut World,
-    slot: usize,
-    build: &Build,
-    pos: [f32; 3],
-    yaw: f32,
-    team: u8,
-) {
+pub fn apply_build_to_seat(world: &mut World, slot: usize, build: &Build, pos: [f32; 3], yaw: f32, team: u8) {
     let chassis = pixbots_build::Chassis::standard();
     world.place_bot(slot, pos, yaw, team);
     let flow = pixbots_build::simulate_build(build);
     let mass = pixbots_build::bot_mass(build, &chassis) as f32;
     let torso = build.part(pixbots_build::BodySlot::Torso);
-    let cap = pixbots3d_core::torso_capacity(
-        torso.map(|t| t.hexes.len()).unwrap_or(1),
-        torso.map(|t| t.rarity).unwrap_or(0),
-    );
+    let cap = pixbots3d_core::torso_capacity(torso.map(|t| t.hexes.len()).unwrap_or(1), torso.map(|t| t.rarity).unwrap_or(0));
     let m = pixbots3d_core::mobility(mass, cap);
-    world.set_mobility(
-        slot,
-        Mobility {
-            speed: m.speed,
-            accel: m.accel,
-            turn: m.turn,
-        },
-    );
+    world.set_mobility(slot, Mobility { speed: m.speed, accel: m.accel, turn: m.turn });
     let mz = pixbots_build::muzzles(build, &chassis);
     if !mz.is_empty() {
         world.set_muzzles(slot, mz);

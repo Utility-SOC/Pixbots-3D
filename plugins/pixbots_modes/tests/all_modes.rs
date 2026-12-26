@@ -19,12 +19,7 @@ fn all_the_modes_run_solo_with_cpu_bots_and_are_deterministic() {
             r1.step_solo_autopilot();
             r2.step_solo_autopilot();
         }
-        assert_eq!(
-            r1.world.state_hash(),
-            r2.world.state_hash(),
-            "{} must be deterministic",
-            id.slug()
-        );
+        assert_eq!(r1.world.state_hash(), r2.world.state_hash(), "{} must be deterministic", id.slug());
         let hud = r1.hud();
         assert!(!hud.title.is_empty(), "{} has HUD title", id.slug());
     }

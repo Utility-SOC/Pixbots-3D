@@ -97,7 +97,11 @@ mod tests {
         // the rooms are data now (stages.json looks): the farm table plays outdoors by choice (the user, 2026-11-26); nothing plays in the void
         assert!(all.iter().all(|s| s.room != Room::None), "no ordinary stage is the void");
         // (and the Mythic arena, which is never ordinary play: only the Mythic league's tournaments are fought there)
-        assert!(all.iter().filter(|s| !shop(s.room)).all(|s| matches!(s.family, Family::Farmland | Family::Arena)), "only the farm table and the arena leave the shop: {:?}", all.iter().filter(|s| !shop(s.room)).map(|s| s.name).collect::<Vec<_>>());
+        assert!(
+            all.iter().filter(|s| !shop(s.room)).all(|s| matches!(s.family, Family::Farmland | Family::Arena)),
+            "only the farm table and the arena leave the shop: {:?}",
+            all.iter().filter(|s| !shop(s.room)).map(|s| s.name).collect::<Vec<_>>()
+        );
         let mut names: Vec<&str> = all.iter().map(|s| s.name).collect();
         names.sort();
         names.dedup();

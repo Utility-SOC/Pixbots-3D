@@ -75,7 +75,27 @@ pub struct Tile {
 impl Tile {
     /// A freshly placed tile of `tile_type` with G's defaults for that type.
     pub fn fresh(tile_type: &str, rarity: u8) -> Tile {
-        let mut t = Tile { tile_type: tile_type.to_string(), category: crate::flow::category_of(tile_type), rarity: rarity.min(4), level: 1, coord: HexCoord::new(0, 0), is_fixed: false, target_slot: None, rotation: 1, faces: Vec::new(), full_faces: false, syn: None, loadout: None, pattern: 0, aim: 0, heading: None, charge: 1, groups: 1, mode: 0, decoy_sync: None };
+        let mut t = Tile {
+            tile_type: tile_type.to_string(),
+            category: crate::flow::category_of(tile_type),
+            rarity: rarity.min(4),
+            level: 1,
+            coord: HexCoord::new(0, 0),
+            is_fixed: false,
+            target_slot: None,
+            rotation: 1,
+            faces: Vec::new(),
+            full_faces: false,
+            syn: None,
+            loadout: None,
+            pattern: 0,
+            aim: 0,
+            heading: None,
+            charge: 1,
+            groups: 1,
+            mode: 0,
+            decoy_sync: None,
+        };
         crate::flow::apply_defaults(&mut t);
         t
     }
@@ -172,7 +192,10 @@ mod tests {
         t.coord = HexCoord::new(0, 0);
         let mut m = Tile::fresh("Weapon Mount", 4);
         m.coord = HexCoord::new(1, 0);
-        let b = Build { name: "x".into(), parts: vec![Part { slot: BodySlot::Torso, rarity: 1, name: "t".into(), hexes: vec![], fixed_sinks: vec![], tiles: vec![t, m], blocks: None }] };
+        let b = Build {
+            name: "x".into(),
+            parts: vec![Part { slot: BodySlot::Torso, rarity: 1, name: "t".into(), hexes: vec![], fixed_sinks: vec![], tiles: vec![t, m], blocks: None }],
+        };
         let s = b.with_rarity_bonus(1);
         assert_eq!((s.parts[0].rarity, s.parts[0].tiles[0].rarity, s.parts[0].tiles[1].rarity), (2, 4, 4), "capped at Mythic");
         assert_eq!(b.with_rarity_bonus(0), b, "no bonus, no change");

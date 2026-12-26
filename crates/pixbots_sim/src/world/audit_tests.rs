@@ -16,7 +16,22 @@ fn spec() -> BodySpec {
 }
 
 fn gun(damage: f32, interval: f32, elem: u8) -> MountSpec {
-    MountSpec { muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None }, damage, kind: WeaponKind::Kinetic, elem, angle: 0.0, interval, mix: [0; crate::projectile::SYNERGIES], pattern: FirePattern::Normal, groups: 1, seek: false, special: 0, split: 1, procs: 0, loop_loss: 0.0 }
+    MountSpec {
+        muzzle: Muzzle { pos: [0.0, 10.0, -4.0], mount: None },
+        damage,
+        kind: WeaponKind::Kinetic,
+        elem,
+        angle: 0.0,
+        interval,
+        mix: [0; crate::projectile::SYNERGIES],
+        pattern: FirePattern::Normal,
+        groups: 1,
+        seek: false,
+        special: 0,
+        split: 1,
+        procs: 0,
+        loop_loss: 0.0,
+    }
 }
 
 fn lost(w: &World, j: usize) -> f32 {
@@ -295,7 +310,21 @@ fn cover_stops_a_boss_charge_and_the_lane_shown_ends_there() {
 
 #[test]
 fn a_boss_never_summons_a_boss_and_its_reinforcements_are_the_waves_own() {
-    let plain = EnemyTemplate { spec: spec(), muzzles: vec![[0.0, 10.0, -4.0].into()], mobility: Mobility::default(), ai: AiParams::default(), kit: vec![], mounts: vec![gun(1.0, 1.0, 7)], boss: false, cloak: true, scale: 1.0, shield: 0.0, heal: None, jam: None, smoke: false };
+    let plain = EnemyTemplate {
+        spec: spec(),
+        muzzles: vec![[0.0, 10.0, -4.0].into()],
+        mobility: Mobility::default(),
+        ai: AiParams::default(),
+        kit: vec![],
+        mounts: vec![gun(1.0, 1.0, 7)],
+        boss: false,
+        cloak: true,
+        scale: 1.0,
+        shield: 0.0,
+        heal: None,
+        jam: None,
+        smoke: false,
+    };
     let mut boss = plain.clone();
     boss.boss = true;
     boss.cloak = false;
@@ -322,8 +351,22 @@ fn guided_shots_do_not_see_through_a_cloak() {
     let mut w = World::new(5, 1);
     w.set_body(0, &spec());
     let e = foe(&mut w, [0.0, 0.0, -200.0]);
-    let sh = Shot { pos: [20.0, 12.0, -60.0], vel: [0.0, 0.0, 100.0], ttl: 5.0, owner: e as u8, kind: 0, dmg: 10.0, elem: 9, mix: [0; crate::projectile::SYNERGIES], pierce: 0, seek: true, straight: false, procs: 0 };
-    let sees = |w: &World| (w.homing_vector(&sh, &crate::flight::shares(&sh.mix)).is_some(), w.lightning_lock(e, [0.0, 10.0, -60.0], [0.0, 0.0, 1.0]).is_some());
+    let sh = Shot {
+        pos: [20.0, 12.0, -60.0],
+        vel: [0.0, 0.0, 100.0],
+        ttl: 5.0,
+        owner: e as u8,
+        kind: 0,
+        dmg: 10.0,
+        elem: 9,
+        mix: [0; crate::projectile::SYNERGIES],
+        pierce: 0,
+        seek: true,
+        straight: false,
+        procs: 0,
+    };
+    let sees =
+        |w: &World| (w.homing_vector(&sh, &crate::flight::shares(&sh.mix)).is_some(), w.lightning_lock(e, [0.0, 10.0, -60.0], [0.0, 0.0, 1.0]).is_some());
     w.mechs[0].pos = [0.0; 3];
     assert_eq!(sees(&w), (true, true));
     w.mechs[0].stealth = 1.0;

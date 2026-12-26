@@ -179,25 +179,13 @@ pub enum ModeAction {
     /// Spawn an AI unit (grunt, wave enemy, mercenary, boss).
     SpawnBot(SpawnBotSpec),
     /// Spawn a vehicle (Tank, Helicopter, Bomber, etc.) at `(x, z)`.
-    SpawnVehicle {
-        kind: pixbots_sim::vehicle::VehicleKind,
-        team: u8,
-        at: [f32; 2],
-        yaw: f32,
-    },
+    SpawnVehicle { kind: pixbots_sim::vehicle::VehicleKind, team: u8, at: [f32; 2], yaw: f32 },
     /// Respawn or relocate an existing seated bot `slot`.
     RespawnSeat { slot: usize, pos: [f32; 3], yaw: f32 },
     /// Grant a power-up to seat `slot`.
-    GrantPowerup {
-        slot: usize,
-        kind: pixbots_sim::powerup::PowerKind,
-    },
+    GrantPowerup { slot: usize, kind: pixbots_sim::powerup::PowerKind },
     /// Enable/disable world vehicles or power-ups.
-    SetWorldFlags {
-        vehicles: Option<bool>,
-        powerups: Option<bool>,
-        cover: Option<bool>,
-    },
+    SetWorldFlags { vehicles: Option<bool>, powerups: Option<bool>, cover: Option<bool> },
     /// Announce a short banner/toast to players.
     Announce(String),
     /// End the match with the given outcome.
@@ -240,10 +228,7 @@ impl<'a> ModeContext<'a> {
     }
 
     pub fn living_seats(&self) -> usize {
-        self.seats
-            .iter()
-            .filter(|s| self.mechs.get(s.slot).is_some_and(|m| !m.dead))
-            .count()
+        self.seats.iter().filter(|s| self.mechs.get(s.slot).is_some_and(|m| !m.dead)).count()
     }
 
     pub fn living_on_team(&self, team: u8) -> usize {
@@ -323,8 +308,7 @@ impl Default for WorldSetup {
 
 /// Load the stock starter build from `config/builds/starter.json`.
 pub fn starter_build() -> Build {
-    pixbots_build::load::parse_build(include_str!("../../../config/builds/starter.json"))
-        .expect("starter.json parses")
+    pixbots_build::load::parse_build(include_str!("../../../config/builds/starter.json")).expect("starter.json parses")
 }
 
 /// Instantiate a mode plugin by [`ModeId`].
@@ -337,9 +321,7 @@ pub fn build_plugin(id: ModeId) -> Box<dyn ModePlugin> {
         ModeId::ArenaBrawl => Box::new(modes::arena_brawl::ArenaBrawlPlugin::default()),
         ModeId::RooftopHold => Box::new(modes::rooftop_hold::RooftopHoldPlugin::default()),
         ModeId::ArchEnemyHunt => Box::new(modes::arch_enemy_hunt::ArchEnemyHuntPlugin::default()),
-        ModeId::ChampionshipNight => {
-            Box::new(modes::championship_night::ChampionshipNightPlugin::default())
-        }
+        ModeId::ChampionshipNight => Box::new(modes::championship_night::ChampionshipNightPlugin::default()),
         ModeId::GarageGhosts => Box::new(modes::garage_ghosts::GarageGhostsPlugin::default()),
         ModeId::DailyTable => Box::new(modes::daily_table::DailyTablePlugin::default()),
         ModeId::SalvageWar => Box::new(modes::salvage_war::SalvageWarPlugin::default()),

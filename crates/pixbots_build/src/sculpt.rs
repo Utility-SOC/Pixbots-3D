@@ -1,9 +1,9 @@
 //! Kit sculpting: basic 3D shapes (cylinder, box, sphere, cone, wedge) with end tapering and
 //! push/pull/round/square sculpting brushes that attach onto any bot part/kit plate.
 
-use pixbots_dmath::Det as _;
 use crate::mesh::{PartMesh, Vertex};
 use crate::model::BodySlot;
+use pixbots_dmath::Det as _;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 use std::path::PathBuf;
@@ -18,13 +18,7 @@ pub enum SculptShape {
 }
 
 impl SculptShape {
-    pub const ALL: [SculptShape; 5] = [
-        SculptShape::Cylinder,
-        SculptShape::Box,
-        SculptShape::Sphere,
-        SculptShape::Cone,
-        SculptShape::Wedge,
-    ];
+    pub const ALL: [SculptShape; 5] = [SculptShape::Cylinder, SculptShape::Box, SculptShape::Sphere, SculptShape::Cone, SculptShape::Wedge];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -193,11 +187,7 @@ impl SculptPiece {
                         let vf = j as f32 / n as f32 * 2.0 - 1.0;
                         for i in 0..=n {
                             let uf = i as f32 / n as f32 * 2.0 - 1.0;
-                            let mut p = [
-                                u_ax[0] * uf + v_ax[0] * vf + n_ax[0],
-                                u_ax[1] * uf + v_ax[1] * vf + n_ax[1],
-                                u_ax[2] * uf + v_ax[2] * vf + n_ax[2],
-                            ];
+                            let mut p = [u_ax[0] * uf + v_ax[0] * vf + n_ax[0], u_ax[1] * uf + v_ax[1] * vf + n_ax[1], u_ax[2] * uf + v_ax[2] * vf + n_ax[2]];
                             let y01 = (p[1] + 1.0) * 0.5;
                             let t = self.taper_bottom + (self.taper_top - self.taper_bottom) * y01;
                             p[0] *= t;
@@ -333,9 +323,7 @@ impl SculptPiece {
                     }
                 }
                 SculptBrush::Flatten => {
-                    let off = (wp[0] - hit_world[0]) * normal_world[0]
-                        + (wp[1] - hit_world[1]) * normal_world[1]
-                        + (wp[2] - hit_world[2]) * normal_world[2];
+                    let off = (wp[0] - hit_world[0]) * normal_world[0] + (wp[1] - hit_world[1]) * normal_world[1] + (wp[2] - hit_world[2]) * normal_world[2];
                     let k_amt = (strength * w).clamp(0.0, 0.85);
                     for k in 0..3 {
                         self.verts[i][k] -= inv_n[k] * off * k_amt / self.scale[k].max(0.2);
@@ -419,7 +407,8 @@ impl SculptPiece {
         if !all_finite(&self.pos) || !all_finite(&self.rot) || !all_finite(&self.scale) || !all_finite(&self.color) {
             return Err("non-finite transform or color".into());
         }
-        if !self.taper_top.is_finite() || !self.taper_bottom.is_finite() || !(0.1..=2.5).contains(&self.taper_top) || !(0.1..=2.5).contains(&self.taper_bottom) {
+        if !self.taper_top.is_finite() || !self.taper_bottom.is_finite() || !(0.1..=2.5).contains(&self.taper_top) || !(0.1..=2.5).contains(&self.taper_bottom)
+        {
             return Err("invalid taper".into());
         }
         if self.scale.iter().any(|&s| !(0.1..=8.0).contains(&s)) {
@@ -514,10 +503,7 @@ impl SculptSet {
     }
 
     pub fn load_default() -> Self {
-        Self::path()
-            .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|t| Self::parse(&t).ok())
-            .unwrap_or_default()
+        Self::path().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| Self::parse(&t).ok()).unwrap_or_default()
     }
 
     pub fn save_default(&self) {
@@ -638,10 +624,8 @@ mod tests {
     fn sculpt_set_appends_to_matching_part_mesh() {
         let mut set = SculptSet::default();
         set.pieces.push(SculptPiece::new(BodySlot::RightLeg, SculptShape::Box, [0.4, 0.5, 0.6]));
-        let mut parts = vec![
-            PartMesh { slot: BodySlot::Torso, verts: Vec::new(), joints: None },
-            PartMesh { slot: BodySlot::RightLeg, verts: Vec::new(), joints: None },
-        ];
+        let mut parts =
+            vec![PartMesh { slot: BodySlot::Torso, verts: Vec::new(), joints: None }, PartMesh { slot: BodySlot::RightLeg, verts: Vec::new(), joints: None }];
         set.append_to_parts(&mut parts);
         assert!(parts[0].verts.is_empty());
         assert!(!parts[1].verts.is_empty());

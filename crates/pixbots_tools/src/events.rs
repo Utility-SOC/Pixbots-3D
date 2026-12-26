@@ -30,7 +30,13 @@ pub fn list(root: &Path) -> Result<Vec<Event>, String> {
                         (_, Some(m)) => format!("config/cutscenes/rep_{m}_friendly.json"),
                         _ => String::new(),
                     };
-                    Event { wave: b["wave"].as_u64().unwrap_or(0) as u32, title: b["title"].as_str().unwrap_or("").into(), kind: b["kind"].as_str().unwrap_or("").into(), found: !scene.is_empty() && root.join(&scene).exists(), scene }
+                    Event {
+                        wave: b["wave"].as_u64().unwrap_or(0) as u32,
+                        title: b["title"].as_str().unwrap_or("").into(),
+                        kind: b["kind"].as_str().unwrap_or("").into(),
+                        found: !scene.is_empty() && root.join(&scene).exists(),
+                        scene,
+                    }
                 })
                 .collect()
         })
@@ -49,7 +55,11 @@ fn read_beats(root: &Path) -> Result<Value, String> {
 pub fn slug(title: &str) -> String {
     let s: String = title.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
     let s = s.split('_').filter(|w| !w.is_empty()).collect::<Vec<_>>().join("_");
-    if s.is_empty() { "event".into() } else { s.chars().take(40).collect() }
+    if s.is_empty() {
+        "event".into()
+    } else {
+        s.chars().take(40).collect()
+    }
 }
 
 /// A starter scene: the window, then Frank at the counter with one line to replace, and out.

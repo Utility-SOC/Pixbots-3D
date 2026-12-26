@@ -137,7 +137,18 @@ pub struct BossBar {
 }
 
 /// Boss names, by wave (family-friendly, a little silly, a hint of the corporate world they come from).
-pub const BOSS_NAMES: [&str; 10] = ["BRASS KNUCKLES", "LORD CLATTERWORTH", "THE AUDITOR", "MOTHER OF BOLTS", "HEAVY METAL HENRY", "THE REPO MAN", "GRANDMASTER GEAR", "SIR LOINS OF STEEL", "THE QUARTERLY REVIEW", "BIG BERTHA BOLTWOOD"];
+pub const BOSS_NAMES: [&str; 10] = [
+    "BRASS KNUCKLES",
+    "LORD CLATTERWORTH",
+    "THE AUDITOR",
+    "MOTHER OF BOLTS",
+    "HEAVY METAL HENRY",
+    "THE REPO MAN",
+    "GRANDMASTER GEAR",
+    "SIR LOINS OF STEEL",
+    "THE QUARTERLY REVIEW",
+    "BIG BERTHA BOLTWOOD",
+];
 
 /// How long the boss's intro card shows.
 pub const BOSS_CARD_SECONDS: f32 = 3.0;
@@ -169,7 +180,39 @@ impl Weight {
 
 impl Default for Feel {
     fn default() -> Self {
-        Feel { weight: Vec::new(), flash: Vec::new(), trauma: 0.0, hitstop: 0, since_stop: HITSTOP_GAP, scorches: Vec::new(), numbers: Vec::new(), hurt: Vec::new(), hurt_flash: 0.0, integrity: 1.0, wave: 0, dead: Vec::new(), shake_scale: 1.0, numbers_on: true, time: 0.0, running: WaveTally::default(), start_tick: 0, start_score: 0, start_kills: 0, cleared: false, tally: None, reveal_sounds: Vec::new(), boss: None, hurt_by: [0.0; 11], hurt_by_vehicles: 0.0, hurt_by_boss: 0.0, land: (0.0, 0.0), gait: (0.0, 0.0, 1.0), prev_y: 0.0, peak_y: 0.0, player_dead: false }
+        Feel {
+            weight: Vec::new(),
+            flash: Vec::new(),
+            trauma: 0.0,
+            hitstop: 0,
+            since_stop: HITSTOP_GAP,
+            scorches: Vec::new(),
+            numbers: Vec::new(),
+            hurt: Vec::new(),
+            hurt_flash: 0.0,
+            integrity: 1.0,
+            wave: 0,
+            dead: Vec::new(),
+            shake_scale: 1.0,
+            numbers_on: true,
+            time: 0.0,
+            running: WaveTally::default(),
+            start_tick: 0,
+            start_score: 0,
+            start_kills: 0,
+            cleared: false,
+            tally: None,
+            reveal_sounds: Vec::new(),
+            boss: None,
+            hurt_by: [0.0; 11],
+            hurt_by_vehicles: 0.0,
+            hurt_by_boss: 0.0,
+            land: (0.0, 0.0),
+            gait: (0.0, 0.0, 1.0),
+            prev_y: 0.0,
+            peak_y: 0.0,
+            player_dead: false,
+        }
     }
 }
 
@@ -269,7 +312,13 @@ impl Feel {
             self.prev_y = y;
         }
         // the boss: the biggest enemy standing (bosses tower over the rest)
-        let boss = snap.mechs.iter().enumerate().skip(1).filter(|(i, m)| !m.dead && m.team != 0 && boss_ids.get(*i).copied().unwrap_or(false)).max_by(|a, b| a.1.s().total_cmp(&b.1.s()));
+        let boss = snap
+            .mechs
+            .iter()
+            .enumerate()
+            .skip(1)
+            .filter(|(i, m)| !m.dead && m.team != 0 && boss_ids.get(*i).copied().unwrap_or(false))
+            .max_by(|a, b| a.1.s().total_cmp(&b.1.s()));
         match (boss, self.boss.as_mut()) {
             (Some((i, m)), Some(b)) if b.mech == i => {
                 if m.integrity < b.hp - 1e-4 {

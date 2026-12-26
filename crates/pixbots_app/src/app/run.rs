@@ -5,16 +5,28 @@ use crate::*;
 impl App {
     /// Names for the enemy kinds (the stock builds carry no display name, so fall back to their file names, in the order they load).
     pub(crate) fn enemy_names(&self) -> Vec<String> {
-        self.roster.builds.iter().take(self.roster.base_len).enumerate().map(|(i, b)| if b.name.is_empty() { enemies::NAMES.get(i).map_or(String::new(), |s| s.to_string()) } else { b.name.clone() }).collect()
+        self.roster
+            .builds
+            .iter()
+            .take(self.roster.base_len)
+            .enumerate()
+            .map(|(i, b)| if b.name.is_empty() { enemies::NAMES.get(i).map_or(String::new(), |s| s.to_string()) } else { b.name.clone() })
+            .collect()
     }
 
     /// Championships: start one after every 25th wave, notice when the player's match ends, and show the board.
     pub(crate) fn tournament_frame(&mut self) {
-        if self.args.championship.is_some() && !self.tournament_cleared && self.world.mechs().len() > 1 && self.world.director().phase == pixbots_sim::Phase::Fighting {
+        if self.args.championship.is_some()
+            && !self.tournament_cleared
+            && self.world.mechs().len() > 1
+            && self.world.director().phase == pixbots_sim::Phase::Fighting
+        {
             self.tournament_cleared = true;
             self.world.debug_kill_enemies(); // the test: the wave is cleared at once
         }
-        let Some((wave, phase, in_match, won)) = self.last_snap.as_ref().map(|s| (s.game.wave, s.game.phase, s.game.in_match, s.game.match_won)) else { return };
+        let Some((wave, phase, in_match, won)) = self.last_snap.as_ref().map(|s| (s.game.wave, s.game.phase, s.game.in_match, s.game.match_won)) else {
+            return;
+        };
         if self.carrier_exhibition_active {
             if !in_match {
                 if let Some(won) = won {
@@ -40,7 +52,14 @@ impl App {
         }
         if self.tournament.is_none() {
             // Story Carrier Exhibition Tournament after wave 15: player and rival each command a Carrier with point defense; losing has no penalty.
-            if self.story.is_some() && self.wave_curve && wave == 15 && phase == pixbots_sim::Phase::Cleared && !self.carrier_exhibition_done && !self.args.carrier_mode && self.cutscene.is_none() {
+            if self.story.is_some()
+                && self.wave_curve
+                && wave == 15
+                && phase == pixbots_sim::Phase::Cleared
+                && !self.carrier_exhibition_done
+                && !self.args.carrier_mode
+                && self.cutscene.is_none()
+            {
                 self.carrier_exhibition_done = true;
                 self.carrier_exhibition_active = true;
                 self.args.carrier_mode = true;
@@ -55,7 +74,12 @@ impl App {
                 self.close_garage();
                 self.world.start_match();
                 self.rts_zoom = 800.0;
-                self.rts_pan = self.world.vehicles().iter().find(|v| v.team == 0 && v.kind == pixbots_sim::vehicle::VehicleKind::Carrier).map_or([0.0, 40.0], |v| [v.pos[0], v.pos[2] - 120.0]);
+                self.rts_pan = self
+                    .world
+                    .vehicles()
+                    .iter()
+                    .find(|v| v.team == 0 && v.kind == pixbots_sim::vehicle::VehicleKind::Carrier)
+                    .map_or([0.0, 40.0], |v| [v.pos[0], v.pos[2] - 120.0]);
                 self.rts_selected.clear();
                 self.rts_squad_sel.clear();
                 self.rts_groups = Default::default();
@@ -65,7 +89,13 @@ impl App {
                 return;
             }
             // only in a real run (not a screenshot, a timed run or a bench), after a wave cleared, once for each 25th wave
-            if self.wave_curve && wave > 0 && wave % 25 == 0 && phase == pixbots_sim::Phase::Cleared && self.tournament_wave_done != wave && self.cutscene.is_none() {
+            if self.wave_curve
+                && wave > 0
+                && wave % 25 == 0
+                && phase == pixbots_sim::Phase::Cleared
+                && self.tournament_wave_done != wave
+                && self.cutscene.is_none()
+            {
                 // the league's displacement budget (the user, 2026-11-29): a bot over it waits in the garage until a part is swapped down; a
                 // player who cannot make it fit from what they own (or presses Enter) is saddled with the spares for this tournament
                 // building out the spares: the tournament waits until the garage is closed
@@ -85,7 +115,8 @@ impl App {
                             7 => Some(pixbots_build::BodySlot::Backpack),
                             _ => None,
                         };
-                        let owned: Vec<(pixbots_build::BodySlot, u8)> = self.world.haul().parts.iter().filter_map(|p| slot_of(p.slot).map(|s| (s, p.rarity))).collect();
+                        let owned: Vec<(pixbots_build::BodySlot, u8)> =
+                            self.world.haul().parts.iter().filter_map(|p| slot_of(p.slot).map(|s| (s, p.rarity))).collect();
                         let can = pixbots_build::displacement::can_fit(&b, &owned, info.rarity);
                         let enter = self.displacement_told == wave && (self.held.held(Action::Confirm) || self.confirm_pulse.get() > 0);
                         // never swapped without being asked, even when nothing owned would fit (it looked like the bot had been wiped)
@@ -101,8 +132,16 @@ impl App {
                             if self.displacement_told != wave {
                                 self.displacement_told = wave;
                                 let league = pixbots_tournament::schedule::league_name(&info);
-                                self.toasts.push((format!("TOURNAMENT ENTRY: YOUR BOT'S DISPLACEMENT IS {have}, THE {} ALLOWS {cap}", league.to_uppercase()), 1, 0.0));
-                                let how = if can { "SWAP PARTS DOWN IN THE GARAGE (PARTS): LEAGUE RARITY, ONE A STEP UP. OR PRESS ENTER FOR THE SPARES" } else { "NOTHING YOU OWN FITS: PRESS ENTER TO PLAY ON LOANED SPARES. YOUR BOT COMES BACK AFTER" };
+                                self.toasts.push((
+                                    format!("TOURNAMENT ENTRY: YOUR BOT'S DISPLACEMENT IS {have}, THE {} ALLOWS {cap}", league.to_uppercase()),
+                                    1,
+                                    0.0,
+                                ));
+                                let how = if can {
+                                    "SWAP PARTS DOWN IN THE GARAGE (PARTS): LEAGUE RARITY, ONE A STEP UP. OR PRESS ENTER FOR THE SPARES"
+                                } else {
+                                    "NOTHING YOU OWN FITS: PRESS ENTER TO PLAY ON LOANED SPARES. YOUR BOT COMES BACK AFTER"
+                                };
                                 self.toasts.push((how.to_string(), 1, 0.0));
                                 println!("[tournament] wave {wave}: displacement {have} over the {league}'s {cap}: waiting in the garage");
                             }
@@ -112,10 +151,19 @@ impl App {
                 }
                 self.tournament_wave_done = wave;
                 if let Some(run) = tournament::Run::start(wave, self.run_seed ^ wave as u64, &self.last_result, 0.5) {
-                    println!("[tournament] {} after wave {wave}: {} entrants, sponsored by {}", pixbots_tournament::schedule::league_name(&run.info), run.t.entries.len(), run.info.sponsor);
+                    println!(
+                        "[tournament] {} after wave {wave}: {} entrants, sponsored by {}",
+                        pixbots_tournament::schedule::league_name(&run.info),
+                        run.t.entries.len(),
+                        run.info.sponsor
+                    );
                     self.world.set_wave_hold(true);
                     // the Mythic league (and the Grand Championship) is fought in the Mythic arena: the maze, the buildings, the stadium
-                    let table = if run.info.rarity >= 4 || run.info.grand { pixbots_sim::recipes::Family::Arena } else { pixbots_build::tables::stages().tournament_table(run.info.sponsor, run.info.grand) };
+                    let table = if run.info.rarity >= 4 || run.info.grand {
+                        pixbots_sim::recipes::Family::Arena
+                    } else {
+                        pixbots_build::tables::stages().tournament_table(run.info.sponsor, run.info.grand)
+                    };
                     self.world.set_table_override(Some(table));
                     self.close_garage();
                     self.toasts.push((format!("TOURNAMENT: {}", pixbots_tournament::schedule::league_name(&run.info)), 4, 0.0));
@@ -147,7 +195,8 @@ impl App {
                 }
             }
         }
-        let board = self.tournament.as_ref().filter(|r| r.stage != tournament::Stage::InMatch && !self.garage && self.cutscene.is_none()).map(tournament::board_text);
+        let board =
+            self.tournament.as_ref().filter(|r| r.stage != tournament::Stage::InMatch && !self.garage && self.cutscene.is_none()).map(tournament::board_text);
         if let Some(g) = self.gl.as_ref() {
             g.scene.set_tournament_board(board);
         }
@@ -198,7 +247,18 @@ impl App {
                 if let Some(own) = self.spares_backup.take() {
                     // the spares go back on the shelf: the tiles on them return to the haul, the copies made for them come back out (a copy
                     // sold meanwhile is paid back from the scrap), and the player's own bot is theirs again
-                    let on_spares: Vec<pixbots_sim::LootTile> = self.build.as_ref().map(|b| b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| !t.is_fixed && !pixbots_sim::loot::is_plumbing(&t.tile_type) && t.tile_type != "Core Reactor").map(|t| pixbots_sim::LootTile::new(&t.tile_type, t.rarity)).collect()).unwrap_or_default();
+                    let on_spares: Vec<pixbots_sim::LootTile> = self
+                        .build
+                        .as_ref()
+                        .map(|b| {
+                            b.parts
+                                .iter()
+                                .flat_map(|p| p.tiles.iter())
+                                .filter(|t| !t.is_fixed && !pixbots_sim::loot::is_plumbing(&t.tile_type) && t.tile_type != "Core Reactor")
+                                .map(|t| pixbots_sim::LootTile::new(&t.tile_type, t.rarity))
+                                .collect()
+                        })
+                        .unwrap_or_default();
                     for t in on_spares {
                         self.world.haul_mut().give(t);
                     }
@@ -296,13 +356,29 @@ impl App {
             kept.push(sq.clone());
         }
         plan.squads = kept;
-        plan.squads.insert(0, pixbots_director::SquadPlan { template: k, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: 0.0, spread: 4.0, per_bot: Vec::new(), ..Default::default() });
+        plan.squads.insert(
+            0,
+            pixbots_director::SquadPlan {
+                template: k,
+                count: 1,
+                tactic: pixbots_director::Tactic::Swarm,
+                bearing: 0.0,
+                spread: 4.0,
+                per_bot: Vec::new(),
+                ..Default::default()
+            },
+        );
         self.world.set_templates(self.roster.templates.clone());
         self.mesh_cache.clear();
         for v in self.views.iter_mut().filter(|v| v.kind != 0) {
             v.dirty = true;
         }
-        println!("[boss] wave {wave}: a boss {:.1}x tall with {} support bot(s), made in {} ms", pixbots_build::enemydesign::boss_scale(wave), supports, t0.elapsed().as_millis());
+        println!(
+            "[boss] wave {wave}: a boss {:.1}x tall with {} support bot(s), made in {} ms",
+            pixbots_build::enemydesign::boss_scale(wave),
+            supports,
+            t0.elapsed().as_millis()
+        );
     }
 
     /// The arch-enemy comes back on this wave: its design, boosted for every life it has taken, as a template of its own, one bot in the plan.
@@ -319,7 +395,15 @@ impl App {
         let bo = self.roster.base_of.get(base).copied().unwrap_or(base as u16);
         self.roster.base_of.push(bo);
         self.roster.looks.resize(k as usize + 1, None);
-        plan.squads.push(pixbots_director::SquadPlan { template: k, count: 1, tactic: pixbots_director::Tactic::Swarm, bearing: std::f32::consts::PI, spread: 6.0, per_bot: Vec::new(), ..Default::default() });
+        plan.squads.push(pixbots_director::SquadPlan {
+            template: k,
+            count: 1,
+            tactic: pixbots_director::Tactic::Swarm,
+            bearing: std::f32::consts::PI,
+            spread: 6.0,
+            per_bot: Vec::new(),
+            ..Default::default()
+        });
         n.on_table = Some(k);
         n.due = wave;
         let msg = format!("ARCH-ENEMY: {} IS BACK. IT TOOK A LIFE ON WAVE {}", n.full_name(), n.took_wave);
@@ -383,7 +467,13 @@ impl App {
 
     /// Runs that are saved: a player's run (not a daily, a puzzle, a tournament test, a lineup or a screenshot).
     pub(crate) fn saves_runs(&self) -> bool {
-        self.game_enabled && self.wave_curve && !self.args.daily && self.args.lesson.is_none() && self.args.puzzle.is_none() && self.args.championship.is_none() && self.args.lineup.is_none()
+        self.game_enabled
+            && self.wave_curve
+            && !self.args.daily
+            && self.args.lesson.is_none()
+            && self.args.puzzle.is_none()
+            && self.args.championship.is_none()
+            && self.args.lineup.is_none()
     }
 
     /// Write the run (`runsave`): the wave it picks up at (the next after a clear, else this one again), the score, lives, stash, bot, difficulty,
@@ -400,7 +490,20 @@ impl App {
         let (tiles, parts, scrap) = runsave::from_haul(self.world.haul());
         let difficulty = pixbots_sim::Difficulty::ALL.iter().position(|d| *d == self.args.difficulty).unwrap_or(1);
         let upgraded = runsave::upgraded_of(self.world.haul());
-        let r = runsave::RunSave { wave, score: g.score, lives: g.lives, difficulty, maker: load_pick().map(|p| p.0), tiles, upgraded, parts, scrap, story_wave: self.story_wave, story: self.story.as_ref().map(|(_, st)| st.clone()), ..Default::default() };
+        let r = runsave::RunSave {
+            wave,
+            score: g.score,
+            lives: g.lives,
+            difficulty,
+            maker: load_pick().map(|p| p.0),
+            tiles,
+            upgraded,
+            parts,
+            scrap,
+            story_wave: self.story_wave,
+            story: self.story.as_ref().map(|(_, st)| st.clone()),
+            ..Default::default()
+        };
         let name = slot.map(str::to_string).unwrap_or_else(|| runsave::new_name(&dir));
         runsave::write_slot(&dir, &name, &r, &build)?;
         Ok(wave)
@@ -413,7 +516,18 @@ impl App {
         if self.spares_backup.is_none() {
             self.spares_backup = self.build.clone();
             // the player keeps their hexes: a copy of every movable tile on their bot goes into the haul to build the spares out with
-            self.spares_copies = self.build.as_ref().map(|b| b.parts.iter().flat_map(|p| p.tiles.iter()).filter(|t| !t.is_fixed && !pixbots_sim::loot::is_plumbing(&t.tile_type) && t.tile_type != "Core Reactor").map(|t| pixbots_sim::LootTile::new(&t.tile_type, t.rarity)).collect()).unwrap_or_default();
+            self.spares_copies = self
+                .build
+                .as_ref()
+                .map(|b| {
+                    b.parts
+                        .iter()
+                        .flat_map(|p| p.tiles.iter())
+                        .filter(|t| !t.is_fixed && !pixbots_sim::loot::is_plumbing(&t.tile_type) && t.tile_type != "Core Reactor")
+                        .map(|t| pixbots_sim::LootTile::new(&t.tile_type, t.rarity))
+                        .collect()
+                })
+                .unwrap_or_default();
             for t in self.spares_copies.clone() {
                 self.world.haul_mut().give(t);
             }
@@ -428,7 +542,10 @@ impl App {
         self.world.set_wave_hold(true);
         self.toasts.push(("SADDLED WITH THE SPARES: ODD PARTS FROM EVERY MAKER FOR THIS TOURNAMENT".to_string(), 3, 0.0));
         self.toasts.push(("YOUR TILES ARE IN YOUR HAUL: BUILD THE SPARES OUT, THEN LEAVE THE GARAGE. YOU GET EVERYTHING BACK AFTER".to_string(), 3, 0.0));
-        println!("[tournament] wave {wave}: saddled with the spares (displacement {})", pixbots_build::displacement::of(self.build.as_ref().unwrap_or(&pixbots_build::Build { name: String::new(), parts: Vec::new() })));
+        println!(
+            "[tournament] wave {wave}: saddled with the spares (displacement {})",
+            pixbots_build::displacement::of(self.build.as_ref().unwrap_or(&pixbots_build::Build { name: String::new(), parts: Vec::new() }))
+        );
     }
 
     /// The LAN session's frame (lan.rs): connect once (`--connect`), then act on what the server says: seats, the start of a match (the
@@ -478,7 +595,11 @@ impl App {
                 }
                 lan::Happening::Start { seed, entrants, you, settings } => {
                     let map_label = if settings.map_type.is_empty() { "bare" } else { settings.map_type.as_str() };
-                    println!("[lan] the match begins ({}, map: {map_label}): {} (you are bot {you}, seed {seed})", settings.game_type.label(), entrants.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "));
+                    println!(
+                        "[lan] the match begins ({}, map: {map_label}): {} (you are bot {you}, seed {seed})",
+                        settings.game_type.label(),
+                        entrants.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", ")
+                    );
                     // the others' bots: their builds join the roster's, and their view kind points at them (the remap draws you first)
                     self.roster.builds.truncate(self.roster.base_len);
                     self.lan_looks.clear();
@@ -508,7 +629,13 @@ impl App {
                     let goal = match settings.game_type {
                         pixbots_net::msg::GameType::Ffa => "LAST ONE STANDING WINS",
                         pixbots_net::msg::GameType::Teams => "2-TEAM MATCH: LAST TEAM STANDING WINS",
-                        pixbots_net::msg::GameType::Coop => if settings.boss_run { "CO-OP BOSS RUN: SURVIVE THE WAVES" } else { "CO-OP: SURVIVE THE WAVES" },
+                        pixbots_net::msg::GameType::Coop => {
+                            if settings.boss_run {
+                                "CO-OP BOSS RUN: SURVIVE THE WAVES"
+                            } else {
+                                "CO-OP: SURVIVE THE WAVES"
+                            }
+                        }
                         pixbots_net::msg::GameType::Carrier => "CARRIER RTS: COMMAND YOUR FLEET AND AIR WING",
                     };
                     self.toasts.push((format!("LAN: FIGHT! {} BOTS, {goal}", entrants.len()), 2, 0.0));
@@ -544,7 +671,11 @@ impl App {
         if let Some((wave, tiles)) = self.draft_offer.take() {
             let t = tiles[k.min(2)].clone();
             if let Some(tr) = self.telemetry.as_mut() {
-                tr.log_event(self.run_time, "draft_pick", &format!("\"wave\":{wave},\"choice\":{k},\"tile\":\"{}\"", telemetry::Tracker::esc_str(&t.tile_type)));
+                tr.log_event(
+                    self.run_time,
+                    "draft_pick",
+                    &format!("\"wave\":{wave},\"choice\":{k},\"tile\":\"{}\"", telemetry::Tracker::esc_str(&t.tile_type)),
+                );
             }
             self.toasts.push((format!("DRAFTED: {} {}", pixbots_sim::loot::RARITY_NAMES[t.rarity.min(4) as usize], t.tile_type).to_uppercase(), t.rarity, 0.0));
             println!("[draft] wave {wave}: kept {} ({})", t.tile_type, t.rarity);
@@ -560,13 +691,24 @@ impl App {
     pub(crate) fn apply_pick(&mut self, maker: usize, build: usize) {
         let Some(base) = resolve_build(Some("starter")) else { return };
         // the maker's first bot has its signature tile seated and fed on it (when it found a place), so the tile only goes in the haul if it did not
-        let (b, signature_seated) = if self.args.build.is_some() { (self.build.clone().unwrap_or_else(|| newgame::first_bot(&base, build, maker).0), false) } else { newgame::first_bot(&base, build, maker) };
+        let (b, signature_seated) = if self.args.build.is_some() {
+            (self.build.clone().unwrap_or_else(|| newgame::first_bot(&base, build, maker).0), false)
+        } else {
+            newgame::first_bot(&base, build, maker)
+        };
         let m = &newgame::MAKERS[maker.min(newgame::MAKERS.len() - 1)];
         if self.args.editor {
             let mut s = garage::Session::new(b);
             s.show_flow = load_show_flow();
             s.show_shots = self.args.packets;
-            s.message = Some((format!("{}: your first bot is {}. Your signature tile is already on the bot, and spare tiles are in the haul: press J to auto-fill them in.", m.name.to_lowercase(), newgame::BUILDS[build.min(1)].name.to_lowercase()), 0.0));
+            s.message = Some((
+                format!(
+                    "{}: your first bot is {}. Your signature tile is already on the bot, and spare tiles are in the haul: press J to auto-fill them in.",
+                    m.name.to_lowercase(),
+                    newgame::BUILDS[build.min(1)].name.to_lowercase()
+                ),
+                0.0,
+            ));
             self.session = Some(s);
         }
         self.refresh_player_build();
@@ -598,7 +740,13 @@ impl App {
             v.dirty = true;
         }
         self.newgame = None;
-        println!("[newgame] {} / {}: kit, livery and a {} {}", m.name, newgame::BUILDS[build.min(1)].name, m.tile, if signature_seated { "seated on the bot" } else { "in the haul" });
+        println!(
+            "[newgame] {} / {}: kit, livery and a {} {}",
+            m.name,
+            newgame::BUILDS[build.min(1)].name,
+            m.tile,
+            if signature_seated { "seated on the bot" } else { "in the haul" }
+        );
     }
 
     /// The player pressed Confirm to leave the garage (start the next wave). If a story beat waits, deliver it: a mini beat becomes a sticky
