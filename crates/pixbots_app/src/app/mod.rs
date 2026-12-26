@@ -1,0 +1,9 @@
+//! The `App` by area. `main.rs` holds the state itself and the window's events; each file here adds its part of `impl App`.
+
+mod carrier;
+mod frame;
+mod garage;
+mod gl;
+mod run;
+mod screens;
+mod start;

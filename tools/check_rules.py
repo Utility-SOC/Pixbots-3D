@@ -11,6 +11,7 @@ Hard failures (exit 1):
   - a switch in tools/system_flags.txt is not parsed by the game, or is missing from an "all new systems" desktop shortcut
 Warnings (printed, not failing):
   - world.rs or main.rs grew by more than 150 lines since REF (default origin/main): move a system into its own module
+  - a file over 2,500 lines (tests aside)
   - a function over 150 lines is new or got longer since REF
   - a new command-line switch since REF that is not in tools/system_flags.txt (if it turns a game system on, add it there and to the shortcuts)
 """
@@ -21,7 +22,9 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOT = ["crates/pixbots_sim/src/world.rs", "crates/pixbots_app/src/main.rs"]
+SWITCHES = "crates/pixbots_app/src/args.rs"  # the command line (in main.rs until 2026-12-26)
 GROWTH_LIMIT = 150
+FILE_LIMIT = 2500  # lines in one file, tests aside
 FN_LIMIT = 150
 SHORTCUTS = [os.path.expanduser("~/Desktop/Pixbots3D-Overnight.desktop"), os.path.expanduser("~/Desktop/Pixbots3D-Overnight-Mythic.desktop")]
 
@@ -108,6 +111,8 @@ def check(base, bench):
     # 0. no platform float maths in the sim
     found = 0
     for p in rust_files():
+        if p.endswith("tests.rs"):
+            continue  # a file of tests (`#[cfg(test)] mod tests;`), like the test modules inside other files
         if any(p.startswith(f"crates/{c}/src/") for c in SIM_CRATES) or any(p.startswith(x) for x in LOCKSTEP):
             for n, call in platform_maths(open(os.path.join(ROOT, p)).read()):
                 fails.append(f"{p}:{n}: .{call}() is the OS's maths (different bits per OS); use pixbots_dmath (.d{call}())")
@@ -137,11 +142,11 @@ def check(base, bench):
     if not any("validate.sh" in f for f in fails):
         print(f"ok   every validate.sh test filter matches a test ({sum(len(v) for v in listed.values())} tests listed)")
     # 3. system switches: parsed by the game and in the shortcuts
-    main_rs = open(os.path.join(ROOT, HOT[1])).read()
+    args_rs = open(os.path.join(ROOT, SWITCHES)).read()
     reg = [l.split("#")[0].strip() for l in open(os.path.join(ROOT, "tools/system_flags.txt"))]
     reg = [l for l in reg if l]
     for flag in reg:
-        if f'"{flag}"' not in main_rs:
+        if f'"{flag}"' not in args_rs:
             fails.append(f"system_flags.txt: the game does not parse {flag}")
     present = [s for s in SHORTCUTS if os.path.exists(s)]
     for s in present:
@@ -153,6 +158,11 @@ def check(base, bench):
         print("note the all-systems desktop shortcuts are not on this machine: not checked")
     elif not any("shortcut" in f or "system_flags" in f for f in fails):
         print(f"ok   {len(reg)} system switches parsed and in {len(present)} shortcut(s)")
+    for p in rust_files():
+        if not p.endswith("tests.rs"):
+            lines = open(os.path.join(ROOT, p)).read().count("\n")
+            if lines > FILE_LIMIT:
+                warns.append(f"{p} is {lines} lines: split it by system (the limit is {FILE_LIMIT})")
     # 4. growth and long functions since the base
     if sh(["git", "rev-parse", "--verify", "-q", base]).returncode != 0:
         warns.append(f"no ref {base}: growth not checked")
@@ -169,8 +179,8 @@ def check(base, bench):
             for name, n in new.items():
                 if n > FN_LIMIT and n > old.get(name, 0):
                     warns.append(f"{p}: fn {name} is {n} lines ({'new' if name not in old else 'was ' + str(old[name])})")
-        old_main = at_ref(base, HOT[1]) or ""
-        new_switches = set(re.findall(r'"(--[a-z0-9-]+)" *(?:\||=>)', main_rs)) - set(re.findall(r'"(--[a-z0-9-]+)" *(?:\||=>)', old_main))
+        old_args = at_ref(base, SWITCHES) or at_ref(base, HOT[1]) or ""
+        new_switches = set(re.findall(r'"(--[a-z0-9-]+)" *(?:\||=>)', args_rs)) - set(re.findall(r'"(--[a-z0-9-]+)" *(?:\||=>)', old_args))
         for f in sorted(new_switches - set(reg)):
             warns.append(f"new switch {f}: if it turns a game system on, add it to tools/system_flags.txt and the shortcuts")
     for w in warns:
