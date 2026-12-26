@@ -64,13 +64,13 @@ impl Frank {
 
     /// Something for situation `tag` at time `now` (seconds), or None if every line for it was spoken, silenced, or the tag is cooling down.
     pub fn say(&mut self, tag: &str, now: f32) -> Option<Line> {
-        if self.last_said.get(tag).map_or(false, |t| now - t < self.cooldown) {
+        if self.last_said.get(tag).is_some_and(|t| now - t < self.cooldown) {
             return None;
         }
         let fresh: Vec<usize> = (0..self.lines.len())
             .filter(|&i| {
                 let l = &self.lines[i];
-                l.tag == tag && !self.spoken.contains(&l.id) && !l.topic.as_ref().map_or(false, |t| self.silenced.contains(t))
+                l.tag == tag && !self.spoken.contains(&l.id) && !l.topic.as_ref().is_some_and(|t| self.silenced.contains(t))
             })
             .collect();
         if fresh.is_empty() {

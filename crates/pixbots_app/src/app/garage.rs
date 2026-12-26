@@ -132,12 +132,11 @@ impl App {
             return;
         }
         // a press anywhere but on an opener shuts the drop-up (stepping through the energy keeps it: the two buttons are pressed in turns)
-        let shut = match hit {
-            Some(flat::Hit::Drawer(_)) | Some(flat::Hit::PopPanel) => false,
-            Some(flat::Hit::Button(garage::GarageAction::ScrubPrev | garage::GarageAction::ScrubNext)) => false,
-            _ => true,
-        };
-        if shut {
+        let keeps_open = matches!(
+            hit,
+            Some(flat::Hit::Drawer(_) | flat::Hit::PopPanel | flat::Hit::Button(garage::GarageAction::ScrubPrev | garage::GarageAction::ScrubNext))
+        );
+        if !keeps_open {
             self.flat_drawer = None;
         }
         match hit {
@@ -494,7 +493,7 @@ impl App {
         let over = self.flat_layout.as_ref().and_then(|l| l.at(at));
         // a press and release on the same tile only opens its settings; everything else a drag does changes the build
         let looks = matches!((&drag, &over), (FlatDrag::Hex(a), Some(flat::Hit::Hex(b))) if a == b);
-        if !looks && !matches!(over, None) && self.rebuild_locked() {
+        if !looks && !over.is_none() && self.rebuild_locked() {
             return;
         }
         if let FlatDrag::Weapon(i) = drag {
@@ -705,7 +704,7 @@ impl App {
                     }
                     garage::Step::Scrap(n) => self.world.haul_mut().scrap += n,
                     garage::Step::Select(name, rarity) => {
-                        let ok = self.session.as_mut().map_or(false, |s| s.select(self.world.haul(), &name, rarity));
+                        let ok = self.session.as_mut().is_some_and(|s| s.select(self.world.haul(), &name, rarity));
                         if !ok {
                             eprintln!("[garage] script: no {name} (rarity {rarity}) in the haul");
                         }
@@ -868,7 +867,7 @@ impl App {
 
     /// Frank's garage welcome: one of his two scenes, by the run's seed.
     fn frank_garage_scene(&self) -> Option<pixbots_build::cutscene::Player> {
-        let v = if self.args.seed.unwrap_or(1) % 2 == 0 { "a" } else { "b" };
+        let v = if self.args.seed.unwrap_or(1).is_multiple_of(2) { "a" } else { "b" };
         let path = format!("config/cutscenes/frank_garage_{v}.json");
         match pixbots_build::modfs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| pixbots_build::cutscene::parse_scene(&t)) {
             Ok(scene) => Some(pixbots_build::cutscene::Player::new(scene).with_clips(load_clips())),

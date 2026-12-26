@@ -249,7 +249,7 @@ impl StoryState {
                 self.queued.push(b.wave);
             }
         }
-        let mut minis: Vec<u32> = self.queued.iter().copied().filter(|w| data.beat(*w).map_or(false, |b| b.tier != Tier::Full)).collect();
+        let mut minis: Vec<u32> = self.queued.iter().copied().filter(|w| data.beat(*w).is_some_and(|b| b.tier != Tier::Full)).collect();
         while minis.len() > MAX_QUEUED_MINI {
             let drop = minis.remove(0);
             self.queued.retain(|w| *w != drop);
@@ -263,7 +263,7 @@ impl StoryState {
 
     /// The player is leaving the garage: the next beat to deliver. A full cinematic goes before minis; otherwise oldest first.
     pub fn on_leave_garage(&mut self, data: &StoryData) -> Option<Beat> {
-        let pick = self.queued.iter().copied().find(|w| data.beat(*w).map_or(false, |b| b.tier == Tier::Full)).or_else(|| self.queued.first().copied())?;
+        let pick = self.queued.iter().copied().find(|w| data.beat(*w).is_some_and(|b| b.tier == Tier::Full)).or_else(|| self.queued.first().copied())?;
         self.queued.retain(|w| *w != pick);
         self.delivered.insert(pick);
         data.beat(pick).cloned()

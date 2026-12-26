@@ -270,7 +270,7 @@ pub fn intro_scene(id: &str, name: &str, role: &str, colour: [f32; 3]) -> String
     let figure = if crate::cast::Person::parse(id).is_some() { format!(", \"figure\": \"kid:{id}\"") } else { String::new() };
     let mut steps = vec![
         "{ \"cmd\": \"shot\", \"name\": \"two\" }".to_string(),
-        format!("{{ \"cmd\": \"enter\", \"actor\": \"c\", \"from\": [1.08, 0.8], \"to\": [0.62, 0.8], \"duration\": 0.9 }}"),
+        "{ \"cmd\": \"enter\", \"actor\": \"c\", \"from\": [1.08, 0.8], \"to\": [0.62, 0.8], \"duration\": 0.9 }".to_string(),
     ];
     for l in intro_lines(id, role, name) {
         steps.push(format!("{{ \"cmd\": \"say\", \"actor\": \"c\", \"name\": \"{}\", \"text\": \"{}\", \"auto\": 3.0 }}", esc(name), esc(&l)));

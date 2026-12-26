@@ -6,7 +6,7 @@ impl World {
     /// Roll and drop the loot for destroyed enemy `j`, scattered around where it fell.
     pub(super) fn shed_loot(&mut self, j: usize) {
         let kit = self.director.templates.get((self.mechs[j].kind as usize).wrapping_sub(1)).map(|t| t.kit.clone()).unwrap_or_default();
-        let boss = self.director.templates.get((self.mechs[j].kind as usize).wrapping_sub(1)).map_or(false, |t| t.boss);
+        let boss = self.director.templates.get((self.mechs[j].kind as usize).wrapping_sub(1)).is_some_and(|t| t.boss);
         let wave = self.director.wave;
         let drops = self.loot.roll_kill(self.rng.stream("loot"), &kit, boss, wave);
         let at = self.mechs[j].pos;

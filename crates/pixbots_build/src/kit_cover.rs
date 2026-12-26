@@ -46,7 +46,7 @@ pub fn centre(c: &Cell, ymin: i32) -> V3 {
 /// stick out). Undersides are not looked at.
 pub fn bare_cells(cells: &HashSet<Cell>, kit: &[Vertex], ymin: i32) -> (Vec<Cell>, Vec<Cell>) {
     let mut covered: HashSet<(Cell, usize)> = HashSet::new();
-    for tri in kit.chunks_exact(3) {
+    for tri in kit.as_chunks::<3>().0 {
         let (a, b, c) = (tri[0].pos, tri[1].pos, tri[2].pos);
         let longest = length(sub(b, a)).max(length(sub(c, a))).max(length(sub(c, b)));
         let n = ((longest / (HEX_FLAT * 0.4)).ceil() as usize).clamp(1, 24);
@@ -410,7 +410,7 @@ mod tests {
             let (from, dir) = ([HEX_FLAT * 0.49 - 0.02; 3], [0.577f32, 0.578, 0.576]);
             let cross = |a: V3, b: V3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
             let dot = |a: V3, b: V3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-            let hidden = v.chunks_exact(3).any(|t| {
+            let hidden = v.as_chunks::<3>().0.iter().any(|t| {
                 let (e1, e2) = (sub(t[1].pos, t[0].pos), sub(t[2].pos, t[0].pos));
                 let h = cross(dir, e2);
                 let det = dot(e1, h);

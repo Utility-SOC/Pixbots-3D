@@ -76,7 +76,7 @@ pub fn role_systems(role: &str) -> (f32, Option<(f32, f32, f32)>, Option<(f32, f
 
 /// Whether `role` may appear in `wave` (the role table's `unlock_wave`).
 pub fn unlocked(role: &str, wave: u32) -> bool {
-    pixbots_build::tables::role(role).map_or(true, |r| wave >= r.unlock_wave)
+    pixbots_build::tables::role(role).is_none_or(|r| wave >= r.unlock_wave)
 }
 
 /// A boss of `wave` (P3.2): the generated design at the wave's size, its armour and guns multiplied, standing as tall as `boss_scale` says, never dropping its components.
@@ -258,7 +258,7 @@ impl Roster {
                 };
                 per_bot.push(k);
             }
-            sq.per_bot = if per_bot.iter().all(|k| *k as u16 == sq.template) { Vec::new() } else { per_bot };
+            sq.per_bot = if per_bot.iter().all(|k| *k == sq.template) { Vec::new() } else { per_bot };
         }
         r
     }

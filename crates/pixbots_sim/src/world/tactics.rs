@@ -202,7 +202,7 @@ impl World {
                 continue;
             }
             let score = d * like;
-            if best.map_or(true, |(bd, _)| score < bd) {
+            if best.is_none_or(|(bd, _)| score < bd) {
                 best = Some((score, spot));
             }
         }
@@ -260,7 +260,7 @@ impl World {
         let e = view[t];
         let (ex, ez) = (e.pos[0] - m.pos[0], e.pos[2] - m.pos[2]);
         let el = ex.dhypot(ez).max(1e-3);
-        let side = if (self.tick / (hide + peek) + i as u32) % 2 == 0 { 1.0 } else { -1.0 };
+        let side = if (self.tick / (hide + peek) + i as u32).is_multiple_of(2) { 1.0 } else { -1.0 };
         let out = [-ez / el * side, ex / el * side];
         Some(crate::ai::command_vs_floor(&view, i, t, p, self.tick, noise, self.ai_seq[i], Some(out), self.retreat_floor))
     }
@@ -273,7 +273,7 @@ impl World {
         let mut consider = |cx: f32, cz: f32, r: f32| {
             let (dx, dz) = (x - cx, z - cz);
             let d = dx.dhypot(dz);
-            if d < r && nearest.map_or(true, |(best, _)| d < best) {
+            if d < r && nearest.is_none_or(|(best, _)| d < best) {
                 let dir = if d > 1e-3 { [dx / d, dz / d] } else { [1.0, 0.0] };
                 nearest = Some((d, dir));
             }
@@ -511,7 +511,7 @@ impl World {
 
     /// Refresh the flow field toward the player a few times a second.
     pub(super) fn refresh_nav(&mut self) {
-        if self.tick % 15 == 0 && !self.mechs[0].dead && self.director.phase == Phase::Fighting {
+        if self.tick.is_multiple_of(15) && !self.mechs[0].dead && self.director.phase == Phase::Fighting {
             let p = self.mechs[0].pos;
             self.nav_field = self.nav.field_to(p[0], p[2]);
         }

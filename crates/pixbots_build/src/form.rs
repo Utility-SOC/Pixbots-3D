@@ -281,7 +281,7 @@ impl Form {
                     if n == 0 || row.len() + n > CHUNK as usize {
                         return Err(FormError::BadRun);
                     }
-                    row.extend(std::iter::repeat(idx).take(n));
+                    row.extend(std::iter::repeat_n(idx, n));
                 }
                 if row.len() != CHUNK as usize {
                     return Err(FormError::BadRun);

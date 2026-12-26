@@ -37,9 +37,9 @@ impl Record {
     pub fn mood(&self) -> &'static str {
         if self.met == 0 {
             "first"
-        } else if self.won >= 3 && self.won >= 2 * self.lost + 1 {
+        } else if self.won >= 3 && self.won > 2 * self.lost {
             "you_dominate"
-        } else if self.lost >= 3 && self.lost >= 2 * self.won + 1 {
+        } else if self.lost >= 3 && self.lost > 2 * self.won {
             "they_dominate"
         } else if self.last_won == Some(true) {
             "you_won_last"

@@ -8,3 +8,6 @@ description = "Engine-agnostic Pixbots simulation/geometry core: pure std Rust, 
 # shell). The Godot binding lives in ../ (rust_ext) and only marshals data in and out of this crate.
 [dependencies]
 pixbots_dmath = { path = "../pixbots_dmath" }  # the same float bits on every OS (lockstep)
+
+[lints]
+workspace = true

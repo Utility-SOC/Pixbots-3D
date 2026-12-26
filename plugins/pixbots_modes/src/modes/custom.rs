@@ -145,7 +145,7 @@ impl CustomPlugin {
             let due = match when {
                 When::Start => start,
                 When::AtSecond(s) => !start && second(s),
-                When::EverySeconds(s) => !start && ctx.tick > 0 && ctx.tick % (s * TICK_HZ) == 0,
+                When::EverySeconds(s) => !start && ctx.tick > 0 && ctx.tick.is_multiple_of(s * TICK_HZ),
                 When::SideCleared(side) => {
                     // nothing spawns until the tick after it is asked for, so wait to see the side again before firing again
                     let empty = !start && ctx.tick > 2 && Self::standing(ctx, side) == 0 && !self.coming_back(ctx, side);

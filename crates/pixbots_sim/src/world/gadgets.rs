@@ -366,7 +366,7 @@ impl World {
     /// Bot `i` uses an ability; false if it is down.
     pub fn use_ability(&mut self, i: usize, ability: crate::boost::Ability) -> bool {
         use crate::boost::{Ability, BUBBLE_TICKS, OVERDRIVE_TICKS, REPAIR_REACH};
-        if self.mechs.get(i).map_or(true, |m| m.dead) {
+        if self.mechs.get(i).is_none_or(|m| m.dead) {
             return false;
         }
         match ability {

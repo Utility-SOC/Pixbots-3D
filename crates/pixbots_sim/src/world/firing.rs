@@ -289,7 +289,7 @@ impl World {
                     continue;
                 }
                 if let Some((ci, t)) = self.sweep_bot(j, p0, p1) {
-                    if body_hit.map_or(true, |b| t < b.2) {
+                    if body_hit.is_none_or(|b| t < b.2) {
                         body_hit = Some((j, ci, t));
                     }
                 }
@@ -298,11 +298,11 @@ impl World {
             // Major Tom has a body too: a shot that reaches him first stops there (he takes no damage, but he notices)
             let cat_t = self.cat.and_then(|c| c.hit_by_segment(p0, p1));
             let env_t = match (env_t, cat_t) {
-                (Some(e), Some(c)) if c < e && body_hit.map_or(true, |b| c < b.2) => {
+                (Some(e), Some(c)) if c < e && body_hit.is_none_or(|b| c < b.2) => {
                     self.cat_struck(1.0, lerp(c), sh.owner as usize);
                     Some(c)
                 }
-                (None, Some(c)) if body_hit.map_or(true, |b| c < b.2) => {
+                (None, Some(c)) if body_hit.is_none_or(|b| c < b.2) => {
                     self.cat_struck(1.0, lerp(c), sh.owner as usize);
                     Some(c)
                 }
@@ -316,8 +316,7 @@ impl World {
                 (Some((_, _, t)), None) => Some(t),
                 (None, e) => e,
             };
-            let drone_hit =
-                if self.drones.is_empty() || team == 0 { None } else { self.drone_hit_by(p0, p1).filter(|(_, t)| blocker.map_or(true, |b| *t <= b)) };
+            let drone_hit = if self.drones.is_empty() || team == 0 { None } else { self.drone_hit_by(p0, p1).filter(|(_, t)| blocker.is_none_or(|b| *t <= b)) };
             if let Some((di, t)) = drone_hit {
                 let base = if sh.dmg > 0.0 { sh.dmg } else { self.weapons.get(sh.owner as usize).map_or(SHOT_DAMAGE, |w| w.damage) };
                 self.drone_struck(di, base * self.rule_mult(sh.owner as usize), lerp(t));
@@ -328,8 +327,7 @@ impl World {
                 continue;
             }
             // a vehicle of the other side in the way takes the shot first (a shell or rocket bursts on it)
-            let vehicle_hit =
-                if self.vehicles.is_empty() { None } else { self.vehicle_hit_by(p0, p1, team).filter(|(_, t)| blocker.map_or(true, |b| *t <= b)) };
+            let vehicle_hit = if self.vehicles.is_empty() { None } else { self.vehicle_hit_by(p0, p1, team).filter(|(_, t)| blocker.is_none_or(|b| *t <= b)) };
             if let Some((vi, t)) = vehicle_hit {
                 // a shot through a weak spot lands on it (a critical hit)
                 let at = self.vehicle_weak_hit(vi, p0, p1).unwrap_or(lerp(t));
@@ -344,9 +342,9 @@ impl World {
                 self.shots.swap_remove(k);
                 continue;
             }
-            let hit_a_body = matches!((body_hit, env_t), (Some((_, _, t)), e) if e.map_or(true, |et| t <= et));
+            let hit_a_body = matches!((body_hit, env_t), (Some((_, _, t)), e) if e.is_none_or(|et| t <= et));
             match (body_hit, env_t) {
-                (Some((j, ci, t)), e) if e.map_or(true, |et| t <= et) => {
+                (Some((j, ci, t)), e) if e.is_none_or(|et| t <= et) => {
                     self.chain_hit.clear();
                     self.shot_lands(sh.owner as usize, kind, lerp(t), Some((j, ci)), sh.dmg, sh.elem);
                     // what a Resonator handed this shot (2026-12-17): each element leaves its status too, at half strength (G's 0.5 proc), a
@@ -422,7 +420,7 @@ impl World {
             if dist > tune().lightning_range || (d[0] * aim[0] + d[1] * aim[1] + d[2] * aim[2]) / (dist * alen) < tune().lightning_cone.dcos() {
                 continue;
             }
-            if best.map_or(true, |(b, _)| dist < b) {
+            if best.is_none_or(|(b, _)| dist < b) {
                 best = Some((dist, d));
             }
         }
@@ -433,7 +431,7 @@ impl World {
             if dist > tune().lightning_range || (d[0] * aim[0] + d[1] * aim[1] + d[2] * aim[2]) / (dist * alen) < tune().lightning_cone.dcos() {
                 continue;
             }
-            if best.map_or(true, |(b, _)| dist < b) {
+            if best.is_none_or(|(b, _)| dist < b) {
                 best = Some((dist, d));
             }
         }
@@ -463,7 +461,7 @@ impl World {
                 d[0] += m.vel[0] * t;
                 d[2] += m.vel[1] * t;
             }
-            if best.map_or(true, |(b, _)| if far { dist > b } else { dist < b }) {
+            if best.is_none_or(|(b, _)| if far { dist > b } else { dist < b }) {
                 best = Some((dist, d));
             }
         }
@@ -489,7 +487,7 @@ impl World {
             if dist > reach {
                 continue;
             }
-            if best.map_or(true, |(b, _)| if far { dist > b } else { dist < b }) {
+            if best.is_none_or(|(b, _)| if far { dist > b } else { dist < b }) {
                 best = Some((dist, d));
             }
         }
@@ -781,7 +779,7 @@ impl World {
         if self.residue.is_empty() {
             return;
         }
-        let pulse = (self.tick % ((crate::weapons::RESIDUE_PULSE * TICK_HZ as f32) as u32).max(1)) == 0;
+        let pulse = self.tick.is_multiple_of(((crate::weapons::RESIDUE_PULSE * TICK_HZ as f32) as u32).max(1));
         let list = self.residue.clone();
         for (from, to, _, dmg, owner, elem) in &list {
             if !pulse {
@@ -933,7 +931,7 @@ impl World {
         let mut best: Option<(usize, f32)> = None;
         let mut offer = |hit: Option<(usize, f32)>| {
             if let Some(h) = hit {
-                if best.map_or(true, |b| h.1 < b.1) {
+                if best.is_none_or(|b| h.1 < b.1) {
                     best = Some(h);
                 }
             }

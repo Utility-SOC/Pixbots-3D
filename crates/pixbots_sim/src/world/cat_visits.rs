@@ -246,7 +246,7 @@ impl World {
             mm.integrity = 0.0;
             mm.toppled = true;
             self.impacts.push([m.pos[0], 6.0, m.pos[2]]);
-            if toy.map_or(true, |t| d < t.1) {
+            if toy.is_none_or(|t| d < t.1) {
                 toy = Some((j, d, [ux * 40.0, 30.0, uz * 40.0]));
             }
         }

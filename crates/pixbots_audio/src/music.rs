@@ -165,7 +165,7 @@ struct Composer<'a> {
 /// during the render (the game is closing or the mood moved on).
 pub fn render(ctx: Ctx, synergy: u8, wave: u32, voice: Option<Voice>, genome: &Genome, cancel: Option<&AtomicBool>) -> Option<Vec<f32>> {
     render_stereo(ctx, synergy, wave, voice, genome, cancel).map(|s| {
-        let mut m: Vec<f32> = s.chunks_exact(2).map(|f| (f[0] + f[1]) * 0.5).collect();
+        let mut m: Vec<f32> = s.as_chunks::<2>().0.iter().map(|f| (f[0] + f[1]) * 0.5).collect();
         // folded down, the sides are quieter than they were: bring the loudest sample back to the mood's level
         let peak = m.iter().fold(0.0f32, |p, x| p.max(x.abs()));
         if peak > 0.001 {
@@ -1257,7 +1257,7 @@ mod tests {
         let s = render_stereo(Ctx::Combat, 1, 12, None, &g(), None).unwrap();
         let m = render(Ctx::Combat, 1, 12, None, &g(), None).unwrap();
         assert_eq!(s.len(), m.len() * 2);
-        let apart: f32 = s.chunks_exact(2).map(|f| (f[0] - f[1]).abs()).sum::<f32>() / m.len() as f32;
+        let apart: f32 = s.as_chunks::<2>().0.iter().map(|f| (f[0] - f[1]).abs()).sum::<f32>() / m.len() as f32;
         let level: f32 = m.iter().map(|v| v.abs()).sum::<f32>() / m.len() as f32;
         assert!(apart > level * 0.1, "the two sides differ: {apart} against {level}");
         assert!(s.iter().all(|v| v.abs() <= 1.0));

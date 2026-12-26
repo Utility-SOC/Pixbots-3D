@@ -114,10 +114,10 @@ pub fn nearest_enemy(mechs: &[MechState], me: usize) -> Option<usize> {
             continue;
         }
         let d2 = (o.pos[0] - m.pos[0]).powi(2) + (o.pos[2] - m.pos[2]).powi(2);
-        if hidden(&o) && d2 > detect_range(&o).powi(2) {
+        if hidden(o) && d2 > detect_range(o).powi(2) {
             continue;
         }
-        if best.map_or(true, |b| d2 < b.0) {
+        if best.is_none_or(|b| d2 < b.0) {
             best = Some((d2, j));
         }
     }

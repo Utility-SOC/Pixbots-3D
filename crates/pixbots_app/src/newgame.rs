@@ -339,7 +339,7 @@ pub fn first_bot(base: &Build, build: usize, maker: usize) -> (Build, bool) {
             t.coord = h;
             cand.parts[i].tiles.push(t);
             let off = (pixbots_build::autofill::weapon_dps(&cand) - goal).abs();
-            if signature_fed(&cand, tile) && best.as_ref().map_or(true, |(o, _)| off < *o) {
+            if signature_fed(&cand, tile) && best.as_ref().is_none_or(|(o, _)| off < *o) {
                 best = Some((off, cand));
             }
         }

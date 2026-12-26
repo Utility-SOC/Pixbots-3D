@@ -44,8 +44,8 @@ impl World {
     /// pinned (whatever it is), so it is lifted to the nearest open spot toward the middle of the table. Not while dead, thrown or paralysed.
     pub(super) fn watch_stuck(&mut self, intent: bool) {
         let m = self.mechs[0];
-        let paralysed = self.status.first().map_or(false, |s| s.paralysed > 0.0);
-        let thrown = self.thrown.first().map_or(false, |t| t.is_some());
+        let paralysed = self.status.first().is_some_and(|s| s.paralysed > 0.0);
+        let thrown = self.thrown.first().is_some_and(|t| t.is_some());
         if !intent || m.dead || paralysed || thrown {
             self.stuck_ticks = 0;
             self.stuck_from = [m.pos[0], m.pos[2]];
@@ -78,7 +78,7 @@ impl World {
                 let (x, z) = (m.pos[0] + a.dcos() * r, m.pos[2] + a.dsin() * r);
                 if free(x, z, &m, &self.mechs, &self.solid, &self.layout) {
                     let d = x * x + z * z;
-                    if best.map_or(true, |(b, _)| d < b) {
+                    if best.is_none_or(|(b, _)| d < b) {
                         best = Some((d, [x, z]));
                     }
                 }
@@ -97,7 +97,7 @@ impl World {
             to: [to[0], 0.0, to[1]],
             toppled: m.toppled,
             regions: m.regions,
-            frozen: self.status.first().map_or(false, |s| s.frozen > 0.0),
+            frozen: self.status.first().is_some_and(|s| s.frozen > 0.0),
             enemies_within_20: near(m.pos),
             pillar_within_12: self
                 .solid

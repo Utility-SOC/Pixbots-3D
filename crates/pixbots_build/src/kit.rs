@@ -605,7 +605,7 @@ pub const SLOT_KEYS: [&str; 8] = ["torso", "larm", "rarm", "lleg", "rleg", "head
 
 fn slot_key_index(k: &str) -> Option<usize> {
     let k = k.trim().to_ascii_lowercase();
-    SLOT_KEYS.iter().position(|s| *s == k).or_else(|| match k.as_str() {
+    SLOT_KEYS.iter().position(|s| *s == k).or(match k.as_str() {
         "arm" | "arms" => Some(1), // (handled as both arms in `parse`)
         "leg" | "legs" => Some(3),
         _ => None,
@@ -702,7 +702,7 @@ impl KitSet {
 }
 
 /// Append each slot's pieces from the kit that slot wears. A kit's pieces are built once however many slots use it.
-pub fn apply_set(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx) -> [usize; 8] {
+pub fn apply_set(parts: &mut [PartMesh], set: &KitSet, ctx: &KitCtx) -> [usize; 8] {
     let mut loose = [0usize; 8];
     let mut done: Vec<&'static str> = Vec::new();
     for id in set.slots.iter().flatten() {
@@ -723,7 +723,7 @@ pub fn apply_set(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx) -> [usiz
 }
 
 /// Append the tier's extra pieces (`kit_tier`) after the kits themselves. Done after the shrink-wrap so a halo or a fin may stand clear of the cubes.
-pub fn apply_tiers(parts: &mut Vec<PartMesh>, set: &KitSet, ctx: &KitCtx, paint: Option<V3>) {
+pub fn apply_tiers(parts: &mut [PartMesh], set: &KitSet, ctx: &KitCtx, paint: Option<V3>) {
     if set.tier == 0 {
         return;
     }
@@ -751,7 +751,7 @@ fn kit_channels(kit: &KitDef, ctx: &KitCtx) -> Vec<V3> {
     let mut counts: Vec<(V3, f32)> = Vec::new(); // the area each covers
     for slot in 1..=8 {
         let Some(sl) = BodySlot::from_index(slot as i64) else { continue };
-        for t in p.of(sl).chunks_exact(3) {
+        for t in p.of(sl).as_chunks::<3>().0 {
             let c = t[0].color;
             let area = len(cross(sub(t[1].pos, t[0].pos), sub(t[2].pos, t[0].pos)));
             if c[0].max(c[1]).max(c[2]) > 1.0 {
@@ -1073,7 +1073,7 @@ fn prime(c: &KitCtx, o: &mut Pieces) {
     let t = c.torso;
     let (tc, th) = (t.c(), t.h());
     let (yellow, steel, amber) = ([0.95, 0.78, 0.10], [0.60, 0.62, 0.66], [1.0, 0.65, 0.10]);
-    let hazard = move |_: usize, i: usize, j: usize| if (i + j) % 2 == 0 { yellow } else { [0.08, 0.08, 0.09] };
+    let hazard = move |_: usize, i: usize, j: usize| if (i + j).is_multiple_of(2) { yellow } else { [0.08, 0.08, 0.09] };
     {
         let v = o.slot(BodySlot::Torso);
         Rb::new([tc[0], tc[1] + th[1] * 0.2, t.lo[2] - 0.1], [th[0] * 1.0, th[1] * 0.65, 1.4]).r(0.4).col(v, yellow); // a heavy shell plate
@@ -1221,7 +1221,7 @@ fn gridwork(c: &KitCtx, o: &mut Pieces) {
     let t = c.torso;
     let (tc, th) = (t.c(), t.h());
     let (black, amber, red) = ([0.03, 0.03, 0.04], [1.0, 0.62, 0.08], [0.85, 0.25, 0.25]);
-    let grid = move |_: usize, i: usize, j: usize| if i % 4 == 0 || j % 4 == 0 { glow(amber) } else { black };
+    let grid = move |_: usize, i: usize, j: usize| if i.is_multiple_of(4) || j.is_multiple_of(4) { glow(amber) } else { black };
     {
         let v = o.slot(BodySlot::Torso);
         Rb::new([tc[0], tc[1] + th[1] * 0.12, t.lo[2] - 0.1], [th[0] * 1.0, th[1] * 0.8, 1.3]).r(1.0).n(12).paint(v, &grid);
@@ -1270,7 +1270,7 @@ fn heartwood(c: &KitCtx, o: &mut Pieces) {
     let (bark, dark_bark, moss, leaf, blossom) = ([0.36, 0.24, 0.14], [0.22, 0.14, 0.08], [0.35, 0.52, 0.22], [0.30, 0.62, 0.28], [0.95, 0.90, 0.75]);
     let amber = [1.0, 0.65, 0.15];
     // ridged bark: vertical grooves in a darker tone
-    let ridged = move |_: usize, i: usize, _j: usize| if i % 3 == 0 { dark_bark } else { bark };
+    let ridged = move |_: usize, i: usize, _j: usize| if i.is_multiple_of(3) { dark_bark } else { bark };
     {
         let v = o.slot(BodySlot::Torso);
         Rb::new([tc[0], tc[1] + th[1] * 0.1, t.lo[2] - 0.1], [th[0] * 1.0, th[1] * 0.8, 1.4]).r(0.8).n(9).paint(v, &ridged);
@@ -1410,7 +1410,7 @@ pub fn build_pieces(kit: &KitDef, ctx: &KitCtx) -> Pieces {
 }
 
 /// Append a kit's pieces to the part meshes (each slot's vertices go on the end of that slot's mesh, so they ride the same animation).
-pub fn apply(parts: &mut Vec<PartMesh>, kit: &KitDef, ctx: &KitCtx) {
+pub fn apply(parts: &mut [PartMesh], kit: &KitDef, ctx: &KitCtx) {
     let p = build_pieces(kit, ctx);
     for m in parts.iter_mut() {
         let extra = p.of(m.slot);
@@ -1442,7 +1442,7 @@ pub fn conform_to_cells(verts: &mut [Vertex], start: usize, cells: &std::collect
                         if cells.contains(&c) {
                             let q = centre(&c);
                             let d = len(sub(p, q));
-                            if best.map_or(true, |(b, _)| d < b) {
+                            if best.is_none_or(|(b, _)| d < b) {
                                 best = Some((d, q));
                             }
                         }
@@ -1456,7 +1456,7 @@ pub fn conform_to_cells(verts: &mut [Vertex], start: usize, cells: &std::collect
         if best.is_none() {
             for q in &all {
                 let d = len(sub(p, *q));
-                if best.map_or(true, |(b, _)| d < b) {
+                if best.is_none_or(|(b, _)| d < b) {
                     best = Some((d, *q));
                 }
             }
@@ -1469,7 +1469,7 @@ pub fn conform_to_cells(verts: &mut [Vertex], start: usize, cells: &std::collect
     }
     // a flat plane whose corners moved is lit as the plane it is now
     let from = start + (3 - start % 3) % 3;
-    for t in verts[from..].chunks_exact_mut(3) {
+    for t in verts[from..].as_chunks_mut::<3>().0 {
         if t[0].normal == t[1].normal && t[1].normal == t[2].normal {
             let g = cross(sub(t[1].pos, t[0].pos), sub(t[2].pos, t[0].pos));
             if len(g) > 1e-6 {
@@ -1525,7 +1525,7 @@ mod tests {
         // bark is not machined: its light rolls round the corners
         let mut v = Vec::new();
         with_edges(edges_of("heartwood"), || Rb::new([0.0; 3], [4.0, 6.0, 1.0]).r(0.8).col(&mut v, [1.0; 3]));
-        assert!(v.chunks_exact(3).any(|t| t[0].normal != t[1].normal));
+        assert!(v.as_chunks::<3>().0.iter().any(|t| t[0].normal != t[1].normal));
     }
 
     #[test]
@@ -1534,7 +1534,7 @@ mod tests {
             let mut p = Pieces::default();
             let k = by_id(id).unwrap();
             with_edges(edges_of(id), || (k.build)(&ctx(), &mut p));
-            let round = |s: BodySlot| p.of(s).chunks_exact(3).filter(|t| t[0].normal != t[1].normal).count();
+            let round = |s: BodySlot| p.of(s).as_chunks::<3>().0.iter().filter(|t| t[0].normal != t[1].normal).count();
             assert!(round(BodySlot::Head) > 100, "{id}: a rounded helmet");
             assert_eq!(round(BodySlot::LeftArm), 0, "{id}: flat planes on the arm");
         }
@@ -1547,7 +1547,7 @@ mod tests {
                 let mut v = Vec::new();
                 with_edges(edges_of(id), || Rb::new([1.0, 2.0, 3.0], half).r(0.5).taper(0.8, 0.9).col(&mut v, [1.0; 3]));
                 // in a closed shell the planes' areas, as vectors, cancel out
-                let sum = v.chunks_exact(3).fold([0.0; 3], |a, t| {
+                let sum = v.as_chunks::<3>().0.iter().fold([0.0; 3], |a, t| {
                     let g = cross(sub(t[1].pos, t[0].pos), sub(t[2].pos, t[0].pos));
                     add(a, g)
                 });

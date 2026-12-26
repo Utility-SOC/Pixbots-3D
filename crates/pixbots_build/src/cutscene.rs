@@ -395,10 +395,9 @@ impl Player {
                         l.shown = total; // a click while typing reveals the rest, and is consumed
                     }
                 }
-                let complete = self.line.as_ref().map_or(true, |l| l.shown >= total);
-                if advance && was_complete {
-                    self.finish_step();
-                } else if complete && auto > 0.0 && self.t >= auto.max(typed_by + REACTION_HOLD) {
+                let complete = self.line.as_ref().is_none_or(|l| l.shown >= total);
+                let read_long_enough = complete && auto > 0.0 && self.t >= auto.max(typed_by + REACTION_HOLD);
+                if (advance && was_complete) || read_long_enough {
                     self.finish_step();
                 }
             }
@@ -527,7 +526,7 @@ mod tests {
                 files.extend(
                     rd.filter_map(|e| e.ok())
                         .map(|e| e.path())
-                        .filter(|p| p.extension().map_or(false, |x| x == "json") && p.file_name().map_or(false, |n| n != "manifest.json")),
+                        .filter(|p| p.extension().is_some_and(|x| x == "json") && p.file_name().is_some_and(|n| n != "manifest.json")),
                 );
             }
         }

@@ -78,10 +78,8 @@ impl Status {
             }
             SCALD => self.scalded = SCALD_SECONDS,
             ICE => self.frozen = self.frozen.max(FREEZE_SECONDS * (1.0 - r.freeze)),
-            LIGHTNING => {
-                if self.paralysed <= 0.0 && self.paralyse_immune <= 0.0 {
-                    self.paralysed = PARALYSE_SECONDS * (1.0 - r.paralyse);
-                }
+            LIGHTNING if self.paralysed <= 0.0 && self.paralyse_immune <= 0.0 => {
+                self.paralysed = PARALYSE_SECONDS * (1.0 - r.paralyse);
             }
             _ => {}
         }

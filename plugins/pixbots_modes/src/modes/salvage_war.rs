@@ -159,7 +159,7 @@ impl ModePlugin for SalvageWarPlugin {
         if self.outcome.is_some() {
             return actions;
         }
-        if ctx.tick % TICK_HZ == 0 {
+        if ctx.tick.is_multiple_of(TICK_HZ) {
             for t in 0..2 {
                 let mines = self.buildings.iter().filter(|b| b.kind == Kind::Mine && b.team as usize == t).count() as u32;
                 self.salvage[t] += TRICKLE + PER_MINE * mines;

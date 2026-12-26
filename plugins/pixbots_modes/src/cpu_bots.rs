@@ -126,7 +126,7 @@ impl CpuBotBrain {
             BotSkill::Hard => 20,
             BotSkill::Ace => 14,
         };
-        if tick % refresh == 0 {
+        if tick.is_multiple_of(refresh) {
             self.noise = ((self.next_f32() * 2.0 - 1.0) * params.aim_noise, (self.next_f32() * 2.0 - 1.0) * params.aim_noise * 0.5);
         }
 

@@ -148,7 +148,7 @@ impl Part {
     /// Would a tile of `tile_type` turned `rotation` fit at `at`: every hex on the part and free (`ignore`: a tile index that may be in the way,
     /// the one being moved or turned)?
     pub fn fits(&self, tile_type: &str, rotation: u8, at: HexCoord, ignore: Option<usize>) -> bool {
-        footprint_cells(tile_type, rotation, at).iter().all(|h| self.hexes.contains(h) && self.tile_index_at(*h).map_or(true, |i| Some(i) == ignore))
+        footprint_cells(tile_type, rotation, at).iter().all(|h| self.hexes.contains(h) && self.tile_index_at(*h).is_none_or(|i| Some(i) == ignore))
     }
 }
 

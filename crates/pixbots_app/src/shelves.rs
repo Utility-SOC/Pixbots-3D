@@ -338,7 +338,7 @@ fn mini_bot(m: &mut Mesh, maker: usize, cx: f32, base: f32) {
             b(-5.0, 90.0, 10.5, 4.0, 4.0, 1.0, glow(amber));
             b(5.0, 90.0, 10.5, 4.0, 4.0, 1.0, glow(amber));
             for k in 0..5 {
-                b((k as f32 - 2.0) * 7.0, 106.0 + (2 - (k as i32 - 2).abs()) as f32 * 3.0, -2.0, 7.0, 14.0, 7.0, if k % 2 == 0 { leaf } else { moss });
+                b((k as f32 - 2.0) * 7.0, 106.0 + (2.0 - (k as f32 - 2.0).abs()) * 3.0, -2.0, 7.0, 14.0, 7.0, if k % 2 == 0 { leaf } else { moss });
                 // a leaf crest
             }
         }

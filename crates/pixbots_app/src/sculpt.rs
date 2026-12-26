@@ -279,7 +279,7 @@ impl Sculptor {
         let mut best: Option<(usize, f32, [f32; 3], [f32; 3])> = None;
         for (i, p) in self.pieces.iter().enumerate().filter(|(_, p)| p.slot == self.slot) {
             if let Some((t, hit, norm)) = p.raycast(o_local, [d.x, d.y, d.z]) {
-                if best.map_or(true, |(_, bt, _, _)| t < bt) {
+                if best.is_none_or(|(_, bt, _, _)| t < bt) {
                     best = Some((i, t, hit, norm));
                 }
             }

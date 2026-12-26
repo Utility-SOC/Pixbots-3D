@@ -466,7 +466,7 @@ impl App {
                     }
                     Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
                 }
-                return true;
+                true
             }
             winit::keyboard::KeyCode::KeyW => {
                 match self.world.launch_carrier_slot(1) {
@@ -478,7 +478,7 @@ impl App {
                     }
                     Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
                 }
-                return true;
+                true
             }
             winit::keyboard::KeyCode::KeyE => {
                 match self.world.launch_carrier_slot(2) {
@@ -490,14 +490,14 @@ impl App {
                     }
                     Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
                 }
-                return true;
+                true
             }
             winit::keyboard::KeyCode::KeyR => {
                 match self.world.launch_capture_squad() {
                     Ok(_) => self.toasts.push((format!("CARRIER: DEPLOYED {} SQUAD", self.carrier_cfg.squad_role_name().to_uppercase()), 2, 0.0)),
                     Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
                 }
-                return true;
+                true
             }
             winit::keyboard::KeyCode::KeyT => {
                 match self.world.launch_carrier_slot(3) {
@@ -509,7 +509,7 @@ impl App {
                     }
                     Err(e) => self.toasts.push((format!("CARRIER: {}", e.to_uppercase()), 2, 0.0)),
                 }
-                return true;
+                true
             }
             winit::keyboard::KeyCode::KeyC => {
                 self.rts_squad_sel.clear();
@@ -521,7 +521,7 @@ impl App {
                     .filter(|(_, v)| v.team == 0 && v.alive && v.kind == pixbots_sim::vehicle::VehicleKind::Carrier)
                     .map(|(i, _)| i)
                     .collect();
-                return true;
+                true
             }
             winit::keyboard::KeyCode::KeyF => {
                 self.rts_squad_sel.clear();
@@ -536,7 +536,7 @@ impl App {
                     .map(|(i, _)| i)
                     .collect();
                 self.toasts.push((format!("CARRIER: SELECTED {} AIRCRAFT", self.rts_selected.len()), 2, 0.0));
-                return true;
+                true
             }
             _ => false,
         }
@@ -564,10 +564,10 @@ impl App {
             };
             (format!("{key} {label}{note}"), why.is_none())
         };
-        let mut buttons: Vec<(String, bool)> = (0..3).map(|i| offer(["Q", "W", "E"][i], i, &name(c.land_air[i].kind))).collect();
+        let mut buttons: Vec<(String, bool)> = (0..3).map(|i| offer(["Q", "W", "E"][i], i, name(c.land_air[i].kind))).collect();
         let squad = pixbots_sim::world::RTS_COST_SQUAD;
         buttons.push((format!("R SQUAD {squad:.0}"), supply >= squad));
-        buttons.push(offer("T", 3, &name(c.naval.kind)));
+        buttons.push(offer("T", 3, name(c.naval.kind)));
         buttons.push(("F ALL AIRCRAFT".to_string(), true));
         buttons.push(("A ATK-MOVE".to_string(), !self.rts_selected.is_empty() || !self.rts_squad_sel.is_empty()));
         buttons.push(("P PATROL".to_string(), !self.rts_selected.is_empty() || !self.rts_squad_sel.is_empty()));

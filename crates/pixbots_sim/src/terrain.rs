@@ -255,7 +255,7 @@ impl Terrain {
         for (i, p) in self.pieces.iter().enumerate() {
             if p.class.damageable() && pos[1] <= p.centre[1] + p.half[1] + 2.0 {
                 let d = p.distance_xz(pos[0], pos[2]);
-                if d <= 2.0 && best.map_or(true, |b| d < b.0) {
+                if d <= 2.0 && best.is_none_or(|b| d < b.0) {
                     best = Some((d, i));
                 }
             }
@@ -456,7 +456,7 @@ impl NavGrid {
                     }
                     let (ox, oz) = (self.x0 + ((gx + dx) as f32 + 0.5) * self.cell, self.z0 + ((gz + dz) as f32 + 0.5) * self.cell);
                     let d = (ox - x).dhypot(oz - z);
-                    if best.map_or(true, |b| d < b.0) {
+                    if best.is_none_or(|b| d < b.0) {
                         best = Some((d, [(ox - x) / d.max(0.01), (oz - z) / d.max(0.01)]));
                     }
                 }
@@ -484,7 +484,7 @@ impl NavGrid {
                     }
                     let c = [self.x0 + ((gx + dx) as f32 + 0.5) * self.cell, self.z0 + ((gz + dz) as f32 + 0.5) * self.cell];
                     let d = (c[0] - x).dhypot(c[1] - z);
-                    if best.map_or(true, |b| d < b.0) {
+                    if best.is_none_or(|b| d < b.0) {
                         best = Some((d, c));
                     }
                 }

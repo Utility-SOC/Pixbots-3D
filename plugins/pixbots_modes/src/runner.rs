@@ -197,7 +197,7 @@ impl ModeRunner {
                 let close = self.world.mechs().get(i).is_some_and(|me| {
                     self.world.mechs().iter().any(|o| !o.dead && o.team != me.team && (o.pos[0] - me.pos[0]).dhypot(o.pos[2] - me.pos[2]) < 60.0)
                 });
-                if tick % pixbots_sim::TICK_HZ == 0 {
+                if tick.is_multiple_of(pixbots_sim::TICK_HZ) {
                     self.heroes[i].gold += self.heroes[i].income;
                 }
                 self.heroes[i].wait = self.heroes[i].wait.saturating_sub(1);

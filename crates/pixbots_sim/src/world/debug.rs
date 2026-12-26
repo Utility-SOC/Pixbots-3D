@@ -36,7 +36,7 @@ impl World {
                 self.fields[0].ttl = self.fields[0].ttl.max(3.0);
             }
             2 => {
-                if e != 0 && self.tick % 5 == 0 {
+                if e != 0 && self.tick.is_multiple_of(5) {
                     if let Some(first) = self.bodies[e].as_ref().and_then(|b| b.living().first().copied()) {
                         let from = [p.pos[0], p.pos[1] + 10.0 * p.s(), p.pos[2]];
                         self.lightning_arcs(0, e, first, 0.5, 3, from);
@@ -93,7 +93,7 @@ impl World {
                 }
             }
             6 => {
-                if self.tick % 6 == 0 {
+                if self.tick.is_multiple_of(6) {
                     self.add_dome_orb(0, 50.0, 7);
                 }
             }
@@ -140,7 +140,7 @@ impl World {
     pub fn debug_mounts_attached(&self, j: usize) -> (usize, usize) {
         let Some(body) = self.bodies.get(j).and_then(|b| b.as_ref()) else { return (0, 0) };
         let ms = self.mounts.get(j).map_or(&[][..], |m| m.as_slice());
-        (ms.iter().filter(|m| m.muzzle.mount.map_or(true, |(g, c)| body.is_attached(g, c))).count(), ms.len())
+        (ms.iter().filter(|m| m.muzzle.mount.is_none_or(|(g, c)| body.is_attached(g, c))).count(), ms.len())
     }
 
     /// Debug aid: destroy a "spine" cube of bot `j` (a single cube whose loss topples it without killing it). Returns whether one was found.

@@ -866,7 +866,7 @@ mod tests {
         let mut idle = seated();
         idle.phase = Phase::Hostile;
         idle.hostile_left = 5.0;
-        let n = (0..200).map(|_| idle.step(1.0 / 60.0, None, &[], &mut r).0).flatten().filter(|e| matches!(e, CatEvent::Swat { .. })).count();
+        let n = (0..200).flat_map(|_| idle.step(1.0 / 60.0, None, &[], &mut r).0).filter(|e| matches!(e, CatEvent::Swat { .. })).count();
         assert_eq!(n, 0);
     }
 
@@ -892,7 +892,7 @@ mod tests {
         assert!(times.iter().all(|t| *t > TELEGRAPH_SECONDS), "never while he is still falling: {times:?}");
         for w in times.windows(2) {
             let gap = w[1] - w[0];
-            assert!(gap >= MEOW_MIN - 0.05 && gap <= MEOW_MAX + 0.05, "gap {gap}");
+            assert!((MEOW_MIN - 0.05..=MEOW_MAX + 0.05).contains(&gap), "gap {gap}");
         }
     }
 

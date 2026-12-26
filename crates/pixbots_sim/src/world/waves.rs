@@ -480,7 +480,7 @@ impl World {
                     self.tel.died = true;
                     self.tel.ticks = self.tick - self.tel_start;
                     self.tel_ready = true;
-                } else if self.mechs.len() > 1 && self.enemies_left() == 0 && !self.hold_open && self.cat.map_or(true, |c| c.toy == 0) {
+                } else if self.mechs.len() > 1 && self.enemies_left() == 0 && !self.hold_open && self.cat.is_none_or(|c| c.toy == 0) {
                     // (the wave is not over while Major Tom is still playing with his kill)
                     self.wave_cleared();
                 }
@@ -618,7 +618,7 @@ impl World {
             if self.exit_marker.is_some() && wave >= self.exit_expires {
                 self.exit_marker = None; // the offer lasted until this wave was cleared
             }
-            if wave % GARAGE_EVERY == 0 {
+            if wave.is_multiple_of(GARAGE_EVERY) {
                 let from = [self.mechs[0].pos[0], self.mechs[0].pos[2]];
                 let m = crate::extraction::pick_marker(&self.layout, self.rng.stream("extract"), from);
                 self.exit_marker = Some(self.marker_on_ground(m));

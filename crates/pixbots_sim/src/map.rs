@@ -29,7 +29,7 @@ impl TableRect {
         TableRect { centre: [cx, cz], half: [TABLE_HALF_X, TABLE_HALF_Z], yaw }
     }
 
-    fn to_local(&self, x: f32, z: f32) -> [f32; 2] {
+    fn to_local(self, x: f32, z: f32) -> [f32; 2] {
         let (s, c) = self.yaw.dsin_cos();
         let (dx, dz) = (x - self.centre[0], z - self.centre[1]);
         [dx * c + dz * s, -dx * s + dz * c]

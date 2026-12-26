@@ -226,7 +226,7 @@ impl World {
         if self.status.is_empty() {
             return;
         }
-        let pulse = self.tick % 6 == 0;
+        let pulse = self.tick.is_multiple_of(6);
         for j in 0..self.status.len().min(self.mechs.len()) {
             if !self.status[j].any() {
                 self.dot[j] = 0.0;

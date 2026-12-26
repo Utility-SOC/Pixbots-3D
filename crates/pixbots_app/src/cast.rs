@@ -1338,7 +1338,6 @@ fn band_kid(m: &mut Mesh) {
 
 /// The influencer: a pastel pink bell with her own face showing, holding a selfie stick up and out to one side; at its end the phone (its back to us,
 /// a lens and a REC light) inside a ring light, so she films herself (2026-11-28, the user: the phone was blocking her face). A scrunchie, hearts.
-
 fn influencer(m: &mut Mesh) {
     let pink = [0.95, 0.65, 0.78];
     let sh = Shell::new(pink);

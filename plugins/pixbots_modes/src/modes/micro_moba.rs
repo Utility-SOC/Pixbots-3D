@@ -54,7 +54,7 @@ impl MicroMobaPlugin {
                 scale: 0.9,
             }));
         }
-        if self.wave % 3 == 0 {
+        if self.wave.is_multiple_of(3) {
             actions.push(ModeAction::SpawnVehicle { kind: pixbots_sim::vehicle::VehicleKind::Tank, team: 0, at: [0.0, z0], yaw: std::f32::consts::PI });
             actions.push(ModeAction::SpawnVehicle { kind: pixbots_sim::vehicle::VehicleKind::Tank, team: 1, at: [0.0, z1], yaw: 0.0 });
         }

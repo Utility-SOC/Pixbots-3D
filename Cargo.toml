@@ -6,6 +6,17 @@ members = ["crates/pixbots_dmath", "crates/pixbots_host", "crates/pixbots_tools"
 edition = "2021"
 version = "0.0.1"
 
+# CI fails on any warning (tools: `cargo clippy --workspace --all-targets`). These are allowed on purpose.
+[workspace.lints.clippy]
+approx_constant = "allow"      # a colour of 0.318 is not 1/pi
+needless_range_loop = "allow"  # grids and matrices read better by index
+too_many_arguments = "allow"
+type_complexity = "allow"
+chunks_exact_to_as_chunks = "allow"     # triangles are walked three vertices at a time throughout
+field_reassign_with_default = "allow"   # tests set the one or two fields they are about
+explicit_counter_loop = "allow"         # command numbers in tests
+large_enum_variant = "allow"            # network messages, never kept in bulk
+
 # Playable debug builds: our crates lightly optimised, dependencies fully optimised (fast iteration on a dual-core laptop).
 [profile.dev]
 opt-level = 1

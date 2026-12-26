@@ -171,7 +171,7 @@ fn grow(mut set: Vec<HexCoord>, sinks: &[HexCoord], n: usize, maker: usize, seed
                 }
                 let nn = (0..6).filter(|d| taken.contains(&c.neighbor(*d))).count();
                 let k = cost(maker, c, &ctx, nn);
-                if pick.map_or(true, |(b, bh)| k < b || (k == b && (c.q, c.r) < (bh.q, bh.r))) {
+                if pick.is_none_or(|(b, bh)| k < b || (k == b && (c.q, c.r) < (bh.q, bh.r))) {
                     pick = Some((k, c));
                 }
             }

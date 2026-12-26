@@ -145,7 +145,8 @@ mod tests {
         }
         // every generated full-Mythic bot is over the first league's budget, and every full-Common one under it
         for maker in 0..crate::partgen::MAKER_NAMES.len() {
-            for seed in [3u32] {
+            {
+                let seed = 3u32;
                 let at = |r: u8| Build { name: "b".into(), parts: SLOTS.iter().filter_map(|s| crate::partgen::generate(*s, r, maker, seed)).collect() };
                 assert!(!fits(&at(4), 0), "maker {maker} seed {seed}: full Mythic {} under {}", of(&at(4)), budget(0));
                 assert!(fits(&at(0), 0), "maker {maker} seed {seed}: full Common {} over {}", of(&at(0)), budget(0));

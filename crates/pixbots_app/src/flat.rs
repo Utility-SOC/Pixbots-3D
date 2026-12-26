@@ -440,7 +440,7 @@ pub fn build(s: &Session, haul: &Haul, size: (f32, f32), cursor: [f32; 2], start
     let (sell0, sell1, sell2, scrap) = ("SELL <=COMMON".to_string(), "SELL <=UNCOMMON".to_string(), "SELL <=RARE".to_string(), format!("SCRAP {}", haul.scrap));
     // the bar: what every visit needs, in groups (build, see, fight, parts, help); the rest is one press away in a drop-up
     // while the run is young a button shows once there is a use for it (the user, 2026-12-13); Settings has a switch for all of them
-    let from = |wave: u32| ui.locked_below.map_or(true, |w| w >= wave);
+    let from = |wave: u32| ui.locked_below.is_none_or(|w| w >= wave);
     // (label, what it does, lit, starts a group, shown)
     let all: [(&str, Hit, bool, bool, bool); 15] = [
         ("FIX ROUTING", Hit::Button(GarageAction::FixRouting), false, false, true),

@@ -77,7 +77,7 @@ impl Builder {
             let c = Vec3::new(b[0] as f32, b[1] as f32, b[2] as f32) * BLOCK;
             let (lo, hi) = (c - Vec3::splat(BLOCK * 0.5), c + Vec3::splat(BLOCK * 0.5));
             if let Some((t, n)) = ray_box(o, d, lo, hi) {
-                if best.map_or(true, |(bt, _, _)| t < bt) {
+                if best.is_none_or(|(bt, _, _)| t < bt) {
                     best = Some((t, i, n));
                 }
             }

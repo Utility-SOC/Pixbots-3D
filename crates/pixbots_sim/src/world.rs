@@ -1802,7 +1802,7 @@ impl World {
         self.update_director(confirm_pressed);
         if self.director.phase != Phase::Fighting {
             // peek at the next wave's house rule: a copy of the stream, so the real draw at the wave's start is unchanged
-            self.next_rule = if self.director.wave + 1 <= 1 {
+            self.next_rule = if self.director.wave < 1 {
                 TableRule::Plain
             } else {
                 TableRule::ALL[self.rng.stream("rule").clone().below(TableRule::ALL.len() as u32) as usize]

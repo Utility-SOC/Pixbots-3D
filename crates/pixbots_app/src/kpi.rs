@@ -436,12 +436,12 @@ fn run_waves(
                             snap.mortars.len(),
                             snap.zones.len(),
                             snap.hits.len(),
-                            snap.statuses.first().map_or(false, |s| s.any())
+                            snap.statuses.first().is_some_and(|s| s.any())
                         );
                     }
                 }
             }
-            if std::env::var("KPI_DEBUG").is_ok() && t % 60 == 0 {
+            if std::env::var("KPI_DEBUG").is_ok() && t.is_multiple_of(60) {
                 if let Some(st) = snap.statuses.first() {
                     eprintln!("[kpi]   status t={t}: {st:?} integrity {:.2}", snap.mechs[0].integrity);
                 }
@@ -457,7 +457,7 @@ fn run_waves(
                 let kinds: Vec<(u16, f32)> = snap.mechs.iter().filter(|m| m.team == 1 && !m.dead).map(|m| (m.kind, m.scale)).collect();
                 eprintln!("[kpi] wave {} starts: enemies (kind, scale) {:?}", w.director().wave, kinds);
             }
-            if std::env::var("KPI_DEBUG").is_ok() && t % 300 == 0 {
+            if std::env::var("KPI_DEBUG").is_ok() && t.is_multiple_of(300) {
                 eprintln!("[kpi]   last 5 s: hits on me {} ({:.0} hp), on them {} ({:.0} hp)", dbg_hits[0], dbg_dealt[0], dbg_hits[1], dbg_dealt[1]);
                 for sh in snap.shots.iter().take(4) {
                     eprintln!("[kpi]   shot owner {} pos {:?} vel {:?} ttl {:.2}", sh.owner, sh.pos, sh.vel, sh.ttl);

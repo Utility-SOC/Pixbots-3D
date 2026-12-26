@@ -88,6 +88,10 @@ fn add(out: &mut Vec<(SocketAddr, ServerInfo)>, addr: SocketAddr, info: ServerIn
     out.push((addr, info));
 }
 
+pub fn discover(wait: Duration) -> Vec<(SocketAddr, ServerInfo)> {
+    discover_on(crate::DISCOVERY_PORT, wait)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,8 +106,4 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert_eq!(out[0].0.to_string(), "192.168.1.41:47810");
     }
-}
-
-pub fn discover(wait: Duration) -> Vec<(SocketAddr, ServerInfo)> {
-    discover_on(crate::DISCOVERY_PORT, wait)
 }

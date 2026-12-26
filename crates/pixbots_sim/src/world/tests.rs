@@ -329,7 +329,7 @@ fn a_bot_scaled_down_is_hit_where_it_really_is_and_collides_at_its_own_size() {
         w.tick(&[PlayerCommand { player: 0, seq: k, throttle: 127, ..Default::default() }]);
     }
     let z = w.mechs()[0].pos[2];
-    assert!(z >= -72.5 - 1e-3 && z < -62.0, "stopped at the pillar with its own radius: {z}");
+    assert!((-72.5 - 1e-3..-62.0).contains(&z), "stopped at the pillar with its own radius: {z}");
 }
 
 #[test]
@@ -1169,7 +1169,7 @@ fn an_extraction_wave_ends_when_the_bot_reaches_the_marker() {
     let mut seq = 0;
     press_confirm(&mut w, &mut seq);
     assert_eq!(w.snapshot().game.wave, 3);
-    assert!(w.snapshot().extraction.map_or(false, |e| e.marker.is_none()), "counting down");
+    assert!(w.snapshot().extraction.is_some_and(|e| e.marker.is_none()), "counting down");
     // the enemies stand idle: the test is about the marker, and a bot standing still for the whole countdown would be shot to pieces
     for a in w.ai.iter_mut().skip(1) {
         *a = None;
@@ -1293,7 +1293,7 @@ fn the_heal_pulse_mends_a_share_of_the_body_then_recharges() {
     assert_eq!(integrity(&w), hurt, "nothing without the key");
     tick(&mut w, BTN_HEAL);
     assert!(integrity(&w) > hurt, "the pulse mended the body");
-    assert!(w.snapshot().game.heal.map_or(false, |(left, total)| left > 0 && total == 180), "and it is recharging");
+    assert!(w.snapshot().game.heal.is_some_and(|(left, total)| left > 0 && total == 180), "and it is recharging");
     w.bodies[0].as_mut().unwrap().damage_spread(40.0, 5);
     let hurt2 = integrity(&w);
     tick(&mut w, 0);
@@ -2880,7 +2880,7 @@ fn leg_hit_boxes_swing_with_the_legs() {
     // and the empty space where the foot used to be is empty now
     let rest = cell_centre([-2, 0, 0]);
     let miss = w.sweep_bot(e, [rest[0], rest[1], rest[2] + 0.05], rest);
-    assert!(miss.map_or(true, |h| body.cube_cell(h.0).1 != [-2, 0, 0]), "the foot is no longer at rest: {miss:?}");
+    assert!(miss.is_none_or(|h| body.cube_cell(h.0).1 != [-2, 0, 0]), "the foot is no longer at rest: {miss:?}");
     // standing still, it is back where it was
     w.mechs[e].gait_amp = 0.0;
     let hit = w.sweep_bot(e, [rest[0], rest[1], rest[2] + 0.05], rest).expect("at rest the foot is at rest");
@@ -2967,7 +2967,7 @@ fn arm_hit_boxes_swing_with_the_crawl() {
     let hit = w.sweep_bot(e, [posed[0], posed[1], posed[2] + 0.05], posed).expect("a probe at the drawn fingertip hits");
     assert_eq!(body.cube_cell(hit.0).1, [-2, 2, 0]);
     let miss = w.sweep_bot(e, [rest[0], rest[1], rest[2] + 0.05], rest);
-    assert!(miss.map_or(true, |h| body.cube_cell(h.0).1 != [-2, 2, 0]), "the fingertip is no longer where it rested");
+    assert!(miss.is_none_or(|h| body.cube_cell(h.0).1 != [-2, 2, 0]), "the fingertip is no longer where it rested");
     // not crawling: the arm is where it always was
     w.mechs[e].toppled = false;
     let hit = w.sweep_bot(e, [rest[0], rest[1], rest[2] + 0.05], rest).expect("at rest it is at rest");
@@ -3039,13 +3039,13 @@ fn a_pincer_comes_from_both_sides_and_a_strike_arrives_together() {
     press_confirm(&mut w, &mut seq);
     let p = w.mechs()[0].pos;
     let ahead = w.mechs().iter().skip(1).filter(|m| m.pos[2] < p[2]).count(); // forward is -z at yaw 0
-    assert!(ahead >= 1 && ahead <= 5, "a pincer has bots on both sides of the player: {ahead} of 6 ahead");
+    assert!((1..=5).contains(&ahead), "a pincer has bots on both sides of the player: {ahead} of 6 ahead");
 
     let mut s = plan_world(9);
     s.set_wave_plan(Some(plan_of(vec![squad(5, Tactic::SyncStrike, 0.0)])));
     press_confirm(&mut s, &mut seq);
     let holds: Vec<u32> = (1..s.mechs().len()).map(|j| s.hold.get(j).copied().unwrap_or(0)).collect();
-    assert!(holds.iter().any(|h| *h == 0), "the farthest bot starts at once: {holds:?}");
+    assert!(holds.contains(&0), "the farthest bot starts at once: {holds:?}");
     assert!(holds.iter().all(|h| *h <= 480), "never more than 8 seconds: {holds:?}");
     // a held bot really stays put
     if let Some(j) = holds.iter().position(|h| *h > 30) {
@@ -3689,8 +3689,8 @@ fn lightning_pulls_toward_a_bot_in_front_of_it_in_a_burst_that_cannot_miss_and_o
 
 #[test]
 fn a_nuclear_blast_is_a_bit_smaller_than_it_was() {
-    assert!(NUKE_OUTER < 2.0 && NUKE_OUTER >= 1.5, "the outer shell is 1.6x the weapon's radius now (was 2.0)");
-    assert!(NUKE_INNER < NUKE_MID && NUKE_MID < NUKE_OUTER);
+    const { assert!(NUKE_OUTER < 2.0 && NUKE_OUTER >= 1.5, "the outer shell is 1.6x the weapon's radius now (was 2.0)") };
+    const { assert!(NUKE_INNER < NUKE_MID && NUKE_MID < NUKE_OUTER) };
 }
 
 #[test]
@@ -4041,7 +4041,7 @@ fn each_shot_fired_is_reported_once_with_its_owner_and_element_for_the_sound() {
 fn mounts_left_in_group_one_all_fire_on_the_one_trigger_as_they_always_did_and_the_default_hash_is_unchanged() {
     let mut w = groups_world(&[(1, 100.0), (1, 100.0)]);
     let mut seq = 0;
-    assert!(fired(&mut w, &mut seq, BTN_FIRE_1, 10).len() >= 1);
+    assert!(!fired(&mut w, &mut seq, BTN_FIRE_1, 10).is_empty());
     w.tick(&[]);
     // regrouped mounts, a moved active group and a changed mode all change the state hash; the defaults do not
     let hash = |masks: &[(u8, f32)]| {
@@ -4299,7 +4299,7 @@ fn a_hostile_swat_throws_a_bot_across_the_field_and_hurts_it_badly_and_the_playe
         assert!(peak_y > 60.0, "it flew high: peak {peak_y}");
         assert!(moved > 250.0, "thrown most of the way across the table: {moved} m");
         assert!(w.body(j).unwrap().integrity() < 0.9, "and hurt substantially: {}", w.body(j).unwrap().integrity());
-        assert!(w.thrown.iter().all(|t| t.is_none()) || w.cat.map_or(true, |c| c.phase == crate::cat::Phase::Hostile), "it landed");
+        assert!(w.thrown.iter().all(|t| t.is_none()) || w.cat.is_none_or(|c| c.phase == crate::cat::Phase::Hostile), "it landed");
     }
 }
 
@@ -4354,7 +4354,7 @@ fn the_tail_is_the_same_shape_the_renderer_draws_and_stays_within_its_length() {
         assert!((v[0].dhypot(v[1]) - 1.0).abs() < 1e-3, "a unit sweep direction");
         for p in pts {
             let d = (p[0] - cat.pos[0]).dhypot(p[1] - cat.pos[1]);
-            assert!(d >= crate::cat::TAIL_BASE * 0.6 && d <= crate::cat::TAIL_BASE + crate::cat::TAIL_LEN + 0.01, "{d}");
+            assert!((crate::cat::TAIL_BASE * 0.6..=crate::cat::TAIL_BASE + crate::cat::TAIL_LEN + 0.01).contains(&d), "{d}");
         }
     }
     assert!(crate::cat::tail_sway(0.3, 1.0).abs() <= 1.5 * 1.13 + 1e-3);

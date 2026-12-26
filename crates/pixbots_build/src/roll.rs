@@ -237,7 +237,7 @@ pub fn pick_plate(roll: &RollMesh, origin: [f32; 3], dir: [f32; 3]) -> Option<us
             continue;
         }
         let (px, pz) = (origin[0] + dir[0] * t - c.slab_centre[0], origin[2] + dir[2] * t - c.slab_centre[2]);
-        if px.dhypot(pz) <= HEX_FLAT * 0.5 + 0.1 && best.map_or(true, |b| t < b.0) {
+        if px.dhypot(pz) <= HEX_FLAT * 0.5 + 0.1 && best.is_none_or(|b| t < b.0) {
             best = Some((t, i));
         }
     }
@@ -434,7 +434,7 @@ mod tests {
         let roll = build_roll(&b, &Chassis::standard());
         let infos: Vec<&PlateInfo> = roll.cells.iter().filter_map(|c| c.info.as_ref()).collect();
         assert_eq!(infos.len(), real_hexes(&b));
-        assert!(infos.iter().any(|i| i.tile.as_ref().map_or(false, |t| t.0 == "Core Reactor")), "the reactor is labelled");
+        assert!(infos.iter().any(|i| i.tile.as_ref().is_some_and(|t| t.0 == "Core Reactor")), "the reactor is labelled");
         assert!(infos.iter().any(|i| i.tile.is_none()), "empty hexes have no tile");
     }
 

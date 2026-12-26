@@ -129,7 +129,7 @@ mod tests {
     fn the_knee_only_bends_one_way_and_reverse_runs_backwards() {
         for k in 0..64 {
             let (_, knee, _) = leg_angles(k as f32 * 0.1, 1.0, false);
-            assert!(knee <= 0.0 && knee >= -KNEE_FLEX - 1e-5);
+            assert!((-KNEE_FLEX - 1e-5..=0.0).contains(&knee));
         }
         let mut back = MechState { vel: [0.0, 10.0], gait_phase: 1.0, ..Default::default() };
         step(&mut back, 0.1);

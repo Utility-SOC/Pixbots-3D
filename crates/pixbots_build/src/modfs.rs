@@ -161,7 +161,7 @@ mod tests {
         put(&root, "b_second/config/x/two.txt", "second two");
         put(&root, "c_broken/mod.json", "{ nope");
         put(&root, "d_nameless/mod.json", "{}");
-        init(&[root.clone()]);
+        init(std::slice::from_ref(&root));
         assert_eq!(loaded().iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), vec!["First", "Second"]);
         assert!(log().iter().any(|l| l.contains("c_broken")) && log().iter().any(|l| l.contains("needs a")), "{:?}", log());
         let read = |rel: &str| std::fs::read_to_string(resolve(rel)).unwrap();
@@ -171,7 +171,7 @@ mod tests {
         assert!(log().iter().any(|l| l.contains("config/x/two.txt replaced by mod Second")));
         // order.txt reverses the order
         put(&root, "order.txt", "b_second\na_first\n");
-        init(&[root.clone()]);
+        init(std::slice::from_ref(&root));
         assert_eq!(read("config/x/two.txt"), "first two", "the load order decides");
         let names: Vec<String> = list("config/x").iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect();
         assert_eq!(names, vec!["one.txt", "two.txt"]);

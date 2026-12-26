@@ -6,11 +6,31 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, "autonomy/**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+# a newer push to the same branch replaces the run in progress (never a release tag's)
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+env:
+  CARGO_TERM_COLOR: always
 jobs:
+  # Style and lints, on the compiler version the code was last checked with: a newer one may add lints and must not break an old commit.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.99.0
+        with:
+          components: rustfmt, clippy
+      - uses: rui314/setup-mold@v1
+      - name: system libraries
+        run: sudo apt-get update && sudo apt-get install -y clang libasound2-dev libx11-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev libudev-dev
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --release --workspace --all-targets -- -D warnings
   test:
     runs-on: ubuntu-latest
     steps:
@@ -27,8 +47,7 @@ jobs:
       - name: the modtools and host windows (behind a feature, so the tests above never compile them)
         run: cargo test --release -p pixbots_tools -p pixbots_host --features pixbots_tools/gui,pixbots_host/gui
   # Lockstep LAN needs the same sim on every platform: each OS must reproduce perf/baseline.json's state hashes (tools/hash_check.py).
-  # Not a dependency of the release jobs yet: Windows is known to differ on the game bench (2026-12-15, platform atan2), until the sim's
-  # maths goes through one deterministic module.
+  # (The sim's maths goes through pixbots_dmath since 2026-12-15, which made Windows and Linux agree.)
   determinism:
     strategy:
       fail-fast: false

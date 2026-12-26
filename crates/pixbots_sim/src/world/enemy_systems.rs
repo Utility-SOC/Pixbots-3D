@@ -42,7 +42,7 @@ impl World {
         let wave = self.director.wave;
         let mut events: Vec<(usize, crate::boss::Event)> = Vec::new();
         for (idx, st) in self.bosses.iter_mut() {
-            if self.mechs.get(*idx).map_or(true, |m| m.dead) {
+            if self.mechs.get(*idx).is_none_or(|m| m.dead) {
                 continue;
             }
             let e = match self.boss_tune {
@@ -108,7 +108,7 @@ impl World {
                 crate::boss::Move::Charge => {}
             }
         }
-        self.bosses.retain(|(i, _)| self.mechs.get(*i).map_or(false, |m| !m.dead));
+        self.bosses.retain(|(i, _)| self.mechs.get(*i).is_some_and(|m| !m.dead));
     }
 
     /// A boss's charge runs down a lane. While it winds up the lane follows the player, for the last `BOSS_LANE_LOCK` of the warning it stands still, and then
@@ -267,7 +267,7 @@ impl World {
         let mut best = 0.0f32;
         for (j, e) in self.esys.iter().enumerate().skip(1) {
             let Some((radius, strength)) = e.jam else { continue };
-            if self.mechs.get(j).map_or(true, |m| m.dead || m.team == 0) {
+            if self.mechs.get(j).is_none_or(|m| m.dead || m.team == 0) {
                 continue;
             }
             let d = (self.mechs[j].pos[0] - me[0]).dhypot(self.mechs[j].pos[2] - me[2]);

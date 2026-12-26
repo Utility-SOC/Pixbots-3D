@@ -67,7 +67,7 @@ pub const BOMB: u8 = 10;
 
 /// The parts of one element's model at scale 1, centred on the origin. `t` is seconds (flicker, spin) and `seed` varies it between shots.
 pub fn element_parts(elem: u8, t: f32, seed: f32) -> Vec<Part> {
-    let fl = |k: f32| ((t * 31.0 + seed * 7.0 + k * 2.1).sin() * 0.5 + 0.5) as f32; // 0..1 flicker
+    let fl = |k: f32| (t * 31.0 + seed * 7.0 + k * 2.1).sin() * 0.5 + 0.5; // 0..1 flicker
     match elem {
         // raw: red bolts of energy
         0 => vec![
@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn the_models_are_what_the_brief_says() {
-        let has = |e: u8, f: &dyn Fn(&Part) -> bool| element_parts(e, 0.0, 0.0).iter().any(|q| f(q));
+        let has = |e: u8, f: &dyn Fn(&Part) -> bool| element_parts(e, 0.0, 0.0).iter().any(f);
         let red = |c: V3| c[0] > 0.8 && c[1] < 0.3 && c[2] < 0.3;
         assert!(has(0, &|q| red(q.col) && q.glow), "raw is red energy");
         assert!(has(1, &|q| q.glow && q.col[0] > 0.9 && q.col[1] > 0.4 && q.col[2] < 0.3), "fire is flame coloured and glows");

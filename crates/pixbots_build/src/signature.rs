@@ -56,7 +56,7 @@ pub fn place(build: &Build, tile_type: &str, max_rarity: u8) -> Option<Build> {
                 return;
             }
             let key = ((((d / base.max(1.0)) - AIM).abs() * 50.0).round() as i64, -(rarity as i64));
-            if best.as_ref().map_or(true, |(k, _)| key < *k) {
+            if best.as_ref().is_none_or(|(k, _)| key < *k) {
                 best = Some((key, cand));
             }
         };

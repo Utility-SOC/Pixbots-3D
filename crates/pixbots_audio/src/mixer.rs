@@ -358,7 +358,7 @@ impl Mixer {
 
     /// Fill `out` with interleaved left, right frames at the output rate.
     pub fn render_stereo(&mut self, out: &mut [f32]) {
-        for o in out.chunks_exact_mut(2) {
+        for o in out.as_chunks_mut::<2>().0 {
             o.copy_from_slice(&self.frame());
         }
     }

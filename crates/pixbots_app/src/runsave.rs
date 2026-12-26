@@ -147,7 +147,7 @@ pub fn resume_wave(wave: u32, cleared: bool) -> u32 {
     if !cleared || wave == 0 {
         return wave.max(1);
     }
-    if wave % 25 == 0 {
+    if wave.is_multiple_of(25) {
         wave // a tournament follows this wave: play it again and the tournament comes after
     } else {
         wave + 1

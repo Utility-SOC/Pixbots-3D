@@ -11,3 +11,6 @@ serde = { version = "1", features = ["derive"] } # the tuning tables are read wi
 pixbots_core = { path = "../pixbots_core" }
 # The wave plan and the per-wave telemetry are plain data defined by the director crate (which never depends on the sim).
 pixbots_director = { path = "../pixbots_director" }
+
+[lints]
+workspace = true

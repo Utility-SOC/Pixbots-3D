@@ -717,10 +717,8 @@ impl ApplicationHandler for App {
                         return; // the title and the pick own the keyboard while they are open
                     }
                     if self.photo.is_some() && self.menu.is_none() {
-                        if event.state == ElementState::Pressed && !event.repeat {
-                            if self.photo.as_mut().map(|p| p.key(code)) == Some(photo::Key::Exit) {
-                                self.leave_photo();
-                            }
+                        if event.state == ElementState::Pressed && !event.repeat && self.photo.as_mut().map(|p| p.key(code)) == Some(photo::Key::Exit) {
+                            self.leave_photo();
                         }
                         return; // photo mode owns the keyboard
                     }
@@ -952,10 +950,10 @@ impl ApplicationHandler for App {
                         } else if self.is_piloting_carrier() && down && !event.repeat {
                             // Control groups (1-9 / Ctrl+1-9) still work while at the Carrier's helm.
                             use winit::keyboard::KeyCode as K;
-                            if matches!(code, K::Digit1 | K::Digit2 | K::Digit3 | K::Digit4 | K::Digit5 | K::Digit6 | K::Digit7 | K::Digit8 | K::Digit9) {
-                                if self.carrier_order_key(code) {
-                                    return;
-                                }
+                            if matches!(code, K::Digit1 | K::Digit2 | K::Digit3 | K::Digit4 | K::Digit5 | K::Digit6 | K::Digit7 | K::Digit8 | K::Digit9)
+                                && self.carrier_order_key(code)
+                            {
+                                return;
                             }
                         }
                         if self.world.rts_pilot().is_none() {
@@ -1460,10 +1458,8 @@ impl ApplicationHandler for App {
                 }
                 self.cam_dist = (self.cam_dist * (1.0 - lines * 0.08)).clamp(25.0, 400.0);
             }
-            WindowEvent::RedrawRequested => {
-                if !self.done {
-                    self.frame(el);
-                }
+            WindowEvent::RedrawRequested if !self.done => {
+                self.frame(el);
             }
             _ => {}
         }
@@ -1839,7 +1835,7 @@ fn main() {
         // --only ID: just that character (the modtools' refresh button)
         let only: Option<String> = std::env::args().skip_while(|a| a != "--only").nth(1);
         let (mut wrote, mut kept) = (0, 0);
-        for id in cast::builtin_ids().into_iter().filter(|i| only.as_ref().map_or(true, |o| o == i)) {
+        for id in cast::builtin_ids().into_iter().filter(|i| only.as_ref().is_none_or(|o| o == i)) {
             let path = std::path::Path::new("config/characters").join(&id).join("figure.json");
             let Some(f) = cast::export_builtin(&id) else { continue };
             if path.exists() && !force {

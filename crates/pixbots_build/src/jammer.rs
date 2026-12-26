@@ -38,7 +38,7 @@ pub fn jammer(build: &Build, flow: &BuildFlow) -> Option<Jammer> {
         }
     }
     let k = (power / (power + HALF_POWER)) as f32;
-    any.then(|| Jammer { radius: BASE_RADIUS + EXTRA_RADIUS * k, strength: k })
+    any.then_some(Jammer { radius: BASE_RADIUS + EXTRA_RADIUS * k, strength: k })
 }
 
 #[cfg(test)]

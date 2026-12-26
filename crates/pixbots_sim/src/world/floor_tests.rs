@@ -147,7 +147,7 @@ fn the_arena_has_a_closed_maze_buildings_to_climb_and_a_few_large_covers() {
     // a bot placed above a building on a non-arena map lands and stands on its roof
     let mut w = World::new(1, 1);
     let fort = crate::recipes::build(Family::Fort, &layout, 3, 1);
-    let roof = fort.iter().find(|p| crate::recipes::walkable(p.art)).expect("fort building").clone();
+    let roof = *fort.iter().find(|p| crate::recipes::walkable(p.art)).expect("fort building");
     let top = roof.centre[1] + roof.half[1];
     w.set_terrain(fort);
     w.place_bot(0, [roof.centre[0], top + 5.0, roof.centre[2]], 0.0, 0);

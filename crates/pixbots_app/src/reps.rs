@@ -4,6 +4,7 @@
 //! - **a tie in the maker's logo colour**, carrying the logo's pattern (rings, hexes, stripes, chevrons, dots, circuit lines, cross-hatch);
 //! - **glasses of a maker-specific style** (round optics, heavy frames, sunglasses, a sleek visor, aviators, safety glasses, a holodeck visor band);
 //! - **a pocket square** in a second colour, **asymmetrical hair** swept differently for each maker, a sample case.
+//!
 //! In the story a rep can turn **cold** (`build_rep_mood`): the same figure with the eyes gone flat and the glass a shade colder. Nothing else changes: the
 //! menace is in the eyes and the lines, never in a costume or a mouth.
 //! No arms (they carry a case, not a handshake), no hum, no hop. Each maker's aesthetic shows only as a subtle nod (a deco hair wave for Shadow,

@@ -66,7 +66,7 @@ impl TablePlan {
     /// The family at `wave`: the last act that has started, stepping through its list every `change_every` waves (Mat if the plan is empty).
     pub fn family_at(&self, wave: u32) -> Family {
         let w = wave.max(1);
-        let Some((first, fams)) = self.acts.iter().filter(|(f, l)| *f <= w && !l.is_empty()).last() else { return Family::Mat };
+        let Some((first, fams)) = self.acts.iter().rfind(|(f, l)| *f <= w && !l.is_empty()) else { return Family::Mat };
         fams[((w - first) / self.change_every.max(1)) as usize % fams.len()]
     }
 }

@@ -40,12 +40,18 @@ pub struct TournamentInfo {
 /// Tournament number `n` (from 1).
 pub fn info(n: u32) -> TournamentInfo {
     let n = n.max(1);
-    TournamentInfo { number: n, wave: n * WAVES_PER_TOURNAMENT, rarity: (n - 1).min(4) as u8, sponsor: BRANDS[((n - 1) % 8) as usize], grand: n % 8 == 0 }
+    TournamentInfo {
+        number: n,
+        wave: n * WAVES_PER_TOURNAMENT,
+        rarity: (n - 1).min(4) as u8,
+        sponsor: BRANDS[((n - 1) % 8) as usize],
+        grand: n.is_multiple_of(8),
+    }
 }
 
 /// The tournament held after `wave` is cleared, if there is one (every 25th wave).
 pub fn tournament_after_wave(wave: u32) -> Option<TournamentInfo> {
-    (wave > 0 && wave % WAVES_PER_TOURNAMENT == 0).then(|| info(wave / WAVES_PER_TOURNAMENT))
+    (wave > 0 && wave.is_multiple_of(WAVES_PER_TOURNAMENT)).then(|| info(wave / WAVES_PER_TOURNAMENT))
 }
 
 pub fn league_name(i: &TournamentInfo) -> String {
@@ -78,7 +84,7 @@ mod tests {
     fn a_tournament_follows_every_25th_wave_and_the_cycle_goes_on_after_200() {
         assert!(tournament_after_wave(0).is_none() && tournament_after_wave(24).is_none() && tournament_after_wave(26).is_none());
         assert_eq!(tournament_after_wave(25).unwrap().number, 1);
-        assert_eq!(tournament_after_wave(200).unwrap().grand, true);
+        assert!(tournament_after_wave(200).unwrap().grand);
         let t9 = tournament_after_wave(225).unwrap();
         assert_eq!((t9.sponsor, t9.rarity, t9.grand), ("farsight", 4, false), "the sponsors repeat, the league stays Mythic");
         assert!(tournament_after_wave(400).unwrap().grand, "the Grand Championship returns every eighth tournament");

@@ -148,7 +148,7 @@ mod tests {
         assert!(!out.exists());
         std::fs::write(d.join("config/tables/x.json"), "{}").unwrap();
         let n = pack_mod(&d, &d.join("..").join(format!("pixbots_pack_{}.zip", std::process::id()))).unwrap();
-        assert_eq!(n, 2 + 0);
+        assert_eq!(n, 2);
         let z = std::fs::read(d.join("..").join(format!("pixbots_pack_{}.zip", std::process::id()))).unwrap();
         let names: Vec<String> = unzip_bytes(&z).unwrap().into_iter().map(|f| f.0).collect();
         assert!(names.contains(&"Cool Mod/mod.json".to_string()) && names.contains(&"Cool Mod/config/tables/x.json".to_string()), "{names:?}");

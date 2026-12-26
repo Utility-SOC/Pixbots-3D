@@ -549,7 +549,7 @@ fn greeble(out: &mut Vec<Vertex>, centre: [f32; 3], cell: Cell, occupied: &std::
                 pos[axis] += sign as f32 * (HEX_FLAT * 0.5 + height * 0.5 - 0.02);
                 pos[a1] += t1;
                 pos[a2] += t2;
-                let shade = if g % 5 == 0 { [0.34, 0.37, 0.43] } else { [0.72, 0.75, 0.80] };
+                let shade = if g.is_multiple_of(5) { [0.34, 0.37, 0.43] } else { [0.72, 0.75, 0.80] };
                 cuboid(out, pos, size, shade);
             }
         }
@@ -1232,7 +1232,7 @@ pub(crate) fn build_fold_ranges(
     let dressed: Vec<usize> = out.iter().map(|m| m.verts.len()).collect();
     let edges = style.kits.slots[BodySlot::Torso as usize - 1].map_or(crate::kit::HOUSE_EDGES, crate::kit::edges_of);
     crate::kit::with_edges(edges, || frame_pieces(&mut out, build, &intact, ymin, style, shared.map(|(j, _)| j)));
-    if let Some(r) = ranges.as_deref_mut() {
+    if let Some(r) = ranges {
         // in the garage's folding animation they ride with their part's last cube, so the folded bot is the standing bot exactly
         for (cells, m) in r.iter_mut().zip(&out) {
             if let Some(last) = cells.last_mut() {
@@ -1292,7 +1292,7 @@ pub(crate) fn build_fold_ranges(
             let cells: Vec<Cell> = intact[i].iter().map(|(_, c)| *c).collect();
             let known: std::collections::HashSet<Cell> = cells.iter().copied().collect();
             let mut kept = Vec::with_capacity(m.verts.len() - start);
-            for t in shatter(&m.verts[start..]).chunks_exact(3) {
+            for t in shatter(&m.verts[start..]).as_chunks::<3>().0 {
                 let mid = mul(add(add(t[0].pos, t[1].pos), t[2].pos), 1.0 / 3.0);
                 let Some(c) = nearest_cell(mid, &cells, &known, ymin) else { continue };
                 if gone.contains(&c) {
@@ -1348,7 +1348,7 @@ fn char_verts(verts: &mut [Vertex]) {
 /// The same surface in triangles no bigger than about a cube, so a broad plate can lose the piece over a lost cube and keep the rest.
 fn shatter(verts: &[Vertex]) -> Vec<Vertex> {
     let mut out = Vec::with_capacity(verts.len() * 2);
-    let mut todo: Vec<[Vertex; 3]> = verts.chunks_exact(3).map(|t| [t[0], t[1], t[2]]).collect();
+    let mut todo: Vec<[Vertex; 3]> = verts.as_chunks::<3>().0.iter().map(|t| [t[0], t[1], t[2]]).collect();
     while let Some(t) = todo.pop() {
         let edge = |k: usize| {
             let d = sub(t[(k + 1) % 3].pos, t[k].pos);

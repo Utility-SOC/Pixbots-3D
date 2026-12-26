@@ -8,3 +8,6 @@ description = "The wave director and the War Room's learning: wave plans as data
 pixbots_dmath = { path = "../pixbots_dmath" }  # the same float bits on every OS (lockstep)
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+[lints]
+workspace = true

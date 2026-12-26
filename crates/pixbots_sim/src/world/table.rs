@@ -26,7 +26,7 @@ impl World {
             self.ground = crate::ground::Ground::default();
             return;
         }
-        if self.tick % 15 == 0 && !self.ground.ordnance.is_empty() {
+        if self.tick.is_multiple_of(15) && !self.ground.ordnance.is_empty() {
             for j in 0..self.mechs.len() {
                 let m = self.mechs[j];
                 if !m.dead && m.kind != SWARM_KIND {

@@ -369,7 +369,7 @@ mod tests {
             for e in &t.entries {
                 assert_eq!(e.alive(), e.losses < ELIMINATIONS, "{} has {} losses", e.name, e.losses);
                 if e.alive() {
-                    assert!(e.bracket <= 2 && e.bracket as u8 <= e.losses.max(e.bracket), "{}", e.name);
+                    assert!(e.bracket <= 2 && e.bracket <= e.losses.max(e.bracket), "{}", e.name);
                 }
             }
             guard += 1;

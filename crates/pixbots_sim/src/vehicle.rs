@@ -852,7 +852,7 @@ impl Vehicle {
             self.burst_left -= 1;
             // a rocket pod each side, in turn; each rocket a little off the last (rockets scatter)
             let f = forward(self.yaw);
-            let s = if self.burst_left % 2 == 0 { 1.0 } else { -1.0 };
+            let s = if self.burst_left.is_multiple_of(2) { 1.0 } else { -1.0 };
             let from = [self.pos[0] + f[0] * 6.0 - f[1] * 5.0 * s, self.pos[1] - 3.0, self.pos[2] + f[1] * 6.0 + f[0] * 5.0 * s];
             let spread = (self.phase * 7.3).dsin() * 6.0;
             act.fire = self.muzzle_shot(from, [t[0] - f[1] * spread, t[1] + 8.0, t[2] + f[0] * spread]);

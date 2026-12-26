@@ -66,7 +66,7 @@ pub mod acting {
 
     /// The talking hop now (0 on the ground, 1 at the top) when `shown` letters of `text` have typed out at `cps` letters a second.
     pub fn hop(text: &str, shown: usize, cps: f32) -> f32 {
-        let Some(b) = beats(text).into_iter().filter(|b| *b < shown).last() else { return 0.0 };
+        let Some(b) = beats(text).into_iter().rfind(|b| *b < shown) else { return 0.0 };
         let u = (shown - b) as f32 / cps / HOP_SECONDS;
         if u < 1.0 {
             (u * std::f32::consts::PI).dsin()

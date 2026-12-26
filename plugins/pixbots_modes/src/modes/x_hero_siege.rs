@@ -58,7 +58,7 @@ impl XHeroSiegePlugin {
                 }));
             }
         }
-        if self.wave % 3 == 0 {
+        if self.wave.is_multiple_of(3) {
             actions.push(ModeAction::SpawnVehicle {
                 kind: pixbots_sim::vehicle::VehicleKind::Tank,
                 team: 1,

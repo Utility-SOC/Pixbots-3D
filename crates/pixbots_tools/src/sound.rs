@@ -80,7 +80,7 @@ fn samples(wav: &[u8]) -> Option<(Vec<f32>, u32)> {
         if &head[..4] == b"fmt " {
             rate = u32::from_le_bytes(body.get(4..8)?.try_into().ok()?);
         } else if &head[..4] == b"data" {
-            return (rate > 0).then(|| (body.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect(), rate));
+            return (rate > 0).then(|| (body.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect(), rate));
         }
         i = i.saturating_add(8 + n + (n & 1));
     }

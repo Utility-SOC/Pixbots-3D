@@ -219,7 +219,7 @@ impl Body {
 
     /// Would `amount` more damage to this cube kill the bot (the core, the last of the cockpit, or what holds the cockpit on)?
     pub fn would_die(&self, i: usize, amount: f32) -> bool {
-        if self.cubes.get(i).map_or(true, |c| !c.alive || c.hp > amount) {
+        if self.cubes.get(i).is_none_or(|c| !c.alive || c.hp > amount) {
             return false;
         }
         let mut test = self.clone();
@@ -342,7 +342,7 @@ impl Body {
     /// Bring one region back whole (a limb's reboot): its cubes return at full health and the counters follow. The torso (which holds the core)
     /// and the head (losing it ends the bot) are never rebooted this way; returns whether anything came back.
     pub fn repair_region(&mut self, region: usize) -> bool {
-        if region < 2 || region > 5 {
+        if !(2..=5).contains(&region) {
             return false;
         }
         let mut any = false;

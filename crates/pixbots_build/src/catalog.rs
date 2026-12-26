@@ -98,7 +98,7 @@ fn pack(maker: usize, rarity: u8, systems: Vec<Tile>) -> Option<Part> {
         }
         let lines = (0..6).filter(|d| first_on_ray(&field, &taken, *h, *d).is_some()).count();
         let off = ((h.q as f32 + h.r as f32 * 0.5) - cx).powi(2) + ((h.r as f32 * 0.866) - cy).powi(2);
-        if best.map_or(true, |(l, o, b)| lines > l || (lines == l && (off < o || (off == o && (h.q, h.r) < (b.q, b.r))))) {
+        if best.is_none_or(|(l, o, b)| lines > l || (lines == l && (off < o || (off == o && (h.q, h.r) < (b.q, b.r))))) {
             best = Some((lines, off, *h));
         }
     }

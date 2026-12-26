@@ -71,7 +71,7 @@ pub fn notice(mechs: &[MechState], me: usize, solid: &[Pillar], last_fire: &[u32
         let d = (o.pos[0] - m.pos[0]).dhypot(o.pos[2] - m.pos[2]);
         let seen = can_see(&m, o, solid);
         let heard = !seen && d <= HEARD_RANGE && last_fire.get(j).is_some_and(|t| *t > 0 && tick.saturating_sub(*t) <= HEARD_TICKS);
-        if (seen || heard) && best.map_or(true, |b| d < b.0) {
+        if (seen || heard) && best.is_none_or(|b| d < b.0) {
             best = Some((d, j, seen));
         }
     }

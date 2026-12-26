@@ -74,7 +74,7 @@ impl World {
         let mut best: Option<(usize, f32)> = None;
         for (i, d) in self.drones.iter().enumerate().filter(|(_, d)| d.alive()) {
             if let Some(t) = crate::drone::segment_sphere(p0, p1, d.pos, d.kind.stats().radius) {
-                if best.map_or(true, |b| t < b.1) {
+                if best.is_none_or(|b| t < b.1) {
                     best = Some((i, t));
                 }
             }

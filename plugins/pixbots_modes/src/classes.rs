@@ -140,7 +140,7 @@ impl Hero {
         let pressed = buttons & !self.held;
         self.held = buttons;
         self.wait = self.wait.saturating_sub(1);
-        if tick % TICK_HZ == 0 {
+        if tick.is_multiple_of(TICK_HZ) {
             self.gold += self.income;
         }
         let mut asked = Asked::default();

@@ -118,7 +118,7 @@ pub(crate) fn save_pick(maker: usize, build: usize, difficulty: usize) {
 }
 
 pub(crate) fn load_show_flow() -> bool {
-    warroom::data_dir().and_then(|d| std::fs::read_to_string(d.join("garage_flow.txt")).ok()).map_or(true, |t| t.trim() != "0")
+    warroom::data_dir().and_then(|d| std::fs::read_to_string(d.join("garage_flow.txt")).ok()).is_none_or(|t| t.trim() != "0")
 }
 
 pub(crate) fn save_show_flow(on: bool) {

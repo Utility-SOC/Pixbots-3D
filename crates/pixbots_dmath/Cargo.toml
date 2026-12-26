@@ -7,3 +7,6 @@ description = "Deterministic float maths for the Pixbots sim: the same bits on L
 [dependencies]
 # A pure-Rust port of musl's maths library: the same code on every target, so the same result, unlike each OS's own C library.
 libm = "0.2.16"
+
+[lints]
+workspace = true

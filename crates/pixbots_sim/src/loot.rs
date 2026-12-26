@@ -380,7 +380,7 @@ impl LootState {
         if !structural || mythic {
             c *= self.streak_multiplier(wave);
         }
-        if !structural && !self.discovered.iter().any(|d| *d == t.tile_type) {
+        if !structural && !self.discovered.contains(&t.tile_type) {
             c *= loot_tuning().discovery_bonus;
         }
         c *= loot_tuning().flood_min.max(loot_tuning().flood_factor.dpowf(self.recent_of(&t.tile_type)));
@@ -394,7 +394,7 @@ impl LootState {
     pub fn roll_kill(&mut self, rng: &mut Rng, kit: &[LootTile], boss: bool, wave: u32) -> Vec<Drop> {
         self.note_wave(wave);
         let mut out = Vec::new();
-        let boss25 = boss && wave % 25 == 0;
+        let boss25 = boss && wave.is_multiple_of(25);
         let mut dropped_tile = false;
         if boss {
             let rarity = if boss25 || rng.next_f32() < 0.3 { LEGENDARY } else { RARE };

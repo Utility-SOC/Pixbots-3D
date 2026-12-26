@@ -576,7 +576,7 @@ impl Session {
         let mut v: Vec<(LootTile, u32)> = inventory(haul)
             .into_iter()
             .filter(|(t, _)| {
-                (q.is_empty() || t.tile_type.to_lowercase().contains(&q)) && self.kind.map_or(true, |k| pixbots_build::flow::category_of(&t.tile_type) == k)
+                (q.is_empty() || t.tile_type.to_lowercase().contains(&q)) && self.kind.is_none_or(|k| pixbots_build::flow::category_of(&t.tile_type) == k)
             })
             .collect();
         match self.sort {
@@ -1451,8 +1451,8 @@ fn loose_of(b: &Build, slots: &[BodySlot]) -> Vec<LootTile> {
 /// A new layout lays level-1 tiles: give it the best levels there are of each (type, rarity), from what it lifts and what the haul holds.
 fn relevel(haul: &Haul, before: &[LootTile], layouts: &mut [&mut Vec<Tile>]) {
     let mut pool: Vec<LootTile> = before.to_vec();
-    pool.extend(haul.tiles.iter().flat_map(|(t, n)| std::iter::repeat(t.clone()).take(*n as usize)));
-    pool.sort_by(|a, b| b.level.cmp(&a.level));
+    pool.extend(haul.tiles.iter().flat_map(|(t, n)| std::iter::repeat_n(t.clone(), *n as usize)));
+    pool.sort_by_key(|t| std::cmp::Reverse(t.level));
     for t in layouts.iter_mut().flat_map(|l| l.iter_mut()).filter(|t| !t.is_fixed) {
         if let Some(i) = pool.iter().position(|x| x.tile_type == t.tile_type && x.rarity == t.rarity) {
             t.level = pool.remove(i).level;
@@ -1911,7 +1911,7 @@ mod tests {
         let idxs: Vec<usize> = vec![0, 1];
         // set both to straight ahead, then to every 15 degree step: the barrel's real angle is exactly that (0 to 345), entry face or not
         for step in 0..24u8 {
-            assert_eq!(set_headings(&mut s, &idxs, Some(step)), if step == 0 { 2 } else { 2 }, "step {step}");
+            assert_eq!(set_headings(&mut s, &idxs, Some(step)), 2, "step {step}");
             s.flow = pixbots_build::flow::simulate_build(&s.editor.build);
             for p in pixbots_build::shots::previews(&s.editor.build, &s.flow).into_iter().filter(|p| p.tile == "Weapon Mount") {
                 let want = (step as i32 * 15 + 180).rem_euclid(360) - 180;

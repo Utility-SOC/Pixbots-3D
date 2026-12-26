@@ -217,7 +217,7 @@ mod tests {
         let b = heartwood_testbed();
         assert!(b.parts.iter().all(|p| p.rarity == 4), "every part is Mythic");
         assert!(b.parts.iter().flat_map(|p| p.tiles.iter()).all(|t| t.rarity == 4), "every tile is Mythic");
-        assert!(b.parts.iter().all(|p| crate::partgen::is_generated(p)), "all on Heartwood's generated shapes");
+        assert!(b.parts.iter().all(crate::partgen::is_generated), "all on Heartwood's generated shapes");
         for slot in [BodySlot::LeftArm, BodySlot::RightArm] {
             assert_eq!(count(b.part(slot).unwrap(), "Weapon Mount"), 2, "{slot:?}: two weapon mounts");
         }

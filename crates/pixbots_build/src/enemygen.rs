@@ -99,7 +99,7 @@ pub fn with_splitters(build: &Build, n: usize, rarity: u8) -> Build {
                         tile.coord = coord;
                         tile.faces = vec![a, b];
                         let s = weapon_dps(&cand);
-                        if s > score * 1.03 && pick.as_ref().map_or(true, |(ps, _)| s > *ps) {
+                        if s > score * 1.03 && pick.as_ref().is_none_or(|(ps, _)| s > *ps) {
                             pick = Some((s, cand));
                         }
                     }

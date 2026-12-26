@@ -79,7 +79,7 @@ impl Effects {
         // a badly hurt bot smokes, more the worse it is, and spits a spark now and then
         for (i, m) in snap.mechs.iter().enumerate() {
             let every = (4.0 + 26.0 * (m.integrity / HURT)).max(4.0) as u32;
-            if m.dead || m.integrity <= 0.0 || m.integrity >= HURT || m.stealth > 0.0 || (snap.tick + i as u32 * 7) % every != 0 {
+            if m.dead || m.integrity <= 0.0 || m.integrity >= HURT || m.stealth > 0.0 || !(snap.tick + i as u32 * 7).is_multiple_of(every) {
                 continue;
             }
             let (u, v) = (hash01(m.pos[0], snap.tick as f32, 3), hash01(m.pos[2], snap.tick as f32, 4));

@@ -88,7 +88,7 @@ fn a_guns_damage_never_depends_on_the_gun_beside_it() {
         for s in 1..=1200 {
             w.tick(&[fire(s, true)]);
             if w.fired.iter().any(|f| f.elem == 1) {
-                let d = w.shots.iter().filter(|s| s.elem == 1).last().unwrap().dmg;
+                let d = w.shots.iter().rfind(|s| s.elem == 1).unwrap().dmg;
                 assert!((d - 1000.0 * tune().player_shot).abs() < 0.01, "beside {other:?}: {d}");
                 seen += 1;
             }

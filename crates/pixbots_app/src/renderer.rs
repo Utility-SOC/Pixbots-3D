@@ -880,7 +880,7 @@ impl Renderer {
         if k == 94 {
             return self.draw_studio_fleet(gl, size, yaw);
         }
-        let stale = (k < 9 || k >= 100) && self.lineup_mesh.borrow().as_ref().map_or(true, |(i, _)| *i != k);
+        let stale = !(9..100).contains(&k) && self.lineup_mesh.borrow().as_ref().is_none_or(|(i, _)| *i != k);
         if stale {
             let mesh = match k {
                 0 => scenery::build_figure([0.30, 0.55, 0.83]),
@@ -1462,7 +1462,7 @@ impl Renderer {
         };
         gl.bind_vertex_array(Some(vao));
         gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-        let bytes = std::slice::from_raw_parts(verts.as_ptr() as *const u8, verts.len() * std::mem::size_of::<pixbots_build::Vertex>());
+        let bytes = std::slice::from_raw_parts(verts.as_ptr() as *const u8, std::mem::size_of_val(verts));
         gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
         for (idx, off) in [(0u32, 0i32), (1, 12), (2, 24)] {
             gl.enable_vertex_attrib_array(idx);
@@ -1633,7 +1633,7 @@ impl Renderer {
     }
 
     fn draw_cutscene(&self, gl: &glow::Context, size: (u32, u32), f: &CutsceneFrame) {
-        if self.stage.borrow().as_ref().map_or(true, |st| st.window != f.window || st.cat_on_shelf != f.cat_on_shelf) {
+        if self.stage.borrow().as_ref().is_none_or(|st| st.window != f.window || st.cat_on_shelf != f.cat_on_shelf) {
             let set = self.upload_stage_mesh(gl, &scenery::build_shop_counter_set_sky(&f.window, f.cat_on_shelf));
             let figures = self.stage.borrow_mut().take().map(|st| st.figures).unwrap_or_default();
             *self.stage.borrow_mut() = Some(CutStage { window: f.window, cat_on_shelf: f.cat_on_shelf, set, figures });
@@ -1641,7 +1641,7 @@ impl Renderer {
         // a figure mesh per shirt colour, built on first use
         for a in &f.actors {
             let key = (a.colour, a.rep, a.person, a.custom.clone());
-            let has = self.stage.borrow().as_ref().map_or(false, |st| st.figures.iter().any(|(c, _)| *c == key));
+            let has = self.stage.borrow().as_ref().is_some_and(|st| st.figures.iter().any(|(c, _)| *c == key));
             if !has {
                 let custom = a.custom.as_deref().and_then(|id| match crate::cast::figure_mesh(id) {
                     Ok(m) => m,
@@ -1779,7 +1779,7 @@ impl Renderer {
     fn sync_terrain(&self, gl: &glow::Context, snap: &Snapshot) {
         self.recipe_terrain.set(snap.terrain.iter().any(|p| p.art != 0));
         let key = (snap.terrain_gen, snap.terrain.len());
-        if self.terrain_mesh.borrow().as_ref().map_or(false, |(k, _)| *k == key) {
+        if self.terrain_mesh.borrow().as_ref().is_some_and(|(k, _)| *k == key) {
             return;
         }
         let mesh =
@@ -1808,7 +1808,7 @@ impl Renderer {
             let r = (b[0] - a[0]).hypot(b[1] - a[1]);
             let on = a[0] > -r && a[0] < w + r && a[1] > -r && a[1] < h + r && r > 2.0;
             // the player's bot is spared by any distortion it is not inside
-            let spare = me.map_or(false, |m| (m.pos[0] - at.x).hypot(m.pos[2] - at.z) > radius);
+            let spare = me.is_some_and(|m| (m.pos[0] - at.x).hypot(m.pos[2] - at.z) > radius);
             on.then_some(Lens { at: a, radius: r.min(h * 0.9), strength, kind, depth: depth_of(at), world_radius: radius, spare_player: spare })
         };
         let mut out = Vec::new();
@@ -1856,7 +1856,7 @@ impl Renderer {
         let q = self.shelves.get().map(|l| l.map(|x| (x.clamp(0.0, 1.0) * 16.0).round() as u8));
         let recipe = self.recipe_terrain.get();
         let key = (map.clone(), theme, room, q, recipe);
-        if self.scenery.borrow().as_ref().map_or(false, |s| s.key == key) {
+        if self.scenery.borrow().as_ref().is_some_and(|s| s.key == key) {
             return;
         }
         // the theme dresses the pillar lattice (farm buildings, towers, trees...), but only where the lattice really stands: on a generated
@@ -1925,7 +1925,7 @@ impl Renderer {
             let vbo = gl.create_buffer()?;
             gl.bind_vertex_array(Some(vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(vbo));
-            let bytes: &[u8] = std::slice::from_raw_parts(verts.as_ptr() as *const u8, verts.len() * std::mem::size_of::<pixbots_build::Vertex>());
+            let bytes: &[u8] = std::slice::from_raw_parts(verts.as_ptr() as *const u8, std::mem::size_of_val(verts));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STATIC_DRAW);
             for (loc, off) in [(0u32, 0i32), (1, 12), (2, 24)] {
                 gl.enable_vertex_attrib_array(loc);
@@ -2033,8 +2033,6 @@ impl Renderer {
         gl.draw_arrays(glow::TRIANGLES, 0, self.count);
     }
 
-    /// Draw the scene for the local player (mech 0) from a centre-behind-torso camera.
-
     /// Far plane for a map of half-extents `e`: the draw distance with margin, or the whole map's diagonal if that is larger.
     fn far_plane(e: [f32; 2]) -> f32 {
         let diag = 2.0 * (e[0] * e[0] + e[1] * e[1]).sqrt();
@@ -2078,7 +2076,7 @@ impl Renderer {
             return None;
         }
         let t = -a.y / dy;
-        (t > 0.0).then(|| [a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t])
+        (t > 0.0).then_some([a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t])
     }
 
     /// Where the table point (x, z) at height `y` is on screen, in pixels (None: behind the eye).
@@ -3573,7 +3571,7 @@ impl Renderer {
                     format!("WAVE {} CLEARED", snap.game.wave),
                     format!(
                         "NEXT WAVE IN {}{}",
-                        (snap.game.auto_next.unwrap_or(0) + 59) / 60,
+                        snap.game.auto_next.unwrap_or(0).div_ceil(60),
                         if snap.game.exit_open { "   THE GARAGE EXIT IS OPEN (OPTIONAL)" } else { "" }
                     ),
                 )),

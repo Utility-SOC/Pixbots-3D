@@ -196,6 +196,7 @@ impl Puzzle {
     /// 1. if the reactor's faces are free, face every direction in which a mount lies straight along the line;
     /// 2. let the player's own auto-fill lay the route (reflectors at the turns, the best amplifiers on the way, infusers first so what they add is amplified) from the stock;
     /// 3. take away every tile that was not needed, one at a time, while the puzzle stays solved.
+    ///
     /// `None` if the rules do not find a solution.
     pub fn solve_by_rules(&self) -> Option<Part> {
         let mut base = self.start.clone();

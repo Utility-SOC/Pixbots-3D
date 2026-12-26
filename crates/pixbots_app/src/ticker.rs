@@ -97,7 +97,7 @@ pub fn segments_for(lines: &[String]) -> Vec<(String, [f32; 3])> {
     lines
         .iter()
         .map(|l| {
-            let col = crate::scenery::BRANDS.iter().find(|b| b.0.to_ascii_uppercase() == l.to_ascii_uppercase()).map_or([0.95, 0.85, 0.55], |b| b.1);
+            let col = crate::scenery::BRANDS.iter().find(|b| b.0.eq_ignore_ascii_case(l)).map_or([0.95, 0.85, 0.55], |b| b.1);
             (l.clone(), col)
         })
         .collect()

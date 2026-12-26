@@ -26,7 +26,7 @@ impl World {
         for m in self.mechs.iter().skip(1).filter(|m| m.team != me.team && !m.dead && m.kind != SWARM_KIND) {
             let (dx, dz) = (m.pos[0] - me.pos[0], m.pos[2] - me.pos[2]);
             let d = dx.dhypot(dz);
-            if best.map_or(true, |b| d < b.0) {
+            if best.is_none_or(|b| d < b.0) {
                 best = Some((d, [dx / d.max(0.01), dz / d.max(0.01)]));
             }
         }

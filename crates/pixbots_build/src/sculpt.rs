@@ -243,7 +243,7 @@ impl SculptPiece {
         for &[ia, ib, ic] in &self.tris {
             let (a, b, c) = (wv[ia as usize], wv[ib as usize], wv[ic as usize]);
             if let Some((t, n)) = ray_tri(origin, dir, a, b, c) {
-                if best.map_or(true, |(bt, _, _)| t < bt) {
+                if best.is_none_or(|(bt, _, _)| t < bt) {
                     let hit = [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t];
                     best = Some((t, hit, n));
                 }
@@ -528,9 +528,9 @@ impl SculptSet {
 /// Raycast against a triangle soup of `Vertex` (used to snap sculpted pieces onto the kit plate).
 pub fn raycast_verts(verts: &[Vertex], origin: [f32; 3], dir: [f32; 3]) -> Option<(f32, [f32; 3], [f32; 3])> {
     let mut best: Option<(f32, [f32; 3], [f32; 3])> = None;
-    for tri in verts.chunks_exact(3) {
+    for tri in verts.as_chunks::<3>().0 {
         if let Some((t, n)) = ray_tri(origin, dir, tri[0].pos, tri[1].pos, tri[2].pos) {
-            if best.map_or(true, |(bt, _, _)| t < bt) {
+            if best.is_none_or(|(bt, _, _)| t < bt) {
                 let hit = [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t];
                 best = Some((t, hit, n));
             }

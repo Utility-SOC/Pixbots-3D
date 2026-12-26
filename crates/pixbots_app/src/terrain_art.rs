@@ -735,7 +735,7 @@ mod tests {
         for a in ART {
             let p = piece(a.id, 300.0, 120.0);
             let m = build(&[p]);
-            assert!(!m.v.is_empty() && m.v.len() % 3 == 0, "{}", a.name);
+            assert!(!m.v.is_empty() && m.v.len().is_multiple_of(3), "{}", a.name);
             for v in &m.v {
                 assert!(v.pos.iter().all(|c| c.is_finite()), "{}", a.name);
                 // within the footprint plus a margin (wings and blades may overhang a little), and not buried or floating

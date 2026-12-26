@@ -271,7 +271,7 @@ const ARABIC: [(u32, u32, u8); 41] = [
 fn shape(s: &[char]) -> Vec<char> {
     let form = |c: char| ARABIC.iter().find(|a| a.0 == c as u32).copied();
     let neighbour = |mut i: usize, step: isize| loop {
-        let Some(k) = i.checked_add_signed(step).filter(|k| *k < s.len()) else { return None };
+        let k = i.checked_add_signed(step).filter(|k| *k < s.len())?;
         if !zero_width(s[k]) {
             return form(s[k]);
         }

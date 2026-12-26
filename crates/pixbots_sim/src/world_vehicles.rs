@@ -43,7 +43,7 @@ pub fn carrier_cost(kind: VehicleKind) -> f32 {
 /// The vehicles of a wave: (tanks, gunships, fighter-bombers). None before wave 6; tanks on even waves from 6, gunships on odd waves from 9,
 /// fighter-bombers on every third wave from 13 (weakest first), a few more of each as the waves go on.
 pub fn wave_vehicles(wave: u32) -> [u32; 3] {
-    let tanks = if wave >= 6 && wave % 2 == 0 { (1 + (wave - 6) / 15).min(5) } else { 0 };
+    let tanks = if wave >= 6 && wave.is_multiple_of(2) { (1 + (wave - 6) / 15).min(5) } else { 0 };
     let gunships = if wave >= 9 && wave % 2 == 1 { (1 + (wave - 9) / 18).min(4) } else { 0 };
     let bombers = if wave >= 13 && wave % 3 == 1 { (1 + (wave - 13) / 30).min(3) } else { 0 };
     [tanks, gunships, bombers]
@@ -53,7 +53,7 @@ pub fn wave_vehicles(wave: u32) -> [u32; 3] {
 /// wave 40, the first tank of a group from wave 60, a fleet's first frigate (a stealth hull) from wave 50. Bombers always are.
 pub fn stealth_build(kind: VehicleKind, wave: u32, k: u32) -> bool {
     match kind {
-        VehicleKind::Helicopter => wave >= 40 && k % 2 == 0,
+        VehicleKind::Helicopter => wave >= 40 && k.is_multiple_of(2),
         VehicleKind::Tank => wave >= 60 && k == 0,
         VehicleKind::Frigate => wave >= 50 && k == 0,
         _ => false,
@@ -752,7 +752,7 @@ impl World {
                     forced.or_else(|| {
                         let from = v.order_pos.map(|o| [o[0], 0.0, o[1]]).or(player).unwrap_or(v.pos);
                         foes.iter()
-                            .filter(|(p, lim)| lim.map_or(true, |r2| d2(*p, v.pos) <= r2))
+                            .filter(|(p, lim)| lim.is_none_or(|r2| d2(*p, v.pos) <= r2))
                             .map(|(p, _)| *p)
                             .min_by(|a, b| d2(*a, from).total_cmp(&d2(*b, from)))
                     })
@@ -995,7 +995,7 @@ impl World {
                 } else if enemy_air < 4 && self.rts_resources[1] >= RTS_COST_BOMBER {
                     self.vehicles[ci].passes = self.vehicles[ci].passes.wrapping_add(1);
                     let c = self.vehicles[ci];
-                    let launch_bomber = c.passes % 2 == 0;
+                    let launch_bomber = c.passes.is_multiple_of(2);
                     let cost = if launch_bomber { RTS_COST_BOMBER } else { RTS_COST_HELI };
                     self.rts_resources[1] -= cost;
                     let mut a = if launch_bomber {
@@ -1018,7 +1018,7 @@ impl World {
         for (i, v) in self.vehicles.iter().enumerate().filter(|(_, v)| v.active() && v.team != team) {
             for (c, r) in v.hit_spheres().into_iter().chain(v.weak_points()) {
                 if let Some(t) = crate::vehicle::segment_sphere(p0, p1, c, r) {
-                    if best.map_or(true, |b| t < b.1) {
+                    if best.is_none_or(|b| t < b.1) {
                         best = Some((i, t));
                     }
                 }

@@ -351,7 +351,7 @@ impl Drone {
         let mut target: Option<[f32; 3]> = None;
         let mut best = st.search * reach;
         let interval = if st.interval > 0.0 { self.shot.map_or(st.interval, |s| s.interval) } else { 0.0 };
-        let armed = self.shot.map_or(true, |s| s.damage > 0.0);
+        let armed = self.shot.is_none_or(|s| s.damage > 0.0);
         if interval > 0.0 && armed {
             for e in enemies {
                 let d = if order == Order::Attack { dist_xz(self.pos, *e) } else { dist_xz(owner, *e) };
@@ -528,7 +528,7 @@ mod tests {
         let mut d = Drone::new(DroneKind::Chinook, OWNER, 0);
         let (shots, healed) = run(&mut d, Some(OWNER), &[[60.0, 0.0, 0.0]], 10.0);
         assert_eq!(shots, 0);
-        assert!(healed >= 9.0 * 14.0 && healed <= 11.0 * 14.0, "about a pulse a second: {healed}");
+        assert!((9.0 * 14.0..=11.0 * 14.0).contains(&healed), "about a pulse a second: {healed}");
     }
 
     #[test]

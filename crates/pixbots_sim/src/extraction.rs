@@ -71,7 +71,7 @@ impl Extraction {
 
     /// The bot at `at` is inside the marker.
     pub fn reached(&self, at: [f32; 2]) -> bool {
-        self.marker.map_or(false, |m| (at[0] - m[0]).dhypot(at[1] - m[1]) <= MARKER_RADIUS)
+        self.marker.is_some_and(|m| (at[0] - m[0]).dhypot(at[1] - m[1]) <= MARKER_RADIUS)
     }
 
     pub fn hash_into(&self, h: &mut StateHasher) {

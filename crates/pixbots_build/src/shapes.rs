@@ -280,7 +280,7 @@ mod tests {
                     let _ = c;
                     if body.is_toppled() && !body.is_dead() {
                         cuts += 1;
-                        if muz.iter().any(|m| m.mount.map_or(false, |(g, cell)| body.is_attached(g, cell))) {
+                        if muz.iter().any(|m| m.mount.is_some_and(|(g, cell)| body.is_attached(g, cell))) {
                             armed += 1;
                         }
                     }

@@ -332,7 +332,7 @@ impl App {
             self.plan_armed = false;
             // the next wave is in a new stock band: route its roster now, on another thread, so the breather is not a freeze
             let next_band = pixbots_build::enemygen::band_of((wave + 1).max(self.args.enemy_wave));
-            if self.args.packets && next_band != self.enemy_band && self.roster_job.as_ref().map_or(true, |(b, _)| *b != next_band) {
+            if self.args.packets && next_band != self.enemy_band && self.roster_job.as_ref().is_none_or(|(b, _)| *b != next_band) {
                 let (bonus, w, graded) = (self.args.enemy_bonus(), (wave + 1).max(self.args.enemy_wave), graded);
                 self.roster_job = Some((next_band, std::thread::spawn(move || enemies::Roster::load(bonus, true, w, graded))));
             }
@@ -1001,7 +1001,7 @@ impl App {
         if let Some(n) = self.frank_note.as_mut() {
             n.1 += dt.as_secs_f32().min(0.1);
         }
-        if self.frank_note.as_ref().map_or(false, |n| n.1 > FRANK_NOTE_SECONDS) {
+        if self.frank_note.as_ref().is_some_and(|n| n.1 > FRANK_NOTE_SECONDS) {
             self.frank_note = None;
         }
         // each time a wave ends: queue its story beat and pay the paint money (whether or not Frank is talking)
@@ -1479,30 +1479,28 @@ impl App {
             self.mouse_dx = 0.0;
             self.mouse_dy = 0.0;
         }
-        if self.args.carrier_mode {
-            if self.world.rts_pilot().is_none() {
-                let spd = self.rts_zoom * 0.75 * dt.as_secs_f32();
-                if self.rts_pan_keys[0] {
-                    self.rts_pan[1] -= spd;
-                }
-                if self.rts_pan_keys[1] {
-                    self.rts_pan[1] += spd;
-                }
-                if self.rts_pan_keys[2] {
-                    self.rts_pan[0] -= spd;
-                }
-                if self.rts_pan_keys[3] {
-                    self.rts_pan[0] += spd;
-                }
-                if let Some(size) =
-                    self.gl.as_ref().map(|g| g.size).filter(|_| self.cursor_inside && !self.in_garage() && self.menu.is_none() && !self.carrier_setup_open)
-                {
-                    let [x, y] = edge_scroll(self.mouse_px, size);
-                    self.rts_pan = [self.rts_pan[0] + x * spd, self.rts_pan[1] + y * spd];
-                }
-                if let Some(half) = self.last_snap.as_ref().map(|s| s.extents) {
-                    self.rts_pan = [self.rts_pan[0].clamp(-half[0], half[0]), self.rts_pan[1].clamp(-half[1], half[1])];
-                }
+        if self.args.carrier_mode && self.world.rts_pilot().is_none() {
+            let spd = self.rts_zoom * 0.75 * dt.as_secs_f32();
+            if self.rts_pan_keys[0] {
+                self.rts_pan[1] -= spd;
+            }
+            if self.rts_pan_keys[1] {
+                self.rts_pan[1] += spd;
+            }
+            if self.rts_pan_keys[2] {
+                self.rts_pan[0] -= spd;
+            }
+            if self.rts_pan_keys[3] {
+                self.rts_pan[0] += spd;
+            }
+            if let Some(size) =
+                self.gl.as_ref().map(|g| g.size).filter(|_| self.cursor_inside && !self.in_garage() && self.menu.is_none() && !self.carrier_setup_open)
+            {
+                let [x, y] = edge_scroll(self.mouse_px, size);
+                self.rts_pan = [self.rts_pan[0] + x * spd, self.rts_pan[1] + y * spd];
+            }
+            if let Some(half) = self.last_snap.as_ref().map(|s| s.extents) {
+                self.rts_pan = [self.rts_pan[0].clamp(-half[0], half[0]), self.rts_pan[1].clamp(-half[1], half[1])];
             }
         }
         if self.subtitle.as_ref().is_some_and(|(_, a)| *a > 2.0) {
@@ -1900,7 +1898,7 @@ impl App {
                     let step = (self.args.span / self.args.burst.max(1)).max(1);
                     let due = match self.args.burst_every {
                         Some(_) => self.sim_seconds() >= *self.burst_next.get_or_insert(self.sim_seconds()),
-                        None => self.burst_frame % step == 0,
+                        None => self.burst_frame.is_multiple_of(step),
                     };
                     if due && self.burst_done < self.args.burst {
                         let (w, h) = (g.size.0 as usize, g.size.1 as usize);
@@ -2003,7 +2001,7 @@ impl App {
                 let fps = 1000.0 / ms.max(0.001);
                 let msg = match self.last_snap.as_ref().map(|s| s.game).filter(|_| self.game_enabled) {
                     Some(gv) => match gv.phase {
-                        pixbots_sim::Phase::Ready => format!("GARAGE - press Enter to start wave 1 (Tab views, mouse orbits)"),
+                        pixbots_sim::Phase::Ready => "GARAGE - press Enter to start wave 1 (Tab views, mouse orbits)".to_string(),
                         pixbots_sim::Phase::Fighting => format!("WAVE {} | enemies {} | score {}", gv.wave, gv.enemies_left, gv.score),
                         pixbots_sim::Phase::Cleared => format!("WAVE {} CLEARED | score {} | Enter: wave {}", gv.wave, gv.score, gv.wave + 1),
                         pixbots_sim::Phase::GameOver => format!("CORE DESTROYED on wave {} | score {} | Enter: restart", gv.wave, gv.score),

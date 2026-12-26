@@ -502,7 +502,7 @@ pub fn autofill(part: &Part, stock: &[StockItem], o: &Options) -> Plan {
         }
         let mut found = std::mem::take(&mut search.found);
         drop(search);
-        found.sort_by(|a, b| (a.cells.clone(), a.turns.clone()).cmp(&(b.cells.clone(), b.turns.clone())));
+        found.sort_by_key(|a| (a.cells.clone(), a.turns.clone()));
         found.dedup_by(|a, b| a.cells == b.cells && a.turns == b.turns);
         // the routes with the most amplifier slots first (capped at what the stock can fill), then fewer turns, then shorter: stable and deterministic
         found.sort_by_key(|r| {
@@ -543,7 +543,7 @@ pub fn autofill(part: &Part, stock: &[StockItem], o: &Options) -> Plan {
                 judged += 1;
                 let s = score(&p, o);
                 // it must beat the part as it stands; among candidates that do, better by more than rounding, or the same for fewer tiles
-                if s > best_score * (1.0 + 1e-9) && winner.as_ref().map_or(true, |w| better(s, placed.len(), w.3, w.2.len())) {
+                if s > best_score * (1.0 + 1e-9) && winner.as_ref().is_none_or(|w| better(s, placed.len(), w.3, w.2.len())) {
                     winner = Some((p, l, placed, s, route.clone()));
                 }
             }
@@ -672,6 +672,7 @@ fn reflector_count(plan: &Plan) -> usize {
 ///    reserves that many for it;
 /// 2. **the split is judged, not guessed**: the rest of the reflectors and the amplifiers are shared between the torso and the other parts in several
 ///    proportions, and the split the simulator scores best for the whole build is kept.
+///
 /// The whole build is judged again at the end: if the weapons ended up with less energy than before, the build is handed back unchanged.
 pub fn fill_build(build: &Build, stock: &[StockItem], want_elem: Option<u8>) -> BuildPlan {
     let before = build_score(build);
@@ -738,7 +739,7 @@ pub fn fill_build(build: &Build, stock: &[StockItem], want_elem: Option<u8>) -> 
             parts.push((slot, plan));
         }
         let after = build_score(&b);
-        if best.as_ref().map_or(true, |x| after > x.after * (1.0 + 1e-9)) {
+        if best.as_ref().is_none_or(|x| after > x.after * (1.0 + 1e-9)) {
             best = Some(BuildPlan { build: b, parts, before, after, left });
         }
     }

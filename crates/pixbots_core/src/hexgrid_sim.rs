@@ -847,7 +847,7 @@ pub fn simulate_traced(
                 }
                 entry_steps[tidx][entry as usize] += 1;
                 let (desc_ref, state_ref) = (&descs[tidx], &mut states[tidx]);
-                let processed = process_energy(tidx, desc_ref, state_ref, entering, entry, npos, anchor, &grid, &mut outs);
+                let processed = process_energy(tidx, desc_ref, state_ref, entering, entry, npos, anchor, grid, &mut outs);
                 for mut out_p in processed {
                     out_p.q = anchor.0;
                     out_p.r = anchor.1;

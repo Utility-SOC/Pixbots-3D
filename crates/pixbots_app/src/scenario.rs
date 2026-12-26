@@ -75,7 +75,7 @@ pub fn action_named(name: &str) -> Option<Action> {
 /// Parse a script (the text of `--scenario`, or a file's contents). An error names the step and what is wrong with it.
 pub fn parse(text: &str) -> Result<Vec<Step>, String> {
     let mut out = Vec::new();
-    for raw in text.split(|c| c == ';' || c == '\n') {
+    for raw in text.split([';', '\n']) {
         let line = raw.split('#').next().unwrap_or("").trim();
         if line.is_empty() {
             continue;
