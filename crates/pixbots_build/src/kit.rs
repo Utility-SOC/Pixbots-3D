@@ -205,6 +205,14 @@ pub fn edges_of(kit: &str) -> Edges {
     }
 }
 
+/// A maker's edges on one part. Velocity and Shadow keep their rounded helmets (the owner: "their old heads were better but the limbs are great").
+pub fn edges_on(kit: &str, slot: BodySlot) -> Edges {
+    match (kit, slot) {
+        ("velocity" | "shadow", BodySlot::Head) => Edges::Round,
+        _ => edges_of(kit),
+    }
+}
+
 /// The highest a panel may stand over its border (m).
 const FOLD_MOST: f32 = 0.6;
 
@@ -934,15 +942,17 @@ fn velocity(c: &KitCtx, o: &mut Pieces) {
         }
     });
     if let Some(h) = c.head {
-        let (hc, hh) = (h.c(), h.h());
-        let v = o.slot(BodySlot::Head);
-        Rb::new([hc[0], hc[1], hc[2]], [hh[0] + 0.3, hh[1] + 0.3, hh[2] + 0.4]).r(0.7).taper(0.72, 1.0).col(v, WHITE);
-        Rb::new([hc[0], hc[1] + 0.1, h.lo[2] - 0.5], [hh[0] * 0.8, 0.5, 0.35]).r(0.15).col(v, glow([0.3, 0.9, 1.0])); // a glowing visor band
-        // the V-fin: two blades, angled outward
-        mirror(|s| {
-            Rb::new([hc[0] + s * 1.1, hc[1] + hh[1] + 1.5, h.lo[2] + hh[2] * 0.5], [0.2, 2.4, 0.7]).r(0.15).taper(0.15, 0.2).rot(0.0, 0.0, s * -0.5).col(v, orange);
+        with_edges(edges_on("velocity", BodySlot::Head), || {
+            let (hc, hh) = (h.c(), h.h());
+            let v = o.slot(BodySlot::Head);
+            Rb::new([hc[0], hc[1], hc[2]], [hh[0] + 0.4, hh[1] + 0.3, hh[2] + 0.4]).r(1.1).taper(0.85, 1.0).col(v, WHITE);
+            Rb::new([hc[0], hc[1] + 0.1, h.lo[2] - 0.5], [hh[0] * 0.8, 0.5, 0.35]).r(0.15).col(v, glow([0.3, 0.9, 1.0])); // a glowing visor band
+            // the V-fin: two blades, angled outward
+            mirror(|s| {
+                Rb::new([hc[0] + s * 1.1, hc[1] + hh[1] + 1.5, h.lo[2] + hh[2] * 0.5], [0.25, 1.8, 0.7]).r(0.15).taper(0.4, 0.5).rot(0.0, 0.0, s * -0.5).col(v, orange);
+            });
+            Rb::new([hc[0], hc[1] + hh[1] + 0.6, hc[2]], [0.5, 0.45, hh[2]]).r(0.2).col(v, WHITE);
         });
-        Rb::new([hc[0], hc[1] + hh[1] + 0.6, hc[2]], [0.5, 0.45, hh[2]]).r(0.2).col(v, WHITE);
     }
 }
 
@@ -1122,14 +1132,16 @@ fn shadow(c: &KitCtx, o: &mut Pieces) {
         }
     });
     if let Some(h) = c.head {
-        let (hc, hh) = (h.c(), h.h());
-        let v = o.slot(BodySlot::Head);
-        Rb::new([hc[0], hc[1], hc[2]], [hh[0] + 0.4, hh[1] + 0.3, hh[2] + 0.4]).r(0.8).col(v, black);
-        Rb::new([hc[0], hc[1] + 0.1, h.lo[2] - 0.5], [hh[0] * 0.85, 0.4, 0.3]).r(0.1).col(v, glow(violet)); // a violet visor band
-        // a tiered crown
-        for (k, (hx, col)) in [(1.0f32, black), (0.75, violet), (0.5, black)].iter().enumerate() {
-            Rb::new([hc[0], hc[1] + hh[1] + 0.7 + k as f32 * 0.9, hc[2]], [(hh[0] + 0.2) * hx, 0.4, (hh[2] + 0.2) * hx]).r(0.15).col(v, *col);
-        }
+        with_edges(edges_on("shadow", BodySlot::Head), || {
+            let (hc, hh) = (h.c(), h.h());
+            let v = o.slot(BodySlot::Head);
+            Rb::new([hc[0], hc[1], hc[2]], [hh[0] + 0.4, hh[1] + 0.3, hh[2] + 0.4]).r(0.8).col(v, black);
+            Rb::new([hc[0], hc[1] + 0.1, h.lo[2] - 0.5], [hh[0] * 0.85, 0.4, 0.3]).r(0.1).col(v, glow(violet)); // a violet visor band
+            // a tiered crown
+            for (k, (hx, col)) in [(1.0f32, gold), (0.75, violet), (0.5, gold)].iter().enumerate() {
+                Rb::new([hc[0], hc[1] + hh[1] + 0.7 + k as f32 * 0.9, hc[2]], [(hh[0] + 0.2) * hx, 0.4, (hh[2] + 0.2) * hx]).r(0.15).col(v, *col);
+            }
+        });
     }
 }
 
@@ -1416,6 +1428,18 @@ mod tests {
         let mut v = Vec::new();
         with_edges(edges_of("heartwood"), || Rb::new([0.0; 3], [4.0, 6.0, 1.0]).r(0.8).col(&mut v, [1.0; 3]));
         assert!(v.chunks_exact(3).any(|t| t[0].normal != t[1].normal));
+    }
+
+    #[test]
+    fn velocity_and_shadow_keep_their_rounded_heads_on_angled_bodies() {
+        for id in ["velocity", "shadow"] {
+            let mut p = Pieces::default();
+            let k = by_id(id).unwrap();
+            with_edges(edges_of(id), || (k.build)(&ctx(), &mut p));
+            let round = |s: BodySlot| p.of(s).chunks_exact(3).filter(|t| t[0].normal != t[1].normal).count();
+            assert!(round(BodySlot::Head) > 100, "{id}: a rounded helmet");
+            assert_eq!(round(BodySlot::LeftArm), 0, "{id}: flat planes on the arm");
+        }
     }
 
     #[test]

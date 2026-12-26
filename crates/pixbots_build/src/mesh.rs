@@ -1211,7 +1211,7 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
                             col[0] = SLENDER; // its limbs are a bright blade on a dark frame, which reads as thin
                         }
                         let mut extra = Vec::new();
-                        crate::kit_cover::dress(kit.id, &cells, &gone, !m.slot.is_leg(), &m.verts[start..], ymin, col, &mut extra);
+                        crate::kit_cover::dress(kit.id, kit_edges(style, m.slot), &cells, &gone, !m.slot.is_leg(), &m.verts[start..], ymin, col, &mut extra);
                         m.verts.append(&mut extra);
                     }
                 }
@@ -1247,7 +1247,7 @@ pub(crate) fn build_fold_ranges(build: &Build, style: &crate::chassis::Style, de
 
 /// How the kit on a slot is cut (sharp ridges stand further off the cubes than slabs do).
 fn kit_edges(style: &crate::chassis::Style, slot: BodySlot) -> crate::kit::Edges {
-    style.kits.slots[slot as usize - 1].map_or(crate::kit::HOUSE_EDGES, crate::kit::edges_of)
+    style.kits.slots[slot as usize - 1].map_or(crate::kit::HOUSE_EDGES, |k| crate::kit::edges_on(k, slot))
 }
 
 /// The frame of Velocity's limbs, behind their bright blades.

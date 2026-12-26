@@ -123,10 +123,10 @@ pub fn colours(palette: [Option<V3>; 3]) -> [V3; 3] {
 }
 
 /// Cover the bare cubes of one part in `kit`'s style. `dressed` is the kit geometry already on the part; new pieces go on the end of `out`.
-/// `gone`: cubes that are lost (they get no plate); `tall`: whether a plate may span rows (not on a leg, where it would tear at a joint).
+/// `edges`: how the maker cuts this part; `gone`: cubes that are lost (they get no plate); `tall`: whether a plate may span rows (not on a leg, where it would tear at a joint).
 #[allow(clippy::too_many_arguments)]
-pub fn dress(kit: &str, cells: &HashSet<Cell>, gone: &HashSet<Cell>, tall: bool, dressed: &[Vertex], ymin: i32, col: [V3; 3], out: &mut Vec<Vertex>) {
-    crate::kit::with_edges(crate::kit::edges_of(kit), || dress_with(kit, cells, gone, tall, dressed, ymin, col, out));
+pub fn dress(kit: &str, edges: crate::kit::Edges, cells: &HashSet<Cell>, gone: &HashSet<Cell>, tall: bool, dressed: &[Vertex], ymin: i32, col: [V3; 3], out: &mut Vec<Vertex>) {
+    crate::kit::with_edges(edges, || dress_with(kit, cells, gone, tall, dressed, ymin, col, out));
 }
 
 /// The most cubes one plate spans each way.
@@ -379,7 +379,7 @@ mod tests {
         let mut shapes = Vec::new();
         for k in crate::kit::kits() {
             let mut out = Vec::new();
-            dress(k.id, &cells, &HashSet::new(), true, &[], 0, colours(k.palette), &mut out);
+            dress(k.id, crate::kit::edges_of(k.id), &cells, &HashSet::new(), true, &[], 0, colours(k.palette), &mut out);
             assert!(!out.is_empty() && out.len() % 3 == 0, "{}", k.id);
             assert!(bare_cells(&cells, &out, 0).0.is_empty(), "{}: a cube is still bare", k.id);
             assert!(out.iter().all(|v| v.pos.iter().all(|x| x.is_finite())), "{}", k.id);
